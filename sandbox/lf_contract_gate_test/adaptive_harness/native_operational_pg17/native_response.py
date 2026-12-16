@@ -37,9 +37,13 @@ def format_response(envelope):
     return PREFIX + json.dumps(envelope, ensure_ascii=False, separators=(",", ":"))
 
 
-def inspect_claim_response(comment, binding, request_id, owner_id, canonical, receiver):
-    """Classify only responses correlated to this request; never grant authority."""
+def inspect_correlated_response(comment, binding, request_id, owner_id, canonical, receiver):
+    """Classify a correlated response using the existing receiver authority."""
+    phase = "CLAIM" if canonical is not None else "EVALUATION"
     raw = comment.get("body", "")
+    # Same exact host-footer normalization as the receiver; nothing else.
+    if hasattr(receiver, "response_body"):
+        raw = receiver.response_body(raw)
     cid = comment.get("id")
     if (type(cid) is not int or cid <= request_id or not isinstance(raw, str)
             or not raw.startswith(PREFIX)):
@@ -54,22 +58,31 @@ def inspect_claim_response(comment, binding, request_id, owner_id, canonical, re
     if not isinstance(answer, dict) or answer.get("request_comment_id") != request_id:
         return None
     if comment.get("user", {}).get("id") != owner_id or comment.get("author_association") != "OWNER":
-        return "CLAIM_RESPONSE_REJECTED_AUTHOR_MISMATCH"
+        return phase + "_RESPONSE_REJECTED_AUTHOR_MISMATCH"
     if answer.get("binding") != binding:
-        return "CLAIM_RESPONSE_REJECTED_BINDING_MISMATCH"
+        return phase + "_RESPONSE_REJECTED_BINDING_MISMATCH"
     payload = answer.get("material")
     if not isinstance(payload, str) or not 1 <= len(payload) <= receiver.MATERIAL_MAX_CHARS:
-        return "CLAIM_RESPONSE_REJECTED_MATERIAL_INVALID"
+        return phase + "_RESPONSE_REJECTED_MATERIAL_INVALID"
     if receiver.digest(payload) != answer.get("material_sha256"):
-        return "CLAIM_RESPONSE_REJECTED_HASH_MISMATCH"
-    if answer != canonical or receiver.response_material(comment, binding, request_id, owner_id) != canonical:
-        return "CLAIM_RESPONSE_REJECTED_NONCANONICAL"
+        return phase + "_RESPONSE_REJECTED_HASH_MISMATCH"
+    if ((canonical is not None and answer != canonical)
+            or receiver.response_material(comment, binding, request_id, owner_id) != answer):
+        return phase + "_RESPONSE_REJECTED_NONCANONICAL"
     return "ACCEPTED"
+
+
+def inspect_claim_response(comment, binding, request_id, owner_id, canonical, receiver):
+    return inspect_correlated_response(comment, binding, request_id, owner_id, canonical, receiver)
+
+
+def inspect_evaluation_response(comment, binding, request_id, owner_id, receiver):
+    return inspect_correlated_response(comment, binding, request_id, owner_id, None, receiver)
 
 
 # The existing Actions artifact is the transport. It is not an execution
 # approval: only exact, authenticated, terminal sandbox provenance is accepted.
-def read_recovery_archive(archive, artifact, run, mandate):
+def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=False):
     import hashlib
     import io
     import zipfile
@@ -134,7 +147,63 @@ def read_recovery_archive(archive, artifact, run, mandate):
                  for k in ("artifact_sha256","error_sha256")))
     return {"proof":proof,"artifact_id":artifact["id"],"archive_digest":artifact["digest"],
             "source_run_id":str(run["id"]),"source_head_sha":run["head_sha"],
-            "effect_authority":False}
+            "effect_authority":False, **({"receipt":receipt} if include_receipt else {})}
+
+
+def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor,program_binding,mandate):
+    """Verify original archive, exact authenticated delivery and persisted program.
+    Never rewrite the producing mandate or transfer its judgments.
+    """
+    import hashlib
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    def need(ok):
+        if not ok: raise ValueError(code)
+    producer=predecessor.get("local_mandate")
+    need(isinstance(producer,dict) and producer==exit_material.get("local_mandate")
+         and producer.get("repository")==mandate.get("repository")
+         and producer.get("tracking_issue")==mandate.get("tracking_issue")
+         and producer.get("scope")==mandate.get("scope")
+         and producer.get("mandate_sha256")!=mandate.get("mandate_sha256")
+         and program_binding.get("consumer_mandate_sha256")==mandate.get("mandate_sha256")
+         and isinstance(program_binding.get("predecessors"),list)
+         and program_binding["predecessors"].count(predecessor)==1
+         and exit_material.get("receipt_sha256")==predecessor.get("receipt_sha256")
+         and exit_material.get("head_sha")==run.get("head_sha")
+         and str(exit_material.get("run_id"))==str(run.get("id"))
+         and run.get("conclusion")=="success")
+    verified=read_recovery_archive(archive,artifact,run,producer,include_receipt=True)
+    receipt=verified.pop("receipt")
+    proof=verified["proof"]
+    source=proof.get("program_binding") or {}
+    published=exit_material.get("program") or {}
+    gate=receipt.get("exit_gate") or {}
+    handoff=receipt.get("continuation_handoff") or {}
+    def canonical(value):
+        return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+    original={k:v for k,v in receipt.items() if k!="continuation_handoff"}
+    body="LF_NATIVE_EXIT_CONTINUATION_V1\n"+canonical(exit_material)
+    need(receipt.get("state")=="LOCAL_PG17_NATIVE_OPERATION_COMPLETED"
+         and gate.get("state")=="TERMINAL_READBACK_VERIFIED"
+         and gate.get("open_dispatches")==0 and gate.get("lease_held") is False
+         and gate.get("effect_authority") is False
+         and gate.get("execution_id")==receipt.get("execution_id")==exit_material.get("execution_id")
+         and proof.get("local_parent_execution_id")==receipt.get("execution_id")
+         and handoff.get("state")=="DELIVERED_NOT_CONSUMED"
+         and handoff.get("comment_id")==predecessor["exit_comment_id"]
+         and handoff.get("material")==exit_material
+         and handoff.get("body_sha256")==hashlib.sha256(body.encode()).hexdigest()
+         and hashlib.sha256((canonical(original)+"\n").encode()).hexdigest()==predecessor["receipt_sha256"]
+         and source.get("consumer_mandate_sha256")==producer.get("mandate_sha256")
+         and source.get("effect_authority") is False
+         and source.get("stage_id")==published.get("stage_id")==predecessor.get("stage_id")
+         and all(source.get(k)==published.get(k)==program_binding.get(k)
+                 for k in ("program_sha256","plan_path","plan_sha256"))
+         and source.get("plan_ref")==published.get("plan_ref")
+         and published.get("stage_closed")==source.get("closes_stage")
+         and (source["stage_id"]==program_binding["stage_id"] or published.get("stage_closed") is True))
+    return {**verified,"program_transfer":{"target_mandate":mandate,
+        "program_binding":program_binding,"predecessor":predecessor,"effect_authority":False}}
+
 
 
 def self_test(receiver):
@@ -162,6 +231,13 @@ def self_test(receiver):
     assert inspect_claim_response(dict(comment, body=format_response(dict(response, binding={}))), binding, ident, owner, response, receiver) == "CLAIM_RESPONSE_REJECTED_BINDING_MISMATCH"
     assert inspect_claim_response(dict(comment, body=format_response(dict(response, request_comment_id=ident+2))), binding, ident, owner, response, receiver) is None
     assert receiver.response_material(comment, binding, ident, owner+1) is None
+    # Exact host attribution footer is tolerated; any other trailing data is not.
+    footer = "\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+    hosted = dict(comment, body=comment["body"] + footer)
+    assert receiver.response_material(hosted, binding, ident, owner) == response
+    assert inspect_claim_response(hosted, binding, ident, owner, response, receiver) == "ACCEPTED"
+    for tail in (footer + footer, "\n\n---\n_Generated by [Other](https://x)_", footer.replace("Claude Code", "Claude")):
+        assert receiver.response_material(dict(comment, body=comment["body"] + tail), binding, ident, owner) is None
     try:
         build(dict(request, effect_authority=True), ident, material, receiver)
     except ValueError:

@@ -1,0 +1,221 @@
+{
+  "schema_version": "LF_CREATOR_DEVELOPMENT_PLAN_CANDIDATE_V1",
+  "status": "CANDIDATE_NOT_ADMITTED",
+  "objective": "Recompose the Profile Creator source, preserving prior verified improvements and reusing the current Harness, without invoking Profile Update or Router during development.",
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "cost_mode": "ZERO_COST_ONLY",
+  "exclusions": [
+    "Router invocation",
+    "Profile Update invocation",
+    "production writes",
+    "merge to main",
+    "official activation",
+    "new profile creation or live integration in this development mandate",
+    "parallel dispatcher or registry"
+  ],
+  "baseline": {
+    "operation": "CREACION_PERFIL_LF",
+    "expected_active_steps": 40,
+    "source_pack": "skills/profile_creator/SKILL.md",
+    "contract": "gobernanza/contratos/contrato_perfil_lf.yaml",
+    "preservation_candidate_branch": "codex/lf-creator-knowledge-preservation-v1",
+    "reconciliation": "Resolve exact HEAD, baseline revisions and existing evidence at admission. Do not import historical PASS or alter historical pins."
+  },
+  "native_carrier": {
+    "policy": "POL-LF-HARNESS-MODULAR-CONFIGURATION",
+    "entry": "MANDATE_ENTRY_REQUIRED",
+    "existing_config": "LF_NATIVE_OPERATION_CONFIG",
+    "receiver": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+    "max_steps_per_isolated_run": 8,
+    "identity": "Recover exact mandate and existing execution from competent authorities before admission. Native PG17 run IDs and local receipts are not a persistent parent across runs.",
+    "continuation": "Read canonical cursor, pinned step contracts and receipts; do not infer completion from CI or a Git commit. Reconcile completed child receipts against the original authorized plan before choosing the next eligible operation.",
+    "transport_preflight": {
+      "state": "ADMISSION_OBSERVED_CONSUMPTION_PENDING",
+      "incident_pattern": "NATIVE_RESPONSE_TIMEOUT_NONTERMINAL",
+      "observed_cause": "The authenticated carrier emitted a CLAIM; no corresponding response was recorded before the receiver deadline.",
+      "prevention": "Keep the active agent on the admitted dispatch until its real CLAIM and EVALUATE receipts are read back. Use the existing canonical response generator or exact carrier-issued claim body. Never replay an expired offer or treat an isolated destroyed database as a durable execution.",
+      "recovery": "Retain original configuration identity, reconcile prior archive through the existing carrier, obtain a fresh eligible admission and observe the successor cursor.",
+      "learning_state": "CANDIDATE_NOT_REGISTERED_IN_CANONICAL_EKB",
+      "evidence_source": "Recover exact terminal log and admitted archive from the current mandate's existing carrier history; concrete occurrence references belong in the tracker, not executable plan configuration."
+    }
+  },
+  "stages": [
+    {
+      "id": "M00",
+      "depends_on": [],
+      "purpose": "Bind the development plan to the existing Harness construction carrier.",
+      "acceptance": [
+        "Recover original plan and existing candidate",
+        "Recalibrate remaining development operations",
+        "Map plan to supported carrier contract",
+        "Verify actual admission with pins and execution identity",
+        "Observe actual next cursor and recoverable receipt"
+      ],
+      "evidence": [
+        "plan source and exact revision",
+        "carrier configuration",
+        "admission receipt",
+        "cursor and recorder readback"
+      ]
+    },
+    {
+      "id": "M01",
+      "depends_on": [
+        "M00"
+      ],
+      "purpose": "Reconcile 40-step incumbent, candidate and donor improvements without recreating prior evidence.",
+      "acceptance": [
+        "Every active step mapped to current contract and functional family",
+        "Previous PASS preserved only where exact compatibility proven",
+        "Donor knowledge and unresolved dispositions accounted"
+      ],
+      "evidence": [
+        "step/contract coverage matrix",
+        "source and evidence inventory",
+        "gap and dependency map"
+      ]
+    },
+    {
+      "id": "M02",
+      "depends_on": [
+        "M01"
+      ],
+      "purpose": "Consolidate applicable normative obligations and canonical identity/artifact compatibility.",
+      "acceptance": [
+        "Resolve authoritative rule references and source version",
+        "Distinguish entity identity from output type",
+        "Verify existing reusable controls; do not recreate normative catalog"
+      ],
+      "evidence": [
+        "normative references",
+        "compatibility tests and unresolved authority list"
+      ]
+    },
+    {
+      "id": "M03",
+      "depends_on": [
+        "M02"
+      ],
+      "purpose": "Recompose Creator method and construction contracts with dynamic discovery.",
+      "acceptance": [
+        "Each required output has owner, input, contract and evidence",
+        "Discover compatible capabilities by interface",
+        "No new shared authority or hardcoded provider selection"
+      ],
+      "evidence": [
+        "candidate contract diff",
+        "dependency and compatibility tests"
+      ]
+    },
+    {
+      "id": "M04",
+      "depends_on": [
+        "M03"
+      ],
+      "purpose": "Preserve verified donor knowledge and exact artifacts in the reconstructed pack.",
+      "acceptance": [
+        "Every relevant item has an evidenced disposition",
+        "Preserve provenance, destination and material binding",
+        "Retain historical evidence without transferring judgments"
+      ],
+      "evidence": [
+        "preservation inventory",
+        "binding and replay tests",
+        "semantic review handoff"
+      ]
+    },
+    {
+      "id": "M05",
+      "depends_on": [
+        "M04"
+      ],
+      "purpose": "Recompose judges, mini-judges and validators as specialized consumers.",
+      "acceptance": [
+        "Criteria discovered from applicable authority",
+        "Missing, foreign and stale evidence rejected",
+        "Independent evaluation not replaced by self-assessment"
+      ],
+      "evidence": [
+        "judge and criterion coverage",
+        "negative and positive tests",
+        "independent qualification evidence where required"
+      ]
+    },
+    {
+      "id": "M06",
+      "depends_on": [
+        "M05"
+      ],
+      "purpose": "Integrate Harness continuity, recovery, context and learning without duplicate engines.",
+      "acceptance": [
+        "Resume exact pinned operation without rerunning clean work",
+        "Repair material failure with bounded D07 budget",
+        "Verify actual consumption, enforcement and EKB disposition"
+      ],
+      "evidence": [
+        "interruption and replay traces",
+        "cursor/receipt readback",
+        "recovery and learning evidence"
+      ]
+    },
+    {
+      "id": "M07",
+      "depends_on": [
+        "M06"
+      ],
+      "purpose": "Qualify the reconstructed source candidate in isolation.",
+      "acceptance": [
+        "40/40 step dispositions verified",
+        "Applicable tests and negative controls pass on exact candidate",
+        "No outstanding indispensable development defect",
+        "Explicit separation from publication and live profile tests"
+      ],
+      "evidence": [
+        "exact candidate SHA",
+        "PG17 and PASE qualification",
+        "independent semantic judgment and development closure readback"
+      ]
+    }
+  ],
+  "future_scope": [
+    "M08 governed publication",
+    "M09 new profile construction",
+    "M10 integration and live Harness tests"
+  ],
+  "initial_carrier_config": {
+    "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+    "steps": [
+      {
+        "step_id": "verify_creator_development_plan",
+        "kind": "EVALUATE",
+        "purpose": "Evaluate the approved direct-development plan and exact sources; verify scope and next eligible development operation without effects.",
+        "criteria": [
+          "Development scope and exclusions are explicit",
+          "Plan maps to existing Harness without a parallel dispatcher",
+          "Historical evidence is not treated as current execution",
+          "M01 eligibility is gated by M00 admission and cursor evidence"
+        ],
+        "source_paths": [
+          "sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json",
+          "sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md",
+          "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
+        ]
+      },
+      {
+        "step_id": "verify_creator_development_handoff",
+        "kind": "EVALUATE",
+        "purpose": "Verify material receipt and exact next development obligation; do not assert cross-run durable execution from a local run.",
+        "criteria": [
+          "Prior step receipt is bound to the current execution",
+          "Next obligation is derived from the plan and observed cursor",
+          "No production or publication authority is granted"
+        ],
+        "source_paths": [
+          "sandbox/lf_contract_gate_test/profile_creator_development/plan.v1.json",
+          "skills/profile_creator/SKILL.md",
+          "gobernanza/contratos/contrato_perfil_lf.yaml"
+        ]
+      }
+    ]
+  }
+}

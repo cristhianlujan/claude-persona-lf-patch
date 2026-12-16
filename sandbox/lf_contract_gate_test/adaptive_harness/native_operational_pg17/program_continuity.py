@@ -1,0 +1,425 @@
+"""Generic staged-program continuity between isolated native carriers.
+
+A staged program (any plan whose stages declare ``id`` and ``depends_on``) is
+executed as a chain of isolated carriers. Each carrier already publishes an
+authenticated ``LF_NATIVE_EXIT_CONTINUATION_V1`` delivery at its verified local
+exit. This module lets the next carrier consume exactly that delivery:
+
+* the owner event pins the plan by path, commit and content digest and names
+  the stage it executes;
+* the predecessor delivery must be the authenticated bot comment on the same
+  tracking issue, bound to the same program and to the declared receipt digest;
+* the predecessor stage must be a dependency of the current stage, or the same
+  stage (continuation of an unfinished stage). Advancing to another stage
+  requires that the predecessor carrier was declared ``closes_stage`` and its
+  local terminal readback was verified; a partial exit only admits a
+  continuation of its own stage;
+* consumption is recorded once with ``LF_NATIVE_SUCCESSOR_ADMISSION_V1``. GitHub
+  comment ids are monotonic, so the earliest admission citing a predecessor
+  wins and any other consumer fails closed. Re-running the same consumer is
+  idempotent.
+
+Nothing here creates a dispatcher, registry, lease or effect authority. A
+successful admission only proves that this carrier is the unique successor of
+a verified local exit; it never attests global completion of the program.
+"""
+import base64
+import hashlib
+import json
+import re
+import subprocess
+
+EXIT_PREFIX = "LF_NATIVE_EXIT_CONTINUATION_V1\n"
+ADMISSION_PREFIX = "LF_NATIVE_SUCCESSOR_ADMISSION_V1\n"
+BOT = "github-actions[bot]"
+HEX64 = re.compile(r"[0-9a-f]{64}")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+STAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]{0,255}")
+MAX_PREDECESSORS = 8
+
+
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def require(ok, code):
+    if not ok:
+        raise RuntimeError(code)
+
+
+def program_spec(config):
+    """Validate the optional owner-declared program; None keeps legacy behavior."""
+    if "program" not in config:
+        require("predecessors" not in config, "PROGRAM_PREDECESSOR_WITHOUT_PROGRAM")
+        return None
+    p = config["program"]
+    require(isinstance(p, dict) and set(p) - {"closes_stage"} == {"plan_path", "plan_ref", "plan_sha256", "stage_id"}
+            and isinstance(p.get("closes_stage", False), bool), "PROGRAM_SPEC_INVALID")
+    path = p["plan_path"]
+    require(isinstance(path, str) and PATH.fullmatch(path) and ".." not in path.split("/")
+            and not path.startswith("/"), "PROGRAM_SPEC_INVALID")
+    require(isinstance(p["plan_ref"], str) and COMMIT.fullmatch(p["plan_ref"]), "PROGRAM_SPEC_INVALID")
+    require(isinstance(p["plan_sha256"], str) and HEX64.fullmatch(p["plan_sha256"]), "PROGRAM_SPEC_INVALID")
+    require(isinstance(p["stage_id"], str) and STAGE.fullmatch(p["stage_id"]), "PROGRAM_SPEC_INVALID")
+    preds = config.get("predecessors", [])
+    require(isinstance(preds, list) and len(preds) <= MAX_PREDECESSORS, "PROGRAM_PREDECESSOR_INVALID")
+    seen = set()
+    for item in preds:
+        require(isinstance(item, dict) and set(item) == {"exit_comment_id", "receipt_sha256"}
+                and type(item["exit_comment_id"]) is int and item["exit_comment_id"] > 0
+                and isinstance(item["receipt_sha256"], str) and HEX64.fullmatch(item["receipt_sha256"])
+                and item["exit_comment_id"] not in seen, "PROGRAM_PREDECESSOR_INVALID")
+        seen.add(item["exit_comment_id"])
+    return {**p, "closes_stage": p.get("closes_stage", False),
+            "predecessors": sorted(preds, key=lambda x: x["exit_comment_id"])}
+
+
+def load_plan(receiver, spec):
+    """Read the pinned plan bytes from the repository at the exact commit."""
+    raw = receiver.gh(f"repos/{receiver.repo}/contents/{spec['plan_path']}?ref={spec['plan_ref']}")
+    require(isinstance(raw, dict) and raw.get("type") == "file" and raw.get("encoding") == "base64",
+            "PROGRAM_PLAN_UNREADABLE")
+    data = base64.b64decode(raw.get("content") or "")
+    require(hashlib.sha256(data).hexdigest() == spec["plan_sha256"], "PROGRAM_PLAN_DIGEST_MISMATCH")
+    try:
+        plan = json.loads(data.decode("utf-8"))
+    except ValueError:
+        raise RuntimeError("PROGRAM_PLAN_INVALID")
+    stages = plan.get("stages") if isinstance(plan, dict) else None
+    require(isinstance(stages, list) and stages, "PROGRAM_PLAN_INVALID")
+    index = {}
+    for s in stages:
+        require(isinstance(s, dict) and isinstance(s.get("id"), str) and s["id"] not in index
+                and isinstance(s.get("depends_on"), list)
+                and all(isinstance(d, str) for d in s["depends_on"]), "PROGRAM_PLAN_INVALID")
+        index[s["id"]] = s
+    require(all(d in index for s in stages for d in s["depends_on"]), "PROGRAM_PLAN_INVALID")
+    require(spec["stage_id"] in index, "PROGRAM_STAGE_UNKNOWN")
+    return index
+
+
+def program_identity(receiver, spec):
+    """Transversal identity: same plan content on the same repository and tracker."""
+    material = {"repository": receiver.repo, "tracking_issue": receiver.issue,
+                "plan_path": spec["plan_path"], "plan_sha256": spec["plan_sha256"]}
+    return {**material, "program_sha256": hashlib.sha256(compact(material).encode()).hexdigest()}
+
+
+def read_exit(receiver, item):
+    c = receiver.gh(f"repos/{receiver.repo}/issues/comments/{item['exit_comment_id']}")
+    body = c.get("body") if isinstance(c, dict) else None
+    require(c.get("id") == item["exit_comment_id"]
+            and str(c.get("issue_url", "")).endswith(f"/repos/{receiver.repo}/issues/{receiver.issue}")
+            and c.get("user", {}).get("login") == BOT
+            and isinstance(body, str) and body.startswith(EXIT_PREFIX),
+            "PROGRAM_PREDECESSOR_NOT_AUTHENTICATED")
+    try:
+        material = json.loads(body[len(EXIT_PREFIX):])
+    except ValueError:
+        raise RuntimeError("PROGRAM_PREDECESSOR_NOT_AUTHENTICATED")
+    require(isinstance(material, dict) and material.get("action") == "CONTINUE_CANONICAL_NEXT_CONTRACT"
+            and material.get("effect_authority") is False
+            and material.get("global_completion_attested") is False,
+            "PROGRAM_PREDECESSOR_NOT_AUTHENTICATED")
+    require(material.get("receipt_sha256") == item["receipt_sha256"], "PROGRAM_PREDECESSOR_RECEIPT_MISMATCH")
+    return material
+
+
+def verify_predecessors(receiver, spec, stages, identity):
+    """Every dependency of the stage must be satisfied by a verified exit.
+
+    A predecessor of the same stage is a continuation of unfinished work; its
+    exit only carries this program identity if it was itself admitted under
+    these rules, so its own dependencies were already verified.
+    """
+    stage = stages[spec["stage_id"]]
+    verified = []
+    for item in spec["predecessors"]:
+        material = read_exit(receiver, item)
+        prog = material.get("program")
+        require(isinstance(prog, dict) and prog.get("program_sha256") == identity["program_sha256"],
+                "PROGRAM_PREDECESSOR_FOREIGN_PROGRAM")
+        prev = prog.get("stage_id")
+        require(prev == spec["stage_id"] or prev in stage["depends_on"], "PROGRAM_STAGE_NOT_ELIGIBLE")
+        # A different stage only advances from a verified stage closure.
+        require(prev == spec["stage_id"] or prog.get("stage_closed") is True, "PROGRAM_PREDECESSOR_STAGE_NOT_CLOSED")
+        verified.append({"exit_comment_id": item["exit_comment_id"], "receipt_sha256": item["receipt_sha256"],
+                         "stage_id": prev, "local_mandate": material.get("local_mandate")})
+    # Two exits from the same producing stage/PR are not two predecessors.
+    keys=[stage_key(identity["program_sha256"],v) for v in verified]
+    require(len(keys)==len(set(keys)), "PROGRAM_PREDECESSOR_DUPLICATE_PRODUCER")
+    covered = {v["stage_id"] for v in verified}
+    continuation = spec["stage_id"] in covered
+    require(continuation or set(stage["depends_on"]) <= covered, "PROGRAM_PREDECESSOR_REQUIRED")
+    return verified
+
+
+def _admissions(receiver):
+    out = []
+    for c in receiver.comments():
+        body = c.get("body")
+        if (c.get("user", {}).get("login") != BOT or not isinstance(body, str)
+                or not body.startswith(ADMISSION_PREFIX) or type(c.get("id")) is not int):
+            continue
+        try:
+            material = json.loads(body[len(ADMISSION_PREFIX):])
+        except ValueError:
+            continue
+        if isinstance(material, dict):
+            out.append((c, material))
+    return sorted(out, key=lambda x: x[0]["id"])
+
+
+def _keys(material):
+    """Ownership keys of an admission: each exact exit, plus one key per
+    (program, predecessor stage, producing PR). The stage key makes reruns of
+    one producer (several exits) a single consumable unit, so a chain cannot fork."""
+    ids = material.get("predecessor_exit_comment_ids")
+    if not isinstance(ids, list) or not ids:
+        return []
+    stage_keys = material.get("predecessor_stage_keys") or []
+    return [f"exit:{i}" for i in ids] + [k for k in stage_keys if isinstance(k, str)]
+
+
+def _owners(admissions):
+    """All-or-nothing ownership: in id order, an admission wins only if every
+    key it holds is still unowned; a losing admission owns nothing."""
+    owners = {}
+    for c, material in admissions:
+        keys = _keys(material)
+        if keys and all(k not in owners for k in keys):
+            for k in keys:
+                owners[k] = c
+    return owners
+
+
+def _owner(admissions, exit_id):
+    return _owners(admissions).get(f"exit:{exit_id}")
+
+
+def stage_key(program_sha256, verified_item):
+    producer = (verified_item.get("local_mandate") or {}).get("pr_number")
+    require(type(producer) is int and producer > 0, "PROGRAM_PREDECESSOR_NOT_AUTHENTICATED")
+    return f"stage:{program_sha256}:{verified_item['stage_id']}:pr{producer}"
+
+
+def admission_material(receiver, identity, spec, verified):
+    """Shared canonical reservation identity for publisher and read-only consumer."""
+    ids = [v["exit_comment_id"] for v in verified]
+    return {"program_sha256": identity["program_sha256"], "stage_id": spec["stage_id"],
+                "predecessor_exit_comment_ids": ids,
+                "predecessor_receipt_sha256s": [v["receipt_sha256"] for v in verified],
+                "predecessor_stage_keys": sorted({stage_key(identity["program_sha256"], v) for v in verified}),
+                "consumer": {"repository": receiver.repo, "pr_number": receiver.pr_number,
+                             "branch": receiver.branch,
+                             # Same PR with a changed owner mandate is a different consumer.
+                             "mandate_sha256": spec.get("consumer_mandate_sha256")},
+                "state": "SUCCESSOR_ADMITTED_NOT_COMPLETE",
+                "global_completion_attested": False, "effect_authority": False}
+
+
+def read_predecessor_admission(receiver, identity, spec, verified):
+    """Read the existing native publisher's exclusive reservation, never POST.
+
+    A replay of the exact mandate is valid ownership, not a new execution
+    receipt. An absent unowned reservation is the only retryable state.
+    """
+    material = admission_material(receiver, identity, spec, verified)
+    body = ADMISSION_PREFIX + compact(material)
+    keys = _keys(material)
+    require(bool(keys), "PROGRAM_PREDECESSOR_REQUIRED")
+    admissions = _admissions(receiver)
+    exact = [c for c, _ in admissions if c.get("body") == body]
+    require(len(exact) <= 1, "PROGRAM_SUCCESSOR_ADMISSION_AMBIGUOUS")
+    owners = _owners(admissions)
+    if not exact:
+        require(all(k not in owners for k in keys), "PROGRAM_PREDECESSOR_ALREADY_CONSUMED")
+        return None
+    posted = exact[0]
+    require(all(owners.get(k, {}).get("id") == posted["id"] for k in keys),
+            "PROGRAM_PREDECESSOR_ALREADY_CONSUMED")
+    return {"state": "SUCCESSOR_ADMITTED_NOT_COMPLETE", "comment_id": posted["id"],
+            "body_sha256": hashlib.sha256(body.encode()).hexdigest(), "material": material}
+
+
+def claim_predecessors(receiver, identity, spec, verified):
+    """Record single consumption; the earliest admission citing an exit wins."""
+    material = admission_material(receiver, identity, spec, verified)
+    body = ADMISSION_PREFIX + compact(material)
+
+    keys = _keys(material)
+
+    def winner_check(admissions, mine):
+        owners = _owners(admissions)
+        for k in keys:
+            first = owners.get(k)
+            require(first is not None and first.get("id") == mine,
+                    "PROGRAM_PREDECESSOR_ALREADY_CONSUMED")
+
+    admissions = _admissions(receiver)
+    exact = [c for c, _ in admissions if c.get("body") == body]
+    require(len(exact) <= 1, "PROGRAM_SUCCESSOR_ADMISSION_AMBIGUOUS")
+    if exact:
+        posted = exact[0]
+    else:
+        owners = _owners(admissions)
+        for k in keys:
+            require(k not in owners, "PROGRAM_PREDECESSOR_ALREADY_CONSUMED")
+        try:
+            posted = receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments",
+                                 "--method", "POST", "-f", "body=" + body)
+        except (RuntimeError, subprocess.TimeoutExpired):
+            # Ambiguous write: read back, never repeat blindly.
+            posted = None
+    admissions = _admissions(receiver)
+    exact = [c for c, _ in admissions if c.get("body") == body]
+    require(len(exact) == 1 and (posted is None or exact[0].get("id") == posted.get("id")),
+            "PROGRAM_SUCCESSOR_ADMISSION_UNVERIFIED")
+    winner_check(admissions, exact[0]["id"])
+    return {"state": "SUCCESSOR_ADMITTED_NOT_COMPLETE", "comment_id": exact[0]["id"],
+            "body_sha256": hashlib.sha256(body.encode()).hexdigest(), "material": material}
+
+
+def acceptance_coverage(stage, config):
+    """A declared stage closure must evaluate every acceptance item of the
+    plan stage verbatim among the carrier's step criteria."""
+    acceptance = stage.get("acceptance")
+    require(isinstance(acceptance, list) and acceptance and all(isinstance(a, str) for a in acceptance),
+            "PROGRAM_STAGE_ACCEPTANCE_UNDECLARED")
+    criteria = set()
+    for key in ("steps", "parent_steps"):
+        for step in config.get(key) or []:
+            for c in (step.get("criteria") or []) if isinstance(step, dict) else []:
+                if isinstance(c, str):
+                    criteria.add(c)
+    missing = [a for a in acceptance if a not in criteria]
+    require(not missing, "PROGRAM_STAGE_ACCEPTANCE_NOT_COVERED")
+    return len(acceptance)
+
+
+def verify_program_stage(receiver, config, mandate=None):
+    """Read-only check before local setup. No consumption is recorded here.
+
+    Returns None when the owner event declares no program (legacy carriers).
+    """
+    spec = program_spec(config)
+    if spec is None:
+        return None
+    stages = load_plan(receiver, spec)
+    covered = acceptance_coverage(stages[spec["stage_id"]], config) if spec["closes_stage"] else 0
+    identity = program_identity(receiver, spec)
+    verified = verify_predecessors(receiver, spec, stages, identity)
+    mandate_sha = (mandate or {}).get("mandate_sha256")
+    require(mandate_sha is None or (isinstance(mandate_sha, str) and HEX64.fullmatch(mandate_sha)),
+            "PROGRAM_SPEC_INVALID")
+    spec = {**spec, "consumer_mandate_sha256": mandate_sha}
+    return {"acceptance_items_covered": covered, "program_sha256": identity["program_sha256"], "plan_path": spec["plan_path"],
+            "plan_ref": spec["plan_ref"], "plan_sha256": spec["plan_sha256"],
+            "stage_id": spec["stage_id"], "closes_stage": spec["closes_stage"],
+            "predecessors": verified, "admission_comment_id": None, "entry_stage": not verified,
+            "_spec": spec, "_identity": identity}
+
+
+def claim_program_stage(receiver, program):
+    """Record consumption only after the local operation is admitted and open.
+    A later local failure keeps the reservation with this same consumer, which
+    can re-run idempotently; no other carrier can take it over."""
+    if program is None or not program["predecessors"]:
+        return program
+    # Re-verify at claim time: the exits must be unchanged since setup.
+    verified = verify_predecessors(receiver, program["_spec"],
+                                   load_plan(receiver, program["_spec"]), program["_identity"])
+    require(verified == program["predecessors"], "PROGRAM_PREDECESSOR_CHANGED")
+    admission = claim_predecessors(receiver, program["_identity"], program["_spec"], verified)
+    return {**program, "admission_comment_id": admission["comment_id"]}
+
+
+def public_view(program):
+    return {k: v for k, v in program.items() if not k.startswith("_")}
+
+
+def admit_program_stage(receiver, config, mandate=None):
+    """Verify and claim in one call (used by tests and non-runner callers)."""
+    return claim_program_stage(receiver, verify_program_stage(receiver, config, mandate))
+
+
+def pase_evaluate_admission_readback():
+    """Ordinary PASE consumes the native carrier's reservation in read-only mode.
+
+    The owner event independently selects the existing native receiver job.
+    That job remains the only publisher, and retains PG17 admission, D07
+    inheritance and native EVALUATE dispatch. This check attests ownership,
+    never current-run execution completion or permission to merge.
+    """
+    import os
+    import runpy
+    import time
+    from pathlib import Path
+
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+    body = event["pull_request"]["body"] or ""
+    matches = re.findall(r"(?ms)^<!-- LF_NATIVE_OPERATION_CONFIG\n(.*?)\n-->\s*$", body)
+    require(len(matches) == 1 and "<!-- LF_PASE_RECOVERY -->" not in body
+            and "<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->" not in body,
+            "NATIVE_OPERATION_CONFIG_REQUIRED")
+    config = json.loads(matches[0])
+    spec = program_spec(config)
+    if spec is None or not spec["predecessors"]:
+        print("SKIP_PASE_EVALUATE_NO_PROGRAM_SUCCESSOR", flush=True)
+        return
+    steps = config.get("steps")
+    parents = config.get("parent_steps", [])
+    require(isinstance(steps, list) and bool(steps) and isinstance(parents, list)
+            and all(isinstance(s, dict) for s in steps + parents),
+            "NATIVE_OPERATION_CONFIG_INVALID")
+    if not any(s.get("kind", "EVALUATE") == "EVALUATE" for s in steps + parents):
+        print("SKIP_PASE_NO_EVALUATE_SUCCESSOR", flush=True)
+        return
+    root = Path.cwd()
+    receiver_class = runpy.run_path(str(root / "scripts/lf_profile_native_resume.py"),
+                                    run_name="pase_evaluate_receiver")["GitHubIssueDispatchReceiver"]
+
+    class ReadOnlyReceiver(receiver_class):
+        def gh(self, path, *args):
+            require(all(a in ("--paginate", "--slurp") for a in args),
+                    "PASE_EVALUATE_READ_ONLY_REQUIRED")
+            return super().gh(path, *args)
+
+        def sql(self, *args, **kwargs):
+            raise RuntimeError("PASE_EVALUATE_READ_ONLY_REQUIRED")
+
+    receiver = ReadOnlyReceiver.from_environment()
+    require(receiver is not None, "NATIVE_SANDBOX_RECEIVER_REQUIRED")
+    runner = runpy.run_path(str(Path(__file__).with_name("runner.py")))
+    runner["require_current"](receiver, "NATIVE_HEAD_CHANGED")
+    mandate = runner["direct_mandate_identity"](receiver, config)
+    owner = receiver.gh(f"repos/{receiver.repo}")["owner"]["id"]
+    issue = receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}")
+    require(issue.get("number") == receiver.issue and issue.get("state") == "open"
+            and issue.get("pull_request") is None and issue.get("user", {}).get("id") == owner,
+            "NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED")
+    program = verify_program_stage(receiver, config, mandate)
+    deadline = time.monotonic() + 600
+    while True:
+        runner["require_current"](receiver, "NATIVE_HEAD_CHANGED")
+        # Re-read the exact predecessor material; a changed exit is not an
+        # eligible reservation even when an earlier comment still exists.
+        verified = verify_predecessors(receiver, program["_spec"],
+                                       load_plan(receiver, program["_spec"]), program["_identity"])
+        require(verified == program["predecessors"], "PROGRAM_PREDECESSOR_CHANGED")
+        receipt = read_predecessor_admission(receiver, program["_identity"],
+                                             program["_spec"], verified)
+        if receipt is not None:
+            runner["require_current"](receiver, "NATIVE_HEAD_CHANGED")
+            print("LF_PASE_EVALUATE_SUCCESSOR_ADMISSION_READBACK=" + compact({
+                "reservation": receipt, "head_sha": receiver.head,
+                "pase_run_id": receiver.run, "current_execution_completed": False,
+                "global_completion_attested": False, "effect_authority": False}), flush=True)
+            return
+        require(time.monotonic() < deadline, "PASE_EVALUATE_SUCCESSOR_ADMISSION_NOT_DELIVERED")
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    pase_evaluate_admission_readback()

@@ -221,4 +221,5 @@ BEGIN
  RAISE NOTICE 'LF_HARNESS_SANDBOX_CONTRACT_BINDING_CANDIDATE_PASS cases=8 effect_authority=false';
 END $sandbox_contract$;
 \ir test_d03_producer_ledger_pg17.sql
+\ir test_d03_generic_materializer_pg17.sql
 ROLLBACK;

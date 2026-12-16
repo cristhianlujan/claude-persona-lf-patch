@@ -108,6 +108,19 @@ RETURNS jsonb LANGUAGE sql STABLE AS $calc$
       'fact_resolver_refs','{"execution_pinned_required_contract_preserved":"fixture/pip/pin-preserved"}'::jsonb)))))),
   'package_digest',repeat('b',64),'calculation_digest',repeat('c',64),'effect_authority',false)
 $calc$;
+-- Pause only previously seeded local fixture executions and restore
+-- immediately after qualifying the actual atomic release.
+CREATE TEMP TABLE d03_release_fixture_active AS
+ SELECT e.execution_id,e.status FROM public.lf_operation_execution e
+ WHERE e.status='IN_PROGRESS' AND EXISTS(
+ SELECT 1 FROM private.lf_execution_transition_receipts_v1 r
+ WHERE r.execution_id=e.execution_id AND r.decision_material#>>'{occurrence_binding,phase}'='PREPARED');
+UPDATE public.lf_operation_execution e SET status='COMPLETED'
+ FROM d03_release_fixture_active f WHERE e.execution_id=f.execution_id;
+\ir d03_generic_materializer_candidate.sql
+UPDATE public.lf_operation_execution e SET status=f.status
+ FROM d03_release_fixture_active f WHERE e.execution_id=f.execution_id;
+DROP TABLE d03_release_fixture_active;
 DO $flow$
 DECLARE e text:='EXEC-D03-'||gen_random_uuid()::text; le text:='EXEC-LEDGER-'||gen_random_uuid()::text;
  orch text:='EXEC-ORCH-'||gen_random_uuid()::text; cap text:='FIXTURE_D03_PRODUCER';

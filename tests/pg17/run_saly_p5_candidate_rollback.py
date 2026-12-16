@@ -200,10 +200,10 @@ def main():
                     and run_id>0 and run_attempt>0,"P5_CI_RECEIPT_IDENTITY_INVALID")
             payload.update(head_sha=head,run_id=run_id,run_attempt=run_attempt)
         encoded=json.dumps(payload,sort_keys=True,ensure_ascii=False,separators=(",",":"))
-        receipt_path=os.environ.get("P5_CI_RECEIPT_PATH")
-        if receipt_path:
-            require(os.environ.get("GITHUB_ACTIONS")=="true","P5_CI_RECEIPT_IDENTITY_REQUIRED")
-            Path(receipt_path).write_text(encoded,encoding="utf-8")
+        output=os.environ.get("P5_CI_RECEIPT_PATH")
+        if output:
+            require(os.environ.get("GITHUB_ACTIONS")=="true" and "head_sha" in payload,"P5_CI_ARTIFACT_IDENTITY_REQUIRED")
+            Path(output).write_text(encoded+"\n",encoding="utf-8")
         print("LF_HARNESS_RECORDER_RECEIPT="+encoded,flush=True)
 
 if __name__=="__main__":
