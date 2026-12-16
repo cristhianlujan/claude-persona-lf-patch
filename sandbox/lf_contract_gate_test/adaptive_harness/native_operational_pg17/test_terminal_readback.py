@@ -70,6 +70,22 @@ class NativePreAdmissionProof(unittest.TestCase):
         log="\n".join("2000-01-01T00:00:00.0000000Z "+x for x in self.trace().splitlines())
         self.assertTrue(self.check(self.source,log))
 
+    def test_exact_syntax_failure_is_pre_admission(self):
+        import ast
+        bad=self.source.replace("def program_prior_recovery(receiver,program,mandate):",
+                                "def program_prior_recovery(receiver,program,mandate)")
+        with self.assertRaises(SyntaxError) as raised:
+            ast.parse(bad)
+        exc=raised.exception
+        line=bad.splitlines()[exc.lineno-1].strip()
+        log=("Traceback (most recent call last):\n"
+             +f'File "{self.path}", line {exc.lineno}\n    {line}\n'
+             +"    ^\n"
+             +f"SyntaxError: {exc.msg}\n")
+        self.assertTrue(self.check(bad,log))
+        self.assertFalse(self.check(bad,log+"NATIVE_PG17_ADMISSION_OPEN={}"))
+        self.assertFalse(self.check(bad,log.replace(f"line {exc.lineno}",f"line {exc.lineno+1}")))
+
     def program_trace(self):
         return ("Traceback (most recent call last):\n"
                 +self.frame("run","return _run(receiver,native_dispatch)")
@@ -83,6 +99,17 @@ class NativePreAdmissionProof(unittest.TestCase):
         self.assertFalse(self.check(self.source,self.program_trace()+"NATIVE_PG17_ADMISSION_OPEN={}"))
         self.assertFalse(self.check(self.source,self.program_trace().replace(
             "RuntimeError: NATIVE_PROGRAM_STAGE_REJECTED","RuntimeError: PROGRAM_PREDECESSOR_REQUIRED")))
+
+    def test_program_recovery_rejection_is_pre_admission(self):
+        log=("Traceback (most recent call last):\n"
+             +self.frame("run","return _run(receiver,native_dispatch)")
+             +self.frame("_run","prior=verify_program_recovery(receiver,program,mandate)")
+             +self.frame("verify_program_recovery",'require(False,"NATIVE_PROGRAM_STAGE_REJECTED")')
+             +self.frame("require","raise RuntimeError(code)")
+             +"RuntimeError: NATIVE_PROGRAM_STAGE_REJECTED\n")
+        self.assertTrue(self.check(self.source,log))
+        self.assertFalse(self.check(self.source,log+"NATIVE_PG17_ADMISSION_OPEN={}"))
+        self.assertFalse(self.check(self.source,log.replace("in verify_program_recovery","in foreign")))
 
     def test_missing_archive_is_not_proof(self):
         self.assertFalse(self.check(self.source,"missing receipt"))
@@ -165,6 +192,40 @@ class NativePreAdmissionProof(unittest.TestCase):
         self.assertFalse(self.check(self.source,log.replace(
             self.frame("require","raise RuntimeError(code)"),
             self.frame("require","raise RuntimeError(code)")*2)))
+
+
+class ClaimQualificationRunpyBoundary(unittest.TestCase):
+    def receipt(self,evidence):
+        return {"state":"NATIVE_OPERATION_NOT_COMPLETED","claim_qualification":evidence,
+                "exit_gate":{"state":"NONTERMINAL_CLAIM_PUBLISHED","qualification_only":True,
+                             "terminal_response_allowed":False,"durable_resume_attested":False}}
+
+    def test_foreign_runpy_pending_is_verified_and_nonterminal_pass(self):
+        import json
+        import os
+        import tempfile
+        from unittest.mock import patch
+        evidence={"binding":{"execution_id":"E","cursor_step":"s"},"effect_authority":False}
+        foreign=type("NativeClaimQualificationPending",(RuntimeError,),{})(
+            "NATIVE_CLAIM_QUALIFICATION_PENDING")
+        foreign.evidence=evidence
+        def raise_foreign(*_args,**_kwargs):
+            raise foreign
+        with tempfile.TemporaryDirectory() as td:
+            Path(td,"native-issue-dispatch-receipt.json").write_text(
+                json.dumps(self.receipt(evidence)),encoding="utf-8")
+            with patch.dict(os.environ,{"LF_NATIVE_CLAIM_QUALIFICATION":"true","TEST_DIR":td},clear=False):
+                with patch.dict(m["run"].__globals__,{"_run":raise_foreign}):
+                    self.assertEqual(m["run"](object(),None),0)
+
+    def test_generic_runtimeerror_same_text_is_not_qualification(self):
+        from unittest.mock import patch
+        def raise_generic(*_args,**_kwargs):
+            raise RuntimeError("NATIVE_CLAIM_QUALIFICATION_PENDING")
+        with patch.dict(m["run"].__globals__,{"_run":raise_generic}):
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_CLAIM_QUALIFICATION_PENDING"):
+                m["run"](object(),None)
+
 
 
 class TransientNativeCommentRead(unittest.TestCase):
@@ -536,6 +597,163 @@ class ExitGate(unittest.TestCase):
         before = m["admit_operation"](carrier, "POLICY-PROBE-OLD", "OP_POLICY_PROBE_OLD", steps,
                                       template, {}, scope)["modular_configuration"]
         self.assertEqual(before["snapshot"], source)
+
+        # Reuse the canonical staged-program verifier from main. GitHub event
+        # metadata is a fixture; the admission and operation revision are real PG17.
+        import base64
+        import hashlib
+        import uuid
+        nonce=uuid.uuid4().hex
+        plan_bytes=json.dumps({"stages":[{"id":"origin","depends_on":[],
+            "acceptance":steps[0]["criteria"]},{"id":"next","depends_on":["origin"]}]}).encode()
+        plan_sha=hashlib.sha256(plan_bytes).hexdigest()
+        origin=SimpleNamespace(sql=sql,repo=carrier.repo,head=head,event_sha=head,
+            run="program-"+nonce,branch="fixture-"+nonce,pr_number=1,issue=2)
+        def origin_gh(path):
+            self.assertEqual(path,f"repos/{origin.repo}/contents/fixture-plan.json?ref={head}")
+            return {"type":"file","encoding":"base64","content":base64.b64encode(plan_bytes).decode()}
+        origin.gh=origin_gh
+        cfg={"scope":scope,"steps":copy.deepcopy(steps),
+            "program":{"plan_path":"fixture-plan.json","plan_ref":head,
+                       "plan_sha256":plan_sha,"stage_id":"origin","closes_stage":True}}
+        mandate=m["direct_mandate_identity"](origin,cfg)
+        api=runpy.run_path(str(runtime/"program_continuity.py"))
+        program=api["verify_program_stage"](origin,cfg,mandate)
+        pin=m["admitted_program_binding"](program)
+        self.assertEqual(pin["consumer_mandate_sha256"],mandate["mandate_sha256"])
+        eid="PROGRAM-PROBE-"+nonce
+        op="OP_PROGRAM_PROBE_"+nonce.upper()
+        admitted=m["admit_operation"](origin,eid,op,cfg["steps"],template,{},scope,mandate,program=program)
+        revision=admitted["modular_configuration"]["operation_revision_sha256"]
+        readback=m["program_admission_readback"]
+        expected={"execution_program":pin,"operation_program":pin,
+                  "operation_revision_sha256":revision}
+        self.assertEqual(admitted["admission"]["outcome"],"ADMITTED")
+        self.assertEqual(admitted["program_admission_readback"],expected)
+        self.assertEqual(readback(origin,eid,pin,revision),expected)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED"):
+            readback(origin,"POLICY-PROBE-OLD",pin,revision)
+        wrong=copy.deepcopy(pin)
+        wrong["stage_id"]="next"
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED"):
+            readback(origin,eid,wrong,revision)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED"):
+            readback(origin,eid,pin,"f"*64)
+        foreign=SimpleNamespace(sql=sql,run=origin.run+"-foreign")
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED"):
+            readback(foreign,eid,pin,revision)
+        self.assertEqual(readback(origin,eid,pin,revision),expected)
+        print("LF_PROGRAM_ORIGIN_PG17=ADMITTED_PINNED_READBACK; NEGATIVES=4/4; AUTHORITY_FIXTURE=true",flush=True)
+
+        # Real PG17 origin and different admitted successor. The authenticated
+        # GitHub exit/terminal fixture models transport only, not a live judgment.
+        import io
+        import zipfile
+        def sha(value):
+            return hashlib.sha256(value.encode()).hexdigest()
+        # Material repair pins in the origin's actual admitted execution.
+        for number in (1,2,3):
+            sql("""WITH a AS (
+              INSERT INTO private.lf_operation_step_attempts_v1
+                (execution_id,step_id,step_order,attempt_no,tg_op,step_status,operation_code,
+                 target_code,contract_source,identity_verifiable,effect_class,outcome,
+                 build_sha256,artifact_sha256,evaluation_sha256,build_inputs,build_inputs_complete,
+                 reuse_decision,harness_overhead_ms)
+              VALUES(:'eid',:'cursor',1,:'n'::int,'INSERT','BLOCKED',:'op',:'head',
+                'PINNED_REVISION',true,'COGNITIVE_RESULT','FAIL',:'hash',:'hash',:'hash',
+                '{}'::jsonb,true,'FULL_BUILD_AND_JUDGE',0) RETURNING attempt_id
+            ), p AS (
+              SELECT attempt_id,jsonb_build_object('step_id',:'cursor',
+                'refusal',jsonb_build_object('attempt_id',attempt_id)) AS payload FROM a
+            ) INSERT INTO private.lf_execution_pins_v1
+                (execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+              SELECT :'eid','ARTIFACT','native-repair:'||attempt_id,
+                private.lf_canonical_sha256_v1(payload),payload,
+                (SELECT stage FROM private.lf_lifecycle_stages_v1 WHERE code='RECOVERY') FROM p;
+              SELECT to_jsonb(true);""",eid,steps[0]["step_id"],n=str(number),op=op,hash=sha(nonce+str(number)))
+        origin_init={**admitted,"direct_mandate":mandate,"local_parent_execution_id":eid}
+        proof=m["recovery_continuity_checkpoint"](origin,eid,[],None,origin_init)
+        self.assertEqual(proof["attempts_used"],3)
+        self.assertEqual(proof["program_binding"],pin)
+        receipt={"state":"LOCAL_PG17_NATIVE_OPERATION_COMPLETED","execution_id":eid,
+            "head_sha":head,"run_id":origin.run,"effect_authority":False,
+            "recovery_continuity":proof,"exit_gate":{"state":"TERMINAL_READBACK_VERIFIED",
+                "execution_id":eid,"open_dispatches":0,"lease_held":False,"effect_authority":False}}
+        receipt_sha=sha(m["compact"](receipt)+"\n")
+        exit_material={"action":"CONTINUE_CANONICAL_NEXT_CONTRACT","execution_id":eid,
+            "head_sha":head,"run_id":origin.run,"receipt_sha256":receipt_sha,
+            "local_mandate":mandate,"global_completion_attested":False,"effect_authority":False,
+            "program":{**{k:pin[k] for k in ("program_sha256","plan_path","plan_ref","plan_sha256","stage_id")},
+                       "stage_closed":True}}
+        exit_body=api["EXIT_PREFIX"]+m["compact"](exit_material)
+        comment_id=1
+        receipt["continuation_handoff"]={"state":"DELIVERED_NOT_CONSUMED","comment_id":comment_id,
+            "body_sha256":sha(exit_body),"material":exit_material}
+        raw=io.BytesIO()
+        with zipfile.ZipFile(raw,"w",compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr("native-issue-dispatch-receipt.json",m["compact"](receipt)+"\n")
+        archive=raw.getvalue()
+        # Fixture run id must be numeric for the existing archive transport.
+        # Use the exact origin run string in both metadata and receipt.
+        run_meta={"id":origin.run,"head_sha":head,"status":"completed","conclusion":"success",
+            "run_attempt":1,"event":"pull_request","head_repository":{"full_name":origin.repo},
+            "head_branch":origin.branch,"pull_requests":[{"number":origin.pr_number}]}
+        artifact_meta={"id":1,"name":"lf-native-issue-receiver-receipt","expired":False,
+            "digest":"sha256:"+hashlib.sha256(archive).hexdigest(),
+            "workflow_run":{"id":origin.run,"head_sha":head}}
+        target=SimpleNamespace(sql=sql,repo=origin.repo,head=head,event_sha=head,
+            run=origin.run+"-next",branch=origin.branch+"-next",pr_number=origin.pr_number+1,issue=origin.issue)
+        def target_gh(path):
+            if path==f"repos/{target.repo}/issues/comments/{comment_id}":
+                return {"id":comment_id,"user":{"login":"github-actions[bot]"},
+                    "issue_url":f"https://api.github.com/repos/{target.repo}/issues/{target.issue}","body":exit_body}
+            return origin_gh(path)
+        target.gh=target_gh
+        successor_cfg=copy.deepcopy(cfg)
+        successor_cfg["program"].update(stage_id="next",closes_stage=False)
+        successor_cfg["predecessors"]=[{"exit_comment_id":comment_id,"receipt_sha256":receipt_sha}]
+        successor_mandate=m["direct_mandate_identity"](target,successor_cfg)
+        successor_program=api["verify_program_stage"](target,successor_cfg,successor_mandate)
+        successor_pin=m["admitted_program_binding"](successor_program)
+        predecessor=successor_program["predecessors"][0]
+        helper=runpy.run_path(str(runtime/"native_response.py"))
+        verify=helper["read_program_recovery_archive"]
+        prior=verify(archive,artifact_meta,run_meta,exit_material,predecessor,successor_pin,successor_mandate)
+        self.assertEqual(prior["proof"],proof)
+        self.assertEqual(prior["proof"]["attempts_used"],3)
+        self.assertEqual(m["consolidate_recovery_archives"]([],prior),prior)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            verify(archive+b"bad",artifact_meta,run_meta,exit_material,predecessor,successor_pin,successor_mandate)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            verify(archive,artifact_meta,run_meta,exit_material,predecessor,
+                   dict(successor_pin,program_sha256="f"*64),successor_mandate)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            verify(archive,artifact_meta,run_meta,dict(exit_material,receipt_sha256="f"*64),
+                   predecessor,successor_pin,successor_mandate)
+        target_eid=eid+"-NEXT"
+        target_op=op+"_NEXT"
+        target_init=m["admit_operation"](target,target_eid,target_op,successor_cfg["steps"],template,{},scope,
+                                         successor_mandate,program=successor_program)
+        self.assertEqual(m["recovery_attempts_readback"](target,target_eid,[]),0)
+        with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            m["bind_prior_recovery"](target,target_eid,successor_mandate,
+                {**prior,"program_transfer":{**prior["program_transfer"],"program_binding":dict(successor_pin,stage_id="foreign")}})
+        m["bind_prior_recovery"](target,target_eid,successor_mandate,prior)
+        used=m["recovery_attempts_readback"](target,target_eid,[])
+        self.assertEqual(used,3)
+        # The same guard invoked by consume_operation before any repair dispatch.
+        policy_consumer=make.__globals__
+        with self.assertRaisesRegex(RuntimeError,"REPAIR_BUDGET_EXHAUSTED"):
+            m["require_recovery_budget"](policy_consumer,target_init["modular_configuration"]["snapshot"]["policy_payload"],used)
+        self.assertEqual(m["recovery_attempts_readback"](target,target_eid,[]),3)
+        target_proof=m["recovery_continuity_checkpoint"](target,target_eid,[],None,
+            {**target_init,"direct_mandate":successor_mandate,"local_parent_execution_id":target_eid,
+             "prior_recovery":prior})
+        self.assertEqual(target_proof["attempts_used"],3)
+        self.assertEqual(target_proof["ledger_readback"]["inherited_attempts_used"],3)
+        self.assertEqual(target_proof["prior_archive_digest"],artifact_meta["digest"])
+        self.assertFalse(target_proof["historical_approvals_transfer"])
+        print("LF_PROGRAM_D07_PG17=3_INHERITED; FOURTH_REPAIR_REFUSED; EXACT_ARCHIVE; AUTHORITY_FIXTURE=true",flush=True)
 
         # Use the complete admitted PG17 snapshot for both native call shapes.
         # Neither the ordinary contract nor its repair receives an event list.

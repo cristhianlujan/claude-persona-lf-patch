@@ -82,7 +82,7 @@ def inspect_evaluation_response(comment, binding, request_id, owner_id, receiver
 
 # The existing Actions artifact is the transport. It is not an execution
 # approval: only exact, authenticated, terminal sandbox provenance is accepted.
-def read_recovery_archive(archive, artifact, run, mandate):
+def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=False):
     import hashlib
     import io
     import zipfile
@@ -147,7 +147,63 @@ def read_recovery_archive(archive, artifact, run, mandate):
                  for k in ("artifact_sha256","error_sha256")))
     return {"proof":proof,"artifact_id":artifact["id"],"archive_digest":artifact["digest"],
             "source_run_id":str(run["id"]),"source_head_sha":run["head_sha"],
-            "effect_authority":False}
+            "effect_authority":False, **({"receipt":receipt} if include_receipt else {})}
+
+
+def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor,program_binding,mandate):
+    """Verify original archive, exact authenticated delivery and persisted program.
+    Never rewrite the producing mandate or transfer its judgments.
+    """
+    import hashlib
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    def need(ok):
+        if not ok: raise ValueError(code)
+    producer=predecessor.get("local_mandate")
+    need(isinstance(producer,dict) and producer==exit_material.get("local_mandate")
+         and producer.get("repository")==mandate.get("repository")
+         and producer.get("tracking_issue")==mandate.get("tracking_issue")
+         and producer.get("scope")==mandate.get("scope")
+         and producer.get("mandate_sha256")!=mandate.get("mandate_sha256")
+         and program_binding.get("consumer_mandate_sha256")==mandate.get("mandate_sha256")
+         and isinstance(program_binding.get("predecessors"),list)
+         and program_binding["predecessors"].count(predecessor)==1
+         and exit_material.get("receipt_sha256")==predecessor.get("receipt_sha256")
+         and exit_material.get("head_sha")==run.get("head_sha")
+         and str(exit_material.get("run_id"))==str(run.get("id"))
+         and run.get("conclusion")=="success")
+    verified=read_recovery_archive(archive,artifact,run,producer,include_receipt=True)
+    receipt=verified.pop("receipt")
+    proof=verified["proof"]
+    source=proof.get("program_binding") or {}
+    published=exit_material.get("program") or {}
+    gate=receipt.get("exit_gate") or {}
+    handoff=receipt.get("continuation_handoff") or {}
+    def canonical(value):
+        return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+    original={k:v for k,v in receipt.items() if k!="continuation_handoff"}
+    body="LF_NATIVE_EXIT_CONTINUATION_V1\n"+canonical(exit_material)
+    need(receipt.get("state")=="LOCAL_PG17_NATIVE_OPERATION_COMPLETED"
+         and gate.get("state")=="TERMINAL_READBACK_VERIFIED"
+         and gate.get("open_dispatches")==0 and gate.get("lease_held") is False
+         and gate.get("effect_authority") is False
+         and gate.get("execution_id")==receipt.get("execution_id")==exit_material.get("execution_id")
+         and proof.get("local_parent_execution_id")==receipt.get("execution_id")
+         and handoff.get("state")=="DELIVERED_NOT_CONSUMED"
+         and handoff.get("comment_id")==predecessor["exit_comment_id"]
+         and handoff.get("material")==exit_material
+         and handoff.get("body_sha256")==hashlib.sha256(body.encode()).hexdigest()
+         and hashlib.sha256((canonical(original)+"\n").encode()).hexdigest()==predecessor["receipt_sha256"]
+         and source.get("consumer_mandate_sha256")==producer.get("mandate_sha256")
+         and source.get("effect_authority") is False
+         and source.get("stage_id")==published.get("stage_id")==predecessor.get("stage_id")
+         and all(source.get(k)==published.get(k)==program_binding.get(k)
+                 for k in ("program_sha256","plan_path","plan_sha256"))
+         and source.get("plan_ref")==published.get("plan_ref")
+         and published.get("stage_closed")==source.get("closes_stage")
+         and (source["stage_id"]==program_binding["stage_id"] or published.get("stage_closed") is True))
+    return {**verified,"program_transfer":{"target_mandate":mandate,
+        "program_binding":program_binding,"predecessor":predecessor,"effect_authority":False}}
+
 
 
 def self_test(receiver):

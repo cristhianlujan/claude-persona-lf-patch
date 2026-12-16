@@ -2746,6 +2746,9 @@ jobs:
           LF_NATIVE_DISPATCH_RECEIVER: GITHUB_ISSUE_SANDBOX
           LF_NATIVE_OPERATIONAL_SANDBOX: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_OPERATION_CONFIG') }}
           LF_NATIVE_FIXTURE_PROBE: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->') }}
+          # Legacy operational carriers remain live. Explicit qualification
+          # does not certify a consumed operation or durable sandbox resume.
+          LF_NATIVE_CLAIM_QUALIFICATION: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_CLAIM_QUALIFICATION -->') }}
           LF_NATIVE_RESPONSE_TIMEOUT: "180"
           LF_NATIVE_LEASE_TTL: "240"
           LF_NATIVE_EVALUATION_READBACK_PROBE: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_EVALUATION_READBACK_PROBE -->') }}

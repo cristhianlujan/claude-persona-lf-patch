@@ -1,0 +1,21 @@
+{
+  "stages": [
+    {
+      "id": "origin",
+      "depends_on": [],
+      "acceptance": [
+        "Verify the exact public source and terminal receipt without effect authority"
+      ]
+    },
+    {
+      "id": "successor",
+      "depends_on": [
+        "origin"
+      ],
+      "acceptance": [
+        "Verify exclusive predecessor admission and inherited D07 budget",
+        "Consume EVALUATE and verify terminal readback without effect authority"
+      ]
+    }
+  ]
+}
