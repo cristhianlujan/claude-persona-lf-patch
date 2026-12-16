@@ -194,6 +194,40 @@ class NativePreAdmissionProof(unittest.TestCase):
             self.frame("require","raise RuntimeError(code)")*2)))
 
 
+class ClaimQualificationRunpyBoundary(unittest.TestCase):
+    def receipt(self,evidence):
+        return {"state":"NATIVE_OPERATION_NOT_COMPLETED","claim_qualification":evidence,
+                "exit_gate":{"state":"NONTERMINAL_CLAIM_PUBLISHED","qualification_only":True,
+                             "terminal_response_allowed":False,"durable_resume_attested":False}}
+
+    def test_foreign_runpy_pending_is_verified_and_nonterminal_pass(self):
+        import json
+        import os
+        import tempfile
+        from unittest.mock import patch
+        evidence={"binding":{"execution_id":"E","cursor_step":"s"},"effect_authority":False}
+        foreign=type("NativeClaimQualificationPending",(RuntimeError,),{})(
+            "NATIVE_CLAIM_QUALIFICATION_PENDING")
+        foreign.evidence=evidence
+        def raise_foreign(*_args,**_kwargs):
+            raise foreign
+        with tempfile.TemporaryDirectory() as td:
+            Path(td,"native-issue-dispatch-receipt.json").write_text(
+                json.dumps(self.receipt(evidence)),encoding="utf-8")
+            with patch.dict(os.environ,{"LF_NATIVE_CLAIM_QUALIFICATION":"true","TEST_DIR":td},clear=False):
+                with patch.dict(m,{"_run":raise_foreign}):
+                    self.assertEqual(m["run"](object(),None),0)
+
+    def test_generic_runtimeerror_same_text_is_not_qualification(self):
+        from unittest.mock import patch
+        def raise_generic(*_args,**_kwargs):
+            raise RuntimeError("NATIVE_CLAIM_QUALIFICATION_PENDING")
+        with patch.dict(m,{"_run":raise_generic}):
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_CLAIM_QUALIFICATION_PENDING"):
+                m["run"](object(),None)
+
+
+
 class TransientNativeCommentRead(unittest.TestCase):
     def scan(self, outcomes, deadline=100, clocks=None, guard=None):
         from unittest.mock import Mock, patch
