@@ -6,7 +6,17 @@ Before any write, follow the applicable [CLAUDE.md instructions](CLAUDE.md#rule-
 
 - [Continuity and CLAIM rules](#adaptive-harness-continuity-and-claim) for live work, native CLAIM and closure.
 - [Router and profile execution](CLAUDE.md#router-act-0001--operation-specific-entry-precedence-mandatory) for profile entry and continuation.
+- [Antes de construir en el Harness](#antes-de-construir-en-el-harness): estándar, herramienta común de validación, mapa A–O y PR en espera.
 - [Harness modular configuration](CLAUDE.md#harness-modular-configuration) and [Merge Train](CLAUDE.md#one-merge-path-to-main-the-train-queue) for materialization and publication.
+
+## Antes de construir en el Harness
+
+Lee esto antes de abrir un PR que toque el Harness. Solo orienta: no agrega controles.
+
+1. **Estándar:** cumple [Requisitos universales y condicionales](docs/lf_construction_standard_v1.md#requisitos-universales-y-condicionales). En particular: el validador evalúa todos los dominios y devuelve todos los FAIL (fail-closed), y la capa determinista corre antes que cualquier evaluador cognitivo.
+2. **Herramienta común:** para validar usa [`validation_report`](sandbox/lf_contract_gate_test/transversal_assets/validation_report/README.md) (`ValidationReport`, `run_layers`) en vez de un `require()` que corta en el primer fallo. Los esquemas de evidencia tipada se validan con el registro G05: `private.lf_typed_evidence_schema_registry_v3` y `private.fn_lf_typed_evidence_payload_valid_v3`.
+3. **Mapa A–O:** llena el bloque `harness-map` de la [plantilla de PR](docs/pull_request_template.md) (bloque principal, tramo T01–T06, decisión `integra`, `absorbe` o `espera`, módulos Dnn, dependencias). Las etiquetas `blk:`, `t:` y `dec:` salen de ese bloque; `python3 scripts/lf_harness_map_v3.py` lo valida y lista las diferencias. Si el PR no es del Harness, borra el bloque y escribe `Fuera del mapa: <motivo>`.
+4. **En espera no se publica:** un PR con `dec:espera` no se etiqueta `ready-to-merge` hasta que su `blocked_by` quede vacío y la decisión pase a `integra`.
 
 **Mandatory mandate entry, before Router/profile selection:** Apply [`MANDATE_ENTRY_REQUIRED` — construction/operation selection](sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md#mandate-entry) to the literal authorized scope and existing execution. For authorized isolated construction without effects, use the existing `PUBLIC_SOURCE_SANDBOX_NON_EFFECT` carrier and current modular policy; do not route it through a profile merely because the component being built is not operational. Recover and consume the applicable existing contract now. Profile execution, persistent changes, publication and effects retain their separately governed routes. No new approval is needed for an eligible action already within the mandate.
 

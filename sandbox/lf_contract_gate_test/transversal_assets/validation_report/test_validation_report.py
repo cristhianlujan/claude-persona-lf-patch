@@ -1,6 +1,9 @@
+import json
 import os
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import validation_report as vr  # noqa: E402
@@ -81,6 +84,50 @@ class ValidationReportTest(unittest.TestCase):
         out = vr.run_layers(det, lambda rep: "JUDGED")
         self.assertTrue(out["cognitive_invoked"])
         self.assertEqual(out["cognitive"], "JUDGED")
+
+
+class ReportFileOutputTest(unittest.TestCase):
+    def test_unset_env_writes_nothing(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(vr.REPORT_DIR_ENV, None)
+            r = vr.ValidationReport(["A"])
+            r.check("A", True, "OK")
+            self.assertIsNone(r.write_report())
+            self.assertEqual(r.raise_if_failed()["verdict"], vr.PASS)
+
+    def test_failures_with_domains_are_written_before_raising(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {vr.REPORT_DIR_ENV: os.path.join(tmp, "reports")}):
+            r = vr.ValidationReport(["A", "B"], name="receipt_validator")
+            r.check("A", False, "A_BAD")
+            r.check("B", False, "B_BAD", detail={"x": 1})
+            with self.assertRaises(vr.ValidationFailed):
+                r.raise_if_failed()
+            [path] = os.listdir(os.path.join(tmp, "reports"))
+            self.assertRegex(path, r"^receipt_validator-[0-9a-f]{12}\.json$")
+            with open(os.path.join(tmp, "reports", path), encoding="utf-8") as fh:
+                data = json.load(fh)
+            self.assertEqual(data["schema_version"], vr.REPORT_SCHEMA)
+            self.assertEqual(data["verdict"], vr.FAIL)
+            self.assertEqual([(f["domain"], f["code"]) for f in data["failures"]],
+                             [("A", "A_BAD"), ("B", "B_BAD")])
+            self.assertEqual(data["failure_count"], 2)
+
+    def test_each_call_writes_a_new_file_and_result_is_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {vr.REPORT_DIR_ENV: tmp}):
+            r = vr.ValidationReport(["A"])
+            r.check("A", True, "OK")
+            before = r.result()
+            first, second = r.write_report(), r.write_report()
+            self.assertNotEqual(first, second)
+            self.assertEqual(r.result(), before)
+            self.assertNotIn("schema_version", before)
+            self.assertFalse([p for p in os.listdir(tmp) if p.endswith(".tmp")])
+
+    def test_invalid_name_rejected(self):
+        for bad in ("../x", "", "a/b", "x" * 81, ".hidden"):
+            with self.assertRaises(ValueError):
+                vr.ValidationReport(["A"], name=bad)
 
 
 if __name__ == "__main__":
