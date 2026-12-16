@@ -1,0 +1,117 @@
+{
+  "schema": "SALY_CTA_TREATMENT_TECHNICAL_LOCAL_EVIDENCE_V1",
+  "source_commit": "5bd1df98b0484a4454d82233471555921791af76",
+  "source_blobs": {
+    "cta_treatment": "e8214eb95372c758e568f73b56205f3bac3e3922",
+    "blueprint_render": "61d29cd2da73621896a581608b0c24541afe94ec"
+  },
+  "test_blobs": {
+    "test_cta_treatment_local": "a00b31ff216b6ff985a06f962dcf3e399a351446",
+    "test_cta_render_local": "64dd8eba748ae67a91972af3fd3457d4d03a847e"
+  },
+  "mode": "LOCAL_PYTHON_REAL_CHROMIUM_EXACT_SOURCE_SYNTHETIC_BOUND_FIXTURE",
+  "commands": [
+    "python test_cta_treatment_local.py",
+    "python test_cta_render_local.py"
+  ],
+  "tests": {
+    "unit": {
+      "total": 13,
+      "passed": 13
+    },
+    "renderer": {
+      "total": 6,
+      "passed": 6
+    }
+  },
+  "rendered": [
+    {
+      "mode": "FILLED",
+      "png_sha256": "9c0eca6dd5bffb34d1a8ad8be6ba3001e37e920ef1aa2df673cc65cf1643866a",
+      "radius_px": 14,
+      "padding_x_px": 14,
+      "stroke_px": 0,
+      "background": "#008200",
+      "text": "#FFFFFF",
+      "copy": "Conoce SALY",
+      "dimensions": [
+        1080,
+        1350
+      ],
+      "clipping": false
+    },
+    {
+      "mode": "STRIP",
+      "png_sha256": "2a544df4b0cf3e847dd4ea34d4c2422b6688dd85ce648f473039c1c60811514c",
+      "radius_px": 0,
+      "padding_x_px": 14,
+      "stroke_px": 0,
+      "background": "#008200",
+      "text": "#FFFFFF",
+      "copy": "Conoce SALY",
+      "dimensions": [
+        1080,
+        1350
+      ],
+      "clipping": false
+    },
+    {
+      "mode": "OUTLINE",
+      "png_sha256": "f5d768f9ef524948402e6b209ea89f5fc1fe9d7c28c85fb23c5cb4282e28ea7a",
+      "radius_px": 8,
+      "padding_x_px": 14,
+      "stroke_px": 3,
+      "background": "transparent",
+      "text": "#008200",
+      "copy": "Conoce SALY",
+      "dimensions": [
+        1080,
+        1350
+      ],
+      "clipping": false
+    },
+    {
+      "mode": "EDITORIAL",
+      "png_sha256": "cc9bb5b5a9b5989e20ee403b48f477cb5ca0f8c43f7a71a936fb69c8d1392746",
+      "radius_px": 0,
+      "padding_x_px": 0,
+      "stroke_px": 0,
+      "background": "transparent",
+      "text": "#008200",
+      "copy": "Conoce SALY",
+      "dimensions": [
+        1080,
+        1350
+      ],
+      "clipping": false
+    },
+    {
+      "mode": "LEGACY",
+      "png_sha256": "9c0eca6dd5bffb34d1a8ad8be6ba3001e37e920ef1aa2df673cc65cf1643866a",
+      "radius_px": 14,
+      "padding_x_px": 14,
+      "stroke_px": 0,
+      "background": "#008200",
+      "text": "#FFFFFF",
+      "copy": "Conoce SALY",
+      "dimensions": [
+        1080,
+        1350
+      ],
+      "clipping": false
+    }
+  ],
+  "official_logo_sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+  "legacy_pixel_equivalence": true,
+  "integrated_handoff_tests": "ADDED_NOT_EXECUTED",
+  "native_dispatch": false,
+  "semantic_qa": "NOT_RUN",
+  "effect_authority": false,
+  "limits": [
+    "Synthetic bound plan contains logo and CTA only; synthetic review receipt is not authenticated and not a substitute for the full director/judge/Harness path.",
+    "Local Inter Bold, official logo bytes checked by hash, no private asset committed.",
+    "Chromium actual computed style, PNG dimensions, literal CTA and clipping checked. Does not certify contrast on real campaign photography.",
+    "Legacy comparison is against the legacy branch of the same renderer and equivalent geometry, not every historical artifact.",
+    "Arbitrary graphic CTA treatments remain unsupported."
+  ]
+}

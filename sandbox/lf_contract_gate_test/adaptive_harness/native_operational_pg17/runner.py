@@ -1428,7 +1428,7 @@ def exchange(receiver,cp):
                 and bool(scope.get("parent_execution_id")),
                 "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
     if binding["phase"]=="EVALUATE":
-        verified=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('valid',true,'contract',p.pin_payload->'contract')
+        verified=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('valid',true,'contract',private.lf_native_sandbox_contract_readback_v1(e.execution_id,d.dispatch_id))
           FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
           JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_key='native-contract:'||d.dispatch_id
           WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint AND d.cursor_step=:'cursor'
@@ -1497,7 +1497,7 @@ def exchange(receiver,cp):
                                  helper,state,started,policy)
 
 
-def verify_candidate(receiver,contract,answer):
+def verify_candidate(receiver,contract,answer,*,specialized_prior=None):
     sha=answer.get("candidate_sha")
     require(isinstance(sha,str) and re.fullmatch(r"[a-f0-9]{40}",sha) and sha!=receiver.head,"NATIVE_CANDIDATE_SHA_INVALID")
     git=receiver.gh(f"repos/{receiver.repo}/git/commits/{sha}")
@@ -1510,10 +1510,19 @@ def verify_candidate(receiver,contract,answer):
             and len(files)>0 and len(files)<=len(allowed)
             and {x["filename"] for x in files}<=allowed
             and all(x.get("status") in {"modified","added"} for x in files),"NATIVE_CANDIDATE_PATH_SCOPE_INVALID")
-    return {"candidate_sha":sha,"parent_sha":receiver.head,"tree_sha":git["tree"]["sha"],
+    candidate = {"candidate_sha":sha,"parent_sha":receiver.head,"tree_sha":git["tree"]["sha"],
             "changed_paths":sorted(x["filename"] for x in files),
             "source_refs":[f"github://{receiver.repo}@{sha}/{x['filename']}" for x in files],
             "verified":True,"branch_updated":False,"effect_authority":False}
+    if "specialized_review" in contract["task"]:
+        candidate = saly_review_bridge()["verify_candidate_output"](receiver,contract["task"],candidate,prior=specialized_prior)
+    return candidate
+
+
+def saly_review_bridge():
+    # Fixed candidate adapter, only entered by an explicit pinned SALY contract.
+    return runpy.run_path(str(Path(__file__).resolve().parents[2] /
+        "specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
 
 def terminal_readback(final, history, steps, eid, offer):
     """Fail closed on incomplete or foreign canonical work; do not infer closure from CI."""
@@ -2444,6 +2453,60 @@ def native_cancelled_before_runner_assignment(run,job):
             and job.get("steps")==[])
 
 
+def native_specialized_dependency_failure_before_admission(source, log, load_source):
+    """Exact historical SALY textual dependency failure; not a generic exemption."""
+    import ast
+    try:
+        if any(marker in log for marker in (
+                "NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=",
+                "NATIVE_PG17_CONSUMED=", "NATIVE_CLAIM_TRANSPORT=",
+                "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=", "LF_RECOVERY_INCIDENT=",
+                "NATIVE_PG17_PARENT_TERMINAL=", "LF_NATIVE_PROGRAM_STAGE_ADMITTED=",
+                "NATIVE_OPERATIONAL_PUBLISHED=")):
+            return False
+        normalized = re.sub(r'(?m)^\S+Z[ \t]+', '', log)
+        if "Traceback (most recent call last):" not in normalized:
+            return False
+        terminal = normalized.rsplit("Traceback (most recent call last):", 1)[-1]
+        end = re.search(r"(?m)^ModuleNotFoundError: No module named 'PIL'[ \t]*$", terminal)
+        if end is None or re.search(r"(?m)^(?:Traceback|RuntimeError:|ModuleNotFoundError:)", terminal[end.end():]):
+            return False
+        prefix = "sandbox/lf_contract_gate_test/"
+        runner = prefix + "adaptive_harness/native_operational_pg17/runner.py"
+        bridge = prefix + "specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"
+        handoff = "scripts/saly_creative_blueprint_handoff_v1.py"
+        cognition = "scripts/saly_creative_cognition_v44.py"
+        expected = [(runner, "run", "return _run(receiver,native_dispatch)"),
+                    (runner, "_run", 'specialized_prior=saly_review_bridge()["prepare_step"](receiver,steps,parent_steps,program,mandate,read_program_predecessor)'),
+                    (bridge, "prepare_step", "packet = source_request(receiver, step, spec)"),
+                    (bridge, "source_request", "return request_blueprint(strategy, identity, enriched=True, anti_ai=True,"),
+                    (handoff, "request_blueprint", 'payload.update(schema="SALY_ART_BLUEPRINT_REQUEST_V2", instruction=ART_ENRICHED, knowledge=creative_knowledge())'),
+                    (handoff, "creative_knowledge", "from saly_creative_cognition_v44 import QUESTIONS, THINKING"),
+                    (cognition, "<module>", "from PIL import Image")]
+        frames = list(re.finditer(r'(?m)^[ \t]*File "([^"\n]+)", line (\d+), in ([^\n]+?)[ \t]*$', terminal[:end.start()]))
+        if len(frames) < len(expected):
+            return False
+        frames = frames[-len(expected):]
+        for index, (frame, (path, function, statement)) in enumerate(zip(frames, expected)):
+            old = source if path == runner else load_source(path)
+            number = int(frame.group(2))
+            if not (isinstance(old, str) and frame.group(1).endswith("/"+path)
+                    and frame.group(3) == function and 0 < number <= len(old.splitlines())
+                    and old.splitlines()[number-1].strip() == statement):
+                return False
+            stop = frames[index+1].start() if index+1 < len(frames) else end.start()
+            excerpt = [line.strip() for line in terminal[frame.end():stop].splitlines()
+                       if line.strip() and not re.fullmatch(r'[~^]+',line.strip())]
+            if not excerpt or excerpt[0] != statement:
+                return False
+        ast_runner = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == "_run")
+        admission_lines = [n.lineno for n in ast.walk(ast_runner) if isinstance(n, ast.Call)
+                           and isinstance(n.func, ast.Name) and n.func.id == "admit_operation"]
+        return bool(admission_lines and ast_runner.lineno < int(frames[1].group(2)) < min(admission_lines))
+    except (ValueError, TypeError, KeyError, StopIteration, SyntaxError, AttributeError):
+        return False
+
+
 def verified_native_bootstrap_failure(receiver,run,job):
     """Use positive pre-admission proof, never infer from missing logs."""
     if native_cancelled_before_runner_assignment(run,job):
@@ -2465,8 +2528,15 @@ def verified_native_bootstrap_failure(receiver,run,job):
     if source.returncode!=0:
         return False
     logs=terminal_actions_job_log(receiver,job)
-    if logs is None or not native_setup_failure_before_admission(
-            source.stdout,logs.decode("utf-8","replace")):
+    if logs is None:
+        return False
+    decoded = logs.decode("utf-8","replace")
+    def historical_source(path):
+        fetched = subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
+                                 capture_output=True,text=True,timeout=30,check=False)
+        return fetched.stdout if fetched.returncode==0 else None
+    if not (native_setup_failure_before_admission(source.stdout,decoded)
+            or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)):
         return False
     print("LF_NATIVE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
           "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
@@ -2790,7 +2860,7 @@ def combine_program_recovery(priors,binding,mandate):
             "program_transfer":transfer,"effect_authority":False}
 
 
-def read_program_predecessor(receiver,program,mandate,predecessor):
+def read_program_predecessor(receiver,program,mandate,predecessor,*,include_receipt=False):
     code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
     api=runpy.run_path(str(Path(__file__).with_name("program_continuity.py")))
     item={k:predecessor[k] for k in ("exit_comment_id","receipt_sha256")}
@@ -2821,7 +2891,7 @@ def read_program_predecessor(receiver,program,mandate,predecessor):
     helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
     try:
         prior=helper["read_program_recovery_archive"](downloaded.stdout,found[0],source,
-            material,predecessor,admitted_program_binding(program),mandate)
+            material,predecessor,admitted_program_binding(program),mandate,include_receipt=include_receipt)
     except (ValueError,KeyError,TypeError,OSError) as exc:
         raise RuntimeError(code) from exc
     require(receiver.gh(f"{root}/runs/{run_id}")==source
@@ -3128,7 +3198,7 @@ def require_recovery_budget(consumer,policy,used):
 
 
 def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None,
-                      before_dispatch=None):
+                      before_dispatch=None,specialized_prior=None):
     history=[]
     offer=init["offer"]
     inherited=init.get("prior_recovery")
@@ -3165,6 +3235,11 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
             reply_format={"verdict":"PASS | FAIL | BLOCKED","findings":[{"criterion":"exact criterion","verdict":"PASS | FAIL | BLOCKED","reason":"actual evidence and conclusion","evidence_ref":"exact registered ref"}]}
             if claimed["contract"]["task"].get("kind")=="BUILD_CANDIDATE":
                 reply_format["candidate_sha"]="exact off-branch single-parent candidate commit; do not move active head"
+            if "specialized_review" in claimed["contract"]["task"]:
+                task["instruction"] += (" Construye el request exacto desde las fuentes fijadas y ejecuta el juez SALY completo. "
+                    "Conserva el recibo de ciclo íntegro en output_path mediante un commit candidato de un solo padre, "
+                    "usando envelope del bridge. Recobra prior cuando exista; añade una sola evaluación real. "
+                    "El PASS del carrier significa recibo válido, no aprobación artística. No publiques imágenes privadas.")
             handoff={"schema_version":"LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1","binding":bind,"task":task,
                      "reply_format":reply_format,"effect_authority":False}
             # Exercise refusal on the *same live dispatch* before publication, not a separate fixture.
@@ -3190,8 +3265,14 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                     evidence["native_receipt"]["repair_receipt_sha256"]=answer["repair_receipt_sha256"]
                 if claimed["contract"]["task"].get("kind")=="BUILD_CANDIDATE":
                     require(ans.get("verdict")=="PASS","NATIVE_BUILD_REQUIRES_ACTUAL_CANDIDATE")
-                    evidence["candidate_artifact"]=verify_candidate(receiver,claimed["contract"],ans)
-                    history[-1]["verified_candidate_artifact"]=evidence["candidate_artifact"]
+                    candidate=verify_candidate(receiver,claimed["contract"],ans,
+                                               specialized_prior=specialized_prior)
+                    if "specialized_review_artifact" in candidate:
+                        # Keep the full public JSON in the existing receipt archive,
+                        # not a large SQL argument or another persistence ledger.
+                        history[-1]["specialized_review_artifact"]=candidate.pop("specialized_review_artifact")
+                    evidence["candidate_artifact"]=candidate
+                    history[-1]["verified_candidate_artifact"]=candidate
                     history[-1]["native_response_ref"]=ref
                 require_current(receiver,"NATIVE_HEAD_CHANGED")
                 settled=receiver.sql(r"""BEGIN;
@@ -3367,6 +3448,11 @@ def _run(receiver,native_dispatch):
     if "parent_steps" in config:
         prepare_steps(receiver,root,parent_steps)
         require(len(steps)+len(parent_steps)<=8,"NATIVE_MANDATE_STEP_BUDGET_EXCEEDED")
+    specialized_prior=None
+    if any("specialized_review" in s for s in steps+(parent_steps or [])):
+        specialized_prior=saly_review_bridge()["prepare_step"](receiver,steps,parent_steps,program,mandate,read_program_predecessor)
+        program=program_api["enable_exclusive_stage"](receiver,program)
+        program_box[0]=program
     # Existing native cognitive contract generator, not a second template.
     consumer_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction"
     selector_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/capability_selector"
@@ -3407,7 +3493,7 @@ def _run(receiver,native_dispatch):
         init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
         require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
         result=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,
-                                 before_dispatch=claim_hook)
+                                 before_dispatch=claim_hook,specialized_prior=specialized_prior)
         publish_exit_continuation(receiver,result,receipt_path,local_mandate,program_box[0])
         return 0
 

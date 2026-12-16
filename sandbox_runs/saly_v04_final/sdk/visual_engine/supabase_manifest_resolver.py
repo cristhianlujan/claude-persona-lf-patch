@@ -51,6 +51,7 @@ def resolve(conn, *, mode, channel, audience, device, target, version_id=None, c
     if manifest["color"]["core"]["anchor"]["$value"]["hex"]!="#00C853" or manifest["color"]["core"]["cta"]["$value"]["hex"]!="#008200":
         raise ValueError("P5_ANCHOR_MISMATCH")
     selected = composition(manifest)
+    operational_ui(manifest)
     if selected is not None and mode in ("PRODUCTION", "ACTIVE"):
         raise ValueError("SALY_COMPOSITION_CANDIDATE_ONLY")
     return {"standard_version_id":vid,"manifest_sha256":digest,"manifest":manifest,"mode":"EXPLORE" if mode in ("EXPLORE","CANDIDATE","DRAFT") else "ACTIVE","context_id":context_id,"channel":channel,"effect_authority":False}
@@ -95,4 +96,23 @@ def composition(manifest):
         raise ValueError("SALY_COMPOSITION_SCOPE_INVALID")
     if value["recipes"] != {k:{"variant":v[0],"arc_policy":v[1],"dimensions":v[2]} for k,v in expected.items()}:
         raise ValueError("SALY_COMPOSITION_RECIPE_INVALID")
+    return value
+
+
+def operational_ui(manifest):
+    """Validate candidate-only successor, keeping legacy recipes byte-identical."""
+    value = manifest["$extensions"].get("saly.operational_ui")
+    if value is None:
+        return None
+    if composition(manifest) is None:
+        raise ValueError("SALY_UI_PARENT_REQUIRED")
+    expected = {"schema":"saly.operational_ui.v1", "version":"0.4.8", "parent":"0.4.7",
+                "scope":"CANDIDATE_NON_EFFECT", "effect_authority":False,
+                "responsive_channels":["MOBILE","WEB_B2B"], "fixed_artboards":["SLIDE","SOCIAL"],
+                "min_width_css_px":320,"font_weight_max":700,"card_radius_px":14,
+                "focus_ring_px":3,"min_target_px":44,"navigation":"LOCAL_DEMO_ONLY"}
+    if not isinstance(value,dict) or value != expected or value.get("effect_authority") is not False:
+        raise ValueError("SALY_UI_CONTRACT_INVALID")
+    if sorted(x["$value"] for x in manifest["font"]["weight"].values()) != [400,500,600,700] or manifest["radius"]["14"]["$value"] != {"value":14,"unit":"px"}:
+        raise ValueError("SALY_UI_TOKEN_DRIFT")
     return value

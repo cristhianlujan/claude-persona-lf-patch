@@ -1,0 +1,146 @@
+{
+  "schema": "LF_ADVERTISING_ART_DIRECTION_BENCHMARK_V1",
+  "status": "ORACLES_DEFINED_NOT_RUN",
+  "cases": [
+    {
+      "id": "ADIR01",
+      "facet": "VISUAL_INTEGRATION",
+      "criterion": "VIS-D03.02",
+      "brief": "Publicidad editorial, copy largo sobre fotografía.",
+      "candidate": "Copy colocado sobre texturas de alto contraste sin zona de lectura ni relación con el sujeto.",
+      "expected": "ADJUST",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "ADIR02",
+      "facet": "VISUAL_INTEGRATION",
+      "criterion": "VIS-D03.02",
+      "brief": "Anuncio tipográfico con fotografía de fondo.",
+      "candidate": "La escena se encuadra para dejar un plano tonal continuo y legible, integrado con alineación de texto.",
+      "expected": "PASS",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "ADIR03",
+      "facet": "SPATIAL_DEPTH",
+      "criterion": "VIS-D07.01",
+      "brief": "Campaña narrativa documental.",
+      "candidate": "Perspectiva de sujeto y elementos secundarios se contradice y oculta la acción que explica el producto.",
+      "expected": "ADJUST",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "ADIR04",
+      "facet": "SPATIAL_DEPTH",
+      "criterion": "VIS-D07.01",
+      "brief": "Cartel tipográfico plano con objetivo de alto impacto.",
+      "candidate": "Composición plana deliberada, jerarquía clara, sin necesidad de profundidad fotográfica.",
+      "expected": "PASS",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "ADIR05",
+      "facet": "SELECTIVE_FOCUS",
+      "criterion": "VIS-D05.03",
+      "brief": "Retrato editorial para lectura móvil.",
+      "candidate": "Sujeto y teléfono enfocados, fondo suavizado selectivamente y área de texto con contraste previsto.",
+      "expected": "PASS",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "ADIR06",
+      "facet": "SELECTIVE_FOCUS",
+      "criterion": "VIS-D05.03",
+      "brief": "Anuncio con fotografía detallada y texto obligatorio.",
+      "candidate": "Desenfoque uniformemente aplicado al gesto y teléfono que debían expresar la historia; fondo sigue compitiendo.",
+      "expected": "ADJUST",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "ADIR07",
+      "facet": "SELECTIVE_FOCUS",
+      "criterion": "VIS-D05.03",
+      "brief": "Anuncio con copy sobre imagen, sin especificación de fondo.",
+      "candidate": "No hay descripción de zona de lectura ni información de detalle/contraste.",
+      "expected": "NOT_ASSESSABLE",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "ADIR08",
+      "facet": "SELECTIVE_FOCUS",
+      "criterion": "VIS-D05.03",
+      "brief": "Anuncio sobre pared de estudio mate.",
+      "candidate": "Fondo nítido uniforme y controlado; contraste legible previsto sin necesidad de desenfoque.",
+      "expected": "PASS",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "ADIR09",
+      "facet": "GRAPHIC_NARRATIVE",
+      "criterion": "VIS-D06.02",
+      "brief": "Publicidad de recuperar el ritmo del día.",
+      "candidate": "Curvas genéricas y tres rayas compiten con acción; no conectan con escena ni tesis.",
+      "expected": "ADJUST",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "ADIR10",
+      "facet": "GRAPHIC_NARRATIVE",
+      "criterion": "VIS-D06.02",
+      "brief": "Campaña cuya metáfora es continuidad.",
+      "candidate": "Un gesto de luz integrado a la escena conecta los planos y conduce la mirada hacia el mensaje.",
+      "expected": "PASS",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "ADIR11",
+      "facet": "ADVERTISING_CTA",
+      "criterion": "VIS-D01.01",
+      "brief": "Publicidad social SALY con CTA literal y compositor candidato actual.",
+      "candidate": "CTA único compatible con roles verde/blanco, radio 14px, integrado al cierre y acompañado de condición.",
+      "expected": "PASS",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "ADIR12",
+      "facet": "ADVERTISING_CTA",
+      "criterion": "VIS-D01.01",
+      "brief": "Publicidad social SALY con compositor candidato actual.",
+      "candidate": "Promete render de CTA editorial sin fondo aunque el compositor siempre dibuja fondo; no declara la limitación.",
+      "expected": "ADJUST",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "ADIR13",
+      "facet": "ADVERTISING_CTA",
+      "criterion": "VIS-D01.01",
+      "brief": "Display responsivo Google, CTA funcional de plataforma.",
+      "candidate": "Imagen contiene falso botón de cerrar que no funciona y desvía la acción.",
+      "expected": "ADJUST",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "ADIR14",
+      "facet": "ADVERTISING_CTA",
+      "criterion": "VIS-D01.01",
+      "brief": "Cartel editorial sin interacción, canal que admite llamada gráfica.",
+      "candidate": "Llamado tipográfico claro, sin simular control, con identidad y soporte de producción verificados.",
+      "expected": "PASS",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    }
+  ]
+}

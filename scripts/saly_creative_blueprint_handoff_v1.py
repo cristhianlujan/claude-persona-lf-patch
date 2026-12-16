@@ -1,0 +1,590 @@
+"""Candidate handoff adapter: strategy -> existing visual blueprint -> identity.
+No new renderer, model invocation, asset production or quality approval.
+"""
+from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+from saly_creative_contract_v4 import canonical, require, LOGO_SHA
+from saly_visual_director_v44 import strategy_packet, accept_strategy
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "sandbox/creative_factory"))
+sys.path.insert(0, str(ROOT / "sandbox_runs/saly_v04_final/sdk/visual_engine"))
+from art_direction_preflight_v1 import preflight
+from supabase_manifest_resolver import resolve, palette, composition, operational_ui
+from cta_treatment import contract as cta_contract, validate as validate_cta
+
+STAGES = (
+    ("INTAKE", "analista", "texto o brief", "brief suficiente", "creative_skill_prepare_v1 / issue #5994"),
+    ("STRATEGY", "estratega creativo", "brief", "estrategia", "saly_visual_director_v44.accept_strategy"),
+    ("ART_DIRECTION", "director de arte", "estrategia + identidad de consulta", "blueprint artístico", "CREATIVE_VISUAL_BLUEPRINT_V1 / preflight"),
+    ("DESIGN_SYSTEM", "arquitecto de identidad", "blueprint + manifiesto", "vinculación de identidad y recursos", "supabase_manifest_resolver"),
+    ("PRODUCTION", "diseñador / generador / compositor", "blueprint resuelto + recursos", "PNG + recibo", "graphical_handoff_candidate_v1 / compositor_core_v1"),
+    ("QA", "juez visual y QA técnico", "PNG + brief + blueprint", "veredicto", "saly_creative_cognition_v44 / qa_checks"),
+    ("REMEDIATION", "responsable de la etapa causante", "defectos y evidencia", "corrección + aprendizaje", "saly_creative_v44_pipeline / saly_creative_learning_v44"),
+)
+
+ART = """Desarrolla un concepto artístico completo a partir de la estrategia.
+Explora territorios visuales diferentes y referencias si están disponibles; declara qué referencias realmente consultaste. No copies una pieza ni limites la creatividad a recetas del motor.
+Selecciona y perfecciona una composición: narrativa, escena, estilo, iluminación, tipografía, color, jerarquía, ritmo, proporciones, espacio negativo, recorrido y recursos gráficos. Autocrítica antes de entregar.
+Describe cada elemento en capas ordenadas de fondo a frente, con caja x,y,ancho,alto, función, tratamiento, roles de identidad y especificaciones tipográficas o de recurso. El orden de capas determina la profundidad; describe las relaciones y solapamientos intencionales. Conserva todo copy literal del brief una sola vez; logo oficial y CTA no se redibujan. Elige libremente la cantidad, disposición y tipo de recursos que aportan al mensaje.
+Los roles de color y pesos de fuente de identidad se conocen como restricciones, no dictan la composición. Los recursos nuevos se solicitan a producción; no los declares disponibles. Devuelve el blueprint, no una imagen ni parámetros de una plantilla. No hagas QA independiente ni declares producción autorizada."""
+
+def digest(x):
+    return sha256(canonical(x)).hexdigest()
+
+def seal(x):
+    return {"payload": deepcopy(x), "sha256": digest(x)}
+
+def note(x):
+    return isinstance(x, str) and bool(x.strip())
+
+def fields(x, keys, code):
+    require(isinstance(x, dict) and set(x) == set(keys.split()), code)
+
+def _identity_values(m):
+    comp = composition(m)
+    ui = operational_ui(m)
+    p = palette({"manifest": m})
+    gov = m["$extensions"]["saly.governance"]
+    require(gov["logo_sha256"] == LOGO_SHA and gov["dark_surface_max"] == 0
+            and p["brand"] == "#00C853" and p["cta"] == "#008200", "BLUEPRINT_IDENTITY_DRIFT")
+    p["on_cta"] = m["color"]["core"]["on_cta"]["$value"]["hex"]
+    require(p["on_cta"] == "#FFFFFF", "BLUEPRINT_CTA_TEXT")
+    weights = sorted(x["$value"] for x in m["font"]["weight"].values())
+    require(weights == [400, 500, 600, 700], "BLUEPRINT_FONT_WEIGHTS")
+    return {"colors": p, "font_family": m["font"]["family"]["$value"],
+            "font_weights": weights, "logo_sha256": LOGO_SHA,
+            "constraints": {"dark_surface_max": 0, "campaign_secondary_max": gov["campaign_secondary_max"]},
+            "manifest_revision": ui["version"] if ui else comp["version"] if comp else "BASE",
+            "effect_authority": False}
+
+
+def identity_context(raw, expected_sha):
+    """Explicit offline regression: a pinned file is not database identity."""
+    require(isinstance(raw, bytes) and sha256(raw).hexdigest() == expected_sha, "BLUEPRINT_MANIFEST_HASH")
+    m = json.loads(raw)
+    require(operational_ui(m) is not None and composition(m) is not None, "BLUEPRINT_MANIFEST_VERSION")
+    return {"scope": "CANDIDATE_MANIFEST_ONLY", "source": "PINNED_FILE_OFFLINE",
+            "manifest_file_sha256": expected_sha, **_identity_values(m)}
+
+
+def resolve_identity(conn, *, version_id, context_id, expected_sha):
+    """Use the existing P5 admission resolver; no fallback, no writes."""
+    require(type(version_id) is int and version_id > 0 and type(context_id) is int and context_id > 0,
+            "BLUEPRINT_EXPLICIT_CONTEXT_REQUIRED")
+    require(isinstance(expected_sha, str) and len(expected_sha) == 64, "BLUEPRINT_EXPECTED_DB_HASH")
+    r = resolve(conn, mode="EXPLORE", channel="SOCIAL", audience="ALL", device="ARTBOARD",
+                target="PNG", version_id=version_id, context_id=context_id)
+    require(r["standard_version_id"] == version_id and r["context_id"] == context_id
+            and r["mode"] == "EXPLORE" and r["effect_authority"] is False
+            and r["manifest_sha256"] == expected_sha, "BLUEPRINT_DB_RESOLUTION_DRIFT")
+    return {"scope": "RESOLVED_EXPLORATORY", "source": "SUPABASE_RESOLVER",
+            "standard_version_id": version_id, "context_id": context_id,
+            "manifest_sha256": r["manifest_sha256"], "snapshot_sha256": digest(r["manifest"]),
+            **_identity_values(r["manifest"])}
+
+
+# Candidate methodology: no new governance gate, fixed aesthetic or provider.
+ART_ENRICHED = """Actúa como director de arte senior. Tu trabajo es resolver la comunicación mediante una visión visual propia, no rellenar una retícula.
+Primero desarrolla la idea y la experiencia perceptiva; explora territorios realmente distintos, combina conocimientos, cuestiona convenciones, compara beneficios y riesgos, considera alternativas contrafactuales y refina. La geometría se decide después de concebir la pieza.
+Integra según pertinencia cinco capacidades: inteligencia creativa, sensibilidad estética, inteligencia compositiva, dirección escenográfica y traducción artística. Usa el atlas SALY y el método de la Fábrica como repertorio, no plantilla ni lista de efectos obligatorios. Una solución plana o tipográfica puede ser excelente si su intención lo justifica. No excluyas recursos por rutina ni por límites del compositor.
+Resuelve la tensión, el recorrido ocular, el foco, el ritmo, la armonía, la relación de planos y los acentos que aporten al objetivo. Cuando la escena lo requiera, dirige luz, sombras, óptica, materialidad, atmósfera, expresión y perspectiva. Selecciona el lenguaje visual según el medio: una campaña publicitaria es una composición artística integral al servicio de su mensaje, no una interfaz de aplicación. En publicidad, integra antetítulos, mensajes secundarios y beneficios mediante relaciones tipográficas, espaciales y gráficas pertinentes; no los conviertas por defecto en etiquetas encapsuladas (pills), badges con checks, tarjetas o controles de UI. Distingue el acento principal, el comercial y el gráfico por su función: cada recurso debe contribuir al mensaje, a la identidad, al recorrido o a la tensión compositiva. Evalúa si un contenedor, icono, subrayado, curva u otro gesto tiene una función comunicativa, estética o compositiva concreta; si no la tiene, replantea su tratamiento. No prohíbas familias de recursos: elige libremente según la tesis, audiencia y soporte. En una interfaz operativa, conserva los componentes funcionales necesarios para la tarea, los estados y la accesibilidad. Fundamenta las decisiones pertinentes en style, hierarchy y visual_impact, y transmite al generador únicamente el tratamiento gráfico elegido.
+Antes de cerrar la propuesta publicitaria, evalúa el conjunto a tamaño de lectura real: distingue saturación cromática (intensidad y extensión de color, competencia entre áreas) de saturación visual (densidad de información, cantidad y peso de focos, contenedores, iconos, texturas, contrastes y gestos). Examina respiración, agrupación semántica, proporciones, escala tipográfica, continuidad de la escena y recorrido hacia el CTA; no confundas espacio disponible con necesidad de llenarlo ni expresividad con acumulación. Compara el efecto perceptivo de mantener, integrar, reducir o retirar recursos redundantes. Detecta cuándo una acumulación de cápsulas, filas repetidas, bordes, checks, iconos y cajas hace que una publicidad parezca un formulario, un checklist o una pantalla de aplicación: reinterpreta el tratamiento si no sirve al concepto, sin excluir esos recursos cuando su función concreta lo justifique. Evita que los acentos principal, comercial y gráfico compitan por el mismo foco; evalúa su peso combinado, no cada elemento aisladamente. No impongas cuotas de color, número de adornos, tamaños, distribución ni un estilo minimalista universal. Conserva el copy literal y su función; no inventes beneficios, condiciones comerciales, disclaimers ni activos oficiales. Registra el diagnóstico y los ajustes concretos de saturación, densidad, lenguaje visual y competencia de focos en las dimensiones style, hierarchy y visual_impact y en self_critique, usando los campos existentes; traduce el resultado a instrucciones de producción coherentes, no a un catálogo de elementos que el generador deba añadir. La autocrítica es preventiva, no una certificación de la imagen aún no producida.
+Expresa una decisión concreta y su justificación diferenciada por dimensión. Declara las fuentes realmente usadas y los límites de evidencia. No simules consulta de expertos, referencias visuales o ejecución. Las referencias históricas son conocimiento, no contratos vigentes ni restricciones de layout; prevalece este encargo.
+Traduce la visión seleccionada a capas y a instrucciones nativas completas de cada recurso generado. En resource escribe el prompt visual autónomo: escena, relaciones con el conjunto, zonas de lectura, tratamiento y encuadre. No incluyas metadatos, alternativas descartadas ni copy o activos que añadirá el compositor. Una capa generada puede abarcar todo el lienzo y contener una composición artística integrada; no obliga a aislar una fotografía. Conserva literalmente el brief, identidad y restricciones aplicables. Si una idea no puede materializarse, declara la limitación sin empobrecer la exploración. Devuelve el contrato de respuesta; no afirmes una imagen producida ni QA independiente."""
+
+def creative_knowledge():
+    """Recover research excerpts and existing factory knowledge; candidate guidance only."""
+    from saly_visual_director_v44 import DIRECTOR
+    from saly_creative_cognition_v44 import QUESTIONS, THINKING
+    snapshot = json.loads((ROOT / "sandbox_runs/saly_v04_final/social_art_knowledge_snapshot_v1.json").read_text(encoding="utf-8"))
+    require(snapshot["schema"] == "SALY_ART_KNOWLEDGE_SNAPSHOT_V1" and snapshot["status"] == "CANDIDATE_REFERENCE_NOT_NORMATIVE", "ART_KNOWLEDGE_SCOPE")
+    sources = [{"id": e["id"], "ref": snapshot["source"]["url"] + " §" + e["section"],
+                "version": snapshot["source"]["version"] + " / " + snapshot["source"]["revision"],
+                "status": "CANDIDATE", "text": e["text"]} for e in snapshot["excerpts"]]
+    archive = (ROOT / "skills/creative_factory/ARCHIVE.md").read_text(encoding="utf-8")
+    start = archive.index("### Habilidad de razonamiento compositivo y eficiencia espacial (v0.11)")
+    end = archive.index("#### C. Evaluación verificable y mejora continua", start)
+    sources.append({"id": "FACTORY_ART_METHOD", "ref": "skills/creative_factory/ARCHIVE.md §§v0.11–v0.12",
+                    "version": "historical method / candidate reuse", "status": "CANDIDATE", "text": archive[start:end].strip()})
+    sources.append({"id": "FACTORY_DIRECTOR", "ref": "scripts/saly_visual_director_v44.py:DIRECTOR",
+                    "version": "V4.4 transferable excerpt", "status": "CANDIDATE",
+                    "text": DIRECTOR.split(" PRODUCTION conserva receta", 1)[0]})
+    sources.append({"id": "FACTORY_COGNITION", "ref": "scripts/saly_creative_cognition_v44.py:QUESTIONS/THINKING",
+                    "version": "SALY_COGNITIVE_GATE_V1", "status": "CANDIDATE",
+                    "text": canonical({"questions": QUESTIONS, "thinking": THINKING}).decode("utf-8")})
+    require(len({x["id"] for x in sources}) == len(sources), "ART_KNOWLEDGE_DUPLICATE")
+    for x in sources:
+        x["sha256"] = sha256(x["text"].encode("utf-8")).hexdigest()
+    return {"sources": sources, "limitations": snapshot["limitations"],
+            "dynamic_ekb": "NOT_CONNECTED", "authority": "CREATIVE_GUIDANCE_ONLY"}
+
+def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, advertising=False, flexible_cta=False):
+    require(not flexible_cta or advertising, "CTA_FLEX_ADVERTISING_REQUIRED")
+    require(not anti_ai or enriched, "ANTI_AI_ENRICHED_REQUIRED")
+    require(not advertising or (enriched and anti_ai), "ADVERTISING_DIRECTION_REQUIRES_ANTI_AI")
+    require(isinstance(strategy, dict) and strategy.get("state") == "STRATEGY_RESPONSE_ACCEPTED", "BLUEPRINT_STRATEGY_REQUIRED")
+    brief = strategy["brief"]
+    require("direction" not in brief, "BLUEPRINT_PREDETERMINED_LAYOUT")
+    require(accept_strategy(strategy_packet(brief, [1080, 1350]), strategy["strategy"]) == strategy, "BLUEPRINT_STRATEGY_DRIFT")
+    require(identity.get("scope") in ("CANDIDATE_MANIFEST_ONLY", "RESOLVED_EXPLORATORY") and identity.get("effect_authority") is False, "BLUEPRINT_IDENTITY_SCOPE")
+    payload = {"schema": "SALY_ART_BLUEPRINT_REQUEST_V1", "role": "NATIVE_GPT_ART_DIRECTOR",
+                 "instruction": ART, "strategy": strategy, "identity": identity, "canvas": [1080, 1350],
+                 "response_fields": ["schema", "request_sha256", "concept", "exploration", "rationale",
+                                     "direction", "backdrop_role", "layers", "self_critique"],
+                 "direction_fields": ["scene", "style", "background", "typography", "hierarchy", "visual_impact"],
+                 "layer_fields": ["id", "kind", "box", "instruction", "copy_keys", "color_roles", "font_weight", "text_layout", "resource"],
+                 "text_layout_fields": ["size_px", "line_height_px", "tracking_px", "align", "vertical_align", "wrap"],
+                 "layer_kinds": ["text", "cta", "logo", "generated"], "effect_authority": False}
+    if enriched:
+        payload.update(schema="SALY_ART_BLUEPRINT_REQUEST_V2", instruction=ART_ENRICHED, knowledge=creative_knowledge())
+        payload["response_fields"] += ["artistic_vision"]
+        payload["artistic_vision_fields"] = ["territories", "selected", "dimension_rationale", "source_use", "limitations"]
+        payload["territory_fields"] = ["name", "approach", "benefit", "risk", "counterfactual"]
+    if anti_ai:
+        raw = (ROOT / "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/anti_pattern_ai_v1.json").read_bytes()
+        guide = json.loads(raw)
+        require(guide["schema"] == "LF_VISUAL_ANTI_PATTERN_AI_GUIDANCE_V1" and guide["effect_authority"] is False, "ANTI_AI_GUIDANCE_INVALID")
+        payload["anti_pattern_ai"] = {"sha256": sha256(raw).hexdigest(), "guidance": guide}
+        payload["instruction"] += "\n" + guide["director_instruction"]
+    if advertising:
+        raw = (ROOT / "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/advertising_art_direction_v1.json").read_bytes()
+        guide = json.loads(raw)
+        require(guide["schema"] == "LF_ADVERTISING_ART_DIRECTION_GUIDANCE_V1" and guide["effect_authority"] is False, "ADVERTISING_GUIDANCE_INVALID")
+        payload["advertising_direction"] = {"sha256": sha256(raw).hexdigest(), "guidance": guide}
+        payload["instruction"] += "\n" + guide["director_instruction"]
+    if flexible_cta:
+        payload["cta_treatment_contract"] = cta_contract()
+        payload["instruction"] += "\n" + payload["cta_treatment_contract"]["instruction"] + "\nEn la capa kind=cta añade cta_treatment con exactamente los campos del contrato; no lo añadas en otras capas."
+    return seal(payload)
+
+def accept_blueprint(packet, response, strategy, identity):
+    enriched = packet["payload"].get("schema") == "SALY_ART_BLUEPRINT_REQUEST_V2"
+    require(packet == request_blueprint(strategy, identity, enriched=enriched, anti_ai="anti_pattern_ai" in packet["payload"], advertising="advertising_direction" in packet["payload"], flexible_cta="cta_treatment_contract" in packet["payload"]), "BLUEPRINT_PACKET_CHANGED")
+    p = packet["payload"]
+    fields(response, " ".join(p["response_fields"]), "BLUEPRINT_RESPONSE_FIELDS")
+    require(response["schema"] == ("SALY_ART_BLUEPRINT_RESPONSE_V2" if enriched else "SALY_ART_BLUEPRINT_RESPONSE_V1") and response["request_sha256"] == packet["sha256"], "BLUEPRINT_RESPONSE_BINDING")
+    require(all(note(response[k]) for k in ("concept", "rationale", "self_critique")), "BLUEPRINT_ART_MISSING")
+    require(isinstance(response["exploration"], list) and len(response["exploration"]) >= 2
+            and all(note(x) for x in response["exploration"]) and len(set(response["exploration"])) == len(response["exploration"]), "BLUEPRINT_EXPLORATION")
+    fields(response["direction"], " ".join(p["direction_fields"]), "BLUEPRINT_DIRECTION_FIELDS")
+    require(all(note(x) for x in response["direction"].values()), "BLUEPRINT_DIRECTION_EMPTY")
+    vision = response.get("artistic_vision")
+    admitted = []
+    if enriched:
+        fields(vision, " ".join(p["artistic_vision_fields"]), "ART_VISION_FIELDS")
+        territories = vision["territories"]
+        require(isinstance(territories, list) and len(territories) == len(response["exploration"]), "ART_TERRITORY_COVERAGE")
+        for territory in territories:
+            fields(territory, " ".join(p["territory_fields"]), "ART_TERRITORY_FIELDS")
+            require(all(note(v) for v in territory.values()), "ART_TERRITORY_EMPTY")
+        require([t["name"] for t in territories] == response["exploration"] and vision["selected"] in response["exploration"], "ART_TERRITORY_SELECTION")
+        fields(vision["dimension_rationale"], " ".join(p["direction_fields"]), "ART_DIMENSION_RATIONALE")
+        require(all(note(v) for v in vision["dimension_rationale"].values()), "ART_DIMENSION_RATIONALE_EMPTY")
+        by_id = {x["id"]: x for x in p["knowledge"]["sources"]}
+        use = vision["source_use"]
+        require(isinstance(use, dict) and bool(use) and set(use) <= set(by_id) and all(note(v) for v in use.values()), "ART_SOURCE_USE")
+        require(isinstance(vision["limitations"], list) and all(note(v) for v in vision["limitations"]), "ART_LIMITATIONS")
+        admitted = [{**deepcopy(by_id[k]), "reported_use": v} for k,v in sorted(use.items())]
+    require(response["backdrop_role"] in ("white", "tech"), "BLUEPRINT_BACKDROP")
+    brief = strategy["brief"]
+    copy_keys = set(brief) - {"objective", "audience"}
+    literal = "\n".join(f"{key}: {value}" for key, value in brief.items()) + "\nFormato 1080 × 1350"
+    source_text = canonical(identity).decode("utf-8")
+    sources = [{"id": "IDENTITY", "business_code": "SALY", "ref": identity["source"],
+                "version": identity["manifest_revision"], "status": "CANDIDATE", "text": source_text,
+                "sha256": sha256(source_text.encode()).hexdigest()}]
+    sources += [{**{k: x[k] for k in ("id", "ref", "version", "status", "text", "sha256")}, "business_code": "SALY"} for x in admitted]
+    requirements = [{"id": key, "source": "REQUEST", "quote": value} for key, value in brief.items()]
+    requirements += [{"id": "format", "source": "REQUEST", "quote": "1080 × 1350"},
+                     {"id": "identity", "source": "IDENTITY", "quote": identity["logo_sha256"]}]
+    layers = response["layers"]
+    require(isinstance(layers, list) and bool(layers), "BLUEPRINT_LAYERS")
+    components, regions, seen_ids, seen_copy, pending = [], [], set(), [], []
+    logo_count = cta_count = 0
+    for layer in layers:
+        flex = "cta_treatment_contract" in p and layer.get("kind") == "cta"
+        fields(layer, " ".join(p["layer_fields"] + (["cta_treatment"] if flex else [])), "BLUEPRINT_LAYER_FIELDS")
+        lid, kind, box, keys = layer["id"], layer["kind"], layer["box"], layer["copy_keys"]
+        require(note(lid) and lid not in seen_ids and kind in p["layer_kinds"] and note(layer["instruction"]), "BLUEPRINT_LAYER")
+        seen_ids.add(lid)
+        require(isinstance(box, list) and len(box) == 4 and all(type(x) is int for x in box)
+                and min(box[:2]) >= 0 and min(box[2:]) > 0 and box[0]+box[2] <= 1080 and box[1]+box[3] <= 1350, "BLUEPRINT_GEOMETRY")
+        require(isinstance(keys, list) and all(isinstance(k, str) and k in copy_keys for k in keys), "BLUEPRINT_COPY_KEY")
+        require(isinstance(layer["color_roles"], list) and all(isinstance(k, str) and k in identity["colors"] for k in layer["color_roles"]), "BLUEPRINT_COLOR_ROLE")
+        if kind in ("text", "cta"):
+            require(keys and type(layer["font_weight"]) is int and layer["font_weight"] in identity["font_weights"]
+                    and layer["resource"] is None and layer["color_roles"], "BLUEPRINT_TEXT_SPEC")
+            typography = layer["text_layout"]
+            fields(typography, " ".join(p["text_layout_fields"]), "BLUEPRINT_TYPOGRAPHY_FIELDS")
+            require(type(typography["size_px"]) is int and 0 < typography["size_px"] <= box[3]
+                    and type(typography["line_height_px"]) is int and typography["size_px"] <= typography["line_height_px"] <= box[3]
+                    and type(typography["tracking_px"]) in (int, float) and -typography["size_px"]/4 <= typography["tracking_px"] <= typography["size_px"]
+                    and typography["align"] in ("left", "center", "right", "justify")
+                    and typography["vertical_align"] in ("top", "center", "bottom") and type(typography["wrap"]) is bool,
+                    "BLUEPRINT_TYPOGRAPHY_GEOMETRY")
+            require((kind == "cta") == ("cta" in keys), "BLUEPRINT_CTA_ROLE")
+            if kind == "cta":
+                require(keys == ["cta"], "BLUEPRINT_CTA_IDENTITY")
+                if flex:
+                    validate_cta(layer["cta_treatment"], box, typography, layer["color_roles"])
+                else:
+                    require(set(layer["color_roles"]) == {"cta", "on_cta"}, "BLUEPRINT_CTA_IDENTITY")
+                cta_count += 1
+            pending.append({"layer": lid, "need": "FONT_FILE", "weight": layer["font_weight"]})
+        else:
+            require(not keys and layer["font_weight"] is None and layer["text_layout"] is None and note(layer["resource"]), "BLUEPRINT_ASSET_SPEC")
+            if kind == "logo":
+                require(layer["resource"] == "OFFICIAL_LOGO", "BLUEPRINT_LOGO_ROLE")
+                logo_count += 1
+                pending.append({"layer": lid, "need": "LOGO_BYTES", "sha256": identity["logo_sha256"]})
+            else:
+                pending.append({"layer": lid, "need": "GENERATED_RESOURCE", "description": layer["resource"]})
+        seen_copy.extend(keys)
+        owner = "NATIVE" if kind == "generated" else "COMPOSITOR"
+        components.append({"name": lid, "owner": owner, "freedom": "FREE" if owner == "NATIVE" else "LOCK",
+                           "instruction": layer["instruction"], "copy": [brief[k] for k in keys],
+                           "source_ids": ["REQUEST", "IDENTITY"], "requirements": keys or ["objective", "identity"]})
+        regions.append({"name": lid, "owner": owner, "box": box, "coverage": "BOX", "ops": []})
+    require(set(seen_copy) == copy_keys and len(seen_copy) == len(copy_keys), "BLUEPRINT_COPY_COVERAGE")
+    require(logo_count == 1 and cta_count == 1, "BLUEPRINT_LOGO_CTA_COVERAGE")
+    layout = {"canvas": [1080, 1350], "backdrop": {"kind": "COLOR", "source_id": response["backdrop_role"]}, "regions": regions}
+    lock = {"hierarchy": [c["name"] for c in components], "intent": brief["objective"],
+            "art": response["concept"], "composition_layout": layout, "layer_specs": deepcopy(layers)}
+    guided = ["Preserve selected artistic narrative and brand hierarchy"]
+    free = ["Explore scene and graphic treatments before freezing the selected blueprint"]
+    bp = {"schema_version": "CREATIVE_VISUAL_BLUEPRINT_V1", "mode": "PLAN_ONLY", "brand": "SALY",
+          **lock, "guided": guided, "free": free, "design_lock": {"LOCK": lock, "GUIDED": guided, "FREE": free}}
+    all_ids = [r["id"] for r in requirements]
+    plan = {"business_code": "SALY", "literal_request": literal, "blueprint": bp,
+            "presentation": {"mode": "FULL_SCENE", "destination": "SOCIAL 1080 × 1350"},
+            "direction": {k: {"instruction": v, "rationale": vision["dimension_rationale"][k] if enriched else response["rationale"], "requirements": all_ids} for k,v in response["direction"].items()},
+            "components": components, "sources": sources, "requirements": requirements}
+    checked = preflight(plan)
+    artifact = {"state": "BLUEPRINT_STRUCTURAL_PASS_SEMANTIC_PENDING", "request_sha256": packet["sha256"],
+                 "strategy": strategy, "identity": identity, "art_response": response, "plan": plan,
+                 "preflight": checked, "resource_requirements": pending, "next_stage": "DESIGN_SYSTEM",
+                 "render_executed": False, "effect_authority": False}
+    if enriched:
+        artifact.update(effective_request=deepcopy(packet), artistic_vision=deepcopy(vision),
+                        admitted_sources=admitted, source_use_status="AUTHOR_REPORTED_NOT_INDEPENDENTLY_VERIFIED",
+                        native_resource_requests=[seal({"layer": l["id"], "box": l["box"],
+                            "prompt": l["resource"], "placement_instruction": l["instruction"],
+                            "status": "PREPARED_NOT_SENT", "effect_authority": False})
+                            for l in layers if l["kind"] == "generated"])
+    return seal(artifact)
+
+
+# Preventive adaptation of the existing native visual judge role; no final-image
+# assessment, new provider, independent-attestation claim or production authority.
+REVIEW_LENSES = ("text_density", "communication_semantics", "visual_language",
+                 "perceptual_balance", "production_instructions")
+BLUEPRINT_JUDGE = """Revisa el blueprint antes de entregarlo a identidad y producción. Eres el rol evaluador, no el autor. Evalúa el encargo, audiencia, canal, escala y función de cada elemento; no leas la autocrítica ni justificación del director como evidencia. Adapta el criterio al medio: publicidad editorial, interfaz funcional u otro según corresponda. Busca solamente problemas materiales o mejoras pertinentes; una solución válida puede pasar sin correcciones.
+Densidad textual: analiza volumen y agrupación, longitud de líneas, jerarquía, redundancia semántica y superficie prevista para lectura; no impongas número máximo de palabras ni elimines copy obligatorio. Semántica comunicativa: comprueba intención, significado explícito e implícito, tono, coherencia de mensaje y CTA, y fidelidad al brief sin inventar beneficios. Lenguaje visual: interpreta señales sutiles en instrucciones, geometría y relaciones entre capas (filas repetidas, cápsulas, cajas, checks, iconos, bordes, microetiquetas, tarjetas, llamados simultáneos); identifica si en conjunto comunican formulario, checklist o interfaz cuando el objetivo exige publicidad. No penalices esos recursos por nombre o presencia si cumplen una función pertinente; no fuerces minimalismo. Balance perceptual: estima saturación cromática y visual prevista, escala, peso de focos, ritmo, respiración y competencia de acentos. Instrucciones de producción: detecta indicaciones ambiguas, contradictorias, genéricas o que inducen al generador a añadir UI, copy, claims o marcas no pedidos. Sugiere instrucciones positivas, concretas y sutiles que preserven la tesis del director; no impongas una receta ni reescribas el brief.
+Por cada lente, devuelve PASS, ADJUST (defecto material que impide entregar) o NOT_ASSESSABLE si falta evidencia del plan. Cita las capas reales relevantes, describe evidencia del blueprint y propone acción concreta o qué conservar. Para ADJUST identifica el problema y su efecto, y cómo corregirlo sin prescribir una estética arbitraria. Si no puede evaluarse, señala la evidencia que falta. No inventes una imagen observada: esta es una predicción sobre el plan; saturación efectiva, legibilidad raster y juicio visual final quedan fuera. Devuelve únicamente los campos solicitados."""
+
+def request_blueprint_review(artifact, *, attempt_context=None, specialized=False):
+    p = artifact["payload"]
+    require(artifact == seal(p) and p["state"] == "BLUEPRINT_STRUCTURAL_PASS_SEMANTIC_PENDING"
+            and p["effect_authority"] is False, "BLUEPRINT_REVIEW_SUBJECT_INVALID")
+    plan = p["plan"]
+    # Exclude the author's rationale, alternatives and self-critique.
+    payload = {"schema": "SALY_BLUEPRINT_PREVENTIVE_REVIEW_REQUEST_V1",
+                 "role": "NATIVE_GPT_VISUAL_JUDGE", "phase": "PRE_PRODUCTION_BLUEPRINT",
+                 "instruction": BLUEPRINT_JUDGE, "blueprint_sha256": artifact["sha256"],
+                 "brief": deepcopy(p["strategy"]["brief"]),
+                 "message_priority": deepcopy(p["strategy"]["strategy"]["message_priority"]),
+                 "medium": deepcopy(plan["presentation"]),
+                 "identity": deepcopy(p["identity"]),
+                 "concept": p["art_response"]["concept"],
+                 "direction": deepcopy(p["art_response"]["direction"]),
+                 "backdrop_role": p["art_response"]["backdrop_role"],
+                 "canvas": deepcopy(plan["blueprint"]["composition_layout"]["canvas"]),
+                 "layers": deepcopy(plan["blueprint"]["layer_specs"]),
+                 "lenses": list(REVIEW_LENSES),
+                 "response_fields": ["schema", "request_sha256", "criteria"],
+                 "criterion_fields": ["status", "layer_ids", "evidence", "action"],
+                 "effect_authority": False}
+    if attempt_context is not None:
+        payload["attempt_context"] = deepcopy(attempt_context)
+    if specialized:
+        import runpy
+        adapter = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/adapter.py"))
+        effective = p.get("effective_request", {}).get("payload", {})
+        payload = adapter["specialize"](payload, p["art_response"], anti_ai=effective.get("anti_pattern_ai"), advertising=effective.get("advertising_direction"))
+        if "cta_treatment_contract" in effective:
+            payload["cta_treatment_contract"] = deepcopy(effective["cta_treatment_contract"])
+            payload["instruction"] += "\n" + effective["cta_treatment_contract"]["instruction"] + "\nEvalúa ADVERTISING_CTA contra este contrato explícito actual; no contra el límite histórico de radio 14px. Valida pertinencia, contraste previsto y consistencia del tratamiento."
+    else:
+        require("anti_pattern_ai" not in p.get("effective_request", {}).get("payload", {}), "ANTI_AI_SPECIALIZED_REVIEW_REQUIRED")
+    return seal(payload)
+
+def accept_blueprint_review(artifact, packet, response, *, attempt_context=None, specialized=False):
+    require(packet == request_blueprint_review(artifact, attempt_context=attempt_context, specialized=specialized), "BLUEPRINT_REVIEW_PACKET_DRIFT")
+    fields(response, "schema request_sha256 criteria", "BLUEPRINT_REVIEW_FIELDS")
+    schema = "SALY_BLUEPRINT_SPECIALIZED_REVIEW_RESPONSE_V2" if specialized else "SALY_BLUEPRINT_PREVENTIVE_REVIEW_RESPONSE_V1"
+    require(response["schema"] == schema
+            and response["request_sha256"] == packet["sha256"], "BLUEPRINT_REVIEW_BINDING")
+    criteria = response["criteria"]
+    if specialized:
+        import runpy
+        adapter = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/adapter.py"))
+        criteria = adapter["project"](packet["payload"], response)
+    fields(criteria, " ".join(REVIEW_LENSES), "BLUEPRINT_REVIEW_COVERAGE")
+    layer_ids = {l["id"] for l in packet["payload"]["layers"]}
+    for name, row in criteria.items():
+        fields(row, "status layer_ids evidence action", "BLUEPRINT_REVIEW_CRITERION_FIELDS")
+        require(row["status"] in ("PASS", "ADJUST", "NOT_ASSESSABLE")
+                and note(row["evidence"]) and note(row["action"]), "BLUEPRINT_REVIEW_CRITERION_INVALID:" + name)
+        ids = row["layer_ids"]
+        require(isinstance(ids, list) and all(isinstance(x, str) and x in layer_ids for x in ids)
+                and len(ids) == len(set(ids)), "BLUEPRINT_REVIEW_LAYER_REF:" + name)
+        # A material adjustment must reference actual layers, not merely a preference.
+        require(specialized or row["status"] != "ADJUST" or bool(ids), "BLUEPRINT_REVIEW_ADJUST_EVIDENCE:" + name)
+    adjustments = [k for k, v in criteria.items() if v["status"] == "ADJUST"]
+    missing = [k for k, v in criteria.items() if v["status"] == "NOT_ASSESSABLE"]
+    state = "RETURN_TO_ART_DIRECTION" if adjustments else "REVIEW_INCOMPLETE" if missing else "BLUEPRINT_REVIEW_PASS"
+    receipt = {"state": state, "blueprint_sha256": artifact["sha256"],
+                 "request_sha256": packet["sha256"], "response": deepcopy(response),
+                 "adjustments": adjustments, "missing_evidence": missing,
+                 "next_stage": "DESIGN_SYSTEM" if state == "BLUEPRINT_REVIEW_PASS" else "ART_DIRECTION",
+                 "review_scope": "PLAN_ONLY", "review_provenance": "SUPPLIED_RESPONSE_NOT_INDEPENDENTLY_ATTESTED",
+                 "final_visual_qa": False, "effect_authority": False}
+    if specialized:
+        receipt.update(projected_criteria=criteria, specialization_sha256=packet["payload"]["specialization"]["sha256"])
+    return seal(receipt)
+
+
+# This bounded, caller-carried candidate history is replayed, not trusted as a
+# counter. No global run authority or independent-review attestation is implied.
+BLUEPRINT_REVIEW_MAX_ATTEMPTS = 3
+
+def review_blueprint_cycle(artifact, strategy, identity, history, response=None, *, specialized=False):
+    require(isinstance(history, list) and len(history) < BLUEPRINT_REVIEW_MAX_ATTEMPTS,
+            "BLUEPRINT_REVIEW_ATTEMPT_LIMIT")
+    anti_ai = "anti_pattern_ai" in artifact["payload"].get("effective_request", {}).get("payload", {})
+    require(not anti_ai or specialized, "ANTI_AI_SPECIALIZED_REVIEW_REQUIRED")
+    advertising = "advertising_direction" in artifact["payload"].get("effective_request", {}).get("payload", {})
+    flexible_cta = "cta_treatment_contract" in artifact["payload"].get("effective_request", {}).get("payload", {})
+    request = request_blueprint(strategy, identity, enriched=True, anti_ai=anti_ai, advertising=advertising, flexible_cta=flexible_cta)
+    require(artifact == accept_blueprint(request, artifact["payload"]["art_response"], strategy, identity),
+            "BLUEPRINT_ARTIFACT_DRIFT")
+    previous = None
+    receipts = []
+    for index, row in enumerate(history, 1):
+        fields(row, "art_response review_response", "BLUEPRINT_REVIEW_HISTORY_FIELDS")
+        prior_art = accept_blueprint(request, row["art_response"], strategy, identity)
+        context = {"attempt": index, "max_attempts": BLUEPRINT_REVIEW_MAX_ATTEMPTS,
+                   "previous_receipt_sha256": previous["sha256"] if previous else None}
+        packet = request_blueprint_review(prior_art, attempt_context=context, specialized=specialized)
+        previous = accept_blueprint_review(prior_art, packet, row["review_response"], attempt_context=context, specialized=specialized)
+        require(previous["payload"]["state"] != "BLUEPRINT_REVIEW_PASS", "BLUEPRINT_REVIEW_ALREADY_PASSED")
+        receipts.append(previous)
+    attempt = len(history) + 1
+    context = {"attempt": attempt, "max_attempts": BLUEPRINT_REVIEW_MAX_ATTEMPTS,
+               "previous_receipt_sha256": previous["sha256"] if previous else None}
+    packet = request_blueprint_review(artifact, attempt_context=context, specialized=specialized)
+    result = {"state": "AWAITING_JUDGE_RESPONSE", "attempt": attempt,
+              "max_attempts": BLUEPRINT_REVIEW_MAX_ATTEMPTS,
+              "blueprint_sha256": artifact["sha256"], "review_request": packet,
+              "history": deepcopy(history), "receipts": receipts,
+              "next_stage": "PREVENTIVE_JUDGE", "effect_authority": False}
+    if response is None:
+        return seal(result)
+    receipt = accept_blueprint_review(artifact, packet, response, attempt_context=context, specialized=specialized)
+    result["receipts"].append(receipt)
+    result["history"].append({"art_response": deepcopy(artifact["payload"]["art_response"]),
+                              "review_response": deepcopy(response)})
+    result["remaining_attempts"] = BLUEPRINT_REVIEW_MAX_ATTEMPTS - attempt
+    if receipt["payload"]["state"] == "BLUEPRINT_REVIEW_PASS":
+        result.update(state="BLUEPRINT_REVIEW_PASS", next_stage="DESIGN_SYSTEM")
+    else:
+        criteria = receipt["payload"].get("projected_criteria", response["criteria"])
+        findings = {k: deepcopy(v) for k,v in criteria.items() if v["status"] != "PASS"}
+        result["findings"] = findings
+        result["preserve"] = {k: deepcopy(v) for k,v in criteria.items() if v["status"] == "PASS"}
+        if attempt == BLUEPRINT_REVIEW_MAX_ATTEMPTS:
+            result.update(state="BLUEPRINT_REVIEW_EXHAUSTED", next_stage=None,
+                          stop_reason="THREE_EVALUATIONS_WITHOUT_PASS")
+        else:
+            result.update(state="RETURN_TO_ART_DIRECTION", next_stage="ART_DIRECTION",
+                          correction_request=seal({
+                              "role": "NATIVE_GPT_ART_DIRECTOR",
+                              "instruction": "Corrige los hallazgos materiales y completa la evidencia faltante; conserva el brief, la identidad y las decisiones válidas. Devuelve una nueva respuesta completa al request artístico original para volver a evaluar todo el blueprint. No añadas contenido ni cambies el objetivo.",
+                              "original_art_request": request,
+                              "previous_art_response": deepcopy(artifact["payload"]["art_response"]),
+                              "judge_findings": findings, "preserve": result["preserve"],
+                              "next_attempt": attempt+1, "effect_authority": False}))
+    return seal(result)
+
+
+def verify_review_cycle(artifact, strategy, identity, cycle):
+    history = cycle["payload"]["history"]
+    require(isinstance(history, list) and 1 <= len(history) <= BLUEPRINT_REVIEW_MAX_ATTEMPTS,
+            "BLUEPRINT_REVIEW_HISTORY_REQUIRED")
+    require(history[-1]["art_response"] == artifact["payload"]["art_response"], "BLUEPRINT_REVIEW_FINAL_ART_DRIFT")
+    specialized = cycle["payload"]["review_request"]["payload"]["schema"] == "SALY_BLUEPRINT_SPECIALIZED_REVIEW_REQUEST_V2"
+    checked = review_blueprint_cycle(artifact, strategy, identity, history[:-1], history[-1]["review_response"], specialized=specialized)
+    require(cycle == checked, "BLUEPRINT_REVIEW_CYCLE_DRIFT")
+    require(checked["payload"]["state"] == "BLUEPRINT_REVIEW_PASS", "BLUEPRINT_REVIEW_NOT_PASS")
+    return checked
+
+
+def bind_reviewed_identity(artifact, strategy, identity, cycle):
+    return bind_identity_snapshot(artifact, strategy, identity, reviewed_cycle=cycle)
+
+def bind_identity(artifact, strategy, raw_manifest, manifest_sha):
+    return bind_identity_snapshot(artifact, strategy, identity_context(raw_manifest, manifest_sha))
+
+
+def bind_identity_snapshot(artifact, strategy, identity, *, preventive_review=None, reviewed_cycle=None):
+    p = artifact["payload"]
+    enriched = p["art_response"]["schema"] == "SALY_ART_BLUEPRINT_RESPONSE_V2"
+    anti_ai = "anti_pattern_ai" in p.get("effective_request", {}).get("payload", {})
+    advertising = "advertising_direction" in p.get("effective_request", {}).get("payload", {})
+    flexible_cta = "cta_treatment_contract" in p.get("effective_request", {}).get("payload", {})
+    request = request_blueprint(strategy, identity, enriched=enriched, anti_ai=anti_ai, advertising=advertising, flexible_cta=flexible_cta)
+    require(artifact == accept_blueprint(request, p["art_response"], strategy, identity), "BLUEPRINT_ARTIFACT_DRIFT")
+    require(not anti_ai or reviewed_cycle is not None, "ANTI_AI_REVIEW_CYCLE_REQUIRED")
+    checked_cycle = None if reviewed_cycle is None else verify_review_cycle(artifact, strategy, identity, reviewed_cycle)
+    require(checked_cycle is None or preventive_review is None, "BLUEPRINT_REVIEW_AMBIGUOUS")
+    if preventive_review is not None:
+        checked_review = accept_blueprint_review(artifact, request_blueprint_review(artifact),
+                                                 preventive_review["payload"]["response"])
+        require(preventive_review == checked_review, "BLUEPRINT_REVIEW_RECEIPT_DRIFT")
+        require(checked_review["payload"]["state"] == "BLUEPRINT_REVIEW_PASS", "BLUEPRINT_REVIEW_NOT_PASS")
+    plan = p["plan"]
+    layers = plan["blueprint"]["layer_specs"]
+    bound = [{"layer": layer["id"], "box": deepcopy(layer["box"]),
+              "colors": {k: identity["colors"][k] for k in layer["color_roles"]},
+              "font_family": identity["font_family"] if layer["font_weight"] is not None else None,
+              "font_weight": layer["font_weight"], "text_layout": deepcopy(layer["text_layout"]), "resource": layer["resource"]} for layer in layers]
+    for layer, binding in zip(layers, bound):
+        if "cta_treatment" in layer:
+            binding["cta_treatment"] = deepcopy(layer["cta_treatment"])
+    result = {"state": "IDENTITY_BOUND_RESOURCES_PENDING", "blueprint_sha256": artifact["sha256"],
+                 "identity_source": deepcopy(identity), "plan": deepcopy(plan), "bindings": bound,
+                 "backdrop_color": identity["colors"][p["art_response"]["backdrop_role"]],
+                 "resource_requirements": deepcopy(p["resource_requirements"]),
+                 "production_adapter": "PENDING_RESOLVED_LAYER_OPS_AND_RESOURCE_BYTES",
+                 "next_stage": "PRODUCTION", "production_ready": False, "render_executed": False,
+                 "effect_authority": False}
+    if enriched:
+        result.update(artistic_vision=deepcopy(p["artistic_vision"]), effective_request=deepcopy(p["effective_request"]),
+                      admitted_sources=deepcopy(p["admitted_sources"]), source_use_status=p["source_use_status"],
+                      native_resource_requests=deepcopy(p["native_resource_requests"]))
+    if preventive_review is not None:
+        result["preventive_review"] = deepcopy(preventive_review)
+    if checked_cycle is not None:
+        result["preventive_review"] = deepcopy(checked_cycle["payload"]["receipts"][-1])
+        result["preventive_review_cycle"] = deepcopy(checked_cycle)
+    return seal(result)
+
+
+def verify_reviewed_render_binding(bound):
+    """Replay the existing accepted-art/review/binding chain before rendering.
+    Content binding only: a supplied cognitive response is not native attestation.
+    """
+    p = bound["payload"]
+    require(bound == seal(p), "ARTBOARD_BINDING_HASH")
+    packet = p.get("effective_request")
+    cycle = p.get("preventive_review_cycle")
+    require(isinstance(packet, dict) and isinstance(cycle, dict), "ARTBOARD_CTA_REVIEW_REQUIRED")
+    request_payload = packet.get("payload")
+    cycle_payload = cycle.get("payload")
+    require(isinstance(request_payload, dict) and isinstance(cycle_payload, dict)
+            and packet == seal(request_payload) and cycle == seal(cycle_payload), "ARTBOARD_CTA_REVIEW_REQUIRED")
+    history = cycle_payload.get("history")
+    require(isinstance(history, list) and 1 <= len(history) <= BLUEPRINT_REVIEW_MAX_ATTEMPTS
+            and all(isinstance(row, dict) and set(row) == {"art_response", "review_response"} for row in history),
+            "ARTBOARD_CTA_REVIEW_HISTORY_REQUIRED")
+    require(cycle_payload.get("state") == "BLUEPRINT_REVIEW_PASS", "ARTBOARD_CTA_REVIEW_REQUIRED")
+    require("cta_treatment_contract" in request_payload and "strategy" in request_payload
+            and "identity" in request_payload, "ARTBOARD_CTA_REQUEST_REQUIRED")
+    strategy, identity = request_payload["strategy"], request_payload["identity"]
+    artifact = accept_blueprint(packet, history[-1]["art_response"], strategy, identity)
+    expected = bind_reviewed_identity(artifact, strategy, identity, cycle)
+    require(bound == expected, "ARTBOARD_REVIEWED_BINDING_DRIFT")
+    return expected
+
+# Return actual exploratory composition to the existing art director.
+# A visual author response is not an independent judgment, a native carrier
+# receipt, or authority to publish. A revised blueprint loses its old review.
+def request_art_refinement(bound, png, receipt):
+    from saly_creative_cognition_v44 import png_dimensions
+    verify_reviewed_render_binding(bound)
+    p = bound["payload"]
+    require(isinstance(png, bytes) and png_dimensions(png) == [1080, 1350],
+            "ART_REFINEMENT_PREVIEW_DIMENSIONS")
+    require(isinstance(receipt, dict)
+            and receipt.get("state") == "CANDIDATE_RENDERED_TECHNICAL_ONLY"
+            and receipt.get("effect_authority") is False
+            and receipt.get("semantic_qa") == "NOT_RUN"
+            and receipt.get("artistic_scene_complete") is True
+            and receipt.get("blueprint_sha256") == p["blueprint_sha256"]
+            and receipt.get("binding_sha256") == bound["sha256"]
+            and receipt.get("png_sha256") == sha256(png).hexdigest()
+            and receipt.get("dimensions") == [1080, 1350], "ART_REFINEMENT_PREVIEW_BINDING")
+    layers = p["plan"]["blueprint"]["layer_specs"]
+    audit = receipt.get("layers")
+    require(isinstance(audit, list) and len(audit) == len(layers)
+            and all(isinstance(a, dict) and a.get("id") == l["id"]
+                    and a.get("box") == l["box"] and a.get("clipped") is False
+                    and a.get("font_ready") is True and a.get("image_ready") is True
+                    for a,l in zip(audit,layers)), "ART_REFINEMENT_PREVIEW_LAYER_DRIFT")
+    return seal({"schema": "SALY_ART_REFINEMENT_REQUEST_V1",
+                 "role": "NATIVE_GPT_ART_DIRECTOR",
+                 "instruction": "Observa el PNG exacto como una pieza publicitaria completa, no como capas independientes. Compara la experiencia real con la tesis, el brief y la identidad. Identifica si escena, tipografía, profundidad, acentos, contraste y recorrido comercial funcionan conjuntamente. Si la propuesta requiere cambios, reformula la visión o la geometría y devuelve una respuesta artística completa al request original; no cambies el copy ni la identidad. Si falta la imagen o evidencia, no declares conformidad. Distingue observación de hipótesis causal. No emitas QA independiente ni autorices publicación.",
+                 "preview_sha256": receipt["png_sha256"],
+                 "technical_receipt_sha256": digest(receipt),
+                 "binding_sha256": bound["sha256"],
+                 "blueprint_sha256": p["blueprint_sha256"],
+                 "original_art_request": deepcopy(p["effective_request"]),
+                 "art_response": deepcopy(p["preventive_review_cycle"]["payload"]["history"][-1]["art_response"]),
+                 "previous_review_cycle_sha256": p["preventive_review_cycle"]["sha256"],
+                 "response_fields": ["schema", "request_sha256", "decision", "findings", "revised_art_response"],
+                 "finding_fields": ["layer_ids", "observation", "impact", "action"],
+                 "effect_authority": False})
+
+
+def accept_art_refinement(bound, png, receipt, packet, response):
+    require(packet == request_art_refinement(bound, png, receipt), "ART_REFINEMENT_PACKET_DRIFT")
+    fields(response, "schema request_sha256 decision findings revised_art_response", "ART_REFINEMENT_FIELDS")
+    require(response["schema"] == "SALY_ART_REFINEMENT_RESPONSE_V1"
+            and response["request_sha256"] == packet["sha256"], "ART_REFINEMENT_RESPONSE_BINDING")
+    decision = response["decision"]
+    findings = response["findings"]
+    require(decision in ("KEEP", "REFINE", "NOT_ASSESSABLE") and isinstance(findings, list)
+            and bool(findings), "ART_REFINEMENT_DECISION")
+    ids = {l["id"] for l in packet["payload"]["art_response"]["layers"]}
+    for f in findings:
+        fields(f, "layer_ids observation impact action", "ART_REFINEMENT_FINDING_FIELDS")
+        require(isinstance(f["layer_ids"], list) and bool(f["layer_ids"])
+                and all(isinstance(x, str) and x in ids for x in f["layer_ids"])
+                and len(set(f["layer_ids"])) == len(f["layer_ids"])
+                and all(note(f[k]) for k in ("observation", "impact", "action")),
+                "ART_REFINEMENT_FINDING_EVIDENCE")
+    result = {"state": "DIRECTOR_PREVIEW_OBSERVED_FINAL_QA_REQUIRED" if decision == "KEEP"
+                        else "DIRECTOR_PREVIEW_EVIDENCE_INCOMPLETE",
+              "request_sha256": packet["sha256"], "preview_sha256": packet["payload"]["preview_sha256"],
+              "previous_review_cycle_sha256": packet["payload"]["previous_review_cycle_sha256"],
+              "response": deepcopy(response), "review_transferred": False,
+              "independent_qa": False, "production_ready": False, "effect_authority": False}
+    revised = response["revised_art_response"]
+    if decision == "REFINE":
+        original = packet["payload"]["original_art_request"]
+        q = original["payload"]
+        require(isinstance(revised, dict) and revised != packet["payload"]["art_response"],
+                "ART_REFINEMENT_NO_CHANGE")
+        artifact = accept_blueprint(original, revised, q["strategy"], q["identity"])
+        require(artifact["sha256"] != packet["payload"]["blueprint_sha256"], "ART_REFINEMENT_NO_CHANGE")
+        result.update(state="ART_DIRECTION_REVISED_REVIEW_REQUIRED", revised_blueprint=artifact,
+                      next_stage="PREVENTIVE_JUDGE", prior_review_budget_reconciliation_required=True)
+    else:
+        require(revised is None, "ART_REFINEMENT_UNEXPECTED_REVISION")
+        result["next_stage"] = "FINAL_QA" if decision == "KEEP" else "ART_DIRECTION"
+    return seal(result)
+

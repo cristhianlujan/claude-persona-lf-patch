@@ -1,0 +1,173 @@
+{
+  "schema_version": "SALY_SOCIAL_SPECIALIZED_PILOT_LOCAL_PROJECTION_EVIDENCE_V1",
+  "source_commit": "c96ce541549cc621e0a135f270955a5d9fd22a8b",
+  "pilot_blob": "aebdf8cc734455fb7558f883340c7b36577b14d5",
+  "mode": "EXACT_ADAPTER_PROJECT_ON_TRANSCRIBED_ACTUAL_PILOT_FIELDS",
+  "adapter_git_blob": "49b6354944715ef1e6b3ffcd42548ade7646a946",
+  "first": {
+    "text_density": "PASS",
+    "communication_semantics": "ADJUST",
+    "visual_language": "PASS",
+    "perceptual_balance": "PASS",
+    "production_instructions": "PASS"
+  },
+  "second": {
+    "text_density": "PASS",
+    "communication_semantics": "PASS",
+    "visual_language": "PASS",
+    "perceptual_balance": "PASS",
+    "production_instructions": "PASS"
+  },
+  "criteria": 30,
+  "deferred": 6,
+  "typography": [
+    {
+      "id": "label",
+      "lines": 1,
+      "width": 239.28,
+      "height": 34,
+      "box_width": 366,
+      "box_height": 42,
+      "pass": true
+    },
+    {
+      "id": "kicker",
+      "lines": 1,
+      "width": 284.67,
+      "height": 38,
+      "box_width": 650,
+      "box_height": 42,
+      "pass": true
+    },
+    {
+      "id": "headline",
+      "lines": 1,
+      "width": 900.25,
+      "height": 72,
+      "box_width": 936,
+      "box_height": 78,
+      "pass": true
+    },
+    {
+      "id": "emphasis",
+      "lines": 1,
+      "width": 597.64,
+      "height": 84,
+      "box_width": 936,
+      "box_height": 94,
+      "pass": true
+    },
+    {
+      "id": "body",
+      "lines": 4,
+      "width": 393.94,
+      "height": 176,
+      "box_width": 440,
+      "box_height": 184,
+      "pass": true
+    },
+    {
+      "id": "badge",
+      "lines": 1,
+      "width": 288.02,
+      "height": 38,
+      "box_width": 440,
+      "box_height": 44,
+      "pass": true
+    },
+    {
+      "id": "action",
+      "lines": 1,
+      "width": 210.23,
+      "height": 38,
+      "box_width": 294,
+      "box_height": 80,
+      "pass": true
+    },
+    {
+      "id": "helper",
+      "lines": 2,
+      "width": 361.03,
+      "height": 64,
+      "box_width": 440,
+      "box_height": 70,
+      "pass": true
+    }
+  ],
+  "logo_readback": {
+    "source": "https://drive.google.com/file/d/1rbB5SbrzziEf5fvqzovNa5GDuUWfDXK0/view",
+    "sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+    "dimensions": [
+      1600,
+      600
+    ],
+    "alpha_bbox": [
+      457,
+      85,
+      1143,
+      515
+    ],
+    "old_box": [
+      72,
+      60,
+      178,
+      58
+    ],
+    "old_visible_px": [
+      66.31333333333333,
+      41.56666666666667
+    ],
+    "new_box": [
+      0,
+      26,
+      288,
+      108
+    ],
+    "new_visible_px": [
+      123.48,
+      77.4
+    ],
+    "measurement": "Local sha256sum and PIL Image.getbbox; official bytes not committed. Projected contain geometry, not rendered pixels."
+  },
+  "logo_sha_verified": true,
+  "adapter_regression_reexecution": {
+    "passed": 14,
+    "total": 14
+  },
+  "native_dispatch": false,
+  "full_runner_executed": false,
+  "render_executed": false,
+  "effect_authority": false,
+  "limits": [
+    "Rubric ID/lens mapping transcribed from Git; not a byte-for-byte full request binding or Harness cycle replay.",
+    "Same-context model reasoned judgments, not independent or native dispatch.",
+    "Inter local estimates, not Chromium capture.",
+    "No image generated or final visual approval."
+  ],
+  "ci_at_readback": [
+    {
+      "name": "LF Independent Change Admission",
+      "id": 49746464226,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "PASE Merge Gate",
+      "id": 49746464175,
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "name": "LF IG Runtime Candidate Judge",
+      "id": 49746464194,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "LF Migration Route Guard",
+      "id": 49746464174,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ]
+}
