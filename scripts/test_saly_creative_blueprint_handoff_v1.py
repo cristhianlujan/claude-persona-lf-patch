@@ -623,6 +623,35 @@ class BlueprintTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SALY_BUNDLE_ORIGINAL_HASH"):
             unpack(bad)
 
+    def test_native_bridge_decodes_modular_output_and_keeps_original_chain(self):
+        from saly_review_bundle_v1 import pack, canonical
+        from types import SimpleNamespace
+        bridge, packet, rows = self.native_review_fixture()
+        receiver = SimpleNamespace(repo="owner/repo", head="a"*40)
+        paths = ("scripts/saly_review_bundle_v1.py",
+                 "sandbox_runs/saly_v04_final/saly_review_bundle_v1.schema.json")
+        task = {"source_sha256": {
+            f"github://{receiver.repo}@{receiver.head}/{p}": sha256((ROOT/p).read_bytes()).hexdigest()
+            for p in paths}}
+        decode = bridge["decode_candidate_output"]
+        with patch.dict(decode.__globals__, {"git_bytes":lambda r,p,s: (ROOT/p).read_bytes()}):
+            prior = None
+            for i, original in enumerate(rows, 1):
+                raw = canonical(pack(original))
+                restored = decode(receiver, task, raw)
+                self.assertEqual(canonical(restored), canonical(original))
+                self.assertEqual(bridge["evaluate_artifact"](packet, restored, program_sha256="a"*64,
+                    attempt=i, prior=prior)["cycle_sha256"], original["cycle"]["sha256"])
+                self.assertEqual(decode(receiver, {}, canonical(original)), original)
+                prior = restored
+            with self.assertRaisesRegex(ValueError, "SALY_NATIVE_BUNDLE_SOURCE_PIN"):
+                decode(receiver, {"source_sha256":{}}, raw)
+            with self.assertRaisesRegex(ValueError, "SALY_NATIVE_DUPLICATE_JSON_KEY"):
+                decode(receiver, task, b'{"manifest":{},"manifest":{},"domains":{}}')
+            bad = pack(rows[0]); bad["manifest"]["original_sha256"]="0"*64
+            with self.assertRaisesRegex(ValueError, "SALY_BUNDLE_ORIGINAL_HASH"):
+                decode(receiver, task, canonical(bad))
+
     def test_native_review_linear_three_total(self):
         b,p,rows=self.native_review_fixture()
         prior=None

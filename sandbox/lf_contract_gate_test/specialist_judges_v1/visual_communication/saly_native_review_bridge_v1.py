@@ -221,6 +221,29 @@ def prepare_step(receiver, steps, parent_steps, program, mandate, read_predecess
     return prior
 
 
+# Optional candidate transport; the existing single allowed output path is
+# unchanged. Decode only after pinning codec/schema to the task's exact HEAD.
+# The archived artifact remains the legacy canonical receipt for succession.
+def decode_candidate_output(receiver, task, raw):
+    def unique(pairs):
+        out = {}
+        for key, value in pairs:
+            require(key not in out, "SALY_NATIVE_DUPLICATE_JSON_KEY")
+            out[key] = value
+        return out
+    value = json.loads(raw, object_pairs_hook=unique)
+    if not isinstance(value, dict) or set(value) != {"manifest", "domains"}:
+        return value
+    for path in ("scripts/saly_review_bundle_v1.py",
+                 "sandbox_runs/saly_v04_final/saly_review_bundle_v1.schema.json"):
+        content = git_bytes(receiver, path, receiver.head)
+        source = f"github://{receiver.repo}@{receiver.head}/{path}"
+        require(task["source_sha256"].get(source) == hashlib.sha256(content).hexdigest()
+                and (ROOT / path).read_bytes() == content, "SALY_NATIVE_BUNDLE_SOURCE_PIN")
+    from saly_review_bundle_v1 import unpack
+    return unpack(value)
+
+
 def verify_candidate_output(receiver, task, candidate, *, prior=None):
     spec = task["specialized_review"]
     packet = source_request(receiver, task, spec)
@@ -231,7 +254,7 @@ def verify_candidate_output(receiver, task, candidate, *, prior=None):
         require(prior["cycle"]["sha256"] == spec["prior"]["cycle_sha256"]
                 and seal(prior)["sha256"] == spec["prior"]["artifact_sha256"],
                 "SALY_NATIVE_PREDECESSOR_DRIFT")
-    artifact = json.loads(git_bytes(receiver, OUTPUT, candidate["candidate_sha"]))
+    artifact = decode_candidate_output(receiver, task, git_bytes(receiver, OUTPUT, candidate["candidate_sha"]))
     summary = evaluate_artifact(packet, artifact, program_sha256=spec["program_sha256"],
                                 attempt=spec["attempt"], prior=prior)
     return {**candidate, "specialized_review": summary, "specialized_review_artifact": artifact}
