@@ -666,5 +666,36 @@ assert 'saly_creative_dispatch_v4' not in sys.modules
 """
         subprocess.run([sys.executable, "-S", "-c", code], cwd=ROOT, check=True)
 
+
+    def test_native_specialized_dependency_pre_admission_proof(self):
+        import subprocess
+        old="94ef048d94ba57dfc9b3cc0bdf9779c83a64abf7"
+        prefix="sandbox/lf_contract_gate_test/"
+        path=prefix+"adaptive_harness/native_operational_pg17/runner.py"
+        api=runpy.run_path(str(ROOT/path))
+        def historical(p):
+            return subprocess.check_output(["git","show",old+":"+p],cwd=ROOT,text=True)
+        source=historical(path)
+        bridge=prefix+"specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"
+        frames=[
+            (path,3534,"run","return _run(receiver,native_dispatch)"),
+            (path,3392,"_run",'specialized_prior=saly_review_bridge()["prepare_step"](receiver,steps,parent_steps,program,mandate,read_program_predecessor)'),
+            (bridge,190,"prepare_step","packet = source_request(receiver, step, spec)"),
+            (bridge,69,"source_request","return request_blueprint(strategy, identity, enriched=True, anti_ai=True,"),
+            ("scripts/saly_creative_blueprint_handoff_v1.py",143,"request_blueprint",'payload.update(schema="SALY_ART_BLUEPRINT_REQUEST_V2", instruction=ART_ENRICHED, knowledge=creative_knowledge())'),
+            ("scripts/saly_creative_blueprint_handoff_v1.py",102,"creative_knowledge","from saly_creative_cognition_v44 import QUESTIONS, THINKING"),
+            ("scripts/saly_creative_cognition_v44.py",9,"<module>","from PIL import Image")]
+        log="Traceback (most recent call last):\n"+''.join(
+            f'  File "/work/{p}", line {n}, in {fn}\n    {line}\n'
+            for p,n,fn,line in frames)+"ModuleNotFoundError: No module named 'PIL'\n"
+        check=api["native_specialized_dependency_failure_before_admission"]
+        self.assertTrue(check(source,log,historical))
+        for bad in (log.replace("line 3392","line 3393"),
+                    log.replace("No module named 'PIL'","No module named 'playwright'"),
+                    "NATIVE_PG17_ADMISSION_OPEN={}\n"+log,
+                    "LF_NATIVE_PROGRAM_STAGE_ADMITTED={}\n"+log):
+            self.assertFalse(check(source,bad,historical))
+        self.assertFalse(check(source,log,lambda p:historical(p).replace("from PIL import Image","import PIL")))
+
 if __name__=="__main__":
     unittest.main()
