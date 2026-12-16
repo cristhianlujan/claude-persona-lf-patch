@@ -9,9 +9,18 @@ Standard rules (docs/lf_construction_standard_v1.md, Requisitos universales):
 
 This module is additive and has no consumers yet. Existing validators keep
 their behavior until they migrate in their own PR.
+
+Optional file output: when LF_VALIDATION_REPORT_DIR is set, raise_if_failed()
+(or write_report()) writes the result as JSON in that directory, so a CI
+carrier can read the report as data. Unset, nothing is written.
 """
 from __future__ import annotations
 
+import json
+import os
+import re
+import uuid
+from pathlib import Path
 from typing import Any, Callable, Iterable
 
 PASS = "PASS"
@@ -19,6 +28,9 @@ FAIL = "FAIL"
 NOT_RUN = "NOT_RUN"
 DOMAIN_CHECK_ERROR = "DOMAIN_CHECK_ERROR"
 DETERMINISTIC_LAYER_FAILED = "DETERMINISTIC_LAYER_FAILED"
+REPORT_DIR_ENV = "LF_VALIDATION_REPORT_DIR"
+REPORT_SCHEMA = "lf-validation-report/v1"
+_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 
 
 class ValidationFailed(RuntimeError):
@@ -30,7 +42,10 @@ class ValidationFailed(RuntimeError):
 
 
 class ValidationReport:
-    def __init__(self, domains: Iterable[str] = ()):
+    def __init__(self, domains: Iterable[str] = (), name: str = "report"):
+        if not isinstance(name, str) or not _NAME.fullmatch(name):
+            raise ValueError("INVALID_REPORT_NAME")
+        self.name = name
         self._domains: dict[str, str] = {d: NOT_RUN for d in domains}
         self._failures: list[dict[str, Any]] = []
 
@@ -92,8 +107,29 @@ class ValidationReport:
             "domains_not_run": missing,
         }
 
+    def write_report(self) -> Path | None:
+        """Write the result to $LF_VALIDATION_REPORT_DIR; no-op when unset.
+
+        One new file per call (<name>-<random>.json), written atomically.
+        A write error propagates: a CI run that asked for the report must not
+        silently lose it.
+        """
+        target = os.environ.get(REPORT_DIR_ENV)
+        if not target:
+            return None
+        directory = Path(target)
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / f"{self.name}-{uuid.uuid4().hex[:12]}.json"
+        tmp = path.with_suffix(".json.tmp")
+        payload = {"schema_version": REPORT_SCHEMA, "name": self.name, **self.result()}
+        tmp.write_text(json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str) + "\n",
+                       encoding="utf-8")
+        os.replace(tmp, path)
+        return path
+
     def raise_if_failed(self) -> dict[str, Any]:
         """Fail closed with every failure attached; return the result on PASS."""
+        self.write_report()
         res = self.result()
         if res["verdict"] != PASS:
             failures = self.failures or [
