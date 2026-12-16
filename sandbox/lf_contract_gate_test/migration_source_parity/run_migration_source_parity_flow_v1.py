@@ -24,7 +24,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[3]
 CODE_ROOT = ROOT  # trusted code location; ROOT may be rebound to a data checkout
 PARITY_ADAPTER = ROOT / "sandbox/lf_contract_gate_test/lf_migration_source_parity.py"
-POSTGRES_IMAGE = "postgres:17.6"
+POSTGRES_IMAGE = "public.ecr.aws/docker/library/postgres:17.6"
 CUTOVER = "20260808031006"
 CLASSIFICATION_BASELINE_END = "20261005203801"
 CLASSIFICATION_BASELINE_GIT_SHA = "db2a8174b43ff034fa8004bebb4e7af965a0bf08"
@@ -432,7 +432,7 @@ def self_test() -> int:
     if _canonical_remote_sql_sha(probe.encode().hex()) != expected:
         raise RuntimeError("SELFTEST_CANONICAL_SHA")
     checks += 1
-    if POSTGRES_IMAGE != "postgres:17.6" or GRANDFATHERED_COUNT != "796":
+    if POSTGRES_IMAGE != "public.ecr.aws/docker/library/postgres:17.6" or GRANDFATHERED_COUNT != "796":
         raise RuntimeError("SELFTEST_BASELINE_CONSTANTS")
     checks += 1
     if _require_sha(CLASSIFICATION_BASELINE_GIT_SHA, "BASELINE_GIT") != CLASSIFICATION_BASELINE_GIT_SHA:
