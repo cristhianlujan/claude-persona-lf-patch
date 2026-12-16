@@ -1619,7 +1619,8 @@ INSERT INTO transversal.decision_log VALUES
                          "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
                          + ",".join(sql_literal(x) for x in values) + ");")
             r_p1 = path.name.endswith("_lf_nucleo_rules_as_data_p1_v1.sql")
-            if r_p1:
+            r_p1b = path.name.endswith("_lf_nucleo_rules_as_data_p1b_v1.sql")
+            if r_p1 or r_p1b:
                 r_p1_snapshot = """SELECT jsonb_build_object(
                     'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),
                     'applications',(SELECT jsonb_agg(to_jsonb(a) ORDER BY regla,nodo) FROM plataforma.nucleo_aplicaciones a),
@@ -1640,6 +1641,14 @@ INSERT INTO transversal.decision_log VALUES
                 if (r_p1_result.returncode or "R_P1_E1_E2_E3_PG17_PASS 16/16" not in r_p1_result.stderr
                         or psql(name, r_p1_snapshot).stdout.strip() != r_p1_before):
                     raise RuntimeError("R_P1_PG17_OR_HISTORY_FAILED")
+            if r_p1b:
+                if psql(name, r_p1_snapshot).stdout.strip() != r_p1_before:
+                    raise RuntimeError("R_P1B_RULE_HISTORY_DRIFT")
+                r_p1b_result = psql(name, (ROOT / "supabase/tests/lf_rules_as_data_p1b_pg17.sql").read_text(encoding="utf-8"), check=False)
+                print(r_p1b_result.stdout + r_p1b_result.stderr, flush=True)
+                if (r_p1b_result.returncode or "R_P1B_PG17_PASS 13/13" not in r_p1b_result.stderr
+                        or psql(name, r_p1_snapshot).stdout.strip() != r_p1_before):
+                    raise RuntimeError("R_P1B_PG17_OR_HISTORY_FAILED")
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)
                 if (replay.stderr.count("MN2_FINAL_PUBLISHED ") != 2
