@@ -993,7 +993,7 @@
     }
   },
   "legacy_plan_crosswalk": {
-    "status": "OWNER_AUTHORIZED_CANDIDATE_MAPPING_PENDING_T01_SOURCE_RECONCILIATION",
+    "status": "REVIEWER_SUPPLIED_V05_SCOPE_RECONCILED_WITH_SOURCE_WHERE_AVAILABLE",
     "sequence": [
       "L09",
       "L08.2",
@@ -1004,11 +1004,11 @@
     "items": [
       {
         "id": "L09",
-        "responsibility": "Compatible succession and interface equivalence",
+        "responsibility": "API-style succession: compatible minor resolves automatically; incompatible major opens a coexisting line. Published in PR #5986.",
         "stages": {
           "T01": "Inventory existing implementation and evidence",
           "T02": "Map compatibility and reuse",
-          "T03": "Qualify consumption and incremental promotion eligibility",
+          "T03": "Qualify consumption of already published L09, no republish.",
           "T06": "Consolidate"
         },
         "blocks": [
@@ -1017,11 +1017,17 @@
           "C",
           "F",
           "N"
-        ]
+        ],
+        "publication": {
+          "pr": 5986,
+          "merged": true,
+          "merge_commit": "a81c80715d78df2a9c866f04fb3314aa68e1c6c8",
+          "scope": "Published source; no claim of all types qualified."
+        }
       },
       {
         "id": "L08.2",
-        "responsibility": "Fact producer registry, compatible succession and D03 consumption",
+        "responsibility": "Transversal fact producer for current failures; PR #5988.",
         "stages": {
           "T01": "Inventory PR #5988 and its evidence",
           "T02": "Map compatibility and impact",
@@ -1038,7 +1044,7 @@
       },
       {
         "id": "L08.1",
-        "responsibility": "Prevent officialization of requirements lacking an accredited operational satisfaction route",
+        "responsibility": "No rule officialized without accredited producer or resolver.",
         "stages": {
           "T01": "Inventory prior work",
           "T02": "Design under O01–O17; producer OR competent resolver, not universal mandatory producer",
@@ -1052,7 +1058,7 @@
       },
       {
         "id": "L06",
-        "responsibility": "Scalable contract-driven admission without per-consumer coupling",
+        "responsibility": "Scalable admission: case is data, not code.",
         "stages": {
           "T01": "Inventory prior work",
           "T02": "Map admission/authority interfaces",
@@ -1070,7 +1076,7 @@
       },
       {
         "id": "L07",
-        "responsibility": "Flexible construction and dynamic composition",
+        "responsibility": "Flexible Creator and profiles born flexible; debt: fixed hash exception and EVALUATOR-only component resolution.",
         "stages": {
           "T01": "Inventory prior work",
           "T02": "Map construction and composition contracts",
@@ -1086,7 +1092,7 @@
         ]
       }
     ],
-    "source_limit": "The v0.5 full source has not yet been recovered; this is the approved mapping of known scope, not proof of exhaustive legacy reconciliation. T01 retains unresolved legacy source as an explicit gap; no silent retirement."
+    "source_limit": "Reviewer supplied five legacy lot definitions; exact original v0.5 artifact still not recovered. No silent retirement; preserve this provenance."
   },
   "pr_5988_disposition": {
     "lot": "L08.2",
@@ -1100,7 +1106,487 @@
   },
   "incremental_promotion": {
     "status": "CANDIDATE_DESIGN",
-    "rule": "Qualified separable increments may publish through existing governed route at their own applicable stage, starting with L09 and L08.2 in T03. Require exact current revision, compatible consumer evidence, relevant Q cases, O impact disposition, current CI/readback and explicit owner authorization; no self-activation or ready/merge without owner OK. Unrelated outstanding work is not a gate unless a material dependency is demonstrated. T06 reconciles already promoted increments, remaining qualification, retirement and global closure; does not force all work to wait.",
+    "rule": "Qualified separable increments may publish through existing governed route at their own applicable stage, starting with L08.2 in T03; L09 already published in #5986 and is reused without republication. Require exact current revision, compatible consumer evidence, relevant Q cases, O impact disposition, current CI/readback and explicit owner authorization; no self-activation or ready/merge without owner OK. Unrelated outstanding work is not a gate unless a material dependency is demonstrated. T06 reconciles already promoted increments, remaining qualification, retirement and global closure; does not force all work to wait.",
     "no_new_gate_or_engine": true
+  },
+  "T01_inventory": {
+    "status": "REVIEWER_APPROVED_WITH_OBSERVATIONS_RECONCILED_DOCUMENTARY",
+    "reviewer_verdict": "Owner-provided Claude technical review 2026-12-16 01:22 Lima; not independently authenticated runtime receipt.",
+    "main_ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+    "mode": "READ_ONLY_INVENTORY",
+    "matrix": [
+      {
+        "block": "A",
+        "sources": [
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261210030000_lf_harness_lifecycle_generic_v1.sql",
+            "lines": "160–172,409",
+            "blob_sha": "22b7f7dfd1c9b7982641e019154ace4968ae021e"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/PARENT_CONTINUITY.md",
+            "lines": "19,39",
+            "blob_sha": "e5b09b49ec2493e42fdea1cb5ec4eadc8fc754a4"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+            "lines": "641–684,2750–2790",
+            "blob_sha": "2578d5cfdfa09eebf567d94c0164ad568c144a2c"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py",
+            "lines": "440–465",
+            "blob_sha": "77ef1e61b9a71fd6bd355ad07b8628ad1a55b537"
+          }
+        ],
+        "reuse": "Reuse ordered cursor, staged dependency binding and qualified successor receipts.",
+        "gap": "General semantic planner deriving dependency topology from descriptors not evidenced. Existing multi-predecessor budget join is conservative; exact shared ancestry dedup remains conditional.",
+        "confidence": "HIGH"
+      },
+      {
+        "block": "B",
+        "sources": [
+          {
+            "surface": "SUPABASE_READ_ONLY",
+            "object": "public.lf_profile_selection_registry_v1 / public.lf_skill_selection_registry_v1",
+            "detail": "10 profiles and 12 skills CURRENT; common descriptor keys description/schema_version/selection_evidence; one skill has handler/opener SHA."
+          },
+          {
+            "surface": "SUPABASE_READ_ONLY",
+            "object": "public.lf_capability_version_registry / public.lf_capability_current",
+            "detail": "43 current; one declares provided_interfaces and interface_discovery."
+          },
+          {
+            "surface": "SUPABASE_READ_ONLY",
+            "object": "public.lf_operation_step_contracts",
+            "detail": "purpose,input_required,output_payload,resolver_ref,pass/block/fail conditions,mini_judge_code,required_evidence_keys,next_if_pass/blocked"
+          },
+          {
+            "surface": "SUPABASE_READ_ONLY",
+            "object": "private.lf_component_types_v1",
+            "detail": "EVALUATOR execution_supported=true; OPERATION=false"
+          },
+          {
+            "ref": "2fba2bdc2d500c051d1308332103a6372127dea9",
+            "pr": 5988,
+            "path": "supabase/migrations/20261215223000_lf_component_fact_producer_base_v1.sql",
+            "state": "DRAFT_NOT_PUBLISHED",
+            "qualification": "4/4 terminal CI at observed HEAD; no live activation claimed"
+          },
+          {
+            "surface": "SUPABASE_READ_ONLY",
+            "object": "public.lf_creator_pinned_context_v1(text)",
+            "detail": "Live pg_get_functiondef: fixed compatibility pair e241d16a8e48597b5105d80f257822162a5ab165ebf48fb554645029e2065ca1 → a725d06f19ca43880391075726450dfdc3ce1236cd9385a5afdeb24cb30a863b; EVALUATOR-only resolver. Literal hashes recorded as evidence, not new hardcoded runtime routing."
+          }
+        ],
+        "reuse": "Reuse existing descriptor/manifest/step fields and registry; FACT_PRODUCER draft is reusable candidate, not live type.",
+        "gap": "17-field transversal contract not evidenced; Creator fixed compatibility hashes and evaluator-only adapter require O disposition.",
+        "confidence": "HIGH"
+      },
+      {
+        "block": "C",
+        "sources": [
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/INTERFACE_DISCOVERY.md",
+            "lines": "4–83",
+            "blob_sha": "41df199339aa7c11879775d25225fac4d4ba2090"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261215203500_lf_component_revision_succession_v1.sql",
+            "lines": "19–105",
+            "blob_sha": "5d2c3855e23a6fad3bea5c7fd7d1e9aeea57a501"
+          },
+          {
+            "ref": "2fba2bdc2d500c051d1308332103a6372127dea9",
+            "pr": 5988,
+            "path": "supabase/migrations/20261215223000_lf_component_fact_producer_base_v1.sql",
+            "state": "DRAFT_NOT_PUBLISHED",
+            "qualification": "4/4 terminal CI at observed HEAD; no live activation claimed"
+          },
+          {
+            "surface": "SUPABASE_READ_ONLY",
+            "object": "private.lf_component_resolve_pins_v1(text,jsonb,jsonb)",
+            "detail": "Live CASE p_type WHEN EVALUATOR only"
+          }
+        ],
+        "reuse": "Reuse typed need, exact interface/scope selection, L09 succession and draft producer adapter.",
+        "gap": "Generic invocation not proven across all families; #5988 D03 consumption requires exact scoped qualification before promotion.",
+        "confidence": "HIGH"
+      },
+      {
+        "block": "D",
+        "sources": [
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261210030000_lf_harness_lifecycle_generic_v1.sql",
+            "lines": "160–172,409",
+            "blob_sha": "22b7f7dfd1c9b7982641e019154ace4968ae021e"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261212044400_lf_harness_step_cursor_enforcement_v1.sql",
+            "lines": null,
+            "blob_sha": null
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261210120000_lf_harness_lifecycle_facts_v1.sql",
+            "lines": null,
+            "blob_sha": null
+          },
+          {
+            "ref": "2fba2bdc2d500c051d1308332103a6372127dea9",
+            "pr": 5988,
+            "path": "supabase/migrations/20261215223000_lf_component_fact_producer_base_v1.sql",
+            "state": "DRAFT_NOT_PUBLISHED",
+            "qualification": "4/4 terminal CI at observed HEAD; no live activation claimed"
+          }
+        ],
+        "reuse": "Reuse transition checks, fact resolution, dispatch and existing D03.",
+        "gap": "Full dynamic applicability/frontier qualification remains; do not replace linear cursor by default.",
+        "confidence": "HIGH"
+      },
+      {
+        "block": "E",
+        "sources": [
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20260914170500_lf_evidence_ledger_v1.sql",
+            "lines": "116,227",
+            "blob_sha": "682a6c9379a352baa309cccaf2dba0a6d53432f4"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20260906025214_lf_p0_evidence_retention_lifecycle_safe_v2.sql",
+            "lines": "1,37,104,198–199",
+            "blob_sha": "95deb58b3a8d54fb23f3c77d92e2ffc28634e085"
+          },
+          {
+            "ref": "2fba2bdc2d500c051d1308332103a6372127dea9",
+            "pr": 5988,
+            "path": "supabase/migrations/20261215223000_lf_component_fact_producer_base_v1.sql",
+            "state": "DRAFT_NOT_PUBLISHED",
+            "qualification": "4/4 terminal CI at observed HEAD; no live activation claimed"
+          },
+          {
+            "surface": "SUPABASE_READ_ONLY",
+            "object": "private.lf_evidence_ledger_v1 / private.lf_p0_review_evidence_objects_v1",
+            "detail": "Existing receipt identity/digests and P0 retention_policy; prior anchor requires separate Ledger actor."
+          }
+        ],
+        "reuse": "Preserve Ledger identity/guard and retention; draft fact producer may supply qualified facts, not evidence authority.",
+        "gap": "Unified lifecycle and direct authorized registration without redundant dispatch not yet qualified.",
+        "confidence": "HIGH"
+      },
+      {
+        "block": "F",
+        "sources": [
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "docs/lf_construction_standard_v1.md",
+            "lines": "5–7",
+            "blob_sha": "dbaec0a6ae28a094761f3ca4725ab79bcf25643c"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "sandbox/lf_contract_gate_test/transversal_assets/asset_retirement_governance/asset_retirement_contract_v1.json",
+            "lines": "14,41–46,65",
+            "blob_sha": "3bff326fd740f1d5e1b04592eaff96e0119ae019"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261215203500_lf_component_revision_succession_v1.sql",
+            "lines": "19–105",
+            "blob_sha": "5d2c3855e23a6fad3bea5c7fd7d1e9aeea57a501"
+          },
+          {
+            "surface": "SUPABASE_READ_ONLY",
+            "object": "public.lf_creator_pinned_context_v1(text)",
+            "detail": "Live pg_get_functiondef: fixed compatibility pair e241d16a8e48597b5105d80f257822162a5ab165ebf48fb554645029e2065ca1 → a725d06f19ca43880391075726450dfdc3ce1236cd9385a5afdeb24cb30a863b; EVALUATOR-only resolver. Literal hashes recorded as evidence, not new hardcoded runtime routing."
+          }
+        ],
+        "reuse": "Reuse construction/retirement governance and L09; preserve historical pins.",
+        "gap": "L07 debt fixed hash pair and EVALUATOR-only resolver; scope-by-type Creator adoption unqualified.",
+        "confidence": "HIGH"
+      },
+      {
+        "block": "G",
+        "sources": [
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261209180000_lf_harness_adaptive_context_v1.sql",
+            "lines": "98–151",
+            "blob_sha": "b66fc05076d27011d5ff1369b9c8c8da54ace28a"
+          },
+          {
+            "surface": "SUPABASE_READ_ONLY",
+            "object": "private.lf_harness_context_reads_v1",
+            "detail": "execution_id,for_step_id,source_step_id,keys,artifact_sha256,bytes,read_at"
+          }
+        ],
+        "reuse": "Reuse adaptive context index/read/projection and authenticated existing envelope.",
+        "gap": "General scoped snapshot/deltas/visibility across branches not proven; no new store assumed.",
+        "confidence": "HIGH"
+      },
+      {
+        "block": "H",
+        "sources": [
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261209180000_lf_harness_adaptive_context_v1.sql",
+            "lines": "98–151",
+            "blob_sha": "b66fc05076d27011d5ff1369b9c8c8da54ace28a"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/PARENT_CONTINUITY.md",
+            "lines": "19,39",
+            "blob_sha": "e5b09b49ec2493e42fdea1cb5ec4eadc8fc754a4"
+          },
+          {
+            "surface": "SUPABASE_READ_ONLY",
+            "object": "private.lf_evidence_ledger_v1",
+            "detail": "receipt_id,execution_id,subject/source/receipt hashes,authority_ref,provider_ref,created_by_execution_id"
+          }
+        ],
+        "reuse": "Reuse identities, exact receipt binding and context read log.",
+        "gap": "Full causal lineage for arbitrary forks/joins and attempt identity not demonstrated.",
+        "confidence": "HIGH"
+      },
+      {
+        "block": "I",
+        "sources": [
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+            "lines": "641–684,2750–2790",
+            "blob_sha": "2578d5cfdfa09eebf567d94c0164ad568c144a2c"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/PARENT_CONTINUITY.md",
+            "lines": "19,39",
+            "blob_sha": "e5b09b49ec2493e42fdea1cb5ec4eadc8fc754a4"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py",
+            "lines": "440–465",
+            "blob_sha": "77ef1e61b9a71fd6bd355ad07b8628ad1a55b537"
+          }
+        ],
+        "reuse": "Reuse D07 resolve_incident, recovery archive and conservative multi-predecessor join.",
+        "gap": "General restoration of non-derivable context and exact shared ancestry dedup not proven; evaluate only where needed.",
+        "confidence": "HIGH"
+      },
+      {
+        "block": "J",
+        "sources": [
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261209180000_lf_harness_adaptive_context_v1.sql",
+            "lines": "98–151",
+            "blob_sha": "b66fc05076d27011d5ff1369b9c8c8da54ace28a"
+          },
+          {
+            "surface": "SUPABASE_READ_ONLY",
+            "object": "public.lf_profile_selection_registry_v1 / public.lf_skill_selection_registry_v1",
+            "detail": "Existing descriptors and source refs"
+          }
+        ],
+        "reuse": "Reuse projected on-demand reads and current/pinned sources.",
+        "gap": "Common query modes, cache invalidation and bounded batch behavior across scope not fully accredited.",
+        "confidence": "HIGH"
+      },
+      {
+        "block": "K",
+        "sources": [
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261210030000_lf_harness_lifecycle_generic_v1.sql",
+            "lines": "160–172,409",
+            "blob_sha": "22b7f7dfd1c9b7982641e019154ace4968ae021e"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+            "lines": "641–684,2750–2790",
+            "blob_sha": "2578d5cfdfa09eebf567d94c0164ad568c144a2c"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261211041539_lf_harness_historical_dispatch_guard_v1.sql",
+            "lines": null,
+            "blob_sha": null
+          }
+        ],
+        "reuse": "Reuse claims/leases, failure guidance, D07 bounds.",
+        "gap": "General parallel resource isolation and saturation qualification not demonstrated.",
+        "confidence": "MEDIUM_HIGH"
+      },
+      {
+        "block": "L",
+        "sources": [
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261210030000_lf_harness_lifecycle_generic_v1.sql",
+            "lines": "160–172,409",
+            "blob_sha": "22b7f7dfd1c9b7982641e019154ace4968ae021e"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+            "lines": "641–684,2750–2790",
+            "blob_sha": "2578d5cfdfa09eebf567d94c0164ad568c144a2c"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py",
+            "lines": "440–465",
+            "blob_sha": "77ef1e61b9a71fd6bd355ad07b8628ad1a55b537"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261215203500_lf_component_revision_succession_v1.sql",
+            "lines": "19–105",
+            "blob_sha": "5d2c3855e23a6fad3bea5c7fd7d1e9aeea57a501"
+          }
+        ],
+        "reuse": "Reuse transaction claim, immutable pins, existing conservative multi-predecessor sum and rejection of duplicated predecessor/excess budget.",
+        "gap": "Exact dedup of common ancestry remains; safe conservative join exists. No general replacement of budget engine.",
+        "confidence": "HIGH"
+      },
+      {
+        "block": "M",
+        "sources": [
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261209180000_lf_harness_adaptive_context_v1.sql",
+            "lines": "98–151",
+            "blob_sha": "b66fc05076d27011d5ff1369b9c8c8da54ace28a"
+          },
+          {
+            "surface": "SUPABASE_READ_ONLY",
+            "object": "private.lf_harness_context_reads_v1",
+            "detail": "bytes,read_at; existing CI and receipt evidence"
+          }
+        ],
+        "reuse": "Reuse recorded bytes/read times and existing diagnostics.",
+        "gap": "Comparable full-scope token/query/dispatch/latency baseline not yet measured.",
+        "confidence": "MEDIUM_HIGH"
+      },
+      {
+        "block": "N",
+        "sources": [
+          {
+            "surface": "SUPABASE_READ_ONLY",
+            "object": "public.fn_lf_capability_bind_from_orchestrator_v1 / ORCHESTRATOR_EXECUTION_GUARD_V1",
+            "detail": "Existing governed binding/entry guard"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/INTERFACE_DISCOVERY.md",
+            "lines": "4–83",
+            "blob_sha": "41df199339aa7c11879775d25225fac4d4ba2090"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261212061044_lf_harness_current_step_authority_guidance_v1.sql",
+            "lines": null,
+            "blob_sha": null
+          }
+        ],
+        "reuse": "Reuse scope, binding, guard and currentness.",
+        "gap": "New shared context/generic invocation negative security qualification needed.",
+        "confidence": "HIGH"
+      },
+      {
+        "block": "O",
+        "sources": [
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261215203500_lf_component_revision_succession_v1.sql",
+            "lines": "19–105",
+            "blob_sha": "5d2c3855e23a6fad3bea5c7fd7d1e9aeea57a501"
+          },
+          {
+            "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+            "path": "supabase/migrations/20261208211000_lf_evaluator_independent_revision_v1.sql",
+            "lines": null,
+            "blob_sha": null
+          },
+          {
+            "ref": "2fba2bdc2d500c051d1308332103a6372127dea9",
+            "pr": 5988,
+            "path": "supabase/migrations/20261215223000_lf_component_fact_producer_base_v1.sql",
+            "state": "DRAFT_NOT_PUBLISHED",
+            "qualification": "4/4 terminal CI at observed HEAD; no live activation claimed"
+          }
+        ],
+        "reuse": "Reuse activation/qualification authority and producer/resolver contract proof.",
+        "gap": "L08.1 preimplementation impact and actual producer/resolver-consumer enforceability across requirement types not yet proven.",
+        "confidence": "HIGH"
+      }
+    ],
+    "Q_A": {
+      "status": "NOT_EVIDENCED_GENERAL_SEMANTIC_PLANNER",
+      "source": {
+        "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+        "path": "supabase/migrations/20261210030000_lf_harness_lifecycle_generic_v1.sql",
+        "lines": "160–172,409",
+        "blob_sha": "22b7f7dfd1c9b7982641e019154ace4968ae021e"
+      },
+      "disposition": "T02/O: assess extension only after impact; existing linear cursor is valid."
+    },
+    "Q_B": {
+      "status": "PARTIAL_EXISTING_FIELDS_NOT_UNIFIED_17_FIELD_CONTRACT",
+      "disposition": "T02 map semantic information to existing canonical fields, not 17 columns."
+    },
+    "parallel_reconciliation": {
+      "pr": 5970,
+      "merged": true,
+      "merge_commit": "bc469fd85839ffba987acc0cd4bab0c397624cd8",
+      "implementation_commit": "92f2f9effd96854db92bd3857065beff93ac2475",
+      "main_contains_commit": true,
+      "source": {
+        "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+        "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+        "lines": "641–684,2750–2790",
+        "blob_sha": "2578d5cfdfa09eebf567d94c0164ad568c144a2c"
+      },
+      "test": {
+        "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+        "path": "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py",
+        "lines": "440–465",
+        "blob_sha": "77ef1e61b9a71fd6bd355ad07b8628ad1a55b537"
+      },
+      "documentation": {
+        "ref": "9aafd11e4aeab04d9d4818488fc5f74c93fa215d",
+        "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/PARENT_CONTINUITY.md",
+        "lines": "19,39",
+        "blob_sha": "e5b09b49ec2493e42fdea1cb5ec4eadc8fc754a4"
+      },
+      "document_drift": "Line 39 predates implemented conservative sum. Do not treat all joins as unsupported.",
+      "verified_source_cases": [
+        "1+2=3",
+        "2+2 rejected",
+        "duplicate predecessor rejected"
+      ],
+      "remaining": "Exact attempt-level dedup of shared ancestry not implemented in combine_program_recovery; conditional O gap, not a reason to rebuild safe join.",
+      "test_execution": "Read source and ancestry; did not rerun tests."
+    },
+    "observations": {
+      "O1": "Matrix persisted with exact sources",
+      "O2": "FACT_PRODUCER #5988 referenced in B/C/E, draft only",
+      "O3": "Reconciled main implementation and residual dedup gap",
+      "O4": "Owner/reviewer supplied v0.5 scope recorded; Creator debt verified live"
+    },
+    "limits": "No live writes or new invocations. Some sources are indexed search excerpts, not complete function qualification. Full historical v0.5 artifact not independently recovered; scope supplied by reviewer accepted as continuity input."
   }
 }
