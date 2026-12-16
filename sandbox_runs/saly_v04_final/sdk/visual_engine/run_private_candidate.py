@@ -21,7 +21,13 @@ def main():
     parser.add_argument('--strategy-response', type=Path, help='Native-chat strategy response for the exact brief.')
     parser.add_argument('--art-only', action='store_true', help='Stop after SOCIAL art direction; never render.')
     parser.add_argument('--art-response', type=Path, help='Native-chat art direction for the exact accepted strategy.')
+    parser.add_argument('--legacy-art-parameters', action='store_true', help='Explicit regression-only V1 art selector.')
+    parser.add_argument('--identity-only', action='store_true', help='Resolve candidate identity roles after accepting full blueprint; never render.')
     args = parser.parse_args()
+    if args.identity_only and (not args.art_only or args.art_response is None or args.legacy_art_parameters):
+        parser.error('--identity-only requires complete blueprint response')
+    if args.legacy_art_parameters and not args.art_only:
+        parser.error('--legacy-art-parameters requires --art-only')
     if args.art_only and (not args.strategy_only or args.strategy_response is None):
         parser.error('--art-only requires --strategy-only and --strategy-response')
     if args.art_response is not None and not args.art_only:
@@ -59,13 +65,24 @@ def main():
             result = packet if args.strategy_response is None else accept_strategy(
                 packet, json.loads(args.strategy_response.read_text(encoding='utf-8')))
             if args.art_only:
-                from saly_visual_director_v44 import social_art_packet, accept_social_art
-                from renderer import social_direction_capabilities, social_direction
-                caps = social_direction_capabilities()
-                packet = social_art_packet(result, CHANNELS['social'], caps)
-                result = packet if args.art_response is None else accept_social_art(
-                    packet, json.loads(args.art_response.read_text(encoding='utf-8')),
-                    CHANNELS['social'], caps, social_direction)
+                if args.legacy_art_parameters:
+                    from saly_visual_director_v44 import social_art_packet, accept_social_art
+                    from renderer import social_direction_capabilities, social_direction
+                    caps = social_direction_capabilities()
+                    packet = social_art_packet(result, CHANNELS['social'], caps)
+                    result = packet if args.art_response is None else accept_social_art(
+                        packet, json.loads(args.art_response.read_text(encoding='utf-8')),
+                        CHANNELS['social'], caps, social_direction)
+                else:
+                    from saly_creative_blueprint_handoff_v1 import identity_context, request_blueprint, accept_blueprint, bind_identity
+                    raw_manifest = args.manifest.read_bytes()
+                    strategy = result
+                    identity = identity_context(raw_manifest, args.manifest_sha256)
+                    packet = request_blueprint(strategy, identity)
+                    result = packet if args.art_response is None else accept_blueprint(
+                        packet, json.loads(args.art_response.read_text(encoding='utf-8')), strategy, identity)
+                    if args.identity_only:
+                        result = bind_identity(result, strategy, raw_manifest, args.manifest_sha256)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         binding, colors = verify_private_candidate(spec)

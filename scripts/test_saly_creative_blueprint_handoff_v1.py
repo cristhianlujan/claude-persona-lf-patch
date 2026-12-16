@@ -1,0 +1,71 @@
+"""Structural integration tests. Fixture responses are not creative or semantic approval."""
+import copy
+import unittest
+from pathlib import Path
+from hashlib import sha256
+from saly_visual_director_v44 import strategy_packet, accept_strategy
+from saly_creative_blueprint_handoff_v1 import identity_context, request_blueprint, accept_blueprint, bind_identity
+
+ROOT = Path(__file__).resolve().parents[1]
+class BlueprintTest(unittest.TestCase):
+    def setUp(self):
+        self.raw = (ROOT / "sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json").read_bytes()
+        self.sha = sha256(self.raw).hexdigest()
+        self.identity = identity_context(self.raw, self.sha)
+        brief = {"objective":"Explicar adelanto de sueldo sin prometer condiciones.", "audience":"Trabajadores con planilla conectada.",
+                 "label":"Adelanto de sueldo", "kicker":"Tu sueldo, tu ritmo", "headline":"Cuando surge un imprevisto,",
+                 "emphasis":"tienes opciones.", "body":"Conoce cómo acceder a parte del sueldo que ya trabajaste.",
+                 "badge":"Sueldo ya trabajado", "cta":"Conoce SALY", "helper":"Sujeto a disponibilidad según tu planilla."}
+        req = strategy_packet(brief,[1080,1350])
+        res = {"schema":"SALY_CREATIVE_STRATEGY_RESPONSE_V1","request_sha256":req["sha256"],
+               "audience_hypothesis":"Necesita claridad","alternatives":["Empatía","Explicación"],"selected":"Empatía",
+               "central_idea":"Opciones ante un imprevisto","rationale":"Priorizar claridad","message_priority":[k for k in brief if k not in ("objective","audience")],
+               "success_signal":"Comprensión del producto","guardrails":["No prometer condiciones"]}
+        self.strategy=accept_strategy(req,res)
+        self.packet=request_blueprint(self.strategy,self.identity)
+        layers=[]
+        def add(lid,kind,box,keys,colors,weight,resource):
+            layers.append({"id":lid,"kind":kind,"box":box,"instruction":"Ubicar "+lid+" en su caja y mantener jerarquía del mensaje.",
+                           "copy_keys":keys,"color_roles":colors,"font_weight":weight,"resource":resource})
+        add("scene","generated",[420,420,660,600],[],[],None,"Retrato documental durante una pausa; sin marcas ni texto.")
+        add("logo","logo",[64,56,160,52],[],[],None,"OFFICIAL_LOGO")
+        for i,k in enumerate(k for k in brief if k not in ("objective","audience","cta")):
+            add(k,"text",[64,120+100*i,340,80],[k],["ink"],600,None)
+        add("action","cta",[64,1110,310,76],["cta"],["cta","on_cta"],700,None)
+        self.response={"schema":"SALY_ART_BLUEPRINT_RESPONSE_V1","request_sha256":self.packet["sha256"],"concept":"Pausa y claridad",
+                       "exploration":["Narrativa abstracta","Escena cotidiana"],"rationale":"Identificación con el trabajador",
+                       "direction":{k:"Crear "+k+" con luz lateral, escala editorial y espacio para el mensaje." for k in self.packet["payload"]["direction_fields"]},
+                       "backdrop_role":"white","layers":layers,"self_critique":"Verificar legibilidad y proporción en producción."}
+    def accept(self,response=None):
+        return accept_blueprint(self.packet,response or self.response,self.strategy,self.identity)
+    def test_handoff(self):
+        art=self.accept()
+        self.assertEqual(art["payload"]["preflight"]["status"],"STRUCTURAL_PASS_SEMANTIC_PENDING")
+        b=bind_identity(art,self.strategy,self.raw,self.sha)["payload"]
+        self.assertEqual(b["plan"],art["payload"]["plan"])
+        self.assertFalse(b["production_ready"])
+        self.assertFalse(b["render_executed"])
+        self.assertEqual(b["bindings"][-1]["colors"]["cta"],"#008200")
+    def test_unconstrained_geometry(self):
+        r=copy.deepcopy(self.response);r["layers"][0]["box"]=[0,350,1080,650]
+        self.assertEqual(self.accept(r)["payload"]["plan"]["blueprint"]["layer_specs"][0]["box"],[0,350,1080,650])
+    def test_copy_missing(self):
+        r=copy.deepcopy(self.response);r["layers"].pop(2)
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_COPY_COVERAGE"): self.accept(r)
+    def test_wrong_cta(self):
+        r=copy.deepcopy(self.response);r["layers"][-1]["color_roles"]=["ink","white"]
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_CTA_IDENTITY"): self.accept(r)
+    def test_outside_canvas(self):
+        r=copy.deepcopy(self.response);r["layers"][0]["box"]=[0,0,1081,1350]
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_GEOMETRY"): self.accept(r)
+    def test_stale_response(self):
+        r=copy.deepcopy(self.response);r["request_sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_RESPONSE_BINDING"): self.accept(r)
+    def test_altered_artifact(self):
+        a=self.accept();a["payload"]["plan"]["blueprint"]["art"]="alterado"
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_ARTIFACT_DRIFT"): bind_identity(a,self.strategy,self.raw,self.sha)
+    def test_manifest_hash(self):
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_MANIFEST_HASH"): identity_context(self.raw,"0"*64)
+
+if __name__=="__main__":
+    unittest.main()

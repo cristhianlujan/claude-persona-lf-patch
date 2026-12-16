@@ -1,0 +1,169 @@
+"""Candidate handoff adapter: strategy -> existing visual blueprint -> identity.
+No new renderer, model invocation, asset production or quality approval.
+"""
+from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+from saly_creative_contract_v4 import canonical, require, LOGO_SHA
+from saly_visual_director_v44 import strategy_packet, accept_strategy
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "sandbox/creative_factory"))
+sys.path.insert(0, str(ROOT / "sandbox_runs/saly_v04_final/sdk/visual_engine"))
+from art_direction_preflight_v1 import preflight
+from supabase_manifest_resolver import palette, composition, operational_ui
+
+STAGES = (
+    ("INTAKE", "analista", "texto o brief", "brief suficiente", "creative_skill_prepare_v1 / issue #5994"),
+    ("STRATEGY", "estratega creativo", "brief", "estrategia", "saly_visual_director_v44.accept_strategy"),
+    ("ART_DIRECTION", "director de arte", "estrategia + identidad de consulta", "blueprint artístico", "CREATIVE_VISUAL_BLUEPRINT_V1 / preflight"),
+    ("DESIGN_SYSTEM", "arquitecto de identidad", "blueprint + manifiesto", "vinculación de identidad y recursos", "supabase_manifest_resolver"),
+    ("PRODUCTION", "diseñador / generador / compositor", "blueprint resuelto + recursos", "PNG + recibo", "graphical_handoff_candidate_v1 / compositor_core_v1"),
+    ("QA", "juez visual y QA técnico", "PNG + brief + blueprint", "veredicto", "saly_creative_cognition_v44 / qa_checks"),
+    ("REMEDIATION", "responsable de la etapa causante", "defectos y evidencia", "corrección + aprendizaje", "saly_creative_v44_pipeline / saly_creative_learning_v44"),
+)
+
+ART = """Desarrolla un concepto artístico completo a partir de la estrategia.
+Explora territorios visuales diferentes y referencias si están disponibles; declara qué referencias realmente consultaste. No copies una pieza ni limites la creatividad a recetas del motor.
+Selecciona y perfecciona una composición: narrativa, escena, estilo, iluminación, tipografía, color, jerarquía, ritmo, proporciones, espacio negativo, recorrido y recursos gráficos. Autocrítica antes de entregar.
+Describe cada elemento en capas ordenadas de fondo a frente, con caja x,y,ancho,alto, función, tratamiento y roles de identidad. Conserva todo copy literal del brief una sola vez; logo oficial y CTA no se redibujan. Elige libremente la cantidad, disposición y tipo de recursos que aportan al mensaje.
+Los roles de color y pesos de fuente de identidad se conocen como restricciones, no dictan la composición. Los recursos nuevos se solicitan a producción; no los declares disponibles. Devuelve el blueprint, no una imagen ni parámetros de una plantilla. No hagas QA independiente ni declares producción autorizada."""
+
+def digest(x):
+    return sha256(canonical(x)).hexdigest()
+
+def seal(x):
+    return {"payload": deepcopy(x), "sha256": digest(x)}
+
+def note(x):
+    return isinstance(x, str) and bool(x.strip())
+
+def fields(x, keys, code):
+    require(isinstance(x, dict) and set(x) == set(keys.split()), code)
+
+def identity_context(raw, expected_sha):
+    require(isinstance(raw, bytes) and sha256(raw).hexdigest() == expected_sha, "BLUEPRINT_MANIFEST_HASH")
+    m = json.loads(raw)
+    require(operational_ui(m) is not None and composition(m) is not None, "BLUEPRINT_MANIFEST_VERSION")
+    p = palette({"manifest": m})
+    gov = m["$extensions"]["saly.governance"]
+    require(gov["logo_sha256"] == LOGO_SHA and gov["dark_surface_max"] == 0
+            and p["brand"] == "#00C853" and p["cta"] == "#008200", "BLUEPRINT_IDENTITY_DRIFT")
+    p["on_cta"] = m["color"]["core"]["on_cta"]["$value"]["hex"]
+    require(p["on_cta"] == "#FFFFFF", "BLUEPRINT_CTA_TEXT")
+    return {"scope": "CANDIDATE_MANIFEST_ONLY", "manifest_file_sha256": expected_sha,
+            "colors": p, "font_family": m["font"]["family"]["$value"],
+            "font_weights": [400, 500, 600, 700], "logo_sha256": LOGO_SHA,
+            "constraints": {"dark_surface_max": 0, "campaign_secondary_max": gov["campaign_secondary_max"]},
+            "effect_authority": False}
+
+def request_blueprint(strategy, identity):
+    require(isinstance(strategy, dict) and strategy.get("state") == "STRATEGY_RESPONSE_ACCEPTED", "BLUEPRINT_STRATEGY_REQUIRED")
+    brief = strategy["brief"]
+    require("direction" not in brief, "BLUEPRINT_PREDETERMINED_LAYOUT")
+    require(accept_strategy(strategy_packet(brief, [1080, 1350]), strategy["strategy"]) == strategy, "BLUEPRINT_STRATEGY_DRIFT")
+    require(identity.get("scope") == "CANDIDATE_MANIFEST_ONLY" and identity.get("effect_authority") is False, "BLUEPRINT_IDENTITY_SCOPE")
+    return seal({"schema": "SALY_ART_BLUEPRINT_REQUEST_V1", "role": "NATIVE_GPT_ART_DIRECTOR",
+                 "instruction": ART, "strategy": strategy, "identity": identity, "canvas": [1080, 1350],
+                 "response_fields": ["schema", "request_sha256", "concept", "exploration", "rationale",
+                                     "direction", "backdrop_role", "layers", "self_critique"],
+                 "direction_fields": ["scene", "style", "background", "typography", "hierarchy", "visual_impact"],
+                 "layer_fields": ["id", "kind", "box", "instruction", "copy_keys", "color_roles", "font_weight", "resource"],
+                 "layer_kinds": ["text", "cta", "logo", "generated"], "effect_authority": False})
+
+def accept_blueprint(packet, response, strategy, identity):
+    require(packet == request_blueprint(strategy, identity), "BLUEPRINT_PACKET_CHANGED")
+    p = packet["payload"]
+    fields(response, " ".join(p["response_fields"]), "BLUEPRINT_RESPONSE_FIELDS")
+    require(response["schema"] == "SALY_ART_BLUEPRINT_RESPONSE_V1" and response["request_sha256"] == packet["sha256"], "BLUEPRINT_RESPONSE_BINDING")
+    require(all(note(response[k]) for k in ("concept", "rationale", "self_critique")), "BLUEPRINT_ART_MISSING")
+    require(isinstance(response["exploration"], list) and len(response["exploration"]) >= 2
+            and all(note(x) for x in response["exploration"]) and len(set(response["exploration"])) == len(response["exploration"]), "BLUEPRINT_EXPLORATION")
+    fields(response["direction"], " ".join(p["direction_fields"]), "BLUEPRINT_DIRECTION_FIELDS")
+    require(all(note(x) for x in response["direction"].values()), "BLUEPRINT_DIRECTION_EMPTY")
+    require(response["backdrop_role"] in ("white", "tech"), "BLUEPRINT_BACKDROP")
+    brief = strategy["brief"]
+    copy_keys = set(brief) - {"objective", "audience"}
+    literal = "\n".join(f"{key}: {value}" for key, value in brief.items()) + "\nFormato 1080 × 1350"
+    source_text = canonical(identity).decode("utf-8")
+    sources = [{"id": "IDENTITY", "business_code": "SALY", "ref": "P5 pinned manifest",
+                "version": "0.4.8", "status": "CANDIDATE", "text": source_text,
+                "sha256": sha256(source_text.encode()).hexdigest()}]
+    requirements = [{"id": key, "source": "REQUEST", "quote": value} for key, value in brief.items()]
+    requirements += [{"id": "format", "source": "REQUEST", "quote": "1080 × 1350"},
+                     {"id": "identity", "source": "IDENTITY", "quote": identity["logo_sha256"]}]
+    layers = response["layers"]
+    require(isinstance(layers, list) and bool(layers), "BLUEPRINT_LAYERS")
+    components, regions, seen_ids, seen_copy, pending = [], [], set(), [], []
+    logo_count = cta_count = 0
+    for layer in layers:
+        fields(layer, " ".join(p["layer_fields"]), "BLUEPRINT_LAYER_FIELDS")
+        lid, kind, box, keys = layer["id"], layer["kind"], layer["box"], layer["copy_keys"]
+        require(note(lid) and lid not in seen_ids and kind in p["layer_kinds"] and note(layer["instruction"]), "BLUEPRINT_LAYER")
+        seen_ids.add(lid)
+        require(isinstance(box, list) and len(box) == 4 and all(type(x) is int for x in box)
+                and min(box[:2]) >= 0 and min(box[2:]) > 0 and box[0]+box[2] <= 1080 and box[1]+box[3] <= 1350, "BLUEPRINT_GEOMETRY")
+        require(isinstance(keys, list) and all(isinstance(k, str) and k in copy_keys for k in keys), "BLUEPRINT_COPY_KEY")
+        require(isinstance(layer["color_roles"], list) and all(isinstance(k, str) and k in identity["colors"] for k in layer["color_roles"]), "BLUEPRINT_COLOR_ROLE")
+        if kind in ("text", "cta"):
+            require(keys and type(layer["font_weight"]) is int and layer["font_weight"] in identity["font_weights"]
+                    and layer["resource"] is None and layer["color_roles"], "BLUEPRINT_TEXT_SPEC")
+            require((kind == "cta") == ("cta" in keys), "BLUEPRINT_CTA_ROLE")
+            if kind == "cta":
+                require(keys == ["cta"] and set(layer["color_roles"]) == {"cta", "on_cta"}, "BLUEPRINT_CTA_IDENTITY")
+                cta_count += 1
+            pending.append({"layer": lid, "need": "FONT_FILE", "weight": layer["font_weight"]})
+        else:
+            require(not keys and layer["font_weight"] is None and note(layer["resource"]), "BLUEPRINT_ASSET_SPEC")
+            if kind == "logo":
+                require(layer["resource"] == "OFFICIAL_LOGO", "BLUEPRINT_LOGO_ROLE")
+                logo_count += 1
+                pending.append({"layer": lid, "need": "LOGO_BYTES", "sha256": identity["logo_sha256"]})
+            else:
+                pending.append({"layer": lid, "need": "GENERATED_RESOURCE", "description": layer["resource"]})
+        seen_copy.extend(keys)
+        owner = "NATIVE" if kind == "generated" else "COMPOSITOR"
+        components.append({"name": lid, "owner": owner, "freedom": "FREE" if owner == "NATIVE" else "LOCK",
+                           "instruction": layer["instruction"], "copy": [brief[k] for k in keys],
+                           "source_ids": ["REQUEST", "IDENTITY"], "requirements": keys or ["objective", "identity"]})
+        regions.append({"name": lid, "owner": owner, "box": box, "coverage": "BOX", "ops": []})
+    require(set(seen_copy) == copy_keys and len(seen_copy) == len(copy_keys), "BLUEPRINT_COPY_COVERAGE")
+    require(logo_count == 1 and cta_count == 1, "BLUEPRINT_LOGO_CTA_COVERAGE")
+    layout = {"canvas": [1080, 1350], "backdrop": {"kind": "COLOR", "source_id": response["backdrop_role"]}, "regions": regions}
+    lock = {"hierarchy": [c["name"] for c in components], "intent": brief["objective"],
+            "art": response["concept"], "composition_layout": layout, "layer_specs": deepcopy(layers)}
+    guided = ["Preserve selected artistic narrative and brand hierarchy"]
+    free = ["Explore scene and graphic treatments before freezing the selected blueprint"]
+    bp = {"schema_version": "CREATIVE_VISUAL_BLUEPRINT_V1", "mode": "PLAN_ONLY", "brand": "SALY",
+          **lock, "guided": guided, "free": free, "design_lock": {"LOCK": lock, "GUIDED": guided, "FREE": free}}
+    all_ids = [r["id"] for r in requirements]
+    plan = {"business_code": "SALY", "literal_request": literal, "blueprint": bp,
+            "presentation": {"mode": "FULL_SCENE", "destination": "SOCIAL 1080 × 1350"},
+            "direction": {k: {"instruction": v, "rationale": response["rationale"], "requirements": all_ids} for k,v in response["direction"].items()},
+            "components": components, "sources": sources, "requirements": requirements}
+    checked = preflight(plan)
+    return seal({"state": "BLUEPRINT_STRUCTURAL_PASS_SEMANTIC_PENDING", "request_sha256": packet["sha256"],
+                 "strategy": strategy, "identity": identity, "art_response": response, "plan": plan,
+                 "preflight": checked, "resource_requirements": pending, "next_stage": "DESIGN_SYSTEM",
+                 "render_executed": False, "effect_authority": False})
+
+def bind_identity(artifact, strategy, raw_manifest, manifest_sha):
+    identity = identity_context(raw_manifest, manifest_sha)
+    p = artifact["payload"]
+    request = request_blueprint(strategy, identity)
+    require(artifact == accept_blueprint(request, p["art_response"], strategy, identity), "BLUEPRINT_ARTIFACT_DRIFT")
+    plan = p["plan"]
+    layers = plan["blueprint"]["layer_specs"]
+    bound = [{"layer": layer["id"], "box": deepcopy(layer["box"]),
+              "colors": {k: identity["colors"][k] for k in layer["color_roles"]},
+              "font_family": identity["font_family"] if layer["font_weight"] is not None else None,
+              "font_weight": layer["font_weight"], "resource": layer["resource"]} for layer in layers]
+    return seal({"state": "IDENTITY_BOUND_RESOURCES_PENDING", "blueprint_sha256": artifact["sha256"],
+                 "manifest_file_sha256": manifest_sha, "plan": deepcopy(plan), "bindings": bound,
+                 "backdrop_color": identity["colors"][p["art_response"]["backdrop_role"]],
+                 "resource_requirements": deepcopy(p["resource_requirements"]),
+                 "production_adapter": "PENDING_RESOLVED_LAYER_OPS_AND_RESOURCE_BYTES",
+                 "next_stage": "PRODUCTION", "production_ready": False, "render_executed": False,
+                 "effect_authority": False})
