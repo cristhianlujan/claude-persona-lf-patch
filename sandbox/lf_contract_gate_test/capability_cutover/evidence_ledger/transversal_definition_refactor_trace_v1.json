@@ -1,0 +1,916 @@
+{
+  "status": "DOCUMENTARY_REFACTOR_TRACE_NOT_RUNTIME_EVIDENCE",
+  "baseline": {
+    "commit": "8a385894c38ef868ec16a8e8dd4ae991e261105a",
+    "blob_sha": "a9a70a4f34e6cbb67ba5f26e4e87b242012e225e",
+    "path": "sandbox/lf_contract_gate_test/capability_cutover/evidence_ledger/evidence_lifecycle_consolidation_candidate_v1.json"
+  },
+  "destinations": {
+    "standard": "docs/lf_construction_standard_dynamic_composition_candidate_v1.json",
+    "evidence_case": "sandbox/lf_contract_gate_test/capability_cutover/evidence_ledger/evidence_lifecycle_consolidation_candidate_v1.json"
+  },
+  "policy": "No approved functional requirement intentionally deleted. Superseded prose is removed from working definition and preserved in immutable baseline. Mappings identify semantic owner; T01/T02 technical validation and independent semantic review remain open.",
+  "findings": [
+    {
+      "id": "C01",
+      "owner": "A",
+      "target": "common.compatibility.in_flight",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "C02",
+      "owner": "J",
+      "target": "common.query_modes",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "C03",
+      "owner": "G",
+      "target": "common.context_contract.lifetime",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "C04",
+      "owner": "D",
+      "target": "common.dispositions",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "C05",
+      "owner": "O",
+      "target": "blocks.O.mechanism",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "C06",
+      "owner": "L",
+      "target": "common.recovery_contract.budget",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "C07",
+      "owner": "B",
+      "target": "common.legacy_rollout",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "C08",
+      "owner": "E",
+      "target": "common.identity_lineage",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "C09",
+      "owner": "N",
+      "target": "blocks.N.mechanism",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "S01",
+      "owner": "A",
+      "target": "blocks.A.owner_boundary",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "S02",
+      "owner": "I",
+      "target": "blocks.I.owner_boundary",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "S03",
+      "owner": "J",
+      "target": "blocks.J.owner_boundary",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "S04",
+      "owner": "H",
+      "target": "blocks.H.owner_boundary",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "S05",
+      "owner": "L",
+      "target": "blocks.L.owner_boundary",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "S06",
+      "owner": "O",
+      "target": "blocks.O.owner_boundary",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "S07",
+      "owner": "B",
+      "target": "blocks.B.owner_boundary",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "S08",
+      "owner": "N",
+      "target": "blocks.N.owner_boundary",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "M01",
+      "owner": "G",
+      "target": "common.context_contract.base",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Functional semantics specified; exact existing interface and policy mapping open."
+    },
+    {
+      "id": "M02",
+      "owner": "G",
+      "target": "common.context_contract.delta",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Functional semantics specified; exact existing interface and policy mapping open."
+    },
+    {
+      "id": "M03",
+      "owner": "H",
+      "target": "common.identity_lineage",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Functional semantics specified; exact existing interface and policy mapping open."
+    },
+    {
+      "id": "M04",
+      "owner": "A",
+      "target": "common.dependency_semantics",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Functional semantics specified; exact existing interface and policy mapping open."
+    },
+    {
+      "id": "M05",
+      "owner": "J",
+      "target": "common.query_modes",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Functional semantics specified; exact existing interface and policy mapping open."
+    },
+    {
+      "id": "M06",
+      "owner": "A",
+      "target": "common.dependency_semantics.parallel",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Functional semantics specified; exact existing interface and policy mapping open."
+    },
+    {
+      "id": "M07",
+      "owner": "O",
+      "target": "blocks.O.preimplementation_impact_gate",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Functional semantics specified; exact existing interface and policy mapping open."
+    },
+    {
+      "id": "M08",
+      "owner": "I",
+      "target": "common.recovery_contract.durable_minimum",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Functional semantics specified; exact existing interface and policy mapping open."
+    },
+    {
+      "id": "M09",
+      "owner": "D",
+      "target": "common.dispositions",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Functional semantics specified; exact existing interface and policy mapping open."
+    },
+    {
+      "id": "M10",
+      "owner": "G",
+      "target": "common.context_contract.transport",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Functional semantics specified; exact existing interface and policy mapping open."
+    },
+    {
+      "id": "M11",
+      "owner": "F",
+      "target": "common.compatibility",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Functional semantics specified; exact existing interface and policy mapping open."
+    },
+    {
+      "id": "M12",
+      "owner": "O",
+      "target": "common.legacy_rollout",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Functional semantics specified; exact existing interface and policy mapping open."
+    },
+    {
+      "id": "R01",
+      "owner": "F",
+      "target": "document_boundary",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "R02",
+      "owner": "F",
+      "target": "canonical_definition_policy",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "R03",
+      "owner": "E",
+      "target": "evidence_case.identity_resolution",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "No runtime identity change; canonical naming distinction defined, technical identity remains open."
+    },
+    {
+      "id": "R04",
+      "owner": "A",
+      "target": "common.dependency_semantics",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "R05",
+      "owner": "F",
+      "target": "qualification",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    },
+    {
+      "id": "R06",
+      "owner": "F",
+      "target": "open_design_decisions",
+      "status": "DOCUMENTARY_DISPOSITION_PROPOSED",
+      "note": "Resolved in candidate wording/structure; not runtime verification."
+    }
+  ],
+  "requirement_map": {
+    "G01": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/0",
+      "owner": "J",
+      "target": "/blocks/J/mechanism",
+      "disposition": "ABSORBED_BY_OWNER"
+    },
+    "G02": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/1",
+      "owner": "G",
+      "target": "/blocks/G/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "G03": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/2",
+      "owner": "G",
+      "target": "/blocks/G/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "G04": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/3",
+      "owner": "G",
+      "target": "/blocks/G/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "G05": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/4",
+      "owner": "G",
+      "target": "/blocks/G/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "G06": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/5",
+      "owner": "G",
+      "target": "/blocks/G/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "G07": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/6",
+      "owner": "G",
+      "target": "/blocks/G/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "G08": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/7",
+      "owner": "L",
+      "target": "/blocks/L/mechanism",
+      "disposition": "ABSORBED_BY_OWNER"
+    },
+    "G09": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/8",
+      "owner": "G",
+      "target": "/blocks/G/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "G10": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/9",
+      "owner": "G",
+      "target": "/blocks/G/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "G11": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/10",
+      "owner": "I",
+      "target": "/blocks/I/mechanism",
+      "disposition": "ABSORBED_BY_OWNER"
+    },
+    "G12": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/11",
+      "owner": "J",
+      "target": "/blocks/J/mechanism",
+      "disposition": "ABSORBED_BY_OWNER"
+    },
+    "G13": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/12",
+      "owner": "G",
+      "target": "/blocks/G/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "G14": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/13",
+      "owner": "G",
+      "target": "/blocks/G/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "G15": {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/items/14",
+      "owner": "M",
+      "target": "/blocks/M/mechanism",
+      "disposition": "ABSORBED_BY_OWNER"
+    },
+    "H01": {
+      "source": "/transversal_methodology/additional_transversal_requirements/H/items/0",
+      "owner": "H",
+      "target": "/blocks/H/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "H02": {
+      "source": "/transversal_methodology/additional_transversal_requirements/H/items/1",
+      "owner": "H",
+      "target": "/blocks/H/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "H03": {
+      "source": "/transversal_methodology/additional_transversal_requirements/H/items/2",
+      "owner": "H",
+      "target": "/blocks/H/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "H04": {
+      "source": "/transversal_methodology/additional_transversal_requirements/H/items/3",
+      "owner": "H",
+      "target": "/blocks/H/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "H05": {
+      "source": "/transversal_methodology/additional_transversal_requirements/H/items/4",
+      "owner": "J",
+      "target": "/blocks/J/mechanism",
+      "disposition": "ABSORBED_BY_OWNER"
+    },
+    "H06": {
+      "source": "/transversal_methodology/additional_transversal_requirements/H/items/5",
+      "owner": "H",
+      "target": "/blocks/H/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "I01": {
+      "source": "/transversal_methodology/additional_transversal_requirements/I/items/0",
+      "owner": "I",
+      "target": "/blocks/I/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "I02": {
+      "source": "/transversal_methodology/additional_transversal_requirements/I/items/1",
+      "owner": "I",
+      "target": "/blocks/I/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "I03": {
+      "source": "/transversal_methodology/additional_transversal_requirements/I/items/2",
+      "owner": "I",
+      "target": "/blocks/I/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "I04": {
+      "source": "/transversal_methodology/additional_transversal_requirements/I/items/3",
+      "owner": "L",
+      "target": "/blocks/L/mechanism",
+      "disposition": "ABSORBED_BY_OWNER"
+    },
+    "I05": {
+      "source": "/transversal_methodology/additional_transversal_requirements/I/items/4",
+      "owner": "I",
+      "target": "/blocks/I/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "I06": {
+      "source": "/transversal_methodology/additional_transversal_requirements/I/items/5",
+      "owner": "F",
+      "target": "/blocks/F/mechanism",
+      "disposition": "ABSORBED_BY_OWNER"
+    },
+    "I07": {
+      "source": "/transversal_methodology/additional_transversal_requirements/I/items/6",
+      "owner": "I",
+      "target": "/blocks/I/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "J01": {
+      "source": "/transversal_methodology/additional_transversal_requirements/J/items/0",
+      "owner": "J",
+      "target": "/blocks/J/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "J02": {
+      "source": "/transversal_methodology/additional_transversal_requirements/J/items/1",
+      "owner": "J",
+      "target": "/blocks/J/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "J03": {
+      "source": "/transversal_methodology/additional_transversal_requirements/J/items/2",
+      "owner": "J",
+      "target": "/blocks/J/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "J04": {
+      "source": "/transversal_methodology/additional_transversal_requirements/J/items/3",
+      "owner": "C",
+      "target": "/blocks/C/mechanism",
+      "disposition": "ABSORBED_BY_OWNER"
+    },
+    "J05": {
+      "source": "/transversal_methodology/additional_transversal_requirements/J/items/4",
+      "owner": "J",
+      "target": "/blocks/J/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "J06": {
+      "source": "/transversal_methodology/additional_transversal_requirements/J/items/5",
+      "owner": "J",
+      "target": "/blocks/J/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "J07": {
+      "source": "/transversal_methodology/additional_transversal_requirements/J/items/6",
+      "owner": "J",
+      "target": "/blocks/J/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "K01": {
+      "source": "/transversal_methodology/additional_transversal_requirements/K/items/0",
+      "owner": "K",
+      "target": "/blocks/K/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "K02": {
+      "source": "/transversal_methodology/additional_transversal_requirements/K/items/1",
+      "owner": "K",
+      "target": "/blocks/K/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "K03": {
+      "source": "/transversal_methodology/additional_transversal_requirements/K/items/2",
+      "owner": "K",
+      "target": "/blocks/K/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "K04": {
+      "source": "/transversal_methodology/additional_transversal_requirements/K/items/3",
+      "owner": "I",
+      "target": "/blocks/I/mechanism",
+      "disposition": "ABSORBED_BY_OWNER"
+    },
+    "K05": {
+      "source": "/transversal_methodology/additional_transversal_requirements/K/items/4",
+      "owner": "I",
+      "target": "/blocks/I/mechanism",
+      "disposition": "ABSORBED_BY_OWNER"
+    },
+    "L01": {
+      "source": "/transversal_methodology/additional_transversal_requirements/L/items/0",
+      "owner": "L",
+      "target": "/blocks/L/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "L02": {
+      "source": "/transversal_methodology/additional_transversal_requirements/L/items/1",
+      "owner": "G",
+      "target": "/blocks/G/mechanism",
+      "disposition": "ABSORBED_BY_OWNER"
+    },
+    "L03": {
+      "source": "/transversal_methodology/additional_transversal_requirements/L/items/2",
+      "owner": "L",
+      "target": "/blocks/L/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "L04": {
+      "source": "/transversal_methodology/additional_transversal_requirements/L/items/3",
+      "owner": "L",
+      "target": "/blocks/L/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "L05": {
+      "source": "/transversal_methodology/additional_transversal_requirements/L/items/4",
+      "owner": "L",
+      "target": "/blocks/L/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "L06": {
+      "source": "/transversal_methodology/additional_transversal_requirements/L/items/5",
+      "owner": "N",
+      "target": "/blocks/N/mechanism",
+      "disposition": "ABSORBED_BY_OWNER"
+    },
+    "M01": {
+      "source": "/transversal_methodology/additional_transversal_requirements/M/items/0",
+      "owner": "M",
+      "target": "/blocks/M/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "M02": {
+      "source": "/transversal_methodology/additional_transversal_requirements/M/items/1",
+      "owner": "M",
+      "target": "/blocks/M/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "M03": {
+      "source": "/transversal_methodology/additional_transversal_requirements/M/items/2",
+      "owner": "M",
+      "target": "/blocks/M/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "M04": {
+      "source": "/transversal_methodology/additional_transversal_requirements/M/items/3",
+      "owner": "M",
+      "target": "/blocks/M/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "M05": {
+      "source": "/transversal_methodology/additional_transversal_requirements/M/items/4",
+      "owner": "M",
+      "target": "/blocks/M/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "N01": {
+      "source": "/transversal_methodology/additional_transversal_requirements/N/items/0",
+      "owner": "N",
+      "target": "/blocks/N/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "N02": {
+      "source": "/transversal_methodology/additional_transversal_requirements/N/items/1",
+      "owner": "N",
+      "target": "/blocks/N/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "N03": {
+      "source": "/transversal_methodology/additional_transversal_requirements/N/items/2",
+      "owner": "N",
+      "target": "/blocks/N/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "N04": {
+      "source": "/transversal_methodology/additional_transversal_requirements/N/items/3",
+      "owner": "N",
+      "target": "/blocks/N/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "N05": {
+      "source": "/transversal_methodology/additional_transversal_requirements/N/items/4",
+      "owner": "N",
+      "target": "/blocks/N/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "N06": {
+      "source": "/transversal_methodology/additional_transversal_requirements/N/items/5",
+      "owner": "N",
+      "target": "/blocks/N/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O01": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/0",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O02": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/1",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O03": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/2",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O04": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/3",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O05": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/4",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O06": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/5",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O07": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/6",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O08": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/7",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O09": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/8",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O10": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/9",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O11": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/10",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O12": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/11",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O13": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/12",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O14": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/13",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O15": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/14",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O16": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/15",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    },
+    "O17": {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/items/16",
+      "owner": "O",
+      "target": "/blocks/O/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+    }
+  },
+  "acceptance_map": [
+    {
+      "source": "/transversal_methodology/acceptance/0",
+      "target": "Q-A",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/acceptance/1",
+      "target": "Q-A",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/acceptance/2",
+      "target": "Q-A",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/acceptance/3",
+      "target": "Q-A",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/acceptance/4",
+      "target": "Q-L",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/acceptance/5",
+      "target": "Q-F",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/acceptance/6",
+      "target": "Q-M",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/acceptance/7",
+      "target": "Q-B",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/acceptance/8",
+      "target": "Q-O",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/acceptance/9",
+      "target": "Q-G",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/acceptance/10",
+      "target": "Q-I",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/acceptance/11",
+      "target": "Q-O",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/semantic_descriptor/acceptance/0",
+      "target": "Q-C",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/semantic_descriptor/acceptance/1",
+      "target": "Q-A",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/semantic_descriptor/acceptance/2",
+      "target": "Q-N",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/semantic_descriptor/acceptance/3",
+      "target": "Q-B",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/semantic_descriptor/acceptance/4",
+      "target": "Q-F",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/transversal_methodology/semantic_descriptor/acceptance/5",
+      "target": "Q-M",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/dynamic_composition/scalability_acceptance/0",
+      "target": "Q-C",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/dynamic_composition/scalability_acceptance/1",
+      "target": "Q-N",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/dynamic_composition/scalability_acceptance/2",
+      "target": "Q-F",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/dynamic_composition/scalability_acceptance/3",
+      "target": "Q-D",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    },
+    {
+      "source": "/dynamic_composition/scalability_acceptance/4",
+      "target": "Q-M",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+    }
+  ],
+  "section_dispositions": [
+    {
+      "source": "/transversal_methodology",
+      "disposition": "MOVED_AND_REFACTORED",
+      "destination": "docs/lf_construction_standard_dynamic_composition_candidate_v1.json",
+      "owner": "F"
+    },
+    {
+      "source": "/transversal_methodology/model",
+      "disposition": "ABSORBED",
+      "destination": "common + blocks.A,D,F,L,N,O",
+      "owner": "A"
+    },
+    {
+      "source": "/transversal_methodology/semantic_descriptor",
+      "disposition": "MOVED",
+      "destination": "blocks.B.descriptor_contract",
+      "owner": "B"
+    },
+    {
+      "source": "/dynamic_composition/discovery",
+      "disposition": "MOVED",
+      "destination": "blocks.C.discovery_contract",
+      "owner": "C"
+    },
+    {
+      "source": "/dynamic_composition/invocation",
+      "disposition": "MOVED_WITH_BOUNDARY",
+      "destination": "blocks.D.invocation_contract",
+      "owner": "D"
+    },
+    {
+      "source": "/dynamic_composition/objective + gap_policy",
+      "disposition": "ABSORBED",
+      "destination": "blocks.A,F + canonical_definition_policy",
+      "owner": "F"
+    },
+    {
+      "source": "/transversal_methodology/additional_transversal_requirements/G/design",
+      "disposition": "ABSORBED",
+      "destination": "common.context_contract",
+      "owner": "G"
+    },
+    {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/activation",
+      "disposition": "ABSORBED",
+      "destination": "blocks.O.mechanism",
+      "owner": "O"
+    },
+    {
+      "source": "/transversal_methodology/additional_transversal_requirements/O/preimplementation_impact_gate",
+      "disposition": "MOVED_AND_CLARIFIED",
+      "destination": "blocks.O.preimplementation_impact_gate",
+      "owner": "O"
+    },
+    {
+      "source": "/transversal_methodology/review_index",
+      "disposition": "REMOVED_REDUNDANT_INDEX",
+      "destination": "blocks keys + owner_boundary + layers",
+      "owner": "F"
+    },
+    {
+      "source": "/transversal_methodology/functional_specification",
+      "disposition": "MOVED_AND_REFACTORED",
+      "destination": "blocks + common + qualification + open_design_decisions",
+      "owner": "F"
+    },
+    {
+      "source": "/transversal_methodology/functional_specification/blocks/*/dependencies",
+      "disposition": "REPLACED_UNTYPED_RELATION",
+      "destination": "common.dependency_semantics + blocks.*.dependencies",
+      "owner": "A"
+    },
+    {
+      "source": "/transversal_methodology/functional_specification/blocks/*/acceptance",
+      "disposition": "MOVED_CANONICAL_ACCEPTANCE",
+      "destination": "qualification.cases.Q-A..Q-O",
+      "owner": "F"
+    },
+    {
+      "source": "/target/logical_component + /authority/registration",
+      "disposition": "REPLACED_AMBIGUOUS_LABELS",
+      "destination": "evidence_case.identity_resolution",
+      "owner": "E"
+    },
+    {
+      "source": "/acceptance + /retention + /identity + /continuity + /target/existing_storage + /target/existing_entrypoints",
+      "disposition": "PRESERVED_CASE_SPECIFIC",
+      "destination": "sandbox/lf_contract_gate_test/capability_cutover/evidence_ledger/evidence_lifecycle_consolidation_candidate_v1.json",
+      "owner": "E"
+    }
+  ],
+  "verification": "Structural readback and mapping counts only; semantic no-loss independent review still required."
+}

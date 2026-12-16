@@ -1,0 +1,972 @@
+{
+  "schema_version": "LF_DYNAMIC_COMPOSITION_STANDARD_CANDIDATE_V1",
+  "status": "CANDIDATE_NOT_NORMATIVE",
+  "authority_source": "docs/lf_construction_standard_v1.md",
+  "document_boundary": "Transversal proposal for the existing LF construction standard; not a capability, registry, runtime service or official replacement. Evidence lifecycle is an application, not owner.",
+  "scope": [
+    "HARNESS",
+    "PROFILE",
+    "PROFILE_CREATOR",
+    "SKILL",
+    "CAPABILITY",
+    "OPERATION",
+    "SKILL_CREATOR",
+    "STEP",
+    "JUDGE",
+    "PRODUCER",
+    "DECISION",
+    "VALIDATOR",
+    "SOLUTION"
+  ],
+  "canonical_definition_policy": "Each block owns one responsibility; common terms and conflict rules have one authoritative definition in common. Other blocks consume by reference; qualification IDs are canonical acceptance definitions. Existing operational contracts prevail until governed promotion. No mandatory new service, table, transport, dispatch or gate.",
+  "layers": [
+    {
+      "name": "Governance and authority",
+      "refs": [
+        "F",
+        "N",
+        "O"
+      ]
+    },
+    {
+      "name": "Description and discovery",
+      "refs": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "name": "Shared information",
+      "refs": [
+        "G",
+        "J",
+        "L"
+      ]
+    },
+    {
+      "name": "Composition and execution",
+      "refs": [
+        "A",
+        "D",
+        "I",
+        "K"
+      ]
+    },
+    {
+      "name": "Evidence and observability",
+      "refs": [
+        "E",
+        "H",
+        "M"
+      ]
+    }
+  ],
+  "common": {
+    "precedence": {
+      "order": [
+        "Applicable mandatory safety, current authority and integrity (N)",
+        "Immutable admitted obligations, recorded effects and historical identity (A,H,L)",
+        "Qualified compatibility and enforceability within scope (F,O)",
+        "Continuation and bounded recovery (D,I,K)",
+        "Dynamic composition (A,C)",
+        "Efficiency (G,J,M)"
+      ],
+      "rule": "Precedence resolves conflicts; never reinterpret a higher-priority active obligation as optional. If authority is revoked or a safety requirement changes, isolate affected work and obtain governed disposition; do not mutate old evidence or silently continue. Candidate controls do not override active authority."
+    },
+    "dependency_semantics": {
+      "architectural": "COLLABORATION_REFERENCE_ONLY: describes owner interaction; reciprocal references allowed.",
+      "operational": "Admitted occurrence dependency graph only. REQUIRED predecessor must satisfy exact acceptance; CONDITIONAL is required only if applicable condition proven; INFORMATIONAL reference never blocks. Unknown applicability is resolved within affected scope, never assumed false. Validate cycles among applicable blocking edges, do not derive edges from block references.",
+      "causal": "Causal lineage may include retry and successor references; these are not executable prerequisites unless contract explicitly declares them.",
+      "parallel": "A identifies independent ready nodes; K checks capacity/resource policy; L checks conflict/claim/budget; N verifies authority; D dispatches. Join all applicable required predecessors; no aggregate success from incomplete branch."
+    },
+    "dispositions": {
+      "NOT_DUE": "Continue without evidence lookup for that obligation.",
+      "WAITING": "Dependency legitimately in flight or capacity deferred; no D07 charge; bounded wait policy.",
+      "READY": "Applicable dependencies satisfied and qualified authority available.",
+      "MISSING_REQUIRED": "Normal J/C resolution and producer invocation; no repair charge merely for absence.",
+      "FAILED": "Verified incident in normal route; D07 if authorized and useful.",
+      "BLOCKED": "Affected branch cannot act due to authority, incompatible contract, exhausted budget or no progress; return exact cause, attempted actions and next authorized route.",
+      "COMPLETED": "Acceptance and required readback verified; immutable occurrence.",
+      "UNCERTAIN_EFFECT": "Reconcile with effect owner before retry; not presumed failure or success.",
+      "rule": "Conceptual dispositions only; map to existing runtime codes in T02. NOT_DUE is obligation-level, not global PASS."
+    },
+    "identity_lineage": {
+      "data": "Canonical datum identity and version; multiple consumers may reference it.",
+      "occurrence": "Exact admitted action instance, distinct from execution ID alone.",
+      "attempt": "Retry/repair within the same occurrence; separate attempt identity where required by existing controls.",
+      "evidence": "Immutable receipt identity for producing occurrence/material and proof; reuse by explicit compatible reference is not new production.",
+      "reference": "Authorized locator to exact datum/evidence/source revision; does not confer authority.",
+      "correlation": "Mandate, execution, parent, occurrence, component/revision, context revision, causal predecessor refs, effect/result and evidence refs where applicable; reuse existing IDs and avoid additional records merely for trace.",
+      "rule": "Retry must not produce duplicate effects. New occurrence needing its own accreditation cannot inherit a previous receipt as its own production. Existing immutable preimages preserved; actual field mapping open."
+    },
+    "context_contract": {
+      "base": "Immutable admitted scope snapshot references stable material; source revisions and admission pins remain distinct.",
+      "working": "Scoped mutable logical view keyed by execution/mandate; child inherits only authorized references; independent branches may use permitted version.",
+      "delta": "Existing canonical mutation path receives occurrence, key, expected base revision, value/reference and authority; L validates atomic acceptance. Accepted revision visible to dependent consumer at declared read/join boundary; rejected update invisible.",
+      "lifetime": "Derivable data may be ephemeral. Critical checkpoints, budget reservations, effect outcomes, non-derivable deltas and exact reconstruction refs remain durable until governing retention and dependency checks permit release.",
+      "transport": "One logical authenticated envelope with scoped references, not necessarily one physical channel or process. Existing authorized physical adapters may hydrate scoped projections; no replicated authoritative data, new transport or unnecessary full payload.",
+      "freshness": "J resolves query mode; N rechecks mandatory current authority. Working updates do not alter pins."
+    },
+    "query_modes": {
+      "EXACT_HISTORICAL": "Exact immutable reference and revision; never substitute current.",
+      "PINNED": "Admitted pinned version; compatible succession only as expressly qualified.",
+      "WORKING": "Accepted scoped context revision, including permitted deltas; explicit read boundary.",
+      "CURRENT": "Authoritative current value or cache only when policy permits proof of currentness; mandatory revocation checks not bypassed.",
+      "rule": "Mode from contract, not chosen by consumer convenience; J returns provenance, freshness, and missing/ambiguous disposition. Cache is derivable, not authority."
+    },
+    "recovery_contract": {
+      "durable_minimum": "Exact mandate/occurrence, admitted contract and scope, checkpoint and completed outcome refs, accepted non-derivable deltas or reconstruction refs, pending effect outcome/claim and repair reservations as required by contract.",
+      "resume": "Verify exact checkpoint, reconcile uncertain effect, reconstruct affected context/frontier, preserve clean branches, revalidate original acceptance and return to D.",
+      "budget": "L reserves atomically before chargeable material repair; deduplicate exact inherited reservations at joins, no scalar summation of overlapping branches. Normal lookup/producer/wait not repair.",
+      "failure": "Bounded return with exact cause, attempted actions, unresolved dependency, remaining authority/budget and recommended next route; unaffected branches continue if authorized."
+    },
+    "compatibility": {
+      "structure": "Exact interface/schema compatibility and qualified declared mapping.",
+      "behavior": "Preserves acceptance semantics and relevant negative cases for actual consumers.",
+      "authority": "Scope, current authorization, effect ceiling and required revocation checks remain valid.",
+      "in_flight": "Completed occurrence immutable. Qualified pending changes only within admitted scope and explicit pin policy; otherwise governed successor. Retirement excludes new selection first, preserves exact historical reads, reconciles active consumers before authorized physical removal."
+    },
+    "legacy_rollout": {
+      "rule": "Candidate does not retroactively impose descriptors or new requirements on functioning assets. Inventory and classify gaps; retain admitted compatible behavior; qualify new/changed consumption in bounded scope; phase adoption through F/O. No global block from missing candidate metadata.",
+      "impact": "O13–O17 before construction; actual producer and consumer proof before activation. Medium/high risk disposition does not permit silent bypass of current guard."
+    }
+  },
+  "blocks": {
+    "A": {
+      "objective": "Evolve composition without rewriting compatible consumers.",
+      "responsibility": "Harness owns planning and execution; existing registry and qualification authorities own component identity and compatibility.",
+      "input": "Pinned mandate, applicable obligations, component descriptors, dependency and effect constraints, completed occurrences.",
+      "output": "Authorized dependency topology, ready frontier, scoped dispatches and terminal outcomes.",
+      "mechanism": "Build the pending topology from typed required inputs, produced outputs, explicit dependency edges and applicability. Reject missing required producers, cycles, effect/resource conflicts and unauthorized topology. Determine ready frontier using the dependency semantics below; D alone authorizes dispatch/continuation. Recompute only pending affected nodes on qualified compatible change under F/O/N; preserve completed occurrence identity, admitted obligations and effects. Fork only when K/L establish independence and capacity; join on all applicable verified predecessors. A proposes topology; it does not reserve claims or execute.",
+      "trigger": "New admitted work, completed predecessor, compatible revision or authorized topology change.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "B",
+          "C",
+          "D",
+          "L",
+          "N"
+        ],
+        "existing_source_description": "existing cursor, claims, leases, registry, transition and retirement.",
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Reuse pinned topology/contract and existing occurrence records; persist material changes and claims only where needed for recovery.",
+      "transport": "Canonical references to contract, context, dependencies and occurrences; existing carrier.",
+      "exceptions": "Ambiguous dependencies, incompatible change, cycle or unproven independence: reject affected topology, not unrelated work.",
+      "recovery": "Resolve missing information through competent source; D07 for actual incidents; governed successor for incompatible changes.",
+      "scalability": "New compatible providers are qualified declarations; new obligations change versioned contract, not dispatcher code. No automatic rewrite of admitted history.",
+      "efficiency": "Recompute affected frontier only; bounded graph and concurrency; no full workflow replay.",
+      "owner_boundary": "Dependency topology and ready frontier",
+      "acceptance_ref": "Q-A"
+    },
+    "B": {
+      "objective": "Make every asset and step semantically discoverable and operationally composable.",
+      "responsibility": "Existing asset owner and creator produce canonical descriptors; existing qualification authority verifies them.",
+      "input": "Asset identity, source revision, intended use, typed contracts, dependencies, effect limits and existing locator.",
+      "output": "Compact discoverable descriptor with exact references to detailed authoritative material.",
+      "mechanism": "Use the descriptor contract in B.descriptor_contract; map the 17 information requirements to existing canonical manifests and operation/step contracts by asset type. Required/conditional/not-applicable fields are explicit. F qualifies descriptor accuracy and negative applicability; C consumes it, never owns a second catalog. Legacy assets retain existing admitted use; new dynamic selection requiring missing fields is not qualified until mapped.",
+      "trigger": "Creation, compatible revision, changed purpose/interface or retirement.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "F",
+          "N",
+          "O"
+        ],
+        "existing_source_description": "C,N,O.",
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Descriptor resides in or is derived from canonical versioned source; existing indexes may reference it, never independent authority.",
+      "transport": "Short canonical locator with revision or authorized CURRENT/PINNED resolution.",
+      "exceptions": "Missing mandatory or contradictory metadata: candidate may be documented but not qualified for affected use.",
+      "recovery": "Read exact source, correct descriptor, qualify again; reconcile stale index references.",
+      "scalability": "One semantic information model, type-specific mappings; no new per-asset selector.",
+      "efficiency": "Bound N1 size; avoid loading full source until required; reuse authoritative metadata.",
+      "owner_boundary": "Canonical asset descriptor",
+      "descriptor_contract": {
+        "status": "REQUIRED_IN_PROPOSED_STANDARD_NOT_ACTIVE",
+        "applies_to": [
+          "HARNESS",
+          "PROFILE",
+          "PROFILE_CREATOR",
+          "SKILL",
+          "SKILL_CREATOR",
+          "CAPABILITY",
+          "OPERATION",
+          "STEP",
+          "JUDGE",
+          "PRODUCER",
+          "DECISION",
+          "VALIDATOR",
+          "SOLUTION"
+        ],
+        "principle": "Every reusable asset, solution and executable step must expose enough compact semantic and contractual clues to be discovered, understood, selected, connected, scheduled, invoked, verified, replaced and retired. Reuse canonical manifests, operation/step contracts, registry and authenticated readback. These are information requirements, not instructions to add database columns or a new catalog.",
+        "information_requirements": [
+          {
+            "field": "identity",
+            "meaning": "Stable unique identity and asset type"
+          },
+          {
+            "field": "purpose",
+            "meaning": "Problem solved and intended outcome"
+          },
+          {
+            "field": "semantic_context",
+            "meaning": "When applicable and when not applicable, examples where useful"
+          },
+          {
+            "field": "semantic_tags",
+            "meaning": "Compact controlled discovery terms and aliases"
+          },
+          {
+            "field": "inputs",
+            "meaning": "Required and optional inputs, types and contract references"
+          },
+          {
+            "field": "outputs",
+            "meaning": "Produced data, facts, decisions and output signatures"
+          },
+          {
+            "field": "dependencies",
+            "meaning": "Required upstream obligations, capabilities and evidence"
+          },
+          {
+            "field": "preconditions",
+            "meaning": "Conditions that must be satisfied before invocation"
+          },
+          {
+            "field": "postconditions",
+            "meaning": "Verifiable results and what they enable downstream"
+          },
+          {
+            "field": "constraints",
+            "meaning": "Scope, effect authority, resource conflicts, cost and limits"
+          },
+          {
+            "field": "composition",
+            "meaning": "Parent/child boundaries, interfaces and correlation"
+          },
+          {
+            "field": "parallelism",
+            "meaning": "Independence conditions, conflict keys, resource limits and join semantics"
+          },
+          {
+            "field": "compatibility",
+            "meaning": "Qualified interface signatures and consumer scopes"
+          },
+          {
+            "field": "validation",
+            "meaning": "Applicable judge, acceptance contract and evidence requirements"
+          },
+          {
+            "field": "recovery",
+            "meaning": "Existing recovery contract or competent route; no separate recovery engine"
+          },
+          {
+            "field": "short_route",
+            "meaning": "Compact canonical locator and governed invocation entry reference"
+          },
+          {
+            "field": "revision",
+            "meaning": "Revision identity, currentness, compatible succession and historical pin semantics"
+          }
+        ],
+        "short_route": {
+          "purpose": "Direct retrieval and invocation without scanning full documents or repositories.",
+          "source": "Existing canonical registry and qualified manifest; resolve current or pinned revision using existing readback.",
+          "requirements": [
+            "Stable canonical asset reference and exact interface/contract identity where applicable",
+            "Direct source locator and existing governed entrypoint or adapter reference",
+            "Resolve dynamically; no hardcoded PR IDs, commit hashes or branch routing in consumer logic",
+            "Verify identity, revision, digest, scope and authority before invoking",
+            "Locator is a reference, not a payload copy, permission grant or arbitrary executable instruction"
+          ],
+          "prohibitions": [
+            "Parallel catalog",
+            "Duplicate asset content",
+            "New transport solely for lookup",
+            "Bypass of qualification or admission"
+          ]
+        },
+        "progressive_discovery": [
+          {
+            "level": "N1",
+            "name": "LOCALIZE",
+            "material": "Compact identity, purpose, semantic context, tags and short locator",
+            "action": "Find relevant candidates without loading full assets"
+          },
+          {
+            "level": "N2",
+            "name": "SELECT",
+            "material": "Input/output signatures, provided interfaces, scope, revision and compatibility",
+            "action": "Filter candidates by exact contractual eligibility"
+          },
+          {
+            "level": "N3",
+            "name": "COMPOSE",
+            "material": "Dependencies, pre/postconditions, parent/child boundaries, resource/effect constraints and parallelism",
+            "action": "Propose dependency topology and ready frontier"
+          },
+          {
+            "level": "N4",
+            "name": "INVOKE",
+            "material": "Exact pinned contract, qualified implementation, authority and validation/recovery references",
+            "action": "Admit, invoke and verify via existing Harness transport"
+          }
+        ],
+        "semantic_operational_boundary": "Semantic reasoning proposes matching and topology; deterministic contract checks validate dependency satisfaction, compatibility, scope, effects, concurrency, budget and immutable completed occurrences. Semantic similarity does not grant authority. Missing or ambiguous descriptors must be resolved through existing competent discovery/recovery, never guessed.",
+        "creator_requirement": "Profile Creator, Skill Creator and other existing construction routes must produce or reference the same descriptor as part of asset creation and evolution. Qualify discoverability, compatibility, invocation and substitution before governed officialization. Historical assets: map existing fields, classify gaps and migrate proportionately without silently invalidating admitted work.",
+        "acceptance_refs": [
+          "Q-B",
+          "Q-C",
+          "Q-F"
+        ]
+      },
+      "acceptance_ref": "Q-B"
+    },
+    "C": {
+      "objective": "Discover and compose suitable providers without manual wiring.",
+      "responsibility": "Semantic layer proposes; existing selector resolves eligible candidates; Harness validates plan and admits invocation.",
+      "input": "Typed need from current obligation, authorized scope, compatible signature, descriptor references and context.",
+      "output": "Eligible candidate set, exact chosen reference or explicit unresolved ambiguity; proposed dependency plan.",
+      "mechanism": "Use B's N1–N4 descriptor views. N1 locate relevant candidates, N2 filter exact interface, scope, qualification and allowed revision, N3 return dependency and conflict clues to A, N4 resolve exact authoritative contract reference for D. Apply existing authorized selection preference; if none resolves a tie, return ambiguity. N alone decides authority; D alone admits/dispatches; no semantic similarity grants permissions. J owns retrieval and caching.",
+      "trigger": "Unresolved required input or capability, authorized topology recomposition, explicit lookup.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "B",
+          "J",
+          "N"
+        ],
+        "existing_source_description": "existing CAPABILITY_SELECTOR and authenticated readback.",
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Reuse existing manifest and selection evidence; cache only scoped results with valid revision; no second registry.",
+      "transport": "Typed need envelope and exact interface references over existing transport.",
+      "exceptions": "No eligible, ambiguous, revoked or incompatible provider: resolve missing metadata/policy or isolate affected obligation.",
+      "recovery": "Try competent compatible alternative only if authorized; D07 for actual invocation/discovery failure, not every absence.",
+      "scalability": "Qualified compatible provider added by declaration, with unchanged generic consumer once adapter is accredited.",
+      "efficiency": "Progressive hydration, bounded candidate count and batch queries; do not repeatedly fetch unchanged descriptions.",
+      "owner_boundary": "Semantic discovery and compatible selection",
+      "discovery_contract": {
+        "source": "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/INTERFACE_DISCOVERY.md",
+        "reuse": "CAPABILITY_SELECTOR through existing component_readback.modular_context.interface transport",
+        "request": "Typed need: purpose_code, material_type, compatibility, derived from admitted contract; exact signature alternative where contract already pins it.",
+        "provider_declaration": "Existing qualified versioned manifest compatibility.provided_interfaces and compatibility.interface_discovery; no new catalog.",
+        "scope": "Derived server-side from admitted execution, never from caller assertion.",
+        "selection": "Exact compatible scope and qualified revision; do not arbitrarily choose ambiguous candidates. Preserve existing PINNED semantics; compatible succession only where explicitly qualified and applicable.",
+        "limitation": "Existing typed-need discovery is documented as candidate; executable evidence-provider discovery/invocation and authenticated transport require end-to-end readback. Do not equate material readback with execution.",
+        "invocation_boundary": "D owns invocation after N authority; discovery is not admission."
+      },
+      "acceptance_ref": "Q-C"
+    },
+    "D": {
+      "objective": "Ensure automatic continuation of applicable obligations without unnecessary human intervention.",
+      "responsibility": "Existing Harness/enforcement decides and dispatches; Núcleo and Juez retain normative and validation authority; D07 handles actual impediments.",
+      "input": "Admitted mandate, current contract, dependency frontier, applicability facts, outcomes and budget.",
+      "output": "Continue, invoke, wait for authorized dependency, recover, or scoped terminal return with exact reason.",
+      "mechanism": "Use applicability and disposition table; evaluate only the current obligation. Consume A's ready frontier, C's eligible reference and N's authority; use L's claim, K's capacity and E's evidence result. NOT_DUE has no evidence lookup; WAITING for an in-flight dependency is not failure. Resolve due missing material through J/C and normal producer route; invoke I only for verified impediment. On accepted outcome, update occurrence through existing authority and recompute A's frontier. D alone controls continuation; no separate dispatcher.",
+      "trigger": "Admission, transition, producer result, missing due material, failure, checkpoint resume.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "A",
+          "C",
+          "E",
+          "I",
+          "N",
+          "O"
+        ],
+        "existing_source_description": "existing transition checks, dispatcher and D07.",
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Reuse existing transition/claim and recovery records, not a second workflow log.",
+      "transport": "Existing carrier with occurrence and causal references.",
+      "exceptions": "No authority, no producer, expired lease, terminal failure: scoped reason; do not fabricate PASS or disable active safeguards.",
+      "recovery": "Bounded corrective action then exact revalidation; resume same mandate if compatible, successor otherwise.",
+      "scalability": "New rules or steps are discovered from qualified contracts, not hardcoded conditional branches.",
+      "efficiency": "Do not dispatch extra Ledger or Juez executions merely to read/register data; avoid polling completed obligations.",
+      "owner_boundary": "Applicable obligation and execution continuation",
+      "invocation_contract": {
+        "authority": "Existing binding, qualification and admission; discovery grants no effect authority.",
+        "transport": "Reuse existing authenticated transport and runtime adapter. No arbitrary function execution from manifest text.",
+        "producer": "New compatible provider should require registration and qualification only, once the generic interface adapter exists.",
+        "judge": "Use contract-bound existing judge; no additional execution solely to validate data.",
+        "evidence": "One logical registration on same admitted execution and exact occurrence when applicable; references carried through existing execution context, not copied payloads.",
+        "recovery": "See I; D owns continuation only."
+      },
+      "acceptance_ref": "Q-D"
+    },
+    "E": {
+      "objective": "Manage autonomous evidence with one logical owner and no redundant execution or storage.",
+      "responsibility": "Unified evidence lifecycle based on existing Ledger implementation; producer emits; existing applicable Juez validates; retention authority governs deletion.",
+      "input": "Exact admitted occurrence, subject/source digests, producer/resolver proof, validation outcome and pinned retention policy.",
+      "output": "Canonical receipt/reference, classification, integrity and retrieval disposition.",
+      "mechanism": "Apply the evidence-specific policy in the linked use case; classify according to applicable contract, validate only when required using the existing competent Juez or deterministic verification contract, and register one canonical receipt per exact occurrence/material when required. Preserve historical receipts and distinguish producing evidence from referencing existing evidence. G owns context lifecycle, H lineage, J retrieval, L idempotent mutation, I recovery. Temporary expiry requires dependency and recovery checks.",
+      "trigger": "Evidence produced, due evidence requested, authorized retention evaluation or recovery.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "G",
+          "H",
+          "J",
+          "L",
+          "N"
+        ],
+        "existing_source_description": "current anchor/guard and retention mechanisms.",
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Preserve existing immutable receipts and digests; distinct payload storage only when nonduplicative and referenced; no new store assumed.",
+      "transport": "Reference receipt and content locator; no copying payload through every consumer.",
+      "exceptions": "Missing, invalid, expired or unverifiable evidence: route normal resolution first; do not equate absence with invalidity or invent authority.",
+      "recovery": "Locate exact source, invoke compatible producer, validate, register if required; D07 on real failure.",
+      "scalability": "New evidence type or producer declared through common qualified contract; no separate autonomous Ledger dispatcher.",
+      "efficiency": "One logical registration, no default historical scans, retention bounded by policy.",
+      "owner_boundary": "Evidence classification, registration and retention",
+      "acceptance_ref": "Q-E"
+    },
+    "F": {
+      "objective": "Govern construction and evolution through one scalable standard.",
+      "responsibility": "Existing LF construction standard, asset owners, creators, qualification and promotion authorities.",
+      "input": "Proposed asset/change, impact map, reusable mechanisms, risk, performance baseline and acceptance evidence.",
+      "output": "Qualified candidate, governed activation or explicit unresolved gaps; retirement closure when authorized.",
+      "mechanism": "Use existing construction standard and promotion/retirement authority. O owns design-impact and enforceability disposition; F owns candidate construction, qualification and governed rollout, rollback and retirement. Reuse-first mapping and evidence-backed acceptance precede official activation. Distinguish design eligibility, isolated authorized prototype, qualification, activation and post-promotion readback. No new component is required to apply this methodology.",
+      "trigger": "Creation, revision, requirement activation, retirement or architectural change.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "B",
+          "N",
+          "O"
+        ],
+        "existing_source_description": "existing construction standard and governed promotion.",
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Reuse existing qualification and retirement evidence; no duplicate checklist store.",
+      "transport": "Canonical artifact references and existing promotion transport.",
+      "exceptions": "Insufficient evidence or scope change: candidate remains non-enforceable; no destructive action without authority.",
+      "recovery": "Correct only verified gap; rollback through existing governed route.",
+      "scalability": "Same acceptance model across profiles, skills, capabilities and operations, proportionate to risk.",
+      "efficiency": "Compare source reads, writes, bytes, tokens, dispatches and latency; no savings assertion without measurement.",
+      "owner_boundary": "Construction, qualification and governed retirement",
+      "acceptance_ref": "Q-F"
+    },
+    "G": {
+      "objective": "Read once where valid, share context safely and move only changes.",
+      "responsibility": "Harness owns scoped execution context; authoritative sources own canonical data; admitted producers publish authorized deltas.",
+      "input": "Admitted scope, pinned revisions, required input set, parent references, source freshness and version policy.",
+      "output": "Base snapshot reference, scoped context view, ordered or causally identified deltas and resolvable material references.",
+      "mechanism": "Use the shared context contract below. At admission hydrate proportionate stable inputs via J; keep pinned authority and snapshot distinct from working view. Producers publish authorized scoped deltas; L alone accepts/rejects mutations. Consumers read accepted version at declared dependency boundary; parent/child inherit references, not copies. J handles cache and source resolution; G handles envelope, context lifetime and visibility. I reconstructs when lost; E handles evidence retention.",
+      "trigger": "Admission, first missing scoped read, accepted producer output, freshness expiry, child join, checkpoint or terminal retention event.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "H",
+          "I",
+          "J",
+          "L",
+          "N"
+        ],
+        "existing_source_description": "existing readback, pins, claims and transport.",
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Reuse durable snapshot references and recovery-critical deltas/checkpoints; ephemeral cache may hold derivable material only. Canonical write occurs according to contract, not every context read. Release temporary material after dependency/retention checks.",
+      "transport": "One existing authenticated logical transport; pass context ID/revision and compact references, hydrate once per reachable process/cache boundary as needed; no claim of cross-process shared memory.",
+      "exceptions": "Stale base, concurrent conflicting writes, missing cache, unauthorized key or invalid digest: reject affected update/read; never last-writer-wins for critical data.",
+      "recovery": "Rehydrate from canonical refs and durable deltas; reconcile pending effects; rebase only authorized compatible nonconflicting changes.",
+      "scalability": "Bound context by scope and lifecycle; partition by existing authority and reference large data; no global mutable unscoped state.",
+      "efficiency": "Batch reads, memoize per scope/version, project needed fields, delta-only transfer; measure actual cache hits, queries, bytes and latency.",
+      "owner_boundary": "Scoped context and transport envelope",
+      "acceptance_ref": "Q-G"
+    },
+    "H": {
+      "objective": "Reconstruct what happened, why and with which data without broad searches.",
+      "responsibility": "Each existing producer/dispatcher emits minimal lineage; existing evidence and execution authorities retain canonical records.",
+      "input": "Mandate, execution, parent, occurrence, component revision, context revision, consumed references, causal predecessors and outcome.",
+      "output": "Correlated causal record/reference sufficient for exact reconstruction.",
+      "mechanism": "Use the identity/lineage contract below. Link exact occurrence to inputs, outputs, context revision, predecessor(s), retry and successor. Record references to E evidence or M diagnostic event, not payload copies. L owns mutation and deduplication; J owns retrieval; I reconstructs. Causal edges are not automatically executable dependencies.",
+      "trigger": "Dispatch, accepted output/effect, failure, retry, join, successor, checkpoint or explicit audit.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "G",
+          "L",
+          "N"
+        ],
+        "existing_source_description": null,
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Persist minimal required causal edges and exact refs using current execution/evidence records; classify optional diagnostics under retention.",
+      "transport": "Propagate compact correlation and causal references in existing envelope; no repeated full history.",
+      "exceptions": "Missing or conflicting parent/receipt linkage: affected lineage unverified; do not fabricate causal relation.",
+      "recovery": "Reconcile exact source occurrence and receipt; D07 when required reconstruction fails.",
+      "scalability": "Bound traversal by requested scope and causal frontier; immutable historical references survive retirement.",
+      "efficiency": "Avoid per-read durable log unless contract requires it; index exact references if existing mapping supports it.",
+      "owner_boundary": "Identity, correlation and causal lineage",
+      "acceptance_ref": "Q-H"
+    },
+    "I": {
+      "objective": "Resume only affected work, preserving successful obligations and effect safety.",
+      "responsibility": "Existing Harness continuation/claim owns resume; D07 owns actual bounded repair; canonical effect owner reconciles uncertain writes.",
+      "input": "Exact mandate, last durable checkpoint, pinned contract/context, occurrence outcomes, lease, predecessor evidence and shared budget.",
+      "output": "Verified resumed frontier, recovered context, scoped incident or explicit terminal reason.",
+      "mechanism": "Use recovery contract below: verify checkpoint, authority, compatibility and lineage; reconstruct necessary context and classify unresolved occurrences. Reconcile uncertain effects with owner before retry; preserve clean branches. D07 is the existing repair route; obtain L's durable budget reservation before material repair; revalidate under original acceptance. D alone resumes execution; K owns isolation and capacity. No blind retry or fabricated closure.",
+      "trigger": "Interruption, expired lease, failed occurrence, lost context, revision drift or uncertain effect.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "A",
+          "D",
+          "E",
+          "G",
+          "H",
+          "K",
+          "L",
+          "N"
+        ],
+        "existing_source_description": "existing D07 and continuation contracts.",
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Recovery-critical pins, claims, budgets, checkpoint and outcome references durable; disposable context alone insufficient.",
+      "transport": "Existing carrier and exact predecessor references; no full archive transfer by default.",
+      "exceptions": "Unverifiable checkpoint, incompatible revision, repeated failure, exhausted budget: bounded scoped return or governed successor.",
+      "recovery": "Recover missing checkpoint material if authorized; reconcile canonical effects; never blindly replay completed work.",
+      "scalability": "Same recovery model for parent/child and parallel branches; multi-predecessor budgets require deduplicated lineage qualification.",
+      "efficiency": "Load only required frontier and changed context; avoid repeated historical queries and full rerun.",
+      "owner_boundary": "Checkpoint reconstruction and bounded repair",
+      "acceptance_ref": "Q-I"
+    },
+    "J": {
+      "objective": "Resolve information through one logical query contract without repeated physical-source access.",
+      "responsibility": "Existing readback/query adapters own authorized retrieval; canonical owners determine currentness.",
+      "input": "Typed query need or exact reference, scope, desired projection, consistency/freshness mode and bounded query size.",
+      "output": "Authorized value or reference, source/version/freshness provenance, explicit missing/ambiguous disposition.",
+      "mechanism": "Use query resolution table below. Select permitted view (exact historical, admitted pinned, working current context, authoritative CURRENT); cache keyed by scope, source identity, version and projection. Check N authority and freshness policy; retrieve from G's accepted view if matching, then appropriate scoped cache or snapshot, then canonical source. Batch and deduplicate reads only when semantics match. Return explicit provenance or missing/ambiguous result; D decides required resolution.",
+      "trigger": "Consumer missing input, explicit audit, freshness check or context invalidation.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "B",
+          "G",
+          "H",
+          "N"
+        ],
+        "existing_source_description": "existing canonical readback and adapters.",
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Only existing canonical records and necessary scoped cache; no new query database unless demonstrated and authorized.",
+      "transport": "Compact typed query and reference responses over existing authenticated interface.",
+      "exceptions": "Missing, stale, unauthorized, ambiguous or oversized query: distinct result; no silent fallback to incompatible source.",
+      "recovery": "Resolve exact producer/source or refresh authorized projection; D07 on actual impediment.",
+      "scalability": "New source adapter implements existing compatible contract; consumers remain storage-agnostic.",
+      "efficiency": "Measure hit rate, physical reads, bytes and latency; avoid loading unrelated data.",
+      "owner_boundary": "Authorized query resolution and read caching",
+      "acceptance_ref": "Q-J"
+    },
+    "K": {
+      "objective": "Prevent local failures and saturation from cascading across independent work.",
+      "responsibility": "Existing Harness admission/dispatcher and D07, with source owner resource limits.",
+      "input": "Dependency topology, effect/resource conflict constraints, observed failure, deadlines, budget and current load.",
+      "output": "Bounded dispatch, isolated failure, permitted retry/recovery or explicit scoped unavailable state.",
+      "mechanism": "Own admission capacity and failure isolation policy; use existing claim/lease and deadlines. Saturation is waiting, not material failure. Isolate affected dependency frontier, allow independently authorized work. Distinguish transient/deterministic/uncertain effect and use bounded retry policy; I owns actual repair and reconciliation, L owns reservation. No automatic degradation of critical controls.",
+      "trigger": "Dispatch, capacity limit, timeout, repeated failure, source unavailability.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "D",
+          "I",
+          "L",
+          "M",
+          "N"
+        ],
+        "existing_source_description": null,
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Reuse lease, attempt, terminal and incident records; do not create independent scheduler state.",
+      "transport": "Existing carrier and exact incident refs.",
+      "exceptions": "Saturation, timeout, permanent incompatibility or exhausted budget; distinguish transient from deterministic and do not loop blindly.",
+      "recovery": "D07 investigates verified root cause and reserves repairs within shared budget; resume affected branch.",
+      "scalability": "Resource limits and fallback are declarative contract/policy parameters, not per-provider hardcoded behavior.",
+      "efficiency": "Bound fanout, concurrency and retries; no retry storm or extra recovery execution for nonfailure.",
+      "owner_boundary": "Capacity, timeout and failure isolation",
+      "acceptance_ref": "Q-K"
+    },
+    "L": {
+      "objective": "Preserve correct state and shared budget under parallel and distributed operation.",
+      "responsibility": "Canonical data owners enforce mutation invariants; Harness claims and leases govern execution; existing D07 reservation authority governs repair budget.",
+      "input": "Scoped key/reference, expected revision, occurrence/idempotency identity, proposed delta, authority and predecessor lineage.",
+      "output": "Accepted versioned mutation or explicit conflict; deduplicated join/budget result.",
+      "mechanism": "Own acceptance of scoped mutations, expected revisions, claims and idempotency. Reuse authoritative transaction/compare-and-set boundary. Merge disjoint updates only under declared rule; conflicts return explicit disposition to owner. At parallel join deduplicate exact predecessor repair reservations before computing budget; atomically reserve next attempt. External partial effects are reconciled by I and effect owner; do not assert distributed atomicity. G consumes accepted version, not a second writer.",
+      "trigger": "Concurrent write, claim, delta publication, fork/join, retry or effect acknowledgment.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "H",
+          "N"
+        ],
+        "existing_source_description": "current transaction, pin, lease and D07 mechanisms.",
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Persist critical accepted versions, reservations and effect outcomes in canonical existing stores; no second writer.",
+      "transport": "Versioned delta/reference and exact occurrence IDs.",
+      "exceptions": "Stale base, lease loss, duplicate claim, ambiguous merge or inconsistent partial effect: reject or reconcile affected mutation.",
+      "recovery": "Read authoritative version, resolve conflict, retry only when authorized and idempotent.",
+      "scalability": "Bound contention by scope/key; qualified merge rules declarative; no global lock by default.",
+      "efficiency": "Avoid serializing independent keys or duplicating writes; measure conflicts and wait time.",
+      "owner_boundary": "Mutation consistency, claims and shared budget reservations",
+      "acceptance_ref": "Q-L"
+    },
+    "M": {
+      "objective": "Provide actionable observability without duplicating accredited evidence or bloating context.",
+      "responsibility": "Existing execution/CI/diagnostic owners emit correlated metrics; Harness exposes state; evidence authority remains distinct.",
+      "input": "Occurrence/mandate IDs, stage transitions, timing, resource counts, outcomes, retry and causal refs.",
+      "output": "Scoped progress, diagnosis, performance baseline and explicit missing instrumentation.",
+      "mechanism": "Derive diagnostic events and metrics from existing execution records and H lineage; E alone owns accredited evidence. Capture meaningful state transitions, time, resource use, errors and recovery status with minimal refs. Thresholds come from policy or measured baseline; missing telemetry is unknown. D owns operational transitions, I repairs actual incidents; diagnostic alerts do not dispatch work independently.",
+      "trigger": "Material lifecycle transition, failure, no-progress threshold, audit or qualification comparison.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "H",
+          "N"
+        ],
+        "existing_source_description": null,
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Retain diagnostics under policy; required evidence stored once; no secrets or unnecessary payload logging.",
+      "transport": "Compact correlated events and metric summaries through existing channels.",
+      "exceptions": "Missing telemetry or measurement coverage: mark unavailable; do not infer PASS or invent percentages.",
+      "recovery": "Use exact source references to reconcile event gaps; D07 only when operational incident warrants.",
+      "scalability": "Aggregate and sample noncritical diagnostics proportionately; preserve mandatory trace invariants.",
+      "efficiency": "Bound event volume; derive counters instead of duplicating records; compare normalized workload.",
+      "owner_boundary": "Diagnostic telemetry and measurement",
+      "acceptance_ref": "Q-M"
+    },
+    "N": {
+      "objective": "Protect identity, scope, data and effects across dynamic composition and cache boundaries.",
+      "responsibility": "Existing authentication, binding, admission, source and effect authorities; no semantic planner permission grant.",
+      "input": "Authenticated execution, pinned scope, qualified component, requested action/data reference, current authority requirements.",
+      "output": "Authorized scoped read/invocation/effect or exact denial.",
+      "mechanism": "Own authorization and data/effect boundaries using existing authentication, qualification binding and effect owner. Derive scope from authenticated execution, verify identity/revision and required currentness, constrain child inheritance and context projection. Separate discovery/read, judgment, mutation and effect permissions; short route/cache never grants access. Revocation or mandatory current policy overrides stale cached authorization without silently rewriting historical pins.",
+      "trigger": "Discovery read, context access, invocation, mutation, child admission, successor, effect or revocation.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [],
+        "existing_source_description": "existing guard and effect owner.",
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Reuse auth/pin/audit records; never persist credentials or unauthorized data in shared context/logs.",
+      "transport": "Existing authenticated transport with scoped references; no raw arbitrary executable strings.",
+      "exceptions": "Cross-scope access, forged proof, revoked provider, stale authority or privilege escalation: deny affected action.",
+      "recovery": "Resolve legitimate scope or authority through competent existing route; never downgrade control to continue.",
+      "scalability": "New providers consume same authorization interface; scope grows only through governed contract.",
+      "efficiency": "Minimize repeated checks only for valid pinned/static facts; retain required fresh authority checks.",
+      "owner_boundary": "Authentication, access and effect authority",
+      "acceptance_ref": "Q-N"
+    },
+    "O": {
+      "objective": "Prevent new requirements from making unrelated operations inoperable.",
+      "responsibility": "Existing Núcleo/rule and contract promotion authorities own enforceability; Harness verifies applicability and consumption; producer/consumer owners qualify coverage.",
+      "input": "Candidate obligation, scope, timing, producer/resolver contract, consumer dependency map, qualification, impact and recovery/rollback evidence.",
+      "output": "Candidate remains non-enforceable, or eligible for governed activation in exact scope/revision; scoped operational disposition. Preimplementation impact disposition and evidenced alternative where needed.",
+      "mechanism": "Own two distinct dispositions: preimplementation architectural impact (before construction) and operational enforceability (before activation). Apply O.preimplementation_impact_gate using existing dependency/contract/baseline evidence; high/critical or unknown impact forbids implementing as proposed. Bounded read-only investigation or separately authorized isolated non-effect prototype may resolve uncertainty but never installs the requirement. F qualifies actual producer/resolver, consumer, temporal applicability, compatibility, scope, no cycles, recovery and rollout evidence; O uses these to decide eligibility. Only existing promotion authority activates. D handles runtime applicability; I handles actual incident; existing critical guard is never silently disabled.",
+      "trigger": "New or changed requirement, dependency/provider revision, promotion, applicable runtime failure or retirement. Include proposal/design review before any construction.",
+      "dependencies": {
+        "type": "COLLABORATION_REFERENCE_ONLY",
+        "refs": [
+          "F",
+          "N",
+          "B",
+          "C"
+        ],
+        "existing_source_description": "existing normative, qualification and promotion mechanisms.",
+        "rule": "Not an execution edge or mandatory invocation. Actual dependencies derive from admitted occurrence contracts."
+      },
+      "persistence": "Reuse exact qualification/impact/activation receipts; record affected scope and revision in existing authority; no second rule registry.",
+      "transport": "Contract and producer/consumer proof references over existing readback.",
+      "exceptions": "Missing operational producer, unqualified consumption, cycle, premature applicability or incompatible scope: candidate cannot activate. Active critical rule failure is not a silent bypass. High/critical architectural impact prohibits implementation in the proposed formulation; unknown impact blocks implementation until determined.",
+      "recovery": "Isolate affected dependency branch, invoke D07 for real failure, use governed rollback or qualified successor if authorized.",
+      "scalability": "Generic admission requirement applies to rules, contracts, judges, steps, producers, evidence, profiles and skills; no per-rule manual wiring.",
+      "efficiency": "Validate changed dependency frontier and affected consumers proportionately; no global full scan on every ordinary invocation.",
+      "owner_boundary": "Preimplementation impact and enforceability",
+      "preimplementation_impact_gate": {
+        "status": "CANDIDATE_DESIGN_NOT_ENFORCED",
+        "trigger": "Any proposed new or changed transversal obligation, before construction or implementation, not only before activation.",
+        "assessment": [
+          "Direct and transitive consumer coverage and blast radius",
+          "Contract/interface breakage and compatibility of admitted executions",
+          "Additional reads, writes, dispatches, tokens, payload transport and latency",
+          "Rework of functioning components, new mandatory dependencies and cascading failure risk",
+          "Recovery complexity, reversibility, authority and operational continuity",
+          "Expected benefit versus measured or evidenced cost and risk"
+        ],
+        "decision": [
+          {
+            "impact": "LOW",
+            "action": "Eligible for implementation after demonstrated compatibility and existing authorization."
+          },
+          {
+            "impact": "MEDIUM",
+            "action": "Only bounded adaptation with documented proportionality and affected-consumer qualification."
+          },
+          {
+            "impact": "HIGH",
+            "action": "Do not implement as proposed; redesign to reduce impact and reassess."
+          },
+          {
+            "impact": "CRITICAL",
+            "action": "Do not implement as proposed; discard if no safe proportionate alternative exists."
+          },
+          {
+            "impact": "UNKNOWN",
+            "action": "No implementation as proposed; read-only assessment or separately authorized isolated non-effect feasibility work only."
+          }
+        ],
+        "evidence": "Use existing dependency maps, contract readback, qualification and baseline comparisons. Derive classification from applicable policy and concrete evidence; no invented numeric thresholds or arbitrary percentages.",
+        "boundary": "Applies to new or changed proposed requirements, not silent disabling of existing critical safeguards. Assessment is a design decision in existing governance, not a new runtime service, mandatory dispatch or parallel gate. Any necessary change of scope follows existing owner authority.",
+        "assessment_owner": "Existing rule/contract design authority, with component owners providing evidence; existing competent qualification verifies. Do not appoint another runtime service."
+      },
+      "requirement_ids": [
+        "O01",
+        "O02",
+        "O03",
+        "O04",
+        "O05",
+        "O06",
+        "O07",
+        "O08",
+        "O09",
+        "O10",
+        "O11",
+        "O12",
+        "O13",
+        "O14",
+        "O15",
+        "O16",
+        "O17"
+      ],
+      "acceptance_ref": "Q-O"
+    }
+  },
+  "qualification": {
+    "cases": {
+      "Q-A": {
+        "owner": "A",
+        "criteria": "Test insert/remove/update/reorder pending nodes, independent parallel fork/join, nested parent/child, cycles and conflicts; compare unchanged consumer hashes, preserved completed receipts and dispatch count."
+      },
+      "Q-B": {
+        "owner": "B",
+        "criteria": "Representative profile, skill, judge, producer, decision and step expose all applicable fields; lookup resolves exact source; falsified/obsolete descriptor cannot authorize invocation."
+      },
+      "Q-C": {
+        "owner": "C",
+        "criteria": "Register second compatible provider and demonstrate discovery, selection, invocation and continuation without edits to selector or consumer; reject spoofed, incompatible and ambiguous cases."
+      },
+      "Q-D": {
+        "owner": "D",
+        "criteria": "Tests for NOT_DUE, due missing, successful producer, failed producer, independent branch, exhausted budget and recovery-to-continuation; verify exact readback."
+      },
+      "Q-E": {
+        "owner": "E",
+        "criteria": "Positive direct registration, forged actor/judge rejection, exact replay, distinct occurrence, historical readback, expiration safety, required missing recovery and zero orphan/duplicate data."
+      },
+      "Q-F": {
+        "owner": "F",
+        "criteria": "Unchanged consumer proof, representative tests, no orphan objects, no duplicate transport and exact post-promotion readback; candidate cannot self-officialize."
+      },
+      "Q-G": {
+        "owner": "G",
+        "criteria": "Test ten consumers of same stable value, one delta visible to dependent consumer, concurrent conflict, cross-scope denial, lost cache recovery, CURRENT freshness and bounded memory; compare baseline without assuming zero reads across processes."
+      },
+      "Q-H": {
+        "owner": "H",
+        "criteria": "Reconstruct nested fork/join with retry, context mutation and successor by IDs; reject foreign and fabricated lineage; demonstrate no duplicate evidence payload."
+      },
+      "Q-I": {
+        "owner": "I",
+        "criteria": "Inject interruption after effect before acknowledgment, lost memory, partial parallel failure, stale lease, incompatible version and exhausted shared budget; verify no duplicate effect and exact continuation."
+      },
+      "Q-J": {
+        "owner": "J",
+        "criteria": "Compare repeated and batch queries, CURRENT change, historical pin, unauthorized lookup, large payload reference, bounded scan and missing-required continuation."
+      },
+      "Q-K": {
+        "owner": "K",
+        "criteria": "Inject timeout, saturation, deterministic failure and unavailable provider; verify independent branch completes, no duplicate effect or excess budget."
+      },
+      "Q-L": {
+        "owner": "L",
+        "criteria": "Test simultaneous writers, duplicate claim, disjoint merge, conflicting key, overlapping predecessor lineage, exhausted budget and partial external effect."
+      },
+      "Q-M": {
+        "owner": "M",
+        "criteria": "Measure reads, bytes, dispatches, writes, latency, retries and resource use; reconstruct one failed branch; verify absent metric is reported unknown and logs redact restricted content."
+      },
+      "Q-N": {
+        "owner": "N",
+        "criteria": "Negative tests for foreign execution, forged Juez, unauthorized child/delta, revoked provider and cache bypass; positive least-privilege consumption."
+      },
+      "Q-O": {
+        "owner": "O",
+        "criteria": "Negative candidate without producer/consumer, producer registered but not executable, cyclic dependency, NOT_DUE, scoped runtime outage and incompatible revision; positive end-to-end producer-consumer qualification, activation and readback with independent operations preserved. Test high, critical and unknown impact candidates refusing implementation; demonstrate a redesigned lower-impact alternative with unchanged compatible consumers, justified proportionality and preserved operational safeguards."
+      }
+    },
+    "method": "For each block map functional requirement to current mechanism or evidenced gap, positive and negative case, exact source/revision, expected outcome and observed readback; cross-block tests cover full mandate lifecycle. No claim of completeness or active enforcement from this specification alone.",
+    "execution_rule": "T01 inventory, T02 exact technical mapping and O design disposition; before T03–T05 any implementation must be separately eligible under O; qualify in existing Harness/PG17 and actual authorized consumer readback. T06 promotion only after authorization and acceptance. No candidate self-activation."
+  },
+  "plan": [
+    {
+      "stage": "T01",
+      "goal": "Inventory and map existing mechanisms across all A–O dimensions, including context, transport, traces, recovery, query paths, security and enforceability gates.",
+      "exit": "Read-only source/live evidence, reuse and gap matrix; no new store or engine assumed.",
+      "depends_on": [],
+      "qualification_refs": []
+    },
+    {
+      "stage": "T02",
+      "goal": "Consolidate common descriptive, composition, context, reference, consistency, observability and enforceability contracts using existing authorities.",
+      "exit": "Exact field/interface mappings, compatibility and source ownership; proposed standard remains non-enforceable until qualified. Include evidenced preimplementation impact assessment and disposition under O13–O17.",
+      "depends_on": [
+        "T01"
+      ],
+      "qualification_refs": [
+        "Q-F",
+        "Q-O"
+      ]
+    },
+    {
+      "stage": "T03",
+      "goal": "Qualify progressive discovery, shared context, reference transport, optimized queries and generic invocation using existing selector and Harness.",
+      "exit": "End-to-end tests with unchanged compatible consumers; freshness, isolation and measured baseline comparison.",
+      "depends_on": [
+        "T02"
+      ],
+      "qualification_refs": [
+        "Q-B",
+        "Q-C",
+        "Q-G",
+        "Q-J",
+        "Q-N"
+      ]
+    },
+    {
+      "stage": "T04",
+      "goal": "Qualify dynamic dependency topology, parent/child, sequential/parallel execution, traceability, partial recovery, consistency and D07 shared budget.",
+      "exit": "Positive/negative tests for joins, replay, conflict, fault isolation, checkpoints, authority, and no cascading failure.",
+      "depends_on": [
+        "T03"
+      ],
+      "qualification_refs": [
+        "Q-A",
+        "Q-D",
+        "Q-H",
+        "Q-I",
+        "Q-K",
+        "Q-L",
+        "Q-M"
+      ]
+    },
+    {
+      "stage": "T05",
+      "goal": "Integrate descriptor and operational enforceability requirements into existing construction routes; exercise evidence lifecycle as first use case.",
+      "exit": "Representative profile, skill, judge, producer and decision consumption; reject unsatisfiable new requirements before activation.",
+      "depends_on": [
+        "T04"
+      ],
+      "qualification_refs": [
+        "Q-B",
+        "Q-E",
+        "Q-F",
+        "Q-O"
+      ]
+    },
+    {
+      "stage": "T06",
+      "goal": "Governed promotion, compatible consumer reconciliation, scoped rollout/rollback and retirement of redundant structures.",
+      "exit": "Exact qualification and readback, one canonical architecture, zero orphan or duplicate operational data/transport; destructive actions separately authorized.",
+      "depends_on": [
+        "T05"
+      ],
+      "qualification_refs": [
+        "Q-A",
+        "Q-B",
+        "Q-C",
+        "Q-D",
+        "Q-E",
+        "Q-F",
+        "Q-G",
+        "Q-H",
+        "Q-I",
+        "Q-J",
+        "Q-K",
+        "Q-L",
+        "Q-M",
+        "Q-N",
+        "Q-O"
+      ]
+    }
+  ],
+  "existing_mechanisms": [
+    {
+      "source": "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/INTERFACE_DISCOVERY.md",
+      "role": "Typed need discovery; integration not fully accredited."
+    },
+    {
+      "source": "supabase/migrations/20261215203500_lf_component_revision_succession_v1.sql",
+      "role": "Qualified compatible succession; static executable adapter boundary remains."
+    },
+    {
+      "source": "supabase/migrations/20261210030000_lf_harness_lifecycle_generic_v1.sql",
+      "role": "Existing cursor selects a single ordered next_step; dependency frontier and topology migration need verification/adaptation."
+    },
+    {
+      "source": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/PARENT_CONTINUITY.md",
+      "role": "Staged parent/child dependency admission; cross-stage D07 inheritance currently documented as linear, multi-predecessor join fails closed."
+    },
+    {
+      "source": "sandbox/lf_contract_gate_test/transversal_assets/asset_retirement_governance/asset_retirement_contract_v1.json",
+      "role": "Existing retirement and zero-stale-consumer invariants."
+    }
+  ],
+  "cross_cutting_constraints": [
+    "One canonical owner per datum and responsibility; no duplicate operational registry, transport, dispatcher or writer.",
+    "Same execution context is logical; distributed processes may hydrate scoped projections, not share unbounded mutable process memory.",
+    "Immutable admission pins are distinct from mutable working context; CURRENT-sensitive checks remain fresh.",
+    "No fixed PR, issue, run or commit identifiers in consumer logic.",
+    "No production writes, destructive migration or official activation authorized by this candidate.",
+    "No numerical thresholds asserted without governing policy or comparable workload measurement."
+  ],
+  "open_design_decisions": [
+    {
+      "id": "OD1",
+      "status": "OPEN_T01_T02",
+      "decision": "Exact mapping of descriptor fields by asset type and canonical sources."
+    },
+    {
+      "id": "OD2",
+      "status": "OPEN_T01_T02",
+      "decision": "Existing transport and context primitives, atomic delta publication, cache lifetime and checkpoint capabilities."
+    },
+    {
+      "id": "OD3",
+      "status": "OPEN_T01_T02",
+      "decision": "Exact occurrence and causal identity fields and compatibility with historical receipt preimages."
+    },
+    {
+      "id": "OD4",
+      "status": "OPEN_T01_T02",
+      "decision": "Existing graph/frontier support, resource conflict keys and multi-predecessor budget representation."
+    },
+    {
+      "id": "OD5",
+      "status": "OPEN_T01_T02",
+      "decision": "Existing authority and qualification path for generic provider invocation and enforceability checks."
+    },
+    {
+      "id": "OD6",
+      "status": "OPEN_T01_T02",
+      "decision": "Policy-derived limits for query volume, concurrency, timeouts, retries, retention and observability; no invented values."
+    }
+  ],
+  "limits": "Definition only; no new active gate or runtime. Do not mark universal applicability proven before representative cross-component tests. Transversal standard update requires its governed promotion; this candidate records the proposed extension. G–O are design requirements only; exact existing coverage, feasibility and measured performance remain to be inventoried and qualified. No additional mandatory execution, catalog, database, or transport is authorized by this definition."
+}

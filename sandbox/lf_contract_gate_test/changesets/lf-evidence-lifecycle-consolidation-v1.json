@@ -2,6 +2,8 @@
   "solution_ref": "lf-evidence-lifecycle-consolidation-v1",
   "paths": {
     "sandbox/lf_contract_gate_test/capability_cutover/evidence_ledger/evidence_lifecycle_consolidation_candidate_v1.json": "TRANSVERSAL_ASSETS",
-    "sandbox/lf_contract_gate_test/changesets/lf-evidence-lifecycle-consolidation-v1.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-evidence-lifecycle-consolidation-v1.json": "CHANGESET_MANIFEST",
+    "docs/lf_construction_standard_dynamic_composition_candidate_v1.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/capability_cutover/evidence_ledger/transversal_definition_refactor_trace_v1.json": "TRANSVERSAL_ASSETS"
   }
 }
