@@ -10,6 +10,12 @@ START = "<!-- harness-map:start -->"
 END = "<!-- harness-map:end -->"
 FIELDS = {"schema_version", "primary_block", "blocks", "tramo", "decision",
           "modules", "absorbed_by", "depends_on", "blocked_by"}
+# Optional fields. A missing optional field keeps the V3 map valid.
+# receipt_schema: schemas a PR declares for new receipts (checked against G05 later).
+OPTIONAL_FIELDS = {"receipt_schema"}
+# A PR outside the map carries this label and one body line "fuera-de-mapa: <motivo>".
+OUT_OF_MAP_LABEL = "fuera-de-mapa"
+OUT_OF_MAP_LINE = re.compile(r"(?m)^[ \t]*fuera-de-mapa:[ \t]*(\S[^\r\n]*?)[ \t]*$")
 BLOCKS = set("ABCDEFGHIJKLMNO")
 TRAMOS = {f"T{i:02}" for i in range(1, 7)}
 DECISIONS = {"integra", "absorbe", "espera"}
@@ -43,8 +49,11 @@ def parse(body):
     if trailing.strip():
         raise ValueError("map must be final block")
     data = json.loads(raw, object_pairs_hook=no_duplicate_keys)
-    if not isinstance(data, dict) or set(data) != FIELDS or type(data["schema_version"]) is not int or data["schema_version"] != 3:
+    if (not isinstance(data, dict) or not FIELDS <= set(data) <= FIELDS | OPTIONAL_FIELDS
+            or type(data["schema_version"]) is not int or data["schema_version"] != 3):
         raise ValueError("invalid schema V3")
+    if "receipt_schema" in data and (not string_list(data["receipt_schema"]) or not data["receipt_schema"]):
+        raise ValueError("invalid receipt_schema")
     blocks = data["blocks"]
     if not string_list(blocks) or not blocks or not set(blocks) <= BLOCKS or data["primary_block"] != blocks[0]:
         raise ValueError("invalid block ordering")
@@ -64,6 +73,14 @@ def parse(body):
     elif target is not None:
         raise ValueError("absorption target on non-absorbed PR")
     return data
+
+def out_of_map(pr):
+    """Return {"reason": str|None} when the PR carries the out-of-map label, else None."""
+    names = {x["name"] for x in pr.get("labels", [])}
+    if OUT_OF_MAP_LABEL not in names:
+        return None
+    reasons = OUT_OF_MAP_LINE.findall(pr.get("body") or "")
+    return {"reason": reasons[0] if len(reasons) == 1 else None}
 
 def expected_labels(data):
     return {"blk:" + x for x in data["blocks"]} | {"t:" + data["tramo"], "dec:" + data["decision"]}
@@ -89,10 +106,14 @@ def cycles(graph):
 
 def classify(pulls):
     all_ids = {p["number"] for p in pulls}
-    maps, issues, unclassified = {}, [], []
+    maps, issues, unclassified, outside = {}, [], [], []
     graph = {}
     for pr in sorted(pulls, key=lambda p: p["number"]):
         n = pr["number"]
+        marked = out_of_map(pr)
+        if marked is not None:
+            # Informational only: never an issue, never blocking.
+            outside.append({"pr": n, "reason": marked["reason"]})
         try:
             data = parse(pr.get("body"))
         except (ValueError, TypeError, KeyError) as exc:
@@ -123,7 +144,7 @@ def classify(pulls):
     for cycle in cycles(graph):
         issues.append({"code": "RELATION_CYCLE", "prs": cycle})
     return {"schema_version": 3, "open_prs": len(pulls), "classified": len(maps),
-            "unclassified": unclassified, "issues": issues,
+            "unclassified": unclassified, "issues": issues, "out_of_map": outside,
             "map": {str(n): data for n, data in sorted(maps.items())}}
 
 def fetch_open(repo, token, opener=urlopen):
