@@ -12,6 +12,6 @@
     "scripts/saly_visual_director_v44.py": "RUNTIME_TESTING",
     "scripts/saly_creative_blueprint_handoff_v1.py": "RUNTIME_TESTING",
     "scripts/test_saly_creative_blueprint_handoff_v1.py": "RUNTIME_TESTING",
-    ".github/workflows/saly-creative-order-create-pg17.yml": "RUNTIME_TESTING"
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW"
   }
 }
