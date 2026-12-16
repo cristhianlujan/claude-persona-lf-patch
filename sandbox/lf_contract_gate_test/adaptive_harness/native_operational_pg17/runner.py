@@ -1955,6 +1955,27 @@ def native_setup_failure_before_admission(source,log):
                     and exact_excerpt(1,sites[0].lineno,sites[0].end_lineno)
                     and exact_excerpt(2,guard.lineno,guard.end_lineno)
                     and exact_excerpt(3,int(records[3].group(1)),int(records[3].group(1))))
+        # A successor HEAD may arrive while the old run is still reading
+        # predecessor archives. Prove the exact call chain before admission;
+        # a head-change raised after admission must retain its archive.
+        normalized=re.sub(r'(?m)^\S+Z[ \t]+','',log)
+        if "Traceback (most recent call last):" in normalized:
+            final_stack=normalized.rsplit("Traceback (most recent call last):",1)[-1]
+            terminal=re.search(r'(?m)^RuntimeError: NATIVE_HEAD_CHANGED[ \t]*$',final_stack)
+            if terminal is not None:
+                records=list(re.finditer(
+                    r'(?m)^[ \t]*File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in (\w+)[ \t]*$',
+                    final_stack[:terminal.start()]))
+                expected=[("run","return _run(receiver,native_dispatch)"),
+                    ("_run","prior=previous_recovery_receipt(receiver,mandate)"),
+                    ("previous_recovery_receipt",'require_current(receiver,"NATIVE_HEAD_CHANGED")'),
+                    ("require_current","raise RuntimeError(code)")]
+                return ([x.group(2) for x in records]==[x[0] for x in expected]
+                        and all(frame(fn,statement)==int(rec.group(1))
+                                for rec,(fn,statement) in zip(records,expected))
+                        and int(records[1].group(1))<min(admissions)
+                        and not re.search(r'(?m)^(?:Traceback \(most recent call last\):|RuntimeError:)',
+                                          final_stack[terminal.end():]))
         checks=(("require_current(receiver,\"NATIVE_OPERATION_CONFIG_INVALID\")",
                  "require_current","NATIVE_OPERATION_CONFIG_INVALID"),
                 ("prior=previous_recovery_receipt(receiver,mandate)",

@@ -146,6 +146,32 @@ class PaseRecovery(unittest.TestCase):
         self.assertFalse(check(dict(run,run_attempt=2),job))
         print("LF_D07_PRE_ADMISSION_UNASSIGNED_CANCEL_PASS exact_metadata=true assigned_rejected=true",flush=True)
 
+    def test_head_change_during_pre_admission_archive_read(self):
+        source=(p.RUNTIME/"runner.py").read_text(encoding="utf-8")
+        import ast
+        funcs={n.name:n for n in ast.parse(source).body if isinstance(n,ast.FunctionDef)}
+        lines=source.splitlines()
+        def frame(fn,stmt):
+            matches=[i+1 for i,l in enumerate(lines)
+                     if funcs[fn].lineno<i+1<=funcs[fn].end_lineno and l.strip()==stmt]
+            self.assertEqual(len(matches),1)
+            return ('  File "/fixture/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py", line '
+                    +str(matches[0])+', in '+fn+'\n    '+stmt+'\n')
+        prefix="Traceback (most recent call last):\n"
+        call=frame("run","return _run(receiver,native_dispatch)")
+        prior=frame("_run","prior=previous_recovery_receipt(receiver,mandate)")
+        wait=frame("previous_recovery_receipt",'require_current(receiver,"NATIVE_HEAD_CHANGED")')
+        guard=frame("require_current","raise RuntimeError(code)")
+        trace=prefix+call+prior+wait+guard+"RuntimeError: NATIVE_HEAD_CHANGED\n"
+        check=m["native_setup_failure_before_admission"]
+        self.assertTrue(check(source,trace))
+        self.assertFalse(check(source,trace+"NATIVE_PG17_ADMISSION_OPEN={}\n"))
+        self.assertFalse(check(source,trace.replace(wait,"")))
+        self.assertFalse(check(source,trace.replace(prior,prior.replace("previous_recovery_receipt","other_call"))))
+        self.assertFalse(check(source,trace.replace("RuntimeError: NATIVE_HEAD_CHANGED","RuntimeError: UNKNOWN")))
+        self.assertFalse(check(source,trace.replace("in previous_recovery_receipt","in consume_operation")))
+        print("LF_D07_PRE_ADMISSION_HEAD_CHANGE_PASS exact_stack=true admitted_rejected=true",flush=True)
+
     def test_ranked_investigation_recalibrates_without_repair_charge(self):
         # Port doubles exercise orchestration independently of PG17. The
         # separate PG17 test below verifies the actual source-falsifier path.
