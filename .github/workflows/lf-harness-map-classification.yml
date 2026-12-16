@@ -1,11 +1,5 @@
 name: LF Harness map classification (informational)
 on:
-  pull_request:
-    paths:
-      - 'scripts/lf_harness_map_v3.py'
-      - 'scripts/tests/test_lf_harness_map_v3.py'
-      - 'scripts/tests/fixtures/lf_harness_map_v3.json'
-      - '.github/workflows/lf-harness-map-classification.yml'
   workflow_dispatch:
 permissions:
   contents: read

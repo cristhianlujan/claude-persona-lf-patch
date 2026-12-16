@@ -29,7 +29,7 @@ class MapTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 MOD.parse(invalid)
         with self.assertRaises(ValueError):
-            MOD.parse(body.replace('"schema_version": 3', '"schema_version": 3, "schema_version": 3'))
+            MOD.parse(body.replace('"schema_version":3', '"schema_version":3,"schema_version":3'))
     def test_wrong_primary(self):
         self.change(0, primary_block="H")
         self.assertEqual(MOD.classify(self.pulls)["issues"][0]["code"], "INVALID_MAP")
