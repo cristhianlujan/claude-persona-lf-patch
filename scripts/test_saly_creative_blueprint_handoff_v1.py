@@ -495,6 +495,52 @@ class BlueprintTest(unittest.TestCase):
             verify_reviewed_render_binding(seal(p))
 
 
+    def director_preview_fixture(self):
+        from PIL import Image
+        from io import BytesIO
+        bound = self.reviewed_flexible_fixture()
+        raw = BytesIO()
+        Image.new("RGB", (1080,1350), "white").save(raw, format="PNG")
+        png = raw.getvalue()
+        p = bound["payload"]
+        receipt = {"state":"CANDIDATE_RENDERED_TECHNICAL_ONLY", "effect_authority":False,
+            "semantic_qa":"NOT_RUN", "artistic_scene_complete":True, "dimensions":[1080,1350],
+            "blueprint_sha256":p["blueprint_sha256"],"binding_sha256":bound["sha256"],
+            "png_sha256":sha256(png).hexdigest(),
+            "layers":[{"id":l["id"],"box":l["box"],"clipped":False,
+                       "font_ready":True,"image_ready":True}
+                      for l in p["plan"]["blueprint"]["layer_specs"]]}
+        return bound,png,receipt
+
+    def test_director_preview_refinement_does_not_transfer_review(self):
+        from saly_creative_blueprint_handoff_v1 import request_art_refinement, accept_art_refinement
+        b,png,r=self.director_preview_fixture()
+        q=request_art_refinement(b,png,r)
+        revised=copy.deepcopy(q["payload"]["art_response"])
+        revised["concept"] += " Refinamiento de fixture."
+        response={"schema":"SALY_ART_REFINEMENT_RESPONSE_V1","request_sha256":q["sha256"],
+                  "decision":"REFINE","findings":[{"layer_ids":[revised["layers"][0]["id"]],
+                    "observation":"Observación de fixture, no juicio real.","impact":"Impacto de fixture.",
+                    "action":"Refinar propuesta de prueba."}],"revised_art_response":revised}
+        result=accept_art_refinement(b,png,r,q,response)["payload"]
+        self.assertEqual(result["state"],"ART_DIRECTION_REVISED_REVIEW_REQUIRED")
+        self.assertFalse(result["review_transferred"])
+        self.assertTrue(result["prior_review_budget_reconciliation_required"])
+        self.assertNotEqual(result["revised_blueprint"]["sha256"],b["payload"]["blueprint_sha256"])
+        with self.assertRaisesRegex(ValueError,"ART_REFINEMENT_NO_CHANGE"):
+            accept_art_refinement(b,png,r,q,{**response,"revised_art_response":q["payload"]["art_response"]})
+
+    def test_director_preview_requires_exact_png_and_layers(self):
+        from saly_creative_blueprint_handoff_v1 import request_art_refinement
+        b,png,r=self.director_preview_fixture()
+        with self.assertRaisesRegex(ValueError,"ART_REFINEMENT_PREVIEW_BINDING"):
+            request_art_refinement(b,png,{**r,"png_sha256":"0"*64})
+        with self.assertRaisesRegex(ValueError,"ART_REFINEMENT_PREVIEW_BINDING"):
+            request_art_refinement(b,png,{**r,"artistic_scene_complete":False})
+        altered=copy.deepcopy(r);altered["layers"][0]["box"][0]+=1
+        with self.assertRaisesRegex(ValueError,"ART_REFINEMENT_PREVIEW_LAYER_DRIFT"):
+            request_art_refinement(b,png,altered)
+
     def native_review_fixture(self):
         bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
         packet=request_blueprint(self.strategy,self.identity,enriched=True,anti_ai=True,advertising=True,flexible_cta=True)

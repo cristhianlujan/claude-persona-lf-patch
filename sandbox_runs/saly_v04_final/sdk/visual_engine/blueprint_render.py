@@ -160,7 +160,16 @@ def materialize(bound, resources, output, capture):
     if flex:
         receipt['cta_treatments'] = {l['id']:l['cta_treatment'] for l in layers if l['kind']=='cta'}
         receipt['decisions_pending_blueprint_schema'] = ['asset contain alignment']
+    # The candidate is a visual preview, not a final delivery. Reuse the
+    # original art director with the exact composition before final QA.
+    refinement = None
+    if flex and receipt['artistic_scene_complete']:
+        from saly_creative_blueprint_handoff_v1 import request_art_refinement
+        refinement = request_art_refinement(bound, png, receipt)
     output.mkdir()
+    if refinement is not None:
+        (output/'director_refinement_request.json').write_text(
+            json.dumps(refinement, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
     (output/'composition.png').write_bytes(png)
     (output/'composition.html').write_text(html,encoding='utf-8')
     (output/'receipt.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')

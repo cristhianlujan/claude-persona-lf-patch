@@ -509,3 +509,82 @@ def verify_reviewed_render_binding(bound):
     expected = bind_reviewed_identity(artifact, strategy, identity, cycle)
     require(bound == expected, "ARTBOARD_REVIEWED_BINDING_DRIFT")
     return expected
+
+# Return actual exploratory composition to the existing art director.
+# A visual author response is not an independent judgment, a native carrier
+# receipt, or authority to publish. A revised blueprint loses its old review.
+def request_art_refinement(bound, png, receipt):
+    from saly_creative_cognition_v44 import png_dimensions
+    verify_reviewed_render_binding(bound)
+    p = bound["payload"]
+    require(isinstance(png, bytes) and png_dimensions(png) == [1080, 1350],
+            "ART_REFINEMENT_PREVIEW_DIMENSIONS")
+    require(isinstance(receipt, dict)
+            and receipt.get("state") == "CANDIDATE_RENDERED_TECHNICAL_ONLY"
+            and receipt.get("effect_authority") is False
+            and receipt.get("semantic_qa") == "NOT_RUN"
+            and receipt.get("artistic_scene_complete") is True
+            and receipt.get("blueprint_sha256") == p["blueprint_sha256"]
+            and receipt.get("binding_sha256") == bound["sha256"]
+            and receipt.get("png_sha256") == sha256(png).hexdigest()
+            and receipt.get("dimensions") == [1080, 1350], "ART_REFINEMENT_PREVIEW_BINDING")
+    layers = p["plan"]["blueprint"]["layer_specs"]
+    audit = receipt.get("layers")
+    require(isinstance(audit, list) and len(audit) == len(layers)
+            and all(isinstance(a, dict) and a.get("id") == l["id"]
+                    and a.get("box") == l["box"] and a.get("clipped") is False
+                    and a.get("font_ready") is True and a.get("image_ready") is True
+                    for a,l in zip(audit,layers)), "ART_REFINEMENT_PREVIEW_LAYER_DRIFT")
+    return seal({"schema": "SALY_ART_REFINEMENT_REQUEST_V1",
+                 "role": "NATIVE_GPT_ART_DIRECTOR",
+                 "instruction": "Observa el PNG exacto como una pieza publicitaria completa, no como capas independientes. Compara la experiencia real con la tesis, el brief y la identidad. Identifica si escena, tipografía, profundidad, acentos, contraste y recorrido comercial funcionan conjuntamente. Si la propuesta requiere cambios, reformula la visión o la geometría y devuelve una respuesta artística completa al request original; no cambies el copy ni la identidad. Si falta la imagen o evidencia, no declares conformidad. Distingue observación de hipótesis causal. No emitas QA independiente ni autorices publicación.",
+                 "preview_sha256": receipt["png_sha256"],
+                 "technical_receipt_sha256": digest(receipt),
+                 "binding_sha256": bound["sha256"],
+                 "blueprint_sha256": p["blueprint_sha256"],
+                 "original_art_request": deepcopy(p["effective_request"]),
+                 "art_response": deepcopy(p["preventive_review_cycle"]["payload"]["history"][-1]["art_response"]),
+                 "previous_review_cycle_sha256": p["preventive_review_cycle"]["sha256"],
+                 "response_fields": ["schema", "request_sha256", "decision", "findings", "revised_art_response"],
+                 "finding_fields": ["layer_ids", "observation", "impact", "action"],
+                 "effect_authority": False})
+
+
+def accept_art_refinement(bound, png, receipt, packet, response):
+    require(packet == request_art_refinement(bound, png, receipt), "ART_REFINEMENT_PACKET_DRIFT")
+    fields(response, "schema request_sha256 decision findings revised_art_response", "ART_REFINEMENT_FIELDS")
+    require(response["schema"] == "SALY_ART_REFINEMENT_RESPONSE_V1"
+            and response["request_sha256"] == packet["sha256"], "ART_REFINEMENT_RESPONSE_BINDING")
+    decision = response["decision"]
+    findings = response["findings"]
+    require(decision in ("KEEP", "REFINE", "NOT_ASSESSABLE") and isinstance(findings, list)
+            and bool(findings), "ART_REFINEMENT_DECISION")
+    ids = {l["id"] for l in packet["payload"]["art_response"]["layers"]}
+    for f in findings:
+        fields(f, "layer_ids observation impact action", "ART_REFINEMENT_FINDING_FIELDS")
+        require(isinstance(f["layer_ids"], list) and bool(f["layer_ids"])
+                and all(isinstance(x, str) and x in ids for x in f["layer_ids"])
+                and len(set(f["layer_ids"])) == len(f["layer_ids"])
+                and all(note(f[k]) for k in ("observation", "impact", "action")),
+                "ART_REFINEMENT_FINDING_EVIDENCE")
+    result = {"state": "DIRECTOR_PREVIEW_OBSERVED_FINAL_QA_REQUIRED" if decision == "KEEP"
+                        else "DIRECTOR_PREVIEW_EVIDENCE_INCOMPLETE",
+              "request_sha256": packet["sha256"], "preview_sha256": packet["payload"]["preview_sha256"],
+              "previous_review_cycle_sha256": packet["payload"]["previous_review_cycle_sha256"],
+              "response": deepcopy(response), "review_transferred": False,
+              "independent_qa": False, "production_ready": False, "effect_authority": False}
+    revised = response["revised_art_response"]
+    if decision == "REFINE":
+        original = packet["payload"]["original_art_request"]
+        q = original["payload"]
+        require(isinstance(revised, dict) and revised != packet["payload"]["art_response"],
+                "ART_REFINEMENT_NO_CHANGE")
+        artifact = accept_blueprint(original, revised, q["strategy"], q["identity"])
+        require(artifact["sha256"] != packet["payload"]["blueprint_sha256"], "ART_REFINEMENT_NO_CHANGE")
+        result.update(state="ART_DIRECTION_REVISED_REVIEW_REQUIRED", revised_blueprint=artifact,
+                      next_stage="PREVENTIVE_JUDGE", prior_review_budget_reconciliation_required=True)
+    else:
+        require(revised is None, "ART_REFINEMENT_UNEXPECTED_REVISION")
+        result["next_stage"] = "FINAL_QA" if decision == "KEEP" else "ART_DIRECTION"
+    return seal(result)
+
