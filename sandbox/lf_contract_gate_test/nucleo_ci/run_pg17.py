@@ -394,17 +394,43 @@ def guarded_value_capture(source, observation):
     except (ValueError,AttributeError,IndexError,TypeError):
         return None
 
+def diagnostic_clone(container, sql, sql_runner):
+    """Replay only in a disposable database copied from the rollback state."""
+    mode=subprocess.check_output(["docker","inspect","--format","{{.HostConfig.NetworkMode}}",container],
+                                 text=True,timeout=10).strip()
+    if mode!="none":
+        raise RuntimeError("DIAGNOSTIC_ISOLATION_UNVERIFIED")
+    db="lf_d07_diag_"+uuid.uuid4().hex
+    created=sql_runner(container,"CREATE DATABASE "+db+" TEMPLATE postgres;",database="template1",check=False)
+    if created.returncode:
+        raise RuntimeError("DIAGNOSTIC_CLONE_UNAVAILABLE")
+    try:
+        return sql_runner(container,sql,database=db,check=False)
+    finally:
+        dropped=sql_runner(container,"DROP DATABASE IF EXISTS "+db+" WITH (FORCE);",database="template1",check=False)
+        if dropped.returncode:
+            raise RuntimeError("DIAGNOSTIC_CLONE_CLEANUP_UNVERIFIED")
+
+def rollback_only_sql(source):
+    """Recognize the same single-transaction subset as operand capture."""
+    try:
+        tokens=guard_tokens(source)
+        words=[t[0].upper() for t in tokens]
+        if words[:2]!=["BEGIN",";"] or words[-2:]!=["COMMIT",";"]:
+            return None
+        if any(w in {"BEGIN","COMMIT","ROLLBACK","ABORT","START","SAVEPOINT","PREPARE","END"} for w in words[2:-2]):
+            return None
+        return source[:tokens[-2][1]]+"ROLLBACK"+source[tokens[-2][2]:]
+    except (ValueError,IndexError,TypeError):
+        return None
+
 def read_guard_operands(container, source, observed, plan, sql_runner, observer):
     """Verify the same failure and capture only digests of local values."""
-    base={"basis":"ISOLATED_ORIGINAL_FAILURE_REPRODUCTION","line":plan["line"],
+    base={"basis":"POST_ROLLBACK_CLONE_ORIGINAL_FAILURE_REPRODUCTION","line":plan["line"],
           "term_count":plan["term_count"],"source_sha256":hashlib.sha256(source.encode()).hexdigest(),
           "effect_authority":False,"root_cause_verified":False}
     try:
-        network=subprocess.check_output(["docker","inspect","--format","{{.HostConfig.NetworkMode}}",container],
-                                        text=True,timeout=10).strip()
-        if network!="none":
-            return {**base,"status":"ISOLATION_UNVERIFIED","operands":[]}
-        result=sql_runner(container,plan["sql"],check=False)
+        result=diagnostic_clone(container,plan["sql"],sql_runner)
         rows=[line.split(plan["marker"],1)[1] for line in result.stderr.splitlines() if "NOTICE:" in line and plan["marker"] in line]
         again=observer(result.stderr)
         if (result.returncode==0 or len(rows)!=1 or again["literal"]!=observed["literal"]
@@ -423,7 +449,7 @@ def read_guard_operands(container, source, observed, plan, sql_runner, observer)
         return {**base,"status":"OBSERVED","operands":readback,
                 "unobserved_terms":sorted(set(range(plan["term_count"]))-{r["index"] for r in readback}),
                 "terminal_error_sha256":hashlib.sha256(result.stderr.encode()).hexdigest()}
-    except (subprocess.SubprocessError,OSError,ValueError,TypeError,KeyError):
+    except (subprocess.SubprocessError,OSError,ValueError,TypeError,KeyError,RuntimeError):
         return {**base,"status":"PROBE_UNAVAILABLE","operands":[]}
 
 
@@ -517,6 +543,10 @@ def source_history_readback(receiver,root,logical,current_source,current_stderr,
             old_text=governed_replay_notice_text(raw.decode("utf-8","replace"),old)
             if old_text is None:
                 continue
+            # The terminal step must have replayed the specific source.
+            marker="NUCLEO_CI_REPLAY "+pathlib.PurePosixPath(previous_path).name
+            if len(re.findall(r"(?m)^"+re.escape(marker)+r"\s*$",old_text))!=1:
+                continue
             before=stable_notice_fields(old_text)
             after=stable_notice_fields(current_stderr)
             compare=[{"notice":key[0],"field":key[1],"previous":before[key],"current":after[key],
@@ -545,7 +575,8 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
     publish. Return unresolved evidence to the existing governed handoff.
     """
     module=runpy.run_path(str(HERE.parent/"adaptive_harness/native_operational_pg17/runner.py"))
-    observed=module["observed_process_failure"](result.stderr)
+    terminal_stderr=result.stderr
+    observed=module["observed_process_failure"](terminal_stderr)
     source=path.read_text(encoding="utf-8")
     artifact=hashlib.sha256(source.encode()).hexdigest()
     source_ref=path.relative_to(source_root).as_posix()
@@ -700,7 +731,7 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
             key=probe["node"]
             if (key==history_node and history_enabled and key not in evidence
                 and incident["artifact_sha256"]==artifact and probe["probe_ref"]==history_probe):
-                evidence[key]=source_history_readback(history_receiver,source_root,source_ref,source,result.stderr,
+                evidence[key]=source_history_readback(history_receiver,source_root,source_ref,source,terminal_stderr,
                                                      module["terminal_actions_job_log"])
                 readback=inspect(incident,key)
                 return {"verified":True,"probe_ref":history_probe,"evidence_ref":readback["evidence_ref"],

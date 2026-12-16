@@ -4,6 +4,7 @@ GitHub run metadata in this test is a transport fixture; SQL and pins are real.
 import hashlib
 import io
 import json
+import pathlib
 import runpy
 import subprocess
 import tempfile
@@ -861,6 +862,7 @@ COMMIT;
             old_log=('##[group]Run set -euo pipefail\n'
                 'python3 sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py --base "$LF_NUCLEO_BASE_SHA" --head "$LF_NUCLEO_HEAD_SHA"\n'
                 '  LF_NUCLEO_HEAD_SHA: '+old+'\n##[endgroup]\n'
+                'NUCLEO_CI_REPLAY '+pathlib.PurePosixPath(old_path).name+'\n'
                 'NOTICE: FIXTURE_BINDING contract='+"a"*64+' count=2\n'
                 '##[group]Run unrelated regression\nNOTICE: FIXTURE_BINDING contract='+"c"*64+'\n').encode()
             current='NOTICE: FIXTURE_BINDING contract='+"b"*64+' count=2\n'
@@ -877,6 +879,9 @@ COMMIT;
             self.assertFalse(rb["historical_approval_transfer"])
             bad=replay.source_history_readback(receiver,root,path,sql,current,
                 lambda r,j:old_log.replace(old.encode(),head.encode()))
+            self.assertNotEqual(bad["status"],"VERIFIED_BASELINE")
+            bad=replay.source_history_readback(receiver,root,path,sql,current,
+                lambda r,j:old_log.replace(b"NUCLEO_CI_REPLAY ",b"NOT_REPLAYED "))
             self.assertNotEqual(bad["status"],"VERIFIED_BASELINE")
             job["steps"][0]["conclusion"]="skipped"
             bad=replay.source_history_readback(receiver,root,path,sql,current,lambda r,j:old_log)
