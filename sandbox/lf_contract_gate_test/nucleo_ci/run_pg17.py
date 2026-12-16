@@ -254,7 +254,8 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
         if incident["artifact_sha256"]!=artifact:
             return {**base,"reason":"observation belongs to another source artifact"}
         if key=="incident":
-            return {**base,"state":"FAILED","dependencies":(["source:"+str(c["line"]) for c in candidates]\n                        + ([producer_node] if producer_gaps else [])),
+            return {**base,"state":"FAILED","dependencies":(["source:"+str(c["line"]) for c in candidates]
+                        + ([producer_node] if producer_gaps else [])),
                     "dependencies_complete":len(candidates)==1,"observations":incident["observations"]}
         if key==producer_node and producer_gaps:
             data=evidence.get(producer_node)
