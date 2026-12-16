@@ -494,9 +494,37 @@ class Factory:
                        "revalidation":(self.adapter.recorded or {}).get("revalidation"),
                        "effect_authority":False}
         recovery=(self.adapter.recorded or {}) if self.adapter is not None else {}
+        # Use the existing canonical nonterminal checkpoint while the real
+        # disposable ledger still exists. A successful SQL replay is not a
+        # consumed native contract or permission to assert terminal closure.
+        checkpoint=m["failure_checkpoint"](self.receiver,self.eid,[],self.init["offer"],
+                                           "PASE_CANONICAL_EXIT_UNVERIFIED")
+        gate=checkpoint["exit_gate"]
+        observed=gate.get("canonical_readback") or {}
+        execution=observed.get("execution") or {}
+        offer=observed.get("offer") or {}
+        pending=(execution.get("execution_id")==self.eid
+                 and execution.get("status")=="IN_PROGRESS"
+                 and execution.get("effect_authority") is False
+                 and offer.get("state")=="OPEN"
+                 and offer.get("offer",{}).get("execution_id")==self.eid
+                 and bool(execution.get("cursor_step"))
+                 and execution.get("cursor_step")==offer["offer"].get("cursor_step"))
+        if pending:
+            gate["reason"]="PASE_OPEN_NATIVE_CONTRACT_NOT_CONSUMED"
+        # A checkpoint is not a CLAIM, a durable lease, or a consumed exit.
+        gate["dispatch_consumed"]=False
+        gate["historical_approvals_transfer"]=False
+        gate["effect_authority"]=False
+        gate["next_action"]="RECONCILE_CANONICAL_STATE_AND_CONSUME_AUTHORIZED_NEXT_CONTRACT"
+        print("LF_PASE_CANONICAL_EXIT_READBACK="+m["compact"]({
+            "execution_id":self.eid,"head_sha":self.receiver.head,
+            "run_id":self.receiver.run,"exit_gate":gate,
+            "attempts_used":proof.get("attempts_used")}),flush=True)
         return {"state":"PASE_RECOVERY_CANDIDATE_ONLY","execution_id":self.eid,"candidate":candidate,
                 "recovery_state":recovery.get("state"),"sufficiency":recovery.get("sufficiency"),
                 "stop_readback":recovery.get("stop_readback"),
+                "exit_gate":gate,
                 "head_sha":self.receiver.head,"run_id":self.receiver.run,
                 "recovery_continuity":proof,"effect_authority":False,
                 "production_write":False,"paid_model_api_calls":0}
