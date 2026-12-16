@@ -1,0 +1,47 @@
+{
+  "schema_version": "SALY_FRESH_CREATION_PROBE_V1",
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "case": "Independent fresh creation qualification; no adoption or reset of tracker 5999",
+  "brief": {
+    "objective": "Explicar el adelanto de sueldo como alternativa para organizar un gasto cotidiano antes de la fecha de pago, sin prometer disponibilidad.",
+    "audience": "Trabajadores peruanos con planilla.",
+    "label": "Adelanto de sueldo",
+    "kicker": "Tu día sigue",
+    "headline": "Un gasto no siempre",
+    "emphasis": "puede esperar.",
+    "body": "Conoce cómo acceder a parte del sueldo que ya trabajaste antes de tu fecha de pago.",
+    "badge": "Sueldo ya trabajado",
+    "cta": "Conoce SALY",
+    "helper": "Sujeto a disponibilidad según tu planilla."
+  },
+  "strategy_response_unbound": {
+    "schema": "SALY_CREATIVE_STRATEGY_RESPONSE_V1",
+    "audience_hypothesis": "Quien organiza gastos de la semana puede necesitar una explicación concreta sin presión ni promesas.",
+    "alternatives": [
+      "Continuidad de una jornada cotidiana",
+      "Explicación editorial del calendario de pago"
+    ],
+    "selected": "Continuidad de una jornada cotidiana",
+    "central_idea": "La jornada continúa mientras una persona organiza sus decisiones cotidianas con información clara.",
+    "rationale": "Una escena continua y cotidiana evita convertir la publicidad en una interfaz y permite introducir el producto sin prometer resultados.",
+    "message_priority": [
+      "headline",
+      "emphasis",
+      "label",
+      "body",
+      "cta",
+      "badge",
+      "kicker",
+      "helper"
+    ],
+    "success_signal": "Se entiende el servicio, su relación con el sueldo trabajado y la acción de conocerlo.",
+    "guardrails": [
+      "Conservar el copy literal una sola vez.",
+      "No prometer aprobación, desembolso, rapidez, condiciones ni disponibilidad."
+    ]
+  },
+  "art_response_status": "NOT_AUTHORED",
+  "review_status": "NOT_RUN",
+  "render_executed": false,
+  "effect_authority": false
+}

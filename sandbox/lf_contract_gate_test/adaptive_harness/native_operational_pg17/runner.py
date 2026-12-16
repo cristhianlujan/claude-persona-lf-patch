@@ -1428,7 +1428,7 @@ def exchange(receiver,cp):
                 and bool(scope.get("parent_execution_id")),
                 "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
     if binding["phase"]=="EVALUATE":
-        verified=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('valid',true,'contract',p.pin_payload->'contract')
+        verified=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('valid',true,'contract',private.lf_native_sandbox_contract_readback_v1(e.execution_id,d.dispatch_id))
           FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
           JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_key='native-contract:'||d.dispatch_id
           WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint AND d.cursor_step=:'cursor'

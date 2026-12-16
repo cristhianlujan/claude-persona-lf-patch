@@ -195,11 +195,68 @@ BEGIN
  END IF;
  body:=jsonb_build_object('contract',ct,'dispatch_claim',claim,'dispatch_claim_sha256',private.lf_canonical_sha256_v1(claim),
   'transition_receipt',chk,'effect_authority',false);
+ -- The immutable admitted operation already owns the full continuation template.
+ -- Only an oversized pin uses a lossless instruction reference. The live caller
+ -- still receives the complete contract and must read it back from that revision.
+ IF octet_length(body::text)>24000 THEN
+  body:=jsonb_set(body,'{contract}',(ct-'instruction')||jsonb_build_object(
+   'instruction_ref',jsonb_build_object('schema_version','LF_NATIVE_PINNED_INSTRUCTION_REF_V1',
+    'operation_revision_sha256',(private.lf_execution_pin_current_v1(e.execution_id,'OPERATION_REVISION')).pin_sha256,
+    'step_contract_sha256',ct->>'step_contract_sha256',
+    'instruction_sha256',private.lf_canonical_sha256_v1(ct->'instruction'))));
+ END IF;
+ -- Report actual database UTF-8 byte counts instead of a truncated payload.
+ IF octet_length(body::text)>24000 THEN
+  RAISE EXCEPTION 'NATIVE_CONTRACT_PIN_SIZE_LIMIT:%',jsonb_build_object(
+   'limit_bytes',24000,'pin_bytes',octet_length(body::text),
+   'full_contract_bytes',octet_length(ct::text),
+   'instruction_bytes',octet_length(ct->>'instruction'),
+   'task_bytes',octet_length((ct->'task')::text),
+   'transition_bytes',octet_length(chk::text),'effect_authority',false);
+ END IF;
  h:=private.lf_canonical_sha256_v1(body);
  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
  VALUES(e.execution_id,'ARTIFACT','native-contract:'||d.dispatch_id,h,body,st);
- RETURN body||jsonb_build_object('contract_pin_sha256',h,'state','CLAIMED','lease',l);
+ RETURN body||jsonb_build_object('contract',ct,'contract_pin_sha256',h,'state','CLAIMED','lease',l);
 END $fn$;
+
+-- Recover the exact full contract from the pin and its existing immutable
+-- operation/step revision. No new registry, write, lease or effect authority.
+CREATE FUNCTION private.lf_native_sandbox_contract_readback_v1(p_execution_id text,p_dispatch_id bigint)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE e public.lf_operation_execution%ROWTYPE; d private.lf_harness_dispatch_v1;
+ p private.lf_execution_pins_v1; ct jsonb; cfg jsonb; purpose text; revision text; step_sha text; instruction_text text; expected jsonb;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ SELECT * INTO d FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_execution_id AND dispatch_id=p_dispatch_id;
+ p:=private.lf_execution_pin_current_v1(p_execution_id,'ARTIFACT','native-contract:'||p_dispatch_id);
+ IF e.execution_id IS NULL OR d.dispatch_id IS NULL OR p.seq IS NULL
+  OR p.pin_sha256 IS DISTINCT FROM private.lf_canonical_sha256_v1(p.pin_payload)
+  OR e.manifest->>'native_sandbox' IS DISTINCT FROM 'true'
+  OR e.manifest->>'cost_mode' IS DISTINCT FROM 'ZERO_COST_ONLY' THEN RETURN NULL; END IF;
+ ct:=p.pin_payload->'contract';
+ IF NOT (ct ? 'instruction_ref') THEN RETURN ct; END IF;
+ revision:=(private.lf_execution_pin_current_v1(e.execution_id,'OPERATION_REVISION')).pin_sha256;
+ step_sha:=private.lf_step_contract_set_v1(e.operation_code)->>d.cursor_step;
+ IF revision IS NULL OR revision IS DISTINCT FROM public.lf_operation_revision_sha256_v1(e.operation_code)
+  OR step_sha IS NULL OR ct->>'step_contract_sha256' IS DISTINCT FROM step_sha
+  OR ct ? 'instruction' OR ct->>'execution_id' IS DISTINCT FROM e.execution_id
+  OR ct->>'step_id' IS DISTINCT FROM d.cursor_step THEN RETURN NULL; END IF;
+ SELECT allowed->'native_continuation_template' INTO STRICT cfg FROM public.lf_operation_contracts
+  WHERE operation_code=e.operation_code AND status='ACTIVE_ENFORCEMENT' AND allowed ? 'native_continuation_template';
+ SELECT c.purpose INTO STRICT purpose FROM public.lf_operation_step_contracts c
+  WHERE c.operation_code=e.operation_code AND c.step_id=d.cursor_step AND c.status='ACTIVE';
+ instruction_text:=(cfg->>'instruction')||' TAREA REGISTRADA: '||purpose;
+ IF instruction_text IS NULL THEN RETURN NULL; END IF;
+ expected:=jsonb_build_object('schema_version','LF_NATIVE_PINNED_INSTRUCTION_REF_V1',
+   'operation_revision_sha256',revision,'step_contract_sha256',step_sha,
+   'instruction_sha256',private.lf_canonical_sha256_v1(to_jsonb(instruction_text)));
+ IF ct->'instruction_ref' IS DISTINCT FROM expected THEN RETURN NULL; END IF;
+ RETURN (ct-'instruction_ref')||jsonb_build_object('instruction',instruction_text);
+EXCEPTION WHEN no_data_found OR too_many_rows THEN RETURN NULL;
+END $fn$;
+REVOKE ALL ON FUNCTION private.lf_native_sandbox_contract_readback_v1(text,bigint) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION private.lf_native_sandbox_contract_readback_v1(text,bigint) TO service_role;
 
 -- A sandbox specialization of the existing operation-neutral recorder.
 -- The trusted local receiver authenticates the issue author and exact reply

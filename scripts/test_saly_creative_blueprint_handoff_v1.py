@@ -554,6 +554,28 @@ class BlueprintTest(unittest.TestCase):
             history=cycle["payload"]["history"]
         return bridge,packet,cycles
 
+    def test_fresh_creation_probe_has_distinct_pinned_intake(self):
+        from types import SimpleNamespace
+        bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
+        receiver=SimpleNamespace(repo="owner/repo",head="a"*40)
+        new="sandbox_runs/saly_v04_final/social_blueprint_fresh_creation_probe_v1.json"
+        old="sandbox_runs/saly_v04_final/social_blueprint_specialized_pilot_v1.json"
+        identity="sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json"
+        paths=(new,old,identity)
+        task={"source_sha256":{f"github://{receiver.repo}@{receiver.head}/{p}":sha256((ROOT/p).read_bytes()).hexdigest() for p in paths}}
+        source=bridge["source_request"]
+        with patch.dict(source.__globals__,{"git_bytes":lambda r,p,s:(ROOT/p).read_bytes()}):
+            packet=source(receiver,task,{"request_path":new,"identity_path":identity})
+            historical=source(receiver,task,{"request_path":old,"identity_path":identity})
+            self.assertNotEqual(packet["sha256"],historical["sha256"])
+            self.assertEqual(packet["payload"]["strategy"]["brief"],json.loads((ROOT/new).read_bytes())["brief"])
+            self.assertFalse(packet["payload"]["effect_authority"])
+            self.assertIn("advertising_direction",packet["payload"])
+            self.assertIn("anti_pattern_ai",packet["payload"])
+            self.assertIn("cta_treatment_contract",packet["payload"])
+            with self.assertRaisesRegex(ValueError,"SALY_NATIVE_SOURCE_PIN"):
+                source(receiver,{"source_sha256":{}},{"request_path":new,"identity_path":identity})
+
     def test_native_review_roundtrip_preserves_artifact_and_receipt(self):
         bridge, packet, rows = self.native_review_fixture()
         # Simulate actual Git artifact transport with recursively sorted keys.
