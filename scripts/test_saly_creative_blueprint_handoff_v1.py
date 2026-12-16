@@ -7,7 +7,8 @@ from pathlib import Path
 from hashlib import sha256
 from saly_visual_director_v44 import strategy_packet, accept_strategy
 from saly_creative_blueprint_handoff_v1 import (identity_context, request_blueprint, accept_blueprint, bind_identity,
-    resolve_identity, bind_identity_snapshot, request_blueprint_review, accept_blueprint_review, seal)
+    resolve_identity, bind_identity_snapshot, request_blueprint_review, accept_blueprint_review, seal,
+    review_blueprint_cycle, bind_reviewed_identity)
 
 ROOT = Path(__file__).resolve().parents[1]
 class BlueprintTest(unittest.TestCase):
@@ -204,6 +205,74 @@ class BlueprintTest(unittest.TestCase):
         forged=seal(receipt["payload"])
         with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_RECEIPT_DRIFT"):
             bind_identity_snapshot(art,self.strategy,self.identity,preventive_review=forged)
+
+
+    def cycle_attempt(self, art, history, fail=False):
+        pending=review_blueprint_cycle(art,self.strategy,self.identity,history)
+        packet=pending["payload"]["review_request"]
+        r={"schema":"SALY_BLUEPRINT_PREVENTIVE_REVIEW_RESPONSE_V1","request_sha256":packet["sha256"],
+           "criteria":{k:{"status":"PASS","layer_ids":["scene"],"evidence":"Fixture plan evidence.",
+                          "action":"Conservar."} for k in packet["payload"]["lenses"]}}
+        if fail:
+            r["criteria"]["visual_language"].update(status="ADJUST",layer_ids=["label","badge"],
+                evidence="Fixture: señales acumuladas de UI.",action="Integrar sin alterar copy.")
+        return review_blueprint_cycle(art,self.strategy,self.identity,history,r)
+
+    def test_review_cycle_first_pass(self):
+        art,_,_=self.review_fixture()
+        cycle=self.cycle_attempt(art,[])
+        self.assertEqual(cycle["payload"]["state"],"BLUEPRINT_REVIEW_PASS")
+        self.assertEqual(cycle["payload"]["remaining_attempts"],2)
+        self.assertEqual(bind_reviewed_identity(art,self.strategy,self.identity,cycle)["payload"]["preventive_review_cycle"],cycle)
+
+    def test_review_cycle_correction_then_pass(self):
+        art,_,_=self.review_fixture()
+        first=self.cycle_attempt(art,[],True)
+        self.assertEqual(first["payload"]["state"],"RETURN_TO_ART_DIRECTION")
+        self.assertEqual(first["payload"]["correction_request"]["payload"]["next_attempt"],2)
+        req,r=self.enriched_fixture()
+        r["layers"][2]["instruction"]="Integrar el antetítulo editorial al recorrido de lectura."
+        revised=accept_blueprint(req,r,self.strategy,self.identity)
+        second=self.cycle_attempt(revised,first["payload"]["history"])
+        self.assertEqual(second["payload"]["attempt"],2)
+        self.assertEqual(second["payload"]["state"],"BLUEPRINT_REVIEW_PASS")
+        self.assertEqual(len(second["payload"]["receipts"]),2)
+        self.assertEqual(bind_reviewed_identity(revised,self.strategy,self.identity,second)["payload"]["blueprint_sha256"],revised["sha256"])
+
+    def test_review_cycle_third_fail_stops(self):
+        art,_,_=self.review_fixture()
+        history=[]
+        for attempt in range(1,4):
+            result=self.cycle_attempt(art,history,True)
+            history=result["payload"]["history"]
+            self.assertEqual(result["payload"]["attempt"],attempt)
+        self.assertEqual(result["payload"]["state"],"BLUEPRINT_REVIEW_EXHAUSTED")
+        self.assertEqual(result["payload"]["remaining_attempts"],0)
+        self.assertIsNone(result["payload"]["next_stage"])
+        self.assertIn("visual_language",result["payload"]["findings"])
+        self.assertNotIn("correction_request",result["payload"])
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_ATTEMPT_LIMIT"):
+            review_blueprint_cycle(art,self.strategy,self.identity,history)
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_NOT_PASS"):
+            bind_reviewed_identity(art,self.strategy,self.identity,result)
+
+    def test_review_cycle_third_pass(self):
+        art,_,_=self.review_fixture()
+        one=self.cycle_attempt(art,[],True)
+        two=self.cycle_attempt(art,one["payload"]["history"],True)
+        three=self.cycle_attempt(art,two["payload"]["history"])
+        self.assertEqual(three["payload"]["state"],"BLUEPRINT_REVIEW_PASS")
+        self.assertEqual(three["payload"]["remaining_attempts"],0)
+
+    def test_review_cycle_rejects_replay_and_pass_history(self):
+        art,_,_=self.review_fixture()
+        one=self.cycle_attempt(art,[],True)
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_BINDING"):
+            review_blueprint_cycle(art,self.strategy,self.identity,one["payload"]["history"],
+                                   one["payload"]["history"][0]["review_response"])
+        passed=self.cycle_attempt(art,[])
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_ALREADY_PASSED"):
+            review_blueprint_cycle(art,self.strategy,self.identity,passed["payload"]["history"])
 
 if __name__=="__main__":
     unittest.main()

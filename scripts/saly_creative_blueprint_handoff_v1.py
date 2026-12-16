@@ -262,13 +262,13 @@ BLUEPRINT_JUDGE = """Revisa el blueprint antes de entregarlo a identidad y produ
 Densidad textual: analiza volumen y agrupación, longitud de líneas, jerarquía, redundancia semántica y superficie prevista para lectura; no impongas número máximo de palabras ni elimines copy obligatorio. Semántica comunicativa: comprueba intención, significado explícito e implícito, tono, coherencia de mensaje y CTA, y fidelidad al brief sin inventar beneficios. Lenguaje visual: interpreta señales sutiles en instrucciones, geometría y relaciones entre capas (filas repetidas, cápsulas, cajas, checks, iconos, bordes, microetiquetas, tarjetas, llamados simultáneos); identifica si en conjunto comunican formulario, checklist o interfaz cuando el objetivo exige publicidad. No penalices esos recursos por nombre o presencia si cumplen una función pertinente; no fuerces minimalismo. Balance perceptual: estima saturación cromática y visual prevista, escala, peso de focos, ritmo, respiración y competencia de acentos. Instrucciones de producción: detecta indicaciones ambiguas, contradictorias, genéricas o que inducen al generador a añadir UI, copy, claims o marcas no pedidos. Sugiere instrucciones positivas, concretas y sutiles que preserven la tesis del director; no impongas una receta ni reescribas el brief.
 Por cada lente, devuelve PASS, ADJUST (defecto material que impide entregar) o NOT_ASSESSABLE si falta evidencia del plan. Cita las capas reales relevantes, describe evidencia del blueprint y propone acción concreta o qué conservar. Para ADJUST identifica el problema y su efecto, y cómo corregirlo sin prescribir una estética arbitraria. Si no puede evaluarse, señala la evidencia que falta. No inventes una imagen observada: esta es una predicción sobre el plan; saturación efectiva, legibilidad raster y juicio visual final quedan fuera. Devuelve únicamente los campos solicitados."""
 
-def request_blueprint_review(artifact):
+def request_blueprint_review(artifact, *, attempt_context=None):
     p = artifact["payload"]
     require(artifact == seal(p) and p["state"] == "BLUEPRINT_STRUCTURAL_PASS_SEMANTIC_PENDING"
             and p["effect_authority"] is False, "BLUEPRINT_REVIEW_SUBJECT_INVALID")
     plan = p["plan"]
     # Exclude the author's rationale, alternatives and self-critique.
-    return seal({"schema": "SALY_BLUEPRINT_PREVENTIVE_REVIEW_REQUEST_V1",
+    payload = {"schema": "SALY_BLUEPRINT_PREVENTIVE_REVIEW_REQUEST_V1",
                  "role": "NATIVE_GPT_VISUAL_JUDGE", "phase": "PRE_PRODUCTION_BLUEPRINT",
                  "instruction": BLUEPRINT_JUDGE, "blueprint_sha256": artifact["sha256"],
                  "brief": deepcopy(p["strategy"]["brief"]),
@@ -283,10 +283,13 @@ def request_blueprint_review(artifact):
                  "lenses": list(REVIEW_LENSES),
                  "response_fields": ["schema", "request_sha256", "criteria"],
                  "criterion_fields": ["status", "layer_ids", "evidence", "action"],
-                 "effect_authority": False})
+                 "effect_authority": False}
+    if attempt_context is not None:
+        payload["attempt_context"] = deepcopy(attempt_context)
+    return seal(payload)
 
-def accept_blueprint_review(artifact, packet, response):
-    require(packet == request_blueprint_review(artifact), "BLUEPRINT_REVIEW_PACKET_DRIFT")
+def accept_blueprint_review(artifact, packet, response, *, attempt_context=None):
+    require(packet == request_blueprint_review(artifact, attempt_context=attempt_context), "BLUEPRINT_REVIEW_PACKET_DRIFT")
     fields(response, "schema request_sha256 criteria", "BLUEPRINT_REVIEW_FIELDS")
     require(response["schema"] == "SALY_BLUEPRINT_PREVENTIVE_REVIEW_RESPONSE_V1"
             and response["request_sha256"] == packet["sha256"], "BLUEPRINT_REVIEW_BINDING")
@@ -311,6 +314,79 @@ def accept_blueprint_review(artifact, packet, response):
                  "next_stage": "DESIGN_SYSTEM" if state == "BLUEPRINT_REVIEW_PASS" else "ART_DIRECTION",
                  "review_scope": "PLAN_ONLY", "review_provenance": "SUPPLIED_RESPONSE_NOT_INDEPENDENTLY_ATTESTED",
                  "final_visual_qa": False, "effect_authority": False})
+
+
+# This bounded, caller-carried candidate history is replayed, not trusted as a
+# counter. No global run authority or independent-review attestation is implied.
+BLUEPRINT_REVIEW_MAX_ATTEMPTS = 3
+
+def review_blueprint_cycle(artifact, strategy, identity, history, response=None):
+    require(isinstance(history, list) and len(history) < BLUEPRINT_REVIEW_MAX_ATTEMPTS,
+            "BLUEPRINT_REVIEW_ATTEMPT_LIMIT")
+    request = request_blueprint(strategy, identity, enriched=True)
+    require(artifact == accept_blueprint(request, artifact["payload"]["art_response"], strategy, identity),
+            "BLUEPRINT_ARTIFACT_DRIFT")
+    previous = None
+    receipts = []
+    for index, row in enumerate(history, 1):
+        fields(row, "art_response review_response", "BLUEPRINT_REVIEW_HISTORY_FIELDS")
+        prior_art = accept_blueprint(request, row["art_response"], strategy, identity)
+        context = {"attempt": index, "max_attempts": BLUEPRINT_REVIEW_MAX_ATTEMPTS,
+                   "previous_receipt_sha256": previous["sha256"] if previous else None}
+        packet = request_blueprint_review(prior_art, attempt_context=context)
+        previous = accept_blueprint_review(prior_art, packet, row["review_response"], attempt_context=context)
+        require(previous["payload"]["state"] != "BLUEPRINT_REVIEW_PASS", "BLUEPRINT_REVIEW_ALREADY_PASSED")
+        receipts.append(previous)
+    attempt = len(history) + 1
+    context = {"attempt": attempt, "max_attempts": BLUEPRINT_REVIEW_MAX_ATTEMPTS,
+               "previous_receipt_sha256": previous["sha256"] if previous else None}
+    packet = request_blueprint_review(artifact, attempt_context=context)
+    result = {"state": "AWAITING_JUDGE_RESPONSE", "attempt": attempt,
+              "max_attempts": BLUEPRINT_REVIEW_MAX_ATTEMPTS,
+              "blueprint_sha256": artifact["sha256"], "review_request": packet,
+              "history": deepcopy(history), "receipts": receipts,
+              "next_stage": "PREVENTIVE_JUDGE", "effect_authority": False}
+    if response is None:
+        return seal(result)
+    receipt = accept_blueprint_review(artifact, packet, response, attempt_context=context)
+    result["receipts"].append(receipt)
+    result["history"].append({"art_response": deepcopy(artifact["payload"]["art_response"]),
+                              "review_response": deepcopy(response)})
+    result["remaining_attempts"] = BLUEPRINT_REVIEW_MAX_ATTEMPTS - attempt
+    if receipt["payload"]["state"] == "BLUEPRINT_REVIEW_PASS":
+        result.update(state="BLUEPRINT_REVIEW_PASS", next_stage="DESIGN_SYSTEM")
+    else:
+        criteria = response["criteria"]
+        findings = {k: deepcopy(v) for k,v in criteria.items() if v["status"] != "PASS"}
+        result["findings"] = findings
+        result["preserve"] = {k: deepcopy(v) for k,v in criteria.items() if v["status"] == "PASS"}
+        if attempt == BLUEPRINT_REVIEW_MAX_ATTEMPTS:
+            result.update(state="BLUEPRINT_REVIEW_EXHAUSTED", next_stage=None,
+                          stop_reason="THREE_EVALUATIONS_WITHOUT_PASS")
+        else:
+            result.update(state="RETURN_TO_ART_DIRECTION", next_stage="ART_DIRECTION",
+                          correction_request=seal({
+                              "role": "NATIVE_GPT_ART_DIRECTOR",
+                              "instruction": "Corrige los hallazgos materiales y completa la evidencia faltante; conserva el brief, la identidad y las decisiones válidas. Devuelve una nueva respuesta completa al request artístico original para volver a evaluar todo el blueprint. No añadas contenido ni cambies el objetivo.",
+                              "original_art_request": request,
+                              "previous_art_response": deepcopy(artifact["payload"]["art_response"]),
+                              "judge_findings": findings, "preserve": result["preserve"],
+                              "next_attempt": attempt+1, "effect_authority": False}))
+    return seal(result)
+
+
+def bind_reviewed_identity(artifact, strategy, identity, cycle):
+    history = cycle["payload"]["history"]
+    require(isinstance(history, list) and 1 <= len(history) <= BLUEPRINT_REVIEW_MAX_ATTEMPTS,
+            "BLUEPRINT_REVIEW_HISTORY_REQUIRED")
+    require(history[-1]["art_response"] == artifact["payload"]["art_response"], "BLUEPRINT_REVIEW_FINAL_ART_DRIFT")
+    checked = review_blueprint_cycle(artifact, strategy, identity, history[:-1], history[-1]["review_response"])
+    require(cycle == checked, "BLUEPRINT_REVIEW_CYCLE_DRIFT")
+    require(checked["payload"]["state"] == "BLUEPRINT_REVIEW_PASS", "BLUEPRINT_REVIEW_NOT_PASS")
+    bound = bind_identity_snapshot(artifact, strategy, identity)["payload"]
+    bound["preventive_review"] = deepcopy(checked["payload"]["receipts"][-1])
+    bound["preventive_review_cycle"] = deepcopy(checked)
+    return seal(bound)
 
 def bind_identity(artifact, strategy, raw_manifest, manifest_sha):
     return bind_identity_snapshot(artifact, strategy, identity_context(raw_manifest, manifest_sha))
