@@ -1067,6 +1067,13 @@ class NativeClaimQualificationPending(RuntimeError):
         self.evidence=evidence
 
 
+def _is_claim_qualification_pending(exc):
+    """Stable identity across independent runpy loads of this runner."""
+    return (exc.__class__.__name__=="NativeClaimQualificationPending"
+            and str(exc)=="NATIVE_CLAIM_QUALIFICATION_PENDING"
+            and isinstance(getattr(exc,"evidence",None),dict))
+
+
 def exchange(receiver,cp):
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
             and cp.get("effect_authority") is False,"NATIVE_HANDOFF_INVALID")
@@ -2588,7 +2595,7 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         if str(exc)=="SUPERSEDED_BY_MERGE":
             raise
         checkpoint=failure_checkpoint(receiver,eid,history,offer,str(exc))
-        if isinstance(exc,NativeClaimQualificationPending):
+        if _is_claim_qualification_pending(exc):
             gate=checkpoint["exit_gate"]
             state=(gate.get("canonical_readback") or {}).get("execution") or {}
             require(state.get("status")=="IN_PROGRESS" and state.get("lease",{}).get("held") is False
@@ -2800,9 +2807,7 @@ def _complete_claim_qualification(receiver,exc):
     # runpy loads this file independently in main() and receiver.__call__().
     # Match the controlled stop semantically, then bind it to the exact receipt;
     # never treat a generic RuntimeError with the same text as qualification.
-    require(exc.__class__.__name__=="NativeClaimQualificationPending"
-            and str(exc)=="NATIVE_CLAIM_QUALIFICATION_PENDING"
-            and isinstance(getattr(exc,"evidence",None),dict),
+    require(_is_claim_qualification_pending(exc),
             "NATIVE_CLAIM_QUALIFICATION_EXCEPTION_UNVERIFIED")
     require(os.environ.get("LF_NATIVE_CLAIM_QUALIFICATION")=="true",
             "NATIVE_CLAIM_QUALIFICATION_NOT_AUTHORIZED")
@@ -2825,8 +2830,7 @@ def run(receiver,native_dispatch):
     except NativeClaimQualificationPending as exc:
         return _complete_claim_qualification(receiver,exc)
     except RuntimeError as exc:
-        if (exc.__class__.__name__=="NativeClaimQualificationPending"
-                and str(exc)=="NATIVE_CLAIM_QUALIFICATION_PENDING"):
+        if _is_claim_qualification_pending(exc):
             return _complete_claim_qualification(receiver,exc)
         if str(exc)!="SUPERSEDED_BY_MERGE":
             raise
