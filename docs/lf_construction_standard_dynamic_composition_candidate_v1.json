@@ -153,7 +153,7 @@
       },
       "persistence": "Reuse pinned topology/contract and existing occurrence records; persist material changes and claims only where needed for recovery.",
       "transport": "Canonical references to contract, context, dependencies and occurrences; existing carrier.",
-      "exceptions": "Ambiguous dependencies, incompatible change, cycle or unproven independence: reject affected topology, not unrelated work.",
+      "exceptions": "Reject a proven blocking cycle or unauthorized/unsatisfiable topology in affected scope. Resolve ambiguous dependencies before admission. Unproven parallel independence prevents parallel dispatch only; use sequential execution if permitted, not rejection of otherwise executable work.",
       "recovery": "Resolve missing information through competent source; D07 for actual incidents; governed successor for incompatible changes.",
       "scalability": "New compatible providers are qualified declarations; new obligations change versioned contract, not dispatcher code. No automatic rewrite of admitted history.",
       "efficiency": "Recompute affected frontier only; bounded graph and concurrency; no full workflow replay.",
@@ -345,7 +345,7 @@
       "persistence": "Reuse canonical manifest and existing selection evidence; J owns scoped cache. No second registry.",
       "transport": "Typed need envelope and exact interface references over existing transport.",
       "exceptions": "No eligible, ambiguous, revoked or incompatible provider: resolve missing metadata/policy or isolate affected obligation.",
-      "recovery": "Try competent compatible alternative only if authorized; D07 for actual invocation/discovery failure, not every absence.",
+      "recovery": "C resolves ambiguity and returns eligible compatible alternatives under existing policy; D coordinates normal invocation. Only verified normal-route impediment enters I/D07.",
       "scalability": "Qualified compatible provider added by declaration, with unchanged generic consumer once adapter is accredited.",
       "efficiency": "Progressively request N1–N4 projections and bound candidate count. J owns batch reads and caching; M measures.",
       "owner_boundary": "Semantic discovery and compatible selection",
@@ -420,7 +420,7 @@
       "persistence": "Preserve existing immutable receipts and digests; distinct payload storage only when nonduplicative and referenced; no new store assumed.",
       "transport": "Reference receipt and content locator; no copying payload through every consumer.",
       "exceptions": "Missing, invalid, expired or unverifiable evidence: route normal resolution first; do not equate absence with invalidity or invent authority.",
-      "recovery": "Locate exact source, invoke compatible producer, validate, register if required; D07 on real failure.",
+      "recovery": "E returns exact evidence disposition; J locates source, D invokes compatible producer and applicable judgment, E registers if required. I handles actual normal-route failure.",
       "scalability": "New evidence type or producer declared through common qualified contract; no separate autonomous Ledger dispatcher.",
       "efficiency": "One logical registration, no default historical scans, retention bounded by policy.",
       "owner_boundary": "Evidence classification, registration and retention",
@@ -473,8 +473,8 @@
       },
       "persistence": "Reuse durable snapshot references and recovery-critical deltas/checkpoints; ephemeral cache may hold derivable material only. Canonical write occurs according to contract, not every context read. Release temporary material after dependency/retention checks.",
       "transport": "One existing authenticated logical transport; pass context ID/revision and compact references, hydrate once per reachable process/cache boundary as needed; no claim of cross-process shared memory.",
-      "exceptions": "Stale base, concurrent conflicting writes, missing cache, unauthorized key or invalid digest: reject affected update/read; never last-writer-wins for critical data.",
-      "recovery": "Rehydrate from canonical refs and durable deltas; reconcile pending effects; rebase only authorized compatible nonconflicting changes.",
+      "exceptions": "Missing cache is a normal J retrieval miss, not a failure or rejection. Stale base or conflicting writes route to L; unauthorized key or invalid digest to N. I handles actual reconstruction failure. Never last-writer-wins for critical data.",
+      "recovery": "J rehydrates normal cache misses from authorized sources. I reconstructs lost recovery-critical context and reconciles uncertain effects. L accepts authorized nonconflicting rebases; G consumes accepted revision.",
       "scalability": "Bound context by scope and lifecycle; partition by existing authority and reference large data; no global mutable unscoped state.",
       "efficiency": "Transport authorized references, necessary projections and deltas; reuse the scoped accepted view. J owns batch reads, memoization, caching, projection and invalidation; M owns measurement.",
       "owner_boundary": "Scoped context and transport envelope",
@@ -586,7 +586,7 @@
       "persistence": "Reuse lease, attempt, terminal and incident records; do not create independent scheduler state.",
       "transport": "Existing carrier and exact incident refs.",
       "exceptions": "Saturation, timeout, permanent incompatibility or exhausted budget; distinguish transient from deterministic and do not loop blindly.",
-      "recovery": "D07 investigates verified root cause and reserves repairs within shared budget; resume affected branch.",
+      "recovery": "K reports actual impediment to I via D; existing D07 investigates and L uses existing reservation authority before material repair. D resumes affected branch after revalidation.",
       "scalability": "Resource limits and fallback are declarative contract/policy parameters, not per-provider hardcoded behavior.",
       "efficiency": "Bound fanout, concurrency and retries; no retry storm or extra recovery execution for nonfailure.",
       "owner_boundary": "Capacity, timeout and failure isolation",
@@ -825,11 +825,12 @@
     {
       "stage": "T02",
       "goal": "Consolidate common descriptive, composition, context, reference, consistency, observability and enforceability contracts using existing authorities.",
-      "exit": "Exact field/interface mappings, compatibility and source ownership; proposed standard remains non-enforceable until qualified. Include evidenced preimplementation impact assessment and disposition under O13–O17.",
+      "exit": "Exact field/interface mappings, compatibility and source ownership; proposed standard remains non-enforceable until qualified. Include evidenced preimplementation impact assessment and disposition under O13–O17. Design disposition only; runtime qualification cases remain pending until their applicable execution stages.",
       "depends_on": [
         "T01"
       ],
-      "qualification_refs": [
+      "qualification_refs": [],
+      "design_review_refs": [
         "Q-F",
         "Q-O"
       ]
@@ -970,7 +971,11 @@
   ],
   "limits": "Definition only; no new active gate or runtime. Do not mark universal applicability proven before representative cross-component tests. Transversal standard update requires its governed promotion; this candidate records the proposed extension. G–O are design requirements only; exact existing coverage, feasibility and measured performance remain to be inventoried and qualified. No additional mandatory execution, catalog, database, or transport is authorized by this definition.",
   "documentary_review": {
-    "status": "AUTHOR_REVIEW_CORRECTED_PENDING_INDEPENDENT_REVIEW",
-    "trace_ref": "sandbox/lf_contract_gate_test/capability_cutover/evidence_ledger/transversal_definition_refactor_trace_v1.json"
+    "status": "AUTHOR_FINAL_DOCUMENTARY_REVIEW_COMPLETE",
+    "independent_review": "NOT_REQUIRED_FOR_THIS_DOCUMENTARY_PHASE_BY_OWNER",
+    "reviewed_baseline": "c51c4078189554384a911599ed304019781069fb",
+    "trace_ref": "sandbox/lf_contract_gate_test/capability_cutover/evidence_ledger/transversal_definition_refactor_trace_v1.json",
+    "limitations": "No independent verdict, runtime qualification or activation. Six technical decisions remain open. Existing mandatory review requirements outside this phase are unchanged.",
+    "next_stage": "T01_READ_ONLY_INVENTORY"
   }
 }

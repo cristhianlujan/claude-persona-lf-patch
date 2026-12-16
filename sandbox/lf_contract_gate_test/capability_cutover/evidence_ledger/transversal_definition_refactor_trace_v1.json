@@ -1498,9 +1498,143 @@
     ],
     "validation": "74 source and precise target mappings; 23 acceptance mappings. Structural pointer checks and author semantic review only.",
     "residuals": [
-      "Independent review unperformed",
       "Six technical decisions remain open",
-      "No live tests, activation or physical retirement"
+      "No live tests, activation or physical retirement",
+      "Independent review not performed and not required for this candidate documentary phase by owner; no independent verdict claimed."
     ]
+  },
+  "final_documentary_review": {
+    "status": "COMPLETE_AUTHOR_REVIEW",
+    "reviewed_ref": "c51c4078189554384a911599ed304019781069fb",
+    "owner_disposition": "Independent review not required for this documentary phase; no independent verdict claimed.",
+    "changes": [
+      {
+        "id": "AR01",
+        "owners": [
+          "G",
+          "J",
+          "I"
+        ],
+        "target": "blocks.G.exceptions",
+        "disposition": "REPLACED_OR_CLARIFIED",
+        "absorbed_by": [
+          "G",
+          "J",
+          "I"
+        ],
+        "definition": "Missing cache is a normal J retrieval miss, not a failure or rejection. Stale base or conflicting writes route to L; unauthorized key or invalid digest to N. I handles actual reconstruction failure. Never last-writer-wins for critical data."
+      },
+      {
+        "id": "AR02",
+        "owners": [
+          "A",
+          "K",
+          "L"
+        ],
+        "target": "blocks.A.exceptions",
+        "disposition": "REPLACED_OR_CLARIFIED",
+        "absorbed_by": [
+          "A",
+          "K",
+          "L"
+        ],
+        "definition": "Reject a proven blocking cycle or unauthorized/unsatisfiable topology in affected scope. Resolve ambiguous dependencies before admission. Unproven parallel independence prevents parallel dispatch only; use sequential execution if permitted, not rejection of otherwise executable work."
+      },
+      {
+        "id": "AR03",
+        "owners": [
+          "D",
+          "I",
+          "K"
+        ],
+        "target": "blocks.K.recovery",
+        "disposition": "REPLACED_OR_CLARIFIED",
+        "absorbed_by": [
+          "D",
+          "I",
+          "K"
+        ],
+        "definition": "K reports actual impediment to I via D; existing D07 investigates and L uses existing reservation authority before material repair. D resumes affected branch after revalidation."
+      },
+      {
+        "id": "AR04",
+        "owners": [
+          "G",
+          "I",
+          "L"
+        ],
+        "target": "blocks.G.recovery",
+        "disposition": "REPLACED_OR_CLARIFIED",
+        "absorbed_by": [
+          "G",
+          "I",
+          "L"
+        ],
+        "definition": "J rehydrates normal cache misses from authorized sources. I reconstructs lost recovery-critical context and reconciles uncertain effects. L accepts authorized nonconflicting rebases; G consumes accepted revision."
+      },
+      {
+        "id": "AR05",
+        "owners": [
+          "C",
+          "D",
+          "I"
+        ],
+        "target": "blocks.C.recovery",
+        "disposition": "REPLACED_OR_CLARIFIED",
+        "absorbed_by": [
+          "C",
+          "D",
+          "I"
+        ],
+        "definition": "C resolves ambiguity and returns eligible compatible alternatives under existing policy; D coordinates normal invocation. Only verified normal-route impediment enters I/D07."
+      },
+      {
+        "id": "AR06",
+        "owners": [
+          "E",
+          "D",
+          "I"
+        ],
+        "target": "blocks.E.recovery",
+        "disposition": "REPLACED_OR_CLARIFIED",
+        "absorbed_by": [
+          "E",
+          "D",
+          "I"
+        ],
+        "definition": "E returns exact evidence disposition; J locates source, D invokes compatible producer and applicable judgment, E registers if required. I handles actual normal-route failure."
+      },
+      {
+        "id": "AR07",
+        "owners": [
+          "F",
+          "O"
+        ],
+        "target": "plan.T02",
+        "disposition": "REPLACED_OR_CLARIFIED",
+        "absorbed_by": [
+          "F",
+          "O"
+        ],
+        "definition": "Separate design acceptance from runtime qualification: T02 completes impact disposition and interface design only. Operational Q-F/Q-O evidence is earned in T03–T05 and verified before T06; no circular prerequisite."
+      },
+      {
+        "id": "AR08",
+        "owners": [
+          "F"
+        ],
+        "target": "documentary_review",
+        "disposition": "REPLACED_OR_CLARIFIED",
+        "absorbed_by": [
+          "F"
+        ],
+        "definition": "Owner expressly waives independent review for this candidate documentary phase only. No independent verdict claimed; existing normative and runtime qualification requirements unchanged."
+      }
+    ],
+    "remaining": [
+      "Six technical design decisions for T01/T02",
+      "Actual operational qualification before activation"
+    ],
+    "next_stage": "T01"
   }
 }
