@@ -976,7 +976,7 @@
     "reviewed_baseline": "c51c4078189554384a911599ed304019781069fb",
     "trace_ref": "sandbox/lf_contract_gate_test/capability_cutover/evidence_ledger/transversal_definition_refactor_trace_v1.json",
     "limitations": "No independent verdict, runtime qualification or activation. Six technical decisions remain open. Existing mandatory review requirements outside this phase are unchanged.",
-    "next_stage": "T01_READ_ONLY_INVENTORY",
+    "next_stage": "T03_SCOPED_QUALIFICATION",
     "external_dictamen": {
       "reviewer": "Claude (technical reviewer, owner-provided verdict)",
       "reviewed_commit": "fa19fc840c84d9be88ca395e5c9e32b49ae02ce7",
@@ -1478,7 +1478,7 @@
           }
         ],
         "reuse": "Reuse recorded bytes/read times and existing diagnostics.",
-        "gap": "Comparable full-scope token/query/dispatch/latency baseline not yet measured.",
+        "gap": "Real token producer/collection not accredited: 57 attempts all telemetry_source ESTIMATED; tokens_out populated, tokens_in/judge metrics null; reuse recorder and qualify actual source in T04.",
         "confidence": "MEDIUM_HIGH"
       },
       {
@@ -1590,7 +1590,7 @@
     "limits": "No live writes or new invocations. Some sources are indexed search excerpts, not complete function qualification. Full historical v0.5 artifact not independently recovered; scope supplied by reviewer accepted as continuity input."
   },
   "T02_homologation": {
-    "status": "DESIGN_MAPPING_PERSISTED_IMPACT_DISPOSITIONS_OPEN",
+    "status": "DOCUMENTARY_K1_K2_K3_COMPLETE_IMPLEMENTATION_ELIGIBILITY_SCOPED",
     "scope": "Candidate only; no source/runtime change, no new authority or table. C4 assigns logical subresponsibilities to existing authorities, exact operational owner bindings require relevant qualification.",
     "input_ref": "aec6cf67ef838da3f5a83b8be23546fc2b1092d9",
     "descriptor_mapping": [
@@ -1598,103 +1598,170 @@
         "field": "identity",
         "source": "lf_activos.codigo_activo/tipo_activo; lf_operation_registry.operation_code; lf_component_revisions_v1.component_type/component_code; profile_code/skill_code",
         "disposition": "Reuse identity by type; no universal new ID.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "EXISTING_SOURCE_NOT_UNIVERSALLY_QUALIFIED",
+        "completion_stage": "T03 mapping verification; T05 creator adoption"
       },
       {
         "field": "purpose",
         "source": "lf_operation_step_contracts.purpose; capability registry description; selection descriptor.description",
         "disposition": "Direct for steps; descriptions require semantic adequacy review.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "EXISTING_SOURCE_NOT_UNIVERSALLY_QUALIFIED",
+        "completion_stage": "T03 mapping verification; T05 creator adoption"
       },
       {
         "field": "semantic_context",
         "source": "selection descriptor.description/selection_evidence; asset metadata",
         "disposition": "Partial; applicability/nonapplicability not uniformly attested.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "PARTIAL",
+        "gap": "Explicit positive and negative applicability and examples per type; descriptions alone insufficient.",
+        "completion_stage": "T03",
+        "acceptance": "Q-B",
+        "creator_adoption": "T05 Q-B/Q-F"
       },
       {
         "field": "semantic_tags",
         "source": "lf_activos.tipo_activo/subtipo_activo/rol_arquitectura; descriptor.description",
         "disposition": "Type hints only; controlled semantic tags/aliases not uniformly evidenced.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "PARTIAL",
+        "gap": "Controlled discovery terms and aliases tied to canonical identity, not a second catalog.",
+        "completion_stage": "T03",
+        "acceptance": "Q-B/Q-C",
+        "creator_adoption": "T05 Q-B/Q-F"
       },
       {
         "field": "inputs",
         "source": "lf_operation_step_contracts.input_required; lf_component_revisions_v1.contract; manifest compatibility.provided_interfaces",
         "disposition": "Typed mapping conditional on actual contract; no universal presence.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "PARTIAL",
+        "gap": "Required/optional names, types, exact signature and contract ref by applicable type.",
+        "completion_stage": "T03",
+        "acceptance": "Q-B/Q-C",
+        "creator_adoption": "T05 Q-B/Q-F"
       },
       {
         "field": "outputs",
         "source": "lf_operation_step_contracts.output_payload; component contract; provided_interfaces",
         "disposition": "Reuse actual signature, not prose inference.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "PARTIAL",
+        "gap": "Typed output/fact/decision signature and provenance; actual provider readback.",
+        "completion_stage": "T03",
+        "acceptance": "Q-C",
+        "creator_adoption": "T05 Q-B/Q-F"
       },
       {
         "field": "dependencies",
         "source": "lf_activo_relaciones.relacion_tipo/relacionado_codigo; step next_if_pass/next_if_blocked; staged program depends_on",
         "disposition": "Relations are not automatically execution edges; typed required/conditional/informational mapping pending.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "PARTIAL",
+        "gap": "Distinguish declared blocking, conditional and informational edges from ordinary asset relationships.",
+        "completion_stage": "T04",
+        "acceptance": "Q-A",
+        "creator_adoption": "T05 Q-B/Q-F"
       },
       {
         "field": "preconditions",
         "source": "step input_required/block_condition; existing admission/entry guard and scope",
         "disposition": "Exact acceptance applicability per contract; no invented predicate.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "PARTIAL",
+        "gap": "Exact typed readiness predicates and authority; reject guessed applicability.",
+        "completion_stage": "T04",
+        "acceptance": "Q-A/Q-D",
+        "creator_adoption": "T05 Q-B/Q-F"
       },
       {
         "field": "postconditions",
         "source": "step pass_condition/fail_condition/output_payload/required_evidence_keys",
         "disposition": "Reuse acceptance; explicit downstream enablement not uniform.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "PARTIAL",
+        "gap": "Exact acceptance and downstream enablement, preserving completed receipts.",
+        "completion_stage": "T04",
+        "acceptance": "Q-A/Q-D",
+        "creator_adoption": "T05 Q-B/Q-F"
       },
       {
         "field": "constraints",
         "source": "component activation.consumer_scope; capability owner_scope/entry_guard; execution pin EFFECT_SCOPE; step attempt.effect_class",
         "disposition": "Resource and cost constraints require applicable existing policy.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "PARTIAL",
+        "gap": "Applicable effect/scope ceiling, resource/conflict limits and cost policy; no arbitrary defaults.",
+        "completion_stage": "T04",
+        "acceptance": "Q-K/Q-L/Q-N",
+        "creator_adoption": "T05 Q-B/Q-F"
       },
       {
         "field": "composition",
         "source": "operation_code/step_id; program binding predecessor receipts; execution manifest",
         "disposition": "Parent/child and causal references exist; arbitrary topology unqualified.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "PARTIAL",
+        "gap": "Nested parent/child boundaries, correlation and ready frontier beyond declared linear order.",
+        "completion_stage": "T04",
+        "acceptance": "Q-A/Q-H",
+        "creator_adoption": "T05 Q-B/Q-F"
       },
       {
         "field": "parallelism",
         "source": "execution lease_fence/lease_owner; dispatch claim; combine_program_recovery",
         "disposition": "Conservative join supported; conflict keys and exact ancestor dedup unqualified.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "PARTIAL",
+        "gap": "Proven independence, conflict keys, limits, join acceptance; conservative existing budget sum retained, exact dedup conditional.",
+        "completion_stage": "T04",
+        "acceptance": "Q-A/Q-K/Q-L",
+        "creator_adoption": "T05 Q-B/Q-F"
       },
       {
         "field": "compatibility",
         "source": "component contract_sha256/revision_sha256; succession disposition; manifest compatibility.provided_interfaces/interface_discovery",
         "disposition": "L09 reused; one current manifest declares interfaces; executable support limited.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "PARTIAL",
+        "gap": "Exact signatures, scope and qualified substitution for each applicable interface; L09 reused; second provider actual consumption.",
+        "completion_stage": "T03",
+        "acceptance": "Q-C/Q-N",
+        "creator_adoption": "T05 Q-B/Q-F"
       },
       {
         "field": "validation",
         "source": "step mini_judge_code/pass_condition/required_evidence_keys; component activation.qualification_id; capability validator_ref",
         "disposition": "Judge/resolver as applicable, no universal extra judgment dispatch.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "EXISTING_SOURCE_NOT_UNIVERSALLY_QUALIFIED",
+        "completion_stage": "T03 mapping verification; T05 creator adoption"
       },
       {
         "field": "recovery",
         "source": "lf_execution_continuation_decide_v1; execution checkpoint_seq/checkpoint_payload; runner.resolve_incident",
         "disposition": "Reuse existing recovery, exact mapping of per-type recovery references pending.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "EXISTING_SOURCE_NOT_UNIVERSALLY_QUALIFIED",
+        "completion_stage": "T03 mapping verification; T05 creator adoption"
       },
       {
         "field": "short_route",
         "source": "lf_activos.ruta_esperada/url; selection source_ref/source_revision; capability source_ref; operation source_repo/source_paths; step resolver_ref",
         "disposition": "Resolve via existing authorized adapter; locator grants no authority.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "EXISTING_SOURCE_NOT_UNIVERSALLY_QUALIFIED",
+        "completion_stage": "T03 mapping verification; T05 creator adoption"
       },
       {
         "field": "revision",
         "source": "component revision_sha256/contract_sha256; capability current.version/manifest_sha256; selection source_revision; operation step source_sha; execution pins",
         "disposition": "Preserve pins; qualified succession only.",
-        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED",
+        "coverage": "EXISTING_SOURCE_NOT_UNIVERSALLY_QUALIFIED",
+        "completion_stage": "T03 mapping verification; T05 creator adoption"
       }
     ],
     "subresponsibility_matrix": [
@@ -1867,7 +1934,7 @@
         "block": "C",
         "alternative": "Reuse L09 and #5988 draft; existing typed discovery and authenticated readback.",
         "impact": "UNKNOWN",
-        "decision": "T03 qualify exact #5988 compatible consumer path; classify actual diff/impact before promotion; no per-provider wiring assumed universal.",
+        "decision": "T03 qualify exact #5988 compatible consumer path; classify actual diff/impact before promotion; no per-provider wiring assumed universal. #5988 as-is cutover has high availability risk when base activation absent; staged redesign/qualification required.",
         "implementation_eligible": false,
         "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
       },
@@ -1968,8 +2035,178 @@
         "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
       }
     ],
-    "closure": "C4 documentary ownership table and exact available interfaces mapped. O impact unknown for unscoped future changes; this is an explicit no-implementation disposition, not qualification. Before T03 choose bounded increment and evidence its impact; #5988 remains draft. T02 technical closure partial until applicable field-by-type mappings, exact owner binding and impact for selected increment are evidenced.",
+    "closure": "K1 exact first increment risk and safe staged alternative; K2 13 types mapped with execution limits; K3 11 partial fields assigned gaps/stages; C4 retained. T02 documentary design closed per owner-provided conditions; no runtime qualification claimed. T03 starts #5988 read-only qualification; as-is publication blocked under O pending safe cutover proof. Other unknown impact dispositions stay non-implemented.",
     "trace": "Preserves all A–O definitions, legacy lots and Q cases; no removal.",
-    "next": "T03 only for separately eligible qualified increment; unresolved high/critical/unknown impact remains non-implemented."
+    "next": "T03 only for separately eligible qualified increment; unresolved high/critical/unknown impact remains non-implemented.",
+    "type_mapping": [
+      {
+        "type": "HARNESS",
+        "canonical_sources": "Existing operation/step contracts, execution pins, dispatch and adaptive context",
+        "execution_route": "Existing Harness admission/dispatch, not component execution adapter",
+        "stage": "T04",
+        "field_policy": "Apply 17 information requirements by type, REQUIRED/CONDITIONAL/NOT_APPLICABLE with evidence; no new registry or columns. Operational binding remains qualification-dependent."
+      },
+      {
+        "type": "PROFILE",
+        "canonical_sources": "lf_activos; lf_profile_selection_registry_v1; existing profile invocation binding",
+        "execution_route": "Existing profile owner/Creator and admitted profile execution; no FACT_PRODUCER/EVALUATOR inference",
+        "stage": "T03/T05",
+        "field_policy": "Apply 17 information requirements by type, REQUIRED/CONDITIONAL/NOT_APPLICABLE with evidence; no new registry or columns. Operational binding remains qualification-dependent."
+      },
+      {
+        "type": "PROFILE_CREATOR",
+        "canonical_sources": "CREACION_PERFIL_LF operation/step contracts; skills/profile_creator; lf_creator_pinned_context_v1",
+        "execution_route": "Existing Creator route; remove fixed-hash debt only after qualified succession; no new adapter assumed",
+        "stage": "T05",
+        "field_policy": "Apply 17 information requirements by type, REQUIRED/CONDITIONAL/NOT_APPLICABLE with evidence; no new registry or columns. Operational binding remains qualification-dependent."
+      },
+      {
+        "type": "SKILL",
+        "canonical_sources": "lf_activos; lf_skill_selection_registry_v1; existing skill source/handler binding",
+        "execution_route": "Existing skill invocation authority; no execution_supported inferred",
+        "stage": "T03/T05",
+        "field_policy": "Apply 17 information requirements by type, REQUIRED/CONDITIONAL/NOT_APPLICABLE with evidence; no new registry or columns. Operational binding remains qualification-dependent."
+      },
+      {
+        "type": "CAPABILITY",
+        "canonical_sources": "lf_capability_registry/version_registry/current; manifest and selector",
+        "execution_route": "Existing entry guard and capability binding; only declared interfaces qualify",
+        "stage": "T03",
+        "field_policy": "Apply 17 information requirements by type, REQUIRED/CONDITIONAL/NOT_APPLICABLE with evidence; no new registry or columns. Operational binding remains qualification-dependent."
+      },
+      {
+        "type": "OPERATION",
+        "canonical_sources": "lf_operation_registry/steps/step_contracts; lf_operation_execution",
+        "execution_route": "Existing operation admission and execution, not generic component execution. Registry OPERATION execution_supported=false; qualification_subject_type and all four adapters NULL.",
+        "stage": "T04",
+        "field_policy": "Apply 17 information requirements by type, REQUIRED/CONDITIONAL/NOT_APPLICABLE with evidence; no new registry or columns. Operational binding remains qualification-dependent."
+      },
+      {
+        "type": "SKILL_CREATOR",
+        "canonical_sources": "Existing Skill Creator source and operation/step contracts",
+        "execution_route": "Existing creator authority; shared descriptor output to be qualified, no new creator assumed",
+        "stage": "T05",
+        "field_policy": "Apply 17 information requirements by type, REQUIRED/CONDITIONAL/NOT_APPLICABLE with evidence; no new registry or columns. Operational binding remains qualification-dependent."
+      },
+      {
+        "type": "STEP",
+        "canonical_sources": "lf_operation_steps/lf_operation_step_contracts; attempts and pins",
+        "execution_route": "Existing admitted operation dispatch; no standalone arbitrary execution",
+        "stage": "T04",
+        "field_policy": "Apply 17 information requirements by type, REQUIRED/CONDITIONAL/NOT_APPLICABLE with evidence; no new registry or columns. Operational binding remains qualification-dependent."
+      },
+      {
+        "type": "JUDGE",
+        "canonical_sources": "Existing mini_judge_code, qualification and evaluator contract where applicable",
+        "execution_route": "Only registered EVALUATOR family has live component execution adapter; not all judges are EVALUATOR",
+        "stage": "T03/T05",
+        "field_policy": "Apply 17 information requirements by type, REQUIRED/CONDITIONAL/NOT_APPLICABLE with evidence; no new registry or columns. Operational binding remains qualification-dependent."
+      },
+      {
+        "type": "PRODUCER",
+        "canonical_sources": "Existing source contracts/resolvers; FACT_PRODUCER candidate #5988",
+        "execution_route": "Existing competent producer route; draft adapter not live. No universal producer type assumption.",
+        "stage": "T03",
+        "field_policy": "Apply 17 information requirements by type, REQUIRED/CONDITIONAL/NOT_APPLICABLE with evidence; no new registry or columns. Operational binding remains qualification-dependent."
+      },
+      {
+        "type": "DECISION",
+        "canonical_sources": "Existing Núcleo/operation acceptance contracts and step outputs",
+        "execution_route": "Existing decision authority; no generic DECISION execution adapter evidenced",
+        "stage": "T05",
+        "field_policy": "Apply 17 information requirements by type, REQUIRED/CONDITIONAL/NOT_APPLICABLE with evidence; no new registry or columns. Operational binding remains qualification-dependent."
+      },
+      {
+        "type": "VALIDATOR",
+        "canonical_sources": "Existing validator_ref, qualification and step contract",
+        "execution_route": "Existing competent validator; EVALUATOR only when exact registered contract supports it",
+        "stage": "T05",
+        "field_policy": "Apply 17 information requirements by type, REQUIRED/CONDITIONAL/NOT_APPLICABLE with evidence; no new registry or columns. Operational binding remains qualification-dependent."
+      },
+      {
+        "type": "SOLUTION",
+        "canonical_sources": "lf_activos and existing source/changeset/qualification references where applicable",
+        "execution_route": "Descriptive artifact; invocation not applicable unless admitted executable operation/contract exists",
+        "stage": "T05",
+        "field_policy": "Apply 17 information requirements by type, REQUIRED/CONDITIONAL/NOT_APPLICABLE with evidence; no new registry or columns. Operational binding remains qualification-dependent."
+      }
+    ],
+    "first_increment_impact": {
+      "pr": 5988,
+      "head": "2fba2bdc2d500c051d1308332103a6372127dea9",
+      "source": "supabase/migrations/20261215223000_lf_component_fact_producer_base_v1.sql",
+      "existing_predecessor": "supabase/migrations/20261215163000_lf_harness_d03_generic_materializer_v1.sql",
+      "live_readback": {
+        "materializer_present": true,
+        "producer_present": true,
+        "FACT_PRODUCER_registered": 0
+      },
+      "affected": [
+        {
+          "consumer": "private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)",
+          "effect": "Direct D03 Harness facts branch changes from original producer call to qualified declaration resolver; generic external producer receipt branch unchanged."
+        },
+        {
+          "consumer": "private.lf_component_type_bound_v1 / lf_component_contract_v1 / lf_component_scope_v1 / lf_component_revision_admit_v1 / lf_component_resolve_pins_v1",
+          "effect": "Extend static dispatch for FACT_PRODUCER; preserve EVALUATOR and OPERATION existing paths; source of shared dispatcher changes, not unchanged hash claim for this first family."
+        },
+        {
+          "consumer": "public.lf_qualification_receipts / public.lf_test_requirement_bindings",
+          "effect": "Broaden subject-type CHECK; preserve all existing values."
+        },
+        {
+          "consumer": "public.lf_creator_pinned_context_v1",
+          "effect": "Indirect EVALUATOR consumer via shared resolver; exact regression needed; no Creator source change."
+        },
+        {
+          "consumer": "public.lf_execution_transition_check_v1 and public.lf_execution_facts_v1",
+          "effect": "Existing direct producer/transition path remains unchanged by intended patch; verify definitions."
+        },
+        {
+          "consumer": "D03 downstream normative consumers of prepared fact material",
+          "effect": "If producer binding missing, ambiguous, revoked or invalid, D03 returns UNDETERMINED/FACT_MATERIAL_READBACK_UNAVAILABLE; affected obligation cannot proceed; no effect authority granted."
+        }
+      ],
+      "limits": "Catalog textual reference query identifies direct installed functions, not exhaustive indirect consumer graph. Actual occurrences and affected callers require scoped deployment readback.",
+      "critical_finding": "Migration registers base/minor revisions but does not activate either: activation needs real receipt and Train authority. It replaces D03 inside same migration; resolver returns NULL when no valid unique root activation. Thus publishing as-is before separately accredited activation can block existing D03 obligations even though original producer remains intact. Fixture tests activate base before materializer invocation and do not prove safe deployment ordering.",
+      "impact_as_proposed": "HIGH_AVAILABILITY_RISK_CONDITIONAL_ON_UNACTIVATED_CUTOVER",
+      "classification_basis": "Known direct working D03 path would become dependent on missing activation; no invented numeric threshold. O prohibits as-is publication; a bounded staged alternative can be assessed.",
+      "staged_alternative": "Separate non-effect registry/qualification from D03 consumer switch; preserve original admitted D03 route until exact base activation is accredited, unique and current; qualify minor successor separately. Existing qualification/Train authority only. No runtime fallback that bypasses an applicable active guard.",
+      "rollback": "Before commit: transactional migration rollback if exact preimage mismatch. After publication: authorized forward restoration of only D03 call to exact prior definition if governed impact/rollback disposition permits; verify owner/ACL, sealed occurrence identity and readback; preserve append-only component revisions, activations, succession and historical receipts. Do not delete history or mutate old pins. Qualify rollback in isolated PG17 before publication; no rollback claimed executed.",
+      "eligibility": "READ_ONLY_QUALIFICATION_ALLOWED; AS_IS_PROMOTION_BLOCKED_PENDING_SAFE_CUTOVER_PROOF_AND_OWNER_OK",
+      "required_T03": [
+        "Exact HEAD CI/logs and fixture scope",
+        "Negative D03 before activation plus preserved pre-cutover continuity",
+        "Real qualification/activation authority and deployment ordering proof; no production writes in T03",
+        "Compatible successor and exact consumer regression, unchanged original producer and existing EVALUATOR behavior",
+        "Authorized forward rollback test and scoped consumer reconciliation"
+      ]
+    },
+    "telemetry_correction": {
+      "attempts": 57,
+      "non_null": {
+        "tokens_in": 0,
+        "tokens_out": 57,
+        "judge_tokens_in": 0,
+        "judge_tokens_out": 0,
+        "model_calls": 0,
+        "judge_model_calls": 0,
+        "worker_ms": 0,
+        "judge_ms": 0,
+        "harness_overhead_ms": 57,
+        "artifact_bytes": 57
+      },
+      "telemetry_source": {
+        "ESTIMATED": 57
+      },
+      "disposition": "Columns exist; real token producer/collection not accredited. Reuse existing attempt recorder; identify actual provider/worker/judge telemetry source, bind provenance and distinguish estimated/observed/unavailable. No extra LLM or measurement dispatch; where provider usage unavailable report unknown. T04/Q-M; no unmeasured savings."
+    },
+    "reviewer_conditions": {
+      "K1": "Addressed by first_increment_impact",
+      "K2": "Addressed by type_mapping",
+      "K3": "Addressed by descriptor_mapping partial coverage/gap/completion_stage",
+      "M": "Corrected measured telemetry provenance",
+      "reviewer": "Owner-provided Claude verdict 2026-12-16 01:23 Lima"
+    }
   }
 }
