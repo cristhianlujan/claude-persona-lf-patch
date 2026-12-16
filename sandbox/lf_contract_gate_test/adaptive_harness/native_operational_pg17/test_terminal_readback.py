@@ -1397,6 +1397,16 @@ class RefusalRecovery(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED"):
             m["repair_disposition"](answer,self.original,self.contract,require_actionable=True)
         report["actions"][0]["evidence_refs"]=[self.ref]
+        selected=report["alternatives"][0]
+        selected.update(assessment="REJECTED_REPORTED",evidence_refs=[self.ref])
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED"):
+            m["repair_disposition"](answer,self.original,self.contract,require_actionable=True)
+        selected.update(assessment="VIABLE_REPORTED",evidence_refs=[self.ref])
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED"):
+            m["repair_disposition"](answer,self.original,self.contract,require_actionable=True)
+        report["recommendation"]["evidence_refs"]=[self.ref]
+        self.assertEqual(m["repair_disposition"](answer,self.original,self.contract,require_actionable=True),
+                         ("SEPARATE_AUTHORITY_REQUIRED",None))
         del report["requirement_review"]["impact"]
         with self.assertRaisesRegex(RuntimeError,"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED"):
             m["repair_disposition"](answer,self.original,self.contract,require_actionable=True)

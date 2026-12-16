@@ -223,6 +223,10 @@ def validate_native_recovery_handoff(report, evidence_refs):
     require(isinstance(recommendation,dict) and set(recommendation)=={"alternative_id","reason","evidence_refs"}
             and recommendation["alternative_id"] in ids and nonempty(recommendation["reason"])
             and refs(recommendation["evidence_refs"]),"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
+    selected=next(a for a in alternatives if a["id"]==recommendation["alternative_id"])
+    require(selected["assessment"]!="REJECTED_REPORTED"
+            and (selected["assessment"]!="VIABLE_REPORTED" or bool(recommendation["evidence_refs"])),
+            "NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
     actions=report["actions"]
     require(isinstance(actions,list) and 1<=len(actions)<=12,
             "NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
