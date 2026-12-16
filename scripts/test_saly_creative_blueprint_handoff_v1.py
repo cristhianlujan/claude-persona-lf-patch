@@ -508,6 +508,20 @@ class BlueprintTest(unittest.TestCase):
             history=cycle["payload"]["history"]
         return bridge,packet,cycles
 
+    def test_native_review_roundtrip_preserves_artifact_and_receipt(self):
+        bridge, packet, rows = self.native_review_fixture()
+        # Simulate actual Git artifact transport with recursively sorted keys.
+        # Verify full sealed cycle, not merely the projected verdict.
+        prior = None
+        for i, original in enumerate(rows, 1):
+            stored = json.loads(json.dumps(original, ensure_ascii=False, sort_keys=True))
+            self.assertEqual(stored, original)
+            result = bridge["evaluate_artifact"](packet, stored, program_sha256="a"*64,
+                                                 attempt=i, prior=prior)
+            self.assertEqual(result["cycle_sha256"], original["cycle"]["sha256"])
+            self.assertEqual(result["attempt"], i)
+            prior = stored
+
     def test_native_review_linear_three_total(self):
         b,p,rows=self.native_review_fixture()
         prior=None
