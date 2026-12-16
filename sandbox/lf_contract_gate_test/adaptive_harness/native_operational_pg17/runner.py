@@ -2011,9 +2011,11 @@ def previous_recovery_receipt(receiver,mandate,initial=None):
         if prs and not any(x.get("number")==receiver.pr_number for x in prs):
             continue
         channel=recovery_channel(run)
-        # Historical reruns mutate aggregate run metadata. Recovery provenance
-        # is pinned to attempt 1, so validate the exact attempt-1 metadata.
-        run=receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
+        # Historical reruns mutate aggregate metadata to the latest attempt.
+        # Preserve ordinary attempt-1 runs as-is (including in-flight fixtures);
+        # pin to the immutable attempt-1 endpoint only after a rerun exists.
+        if run.get("run_attempt")!=1:
+            run=receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
         require(run.get("run_attempt")==1 and recovery_channel(run)==channel,code)
         # Inspect status only until terminal. A skipped opposite channel has
         # no carrier; it must not wait on unrelated jobs in the same workflow.
@@ -2037,7 +2039,9 @@ def previous_recovery_receipt(receiver,mandate,initial=None):
                 break
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             time.sleep(5)
-            run=receiver.gh(f"{root}/runs/{run['id']}")
+            refreshed=receiver.gh(f"{root}/runs/{run['id']}")
+            run=(receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
+                 if refreshed.get("run_attempt")!=1 else refreshed)
         selected=recovery_job(jobs,channel)
         if not selected:
             continue
@@ -2069,6 +2073,8 @@ def previous_recovery_receipt(receiver,mandate,initial=None):
         except (ValueError,KeyError,TypeError,OSError) as exc:
             raise RuntimeError(code) from exc
         again=receiver.gh(f"{root}/runs/{run['id']}")
+        if again.get("run_attempt")!=1:
+            again=receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
         require(again.get("head_sha")==old and again.get("run_attempt")==1
                 and again.get("status")=="completed" and recovery_channel(again)==channel,code)
         archives.append(prior)
