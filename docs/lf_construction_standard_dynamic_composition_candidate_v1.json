@@ -2199,7 +2199,9 @@
       "telemetry_source": {
         "ESTIMATED": 57
       },
-      "disposition": "Columns exist; real token producer/collection not accredited. Reuse existing attempt recorder; identify actual provider/worker/judge telemetry source, bind provenance and distinguish estimated/observed/unavailable. No extra LLM or measurement dispatch; where provider usage unavailable report unknown. T04/Q-M; no unmeasured savings."
+      "disposition": "Columns exist; real token producer/collection not accredited. Reuse existing attempt recorder; identify actual provider/worker/judge telemetry source, bind provenance and distinguish estimated/observed/unavailable. No extra LLM or measurement dispatch; where provider usage unavailable report unknown. T04/Q-M; no unmeasured savings.",
+      "formula": "tokens_out = ceil(artifact_bytes / 4) for all 57 observed attempts; all 57 telemetry_source ESTIMATED; no measured tokens accredited.",
+      "T04_requirement": "Reuse existing telemetry_source; MEASURED only for actual provider/worker/judge usage with provenance; ESTIMATED for derived values (including artifact_bytes/4), unavailable remains unknown; no new columns or extra dispatch. Validate available enum/contract before implementation."
     },
     "reviewer_conditions": {
       "K1": "Addressed by first_increment_impact",
@@ -2207,6 +2209,11 @@
       "K3": "Addressed by descriptor_mapping partial coverage/gap/completion_stage",
       "M": "Corrected measured telemetry provenance",
       "reviewer": "Owner-provided Claude verdict 2026-12-16 01:23 Lima"
+    },
+    "reviewer_closure": {
+      "result": "APPROVED_CLOSED",
+      "reviewer": "Owner-provided Claude verdict 2026-12-16 01:47 Lima",
+      "K1_K2_K3": "3/3"
     }
   }
 }
