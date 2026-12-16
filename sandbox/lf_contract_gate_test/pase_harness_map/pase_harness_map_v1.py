@@ -85,7 +85,7 @@ def validate_rules(rules: Any) -> dict:
     if not isinstance(order, list) or len(order) != len(set(order)) or sorted(order) != expected_order:
         raise RulesError("FAIL_HM_RULES_ACTIVATION_ORDER")
     scope = rules.get("scope")
-    if (not isinstance(scope, dict) or scope.get("status") not in {"PROVISIONAL", "FINAL"}
+    if (not isinstance(scope, dict) or "status" in scope
             or scope.get("applies_when_map_block") is not True
             or not isinstance(scope.get("applies_when_label_prefixes"), list)
             or not set(scope["applies_when_label_prefixes"]) <= set(LABEL_FAMILIES)):
@@ -283,7 +283,6 @@ def evaluate(pr: dict, rules: dict, mod) -> dict:
         "carrier": CARRIER,
         "pr": view["number"],
         "head_sha": view["head_sha"],
-        "scope_status": scope["status"],
         "in_scope": in_scope,
         "out_of_map": marked,
         "status": status,
@@ -306,7 +305,7 @@ def _escape(value: str) -> str:
 
 def render_markdown(result: dict) -> str:
     lines = [f"### PASE / harness-map — {result['status']}",
-             f"- PR #{result['pr']} head `{result['head_sha']}`; alcance `{result['scope_status']}`"]
+             f"- PR #{result['pr']} head `{result['head_sha']}`"]
     if result["out_of_map"] is not None:
         lines.append(f"- fuera-de-mapa: {result['out_of_map']['reason'] or '(sin motivo)'}")
     lines += ["", "| control | modo | resultado | código | afecta | corrección |",

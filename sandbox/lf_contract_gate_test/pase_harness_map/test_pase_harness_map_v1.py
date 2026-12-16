@@ -191,7 +191,8 @@ class RulesContract(unittest.TestCase):
         self.assertEqual({c["carrier"] for c in RULES["controls"]}, {"PASE_HARNESS_MAP"})
         self.assertEqual(RULES["activation_order"], ["HM02", "HM01", "HM05", "HM04"])
         self.assertEqual(RULES["advisory_only"], ["HM03"])
-        self.assertEqual(RULES["scope"]["status"], "PROVISIONAL")
+        self.assertNotIn("status", RULES["scope"])  # sin marca de provisional
+        self.assertEqual(RULES["scope"]["applies_when_label_prefixes"], ["blk:", "t:", "dec:"])
 
     def test_invalid_rules_fail_closed(self):
         for mutate, code in (
@@ -203,6 +204,7 @@ class RulesContract(unittest.TestCase):
             (lambda r: r["controls"].pop(), "FAIL_HM_RULES_CONTROL_SET"),
             (lambda r: r["controls"][0].update(carrier="OTRO"), "FAIL_HM_RULES_CONTROL_CARRIER"),
             (lambda r: r["controls"][3].update(implemented=True), "FAIL_HM_RULES_IMPLEMENTED_DRIFT"),
+            (lambda r: r["scope"].update(status="PROVISIONAL"), "FAIL_HM_RULES_SCOPE"),
         ):
             rules = copy.deepcopy(RULES)
             mutate(rules)
