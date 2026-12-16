@@ -40,7 +40,7 @@ def read_rubric():
             and len(ids)==len(set(ids))==30 and set(CORE)<=set(ids),"VISUAL_RUBRIC_INVALID")
     return {"sha256":sha256(raw).hexdigest(),"rubric":r}
 
-def specialize(payload, art_response):
+def specialize(payload, art_response, *, anti_ai=None):
     p=deepcopy(payload)
     p.update(schema="SALY_BLUEPRINT_SPECIALIZED_REVIEW_REQUEST_V2", specialization=read_rubric(),
              required_current_criteria=list(CORE), future_facet_criteria=sorted(DEFERABLE),
@@ -54,6 +54,14 @@ def specialize(payload, art_response):
     p["instruction"] += """
 Usa JUEZ_COMUNICACION_VISUAL_V1 y su rúbrica completa como especialidad. Evalúa el artefacto, no al autor. Primero decide aplicabilidad de las 30 filas; después juzga cada faceta activa. En criteria devuelve exactamente los 30 IDs de rúbrica, cada uno con una lista no vacía de objetos con los facet_fields. id es único dentro del criterio. APLICA e INCIERTA son BLUEPRINT; DIFERIDA solo para una faceta de verificación de imagen posterior RENDERED en criterios future_facet_criteria. NO_APLICA solo con motivo contextual, nunca por evidencia ausente. Los required_current_criteria deben conservar una faceta actual APLICA o INCIERTA, aun si otra se difiere. Usa PASS/ADJUST/NOT_ASSESSABLE para APLICA y solo NOT_ASSESSABLE para INCIERTA; para NO_APLICA o DIFERIDA usa status null, no emitas juicio ni afirmes aprobación. reason y trigger explican aplicabilidad; evidence_required identifica evidencia proporcional (lista de textos); layer_ids y source_refs referencian elementos reales; evidence y action explican observación, impacto y ajuste o preservación. Para ADJUST cita al menos una capa o campo real. Para facetas inactivas deja evidence y action vacíos y layer_ids/source_refs vacíos. Para NO_APLICA deja evidence_required vacío; para DIFERIDA declara evidencia futura necesaria. No compenses un defecto material con otras fortalezas. No deduzcas que las alternativas fueron conceptualmente distintas solo por sus nombres; si falta evidencia para esa conclusión, indica la limitación. No inventes mediciones de imagen. La proyección a cinco lentes es mecánica, no la redactes tú.
 """
+    if anti_ai is not None:
+        guide = anti_ai["guidance"]
+        required = ("VIS-D06.02", "VIS-D10.01", "VIS-D09.01")
+        require(guide["schema"] == "LF_VISUAL_ANTI_PATTERN_AI_GUIDANCE_V1" and guide["effect_authority"] is False
+                and tuple(guide["mapped_criteria"]) == required, "ANTI_AI_GUIDANCE_INVALID")
+        p["anti_pattern_ai"] = deepcopy(anti_ai)
+        p["required_current_criteria"] = sorted(set(p["required_current_criteria"]) | set(required))
+        p["instruction"] += "\n" + guide["judge_instruction"] + "\nUsa id ANTI_PATTERN_AI exactamente una vez en cada uno de los tres criterios indicados, con aplicabilidad APLICA o INCIERTA y evidencia del plan."
     return p
 
 def project(payload,response):
@@ -89,6 +97,11 @@ def project(payload,response):
             else:
                 require(f["status"] is None and f["evidence"]=="" and f["action"]==""
                         and not f["layer_ids"] and not f["source_refs"],"VISUAL_INACTIVE_VERDICT:"+cid)
+        anti = payload.get("anti_pattern_ai")
+        if anti is not None and cid in anti["guidance"]["mapped_criteria"]:
+            selected = [f for f in active if f["id"] == "ANTI_PATTERN_AI"]
+            require(len(selected) == 1, "VISUAL_ANTI_AI_FACET_REQUIRED:"+cid)
+            require(bool(selected[0]["layer_ids"] or selected[0]["source_refs"]), "VISUAL_ANTI_AI_SOURCE_REQUIRED:"+cid)
         require("NO_APLICA" not in states or len(states)==1,"VISUAL_EXCLUSION_CONTRADICTORY:"+cid)
         require(cid not in payload["required_current_criteria"] or bool(active),"VISUAL_CURRENT_DUTY_HIDDEN:"+cid)
         projected.setdefault(row["lens"],[]).extend((cid,f) for f in active)

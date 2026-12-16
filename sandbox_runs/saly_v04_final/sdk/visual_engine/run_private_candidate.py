@@ -121,7 +121,7 @@ def main():
                                                         context_id=args.context_id, expected_sha=args.standard_manifest_sha256)
                     else:
                         identity = identity_context(args.manifest.read_bytes(), args.manifest_sha256)
-                    packet = request_blueprint(strategy, identity, enriched=not args.baseline_blueprint)
+                    packet = request_blueprint(strategy, identity, enriched=not args.baseline_blueprint, anti_ai=not args.baseline_blueprint)
                     result = packet if args.art_response is None else accept_blueprint(
                         packet, json.loads(args.art_response.read_text(encoding='utf-8')), strategy, identity)
                     cycle = None
@@ -129,8 +129,8 @@ def main():
                         from saly_creative_blueprint_handoff_v1 import review_blueprint_cycle, bind_reviewed_identity
                         history = [] if args.review_history is None else json.loads(args.review_history.read_text(encoding='utf-8'))
                         review_response = None if args.review_response is None else json.loads(args.review_response.read_text(encoding='utf-8'))
-                        # New V2 candidate reviews use the specialization; replay existing V1 histories without rewriting them.
-                        specialized = not history or history[0]['review_response']['schema'] != 'SALY_BLUEPRINT_PREVENTIVE_REVIEW_RESPONSE_V1'
+                        # Current candidate requires the specialized anti-AI facets; stale histories fail binding rather than reset.
+                        specialized = True
                         cycle = review_blueprint_cycle(result, strategy, identity, history, review_response, specialized=specialized)
                         state = cycle['payload']['state']
                         if state != 'BLUEPRINT_REVIEW_PASS' or not args.identity_only:

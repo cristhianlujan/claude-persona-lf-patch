@@ -337,5 +337,53 @@ class BlueprintTest(unittest.TestCase):
         self.assertIsNone(result["payload"]["receipts"][-1]["payload"]["response"]["criteria"]["VIS-D08.01"][1]["status"])
         self.assertEqual(result["payload"]["state"],"BLUEPRINT_REVIEW_PASS")
 
+
+    def anti_ai_artifact(self):
+        _, response = self.enriched_fixture()
+        req = request_blueprint(self.strategy,self.identity,enriched=True,anti_ai=True)
+        response["request_sha256"] = req["sha256"]
+        return accept_blueprint(req,response,self.strategy,self.identity)
+
+    def anti_ai_response(self, art, history, status="PASS", omit=False):
+        pending=review_blueprint_cycle(art,self.strategy,self.identity,history,specialized=True)
+        packet=pending["payload"]["review_request"]
+        r={"schema":"SALY_BLUEPRINT_SPECIALIZED_REVIEW_RESPONSE_V2","request_sha256":packet["sha256"],
+           "criteria":{x["id"]:[{"id":"CURRENT","applicability":"APLICA","phase":"BLUEPRINT",
+             "reason":"Fixture relevant","trigger":"Brief","evidence_required":["Plan"],
+             "status":"PASS","layer_ids":["scene"],"source_refs":["brief"],
+             "evidence":"Fixture plan evidence.","action":"Conservar."}]
+             for x in packet["payload"]["specialization"]["rubric"]["criteria"]}}
+        for cid in packet["payload"]["anti_pattern_ai"]["guidance"]["mapped_criteria"]:
+            if omit and cid=="VIS-D10.01":
+                continue
+            extra=copy.deepcopy(r["criteria"][cid][0])
+            extra.update(id="ANTI_PATTERN_AI")
+            if cid=="VIS-D10.01":
+                extra.update(status=status,evidence="Fixture contextual pattern review.",action="Reinterpretar si afecta el objetivo.")
+            r["criteria"][cid].append(extra)
+        return r
+
+    def test_anti_ai_cannot_skip_specialized_judge(self):
+        art=self.anti_ai_artifact()
+        with self.assertRaisesRegex(ValueError,"ANTI_AI_SPECIALIZED_REVIEW_REQUIRED"):
+            review_blueprint_cycle(art,self.strategy,self.identity,[])
+        with self.assertRaisesRegex(ValueError,"ANTI_AI_REVIEW_CYCLE_REQUIRED"):
+            bind_identity_snapshot(art,self.strategy,self.identity)
+
+    def test_anti_ai_required_facet(self):
+        art=self.anti_ai_artifact()
+        with self.assertRaisesRegex(ValueError,"VISUAL_ANTI_AI_FACET_REQUIRED"):
+            review_blueprint_cycle(art,self.strategy,self.identity,[],self.anti_ai_response(art,[],omit=True),specialized=True)
+
+    def test_anti_ai_contextual_result_and_bound_cycle(self):
+        art=self.anti_ai_artifact()
+        one=review_blueprint_cycle(art,self.strategy,self.identity,[],self.anti_ai_response(art,[],status="ADJUST"),specialized=True)
+        self.assertEqual(one["payload"]["state"],"RETURN_TO_ART_DIRECTION")
+        self.assertIn("ANTI_PATTERN_AI",one["payload"]["findings"]["visual_language"]["action"])
+        history=one["payload"]["history"]
+        two=review_blueprint_cycle(art,self.strategy,self.identity,history,self.anti_ai_response(art,history),specialized=True)
+        self.assertEqual(two["payload"]["state"],"BLUEPRINT_REVIEW_PASS")
+        self.assertEqual(bind_reviewed_identity(art,self.strategy,self.identity,two)["payload"]["preventive_review_cycle"],two)
+
 if __name__=="__main__":
     unittest.main()
