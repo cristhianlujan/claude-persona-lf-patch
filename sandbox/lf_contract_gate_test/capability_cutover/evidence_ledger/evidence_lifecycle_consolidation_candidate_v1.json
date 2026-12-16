@@ -212,7 +212,8 @@
       "Semantic descriptor and progressive discovery acceptance must pass on representative assets before transversal methodology is accredited.",
       "Prove A–O requirements against representative workloads; no candidate becomes an enforceable obligation without operational producer/resolver and consumer impact qualification.",
       "Prove shared context and reference transport reduce redundant reads and payloads without compromising freshness, security, recovery or historical identity.",
-      "Demonstrate independent branch continuity, trace reconstruction and bounded recovery without duplicate execution or effects."
+      "Demonstrate independent branch continuity, trace reconstruction and bounded recovery without duplicate execution or effects.",
+      "New transversal requirements with high, critical or unknown architectural impact are not implemented as proposed; prove proportionate redesign and preserved compatible consumers before proceeding."
     ],
     "limits": "Definition only; no new active gate or runtime. Do not mark universal applicability proven before representative cross-component tests. Transversal standard update requires its governed promotion; this candidate records the proposed extension. G–O are design requirements only; exact existing coverage, feasibility and measured performance remain to be inventoried and qualified. No additional mandatory execution, catalog, database, or transport is authorized by this definition.",
     "semantic_descriptor": {
@@ -366,7 +367,7 @@
       {
         "stage": "T02",
         "goal": "Consolidate common descriptive, composition, context, reference, consistency, observability and enforceability contracts using existing authorities.",
-        "exit": "Exact field/interface mappings, compatibility and source ownership; proposed standard remains non-enforceable until qualified."
+        "exit": "Exact field/interface mappings, compatibility and source ownership; proposed standard remains non-enforceable until qualified. Include evidenced preimplementation impact assessment and disposition under O13–O17."
       },
       {
         "stage": "T03",
@@ -502,10 +503,51 @@
           "O09: Verify bounded recovery for producer unavailability.",
           "O10: Provide governed rollback or isolation for systemic regression; never silently disable critical active safeguards.",
           "O11: Detect requirements lacking operational coverage before activation and during applicable operation.",
-          "O12: Prevent local requirements from blocking independent operations outside their scope."
+          "O12: Prevent local requirements from blocking independent operations outside their scope.",
+          "O13: Assess architectural impact before constructing or implementing a new transversal requirement, including direct and indirect consumers.",
+          "O14: Do not implement the proposed requirement in its current formulation when architectural impact is high or critical; unknown impact is not authorization to implement.",
+          "O15: Seek less invasive alternatives that satisfy the same legitimate objective; redesign or discard the proposal when no proportionate safe alternative exists.",
+          "O16: Accredit proportionality of benefit against cost, complexity, compatibility, operational risk and recovery burden before implementation.",
+          "O17: Preserve functioning architecture and existing compatible consumers; do not deform the system or force widespread reconstruction solely to satisfy a new requirement."
         ],
         "activation": "Proposal may remain candidate and non-enforceable. Discover competent producer/resolver, verify qualification, end-to-end consumption, scope, temporal applicability, dependency closure, impact, recovery and rollback before existing governed activation. Existing critical rule failure isolates affected scope and routes to recovery; no silent bypass.",
-        "scope": "Rules, contracts, judges, validators, dependencies, producers, evidence obligations, profiles, skills, steps and decisions."
+        "scope": "Rules, contracts, judges, validators, dependencies, producers, evidence obligations, profiles, skills, steps and decisions.",
+        "preimplementation_impact_gate": {
+          "status": "CANDIDATE_DESIGN_NOT_ENFORCED",
+          "trigger": "Any proposed new or changed transversal obligation, before construction or implementation, not only before activation.",
+          "assessment": [
+            "Direct and transitive consumer coverage and blast radius",
+            "Contract/interface breakage and compatibility of admitted executions",
+            "Additional reads, writes, dispatches, tokens, payload transport and latency",
+            "Rework of functioning components, new mandatory dependencies and cascading failure risk",
+            "Recovery complexity, reversibility, authority and operational continuity",
+            "Expected benefit versus measured or evidenced cost and risk"
+          ],
+          "decision": [
+            {
+              "impact": "LOW",
+              "action": "Eligible for implementation after demonstrated compatibility and existing authorization."
+            },
+            {
+              "impact": "MEDIUM",
+              "action": "Only bounded adaptation with documented proportionality and affected-consumer qualification."
+            },
+            {
+              "impact": "HIGH",
+              "action": "Do not implement as proposed; redesign to reduce impact and reassess."
+            },
+            {
+              "impact": "CRITICAL",
+              "action": "Do not implement as proposed; discard if no safe proportionate alternative exists."
+            },
+            {
+              "impact": "UNKNOWN",
+              "action": "Do not implement until impact is evidenced."
+            }
+          ],
+          "evidence": "Use existing dependency maps, contract readback, qualification and baseline comparisons. Derive classification from applicable policy and concrete evidence; no invented numeric thresholds or arbitrary percentages.",
+          "boundary": "Applies to new or changed proposed requirements, not silent disabling of existing critical safeguards. Assessment is a design decision in existing governance, not a new runtime service, mandatory dispatch or parallel gate. Any necessary change of scope follows existing owner authority."
+        }
       }
     },
     "review_index": {
@@ -630,7 +672,7 @@
           "responsibility": "Existing LF construction standard, asset owners, creators, qualification and promotion authorities.",
           "input": "Proposed asset/change, impact map, reusable mechanisms, risk, performance baseline and acceptance evidence.",
           "output": "Qualified candidate, governed activation or explicit unresolved gaps; retirement closure when authorized.",
-          "mechanism": "Require reuse-first field/source mapping, compatible interface and operational evidence before promotion. Distinguish design, isolated tests, actual operation and official activation. Measure exact before/after workload; reconcile consumers and old responsibilities using retirement governance.",
+          "mechanism": "Require reuse-first field/source mapping, compatible interface and operational evidence before promotion. Distinguish design, isolated tests, actual operation and official activation. Measure exact before/after workload; reconcile consumers and old responsibilities using retirement governance. Apply O13–O17 before construction of new transversal requirements; do not treat implementation as the means of discovering whether a high-impact proposal is acceptable.",
           "trigger": "Creation, revision, requirement activation, retirement or architectural change.",
           "dependencies": "All A–O; existing construction standard and governed promotion.",
           "persistence": "Reuse existing qualification and retirement evidence; no duplicate checklist store.",
@@ -773,17 +815,17 @@
           "objective": "Prevent new requirements from making unrelated operations inoperable.",
           "responsibility": "Existing Núcleo/rule and contract promotion authorities own enforceability; Harness verifies applicability and consumption; producer/consumer owners qualify coverage.",
           "input": "Candidate obligation, scope, timing, producer/resolver contract, consumer dependency map, qualification, impact and recovery/rollback evidence.",
-          "output": "Candidate remains non-enforceable, or eligible for governed activation in exact scope/revision; scoped operational disposition.",
-          "mechanism": "Before activation discover producer/resolver, verify actual invocation and output, exact compatible consumer readback, applicability timing, direct/indirect dependency closure and no cycles. Test missing/invalid inputs, recovery and independent scope; establish rollback/isolation authority and preserve admitted pins. Activation only via existing governing route with exact qualification. During execution distinguish NOT_DUE, due pending, producer failed and unsatisfiable; enforce only applicable qualified obligations.",
-          "trigger": "New or changed requirement, dependency/provider revision, promotion, applicable runtime failure or retirement.",
+          "output": "Candidate remains non-enforceable, or eligible for governed activation in exact scope/revision; scoped operational disposition. Preimplementation impact disposition and evidenced alternative where needed.",
+          "mechanism": "Before activation discover producer/resolver, verify actual invocation and output, exact compatible consumer readback, applicability timing, direct/indirect dependency closure and no cycles. Test missing/invalid inputs, recovery and independent scope; establish rollback/isolation authority and preserve admitted pins. Activation only via existing governing route with exact qualification. During execution distinguish NOT_DUE, due pending, producer failed and unsatisfiable; enforce only applicable qualified obligations. Before construction, apply the preimplementation impact assessment in O13–O17: high/critical or unknown impact is not eligible for implementation as proposed; redesign, discard or obtain missing evidence as applicable. Medium impact requires bounded proportional adaptation and affected-consumer qualification.",
+          "trigger": "New or changed requirement, dependency/provider revision, promotion, applicable runtime failure or retirement. Include proposal/design review before any construction.",
           "dependencies": "A,B,C,D,E,F,I,K,N; existing normative, qualification and promotion mechanisms.",
           "persistence": "Reuse exact qualification/impact/activation receipts; record affected scope and revision in existing authority; no second rule registry.",
           "transport": "Contract and producer/consumer proof references over existing readback.",
-          "exceptions": "Missing operational producer, unqualified consumption, cycle, premature applicability or incompatible scope: candidate cannot activate. Active critical rule failure is not a silent bypass.",
+          "exceptions": "Missing operational producer, unqualified consumption, cycle, premature applicability or incompatible scope: candidate cannot activate. Active critical rule failure is not a silent bypass. High/critical architectural impact prohibits implementation in the proposed formulation; unknown impact blocks implementation until determined.",
           "recovery": "Isolate affected dependency branch, invoke D07 for real failure, use governed rollback or qualified successor if authorized.",
           "scalability": "Generic admission requirement applies to rules, contracts, judges, steps, producers, evidence, profiles and skills; no per-rule manual wiring.",
           "efficiency": "Validate changed dependency frontier and affected consumers proportionately; no global full scan on every ordinary invocation.",
-          "acceptance": "Negative candidate without producer/consumer, producer registered but not executable, cyclic dependency, NOT_DUE, scoped runtime outage and incompatible revision; positive end-to-end producer-consumer qualification, activation and readback with independent operations preserved."
+          "acceptance": "Negative candidate without producer/consumer, producer registered but not executable, cyclic dependency, NOT_DUE, scoped runtime outage and incompatible revision; positive end-to-end producer-consumer qualification, activation and readback with independent operations preserved. Test high, critical and unknown impact candidates refusing implementation; demonstrate a redesigned lower-impact alternative with unchanged compatible consumers, justified proportionality and preserved operational safeguards."
         }
       },
       "cross_cutting_constraints": [
