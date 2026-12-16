@@ -258,6 +258,284 @@ ROLLBACK;
           +" artifact_sha256="+hashlib.sha256(destination.read_bytes()).hexdigest()
           +" competent_judgment=false effect_authority=false", flush=True)
 
+# L01: read failure values from an isolated reproduction, not post-rollback
+# assumptions. This deliberately supports a conservative SQL subset.
+_GUARD_TOKEN=re.compile(r"\s+|--[^\n]*|/\*|\$[A-Za-z_][A-Za-z_0-9]*\$|\$\$|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|:=|#>>|->>|#>|->|<>|!=|<=|>=|.",re.S)
+
+def guard_tokens(source):
+    """Lex SQL, keeping quoted bodies/comments out of the control grammar."""
+    out=[]; pos=0
+    while pos<len(source):
+        hit=_GUARD_TOKEN.match(source,pos)
+        if hit is None:
+            raise ValueError("unrecognized SQL token")
+        token=hit.group(); end=hit.end()
+        if token=="/*":
+            depth=1
+            while depth:
+                opening=source.find("/*",end)
+                closing=source.find("*/",end)
+                if closing<0:
+                    raise ValueError("unclosed comment")
+                if 0<=opening<closing:
+                    depth+=1; end=opening+2
+                else:
+                    depth-=1; end=closing+2
+        elif token.startswith("$") and token.endswith("$") and len(token)>1:
+            close=source.find(token,end)
+            if close<0:
+                raise ValueError("unclosed dollar quote")
+            end=close+len(token)
+            out.append((source[pos:end],pos,end))
+        elif not (token.isspace() or token.startswith("--")):
+            if token in ("'",'"',"\\"):
+                raise ValueError("unsupported quote or client command")
+            out.append((token,pos,end))
+        pos=end
+    return out
+
+_GUARD_OPERAND=re.compile(r"(?:[a-z_][a-z_0-9]*(?:\.[a-z_][a-z_0-9]*)?(?:\s*(?:->>|->|#>>|#>)\s*'(?:''|[^'\\])*')*|'(?:''|[^'\\])*'|[0-9]+)",re.I)
+_GUARD_COMPARISON=re.compile(r"\s*(.*?)\s+(IS\s+(?:NOT\s+)?DISTINCT\s+FROM)\s+(.*?)\s*$",re.I|re.S)
+
+def guarded_value_capture(source, observation):
+    """Derive a bounded, rollback-only diagnostic from the exact failed SQL.
+    No SQL supplied by the error detail is executed. Only direct local-value
+    comparisons in a literal IF/ELSIF ... THEN RAISE are instrumented.
+    """
+    try:
+        top=guard_tokens(source)
+        words=[t[0].upper() for t in top]
+        if words[:2]!=["BEGIN",";"] or words[-2:]!=["COMMIT",";"]:
+            return None
+        if any(w in {"BEGIN","COMMIT","ROLLBACK","ABORT","START","SAVEPOINT","PREPARE","END"} for w in words[2:-2]):
+            return None
+        matches=[]
+        for idx,(token,start,end) in enumerate(top):
+            if idx==0 or top[idx-1][0].upper()!="DO" or not token.startswith("$"):
+                continue
+            tag=re.match(r"\$[A-Za-z_0-9]*\$",token).group()
+            body=source[start+len(tag):end-len(tag)]
+            parts=guard_tokens(body)
+            for k in range(3,len(parts)):
+                if (parts[k-2][0].upper()=="RAISE" and parts[k-1][0].upper()=="EXCEPTION"
+                    and parts[k][0].startswith("'")
+                    and parts[k][0][1:-1].replace("''","'")==observation["literal"]
+                    and parts[k-3][0].upper()=="THEN"):
+                    previous=[i for i in range(k-3) if parts[i][0].upper() in ("IF","ELSIF")
+                              and (i==0 or parts[i-1][0].upper()!="END")]
+                    if previous:
+                        matches.append((start+len(tag),body,parts,previous[-1],k-3,k-2))
+        if len(matches)!=1:
+            return None
+        offset,body,parts,begin,then,raiser=matches[0]
+        # Only split OR at the guard's top level. Reject ambiguous CASE/control
+        # grammar rather than inventing its short-circuit semantics.
+        expr=parts[begin+1:then]
+        if not expr or any(t[0].upper() in ("CASE","WHEN","THEN","IF","ELSIF") for t in expr):
+            return None
+        depth=0; sections=[]; first=0
+        for i,t in enumerate(expr):
+            if t[0] in ("(","["): depth+=1
+            elif t[0] in (")","]"): depth-=1
+            if depth<0: return None
+            if depth==0 and t[0].upper()=="OR":
+                if i==first: return None
+                sections.append(expr[first:i]); first=i+1
+        if depth or first==len(expr):
+            return None
+        sections.append(expr[first:])
+        terms=[]
+        def operand_material(value):
+            # Unknown SQL string literals need an explicit type for to_jsonb.
+            v=value+"::text" if value.startswith("'") or value.upper()=="NULL" else value
+            return "encode(sha256(convert_to(coalesce(to_jsonb("+v+")::text,'null'),'UTF8')),'hex')"
+        def producers(value):
+            match=re.match(r"[A-Za-z_][A-Za-z_0-9]*",value)
+            if not match: return []
+            name=match.group().lower()
+            hits=[]
+            for i,t in enumerate(parts[:begin]):
+                if t[0].lower()!=name: continue
+                next0=parts[i+1][0].upper() if i+1<len(parts) else ""
+                prev0=parts[i-1][0].upper() if i else ""
+                if next0==":=" or (prev0=="FOR" and next0=="IN") or prev0=="INTO":
+                    line=source.count("\n",0,offset+t[1])+1
+                    hits.append({"line":line,"kind":"ASSIGNMENT" if next0==":=" else "LOOP" if prev0=="FOR" else "SELECT_INTO"})
+            return hits[-8:]
+        for index,section in enumerate(sections):
+            raw=body[section[0][1]:section[-1][2]].strip()
+            match=_GUARD_COMPARISON.fullmatch(raw)
+            # Parenthesized expressions, calls, subqueries and arbitrary casts
+            # are never evaluated a second time by this diagnostic.
+            if not match or not all(_GUARD_OPERAND.fullmatch(match[i]) for i in (1,3)):
+                continue
+            left,op,right=match.groups()
+            terms.append({"index":index,"left":left,"right":right,"operator":op,
+                          "left_sources":producers(left),"right_sources":producers(right),
+                          "expression":raw,"left_sql":operand_material(left),"right_sql":operand_material(right)})
+        if not terms or len(terms)>32:
+            return None
+        line=source.count("\n",0,offset+parts[raiser][1])+1
+        quote=sql_literal
+        payload=[]
+        for t in terms:
+            payload.append("jsonb_build_object('index',"+str(t["index"])+
+                ",'predicate',("+t["expression"]+"),'left_sha256',"+t["left_sql"]+
+                ",'right_sha256',"+t["right_sql"]+")")
+        marker="LF_D07_GUARD_OPERANDS="
+        if marker in source: return None
+        notice="RAISE NOTICE '"+marker+"%', jsonb_build_array("+",".join(payload)+"); "
+        at=offset+parts[raiser][1]
+        # The original exception still executes. Even if the reproduced path
+        # diverges, the outer transaction can only roll back.
+        diagnostic=source[:at]+notice+source[at:top[-2][1]]+"ROLLBACK"+source[top[-2][2]:]
+        return {"sql":diagnostic,"line":line,"terms":[{k:v for k,v in t.items() if k not in ("left_sql","right_sql","expression")} for t in terms],
+                "term_count":len(sections),"marker":marker}
+    except (ValueError,AttributeError,IndexError,TypeError):
+        return None
+
+def read_guard_operands(container, source, observed, plan, sql_runner, observer):
+    """Verify the same failure and capture only digests of local values."""
+    base={"basis":"ISOLATED_ORIGINAL_FAILURE_REPRODUCTION","line":plan["line"],
+          "term_count":plan["term_count"],"source_sha256":hashlib.sha256(source.encode()).hexdigest(),
+          "effect_authority":False,"root_cause_verified":False}
+    try:
+        network=subprocess.check_output(["docker","inspect","--format","{{.HostConfig.NetworkMode}}",container],
+                                        text=True,timeout=10).strip()
+        if network!="none":
+            return {**base,"status":"ISOLATION_UNVERIFIED","operands":[]}
+        result=sql_runner(container,plan["sql"],check=False)
+        rows=[line.split(plan["marker"],1)[1] for line in result.stderr.splitlines() if "NOTICE:" in line and plan["marker"] in line]
+        again=observer(result.stderr)
+        if (result.returncode==0 or len(rows)!=1 or again["literal"]!=observed["literal"]
+                or again["details"]!=observed["details"] or again["context"]!=observed["context"]):
+            return {**base,"status":"REPRODUCTION_NOT_EQUIVALENT","operands":[]}
+        data=json.loads(rows[0])
+        if not isinstance(data,list) or len(data)!=len(plan["terms"]):
+            raise ValueError("operand readback shape")
+        readback=[]
+        for row,term in zip(data,plan["terms"]):
+            if (not isinstance(row,dict) or row.get("index")!=term["index"]
+                    or type(row.get("predicate")) is not bool or
+                    not all(re.fullmatch(r"[0-9a-f]{64}",row.get(k,"")) for k in ("left_sha256","right_sha256"))):
+                raise ValueError("operand readback invalid")
+            readback.append({**term,**row,"state":"FAILED" if row["predicate"] else "SATISFIED"})
+        return {**base,"status":"OBSERVED","operands":readback,
+                "unobserved_terms":sorted(set(range(plan["term_count"]))-{r["index"] for r in readback}),
+                "terminal_error_sha256":hashlib.sha256(result.stderr.encode()).hexdigest()}
+    except (subprocess.SubprocessError,OSError,ValueError,TypeError,KeyError):
+        return {**base,"status":"PROBE_UNAVAILABLE","operands":[]}
+
+
+# L02: compare an authenticated successful carrier from the same PR, not
+# an arbitrary historical PASS or an archive from another mandate.
+def governed_replay_notice_text(log,head):
+    if not isinstance(log,str) or not re.fullmatch(r"[0-9a-f]{40}",head):
+        return None
+    plain=re.sub(r"\x1b\[[0-9;]*m","",log)
+    plain=re.sub(r"(?m)^\S+Z[ \t]+","",plain)
+    groups=re.split(r"(?m)^##\[group\]Run[^\n]*\n",plain)
+    command='python3 sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py --base "$LF_NUCLEO_BASE_SHA" --head "$LF_NUCLEO_HEAD_SHA"'
+    selected=[]
+    for group in groups:
+        env,sep,body=group.partition("##[endgroup]")
+        if sep and command in env and re.search(r"(?m)^ *LF_NUCLEO_HEAD_SHA: "+head+r" *$",env):
+            selected.append(body)
+    return selected[0] if len(selected)==1 else None
+
+def stable_notice_fields(log):
+    """Only structured, unique digest/count/boolean fields; no free-text data."""
+    values={}
+    for line in log.splitlines():
+        hit=re.search(r"\bNOTICE:\s+([A-Z][A-Z_0-9]{3,80})\s+(.*)$",line)
+        if not hit:
+            continue
+        for field,value in re.findall(r"(?<!\S)([a-zA-Z_][a-zA-Z_0-9]*)=([0-9a-f]{64}|true|false|[0-9]{1,12})(?=\s|$)",hit[2]):
+            values.setdefault((hit[1],field),set()).add(value)
+    return {key:next(iter(v)) for key,v in values.items() if len(v)==1}
+
+def source_history_readback(receiver,root,logical,current_source,current_stderr,terminal_log_reader):
+    """Read a qualified historical baseline; comparisons remain hypotheses.
+
+    Transport is read-only via the admitted receiver. Source identity and
+    terminal step are checked independently. No old PASS transfers authority.
+    """
+    from urllib.parse import urlencode
+    base={"status":"HISTORY_UNAVAILABLE","basis":"SAME_PR_SUCCESSFUL_GOVERNED_REPLAY",
+          "effect_authority":False,"root_cause_verified":False,"historical_approval_transfer":False}
+    def git_local(*args):
+        return subprocess.check_output(["git",*args],cwd=root,timeout=20)
+    try:
+        head=receiver.head
+        if (not re.fullmatch(r"[0-9a-f]{40}",head)
+            or not re.fullmatch(r"supabase/migrations/[0-9]{14}_[a-zA-Z_0-9]+\.sql",logical)
+            or git_local("show",head+":"+logical)!=current_source.encode()):
+            return {**base,"reason":"CURRENT_SOURCE_NOT_VERIFIED"}
+        api="repos/"+receiver.repo+"/actions"
+        query=urlencode({"branch":receiver.branch,"event":"pull_request","status":"success","per_page":30})
+        runs=receiver.gh(api+"/workflows/pase.yml/runs?"+query)
+        eligible=[]
+        for run in runs.get("workflow_runs",[]):
+            old=run.get("head_sha","")
+            if (type(run.get("id")) is not int or run["id"]>=int(receiver.run)
+                or run.get("status")!="completed" or run.get("conclusion")!="success"
+                or run.get("event")!="pull_request" or run.get("run_attempt")!=1
+                or run.get("head_branch")!=receiver.branch
+                or run.get("head_repository",{}).get("full_name")!=receiver.repo
+                or not any(p.get("number")==receiver.pr_number for p in run.get("pull_requests",[]))
+                or (run.get("path") or "").split("@",1)[0]!=".github/workflows/pase.yml"
+                or not re.fullmatch(r"[0-9a-f]{40}",old) or old==head):
+                continue
+            if subprocess.run(["git","merge-base","--is-ancestor",old,head],cwd=root,
+                              capture_output=True,timeout=20).returncode==0:
+                eligible.append(run)
+        # A bounded comparison probe; no arbitrary or unverified fallback.
+        for run in sorted(eligible,key=lambda x:x["id"],reverse=True)[:3]:
+            old=run["head_sha"]
+            metadata=receiver.gh(api+"/runs/"+str(run["id"])+"/attempts/1/jobs?per_page=100")
+            jobs=metadata.get("jobs",[])
+            if metadata.get("total_count")!=len(jobs):
+                continue
+            selected=[j for j in jobs if j.get("name")=="PASE" and j.get("run_id")==run["id"]
+                      and j.get("head_sha")==old and j.get("status")=="completed" and j.get("conclusion")=="success"
+                      and any(s.get("name")=="Run authenticated governed migration replay"
+                              and s.get("status")=="completed" and s.get("conclusion")=="success"
+                              for s in j.get("steps",[]))]
+            if len(selected)!=1:
+                continue
+            job=selected[0]
+            old_paths=git_local("ls-tree","-r","--name-only",old,"supabase/migrations").decode().splitlines()
+            suffix=pathlib.PurePosixPath(logical).name[15:]
+            matches=[p for p in old_paths if re.fullmatch(r"supabase/migrations/[0-9]{14}_"+re.escape(suffix),p)]
+            if len(matches)!=1:
+                continue
+            previous_path=matches[0]
+            previous=git_local("show",old+":"+previous_path)
+            raw=terminal_log_reader(receiver,job)
+            if not isinstance(raw,bytes):
+                continue
+            old_text=governed_replay_notice_text(raw.decode("utf-8","replace"),old)
+            if old_text is None:
+                continue
+            before=stable_notice_fields(old_text)
+            after=stable_notice_fields(current_stderr)
+            compare=[{"notice":key[0],"field":key[1],"previous":before[key],"current":after[key],
+                      "changed":before[key]!=after[key]} for key in sorted(before.keys()&after.keys())]
+            changes=git_local("diff","--name-status","--no-renames",old,head).decode().splitlines()
+            return {**base,"status":"VERIFIED_BASELINE","baseline":{"run_id":run["id"],"job_id":job["id"],
+                "head":old,"terminal_log_sha256":hashlib.sha256(raw).hexdigest(),
+                "source_path":previous_path,"source_sha256":hashlib.sha256(previous).hexdigest()},
+                "current":{"head":head,"source_path":logical,
+                           "source_sha256":hashlib.sha256(current_source.encode()).hexdigest()},
+                "path_changed":previous_path!=logical,"source_bytes_equal":previous==current_source.encode(),
+                "changed_path_count":len(changes),"changed_paths":changes[:100],
+                "notice_comparison":compare,
+                "next_action":"TRACE_CHANGED_VALUES_TO_AUTHORIZED_PRODUCERS_AND_TEST_COUNTERFACTUAL"}
+        return {**base,"reason":"NO_QUALIFIED_BASELINE_IN_BOUNDED_SEARCH"}
+    except (subprocess.SubprocessError,OSError,AttributeError,ValueError,TypeError,KeyError,RuntimeError):
+        return {**base,"reason":"READBACK_UNAVAILABLE"}
+
+
 def trace_terminal_replay_failure(container, path, result, *, admitted=None,
                                   source_root=ROOT, sql_runner=psql):
     """Use D07's existing incident entry on a real completed PG17 process.
@@ -281,6 +559,13 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
                  "FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname<>'information_schema';",check=False)
     schemas=set(json.loads(catalog.stdout)) if catalog.returncode==0 else set()
     evidence={}
+    guard_plan=guarded_value_capture(source,observed)
+    guard_node="condition:operands"
+    guard_probe="pg17://condition/operands"
+    history_receiver=admitted.get("receiver") if isinstance(admitted,dict) else None
+    history_enabled=callable(getattr(history_receiver,"gh",None)) and source_ref.startswith("supabase/migrations/")
+    history_node="history:successful_replay"
+    history_probe="github://actions/previous-successful-governed-replay"
     producer_gaps=structured_producer_gaps(observed['details'])
     producer_node='obligations:producer_accreditation'
     producer_probe='pg17://producer-accreditation/obligations'
@@ -314,8 +599,36 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
             return {**base,"reason":"observation belongs to another source artifact"}
         if key=="incident":
             return {**base,"state":"FAILED","dependencies":(["source:"+str(c["line"]) for c in candidates]
-                        + ([producer_node] if producer_gaps else [])),
+                        + ([producer_node] if producer_gaps else [])
+                        + ([guard_node] if guard_plan else [])
+                        + ([history_node] if history_enabled else [])),
                     "dependencies_complete":len(candidates)==1,"observations":incident["observations"]}
+        if key==history_node and history_enabled:
+            data=evidence.get(history_node)
+            if data is None:
+                return {**base,"source_ref":history_probe,"reason":"compare prior exact successful carrier"}
+            return {**base,"source_ref":history_probe,
+                    "evidence_ref":history_probe+"#"+hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest(),
+                    "history_readback":data,"reason":"historical differences are hypotheses, not verified causal origins"}
+        if key==guard_node and guard_plan:
+            data=evidence.get(guard_node)
+            if data is None:
+                return {**base,"source_ref":source_ref+"#L"+str(guard_plan["line"]),
+                        "reason":"pre-rollback operand readback required"}
+            return {**base,"source_ref":source_ref+"#L"+str(guard_plan["line"]),
+                    "evidence_ref":guard_probe+"#"+hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest(),
+                    "operand_readback":data,
+                    "dependencies":["operand:"+str(row["index"]) for row in data["operands"]],
+                    "reason":"predicate evidence is not yet causal-origin proof"}
+        if key.startswith("operand:") and guard_node in evidence:
+            data=evidence[guard_node]
+            row=next((r for r in data["operands"] if str(r["index"])==key.partition(":")[2]),None)
+            if row is not None:
+                return {**base,"state":row["state"],"dependencies_complete":row["state"]=="SATISFIED",
+                        "source_ref":source_ref+"#L"+str(guard_plan["line"]),
+                        "evidence_ref":guard_probe+"#"+hashlib.sha256(json.dumps(row,sort_keys=True).encode()).hexdigest(),
+                        "operand":row,
+                        "reason":"trace observed mismatch to executed producer; candidate assignments are not proof"}
         if key==producer_node and producer_gaps:
             data=evidence.get(producer_node)
             if data is None:
@@ -354,6 +667,14 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
             if incident["artifact_sha256"]!=artifact:
                 return []
             probes=[]
+            if history_enabled and history_node not in evidence and any(g["node"]==history_node for g in graph["unresolved"]):
+                probes.append({"probe_ref":history_probe,"basis_ref":incident["evidence_ref"],
+                    "node":history_node,"evidence_class":"HISTORY","cost_rank":0,
+                    "available":True,"material":True,"read_only":True})
+            if guard_plan and guard_node not in evidence and any(g["node"]==guard_node for g in graph["unresolved"]):
+                probes.append({"probe_ref":guard_probe,"basis_ref":incident["evidence_ref"],
+                    "node":guard_node,"evidence_class":"DIRECT","cost_rank":0,
+                    "available":True,"material":True,"read_only":True})
             if (producer_gaps and producer_node not in evidence
                 and any(g["node"]==producer_node for g in graph["unresolved"])):
                 probes.append({"probe_ref":producer_probe,"basis_ref":incident["evidence_ref"],
@@ -377,6 +698,19 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
             return probes
         def experiment(self,incident,probe):
             key=probe["node"]
+            if (key==history_node and history_enabled and key not in evidence
+                and incident["artifact_sha256"]==artifact and probe["probe_ref"]==history_probe):
+                evidence[key]=source_history_readback(history_receiver,source_root,source_ref,source,result.stderr,
+                                                     module["terminal_actions_job_log"])
+                readback=inspect(incident,key)
+                return {"verified":True,"probe_ref":history_probe,"evidence_ref":readback["evidence_ref"],
+                        "read_only":True,"production_write":False,"paid_model_api_calls":0}
+            if (key==guard_node and guard_plan and key not in evidence
+                and incident["artifact_sha256"]==artifact and probe["probe_ref"]==guard_probe):
+                evidence[key]=read_guard_operands(container,source,observed,guard_plan,sql_runner,module["observed_process_failure"])
+                result=inspect(incident,key)
+                return {"verified":True,"probe_ref":guard_probe,"evidence_ref":result["evidence_ref"],
+                        "read_only":True,"production_write":False,"paid_model_api_calls":0}
             if (key==producer_node and producer_gaps and key not in evidence
                 and incident["artifact_sha256"]==artifact and probe["probe_ref"]==producer_probe
                 and len(evidence)<self.investigation_limit):

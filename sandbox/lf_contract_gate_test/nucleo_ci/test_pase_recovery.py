@@ -787,6 +787,103 @@ class PaseRecovery(unittest.TestCase):
                     self.assertFalse(factory.adapter.continued)
                 print("LF_D07_NATIVE_CANDIDATE_ORACLE="+expected_state+" original_head_unchanged=true",flush=True)
 
+    def test_guard_operand_capture_real_pg17(self):
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
+        identity={"repository":"fixture/recovery","branch":"fixture-recovery",
+                  "pr_number":1,"tracking_issue":1}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            receiver,db=self.carrier(root,str(uuid.uuid4().int%1000000000+1),head,identity)
+            source="""BEGIN;
+DO $fixture$
+DECLARE expected0 text:='before'; actual0 text; ok0 boolean:=true;
+BEGIN
+ actual0:='after';
+ IF actual0 IS DISTINCT FROM expected0
+ OR ok0 IS DISTINCT FROM true
+ OR EXISTS(SELECT 1 WHERE false)
+ THEN RAISE EXCEPTION 'FIXTURE_GUARD_MISMATCH' USING DETAIL='exact';
+ END IF;
+END $fixture$;
+COMMIT;
+"""
+            path=root/"fixture.sql";path.write_text(source)
+            result,record=replay.replay_governed_migration(db,path,source,source_root=root)
+            self.assertNotEqual(result.returncode,0)
+            node=record["causal_graph"]["nodes"]["condition:operands"]
+            rb=node["operand_readback"]
+            self.assertEqual(rb["status"],"OBSERVED")
+            self.assertEqual(rb["unobserved_terms"],[2])
+            self.assertEqual([r["state"] for r in rb["operands"]],["FAILED","SATISFIED"])
+            self.assertNotEqual(rb["operands"][0]["left_sha256"],rb["operands"][0]["right_sha256"])
+            self.assertEqual(rb["operands"][1]["left_sha256"],rb["operands"][1]["right_sha256"])
+            self.assertTrue(rb["operands"][0]["left_sources"])
+            self.assertFalse(record["causal_graph"]["root_cause_verified"])
+            self.assertNotIn("reservation",record)
+            observed=m["observed_process_failure"](result.stderr)
+            self.assertIsNone(replay.guarded_value_capture(source.replace("COMMIT;","COMMIT; SELECT 1;"),observed))
+            self.assertIsNone(replay.guarded_value_capture(source.replace("actual0 IS DISTINCT FROM expected0","lower(actual0) IS DISTINCT FROM expected0").replace("ok0 IS DISTINCT FROM true","false"),observed))
+            self.assertIsNone(replay.guarded_value_capture(source.replace("BEGIN;","SELECT 1;"),observed))
+            print("LF_D07_GUARD_OPERANDS_PG17_PASS failed_and_satisfied=true unsupported_unknown=true producer_candidates=true no_root_claim=true no_repair_charge=true",flush=True)
+
+    def test_history_comparison_exact_pr_and_terminal_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def git(*args):
+                return subprocess.check_output(["git",*args],cwd=root,stderr=subprocess.STDOUT).decode().strip()
+            git("init","-q")
+            git("config","user.name","Fixture")
+            git("config","user.email","fixture@example.invalid")
+            old_path="supabase/migrations/20261201000000_lf_history_probe.sql"
+            path="supabase/migrations/20261202000000_lf_history_probe.sql"
+            (root/old_path).parent.mkdir(parents=True)
+            sql="BEGIN; SELECT 1; COMMIT;\n"
+            (root/old_path).write_text(sql)
+            git("add",old_path); git("commit","-qm","baseline")
+            old=git("rev-parse","HEAD")
+            git("mv",old_path,path); git("commit","-qm","retimestamp")
+            head=git("rev-parse","HEAD")
+            run={"id":11,"head_sha":old,"status":"completed","conclusion":"success",
+                 "run_attempt":1,"event":"pull_request","head_branch":"fixture",
+                 "head_repository":{"full_name":"fixture/repo"},"pull_requests":[{"number":7}],
+                 "path":".github/workflows/pase.yml"}
+            job={"id":21,"run_id":11,"head_sha":old,"name":"PASE","status":"completed",
+                 "conclusion":"success","steps":[{"name":"Run authenticated governed migration replay",
+                                                 "status":"completed","conclusion":"success"}]}
+            calls=[]
+            def gh(endpoint):
+                calls.append(endpoint)
+                if "/workflows/" in endpoint:
+                    return {"workflow_runs":[dict(run,id=12,pull_requests=[{"number":8}]),run]}
+                self.assertIn("/runs/11/attempts/1/jobs",endpoint)
+                return {"total_count":1,"jobs":[job]}
+            receiver=SimpleNamespace(head=head,repo="fixture/repo",branch="fixture",run="13",pr_number=7,gh=gh)
+            old_log=('##[group]Run set -euo pipefail\n'
+                'python3 sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py --base "$LF_NUCLEO_BASE_SHA" --head "$LF_NUCLEO_HEAD_SHA"\n'
+                '  LF_NUCLEO_HEAD_SHA: '+old+'\n##[endgroup]\n'
+                'NOTICE: FIXTURE_BINDING contract='+"a"*64+' count=2\n'
+                '##[group]Run unrelated regression\nNOTICE: FIXTURE_BINDING contract='+"c"*64+'\n').encode()
+            current='NOTICE: FIXTURE_BINDING contract='+"b"*64+' count=2\n'
+            rb=replay.source_history_readback(receiver,root,path,sql,current,lambda r,j:old_log)
+            self.assertEqual(rb["status"],"VERIFIED_BASELINE")
+            self.assertEqual(rb["baseline"]["run_id"],11)
+            self.assertEqual(rb["baseline"]["source_path"],old_path)
+            self.assertTrue(rb["path_changed"])
+            self.assertTrue(rb["source_bytes_equal"])
+            changes={x["field"]:x for x in rb["notice_comparison"]}
+            self.assertTrue(changes["contract"]["changed"])
+            self.assertFalse(changes["count"]["changed"])
+            self.assertFalse(rb["root_cause_verified"])
+            self.assertFalse(rb["historical_approval_transfer"])
+            bad=replay.source_history_readback(receiver,root,path,sql,current,
+                lambda r,j:old_log.replace(old.encode(),head.encode()))
+            self.assertNotEqual(bad["status"],"VERIFIED_BASELINE")
+            job["steps"][0]["conclusion"]="skipped"
+            bad=replay.source_history_readback(receiver,root,path,sql,current,lambda r,j:old_log)
+            self.assertNotEqual(bad["status"],"VERIFIED_BASELINE")
+            self.assertEqual(replay.stable_notice_fields("NOTICE: FIXTURE_BINDING count=1\nNOTICE: FIXTURE_BINDING count=2\n"),{})
+            print("LF_D07_HISTORY_READBACK_PASS exact_pr=true exact_terminal_step=true renamed_source_comparison=true conflicting_values_rejected=true no_authority_transfer=true transport_fixture=true",flush=True)
+
     def test_structured_producer_obligation_readback(self):
         head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
         identity={"repository":"fixture/recovery","branch":"fixture-recovery",
