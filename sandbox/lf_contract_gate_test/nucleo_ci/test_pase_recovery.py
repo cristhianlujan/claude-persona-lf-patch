@@ -174,9 +174,28 @@ class PaseRecovery(unittest.TestCase):
             git("add",new)
             git("commit","-qm","material change")
             receiver.head=git("rev-parse","HEAD")
+            # A later edit at the same authorized identity is a new
+            # revision, not inherited approval. prepare_steps pins its bytes.
+            self.assertEqual(p.resolve_train_source_paths(receiver,root,steps)[0]["source_paths"],[new])
+            self.assertEqual(m["direct_mandate_identity"](receiver,config),prior)
+            git("rm",new)
+            git("commit","-qm","delete source")
+            (root/new).write_text("SELECT 3;\n")
+            git("add",new)
+            git("commit","-qm","recreate source")
+            receiver.head=git("rev-parse","HEAD")
             with self.assertRaisesRegex(RuntimeError,"NATIVE_TRAIN_SOURCE_RENAME_UNVERIFIED"):
                 p.resolve_train_source_paths(receiver,root,steps)
-            print("LF_PASE_TRAIN_RENAME_PARITY_PASS mandate_preserved=true altered_content_rejected=true unverified_author_rejected=true",flush=True)
+            # Content changes during a rename are not authenticated R100.
+            git("reset","--hard",renamed+"^")
+            git("mv",old,new)
+            (root/new).write_text("SELECT 4;\n")
+            git("add",new)
+            git("commit","-qm","chore(migrations): assign merge-train version")
+            receiver.head=git("rev-parse","HEAD")
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_TRAIN_SOURCE_RENAME_UNVERIFIED"):
+                p.resolve_train_source_paths(receiver,root,steps)
+            print("LF_PASE_TRAIN_RENAME_PARITY_PASS mandate_preserved=true changed_rename_rejected=true later_revision_pinned=true recreation_rejected=true unverified_author_rejected=true",flush=True)
 
     def test_governed_replay_path_failure_proof_is_step_scoped(self):
         import ast

@@ -316,6 +316,27 @@ def resolve_train_source_paths(receiver,root,steps):
     def present(rev,path):
         return subprocess.run(["git","cat-file","-e",rev+":"+path],cwd=root,
                               capture_output=True,timeout=30).returncode==0
+    def verify_path_lineage(start,end,path):
+        """Later edits are new exact revisions, not a new source identity.
+        Each first-parent transition preserves the same path. No deletion
+        and recreation, symlink substitution or alternative path is allowed.
+        prepare_steps still pins the actual current file and its bytes.
+        """
+        if start==end:
+            return
+        commits=git("rev-list","--first-parent","--parents",start+".."+end).decode().splitlines()
+        expected=end
+        for row in commits:
+            lineage=row.split()
+            require(len(lineage)>=2 and lineage[0]==expected,code)
+            parent=lineage[1]
+            delta=git("diff-tree","--no-commit-id","-r","--no-renames","--name-status","-z",
+                      parent,expected,"--",path).decode().rstrip("\0").split("\0")
+            require(delta in ([""],["M",path]),code)
+            mode=git("ls-tree",expected,"--",path).decode().split()
+            require(len(mode)>=4 and mode[0]=="100644" and mode[1]=="blob",code)
+            expected=parent
+        require(expected==start,code)
     for step in effective:
         aliases={}
         for logical in step["source_paths"]:
@@ -327,7 +348,7 @@ def resolve_train_source_paths(receiver,root,steps):
                     and step.get("repair_candidate") is None,code)
             current=logical
             visited={current}
-            original_blob=None
+            last_rename=None
             while not present(receiver.head,current):
                 revision=git("log","-1","--first-parent","--format=%H",receiver.head,"--",current).decode().strip()
                 require(re.fullmatch(r"[a-f0-9]{40}",revision) is not None,code)
@@ -352,11 +373,14 @@ def resolve_train_source_paths(receiver,root,steps):
                         and record.get("commit",{}).get("message")=="chore(migrations): assign merge-train version",code)
                 before=git("rev-parse",parent+":"+current).strip()
                 after=git("rev-parse",revision+":"+target).strip()
-                require(before==after and (original_blob is None or before==original_blob),code)
-                original_blob=before
+                require(before==after,code)
+                if last_rename is not None:
+                    verify_path_lineage(last_rename,parent,current)
+                last_rename=revision
                 visited.add(target)
                 current=target
-            require(git("rev-parse",receiver.head+":"+current).strip()==original_blob,code)
+            require(last_rename is not None,code)
+            verify_path_lineage(last_rename,receiver.head,current)
             aliases[logical]=current
         if aliases:
             step["source_paths"]=[aliases.get(path,path) for path in step["source_paths"]]
