@@ -236,6 +236,313 @@ BEGIN
 END $incremental$;
 
 
+
+-- Bounded D11 qualification: reuse across judge-only revision vs binding drift.
+-- The revision function in this disposable suite is a fixture projection.
+-- Temporarily give it a digest of the actual projected contracts/judges so
+-- this test exercises revision changes, not a constant-revision stub.
+-- Real reuse selector, claim guard and shadow capture are not replaced.
+BEGIN;
+CREATE OR REPLACE FUNCTION public.lf_operation_revision_sha256_v1(p text)
+RETURNS text LANGUAGE sql STABLE AS $rejudge_revision$
+ SELECT private.lf_sha256_jsonb_v1(jsonb_build_object(
+   'step_contracts',private.lf_step_contract_set_v1(p),
+   'judges',(SELECT jsonb_agg(to_jsonb(j) ORDER BY judge_code)
+             FROM public.lf_operation_judges j WHERE operation_code=p AND status='ACTIVE')))
+$rejudge_revision$;
+DO $rejudge$
+DECLARE op text:='OP_REJUDGE_FIXTURE'; id text; rev text; pins jsonb; scope_hash text;
+ source private.lf_operation_step_attempts_v1%ROWTYPE;
+ actual private.lf_operation_step_attempts_v1%ROWTYPE;
+ e public.lf_operation_execution%ROWTYPE; sc private.lf_harness_shadow_scope_v1%ROWTYPE;
+ ident jsonb; candidate jsonb; first_rev text; first_pin text; second_rev text; n int:=0; version_num int:=1; refused boolean:=false;
+ baseline2 private.lf_operation_step_attempts_v1%ROWTYPE;
+BEGIN
+ IF current_database()<>'lf_step_attempts_shadow_sandbox' THEN RAISE EXCEPTION 'UNSAFE_REJUDGE_DATABASE'; END IF;
+ INSERT INTO public.lf_operation_steps(operation_code,step_id,step_order,execution_order,required,active)
+ VALUES(op,'compose',1,1,true,true),(op,'authorize',2,2,true,true);
+ INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,purpose,input_required,output_payload,pass_condition,block_condition,mini_judge_code,required_evidence_keys,status)
+ SELECT op,step_id,step_order,execution_order,'fixture '||step_id,'[]','{"value":"text"}','{"ok":true}','{}','J_A','[]','ACTIVE'
+ FROM public.lf_operation_steps WHERE operation_code=op;
+ INSERT INTO public.lf_operation_judges(operation_code,judge_code,judge_sha,pass_if,fail_if,result_values,status)
+ VALUES(op,'J_A',repeat('a',64),'[]','[]','["STEP_CLEAN_PASS"]','ACTIVE');
+ INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_order,step_id,judge_code,clean_result_value,blocked_result_value,return_result_value,required_evidence_keys,status)
+ SELECT op,step_order,step_id,'J_A','STEP_CLEAN_PASS','BLOCKED','RETURN_TO_WORKER_FOR_SELF_REPAIR','[]','ACTIVE_ENFORCEMENT'
+ FROM public.lf_operation_steps WHERE operation_code=op;
+ INSERT INTO private.lf_harness_shadow_scope_v1(operation_code,enabled,classification_version,dependency_version,normalization_version,input_locators,mode,reuse_targets)
+ VALUES(op,true,1,1,3,'{"EXECUTION_MODE":[["execution_mode"]],"MODEL_ID":[["model_id"]]}','REUSE_GOVERNED',ARRAY['REJUDGE']);
+ SELECT private.lf_sha256_jsonb_v1(to_jsonb(q)-'updated_at') INTO scope_hash FROM private.lf_harness_shadow_scope_v1 q WHERE operation_code=op;
+ INSERT INTO public.lf_operation_contracts VALUES(op,'REJUDGE_REUSE',repeat('d',64),'ACTIVE_ENFORCEMENT',jsonb_build_object('harness_reuse_scope_sha256',scope_hash));
+ rev:=public.lf_operation_revision_sha256_v1(op);
+ INSERT INTO private.lf_harness_step_class_v1(operation_code,classification_version,classified_for_revision_sha256,step_id,effect_class,destination_phase,facets,dependency_mode,never_reuse,rationale)
+ SELECT op,1,rev,step_id,CASE WHEN step_id='authorize' THEN 'AUTHORIZATION' ELSE 'COGNITIVE_RESULT' END,'PRELIMINARY','[]','DECLARED',step_id='authorize','disposable qualification'
+ FROM public.lf_operation_steps WHERE operation_code=op;
+ INSERT INTO private.lf_harness_step_edges_v1(operation_code,dependency_version,step_id,input_kind,derivation)
+ VALUES(op,1,'compose','REQUEST','INFERRED_SEMANTIC'),(op,1,'authorize','REQUEST','INFERRED_SEMANTIC');
+ FOR i IN 1..6 LOOP
+  id:='EXEC-REJUDGE-'||i;
+  IF i=2 THEN
+   UPDATE public.lf_operation_judges SET judge_sha=repeat('b',64),pass_if='["new evaluation criterion"]'::jsonb
+    WHERE operation_code=op AND judge_code='J_A';
+   -- The old classification may not be relabelled to the new revision.
+   BEGIN
+    UPDATE private.lf_harness_step_class_v1 SET classified_for_revision_sha256=public.lf_operation_revision_sha256_v1(op) WHERE operation_code=op AND classification_version=1;
+   EXCEPTION WHEN OTHERS THEN refused:=SQLERRM='LF_HARNESS_APPEND_ONLY:lf_harness_step_class_v1:UPDATE'; END;
+   IF NOT refused THEN RAISE EXCEPTION 'REJUDGE_APPEND_ONLY_NOT_ENFORCED'; END IF;
+  ELSIF i=3 OR i=6 THEN
+   IF i=6 THEN
+    INSERT INTO public.lf_operation_judges(operation_code,judge_code,judge_sha,pass_if,fail_if,result_values,status)
+    VALUES(op,'J_B',repeat('c',64),'[]','[]','["STEP_CLEAN_PASS"]','ACTIVE');
+    UPDATE public.lf_operation_step_contracts SET mini_judge_code='J_B' WHERE operation_code=op AND step_id='compose';
+    UPDATE public.lf_operation_step_judge_bindings SET judge_code='J_B' WHERE operation_code=op AND step_id='compose';
+   END IF;
+   version_num:=version_num+1;
+   rev:=public.lf_operation_revision_sha256_v1(op);
+   INSERT INTO private.lf_harness_step_class_v1(operation_code,classification_version,classified_for_revision_sha256,step_id,effect_class,destination_phase,facets,dependency_mode,never_reuse,rationale)
+   SELECT op,version_num,rev,step_id,effect_class,destination_phase,facets,dependency_mode,never_reuse,rationale
+   FROM private.lf_harness_step_class_v1 WHERE operation_code=op AND classification_version=version_num-1;
+   UPDATE private.lf_harness_shadow_scope_v1 SET classification_version=version_num WHERE operation_code=op;
+   SELECT private.lf_sha256_jsonb_v1(to_jsonb(q)-'updated_at') INTO scope_hash FROM private.lf_harness_shadow_scope_v1 q WHERE operation_code=op;
+   UPDATE public.lf_operation_contracts SET allowed=jsonb_build_object('harness_reuse_scope_sha256',scope_hash) WHERE operation_code=op AND contract_code='REJUDGE_REUSE';
+  END IF;
+  rev:=public.lf_operation_revision_sha256_v1(op);
+  pins:=private.lf_step_contract_set_v1(op);
+  INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,request_sha256)
+  VALUES(id,op,'OTHER','REJUDGE','r','rejudge','IN_PROGRESS',
+    '{"execution_mode":"GPT_NATIVE","model_id":"native"}',repeat(CASE WHEN i=5 THEN 'e' ELSE 'd' END,64));
+  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+  VALUES(id,'OPERATION_REVISION',op,rev,'{}','E1'),
+        (id,'STEP_CONTRACT_SET',op,private.lf_sha256_jsonb_v1(pins),jsonb_build_object('steps',pins),'E1');
+  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=id;
+  SELECT * INTO sc FROM private.lf_harness_shadow_scope_v1 WHERE operation_code=op;
+  ident:=private.lf_harness_build_identity_v1(e,sc,'compose','{}');
+  IF ident->>'identity_verifiable' IS DISTINCT FROM (CASE WHEN i=2 THEN 'false' ELSE 'true' END)
+   OR ident->>'complete' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'REJUDGE_IDENTITY_UNEXPECTED:%:%',i,ident; END IF;
+  candidate:=public.lf_harness_reuse_candidate_v1(id,'compose');
+  IF i=1 THEN
+   first_rev:=rev;first_pin:=pins->>'compose';
+   IF candidate->>'status' IS DISTINCT FROM 'NO_CANDIDATE' THEN RAISE EXCEPTION 'REJUDGE_UNEXPECTED_BASELINE:%',candidate; END IF;
+   INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+   VALUES(id,1,'compose','STEP_CLEAN_PASS','fixture://rejudge/baseline','{"value":"stable artifact"}');
+   SELECT * INTO source FROM private.lf_operation_step_attempts_v1 WHERE execution_id=id AND step_id='compose';
+   IF source.attempt_id IS NULL OR source.outcome IS DISTINCT FROM 'CLEAN' THEN RAISE EXCEPTION 'REJUDGE_BASELINE_CAPTURE'; END IF;
+  ELSIF i=2 THEN
+   second_rev:=rev;
+   IF rev=first_rev OR pins->>'compose' IS DISTINCT FROM first_pin OR ident->>'build_sha256' IS DISTINCT FROM source.build_sha256
+    OR candidate->>'status' IS DISTINCT FROM 'NO_CANDIDATE' OR candidate->>'reason' IS DISTINCT FROM 'REVISION_IDENTITY_UNVERIFIABLE'
+    THEN RAISE EXCEPTION 'REJUDGE_STALE_CLASSIFICATION_NOT_REFUSED:%',candidate; END IF;
+  ELSIF i=3 THEN
+   -- Reclassification is append-only and must remain part of identity.
+   -- The original desired cross-revision rejudge is NOT satisfied by this baseline.
+   IF rev IS DISTINCT FROM second_rev OR pins->>'compose' IS DISTINCT FROM first_pin
+    OR ident#>>'{build_inputs,worker_contract_sha256}' IS DISTINCT FROM source.build_inputs->>'worker_contract_sha256'
+    OR ident->>'build_sha256' IS NOT DISTINCT FROM source.build_sha256
+    OR candidate->>'status' IS DISTINCT FROM 'NO_CANDIDATE' OR candidate->>'reason' IS DISTINCT FROM 'NO_PRIOR_CLEAN_BUILD_WITH_SAME_IDENTITY'
+    THEN RAISE EXCEPTION 'REJUDGE_NEW_CLASSIFICATION_BASELINE_UNEXPECTED:%',candidate; END IF;
+   INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+   VALUES(id,1,'compose','STEP_CLEAN_PASS','fixture://rejudge/rebuilt','{"value":"stable artifact"}');
+   SELECT * INTO baseline2 FROM private.lf_operation_step_attempts_v1 WHERE execution_id=id AND step_id='compose';
+   IF baseline2.attempt_id IS NULL OR baseline2.reuse_decision IS DISTINCT FROM 'FULL_BUILD_AND_JUDGE'
+    OR baseline2.artifact_sha256 IS DISTINCT FROM source.artifact_sha256
+    OR baseline2.evaluation_sha256 IS NULL OR baseline2.evaluation_sha256=source.evaluation_sha256
+    THEN RAISE EXCEPTION 'REJUDGE_REBUILD_RECEIPT_UNEXPECTED:%',to_jsonb(baseline2); END IF;
+  ELSIF i=4 THEN
+   IF candidate->>'status' IS DISTINCT FROM 'CANDIDATE' OR candidate->>'judge_required' IS DISTINCT FROM 'true'
+    OR candidate#>>'{claim,source_attempt_id}' IS DISTINCT FROM baseline2.attempt_id::text
+    THEN RAISE EXCEPTION 'REJUDGE_SAME_REVISION_CONTROL_FAILED:%',candidate; END IF;
+   INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+   VALUES(id,1,'compose','STEP_CLEAN_PASS','fixture://rejudge/same-revision',candidate->'evidence_payload'||jsonb_build_object('harness_reuse',candidate->'claim'));
+   SELECT * INTO actual FROM private.lf_operation_step_attempts_v1 WHERE execution_id=id AND step_id='compose';
+   IF actual.attempt_id IS NULL OR actual.reuse_decision IS DISTINCT FROM 'REUSE_ARTIFACT_REJUDGE'
+    OR actual.build_sha256 IS DISTINCT FROM baseline2.build_sha256 OR actual.artifact_sha256 IS DISTINCT FROM baseline2.artifact_sha256
+    OR actual.artifact_equal_to_reuse_source IS DISTINCT FROM true
+    THEN RAISE EXCEPTION 'REJUDGE_SAME_REVISION_HASH_RECEIPT:%',to_jsonb(actual); END IF;
+  ELSIF i=5 THEN
+   IF pins->>'compose' IS DISTINCT FROM first_pin OR ident->>'build_sha256' IS NOT DISTINCT FROM baseline2.build_sha256
+    OR candidate->>'status' IS DISTINCT FROM 'NO_CANDIDATE' THEN RAISE EXCEPTION 'REJUDGE_INPUT_DRIFT_ACCEPTED:%',candidate; END IF;
+  ELSE
+   IF rev=second_rev OR pins->>'compose' IS NOT DISTINCT FROM first_pin
+    OR ident#>>'{build_inputs,worker_contract_sha256}' IS DISTINCT FROM source.build_inputs->>'worker_contract_sha256'
+    OR candidate->>'status' IS DISTINCT FROM 'NO_CANDIDATE' THEN RAISE EXCEPTION 'REJUDGE_BINDING_DRIFT_ACCEPTED:%',candidate; END IF;
+  END IF;
+  IF public.lf_harness_reuse_candidate_v1(id,'authorize')->>'reason' IS DISTINCT FROM 'STEP_NOT_REUSABLE' THEN RAISE EXCEPTION 'REJUDGE_AUTHORITY_TRANSFER'; END IF;
+  n:=n+1;
+  RAISE NOTICE 'LF_REJUDGE_QUALIFICATION_CASE=%',jsonb_build_object('case',i,'revision',rev,'step_pin',pins->>'compose',
+    'classification_version',version_num,'build_sha256',ident->>'build_sha256','worker_contract_sha256',ident#>>'{build_inputs,worker_contract_sha256}',
+    'candidate_status',candidate->>'status','candidate_reason',candidate->>'reason',
+    'source_artifact_sha256',source.artifact_sha256,'rebuilt_artifact_sha256',baseline2.artifact_sha256,
+    'same_revision_reused_artifact_sha256',CASE WHEN i=4 THEN actual.artifact_sha256 ELSE NULL END,
+    'source_evaluation_sha256',source.evaluation_sha256,'rebuilt_evaluation_sha256',baseline2.evaluation_sha256,
+    'fixture_only',true,'revision_projection',true,'effect_authority',false,'actual_model_judge_attested',false);
+ END LOOP;
+ IF NOT EXISTS(SELECT 1 FROM private.lf_harness_step_class_v1 WHERE operation_code=op AND classification_version=1 AND classified_for_revision_sha256=first_rev)
+  THEN RAISE EXCEPTION 'REJUDGE_HISTORY_CHANGED'; END IF;
+ RAISE NOTICE 'LF_REJUDGE_BASELINE_DIAGNOSTIC_PASS %/6 cross_revision_rejudge=false fixture_only=true revision_projection=true',n;
+END $rejudge$;
+ROLLBACK;
+
+
+-- Separate positive/negative compatibility qualification; preserve original diagnostic.
+-- The revision function in this disposable suite is a fixture projection.
+-- Temporarily give it a digest of the actual projected contracts/judges so
+-- this test exercises revision changes, not a constant-revision stub.
+-- Candidate build identity and selector; retain existing claim guard and capture trigger.
+BEGIN;
+\ir ../../sandbox/lf_contract_gate_test/adaptive_harness/d11_qualification/reuse_cross_revision_candidate.sql
+CREATE OR REPLACE FUNCTION public.lf_operation_revision_sha256_v1(p text)
+RETURNS text LANGUAGE sql STABLE AS $rejudge_revision$
+ SELECT private.lf_sha256_jsonb_v1(jsonb_build_object(
+   'step_contracts',private.lf_step_contract_set_v1(p),
+   'judges',(SELECT jsonb_agg(to_jsonb(j) ORDER BY judge_code)
+             FROM public.lf_operation_judges j WHERE operation_code=p AND status='ACTIVE')))
+$rejudge_revision$;
+DO $rejudge$
+DECLARE op text:='OP_REJUDGE_'||replace(gen_random_uuid()::text,'-',''); id text; rev text; pins jsonb; scope_hash text;
+ source private.lf_operation_step_attempts_v1%ROWTYPE;
+ actual private.lf_operation_step_attempts_v1%ROWTYPE;
+ e public.lf_operation_execution%ROWTYPE; sc private.lf_harness_shadow_scope_v1%ROWTYPE;
+ ident jsonb; candidate jsonb; first_rev text; first_pin text; second_rev text; n int:=0; version_num int:=1; refused boolean:=false;
+ baseline2 private.lf_operation_step_attempts_v1%ROWTYPE;
+BEGIN
+ IF current_database()<>'lf_step_attempts_shadow_sandbox' THEN RAISE EXCEPTION 'UNSAFE_REJUDGE_DATABASE'; END IF;
+ INSERT INTO public.lf_operation_steps(operation_code,step_id,step_order,execution_order,required,active)
+ VALUES(op,'compose',1,1,true,true),(op,'authorize',2,2,true,true);
+ INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,purpose,input_required,output_payload,pass_condition,block_condition,mini_judge_code,required_evidence_keys,status)
+ SELECT op,step_id,step_order,execution_order,'fixture '||step_id,'[]','{"value":"text"}','{"ok":true}','{}','J_A','[]','ACTIVE'
+ FROM public.lf_operation_steps WHERE operation_code=op;
+ INSERT INTO public.lf_operation_judges(operation_code,judge_code,judge_sha,pass_if,fail_if,result_values,status)
+ VALUES(op,'J_A',repeat('a',64),'[]','[]','["STEP_CLEAN_PASS"]','ACTIVE');
+ INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_order,step_id,judge_code,clean_result_value,blocked_result_value,return_result_value,required_evidence_keys,status)
+ SELECT op,step_order,step_id,'J_A','STEP_CLEAN_PASS','BLOCKED','RETURN_TO_WORKER_FOR_SELF_REPAIR','[]','ACTIVE_ENFORCEMENT'
+ FROM public.lf_operation_steps WHERE operation_code=op;
+ INSERT INTO private.lf_harness_shadow_scope_v1(operation_code,enabled,classification_version,dependency_version,normalization_version,input_locators,mode,reuse_targets)
+ VALUES(op,true,1,1,3,'{"EXECUTION_MODE":[["execution_mode"]],"MODEL_ID":[["model_id"]]}','REUSE_GOVERNED',ARRAY['REJUDGE']);
+ SELECT private.lf_sha256_jsonb_v1(to_jsonb(q)-'updated_at') INTO scope_hash FROM private.lf_harness_shadow_scope_v1 q WHERE operation_code=op;
+ INSERT INTO public.lf_operation_contracts VALUES(op,'REJUDGE_REUSE',repeat('d',64),'ACTIVE_ENFORCEMENT',jsonb_build_object('harness_reuse_scope_sha256',scope_hash,'harness_cross_revision_rejudge','CLASSIFICATION_SEMANTICS_V1'));
+ rev:=public.lf_operation_revision_sha256_v1(op);
+ INSERT INTO private.lf_harness_step_class_v1(operation_code,classification_version,classified_for_revision_sha256,step_id,effect_class,destination_phase,facets,dependency_mode,never_reuse,rationale)
+ SELECT op,1,rev,step_id,CASE WHEN step_id='authorize' THEN 'AUTHORIZATION' ELSE 'COGNITIVE_RESULT' END,'PRELIMINARY','[]','DECLARED',step_id='authorize','disposable qualification'
+ FROM public.lf_operation_steps WHERE operation_code=op;
+ INSERT INTO private.lf_harness_step_edges_v1(operation_code,dependency_version,step_id,input_kind,derivation)
+ VALUES(op,1,'compose','REQUEST','INFERRED_SEMANTIC'),(op,1,'authorize','REQUEST','INFERRED_SEMANTIC');
+ FOR i IN 1..7 LOOP
+  id:='EXEC-'||op||'-'||i;
+  IF i=2 THEN
+   UPDATE public.lf_operation_judges SET judge_sha=repeat('b',64),pass_if='["new evaluation criterion"]'::jsonb
+    WHERE operation_code=op AND judge_code='J_A';
+   -- The old classification may not be relabelled to the new revision.
+   BEGIN
+    UPDATE private.lf_harness_step_class_v1 SET classified_for_revision_sha256=public.lf_operation_revision_sha256_v1(op) WHERE operation_code=op AND classification_version=1;
+   EXCEPTION WHEN OTHERS THEN refused:=SQLERRM='LF_HARNESS_APPEND_ONLY:lf_harness_step_class_v1:UPDATE'; END;
+   IF NOT refused THEN RAISE EXCEPTION 'REJUDGE_APPEND_ONLY_NOT_ENFORCED'; END IF;
+  ELSIF i IN (3,6,7) THEN
+   IF i=7 THEN
+    INSERT INTO public.lf_operation_judges(operation_code,judge_code,judge_sha,pass_if,fail_if,result_values,status)
+    VALUES(op,'J_B',repeat('c',64),'[]','[]','["STEP_CLEAN_PASS"]','ACTIVE');
+    UPDATE public.lf_operation_step_contracts SET mini_judge_code='J_B' WHERE operation_code=op AND step_id='compose';
+    UPDATE public.lf_operation_step_judge_bindings SET judge_code='J_B' WHERE operation_code=op AND step_id='compose';
+   END IF;
+   version_num:=version_num+1;
+   rev:=public.lf_operation_revision_sha256_v1(op);
+   INSERT INTO private.lf_harness_step_class_v1(operation_code,classification_version,classified_for_revision_sha256,step_id,effect_class,destination_phase,facets,dependency_mode,never_reuse,rationale)
+   SELECT op,version_num,rev,step_id,effect_class,destination_phase,facets,dependency_mode,never_reuse,
+    CASE WHEN i=6 AND step_id='compose' THEN 'changed classification material' ELSE 'disposable qualification' END
+   FROM private.lf_harness_step_class_v1 WHERE operation_code=op AND classification_version=version_num-1;
+   UPDATE private.lf_harness_shadow_scope_v1 SET classification_version=version_num WHERE operation_code=op;
+   SELECT private.lf_sha256_jsonb_v1(to_jsonb(q)-'updated_at') INTO scope_hash FROM private.lf_harness_shadow_scope_v1 q WHERE operation_code=op;
+   UPDATE public.lf_operation_contracts SET allowed=jsonb_build_object('harness_reuse_scope_sha256',scope_hash,'harness_cross_revision_rejudge','CLASSIFICATION_SEMANTICS_V1') WHERE operation_code=op AND contract_code='REJUDGE_REUSE';
+  END IF;
+  rev:=public.lf_operation_revision_sha256_v1(op);
+  pins:=private.lf_step_contract_set_v1(op);
+  INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,request_sha256)
+  VALUES(id,op,'OTHER','REJUDGE','r','rejudge','IN_PROGRESS',
+    '{"execution_mode":"GPT_NATIVE","model_id":"native"}',repeat(CASE WHEN i=5 THEN 'e' ELSE 'd' END,64));
+  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+  VALUES(id,'OPERATION_REVISION',op,rev,'{}','E1'),
+        (id,'STEP_CONTRACT_SET',op,private.lf_sha256_jsonb_v1(pins),jsonb_build_object('steps',pins),'E1');
+  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=id;
+  SELECT * INTO sc FROM private.lf_harness_shadow_scope_v1 WHERE operation_code=op;
+  ident:=private.lf_harness_build_identity_v1(e,sc,'compose','{}');
+  IF ident->>'identity_verifiable' IS DISTINCT FROM (CASE WHEN i=2 THEN 'false' ELSE 'true' END)
+   OR ident->>'complete' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'REJUDGE_IDENTITY_UNEXPECTED:%:%',i,ident; END IF;
+  candidate:=public.lf_harness_reuse_candidate_v1(id,'compose');
+  IF i=1 THEN
+   first_rev:=rev;first_pin:=pins->>'compose';
+   IF candidate->>'status' IS DISTINCT FROM 'NO_CANDIDATE' THEN RAISE EXCEPTION 'REJUDGE_UNEXPECTED_BASELINE:%',candidate; END IF;
+   INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+   VALUES(id,1,'compose','STEP_CLEAN_PASS','fixture://rejudge/baseline','{"value":"stable artifact"}');
+   SELECT * INTO source FROM private.lf_operation_step_attempts_v1 WHERE execution_id=id AND step_id='compose';
+   IF source.attempt_id IS NULL OR source.outcome IS DISTINCT FROM 'CLEAN' THEN RAISE EXCEPTION 'REJUDGE_BASELINE_CAPTURE'; END IF;
+  ELSIF i=2 THEN
+   second_rev:=rev;
+   IF rev=first_rev OR pins->>'compose' IS DISTINCT FROM first_pin OR ident->>'build_sha256' IS DISTINCT FROM source.build_sha256
+    OR candidate->>'status' IS DISTINCT FROM 'NO_CANDIDATE' OR candidate->>'reason' IS DISTINCT FROM 'REVISION_IDENTITY_UNVERIFIABLE'
+    THEN RAISE EXCEPTION 'REJUDGE_STALE_CLASSIFICATION_NOT_REFUSED:%',candidate; END IF;
+  ELSIF i=3 THEN
+   IF rev IS DISTINCT FROM second_rev OR pins->>'compose' IS DISTINCT FROM first_pin
+    OR ident#>>'{build_inputs,worker_contract_sha256}' IS DISTINCT FROM source.build_inputs->>'worker_contract_sha256'
+    OR ident->>'build_sha256' IS DISTINCT FROM source.build_sha256
+    OR candidate->>'status' IS DISTINCT FROM 'CANDIDATE' OR candidate->>'judge_required' IS DISTINCT FROM 'true'
+    OR candidate#>>'{claim,source_attempt_id}' IS DISTINCT FROM source.attempt_id::text
+    THEN RAISE EXCEPTION 'CROSS_REVISION_REUSE_NOT_SELECTED:%',candidate; END IF;
+   INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+   VALUES(id,1,'compose','STEP_CLEAN_PASS','fixture://rejudge/cross-revision',
+    candidate->'evidence_payload'||jsonb_build_object('harness_reuse',candidate->'claim'));
+   SELECT * INTO baseline2 FROM private.lf_operation_step_attempts_v1 WHERE execution_id=id AND step_id='compose';
+   IF baseline2.attempt_id IS NULL OR baseline2.reuse_decision IS DISTINCT FROM 'REUSE_ARTIFACT_REJUDGE'
+    OR baseline2.build_sha256 IS DISTINCT FROM source.build_sha256
+    OR baseline2.artifact_sha256 IS DISTINCT FROM source.artifact_sha256
+    OR baseline2.artifact_equal_to_reuse_source IS DISTINCT FROM true
+    OR baseline2.would_reuse_from_attempt_id IS DISTINCT FROM source.attempt_id
+    OR baseline2.evaluation_sha256 IS NULL OR baseline2.evaluation_sha256=source.evaluation_sha256
+    THEN RAISE EXCEPTION 'CROSS_REVISION_REUSE_RECEIPT_UNEXPECTED:%',to_jsonb(baseline2); END IF;
+   RAISE NOTICE 'LF_CROSS_REVISION_REUSE_RECEIPT=%',jsonb_build_object(
+    'source_attempt_id',source.attempt_id,'new_attempt_id',baseline2.attempt_id,'decision',baseline2.reuse_decision,
+    'source_revision',source.operation_revision_sha256,'target_revision',baseline2.operation_revision_sha256,
+    'build_sha256',baseline2.build_sha256,'artifact_sha256',baseline2.artifact_sha256,
+    'old_evaluation_sha256',source.evaluation_sha256,'new_evaluation_sha256',baseline2.evaluation_sha256,
+    'artifact_equal',baseline2.artifact_equal_to_reuse_source,'NO_APPROVAL_TRANSFER',true,
+    'fixture_only',true,'actual_model_judge_attested',false);
+  ELSIF i=4 THEN
+   IF candidate->>'status' IS DISTINCT FROM 'CANDIDATE' OR candidate->>'judge_required' IS DISTINCT FROM 'true'
+    OR candidate#>>'{claim,source_attempt_id}' IS DISTINCT FROM baseline2.attempt_id::text
+    THEN RAISE EXCEPTION 'REJUDGE_SAME_REVISION_CONTROL_FAILED:%',candidate; END IF;
+   INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload)
+   VALUES(id,1,'compose','STEP_CLEAN_PASS','fixture://rejudge/same-revision',candidate->'evidence_payload'||jsonb_build_object('harness_reuse',candidate->'claim'));
+   SELECT * INTO actual FROM private.lf_operation_step_attempts_v1 WHERE execution_id=id AND step_id='compose';
+   IF actual.attempt_id IS NULL OR actual.reuse_decision IS DISTINCT FROM 'REUSE_ARTIFACT_REJUDGE'
+    OR actual.build_sha256 IS DISTINCT FROM baseline2.build_sha256 OR actual.artifact_sha256 IS DISTINCT FROM baseline2.artifact_sha256
+    OR actual.artifact_equal_to_reuse_source IS DISTINCT FROM true
+    THEN RAISE EXCEPTION 'REJUDGE_SAME_REVISION_HASH_RECEIPT:%',to_jsonb(actual); END IF;
+  ELSIF i=5 THEN
+   IF pins->>'compose' IS DISTINCT FROM first_pin OR ident->>'build_sha256' IS NOT DISTINCT FROM baseline2.build_sha256
+    OR candidate->>'status' IS DISTINCT FROM 'NO_CANDIDATE' THEN RAISE EXCEPTION 'REJUDGE_INPUT_DRIFT_ACCEPTED:%',candidate; END IF;
+  ELSIF i=6 THEN
+   IF pins->>'compose' IS DISTINCT FROM first_pin
+    OR ident->>'build_sha256' IS NOT DISTINCT FROM source.build_sha256
+    OR candidate->>'status' IS DISTINCT FROM 'NO_CANDIDATE' THEN RAISE EXCEPTION 'REJUDGE_CLASSIFICATION_DRIFT_ACCEPTED:%',candidate; END IF;
+  ELSE
+   IF rev=second_rev OR pins->>'compose' IS NOT DISTINCT FROM first_pin
+    OR ident#>>'{build_inputs,worker_contract_sha256}' IS DISTINCT FROM source.build_inputs->>'worker_contract_sha256'
+    OR candidate->>'status' IS DISTINCT FROM 'NO_CANDIDATE' THEN RAISE EXCEPTION 'REJUDGE_BINDING_DRIFT_ACCEPTED:%',candidate; END IF;
+  END IF;
+  IF public.lf_harness_reuse_candidate_v1(id,'authorize')->>'reason' IS DISTINCT FROM 'STEP_NOT_REUSABLE' THEN RAISE EXCEPTION 'REJUDGE_AUTHORITY_TRANSFER'; END IF;
+  n:=n+1;
+  RAISE NOTICE 'LF_CROSS_REVISION_QUALIFICATION_CASE=%',jsonb_build_object('case',i,'revision',rev,'step_pin',pins->>'compose',
+    'classification_version',version_num,'build_sha256',ident->>'build_sha256','worker_contract_sha256',ident#>>'{build_inputs,worker_contract_sha256}',
+    'candidate_status',candidate->>'status','candidate_reason',candidate->>'reason',
+    'source_artifact_sha256',source.artifact_sha256,'rebuilt_artifact_sha256',baseline2.artifact_sha256,
+    'same_revision_reused_artifact_sha256',CASE WHEN i=4 THEN actual.artifact_sha256 ELSE NULL END,
+    'source_evaluation_sha256',source.evaluation_sha256,'rebuilt_evaluation_sha256',baseline2.evaluation_sha256,
+    'fixture_only',true,'revision_projection',true,'effect_authority',false,'actual_model_judge_attested',false);
+ END LOOP;
+ IF NOT EXISTS(SELECT 1 FROM private.lf_harness_step_class_v1 WHERE operation_code=op AND classification_version=1 AND classified_for_revision_sha256=first_rev)
+  THEN RAISE EXCEPTION 'REJUDGE_HISTORY_CHANGED'; END IF;
+ RAISE NOTICE 'LF_CROSS_REVISION_REJUDGE_PG17_PASS %/7 cross_revision_rejudge=true fixture_only=true revision_projection=true',n;
+END $rejudge$;
+ROLLBACK;
+
+
 \if :{?d07_failure_proof}
 SET client_min_messages=notice;
 DO $preimage$
