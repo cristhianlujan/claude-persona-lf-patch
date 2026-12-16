@@ -1032,7 +1032,9 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 material={"execution_id":eid,"mandate_sha256":mandate["mandate_sha256"],
                     "head_sha":receiver.head,"run_id":str(receiver.run),
                     "operation_revision_sha256":scope["revision"],"cursor":cursor["cursor"],
-                    "source_path":record["incident"]["observations"]["source_path"],
+                    # Generic incidents may carry only a fact or runtime evidence reference.
+                    # Preserve an absent path as unknown; never invent a source location.
+                    "source_path":record["incident"]["observations"].get("source_path"),
                     "artifact_sha256":record["incident"]["artifact_sha256"],
                     "error_sha256":record["incident"]["error_sha256"],
                     "stop_sha256":hashlib.sha256(compact(record["stop_readback"]).encode()).hexdigest(),
