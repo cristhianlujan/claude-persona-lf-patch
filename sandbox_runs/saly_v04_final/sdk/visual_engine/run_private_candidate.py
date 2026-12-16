@@ -22,6 +22,7 @@ def main():
     parser.add_argument('--art-only', action='store_true', help='Stop after SOCIAL art direction; never render.')
     parser.add_argument('--art-response', type=Path, help='Native-chat art direction for the exact accepted strategy.')
     parser.add_argument('--legacy-art-parameters', action='store_true', help='Explicit regression-only V1 art selector.')
+    parser.add_argument('--baseline-blueprint', action='store_true', help='Explicit V1 regression control; default SOCIAL art uses enriched candidate V2.')
     parser.add_argument('--identity-only', action='store_true', help='Resolve candidate identity roles after accepting full blueprint; never render.')
     parser.add_argument('--identity-source', choices=('supabase', 'file'), help='Blueprint default: Supabase. File is explicit offline regression.')
     parser.add_argument('--standard-version-id', type=int)
@@ -35,6 +36,8 @@ def main():
     if args.resource_bindings is not None and not args.render_blueprint:
         parser.error('--resource-bindings requires --render-blueprint')
     full_blueprint = args.art_only and not args.legacy_art_parameters
+    if args.baseline_blueprint and not full_blueprint:
+        parser.error('--baseline-blueprint requires full blueprint path')
     db_identity = full_blueprint and args.identity_source != 'file'
     if db_identity:
         if args.manifest is not None or args.manifest_sha256 is not None:
@@ -109,7 +112,7 @@ def main():
                                                         context_id=args.context_id, expected_sha=args.standard_manifest_sha256)
                     else:
                         identity = identity_context(args.manifest.read_bytes(), args.manifest_sha256)
-                    packet = request_blueprint(strategy, identity)
+                    packet = request_blueprint(strategy, identity, enriched=not args.baseline_blueprint)
                     result = packet if args.art_response is None else accept_blueprint(
                         packet, json.loads(args.art_response.read_text(encoding='utf-8')), strategy, identity)
                     if args.identity_only:

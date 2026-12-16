@@ -91,5 +91,52 @@ class BlueprintTest(unittest.TestCase):
     def test_manifest_hash(self):
         with self.assertRaisesRegex(ValueError,"BLUEPRINT_MANIFEST_HASH"): identity_context(self.raw,"0"*64)
 
+    def enriched_fixture(self):
+        req = request_blueprint(self.strategy, self.identity, enriched=True)
+        r = copy.deepcopy(self.response)
+        r.update(schema="SALY_ART_BLUEPRINT_RESPONSE_V2", request_sha256=req["sha256"],
+                 artistic_vision={
+                     "territories": [{"name": n, "approach": "Composición " + n, "benefit": "Claridad del mensaje",
+                                      "risk": "Exceso de abstracción", "counterfactual": "Cambiar el foco para contrastar la lectura"}
+                                     for n in r["exploration"]],
+                     "selected": r["exploration"][1],
+                     "dimension_rationale": {k: "Razón específica para " + k for k in req["payload"]["direction_fields"]},
+                     "source_use": {"SALY_ATLAS": "Considerar profundidad y jerarquía", "FACTORY_COGNITION": "Comparar alternativas"},
+                     "limitations": ["Fixture estructural, no ejecución artística"]})
+        return req,r
+    def test_enriched_knowledge_handoff(self):
+        req,r = self.enriched_fixture()
+        knowledge = req["payload"]["knowledge"]
+        self.assertEqual({x["id"] for x in knowledge["sources"]},
+                         {"SALY_ATLAS","SALY_INTEGRAL_METHOD","SALY_APPLICABILITY","FACTORY_ART_METHOD","FACTORY_DIRECTOR","FACTORY_COGNITION"})
+        for x in knowledge["sources"]:
+            self.assertEqual(sha256(x["text"].encode()).hexdigest(),x["sha256"])
+        atlas = next(x["text"] for x in knowledge["sources"] if x["id"] == "SALY_ATLAS")
+        for i in range(1,21):
+            self.assertIn("V%02d " % i,atlas)
+        art=accept_blueprint(req,r,self.strategy,self.identity)
+        b=bind_identity_snapshot(art,self.strategy,self.identity)["payload"]
+        self.assertEqual(b["artistic_vision"],r["artistic_vision"])
+        self.assertEqual(b["effective_request"],req)
+        self.assertEqual(b["plan"]["direction"]["scene"]["rationale"],r["artistic_vision"]["dimension_rationale"]["scene"])
+        self.assertEqual(len(b["native_resource_requests"]),1)
+        self.assertIn(r["layers"][0]["resource"],b["native_resource_requests"][0]["payload"]["prompt"])
+        self.assertFalse(b["effect_authority"])
+    def test_enriched_rejects_unknown_source(self):
+        req,r = self.enriched_fixture()
+        r["artistic_vision"]["source_use"]["INVENTED"] = "Fuente no recibida"
+        with self.assertRaisesRegex(ValueError,"ART_SOURCE_USE"):
+            accept_blueprint(req,r,self.strategy,self.identity)
+    def test_enriched_rejects_missing_dimension_rationale(self):
+        req,r = self.enriched_fixture()
+        del r["artistic_vision"]["dimension_rationale"]["scene"]
+        with self.assertRaisesRegex(ValueError,"ART_DIMENSION_RATIONALE"):
+            accept_blueprint(req,r,self.strategy,self.identity)
+    def test_enriched_rejects_source_drift(self):
+        req,r = self.enriched_fixture()
+        req["payload"]["knowledge"]["sources"][0]["text"] += "alterado"
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_PACKET_CHANGED"):
+            accept_blueprint(req,r,self.strategy,self.identity)
+
 if __name__=="__main__":
     unittest.main()

@@ -86,31 +86,89 @@ def resolve_identity(conn, *, version_id, context_id, expected_sha):
             **_identity_values(r["manifest"])}
 
 
-def request_blueprint(strategy, identity):
+# Candidate methodology: no new governance gate, fixed aesthetic or provider.
+ART_ENRICHED = """Actúa como director de arte senior. Tu trabajo es resolver la comunicación mediante una visión visual propia, no rellenar una retícula.
+Primero desarrolla la idea y la experiencia perceptiva; explora territorios realmente distintos, combina conocimientos, cuestiona convenciones, compara beneficios y riesgos, considera alternativas contrafactuales y refina. La geometría se decide después de concebir la pieza.
+Integra según pertinencia cinco capacidades: inteligencia creativa, sensibilidad estética, inteligencia compositiva, dirección escenográfica y traducción artística. Usa el atlas SALY y el método de la Fábrica como repertorio, no plantilla ni lista de efectos obligatorios. Una solución plana o tipográfica puede ser excelente si su intención lo justifica. No excluyas recursos por rutina ni por límites del compositor.
+Resuelve la tensión, el recorrido ocular, el foco, el ritmo, la armonía, la relación de planos y los acentos que aporten al objetivo. Cuando la escena lo requiera, dirige luz, sombras, óptica, materialidad, atmósfera, expresión y perspectiva. Distingue una campaña de una interfaz operativa.
+Expresa una decisión concreta y su justificación diferenciada por dimensión. Declara las fuentes realmente usadas y los límites de evidencia. No simules consulta de expertos, referencias visuales o ejecución. Las referencias históricas son conocimiento, no contratos vigentes ni restricciones de layout; prevalece este encargo.
+Traduce la visión seleccionada a capas y a instrucciones nativas completas de cada recurso generado. En resource escribe el prompt visual autónomo: escena, relaciones con el conjunto, zonas de lectura, tratamiento y encuadre. No incluyas metadatos, alternativas descartadas ni copy o activos que añadirá el compositor. Una capa generada puede abarcar todo el lienzo y contener una composición artística integrada; no obliga a aislar una fotografía. Conserva literalmente el brief, identidad y restricciones aplicables. Si una idea no puede materializarse, declara la limitación sin empobrecer la exploración. Devuelve el contrato de respuesta; no afirmes una imagen producida ni QA independiente."""
+
+def creative_knowledge():
+    """Recover research excerpts and existing factory knowledge; candidate guidance only."""
+    from saly_visual_director_v44 import DIRECTOR
+    from saly_creative_cognition_v44 import QUESTIONS, THINKING
+    snapshot = json.loads((ROOT / "sandbox_runs/saly_v04_final/social_art_knowledge_snapshot_v1.json").read_text(encoding="utf-8"))
+    require(snapshot["schema"] == "SALY_ART_KNOWLEDGE_SNAPSHOT_V1" and snapshot["status"] == "CANDIDATE_REFERENCE_NOT_NORMATIVE", "ART_KNOWLEDGE_SCOPE")
+    sources = [{"id": e["id"], "ref": snapshot["source"]["url"] + " §" + e["section"],
+                "version": snapshot["source"]["version"] + " / " + snapshot["source"]["revision"],
+                "status": "CANDIDATE", "text": e["text"]} for e in snapshot["excerpts"]]
+    archive = (ROOT / "skills/creative_factory/ARCHIVE.md").read_text(encoding="utf-8")
+    start = archive.index("### Habilidad de razonamiento compositivo y eficiencia espacial (v0.11)")
+    end = archive.index("#### C. Evaluación verificable y mejora continua", start)
+    sources.append({"id": "FACTORY_ART_METHOD", "ref": "skills/creative_factory/ARCHIVE.md §§v0.11–v0.12",
+                    "version": "historical method / candidate reuse", "status": "CANDIDATE", "text": archive[start:end].strip()})
+    sources.append({"id": "FACTORY_DIRECTOR", "ref": "scripts/saly_visual_director_v44.py:DIRECTOR",
+                    "version": "V4.4 transferable excerpt", "status": "CANDIDATE",
+                    "text": DIRECTOR.split(" PRODUCTION conserva receta", 1)[0]})
+    sources.append({"id": "FACTORY_COGNITION", "ref": "scripts/saly_creative_cognition_v44.py:QUESTIONS/THINKING",
+                    "version": "SALY_COGNITIVE_GATE_V1", "status": "CANDIDATE",
+                    "text": canonical({"questions": QUESTIONS, "thinking": THINKING}).decode("utf-8")})
+    require(len({x["id"] for x in sources}) == len(sources), "ART_KNOWLEDGE_DUPLICATE")
+    for x in sources:
+        x["sha256"] = sha256(x["text"].encode("utf-8")).hexdigest()
+    return {"sources": sources, "limitations": snapshot["limitations"],
+            "dynamic_ekb": "NOT_CONNECTED", "authority": "CREATIVE_GUIDANCE_ONLY"}
+
+def request_blueprint(strategy, identity, *, enriched=False):
     require(isinstance(strategy, dict) and strategy.get("state") == "STRATEGY_RESPONSE_ACCEPTED", "BLUEPRINT_STRATEGY_REQUIRED")
     brief = strategy["brief"]
     require("direction" not in brief, "BLUEPRINT_PREDETERMINED_LAYOUT")
     require(accept_strategy(strategy_packet(brief, [1080, 1350]), strategy["strategy"]) == strategy, "BLUEPRINT_STRATEGY_DRIFT")
     require(identity.get("scope") in ("CANDIDATE_MANIFEST_ONLY", "RESOLVED_EXPLORATORY") and identity.get("effect_authority") is False, "BLUEPRINT_IDENTITY_SCOPE")
-    return seal({"schema": "SALY_ART_BLUEPRINT_REQUEST_V1", "role": "NATIVE_GPT_ART_DIRECTOR",
+    payload = {"schema": "SALY_ART_BLUEPRINT_REQUEST_V1", "role": "NATIVE_GPT_ART_DIRECTOR",
                  "instruction": ART, "strategy": strategy, "identity": identity, "canvas": [1080, 1350],
                  "response_fields": ["schema", "request_sha256", "concept", "exploration", "rationale",
                                      "direction", "backdrop_role", "layers", "self_critique"],
                  "direction_fields": ["scene", "style", "background", "typography", "hierarchy", "visual_impact"],
                  "layer_fields": ["id", "kind", "box", "instruction", "copy_keys", "color_roles", "font_weight", "text_layout", "resource"],
                  "text_layout_fields": ["size_px", "line_height_px", "tracking_px", "align", "vertical_align", "wrap"],
-                 "layer_kinds": ["text", "cta", "logo", "generated"], "effect_authority": False})
+                 "layer_kinds": ["text", "cta", "logo", "generated"], "effect_authority": False}
+    if enriched:
+        payload.update(schema="SALY_ART_BLUEPRINT_REQUEST_V2", instruction=ART_ENRICHED, knowledge=creative_knowledge())
+        payload["response_fields"] += ["artistic_vision"]
+        payload["artistic_vision_fields"] = ["territories", "selected", "dimension_rationale", "source_use", "limitations"]
+        payload["territory_fields"] = ["name", "approach", "benefit", "risk", "counterfactual"]
+    return seal(payload)
 
 def accept_blueprint(packet, response, strategy, identity):
-    require(packet == request_blueprint(strategy, identity), "BLUEPRINT_PACKET_CHANGED")
+    enriched = packet["payload"].get("schema") == "SALY_ART_BLUEPRINT_REQUEST_V2"
+    require(packet == request_blueprint(strategy, identity, enriched=enriched), "BLUEPRINT_PACKET_CHANGED")
     p = packet["payload"]
     fields(response, " ".join(p["response_fields"]), "BLUEPRINT_RESPONSE_FIELDS")
-    require(response["schema"] == "SALY_ART_BLUEPRINT_RESPONSE_V1" and response["request_sha256"] == packet["sha256"], "BLUEPRINT_RESPONSE_BINDING")
+    require(response["schema"] == ("SALY_ART_BLUEPRINT_RESPONSE_V2" if enriched else "SALY_ART_BLUEPRINT_RESPONSE_V1") and response["request_sha256"] == packet["sha256"], "BLUEPRINT_RESPONSE_BINDING")
     require(all(note(response[k]) for k in ("concept", "rationale", "self_critique")), "BLUEPRINT_ART_MISSING")
     require(isinstance(response["exploration"], list) and len(response["exploration"]) >= 2
             and all(note(x) for x in response["exploration"]) and len(set(response["exploration"])) == len(response["exploration"]), "BLUEPRINT_EXPLORATION")
     fields(response["direction"], " ".join(p["direction_fields"]), "BLUEPRINT_DIRECTION_FIELDS")
     require(all(note(x) for x in response["direction"].values()), "BLUEPRINT_DIRECTION_EMPTY")
+    vision = response.get("artistic_vision")
+    admitted = []
+    if enriched:
+        fields(vision, " ".join(p["artistic_vision_fields"]), "ART_VISION_FIELDS")
+        territories = vision["territories"]
+        require(isinstance(territories, list) and len(territories) == len(response["exploration"]), "ART_TERRITORY_COVERAGE")
+        for territory in territories:
+            fields(territory, " ".join(p["territory_fields"]), "ART_TERRITORY_FIELDS")
+            require(all(note(v) for v in territory.values()), "ART_TERRITORY_EMPTY")
+        require([t["name"] for t in territories] == response["exploration"] and vision["selected"] in response["exploration"], "ART_TERRITORY_SELECTION")
+        fields(vision["dimension_rationale"], " ".join(p["direction_fields"]), "ART_DIMENSION_RATIONALE")
+        require(all(note(v) for v in vision["dimension_rationale"].values()), "ART_DIMENSION_RATIONALE_EMPTY")
+        by_id = {x["id"]: x for x in p["knowledge"]["sources"]}
+        use = vision["source_use"]
+        require(isinstance(use, dict) and bool(use) and set(use) <= set(by_id) and all(note(v) for v in use.values()), "ART_SOURCE_USE")
+        require(isinstance(vision["limitations"], list) and all(note(v) for v in vision["limitations"]), "ART_LIMITATIONS")
+        admitted = [{**deepcopy(by_id[k]), "reported_use": v} for k,v in sorted(use.items())]
     require(response["backdrop_role"] in ("white", "tech"), "BLUEPRINT_BACKDROP")
     brief = strategy["brief"]
     copy_keys = set(brief) - {"objective", "audience"}
@@ -119,6 +177,7 @@ def accept_blueprint(packet, response, strategy, identity):
     sources = [{"id": "IDENTITY", "business_code": "SALY", "ref": identity["source"],
                 "version": identity["manifest_revision"], "status": "CANDIDATE", "text": source_text,
                 "sha256": sha256(source_text.encode()).hexdigest()}]
+    sources += [{**{k: x[k] for k in ("id", "ref", "version", "status", "text", "sha256")}, "business_code": "SALY"} for x in admitted]
     requirements = [{"id": key, "source": "REQUEST", "quote": value} for key, value in brief.items()]
     requirements += [{"id": "format", "source": "REQUEST", "quote": "1080 × 1350"},
                      {"id": "identity", "source": "IDENTITY", "quote": identity["logo_sha256"]}]
@@ -177,13 +236,21 @@ def accept_blueprint(packet, response, strategy, identity):
     all_ids = [r["id"] for r in requirements]
     plan = {"business_code": "SALY", "literal_request": literal, "blueprint": bp,
             "presentation": {"mode": "FULL_SCENE", "destination": "SOCIAL 1080 × 1350"},
-            "direction": {k: {"instruction": v, "rationale": response["rationale"], "requirements": all_ids} for k,v in response["direction"].items()},
+            "direction": {k: {"instruction": v, "rationale": vision["dimension_rationale"][k] if enriched else response["rationale"], "requirements": all_ids} for k,v in response["direction"].items()},
             "components": components, "sources": sources, "requirements": requirements}
     checked = preflight(plan)
-    return seal({"state": "BLUEPRINT_STRUCTURAL_PASS_SEMANTIC_PENDING", "request_sha256": packet["sha256"],
+    artifact = {"state": "BLUEPRINT_STRUCTURAL_PASS_SEMANTIC_PENDING", "request_sha256": packet["sha256"],
                  "strategy": strategy, "identity": identity, "art_response": response, "plan": plan,
                  "preflight": checked, "resource_requirements": pending, "next_stage": "DESIGN_SYSTEM",
-                 "render_executed": False, "effect_authority": False})
+                 "render_executed": False, "effect_authority": False}
+    if enriched:
+        artifact.update(effective_request=deepcopy(packet), artistic_vision=deepcopy(vision),
+                        admitted_sources=admitted, source_use_status="AUTHOR_REPORTED_NOT_INDEPENDENTLY_VERIFIED",
+                        native_resource_requests=[seal({"layer": l["id"], "box": l["box"],
+                            "prompt": l["resource"], "placement_instruction": l["instruction"],
+                            "status": "PREPARED_NOT_SENT", "effect_authority": False})
+                            for l in layers if l["kind"] == "generated"])
+    return seal(artifact)
 
 def bind_identity(artifact, strategy, raw_manifest, manifest_sha):
     return bind_identity_snapshot(artifact, strategy, identity_context(raw_manifest, manifest_sha))
@@ -191,7 +258,8 @@ def bind_identity(artifact, strategy, raw_manifest, manifest_sha):
 
 def bind_identity_snapshot(artifact, strategy, identity):
     p = artifact["payload"]
-    request = request_blueprint(strategy, identity)
+    enriched = p["art_response"]["schema"] == "SALY_ART_BLUEPRINT_RESPONSE_V2"
+    request = request_blueprint(strategy, identity, enriched=enriched)
     require(artifact == accept_blueprint(request, p["art_response"], strategy, identity), "BLUEPRINT_ARTIFACT_DRIFT")
     plan = p["plan"]
     layers = plan["blueprint"]["layer_specs"]
@@ -199,10 +267,15 @@ def bind_identity_snapshot(artifact, strategy, identity):
               "colors": {k: identity["colors"][k] for k in layer["color_roles"]},
               "font_family": identity["font_family"] if layer["font_weight"] is not None else None,
               "font_weight": layer["font_weight"], "text_layout": deepcopy(layer["text_layout"]), "resource": layer["resource"]} for layer in layers]
-    return seal({"state": "IDENTITY_BOUND_RESOURCES_PENDING", "blueprint_sha256": artifact["sha256"],
+    result = {"state": "IDENTITY_BOUND_RESOURCES_PENDING", "blueprint_sha256": artifact["sha256"],
                  "identity_source": deepcopy(identity), "plan": deepcopy(plan), "bindings": bound,
                  "backdrop_color": identity["colors"][p["art_response"]["backdrop_role"]],
                  "resource_requirements": deepcopy(p["resource_requirements"]),
                  "production_adapter": "PENDING_RESOLVED_LAYER_OPS_AND_RESOURCE_BYTES",
                  "next_stage": "PRODUCTION", "production_ready": False, "render_executed": False,
-                 "effect_authority": False})
+                 "effect_authority": False}
+    if enriched:
+        result.update(artistic_vision=deepcopy(p["artistic_vision"]), effective_request=deepcopy(p["effective_request"]),
+                      admitted_sources=deepcopy(p["admitted_sources"]), source_use_status=p["source_use_status"],
+                      native_resource_requests=deepcopy(p["native_resource_requests"]))
+    return seal(result)
