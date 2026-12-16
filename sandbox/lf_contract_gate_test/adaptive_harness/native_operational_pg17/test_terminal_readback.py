@@ -1328,6 +1328,88 @@ class TrackingTransportCorrection(unittest.TestCase):
                 qualify(bad,target)
 
 
+    def test_terminal_archive_gap_requires_positive_consumption_and_exact_failure_frame(self):
+        from copy import deepcopy
+        import ast
+        import hashlib
+        from types import SimpleNamespace
+        src=Path(__file__).with_name("runner.py").read_text(encoding="utf-8")
+        funcs={n.name:n for n in ast.parse(src).body if isinstance(n,ast.FunctionDef)}
+        consume=funcs["consume_operation"]
+        t=next(n for n in consume.body if isinstance(n,ast.Try))
+        def line_in(body,name):
+            return next(n.lineno for n in body if isinstance(n,ast.Assign)
+                and isinstance(n.targets[0],ast.Name) and n.targets[0].id==name)
+        def frame(fn,line):
+            return ('  File "/fixture/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py", line '
+                    +str(line)+', in '+fn+'\n    '+src.splitlines()[line-1].strip()+'\n')
+        trace=("Traceback (most recent call last):\n"
+            +frame("consume_operation",line_in(t.body,"continuity"))
+            +frame("recovery_continuity_checkpoint",line_in(funcs["recovery_continuity_checkpoint"].body,"details"))
+            +frame("recovery_attempts_readback",line_in(funcs["recovery_attempts_readback"].body,"rb"))
+            +"RuntimeError: NATIVE_PG17_SQL_FAILED\n"
+            +"No files were found with the provided path: /fixture/native-issue-dispatch-receipt.json. No artifacts will be uploaded.\n")
+        receiver=SimpleNamespace(repo="fixture/recovery",branch="fixture",pr_number=7,issue=8)
+        mandate=m["direct_mandate_identity"](receiver,{"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","steps":[{"step_id":"evaluate"}]})
+        head=hashlib.sha256(b"fixture head").hexdigest()[:40]
+        digest=lambda label:hashlib.sha256(label.encode()).hexdigest()
+        run={"id":41,"head_sha":head,"status":"completed","conclusion":"failure","run_attempt":1,
+            "event":"pull_request","path":next(k for k,v in m["RECOVERY_WORKFLOWS"].items() if v=="native"),
+            "head_repository":{"full_name":receiver.repo},"head_branch":receiver.branch,
+            "pull_requests":[{"number":receiver.pr_number}]}
+        job={"id":42,"run_id":41,"head_sha":head,"status":"completed","conclusion":"failure",
+            "name":"LF Harness isolated active native issue receiver","steps":[
+                {"name":"Actual main and active issue polling with real local dispatch claim","conclusion":"failure"}]}
+        eid="EXEC-NATIVE-41"
+        binding={"execution_id":eid,"parent_execution_id":eid,"head_sha":head,"run_id":"41",
+            "pr_number":7,"tracking_issue":8,"mandate_sha256":mandate["mandate_sha256"],
+            "cursor_step":"evaluate","dispatch_id":1}
+        claim={"binding":dict(binding,phase="CLAIM"),"request_comment_id":51}
+        evaluate={"binding":dict(binding,phase="EVALUATE",lease_fence=1,
+            contract_pin_sha256=digest("contract"),dispatch_claim_sha256=digest("claim")),"request_comment_id":52}
+        receipt={"state":"CONSUMED","execution_id":eid,"effect_authority":False,"independence_attested":False,
+            "step_id":"evaluate","dispatch_id":1,"attempt_id":1,"lease_fence":1,
+            "receipt_sha256":digest("receipt"),"contract_pin_sha256":digest("contract"),
+            "dispatch_claim_sha256":digest("claim"),"native_judgment_sha256":digest("judgment"),
+            "execution_state":{"execution_id":eid,"effect_authority":False,"ledger":{"attempts":1},
+                "steps_clean":1,"steps_total":1,"lease":{"held":False},"status":"COMPLETED"},
+            "next_cursor":None,"next_offer":{"state":"NO_OPEN_DISPATCH"},
+            "evidence_ref":"github://fixture/recovery/issues/comments/53"}
+        def log(r=receipt,e=evaluate,s=trace):
+            return ("NATIVE_PG17_ADMISSION_OPEN="+json.dumps({"admission":{"execution_id":eid,"outcome":"ADMITTED"}})+"\n"
+                    +"NATIVE_OPERATIONAL_PUBLISHED="+json.dumps(claim)+"\n"
+                    +"NATIVE_OPERATIONAL_PUBLISHED="+json.dumps(e)+"\n"
+                    +"NATIVE_PG17_CONSUMED="+json.dumps(r)+"\n"+s).encode()
+        verify=m["terminal_native_archive_gap"]
+        gap=verify(src,log(),run,job,mandate)
+        self.assertEqual(gap["additional_repair_attempts"],0)
+        self.assertFalse(gap["archive_created"])
+        self.assertEqual(gap["consumed_receipts"][0]["receipt_sha256"],receipt["receipt_sha256"])
+        for altered in (dict(receipt,state="BLOCKED"),
+                        dict(receipt,execution_state=dict(receipt["execution_state"],ledger={"attempts":2})),
+                        dict(receipt,next_cursor="remaining"),
+                        dict(receipt,execution_state=dict(receipt["execution_state"],lease={"held":True}))):
+            self.assertIsNone(verify(src,log(altered),run,job,mandate))
+        self.assertIsNone(verify(src,log(e=dict(evaluate,binding=dict(evaluate["binding"],head_sha="foreign"))),run,job,mandate))
+        self.assertIsNone(verify(src,log(s=trace.replace("NATIVE_PG17_SQL_FAILED","OTHER")),run,job,mandate))
+        with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            m["consolidate_recovery_archives"]([gap])
+        proof={"mandate":mandate,"attempts_used":2,"prior_archive_digest":None,
+            "ledger_readback":{"inherited_attempts_used":0,"attempts_used":2}}
+        prior={"proof":proof,"archive_digest":"sha256:"+digest("prior")}
+        result=m["consolidate_recovery_archives"]([prior,gap])
+        self.assertEqual(result["archive_digest"],prior["archive_digest"])
+        self.assertEqual(result["proof"]["attempts_used"],2)
+        self.assertEqual(result["verified_terminal_archive_gaps"],[gap])
+        successor={"proof":dict(proof,prior_archive_digest=prior["archive_digest"],
+            ledger_readback={"inherited_attempts_used":2,"attempts_used":0},
+            verified_terminal_archive_gaps=[gap]),"archive_digest":"sha256:"+digest("successor")}
+        self.assertEqual(m["consolidate_recovery_archives"]([prior,gap,successor])["verified_terminal_archive_gaps"],[gap])
+        del successor["proof"]["verified_terminal_archive_gaps"]
+        with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            m["consolidate_recovery_archives"]([prior,gap,successor])
+
+
 class RefusalRecovery(unittest.TestCase):
     def setUp(self):
         self.ref="github://fixture/repo@revision/source.py"

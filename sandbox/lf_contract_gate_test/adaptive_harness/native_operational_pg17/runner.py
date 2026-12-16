@@ -1992,6 +1992,17 @@ def consolidate_recovery_archives(archives,initial=None):
     """Validate the cumulative chain across channels, including zero-use runs."""
     prior=initial
     for item in archives:
+        if item.get("continuity_kind")=="VERIFIED_TERMINAL_NO_REPAIR_ARCHIVE_GAP":
+            require(initial is None and prior is not None and "program_transfer" not in prior
+                    and re.fullmatch(r"sha256:[0-9a-f]{64}",prior.get("archive_digest",""))
+                    and item["mandate"]==(prior.get("tracking_transport_correction",{}).get("target_mandate")
+                                         or prior["proof"]["mandate"])
+                    and item["additional_repair_attempts"]==0 and item["archive_created"] is False
+                    and item["historical_approvals_transfer"] is False and item["effect_authority"] is False
+                    and item["run_id"] not in [g["run_id"] for g in prior.get("verified_terminal_archive_gaps",[])],
+                    "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+            prior={**prior,"verified_terminal_archive_gaps":prior.get("verified_terminal_archive_gaps",[])+[item]}
+            continue
         proof=item["proof"]
         ledger=proof["ledger_readback"]
         if "tracking_transport_correction" in item:
@@ -2002,9 +2013,11 @@ def consolidate_recovery_archives(archives,initial=None):
                 and (prior is None or proof["mandate"]==(
                     prior.get("program_transfer",{}).get("target_mandate") or
                     prior.get("tracking_transport_correction",{}).get("target_mandate") or prior["proof"]["mandate"]))
+                and proof.get("verified_terminal_archive_gaps",[])==
+                    (prior.get("verified_terminal_archive_gaps",[]) if prior else [])
                 and proof["attempts_used"]==ledger["inherited_attempts_used"]+ledger["attempts_used"]
                 and 0<=proof["attempts_used"]<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
-        prior=item
+        prior={**item,"verified_terminal_archive_gaps":proof["verified_terminal_archive_gaps"]} if proof.get("verified_terminal_archive_gaps") else item
     return prior
 
 def pase_setup_failure_before_admission(source,log,run_id):
@@ -2338,6 +2351,144 @@ def verified_native_bootstrap_failure(receiver,run,job):
     return True
 
 
+def terminal_native_archive_gap(source,logs,run,job,mandate):
+    """Recover positive completion evidence, not a replacement archive.
+
+    A terminal direct native evaluation can fail during archive readback
+    after consuming every original contract. Only a verified zero-additional-
+    repair trajectory may preserve the preceding authenticated archive count.
+    Unknown histories, parent/program transfers and absent receipts alone
+    remain fail-closed.
+    """
+    import ast
+    if not (isinstance(logs,bytes) and run.get("status")=="completed"
+            and run.get("conclusion")=="failure" and run.get("run_attempt")==1
+            and run.get("event")=="pull_request" and recovery_channel(run)=="native"
+            and run.get("head_repository",{}).get("full_name")==mandate["repository"]
+            and run.get("head_branch")==mandate["branch"]
+            and any(p.get("number")==mandate["pr_number"] for p in run.get("pull_requests",[]))
+            and job.get("status")=="completed" and job.get("conclusion")=="failure"
+            and job.get("run_id")==run.get("id") and job.get("head_sha")==run.get("head_sha")
+            and job.get("name")=="LF Harness isolated active native issue receiver"
+            and any(s.get("name")=="Actual main and active issue polling with real local dispatch claim"
+                    and s.get("conclusion")=="failure" for s in job.get("steps",[]))):
+        return None
+    try:
+        log=re.sub(r"(?m)^\S+Z[ \t]+","",logs.decode("utf-8","replace"))
+        tree=ast.parse(source)
+        funcs={n.name:n for n in tree.body if isinstance(n,ast.FunctionDef)}
+        consume=funcs["consume_operation"]
+        original=next(n for n in consume.body if isinstance(n,ast.Try))
+        def assignment(body,name,call):
+            return next(n for n in body if isinstance(n,ast.Assign)
+                and len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and n.targets[0].id==name
+                and isinstance(n.value,ast.Call) and isinstance(n.value.func,ast.Name) and n.value.func.id==call)
+        terminal=assignment(original.body,"exit_gate","terminal_readback")
+        checkpoint=assignment(original.body,"continuity","recovery_continuity_checkpoint")
+        details=assignment(funcs["recovery_continuity_checkpoint"].body,"details","recovery_attempts_readback")
+        query=next(n for n in funcs["recovery_attempts_readback"].body if isinstance(n,ast.Assign)
+            and len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and n.targets[0].id=="rb"
+            and isinstance(n.value,ast.Call) and isinstance(n.value.func,ast.Attribute)
+            and n.value.func.attr=="sql")
+        if terminal.lineno>=checkpoint.lineno:
+            return None
+        # The exact successful-settlement branch exits the inner loop
+        # before the only material repair invocation. A consumed-only
+        # ledger therefore cannot contain local repair attempts.
+        repair=[n for n in ast.walk(consume) if isinstance(n,ast.Call)
+            and isinstance(n.func,ast.Name) and n.func.id=="resolve_refusal"]
+        settled_if=[n for n in ast.walk(consume) if isinstance(n,ast.If)
+            and ast.get_source_segment(source,n.test)=='settled["state"]=="CONSUMED"'
+            and any(isinstance(x,ast.Break) for x in n.body)]
+        if len(repair)!=1 or len(settled_if)!=1 or repair[0].lineno<=settled_if[0].end_lineno:
+            return None
+        first=log.split("Traceback (most recent call last):",1)[1].split(
+            "During handling of the above exception",1)[0]
+        lines=source.splitlines()
+        def frame(fn,node):
+            return bool(re.search(r'(?m)^[ \t]*File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line '
+                +str(node.lineno)+r', in '+fn+r'[ \t]*\n[ \t]*'
+                +re.escape(lines[node.lineno-1].strip()),first))
+        if not (frame("consume_operation",checkpoint) and frame("recovery_continuity_checkpoint",details)
+                and frame("recovery_attempts_readback",query)
+                and re.search(r"(?m)^RuntimeError: NATIVE_PG17_SQL_FAILED[ \t]*$",first)
+                and "No files were found with the provided path:" in log
+                and "native-issue-dispatch-receipt.json. No artifacts will be uploaded." in log):
+            return None
+        def markers(prefix):
+            return [json.loads(line[len(prefix):]) for line in log.splitlines() if line.startswith(prefix)]
+        admission=markers("NATIVE_PG17_ADMISSION_OPEN=")
+        receipts=markers("NATIVE_PG17_CONSUMED=")
+        published=markers("NATIVE_OPERATIONAL_PUBLISHED=")
+        eid="EXEC-NATIVE-"+str(run["id"])
+        if not (len(admission)==1 and admission[0]["admission"]["execution_id"]==eid
+                and admission[0]["admission"]["outcome"]=="ADMITTED"
+                and 1<=len(receipts)<=8 and len(published)==2*len(receipts)):
+            return None
+        def sha(value):
+            return isinstance(value,str) and re.fullmatch(r"[0-9a-f]{64}",value) is not None
+        if len({r["step_id"] for r in receipts})!=len(receipts) or len({r["attempt_id"] for r in receipts})!=len(receipts):
+            return None
+        refs=[]
+        for i,r in enumerate(receipts):
+            state=r["execution_state"]
+            last=i==len(receipts)-1
+            claim,evaluate=published[2*i:2*i+2]
+            c,e=claim["binding"],evaluate["binding"]
+            if not (r["state"]=="CONSUMED" and r["execution_id"]==eid and r["effect_authority"] is False
+                    and r["independence_attested"] is False
+                    and all(sha(r.get(k)) for k in ("receipt_sha256","contract_pin_sha256",
+                        "dispatch_claim_sha256","native_judgment_sha256"))
+                    and state["execution_id"]==eid and state["effect_authority"] is False
+                    and state["ledger"]["attempts"]==i+1 and state["steps_clean"]==i+1
+                    and state["steps_total"]==len(receipts) and state["lease"]["held"] is False
+                    and state["status"]==("COMPLETED" if last else "IN_PROGRESS")
+                    and r["next_cursor"]==(None if last else receipts[i+1]["step_id"])
+                    and r["next_offer"]["state"]==("NO_OPEN_DISPATCH" if last else "OPEN")
+                    and all(b["execution_id"]==eid and b["parent_execution_id"]==eid
+                        and b["head_sha"]==run["head_sha"] and str(b["run_id"])==str(run["id"])
+                        and b["pr_number"]==mandate["pr_number"]
+                        and b["tracking_issue"]==mandate["tracking_issue"]
+                        and b["mandate_sha256"]==mandate["mandate_sha256"]
+                        and b["cursor_step"]==r["step_id"] and b["dispatch_id"]==r["dispatch_id"]
+                        for b in (c,e))
+                    and c["phase"]=="CLAIM" and e["phase"]=="EVALUATE"
+                    and e["lease_fence"]==r["lease_fence"]
+                    and e["contract_pin_sha256"]==r["contract_pin_sha256"]
+                    and e["dispatch_claim_sha256"]==r["dispatch_claim_sha256"]
+                    and type(claim["request_comment_id"]) is int and type(evaluate["request_comment_id"]) is int
+                    and claim["request_comment_id"]<evaluate["request_comment_id"]
+                    and r["evidence_ref"].startswith("github://"+mandate["repository"]+"/issues/comments/")
+                    and int(r["evidence_ref"].rsplit("/",1)[1])>evaluate["request_comment_id"]):
+                return None
+            if not last and (r["next_offer"]["offer"]["dispatch_id"]!=receipts[i+1]["dispatch_id"]
+                    or r["next_offer"]["offer"]["cursor_step"]!=receipts[i+1]["step_id"]):
+                return None
+            refs.append({"step_id":r["step_id"],"receipt_sha256":r["receipt_sha256"],
+                         "response_ref":r["evidence_ref"],"attempt_id":r["attempt_id"]})
+        return {"continuity_kind":"VERIFIED_TERMINAL_NO_REPAIR_ARCHIVE_GAP",
+                "mandate":mandate,"run_id":run["id"],"job_id":job["id"],"head_sha":run["head_sha"],
+                "terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
+                "source_sha256":hashlib.sha256(source.encode()).hexdigest(),
+                "consumed_receipts":refs,"additional_repair_attempts":0,
+                "archive_created":False,"historical_approvals_transfer":False,"effect_authority":False}
+    except (ValueError,KeyError,TypeError,AttributeError,IndexError,StopIteration,SyntaxError):
+        return None
+
+
+def verified_native_terminal_archive_gap(receiver,run,job,mandate):
+    root=Path(__file__).resolve().parents[4]
+    path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
+    source=subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
+                          capture_output=True,text=True,timeout=30,check=False)
+    if source.returncode!=0:
+        return None
+    logs=terminal_actions_job_log(receiver,job)
+    if logs is None:
+        return None
+    return terminal_native_archive_gap(source.stdout,logs,run,job,mandate)
+
+
 def prior_runs_of_current_pr(runs,pr_created_at,current_run):
     """A reused branch keeps earlier PRs' runs, and GitHub may list the newer
     open PR on them. A run created before this PR existed cannot be one of its
@@ -2428,6 +2579,14 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
             verifier=verified_pase_bootstrap_failure if channel=="pase" else verified_native_bootstrap_failure
             if verifier(receiver,run,selected[0]):
                 proven_pre_admission+=1
+                continue
+            gap=verified_native_terminal_archive_gap(receiver,run,selected[0],mandate) if channel=="native" else None
+            if gap is not None:
+                again=receiver.gh(f"{root}/runs/{run['id']}")
+                require(again.get("head_sha")==old and again.get("run_attempt")==1
+                        and again.get("status")=="completed" and recovery_channel(again)==channel,code)
+                archives.append(gap)
+                print("LF_NATIVE_TERMINAL_ARCHIVE_GAP="+compact(gap),flush=True)
                 continue
         require(len(found)==1 and type(found[0].get("id")) is int,code)
         downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
@@ -2706,6 +2865,8 @@ def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
             "attempts_used":inherited+details["attempts_used"],"last_failures":last,
             "ledger_readback":ledger,"prior_archive_digest":previous["archive_digest"] if previous else None,
             "historical_approvals_transfer":False,"effect_authority":False,
+            **({"verified_terminal_archive_gaps":previous["verified_terminal_archive_gaps"]}
+               if previous and previous.get("verified_terminal_archive_gaps") else {}),
             **({"program_binding":init["program_admission_readback"]["execution_program"]}
                if "program_admission_readback" in init else {})}
 
@@ -2750,8 +2911,8 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
               AND p.pin_payload#>'{proof,attempts_used}'='0'::jsonb
               AND p.pin_payload#>'{proof,last_failures}'='{}'::jsonb
               AND p.pin_payload#>'{proof,prior_archive_digest}'='null'::jsonb
-              AND (p.pin_payload#>'{proof,mandate}'-'tracking_issue'-'mandate_sha256')
-                  =(e.manifest->'direct_mandate'-'tracking_issue'-'mandate_sha256')
+              AND ((p.pin_payload#>'{proof,mandate}')-'tracking_issue'::text-'mandate_sha256'::text)
+                  =((e.manifest->'direct_mandate')-'tracking_issue'::text-'mandate_sha256'::text)
               AND p.pin_payload#>>'{proof,mandate,tracking_issue}'<>e.manifest#>>'{direct_mandate,tracking_issue}')
           OR (p.pin_payload#>'{program_transfer,target_mandate}'=e.manifest->'direct_mandate'
             AND p.pin_payload#>'{program_transfer,program_binding}'=e.manifest->'native_program_binding'
@@ -2990,6 +3151,9 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                      "recovery_evidence":dict(evidence)},h["native_response_ref"])
         if prior_child is not None:
             checkpoint["child_receipt"]=prior_child
+        # A failing continuity readback must not erase the actual observed
+        # checkpoint. This provisional archive never claims verified recovery.
+        receipt_path.write_text(compact(checkpoint)+"\n")
         continuity=recovery_continuity_checkpoint(receiver,eid,history,prior_child,init)
         if continuity is not None:
             checkpoint["recovery_continuity"]=continuity
