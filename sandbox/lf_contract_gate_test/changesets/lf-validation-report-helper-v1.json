@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-validation-report-helper-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/transversal_assets/validation_report/README.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/validation_report/test_validation_report.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-validation-report-helper-v1.json": "CHANGESET_MANIFEST"
+  }
+}

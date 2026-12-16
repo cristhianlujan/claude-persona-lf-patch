@@ -1,0 +1,52 @@
+{
+ "schema_version": "LF_EKB_CANDIDATES_V1",
+ "route": "MIGRATION_VIA_MERGE_TRAIN",
+ "written": false,
+ "readback": "lf_error_knowledge read-only 2026-12-15 23:00Z: no row names any of these codes",
+ "candidates": [
+  {
+   "codigo": "PROFILE-CREATOR-STEP-RETRY-DIFFERENT-EVIDENCE-006",
+   "failure_codes": [
+    "STEP_ALREADY_RECORDED_DIFFERENT_EVIDENCE"
+   ],
+   "route": "MIGRATION_VIA_MERGE_TRAIN",
+   "written": false,
+   "causa_raiz": "The step recorder refused to re-record a RETURN/BLOCKED step with new evidence although the core admits the retry; every retry forced a successor execution.",
+   "prevencion": "A non-clean step is a retry point; only STEP_CLEAN_PASS rows are immutable.",
+   "evidence": "PR 5465 (fix); executions 001-004 superseded"
+  },
+  {
+   "codigo": "HARNESS-NATIVE-CHAINED-ARCHIVE-REJECTION-007",
+   "failure_codes": [
+    "ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+   ],
+   "route": "MIGRATION_VIA_MERGE_TRAIN",
+   "written": false,
+   "causa_raiz": "A chained archive rejection (raise ... from exc) was not recognized as pre-admission, so one rejected run blocked every later run of the PR.",
+   "prevencion": "Recognize pre-admission failures from the final traceback; keep mandate mismatch fail-closed.",
+   "evidence": "PR 5987 runner.py + test_chained_archive_rejection_is_pre_admission"
+  },
+  {
+   "codigo": "HARNESS-NATIVE-TRACKING-MARKER-BOOTSTRAP-008",
+   "failure_codes": [
+    "NATIVE_ISSUE_EVENT_BINDING_INVALID"
+   ],
+   "route": "MIGRATION_VIA_MERGE_TRAIN",
+   "written": false,
+   "causa_raiz": "Without vars.TRACKING_ISSUE the PR body must carry LF_SANDBOX_TRACKING_ISSUE; the bootstrap failure happens before the runner and is not recognized as pre-admission.",
+   "prevencion": "Validate the marker before opening a stage PR; recognize bootstrap binding failures as pre-admission.",
+   "evidence": "PR 5990 run 49667178302 (closed, replaced by 5991)"
+  },
+  {
+   "codigo": "HARNESS-NATIVE-SELF-EVALUATION-NON-DISCRIMINATING-009",
+   "failure_codes": [
+    "NATIVE_PASS_MISSED_REAL_BLOCKERS"
+   ],
+   "route": "MIGRATION_VIA_MERGE_TRAIN",
+   "written": false,
+   "causa_raiz": "The native CLAIM/EVALUATE is answered by the producing agent; on M03, M04 and M05 its PASS missed 4, 2 and 5 blockers found by adversarial review.",
+   "prevencion": "Native PASS is not acceptance; require adversarial review evidence or independent receipt before closing a stage.",
+   "evidence": "PRs 5985, 5987, 5991 review rounds"
+  }
+ ]
+}
