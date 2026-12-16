@@ -3407,6 +3407,7 @@ def read_pending_recovery_route(receiver,eid,mandate,prior,offer,*,local_parent=
     if prior.get("program_transfer") or prior.get("tracking_transport_correction"):
         return None
     is_wait="pending_wait_handoff" in prior
+    is_pase_exit="pending_pase_exit" in prior
     if is_wait:
         if local_parent is None:
             return None
@@ -3430,6 +3431,21 @@ def read_pending_recovery_route(receiver,eid,mandate,prior,offer,*,local_parent=
                 and pending["state"]=="DELIVERED_NOT_CONSUMED",
                 "NATIVE_PENDING_WAIT_SUCCESSOR_BINDING_UNVERIFIED")
         verify_pending_wait_transport(receiver,prior)
+    elif is_pase_exit:
+        pending=prior["pending_pase_exit"]
+        material=pending["material"]
+        cursor=material["cursor"]
+        # The historical offer is evidence, never a reusable lease or claim.
+        require(material["mandate_sha256"]==mandate["mandate_sha256"]
+                and material["run_id"]==prior["source_run_id"]!=receiver.run
+                and material["head_sha"]==prior["source_head_sha"]
+                and material["execution_id"]!=eid
+                and pending["boundary"]=="PASE_READ_ONLY_GITHUB_TRANSPORT"
+                and material["historical_approvals_transfer"] is False
+                and material["durable_resume_attested"] is False
+                and offer.get("offer",{}).get("head_sha")==receiver.head
+                and str(offer.get("offer",{}).get("run_id"))==receiver.run,
+                "NATIVE_CONTINUATION_CHECKPOINT_UNVERIFIED")
     elif "pending_continuation" in prior:
         pending=prior["pending_continuation"]
         material=pending["material"]
@@ -3474,7 +3490,9 @@ def read_pending_recovery_route(receiver,eid,mandate,prior,offer,*,local_parent=
             "historical_approvals_transfer":False,
             **({"kind":"NATIVE_RESPONSE_WAIT","prior_phase":binding["phase"],
                 "native_executor_activation_attested":False,"durable_resume_attested":False}
-               if is_wait else {})}
+               if is_wait else {}),
+            **({"kind":"PASE_OPEN_EXIT","durable_resume_attested":False,
+                "native_executor_activation_attested":False} if is_pase_exit else {})}
 
 
 def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
@@ -3761,6 +3779,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 task["prior_recovery_checkpoint"]=resume
                 if resume.get("kind")=="NATIVE_RESPONSE_WAIT":
                     task["instruction"]+=" Reconcilia el checkpoint de espera autenticado; responde solo al contrato, binding, fence y fuentes vigentes. No reutilices la oferta ni el juicio histórico."
+                elif resume.get("kind")=="PASE_OPEN_EXIT":
+                    task["instruction"]+=" Reconcilia la salida PASE no consumida como evidencia, no como incidente material ni como juicio. Usa exclusivamente el contrato, fuentes, oferta y fence vigentes."
                 else:
                     task["instruction"]+=" Recupera la investigación pendiente desde el archivo autenticado indicado y sus digests; úsala solo como contexto diagnóstico. Revalida las fuentes y el criterio actual; no transfieras juicios ni autoridad."
                 history[-1]["prior_recovery_route"]=resume

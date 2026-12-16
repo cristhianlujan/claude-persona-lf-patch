@@ -393,6 +393,24 @@ def resolve_train_source_paths(receiver,root,steps):
     return effective
 
 
+def validate_pase_step(step):
+    """Admit a read-only source evaluation without granting repair authority."""
+    require(isinstance(step,dict)
+            and step.get("governed_source_operation")=="ACTUALIZACION_DB_LF",
+            "NATIVE_CANDIDATE_SCOPE_INVALID")
+    if step.get("kind")=="EVALUATE":
+        paths=step.get("source_paths")
+        require(isinstance(paths,list) and 1<=len(paths)<=8
+                and all(isinstance(p,str) and m["governed_migration_source"](p) for p in paths)
+                and len(set(paths))==len(paths)
+                and not step.get("allowed_paths") and step.get("repair_candidate") is None,
+                "NATIVE_EVALUATION_WRITE_SCOPE_FORBIDDEN")
+    else:
+        require(step.get("kind")=="BUILD_CANDIDATE"
+                and all(m["governed_migration_source"](p) for p in step.get("allowed_paths",[])),
+                "NATIVE_CANDIDATE_SCOPE_INVALID")
+
+
 def open_carrier(receiver,config,consumer):
     """Use the exact owner event, registered policy and existing admission."""
     m["require_current"](receiver,"NATIVE_HEAD_CHANGED")
@@ -402,10 +420,7 @@ def open_carrier(receiver,config,consumer):
             and "parent_steps" not in config and len(config.get("steps",[]))==1,
             "NATIVE_OPERATION_CONFIG_INVALID")
     steps=config["steps"]
-    require(steps[0].get("kind")=="BUILD_CANDIDATE"
-            and steps[0].get("governed_source_operation")=="ACTUALIZACION_DB_LF"
-            and all(m["governed_migration_source"](p) for p in steps[0].get("allowed_paths",[])),
-            "NATIVE_CANDIDATE_SCOPE_INVALID")
+    validate_pase_step(steps[0])
     mandate=m["direct_mandate_identity"](receiver,config)
     steps=resolve_train_source_paths(receiver,ROOT,steps)
     m["prepare_steps"](receiver,ROOT,steps)
@@ -477,7 +492,7 @@ class Factory:
 
     def __call__(self,container,path,result):
         logical=path.relative_to(self.root).as_posix()
-        if logical not in self.step["allowed_paths"]:
+        if self.step.get("kind")!="BUILD_CANDIDATE" or logical not in self.step["allowed_paths"]:
             return None
         m["require_current"](self.receiver,"NATIVE_HEAD_CHANGED")
         require(m["recovery_source_path_allowed"](logical,self.step,self.receiver.branch),
