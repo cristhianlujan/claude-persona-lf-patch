@@ -3185,6 +3185,54 @@ def bind_prior_recovery(receiver,eid,mandate,prior):
             "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
 
 
+def read_pending_recovery_route(receiver,eid,mandate,prior,offer):
+    """Reconcile a historical checkpoint to the *current* admitted offer.
+    This is delivery of diagnostic context only; consumption still requires
+    the real CLAIM/EVALUATE settlement. Never transfer an old cursor or lease.
+    """
+    if not isinstance(prior,dict) or "pending_continuation" not in prior:
+        return None
+    if prior.get("program_transfer") or prior.get("tracking_transport_correction"):
+        return None  # Different mandates inherit only the existing budget.
+    pending=prior["pending_continuation"]
+    material=pending["material"]
+    require(prior["proof"]["mandate"]==mandate
+            and material["mandate_sha256"]==mandate["mandate_sha256"]
+            and material["attempts_used"]==prior["proof"]["attempts_used"]
+            and material["dispatch_consumed"] is False and material["effect_authority"] is False
+            and material["terminal_response_allowed"] is False,
+            "NATIVE_CONTINUATION_CHECKPOINT_UNVERIFIED")
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    rb=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
+       'prior',p.pin_payload,'prior_sha256',p.pin_sha256,
+       'offer',private.lf_native_sandbox_offer_v1(e.execution_id),
+       'state',public.lf_harness_execution_state_v1(e.execution_id))
+       FROM public.lf_operation_execution e
+       JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id
+         AND p.pin_key='native-recovery-prior'
+         AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+       WHERE e.execution_id=:'eid' AND e.status='IN_PROGRESS'
+       AND e.manifest->'direct_mandate'=:'mandate'::jsonb
+       AND e.manifest->>'candidate_head_sha'=:'head'
+       AND e.manifest->>'run_id'=:'run_id'),'{}'::jsonb);""",
+       eid,"",mandate=compact(mandate),run_id=receiver.run)
+    state=rb.get("state",{})
+    require(rb.get("prior")==prior and re.fullmatch(r"[0-9a-f]{64}",rb.get("prior_sha256",""))
+            and rb.get("offer")==offer and offer.get("state")=="OPEN"
+            and state.get("execution_id")==eid and state.get("status")=="IN_PROGRESS"
+            and state.get("effect_authority") is False
+            and state.get("cursor_step")==offer["offer"]["cursor_step"]==material["cursor"],
+            "NATIVE_CONTINUATION_SUCCESSOR_CURSOR_UNVERIFIED")
+    return {"state":"CURRENT_OFFER_RECONCILED_NOT_CONSUMED",
+            "execution_id":eid,"cursor":state["cursor_step"],
+            "dispatch_id":offer["offer"]["dispatch_id"],
+            "offer_sha256":offer["offer_sha256"],"prior_pin_sha256":rb["prior_sha256"],
+            "prior_run_id":prior["source_run_id"],"prior_archive_id":prior["artifact_id"],
+            "prior_archive_digest":prior["archive_digest"],"checkpoint":pending,
+            "effect_authority":False,"dispatch_consumed":False,
+            "historical_approvals_transfer":False}
+
+
 def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
     """Read current ledger before teardown; evidence for the next revision only."""
     mandate=init.get("direct_mandate")
@@ -3430,7 +3478,9 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
     inherited=init.get("prior_recovery")
     if inherited:
         bind_prior_recovery(receiver,eid,init["direct_mandate"],inherited)
+    resume=None
     try:
+        resume=read_pending_recovery_route(receiver,eid,init.get("direct_mandate"),inherited,offer)
         # Post-admission hooks (e.g. staged-program successor claim) run inside
         # the existing checkpoint boundary, so a failure leaves a recovery receipt.
         if before_dispatch is not None:
@@ -3458,6 +3508,10 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
             task={"contract":claimed["contract"],"dispatch_claim":claimed["dispatch_claim"],"prior_receipts":list(history),
                   "instruction":"Evalúa realmente los criterios registrados en la sesión activa, usando los archivos exactos y los recibos anteriores. No declares independencia."}
             history.append({"binding":bind,"contract":claimed["contract"],"claim":claimed["dispatch_claim"],"receipt":{"state":"CLAIMED_NOT_CONSUMED"}})
+            if resume is not None and resume["dispatch_id"]==did:
+                task["prior_recovery_checkpoint"]=resume
+                task["instruction"]+=" Recupera la investigación pendiente desde el archivo autenticado indicado y sus digests; úsala solo como contexto diagnóstico. Revalida las fuentes y el criterio actual; no transfieras juicios ni autoridad."
+                history[-1]["prior_recovery_route"]=resume
             reply_format={"verdict":"PASS | FAIL | BLOCKED","findings":[{"criterion":"exact criterion","verdict":"PASS | FAIL | BLOCKED","reason":"actual evidence and conclusion","evidence_ref":"exact registered ref"}]}
             if claimed["contract"]["task"].get("kind")=="BUILD_CANDIDATE":
                 reply_format["candidate_sha"]="exact off-branch single-parent candidate commit; do not move active head"
@@ -3498,6 +3552,14 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 print("NATIVE_PG17_CONSUMED="+compact(settled),flush=True)
                 history[-1].update({"native_response_ref":ref,"receipt":settled})
                 if settled["state"]=="CONSUMED":
+                    if resume is not None and resume["dispatch_id"]==did:
+                        require(re.fullmatch(r"[0-9a-f]{64}",settled.get("receipt_sha256") or ""),
+                                "NATIVE_SUCCESSOR_RECEIPT_REQUIRED")
+                        history[-1]["prior_recovery_route"]={**resume,
+                            "state":"CURRENT_DISPATCH_CONSUMED",
+                            "dispatch_consumed":True,
+                            "settlement_receipt_sha256":settled["receipt_sha256"]}
+                        resume=None
                     if "repair_receipt" in answer:
                         proof=answer["repair_receipt"].get("recovery_evidence")
                         if isinstance(proof,dict):

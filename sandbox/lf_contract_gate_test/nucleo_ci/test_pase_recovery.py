@@ -720,6 +720,26 @@ class PaseRecovery(unittest.TestCase):
             archived=port.receipt()
             self.assertEqual(archived["pending_continuation"],handoff)
             self.assertEqual(archived["pending_causal_graph"],fourth["causal_graph"])
+            archive_run,archive_meta,archive_bytes=self.archive(archived,"pase",second)
+            archive_run["conclusion"]="failure"
+            recovered=helper["read_recovery_archive"](archive_bytes,archive_meta,archive_run,target_mandate)
+            self.assertEqual(recovered["pending_continuation"],handoff)
+            # Admit a fresh carrier on the same mandate, with the actual prior
+            # pin and actual open offer. Read-only delivery must not consume it.
+            third,db3=self.carrier(root,str(base_run+2),head,target_identity)
+            third.gh=target_gh;third.comments=lambda:list(rows)
+            eid3="fixture-"+uuid.uuid4().hex
+            init3=m["admit_operation"](third,eid3,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                [step],template,{},scope,target_mandate,program=program2)
+            m["bind_prior_recovery"](third,eid3,target_mandate,recovered)
+            resumed=m["read_pending_recovery_route"](third,eid3,target_mandate,recovered,init3["offer"])
+            self.assertEqual(resumed["state"],"CURRENT_OFFER_RECONCILED_NOT_CONSUMED")
+            self.assertEqual(resumed["cursor"],step["step_id"])
+            self.assertFalse(resumed["dispatch_consumed"])
+            self.assertEqual(m["recovery_attempts_readback"](third,eid3,[]),3)
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_SUCCESSOR_CURSOR_UNVERIFIED"):
+                m["read_pending_recovery_route"](third,eid3,target_mandate,recovered,
+                    {**init3["offer"],"offer_sha256":"f"*64})
             print("LF_D07_PENDING_CONTINUITY_PIN_READBACK_PASS same_cursor=true no_budget_reset=true dispatch_not_claimed=true",flush=True)
             final=archived["recovery_continuity"]
             self.assertEqual(final["attempts_used"],3)
