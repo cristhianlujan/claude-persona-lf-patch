@@ -1,7 +1,7 @@
 {
   "schema_version": "LF_D06_INSTALLATION_CONTRACT_CANDIDATE_V1",
   "component": "D06",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "status": "CANDIDATE_NOT_ACTIVATED",
   "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
   "purpose": "Discover, install or reuse, configure, activate and qualify D06 for an exact authorized native execution in the existing isolated no-effect carrier. No historical PR, commit or run ID is required from the operator.",
@@ -47,7 +47,7 @@
     "bootstrap_gap": {
       "status": "NOT_YET_QUALIFIED",
       "description": "Stable entry exists only in this candidate and mode bindings remain null. Live policy discovery is available; official release discovery requires real mode-specific qualification, original receipt and governed publication. The current component catalog does not provide a D06 activation entry; do not extend it in this scope.",
-      "next_action": "Populate the mode binding only from actual authenticated qualification and exact-source review, then publish via existing Train when all prerequisites are met. Verify from a fresh native chat using only the stable entry and authorized mandate."
+      "next_action": "Qualify multi-contract execution on exact compatible source for each enabled native mode. Existing runner records GPT_NATIVE literally; independently resolve actual Claude Native identity before parity. Populate bindings only with verified receipts; complete prepublication candidate checks, then governed publication and independent fresh-chat official discovery."
     },
     "qualified_release_discovery": {
       "status": "CANDIDATE_PROCEDURE_NOT_QUALIFIED",
@@ -103,6 +103,31 @@
         "No new registry, dispatcher, workflow, component type, schema or permission.",
         "No change to the current qualified source until governed promotion.",
         "No qualification is asserted by this candidate or by the existence of the binding schema."
+      ],
+      "prepublication_validation": {
+        "scope": "CANDIDATE_ONLY_NO_EFFECT",
+        "source": "immutable candidate revision supplied by the existing governed qualification carrier, not operator-provided historical IDs",
+        "checks": "Same discovery, identity, mode, source, policy, receipt and compatibility checks; publication provenance is pending, never treated as PASS. The candidate cannot authorize official installation. Post-publication discovery uses trusted main only."
+      },
+      "observed_partial_evidence": [
+        {
+          "mode": "GPT_NATIVE",
+          "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+          "head_sha": "e2b8778fd52f90a08f8227daaf9638b7bab49f2a",
+          "pr": 6023,
+          "run_id": "49892569506",
+          "job_id": "153757185522",
+          "artifact_id": "17043229293",
+          "artifact_reported_digest": "sha256:da40326e1bda1c5473534ce53b012a92ffc70867f68f3392c42f6a58ef7a37e6",
+          "execution_id": "EXEC-NATIVE-49892569506",
+          "receipt_sha256": "9f26a3e259e3e506f64a1a923c63a768aa8d556c2a25b4e132c10cdbdeab5e9c",
+          "state": "LOCAL_TERMINAL_SINGLE_CONTRACT_CONSUMED",
+          "contracts_consumed": 1,
+          "open_dispatches": 0,
+          "lease_held": false,
+          "parent_completion_attested": false,
+          "qualification_limit": "Observed completed job log and artifact metadata; original ZIP bytes not independently reverified here. Single contract only, separate historical qualification head; no multi-contract, cross-mode, official currentness or parent closure claim."
+        }
       ]
     }
   },
@@ -528,7 +553,7 @@
       "CLAUDE_NATIVE equivalent authenticated qualification",
       "integrated correction and CI",
       "review of this candidate against qualified runtime and existing authorities",
-      "Verify automatic qualified-revision discovery and exact entry from a new active native chat; no historical IDs required from operator.",
+      "Verify the stable discovery route against an immutable prepublication candidate with real mode bindings and exact qualified-source evidence; do not claim official installation until post-publication readback. No historical IDs required from operator.",
       "Verify install/reuse idempotency and execute applicable positive/negative cases; no source-reference-only certification."
     ],
     "positive_cases": [
@@ -586,6 +611,10 @@
         "expected": "new agent resolves route and completes controls without operator providing historical IDs",
         "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
       }
+    ],
+    "required_after_publication_before_official_installation": [
+      "Read trusted main from a new active native chat; resolve the official stable contract and verified Train provenance and independently validate the exact native mode, policy and original qualification evidence.",
+      "Run the applicable installation/reuse and activation checklist; fail closed on any drift. Preserve historical pins. Do not claim official installation or closure solely from a merged document."
     ]
   },
   "boundary": {
@@ -949,7 +978,7 @@
   },
   "lifecycle_governance": {
     "owner": "D06 enforcement contract owner via existing repository governance; no new registry entry created.",
-    "versioning": "Candidate 0.3.0 supersedes draft 0.2.0 only. Official version requires governed qualification and publication. Do not alter immutable policy or historical pins.",
+    "versioning": "Candidate 0.4.0 supersedes candidate 0.3.0 only; preserve immutable evidence and pinned admissions. Official publication and activation remain separate governed actions.",
     "update": "Compare input/output schema, meaning, authority, applicable consumers and pinned executions before succession. Preserve old revision and rollback path.",
     "retirement": "Only through existing governed procedure; no deletion of active dependencies or evidence.",
     "review": "Review complete contract against actual existing carrier and runtime, not only presence of source symbols.",

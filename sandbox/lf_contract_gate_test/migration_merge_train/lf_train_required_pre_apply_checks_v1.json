@@ -5,5 +5,23 @@
     "ig-runtime-candidate-judge",
     "PASE",
     "migration-source-parity"
-  ]
+  ],
+  "required_check_emitters": {
+    "lf-independent-change-admission": {
+      "app_slug": "github-actions",
+      "workflow_path": ".github/workflows/lf-independent-change-admission.yml"
+    },
+    "ig-runtime-candidate-judge": {
+      "app_slug": "github-actions",
+      "workflow_path": ".github/workflows/lf-ig-runtime-candidate-judge.yml"
+    },
+    "PASE": {
+      "app_slug": "github-actions",
+      "workflow_path": ".github/workflows/pase.yml"
+    },
+    "migration-source-parity": {
+      "app_slug": "github-actions",
+      "workflow_path": ".github/workflows/pase-merge-gate.yml"
+    }
+  }
 }

@@ -508,9 +508,12 @@ jobs:
           PR: ${{ steps.admission.outputs.pr_number }}
           EXPECTED_HEAD: ${{ steps.retimestamp.outputs.head_sha || steps.source.outputs.head_sha }}
           PREVIOUS_HEAD: ${{ steps.source.outputs.head_sha }}
+          # Read-only workflow-run lookup to resolve each check's emitting workflow (job has actions: read).
+          RUNS_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p .lf_train
           for attempt in $(seq 1 90); do
             # A retimestamp can advance the Git ref before the PR API readback catches up.
             # Accept only the known previous head briefly, never an unrelated revision.
@@ -528,7 +531,8 @@ jobs:
               sleep 2
             done
             checks="$(gh api --paginate --slurp "repos/$REPO/commits/$EXPECTED_HEAD/check-runs?per_page=100")"
-            guard_args=(--head-sha "$EXPECTED_HEAD")
+            GH_TOKEN="$RUNS_TOKEN" gh api --paginate --slurp "repos/$REPO/actions/runs?head_sha=$EXPECTED_HEAD&per_page=100" > .lf_train/required-check-workflow-runs.json
+            guard_args=(--head-sha "$EXPECTED_HEAD" --workflow-runs-file .lf_train/required-check-workflow-runs.json)
             if [ "$attempt" -eq 90 ]; then guard_args+=(--final); fi
             set +e
             guard_output="$(printf '%s' "$checks" | python3 sandbox/lf_contract_gate_test/migration_merge_train/lf_train_required_check_guard.py --checks-file sandbox/lf_contract_gate_test/migration_merge_train/lf_train_required_pre_apply_checks_v1.json "${guard_args[@]}")"
