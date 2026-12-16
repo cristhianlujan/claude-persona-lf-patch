@@ -1010,6 +1010,53 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                     "native-external-result:"+key.partition(":")[2],
                     {"reservation_sha256":digest,"record":projected,"effect_authority":False})
                 self.active=None
+            if record.get("stop_readback") and record.get("state")!="REVALIDATION_FAILED":
+                # A report is not a continuation receipt. Recover the actual
+                # pending cursor and pin the existing mandate-bound checkpoint
+                # without reserving a repair or inventing a new dispatch.
+                require_current(receiver,"NATIVE_HEAD_CHANGED")
+                cursor=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
+                   'cursor',private.lf_execution_cursor_v1(e.execution_id)->>'next_step',
+                   'status',e.status,'revision',p.pin_sha256,
+                   'verified',p.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code))
+                   FROM public.lf_operation_execution e
+                   JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_kind='OPERATION_REVISION'
+                   WHERE e.execution_id=:'eid' AND e.manifest->'direct_mandate'=:'mandate'::jsonb
+                   AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'),'{}'::jsonb);""",
+                   eid,"",mandate=compact(mandate),run_id=receiver.run)
+                require(cursor=={"cursor":scope["cursor"],"status":"IN_PROGRESS",
+                                 "revision":scope["revision"],"verified":True},
+                        "NATIVE_CONTINUATION_CURSOR_UNVERIFIED")
+                attempt_readback=self.attempts_readback(record["incident"]["mandate"])
+                require(attempt_readback["verified"] is True,"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+                material={"execution_id":eid,"mandate_sha256":mandate["mandate_sha256"],
+                    "head_sha":receiver.head,"run_id":str(receiver.run),
+                    "operation_revision_sha256":scope["revision"],"cursor":cursor["cursor"],
+                    "source_path":record["incident"]["observations"]["source_path"],
+                    "artifact_sha256":record["incident"]["artifact_sha256"],
+                    "error_sha256":record["incident"]["error_sha256"],
+                    "stop_sha256":hashlib.sha256(compact(record["stop_readback"]).encode()).hexdigest(),
+                    "graph_sha256":hashlib.sha256(compact(record["causal_graph"]).encode()).hexdigest(),
+                    "attempts_used":attempt_readback["attempts_used"],
+                    "action":record["sufficiency"]["next_action"],
+                    "state":"PENDING_EXISTING_CANONICAL_ROUTE",
+                    "terminal_response_allowed":False,"dispatch_consumed":False,
+                    "historical_approvals_transfer":False,"effect_authority":False}
+                key="native-external-continuation:"+hashlib.sha256(compact(material).encode()).hexdigest()
+                existing=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('sha256',pin_sha256,'payload',pin_payload)
+                      FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid' AND pin_key=:'key'
+                      AND pin_sha256=private.lf_canonical_sha256_v1(pin_payload)),'{}'::jsonb);""",
+                      eid,"",key=key)
+                if existing:
+                    require(existing.get("payload")==material and re.fullmatch(r"[0-9a-f]{64}",existing.get("sha256","")),
+                            "NATIVE_CONTINUATION_CHECKPOINT_UNVERIFIED")
+                    sha=existing["sha256"]
+                else:
+                    sha=pin(key,material)
+                record["continuation_readback"]={"material":material,"pin_sha256":sha,
+                    "receipt_ref":"pg17://"+eid+"/receipt/"+sha,
+                    "next_route":"EXISTING_NATIVE_ADMISSION_OR_CURRENT_CURSOR",
+                    "boundary":"PASE_READ_ONLY_GITHUB_TRANSPORT"}
             adapter.record(record)
         def continue_current(self,inc,validation):
             require_current(receiver,"NATIVE_HEAD_CHANGED")

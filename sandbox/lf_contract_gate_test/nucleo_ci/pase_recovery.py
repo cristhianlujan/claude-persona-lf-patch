@@ -497,6 +497,9 @@ class Factory:
         return {"state":"PASE_RECOVERY_CANDIDATE_ONLY","execution_id":self.eid,"candidate":candidate,
                 "recovery_state":recovery.get("state"),"sufficiency":recovery.get("sufficiency"),
                 "stop_readback":recovery.get("stop_readback"),
+                **({"pending_continuation":recovery["continuation_readback"],
+                    "pending_causal_graph":recovery["causal_graph"]}
+                   if recovery.get("continuation_readback") else {}),
                 "head_sha":self.receiver.head,"run_id":self.receiver.run,
                 "recovery_continuity":proof,"effect_authority":False,
                 "production_write":False,"paid_model_api_calls":0}

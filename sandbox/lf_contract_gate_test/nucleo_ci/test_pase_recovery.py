@@ -712,7 +712,16 @@ class PaseRecovery(unittest.TestCase):
             self.assertNotIn("reservation",fourth)
             self.assertIsNone(port.adapter.applied)
             self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),3)
-            final=port.receipt()["recovery_continuity"]
+            handoff=fourth["continuation_readback"]
+            self.assertEqual(handoff["material"]["cursor"],step["step_id"])
+            self.assertEqual(handoff["material"]["attempts_used"],3)
+            self.assertFalse(handoff["material"]["dispatch_consumed"])
+            self.assertFalse(handoff["material"]["terminal_response_allowed"])
+            archived=port.receipt()
+            self.assertEqual(archived["pending_continuation"],handoff)
+            self.assertEqual(archived["pending_causal_graph"],fourth["causal_graph"])
+            print("LF_D07_PENDING_CONTINUITY_PIN_READBACK_PASS same_cursor=true no_budget_reset=true dispatch_not_claimed=true",flush=True)
+            final=archived["recovery_continuity"]
             self.assertEqual(final["attempts_used"],3)
             self.assertEqual(final["ledger_readback"]["inherited_attempts_used"],2)
             self.assertEqual(final["prior_archive_digest"],art["digest"])

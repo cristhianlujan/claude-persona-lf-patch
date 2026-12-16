@@ -145,9 +145,45 @@ def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=Fa
              and all(isinstance(row.get(k),str) and len(row[k])==64
                  and all(c in "0123456789abcdef" for c in row[k])
                  for k in ("artifact_sha256","error_sha256")))
+    continuation=receipt.get("pending_continuation")
+    recovered={}
+    if continuation is not None:
+        # New carriers can resume a verified pending investigation without
+        # treating it as consumed or inheriting authority. Historical
+        # archives without this optional readback remain compatible.
+        material=continuation.get("material",{})
+        stop=receipt.get("stop_readback")
+        graph=receipt.get("pending_causal_graph")
+        def sha(value):
+            return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        need(isinstance(stop,dict) and isinstance(graph,dict)
+             and material.get("execution_id")==receipt.get("execution_id")
+             and material.get("mandate_sha256")==mandate.get("mandate_sha256")
+             and material.get("head_sha")==run.get("head_sha")
+             and str(material.get("run_id"))==str(run.get("id"))
+             and material.get("attempts_used")==proof["attempts_used"]
+             and material.get("stop_sha256")==sha(stop)
+             and material.get("graph_sha256")==sha(graph)
+             and material.get("action")==stop.get("stop_reason",{}).get("next_action")
+             and material.get("state")=="PENDING_EXISTING_CANONICAL_ROUTE"
+             and material.get("terminal_response_allowed") is False
+             and material.get("dispatch_consumed") is False
+             and material.get("historical_approvals_transfer") is False
+             and material.get("effect_authority") is False
+             and all(isinstance(material.get(k),str) and len(material[k])==64
+                     and all(c in "0123456789abcdef" for c in material[k])
+                     for k in ("operation_revision_sha256","artifact_sha256","error_sha256"))
+             and isinstance(material.get("cursor"),str) and bool(material["cursor"])
+             and isinstance(continuation.get("pin_sha256"),str) and len(continuation["pin_sha256"])==64
+             and all(c in "0123456789abcdef" for c in continuation["pin_sha256"])
+             and continuation.get("receipt_ref")=="pg17://"+material["execution_id"]+"/receipt/"+continuation["pin_sha256"]
+             and continuation.get("next_route")=="EXISTING_NATIVE_ADMISSION_OR_CURRENT_CURSOR"
+             and continuation.get("boundary")=="PASE_READ_ONLY_GITHUB_TRANSPORT")
+        recovered={"pending_continuation":continuation,"pending_stop_readback":stop,
+                   "pending_causal_graph":graph}
     return {"proof":proof,"artifact_id":artifact["id"],"archive_digest":artifact["digest"],
             "source_run_id":str(run["id"]),"source_head_sha":run["head_sha"],
-            "effect_authority":False, **({"receipt":receipt} if include_receipt else {})}
+            "effect_authority":False, **recovered, **({"receipt":receipt} if include_receipt else {})}
 
 
 def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor,program_binding,mandate):
