@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-d06-installation-qualification-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-d06-installation-qualification-v1.json": "CHANGESET_MANIFEST"
+  }
+}
