@@ -209,9 +209,12 @@
       "Parallel join proves deduplicated inherited D07 budget and exact predecessor receipts before enabling multi-predecessor transfer.",
       "Retire component with zero live dependencies and no orphan storage, duplicated transport or stale routing.",
       "Prove unchanged consumer source and bounded overhead at representative workload; no performance claim without measurement.",
-      "Semantic descriptor and progressive discovery acceptance must pass on representative assets before transversal methodology is accredited."
+      "Semantic descriptor and progressive discovery acceptance must pass on representative assets before transversal methodology is accredited.",
+      "Prove A–O requirements against representative workloads; no candidate becomes an enforceable obligation without operational producer/resolver and consumer impact qualification.",
+      "Prove shared context and reference transport reduce redundant reads and payloads without compromising freshness, security, recovery or historical identity.",
+      "Demonstrate independent branch continuity, trace reconstruction and bounded recovery without duplicate execution or effects."
     ],
-    "limits": "Definition only; no new active gate or runtime. Do not mark universal applicability proven before representative cross-component tests. Transversal standard update requires its governed promotion; this candidate records the proposed extension.",
+    "limits": "Definition only; no new active gate or runtime. Do not mark universal applicability proven before representative cross-component tests. Transversal standard update requires its governed promotion; this candidate records the proposed extension. G–O are design requirements only; exact existing coverage, feasibility and measured performance remain to be inventoried and qualified. No additional mandatory execution, catalog, database, or transport is authorized by this definition.",
     "semantic_descriptor": {
       "status": "REQUIRED_IN_PROPOSED_STANDARD_NOT_ACTIVE",
       "applies_to": [
@@ -357,34 +360,170 @@
     "plan": [
       {
         "stage": "T01",
-        "goal": "Map existing canonical descriptor fields and lookup routes across registries, manifests, operation/step contracts and creator outputs",
-        "exit": "Field-level reuse/gap matrix, no duplicate catalog or new storage assumed"
+        "goal": "Inventory and map existing mechanisms across all A–O dimensions, including context, transport, traces, recovery, query paths, security and enforceability gates.",
+        "exit": "Read-only source/live evidence, reuse and gap matrix; no new store or engine assumed."
       },
       {
         "stage": "T02",
-        "goal": "Complete unified descriptor and short-route contract using existing authority",
-        "exit": "Exact interface, field mapping and compatibility design; governed standard candidate"
+        "goal": "Consolidate common descriptive, composition, context, reference, consistency, observability and enforceability contracts using existing authorities.",
+        "exit": "Exact field/interface mappings, compatibility and source ownership; proposed standard remains non-enforceable until qualified."
       },
       {
         "stage": "T03",
-        "goal": "Qualify progressive discovery and generic invocation through existing selector and Harness",
-        "exit": "New compatible assets discoverable and executable without consumer edits"
+        "goal": "Qualify progressive discovery, shared context, reference transport, optimized queries and generic invocation using existing selector and Harness.",
+        "exit": "End-to-end tests with unchanged compatible consumers; freshness, isolation and measured baseline comparison."
       },
       {
         "stage": "T04",
-        "goal": "Qualify dynamic topology, parent/child composition, sequential/parallel scheduling and D07 shared budget",
-        "exit": "Positive and negative tests, no replay or unauthorized effects"
+        "goal": "Qualify dynamic dependency topology, parent/child, sequential/parallel execution, traceability, partial recovery, consistency and D07 shared budget.",
+        "exit": "Positive/negative tests for joins, replay, conflict, fault isolation, checkpoints, authority, and no cascading failure."
       },
       {
         "stage": "T05",
-        "goal": "Integrate common descriptor requirements into existing construction routes and exercise evidence lifecycle as first use case",
-        "exit": "Representative profile, skill, judge, producer and decision acceptance"
+        "goal": "Integrate descriptor and operational enforceability requirements into existing construction routes; exercise evidence lifecycle as first use case.",
+        "exit": "Representative profile, skill, judge, producer and decision consumption; reject unsatisfiable new requirements before activation."
       },
       {
         "stage": "T06",
-        "goal": "Governed promotion, consumer reconciliation and retirement of redundant structures",
-        "exit": "One canonical architecture, zero orphan or duplicate operational data/transport, exact readback; destructive actions require authority"
+        "goal": "Governed promotion, compatible consumer reconciliation, scoped rollout/rollback and retirement of redundant structures.",
+        "exit": "Exact qualification and readback, one canonical architecture, zero orphan or duplicate operational data/transport; destructive actions separately authorized."
       }
-    ]
+    ],
+    "additional_transversal_requirements": {
+      "G": {
+        "title": "Shared execution context and transport",
+        "items": [
+          "Consolidate initial reads proportionally to admitted scope; do not load unrelated data.",
+          "Reuse a versioned immutable base snapshot of contracts, rules, configuration and relevant components.",
+          "Isolate shared context by mandate and execution; no unscoped mutable global variables.",
+          "Parent and child inherit authorized references, not full payload copies.",
+          "Publish incremental versioned deltas rather than reload unchanged data.",
+          "Use temporary context for intermediate values with explicit ownership and lifetime.",
+          "Make authorized changes visible to dependent consumers with defined version/read semantics.",
+          "Control concurrent writes, conflicts and stale reads.",
+          "Transport references to canonical material; resolve large payloads only on demand.",
+          "Persist selectively by contract, risk, checkpoint and recovery need.",
+          "Recover context from durable snapshot references, checkpoints and necessary deltas.",
+          "Invalidate selectively according to source volatility, version and policy.",
+          "Reuse one existing canonical transport interface and adapters; no parallel transport system.",
+          "Release temporary material under authorized retention policy, preserving required lineage.",
+          "Measure source reads, bytes, tokens, dispatches and latency against comparable baseline."
+        ],
+        "design": "Snapshot base + scoped shared execution context + versioned deltas + canonical references. Distinguish mutable working context from immutable admission pins. Currentness-sensitive checks remain fresh; temporary memory is not sole storage of recovery-critical data."
+      },
+      "H": {
+        "title": "Distributed traceability",
+        "items": [
+          "Reuse stable mandate, execution, parent execution, occurrence, component revision and evidence identities.",
+          "Preserve correlation and causal links across calls, parent/child, forks and joins.",
+          "Trace input context revision, consumed data references, outputs, mutations and applicable authority.",
+          "Link retries, repairs and successors to exact predecessor occurrences without overwriting history.",
+          "Provide exact-reference lookup and reconstruction without indiscriminate log or database scans.",
+          "Keep minimal durable lineage where required; avoid duplicate evidence, payloads and telemetry."
+        ]
+      },
+      "I": {
+        "title": "Recovery and continuity",
+        "items": [
+          "Resume from authenticated durable checkpoints and applicable context revisions.",
+          "Recover only affected obligations; preserve successful independent branches and completed occurrences.",
+          "Use existing D07 admitted carrier and shared deduplicated mandate budget for actual impediments.",
+          "Use idempotency and exact occurrence identity to prevent repeated effects; reconcile uncertain outcomes before retry.",
+          "Reconstruct lost temporary context from canonical references and necessary durable deltas.",
+          "Verify compatibility before continuing on a changed version; use governed successor where needed.",
+          "Reconcile inconsistent state against authoritative sources and report exact unresolved cause when bounded recovery cannot proceed."
+        ]
+      },
+      "J": {
+        "title": "Query architecture",
+        "items": [
+          "Prefer authorized shared context or current delta, then snapshot, then canonical source according to freshness requirements.",
+          "Use common existing read interfaces and source adapters; no physical-storage coupling in compatible consumers.",
+          "Retrieve historical evidence by exact ID, revision or explicit dependency; no default history scans.",
+          "Discover assets from compact descriptors and short routes; load full material only when needed.",
+          "Batch independent reads where supported; cache repeated reads with scoped validity and selective invalidation.",
+          "Support audit and causal reconstruction by indexed or exact references; do not build duplicate query stores without demonstrated necessity.",
+          "Bound query size, pagination, fan-out and resource use; measure read counts and latency."
+        ]
+      },
+      "K": {
+        "title": "Resilience and fault isolation",
+        "items": [
+          "Isolate failures to affected dependency branches; continue independent authorized work.",
+          "Use existing bounded retries, deadlines, timeouts and no-progress detection; no infinite retry loops.",
+          "Limit concurrency, fan-out, resource consumption and cascading failures.",
+          "Reconcile ambiguous delivery or effect before retry; degrade only where the governing contract permits.",
+          "Use D07 and existing enforcement for recovery, not a new recovery engine."
+        ]
+      },
+      "L": {
+        "title": "Consistency and concurrency",
+        "items": [
+          "Define canonical owner and source for each datum; one logical write per occurrence where required.",
+          "Version snapshots and deltas; establish explicit freshness and visibility semantics.",
+          "Use existing transactional, claim, lease and conflict controls for concurrent changes.",
+          "Require atomicity where invariants demand it; reconcile partial distributed effects through existing governed mechanisms.",
+          "Deduplicate predecessor lineage and shared budgets at parallel joins before enabling them.",
+          "Reject unauthorized mutation of admitted pins or completed history; no silent last-writer-wins for critical conflicts."
+        ]
+      },
+      "M": {
+        "title": "Observability and diagnostics",
+        "items": [
+          "Reuse existing logs, execution records, evidence and metrics with exact correlation references.",
+          "Expose stage, outcome, blocking cause, recovery progress and terminal readback.",
+          "Measure latency, dispatches, queries, bytes, tokens where observable, errors, retries and resource usage.",
+          "Distinguish diagnostic telemetry from accredited evidence; avoid duplicate retention or payload logging.",
+          "Enable causal diagnosis and scoped alerts for real failures or no progress without creating a second orchestration loop."
+        ]
+      },
+      "N": {
+        "title": "Security and authority",
+        "items": [
+          "Authenticate execution and component identity through existing boundaries.",
+          "Derive scope and authority from admitted contracts and pins, not caller claims or semantic similarity.",
+          "Enforce least privilege, parent/child scope isolation and explicit effect authorization.",
+          "Verify source, revision, digest, compatibility and provenance before consumption or invocation.",
+          "Protect shared context, references and logs against cross-execution disclosure and unauthorized modification.",
+          "Preserve revocation, currentness-sensitive checks and auditability; no bypass through cache, snapshot or short route."
+        ]
+      },
+      "O": {
+        "title": "Governed enforceability and operational availability",
+        "items": [
+          "O01: Do not officialize an enforceable requirement without an accredited mechanism capable of satisfying it.",
+          "O02: Verify producer or resolver is operational in the applicable scope and revision.",
+          "O03: Accredit actual end-to-end consumption by affected components, not merely registry presence.",
+          "O04: Evaluate direct and indirect consumer impact before activation.",
+          "O05: Qualify compatibility before making a new requirement enforceable.",
+          "O06: Do not demand data before its applicable production moment; NOT_DUE continues.",
+          "O07: Preserve previously admitted execution pins and continuity; compatible pending change only when authorized.",
+          "O08: Reject circular or unsatisfiable dependencies before activation.",
+          "O09: Verify bounded recovery for producer unavailability.",
+          "O10: Provide governed rollback or isolation for systemic regression; never silently disable critical active safeguards.",
+          "O11: Detect requirements lacking operational coverage before activation and during applicable operation.",
+          "O12: Prevent local requirements from blocking independent operations outside their scope."
+        ],
+        "activation": "Proposal may remain candidate and non-enforceable. Discover competent producer/resolver, verify qualification, end-to-end consumption, scope, temporal applicability, dependency closure, impact, recovery and rollback before existing governed activation. Existing critical rule failure isolates affected scope and routes to recovery; no silent bypass.",
+        "scope": "Rules, contracts, judges, validators, dependencies, producers, evidence obligations, profiles, skills, steps and decisions."
+      }
+    },
+    "review_index": {
+      "A": "Dynamic composition and evolution",
+      "B": "Mandatory semantic descriptor",
+      "C": "Progressive discovery and organization",
+      "D": "Enforcement and autonomy",
+      "E": "Evidence lifecycle",
+      "F": "Governance, efficiency and construction",
+      "G": "Shared execution context and transport",
+      "H": "Distributed traceability",
+      "I": "Recovery and continuity",
+      "J": "Query architecture",
+      "K": "Resilience and fault isolation",
+      "L": "Consistency and concurrency",
+      "M": "Observability and diagnostics",
+      "N": "Security and authority",
+      "O": "Governed enforceability and operational availability"
+    }
   }
 }
