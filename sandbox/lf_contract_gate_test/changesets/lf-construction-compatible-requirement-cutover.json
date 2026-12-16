@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-construction-compatible-requirement-cutover",
+  "paths": {
+    "docs/lf_construction_standard_v1.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/test_sandbox_native_judge_consumer_v1.py": "TRANSVERSAL_ASSETS",
+    "supabase/tests/lf_evaluator_independent_revision_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-construction-compatible-requirement-cutover.json": "CHANGESET_MANIFEST"
+  }
+}
