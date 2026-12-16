@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import sys
 from urllib.request import Request, urlopen
 
 START = "<!-- harness-map:start -->"
@@ -13,6 +14,7 @@ FIELDS = {"schema_version", "primary_block", "blocks", "tramo", "decision",
 BLOCKS = set("ABCDEFGHIJKLMNO")
 TRAMOS = {f"T{i:02}" for i in range(1, 7)}
 DECISIONS = {"integra", "absorbe", "espera"}
+MERGE_LABELS = {"ready-to-merge"}
 PR_REF = re.compile(r"PR#([1-9][0-9]*)\Z")
 MODULE = re.compile(r"D[0-9]{2}\Z")
 LINE = re.compile(r"linea:L[0-9]{2}\Z")
@@ -107,6 +109,9 @@ def classify(pulls):
         if current != expected:
             issues.append({"pr": n, "code": "LABEL_MISMATCH",
                            "missing": sorted(expected-current), "extra": sorted(current-expected)})
+        merge_labels = {x["name"] for x in pr.get("labels", [])} & MERGE_LABELS
+        if data["decision"] == "espera" and merge_labels:
+            issues.append({"pr": n, "code": "ESPERA_HEADED_TO_MERGE", "labels": sorted(merge_labels)})
         refs = [data["absorbed_by"]] + data["depends_on"]
         graph[n] = set()
         for ref in refs:
@@ -125,6 +130,17 @@ def classify(pulls):
     return {"schema_version": 3, "open_prs": len(pulls), "classified": len(maps),
             "unclassified": unclassified, "issues": issues,
             "map": {str(n): data for n, data in sorted(maps.items())}}
+
+def annotations(result):
+    """One informational warning per finding; never changes the exit status."""
+    lines = []
+    for issue in result["issues"]:
+        where = "PR #%s " % issue["pr"] if "pr" in issue else ""
+        detail = json.dumps({k: v for k, v in issue.items() if k not in ("pr", "code")},
+                            ensure_ascii=False, sort_keys=True)
+        text = (where + issue["code"] + " " + detail).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        lines.append("::warning title=Harness map V3::" + text)
+    return lines
 
 def fetch_open(repo, token, opener=urlopen):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
@@ -153,6 +169,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"))
     ap.add_argument("--fixture")
+    ap.add_argument("--annotate", action="store_true",
+                    help="also emit one informational ::warning:: line per finding on stderr")
     args = ap.parse_args()
     if args.fixture:
         with open(args.fixture, encoding="utf-8") as f:
@@ -162,7 +180,11 @@ def main():
         if not args.repo or not token:
             ap.error("repository and read-only GH_TOKEN required")
         pulls = fetch_open(args.repo, token)
-    print(json.dumps(classify(pulls), ensure_ascii=False, indent=2, sort_keys=True))
+    result = classify(pulls)
+    print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+    if args.annotate:
+        for line in annotations(result):
+            print(line, file=sys.stderr)
     # Findings are informational; transport or parser infrastructure errors fail.
 
 if __name__ == "__main__":

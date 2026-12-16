@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-harness-map-informational-action-v1",
+  "paths": {
+    ".github/workflows/lf-harness-map-classification.yml": "WORKFLOW",
+    "scripts/lf_harness_map_v3.py": "RUNTIME_TESTING",
+    "scripts/tests/test_lf_harness_map_v3.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/f0_workflow_activation/test_scope.py": "CI_PLATFORM_GOVERNANCE",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-map-informational-action-v1.json": "CHANGESET_MANIFEST"
+  }
+}

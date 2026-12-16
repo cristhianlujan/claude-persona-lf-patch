@@ -38,3 +38,16 @@ assert "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in pre
 assert "github.ref" not in prefix.split("concurrency:", 1)[-1], "non-PR runs must use a unique run ID"
 assert "  pull_request:\n" in prefix and "  push:\n" in prefix and "  workflow_call:\n" in prefix
 print("PASS_F0_PASE_SUPERSEDED_PR_ONLY")
+
+# Harness map classification is informational and does not establish a new PR entrypoint.
+import subprocess
+import sys
+map_workflow = (p / "lf-harness-map-classification.yml").read_text()
+map_triggers = map_workflow.split("\npermissions:", 1)[0]
+assert "  workflow_dispatch:" in map_triggers and "  schedule:" in map_triggers
+assert "pull_request" not in map_workflow and "push:" not in map_triggers and "workflow_call" not in map_workflow
+assert "  contents: read" in map_workflow and "  pull-requests: read" in map_workflow
+assert ": write" not in map_workflow and "persist-credentials: false" in map_workflow
+assert "secrets." not in map_workflow and "environment:" not in map_workflow
+subprocess.run([sys.executable, "scripts/tests/test_lf_harness_map_v3.py"], check=True)
+print("PASS_F0_HARNESS_MAP_READONLY")

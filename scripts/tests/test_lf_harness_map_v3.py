@@ -50,6 +50,17 @@ class MapTests(unittest.TestCase):
         self.change(0, absorbed_by=None)
         with self.assertRaises(ValueError):
             MOD.parse(self.pulls[0]["body"])
+    def test_espera_headed_to_merge(self):
+        self.pulls[0]["labels"].append({"name": "ready-to-merge"})
+        issues = MOD.classify(self.pulls)["issues"]
+        self.assertEqual([(x["pr"], x["code"]) for x in issues], [(1, "ESPERA_HEADED_TO_MERGE")])
+        self.pulls[1]["labels"].append({"name": "ready-to-merge"})
+        self.assertEqual(len(MOD.classify(self.pulls)["issues"]), 1)
+    def test_annotations_are_single_line(self):
+        self.pulls[0]["labels"] = [{"name": "ready-to-merge"}]
+        lines = MOD.annotations(MOD.classify(self.pulls))
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(all(x.startswith("::warning title=Harness map V3::PR #1 ") and "\n" not in x for x in lines))
     def test_readonly_pagination(self):
         requests = []
         def opener(req, timeout):

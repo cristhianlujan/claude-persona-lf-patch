@@ -1,0 +1,32 @@
+name: LF Harness map classification (informational)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 * * * *"
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: lf-harness-map-classification
+  cancel-in-progress: false
+jobs:
+  classification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fixture validation
+        run: python3 scripts/tests/test_lf_harness_map_v3.py
+      - name: Informational open PR map (GET only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/lf_harness_map_v3.py --annotate > harness-map.json
+          {
+            echo '### Harness map V3 (informational, never blocks)'
+            echo '```json'
+            python3 -c 'import json; d=json.load(open("harness-map.json")); print(json.dumps({k: d[k] for k in ("open_prs", "classified", "issues")}, ensure_ascii=False, indent=2))'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
