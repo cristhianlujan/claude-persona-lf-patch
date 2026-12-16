@@ -1971,8 +1971,37 @@ def native_setup_failure_before_admission(source,log):
         return False
 
 
+def native_cancelled_before_runner_assignment(run,job):
+    """Positive Actions metadata proof: the exact terminal job never acquired
+    a worker. Missing logs or archives alone are not proof. The caller has
+    already verified PR, ancestry and archive absence."""
+    return (run.get("status")=="completed" and run.get("conclusion")=="cancelled"
+            and run.get("run_attempt")==1 and recovery_channel(run)=="native"
+            and type(run.get("id")) is int and run["id"]>0
+            and type(job.get("id")) is int and job["id"]>0
+            and job.get("run_id")==run["id"] and job.get("run_attempt")==1
+            and isinstance(run.get("head_sha"),str)
+            and re.fullmatch(r"[a-f0-9]{40}",run["head_sha"]) is not None
+            and job.get("head_sha")==run["head_sha"]
+            and isinstance(run.get("head_branch"),str) and bool(run["head_branch"])
+            and job.get("head_branch")==run["head_branch"]
+            and job.get("name")=="LF Harness isolated active native issue receiver"
+            and job.get("status")=="completed" and job.get("conclusion")=="cancelled"
+            and type(job.get("runner_id")) is int and job["runner_id"]==0
+            and type(job.get("runner_group_id")) is int and job["runner_group_id"]==0
+            and job.get("runner_name")=="" and job.get("runner_group_name")==""
+            and job.get("steps")==[])
+
+
 def verified_native_bootstrap_failure(receiver,run,job):
-    """Use the shared read-only terminal log transport; never infer from absence."""
+    """Use positive pre-admission proof, never infer from missing logs."""
+    if native_cancelled_before_runner_assignment(run,job):
+        print("LF_NATIVE_PRE_ADMISSION_CANCELLED_UNASSIGNED="+compact({
+            "run_id":run["id"],"job_id":job["id"],"head_sha":run["head_sha"],
+            "terminal_job_metadata_sha256":hashlib.sha256(compact(job).encode()).hexdigest(),
+            "runner_id":job["runner_id"],"steps_count":len(job["steps"]),
+            "admission_started":False,"attempts_charged":False}),flush=True)
+        return True
     if not (run.get("status")=="completed" and run.get("conclusion")=="failure"
             and job.get("status")=="completed" and job.get("conclusion")=="failure"
             and any(s.get("name")=="Actual main and active issue polling with real local dispatch claim"

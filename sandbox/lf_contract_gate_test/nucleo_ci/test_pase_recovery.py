@@ -123,6 +123,29 @@ class PaseRecovery(unittest.TestCase):
         self.assertFalse(check(source,history+"\nLF_RECOVERY_INCIDENT={}",run))
         self.assertFalse(check(source,history.replace("ARTIFACT_CARRIER_SCOPE_UNATTESTED","UNKNOWN"),run))
 
+    def test_cancelled_native_job_requires_positive_unassigned_proof(self):
+        head="a"*40
+        run={"id":123,"status":"completed","conclusion":"cancelled","run_attempt":1,
+             "head_sha":head,"head_branch":"fixture-native",
+             "path":next(k for k,v in m["RECOVERY_WORKFLOWS"].items() if v=="native")}
+        job={"id":456,"run_id":run["id"],"run_attempt":1,"head_sha":head,
+             "head_branch":run["head_branch"],"name":"LF Harness isolated active native issue receiver",
+             "status":"completed","conclusion":"cancelled","runner_id":0,"runner_group_id":0,
+             "runner_name":"","runner_group_name":"","steps":[]}
+        check=m["native_cancelled_before_runner_assignment"]
+        self.assertTrue(check(run,job))
+        self.assertTrue(m["verified_native_bootstrap_failure"](SimpleNamespace(),run,job))
+        for altered in (dict(job,runner_id=7),dict(job,runner_name="assigned"),
+                        dict(job,steps=[{"name":"Set up job","status":"completed"}]),
+                        dict(job,run_id=124),dict(job,head_sha="b"*40),
+                        dict(job,run_attempt=2),dict(job,runner_group_id=3),
+                        {k:v for k,v in job.items() if k!="runner_id"}):
+            self.assertFalse(check(run,altered))
+        self.assertFalse(check(dict(run,status="in_progress"),job))
+        self.assertFalse(check(dict(run,conclusion="failure"),job))
+        self.assertFalse(check(dict(run,run_attempt=2),job))
+        print("LF_D07_PRE_ADMISSION_UNASSIGNED_CANCEL_PASS exact_metadata=true assigned_rejected=true",flush=True)
+
     def test_ranked_investigation_recalibrates_without_repair_charge(self):
         # Port doubles exercise orchestration independently of PG17. The
         # separate PG17 test below verifies the actual source-falsifier path.
