@@ -547,9 +547,9 @@ class PaseRecovery(unittest.TestCase):
         head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
         logical="supabase/migrations/"+time.strftime("%Y%m%d%H%M%S",time.gmtime())+"_lf_recovery_candidate_probe.sql"
         oracle_path="sandbox/lf_contract_gate_test/fixture_acceptance.sql"
-        source="BEGIN; INSERT INTO fixture_target VALUES(-1); COMMIT;\\n"
-        candidate="BEGIN; INSERT INTO fixture_target VALUES(7); COMMIT;\\n"
-        wrong="BEGIN; INSERT INTO fixture_target VALUES(0); COMMIT;\\n"
+        source="BEGIN; INSERT INTO fixture_target VALUES(-1); COMMIT;\n"
+        candidate="BEGIN; INSERT INTO fixture_target VALUES(7); COMMIT;\n"
+        wrong="BEGIN; INSERT INTO fixture_target VALUES(0); COMMIT;\n"
         oracle="DO $ BEGIN IF (SELECT count(*) FROM fixture_target WHERE value=7)<>1 THEN RAISE EXCEPTION 'FIXTURE_ACCEPTANCE_FAILED'; END IF; END $;"
         identity={"repository":"fixture/recovery","branch":"fixture-recovery","pr_number":1,"tracking_issue":1}
         with tempfile.TemporaryDirectory() as tmp:
@@ -579,7 +579,7 @@ class PaseRecovery(unittest.TestCase):
                     if url.endswith("/contents/"+logical+"?ref="+candidate_sha):
                         return {"path":logical,"type":"file","encoding":"base64","size":len(raw),
                             "content":base64.b64encode(raw).decode(),
-                            "sha":hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\\x00"+raw).hexdigest()}
+                            "sha":hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\x00"+raw).hexdigest()}
                     raise AssertionError(url)
                 receiver.gh=gh
                 consumer=p.load_consumer()

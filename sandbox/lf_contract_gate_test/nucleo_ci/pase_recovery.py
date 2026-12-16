@@ -54,7 +54,7 @@ class ExactCandidateReplay:
                         database="template1")
         try:
             result=self.sql_runner(self.container,source,database=db,check=False)
-            acceptance=self.sql_runner(self.container,"BEGIN READ ONLY;\\n"+self.oracle+"\\nROLLBACK;",
+            acceptance=self.sql_runner(self.container,"BEGIN READ ONLY;\n"+self.oracle+"\nROLLBACK;",
                                        database=db,check=False)
             return result,acceptance
         finally:
@@ -367,7 +367,7 @@ class Factory:
                 and file.get("encoding")=="base64","NATIVE_SOURCE_PATH_INVALID")
         raw=base64.b64decode("".join(file["content"].split()),validate=True)
         require(file.get("size")==len(raw) and file.get("sha")==hashlib.sha1(
-            b"blob "+str(len(raw)).encode()+b"\\x00"+raw).hexdigest(),
+            b"blob "+str(len(raw)).encode()+b"\x00"+raw).hexdigest(),
             "NATIVE_SOURCE_WORKTREE_MISMATCH")
         candidate=raw.decode("utf-8")
         require(candidate!=source and oracle_text.strip(),"NATIVE_REPAIR_NO_MATERIAL_CORRECTION")
