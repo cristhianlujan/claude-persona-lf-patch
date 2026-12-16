@@ -27,8 +27,8 @@ BEGIN
    ord0:=CASE step0 WHEN 'produce' THEN 1 WHEN 'consume' THEN 3 ELSE 2 END;
    INSERT INTO public.lf_operation_steps(operation_code,step_id,step_order,execution_order,evidence_required,source_path,active)
    VALUES(op0,step0,ord0,ord0,'context trial','fixture-only',true);
-   INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,purpose,blocking_code,mini_judge_code,status)
-   VALUES(op0,step0,ord0,ord0,'CTX_TRIAL_'||step0,'context trial','CTX_TRIAL_BLOCK','CTX_TRIAL_JUDGE','ACTIVE');
+   INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,purpose,blocking_code,mini_judge_code,status,created_by_execution_id)
+   VALUES(op0,step0,ord0,ord0,'CTX_TRIAL_'||step0,'context trial','CTX_TRIAL_BLOCK','CTX_TRIAL_JUDGE','ACTIVE',exec0);
    INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_order,step_id,judge_code,clean_result_value,blocked_result_value,return_result_value,status)
    VALUES(op0,ord0,step0,'CTX_TRIAL_JUDGE','STEP_CLEAN_PASS','BLOCKED','RETURN','ACTIVE_ENFORCEMENT');
    IF step0<>'consume' THEN

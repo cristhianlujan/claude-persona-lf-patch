@@ -2843,6 +2843,7 @@ DECLARE
  review_count0 int;review_due0 int;review_out0 int;review_gap0 int;review_bound0 int;
  native_issuer_count0 int; native_issuer_resolver0 text;
  ekb_policy0 jsonb; ekb_sources0 jsonb; ekb_variants0 int; ekb_policy_count0 int;
+ provenance_request0 jsonb; provenance_receipt0 jsonb; provenance_proof0 jsonb;
 BEGIN
  SELECT e.* INTO STRICT tr FROM public.lf_operation_execution e
  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
@@ -2850,7 +2851,8 @@ BEGIN
  AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
  AND e.manifest->>'producer'='lf-migration-merge-train'
  AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
- actor0:=tr.execution_id;
+ IF public.lf_router_downstream_authority_validate_v1(tr.execution_id)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+ THEN RAISE EXCEPTION 'NORMATIVE_DECLARATION_TRAIN_AUTHORITY_REQUIRED';END IF;
  SELECT * INTO STRICT base0 FROM public.lf_operation_contracts WHERE operation_code=op0
   AND status='CANDIDATO_READ_ONLY' AND allowed ? 'sandbox_construction' AND NOT allowed ? 'lifecycle';
  SELECT * INTO STRICT prior0 FROM public.lf_operation_contracts WHERE operation_code=op0
@@ -2900,7 +2902,32 @@ BEGIN
  SELECT * INTO STRICT step0 FROM public.lf_operation_step_contracts WHERE operation_code=op0
   AND step_id='normative_readback' AND status='ACTIVE';
  SELECT coalesce(max(step_order),0)+1 INTO ordinal0 FROM public.lf_operation_step_contracts WHERE operation_code=op0 AND step_id<>step_id0;
- -- Context-only step declaration; no active step judge, operation admission,
+ -- Reuse the published D03 candidate declaration provenance operation.
+ -- This child is not the target operation, effect reservation or release actor.
+ IF NOT EXISTS(SELECT 1 FROM public.lf_operation_registry r WHERE r.operation_code=op0
+   AND r.status='CANDIDATO_READ_ONLY' AND r.lifecycle_state_code='OP_CANDIDATE')
+ OR coalesce(tr.request_sha256,'') !~ '^[0-9a-f]{64}$'
+ THEN RAISE EXCEPTION 'D04_DECLARATION_PROVENANCE_PREIMAGE_DRIFT';END IF;
+ provenance_request0:=jsonb_build_object('scope','D04_E9_CONTEXT_DECLARATION_ONLY','operation_code',op0,
+  'step_id',step_id0,'prior_contract_sha256',prior0.contract_sha,'base_contract_sha256',base0.contract_sha,
+  'source_train_execution_id',tr.execution_id,'source_train_request_sha256',tr.request_sha256,
+  'runtime_activation',false,'production_allowed',false);
+ actor0:='EXEC-BOOTSTRAP-D04-E9-R'||(tr.manifest->>'train_run_id');
+ provenance_receipt0:=public.fn_lf_operation_reserve_execution_v1(actor0,'VULNERABILITY_COVERAGE_REPAIR_LF',
+  'OPERATION_PROTOCOL_REPAIR',op0,'governed-d04-e9-declaration:'||tr.execution_id,
+  private.lf_sha256_jsonb_v1(provenance_request0),tr.execution_id,tr.target_repo,tr.target_path,
+  provenance_request0||jsonb_build_object('governance_bootstrap',true,'bootstrap_operation_code',op0,
+  'bootstrap_status_ceiling','SANDBOX_ACTIVE','candidate_only',true));
+ IF provenance_receipt0->>'execution_id' IS DISTINCT FROM actor0
+ OR provenance_receipt0->>'status' IS DISTINCT FROM 'IN_PROGRESS'
+ OR NOT EXISTS(SELECT 1 FROM public.lf_operation_execution e WHERE e.execution_id=actor0
+  AND e.operation_code='VULNERABILITY_COVERAGE_REPAIR_LF' AND e.status='IN_PROGRESS'
+  AND e.created_by_execution_id=tr.execution_id
+  AND e.request_sha256=private.lf_sha256_jsonb_v1(provenance_request0)
+  AND e.manifest->>'bootstrap_operation_code'=op0 AND e.manifest->'governance_bootstrap'='true'::jsonb
+  AND e.manifest->>'bootstrap_status_ceiling'='SANDBOX_ACTIVE')
+ THEN RAISE EXCEPTION 'D04_DECLARATION_PROVENANCE_RESERVATION_FAILED';END IF;
+ -- Context-only step declaration; no active step judge, target operation admission,
  -- effect reservation, writer invocation or production row.
  INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,
   contract_code,purpose,input_required,resolver_ref,output_payload,blocking_code,mini_judge_code,
@@ -4564,6 +4591,19 @@ BEGIN
   AND c.allowed->'runtime_effect_enabled'='false'::jsonb AND c.allowed->'production_allowed'='false'::jsonb)
  OR EXISTS(SELECT 1 FROM public.lf_operation_effect_guard WHERE execution_id=actor0)
  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='E9 candidate readback drift';END IF;
+ provenance_proof0:=jsonb_build_object('schema_version','LF_D04_E9_DECLARATION_READBACK_V1',
+  'scope','CONTEXT_DECLARATION_ONLY','source_train_execution_id',tr.execution_id,
+  'operation_code',op0,'step_id',step_id0,'step_contract_sha256',step_sha0,
+  'declaration_sha256',digest0,'runtime_activation',false,'effect_authority',false);
+ UPDATE public.lf_operation_execution SET status='COMPLETED',completed_at=clock_timestamp(),updated_by_execution_id=actor0,
+  manifest=manifest||jsonb_build_object('registration_result','D04_E9_CONTEXT_DECLARED',
+  'stage_declaration_readback',provenance_proof0,'stage_declaration_receipt_sha256',private.lf_sha256_jsonb_v1(provenance_proof0))
+ WHERE execution_id=actor0 AND status='IN_PROGRESS' AND lease_owner IS NULL AND lease_fence=0;
+ GET DIAGNOSTICS n=ROW_COUNT;
+ IF n<>1 OR NOT EXISTS(SELECT 1 FROM public.lf_operation_execution e WHERE e.execution_id=actor0
+  AND e.status='COMPLETED' AND e.manifest->>'stage_declaration_receipt_sha256'=private.lf_sha256_jsonb_v1(provenance_proof0))
+ THEN RAISE EXCEPTION 'D04_DECLARATION_PROVENANCE_CLOSE_FAILED';END IF;
+ RAISE NOTICE 'D04_DECLARATION_PROVENANCE_READBACK actor=% step=% effect_authority=false',actor0,step_sha0;
  RAISE NOTICE 'D04_E9_DECLARATION_READBACK actions=2 groups=7 contract=% step=% effect_authority=false runtime_activation=false',digest0,step_sha0;
 END $d04_e9_declaration$;
 

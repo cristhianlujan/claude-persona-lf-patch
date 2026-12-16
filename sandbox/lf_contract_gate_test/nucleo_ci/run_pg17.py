@@ -2197,9 +2197,47 @@ INSERT INTO transversal.decision_log VALUES
                     values = [fixture_id, "ACTUALIZACION_DB_LF", "MIGRATION", code,
                               git("config", "--get", "remote.origin.url").strip(), str(path.relative_to(ROOT)),
                               "IN_PROGRESS", json.dumps(manifest), fixture_id]
-                    psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
-                         "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
-                         + ",".join(sql_literal(x) for x in values) + ");")
+                    if sandbox_effect_replay:
+                        values.append(hashlib.sha256(json.dumps(manifest,sort_keys=True).encode()).hexdigest())
+                        # Use the exact published guard and reservation implementation;
+                        # the isolated ledger is still a fixture, never live authority.
+                        guard_source=(MIG/"20260920093000_lf_profile_execution_context_admission_wiring_v1.sql").read_text()
+                        reserve_source=(MIG/"20260911025454_s30_c05_generic_execution_reliability_v1.sql").read_text()
+                        def exact_definition(body,signature):
+                            match=list(re.finditer(r"(?im)^create or replace function "+re.escape(signature)+r"\(",body))
+                            if len(match)!=1:
+                                raise RuntimeError("D04_PROVENANCE_SOURCE_AMBIGUOUS:"+signature)
+                            start=match[0].start()
+                            end=body.find("$function$;",start)
+                            if end<0:
+                                raise RuntimeError("D04_PROVENANCE_SOURCE_UNRESOLVED:"+signature)
+                            return body[start:end+len("$function$;")]
+                        schema=(HERE.parent/"adaptive_harness/native_operational_pg17/schema.sql").read_text()
+                        indexes=[line for line in schema.splitlines() if line.startswith("CREATE UNIQUE INDEX lf_operation_execution_idempotency_uq ")]
+                        if len(indexes)!=1:
+                            raise RuntimeError("D04_PROVENANCE_IDEMPOTENCY_INDEX_UNRESOLVED")
+                        if psql(name,"SELECT to_regclass('public.lf_operation_execution_idempotency_uq') IS NULL;").stdout.strip()=="t":
+                            psql(name,indexes[0])
+                        psql(name,exact_definition(reserve_source,"public.fn_lf_operation_reserve_execution_v1"))
+                        psql(name,exact_definition(guard_source,"public.fn_lf_operation_provenance_guard_v1"))
+                        psql(name,"CREATE TRIGGER trg_lf_operation_step_contracts_provenance_guard_v1 "
+                             "BEFORE INSERT OR UPDATE OF operation_code, created_by_execution_id, updated_by_execution_id "
+                             "ON public.lf_operation_step_contracts FOR EACH ROW EXECUTE FUNCTION public.fn_lf_operation_provenance_guard_v1();")
+                        psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
+                             "target_repo,target_path,status,manifest,created_by_execution_id,request_sha256,idempotency_key) VALUES ("
+                             + ",".join(sql_literal(x) for x in values+[fixture_id]) + ");")
+                        # The previous D04 source must fail the exact real guard.
+                        negative=psql(name,"BEGIN; INSERT INTO public.lf_operation_step_contracts("
+                            "operation_code,step_id,step_order,execution_order,contract_code,purpose,blocking_code,mini_judge_code,status,created_by_execution_id)"
+                            " VALUES('HARNESS_SANDBOX_AUDIT_LF','PROVENANCE_NEGATIVE',99,99,'PROVENANCE_NEGATIVE','negative','NEGATIVE','NEGATIVE','ACTIVE',"
+                            +sql_literal(fixture_id)+"); ROLLBACK;",check=False)
+                        if not negative.returncode or "LF_OPERATION_PROVENANCE_CREATED_SCOPE_MISMATCH:" not in negative.stderr:
+                            raise RuntimeError("D04_PROVENANCE_NEGATIVE_NOT_REPRODUCED")
+                        print("D04_PROVENANCE_GUARD_NEGATIVE_PASS direct_train_rejected=true source_fixture=true",flush=True)
+                    else:
+                        psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
+                             "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
+                             + ",".join(sql_literal(x) for x in values) + ");")
             if sandbox_effect_replay and "-- BEGIN D04 DECLARATIVE PROPOSAL" in migration_sql:
                 # Qualify the source-only producer and selector prefix in a
                 # separate transaction. Never bypass the full terminal gate.
