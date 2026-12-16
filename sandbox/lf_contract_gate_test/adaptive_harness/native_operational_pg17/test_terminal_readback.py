@@ -289,6 +289,75 @@ class NativeExchangeLatency(unittest.TestCase):
         self.assertEqual(self.guard.call_count,4)
 
 
+class BoundedNativeResponseWindows(unittest.TestCase):
+    def scenario(self, *, phase="CLAIM", response_at=None, limit=None, stale=False, renewal_fails=False):
+        from unittest.mock import Mock, patch
+        from types import SimpleNamespace
+        f=m["await_native_response"]
+        clock=SimpleNamespace(now=0)
+        clock.monotonic=lambda:clock.now
+        clock.sleep=lambda secs:setattr(clock,"now",clock.now+secs)
+        receiver=Mock()
+        receiver.repo="fixture/recovery"
+        receiver.run="fixture"
+        b={"phase":phase,"execution_id":"exec","cursor_step":"step","dispatch_id":1,
+           "offer_sha256":"offer","lease_fence":7,"contract_pin_sha256":"pin","dispatch_claim_sha256":"claim"}
+        receiver.sql.return_value={"state":"OPEN" if not stale else "CLOSED",
+            "offer_sha256":"offer","offer":{"dispatch_id":1,"status":"QUEUED"}}
+        renew=Mock(side_effect=RuntimeError("NATIVE_WAIT_BINDING_NO_LONGER_VALID") if renewal_fails else None)
+        collect=Mock(side_effect=lambda *args: [({"id":11},{"material":"{}","material_sha256":"digest"})]
+                     if response_at is not None and clock.now>=response_at else [])
+        policy={"window":180,"windows":3,"ttl":240,"wait_limit":limit,
+                "hard_limit":limit+45 if limit is not None else None}
+        self.clock,self.receiver,self.renew=clock,receiver,renew
+        with patch.dict(f.__globals__,{"time":clock,"require_current":Mock(),
+                "verify_native_tracking_issue":Mock(return_value=7),
+                "poll_native_comments":Mock(return_value=[]),"collect_claim_responses":collect,
+                "renew_native_wait_lease":renew}):
+            return f(receiver,{"binding":b},{"id":10},7,None,None,{},{"owner_rejections":0},0,policy)
+
+    def test_claim_response_in_third_window_same_request_no_repost(self):
+        result=self.scenario(response_at=362)
+        self.assertEqual(result["request_comment_id"],10)
+        self.assertEqual(result["response_comment_id"],11)
+        self.assertEqual(self.clock.now,362)
+        self.assertEqual(self.receiver.sql.call_count,2)
+        self.receiver.gh.assert_not_called()
+        self.renew.assert_not_called()
+
+    def test_silence_exhausts_three_windows_without_material_attempt(self):
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RESPONSE_TIMEOUT_NONTERMINAL") as ctx:
+            self.scenario()
+        self.assertEqual(self.clock.now,540)
+        self.assertEqual(ctx.exception.wait_evidence["windows_opened"],3)
+        self.assertEqual(ctx.exception.wait_evidence["repair_attempts_charged"],0)
+        self.assertFalse(ctx.exception.wait_evidence["terminal_response_allowed"])
+
+    def test_carrier_deadline_caps_total_wait(self):
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RESPONSE_TIMEOUT_NONTERMINAL") as ctx:
+            self.scenario(limit=200)
+        self.assertEqual(self.clock.now,200)
+        self.assertEqual(ctx.exception.wait_evidence["windows_opened"],2)
+
+    def test_stale_offer_refused_without_repost(self):
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_WAIT_BINDING_NO_LONGER_VALID"):
+            self.scenario(stale=True)
+        self.assertEqual(self.clock.now,180)
+        self.receiver.gh.assert_not_called()
+
+    def test_evaluate_renews_exact_live_fence_per_window(self):
+        self.scenario(phase="EVALUATE",response_at=182)
+        self.assertEqual(self.renew.call_count,2)
+        self.assertTrue(all(c.args[1]["lease_fence"]==7 and c.args[2]==240
+                            for c in self.renew.call_args_list))
+
+    def test_expired_evaluation_lease_never_reclaimed(self):
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_WAIT_BINDING_NO_LONGER_VALID"):
+            self.scenario(phase="EVALUATE",renewal_fails=True)
+        self.assertEqual(self.clock.now,0)
+        self.assertEqual(self.renew.call_count,1)
+
+
 class TransientNativeCommentRead(unittest.TestCase):
     def scan(self, outcomes, deadline=100, clocks=None, guard=None):
         from unittest.mock import Mock, patch

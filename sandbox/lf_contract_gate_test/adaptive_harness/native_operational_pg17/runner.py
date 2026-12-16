@@ -1256,8 +1256,153 @@ def verify_native_tracking_issue(receiver):
     return owner
 
 
+def native_wait_policy():
+    """The carrier's transport budget is separate from material D07 repair."""
+    window=int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
+    windows=int(os.environ.get("LF_NATIVE_RESPONSE_WINDOWS","1"))
+    ttl=int(os.environ.get("LF_NATIVE_LEASE_TTL","240"))
+    hard=os.environ.get("LF_NATIVE_CARRIER_DEADLINE_MONOTONIC")
+    hard=int(hard) if hard is not None else None
+    require(1<=window<=180 and 1<=windows<=3 and window+30<=ttl<=3600
+            and (hard is None or hard>0),"NATIVE_WAIT_POLICY_INVALID")
+    # Retain time for settlement, checkpoint and artifact export.
+    return {"window":window,"windows":windows,"ttl":ttl,
+            "wait_limit":hard-45 if hard is not None else None,"hard_limit":hard}
+
+
+def renew_native_wait_lease(receiver,binding,ttl):
+    """Renew only a still-live, exact pinned sandbox claim using the existing lease API.
+
+    Lock execution and dispatch before invoking the lease function. Roll back
+    if renewal changed the fence (expiry between the guarded read and write).
+    No new claim, dispatch, contract, material attempt or effect is authorized.
+    """
+    rb=receiver.sql(r"""BEGIN;
+      WITH locked AS MATERIALIZED (
+        SELECT e.execution_id,d.claimed_by FROM public.lf_operation_execution e
+        JOIN private.lf_harness_dispatch_v1 d USING(execution_id)
+        JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id
+          AND p.pin_key='native-contract:'||d.dispatch_id
+        WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint
+          AND d.cursor_step=:'cursor' AND d.status='CLAIMED' AND e.status='IN_PROGRESS'
+          AND e.lease_owner=d.claimed_by AND e.lease_fence=:'fence'::bigint
+          AND e.lease_expires_at>clock_timestamp()
+          AND e.manifest->>'native_sandbox'='true' AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
+          AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+          AND p.pin_sha256=:'pin' AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+          AND p.pin_payload->>'dispatch_claim_sha256'=:'claim_sha'
+        FOR UPDATE OF e,d
+      ), renewed AS MATERIALIZED (
+        SELECT public.fn_lf_operation_acquire_lease_v1(execution_id,claimed_by,:'ttl'::int,execution_id) AS result,
+               claimed_by FROM locked
+      )
+      SELECT coalesce((SELECT result FROM renewed),'{}'::jsonb) AS renewal,
+        coalesce((SELECT result->>'result'='LEASE_ACQUIRED'
+          AND result->>'execution_id'=:'eid'
+          AND result->>'lease_owner'=claimed_by
+          AND (result->>'lease_fence')::bigint=:'fence'::bigint FROM renewed),false) AS renewal_ok \gset
+      \if :renewal_ok
+        COMMIT;
+        SELECT :'renewal'::jsonb;
+      \else
+        ROLLBACK;
+        SELECT '{}'::jsonb;
+      \endif
+      """,binding["execution_id"],binding["cursor_step"],did=str(binding["dispatch_id"]),
+        fence=str(binding["lease_fence"]),pin=binding["contract_pin_sha256"],
+        claim_sha=binding["dispatch_claim_sha256"],run_id=receiver.run,ttl=str(ttl))
+    require(rb.get("result")=="LEASE_ACQUIRED" and rb.get("execution_id")==binding["execution_id"]
+            and rb.get("lease_fence")==binding["lease_fence"] and bool(rb.get("lease_owner"))
+            and bool(rb.get("lease_expires_at")),"NATIVE_WAIT_BINDING_NO_LONGER_VALID")
+    print("LF_NATIVE_WAIT_LEASE_RENEWED="+compact({"binding":binding,"lease_fence":rb["lease_fence"],
+          "lease_expires_at":rb["lease_expires_at"],"effect_authority":False}),flush=True)
+
+
+class NativeResponseWaitPending(RuntimeError):
+    """A transport wait can suspend a local carrier but cannot close the mandate."""
+    def __init__(self,reason,evidence):
+        super().__init__(reason)
+        self.wait_evidence=evidence
+
+
+def await_native_response(receiver,public,posted,owner,canonical,canonical_body,helper,state,started,policy):
+    binding=public["binding"]
+    wait_started=time.monotonic()
+    polls=0
+    opened=0
+    def pending(reason):
+        return NativeResponseWaitPending(reason,{"binding":binding,"request_comment_id":posted["id"],
+            "windows_opened":opened,"max_windows":policy["windows"],"window_seconds":policy["window"],
+            "polls":polls,"elapsed_ms":round((time.monotonic()-wait_started)*1000),
+            "repair_attempts_charged":0,"effect_authority":False,"terminal_response_allowed":False,
+            "next_action":"RECONCILE_LIVE_BINDING_OR_REENTER_AUTHORIZED_NATIVE_CARRIER"})
+    for index in range(policy["windows"]):
+        now=time.monotonic()
+        deadline=min(now+policy["window"],policy["wait_limit"]) if policy["wait_limit"] is not None else now+policy["window"]
+        if now>=deadline:
+            break
+        try:
+            if index or binding["phase"]=="EVALUATE":
+                require_current(receiver,"NATIVE_HEAD_CHANGED")
+                require(verify_native_tracking_issue(receiver)==owner,"NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED")
+                if binding["phase"]=="CLAIM":
+                    offer=receiver.sql("SELECT private.lf_native_sandbox_offer_v1(:'eid');",
+                        binding["execution_id"],binding["cursor_step"])
+                    require(offer.get("state")=="OPEN" and offer.get("offer_sha256")==binding["offer_sha256"]
+                            and offer.get("offer",{}).get("dispatch_id")==binding["dispatch_id"]
+                            and offer["offer"].get("status")=="QUEUED","NATIVE_WAIT_BINDING_NO_LONGER_VALID")
+                else:
+                    ttl=policy["ttl"]
+                    if policy["hard_limit"] is not None:
+                        ttl=min(ttl,int(policy["hard_limit"]-time.monotonic()))
+                    if ttl<5:
+                        break
+                    renew_native_wait_lease(receiver,binding,ttl)
+        except RuntimeError as exc:
+            if str(exc)=="NATIVE_WAIT_BINDING_NO_LONGER_VALID":
+                raise pending(str(exc)) from exc
+            raise
+        opened+=1
+        print("LF_NATIVE_RESPONSE_WINDOW="+compact({"binding":binding,"request_comment_id":posted["id"],
+              "window":opened,"max_windows":policy["windows"],"seconds":max(0,round(deadline-time.monotonic())),
+              "repair_attempts_charged":0,"effect_authority":False}),flush=True)
+        while time.monotonic()<deadline:
+            polls+=1
+            try:
+                comments=poll_native_comments(receiver,deadline)
+            except RuntimeError as exc:
+                if str(exc)=="NATIVE_RESPONSE_TIMEOUT_NONTERMINAL":
+                    break
+                raise
+            matches=collect_claim_responses(receiver,public,posted,owner,canonical,canonical_body,helper,state,comments)
+            require(len(matches)<=1,"NATIVE_RESPONSE_AMBIGUOUS")
+            if matches:
+                if time.monotonic()>=deadline:
+                    break
+                c,a=matches[0]
+                require_current(receiver,"NATIVE_HEAD_CHANGED")
+                result=json.loads(a["material"])
+                require(isinstance(result,dict),"NATIVE_RESPONSE_OBJECT_REQUIRED")
+                print("LF_NATIVE_EXCHANGE_TIMING="+compact({
+                    "phase":binding["phase"],"dispatch_id":binding["dispatch_id"],
+                    "elapsed_ms":round((time.monotonic()-started)*1000),
+                    "response_window_ms":round((time.monotonic()-wait_started)*1000),
+                    "polls":polls,"windows_opened":opened,"effect_authority":False}),flush=True)
+                return {"material":result,"response_ref":f"github://{receiver.repo}/issues/comments/{c['id']}",
+                        "request_comment_id":posted["id"],"response_comment_id":c["id"],
+                        "owner_id":owner,"material_sha256":a["material_sha256"]}
+            remaining=deadline-time.monotonic()
+            if remaining>0:
+                time.sleep(min(2,remaining))
+    if state["owner_rejections"]:
+        raise pending("NATIVE_CLAIM_RESPONSE_RETRY_TIMEOUT_NONTERMINAL" if canonical is not None
+                      else "NATIVE_EVALUATION_RESPONSE_RETRY_TIMEOUT_NONTERMINAL")
+    raise pending("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
+
+
 def exchange(receiver,cp):
     started=time.monotonic()
+    policy=native_wait_policy()
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
             and cp.get("effect_authority") is False,"NATIVE_HANDOFF_INVALID")
     require_current(receiver,"NATIVE_HANDOFF_INVALID")
@@ -1309,6 +1454,8 @@ def exchange(receiver,cp):
             try: previous=json.loads(c["body"][len(receiver.REQUEST):])
             except ValueError: continue
             require(previous.get("binding")!=binding,"NATIVE_HANDOFF_ALREADY_PUBLISHED")
+    require(policy["wait_limit"] is None or time.monotonic()<policy["wait_limit"],
+            "NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
     # The exact offer/contract and duplicate-publication checks above, not a
     # wall-clock delay, authorize publication. Recheck the HEAD before POST.
     require_current(receiver,"NATIVE_HEAD_CHANGED")
@@ -1346,33 +1493,9 @@ def exchange(receiver,cp):
                 "offer":current,"effect_authority":False})
     else:
         claim_notice(receiver,public,posted,"EVALUATION_RESPONSE_CANONICAL_REQUIRED",None)
-    wait_started=time.monotonic()
-    deadline=wait_started+int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
-    polls=0
-    while time.monotonic()<deadline:
-        # poll_native_comments already checks currentness before every read/retry.
-        polls+=1
-        comments=poll_native_comments(receiver,deadline)
-        matches=collect_claim_responses(receiver,public,posted,owner,canonical,canonical_body,helper,state,comments)
-        require(len(matches)<=1,"NATIVE_RESPONSE_AMBIGUOUS")
-        if matches:
-            c,a=matches[0]
-            require_current(receiver,"NATIVE_HEAD_CHANGED")
-            result=json.loads(a["material"])
-            require(isinstance(result,dict),"NATIVE_RESPONSE_OBJECT_REQUIRED")
-            print("LF_NATIVE_EXCHANGE_TIMING="+compact({
-                "phase":binding["phase"],"dispatch_id":binding["dispatch_id"],
-                "elapsed_ms":round((time.monotonic()-started)*1000),
-                "response_window_ms":round((time.monotonic()-wait_started)*1000),
-                "polls":polls,"effect_authority":False}),flush=True)
-            return {"material":result,"response_ref":f"github://{receiver.repo}/issues/comments/{c['id']}",
-                    "request_comment_id":posted["id"],"response_comment_id":c["id"],
-                    "owner_id":owner,"material_sha256":a["material_sha256"]}
-        time.sleep(2)
-    if state["owner_rejections"]:
-        raise RuntimeError("NATIVE_CLAIM_RESPONSE_RETRY_TIMEOUT_NONTERMINAL" if canonical is not None
-                           else "NATIVE_EVALUATION_RESPONSE_RETRY_TIMEOUT_NONTERMINAL")
-    raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
+    return await_native_response(receiver,public,posted,owner,canonical,canonical_body,
+                                 helper,state,started,policy)
+
 
 def verify_candidate(receiver,contract,answer):
     sha=answer.get("candidate_sha")
@@ -3133,6 +3256,10 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         if str(exc)=="SUPERSEDED_BY_MERGE":
             raise
         checkpoint=failure_checkpoint(receiver,eid,history,offer,str(exc))
+        wait_evidence=getattr(exc,"wait_evidence",None)
+        if isinstance(wait_evidence,dict):
+            checkpoint["wait_readback"]=wait_evidence
+            checkpoint["exit_gate"]["next_action"]=wait_evidence["next_action"]
         if _is_claim_qualification_pending(exc):
             gate=checkpoint["exit_gate"]
             state=(gate.get("canonical_readback") or {}).get("execution") or {}
