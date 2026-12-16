@@ -2526,10 +2526,11 @@ BEGIN
 END $shared_context_acl$;
 -- END SHARED CONTEXT GENERALIZATION
 
--- Preventive qualification: publication requires a competent, current,
--- independently read-back producer for each positively due fact/occurrence.
--- This consumes existing contract/registry/Ledger authorities; it does not
--- register an issuer, create a receipt, infer native provenance or grant effects.
+-- Preventive qualification: validate the source of each positively due fact.
+-- Additional independent producer accreditation is required only where the
+-- existing active contract expressly declares it for that resolver. Existing
+-- per-occurrence evidence, effect authority and release gates remain mandatory.
+-- No issuer, receipt, native provenance or effect authority is created here.
 DO $producer_accreditation$
 DECLARE definition0 text; anchor0 text; replacement0 text;
 BEGIN
@@ -2577,7 +2578,10 @@ BEGIN
          INTO declared0,scoped0 FROM public.lf_operation_contracts c
          WHERE c.status='ACTIVE_ENFORCEMENT'
           AND (c.allowed#>'{producer_accreditation,fact_resolver_definitions}') ? ref0;
-         IF declared0=0 THEN reason0:='PRODUCER_ACCREDITATION_MISSING';
+         -- A resolver without an additional accreditation contract remains
+         -- subject to the source/binding checks above and the actual runtime
+         -- evidence and authorization gates. Do not impose a new obligation.
+         IF declared0=0 THEN NULL;
          ELSIF scoped0=0 THEN reason0:='PRODUCER_ACCREDITATION_SCOPE_UNVERIFIED';
          ELSE
           SELECT count(*) INTO qualified0
@@ -2662,7 +2666,7 @@ BEGIN
    END IF;
    IF jsonb_array_length(gaps0)>0 THEN
     v_bloqueos:=v_bloqueos||jsonb_build_object('dimension','PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION',
-      'detalle','Acreditacion operativa vigente requerida antes de publicar','gaps',gaps0);
+      'detalle','Fuente vinculada valida y acreditacion adicional segun contrato antes de publicar','gaps',gaps0);
    END IF;
   END;
 $guard_body$;
@@ -2694,18 +2698,18 @@ END $producer_accreditation$;
 -- producer accreditation and is governed by the same migration transaction.
 DO $producer_accreditation_ekb$
 DECLARE code0 text:='PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION';
- rule0 text:='No oficializar una regla sin productor operativo acreditado para todos sus hechos y momentos exigibles; verificar contrato, resolver registrado, fuente vigente y evidencia real sin simulacion y con alcance autorizado reutilizable.';
+ rule0 text:='Verificar fuente disponible y vinculacion de hechos exigibles; exigir acreditacion independiente adicional solo cuando el contrato activo la declare para ese resolver. Conservar evidencia real, controles de efecto y compatibilidad de consumidores previos.';
 BEGIN
  INSERT INTO transversal.error_knowledge(codigo,categoria,titulo,descripcion,causa_raiz,patron,prevencion,validacion,severidad,estado,root_cause_family,detectability,source_context,source_ref)
  VALUES(code0,'GOVERNANCE','Oficializacion sin productor operativo acreditado',
   'Una obligacion publicada puede quedar sin productor capaz de resolver sus hechos exigibles.',
-  'Se separo la publicacion normativa de la acreditacion de productores sin exigir una compuerta previa.',
+  'Se confundio la disponibilidad del productor con su acreditacion independiente adicional, que solo corresponde cuando el contrato la exige.',
   'NORMATIVE_PUBLICATION_WITHOUT_OPERATIONAL_PRODUCER',rule0,
-  'Evaluador y publicador comprueban contrato y Ledger exactos; negativos aislados de ausencia y alcance fijo.',
+  'Evaluador y publicador conservan fuente y vinculacion; acreditacion contractual sin recibo o con alcance incorrecto bloquea; sin exigencia adicional no se crea bloqueo.',
   'HIGH','ACTIVO','R5_EROSION_PROCESO','LOUD_LATE','NORMATIVE_GOVERNANCE','plataforma.nucleo_regla_promover_v1')
  ON CONFLICT(codigo) DO NOTHING;
  INSERT INTO transversal.prevention_rules(regla_codigo,error_codigo,regla,justificacion,prioridad,activa,categoria,lifecycle_phase,consumer_role)
- VALUES(code0,code0,rule0,'Publicacion y acreditacion operativa son condiciones distintas.',1,true,'GOVERNANCE','construction',ARRAY['Architect'])
+ VALUES(code0,code0,rule0,'Disponibilidad, evidencia de ocurrencia y acreditacion adicional son condiciones distintas.',1,true,'GOVERNANCE','construction',ARRAY['Architect'])
  ON CONFLICT(regla_codigo) DO NOTHING;
  IF (SELECT count(*) FROM transversal.error_knowledge WHERE codigo=code0 AND prevencion=rule0 AND lower(estado)='activo')<>1
  OR (SELECT count(*) FROM transversal.prevention_rules WHERE regla_codigo=code0 AND error_codigo=code0 AND regla=rule0 AND activa IS TRUE)<>1
@@ -4927,7 +4931,7 @@ BEGIN
     to_jsonb(private.lf_sha256_jsonb_v1(c.allowed#>'{prevention_preflight,required_before_write}'))
  THEN RAISE EXCEPTION 'NORMATIVE_FACT_BINDING_INCOMPLETE' USING DETAIL='D04 declaration or preventive policy integrity unresolved';END IF;
  -- Contextual reviews supplied after Auto-Bind use the ordinary evaluator
- -- and canonical promotion only; missing accreditation still blocks release.
+ -- and canonical promotion only; explicitly required accreditation still blocks release.
  FOR current0 IN SELECT DISTINCT n.regla,n.version FROM plataforma.nucleo_reglas_efectivas_v1(stage0.nucleo_nodo,transaction_timestamp()) r
   JOIN plataforma.nucleo_regla_versiones n ON n.regla=r.regla AND n.estado='CANDIDATA'
    AND n.version>r.version AND n.ficha#>>'{aplicabilidad,binding_state}'='BOUND'

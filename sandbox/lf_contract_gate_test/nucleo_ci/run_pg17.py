@@ -2224,7 +2224,7 @@ INSERT INTO transversal.decision_log VALUES
                     raise RuntimeError("PRODUCER_ACCREDITATION_TRIAL_BOUNDARY")
                 probe = psql(name, prefix + tests, check=False)
                 print(probe.stdout + probe.stderr, flush=True)
-                if probe.returncode or "PRODUCER_ACCREDITATION_NEGATIVE_PASS missing=BLOCKED fixed_scope=BLOCKED direct_publish=BLOCKED" not in probe.stderr:
+                if probe.returncode or "PRODUCER_ACCREDITATION_CONDITIONAL_PASS undeclared=NOT_REQUIRED fixed_scope=BLOCKED declaration_only=BLOCKED direct_publish=BLOCKED" not in probe.stderr:
                     raise RuntimeError("PRODUCER_ACCREDITATION_TRIAL_FAILED")
             review_destination = os.environ.get("LF_NORMATIVE_CANDIDATE_REVIEW_READBACK")
             if review_destination and "-- BEGIN NORMATIVE RELEASE GATE" in migration_sql:
