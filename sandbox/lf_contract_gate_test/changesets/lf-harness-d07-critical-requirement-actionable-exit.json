@@ -1,0 +1,12 @@
+{
+  "solution_ref": "lf-harness-d07-critical-requirement-actionable-exit",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/test_sandbox_native_judge_consumer_v1.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-d07-critical-requirement-actionable-exit.json": "CHANGESET_MANIFEST"
+  }
+}

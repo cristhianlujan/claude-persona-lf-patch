@@ -189,10 +189,54 @@ def verify_repair_request(receiver, binding, task):
             "NATIVE_REPAIR_CONTRACT_PIN_REQUIRED")
 
 
-def repair_disposition(material, original, contract):
+def validate_native_recovery_handoff(report, evidence_refs):
+    """Shape and evidence-scope gate; the native semantic report is not an independent judgment."""
+    fields={"diagnosis_status","requirement_review","alternatives","recommendation","actions","stop_reason"}
+    def nonempty(value):
+        return isinstance(value,str) and bool(value.strip())
+    def refs(value, required=False):
+        return (isinstance(value,list) and len(value)<=16 and (not required or bool(value))
+                and all(isinstance(ref,str) and ref in evidence_refs for ref in value))
+    require(isinstance(report,dict) and set(report)==fields
+            and report["diagnosis_status"] in ("PROVISIONAL","REPORTED_WITH_REGISTERED_EVIDENCE")
+            and nonempty(report["stop_reason"]),"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
+    review=report["requirement_review"]
+    dimensions={"necessity","redundancy","contradiction","compatibility","impact"}
+    require(isinstance(review,dict) and set(review)==dimensions,
+            "NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
+    for item in review.values():
+        require(isinstance(item,dict) and set(item)=={"status","reason","evidence_refs"}
+                and item["status"] in ("UNKNOWN","REPORTED","NOT_APPLICABLE_WITH_PROOF")
+                and nonempty(item["reason"]) and refs(item["evidence_refs"],item["status"]!="UNKNOWN"),
+                "NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
+    alternatives=report["alternatives"]
+    require(isinstance(alternatives,list) and 2<=len(alternatives)<=8,
+            "NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
+    for item in alternatives:
+        require(isinstance(item,dict) and set(item)=={"id","assessment","reason","evidence_refs"}
+                and nonempty(item["id"]) and item["assessment"] in ("UNKNOWN","VIABLE_REPORTED","REJECTED_REPORTED")
+                and nonempty(item["reason"]) and refs(item["evidence_refs"],item["assessment"]!="UNKNOWN"),
+                "NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
+    ids={a["id"] for a in alternatives}
+    require(len(ids)==len(alternatives),"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
+    recommendation=report["recommendation"]
+    require(isinstance(recommendation,dict) and set(recommendation)=={"alternative_id","reason","evidence_refs"}
+            and recommendation["alternative_id"] in ids and nonempty(recommendation["reason"])
+            and refs(recommendation["evidence_refs"]),"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
+    actions=report["actions"]
+    require(isinstance(actions,list) and 1<=len(actions)<=12,
+            "NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
+    for action in actions:
+        require(isinstance(action,dict) and set(action)=={"action","expected","authority_required","evidence_refs"}
+                and all(nonempty(action[k]) for k in ("action","expected","authority_required"))
+                and refs(action["evidence_refs"]),"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
+    return report
+
+
+def repair_disposition(material, original, contract, *, require_actionable=False):
     """A repair judgment cannot expand the original immutable evidence scope."""
     fields={"disposition","cause","evidence_ref","corrected_judgment"}
-    require(isinstance(material,dict) and fields<=set(material)<=fields|{"diagnostic"},
+    require(isinstance(material,dict) and fields<=set(material)<=fields|{"diagnostic","actionable"},
             "NATIVE_REPAIR_RESPONSE_INVALID")
     diagnostic=material.get("diagnostic")
     if diagnostic is not None:
@@ -215,8 +259,13 @@ def repair_disposition(material, original, contract):
     require(action in {"REVALIDATE_EVIDENCE","NEW_REVISION_REQUIRED","SEPARATE_AUTHORITY_REQUIRED"},
             "NATIVE_REPAIR_DISPOSITION_INVALID")
     corrected=material["corrected_judgment"]
+    if material.get("actionable") is not None:
+        validate_native_recovery_handoff(material["actionable"],contract["task"]["evidence_refs"])
     if action!="REVALIDATE_EVIDENCE":
         require(corrected is None,"NATIVE_REPAIR_SCOPE_EXPANSION")
+        if require_actionable:
+            require(diagnostic is not None and material.get("actionable") is not None,
+                    "NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED")
         return action,None
     require(contract["task"]["kind"]=="EVALUATE" and isinstance(corrected,dict)
             and set(corrected)=={"verdict","findings"} and corrected.get("verdict")=="PASS"
@@ -995,6 +1044,21 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
               "proposed_patch":None,"patch_applied":False,
               "action":"NO_AUTOMATIC_RETRY","revalidation":"NOT_PERFORMED",
               "learning_promoted":False,"effect_authority":False}}
+        entry["recovery_block"]["stop_readback"]={
+            "diagnosis":{"status":"PROVISIONAL","observed_failure":rb["code"],
+                         "causal_origin_verified":False,"requirement_necessity":"NOT_EVALUATED"},
+            "alternatives":[{"operator":"RECONCILE_EXISTING_FAILURE_IDENTITY","status":"NOT_EVALUATED"},
+                            {"operator":"REVIEW_REQUIREMENT_OR_REPAIR_SCOPE","status":"NOT_EVALUATED"}],
+            "recommendation":{"status":"PROVISIONAL","action":"INVESTIGATE_WITHOUT_REPEATING_FAILED_IDENTITY"},
+            "actions":[{"action":"COMPARE_PRIOR_AND_CURRENT_FAILURE_READBACK",
+                        "expected":"Find a material causal or evidence difference; no automatic retry.",
+                        "contract_pin_sha256":b["contract_pin_sha256"]},
+                       {"action":"RECOVER_REQUIREMENT_AND_AUTHORIZED_NEXT_CONTRACT",
+                        "expected":"Compare necessity, compatibility, alternatives and authority; preserve original acceptance.",
+                        "contract_pin_sha256":b["contract_pin_sha256"]}],
+            "stop_reason":{"state":"NO_PROGRESS","reason":"NATIVE_REPAIR_REPEATED_NO_PROGRESS"},
+            "terminal_response_allowed":False,"effect_authority":False,
+            "requirement_change_authorized":False}
         raise RuntimeError("BLOCKED_NO_PROGRESS:NATIVE_REPAIR_REPEATED_NO_PROGRESS")
     history=entry.setdefault("repairs",[])
     require(not any(r["refusal"]["output_sha256"]==rb["output_sha256"]
@@ -1013,7 +1077,11 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
        "SEPARATE_AUTHORITY_REQUIRED. Entrega frontera causal mínima, archivo, función, regla y parche "
        "propuesto con fuente registrada; usa null si no es verificable. Aplica NO_LITERAL_RETRY_ON_ROUTE_BLOCK "
        "y SCHEMA_SIGNATURE_PRECHECK; si cambia material normativo exige el Bootstrap Parity aplicable "
-       "del PG17 vigente, sin sustituir su recibo. No declares independencia ni cierre del mandato padre.",
+       "del PG17 vigente, sin sustituir su recibo. No declares independencia ni cierre del mandato padre. "
+       "Si la disposición exige nueva revisión o autoridad separada, responde también actionable: "
+       "diagnóstico provisional o reportado con evidencia registrada, revisión de necesidad, redundancia, contradicción, compatibilidad e impacto, "
+       "alternativas contrastadas, recomendación, acciones concretas ordenadas y motivo exacto. "
+       "Explicita UNKNOWN donde no hay evidencia; no autorices cambios de exigencia ni efectos. ",
        "Causa y evidencia verificables, disposición explícita y corrección material cuando corresponda.",
        **native_repair_projection_context(receiver,b["execution_id"]))
     contract.update(execution_id=b["execution_id"],step_id=b["cursor_step"],
@@ -1034,10 +1102,20 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
       "cause":"actual cause and evidence","evidence_ref":"exact registered ref",
       "diagnostic":{"boundary":"minimum evidenced causal boundary","file":"registered path or null",
           "function":"observed function or null","rule":"observed rule or null","patch":"proposed repair or null"},
+      "actionable":{"diagnosis_status":"PROVISIONAL | REPORTED_WITH_REGISTERED_EVIDENCE",
+          "requirement_review":{k:{"status":"UNKNOWN | REPORTED | NOT_APPLICABLE_WITH_PROOF",
+            "reason":"observed reasoning or exact gap","evidence_refs":["registered ref if applicable"]}
+            for k in ("necessity","redundancy","contradiction","compatibility","impact")},
+          "alternatives":[{"id":"distinct option","assessment":"UNKNOWN | VIABLE_REPORTED | REJECTED_REPORTED",
+            "reason":"comparison or gap","evidence_refs":[]}],
+          "recommendation":{"alternative_id":"one option","reason":"grounded recommendation","evidence_refs":[]},
+          "actions":[{"action":"concrete next action","expected":"observable result",
+            "authority_required":"competent route or read-only","evidence_refs":[]}],
+          "stop_reason":"exact impediment"},
       "corrected_judgment":"full original judgment shape or null"}}
     answer=native_dispatch(request)
     verify_repair_request(receiver,rbinding,task)
-    action,corrected=repair_disposition(answer["material"],original,handoff["task"]["contract"])
+    action,corrected=repair_disposition(answer["material"],original,handoff["task"]["contract"],require_actionable=True)
     corrected_sha=receiver.sql("SELECT to_jsonb(private.lf_canonical_sha256_v1(:\'answer\'::jsonb));",
       b["execution_id"],b["cursor_step"],answer=compact(corrected)) if corrected is not None else None
     diagnostic=answer["material"].get("diagnostic") or {}
@@ -1057,6 +1135,10 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
       "corrected_judgment_sha256":corrected_sha,
       "attempt_id":rb["attempt_id"],"disposition":action,"response_ref":answer["response_ref"],
       "response_sha256":answer["material_sha256"],"effect_authority":False}
+    if answer["material"].get("actionable") is not None:
+        receipt["stop_readback"]={**answer["material"]["actionable"],
+            "semantic_independence_attested":False,"terminal_response_allowed":False,
+            "requirement_change_authorized":False,"effect_authority":False}
     readback=pin_repair(receiver,rbinding,"native-repair-consumed:"+str(b["dispatch_id"])+":"+str(rb["refusal_id"]),receipt)
     require(readback.get("payload")==receipt and re.fullmatch(r"[0-9a-f]{64}",readback.get("sha256","")),
             "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")

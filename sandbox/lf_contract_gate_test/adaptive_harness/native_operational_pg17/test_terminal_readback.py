@@ -1324,6 +1324,10 @@ class RefusalRecovery(unittest.TestCase):
                 resolver(Mock(),Mock(),consumer,{"binding":binding,"task":{"contract":self.contract}},
                          settled,self.original,entry)
         self.assertTrue(entry["recovery_block"]["repeated_error"])
+        report=entry["recovery_block"]["stop_readback"]
+        self.assertEqual(report["stop_reason"]["state"],"NO_PROGRESS")
+        self.assertFalse(report["terminal_response_allowed"])
+        self.assertFalse(report["requirement_change_authorized"])
         self.assertFalse(entry["recovery_block"]["repeated_artifact"])
         self.assertEqual(entry["recovery_block"]["recovery_evidence"]["error_sha256"],rb["error_sha256"])
         consumer["_continuation"].assert_not_called()
@@ -1371,6 +1375,32 @@ class RefusalRecovery(unittest.TestCase):
         self.answer["corrected_judgment"]=self.original
         with self.assertRaisesRegex(RuntimeError,"SCOPE_EXPANSION"):
             m["repair_disposition"](self.answer,self.original,self.contract)
+    def test_actionable_governed_handoff_requires_complete_registered_report(self):
+        answer=dict(self.answer,disposition="SEPARATE_AUTHORITY_REQUIRED",corrected_judgment=None,
+                    diagnostic={"boundary":"fixture boundary","file":"source.py","function":None,
+                                "rule":None,"patch":None})
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED"):
+            m["repair_disposition"](answer,self.original,self.contract,require_actionable=True)
+        report={"diagnosis_status":"PROVISIONAL",
+                "requirement_review":{k:{"status":"UNKNOWN","reason":"unresolved",
+                    "evidence_refs":[]} for k in ("necessity","redundancy","contradiction","compatibility","impact")},
+                "alternatives":[{"id":x,"assessment":"UNKNOWN","reason":"needs test","evidence_refs":[]}
+                                for x in ("existing_path","requirement_revision")],
+                "recommendation":{"alternative_id":"existing_path","reason":"inspect first","evidence_refs":[]},
+                "actions":[{"action":"read pinned source","expected":"exact boundary",
+                    "authority_required":"read-only","evidence_refs":[self.ref]}],
+                "stop_reason":"separate authority absent"}
+        answer["actionable"]=report
+        self.assertEqual(m["repair_disposition"](answer,self.original,self.contract,require_actionable=True),
+                         ("SEPARATE_AUTHORITY_REQUIRED",None))
+        report["actions"][0]["evidence_refs"]=["foreign"]
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED"):
+            m["repair_disposition"](answer,self.original,self.contract,require_actionable=True)
+        report["actions"][0]["evidence_refs"]=[self.ref]
+        del report["requirement_review"]["impact"]
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED"):
+            m["repair_disposition"](answer,self.original,self.contract,require_actionable=True)
+
     def test_foreign_source_rejected(self):
         self.answer["corrected_judgment"]["findings"][0]["evidence_ref"]="foreign"
         with self.assertRaisesRegex(RuntimeError,"NO_MATERIAL_CORRECTION"):
