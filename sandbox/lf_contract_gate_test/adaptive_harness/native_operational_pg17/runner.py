@@ -1521,7 +1521,7 @@ def verify_candidate(receiver,contract,answer):
 
 def saly_review_bridge():
     # Fixed candidate adapter, only entered by an explicit pinned SALY contract.
-    return runpy.run_path(str(Path(__file__).resolve().parents[1] /
+    return runpy.run_path(str(Path(__file__).resolve().parents[2] /
         "specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
 
 def terminal_readback(final, history, steps, eid, offer):
