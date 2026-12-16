@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "sandbox/creative_factory"))
 sys.path.insert(0, str(ROOT / "sandbox_runs/saly_v04_final/sdk/visual_engine"))
 from art_direction_preflight_v1 import preflight
 from supabase_manifest_resolver import resolve, palette, composition, operational_ui
+from cta_treatment import contract as cta_contract, validate as validate_cta
 
 STAGES = (
     ("INTAKE", "analista", "texto o brief", "brief suficiente", "creative_skill_prepare_v1 / issue #5994"),
@@ -121,7 +122,8 @@ def creative_knowledge():
     return {"sources": sources, "limitations": snapshot["limitations"],
             "dynamic_ekb": "NOT_CONNECTED", "authority": "CREATIVE_GUIDANCE_ONLY"}
 
-def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, advertising=False):
+def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, advertising=False, flexible_cta=False):
+    require(not flexible_cta or advertising, "CTA_FLEX_ADVERTISING_REQUIRED")
     require(not anti_ai or enriched, "ANTI_AI_ENRICHED_REQUIRED")
     require(not advertising or (enriched and anti_ai), "ADVERTISING_DIRECTION_REQUIRES_ANTI_AI")
     require(isinstance(strategy, dict) and strategy.get("state") == "STRATEGY_RESPONSE_ACCEPTED", "BLUEPRINT_STRATEGY_REQUIRED")
@@ -154,11 +156,14 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
         require(guide["schema"] == "LF_ADVERTISING_ART_DIRECTION_GUIDANCE_V1" and guide["effect_authority"] is False, "ADVERTISING_GUIDANCE_INVALID")
         payload["advertising_direction"] = {"sha256": sha256(raw).hexdigest(), "guidance": guide}
         payload["instruction"] += "\n" + guide["director_instruction"]
+    if flexible_cta:
+        payload["cta_treatment_contract"] = cta_contract()
+        payload["instruction"] += "\n" + payload["cta_treatment_contract"]["instruction"] + "\nEn la capa kind=cta añade cta_treatment con exactamente los campos del contrato; no lo añadas en otras capas."
     return seal(payload)
 
 def accept_blueprint(packet, response, strategy, identity):
     enriched = packet["payload"].get("schema") == "SALY_ART_BLUEPRINT_REQUEST_V2"
-    require(packet == request_blueprint(strategy, identity, enriched=enriched, anti_ai="anti_pattern_ai" in packet["payload"], advertising="advertising_direction" in packet["payload"]), "BLUEPRINT_PACKET_CHANGED")
+    require(packet == request_blueprint(strategy, identity, enriched=enriched, anti_ai="anti_pattern_ai" in packet["payload"], advertising="advertising_direction" in packet["payload"], flexible_cta="cta_treatment_contract" in packet["payload"]), "BLUEPRINT_PACKET_CHANGED")
     p = packet["payload"]
     fields(response, " ".join(p["response_fields"]), "BLUEPRINT_RESPONSE_FIELDS")
     require(response["schema"] == ("SALY_ART_BLUEPRINT_RESPONSE_V2" if enriched else "SALY_ART_BLUEPRINT_RESPONSE_V1") and response["request_sha256"] == packet["sha256"], "BLUEPRINT_RESPONSE_BINDING")
@@ -201,7 +206,8 @@ def accept_blueprint(packet, response, strategy, identity):
     components, regions, seen_ids, seen_copy, pending = [], [], set(), [], []
     logo_count = cta_count = 0
     for layer in layers:
-        fields(layer, " ".join(p["layer_fields"]), "BLUEPRINT_LAYER_FIELDS")
+        flex = "cta_treatment_contract" in p and layer.get("kind") == "cta"
+        fields(layer, " ".join(p["layer_fields"] + (["cta_treatment"] if flex else [])), "BLUEPRINT_LAYER_FIELDS")
         lid, kind, box, keys = layer["id"], layer["kind"], layer["box"], layer["copy_keys"]
         require(note(lid) and lid not in seen_ids and kind in p["layer_kinds"] and note(layer["instruction"]), "BLUEPRINT_LAYER")
         seen_ids.add(lid)
@@ -222,7 +228,11 @@ def accept_blueprint(packet, response, strategy, identity):
                     "BLUEPRINT_TYPOGRAPHY_GEOMETRY")
             require((kind == "cta") == ("cta" in keys), "BLUEPRINT_CTA_ROLE")
             if kind == "cta":
-                require(keys == ["cta"] and set(layer["color_roles"]) == {"cta", "on_cta"}, "BLUEPRINT_CTA_IDENTITY")
+                require(keys == ["cta"], "BLUEPRINT_CTA_IDENTITY")
+                if flex:
+                    validate_cta(layer["cta_treatment"], box, typography, layer["color_roles"])
+                else:
+                    require(set(layer["color_roles"]) == {"cta", "on_cta"}, "BLUEPRINT_CTA_IDENTITY")
                 cta_count += 1
             pending.append({"layer": lid, "need": "FONT_FILE", "weight": layer["font_weight"]})
         else:
@@ -305,6 +315,9 @@ def request_blueprint_review(artifact, *, attempt_context=None, specialized=Fals
         adapter = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/adapter.py"))
         effective = p.get("effective_request", {}).get("payload", {})
         payload = adapter["specialize"](payload, p["art_response"], anti_ai=effective.get("anti_pattern_ai"), advertising=effective.get("advertising_direction"))
+        if "cta_treatment_contract" in effective:
+            payload["cta_treatment_contract"] = deepcopy(effective["cta_treatment_contract"])
+            payload["instruction"] += "\n" + effective["cta_treatment_contract"]["instruction"] + "\nEvalúa ADVERTISING_CTA contra este contrato explícito actual; no contra el límite histórico de radio 14px. Valida pertinencia, contraste previsto y consistencia del tratamiento."
     else:
         require("anti_pattern_ai" not in p.get("effective_request", {}).get("payload", {}), "ANTI_AI_SPECIALIZED_REVIEW_REQUIRED")
     return seal(payload)
@@ -355,7 +368,8 @@ def review_blueprint_cycle(artifact, strategy, identity, history, response=None,
     anti_ai = "anti_pattern_ai" in artifact["payload"].get("effective_request", {}).get("payload", {})
     require(not anti_ai or specialized, "ANTI_AI_SPECIALIZED_REVIEW_REQUIRED")
     advertising = "advertising_direction" in artifact["payload"].get("effective_request", {}).get("payload", {})
-    request = request_blueprint(strategy, identity, enriched=True, anti_ai=anti_ai, advertising=advertising)
+    flexible_cta = "cta_treatment_contract" in artifact["payload"].get("effective_request", {}).get("payload", {})
+    request = request_blueprint(strategy, identity, enriched=True, anti_ai=anti_ai, advertising=advertising, flexible_cta=flexible_cta)
     require(artifact == accept_blueprint(request, artifact["payload"]["art_response"], strategy, identity),
             "BLUEPRINT_ARTIFACT_DRIFT")
     previous = None
@@ -431,7 +445,8 @@ def bind_identity_snapshot(artifact, strategy, identity, *, preventive_review=No
     enriched = p["art_response"]["schema"] == "SALY_ART_BLUEPRINT_RESPONSE_V2"
     anti_ai = "anti_pattern_ai" in p.get("effective_request", {}).get("payload", {})
     advertising = "advertising_direction" in p.get("effective_request", {}).get("payload", {})
-    request = request_blueprint(strategy, identity, enriched=enriched, anti_ai=anti_ai, advertising=advertising)
+    flexible_cta = "cta_treatment_contract" in p.get("effective_request", {}).get("payload", {})
+    request = request_blueprint(strategy, identity, enriched=enriched, anti_ai=anti_ai, advertising=advertising, flexible_cta=flexible_cta)
     require(artifact == accept_blueprint(request, p["art_response"], strategy, identity), "BLUEPRINT_ARTIFACT_DRIFT")
     require(not anti_ai or reviewed_cycle is not None, "ANTI_AI_REVIEW_CYCLE_REQUIRED")
     checked_cycle = None if reviewed_cycle is None else verify_review_cycle(artifact, strategy, identity, reviewed_cycle)
@@ -447,6 +462,9 @@ def bind_identity_snapshot(artifact, strategy, identity, *, preventive_review=No
               "colors": {k: identity["colors"][k] for k in layer["color_roles"]},
               "font_family": identity["font_family"] if layer["font_weight"] is not None else None,
               "font_weight": layer["font_weight"], "text_layout": deepcopy(layer["text_layout"]), "resource": layer["resource"]} for layer in layers]
+    for layer, binding in zip(layers, bound):
+        if "cta_treatment" in layer:
+            binding["cta_treatment"] = deepcopy(layer["cta_treatment"])
     result = {"state": "IDENTITY_BOUND_RESOURCES_PENDING", "blueprint_sha256": artifact["sha256"],
                  "identity_source": deepcopy(identity), "plan": deepcopy(plan), "bindings": bound,
                  "backdrop_color": identity["colors"][p["art_response"]["backdrop_role"]],

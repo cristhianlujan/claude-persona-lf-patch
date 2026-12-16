@@ -121,7 +121,7 @@ def main():
                                                         context_id=args.context_id, expected_sha=args.standard_manifest_sha256)
                     else:
                         identity = identity_context(args.manifest.read_bytes(), args.manifest_sha256)
-                    packet = request_blueprint(strategy, identity, enriched=not args.baseline_blueprint, anti_ai=not args.baseline_blueprint, advertising=not args.baseline_blueprint)
+                    packet = request_blueprint(strategy, identity, enriched=not args.baseline_blueprint, anti_ai=not args.baseline_blueprint, advertising=not args.baseline_blueprint, flexible_cta=not args.baseline_blueprint)
                     result = packet if args.art_response is None else accept_blueprint(
                         packet, json.loads(args.art_response.read_text(encoding='utf-8')), strategy, identity)
                     cycle = None

@@ -423,5 +423,38 @@ class BlueprintTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"ADVERTISING_DIRECTION_REQUIRES_ANTI_AI"):
             request_blueprint(self.strategy,self.identity,enriched=True,advertising=True)
 
+
+    def flexible_cta_artifact(self, mode="EDITORIAL", spec=None, roles=None):
+        _, response=self.enriched_fixture()
+        req=request_blueprint(self.strategy,self.identity,enriched=True,anti_ai=True,advertising=True,flexible_cta=True)
+        response["request_sha256"]=req["sha256"]
+        layer=next(l for l in response["layers"] if l["kind"]=="cta")
+        layer["cta_treatment"]=spec if spec is not None else {"mode":mode,"radius_px":0,"padding_x_px":0,"stroke_px":2 if mode=="OUTLINE" else 0}
+        layer["color_roles"]=roles if roles is not None else (["cta","on_cta"] if mode in ("FILLED","STRIP") else ["cta"])
+        return accept_blueprint(req,response,self.strategy,self.identity)
+
+    def test_flexible_cta_modes_bound_to_judged_blueprint(self):
+        for mode in ("FILLED","STRIP","OUTLINE","EDITORIAL"):
+            with self.subTest(mode=mode):
+                art=self.flexible_cta_artifact(mode)
+                with self.assertRaisesRegex(ValueError,"ANTI_AI_REVIEW_CYCLE_REQUIRED"):
+                    bind_identity_snapshot(art,self.strategy,self.identity)
+                response=self.advertising_response(art,[])
+                cycle=review_blueprint_cycle(art,self.strategy,self.identity,[],response,specialized=True)
+                self.assertEqual(cycle["payload"]["state"],"BLUEPRINT_REVIEW_PASS")
+                bound=bind_reviewed_identity(art,self.strategy,self.identity,cycle)["payload"]
+                self.assertEqual(bound["bindings"][-1]["cta_treatment"]["mode"],mode)
+                self.assertIn("cta_treatment_contract",cycle["payload"]["review_request"]["payload"])
+
+    def test_flexible_cta_rejects_bad_roles_and_geometry(self):
+        with self.assertRaisesRegex(ValueError,"CTA_TREATMENT_IDENTITY"):
+            self.flexible_cta_artifact("EDITORIAL",roles=["ink"])
+        with self.assertRaisesRegex(ValueError,"CTA_TREATMENT_GEOMETRY"):
+            self.flexible_cta_artifact("FILLED",spec={"mode":"FILLED","radius_px":999,"padding_x_px":0,"stroke_px":0})
+
+    def test_flexible_cta_requires_advertising(self):
+        with self.assertRaisesRegex(ValueError,"CTA_FLEX_ADVERTISING_REQUIRED"):
+            request_blueprint(self.strategy,self.identity,enriched=True,flexible_cta=True)
+
 if __name__=="__main__":
     unittest.main()

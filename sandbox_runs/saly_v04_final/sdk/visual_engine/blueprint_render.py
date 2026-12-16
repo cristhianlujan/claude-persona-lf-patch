@@ -7,6 +7,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 from PIL import Image, ImageFont
+from cta_treatment import contract as cta_contract, appearance as cta_appearance, AUDIT_FIELDS_JS
 
 
 def digest(raw):
@@ -74,9 +75,19 @@ def materialize(bound, resources, output, capture):
         family, style = ImageFont.truetype(BytesIO(raw), 20).getname()
         require(family == identity['font_family'] and style.replace(' ','') == styles[weight], 'ARTBOARD_FONT_IDENTITY:'+weight)
         css.append('@font-face{font-family:BlueprintInter;src:url("'+url+'") format("opentype");font-weight:'+weight+';font-style:normal;font-display:block}')
+    flex = "cta_treatment_contract" in p.get("effective_request", {}).get("payload", {})
+    if flex:
+        require(p["effective_request"]["payload"]["cta_treatment_contract"] == cta_contract(), "ARTBOARD_CTA_CONTRACT_DRIFT")
+        cycle = p.get("preventive_review_cycle", {})
+        require(cycle.get("sha256") == digest(canonical(cycle.get("payload"))) and cycle["payload"]["state"] == "BLUEPRINT_REVIEW_PASS"
+                and cycle["payload"]["blueprint_sha256"] == p["blueprint_sha256"]
+                and cycle["payload"]["review_request"]["payload"].get("cta_treatment_contract") == cta_contract(), "ARTBOARD_CTA_REVIEW_REQUIRED")
     markup, expected = [], []
+    cta_expected = {}
     for i, (layer, binding, comp, region) in enumerate(zip(layers, p['bindings'], plan['components'], layout['regions'])):
         lid, kind = layer['id'], layer['kind']
+        require(('cta_treatment' in layer) == (flex and kind == 'cta') and ('cta_treatment' in binding) == ('cta_treatment' in layer), 'ARTBOARD_CTA_TREATMENT_COVERAGE')
+        require(binding.get('cta_treatment') == layer.get('cta_treatment'), 'ARTBOARD_CTA_TREATMENT_DRIFT')
         x,y,w,h = layer['box']
         require(binding['box'] == layer['box'] == region['box'] and binding['text_layout'] == layer['text_layout'], 'ARTBOARD_LAYER_CHANGED:'+lid)
         require(type(x) is type(y) is type(w) is type(h) is int and min(x,y)>=0 and min(w,h)>0 and x+w<=1080 and y+h<=1350, 'ARTBOARD_BOUNDS:'+lid)
@@ -86,9 +97,13 @@ def materialize(bound, resources, output, capture):
             require(binding['font_weight']==layer['font_weight'] and binding['font_family']==identity['font_family'], 'ARTBOARD_FONT_BINDING:'+lid)
             colors = binding['colors']
             if kind == 'cta':
-                require(colors == {'cta':identity['colors']['cta'], 'on_cta':identity['colors']['on_cta']}, 'ARTBOARD_CTA_BINDING')
-                style += ';background:'+colors['cta']+';border-radius:14px;padding:0 14px'
-                color = colors['on_cta']
+                if flex:
+                    css_cta, color, cta_expected[lid] = cta_appearance(layer['cta_treatment'], layer['box'], t, colors, identity['colors'])
+                    style += css_cta
+                else:
+                    require(colors == {'cta':identity['colors']['cta'], 'on_cta':identity['colors']['on_cta']}, 'ARTBOARD_CTA_BINDING')
+                    style += ';background:'+colors['cta']+';border-radius:14px;padding:0 14px'
+                    color = colors['on_cta']
             else:
                 require(len(colors)==1, 'ARTBOARD_TEXT_COLOR_AMBIGUOUS:'+lid)
                 color = next(iter(colors.values()))
@@ -117,11 +132,15 @@ def materialize(bound, resources, output, capture):
         clipped:!!c&&(c.scrollWidth>c.clientWidth+1||cr.height>e.clientHeight+1||cr.top<r.top-1||cr.bottom>r.bottom+1),
         image_ready:!im||(im.complete&&im.naturalWidth>0)};
     })'''
+    if flex:
+        audit_js = audit_js.replace('return {id:', 'return {' + AUDIT_FIELDS_JS + 'id:', 1)
     png, audit = capture(html, (1080,1350), routes, audit_js)
     require([x['id'] for x in audit] == [x['id'] for x in layers], 'ARTBOARD_RENDER_LAYER_COVERAGE')
     require(all(a['box']==l['box'] and not a['clipped'] and a['font_ready'] and a['image_ready'] for a,l in zip(audit,layers)), 'ARTBOARD_RENDER_GEOMETRY_OR_CLIP:'+json.dumps(audit,ensure_ascii=False))
     byid = {x['id']:x for x in audit}
     require(all(byid[e['id']]['copy']==e['copy'] for e in expected), 'ARTBOARD_RENDER_COPY_DRIFT')
+    if flex:
+        require(len(cta_expected) == 1 and all(byid[lid].get('cta_style') == spec for lid,spec in cta_expected.items()), 'ARTBOARD_RENDER_CTA_STYLE_DRIFT')
     with Image.open(BytesIO(png)) as im:
         require(im.format=='PNG' and im.size==(1080,1350), 'ARTBOARD_RENDER_PNG')
     receipt = {'state':'CANDIDATE_RENDERED_TECHNICAL_ONLY','blueprint_sha256':p['blueprint_sha256'],
@@ -130,6 +149,9 @@ def materialize(bound, resources, output, capture):
                'html_sha256':digest(html.encode()),'artistic_scene_complete':all(x['status']!='CANDIDATE_REFERENCE_NOT_SCENE' for x in trace.values()),
                'decisions_pending_blueprint_schema':['CTA radius 14px','asset contain alignment'],
                'semantic_qa':'NOT_RUN','effect_authority':False}
+    if flex:
+        receipt['cta_treatments'] = {l['id']:l['cta_treatment'] for l in layers if l['kind']=='cta'}
+        receipt['decisions_pending_blueprint_schema'] = ['asset contain alignment']
     output.mkdir()
     (output/'composition.png').write_bytes(png)
     (output/'composition.html').write_text(html,encoding='utf-8')
