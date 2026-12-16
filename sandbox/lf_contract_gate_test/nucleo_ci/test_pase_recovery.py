@@ -904,8 +904,12 @@ COMMIT;
             old_log=('##[group]Run set -euo pipefail\n'
                 'python3 sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py --base "$LF_NUCLEO_BASE_SHA" --head "$LF_NUCLEO_HEAD_SHA"\n'
                 '  LF_NUCLEO_HEAD_SHA: '+old+'\n##[endgroup]\n'
+                'NUCLEO_CI_REPLAY 20261130000000_lf_unrelated_before.sql\n'
+                'NOTICE: FIXTURE_BINDING contract='+"d"*64+' count=8\n'
                 'NUCLEO_CI_REPLAY '+pathlib.PurePosixPath(old_path).name+'\n'
                 'NOTICE: FIXTURE_BINDING contract='+"a"*64+' count=2\n'
+                'NUCLEO_CI_REPLAY 20261203000000_lf_unrelated_after.sql\n'
+                'NOTICE: FIXTURE_BINDING contract='+"e"*64+' count=9\n'
                 '##[group]Run unrelated regression\nNOTICE: FIXTURE_BINDING contract='+"c"*64+'\n').encode()
             current='NOTICE: FIXTURE_BINDING contract='+"b"*64+' count=2\n'
             rb=replay.source_history_readback(receiver,root,path,sql,current,lambda r,j:old_log)
