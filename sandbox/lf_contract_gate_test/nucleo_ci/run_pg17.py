@@ -566,6 +566,96 @@ def source_history_readback(receiver,root,logical,current_source,current_stderr,
         return {**base,"reason":"READBACK_UNAVAILABLE"}
 
 
+# L03: derive a minimal historical intervention, not a bypass of a guard.
+_LITERAL_TOKEN=re.compile(r"(?:'(?:''|[^'\\])*'|[0-9]+|TRUE|FALSE|NULL)",re.I)
+
+def historical_assignment_intervention(source,previous,operands):
+    """A single changed literal at an observed local producer is testable.
+    Reject changes to requirements, guards, control flow and other source.
+    This limited constructor establishes a causal boundary, never acceptance.
+    """
+    if operands.get("status")!="OBSERVED" or source==previous:
+        return None
+    try:
+        top=guard_tokens(source)
+        prior=guard_tokens(previous)
+        if len(top)!=len(prior):
+            return None
+        changed=[i for i in range(len(top)) if top[i][0]!=prior[i][0]]
+        if len(changed)!=1:
+            return None
+        i=changed[0]
+        if i==0 or top[i-1][0].upper()!="DO" or prior[i-1][0].upper()!="DO":
+            return None
+        current_block,start,end=top[i]
+        historical_block,_,_=prior[i]
+        tag=re.match(r"\$[A-Za-z_0-9]*\$",current_block)
+        if not tag or not historical_block.startswith(tag.group()) or not historical_block.endswith(tag.group()):
+            return None
+        tag=tag.group()
+        a=guard_tokens(current_block[len(tag):-len(tag)])
+        b=guard_tokens(historical_block[len(tag):-len(tag)])
+        if len(a)!=len(b):
+            return None
+        diff=[j for j in range(len(a)) if a[j][0]!=b[j][0]]
+        if len(diff)!=1:
+            return None
+        j=diff[0]
+        if (j<2 or j+1>=len(a) or a[j-1][0]!=":=" or a[j+1][0]!=";"
+                or not _LITERAL_TOKEN.fullmatch(a[j][0]) or not _LITERAL_TOKEN.fullmatch(b[j][0])
+                or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*",a[j-2][0])):
+            return None
+        # Match the observed failing predicate's left operand and its
+        # source-local assignment candidate; do not modify expected/guard.
+        name=a[j-2][0]
+        line=source.count("\n",0,start+len(tag)+a[j-2][1])+1
+        matches=[r for r in operands["operands"] if r["state"]=="FAILED"
+                 and r["left"].lower()==name.lower()
+                 and any(x["line"]==line and x["kind"]=="ASSIGNMENT" for x in r["left_sources"])]
+        if len(matches)!=1:
+            return None
+        left=start+len(tag)+a[j][1]; right=start+len(tag)+a[j][2]
+        candidate=source[:left]+b[j][0]+source[right:]
+        # Strong byte equality rejects unrelated formatting and any other
+        # semantic change. No source text is accepted from an error payload.
+        if candidate!=previous or rollback_only_sql(candidate) is None:
+            return None
+        return {"candidate":candidate,"line":line,"variable":name,"operand":matches[0]["index"],
+                "original_sha256":hashlib.sha256(source.encode()).hexdigest(),
+                "counterfactual_sha256":hashlib.sha256(candidate.encode()).hexdigest()}
+    except (ValueError,IndexError,TypeError,KeyError):
+        return None
+
+def run_assignment_counterfactual(container,source,observed,plan,sql_runner,observer):
+    base={"basis":"POST_ROLLBACK_CLONES_SINGLE_HISTORICAL_ASSIGNMENT",
+          "root_cause_verified":False,"causal_boundary_verified":False,
+          "acceptance_revalidated":False,"effect_authority":False,
+          "source_line":plan["line"],"variable":plan["variable"],
+          "operand":plan["operand"],"source_sha256":plan["original_sha256"],
+          "counterfactual_sha256":plan["counterfactual_sha256"]}
+    if hashlib.sha256(source.encode()).hexdigest()!=plan["original_sha256"]:
+        return {**base,"status":"SOURCE_MISMATCH"}
+    original=rollback_only_sql(source)
+    candidate=rollback_only_sql(plan["candidate"])
+    if original is None or candidate is None or hashlib.sha256(plan["candidate"].encode()).hexdigest()!=plan["counterfactual_sha256"]:
+        return {**base,"status":"UNSAFE_TRANSACTION"}
+    try:
+        control=diagnostic_clone(container,original,sql_runner)
+        if control.returncode==0 or observer(control.stderr)!=observed:
+            return {**base,"status":"CONTROL_NOT_REPRODUCED"}
+        changed=diagnostic_clone(container,candidate,sql_runner)
+        # A passed transaction with ROLLBACK only proves the localized
+        # intervention removed the reproduced failure, not business validity.
+        confirmed=(changed.returncode==0 and "ROLLBACK" in changed.stdout.splitlines())
+        return {**base,"status":"CAUSAL_BOUNDARY_OBSERVED" if confirmed else "COUNTERFACTUAL_INSUFFICIENT",
+                "causal_boundary_verified":confirmed,
+                "control_sha256":hashlib.sha256((control.stdout+control.stderr).encode()).hexdigest(),
+                "counterfactual_readback_sha256":hashlib.sha256((changed.stdout+changed.stderr).encode()).hexdigest(),
+                "counterfactual_returncode":changed.returncode,
+                "next_action":"VALIDATE_ORIGINAL_ACCEPTANCE_AND_REQUIREMENT" if confirmed else "CONTINUE_CAUSAL_INVESTIGATION"}
+    except (subprocess.SubprocessError,OSError,ValueError,TypeError,KeyError,RuntimeError):
+        return {**base,"status":"EXPERIMENT_UNAVAILABLE"}
+
 def trace_terminal_replay_failure(container, path, result, *, admitted=None,
                                   source_root=ROOT, sql_runner=psql):
     """Use D07's existing incident entry on a real completed PG17 process.
@@ -597,6 +687,21 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
     history_enabled=callable(getattr(history_receiver,"gh",None)) and source_ref.startswith("supabase/migrations/")
     history_node="history:successful_replay"
     history_probe="github://actions/previous-successful-governed-replay"
+    experiment_node="counterfactual:historical_assignment"
+    experiment_probe="pg17://counterfactual/historical-assignment"
+    def experiment_plan():
+        history=evidence.get(history_node,{})
+        if history.get("status")!="VERIFIED_BASELINE" or history.get("source_bytes_equal") or guard_node not in evidence:
+            return None
+        baseline=history["baseline"]
+        try:
+            prior=subprocess.check_output(["git","show",baseline["head"]+":"+baseline["source_path"]],
+                                          cwd=source_root,timeout=20)
+            if hashlib.sha256(prior).hexdigest()!=baseline["source_sha256"]:
+                return None
+            return historical_assignment_intervention(source,prior.decode("utf-8"),evidence[guard_node])
+        except (OSError,subprocess.SubprocessError,ValueError,KeyError):
+            return None
     producer_gaps=structured_producer_gaps(observed['details'])
     producer_node='obligations:producer_accreditation'
     producer_probe='pg17://producer-accreditation/obligations'
@@ -640,7 +745,16 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
                 return {**base,"source_ref":history_probe,"reason":"compare prior exact successful carrier"}
             return {**base,"source_ref":history_probe,
                     "evidence_ref":history_probe+"#"+hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest(),
-                    "history_readback":data,"reason":"historical differences are hypotheses, not verified causal origins"}
+                    "history_readback":data,
+                    "dependencies":[experiment_node] if experiment_plan() else [],
+                    "reason":"historical differences are hypotheses, not verified causal origins"}
+        if key==experiment_node:
+            data=evidence.get(experiment_node)
+            if data is None:
+                return {**base,"source_ref":experiment_probe,"reason":"test exact historical producer intervention in separate clones"}
+            return {**base,"source_ref":source_ref+"#L"+str(data["source_line"]),
+                    "evidence_ref":experiment_probe+"#"+hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest(),
+                    "counterfactual_readback":data,"reason":"local causal boundary does not establish original acceptance"}
         if key==guard_node and guard_plan:
             data=evidence.get(guard_node)
             if data is None:
@@ -698,6 +812,10 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
             if incident["artifact_sha256"]!=artifact:
                 return []
             probes=[]
+            if experiment_node not in evidence and experiment_plan() and any(g["node"]==experiment_node for g in graph["unresolved"]):
+                probes.append({"probe_ref":experiment_probe,"basis_ref":incident["evidence_ref"],
+                    "node":experiment_node,"evidence_class":"DIRECT","cost_rank":1,
+                    "available":True,"material":True,"read_only":True})
             if history_enabled and history_node not in evidence and any(g["node"]==history_node for g in graph["unresolved"]):
                 probes.append({"probe_ref":history_probe,"basis_ref":incident["evidence_ref"],
                     "node":history_node,"evidence_class":"HISTORY","cost_rank":0,
@@ -729,6 +847,15 @@ def trace_terminal_replay_failure(container, path, result, *, admitted=None,
             return probes
         def experiment(self,incident,probe):
             key=probe["node"]
+            if (key==experiment_node and key not in evidence and probe["probe_ref"]==experiment_probe
+                and incident["artifact_sha256"]==artifact):
+                plan=experiment_plan()
+                if plan is None:
+                    raise RuntimeError("NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+                evidence[key]=run_assignment_counterfactual(container,source,observed,plan,sql_runner,module["observed_process_failure"])
+                rb=inspect(incident,key)
+                return {"verified":True,"probe_ref":experiment_probe,"evidence_ref":rb["evidence_ref"],
+                        "read_only":True,"production_write":False,"paid_model_api_calls":0}
             if (key==history_node and history_enabled and key not in evidence
                 and incident["artifact_sha256"]==artifact and probe["probe_ref"]==history_probe):
                 evidence[key]=source_history_readback(history_receiver,source_root,source_ref,source,terminal_stderr,
