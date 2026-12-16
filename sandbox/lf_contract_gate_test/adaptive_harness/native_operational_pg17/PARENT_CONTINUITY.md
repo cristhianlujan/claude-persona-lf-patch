@@ -29,3 +29,28 @@ A stage chain may reuse one head branch for successive PRs. GitHub can then list
 ## Exclusivity per producing stage
 
 Each rerun of a stage PR publishes its own exit. Ownership is therefore held per exit and per `(program, predecessor stage, producing PR)` key (`predecessor_stage_keys`), so two successors cannot each consume a different exit of the same producer and fork the chain. Exits of different producing PRs of the same stage remain independent. Earlier admissions without stage keys keep owning their exact exits.
+
+## Persisted staged-program admission
+
+The verified existing program binding is projected into the actual isolated execution manifest and existing operation contract before admission. The same operation revision and exact run must read back both copies before dispatch; legacy configurations remain unchanged. The generic PG17 lifecycle regression admits the program-bearing operation using the existing verifier with fixture GitHub metadata and verifies old execution, foreign run, stage drift and revision drift refusals. This does not claim live cross-carrier consumption or transfer the D07 recovery budget.
+
+## Cross-stage D07 inheritance (linear candidate)
+
+A program successor resolves the exact authenticated predecessor exit and its completed successful Actions artifact through the existing recovery archive verifier. The producing mandate/proof is immutable; a separate transfer binding identifies the already verified successor program and local mandate. The existing ARTIFACT pin and ledger readback require that binding to match the admitted execution. Cumulative counts are inherited before dispatch, including retries of the successor; predecessor judgments and local failure artifacts are not reused. Exhausted budget refuses another automatic repair. A multi-predecessor join fails closed because scalar snapshots cannot safely deduplicate parallel lineages. No live PASE EVALUATE admission or global closure is implied.
+
+The PASE material recovery integration now proves a different admitted program successor in a fresh PostgreSQL container inherits two charged repairs, reserves/revalidates the third through the existing external recovery port, and refuses the fourth before mutation. The GitHub terminal exit and admission transport are fixtures. The read-only governed migration entrypoint explicitly rejects staged-program declarations rather than treating them as legacy fresh mandates; ordinary PASE EVALUATE has no authenticated successor-admission publisher yet. The native pre-admission classifier recognizes the exact program-recovery lookup frame, never absence of an archive alone. A cross-stage transfer does not import external last-failure identities.
+
+## External EVALUATE qualification (separate sandbox mandate)
+
+The existing configuration parser accepts optional `program` and `predecessors` (the latter requires the former); an absent pair leaves the legacy mandate digest and dispatch unchanged. No separate schema or new registry is needed. The staged test plan is `external_successor_plan.json`. Its exact committed bytes must be pinned by `plan_path`, full `plan_ref` and SHA-256 `plan_sha256` in both owner events, with the same authorized tracking issue. Use independent carriers on the candidate source; do not edit an already admitted mandate.
+
+1. Origin: declare stage `origin`, `closes_stage=true`, no predecessors, and an EVALUATE step covering its acceptance verbatim with committed public source paths. Obtain the authenticated terminal exit comment and successful Actions receipt archive; verify both before forming the successor event.
+2. Successor: declare stage `successor`, `closes_stage=true`, an exact predecessor exit comment ID and receipt SHA-256 from step 1, and EVALUATE criteria covering both acceptance items verbatim. Never prefill a synthetic receipt, owner response or judgment.
+3. Verify the native admission comment, exclusive ownership, pinned inherited budget and the ordinary PASE readback, then the actual CLAIM and EVALUATE responses, consumed contract, terminal receipt, zero open dispatches and no lease. Compare the plan and mandate identities and archive digests across the two runs.
+4. Require successful terminal jobs, including the D07 regression, and retain the actual artifacts. An absent owner response is a nonterminal failure, not permission to synthesize a response or mark completion. A sandbox receipt is not publication or global effect authority.
+
+The current implementation uses a conservative sum for multiple predecessors, refusing a sum above three before admission; shared ancestry can overcount, never create extra repair budget. PASE remains read-only and observes the native publisher's exclusive reservation. This supersedes the earlier linear-only and no-PASE-readback descriptions above. The plan itself is not an executed mandate or a claim of live qualification.
+
+## Explicit CI CLAIM qualification
+
+The optional owner marker `LF_NATIVE_CLAIM_QUALIFICATION` selects a nonterminal qualification of the existing receiver. It proves authenticated request and canonical response notice publication/readback and an unchanged queued offer with no held lease. It never posts an owner response, consumes EVALUATE, publishes an exit, or claims a durable resume of the disposable database. A successful qualification job is not a successful operational receipt. The existing live route is unchanged when the marker is absent; a later live run must re-enter the authorized carrier and respond to its fresh exact request while its isolated DB is alive. The timeout and authentication are unchanged. Do not add this marker to a live mandate merely to make its CI green.

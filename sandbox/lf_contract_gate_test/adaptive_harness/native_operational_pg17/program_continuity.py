@@ -146,6 +146,9 @@ def verify_predecessors(receiver, spec, stages, identity):
         require(prev == spec["stage_id"] or prog.get("stage_closed") is True, "PROGRAM_PREDECESSOR_STAGE_NOT_CLOSED")
         verified.append({"exit_comment_id": item["exit_comment_id"], "receipt_sha256": item["receipt_sha256"],
                          "stage_id": prev, "local_mandate": material.get("local_mandate")})
+    # Two exits from the same producing stage/PR are not two predecessors.
+    keys=[stage_key(identity["program_sha256"],v) for v in verified]
+    require(len(keys)==len(set(keys)), "PROGRAM_PREDECESSOR_DUPLICATE_PRODUCER")
     covered = {v["stage_id"] for v in verified}
     continuation = spec["stage_id"] in covered
     require(continuation or set(stage["depends_on"]) <= covered, "PROGRAM_PREDECESSOR_REQUIRED")
@@ -201,10 +204,10 @@ def stage_key(program_sha256, verified_item):
     return f"stage:{program_sha256}:{verified_item['stage_id']}:pr{producer}"
 
 
-def claim_predecessors(receiver, identity, spec, verified):
-    """Record single consumption; the earliest admission citing an exit wins."""
+def admission_material(receiver, identity, spec, verified):
+    """Shared canonical reservation identity for publisher and read-only consumer."""
     ids = [v["exit_comment_id"] for v in verified]
-    material = {"program_sha256": identity["program_sha256"], "stage_id": spec["stage_id"],
+    return {"program_sha256": identity["program_sha256"], "stage_id": spec["stage_id"],
                 "predecessor_exit_comment_ids": ids,
                 "predecessor_receipt_sha256s": [v["receipt_sha256"] for v in verified],
                 "predecessor_stage_keys": sorted({stage_key(identity["program_sha256"], v) for v in verified}),
@@ -214,6 +217,35 @@ def claim_predecessors(receiver, identity, spec, verified):
                              "mandate_sha256": spec.get("consumer_mandate_sha256")},
                 "state": "SUCCESSOR_ADMITTED_NOT_COMPLETE",
                 "global_completion_attested": False, "effect_authority": False}
+
+
+def read_predecessor_admission(receiver, identity, spec, verified):
+    """Read the existing native publisher's exclusive reservation, never POST.
+
+    A replay of the exact mandate is valid ownership, not a new execution
+    receipt. An absent unowned reservation is the only retryable state.
+    """
+    material = admission_material(receiver, identity, spec, verified)
+    body = ADMISSION_PREFIX + compact(material)
+    keys = _keys(material)
+    require(bool(keys), "PROGRAM_PREDECESSOR_REQUIRED")
+    admissions = _admissions(receiver)
+    exact = [c for c, _ in admissions if c.get("body") == body]
+    require(len(exact) <= 1, "PROGRAM_SUCCESSOR_ADMISSION_AMBIGUOUS")
+    owners = _owners(admissions)
+    if not exact:
+        require(all(k not in owners for k in keys), "PROGRAM_PREDECESSOR_ALREADY_CONSUMED")
+        return None
+    posted = exact[0]
+    require(all(owners.get(k, {}).get("id") == posted["id"] for k in keys),
+            "PROGRAM_PREDECESSOR_ALREADY_CONSUMED")
+    return {"state": "SUCCESSOR_ADMITTED_NOT_COMPLETE", "comment_id": posted["id"],
+            "body_sha256": hashlib.sha256(body.encode()).hexdigest(), "material": material}
+
+
+def claim_predecessors(receiver, identity, spec, verified):
+    """Record single consumption; the earliest admission citing an exit wins."""
+    material = admission_material(receiver, identity, spec, verified)
     body = ADMISSION_PREFIX + compact(material)
 
     keys = _keys(material)
@@ -310,3 +342,84 @@ def public_view(program):
 def admit_program_stage(receiver, config, mandate=None):
     """Verify and claim in one call (used by tests and non-runner callers)."""
     return claim_program_stage(receiver, verify_program_stage(receiver, config, mandate))
+
+
+def pase_evaluate_admission_readback():
+    """Ordinary PASE consumes the native carrier's reservation in read-only mode.
+
+    The owner event independently selects the existing native receiver job.
+    That job remains the only publisher, and retains PG17 admission, D07
+    inheritance and native EVALUATE dispatch. This check attests ownership,
+    never current-run execution completion or permission to merge.
+    """
+    import os
+    import runpy
+    import time
+    from pathlib import Path
+
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+    body = event["pull_request"]["body"] or ""
+    matches = re.findall(r"(?ms)^<!-- LF_NATIVE_OPERATION_CONFIG\n(.*?)\n-->\s*$", body)
+    require(len(matches) == 1 and "<!-- LF_PASE_RECOVERY -->" not in body
+            and "<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->" not in body,
+            "NATIVE_OPERATION_CONFIG_REQUIRED")
+    config = json.loads(matches[0])
+    spec = program_spec(config)
+    if spec is None or not spec["predecessors"]:
+        print("SKIP_PASE_EVALUATE_NO_PROGRAM_SUCCESSOR", flush=True)
+        return
+    steps = config.get("steps")
+    parents = config.get("parent_steps", [])
+    require(isinstance(steps, list) and bool(steps) and isinstance(parents, list)
+            and all(isinstance(s, dict) for s in steps + parents),
+            "NATIVE_OPERATION_CONFIG_INVALID")
+    if not any(s.get("kind", "EVALUATE") == "EVALUATE" for s in steps + parents):
+        print("SKIP_PASE_NO_EVALUATE_SUCCESSOR", flush=True)
+        return
+    root = Path.cwd()
+    receiver_class = runpy.run_path(str(root / "scripts/lf_profile_native_resume.py"),
+                                    run_name="pase_evaluate_receiver")["GitHubIssueDispatchReceiver"]
+
+    class ReadOnlyReceiver(receiver_class):
+        def gh(self, path, *args):
+            require(all(a in ("--paginate", "--slurp") for a in args),
+                    "PASE_EVALUATE_READ_ONLY_REQUIRED")
+            return super().gh(path, *args)
+
+        def sql(self, *args, **kwargs):
+            raise RuntimeError("PASE_EVALUATE_READ_ONLY_REQUIRED")
+
+    receiver = ReadOnlyReceiver.from_environment()
+    require(receiver is not None, "NATIVE_SANDBOX_RECEIVER_REQUIRED")
+    runner = runpy.run_path(str(Path(__file__).with_name("runner.py")))
+    runner["require_current"](receiver, "NATIVE_HEAD_CHANGED")
+    mandate = runner["direct_mandate_identity"](receiver, config)
+    owner = receiver.gh(f"repos/{receiver.repo}")["owner"]["id"]
+    issue = receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}")
+    require(issue.get("number") == receiver.issue and issue.get("state") == "open"
+            and issue.get("pull_request") is None and issue.get("user", {}).get("id") == owner,
+            "NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED")
+    program = verify_program_stage(receiver, config, mandate)
+    deadline = time.monotonic() + 600
+    while True:
+        runner["require_current"](receiver, "NATIVE_HEAD_CHANGED")
+        # Re-read the exact predecessor material; a changed exit is not an
+        # eligible reservation even when an earlier comment still exists.
+        verified = verify_predecessors(receiver, program["_spec"],
+                                       load_plan(receiver, program["_spec"]), program["_identity"])
+        require(verified == program["predecessors"], "PROGRAM_PREDECESSOR_CHANGED")
+        receipt = read_predecessor_admission(receiver, program["_identity"],
+                                             program["_spec"], verified)
+        if receipt is not None:
+            runner["require_current"](receiver, "NATIVE_HEAD_CHANGED")
+            print("LF_PASE_EVALUATE_SUCCESSOR_ADMISSION_READBACK=" + compact({
+                "reservation": receipt, "head_sha": receiver.head,
+                "pase_run_id": receiver.run, "current_execution_completed": False,
+                "global_completion_attested": False, "effect_authority": False}), flush=True)
+            return
+        require(time.monotonic() < deadline, "PASE_EVALUATE_SUCCESSOR_ADMISSION_NOT_DELIVERED")
+        time.sleep(5)
+
+
+if __name__ == "__main__":
+    pase_evaluate_admission_readback()

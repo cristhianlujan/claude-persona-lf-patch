@@ -8,6 +8,7 @@
     "supabase/tests/fixtures/lf_fact_producer_registry_pg17.sql": "RUNTIME_TESTING",
     "supabase/tests/fixtures/lf_fact_producer_d03_occurrence_pg17.sql": "RUNTIME_TESTING",
     ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
-    "supabase/tests/fixtures/lf_fact_producer_d03_rollback_pg17.sql": "RUNTIME_TESTING"
+    "supabase/tests/fixtures/lf_fact_producer_d03_rollback_pg17.sql": "RUNTIME_TESTING",
+    "supabase/migrations/20261216023000_lf_component_fact_producer_d03_consume_v1.sql": "MIGRATION"
   }
 }

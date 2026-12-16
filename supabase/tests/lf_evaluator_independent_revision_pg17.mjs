@@ -205,7 +205,7 @@ export async function run(pgliteDist, fixturePath) {
     await query(`INSERT INTO lf_test_suite_cases VALUES
       ($1,'complete-context',1,'CANDIDATO','{"qualification_role":"POSITIVE"}'),
       ($1,'false-positive',2,'CANDIDATO','{"qualification_role":"NEGATIVE"}')`, [evaluatorSuite]);
-    const packageProof = async (revision, contract, skip = [], predecessor = null, proofSuite = evaluatorSuite, proofSubject = subject) => {
+    const packageProof = async (revision, contract, skip = [], predecessor = null) => {
       const proofHash = 'e'.repeat(64);
       const ref = 'fixture://authorized-ci-run';
       const runId = await value(`INSERT INTO lf_test_suite_runs(suite_run_id,suite_code,status,metadata,manifest,
@@ -213,14 +213,14 @@ export async function run(pgliteDist, fixturePath) {
         VALUES (gen_random_uuid(),$1,'PASSED','{"recorder":"lf_record_external_ci_suite_evidence_v1"}',
           jsonb_build_object('exact_case_set',true,'source_ref',$2::text,'external_ci_evidence_sha256',$3::text),
           'GITHUB_ACTIONS_NORMALIZED_CI',$4,$5,$5,0,0,0) RETURNING suite_run_id value`,
-        [proofSuite,ref,proofHash,head,await value('SELECT count(*)::int value FROM lf_test_suite_cases WHERE suite_code=$1 AND NOT test_code=ANY($2)', [proofSuite,skip])]);
+        [evaluatorSuite,ref,proofHash,head,await value('SELECT count(*)::int value FROM lf_test_suite_cases WHERE suite_code=$1 AND NOT test_code=ANY($2)', [evaluatorSuite,skip])]);
       await query("INSERT INTO lf_test_artifacts VALUES ($1,'CI_RUN',$2,$3)", [runId,proofHash,ref]);
       await query(`INSERT INTO lf_test_runs SELECT $1::uuid,suite_code,test_code,'PASS',$2,
         jsonb_build_object('subject_code',$3::text,'revision_sha256',$4::text,'contract_sha256',$5::text,
           'suite_revision_sha256',lf_test_suite_revision_sha256_v1(suite_code),
           'predecessor_revision_sha256',$9::text,'compatibility',CASE WHEN $9::text IS NOT NULL THEN 'COMPATIBLE' END),
         jsonb_build_object('external_ci_evidence_sha256',$6::text)
-        FROM lf_test_suite_cases WHERE suite_code=$7 AND NOT test_code=ANY($8)`, [runId,head,proofSubject,revision,contract,proofHash,proofSuite,skip,predecessor]);
+        FROM lf_test_suite_cases WHERE suite_code=$7 AND NOT test_code=ANY($8)`, [runId,head,subject,revision,contract,proofHash,evaluatorSuite,skip,predecessor]);
       return runId;
     };
     const qualifyCandidate = await train('QUALIFY', candidate.revision_sha256);
@@ -481,6 +481,10 @@ export async function run(pgliteDist, fixturePath) {
       assert.deepEqual(await value("SELECT jsonb_agg(to_jsonb(r) ORDER BY revision_sha256) value FROM private.lf_component_revisions_v1 r"),originalRevisions);
       const a1=await value("SELECT max(activation_id) value FROM private.lf_component_activations_v1 WHERE revision_sha256=$1",[candidate.revision_sha256]);
       const payload=await value("SELECT public.lf_creator_current_revision_material_v1()->'revision_payload'->'judges' value");
+      const originalPayload=JSON.stringify(payload);
+      const originalMinimum=payload.find(j=>j.judge_code===j18).pass_if.pass_minimum;
+      assert.ok(Array.isArray(originalMinimum));
+      assert.ok(!originalMinimum.includes('l09_major_fixture'));
       const resolveMethod=async (id,basePayload=payload)=> {
         const resolved=await value("SELECT private.lf_component_resolve_pins_v1('EVALUATOR',$1::jsonb,jsonb_build_object($2::text,$3::bigint)) value",[JSON.stringify(basePayload),subject,id]);
         return resolved?.find(j=>j.judge_code===j18)?.pass_if?.native_evaluation_method?.version ?? null;
@@ -515,7 +519,14 @@ export async function run(pgliteDist, fixturePath) {
       await link(a12.activation,a2.activation,'INCOMPATIBLE');
       assert.equal(await resolveMethod(a1),'L09_FIXTURE_V1_2');
       const majorPayload=await value("SELECT public.lf_creator_current_revision_material_v1()->'revision_payload'->'judges' value");
+      assert.ok(majorPayload.find(j=>j.judge_code===j18).pass_if.pass_minimum.includes('l09_major_fixture'));
       assert.equal(await resolveMethod(a2.activation,majorPayload),'L09_FIXTURE_V2');
+      // A newly required criterion must never leak into an old pinned consumer.
+      const retained=await value("SELECT private.lf_component_resolve_pins_v1('EVALUATOR',$1::jsonb,jsonb_build_object($2::text,$3::bigint)) value",
+        [originalPayload,subject,a1]);
+      assert.deepEqual(retained.find(j=>j.judge_code===j18).pass_if.pass_minimum,originalMinimum);
+      assert.ok(!retained.find(j=>j.judge_code===j18).pass_if.pass_minimum.includes('l09_major_fixture'));
+      assert.equal(JSON.stringify(payload),originalPayload);
       await assert.rejects(query("DELETE FROM private.lf_component_succession_v1"),/LF_COMPONENT_HISTORY_IMMUTABLE/);
       assert.equal(await value("SELECT has_table_privilege('service_role','private.lf_component_succession_v1','INSERT') value"),false);
       await revoke(minor2,a12.qualification,await train('REVOKE',minor2));
@@ -550,7 +561,17 @@ export async function run(pgliteDist, fixturePath) {
       assert.equal(body.split(end).length,2);
       await db.exec(body.slice(0,body.indexOf(end)+end.length));
       const d03=await source('_lf_harness_d03_generic_materializer_v1.sql');
-      const parts=d03.split('$d03_definition$');
+      const parts=d03.split('$d03_definition" + JSON.stringify(componentEvidence));
+    return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
+  } finally {
+    await db.close();
+  }
+}
+
+if (typeof process !== 'undefined' && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  console.log(await run(process.argv[2], process.argv[3]));
+}
+);
       assert.equal(parts.length,3);
       // Execute exact published D03 definition; Train preflight is not replayed
       // in the component fixture. Its real migration is covered separately.
@@ -585,7 +606,7 @@ export async function run(pgliteDist, fixturePath) {
       const b=await prepare(base), m=await prepare(minor,base.revision_sha256);
       const {run:runFacts}=await import('./lf_fact_producer_succession_pg17.mjs');
       const restoreSql=await readFile(new URL('./fixtures/lf_fact_producer_d03_rollback_pg17.sql',import.meta.url),'utf8');
-      const results=await runFacts(db,{fixture_only:true,knownExecution:'fact-fixture-known',unknownExecution:'fact-fixture-unknown',stage:'E1',expectedTerminal:true,baseQualification:b.qualification,minorQualification:m.qualification,baseTrain:b.train,minorTrain:m.train,prepareMajor:prepare,d03:d03Input,d03Before,d03BeforeDefinition,d03BeforeHistory,restoreSql});
+      const results=await runFacts(db,{fixture_only:true,knownExecution:'fact-fixture-known',unknownExecution:'fact-fixture-unknown',stage:'E1',expectedTerminal:true,baseQualification:b.qualification,minorQualification:m.qualification,baseTrain:b.train,minorTrain:m.train,prepareMajor:prepare,d03:d03Input,d03Before,d03BeforeDefinition,d03BeforeHistory,restoreSql,cutoverSql:await source('_lf_component_fact_producer_d03_consume_v1.sql')});
       assert.equal(results.length,10);
     }
     console.log("LF_COMPONENT_QUALIFICATION_CASES_V1=" + JSON.stringify(componentEvidence));

@@ -51,7 +51,7 @@ export async function run(db, fixture) {
     passed('registration_without_activation_preserves_d03');
     await db.exec('SAVEPOINT premature_cutover');
     try {
-      await assert.rejects(query("SELECT private.lf_fact_producer_cutover_d03_v1(NULL,$1)",[baseTrain]),/FACT_PRODUCER_D03_CUTOVER_AUTHORITY_REQUIRED/);
+      await assert.rejects(db.exec(fixture.cutoverSql),/FACT_PRODUCER_D03_CUTOVER_BASE_NOT_ACCREDITED/);
     } finally {
       await db.exec('ROLLBACK TO SAVEPOINT premature_cutover');
       await db.exec('RELEASE SAVEPOINT premature_cutover');
@@ -81,14 +81,7 @@ export async function run(db, fixture) {
     // and a current qualified base are required for the explicit cutover.
     assert.equal(await definition(),fixture.d03BeforeDefinition);
     assert.deepEqual(await material(),fixture.d03Before);
-    await db.exec('SAVEPOINT unauthorized_cutover');
-    try {
-      await assert.rejects(query("SELECT private.lf_fact_producer_cutover_d03_v1($1::bigint,$2)",[baseId,minorTrain]),/FACT_PRODUCER_D03_CUTOVER_AUTHORITY_REQUIRED/);
-    } finally {
-      await db.exec('ROLLBACK TO SAVEPOINT unauthorized_cutover');
-      await db.exec('RELEASE SAVEPOINT unauthorized_cutover');
-    }
-    await query("SELECT private.lf_fact_producer_cutover_d03_v1($1::bigint,$2)",[baseId,baseTrain]);
+    await db.exec(fixture.cutoverSql);
     assert.notEqual(await definition(),fixture.d03BeforeDefinition);
     const d03Before = await material();
     assert.deepEqual(d03Before,fixture.d03Before);

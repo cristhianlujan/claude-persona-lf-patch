@@ -29,20 +29,23 @@ BEGIN
     FROM (SELECT DISTINCT v #>> '{}' c FROM jsonb_array_elements(
      CASE WHEN jsonb_typeof(x.evidence_payload->'blocking_codes')='array' THEN x.evidence_payload->'blocking_codes' ELSE '[]'::jsonb END) v
      WHERE jsonb_typeof(v)='string' AND (v #>> '{}') ~ '^[A-Za-z0-9_-]{1,160}$' ORDER BY 1 LIMIT 32) q;
-   -- The detector recorded the code on this exact attempt. Only an existing,
-   -- active registered detector plus a unique active EKB entry is a match.
-   -- The chat must still validate semantic applicability; no repair grant.
+   -- Match only structured diagnostics from the same immutable attempt or
+   -- its registered detector. EKB hits are candidates, never repair authority.
    SELECT coalesce(jsonb_agg(z.item ORDER BY z.code),'[]'::jsonb) INTO known FROM (
     SELECT k.codigo AS code,jsonb_build_object('code',k.codigo,'finding_ref','supabase://private/lf_operation_step_attempts_v1/'||a.attempt_id,
      'knowledge_ref','supabase://public/lf_error_knowledge/'||k.codigo,
      'knowledge_sha256',private.lf_sha256_jsonb_v1(jsonb_build_object('code',k.codigo,'pattern',k.patron,'prevention',k.prevencion,'validation',k.validacion,
-      'cause',k.causa_raiz,'state',k.estado,'source_ref',k.source_ref,'detector_regex',p.pattern_regex)),
+      'cause',k.causa_raiz,'state',k.estado,'source_ref',k.source_ref,'detector_regex',CASE WHEN m.detector_match THEN p.pattern_regex END)),
+     'match_basis',CASE WHEN m.detector_match THEN 'REGISTERED_DETECTOR' WHEN m.code_match THEN 'REPORTED_CODE' ELSE 'REPORTED_PATTERN' END,
      'semantic_applicability','REQUIRES_CURRENT_JUDGMENT') item
-    FROM public.lf_error_knowledge k JOIN private.lf_harness_evidence_integrity_patterns_v1 p ON p.code=k.codigo AND p.active
+    FROM public.lf_error_knowledge k LEFT JOIN private.lf_harness_evidence_integrity_patterns_v1 p ON p.code=k.codigo AND p.active
+    CROSS JOIN LATERAL (SELECT
+     p.code IS NOT NULL AND EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(a.evidence_integrity_findings)='array' THEN a.evidence_integrity_findings ELSE '[]'::jsonb END) v WHERE v->>'code'=k.codigo) AS detector_match,
+     (codes ? k.codigo OR (jsonb_typeof(x.evidence_payload->'error_code')='string' AND x.evidence_payload->>'error_code'=k.codigo)) AS code_match,
+     (nullif(btrim(k.patron),'') IS NOT NULL AND (codes ? k.patron OR (jsonb_typeof(x.evidence_payload->'error_pattern')='string' AND x.evidence_payload->>'error_pattern'=k.patron))) AS pattern_match) m
     WHERE upper(k.estado) IN ('ACTIVE','ACTIVO','OPEN','ABIERTO') AND nullif(btrim(k.source_ref),'') IS NOT NULL
      AND (SELECT count(*) FROM public.lf_error_knowledge q WHERE q.codigo=k.codigo)=1
-     AND EXISTS(SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(a.evidence_integrity_findings)='array' THEN a.evidence_integrity_findings ELSE '[]'::jsonb END) v
-      WHERE v->>'code'=k.codigo)
+     AND (m.detector_match OR m.code_match OR m.pattern_match)
     ORDER BY k.codigo LIMIT 12) z;
    next0:=CASE WHEN jsonb_array_length(known)>0 THEN 'READ_REGISTERED_PATTERN_AND_VALIDATE_APPLICABILITY'
     ELSE 'ANALYZE_ORIGINAL_FAILURE' END;
