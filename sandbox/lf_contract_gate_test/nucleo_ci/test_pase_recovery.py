@@ -180,6 +180,7 @@ class PaseRecovery(unittest.TestCase):
             self.assertEqual(m["direct_mandate_identity"](receiver,config),prior)
             git("rm",new)
             git("commit","-qm","delete source")
+            (root/new).parent.mkdir(parents=True,exist_ok=True)
             (root/new).write_text("SELECT 3;\n")
             git("add",new)
             git("commit","-qm","recreate source")
