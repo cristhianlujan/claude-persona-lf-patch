@@ -1,0 +1,57 @@
+name: LF Harness authorized one-time map labels
+on:
+  push:
+    branches:
+      - 'ops/harness-map-v3-labels-20261216'
+    paths:
+      - '.github/workflows/lf-harness-map-labels-once-20261216.yml'
+permissions:
+  issues: write
+  pull-requests: write
+jobs:
+  apply:
+    if: github.repository == 'cristhianlujan/claude-persona-lf-patch' && github.ref == 'refs/heads/ops/harness-map-v3-labels-20261216'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create and verify approved labels; additive assignment only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error, urllib.parse
+          repo = "cristhianlujan/claude-persona-lf-patch"
+          assert os.environ["GITHUB_REPOSITORY"] == repo
+          api = "https://api.github.com/repos/" + repo
+          token = os.environ["GH_TOKEN"]
+          colors = {"blk:A":"1D76DB","blk:B":"1D76DB","blk:C":"1D76DB","blk:D":"1D76DB","blk:E":"1D76DB","blk:F":"1D76DB","blk:G":"1D76DB","blk:H":"1D76DB","blk:I":"1D76DB","blk:J":"1D76DB","blk:K":"1D76DB","blk:L":"1D76DB","blk:M":"1D76DB","blk:N":"1D76DB","blk:O":"1D76DB","t:T01":"7057FF","t:T02":"7057FF","t:T03":"7057FF","t:T04":"7057FF","t:T05":"7057FF","t:T06":"7057FF","dec:integra":"0E8A16","dec:absorbe":"6E7781","dec:espera":"FBCA04"}
+          mapping = {"5781":["blk:F","blk:H","t:T05","dec:integra"],"5842":["blk:E","blk:F","t:T05","dec:absorbe"],"5920":["blk:G","blk:C","t:T03","dec:espera"],"5935":["blk:D","blk:O","t:T03","dec:absorbe"],"5939":["blk:N","blk:D","t:T03","dec:integra"],"5940":["blk:E","blk:C","t:T05","dec:absorbe"],"5941":["blk:E","blk:C","t:T05","dec:absorbe"],"5942":["blk:E","t:T03","dec:integra"],"5948":["blk:E","blk:C","t:T05","dec:absorbe"],"5950":["blk:E","blk:C","t:T05","dec:absorbe"],"5955":["blk:I","t:T03","dec:integra"],"5957":["blk:F","blk:B","t:T05","dec:integra"],"5966":["blk:F","blk:B","t:T05","dec:integra"],"5967":["blk:E","blk:C","t:T05","dec:absorbe"],"5968":["blk:F","t:T05","dec:absorbe"],"5971":["blk:F","blk:O","t:T05","dec:integra"],"5972":["blk:E","blk:C","t:T05","dec:absorbe"],"5974":["blk:E","blk:C","t:T05","dec:absorbe"],"5975":["blk:E","blk:C","t:T05","dec:absorbe"],"5976":["blk:E","blk:C","t:T05","dec:integra"],"5982":["blk:H","blk:G","t:T04","dec:espera"],"5992":["blk:F","blk:I","blk:D","t:T05","dec:espera"],"5997":["blk:I","t:T04","dec:absorbe"],"5998":["blk:I","blk:H","blk:D","t:T04","dec:integra"],"6001":["blk:I","blk:H","t:T04","dec:espera"],"6002":["blk:I","blk:H","blk:L","t:T04","dec:espera"],"6003":["blk:E","blk:D","t:T03","dec:integra"]}
+          def call(method, path, data=None):
+              req = urllib.request.Request(api+path, method=method, data=None if data is None else json.dumps(data).encode(), headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json","User-Agent":"lf-harness-map-authorized-metadata"})
+              with urllib.request.urlopen(req,timeout=30) as response:
+                  return json.load(response)
+          created = 0
+          for name, color in colors.items():
+              path = "/labels/" + urllib.parse.quote(name, safe="")
+              try:
+                  current = call("GET",path)
+              except urllib.error.HTTPError as exc:
+                  if exc.code != 404:
+                      raise
+                  current = call("POST","/labels",{"name":name,"color":color})
+                  created += 1
+              assert current["name"] == name and current["color"].lower() == color.lower(), (name,"color mismatch")
+              assert call("GET",path)["color"].lower() == color.lower()
+              print("LABEL_VERIFIED", name, color, flush=True)
+          print("LABELS_CREATED", created, "LABELS_VERIFIED", len(colors), flush=True)
+          for number, names in mapping.items():
+              path = "/issues/" + number
+              issue = call("GET",path)
+              assert "pull_request" in issue
+              existing = {label["name"] for label in issue["labels"]}
+              call("POST",path+"/labels",{"labels":names})
+              after = {label["name"] for label in call("GET",path)["labels"]}
+              assert set(names) <= after and existing <= after, number
+              print("PR_LABELS_VERIFIED",number,",".join(names),flush=True)
+          print("HARNESS_MAP_METADATA_PASS",len(mapping),flush=True)
+          PY
