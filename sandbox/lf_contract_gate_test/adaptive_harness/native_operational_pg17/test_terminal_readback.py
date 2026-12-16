@@ -1263,6 +1263,71 @@ class ExitGate(unittest.TestCase):
         self.assertIsNone(c["exit_gate"]["canonical_readback"])
         self.assertFalse(c["exit_gate"]["durable_resume_attested"])
 
+class TrackingTransportCorrection(unittest.TestCase):
+    def test_destination_must_be_an_open_owner_issue_not_a_pr(self):
+        from types import SimpleNamespace
+        issue={"state":"open","user":{"id":7}}
+        receiver=SimpleNamespace(repo="fixture/recovery",issue=8,
+            gh=lambda path: issue if "/issues/" in path else {"owner":{"id":7}})
+        self.assertEqual(m["verify_native_tracking_issue"](receiver),7)
+        for invalid in ({"pull_request":{}},{"state":"closed"},{"user":{"id":9}}):
+            original=dict(issue)
+            issue.update(invalid)
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED"):
+                m["verify_native_tracking_issue"](receiver)
+            issue.clear()
+            issue.update(original)
+
+    def test_only_exact_zero_progress_transport_archive_can_change_destination(self):
+        from types import SimpleNamespace
+        from copy import deepcopy
+        import hashlib
+        receiver=SimpleNamespace(repo="fixture/recovery",branch="fixture",pr_number=7,issue=8)
+        config={"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","steps":[{"step_id":"review_source"}]}
+        old=m["direct_mandate_identity"](receiver,config,tracking_issue=7)
+        new=m["direct_mandate_identity"](receiver,config)
+        head=hashlib.sha256(b"fixture head").hexdigest()[:40]
+        digest="sha256:"+hashlib.sha256(b"fixture archive").hexdigest()
+        run="41"
+        reason="NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED"
+        proof={"mandate":old,"attempts_used":0,"last_failures":{},"prior_archive_digest":None,
+               "local_parent_execution_id":"fixture-execution","effect_authority":False,
+               "historical_approvals_transfer":False,
+               "ledger_readback":dict.fromkeys(("total","verified","attempts_used","rejudges","inherited_attempts_used"),0)}
+        prior={"proof":proof,"source_head_sha":head,"source_run_id":run,
+               "archive_digest":digest,"effect_authority":False,
+               "receipt":{"state":"NATIVE_OPERATION_NOT_COMPLETED","reason":reason,"history":[],
+                          "execution_id":"fixture-execution",
+                          "exit_gate":{"state":"NONTERMINAL_OR_UNVERIFIED","reason":reason,
+                              "terminal_response_allowed":False,"durable_resume_attested":False,
+                              "canonical_readback":{"execution":{"execution_id":"fixture-execution",
+                                  "status":"IN_PROGRESS","lease":{"held":False,"fence":0},
+                                  "ledger":{"attempts":0},"steps_clean":0},
+                                  "offer":{"state":"OPEN","effect_authority":False,
+                                      "offer":{"status":"QUEUED","execution_id":"fixture-execution",
+                                               "head_sha":head,"run_id":run}}}}}}
+        qualify=m["qualify_tracking_transport_correction"]
+        corrected=qualify(prior,new)
+        self.assertEqual(corrected["proof"],proof)
+        self.assertEqual(corrected["archive_digest"],digest)
+        self.assertEqual(corrected["tracking_transport_correction"]["target_mandate"],new)
+        self.assertEqual(m["consolidate_recovery_archives"]([corrected]),corrected)
+        successor={"proof":dict(proof,mandate=new,prior_archive_digest=digest),"archive_digest":"next"}
+        self.assertEqual(m["consolidate_recovery_archives"]([corrected,successor]),successor)
+        for mutation in ("attempt","claim","history","cause","predecessor","different_scope","same_issue"):
+            bad=deepcopy(prior)
+            target=deepcopy(new)
+            if mutation=="attempt": bad["proof"]["attempts_used"]=1
+            if mutation=="claim": bad["receipt"]["exit_gate"]["canonical_readback"]["offer"]["offer"]["status"]="CLAIMED"
+            if mutation=="history": bad["receipt"]["history"]=[{"state":"CONSUMED"}]
+            if mutation=="cause": bad["receipt"]["reason"]="OTHER"
+            if mutation=="predecessor": bad["proof"]["prior_archive_digest"]=digest
+            if mutation=="different_scope": target["branch"]="foreign"
+            if mutation=="same_issue": target=old
+            with self.subTest(mutation=mutation), self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                qualify(bad,target)
+
+
 class RefusalRecovery(unittest.TestCase):
     def setUp(self):
         self.ref="github://fixture/repo@revision/source.py"

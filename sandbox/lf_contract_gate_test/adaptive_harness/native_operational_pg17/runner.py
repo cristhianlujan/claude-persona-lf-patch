@@ -1246,15 +1246,22 @@ def _is_claim_qualification_pending(exc):
             and isinstance(getattr(exc,"evidence",None),dict))
 
 
+def verify_native_tracking_issue(receiver):
+    """Read-only check of the actual transport destination; no claim or admission."""
+    issue=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}")
+    owner=receiver.gh(f"repos/{receiver.repo}")["owner"]["id"]
+    authorized=(issue.get("state")=="open" and issue.get("pull_request") is None
+                and issue.get("user",{}).get("id")==owner)
+    require(authorized,"NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED")
+    return owner
+
+
 def exchange(receiver,cp):
     started=time.monotonic()
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
             and cp.get("effect_authority") is False,"NATIVE_HANDOFF_INVALID")
     require_current(receiver,"NATIVE_HANDOFF_INVALID")
-    issue=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}")
-    owner=receiver.gh(f"repos/{receiver.repo}")["owner"]["id"]
-    require(issue.get("state")=="open" and issue.get("pull_request") is None
-            and issue.get("user",{}).get("id")==owner,"NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED")
+    owner=verify_native_tracking_issue(receiver)
     binding=cp["binding"]
     require(binding["head_sha"]==receiver.head and binding["run_id"]==receiver.run
             and binding["event_sha"]==receiver.event_sha,"NATIVE_EVENT_CHANGED")
@@ -1858,11 +1865,12 @@ def resolve_consumed_successor(receiver, eid, settled, steps):
         "consumed_receipt_sha256":settled.get("receipt_sha256"),"next_offer":o}),flush=True)
     return o
 
-def direct_mandate_identity(receiver,config):
+def direct_mandate_identity(receiver,config,*,tracking_issue=None):
     # The literal owner event is already authenticated by the existing receiver.
     # Source refs resolved by prepare_steps are revision-local, not mandate identity.
     material={"repository":receiver.repo,"branch":receiver.branch,
-              "pr_number":receiver.pr_number,"tracking_issue":receiver.issue,
+              "pr_number":receiver.pr_number,
+              "tracking_issue":receiver.issue if tracking_issue is None else tracking_issue,
               "scope":config["scope"],"steps":config["steps"],
               "parent_steps":config.get("parent_steps")}
     # Optional staged-program binding is part of the owner mandate only when
@@ -1918,16 +1926,82 @@ def recovery_job(jobs,channel):
             and any(s.get("name")==PASE_RECOVERY_STEP and s.get("conclusion")!="skipped"
                     for s in j.get("steps",[]))]
 
+def tracking_correction_valid(prior,mandate):
+    """The original authenticated receipt stays immutable and charges its own budget.
+
+    Only transport-only failures with no claimed/consumed work and no earlier
+    archive may use this explicit owner-event correction; never transfer a
+    repair, approval, cursor, lease, program binding or effect.
+    """
+    proof=prior.get("proof",{})
+    source=proof.get("mandate",{})
+    correction=prior.get("tracking_transport_correction",{})
+    ledger=proof.get("ledger_readback",{})
+    fields=("repository","branch","pr_number","scope")
+    return (isinstance(source,dict) and isinstance(mandate,dict)
+            and all(source.get(k)==mandate.get(k) for k in fields)
+            and type(source.get("tracking_issue")) is int
+            and type(mandate.get("tracking_issue")) is int
+            and source["tracking_issue"]!=mandate["tracking_issue"]
+            and source.get("mandate_sha256")!=mandate.get("mandate_sha256")
+            and correction=={"source_mandate":source,"target_mandate":mandate,
+                "reason":"NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED","effect_authority":False}
+            and "program_transfer" not in prior and "program_binding" not in proof
+            and proof.get("attempts_used")==0 and proof.get("last_failures")=={}
+            and proof.get("prior_archive_digest") is None
+            and all(type(ledger.get(k)) is int and ledger[k]==0
+                    for k in ("total","verified","attempts_used","rejudges","inherited_attempts_used"))
+            and proof.get("historical_approvals_transfer") is False
+            and proof.get("effect_authority") is False and prior.get("effect_authority") is False)
+
+
+def qualify_tracking_transport_correction(prior,mandate):
+    """Verify positive terminal proof from read_recovery_archive(include_receipt=True)."""
+    receipt=prior.get("receipt",{})
+    gate=receipt.get("exit_gate",{})
+    canonical=gate.get("canonical_readback") or {}
+    execution=canonical.get("execution") or {}
+    offered=canonical.get("offer") or {}
+    offer=offered.get("offer") or {}
+    proof=prior["proof"]
+    code="NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED"
+    require(receipt.get("state")=="NATIVE_OPERATION_NOT_COMPLETED"
+            and receipt.get("reason")==code and receipt.get("history")==[]
+            and receipt.get("execution_id")==proof["local_parent_execution_id"]==execution.get("execution_id")
+            and gate.get("state")=="NONTERMINAL_OR_UNVERIFIED" and gate.get("reason")==code
+            and gate.get("terminal_response_allowed") is False
+            and gate.get("durable_resume_attested") is False
+            and execution.get("status")=="IN_PROGRESS"
+            and execution.get("lease",{}).get("held") is False
+            and execution.get("lease",{}).get("fence")==0
+            and execution.get("ledger",{}).get("attempts")==0
+            and execution.get("steps_clean")==0
+            and offered.get("state")=="OPEN" and offered.get("effect_authority") is False
+            and offer.get("status")=="QUEUED" and offer.get("execution_id")==receipt["execution_id"]
+            and offer.get("head_sha")==prior["source_head_sha"]
+            and str(offer.get("run_id"))==prior["source_run_id"],
+            "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+    result={k:v for k,v in prior.items() if k!="receipt"}
+    result["tracking_transport_correction"]={"source_mandate":proof["mandate"],
+        "target_mandate":mandate,"reason":code,"effect_authority":False}
+    require(tracking_correction_valid(result,mandate),"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+    return result
+
+
 def consolidate_recovery_archives(archives,initial=None):
     """Validate the cumulative chain across channels, including zero-use runs."""
     prior=initial
     for item in archives:
         proof=item["proof"]
         ledger=proof["ledger_readback"]
+        if "tracking_transport_correction" in item:
+            require(prior is None and tracking_correction_valid(item,item["tracking_transport_correction"]["target_mandate"]),
+                    "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
         require(proof["prior_archive_digest"]==(prior["archive_digest"] if prior else None)
                 and ledger["inherited_attempts_used"]==(prior["proof"]["attempts_used"] if prior else 0)
                 and (prior is None or proof["mandate"]==(
-                    prior.get("program_transfer",{}).get("target_mandate") or prior["proof"]["mandate"]))
+                    prior.get("program_transfer",{}).get("target_mandate") or
+                    prior.get("tracking_transport_correction",{}).get("target_mandate") or prior["proof"]["mandate"]))
                 and proof["attempts_used"]==ledger["inherited_attempts_used"]+ledger["attempts_used"]
                 and 0<=proof["attempts_used"]<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
         prior=item
@@ -2169,6 +2243,8 @@ def native_setup_failure_before_admission(source,log):
                  "require_current","NATIVE_OPERATION_CONFIG_INVALID"),
                 ("prior=previous_recovery_receipt(receiver,mandate)",
                  "previous_recovery_receipt","ARTIFACT_CARRIER_SCOPE_UNATTESTED"),
+                ("verify_native_tracking_issue(receiver)",
+                 "verify_native_tracking_issue","NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED"),
                 ("program=verify_program_stage(program_api,receiver,config,mandate)",
                  "verify_program_stage","NATIVE_PROGRAM_STAGE_REJECTED"),
                 ("prior=verify_program_recovery(receiver,program,mandate)",
@@ -2183,6 +2259,9 @@ def native_setup_failure_before_admission(source,log):
                 continue
             if callee=="require_current":
                 return bool(frame(callee,"raise RuntimeError(code)"))
+            if callee=="verify_native_tracking_issue":
+                return (bool(frame(callee,'require(authorized,"NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED")'))
+                        and bool(frame("require","raise RuntimeError(code)")))
             if callee in ("verify_program_stage","verify_program_recovery"):
                 # Read-only pre-admission rejection: no consumption was recorded.
                 return bool(frame(callee,'require(False,"NATIVE_PROGRAM_STAGE_REJECTED")')
@@ -2267,7 +2346,7 @@ def prior_runs_of_current_pr(runs,pr_created_at,current_run):
             and isinstance(r.get("created_at"),str) and r["created_at"]>=pr_created_at]
 
 
-def previous_recovery_receipt(receiver,mandate,initial=None):
+def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correction=None):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
     started=time.monotonic()
@@ -2357,7 +2436,14 @@ def previous_recovery_receipt(receiver,mandate,initial=None):
         try:
             prior=helper["read_recovery_archive"](downloaded.stdout,found[0],run,mandate)
         except (ValueError,KeyError,TypeError,OSError) as exc:
-            raise RuntimeError(code) from exc
+            if tracking_correction is None or channel!="native" or selected[0].get("conclusion")!="failure":
+                raise RuntimeError(code) from exc
+            try:
+                original=helper["read_recovery_archive"](downloaded.stdout,found[0],run,
+                    tracking_correction,include_receipt=True)
+                prior=qualify_tracking_transport_correction(original,mandate)
+            except (ValueError,KeyError,TypeError,OSError,RuntimeError) as correction_exc:
+                raise RuntimeError(code) from correction_exc
         again=receiver.gh(f"{root}/runs/{run['id']}")
         if again.get("run_attempt")!=1:
             again=receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
@@ -2483,7 +2569,7 @@ def bind_prior_recovery(receiver,eid,mandate,prior):
     require(len(compact(prior).encode())<=22000,"ARTIFACT_CARRIER_REQUEST_INVALID")
     transfer=prior.get("program_transfer")
     joined=transfer is not None and "sources" in transfer
-    require((proof["mandate"]==mandate if transfer is None else
+    require(((proof["mandate"]==mandate or tracking_correction_valid(prior,mandate)) if transfer is None else
              transfer.get("target_mandate")==mandate
              and transfer.get("effect_authority") is False
              and (proof["mandate"]==mandate if joined else
@@ -2519,6 +2605,15 @@ def bind_prior_recovery(receiver,eid,mandate,prior):
                  jsonb_array_elements((:'prior'::jsonb)#>'{program_transfer,sources}') AS q(x))
                  =((:'prior'::jsonb)#>>'{proof,attempts_used}')::int
                AND ((:'prior'::jsonb)#>>'{proof,attempts_used}')::int BETWEEN 0 AND 3))))
+        AND (NOT (:'prior'::jsonb ? 'tracking_transport_correction') OR
+          (NOT (:'prior'::jsonb ? 'program_transfer')
+           AND (:'prior'::jsonb)#>'{tracking_transport_correction,target_mandate}'=e.manifest->'direct_mandate'
+           AND (:'prior'::jsonb)#>'{tracking_transport_correction,source_mandate}'=(:'prior'::jsonb)#>'{proof,mandate}'
+           AND (:'prior'::jsonb)#>>'{tracking_transport_correction,reason}'='NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED'
+           AND (:'prior'::jsonb)#>'{tracking_transport_correction,effect_authority}'='false'::jsonb
+           AND (:'prior'::jsonb)#>'{proof,attempts_used}'='0'::jsonb
+           AND (:'prior'::jsonb)#>'{proof,last_failures}'='{}'::jsonb
+           AND (:'prior'::jsonb)#>'{proof,prior_archive_digest}'='null'::jsonb))
         AND p.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code)
         AND NOT EXISTS (SELECT 1 FROM private.lf_execution_pins_v1 q
           WHERE q.execution_id=e.execution_id AND q.pin_key='native-recovery-prior')
@@ -2645,7 +2740,19 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
       SELECT p.pin_payload AS payload,
         p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
         AND ((NOT (p.pin_payload ? 'program_transfer')
+              AND NOT (p.pin_payload ? 'tracking_transport_correction')
               AND p.pin_payload#>'{proof,mandate}'=e.manifest->'direct_mandate')
+          OR (NOT (p.pin_payload ? 'program_transfer')
+              AND p.pin_payload#>'{tracking_transport_correction,target_mandate}'=e.manifest->'direct_mandate'
+              AND p.pin_payload#>'{tracking_transport_correction,source_mandate}'=p.pin_payload#>'{proof,mandate}'
+              AND p.pin_payload#>>'{tracking_transport_correction,reason}'='NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED'
+              AND p.pin_payload#>'{tracking_transport_correction,effect_authority}'='false'::jsonb
+              AND p.pin_payload#>'{proof,attempts_used}'='0'::jsonb
+              AND p.pin_payload#>'{proof,last_failures}'='{}'::jsonb
+              AND p.pin_payload#>'{proof,prior_archive_digest}'='null'::jsonb
+              AND (p.pin_payload#>'{proof,mandate}'-'tracking_issue'-'mandate_sha256')
+                  =(e.manifest->'direct_mandate'-'tracking_issue'-'mandate_sha256')
+              AND p.pin_payload#>>'{proof,mandate,tracking_issue}'<>e.manifest#>>'{direct_mandate,tracking_issue}')
           OR (p.pin_payload#>'{program_transfer,target_mandate}'=e.manifest->'direct_mandate'
             AND p.pin_payload#>'{program_transfer,program_binding}'=e.manifest->'native_program_binding'
             AND p.pin_payload#>'{program_transfer,effect_authority}'='false'::jsonb
@@ -2944,7 +3051,15 @@ def _run(receiver,native_dispatch):
     config=json.loads(matches[0]); steps=config["steps"]
     require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
     require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")
+    verify_native_tracking_issue(receiver)
     mandate=direct_mandate_identity(receiver,config)
+    tracking_correction=None
+    if "tracking_issue_correction" in config:
+        old_issue=config["tracking_issue_correction"]
+        require(type(old_issue) is int and old_issue>0 and old_issue!=receiver.issue
+                and "program" not in config and "parent_steps" not in config,
+                "NATIVE_OPERATION_CONFIG_INVALID")
+        tracking_correction=direct_mandate_identity(receiver,config,tracking_issue=old_issue)
     local_mandate=mandate
     # Generic staged-program successor admission (no-op without "program").
     # Read-only verification now; consumption is recorded only once the local
@@ -2982,10 +3097,14 @@ def _run(receiver,native_dispatch):
     if consumer["bounded_recovery_settings"](policy)["enabled"]:
         if program is not None and program["predecessors"]:
             prior=verify_program_recovery(receiver,program,mandate)
+        elif tracking_correction is not None:
+            prior=previous_recovery_receipt(receiver,mandate,tracking_correction=tracking_correction)
+            require(prior is not None,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
         else:
             prior=previous_recovery_receipt(receiver,mandate)
     else:
-        require(program is None or not program["predecessors"],"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+        require(tracking_correction is None and (program is None or not program["predecessors"]),
+                "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
         # The existing single switch preserves the old carrier without any
         # new archive read or inherited retry authority.
         mandate=None
