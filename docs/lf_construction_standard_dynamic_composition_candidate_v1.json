@@ -1588,5 +1588,388 @@
       "O4": "Owner/reviewer supplied v0.5 scope recorded; Creator debt verified live"
     },
     "limits": "No live writes or new invocations. Some sources are indexed search excerpts, not complete function qualification. Full historical v0.5 artifact not independently recovered; scope supplied by reviewer accepted as continuity input."
+  },
+  "T02_homologation": {
+    "status": "DESIGN_MAPPING_PERSISTED_IMPACT_DISPOSITIONS_OPEN",
+    "scope": "Candidate only; no source/runtime change, no new authority or table. C4 assigns logical subresponsibilities to existing authorities, exact operational owner bindings require relevant qualification.",
+    "input_ref": "aec6cf67ef838da3f5a83b8be23546fc2b1092d9",
+    "descriptor_mapping": [
+      {
+        "field": "identity",
+        "source": "lf_activos.codigo_activo/tipo_activo; lf_operation_registry.operation_code; lf_component_revisions_v1.component_type/component_code; profile_code/skill_code",
+        "disposition": "Reuse identity by type; no universal new ID.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "purpose",
+        "source": "lf_operation_step_contracts.purpose; capability registry description; selection descriptor.description",
+        "disposition": "Direct for steps; descriptions require semantic adequacy review.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "semantic_context",
+        "source": "selection descriptor.description/selection_evidence; asset metadata",
+        "disposition": "Partial; applicability/nonapplicability not uniformly attested.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "semantic_tags",
+        "source": "lf_activos.tipo_activo/subtipo_activo/rol_arquitectura; descriptor.description",
+        "disposition": "Type hints only; controlled semantic tags/aliases not uniformly evidenced.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "inputs",
+        "source": "lf_operation_step_contracts.input_required; lf_component_revisions_v1.contract; manifest compatibility.provided_interfaces",
+        "disposition": "Typed mapping conditional on actual contract; no universal presence.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "outputs",
+        "source": "lf_operation_step_contracts.output_payload; component contract; provided_interfaces",
+        "disposition": "Reuse actual signature, not prose inference.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "dependencies",
+        "source": "lf_activo_relaciones.relacion_tipo/relacionado_codigo; step next_if_pass/next_if_blocked; staged program depends_on",
+        "disposition": "Relations are not automatically execution edges; typed required/conditional/informational mapping pending.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "preconditions",
+        "source": "step input_required/block_condition; existing admission/entry guard and scope",
+        "disposition": "Exact acceptance applicability per contract; no invented predicate.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "postconditions",
+        "source": "step pass_condition/fail_condition/output_payload/required_evidence_keys",
+        "disposition": "Reuse acceptance; explicit downstream enablement not uniform.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "constraints",
+        "source": "component activation.consumer_scope; capability owner_scope/entry_guard; execution pin EFFECT_SCOPE; step attempt.effect_class",
+        "disposition": "Resource and cost constraints require applicable existing policy.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "composition",
+        "source": "operation_code/step_id; program binding predecessor receipts; execution manifest",
+        "disposition": "Parent/child and causal references exist; arbitrary topology unqualified.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "parallelism",
+        "source": "execution lease_fence/lease_owner; dispatch claim; combine_program_recovery",
+        "disposition": "Conservative join supported; conflict keys and exact ancestor dedup unqualified.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "compatibility",
+        "source": "component contract_sha256/revision_sha256; succession disposition; manifest compatibility.provided_interfaces/interface_discovery",
+        "disposition": "L09 reused; one current manifest declares interfaces; executable support limited.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "validation",
+        "source": "step mini_judge_code/pass_condition/required_evidence_keys; component activation.qualification_id; capability validator_ref",
+        "disposition": "Judge/resolver as applicable, no universal extra judgment dispatch.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "recovery",
+        "source": "lf_execution_continuation_decide_v1; execution checkpoint_seq/checkpoint_payload; runner.resolve_incident",
+        "disposition": "Reuse existing recovery, exact mapping of per-type recovery references pending.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "short_route",
+        "source": "lf_activos.ruta_esperada/url; selection source_ref/source_revision; capability source_ref; operation source_repo/source_paths; step resolver_ref",
+        "disposition": "Resolve via existing authorized adapter; locator grants no authority.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      },
+      {
+        "field": "revision",
+        "source": "component revision_sha256/contract_sha256; capability current.version/manifest_sha256; selection source_revision; operation step source_sha; execution pins",
+        "disposition": "Preserve pins; qualified succession only.",
+        "status": "EXISTING_FIELD_MAPPING_CANDIDATE_NOT_UNIVERSALLY_QUALIFIED"
+      }
+    ],
+    "subresponsibility_matrix": [
+      {
+        "block": "A",
+        "subresponsibility": "Derive pending topology and ready frontier",
+        "owner": "Harness planning function",
+        "boundary": "No dispatch or repair authority"
+      },
+      {
+        "block": "B",
+        "subresponsibility": "Produce canonical descriptor",
+        "owner": "Existing asset owner/Creator",
+        "boundary": "F qualifies; C consumes"
+      },
+      {
+        "block": "C",
+        "subresponsibility": "Discover/select compatible candidate",
+        "owner": "Existing Capability Selector",
+        "boundary": "No admission or effect"
+      },
+      {
+        "block": "D",
+        "subresponsibility": "Evaluate applicable obligation and coordinate transition/dispatch",
+        "owner": "Existing Harness enforcement",
+        "boundary": "N authorizes; I repairs; E registers"
+      },
+      {
+        "block": "E",
+        "subresponsibility": "Classify/register/retain evidence",
+        "owner": "Existing Evidence Ledger lifecycle responsibility",
+        "boundary": "J retrieves; existing Juez judges where applicable"
+      },
+      {
+        "block": "F",
+        "subresponsibility": "Construction qualification, rollout, retirement",
+        "owner": "Existing LF construction/promotion authority",
+        "boundary": "O evaluates impact/exigibility; owner authorizes publication"
+      },
+      {
+        "block": "G",
+        "subresponsibility": "Scoped execution context and envelope",
+        "owner": "Existing Harness Adaptive Context",
+        "boundary": "J resolves reads, L accepts mutations"
+      },
+      {
+        "block": "H",
+        "subresponsibility": "Exact identity and causal lineage",
+        "owner": "Existing execution record owner",
+        "boundary": "E owns receipt; M owns diagnostic telemetry"
+      },
+      {
+        "block": "I",
+        "subresponsibility": "Root-cause investigation, bounded repair, exact revalidation",
+        "owner": "Existing D07 recovery",
+        "boundary": "D resumes; K isolates; L reserves through existing D07 authority"
+      },
+      {
+        "block": "J",
+        "subresponsibility": "Query, projection, caching and invalidation",
+        "owner": "Existing authorized readback adapter",
+        "boundary": "Source owner determines freshness; no second store"
+      },
+      {
+        "block": "K",
+        "subresponsibility": "Capacity, timeout and failure isolation",
+        "owner": "Existing Harness admission/dispatch",
+        "boundary": "D07 does not own scheduling; I owns repair"
+      },
+      {
+        "block": "L",
+        "subresponsibility": "Atomic claim, version conflict and idempotent mutation",
+        "owner": "Existing canonical mutation/claim owner",
+        "boundary": "No alternate writer"
+      },
+      {
+        "block": "L",
+        "subresponsibility": "Repair budget reservation and inherited budget calculation",
+        "owner": "Existing D07 reservation authority",
+        "boundary": "I requests, K bounds capacity, D consumes result; no new budget service"
+      },
+      {
+        "block": "M",
+        "subresponsibility": "Diagnostic event and measurement",
+        "owner": "Existing execution/CI telemetry owner",
+        "boundary": "Not evidence judge or dispatcher"
+      },
+      {
+        "block": "N",
+        "subresponsibility": "Authenticate, authorize and enforce effect scope",
+        "owner": "Existing binding/entry guard/effect authority",
+        "boundary": "No semantic planner or cache grants authority"
+      },
+      {
+        "block": "O",
+        "subresponsibility": "Preimplementation impact and operational enforceability disposition",
+        "owner": "Existing Núcleo/rule and contract governance authority",
+        "boundary": "F qualifies and promotes only with applicable owner authorization"
+      }
+    ],
+    "interfaces": [
+      {
+        "block": "A/D",
+        "source": "private.lf_execution_cursor_v1(text); public.lf_execution_continuation_decide_v1(text); public.lf_execution_step_transition_check_v1(text,text,text,jsonb)",
+        "input": "execution_id, step_id/event/facts as applicable",
+        "output": "Existing cursor/continuation/transition decision JSON; no new literal runtime statuses",
+        "boundary": "Linear cursor is existing; dynamic topology not accredited."
+      },
+      {
+        "block": "B/C/F",
+        "source": "private.lf_component_revisions_v1; private.lf_component_activations_v1; private.lf_component_succession_v1; private.lf_component_successor_activation_v1(bigint); private.lf_component_resolve_pins_v1(text,jsonb,jsonb)",
+        "input": "Component type/code, exact revision/contract, activation pin, payload",
+        "output": "Qualified successor activation and resolved payload",
+        "boundary": "Existing resolver only EVALUATOR; #5988 draft FACT_PRODUCER adapter not live."
+      },
+      {
+        "block": "C/N",
+        "source": "public.fn_lf_capability_bind_from_orchestrator_v1(text,text,text,text,uuid,text); existing Capability Selector",
+        "input": "execution_id,capability_code,expected_manifest_sha256,plan_digest,dispatch_receipt_id,actor_execution_id; typed need under existing readback",
+        "output": "Existing authenticated binding / eligible candidate material",
+        "boundary": "Discovery is not invocation/effect permission."
+      },
+      {
+        "block": "G/J",
+        "source": "public.lf_harness_context_index_v1(text,text); public.lf_harness_context_read_v1(text,text,text[],text[])",
+        "input": "execution_id,for_step_id,source_step_ids,keys",
+        "output": "Existing scoped index/projection and read record",
+        "boundary": "Earlier clean builds in same execution; no general delta API assumed."
+      },
+      {
+        "block": "H/I/L/M",
+        "source": "public.lf_operation_execution.checkpoint_seq/checkpoint_payload/lease_fence/idempotency_key; private.lf_operation_step_attempts_v1; private.lf_execution_pins_v1; runner.resolve_incident/combine_program_recovery",
+        "input": "exact execution/step/attempt, pinned refs, checkpoint, authenticated predecessor snapshots",
+        "output": "Existing readback, attempt and recovery disposition; conservative inherited budget",
+        "boundary": "No exact dedup of shared ancestry asserted."
+      },
+      {
+        "block": "E",
+        "source": "public.fn_lf_evidence_ledger_anchor_v1; private.fn_lf_evidence_ledger_guard_v1; private.fn_lf_p0_evidence_retention_guard_v1(boolean,timestamptz)",
+        "input": "Existing 17 anchor arguments including execution/actor, subject/source digests, authority/resolver/provider, verification and receipt payload; retention policy",
+        "output": "Existing immutable receipt; governed retention disposition",
+        "boundary": "Existing separate actor guard retained until equivalent authorized direct registration qualified."
+      },
+      {
+        "block": "M",
+        "source": "private.lf_operation_step_attempts_v1.tokens_in/tokens_out/judge_tokens_in/judge_tokens_out/model_calls/judge_model_calls/worker_ms/judge_ms/harness_overhead_ms/artifact_bytes; private.lf_harness_context_reads_v1.bytes/read_at",
+        "input": "Observed attempts and context reads",
+        "output": "Comparable counters where present; unknown otherwise",
+        "boundary": "Existing token fields discovered; no measured savings claim."
+      }
+    ],
+    "impact_dispositions": [
+      {
+        "block": "A",
+        "alternative": "Reuse linear cursor and staged depends_on; semantic layer may propose typed topology only.",
+        "impact": "UNKNOWN",
+        "decision": "No generic planner implementation until concrete representative contract, existing selector feasibility and impact assessed; sequential remains valid.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "B",
+        "alternative": "Project 17 informational fields from canonical sources; per-type mapping, conditional exclusions, no new columns assumed.",
+        "impact": "UNKNOWN",
+        "decision": "Design mapping only; no requirement activated for legacy assets. Prove actual descriptor sufficiency before implementation.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "C",
+        "alternative": "Reuse L09 and #5988 draft; existing typed discovery and authenticated readback.",
+        "impact": "UNKNOWN",
+        "decision": "T03 qualify exact #5988 compatible consumer path; classify actual diff/impact before promotion; no per-provider wiring assumed universal.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "D",
+        "alternative": "Preserve existing transitions, facts and dispatcher; add only evidenced contract-driven gap.",
+        "impact": "UNKNOWN",
+        "decision": "No global change before applicable negative/positive acceptance and affected consumers.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "E",
+        "alternative": "Preserve current Ledger guard, historical digests and P0 retention; evaluate same admitted execution direct write via existing authority.",
+        "impact": "UNKNOWN",
+        "decision": "Do not remove separate actor or merge storage before trusted resolver, scope, anti-replay and consumer proof.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "F",
+        "alternative": "Reuse standard, L09 and existing promotion; isolate L07 fixed hash compatibility debt.",
+        "impact": "UNKNOWN",
+        "decision": "Assess exact successor compatibility and Creator consumers; never replace fixed exception until equivalent qualified path exists.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "G",
+        "alternative": "Reuse context index/read, pins and checkpoints; assess scoped deltas only where needed.",
+        "impact": "UNKNOWN",
+        "decision": "No new shared mutable store or general mandatory snapshot.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "H",
+        "alternative": "Reuse existing occurrence/attempt IDs and receipt links; map required causal refs.",
+        "impact": "UNKNOWN",
+        "decision": "No mandatory extra trace per read or separate lineage database.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "I",
+        "alternative": "Reuse D07 and conservative multi-predecessor sum.",
+        "impact": "UNKNOWN",
+        "decision": "Exact shared ancestry dedup is conditional optimization; no replacement unless actual false refusal evidenced.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "J",
+        "alternative": "Reuse readback/projection and context; mode-based cache only if valid.",
+        "impact": "UNKNOWN",
+        "decision": "No cache infrastructure or bypass of CURRENT/authorization.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "K",
+        "alternative": "Reuse existing claims/leases and bounded recovery.",
+        "impact": "UNKNOWN",
+        "decision": "General parallel capacity policy only when representative demand and safe limits proven.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "L",
+        "alternative": "Reuse transaction, idempotency keys, existing D07 reservation and conservative joins.",
+        "impact": "UNKNOWN",
+        "decision": "Attempt-level dedup only if required by concrete workload; preserve no-budget-mint guard.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "M",
+        "alternative": "Reuse attempt telemetry and context read logs; compare like-for-like workloads.",
+        "impact": "UNKNOWN",
+        "decision": "No new metrics store; qualify measurements, do not demand missing nonessential telemetry.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "N",
+        "alternative": "Reuse authenticated scope, exact pins, binding, entry guard and effect authority.",
+        "impact": "UNKNOWN",
+        "decision": "Negative tests for any new context/invocation; no security weakening.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      },
+      {
+        "block": "O",
+        "alternative": "Use current qualification and promotion authorities; producer OR resolver and consumer proof; impact veto.",
+        "impact": "UNKNOWN",
+        "decision": "Design only; no mandatory runtime gate installed. Reject high/critical proposals; unknown blocks implementation not investigation.",
+        "implementation_eligible": false,
+        "reason": "No concrete implementation diff and complete affected-consumer impact evidence yet. Existing mechanisms remain usable; no blanket high-impact construction authorized."
+      }
+    ],
+    "closure": "C4 documentary ownership table and exact available interfaces mapped. O impact unknown for unscoped future changes; this is an explicit no-implementation disposition, not qualification. Before T03 choose bounded increment and evidence its impact; #5988 remains draft. T02 technical closure partial until applicable field-by-type mappings, exact owner binding and impact for selected increment are evidenced.",
+    "trace": "Preserves all A–O definitions, legacy lots and Q cases; no removal.",
+    "next": "T03 only for separately eligible qualified increment; unresolved high/critical/unknown impact remains non-implemented."
   }
 }
