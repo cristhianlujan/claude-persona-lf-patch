@@ -575,5 +575,82 @@ class BlueprintTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"SALY_NATIVE_PREDECESSOR_UNCONSUMED"):
             b["read_previous"](None,{},{"program_sha256":"a"*64},{},read)
 
+
+    def exclusive_stage_fixture(self):
+        api=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/program_continuity.py"))
+        class Receiver:
+            repo="owner/repo"; issue=1; branch="candidate"; pr_number=2
+            def __init__(self, run, shared):
+                self.run=str(run); self.shared=shared
+                self.before_post=None
+            def comments(self):
+                return copy.deepcopy(self.shared)
+            def gh(self, path, *args):
+                self.assert_post(args)
+                if self.before_post is not None:
+                    hook,self.before_post=self.before_post,None
+                    hook()
+                row={"id":len(self.shared)+1,"user":{"login":"github-actions[bot]"},
+                     "body":args[-1].removeprefix("body=")}
+                self.shared.append(row)
+                return copy.deepcopy(row)
+            @staticmethod
+            def assert_post(args):
+                if args[:3] != ("--method","POST","-f"):
+                    raise AssertionError(args)
+        identity={"program_sha256":"a"*64}
+        spec={"stage_id":"saly_review_1","consumer_mandate_sha256":"b"*64}
+        return api,Receiver,identity,spec
+
+    def test_native_exclusive_stage_origin_race(self):
+        api,Receiver,identity,spec=self.exclusive_stage_fixture()
+        shared=[]; a=Receiver(11,shared); b=Receiver(12,shared)
+        def claim(r):
+            return api["claim_predecessors"](r,identity,{**spec,"exclusive_stage_run":r.run},[])
+        a.before_post=lambda: claim(b)
+        with self.assertRaisesRegex(RuntimeError,"PROGRAM_PREDECESSOR_ALREADY_CONSUMED"):
+            claim(a)
+        self.assertEqual(claim(b)["comment_id"],1)
+        with self.assertRaisesRegex(RuntimeError,"PROGRAM_PREDECESSOR_ALREADY_CONSUMED"):
+            claim(Receiver(13,shared))
+        self.assertEqual(len(shared),2)
+
+    def test_native_exclusive_stage_next_attempt_and_legacy(self):
+        api,Receiver,identity,spec=self.exclusive_stage_fixture()
+        shared=[]; a=Receiver(11,shared)
+        one=api["claim_predecessors"](a,identity,{**spec,"exclusive_stage_run":a.run},[])
+        self.assertEqual(api["claim_predecessors"](a,identity,{**spec,"exclusive_stage_run":a.run},[]),one)
+        b=Receiver(12,shared)
+        predecessor={"exit_comment_id":91,"receipt_sha256":"c"*64,
+                     "stage_id":"saly_review_1","local_mandate":{"pr_number":2}}
+        two_spec={**spec,"stage_id":"saly_review_2","exclusive_stage_run":b.run}
+        two=api["claim_predecessors"](b,identity,two_spec,[predecessor])
+        self.assertNotEqual(one["comment_id"],two["comment_id"])
+        c=Receiver(13,shared)
+        with self.assertRaisesRegex(RuntimeError,"PROGRAM_PREDECESSOR_ALREADY_CONSUMED"):
+            api["claim_predecessors"](c,identity,{**two_spec,"exclusive_stage_run":c.run},
+                [{**predecessor,"exit_comment_id":92,"local_mandate":{"pr_number":3}}])
+        legacy=api["admission_material"](a,identity,spec,[])
+        self.assertNotIn("exclusive_stage_key",legacy)
+        self.assertEqual(api["_keys"](legacy),[])
+        with self.assertRaisesRegex(RuntimeError,"PROGRAM_EXCLUSIVE_STAGE_RUN_INVALID"):
+            api["admission_material"](a,identity,{**spec,"exclusive_stage_run":"999"},[])
+
+    def test_native_exclusive_stage_origin_invokes_existing_claim(self):
+        api,Receiver,identity,spec=self.exclusive_stage_fixture()
+        receiver=Receiver(11,[])
+        program={"predecessors":[],"admission_comment_id":None,"_spec":spec,"_identity":identity}
+        self.assertIs(api["claim_program_stage"](receiver,program),program)
+        self.assertEqual(receiver.shared,[])
+        pinned=api["enable_exclusive_stage"](receiver,program)
+        # Real publisher; only plan lookup and predecessor verification are
+        # substituted here because this fixture has no Git transport.
+        fn=api["claim_program_stage"]
+        with patch.dict(fn.__globals__,{"load_plan":lambda *a: {},
+                                         "verify_predecessors":lambda *a: []}):
+            admitted=fn(receiver,pinned)
+        self.assertEqual(admitted["admission_comment_id"],1)
+        self.assertEqual(len(receiver.shared),1)
+
 if __name__=="__main__":
     unittest.main()

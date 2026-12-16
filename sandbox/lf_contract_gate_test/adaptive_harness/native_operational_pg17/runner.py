@@ -3390,6 +3390,8 @@ def _run(receiver,native_dispatch):
     specialized_prior=None
     if any("specialized_review" in s for s in steps+(parent_steps or [])):
         specialized_prior=saly_review_bridge()["prepare_step"](receiver,steps,parent_steps,program,mandate,read_program_predecessor)
+        program=program_api["enable_exclusive_stage"](receiver,program)
+        program_box[0]=program
     # Existing native cognitive contract generator, not a second template.
     consumer_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction"
     selector_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/capability_selector"
