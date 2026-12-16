@@ -1608,10 +1608,101 @@ def verify_program_stage(program_api, receiver, config, mandate):
     require(False,"NATIVE_PROGRAM_STAGE_REJECTED")
 
 
+def qualify_exclusive_origin_recovery(receiver, program_api, program, mandate, prior):
+    """Recover only an exclusive origin with a verified rollback before EVALUATE.
+    The existing reservation remains immutable. No historical lease or verdict
+    is adopted. A recovery consumes a single continuation of that reservation.
+    """
+    if program is None or "exclusive_stage_run" not in program["_spec"]:
+        return None
+    material=program_api["admission_material"](receiver,program["_identity"],program["_spec"],program["predecessors"])
+    slot=material["exclusive_stage_key"]
+    owner=program_api["_owners"](program_api["_admissions"](receiver)).get(slot)
+    if owner is None:
+        return None
+    old=json.loads(owner["body"][len(program_api["ADMISSION_PREFIX"]):])
+    if old==material:
+        return None
+    code="PROGRAM_EXCLUSIVE_ORIGIN_RECOVERY_UNVERIFIED"
+    old_run=old.get("consumer",{}).get("run_id")
+    require(program["entry_stage"] is True and not program["predecessors"]
+            and isinstance(old_run,str) and old_run.isdigit() and int(old_run)<int(receiver.run)
+            and old=={**material,"consumer":{**material["consumer"],"run_id":old_run}}
+            and isinstance(prior,dict) and prior.get("source_run_id")==old_run
+            and prior.get("effect_authority") is False
+            and prior.get("proof",{}).get("mandate")==mandate
+            and prior["proof"].get("attempts_used")==0,code)
+    # Refuse an already recovered reservation before reading or issuing work.
+    program_api["check_origin_recovery_available"](receiver,owner["id"])
+    root=f"repos/{receiver.repo}/actions"
+    run=receiver.gh(f"{root}/runs/{old_run}")
+    require(str(run.get("id"))==old_run and run.get("status")=="completed"
+            and run.get("conclusion")=="failure" and run.get("run_attempt")==1
+            and recovery_channel(run)=="native" and run.get("head_sha")==prior["source_head_sha"],code)
+    def rows(endpoint,key):
+        pages=receiver.gh(endpoint,"--paginate","--slurp")
+        require(isinstance(pages,list) and bool(pages),code)
+        out=[x for page in pages for x in page[key]]
+        require(all(page.get("total_count")==len(out) for page in pages)
+                and len({x["id"] for x in out})==len(out),code)
+        return out
+    jobs=recovery_job(rows(f"{root}/runs/{old_run}/attempts/1/jobs?per_page=100","jobs"),"native")
+    require(len(jobs)==1 and jobs[0].get("status")=="completed"
+            and jobs[0].get("conclusion")=="failure"
+            and str(jobs[0].get("run_id"))==old_run
+            and jobs[0].get("head_sha")==run["head_sha"],code)
+    logs=terminal_actions_job_log(receiver,jobs[0])
+    require(isinstance(logs,bytes) and
+            b'violates check constraint "lf_execution_pins_v1_pin_payload_check"' in logs
+            and b"lf_native_sandbox_claim_v1" in logs
+            and b"NATIVE_PG17_CLAIMED=" not in logs,code)
+    artifacts=[a for a in rows(f"{root}/runs/{old_run}/artifacts?per_page=100","artifacts")
+               if a.get("name")=="lf-native-issue-receiver-receipt"]
+    require(len(artifacts)==1 and artifacts[0]["id"]==prior["artifact_id"]
+            and artifacts[0].get("digest")==prior["archive_digest"],code)
+    downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{prior['artifact_id']}/zip"],
+        capture_output=True,check=False,timeout=30)
+    require(downloaded.returncode==0,code)
+    native=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
+    verified=native["read_recovery_archive"](downloaded.stdout,artifacts[0],run,mandate,include_receipt=True)
+    receipt=verified.pop("receipt")
+    require(verified==prior,code)
+    gate=receipt.get("exit_gate") or {}
+    rb=gate.get("canonical_readback") or {}
+    e=rb.get("execution") or {}
+    offer=rb.get("offer") or {}
+    proof=verified["proof"]
+    eid="EXEC-NATIVE-"+old_run
+    require(receipt.get("state")=="NATIVE_OPERATION_NOT_COMPLETED" and receipt.get("execution_id")==eid
+            and receipt.get("reason")=="NATIVE_PG17_SQL_FAILED" and receipt.get("history")==[]
+            and gate.get("state")=="NONTERMINAL_OR_UNVERIFIED"
+            and gate.get("durable_resume_attested") is False
+            and e.get("execution_id")==eid and e.get("status")=="IN_PROGRESS"
+            and e.get("cursor_step")==program["stage_id"] and e.get("steps_clean")==0
+            and e.get("effect_authority") is False and e.get("lease")=={"fence":0,"held":False}
+            and e.get("ledger",{}).get("attempts")==0
+            and offer.get("state")=="OPEN" and offer.get("effect_authority") is False
+            and offer.get("offer",{}).get("status")=="QUEUED"
+            and offer["offer"].get("execution_id")==eid and offer["offer"].get("cursor_step")==program["stage_id"]
+            and offer["offer"].get("run_id")==old_run and offer["offer"].get("head_sha")==run["head_sha"]
+            and proof.get("program_binding")==admitted_program_binding(program)
+            and proof.get("last_failures")=={} and proof["ledger_readback"].get("total")==0
+            and receiver.gh(f"{root}/runs/{old_run}")==run,code)
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    return {"origin_comment_id":owner["id"],"source_run_id":old_run,
+            "source_head_sha":run["head_sha"],"archive_digest":prior["archive_digest"],
+            "artifact_id":prior["artifact_id"],"terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
+            "rollback_before_evaluate":True,"attempts_used":0,"effect_authority":False}
+
+
 def claim_program_stage(program_api, receiver, program):
     if program is None:
         return None
-    program=program_api["claim_program_stage"](receiver,program)
+    recovery=program.get("_origin_recovery")
+    if recovery is None:
+        program=program_api["claim_program_stage"](receiver,program)
+    else:
+        program=program_api["claim_origin_recovery"](receiver,program,recovery)
     if program["admission_comment_id"] is not None:
         print("LF_NATIVE_PROGRAM_STAGE_ADMITTED="+compact(program_api["public_view"](program)),flush=True)
     return program
@@ -3486,6 +3577,11 @@ def _run(receiver,native_dispatch):
         # new archive read or inherited retry authority.
         mandate=None
         prior=None
+    if program is not None and "exclusive_stage_run" in program["_spec"]:
+        recovered=qualify_exclusive_origin_recovery(receiver,program_api,program,mandate,prior)
+        if recovered is not None:
+            program={**program,"_origin_recovery":recovered}
+            program_box[0]=program
     owner="native:"+str(receiver.gh(f"repos/{receiver.repo}")["owner"]["id"])+":"+receiver.run
     receipt_path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
     if parent_steps is None:
