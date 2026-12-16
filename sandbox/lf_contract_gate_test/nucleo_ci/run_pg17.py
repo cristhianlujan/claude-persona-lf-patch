@@ -1618,12 +1618,28 @@ INSERT INTO transversal.decision_log VALUES
                     psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
                          "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
                          + ",".join(sql_literal(x) for x in values) + ");")
+            r_p1 = path.name.endswith("_lf_nucleo_rules_as_data_p1_v1.sql")
+            if r_p1:
+                r_p1_snapshot = """SELECT jsonb_build_object(
+                    'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),
+                    'applications',(SELECT jsonb_agg(to_jsonb(a) ORDER BY regla,nodo) FROM plataforma.nucleo_aplicaciones a),
+                    'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM plataforma.nucleo_reglas r));"""
+                r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
             replay,recovery = replay_governed_migration(
                 name,path,migration_sql,admitted=admitted_recovery)
             if replay.returncode:
                 # A repaired sandbox artifact is not an exact-HEAD PASE PASS.
                 # The admitted port owns continuation and independent revalidation.
                 replay.check_returncode()
+            if r_p1:
+                if psql(name, r_p1_snapshot).stdout.strip() != r_p1_before:
+                    raise RuntimeError("R_P1_RULE_HISTORY_DRIFT")
+                r_p1_test = ROOT / "supabase/tests/lf_rules_as_data_p1_pg17.sql"
+                r_p1_result = psql(name, r_p1_test.read_text(encoding="utf-8"), check=False)
+                print(r_p1_result.stdout + r_p1_result.stderr, flush=True)
+                if (r_p1_result.returncode or "R_P1_E1_E2_E3_PG17_PASS 16/16" not in r_p1_result.stderr
+                        or psql(name, r_p1_snapshot).stdout.strip() != r_p1_before):
+                    raise RuntimeError("R_P1_PG17_OR_HISTORY_FAILED")
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)
                 if (replay.stderr.count("MN2_FINAL_PUBLISHED ") != 2

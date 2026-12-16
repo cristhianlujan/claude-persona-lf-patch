@@ -1,17 +1,26 @@
 -- E1-E3 only. Draft for independent review; no publication or PEP runtime change.
 BEGIN;
 
--- E1: the four decision effects are the CONDUCTA vocabulary.
--- DEFINICION is an existing distinct nature, not a PEP decision.
-INSERT INTO plataforma.config_global
-(scope,config_key,config_value,value_type,value_status,description,valid_from)
-VALUES ('NUCLEO','EFECTOS_CONDUCTA','["PERMITIR","BLOQUEAR","ESPERAR","CORREGIR"]',
-        'JSON','REAL','Vocabulario de decisiones del PDP de Plataforma',now());
-
-ALTER TABLE plataforma.nucleo_regla_versiones
- ADD CONSTRAINT nucleo_versiones_efecto_v1
- CHECK (efecto IN ('PERMITIR','BLOQUEAR','ESPERAR','CORREGIR',
-                   'CALCULAR','CLASIFICAR','DEFINIR','FORMATEAR'));
+-- E1: append effects by publishing a successor of the existing config key.
+-- Preserve every previous member, metadata and historical version.
+DO $config$
+DECLARE v plataforma.config_global%ROWTYPE; next0 jsonb;
+BEGIN
+ SELECT * INTO v FROM plataforma.config_global
+ WHERE scope='NUCLEO' AND config_key='EFECTOS_CONDUCTA' AND valid_from<=now()
+ ORDER BY valid_from DESC LIMIT 1;
+ IF NOT FOUND OR jsonb_typeof(v.config_value::jsonb) IS DISTINCT FROM 'array' THEN
+   RAISE EXCEPTION 'NUCLEO_EFECTO_CONFIG_INVALIDO' USING HINT='Restaurar la versión vigente del vocabulario de conducta antes de agregar efectos.';
+ END IF;
+ next0:=v.config_value::jsonb;
+ IF NOT next0 @> '["ESPERAR"]'::jsonb THEN next0:=next0||'["ESPERAR"]'::jsonb; END IF;
+ IF NOT next0 @> '["CORREGIR"]'::jsonb THEN next0:=next0||'["CORREGIR"]'::jsonb; END IF;
+ IF next0 IS DISTINCT FROM v.config_value::jsonb THEN
+   INSERT INTO plataforma.config_global
+   (scope,config_key,config_value,value_type,value_status,description,valid_from)
+   VALUES(v.scope,v.config_key,next0::text,v.value_type,v.value_status,v.description,now());
+ END IF;
+END $config$;
 
 CREATE FUNCTION plataforma.fn_nucleo_efecto_vocabulario_v1()
 RETURNS trigger LANGUAGE plpgsql
@@ -76,83 +85,10 @@ CREATE TRIGGER trg_nucleo_error_familia_v1
  EXECUTE FUNCTION plataforma.fn_nucleo_error_familia_v1();
 
 INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion) VALUES
+ ('NUCLEO_EFECTO_CONFIG_INVALIDO','INTERNO','Vocabulario de conducta ausente o inválido','Restaurar la versión vigente del vocabulario de conducta.'),
  ('NUCLEO_EFECTO_INVALIDO','PROPUESTA','Efecto ajeno al vocabulario de la naturaleza','Elegir un efecto del vocabulario vigente de la naturaleza.'),
  ('NUCLEO_ERROR_ACCION_INVALIDA','INTERNO','Significado o acción correctiva insuficiente','Registrar significado y acción de al menos diez caracteres.'),
  ('NUCLEO_ERROR_CODIGO_INVALIDO','INTERNO','Código sin prefijo de familia activa','Usar prefijo de familia activa o NUCLEO_ histórico.'),
  ('NUCLEO_ERROR_PEP_INVALIDO','INTERNO','Puerta sin identidad de PEP registrado','Indicar un nodo MODULO.* registrado como puerta.');
 
--- PG17 functional regression, exercised by migration replay. All fixture writes
--- are rolled back in the inner subtransaction, including candidate hashes.
-DO $test$
-DECLARE r plataforma.nucleo_regla_versiones%ROWTYPE; e text; msg text;
- before0 jsonb; after0 jsonb; n int:=0;
-BEGIN
- SELECT coalesce(jsonb_agg(to_jsonb(v) ORDER BY regla,version),'[]') INTO before0
- FROM plataforma.nucleo_regla_versiones v;
- SELECT v.* INTO r FROM plataforma.nucleo_regla_versiones v
- JOIN plataforma.nucleo_reglas k ON k.codigo=v.regla
- WHERE k.naturaleza='CONDUCTA' AND v.estado='PUBLICADA' ORDER BY v.regla,v.version LIMIT 1;
- IF NOT FOUND THEN RAISE EXCEPTION 'R_P1_FIXTURE_MISSING'; END IF;
- IF (SELECT count(*) FROM plataforma.nucleo_nodos WHERE nivel='MODULO' AND
-    (codigo,padre) IN (('MODULO.D06','ETAPA.ADMISION'),('MODULO.D07','ETAPA.CORRECCION'),
-    ('MODULO.PASE','ETAPA.VALIDACION'),('MODULO.CREATOR','ETAPA.CONSTRUCCION')))<>4 THEN
-   RAISE EXCEPTION 'R_P1_NODE_MAPPING_FAILED';
- END IF;
- BEGIN
-   FOREACH e IN ARRAY ARRAY['PERMITIR','BLOQUEAR','ESPERAR','CORREGIR'] LOOP
-     INSERT INTO plataforma.nucleo_regla_versiones(regla,titulo,descripcion,condicion,efecto,autoridad,impacto,origen,ficha,plazo_dias)
-     VALUES(r.regla,r.titulo,r.descripcion,r.condicion,e,r.autoridad,r.impacto,r.origen,r.ficha,r.plazo_dias);
-     n:=n+1;
-   END LOOP;
-   FOREACH e IN ARRAY ARRAY['AVISAR','CALCULAR','INVALIDO'] LOOP
-     BEGIN
-       INSERT INTO plataforma.nucleo_regla_versiones(regla,titulo,descripcion,condicion,efecto,autoridad,impacto,origen,ficha,plazo_dias)
-       VALUES(r.regla,r.titulo,r.descripcion,r.condicion,e,r.autoridad,r.impacto,r.origen,r.ficha,r.plazo_dias);
-       RAISE EXCEPTION 'R_P1_EXPECTED_REJECTION';
-     EXCEPTION WHEN raise_exception THEN
-       GET STACKED DIAGNOSTICS msg=MESSAGE_TEXT;
-       IF msg<>'NUCLEO_EFECTO_INVALIDO' THEN RAISE; END IF;
-       n:=n+1;
-     END;
-   END LOOP;
-   INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion)
-    VALUES ('SECURITY_R_P_ONE_TEST','MODULO.D06','Significado de prueba aislada','Corregir el valor de prueba aislada'),
-           ('NUCLEO_R_P_ONE_TEST','PROPUESTA','Significado de prueba aislada','Corregir el valor de prueba aislada');
-   n:=n+2;
-   BEGIN
-     INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion)
-      VALUES ('UNKNOWN_R_P_ONE_TEST','MODULO.D06','Significado de prueba aislada','Corregir el valor de prueba aislada');
-     RAISE EXCEPTION 'R_P1_EXPECTED_REJECTION';
-   EXCEPTION WHEN raise_exception THEN
-     GET STACKED DIAGNOSTICS msg=MESSAGE_TEXT;
-     IF msg<>'NUCLEO_ERROR_CODIGO_INVALIDO' THEN RAISE; END IF; n:=n+1;
-   END;
-   BEGIN
-     INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion)
-      VALUES ('SECURITY_R_P_ONE_BAD_PEP','GLOBAL','Significado de prueba aislada','Corregir el valor de prueba aislada');
-     RAISE EXCEPTION 'R_P1_EXPECTED_REJECTION';
-   EXCEPTION WHEN raise_exception THEN
-     GET STACKED DIAGNOSTICS msg=MESSAGE_TEXT;
-     IF msg<>'NUCLEO_ERROR_PEP_INVALIDO' THEN RAISE; END IF; n:=n+1;
-   END;
-   BEGIN
-     INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion)
-      VALUES ('SECURITY_R_P_ONE_BAD_ACTION','MODULO.D06','Significado de prueba aislada','');
-     RAISE EXCEPTION 'R_P1_EXPECTED_REJECTION';
-   EXCEPTION WHEN raise_exception THEN
-     GET STACKED DIAGNOSTICS msg=MESSAGE_TEXT;
-     IF msg<>'NUCLEO_ERROR_ACCION_INVALIDA' THEN RAISE; END IF; n:=n+1;
-   END;
-   RAISE EXCEPTION 'R_P1_ROLLBACK_FIXTURES';
- EXCEPTION WHEN raise_exception THEN
-   GET STACKED DIAGNOSTICS msg=MESSAGE_TEXT;
-   IF msg<>'R_P1_ROLLBACK_FIXTURES' THEN RAISE; END IF;
- END;
- SELECT coalesce(jsonb_agg(to_jsonb(v) ORDER BY regla,version),'[]') INTO after0
- FROM plataforma.nucleo_regla_versiones v;
- IF before0 IS DISTINCT FROM after0 OR EXISTS (SELECT 1 FROM plataforma.nucleo_errores
-    WHERE codigo IN ('SECURITY_R_P_ONE_TEST','NUCLEO_R_P_ONE_TEST'))
-    OR n<>12 THEN RAISE EXCEPTION 'R_P1_REGRESSION_OR_ROLLBACK_FAILED'; END IF;
- RAISE NOTICE 'R_P1_E1_E2_E3_PG17_PASS 12/12; four nodes; exact rule history preserved';
-END $test$;
 COMMIT;
