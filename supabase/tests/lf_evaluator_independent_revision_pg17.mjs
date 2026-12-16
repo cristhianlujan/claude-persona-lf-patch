@@ -481,6 +481,10 @@ export async function run(pgliteDist, fixturePath) {
       assert.deepEqual(await value("SELECT jsonb_agg(to_jsonb(r) ORDER BY revision_sha256) value FROM private.lf_component_revisions_v1 r"),originalRevisions);
       const a1=await value("SELECT max(activation_id) value FROM private.lf_component_activations_v1 WHERE revision_sha256=$1",[candidate.revision_sha256]);
       const payload=await value("SELECT public.lf_creator_current_revision_material_v1()->'revision_payload'->'judges' value");
+      const originalPayload=JSON.stringify(payload);
+      const originalMinimum=payload.find(j=>j.judge_code===j18).pass_if.pass_minimum;
+      assert.ok(Array.isArray(originalMinimum));
+      assert.ok(!originalMinimum.includes('l09_major_fixture'));
       const resolveMethod=async (id,basePayload=payload)=> {
         const resolved=await value("SELECT private.lf_component_resolve_pins_v1('EVALUATOR',$1::jsonb,jsonb_build_object($2::text,$3::bigint)) value",[JSON.stringify(basePayload),subject,id]);
         return resolved?.find(j=>j.judge_code===j18)?.pass_if?.native_evaluation_method?.version ?? null;
@@ -515,7 +519,14 @@ export async function run(pgliteDist, fixturePath) {
       await link(a12.activation,a2.activation,'INCOMPATIBLE');
       assert.equal(await resolveMethod(a1),'L09_FIXTURE_V1_2');
       const majorPayload=await value("SELECT public.lf_creator_current_revision_material_v1()->'revision_payload'->'judges' value");
+      assert.ok(majorPayload.find(j=>j.judge_code===j18).pass_if.pass_minimum.includes('l09_major_fixture'));
       assert.equal(await resolveMethod(a2.activation,majorPayload),'L09_FIXTURE_V2');
+      // A newly required criterion must never leak into an old pinned consumer.
+      const retained=await value("SELECT private.lf_component_resolve_pins_v1('EVALUATOR',$1::jsonb,jsonb_build_object($2::text,$3::bigint)) value",
+        [originalPayload,subject,a1]);
+      assert.deepEqual(retained.find(j=>j.judge_code===j18).pass_if.pass_minimum,originalMinimum);
+      assert.ok(!retained.find(j=>j.judge_code===j18).pass_if.pass_minimum.includes('l09_major_fixture'));
+      assert.equal(JSON.stringify(payload),originalPayload);
       await assert.rejects(query("DELETE FROM private.lf_component_succession_v1"),/LF_COMPONENT_HISTORY_IMMUTABLE/);
       assert.equal(await value("SELECT has_table_privilege('service_role','private.lf_component_succession_v1','INSERT') value"),false);
       await revoke(minor2,a12.qualification,await train('REVOKE',minor2));
