@@ -5,7 +5,7 @@ from io import BytesIO
 from pathlib import Path
 from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
-from renderer import P, LOGO, PHOTO, IDENTITY, CHANNELS, OUTPUTS, HTML_OUT, RECEIPTS, AUDIT_JS, LOGO_URL, PHOTO_URL, PHOTO_HASH, CHROMIUM, setup_local_assets, ensure_assets, verify_private_candidate, manifest_html, audit_script, overflow_script, PRIVATE_CANDIDATE_SCOPE, PRIVATE_CANDIDATE_POLICY
+from renderer import P, LOGO, PHOTO, IDENTITY, CHANNELS, OUTPUTS, HTML_OUT, RECEIPTS, AUDIT_JS, LOGO_URL, PHOTO_URL, PHOTO_HASH, CHROMIUM, setup_local_assets, ensure_assets, verify_private_candidate, manifest_html, audit_script, overflow_script, social_brief, social_brief_digest, PRIVATE_CANDIDATE_SCOPE, PRIVATE_CANDIDATE_POLICY
 
 
 def sha(path: Path) -> str:
@@ -13,7 +13,9 @@ def sha(path: Path) -> str:
 
 
 
-def run_qa(*, resolution=None, channel=None, synthetic=False, private_candidate=None):
+def run_qa(*, resolution=None, channel=None, synthetic=False, private_candidate=None, creative_brief=None):
+    if creative_brief is not None and (private_candidate is None or channel != "social"):
+        raise ValueError("CREATIVE_BRIEF_PRIVATE_SOCIAL_ONLY")
     binding = None
     selected = None
     ui = None
@@ -108,11 +110,11 @@ def run_qa(*, resolution=None, channel=None, synthetic=False, private_candidate=
                     and receipt.get('photo_official') is False and receipt.get('effect_authority') is False
                     and receipt.get('resolution_binding') is None
                     and verify_private_candidate(private_candidate)[0] == binding)
-                checks['manifest_template_replay'] = HTML_OUT[name].read_text(encoding='utf-8') == manifest_html(name, colors, selected, ui)
+                checks['manifest_template_replay'] = HTML_OUT[name].read_text(encoding='utf-8') == manifest_html(name, colors, selected, ui, creative_brief=creative_brief)
                 checks['live_overflow'] = page.evaluate(overflow_script(name, ui))
                 checks['photo_bottom'] = checks['photo_bottom'] and all(abs(x['bottom_gap']) <= 1 for x in audit['photos'])
             if selected is not None:
-                checks['composition_template_replay'] = HTML_OUT[name].read_text(encoding='utf-8') == manifest_html(name, colors, selected, ui)
+                checks['composition_template_replay'] = HTML_OUT[name].read_text(encoding='utf-8') == manifest_html(name, colors, selected, ui, creative_brief=creative_brief)
                 checks['composition_live_overflow'] = page.evaluate(overflow_script(name, ui))
                 if name == 'mobile':
                     checks[('composition_mobile_operational' if ui is not None else 'composition_mobile_frozen')] = page.locator('.photo-stage').count() == 0
@@ -128,6 +130,13 @@ def run_qa(*, resolution=None, channel=None, synthetic=False, private_candidate=
                     if name=='social':
                         checks['composition_text_contrast_roles'] = page.locator('.copyCol .highlight-coral').evaluate('e=>getComputedStyle(e).color')==rgb('cta') and page.locator('.badge.commission').evaluate('e=>getComputedStyle(e).color')==rgb('ink')
                     checks['photo_bottom'] = checks['photo_bottom'] and all(abs(x['bottom_gap']) <= 1 for x in audit['photos'])
+            if creative_brief is not None:
+                b = social_brief(creative_brief)
+                expected = {' .top .badge': b['label'], '.kicker': b['kicker'], '.h1': b['headline']+' '+b['emphasis'], '.body': b['body'], '.badge.commission': b['badge'], '.cta': b['cta'], '.helper': b['helper']}
+                checks['creative_brief_bound'] = receipt.get('creative_brief_sha256') == social_brief_digest(b)
+                if 'direction' in b:
+                    checks['creative_direction_applied'] = page.locator('#social-creative-direction').count() == 1 and page.locator('.h1').evaluate('e=>parseInt(getComputedStyle(e).fontSize)') == b['direction']['headline_px']
+                checks['creative_copy_exact'] = all(page.locator(selector.strip()).count() == 1 and page.locator(selector.strip()).is_visible() and page.locator(selector.strip()).text_content() == text for selector, text in expected.items())
             rows.append({
                 'channel': name,
                 'png': OUTPUTS[name].name,

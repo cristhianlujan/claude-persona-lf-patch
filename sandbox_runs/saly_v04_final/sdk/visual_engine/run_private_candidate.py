@@ -16,6 +16,7 @@ def main():
     parser.add_argument('--inventory-sha256', required=True)
     parser.add_argument('--manifest', type=Path, required=True)
     parser.add_argument('--manifest-sha256', required=True)
+    parser.add_argument('--creative-brief', type=Path, help='Optional SOCIAL candidate brief; other channels remain unchanged.')
     args = parser.parse_args()
     raw = args.inventory.read_bytes()
     if hashlib.sha256(raw).hexdigest() != args.inventory_sha256:
@@ -34,6 +35,15 @@ def main():
     from qa_checks import run_qa
     spec = {'inventory_path': args.inventory, 'inventory_sha256': args.inventory_sha256,
             'manifest_path': args.manifest, 'manifest_sha256': args.manifest_sha256}
+    if args.creative_brief is not None:
+        from renderer import P, OUTPUTS, CHANNELS, verify_private_candidate, manifest_html, render_html
+        brief = json.loads(args.creative_brief.read_text(encoding='utf-8'))
+        binding, colors = verify_private_candidate(spec)
+        P.mkdir(parents=True, exist_ok=True)
+        html = manifest_html('social', colors, binding.get('composition'), binding.get('operational_ui'), creative_brief=brief)
+        render_html('social', html, CHANNELS['social'], OUTPUTS['social'], private_candidate=spec, creative_brief=brief)
+        result = run_qa(private_candidate=spec, channel='social', creative_brief=brief)
+        return 0 if result['passed'] == 1 else 2
     render_private_candidate(spec)
     result = run_qa(private_candidate=spec)
     return 0 if result['passed'] == 4 else 2

@@ -403,15 +403,17 @@ body{{width:1600px;height:900px}} .canvas{{padding:34px 44px}} .grid{{display:gr
 </div></div></body></html>'''
 
 
-def render_html(name: str, html: str, size: tuple[int, int], out_path: Path, *, resolution=None, synthetic=False, private_candidate=None) -> dict:
+def render_html(name: str, html: str, size: tuple[int, int], out_path: Path, *, resolution=None, synthetic=False, private_candidate=None, creative_brief=None) -> dict:
     binding = None
     ui = None
+    if creative_brief is not None and (private_candidate is None or name != "social"):
+        raise ValueError("CREATIVE_BRIEF_PRIVATE_SOCIAL_ONLY")
     if private_candidate is not None:
         if resolution is not None or synthetic:
             raise ValueError('PRIVATE_CANDIDATE_MIXED_SCOPE_FORBIDDEN')
         binding, colors = verify_private_candidate(private_candidate)
         ui = binding.get("operational_ui")
-        if html != manifest_html(name, colors, binding.get("composition"), binding.get("operational_ui")):
+        if html != manifest_html(name, colors, binding.get("composition"), binding.get("operational_ui"), creative_brief=creative_brief):
             raise ValueError('PRIVATE_CANDIDATE_TEMPLATE_MISMATCH')
     if resolution is not None:
         from supabase_manifest_resolver import operational_ui
@@ -452,6 +454,8 @@ def render_html(name: str, html: str, size: tuple[int, int], out_path: Path, *, 
             raise ValueError('PRIVATE_CANDIDATE_BINDING_CHANGED')
         receipt.update(asset_scope=PRIVATE_CANDIDATE_SCOPE, policy=PRIVATE_CANDIDATE_POLICY,
                        private_candidate_binding=binding, photo_official=False, effect_authority=False)
+    if creative_brief is not None:
+        receipt['creative_brief_sha256'] = social_brief_digest(creative_brief)
     RECEIPTS[name].write_text(json.dumps(receipt, ensure_ascii=False, indent=2), encoding='utf-8')
     return receipt
 
@@ -565,14 +569,101 @@ def apply_operational_ui(name, html, colors, ui):
     return html
 
 
-def manifest_html(name, colors, selected=None, ui=None):
+def social_brief(brief):
+    """Candidate-only plain-text input, supplied by creative direction, not generated here."""
+    import re
+    limits = {'objective': 180, 'audience': 120, 'label': 35, 'kicker': 35,
+              'headline': 58, 'emphasis': 32, 'body': 150, 'badge': 32,
+              'cta': 24, 'helper': 110}
+    if not isinstance(brief, dict) or set(brief) not in (set(limits), set(limits) | {'direction'}):
+        raise ValueError('SOCIAL_BRIEF_FIELDS_INVALID')
+    for key, limit in limits.items():
+        value = brief[key]
+        if not isinstance(value, str) or not value.strip() or value != value.strip() or len(value) > limit or re.search(r'[\x00-\x1f\x7f<>]', value):
+            raise ValueError('SOCIAL_BRIEF_TEXT_INVALID:'+key)
+    result = dict(brief)
+    if 'direction' in result:
+        result['direction'] = social_direction(result['direction'])
+    return result
+
+
+def social_direction(direction):
+    """Bounded design decisions, not arbitrary CSS; candidate only."""
+    fields = {'layout', 'photo_side', 'photo_share', 'headline_px', 'gap_px', 'photo_height_pct'}
+    if not isinstance(direction, dict) or set(direction) != fields:
+        raise ValueError('SOCIAL_DIRECTION_FIELDS_INVALID')
+    if direction['layout'] not in ('split', 'headline_first') or direction['photo_side'] not in ('left', 'right'):
+        raise ValueError('SOCIAL_DIRECTION_LAYOUT_INVALID')
+    for key, low, high in (('photo_share', 42, 58), ('headline_px', 52, 84), ('gap_px', 16, 44), ('photo_height_pct', 84, 100)):
+        if type(direction[key]) is not int or not low <= direction[key] <= high:
+            raise ValueError('SOCIAL_DIRECTION_RANGE_INVALID:'+key)
+    return dict(direction)
+
+
+def apply_social_direction(html, direction):
+    d = social_direction(direction)
+    photo = 1 if d['photo_side'] == 'left' else 2
+    copy = 3 - photo
+    widths = [100-d['photo_share'], d['photo_share']]
+    if photo == 1:
+        widths.reverse()
+    css = (f'.wrap{{gap:32px}}.hero{{grid-template-columns:minmax(0,{widths[0]}fr) minmax(0,{widths[1]}fr);gap:{d["gap_px"]}px}}'
+           f'.copyCol{{min-width:0;gap:{d["gap_px"]}px;padding-right:0}}.copyCol .h1{{font-size:{d["headline_px"]}px;overflow-wrap:anywhere}}'
+           f'.photoCol{{grid-column:{photo};min-width:0;align-content:stretch}}.photoCol .photo-stage{{height:100%;aspect-ratio:auto;align-self:stretch}}'
+           f'.photo-stage .person{{height:{d["photo_height_pct"]}%;max-width:100%}}'
+           '.copyCol .body{font-size:28px}.copyCol .helper{font-size:18px}.copyCol .cta{min-height:60px;font-size:20px;width:max-content!important;max-width:100%}')
+    if d['layout'] == 'split':
+        css += f'.copyCol{{grid-column:{copy};grid-row:1;align-content:center}}.photoCol{{grid-row:1}}'
+    else:
+        css += ('.hero{grid-template-rows:auto auto auto auto auto minmax(0,1fr);align-content:start}.copyCol{display:contents}'
+                '.copyCol .kicker{grid-column:1/-1;grid-row:1}.copyCol .h1{grid-column:1/-1;grid-row:2;max-width:100%;line-height:1.06}'
+                f'.copyCol .body{{grid-column:{copy};grid-row:3;align-self:start}}.copyCol .badgeRow{{grid-column:{copy};grid-row:4;align-self:start}}'
+                f'.copyCol .cta{{grid-column:{copy};grid-row:5;align-self:start}}.copyCol .helper{{grid-column:{copy};grid-row:6;align-self:start}}'
+                '.photoCol{grid-row:3/7}')
+    if html.count('</head>'):
+        raise ValueError('SOCIAL_DIRECTION_TEMPLATE_DRIFT')
+    if html.count('<body>') != 1:
+        raise ValueError('SOCIAL_DIRECTION_TEMPLATE_DRIFT')
+    return html.replace('<body>', '<style id="social-creative-direction">'+css+'</style><body>', 1)
+
+
+def apply_social_brief(html, brief):
+    from html import escape
+    b = social_brief(brief)
+    slots = {'Pieza comercial 4:5': 'label', 'Comercial / Social': 'kicker',
+             'Tu sueldo trabajado, disponible para ': 'headline', 'avanzar hoy.': 'emphasis',
+             'Liquidez clara y trazabilidad visible para tomar decisiones con confianza, sin fricción y con una experiencia cercana.': 'body',
+             'Comisión S/ 0.00': 'badge', 'Conoce SALY': 'cta',
+             'Disponible para trabajadores con planilla conectada.': 'helper'}
+    # Resolve all original slots in one pass: a new literal cannot become a second replacement.
+    import re
+    for literal in slots:
+        if html.count(literal) != 1:
+            raise ValueError('SOCIAL_BRIEF_TEMPLATE_DRIFT')
+    return re.sub('|'.join(re.escape(k) for k in slots),
+                  lambda m: escape(b[slots[m[0]]]) + (' ' if slots[m[0]] == 'headline' else ''), html)
+
+
+def social_brief_digest(brief):
+    return sha256(json.dumps(social_brief(brief), ensure_ascii=False, sort_keys=True,
+                             separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
+def manifest_html(name, colors, selected=None, ui=None, *, creative_brief=None):
     import re
     mapping={v.upper():colors[k] for k,v in PALETTE.items()}
     mapping.update({"#E8F8ED":colors["plus_bg"],"#00A846":colors["plus_fg"]})
     html={"mobile":lambda:html_mobile(LOGO_URL),"web":lambda:html_web(LOGO_URL,PHOTO_URL),"slide":lambda:html_slide(LOGO_URL,PHOTO_URL),"social":lambda:html_social(LOGO_URL,PHOTO_URL)}[name]()
     html = re.sub(r"#[0-9a-fA-F]{6}(?![0-9a-fA-F])",lambda m:mapping.get(m[0].upper(),m[0]),html)
     html = apply_composition(name, html, colors, selected)
-    return apply_operational_ui(name, html, colors, ui) if ui is not None else html
+    html = apply_operational_ui(name, html, colors, ui) if ui is not None else html
+    if creative_brief is not None:
+        if name != "social":
+            raise ValueError("CREATIVE_BRIEF_CHANNEL_UNSUPPORTED")
+        html = apply_social_brief(html, creative_brief)
+        if 'direction' in creative_brief:
+            html = apply_social_direction(html, creative_brief['direction'])
+    return html
 
 
 def render_private_candidate(spec):
