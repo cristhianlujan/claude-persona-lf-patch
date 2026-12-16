@@ -542,6 +542,71 @@ class PaseRecovery(unittest.TestCase):
             print("LF_PROGRAM_D07_EXTERNAL_PASE_PG17=2_INHERITED; THIRD_REVALIDATED; FOURTH_REFUSED; UNIQUE_ADMISSION_FIXTURE; NO_GLOBAL_CLOSURE",flush=True)
 
 
+    def test_native_candidate_repairs_non_alias_against_independent_oracle(self):
+        import base64
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
+        logical="supabase/migrations/"+time.strftime("%Y%m%d%H%M%S",time.gmtime())+"_lf_recovery_candidate_probe.sql"
+        oracle_path="sandbox/lf_contract_gate_test/fixture_acceptance.sql"
+        source="BEGIN; INSERT INTO fixture_target VALUES(-1); COMMIT;\\n"
+        candidate="BEGIN; INSERT INTO fixture_target VALUES(7); COMMIT;\\n"
+        wrong="BEGIN; INSERT INTO fixture_target VALUES(0); COMMIT;\\n"
+        oracle="DO $ BEGIN IF (SELECT count(*) FROM fixture_target WHERE value=7)<>1 THEN RAISE EXCEPTION 'FIXTURE_ACCEPTANCE_FAILED'; END IF; END $;"
+        identity={"repository":"fixture/recovery","branch":"fixture-recovery","pr_number":1,"tracking_issue":1}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); path=root/logical; path.parent.mkdir(parents=True);path.write_text(source)
+            oracle_file=root/oracle_path;oracle_file.parent.mkdir(parents=True);oracle_file.write_text(oracle)
+            output=root/"out";output.mkdir()
+            for candidate_text,expected_state in ((wrong,"NEEDS_MORE_EVIDENCE"),(candidate,"REVALIDATED")):
+                candidate_sha=p.digest(candidate_text)[:40]
+                step={"step_id":"repair_migration","kind":"BUILD_CANDIDATE","purpose":"Recover exact failing acceptance",
+                      "criteria":["Original acceptance must pass"],"source_paths":[logical,oracle_path],
+                      "allowed_paths":[logical],"governed_source_operation":"ACTUALIZACION_DB_LF",
+                      "repair_candidate":{"source_path":logical,"candidate_sha":candidate_sha,"oracle_path":oracle_path},
+                      "source_sha256":{f"github://{identity['repository']}@{head}/{logical}":p.digest(source),
+                                       f"github://{identity['repository']}@{head}/{oracle_path}":p.digest(oracle)}}
+                config={"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","steps":[step]}
+                receiver0=SimpleNamespace(repo=identity["repository"],branch=identity["branch"],
+                                          pr_number=1,issue=1)
+                mandate=m["direct_mandate_identity"](receiver0,config)
+                receiver,db=self.carrier(root,str(uuid.uuid4().int%1000000000+1),head,mandate)
+                replay.psql(db,"CREATE TABLE fixture_target(value integer CHECK(value>=0));")
+                raw=candidate_text.encode()
+                def gh(url,*args):
+                    if url.endswith("/git/commits/"+candidate_sha):
+                        return {"sha":candidate_sha,"parents":[{"sha":head}],"tree":{"sha":"f"*40}}
+                    if url.endswith("/compare/"+head+"..."+candidate_sha):
+                        return {"status":"ahead","total_commits":1,"files":[{"filename":logical,"status":"modified"}]}
+                    if url.endswith("/contents/"+logical+"?ref="+candidate_sha):
+                        return {"path":logical,"type":"file","encoding":"base64","size":len(raw),
+                            "content":base64.b64encode(raw).decode(),
+                            "sha":hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\\x00"+raw).hexdigest()}
+                    raise AssertionError(url)
+                receiver.gh=gh
+                consumer=p.load_consumer()
+                def template(policy):
+                    return consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT","source","readback",
+                                 policy=policy,authorized_events=())
+                eid="fixture-"+uuid.uuid4().hex
+                init=m["admit_operation"](receiver,eid,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                           [step],template,{},config["scope"],mandate)
+                init.update(direct_mandate=mandate,prior_recovery=None,mandate_role="child",local_parent_execution_id=eid)
+                factory=p.Factory(receiver,eid,init,step,consumer,replay.psql,output,root)
+                result,record=replay.replay_governed_migration(db,path,source,admitted=factory,source_root=root)
+                self.assertNotEqual(result.returncode,0)
+                self.assertEqual(record["state"],expected_state)
+                self.assertEqual(path.read_text(),source)
+                self.assertEqual(replay.psql(db,"SELECT count(*) FROM fixture_target;").stdout.strip(),"0")
+                if expected_state=="REVALIDATED":
+                    self.assertEqual(record["reservation"]["attempts_used"],1)
+                    self.assertEqual(record["sufficiency"]["status"],"SUFFICIENT_FOR_LOCAL_ACCEPTANCE")
+                    self.assertEqual(record["revalidation"]["acceptance_readback"]["acceptance"]["returncode"],0)
+                    self.assertTrue(factory.adapter.continued)
+                else:
+                    self.assertNotIn("reservation",record)
+                    self.assertEqual(record["sufficiency"]["status"],"INSUFFICIENT")
+                    self.assertFalse(factory.adapter.continued)
+                print("LF_D07_NATIVE_CANDIDATE_ORACLE="+expected_state+" original_head_unchanged=true",flush=True)
+
     def test_structured_producer_obligation_readback(self):
         head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
         identity={"repository":"fixture/recovery","branch":"fixture-recovery",

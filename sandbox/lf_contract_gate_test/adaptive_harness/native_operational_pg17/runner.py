@@ -526,7 +526,10 @@ def resolve_incident(incident,consumer,port,policy=None):
     current=incident
     while True:
         graph,investigation=investigate_frontier(current,port)
-        record={"incident":current,"causal_graph":graph,"effect_authority":False}
+        record={"incident":current,"causal_graph":graph,"effect_authority":False,
+                "sufficiency":{"status":"INSUFFICIENT","reason":"ORIGINAL_ACCEPTANCE_NOT_REVALIDATED",
+                  "unresolved_count":len(graph["unresolved"]),
+                  "next_action":"INVESTIGATE_OR_CONSTRUCT_NATIVE_CANDIDATE"}}
         if investigation:
             record["investigation"]=investigation
         # The port is the existing admitted carrier. It must read back the
@@ -537,6 +540,7 @@ def resolve_incident(incident,consumer,port,policy=None):
                 and type(history.get("attempts_used")) is int and history["attempts_used"]>=0):
             # A terminal CI process can supply causal evidence before the
             # admitted mandate carrier is reachable. Never invent its budget.
+            record["sufficiency"]["next_action"]="ADMIT_EXISTING_RECOVERY_MANDATE"
             record.update(state="NEEDS_MORE_EVIDENCE",attempts_readback=history,
                           authority_verified=False)
             port.record(record)
@@ -547,10 +551,13 @@ def resolve_incident(incident,consumer,port,policy=None):
         if prior is not None:
             require(prior.get("mandate")==current["mandate"],"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
         if any(repeated_failed_identity(current,prior)):
+            record["sufficiency"]["next_action"]="RECONCILE_REPEATED_FAILED_IDENTITY"
             record.update(state="NO_PROGRESS",enforcement="NATIVE_REPAIR_REPEATED_NO_PROGRESS")
             port.record(record)
             return record
         if not budget["remaining"] or not graph["root_cause_verified"]:
+            record["sufficiency"]["next_action"]=("INVESTIGATE_OR_CONSTRUCT_NATIVE_CANDIDATE"
+                if budget["remaining"] else "RECOVER_AUTHORIZED_BUDGET_DISPOSITION")
             record.update(state="NEEDS_MORE_EVIDENCE" if budget["remaining"] else "BUDGET_EXHAUSTED")
             port.record(record)
             return record
@@ -566,6 +573,7 @@ def resolve_incident(incident,consumer,port,policy=None):
                 and set(proposal.get("frontier",[]))==set(graph["minimum_frontier"])
                 and isinstance(proposal.get("delta_ref"),str) and proposal["delta_ref"].strip()
                 and isinstance(proposal.get("authority_ref"),str) and proposal["authority_ref"].strip()):
+            record["sufficiency"]["next_action"]="CONSTRUCT_AND_QUALIFY_NATIVE_CANDIDATE"
             record.update(state="NEEDS_MORE_EVIDENCE",proposal=proposal)
             port.record(record)
             return record
@@ -592,6 +600,9 @@ def resolve_incident(incident,consumer,port,policy=None):
                 "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
         record.update(proposal=proposal,reservation=reserved,applied=applied,revalidation=validation)
         if validation.get("outcome")=="PASS":
+            record["sufficiency"]={"status":"SUFFICIENT_FOR_LOCAL_ACCEPTANCE",
+                "evidence_ref":validation["evidence_ref"],"artifact_sha256":validation["artifact_sha256"],
+                "global_completion_attested":False,"next_action":"CONTINUE_CANONICAL_NEXT_CONTRACT"}
             record.update(state="REVALIDATED")
             port.record(record)
             # Continuation belongs to the same carrier, not an invented
@@ -604,6 +615,7 @@ def resolve_incident(incident,consumer,port,policy=None):
                 and successor.get("outcome") in ("FAIL","BLOCKED","RETURN")
                 and successor.get("identity_verifiable") is True,
                 "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
+        record["sufficiency"]["next_action"]="INVESTIGATE_REVALIDATION_FAILURE"
         record.update(state="REVALIDATION_FAILED")
         port.record(record)
         current=successor
@@ -654,6 +666,7 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
        'source_paths',r.source_paths,'step_source_paths',c.input_required->'source_paths',
        'allowed_paths',c.input_required->'allowed_paths',
        'governed_source_operation',c.input_required->>'governed_source_operation',
+       'repair_candidate',c.input_required->'repair_candidate',
        'cursor',c.step_id)
        FROM public.lf_operation_execution e
        JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_kind='OPERATION_REVISION'
@@ -679,6 +692,9 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 and mandate.get("repository")==receiver.repo
                 and migration_paths.issubset(scope.get("source_paths") or []),
                 "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    replay_candidate=getattr(adapter,"replay_candidate",None)
+    require(scope.get("repair_candidate")==getattr(replay_candidate,"spec",None),
+            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
     # Verify the external terminal observation through the competent adapter
     # before reserving anything. No authority is inherited from a previous run.
     def bind_observation(raw):
@@ -1451,6 +1467,16 @@ def prepare_steps(receiver,root,steps):
                             for x in allowed),"NATIVE_CANDIDATE_SCOPE_INVALID")
         else:
             require(not step.get("allowed_paths"),"NATIVE_EVALUATION_WRITE_SCOPE_FORBIDDEN")
+        spec=step.get("repair_candidate")
+        if spec is not None:
+            require(kind=="BUILD_CANDIDATE" and isinstance(spec,dict)
+                and set(spec)=={"source_path","candidate_sha","oracle_path"}
+                and governed_migration_source(spec["source_path"])
+                and spec["source_path"] in step["allowed_paths"]
+                and isinstance(spec["candidate_sha"],str) and re.fullmatch(r"[a-f0-9]{40}",spec["candidate_sha"])
+                and isinstance(spec["oracle_path"],str) and spec["oracle_path"].endswith(".sql")
+                and spec["oracle_path"] in step["source_paths"] and spec["oracle_path"] not in step["allowed_paths"],
+                "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
         refs=[]
         source_hashes={}
         for path in step["source_paths"]:

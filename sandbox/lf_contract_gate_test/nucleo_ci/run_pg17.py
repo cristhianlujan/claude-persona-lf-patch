@@ -60,8 +60,8 @@ def changed_core(base, head):
 def run_cmd(args, *, data=None, check=True):
     return subprocess.run(args, input=data, text=True, capture_output=True, check=check, timeout=180)
 
-def psql(container, data, *, check=True):
-    return run_cmd(["docker", "exec", "-i", container, "psql", "-X", "-U", "postgres", "-d", "postgres",
+def psql(container, data, *, check=True, database="postgres"):
+    return run_cmd(["docker", "exec", "-i", container, "psql", "-X", "-U", "postgres", "-d", database,
                     "-v", "ON_ERROR_STOP=1", "-At"], data=data, check=check)
 
 
@@ -358,19 +358,27 @@ def replay_governed_migration(container,path,migration_sql,*,admitted=None,
     mandate. Ordinary CI without that context remains observation-only.
     A successful repair qualifies a different artifact, not the failing HEAD.
     """
-    result=sql_runner(container,migration_sql,check=False)
-    recovery=None
-    if result.returncode:
-        print(result.stdout + result.stderr,flush=True)
-        if migration_sql!=path.read_text(encoding="utf-8"):
-            raise RuntimeError("NATIVE_SOURCE_WORKTREE_MISMATCH")
-        context=admitted(container,path,result) if callable(admitted) else admitted
-        recovery=trace_terminal_replay_failure(container,path,result,admitted=context,
-                                               source_root=source_root,sql_runner=sql_runner)
-        if recovery.get("state")=="REVALIDATED":
-            print("LF_GOVERNED_MIGRATION_REVALIDATED candidate_only=true original_replay_failed=true",
-                  flush=True)
-    return result,recovery
+    prepare=getattr(admitted,"prepare_replay",None)
+    finish=getattr(admitted,"finish_replay",None)
+    if callable(prepare):
+        prepare(container,path,migration_sql)
+    try:
+        result=sql_runner(container,migration_sql,check=False)
+        recovery=None
+        if result.returncode:
+            print(result.stdout + result.stderr,flush=True)
+            if migration_sql!=path.read_text(encoding="utf-8"):
+                raise RuntimeError("NATIVE_SOURCE_WORKTREE_MISMATCH")
+            context=admitted(container,path,result) if callable(admitted) else admitted
+            recovery=trace_terminal_replay_failure(container,path,result,admitted=context,
+                                                   source_root=source_root,sql_runner=sql_runner)
+            if recovery.get("state")=="REVALIDATED":
+                print("LF_GOVERNED_MIGRATION_REVALIDATED candidate_only=true original_replay_failed=true",
+                      flush=True)
+        return result,recovery
+    finally:
+        if callable(finish):
+            finish()
 
 
 def sql_literal(value):
