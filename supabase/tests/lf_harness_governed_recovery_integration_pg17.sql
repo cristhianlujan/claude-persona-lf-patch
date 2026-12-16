@@ -294,10 +294,27 @@ BEGIN
 END $failure$;
 ROLLBACK;
 
--- Isolated candidate qualification after the exact installed release proof.
--- The existing plan is the entrypoint; all EKB changes are rolled back.
+-- Replay the exact proposed successor release through disposable Train authority.
+-- The existing plan remains the entrypoint; all fixture EKB changes are rolled back.
+\if :{?failure_lookup_release}
+UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE operation_code='ACTUALIZACION_DB_LF';
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+VALUES('EXEC-DB-TRAIN-PR12-'||left(:'failure_lookup_release_code',14)||'-R12','ACTUALIZACION_DB_LF','MIGRATION',:'failure_lookup_release_code',
+ 'cristhianlujan/claude-persona-lf-patch',:'failure_lookup_release','IN_PROGRESS',
+ '{"producer":"lf-migration-merge-train","pr":"12","train_run_id":"12"}');
+\i :failure_lookup_release
+DO $lookup_release$
+BEGIN
+ IF position('REPORTED_PATTERN' in (SELECT prosrc FROM pg_proc WHERE oid='private.lf_harness_current_failure_guidance_v1(text,text)'::regprocedure))=0
+ OR (SELECT md5(prosrc) FROM pg_proc WHERE oid='public.lf_harness_recovery_plan_v1(text)'::regprocedure)<>'d344e5fddcd2934270445fc15b1384fa'
+ THEN RAISE EXCEPTION 'D07_EKB_LOOKUP_RELEASE_NOT_INSTALLED'; END IF;
+ RAISE NOTICE 'LF_HARNESS_D07_EKB_LOOKUP_RELEASE_EXACT_PASS fixture_only=true';
+END $lookup_release$;
+BEGIN;
+\else
 BEGIN;
 \ir ../../sandbox/lf_contract_gate_test/adaptive_harness/failure_guidance_candidate.sql
+\endif
 DO $coverage$
 DECLARE id0 text:='EXEC-INC-3'; v record; g jsonb; r jsonb; n int:=0; a0 bigint;
  old_count bigint; started timestamptz:=clock_timestamp();
