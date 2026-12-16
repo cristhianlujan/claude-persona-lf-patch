@@ -26,7 +26,9 @@ class BlueprintTest(unittest.TestCase):
         layers=[]
         def add(lid,kind,box,keys,colors,weight,resource):
             layers.append({"id":lid,"kind":kind,"box":box,"instruction":"Ubicar "+lid+" en su caja y mantener jerarquía del mensaje.",
-                           "copy_keys":keys,"color_roles":colors,"font_weight":weight,"resource":resource})
+                           "copy_keys":keys,"color_roles":colors,"font_weight":weight,
+                           "text_layout": {"size_px":28,"line_height_px":34,"tracking_px":0,"align":"left","vertical_align":"center","wrap":True} if weight else None,
+                           "resource":resource})
         add("scene","generated",[420,420,660,600],[],[],None,"Retrato documental durante una pausa; sin marcas ni texto.")
         add("logo","logo",[64,56,160,52],[],[],None,"OFFICIAL_LOGO")
         for i,k in enumerate(k for k in brief if k not in ("objective","audience","cta")):
@@ -64,6 +66,9 @@ class BlueprintTest(unittest.TestCase):
     def test_altered_artifact(self):
         a=self.accept();a["payload"]["plan"]["blueprint"]["art"]="alterado"
         with self.assertRaisesRegex(ValueError,"BLUEPRINT_ARTIFACT_DRIFT"): bind_identity(a,self.strategy,self.raw,self.sha)
+    def test_invalid_typography(self):
+        r=copy.deepcopy(self.response);r["layers"][-1]["text_layout"]["size_px"]=1000
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_TYPOGRAPHY_GEOMETRY"): self.accept(r)
     def test_manifest_hash(self):
         with self.assertRaisesRegex(ValueError,"BLUEPRINT_MANIFEST_HASH"): identity_context(self.raw,"0"*64)
 

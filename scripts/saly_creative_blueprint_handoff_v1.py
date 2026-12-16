@@ -28,7 +28,7 @@ STAGES = (
 ART = """Desarrolla un concepto artístico completo a partir de la estrategia.
 Explora territorios visuales diferentes y referencias si están disponibles; declara qué referencias realmente consultaste. No copies una pieza ni limites la creatividad a recetas del motor.
 Selecciona y perfecciona una composición: narrativa, escena, estilo, iluminación, tipografía, color, jerarquía, ritmo, proporciones, espacio negativo, recorrido y recursos gráficos. Autocrítica antes de entregar.
-Describe cada elemento en capas ordenadas de fondo a frente, con caja x,y,ancho,alto, función, tratamiento y roles de identidad. Conserva todo copy literal del brief una sola vez; logo oficial y CTA no se redibujan. Elige libremente la cantidad, disposición y tipo de recursos que aportan al mensaje.
+Describe cada elemento en capas ordenadas de fondo a frente, con caja x,y,ancho,alto, función, tratamiento, roles de identidad y especificaciones tipográficas o de recurso. El orden de capas determina la profundidad; describe las relaciones y solapamientos intencionales. Conserva todo copy literal del brief una sola vez; logo oficial y CTA no se redibujan. Elige libremente la cantidad, disposición y tipo de recursos que aportan al mensaje.
 Los roles de color y pesos de fuente de identidad se conocen como restricciones, no dictan la composición. Los recursos nuevos se solicitan a producción; no los declares disponibles. Devuelve el blueprint, no una imagen ni parámetros de una plantilla. No hagas QA independiente ni declares producción autorizada."""
 
 def digest(x):
@@ -70,7 +70,8 @@ def request_blueprint(strategy, identity):
                  "response_fields": ["schema", "request_sha256", "concept", "exploration", "rationale",
                                      "direction", "backdrop_role", "layers", "self_critique"],
                  "direction_fields": ["scene", "style", "background", "typography", "hierarchy", "visual_impact"],
-                 "layer_fields": ["id", "kind", "box", "instruction", "copy_keys", "color_roles", "font_weight", "resource"],
+                 "layer_fields": ["id", "kind", "box", "instruction", "copy_keys", "color_roles", "font_weight", "text_layout", "resource"],
+                 "text_layout_fields": ["size_px", "line_height_px", "tracking_px", "align", "vertical_align", "wrap"],
                  "layer_kinds": ["text", "cta", "logo", "generated"], "effect_authority": False})
 
 def accept_blueprint(packet, response, strategy, identity):
@@ -110,13 +111,21 @@ def accept_blueprint(packet, response, strategy, identity):
         if kind in ("text", "cta"):
             require(keys and type(layer["font_weight"]) is int and layer["font_weight"] in identity["font_weights"]
                     and layer["resource"] is None and layer["color_roles"], "BLUEPRINT_TEXT_SPEC")
+            typography = layer["text_layout"]
+            fields(typography, " ".join(p["text_layout_fields"]), "BLUEPRINT_TYPOGRAPHY_FIELDS")
+            require(type(typography["size_px"]) is int and 0 < typography["size_px"] <= box[3]
+                    and type(typography["line_height_px"]) is int and typography["size_px"] <= typography["line_height_px"] <= box[3]
+                    and type(typography["tracking_px"]) in (int, float) and -typography["size_px"]/4 <= typography["tracking_px"] <= typography["size_px"]
+                    and typography["align"] in ("left", "center", "right", "justify")
+                    and typography["vertical_align"] in ("top", "center", "bottom") and type(typography["wrap"]) is bool,
+                    "BLUEPRINT_TYPOGRAPHY_GEOMETRY")
             require((kind == "cta") == ("cta" in keys), "BLUEPRINT_CTA_ROLE")
             if kind == "cta":
                 require(keys == ["cta"] and set(layer["color_roles"]) == {"cta", "on_cta"}, "BLUEPRINT_CTA_IDENTITY")
                 cta_count += 1
             pending.append({"layer": lid, "need": "FONT_FILE", "weight": layer["font_weight"]})
         else:
-            require(not keys and layer["font_weight"] is None and note(layer["resource"]), "BLUEPRINT_ASSET_SPEC")
+            require(not keys and layer["font_weight"] is None and layer["text_layout"] is None and note(layer["resource"]), "BLUEPRINT_ASSET_SPEC")
             if kind == "logo":
                 require(layer["resource"] == "OFFICIAL_LOGO", "BLUEPRINT_LOGO_ROLE")
                 logo_count += 1
@@ -159,7 +168,7 @@ def bind_identity(artifact, strategy, raw_manifest, manifest_sha):
     bound = [{"layer": layer["id"], "box": deepcopy(layer["box"]),
               "colors": {k: identity["colors"][k] for k in layer["color_roles"]},
               "font_family": identity["font_family"] if layer["font_weight"] is not None else None,
-              "font_weight": layer["font_weight"], "resource": layer["resource"]} for layer in layers]
+              "font_weight": layer["font_weight"], "text_layout": deepcopy(layer["text_layout"]), "resource": layer["resource"]} for layer in layers]
     return seal({"state": "IDENTITY_BOUND_RESOURCES_PENDING", "blueprint_sha256": artifact["sha256"],
                  "manifest_file_sha256": manifest_sha, "plan": deepcopy(plan), "bindings": bound,
                  "backdrop_color": identity["colors"][p["art_response"]["backdrop_role"]],
