@@ -550,7 +550,7 @@ class PaseRecovery(unittest.TestCase):
         source="BEGIN; INSERT INTO fixture_target VALUES(-1); COMMIT;\n"
         candidate="BEGIN; INSERT INTO fixture_target VALUES(7); COMMIT;\n"
         wrong="BEGIN; INSERT INTO fixture_target VALUES(0); COMMIT;\n"
-        oracle="DO $ BEGIN IF (SELECT count(*) FROM fixture_target WHERE value=7)<>1 THEN RAISE EXCEPTION 'FIXTURE_ACCEPTANCE_FAILED'; END IF; END $;"
+        oracle="DO $acceptance$ BEGIN IF (SELECT count(*) FROM fixture_target WHERE value=7)<>1 THEN RAISE EXCEPTION 'FIXTURE_ACCEPTANCE_FAILED'; END IF; END $acceptance$;"
         identity={"repository":"fixture/recovery","branch":"fixture-recovery","pr_number":1,"tracking_issue":1}
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); path=root/logical; path.parent.mkdir(parents=True);path.write_text(source)
