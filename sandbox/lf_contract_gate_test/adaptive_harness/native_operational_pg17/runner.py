@@ -1497,7 +1497,7 @@ def exchange(receiver,cp):
                                  helper,state,started,policy)
 
 
-def verify_candidate(receiver,contract,answer):
+def verify_candidate(receiver,contract,answer,*,specialized_prior=None):
     sha=answer.get("candidate_sha")
     require(isinstance(sha,str) and re.fullmatch(r"[a-f0-9]{40}",sha) and sha!=receiver.head,"NATIVE_CANDIDATE_SHA_INVALID")
     git=receiver.gh(f"repos/{receiver.repo}/git/commits/{sha}")
@@ -1515,7 +1515,7 @@ def verify_candidate(receiver,contract,answer):
             "source_refs":[f"github://{receiver.repo}@{sha}/{x['filename']}" for x in files],
             "verified":True,"branch_updated":False,"effect_authority":False}
     if "specialized_review" in contract["task"]:
-        candidate = saly_review_bridge()["verify_candidate_output"](receiver,contract["task"],candidate)
+        candidate = saly_review_bridge()["verify_candidate_output"](receiver,contract["task"],candidate,prior=specialized_prior)
     return candidate
 
 
@@ -3137,7 +3137,7 @@ def require_recovery_budget(consumer,policy,used):
 
 
 def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None,
-                      before_dispatch=None):
+                      before_dispatch=None,specialized_prior=None):
     history=[]
     offer=init["offer"]
     inherited=init.get("prior_recovery")
@@ -3204,8 +3204,14 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                     evidence["native_receipt"]["repair_receipt_sha256"]=answer["repair_receipt_sha256"]
                 if claimed["contract"]["task"].get("kind")=="BUILD_CANDIDATE":
                     require(ans.get("verdict")=="PASS","NATIVE_BUILD_REQUIRES_ACTUAL_CANDIDATE")
-                    evidence["candidate_artifact"]=verify_candidate(receiver,claimed["contract"],ans)
-                    history[-1]["verified_candidate_artifact"]=evidence["candidate_artifact"]
+                    candidate=verify_candidate(receiver,claimed["contract"],ans,
+                                               specialized_prior=specialized_prior)
+                    if "specialized_review_artifact" in candidate:
+                        # Keep the full public JSON in the existing receipt archive,
+                        # not a large SQL argument or another persistence ledger.
+                        history[-1]["specialized_review_artifact"]=candidate.pop("specialized_review_artifact")
+                    evidence["candidate_artifact"]=candidate
+                    history[-1]["verified_candidate_artifact"]=candidate
                     history[-1]["native_response_ref"]=ref
                 require_current(receiver,"NATIVE_HEAD_CHANGED")
                 settled=receiver.sql(r"""BEGIN;
@@ -3381,8 +3387,9 @@ def _run(receiver,native_dispatch):
     if "parent_steps" in config:
         prepare_steps(receiver,root,parent_steps)
         require(len(steps)+len(parent_steps)<=8,"NATIVE_MANDATE_STEP_BUDGET_EXCEEDED")
+    specialized_prior=None
     if any("specialized_review" in s for s in steps+(parent_steps or [])):
-        saly_review_bridge()["prepare_step"](receiver,steps,parent_steps,program,mandate,read_program_predecessor)
+        specialized_prior=saly_review_bridge()["prepare_step"](receiver,steps,parent_steps,program,mandate,read_program_predecessor)
     # Existing native cognitive contract generator, not a second template.
     consumer_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction"
     selector_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/capability_selector"
@@ -3423,7 +3430,7 @@ def _run(receiver,native_dispatch):
         init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
         require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
         result=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,
-                                 before_dispatch=claim_hook)
+                                 before_dispatch=claim_hook,specialized_prior=specialized_prior)
         publish_exit_continuation(receiver,result,receipt_path,local_mandate,program_box[0])
         return 0
 

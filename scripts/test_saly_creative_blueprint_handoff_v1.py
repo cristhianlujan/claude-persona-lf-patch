@@ -555,5 +555,25 @@ class BlueprintTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"SALY_NATIVE_PROGRAM_OR_REQUEST_DRIFT"):
             b["evaluate_artifact"](p,rows[0],program_sha256="b"*64,attempt=1)
 
+
+    def test_native_review_archive_readback_binds_full_artifact(self):
+        b,p,rows=self.native_review_fixture()
+        summary=b["evaluate_artifact"](p,rows[0],program_sha256="a"*64,attempt=1)
+        candidate={"verified":True,"effect_authority":False,"branch_updated":False,
+                   "candidate_sha":"b"*40,"changed_paths":[b["OUTPUT"]],"specialized_review":summary}
+        row={"verified_candidate_artifact":candidate,"receipt":{"state":"CONSUMED","candidate_artifact":candidate},
+             "specialized_review_artifact":rows[0]}
+        def read(*args,**kwargs):
+            self.assertTrue(kwargs["include_receipt"])
+            return {"receipt":{"history":[row]}}
+        result=b["read_previous"](None,{},{"program_sha256":"a"*64},{},read)
+        self.assertEqual(result,(candidate,summary,rows[0]))
+        row["specialized_review_artifact"]=rows[1]
+        with self.assertRaisesRegex(ValueError,"SALY_NATIVE_PREDECESSOR_ARTIFACT_DRIFT"):
+            b["read_previous"](None,{},{"program_sha256":"a"*64},{},read)
+        row["receipt"]["state"]="BLOCKED"
+        with self.assertRaisesRegex(ValueError,"SALY_NATIVE_PREDECESSOR_UNCONSUMED"):
+            b["read_previous"](None,{},{"program_sha256":"a"*64},{},read)
+
 if __name__=="__main__":
     unittest.main()

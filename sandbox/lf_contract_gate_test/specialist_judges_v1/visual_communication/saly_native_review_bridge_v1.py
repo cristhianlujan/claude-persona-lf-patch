@@ -119,6 +119,7 @@ def evaluate_artifact(packet, artifact, *, program_sha256, attempt, prior=None):
     return {"schema": SCHEMA, "program_sha256": program_sha256,
             "request_sha256": packet["sha256"], "attempt": p["attempt"],
             "state": p["state"], "cycle_sha256": artifact["cycle"]["sha256"],
+            "artifact_sha256": seal(artifact)["sha256"],
             "blueprint_sha256": p["blueprint_sha256"],
             "last_receipt_sha256": p["receipts"][-1]["sha256"],
             "remaining_attempts": p["remaining_attempts"],
@@ -142,10 +143,15 @@ def read_previous(receiver, predecessor, program, mandate, read_predecessor):
             and candidate.get("changed_paths") == [OUTPUT]
             and isinstance(candidate.get("specialized_review"), dict),
             "SALY_NATIVE_PREDECESSOR_UNCONSUMED")
-    prior = candidate["specialized_review"]
-    require(prior.get("program_sha256") == program["program_sha256"],
+    summary = candidate["specialized_review"]
+    artifact = row.get("specialized_review_artifact")
+    require(summary.get("program_sha256") == program["program_sha256"],
             "SALY_NATIVE_PREDECESSOR_FOREIGN")
-    return candidate, prior
+    require(isinstance(artifact, dict) and seal(artifact)["sha256"] == summary.get("artifact_sha256"),
+            "SALY_NATIVE_PREDECESSOR_ARTIFACT_DRIFT")
+    # The authenticated terminal archive preserves the full artifact even
+    # after an off-branch candidate Git object is no longer accessible.
+    return candidate, summary, artifact
 
 
 def prepare_step(receiver, steps, parent_steps, program, mandate, read_predecessor):
@@ -184,11 +190,11 @@ def prepare_step(receiver, steps, parent_steps, program, mandate, read_predecess
     packet = source_request(receiver, step, spec)
     pin = {**spec, "attempt": attempt, "program_sha256": program["program_sha256"],
            "request_sha256": packet["sha256"], "prior": None, "output_path": OUTPUT}
+    prior = None
     if attempt > 1:
         predecessor = predecessors[0]
         require(predecessor["stage_id"] == f"saly_review_{attempt-1}", "SALY_NATIVE_PREDECESSOR_STAGE")
-        candidate, summary = read_previous(receiver, predecessor, program, mandate, read_predecessor)
-        prior = json.loads(git_bytes(receiver, OUTPUT, candidate["candidate_sha"]))
+        candidate, summary, prior = read_previous(receiver, predecessor, program, mandate, read_predecessor)
         p = replay(packet, prior["cycle"])
         require(prior == envelope(packet, prior["cycle"], program["program_sha256"])
                 and summary["request_sha256"] == packet["sha256"]
@@ -198,21 +204,34 @@ def prepare_step(receiver, steps, parent_steps, program, mandate, read_predecess
                 "SALY_NATIVE_PREDECESSOR_TERMINAL_OR_DRIFT")
         pin["prior"] = {"candidate_sha": candidate["candidate_sha"],
                         "cycle_sha256": summary["cycle_sha256"],
+                        "artifact_sha256": summary["artifact_sha256"],
                         "exit_comment_id": predecessor["exit_comment_id"]}
+    else:
+        # Reuse the authenticated program exit surface; a completed origin is
+        # not a new campaign. Simultaneous new origins are not certified here.
+        for comment in receiver.comments():
+            body = comment.get("body") or ""
+            prefix = "LF_NATIVE_EXIT_CONTINUATION_V1\n"
+            if comment.get("user", {}).get("login") != "github-actions[bot]" or not body.startswith(prefix):
+                continue
+            published = json.loads(body[len(prefix):]).get("program") or {}
+            require(published.get("program_sha256") != program["program_sha256"]
+                    or published.get("stage_id") not in STAGES, "SALY_NATIVE_ORIGIN_ALREADY_CONSUMED")
     step["specialized_review"] = pin
+    return prior
 
 
-def verify_candidate_output(receiver, task, candidate):
+def verify_candidate_output(receiver, task, candidate, *, prior=None):
     spec = task["specialized_review"]
     packet = source_request(receiver, task, spec)
     require(packet["sha256"] == spec["request_sha256"]
             and candidate["changed_paths"] == [OUTPUT], "SALY_NATIVE_CANDIDATE_SCOPE")
-    previous = None
-    if spec["prior"] is not None:
-        previous = json.loads(git_bytes(receiver, OUTPUT, spec["prior"]["candidate_sha"]))
-        require(previous["cycle"]["sha256"] == spec["prior"]["cycle_sha256"],
+    require((prior is None) == (spec["prior"] is None), "SALY_NATIVE_PREDECESSOR_REQUIRED")
+    if prior is not None:
+        require(prior["cycle"]["sha256"] == spec["prior"]["cycle_sha256"]
+                and seal(prior)["sha256"] == spec["prior"]["artifact_sha256"],
                 "SALY_NATIVE_PREDECESSOR_DRIFT")
     artifact = json.loads(git_bytes(receiver, OUTPUT, candidate["candidate_sha"]))
     summary = evaluate_artifact(packet, artifact, program_sha256=spec["program_sha256"],
-                                attempt=spec["attempt"], prior=previous)
-    return {**candidate, "specialized_review": summary}
+                                attempt=spec["attempt"], prior=prior)
+    return {**candidate, "specialized_review": summary, "specialized_review_artifact": artifact}
