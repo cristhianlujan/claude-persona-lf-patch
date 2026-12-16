@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 from blueprint_render import canonical, digest, materialize
 from cta_treatment import contract
 sys.path.insert(0,str(Path(__file__).resolve().parents[4]/'scripts'))
-from test_saly_creative_blueprint_handoff_v1 import BlueprintTest
+import test_saly_creative_blueprint_handoff_v1 as handoff_tests
 
 LOGO = Path(os.environ.get('SALY_TEST_LOGO', '/mnt/data/01_SALY_PRINCIPAL_TRANSPARENTE.png'))
 FONT = Path(os.environ.get('SALY_TEST_INTER_BOLD', '/usr/share/fonts/opentype/inter/Inter-Bold.otf'))
@@ -44,26 +44,22 @@ def capture(html,size,routes,audit_js):
 
 def fixture(mode=None):
     if mode is not None:
-        case=BlueprintTest()
+        case=handoff_tests.BlueprintTest()
         case.setUp()
+        # Widen synthetic text boxes to avoid fixture clipping unrelated to CTA.
+        for layer in case.response['layers']:
+            if layer['kind']=='text': layer['box'][2]=880
         return case.reviewed_flexible_fixture(mode)
     typography={'size_px':32,'line_height_px':40,'tracking_px':0,'align':'center','vertical_align':'center','wrap':False}
     logo={'id':'logo','kind':'logo','box':[0,26,288,108],'font_weight':None,'text_layout':None}
     cta={'id':'action','kind':'cta','box':[72,825,322,80],'font_weight':700,'text_layout':typography}
-    roles=['cta','on_cta'] if mode in (None,'FILLED','STRIP') else ['cta']
-    if mode is not None:
-        cta['cta_treatment']={'mode':mode,'radius_px':14 if mode=='FILLED' else 8 if mode=='OUTLINE' else 0,'padding_x_px':0 if mode=='EDITORIAL' else 14,'stroke_px':3 if mode=='OUTLINE' else 0}
+    roles=['cta','on_cta']
     layers=[logo,cta]
     layout={'canvas':[1080,1350],'regions':[{'name':l['id'],'box':l['box']} for l in layers]}
     bp={'schema_version':'CREATIVE_VISUAL_BLUEPRINT_V1','mode':'PLAN_ONLY','composition_layout':layout,'layer_specs':layers,'design_lock':{'LOCK':{'composition_layout':copy.deepcopy(layout),'layer_specs':copy.deepcopy(layers)}}}
     bindings=[{'layer':l['id'],'box':copy.deepcopy(l['box']),'text_layout':copy.deepcopy(l['text_layout']),'font_weight':l['font_weight'],'font_family':'Inter' if l['font_weight'] else None,'colors':{k:IDENTITY['colors'][k] for k in roles} if l['kind']=='cta' else {}} for l in layers]
-    if mode is not None: bindings[-1]['cta_treatment']=copy.deepcopy(cta['cta_treatment'])
     blueprint_sha=digest(canonical(bp))
     p={'state':'IDENTITY_BOUND_RESOURCES_PENDING','effect_authority':False,'production_ready':False,'identity_source':copy.deepcopy(IDENTITY),'plan':{'blueprint':bp,'components':[{'name':'logo','copy':[]},{'name':'action','copy':['Conoce SALY']}]},'bindings':bindings,'backdrop_color':'#FFFFFF','blueprint_sha256':blueprint_sha}
-    if mode is not None:
-        p['effective_request']={'payload':{'cta_treatment_contract':contract()}}
-        # Minimal synthetic receipt for renderer path only; not an authentic judge response.
-        p['preventive_review_cycle']=seal({'state':'BLUEPRINT_REVIEW_PASS','blueprint_sha256':blueprint_sha,'review_request':{'payload':{'cta_treatment_contract':contract()}}})
     return seal(p)
 
 
