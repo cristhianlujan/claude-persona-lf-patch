@@ -46,6 +46,7 @@ on:
       - 'supabase/migrations/*_lf_harness_governed_reuse_scope_v1.sql'
       - 'supabase/migrations/*_lf_harness_governed_recovery_integration_v1.sql'
       - 'supabase/migrations/*_lf_harness_failure_guidance_v1.sql'
+      - 'supabase/migrations/*_lf_harness_failure_guidance_ekb_lookup_v1.sql'
       - 'supabase/tests/lf_harness_governed_recovery_integration_pg17.sql'
       - 'supabase/tests/lf_harness_governed_reuse_scope_pg17.sql'
       - 'supabase/tests/fixtures/lf_creator_recorder_live_v1.sql'
@@ -4501,6 +4502,11 @@ jobs:
               if [ "${#fg[@]}" -gt 0 ]; then
                 test "${#fg[@]}" = 1
                 proof=(-v d07_failure_proof=1 -v failure_release="${fg[0]}" -v failure_release_code="$(basename "${fg[0]}" .sql)")
+                lookup=(supabase/migrations/*_lf_harness_failure_guidance_ekb_lookup_v1.sql)
+                if [ "${#lookup[@]}" -gt 0 ]; then
+                  test "${#lookup[@]}" = 1
+                  proof+=(-v failure_lookup_release="${lookup[0]}" -v failure_lookup_release_code="$(basename "${lookup[0]}" .sql)")
+                fi
               fi
               psql -X -v ON_ERROR_STOP=1 "${proof[@]}" -v migration_governed_recovery="${gi[0]}" -f supabase/tests/lf_harness_governed_recovery_integration_pg17.sql 2>&1 | tee /tmp/lf_harness_governed_recovery.log
               grep -F 'LF_HARNESS_GOVERNED_RECOVERY_INTEGRATION_PG17_PASS 8/8' /tmp/lf_harness_governed_recovery.log
@@ -4514,6 +4520,9 @@ jobs:
                 grep -F 'LF_HARNESS_D07_FAILURE_GUIDANCE_PG17_PASS cases=7' /tmp/lf_harness_governed_recovery.log
                 grep -F 'LF_HARNESS_D07_RELEASE_EXACT_PASS' /tmp/lf_harness_governed_recovery.log
                 grep -F 'LF_HARNESS_D07_EKB_COVERAGE_PG17_PASS cases=8' /tmp/lf_harness_governed_recovery.log
+                if [ "${#lookup[@]}" -gt 0 ]; then
+                  grep -F 'LF_HARNESS_D07_EKB_LOOKUP_RELEASE_EXACT_PASS' /tmp/lf_harness_governed_recovery.log
+                fi
               fi
             fi
           fi
