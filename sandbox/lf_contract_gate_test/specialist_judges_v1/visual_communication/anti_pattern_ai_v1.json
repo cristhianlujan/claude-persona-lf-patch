@@ -1,0 +1,152 @@
+{
+  "schema": "LF_VISUAL_ANTI_PATTERN_AI_GUIDANCE_V1",
+  "status": "CANDIDATO",
+  "effect_authority": false,
+  "source": {
+    "filename": "Screen_Recording_20261215_175604_Instagram.mp4",
+    "sha256": "5e49a7c8fe43673176f8fda6d7ec4496fe1681175f60adea02caabb13a609e5f",
+    "scope": "Señales de un video sobre diseño web; adaptadas a publicidad como hipótesis, no detector de procedencia ni evidencia de frecuencia estadística.",
+    "observation": "Etiquetas visibles 01–20, segundos 13–47. No se sube el video a Git."
+  },
+  "signals": [
+    {
+      "id": "VIDEO-01",
+      "signal": "Flechas en cada botón",
+      "interpretation": "Evaluar si una flecha comunica navegación o dirección; no imponerla a un CTA."
+    },
+    {
+      "id": "VIDEO-02",
+      "signal": "Puntitos entre palabras",
+      "interpretation": "Distinguir separadores funcionales de fragmentación decorativa."
+    },
+    {
+      "id": "VIDEO-03",
+      "signal": "Etiquetitas arriba de cada título",
+      "interpretation": "Comprobar función de antetítulos; integrar el contexto editorial."
+    },
+    {
+      "id": "VIDEO-04",
+      "signal": "Fondo color crema",
+      "interpretation": "Seleccionar temperatura y valor tonal por escena e identidad, no por moda."
+    },
+    {
+      "id": "VIDEO-05",
+      "signal": "Una palabra en cursiva",
+      "interpretation": "Usar énfasis tipográfico solo si corresponde a voz, ritmo y sentido."
+    },
+    {
+      "id": "VIDEO-06",
+      "signal": "Íconos de destellos",
+      "interpretation": "Examinar qué comunica el gesto y si compite con el CTA."
+    },
+    {
+      "id": "VIDEO-07",
+      "signal": "Todo metido en tarjetas",
+      "interpretation": "Elegir agrupación espacial o contención por función, sin atomizar publicidad."
+    },
+    {
+      "id": "VIDEO-08",
+      "signal": "La frase «sin esfuerzo»",
+      "interpretation": "Comprobar fundamento y pertinencia; no añadir promesas."
+    },
+    {
+      "id": "VIDEO-09",
+      "signal": "Secciones numeradas",
+      "interpretation": "Conservar secuencia si existe un proceso real; evitar módulos artificiales."
+    },
+    {
+      "id": "VIDEO-10",
+      "signal": "Puntitos verdes que parpadean",
+      "interpretation": "Aplicable a movimiento/estado; no exigirlo ni juzgarlo en pieza fija sin evidencia."
+    },
+    {
+      "id": "VIDEO-11",
+      "signal": "Brillos borrosos detrás del título",
+      "interpretation": "Evaluar contraste, atmósfera y función, no añadir glow por defecto."
+    },
+    {
+      "id": "VIDEO-12",
+      "signal": "La letra Instrument Serif",
+      "interpretation": "Elegir fuente por identidad y propósito, no sustituirla automáticamente."
+    },
+    {
+      "id": "VIDEO-13",
+      "signal": "Bordes de color a la izquierda",
+      "interpretation": "Evaluar si borde expresa relación, estado o estructura necesaria."
+    },
+    {
+      "id": "VIDEO-14",
+      "signal": "Tres tarjetas con ícono en fila",
+      "interpretation": "Evitar transformar un mensaje publicitario en módulos equivalentes por rutina."
+    },
+    {
+      "id": "VIDEO-15",
+      "signal": "Pastillitas arriba del título",
+      "interpretation": "Identificar cápsulas redundantes sin excluir una etiqueta pertinente."
+    },
+    {
+      "id": "VIDEO-16",
+      "signal": "La palabra «transforma»",
+      "interpretation": "Preferir mensaje específico al producto cuando el copy sea flexible."
+    },
+    {
+      "id": "VIDEO-17",
+      "signal": "Datos inventados",
+      "interpretation": "Rechazar afirmaciones no autorizadas por fuente, sin excepción estética."
+    },
+    {
+      "id": "VIDEO-18",
+      "signal": "Frases de dos palabras",
+      "interpretation": "Evaluar ritmo y significado, no imponer longitud de frase."
+    },
+    {
+      "id": "VIDEO-19",
+      "signal": "Secciones que aparecen al bajar",
+      "interpretation": "Aplicable a interacción y movimiento; preservar si aporta comprensión o accesibilidad."
+    },
+    {
+      "id": "VIDEO-20",
+      "signal": "El efecto de puntitos",
+      "interpretation": "Evaluar textura/dithering por su función expresiva o material, no por moda."
+    }
+  ],
+  "advertising_observations": [
+    {
+      "id": "AD-01",
+      "signal": "Tres rayas de énfasis o tres puntos alrededor de un titular",
+      "origin": "Observación expresa del propietario y pieza SALY rechazada",
+      "interpretation": "Si el gesto no nace de concepto, escena o identidad, reconsiderar mediante otro tratamiento con intención."
+    },
+    {
+      "id": "AD-02",
+      "signal": "Tres beneficios equivalentes con iconos",
+      "origin": "Pieza SALY rechazada",
+      "interpretation": "No introducir beneficios ni estructura modular ausentes del brief. Si es una comparación o explicación requerida, valorar su utilidad."
+    },
+    {
+      "id": "AD-03",
+      "signal": "Titular encapsulado, palabra en cursiva y CTA que compiten",
+      "origin": "Pieza SALY rechazada",
+      "interpretation": "Diferenciar énfasis principal, comercial y gráfico; preservar una cápsula legítima."
+    },
+    {
+      "id": "AD-04",
+      "signal": "Ondas, curvas o formas genéricas decorativas",
+      "origin": "Pieza SALY rechazada",
+      "interpretation": "Vincular recurso con narrativa, profundidad, transición o reconocimiento de marca; no imponer curvas ni prohibirlas."
+    },
+    {
+      "id": "AD-05",
+      "signal": "Fotografía de stock genérica, layout fijo texto/persona",
+      "origin": "Hipótesis de revisión artística, no afirmación del video",
+      "interpretation": "Examinar especificidad de escena y composición; no penalizar un retrato legítimo ni exigir asimetría."
+    }
+  ],
+  "mapped_criteria": [
+    "VIS-D06.02",
+    "VIS-D10.01",
+    "VIS-D09.01"
+  ],
+  "director_instruction": "Capacidad ANTI_PATTERN_AI: antes de cerrar, inspecciona si la solución surge del encargo o reproduce una combinación habitual de recursos automáticos. Usa el repertorio como señales de revisión, no como lista de prohibiciones ni receta premium. Distingue función real, recurrencia, efecto conjunto y relación con marca, medio y tesis. Compara mentalmente conservar, transformar o retirar un recurso cuando una alternativa aporte una ventaja material. Busca una idea y una ejecución con carácter propio, incluso si son sencillas; no reemplaces un cliché por otro. No infieras que una pieza fue generada por IA por su apariencia. No sacrifiques mensaje, identidad, contenido obligatorio, accesibilidad ni libertad creativa por evitar señales. En style, hierarchy, visual_impact y self_critique documenta decisiones concretas y qué preservar; en prompts de recursos transmite el tratamiento positivo elegido, no el inventario de señales. No inventes beneficios, datos, texto o marca.",
+  "judge_instruction": "Evalúa la función y efecto conjunto de señales genéricas, diferenciación pertinente y precisión de instrucciones en tres facetas actuales ANTI_PATTERN_AI, una en VIS-D06.02, una en VIS-D10.01 y una en VIS-D09.01. Evalúa el blueprint real y sus campos, no la autocrítica. No penalices por presencia aislada de un recurso ni por atribución hipotética de autoría IA; tampoco apruebes una pieza solo por estar limpia. PASS con evidencia de pertinencia o de ausencia material de repetición automática, ADJUST cuando el patrón compromete objetivo/identidad/jerarquía o las instrucciones inducen un resultado genérico, NOT_ASSESSABLE si falta evidencia indispensable. Propón corrección positiva preservando decisiones válidas. La valoración de píxeles finales queda pendiente; señales interactivas se consideran solo donde apliquen."
+}

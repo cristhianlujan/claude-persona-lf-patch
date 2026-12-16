@@ -1,0 +1,76 @@
+{
+  "schema_version": "LF_VISUAL_JUDGE_ADAPTER_LOCAL_EVIDENCE_V1",
+  "source_commit": "e364381d2f2d333e3da5f4d66dc9ab9860066fba",
+  "adapter_blob": "49b6354944715ef1e6b3ffcd42548ade7646a946",
+  "test_blob": "35dbe3d41b3e4be8167dc1c39cb3558fd3f372b3",
+  "mode": "LOCAL_PYTHON_EXACT_ADAPTER_BLOB_SYNTHETIC_RUBRIC_FIXTURE",
+  "command": "python test_adapter.py",
+  "tests": [
+    {
+      "name": "test_pass_and_specialization",
+      "result": "PASS"
+    },
+    {
+      "name": "test_material_defect",
+      "result": "PASS"
+    },
+    {
+      "name": "test_no_layer_but_source",
+      "result": "PASS"
+    },
+    {
+      "name": "test_uncertainty",
+      "result": "PASS"
+    },
+    {
+      "name": "test_omission",
+      "result": "PASS"
+    },
+    {
+      "name": "test_invalid_reference",
+      "result": "PASS"
+    },
+    {
+      "name": "test_missing_material_reference",
+      "result": "PASS"
+    },
+    {
+      "name": "test_current_duty_hidden",
+      "result": "PASS"
+    },
+    {
+      "name": "test_legitimate_exclusion",
+      "result": "PASS"
+    },
+    {
+      "name": "test_deferred_facet",
+      "result": "PASS"
+    },
+    {
+      "name": "test_false_pass_on_future",
+      "result": "PASS"
+    },
+    {
+      "name": "test_wrong_phase",
+      "result": "PASS"
+    },
+    {
+      "name": "test_uncertain_false_pass",
+      "result": "PASS"
+    },
+    {
+      "name": "test_contradictory_exclusion",
+      "result": "PASS"
+    }
+  ],
+  "total": 14,
+  "passed": 14,
+  "failed": 0,
+  "authority": false,
+  "limitations": [
+    "Adapter source byte-for-byte matched Git blob before execution.",
+    "Synthetic rubric fixture with 30 criterion IDs and lens mapping; no semantic judgments evaluated by tests.",
+    "Six integrated cycle tests added to scripts/test_saly_creative_blueprint_handoff_v1.py, not executed in this local fixture run.",
+    "Native dispatch and durable Harness budget remain unverified."
+  ]
+}

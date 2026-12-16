@@ -1,0 +1,815 @@
+{
+ "schema_version": "SALY_SKILLS_CREATION_PROBE_V3",
+ "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+ "case": "Creación desde cero con rendición de cuentas de habilidades; brief y estrategia del intake fijado v1, etapas de arte nuevas.",
+ "authorship": {
+  "art_stages": "Redactadas en la sesión de desarrollo por Claude actuando el rol NATIVE_GPT_ART_DIRECTOR; no son salida de GPT.",
+  "reused": [
+   "brief",
+   "strategy_response_unbound",
+   "logo_asset"
+  ],
+  "new": [
+   "exploration_response_unbound",
+   "selection_response_unbound",
+   "art_response_unbound"
+  ]
+ },
+ "brief": {
+  "objective": "Explicar el adelanto de sueldo como alternativa para organizar un gasto cotidiano antes de la fecha de pago, sin prometer disponibilidad.",
+  "audience": "Trabajadores peruanos con planilla.",
+  "label": "Adelanto de sueldo",
+  "kicker": "Tu día sigue",
+  "headline": "Un gasto no siempre",
+  "emphasis": "puede esperar.",
+  "body": "Conoce cómo acceder a parte del sueldo que ya trabajaste antes de tu fecha de pago.",
+  "badge": "Sueldo ya trabajado",
+  "cta": "Conoce SALY",
+  "helper": "Sujeto a disponibilidad según tu planilla."
+ },
+ "strategy_response_unbound": {
+  "schema": "SALY_CREATIVE_STRATEGY_RESPONSE_V1",
+  "audience_hypothesis": "Quien organiza gastos de la semana puede necesitar una explicación concreta sin presión ni promesas.",
+  "alternatives": [
+   "Continuidad de una jornada cotidiana",
+   "Explicación editorial del calendario de pago"
+  ],
+  "selected": "Continuidad de una jornada cotidiana",
+  "central_idea": "La jornada continúa mientras una persona organiza sus decisiones cotidianas con información clara.",
+  "rationale": "Una escena continua y cotidiana evita convertir la publicidad en una interfaz y permite introducir el producto sin prometer resultados.",
+  "message_priority": [
+   "headline",
+   "emphasis",
+   "label",
+   "body",
+   "cta",
+   "badge",
+   "kicker",
+   "helper"
+  ],
+  "success_signal": "Se entiende el servicio, su relación con el sueldo trabajado y la acción de conocerlo.",
+  "guardrails": [
+   "Conservar el copy literal una sola vez.",
+   "No prometer aprobación, desembolso, rapidez, condiciones ni disponibilidad."
+  ]
+ },
+ "exploration_response_unbound": {
+  "schema": "SALY_ART_EXPLORATION_RESPONSE_V3",
+  "territories": [
+   {
+    "name": "El balón que no espera",
+    "concept": "Un gasto doméstico inmediato, conectar un balón de gas nuevo al final de la jornada, muestra que la vida cotidiana sigue antes de la fecha de pago.",
+    "approach": "Fotografía documental de cocina limeña en una franja horizontal entre dos planos blancos de lectura.",
+    "benefit": "El gasto se reconoce sin explicarlo y el producto aparece como información para organizarlo, no como rescate.",
+    "risk": "La escena puede leerse como emergencia o carencia si la luz o el gesto se dramatizan.",
+    "counterfactual": "Si se mostrara una billetera vacía o un calendario, la pieza volvería a la angustia o a la infografía.",
+    "narrative": "La trabajadora vuelve del turno, cambia el balón y la olla sigue esperando: el día continúa sin interrupción.",
+    "visual_structure": "Tres bandas: titular sobre blanco, fotografía a sangre al centro y banda inferior en dos columnas para explicación y acción.",
+    "focal_element": "Las manos sobre la válvula del balón de gas.",
+    "knowledge_basis": {
+     "SALY_ATLAS": "APLICA: V13 y V14 fijan la dirección humana y un encuadre a la altura de la cadera; V04 justifica la estructura en tres bandas.",
+     "SALY_INTEGRAL_METHOD": "APLICA: define la tensión de un gasto que no espera y el mensaje que debe quedar sin logo antes de elegir recursos.",
+     "SALY_APPLICABILITY": "APLICA: activo solo las dimensiones que la escena fotográfica necesita y descarto movimiento e iconografía.",
+     "FACTORY_ART_METHOD": "APLICA: comparo configuración horizontal y vertical y elijo bandas para no dejar espacios muertos.",
+     "FACTORY_DIRECTOR": "APLICA: separo contexto en la escena, decisión en la explicación y acción en el CTA como grupos distintos.",
+     "FACTORY_COGNITION": "APLICA: las preguntas sobre qué debe entender la audiencia a primera vista ordenan la lectura."
+    },
+    "atlas_dimensions": [
+     "V01",
+     "V02",
+     "V03",
+     "V04",
+     "V05",
+     "V07",
+     "V08",
+     "V10",
+     "V13",
+     "V14",
+     "V15",
+     "V18",
+     "V19"
+    ],
+    "advertising_basis": {
+     "VISUAL_INTEGRATION": "La pared clara de la foto se funde con el blanco superior para que titular y escena sean un solo plano.",
+     "SPATIAL_DEPTH": "Profundidad corta: manos y válvula delante, cocina y repisa detrás perdiendo detalle.",
+     "SELECTIVE_FOCUS": "Foco óptico en las manos; el rostro de perfil queda suave y el fondo desenfocado.",
+     "GRAPHIC_NARRATIVE": "Sin acento gráfico añadido: el borde horizontal de la franja fotográfica hace de recurso.",
+     "ADVERTISING_CTA": "Superficie verde sólida a la derecha de la banda inferior, separada de la condición."
+    }
+   },
+   {
+    "name": "Regreso en la combi",
+    "concept": "El trayecto de vuelta en transporte público muestra el momento en que una persona repasa los gastos de la semana mientras el día continúa.",
+    "approach": "Fotografía de mañana temprano desde el paradero, con luz rasante y el texto sobre un cielo claro y amplio.",
+    "benefit": "Conecta con la rutina compartida de casi todo trabajador con planilla en Lima.",
+    "risk": "El celular en mano tienta a dibujar una interfaz y el trayecto no muestra un gasto concreto, así que el mensaje se diluye.",
+    "counterfactual": "Si se usara una oficina, se perdería el tono cotidiano y la pieza parecería corporativa.",
+    "narrative": "En el paradero, la persona repasa mentalmente lo que tiene que pagar hoy mientras llega la combi.",
+    "visual_structure": "Fotografía vertical a sangre con todo el texto en una sola columna sobre el cielo y la acción al pie.",
+    "focal_element": "El rostro pensativo de la persona en el paradero.",
+    "knowledge_basis": {
+     "SALY_ATLAS": "APLICA: V08 y V10 orientan la luz rasante de la mañana y la profundidad de la calle.",
+     "SALY_INTEGRAL_METHOD": "APLICA: identifica el riesgo de que la categoría parezca transporte o retail y lo compensa con el copy.",
+     "SALY_APPLICABILITY": "APLICA: no exige las veinte dimensiones; descarta materialidad y reflejos de producto.",
+     "FACTORY_ART_METHOD": "NO APLICA: la columna única sobre el cielo se decidió sin comparar configuraciones alternativas del método.",
+     "FACTORY_DIRECTOR": "APLICA: el texto se agrupa por contexto y acción, aunque todo quede en una sola columna.",
+     "FACTORY_COGNITION": "NO APLICA: el paradero se eligió por cercanía emocional, no por una pregunta cognitiva concreta sobre el producto."
+    },
+    "atlas_dimensions": [
+     "V01",
+     "V02",
+     "V03",
+     "V04",
+     "V05",
+     "V08",
+     "V10",
+     "V13",
+     "V15",
+     "V18"
+    ],
+    "advertising_basis": {
+     "VISUAL_INTEGRATION": "El cielo claro es la zona de lectura y el texto se apoya sobre él sin cajas.",
+     "SPATIAL_DEPTH": "Perspectiva de calle con la combi lejana como segundo plano.",
+     "SELECTIVE_FOCUS": "Foco en el rostro; la calle y los vehículos se desdibujan.",
+     "GRAPHIC_NARRATIVE": "Una línea de horizonte marcada por la vereda conduce del texto a la acción.",
+     "ADVERTISING_CTA": "Botón verde al pie, centrado bajo la columna."
+    }
+   }
+  ]
+ },
+ "selection_response_unbound": {
+  "schema": "SALY_ART_SELECTION_RESPONSE_V3",
+  "comparison": {
+   "message_fit": {
+    "preferred": "El balón que no espera",
+    "evidence": "El balón de gas es un gasto concreto que no puede esperar; el paradero solo sugiere que hay gastos y deja el titular sin prueba visual."
+   },
+   "audience_connection": {
+    "preferred": "TIE",
+    "evidence": "Ambas escenas son cotidianas para trabajadores con planilla en Lima: la cocina toca la casa y el paradero el trayecto diario."
+   },
+   "visual_differentiation": {
+    "preferred": "El balón que no espera",
+    "evidence": "La franja fotográfica entre bandas blancas se aparta de la publicidad financiera de foto a sangre con texto encima, que es la estructura del paradero."
+   },
+   "composition_potential": {
+    "preferred": "El balón que no espera",
+    "evidence": "Las tres bandas reparten titular, escena y acción sin texto sobre la foto; la columna única del paradero apila todo el copy sobre el cielo."
+   }
+  },
+  "selected": "El balón que no espera",
+  "selection_reason": "Gana porque muestra el gasto que el titular nombra y permite ordenar copy, escena y acción en zonas propias sin cubrir la fotografía.",
+  "rejection_reasons": {
+   "Regreso en la combi": "Se descarta porque el trayecto no muestra un gasto, invita a dibujar una pantalla de celular y obliga a una columna única de texto sobre la foto."
+  },
+  "anti_pattern_check": [
+   {
+    "signal_id": "VIDEO-04",
+    "risk": "La luz cálida de la cocina puede teñir los planos blancos de crema y volver la pieza genérica.",
+    "treatment": "Mantener los planos de lectura en el blanco de identidad y limitar la calidez a la fotografía."
+   },
+   {
+    "signal_id": "VIDEO-03",
+    "risk": "Label, kicker y badge pueden terminar como etiquetas pegadas sobre cada bloque.",
+    "treatment": "Label al margen derecho del logo, kicker como antetítulo abierto y badge como línea tipográfica junto a la acción, sin cápsulas."
+   },
+   {
+    "signal_id": "VIDEO-07",
+    "risk": "La banda inferior en dos columnas puede convertirse en dos tarjetas con borde.",
+    "treatment": "Separar explicación y acción solo por espacio y alineación, sin contenedores."
+   },
+   {
+    "signal_id": "VIDEO-17",
+    "risk": "Tentación de mostrar un monto, un recibo o una fecha de pago dentro de la escena.",
+    "treatment": "No incluir cifras, recibos ni pantallas en la fotografía; el gasto se entiende por el objeto."
+   }
+  ]
+ },
+ "art_response_unbound": {
+  "schema": "SALY_ART_BLUEPRINT_RESPONSE_V2",
+  "concept": "Un gasto doméstico inmediato, conectar un balón de gas nuevo al final de la jornada, muestra que la vida cotidiana sigue antes de la fecha de pago.",
+  "exploration": [
+   "El balón que no espera",
+   "Regreso en la combi"
+  ],
+  "rationale": "La pieza muestra un gasto que no espera y presenta el adelanto como información para organizarlo, con lectura en bandas que no tapa la escena.",
+  "direction": {
+   "scene": "Cocina doméstica limeña al caer la tarde: una trabajadora adulta, todavía con el polo de su empresa, conecta un balón de gas nuevo mientras una olla espera sobre la hornilla apagada; el gasto aparece como parte natural de su jornada, no como emergencia.",
+   "style": "Fotografía documental cálida y sobria, con grano fino y color natural; nada de render brillante, destellos ni filtros de catálogo, para que la pieza se lea como observación real.",
+   "background": "La mitad superior es un plano blanco limpio que funciona como pared de lectura; la fotografía entra como franja horizontal a sangre y la banda inferior vuelve al blanco para la acción.",
+   "typography": "Inter en tinta con contraste de peso: titular en dos líneas grandes alineadas a la izquierda, categoría pequeña al margen derecho y bloque inferior en dos columnas que separa explicación y acción.",
+   "hierarchy": "Primero el enunciado completo, después la escena que lo prueba, luego la explicación del producto; la acción verde cierra a la derecha y la condición queda legible pero subordinada.",
+   "visual_impact": "La tensión nace del gesto de las manos sobre la válvula del balón, contenido entre dos bloques blancos de lectura; un solo acento verde en la acción evita que compitan los focos."
+  },
+  "backdrop_role": "white",
+  "layers": [
+   {
+    "id": "scene",
+    "kind": "generated",
+    "box": [
+     0,
+     452,
+     1080,
+     640
+    ],
+    "instruction": "Franja fotográfica a sangre entre los dos planos blancos; ningún copy se apoya encima.",
+    "copy_keys": [],
+    "color_roles": [],
+    "font_weight": null,
+    "text_layout": null,
+    "resource": "Fotografía documental horizontal para una franja de 1080 × 640 px dentro de una pieza vertical. Cocina doméstica limeña al final de la tarde, luz natural cálida que entra por una ventana lateral izquierda y se mezcla con una lámpara de techo encendida. Una trabajadora adulta de unos treinta y cinco años, todavía con el polo de trabajo, se agacha junto a la cocina para conectar la válvula de un balón de gas nuevo; sus manos y la válvula están nítidas, el rostro de perfil, concentrado y tranquilo, sin mirar a cámara. Sobre la hornilla apagada espera una olla con tapa; al fondo, desenfocados, una repisa con tazas y una mochila colgada. Encuadre a la altura de la cadera, profundidad de campo corta, grano fino, color natural sin saturar, textura real de mayólica y acero. El borde superior de la franja es una pared clara que funde con el blanco de la pieza. Sin texto, logotipos, interfaces, pantallas, cifras, destellos ni objetos de marca."
+   },
+   {
+    "id": "logo",
+    "kind": "logo",
+    "box": [
+     72,
+     64,
+     240,
+     72
+    ],
+    "instruction": "Firma oficial en la esquina superior izquierda sobre el plano blanco, sin redibujar.",
+    "copy_keys": [],
+    "color_roles": [],
+    "font_weight": null,
+    "text_layout": null,
+    "resource": "OFFICIAL_LOGO"
+   },
+   {
+    "id": "label",
+    "kind": "text",
+    "box": [
+     640,
+     76,
+     368,
+     48
+    ],
+    "instruction": "Categoría pequeña al margen derecho, a la altura del logo y sin cápsula.",
+    "copy_keys": [
+     "label"
+    ],
+    "color_roles": [
+     "secondary"
+    ],
+    "font_weight": 500,
+    "text_layout": {
+     "size_px": 28,
+     "line_height_px": 36,
+     "tracking_px": 0,
+     "align": "right",
+     "vertical_align": "center",
+     "wrap": false
+    },
+    "resource": null
+   },
+   {
+    "id": "kicker",
+    "kind": "text",
+    "box": [
+     72,
+     176,
+     600,
+     46
+    ],
+    "instruction": "Antetítulo abierto que abre el enunciado, sin fondo ni borde.",
+    "copy_keys": [
+     "kicker"
+    ],
+    "color_roles": [
+     "secondary"
+    ],
+    "font_weight": 500,
+    "text_layout": {
+     "size_px": 34,
+     "line_height_px": 42,
+     "tracking_px": 0,
+     "align": "left",
+     "vertical_align": "center",
+     "wrap": false
+    },
+    "resource": null
+   },
+   {
+    "id": "headline",
+    "kind": "text",
+    "box": [
+     72,
+     232,
+     936,
+     96
+    ],
+    "instruction": "Enunciado en dos líneas grandes alineadas a la izquierda sobre el plano blanco, primera línea en semibold.",
+    "copy_keys": [
+     "headline"
+    ],
+    "color_roles": [
+     "ink"
+    ],
+    "font_weight": 600,
+    "text_layout": {
+     "size_px": 84,
+     "line_height_px": 96,
+     "tracking_px": 0,
+     "align": "left",
+     "vertical_align": "center",
+     "wrap": false
+    },
+    "resource": null
+   },
+   {
+    "id": "emphasis",
+    "kind": "text",
+    "box": [
+     72,
+     328,
+     936,
+     104
+    ],
+    "instruction": "Segunda línea del enunciado con más peso y escala, sin cursiva ni subrayado.",
+    "copy_keys": [
+     "emphasis"
+    ],
+    "color_roles": [
+     "ink"
+    ],
+    "font_weight": 700,
+    "text_layout": {
+     "size_px": 92,
+     "line_height_px": 104,
+     "tracking_px": 0,
+     "align": "left",
+     "vertical_align": "center",
+     "wrap": false
+    },
+    "resource": null
+   },
+   {
+    "id": "body",
+    "kind": "text",
+    "box": [
+     72,
+     1120,
+     600,
+     128
+    ],
+    "instruction": "Columna izquierda del bloque inferior, separada de la acción solo por espacio.",
+    "copy_keys": [
+     "body"
+    ],
+    "color_roles": [
+     "ink"
+    ],
+    "font_weight": 400,
+    "text_layout": {
+     "size_px": 32,
+     "line_height_px": 42,
+     "tracking_px": 0,
+     "align": "left",
+     "vertical_align": "top",
+     "wrap": true
+    },
+    "resource": null
+   },
+   {
+    "id": "badge",
+    "kind": "text",
+    "box": [
+     700,
+     1124,
+     308,
+     44
+    ],
+    "instruction": "Línea tipográfica sobre la acción, alineada a la derecha y sin contenedor.",
+    "copy_keys": [
+     "badge"
+    ],
+    "color_roles": [
+     "ink"
+    ],
+    "font_weight": 600,
+    "text_layout": {
+     "size_px": 28,
+     "line_height_px": 36,
+     "tracking_px": 0,
+     "align": "right",
+     "vertical_align": "center",
+     "wrap": false
+    },
+    "resource": null
+   },
+   {
+    "id": "action",
+    "kind": "cta",
+    "box": [
+     700,
+     1196,
+     308,
+     88
+    ],
+    "instruction": "Única acción verde, cierra el recorrido a la derecha de la banda inferior.",
+    "copy_keys": [
+     "cta"
+    ],
+    "color_roles": [
+     "cta",
+     "on_cta"
+    ],
+    "font_weight": 600,
+    "text_layout": {
+     "size_px": 32,
+     "line_height_px": 40,
+     "tracking_px": 0,
+     "align": "center",
+     "vertical_align": "center",
+     "wrap": false
+    },
+    "resource": null,
+    "cta_treatment": {
+     "mode": "FILLED",
+     "radius_px": 12,
+     "padding_x_px": 24,
+     "stroke_px": 0
+    }
+   },
+   {
+    "id": "helper",
+    "kind": "text",
+    "box": [
+     72,
+     1268,
+     600,
+     40
+    ],
+    "instruction": "Condición literal legible pero subordinada, bajo la explicación.",
+    "copy_keys": [
+     "helper"
+    ],
+    "color_roles": [
+     "secondary"
+    ],
+    "font_weight": 400,
+    "text_layout": {
+     "size_px": 24,
+     "line_height_px": 30,
+     "tracking_px": 0,
+     "align": "left",
+     "vertical_align": "center",
+     "wrap": false
+    },
+    "resource": null
+   }
+  ],
+  "self_critique": "El riesgo principal es que la franja fotográfica se lea como un banner aparte; lo mitigo fundiendo la pared clara de la foto con el blanco superior. Si el badge compite con la acción, conviene bajarlo a peso medio. No hay imagen producida, así que la legibilidad real y el tono de la luz quedan por verificar.",
+  "artistic_vision": {
+   "territories": [
+    {
+     "name": "El balón que no espera",
+     "approach": "Fotografía documental de cocina limeña en una franja horizontal entre dos planos blancos de lectura.",
+     "benefit": "El gasto se reconoce sin explicarlo y el producto aparece como información para organizarlo, no como rescate.",
+     "risk": "La escena puede leerse como emergencia o carencia si la luz o el gesto se dramatizan.",
+     "counterfactual": "Si se mostrara una billetera vacía o un calendario, la pieza volvería a la angustia o a la infografía."
+    },
+    {
+     "name": "Regreso en la combi",
+     "approach": "Fotografía de mañana temprano desde el paradero, con luz rasante y el texto sobre un cielo claro y amplio.",
+     "benefit": "Conecta con la rutina compartida de casi todo trabajador con planilla en Lima.",
+     "risk": "El celular en mano tienta a dibujar una interfaz y el trayecto no muestra un gasto concreto, así que el mensaje se diluye.",
+     "counterfactual": "Si se usara una oficina, se perdería el tono cotidiano y la pieza parecería corporativa."
+    }
+   ],
+   "selected": "El balón que no espera",
+   "dimension_rationale": {
+    "scene": "El balón de gas es el gasto que el titular nombra, así la foto prueba el mensaje sin texto adicional.",
+    "style": "Lo documental evita el brillo genérico de IA y sostiene el tono sin presión que pide la estrategia.",
+    "background": "Los planos blancos dan lectura limpia al copy y respetan la regla de identidad sin superficies oscuras.",
+    "typography": "El contraste de peso basta para jerarquizar; no hace falta cursiva ni otra familia.",
+    "hierarchy": "El orden sigue la prioridad de la estrategia: enunciado, prueba visual, explicación y acción.",
+    "visual_impact": "Un único foco humano y un único acento verde evitan que la pieza parezca un formulario."
+   },
+   "source_use": {
+    "SALY_ATLAS": "APLICA: atlas_application decide las veinte dimensiones; V13 y V14 fijan sujeto y encuadre de la franja.",
+    "SALY_INTEGRAL_METHOD": "APLICA: el esqueleto sin efectos, tres bandas y texto en tinta, se fijó antes de definir la foto.",
+    "SALY_APPLICABILITY": "APLICA: movimiento, iconos e interacción quedan como NO_APLICA con su motivo.",
+    "FACTORY_ART_METHOD": "APLICA: la banda inferior usa dos columnas para aprovechar el ancho en lugar de apilar cinco líneas.",
+    "FACTORY_DIRECTOR": "APLICA: contexto, explicación y acción quedan en grupos separados por espacio.",
+    "FACTORY_COGNITION": "APLICA: lo que debe entenderse a primera vista, el gasto y la alternativa, ocupa las dos primeras paradas de lectura."
+   },
+   "limitations": [
+    "No se produjo imagen; tono de luz, legibilidad raster y saturación real quedan sin verificar.",
+    "La fotografía la generará producción; su fidelidad a la escena depende del generador."
+   ]
+  },
+  "reading_order": [
+   "headline",
+   "emphasis",
+   "scene",
+   "label",
+   "body",
+   "badge",
+   "action",
+   "kicker",
+   "helper",
+   "logo"
+  ],
+  "direction_bindings": {
+   "scene": [
+    {
+     "layer": "scene",
+     "field": "resource",
+     "source_excerpt": "conecta un balón de gas nuevo mientras una olla espera",
+     "layer_excerpt": "se agacha junto a la cocina para conectar la válvula de un balón de gas nuevo"
+    }
+   ],
+   "style": [
+    {
+     "layer": "scene",
+     "field": "resource",
+     "source_excerpt": "con grano fino y color natural",
+     "layer_excerpt": "grano fino, color natural sin saturar"
+    }
+   ],
+   "background": [
+    {
+     "layer": "scene",
+     "field": "resource",
+     "source_excerpt": "la fotografía entra como franja horizontal a sangre",
+     "layer_excerpt": "El borde superior de la franja es una pared clara que funde con el blanco de la pieza"
+    }
+   ],
+   "typography": [
+    {
+     "layer": "headline",
+     "field": "instruction",
+     "source_excerpt": "titular en dos líneas grandes alineadas a la izquierda",
+     "layer_excerpt": "dos líneas grandes alineadas a la izquierda"
+    },
+    {
+     "layer": "body",
+     "field": "instruction",
+     "source_excerpt": "bloque inferior en dos columnas que separa explicación y acción",
+     "layer_excerpt": "Columna izquierda del bloque inferior"
+    }
+   ],
+   "hierarchy": [
+    {
+     "layer": "action",
+     "field": "instruction",
+     "source_excerpt": "la acción verde cierra a la derecha",
+     "layer_excerpt": "cierra el recorrido a la derecha"
+    },
+    {
+     "layer": "helper",
+     "field": "instruction",
+     "source_excerpt": "la condición queda legible pero subordinada",
+     "layer_excerpt": "legible pero subordinada, bajo la explicación"
+    }
+   ],
+   "visual_impact": [
+    {
+     "layer": "scene",
+     "field": "resource",
+     "source_excerpt": "gesto de las manos sobre la válvula del balón",
+     "layer_excerpt": "sus manos y la válvula están nítidas"
+    }
+   ]
+  },
+  "atlas_application": {
+   "V01": {
+    "status": "APLICA",
+    "decision": "El gasto que no espera se muestra con un objeto concreto y el titular lo nombra.",
+    "layers": [
+     "headline",
+     "emphasis",
+     "scene"
+    ]
+   },
+   "V02": {
+    "status": "APLICA",
+    "decision": "Blanco de identidad en los planos de lectura, tinta para el copy y un solo verde en la acción.",
+    "layers": [
+     "action",
+     "headline",
+     "body"
+    ]
+   },
+   "V03": {
+    "status": "APLICA",
+    "decision": "Texto en tinta oscura sobre blanco puro; la foto nunca queda detrás del copy.",
+    "layers": [
+     "headline",
+     "emphasis",
+     "body",
+     "helper"
+    ]
+   },
+   "V04": {
+    "status": "APLICA",
+    "decision": "Retícula de tres bandas con la banda inferior en dos columnas alineadas al margen de 72 px.",
+    "layers": [
+     "scene",
+     "body",
+     "action"
+    ]
+   },
+   "V05": {
+    "status": "APLICA",
+    "decision": "El enunciado ocupa la mayor escala; explicación y condición bajan en tamaño y peso.",
+    "layers": [
+     "headline",
+     "emphasis",
+     "body",
+     "helper"
+    ]
+   },
+   "V06": {
+    "status": "NO_APLICA",
+    "decision": "La forma propietaria de marca no interviene; el logo oficial basta como firma.",
+    "layers": []
+   },
+   "V07": {
+    "status": "APLICA",
+    "decision": "La pared clara de la cocina continúa el blanco superior y une foto y lectura.",
+    "layers": [
+     "scene"
+    ]
+   },
+   "V08": {
+    "status": "APLICA",
+    "decision": "Luz lateral cálida de ventana con lámpara encendida, sin contraluz dramático.",
+    "layers": [
+     "scene"
+    ]
+   },
+   "V09": {
+    "status": "NO_APLICA",
+    "decision": "No se añaden sombras gráficas; solo quedan las sombras naturales de la cocina.",
+    "layers": []
+   },
+   "V10": {
+    "status": "APLICA",
+    "decision": "Manos y válvula al frente, cocina y repisa al fondo con menos detalle.",
+    "layers": [
+     "scene"
+    ]
+   },
+   "V11": {
+    "status": "NO_APLICA",
+    "decision": "No hay producto de marca ni superficie reflectante que dirigir.",
+    "layers": []
+   },
+   "V12": {
+    "status": "NO_APLICA",
+    "decision": "Sin gradientes ni texturas añadidas por diseño; la mayólica pertenece a la foto.",
+    "layers": []
+   },
+   "V13": {
+    "status": "APLICA",
+    "decision": "Trabajadora adulta de perfil, concentrada y tranquila, sin mirar a cámara.",
+    "layers": [
+     "scene"
+    ]
+   },
+   "V14": {
+    "status": "APLICA",
+    "decision": "Cámara a la altura de la cadera, plano medio corto dentro de una franja de 1080 × 640.",
+    "layers": [
+     "scene"
+    ]
+   },
+   "V15": {
+    "status": "APLICA",
+    "decision": "Inter con pesos fuertes para el enunciado y regular para explicación y condición.",
+    "layers": [
+     "headline",
+     "emphasis",
+     "body",
+     "helper",
+     "kicker"
+    ]
+   },
+   "V16": {
+    "status": "NO_APLICA",
+    "decision": "Ningún icono ni ilustración, para no caer en tarjetas con icono.",
+    "layers": []
+   },
+   "V17": {
+    "status": "NO_APLICA",
+    "decision": "Pieza estática de feed: no tiene estados ni movimiento.",
+    "layers": []
+   },
+   "V18": {
+    "status": "APLICA",
+    "decision": "Formato 4:5 de feed con la acción dentro de la zona segura inferior.",
+    "layers": [
+     "action",
+     "helper"
+    ]
+   },
+   "V19": {
+    "status": "APLICA",
+    "decision": "Postproducción con grano fino y color natural, sin destellos ni piel retocada.",
+    "layers": [
+     "scene"
+    ]
+   },
+   "V20": {
+    "status": "NO_APLICA",
+    "decision": "Todavía no hay imagen que juzgar; el aprendizaje queda para la revisión tras producción.",
+    "layers": []
+   }
+  },
+  "advertising_facets": {
+   "VISUAL_INTEGRATION": {
+    "status": "APLICA",
+    "decision": "La pared clara de la foto se funde con el plano blanco del titular.",
+    "layers": [
+     "scene",
+     "headline"
+    ]
+   },
+   "SPATIAL_DEPTH": {
+    "status": "APLICA",
+    "decision": "Dos planos dentro de la foto: gesto delante y cocina detrás.",
+    "layers": [
+     "scene"
+    ]
+   },
+   "SELECTIVE_FOCUS": {
+    "status": "APLICA",
+    "decision": "Detalle solo en manos y válvula; rostro y fondo pierden nitidez.",
+    "layers": [
+     "scene"
+    ]
+   },
+   "GRAPHIC_NARRATIVE": {
+    "status": "NO_APLICA",
+    "decision": "No se añade recurso gráfico; el corte horizontal de la franja ya ordena la lectura.",
+    "layers": []
+   },
+   "ADVERTISING_CTA": {
+    "status": "APLICA",
+    "decision": "Superficie verde sólida a la derecha, alineada con el badge y apartada de la condición.",
+    "layers": [
+     "action",
+     "badge"
+    ]
+   }
+  },
+  "anti_pattern_review": [
+   {
+    "signal_id": "VIDEO-04",
+    "decision": "Los planos de lectura usan el blanco de identidad; la calidez queda dentro de la foto.",
+    "layers": [
+     "scene",
+     "headline"
+    ]
+   },
+   {
+    "signal_id": "VIDEO-03",
+    "decision": "Label al margen derecho y kicker abierto, ninguno con cápsula ni fondo.",
+    "layers": [
+     "label",
+     "kicker"
+    ]
+   },
+   {
+    "signal_id": "VIDEO-07",
+    "decision": "Explicación y acción se separan solo por espacio, sin bordes ni tarjetas.",
+    "layers": [
+     "body",
+     "action"
+    ]
+   },
+   {
+    "signal_id": "VIDEO-17",
+    "decision": "La foto no muestra montos, recibos ni pantallas.",
+    "layers": [
+     "scene"
+    ]
+   },
+   {
+    "signal_id": "VIDEO-05",
+    "decision": "El énfasis se logra con peso y escala, no con cursiva.",
+    "layers": [
+     "emphasis"
+    ]
+   }
+  ]
+ },
+ "logo_asset": {
+  "asset_id": 9,
+  "code": "logo.primary.transparent",
+  "version_number": 1,
+  "filename": "01_SALY_PRINCIPAL_TRANSPARENTE.png",
+  "provider": "GOOGLE_DRIVE",
+  "file_id": "1xQyhrhrqgjHvkPVSg1vYCgDjlFV7ox78",
+  "sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+  "approval_status": "APPROVED",
+  "approval_reference": "GOOGLE_DRIVE_ACTA:1CUetXF_XIc5DA8Rgo5XmH3iG2X4rsA3M",
+  "source": "saly.brand_assets"
+ },
+ "art_response_status": "AUTHORED_STRUCTURAL_ONLY",
+ "review_status": "NOT_REVIEWED",
+ "render_executed": false,
+ "effect_authority": false
+}

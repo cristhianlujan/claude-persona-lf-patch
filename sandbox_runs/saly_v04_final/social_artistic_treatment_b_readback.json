@@ -1,0 +1,1392 @@
+{
+  "schema": "SALY_SOCIAL_ARTISTIC_TREATMENT_READBACK_V1",
+  "state": "MANUAL_CANDIDATE_TECHNICAL_ONLY",
+  "baseline_head": "b339a8f178fb7186e79ad19611cc0fa7a43ee001",
+  "source_file_sha256": {
+    "blueprint": "6bca844d8807e2128fe928b93596eacf3f92d1095255fdddef3ed306a2873031",
+    "receipt": "f08a1b429974f7733d1261605f1d8680d98c3dc73a69201ed8cc19c24832adfe"
+  },
+  "blueprint": {
+    "artistic_vision": {
+      "concept": "Recuperar el ritmo",
+      "exploration": [
+        {
+          "territory": "Pausa con control",
+          "approach": "Una escena integrada, mirada hacia el planificador y luz natural que relaciona la columna de lectura con el personaje.",
+          "benefit": "Comunica control sin prometer una solución aprobada.",
+          "risk": "La escena podría parecer demasiado aspiracional; usar entorno cotidiano y gesto sereno."
+        },
+        {
+          "territory": "Orden editorial abstracto",
+          "approach": "Una metáfora visual de recuperar el ritmo a través de planos gráficos que vuelven a alinearse.",
+          "benefit": "Mayor abstracción y posibilidades de lenguaje gráfico propio.",
+          "risk": "Puede exigir más interpretación para una explicación inicial de adelanto de sueldo."
+        }
+      ],
+      "selected": "Pausa con control",
+      "direction": {
+        "scene": "Trabajadora en pausa, mirada al planificador en dirección al centro de la pieza; luz cálida y gesto tranquilo, sin cifras ni promesas.",
+        "style": "Editorial fotográfico luminoso, recursos gráficos integrados al ambiente, sin paneles que fragmenten la narrativa.",
+        "background": "Fondo continuo claro; luz diagonal, sombras suaves, primer plano desenfocado y acento verde localizado en el extremo derecho.",
+        "typography": "Inter; título en dos bloques compactos, contraste de escala y peso, lectura alineada a izquierda y CTA vinculado al cuerpo.",
+        "hierarchy": "Marca y categoría arriba; antetítulo secundario; titular y énfasis; escena que dirige la mirada al centro; explicación, badge y CTA en grupo continuo; condición debajo.",
+        "visual_impact": "Tensión asimétrica entre masa fotográfica y columna clara, acento gráfico secundario, acción verde contrastada; evitar vacío sin relación y foto encajonada."
+      },
+      "status": "MANUAL_CREATIVE_DEMONSTRATION_NOT_SYSTEM_REMEDIATION"
+    },
+    "brief": {
+      "label": "Adelanto de sueldo",
+      "kicker": "Tu sueldo, tu ritmo",
+      "headline": "Cuando surge un imprevisto,",
+      "emphasis": "tienes opciones.",
+      "body": "Conoce cómo acceder a parte del sueldo que ya trabajaste, antes de tu fecha de pago.",
+      "badge": "Sueldo ya trabajado",
+      "cta": "Conoce SALY",
+      "helper": "Sujeto a disponibilidad según tu planilla."
+    },
+    "binding": {
+      "payload": {
+        "state": "IDENTITY_BOUND_RESOURCES_PENDING",
+        "effect_authority": false,
+        "production_ready": false,
+        "identity_source": {
+          "source": "PINNED_FILE_OFFLINE",
+          "scope": "CANDIDATE_MANIFEST_ONLY",
+          "manifest_revision": "0.4.8",
+          "manifest_file_sha256": "a198626807de72372908fe399af7bc23aa678904cf5c51fd5581d5253d7c86fd",
+          "colors": {
+            "white": "#FFFFFF",
+            "tech": "#F6F8FA",
+            "ink": "#0F1E2E",
+            "secondary": "#475569",
+            "brand": "#00C853",
+            "cta": "#008200",
+            "on_cta": "#FFFFFF"
+          },
+          "font_family": "Inter",
+          "font_weights": [
+            400,
+            500,
+            600,
+            700
+          ],
+          "logo_sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+          "effect_authority": false
+        },
+        "plan": {
+          "blueprint": {
+            "schema_version": "CREATIVE_VISUAL_BLUEPRINT_V1",
+            "mode": "PLAN_ONLY",
+            "composition_layout": {
+              "canvas": [
+                1080,
+                1350
+              ],
+              "backdrop": {
+                "kind": "COLOR",
+                "source_id": "white"
+              },
+              "regions": [
+                {
+                  "name": "scene",
+                  "owner": "NATIVE",
+                  "box": [
+                    0,
+                    0,
+                    1080,
+                    1350
+                  ],
+                  "coverage": "BOX",
+                  "ops": []
+                },
+                {
+                  "name": "logo",
+                  "owner": "COMPOSITOR",
+                  "box": [
+                    4,
+                    12,
+                    270,
+                    102
+                  ],
+                  "coverage": "BOX",
+                  "ops": []
+                },
+                {
+                  "name": "label",
+                  "owner": "COMPOSITOR",
+                  "box": [
+                    640,
+                    57,
+                    368,
+                    38
+                  ],
+                  "coverage": "BOX",
+                  "ops": []
+                },
+                {
+                  "name": "kicker",
+                  "owner": "COMPOSITOR",
+                  "box": [
+                    76,
+                    195,
+                    515,
+                    38
+                  ],
+                  "coverage": "BOX",
+                  "ops": []
+                },
+                {
+                  "name": "headline",
+                  "owner": "COMPOSITOR",
+                  "box": [
+                    76,
+                    263,
+                    580,
+                    130
+                  ],
+                  "coverage": "BOX",
+                  "ops": []
+                },
+                {
+                  "name": "emphasis",
+                  "owner": "COMPOSITOR",
+                  "box": [
+                    76,
+                    395,
+                    620,
+                    82
+                  ],
+                  "coverage": "BOX",
+                  "ops": []
+                },
+                {
+                  "name": "body",
+                  "owner": "COMPOSITOR",
+                  "box": [
+                    76,
+                    525,
+                    430,
+                    184
+                  ],
+                  "coverage": "BOX",
+                  "ops": []
+                },
+                {
+                  "name": "badge",
+                  "owner": "COMPOSITOR",
+                  "box": [
+                    76,
+                    726,
+                    430,
+                    40
+                  ],
+                  "coverage": "BOX",
+                  "ops": []
+                },
+                {
+                  "name": "action",
+                  "owner": "COMPOSITOR",
+                  "box": [
+                    76,
+                    788,
+                    316,
+                    80
+                  ],
+                  "coverage": "BOX",
+                  "ops": []
+                },
+                {
+                  "name": "helper",
+                  "owner": "COMPOSITOR",
+                  "box": [
+                    76,
+                    891,
+                    414,
+                    64
+                  ],
+                  "coverage": "BOX",
+                  "ops": []
+                }
+              ]
+            },
+            "layer_specs": [
+              {
+                "id": "scene",
+                "kind": "generated",
+                "box": [
+                  0,
+                  0,
+                  1080,
+                  1350
+                ],
+                "instruction": "Trabajadora en pausa, mirada al planificador en dirección al centro de la pieza; luz cálida y gesto tranquilo, sin cifras ni promesas. Fondo continuo claro; luz diagonal, sombras suaves, primer plano desenfocado y acento verde localizado en el extremo derecho.",
+                "copy_keys": [],
+                "color_roles": [],
+                "font_weight": null,
+                "text_layout": null,
+                "resource": "Imagen artística nueva generada en GPT, fondo integral sin texto."
+              },
+              {
+                "id": "logo",
+                "kind": "logo",
+                "box": [
+                  4,
+                  12,
+                  270,
+                  102
+                ],
+                "instruction": "Escalar archivo intacto considerando su margen transparente.",
+                "copy_keys": [],
+                "color_roles": [],
+                "font_weight": null,
+                "text_layout": null,
+                "resource": "OFFICIAL_LOGO"
+              },
+              {
+                "id": "label",
+                "kind": "text",
+                "box": [
+                  640,
+                  57,
+                  368,
+                  38
+                ],
+                "instruction": "Etiqueta editorial discreta.",
+                "copy_keys": [
+                  "label"
+                ],
+                "color_roles": [
+                  "secondary"
+                ],
+                "font_weight": 500,
+                "text_layout": {
+                  "size_px": 24,
+                  "line_height_px": 32,
+                  "tracking_px": 0,
+                  "align": "right",
+                  "vertical_align": "top",
+                  "wrap": true
+                },
+                "resource": null
+              },
+              {
+                "id": "kicker",
+                "kind": "text",
+                "box": [
+                  76,
+                  195,
+                  515,
+                  38
+                ],
+                "instruction": "Antetítulo ligero.",
+                "copy_keys": [
+                  "kicker"
+                ],
+                "color_roles": [
+                  "secondary"
+                ],
+                "font_weight": 500,
+                "text_layout": {
+                  "size_px": 25,
+                  "line_height_px": 32,
+                  "tracking_px": 0,
+                  "align": "left",
+                  "vertical_align": "top",
+                  "wrap": true
+                },
+                "resource": null
+              },
+              {
+                "id": "headline",
+                "kind": "text",
+                "box": [
+                  76,
+                  263,
+                  580,
+                  130
+                ],
+                "instruction": "Agrupar el imprevisto en dos líneas compactas.",
+                "copy_keys": [
+                  "headline"
+                ],
+                "color_roles": [
+                  "ink"
+                ],
+                "font_weight": 600,
+                "text_layout": {
+                  "size_px": 60,
+                  "line_height_px": 65,
+                  "tracking_px": -2,
+                  "align": "left",
+                  "vertical_align": "top",
+                  "wrap": true
+                },
+                "resource": null
+              },
+              {
+                "id": "emphasis",
+                "kind": "text",
+                "box": [
+                  76,
+                  395,
+                  620,
+                  82
+                ],
+                "instruction": "Acento principal por contraste de escala y color.",
+                "copy_keys": [
+                  "emphasis"
+                ],
+                "color_roles": [
+                  "cta"
+                ],
+                "font_weight": 700,
+                "text_layout": {
+                  "size_px": 68,
+                  "line_height_px": 76,
+                  "tracking_px": -2.4,
+                  "align": "left",
+                  "vertical_align": "top",
+                  "wrap": true
+                },
+                "resource": null
+              },
+              {
+                "id": "body",
+                "kind": "text",
+                "box": [
+                  76,
+                  525,
+                  430,
+                  184
+                ],
+                "instruction": "Bloque de lectura en zona clara del ambiente.",
+                "copy_keys": [
+                  "body"
+                ],
+                "color_roles": [
+                  "ink"
+                ],
+                "font_weight": 400,
+                "text_layout": {
+                  "size_px": 30,
+                  "line_height_px": 40,
+                  "tracking_px": 0,
+                  "align": "left",
+                  "vertical_align": "top",
+                  "wrap": true
+                },
+                "resource": null
+              },
+              {
+                "id": "badge",
+                "kind": "text",
+                "box": [
+                  76,
+                  726,
+                  430,
+                  40
+                ],
+                "instruction": "Prueba de producto subordinada al CTA.",
+                "copy_keys": [
+                  "badge"
+                ],
+                "color_roles": [
+                  "secondary"
+                ],
+                "font_weight": 600,
+                "text_layout": {
+                  "size_px": 25,
+                  "line_height_px": 32,
+                  "tracking_px": 0,
+                  "align": "left",
+                  "vertical_align": "top",
+                  "wrap": true
+                },
+                "resource": null
+              },
+              {
+                "id": "action",
+                "kind": "cta",
+                "box": [
+                  76,
+                  788,
+                  316,
+                  80
+                ],
+                "instruction": "Acción agrupada al mensaje, no separada en el pie.",
+                "copy_keys": [
+                  "cta"
+                ],
+                "color_roles": [
+                  "cta",
+                  "on_cta"
+                ],
+                "font_weight": 600,
+                "text_layout": {
+                  "size_px": 29,
+                  "line_height_px": 35,
+                  "tracking_px": 0,
+                  "align": "center",
+                  "vertical_align": "center",
+                  "wrap": true
+                },
+                "resource": null
+              },
+              {
+                "id": "helper",
+                "kind": "text",
+                "box": [
+                  76,
+                  891,
+                  414,
+                  64
+                ],
+                "instruction": "Condición legible junto a la acción.",
+                "copy_keys": [
+                  "helper"
+                ],
+                "color_roles": [
+                  "secondary"
+                ],
+                "font_weight": 400,
+                "text_layout": {
+                  "size_px": 22,
+                  "line_height_px": 29,
+                  "tracking_px": 0,
+                  "align": "left",
+                  "vertical_align": "top",
+                  "wrap": true
+                },
+                "resource": null
+              }
+            ],
+            "design_lock": {
+              "LOCK": {
+                "composition_layout": {
+                  "canvas": [
+                    1080,
+                    1350
+                  ],
+                  "backdrop": {
+                    "kind": "COLOR",
+                    "source_id": "white"
+                  },
+                  "regions": [
+                    {
+                      "name": "scene",
+                      "owner": "NATIVE",
+                      "box": [
+                        0,
+                        0,
+                        1080,
+                        1350
+                      ],
+                      "coverage": "BOX",
+                      "ops": []
+                    },
+                    {
+                      "name": "logo",
+                      "owner": "COMPOSITOR",
+                      "box": [
+                        4,
+                        12,
+                        270,
+                        102
+                      ],
+                      "coverage": "BOX",
+                      "ops": []
+                    },
+                    {
+                      "name": "label",
+                      "owner": "COMPOSITOR",
+                      "box": [
+                        640,
+                        57,
+                        368,
+                        38
+                      ],
+                      "coverage": "BOX",
+                      "ops": []
+                    },
+                    {
+                      "name": "kicker",
+                      "owner": "COMPOSITOR",
+                      "box": [
+                        76,
+                        195,
+                        515,
+                        38
+                      ],
+                      "coverage": "BOX",
+                      "ops": []
+                    },
+                    {
+                      "name": "headline",
+                      "owner": "COMPOSITOR",
+                      "box": [
+                        76,
+                        263,
+                        580,
+                        130
+                      ],
+                      "coverage": "BOX",
+                      "ops": []
+                    },
+                    {
+                      "name": "emphasis",
+                      "owner": "COMPOSITOR",
+                      "box": [
+                        76,
+                        395,
+                        620,
+                        82
+                      ],
+                      "coverage": "BOX",
+                      "ops": []
+                    },
+                    {
+                      "name": "body",
+                      "owner": "COMPOSITOR",
+                      "box": [
+                        76,
+                        525,
+                        430,
+                        184
+                      ],
+                      "coverage": "BOX",
+                      "ops": []
+                    },
+                    {
+                      "name": "badge",
+                      "owner": "COMPOSITOR",
+                      "box": [
+                        76,
+                        726,
+                        430,
+                        40
+                      ],
+                      "coverage": "BOX",
+                      "ops": []
+                    },
+                    {
+                      "name": "action",
+                      "owner": "COMPOSITOR",
+                      "box": [
+                        76,
+                        788,
+                        316,
+                        80
+                      ],
+                      "coverage": "BOX",
+                      "ops": []
+                    },
+                    {
+                      "name": "helper",
+                      "owner": "COMPOSITOR",
+                      "box": [
+                        76,
+                        891,
+                        414,
+                        64
+                      ],
+                      "coverage": "BOX",
+                      "ops": []
+                    }
+                  ]
+                },
+                "layer_specs": [
+                  {
+                    "id": "scene",
+                    "kind": "generated",
+                    "box": [
+                      0,
+                      0,
+                      1080,
+                      1350
+                    ],
+                    "instruction": "Trabajadora en pausa, mirada al planificador en dirección al centro de la pieza; luz cálida y gesto tranquilo, sin cifras ni promesas. Fondo continuo claro; luz diagonal, sombras suaves, primer plano desenfocado y acento verde localizado en el extremo derecho.",
+                    "copy_keys": [],
+                    "color_roles": [],
+                    "font_weight": null,
+                    "text_layout": null,
+                    "resource": "Imagen artística nueva generada en GPT, fondo integral sin texto."
+                  },
+                  {
+                    "id": "logo",
+                    "kind": "logo",
+                    "box": [
+                      4,
+                      12,
+                      270,
+                      102
+                    ],
+                    "instruction": "Escalar archivo intacto considerando su margen transparente.",
+                    "copy_keys": [],
+                    "color_roles": [],
+                    "font_weight": null,
+                    "text_layout": null,
+                    "resource": "OFFICIAL_LOGO"
+                  },
+                  {
+                    "id": "label",
+                    "kind": "text",
+                    "box": [
+                      640,
+                      57,
+                      368,
+                      38
+                    ],
+                    "instruction": "Etiqueta editorial discreta.",
+                    "copy_keys": [
+                      "label"
+                    ],
+                    "color_roles": [
+                      "secondary"
+                    ],
+                    "font_weight": 500,
+                    "text_layout": {
+                      "size_px": 24,
+                      "line_height_px": 32,
+                      "tracking_px": 0,
+                      "align": "right",
+                      "vertical_align": "top",
+                      "wrap": true
+                    },
+                    "resource": null
+                  },
+                  {
+                    "id": "kicker",
+                    "kind": "text",
+                    "box": [
+                      76,
+                      195,
+                      515,
+                      38
+                    ],
+                    "instruction": "Antetítulo ligero.",
+                    "copy_keys": [
+                      "kicker"
+                    ],
+                    "color_roles": [
+                      "secondary"
+                    ],
+                    "font_weight": 500,
+                    "text_layout": {
+                      "size_px": 25,
+                      "line_height_px": 32,
+                      "tracking_px": 0,
+                      "align": "left",
+                      "vertical_align": "top",
+                      "wrap": true
+                    },
+                    "resource": null
+                  },
+                  {
+                    "id": "headline",
+                    "kind": "text",
+                    "box": [
+                      76,
+                      263,
+                      580,
+                      130
+                    ],
+                    "instruction": "Agrupar el imprevisto en dos líneas compactas.",
+                    "copy_keys": [
+                      "headline"
+                    ],
+                    "color_roles": [
+                      "ink"
+                    ],
+                    "font_weight": 600,
+                    "text_layout": {
+                      "size_px": 60,
+                      "line_height_px": 65,
+                      "tracking_px": -2,
+                      "align": "left",
+                      "vertical_align": "top",
+                      "wrap": true
+                    },
+                    "resource": null
+                  },
+                  {
+                    "id": "emphasis",
+                    "kind": "text",
+                    "box": [
+                      76,
+                      395,
+                      620,
+                      82
+                    ],
+                    "instruction": "Acento principal por contraste de escala y color.",
+                    "copy_keys": [
+                      "emphasis"
+                    ],
+                    "color_roles": [
+                      "cta"
+                    ],
+                    "font_weight": 700,
+                    "text_layout": {
+                      "size_px": 68,
+                      "line_height_px": 76,
+                      "tracking_px": -2.4,
+                      "align": "left",
+                      "vertical_align": "top",
+                      "wrap": true
+                    },
+                    "resource": null
+                  },
+                  {
+                    "id": "body",
+                    "kind": "text",
+                    "box": [
+                      76,
+                      525,
+                      430,
+                      184
+                    ],
+                    "instruction": "Bloque de lectura en zona clara del ambiente.",
+                    "copy_keys": [
+                      "body"
+                    ],
+                    "color_roles": [
+                      "ink"
+                    ],
+                    "font_weight": 400,
+                    "text_layout": {
+                      "size_px": 30,
+                      "line_height_px": 40,
+                      "tracking_px": 0,
+                      "align": "left",
+                      "vertical_align": "top",
+                      "wrap": true
+                    },
+                    "resource": null
+                  },
+                  {
+                    "id": "badge",
+                    "kind": "text",
+                    "box": [
+                      76,
+                      726,
+                      430,
+                      40
+                    ],
+                    "instruction": "Prueba de producto subordinada al CTA.",
+                    "copy_keys": [
+                      "badge"
+                    ],
+                    "color_roles": [
+                      "secondary"
+                    ],
+                    "font_weight": 600,
+                    "text_layout": {
+                      "size_px": 25,
+                      "line_height_px": 32,
+                      "tracking_px": 0,
+                      "align": "left",
+                      "vertical_align": "top",
+                      "wrap": true
+                    },
+                    "resource": null
+                  },
+                  {
+                    "id": "action",
+                    "kind": "cta",
+                    "box": [
+                      76,
+                      788,
+                      316,
+                      80
+                    ],
+                    "instruction": "Acción agrupada al mensaje, no separada en el pie.",
+                    "copy_keys": [
+                      "cta"
+                    ],
+                    "color_roles": [
+                      "cta",
+                      "on_cta"
+                    ],
+                    "font_weight": 600,
+                    "text_layout": {
+                      "size_px": 29,
+                      "line_height_px": 35,
+                      "tracking_px": 0,
+                      "align": "center",
+                      "vertical_align": "center",
+                      "wrap": true
+                    },
+                    "resource": null
+                  },
+                  {
+                    "id": "helper",
+                    "kind": "text",
+                    "box": [
+                      76,
+                      891,
+                      414,
+                      64
+                    ],
+                    "instruction": "Condición legible junto a la acción.",
+                    "copy_keys": [
+                      "helper"
+                    ],
+                    "color_roles": [
+                      "secondary"
+                    ],
+                    "font_weight": 400,
+                    "text_layout": {
+                      "size_px": 22,
+                      "line_height_px": 29,
+                      "tracking_px": 0,
+                      "align": "left",
+                      "vertical_align": "top",
+                      "wrap": true
+                    },
+                    "resource": null
+                  }
+                ]
+              }
+            }
+          },
+          "components": [
+            {
+              "name": "scene",
+              "owner": "NATIVE",
+              "copy": []
+            },
+            {
+              "name": "logo",
+              "owner": "COMPOSITOR",
+              "copy": []
+            },
+            {
+              "name": "label",
+              "owner": "COMPOSITOR",
+              "copy": [
+                "Adelanto de sueldo"
+              ]
+            },
+            {
+              "name": "kicker",
+              "owner": "COMPOSITOR",
+              "copy": [
+                "Tu sueldo, tu ritmo"
+              ]
+            },
+            {
+              "name": "headline",
+              "owner": "COMPOSITOR",
+              "copy": [
+                "Cuando surge un imprevisto,"
+              ]
+            },
+            {
+              "name": "emphasis",
+              "owner": "COMPOSITOR",
+              "copy": [
+                "tienes opciones."
+              ]
+            },
+            {
+              "name": "body",
+              "owner": "COMPOSITOR",
+              "copy": [
+                "Conoce cómo acceder a parte del sueldo que ya trabajaste, antes de tu fecha de pago."
+              ]
+            },
+            {
+              "name": "badge",
+              "owner": "COMPOSITOR",
+              "copy": [
+                "Sueldo ya trabajado"
+              ]
+            },
+            {
+              "name": "action",
+              "owner": "COMPOSITOR",
+              "copy": [
+                "Conoce SALY"
+              ]
+            },
+            {
+              "name": "helper",
+              "owner": "COMPOSITOR",
+              "copy": [
+                "Sujeto a disponibilidad según tu planilla."
+              ]
+            }
+          ]
+        },
+        "bindings": [
+          {
+            "layer": "scene",
+            "box": [
+              0,
+              0,
+              1080,
+              1350
+            ],
+            "colors": {},
+            "font_family": null,
+            "font_weight": null,
+            "text_layout": null,
+            "resource": "Imagen artística nueva generada en GPT, fondo integral sin texto."
+          },
+          {
+            "layer": "logo",
+            "box": [
+              4,
+              12,
+              270,
+              102
+            ],
+            "colors": {},
+            "font_family": null,
+            "font_weight": null,
+            "text_layout": null,
+            "resource": "OFFICIAL_LOGO"
+          },
+          {
+            "layer": "label",
+            "box": [
+              640,
+              57,
+              368,
+              38
+            ],
+            "colors": {
+              "secondary": "#475569"
+            },
+            "font_family": "Inter",
+            "font_weight": 500,
+            "text_layout": {
+              "size_px": 24,
+              "line_height_px": 32,
+              "tracking_px": 0,
+              "align": "right",
+              "vertical_align": "top",
+              "wrap": true
+            },
+            "resource": null
+          },
+          {
+            "layer": "kicker",
+            "box": [
+              76,
+              195,
+              515,
+              38
+            ],
+            "colors": {
+              "secondary": "#475569"
+            },
+            "font_family": "Inter",
+            "font_weight": 500,
+            "text_layout": {
+              "size_px": 25,
+              "line_height_px": 32,
+              "tracking_px": 0,
+              "align": "left",
+              "vertical_align": "top",
+              "wrap": true
+            },
+            "resource": null
+          },
+          {
+            "layer": "headline",
+            "box": [
+              76,
+              263,
+              580,
+              130
+            ],
+            "colors": {
+              "ink": "#0F1E2E"
+            },
+            "font_family": "Inter",
+            "font_weight": 600,
+            "text_layout": {
+              "size_px": 60,
+              "line_height_px": 65,
+              "tracking_px": -2,
+              "align": "left",
+              "vertical_align": "top",
+              "wrap": true
+            },
+            "resource": null
+          },
+          {
+            "layer": "emphasis",
+            "box": [
+              76,
+              395,
+              620,
+              82
+            ],
+            "colors": {
+              "cta": "#008200"
+            },
+            "font_family": "Inter",
+            "font_weight": 700,
+            "text_layout": {
+              "size_px": 68,
+              "line_height_px": 76,
+              "tracking_px": -2.4,
+              "align": "left",
+              "vertical_align": "top",
+              "wrap": true
+            },
+            "resource": null
+          },
+          {
+            "layer": "body",
+            "box": [
+              76,
+              525,
+              430,
+              184
+            ],
+            "colors": {
+              "ink": "#0F1E2E"
+            },
+            "font_family": "Inter",
+            "font_weight": 400,
+            "text_layout": {
+              "size_px": 30,
+              "line_height_px": 40,
+              "tracking_px": 0,
+              "align": "left",
+              "vertical_align": "top",
+              "wrap": true
+            },
+            "resource": null
+          },
+          {
+            "layer": "badge",
+            "box": [
+              76,
+              726,
+              430,
+              40
+            ],
+            "colors": {
+              "secondary": "#475569"
+            },
+            "font_family": "Inter",
+            "font_weight": 600,
+            "text_layout": {
+              "size_px": 25,
+              "line_height_px": 32,
+              "tracking_px": 0,
+              "align": "left",
+              "vertical_align": "top",
+              "wrap": true
+            },
+            "resource": null
+          },
+          {
+            "layer": "action",
+            "box": [
+              76,
+              788,
+              316,
+              80
+            ],
+            "colors": {
+              "cta": "#008200",
+              "on_cta": "#FFFFFF"
+            },
+            "font_family": "Inter",
+            "font_weight": 600,
+            "text_layout": {
+              "size_px": 29,
+              "line_height_px": 35,
+              "tracking_px": 0,
+              "align": "center",
+              "vertical_align": "center",
+              "wrap": true
+            },
+            "resource": null
+          },
+          {
+            "layer": "helper",
+            "box": [
+              76,
+              891,
+              414,
+              64
+            ],
+            "colors": {
+              "secondary": "#475569"
+            },
+            "font_family": "Inter",
+            "font_weight": 400,
+            "text_layout": {
+              "size_px": 22,
+              "line_height_px": 29,
+              "tracking_px": 0,
+              "align": "left",
+              "vertical_align": "top",
+              "wrap": true
+            },
+            "resource": null
+          }
+        ],
+        "backdrop_color": "#FFFFFF",
+        "blueprint_sha256": "cb38d4042188f24fbdf5616bed3a629868c8448735204650e6d3aa5c60647362"
+      },
+      "sha256": "5868ee9d981a053266b15ec91a43e6dd0bb2d376fef6ff5fc422e3a834b6b219"
+    },
+    "source_refs": {
+      "control_png_sha256": "c7e3314d83913e48bc3f763f4e77d82ac5fb3c4dd2ad13d906844ecbe973957d",
+      "renderer_git_blob": "b8bbf90f354ae94dccc35645f71dafb27319c02c",
+      "generated_resource_sha256": "00c15337f2c12dacf70c178c4f0d38531ceb979c46d2bc001c2222d330bb73f0"
+    },
+    "limitations": [
+      "Manual authoring and local pinned manifest; not the integrated Supabase or knowledge_gate chain.",
+      "No blind comparison executed.",
+      "No Supabase writes."
+    ]
+  },
+  "receipt": {
+    "state": "CANDIDATE_RENDERED_TECHNICAL_ONLY",
+    "blueprint_sha256": "cb38d4042188f24fbdf5616bed3a629868c8448735204650e6d3aa5c60647362",
+    "binding_sha256": "5868ee9d981a053266b15ec91a43e6dd0bb2d376fef6ff5fc422e3a834b6b219",
+    "identity_source": {
+      "source": "PINNED_FILE_OFFLINE",
+      "scope": "CANDIDATE_MANIFEST_ONLY",
+      "manifest_revision": "0.4.8",
+      "manifest_file_sha256": "a198626807de72372908fe399af7bc23aa678904cf5c51fd5581d5253d7c86fd",
+      "colors": {
+        "white": "#FFFFFF",
+        "tech": "#F6F8FA",
+        "ink": "#0F1E2E",
+        "secondary": "#475569",
+        "brand": "#00C853",
+        "cta": "#008200",
+        "on_cta": "#FFFFFF"
+      },
+      "font_family": "Inter",
+      "font_weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "logo_sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+      "effect_authority": false
+    },
+    "resources": {
+      "logo": {
+        "sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+        "status": "APPROVED_EXISTING"
+      },
+      "font:400": {
+        "sha256": "d4f2b9e148059a15f014cb0f0b8fea8cd11bfa447dd483bedf1b0adc0e2ba799",
+        "status": "LOCAL_CANDIDATE_FONT"
+      },
+      "font:500": {
+        "sha256": "6c222ed2c3660524dd0c14fb745e00fee65c5361ab28f60fba6730bf4e648763",
+        "status": "LOCAL_CANDIDATE_FONT"
+      },
+      "font:600": {
+        "sha256": "0a4d30778fa2dc239368d90fd854b88b27e7ede737450da72686a90eca66f02c",
+        "status": "LOCAL_CANDIDATE_FONT"
+      },
+      "font:700": {
+        "sha256": "9fc6261e817d0b1b2bf1953d8799bb1c837d11aeebbf83ae352e7b4d6de6425d",
+        "status": "LOCAL_CANDIDATE_FONT"
+      },
+      "generated:scene": {
+        "sha256": "00c15337f2c12dacf70c178c4f0d38531ceb979c46d2bc001c2222d330bb73f0",
+        "status": "GENERATED_CANDIDATE"
+      }
+    },
+    "dimensions": [
+      1080,
+      1350
+    ],
+    "layers": [
+      {
+        "id": "scene",
+        "box": [
+          0,
+          0,
+          1080,
+          1350
+        ],
+        "copy": null,
+        "font_ready": true,
+        "clipped": false,
+        "image_ready": true
+      },
+      {
+        "id": "logo",
+        "box": [
+          4,
+          12,
+          270,
+          102
+        ],
+        "copy": null,
+        "font_ready": true,
+        "clipped": false,
+        "image_ready": true
+      },
+      {
+        "id": "label",
+        "box": [
+          640,
+          57,
+          368,
+          38
+        ],
+        "copy": "Adelanto de sueldo",
+        "font_ready": true,
+        "clipped": false,
+        "image_ready": true
+      },
+      {
+        "id": "kicker",
+        "box": [
+          76,
+          195,
+          515,
+          38
+        ],
+        "copy": "Tu sueldo, tu ritmo",
+        "font_ready": true,
+        "clipped": false,
+        "image_ready": true
+      },
+      {
+        "id": "headline",
+        "box": [
+          76,
+          263,
+          580,
+          130
+        ],
+        "copy": "Cuando surge un imprevisto,",
+        "font_ready": true,
+        "clipped": false,
+        "image_ready": true
+      },
+      {
+        "id": "emphasis",
+        "box": [
+          76,
+          395,
+          620,
+          82
+        ],
+        "copy": "tienes opciones.",
+        "font_ready": true,
+        "clipped": false,
+        "image_ready": true
+      },
+      {
+        "id": "body",
+        "box": [
+          76,
+          525,
+          430,
+          184
+        ],
+        "copy": "Conoce cómo acceder a parte del sueldo que ya trabajaste, antes de tu fecha de pago.",
+        "font_ready": true,
+        "clipped": false,
+        "image_ready": true
+      },
+      {
+        "id": "badge",
+        "box": [
+          76,
+          726,
+          430,
+          40
+        ],
+        "copy": "Sueldo ya trabajado",
+        "font_ready": true,
+        "clipped": false,
+        "image_ready": true
+      },
+      {
+        "id": "action",
+        "box": [
+          76,
+          788,
+          316,
+          80
+        ],
+        "copy": "Conoce SALY",
+        "font_ready": true,
+        "clipped": false,
+        "image_ready": true
+      },
+      {
+        "id": "helper",
+        "box": [
+          76,
+          891,
+          414,
+          64
+        ],
+        "copy": "Sujeto a disponibilidad según tu planilla.",
+        "font_ready": true,
+        "clipped": false,
+        "image_ready": true
+      }
+    ],
+    "png_sha256": "d0e13b0450be5a1c58cc403be16d009de6c87be097cb02b3bbd2b4df0c0198a9",
+    "html_sha256": "1c47679671c6f6cef9418265f5d7714b2b48669d2bc918748f03b1fe24727cc7",
+    "artistic_scene_complete": true,
+    "decisions_pending_blueprint_schema": [
+      "CTA radius 14px",
+      "asset contain alignment"
+    ],
+    "semantic_qa": "NOT_RUN",
+    "effect_authority": false
+  },
+  "transferable_candidate_guidance": {
+    "status": "PROPOSED_NOT_ACTIVATED",
+    "scope": "Reusable artistic decisions, not a fixed layout, brand rule or mandatory effect.",
+    "principles": [
+      "Develop genuinely different visual territories and their benefits, risks and fit to the brief before freezing geometry.",
+      "Specify the visual relationships, atmosphere, hierarchy, depth and gaze/reading path according to the selected concept; use graphic accents only when they contribute.",
+      "Generate an integrated visual resource that supports the actual composition, rather than substituting an available unrelated photograph.",
+      "Use the verified identity and literal copy; bind the art resource and compositor separately. Preserve official logo bytes while accounting for optical margins.",
+      "Keep the action visually connected to the message and check legibility and hierarchy in the actual rendered piece.",
+      "Retain the existing renderer for the comparison. Report unavailable sources, artistic judgments and unsupported operations explicitly."
+    ],
+    "knowledge_sources_to_reconnect": [
+      "scripts/saly_visual_director_v44.py:director_packet",
+      "scripts/saly_creative_v44_pipeline.py:knowledge_gate",
+      "scripts/saly_creative_cognition_v44.py:QUESTIONS/THINKING",
+      "skills/creative_factory/ARCHIVE.md (applicable methodology only; not current official instruction)",
+      "sandbox/creative_factory/graphical_handoff_candidate_v1.py"
+    ]
+  },
+  "generation": {
+    "method": "Native GPT image generation, manual session",
+    "resource_sha256": "00c15337f2c12dacf70c178c4f0d38531ceb979c46d2bc001c2222d330bb73f0",
+    "source_dimensions": [
+      1122,
+      1402
+    ],
+    "effective_provider_prompt_verified": false,
+    "description_recorded": "Editorial financial scene: softly lit office, woman in blue shirt looking at an open planner, warm daylight, subtle green accents, shallow depth of field, generous white space left and above; no text, logos, numbers or UI.",
+    "durable_binary_location": null,
+    "resource_status": "LOCAL_ONLY_NOT_DURABLY_STORED"
+  },
+  "verification": {
+    "png_dimensions_verified_locally": true,
+    "png_sha256_verified_locally": true,
+    "technical_receipt_present": true,
+    "blind_comparison": "NOT_RUN",
+    "knowledge_consumption": "NOT_ACREDITED",
+    "supabase_persistence": "NOT_RUN_READ_ONLY",
+    "autonomous_pipeline": "NOT_DEMONSTRATED",
+    "effect_authority": false
+  }
+}

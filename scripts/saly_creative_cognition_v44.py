@@ -6,9 +6,13 @@ from copy import deepcopy
 import hashlib
 import io
 import re
-from PIL import Image
 from saly_creative_contract_v4 import canonical, require, ENGINES
-from saly_creative_dispatch_v4 import compile_contract
+
+
+def compile_contract(spec):
+    # Preserve the callable surface; load render dependencies only when needed.
+    from saly_creative_dispatch_v4 import compile_contract as implementation
+    return implementation(spec)
 
 VERSION = "SALY_COGNITIVE_GATE_V1"
 QUESTIONS = {
@@ -51,6 +55,7 @@ def hash_ok(x):
     return isinstance(x, str) and re.fullmatch("[0-9a-f]{64}", x) is not None
 
 def png_dimensions(data):
+    from PIL import Image
     with Image.open(io.BytesIO(data)) as im:
         require(im.format == "PNG", "COGNITION_PNG_REQUIRED")
         size = im.size

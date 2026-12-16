@@ -217,7 +217,10 @@ def preflight(plan):
     direction = plan['direction']
     exact_keys(direction, 'scene style background typography hierarchy visual_impact', 'ART_DIRECTION_INCOMPLETE')
     art = ['Presentación: ' + presentation['destination'], bp['art']]
-    for k, d in direction.items():
+    # The declared direction fields are semantic; JSON object insertion order is not.
+    # Keep the original authoring contract order across serialization/replay.
+    for k in ('scene', 'style', 'background', 'typography', 'hierarchy', 'visual_impact'):
+        d = direction[k]
         exact_keys(d, 'instruction rationale requirements', 'DIRECTION_FIELDS')
         require(nonempty(d['instruction']) and nonempty(d['rationale']), 'DIRECTION_EMPTY')
         cover(d['requirements'])

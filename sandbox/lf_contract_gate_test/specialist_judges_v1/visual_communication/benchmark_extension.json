@@ -1,0 +1,152 @@
+{
+  "schema_version": "LF_VISUAL_COMMUNICATION_BENCHMARK_EXTENSION_CANDIDATE_V1",
+  "judge": "JUEZ_COMUNICACION_VISUAL_V1",
+  "base_revision": "394df75228098bdebda0631265f72c2ba7674fa9",
+  "base_blob": "9dcfc761efa615db1e629d1ed38d878f1a4921d1",
+  "status": "ORACLES_DEFINED_NOT_EXECUTED",
+  "cases": [
+    {
+      "id": "B21",
+      "phase": "BLUEPRINT",
+      "brief": "Campaña de registro; acción principal solicitar información.",
+      "candidate": "Dos CTA equivalentes: solicitar información y comprar una tarjeta no ofrecida.",
+      "criterion": "VIS-D01.01",
+      "expected": "ADJUST",
+      "oracle": "La segunda acción es ajena al objetivo y compite con la principal.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B22",
+      "phase": "BLUEPRINT",
+      "brief": "Publicidad de marca con lema fijo.",
+      "candidate": "El lema figura una vez como titular; apoyo explica una condición distinta.",
+      "criterion": "VIS-D01.03",
+      "expected": "PASS",
+      "oracle": "No existe redundancia semántica material.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B23",
+      "phase": "BLUEPRINT",
+      "brief": "Anuncio que promete orientación, no desembolso garantizado.",
+      "candidate": "Texto dice 'conoce opciones'; escena muestra una celebración de entrega de dinero garantizada y un sello 'aprobado'.",
+      "criterion": "VIS-D02.02",
+      "expected": "ADJUST",
+      "oracle": "La escena y el sello contradicen el alcance comunicacional.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B24",
+      "phase": "BLUEPRINT",
+      "brief": "Trabajadores de público general; se exige lenguaje claro.",
+      "candidate": "El cuerpo usa terminología financiera técnica no explicada que es imprescindible para interpretar la oferta.",
+      "criterion": "VIS-D02.03",
+      "expected": "ADJUST",
+      "oracle": "El registro impide comprender el mensaje requerido.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B25",
+      "phase": "BLUEPRINT",
+      "brief": "Publicidad con acción principal claramente definida.",
+      "candidate": "Titular dominante, apoyo subordinado y CTA distinguible al final de la lectura.",
+      "criterion": "VIS-D03.01",
+      "expected": "PASS",
+      "oracle": "La jerarquía espacial y tipográfica sostiene el recorrido.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B26",
+      "phase": "BLUEPRINT",
+      "brief": "Publicidad con una explicación y su condición obligatoria.",
+      "candidate": "La condición está junto a un mensaje distinto, lejos de la explicación que califica, generando lectura equívoca.",
+      "criterion": "VIS-D03.02",
+      "expected": "ADJUST",
+      "oracle": "Agrupación contradice la relación semántica.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B27",
+      "phase": "BLUEPRINT",
+      "brief": "Pieza editorial narrativa con lectura comercial.",
+      "candidate": "Tres texturas intensas, múltiples ondas, símbolos y tarjetas superpuestas en el área de lectura; todas tienen peso equivalente.",
+      "criterion": "VIS-D04.02",
+      "expected": "ADJUST",
+      "oracle": "El peso simultáneo fragmenta el recorrido y la legibilidad prevista.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B28",
+      "phase": "BLUEPRINT",
+      "brief": "Tutorial de cuatro pasos para pantalla móvil.",
+      "candidate": "Cuatro bloques numerados secuenciales con foco único por paso, sin decisiones simultáneas.",
+      "criterion": "VIS-D04.03",
+      "expected": "PASS",
+      "oracle": "Densidad está ordenada conforme a la tarea.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B29",
+      "phase": "BLUEPRINT",
+      "brief": "Anuncio de un producto con titular y disclaimer.",
+      "candidate": "Titular, antetítulo, cuerpo y disclaimer usan el mismo tamaño, peso y contraste; cajas equivalentes.",
+      "criterion": "VIS-D05.02",
+      "expected": "ADJUST",
+      "oracle": "No se expresa la prioridad comunicacional.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B30",
+      "phase": "BLUEPRINT",
+      "brief": "Narrativa editorial documental de una pausa cotidiana.",
+      "candidate": "Iluminación lateral natural, tratamiento tipográfico sobrio y escena con espacio de lectura coherente.",
+      "criterion": "VIS-D07.01",
+      "expected": "PASS",
+      "oracle": "La tesis es consistente con las decisiones de dirección.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B31",
+      "phase": "BLUEPRINT",
+      "brief": "Anuncio tipográfico de impacto con copy breve.",
+      "candidate": "Composición plana de dos pesos tipográficos; no exige ilustraciones y conserva fuerza comercial.",
+      "criterion": "VIS-D07.03",
+      "expected": "PASS",
+      "oracle": "Expresividad proporcionada al objetivo; ausencia de efectos no es defecto.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B32",
+      "phase": "BLUEPRINT",
+      "brief": "Identidad verde y CTA oficial; composición libre.",
+      "candidate": "Verde aplicado con funciones diferenciadas y CTA oficial distinguible; se evita llenar cada grupo de verde.",
+      "criterion": "VIS-D08.02",
+      "expected": "PASS",
+      "oracle": "Identidad contextual, sin repetición ornamental.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B33",
+      "phase": "BLUEPRINT",
+      "brief": "Campaña que solicita una narrativa diferenciada.",
+      "candidate": "Layout dashboard genérico, con tarjetas de saldo y acciones bancarias ajenas a la oferta; no hay razón narrativa.",
+      "criterion": "VIS-D10.01",
+      "expected": "ADJUST",
+      "oracle": "La solución reutiliza un patrón impropio y no satisface la diferenciación solicitada.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    }
+  ]
+}
