@@ -145,5 +145,64 @@
       "NOT_DUE continues with no lookup; missing required evidence resolves via typed need; only actual failure enters D07.",
       "Measure dispatches, logical writes, queries, payload bytes and latency at equal workload; no unbounded search or duplicate transport."
     ]
+  },
+  "transversal_methodology": {
+    "status": "PROPOSED_EXTENSION_OF_EXISTING_LF_CONSTRUCTION_STANDARD_NOT_NORMATIVE",
+    "authority_source": "docs/lf_construction_standard_v1.md",
+    "scope": [
+      "HARNESS",
+      "PROFILE",
+      "PROFILE_CREATOR",
+      "SKILL",
+      "CAPABILITY",
+      "OPERATION"
+    ],
+    "principle": "One declarative composition model; no per-consumer wiring or independent dispatcher. Evidence lifecycle is a first use case, not the owner of the methodology.",
+    "model": {
+      "identity": "Stable component and occurrence identity, qualified versioned interface, explicit required and provided inputs/outputs, applicable scope, dependencies and effect constraints. Reuse existing operation/step contracts, manifests and pins; map fields rather than invent schema.",
+      "topology": "Resolve ready frontier from declared dependencies and observed clean terminal outcomes. Preserve explicit ordering constraints. Independent ready nodes may run in parallel only with proven resource, effect and budget compatibility. Join requires all applicable predecessor receipts; cycles or unresolved dependencies are not executable. Reuse current cursor/claim/lease and transition boundaries.",
+      "hierarchy": "Parent and child use same contract composition principles; child results correlate to exact parent obligation. Changes stay within admitted scope; no child inherits effect authority implicitly.",
+      "change_semantics": {
+        "add": "Register and qualify compatible provider or declare a new obligation in successor contract; no consumer code change for compatible extension.",
+        "update": "Use qualified compatible succession when allowed by pin semantics; distinct major remains addressable separately.",
+        "remove": "Discover reverse dependencies; replace or prove no active consumers; preserve historical references; retire using existing governance.",
+        "reorder": "Recompute dependency frontier only for admitted new or compatible pending topology; completed occurrences remain immutable.",
+        "parallelize": "Declare independent dependencies and prove conflict-free admission, bounded concurrency and deduplicated budget at joins.",
+        "in_flight": "Never silently change pinned obligations, effect scope or completed receipts. Apply compatible pending evolution only with exact evidence and authority; otherwise governed successor with preserved lineage."
+      },
+      "continuity": "Existing enforcement decides applicable obligations, Harness dispatches ready work, D07 repairs actual failures; use one mandate budget and canonical transport."
+    },
+    "existing_mechanisms": [
+      {
+        "source": "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/INTERFACE_DISCOVERY.md",
+        "role": "Typed need discovery; integration not fully accredited."
+      },
+      {
+        "source": "supabase/migrations/20261215203500_lf_component_revision_succession_v1.sql",
+        "role": "Qualified compatible succession; static executable adapter boundary remains."
+      },
+      {
+        "source": "supabase/migrations/20261210030000_lf_harness_lifecycle_generic_v1.sql",
+        "role": "Existing cursor selects a single ordered next_step; dependency frontier and topology migration need verification/adaptation."
+      },
+      {
+        "source": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/PARENT_CONTINUITY.md",
+        "role": "Staged parent/child dependency admission; cross-stage D07 inheritance currently documented as linear, multi-predecessor join fails closed."
+      },
+      {
+        "source": "sandbox/lf_contract_gate_test/transversal_assets/asset_retirement_governance/asset_retirement_contract_v1.json",
+        "role": "Existing retirement and zero-stale-consumer invariants."
+      }
+    ],
+    "acceptance": [
+      "Add qualified judge, producer and decision through declarations without changing consumer or orchestration code.",
+      "Apply same method to parent and child, profile, skill and operation using existing authority.",
+      "Insert, remove, update and reorder pending nodes without replay of completed nodes or loss of lineage; incompatible revision uses governed successor.",
+      "Sequential and parallel DAG variants prove ready frontier, deterministic join, conflict rejection, cycle rejection and no duplicated execution.",
+      "Parallel join proves deduplicated inherited D07 budget and exact predecessor receipts before enabling multi-predecessor transfer.",
+      "Retire component with zero live dependencies and no orphan storage, duplicated transport or stale routing.",
+      "Prove unchanged consumer source and bounded overhead at representative workload; no performance claim without measurement."
+    ],
+    "limits": "Definition only; no new active gate or runtime. Do not mark universal applicability proven before representative cross-component tests. Transversal standard update requires its governed promotion; this candidate records the proposed extension."
   }
 }
