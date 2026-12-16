@@ -3,6 +3,12 @@
 
 The workflow invokes this script from its trusted checkout of current main, so
 both this code and its versioned check list come from main, never the PR head.
+
+Each required check is accepted only from its expected emitter, versioned in the
+same file (required_check_emitters: GitHub App slug + workflow path). The
+workflow path is resolved by joining the check run's check_suite.id with the
+workflow runs of the exact head (actions/runs?head_sha=...). A check run with
+the right name from any other app or workflow blocks.
 """
 from __future__ import annotations
 
@@ -10,7 +16,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 DEFAULT_CHECKS_FILE = Path(__file__).with_name("lf_train_required_pre_apply_checks_v1.json")
 WAIT = 10
@@ -32,10 +38,54 @@ def load_required_checks(path: Path = DEFAULT_CHECKS_FILE) -> tuple[str, ...]:
     return tuple(checks)
 
 
-def evaluate(payload: Any, expected_head: str, required_checks: tuple[str, ...], *, final: bool = False) -> tuple[int, str]:
+def load_required_check_emitters(path: Path = DEFAULT_CHECKS_FILE) -> dict[str, dict[str, str]]:
+    """Expected emitter per required check; every required check must have exactly one."""
+    required = load_required_checks(path)
+    document = json.loads(path.read_text(encoding="utf-8"))
+    emitters = document.get("required_check_emitters")
+    if not isinstance(emitters, dict) or set(emitters) != set(required):
+        raise ValueError("FAIL_TRAIN_REQUIRED_CHECK_EMITTERS_CONFIG_INVALID")
+    for name, emitter in emitters.items():
+        if (not isinstance(emitter, dict) or set(emitter) != {"app_slug", "workflow_path"}
+                or not all(isinstance(v, str) and v.strip() for v in emitter.values())
+                or not emitter["workflow_path"].startswith(".github/workflows/")):
+            raise ValueError(f"FAIL_TRAIN_REQUIRED_CHECK_EMITTERS_CONFIG_INVALID check={name}")
+    return {name: dict(emitter) for name, emitter in emitters.items()}
+
+
+def _workflow_paths_by_suite(workflow_runs: Any, expected_head: str) -> dict[Any, str] | None:
+    pages = workflow_runs if isinstance(workflow_runs, list) else [workflow_runs]
+    if not pages or any(not isinstance(p, dict) or not isinstance(p.get("workflow_runs"), list) for p in pages):
+        return None
+    paths: dict[Any, str] = {}
+    for page in pages:
+        for run in page["workflow_runs"]:
+            if (isinstance(run, dict) and run.get("head_sha") == expected_head
+                    and run.get("check_suite_id") is not None and isinstance(run.get("path"), str)):
+                paths[run["check_suite_id"]] = run["path"]
+    return paths
+
+
+def _emitter_of(row: dict[str, Any], suite_paths: dict[Any, str]) -> tuple[str | None, str | None]:
+    app = row.get("app") if isinstance(row.get("app"), dict) else {}
+    suite = row.get("check_suite") if isinstance(row.get("check_suite"), dict) else {}
+    return app.get("slug"), suite_paths.get(suite.get("id"))
+
+
+def evaluate(payload: Any, expected_head: str, required_checks: tuple[str, ...], *, final: bool = False,
+             emitters: Mapping[str, Mapping[str, str]] | None = None,
+             workflow_runs: Any = None) -> tuple[int, str]:
     pages = payload if isinstance(payload, list) else [payload]
     if not pages or any(not isinstance(page, dict) or not isinstance(page.get("check_runs"), list) for page in pages):
         return BLOCK, "FAIL_TRAIN_PASE_CHECKS_INVALID"
+    suite_paths: dict[Any, str] = {}
+    if emitters is not None:
+        if set(emitters) != set(required_checks):
+            return BLOCK, "FAIL_TRAIN_REQUIRED_CHECK_EMITTERS_CONFIG_INVALID"
+        resolved = _workflow_paths_by_suite(workflow_runs, expected_head)
+        if resolved is None:
+            return BLOCK, "FAIL_TRAIN_WORKFLOW_RUNS_INVALID"
+        suite_paths = resolved
 
     runs = [row for page in pages for row in page["check_runs"]]
     for name in required_checks:
@@ -52,6 +102,34 @@ def evaluate(payload: Any, expected_head: str, required_checks: tuple[str, ...],
                 f"FAIL_TRAIN_REQUIRED_CHECK_HEAD_MISMATCH check={name} "
                 f"expected={expected_head} observed={observed_head or 'NOT_OBSERVED'}"
             )
+
+        if emitters is not None:
+            want = emitters[name]
+            expected_rows, unresolved = [], []
+            for row in exact_head:
+                app_slug, workflow_path = _emitter_of(row, suite_paths)
+                if app_slug != want["app_slug"]:
+                    return BLOCK, (
+                        f"FAIL_TRAIN_REQUIRED_CHECK_UNEXPECTED_EMITTER check={name} "
+                        f"app={app_slug or 'NOT_OBSERVED'} expected_app={want['app_slug']}"
+                    )
+                if workflow_path is None:
+                    unresolved.append(row)
+                elif workflow_path != want["workflow_path"]:
+                    return BLOCK, (
+                        f"FAIL_TRAIN_REQUIRED_CHECK_UNEXPECTED_EMITTER check={name} "
+                        f"workflow={workflow_path} expected_workflow={want['workflow_path']}"
+                    )
+                else:
+                    expected_rows.append(row)
+            if unresolved:
+                # The workflow-runs readback can lag behind check runs.
+                code = "FAIL" if final else "WAIT"
+                return (BLOCK if final else WAIT), (
+                    f"{code}_TRAIN_REQUIRED_CHECK_EMITTER_UNRESOLVED check={name} "
+                    f"expected_workflow={want['workflow_path']}"
+                )
+            exact_head = expected_rows
 
         # Multiple attempts can exist for the same check and head. Only the
         # newest exact-head attempt governs; older attempts may be cancelled
@@ -95,9 +173,12 @@ def main() -> int:
     parser.add_argument("--head-sha", required=True)
     parser.add_argument("--checks-file", type=Path, default=DEFAULT_CHECKS_FILE)
     parser.add_argument("--final", action="store_true")
+    parser.add_argument("--workflow-runs-file", type=Path, required=True,
+                        help="actions/runs?head_sha=<head> (paginated, slurped) to resolve check emitters")
     args = parser.parse_args()
     try:
         required_checks = load_required_checks(args.checks_file)
+        emitters = load_required_check_emitters(args.checks_file)
         payload = json.load(sys.stdin)
     except ValueError as exc:
         print(str(exc))
@@ -105,7 +186,13 @@ def main() -> int:
     except (json.JSONDecodeError, UnicodeDecodeError):
         print("FAIL_TRAIN_PASE_CHECKS_INVALID")
         return BLOCK
-    code, message = evaluate(payload, args.head_sha, required_checks, final=args.final)
+    try:
+        workflow_runs = json.loads(args.workflow_runs_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        print("FAIL_TRAIN_WORKFLOW_RUNS_INVALID")
+        return BLOCK
+    code, message = evaluate(payload, args.head_sha, required_checks, final=args.final,
+                             emitters=emitters, workflow_runs=workflow_runs)
     print(message)
     return code
 
