@@ -23,6 +23,8 @@ def main():
     parser.add_argument('--art-response', type=Path, help='Native-chat art direction for the exact accepted strategy.')
     parser.add_argument('--legacy-art-parameters', action='store_true', help='Explicit regression-only V1 art selector.')
     parser.add_argument('--baseline-blueprint', action='store_true', help='Explicit V1 regression control; default SOCIAL art uses enriched candidate V2.')
+    parser.add_argument('--review-blueprint', action='store_true', help='Opt into preventive native judge before blueprint handoff; no final-image judgment.')
+    parser.add_argument('--review-response', type=Path, help='Judge response bound to the exact preventive review request.')
     parser.add_argument('--identity-only', action='store_true', help='Resolve candidate identity roles after accepting full blueprint; never render.')
     parser.add_argument('--identity-source', choices=('supabase', 'file'), help='Blueprint default: Supabase. File is explicit offline regression.')
     parser.add_argument('--standard-version-id', type=int)
@@ -38,6 +40,9 @@ def main():
     full_blueprint = args.art_only and not args.legacy_art_parameters
     if args.baseline_blueprint and not full_blueprint:
         parser.error('--baseline-blueprint requires full blueprint path')
+    review_enabled = args.review_blueprint or args.review_response is not None
+    if review_enabled and (not full_blueprint or args.baseline_blueprint or args.art_response is None):
+        parser.error('Preventive review requires an enriched full blueprint and --art-response')
     db_identity = full_blueprint and args.identity_source != 'file'
     if db_identity:
         if args.manifest is not None or args.manifest_sha256 is not None:
@@ -115,8 +120,23 @@ def main():
                     packet = request_blueprint(strategy, identity, enriched=not args.baseline_blueprint)
                     result = packet if args.art_response is None else accept_blueprint(
                         packet, json.loads(args.art_response.read_text(encoding='utf-8')), strategy, identity)
+                    preventive_review = None
+                    if review_enabled:
+                        from saly_creative_blueprint_handoff_v1 import request_blueprint_review, accept_blueprint_review
+                        review_packet = request_blueprint_review(result)
+                        if args.review_response is None:
+                            print(json.dumps(review_packet, ensure_ascii=False, indent=2))
+                            return 0  # prepared request, not approved blueprint or render
+                        preventive_review = accept_blueprint_review(result, review_packet,
+                            json.loads(args.review_response.read_text(encoding='utf-8')))
+                        if preventive_review['payload']['state'] != 'BLUEPRINT_REVIEW_PASS':
+                            print(json.dumps(preventive_review, ensure_ascii=False, indent=2))
+                            return 2
+                        if not args.identity_only:
+                            print(json.dumps({'blueprint': result, 'preventive_review': preventive_review}, ensure_ascii=False, indent=2))
+                            return 0
                     if args.identity_only:
-                        result = bind_identity_snapshot(result, strategy, identity)
+                        result = bind_identity_snapshot(result, strategy, identity, preventive_review=preventive_review)
                         if args.render_blueprint:
                             from blueprint_render import materialize
                             from renderer import capture_artboard

@@ -253,15 +253,79 @@ def accept_blueprint(packet, response, strategy, identity):
                             for l in layers if l["kind"] == "generated"])
     return seal(artifact)
 
+
+# Preventive adaptation of the existing native visual judge role; no final-image
+# assessment, new provider, independent-attestation claim or production authority.
+REVIEW_LENSES = ("text_density", "communication_semantics", "visual_language",
+                 "perceptual_balance", "production_instructions")
+BLUEPRINT_JUDGE = """Revisa el blueprint antes de entregarlo a identidad y producción. Eres el rol evaluador, no el autor. Evalúa el encargo, audiencia, canal, escala y función de cada elemento; no leas la autocrítica ni justificación del director como evidencia. Adapta el criterio al medio: publicidad editorial, interfaz funcional u otro según corresponda. Busca solamente problemas materiales o mejoras pertinentes; una solución válida puede pasar sin correcciones.
+Densidad textual: analiza volumen y agrupación, longitud de líneas, jerarquía, redundancia semántica y superficie prevista para lectura; no impongas número máximo de palabras ni elimines copy obligatorio. Semántica comunicativa: comprueba intención, significado explícito e implícito, tono, coherencia de mensaje y CTA, y fidelidad al brief sin inventar beneficios. Lenguaje visual: interpreta señales sutiles en instrucciones, geometría y relaciones entre capas (filas repetidas, cápsulas, cajas, checks, iconos, bordes, microetiquetas, tarjetas, llamados simultáneos); identifica si en conjunto comunican formulario, checklist o interfaz cuando el objetivo exige publicidad. No penalices esos recursos por nombre o presencia si cumplen una función pertinente; no fuerces minimalismo. Balance perceptual: estima saturación cromática y visual prevista, escala, peso de focos, ritmo, respiración y competencia de acentos. Instrucciones de producción: detecta indicaciones ambiguas, contradictorias, genéricas o que inducen al generador a añadir UI, copy, claims o marcas no pedidos. Sugiere instrucciones positivas, concretas y sutiles que preserven la tesis del director; no impongas una receta ni reescribas el brief.
+Por cada lente, devuelve PASS, ADJUST (defecto material que impide entregar) o NOT_ASSESSABLE si falta evidencia del plan. Cita las capas reales relevantes, describe evidencia del blueprint y propone acción concreta o qué conservar. Para ADJUST identifica el problema y su efecto, y cómo corregirlo sin prescribir una estética arbitraria. Si no puede evaluarse, señala la evidencia que falta. No inventes una imagen observada: esta es una predicción sobre el plan; saturación efectiva, legibilidad raster y juicio visual final quedan fuera. Devuelve únicamente los campos solicitados."""
+
+def request_blueprint_review(artifact):
+    p = artifact["payload"]
+    require(artifact == seal(p) and p["state"] == "BLUEPRINT_STRUCTURAL_PASS_SEMANTIC_PENDING"
+            and p["effect_authority"] is False, "BLUEPRINT_REVIEW_SUBJECT_INVALID")
+    plan = p["plan"]
+    # Exclude the author's rationale, alternatives and self-critique.
+    return seal({"schema": "SALY_BLUEPRINT_PREVENTIVE_REVIEW_REQUEST_V1",
+                 "role": "NATIVE_GPT_VISUAL_JUDGE", "phase": "PRE_PRODUCTION_BLUEPRINT",
+                 "instruction": BLUEPRINT_JUDGE, "blueprint_sha256": artifact["sha256"],
+                 "brief": deepcopy(p["strategy"]["brief"]),
+                 "message_priority": deepcopy(p["strategy"]["strategy"]["message_priority"]),
+                 "medium": deepcopy(plan["presentation"]),
+                 "identity": deepcopy(p["identity"]),
+                 "concept": p["art_response"]["concept"],
+                 "direction": deepcopy(p["art_response"]["direction"]),
+                 "backdrop_role": p["art_response"]["backdrop_role"],
+                 "canvas": deepcopy(plan["blueprint"]["composition_layout"]["canvas"]),
+                 "layers": deepcopy(plan["blueprint"]["layer_specs"]),
+                 "lenses": list(REVIEW_LENSES),
+                 "response_fields": ["schema", "request_sha256", "criteria"],
+                 "criterion_fields": ["status", "layer_ids", "evidence", "action"],
+                 "effect_authority": False})
+
+def accept_blueprint_review(artifact, packet, response):
+    require(packet == request_blueprint_review(artifact), "BLUEPRINT_REVIEW_PACKET_DRIFT")
+    fields(response, "schema request_sha256 criteria", "BLUEPRINT_REVIEW_FIELDS")
+    require(response["schema"] == "SALY_BLUEPRINT_PREVENTIVE_REVIEW_RESPONSE_V1"
+            and response["request_sha256"] == packet["sha256"], "BLUEPRINT_REVIEW_BINDING")
+    criteria = response["criteria"]
+    fields(criteria, " ".join(REVIEW_LENSES), "BLUEPRINT_REVIEW_COVERAGE")
+    layer_ids = {l["id"] for l in packet["payload"]["layers"]}
+    for name, row in criteria.items():
+        fields(row, "status layer_ids evidence action", "BLUEPRINT_REVIEW_CRITERION_FIELDS")
+        require(row["status"] in ("PASS", "ADJUST", "NOT_ASSESSABLE")
+                and note(row["evidence"]) and note(row["action"]), "BLUEPRINT_REVIEW_CRITERION_INVALID:" + name)
+        ids = row["layer_ids"]
+        require(isinstance(ids, list) and all(isinstance(x, str) and x in layer_ids for x in ids)
+                and len(ids) == len(set(ids)), "BLUEPRINT_REVIEW_LAYER_REF:" + name)
+        # A material adjustment must reference actual layers, not merely a preference.
+        require(row["status"] != "ADJUST" or bool(ids), "BLUEPRINT_REVIEW_ADJUST_EVIDENCE:" + name)
+    adjustments = [k for k, v in criteria.items() if v["status"] == "ADJUST"]
+    missing = [k for k, v in criteria.items() if v["status"] == "NOT_ASSESSABLE"]
+    state = "RETURN_TO_ART_DIRECTION" if adjustments else "REVIEW_INCOMPLETE" if missing else "BLUEPRINT_REVIEW_PASS"
+    return seal({"state": state, "blueprint_sha256": artifact["sha256"],
+                 "request_sha256": packet["sha256"], "response": deepcopy(response),
+                 "adjustments": adjustments, "missing_evidence": missing,
+                 "next_stage": "DESIGN_SYSTEM" if state == "BLUEPRINT_REVIEW_PASS" else "ART_DIRECTION",
+                 "review_scope": "PLAN_ONLY", "review_provenance": "SUPPLIED_RESPONSE_NOT_INDEPENDENTLY_ATTESTED",
+                 "final_visual_qa": False, "effect_authority": False})
+
 def bind_identity(artifact, strategy, raw_manifest, manifest_sha):
     return bind_identity_snapshot(artifact, strategy, identity_context(raw_manifest, manifest_sha))
 
 
-def bind_identity_snapshot(artifact, strategy, identity):
+def bind_identity_snapshot(artifact, strategy, identity, *, preventive_review=None):
     p = artifact["payload"]
     enriched = p["art_response"]["schema"] == "SALY_ART_BLUEPRINT_RESPONSE_V2"
     request = request_blueprint(strategy, identity, enriched=enriched)
     require(artifact == accept_blueprint(request, p["art_response"], strategy, identity), "BLUEPRINT_ARTIFACT_DRIFT")
+    if preventive_review is not None:
+        checked_review = accept_blueprint_review(artifact, request_blueprint_review(artifact),
+                                                 preventive_review["payload"]["response"])
+        require(preventive_review == checked_review, "BLUEPRINT_REVIEW_RECEIPT_DRIFT")
+        require(checked_review["payload"]["state"] == "BLUEPRINT_REVIEW_PASS", "BLUEPRINT_REVIEW_NOT_PASS")
     plan = p["plan"]
     layers = plan["blueprint"]["layer_specs"]
     bound = [{"layer": layer["id"], "box": deepcopy(layer["box"]),
@@ -279,4 +343,6 @@ def bind_identity_snapshot(artifact, strategy, identity):
         result.update(artistic_vision=deepcopy(p["artistic_vision"]), effective_request=deepcopy(p["effective_request"]),
                       admitted_sources=deepcopy(p["admitted_sources"]), source_use_status=p["source_use_status"],
                       native_resource_requests=deepcopy(p["native_resource_requests"]))
+    if preventive_review is not None:
+        result["preventive_review"] = deepcopy(preventive_review)
     return seal(result)

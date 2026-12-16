@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 from hashlib import sha256
 from saly_visual_director_v44 import strategy_packet, accept_strategy
-from saly_creative_blueprint_handoff_v1 import identity_context, request_blueprint, accept_blueprint, bind_identity, resolve_identity, bind_identity_snapshot
+from saly_creative_blueprint_handoff_v1 import (identity_context, request_blueprint, accept_blueprint, bind_identity,
+    resolve_identity, bind_identity_snapshot, request_blueprint_review, accept_blueprint_review, seal)
 
 ROOT = Path(__file__).resolve().parents[1]
 class BlueprintTest(unittest.TestCase):
@@ -137,6 +138,72 @@ class BlueprintTest(unittest.TestCase):
         req["payload"]["knowledge"]["sources"][0]["text"] += "alterado"
         with self.assertRaisesRegex(ValueError,"BLUEPRINT_PACKET_CHANGED"):
             accept_blueprint(req,r,self.strategy,self.identity)
+
+
+    def review_fixture(self):
+        req,r=self.enriched_fixture()
+        art=accept_blueprint(req,r,self.strategy,self.identity)
+        packet=request_blueprint_review(art)
+        response={"schema":"SALY_BLUEPRINT_PREVENTIVE_REVIEW_RESPONSE_V1","request_sha256":packet["sha256"],
+                  "criteria":{k:{"status":"PASS","layer_ids":["scene"],"evidence":"Fixture: plan examined.",
+                                 "action":"Conservar la decisión."} for k in packet["payload"]["lenses"]}}
+        return art,packet,response
+
+    def test_preventive_review_pass(self):
+        art,packet,r=self.review_fixture()
+        self.assertNotIn("self_critique",packet["payload"])
+        self.assertNotIn("rationale",packet["payload"])
+        receipt=accept_blueprint_review(art,packet,r)
+        self.assertEqual(receipt["payload"]["state"],"BLUEPRINT_REVIEW_PASS")
+        self.assertFalse(receipt["payload"]["final_visual_qa"])
+        self.assertEqual(bind_identity_snapshot(art,self.strategy,self.identity,
+                         preventive_review=receipt)["payload"]["preventive_review"],receipt)
+
+    def test_preventive_review_material_defect_returns_to_author(self):
+        art,packet,r=self.review_fixture()
+        r["criteria"]["visual_language"].update(status="ADJUST",layer_ids=["label","badge"],
+            evidence="Fixture: repeated encapsulated labels imply UI.",action="Integrar editorialmente las etiquetas.")
+        receipt=accept_blueprint_review(art,packet,r)
+        self.assertEqual(receipt["payload"]["next_stage"],"ART_DIRECTION")
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_NOT_PASS"):
+            bind_identity_snapshot(art,self.strategy,self.identity,preventive_review=receipt)
+
+    def test_preventive_review_unassessable_is_not_pass(self):
+        art,packet,r=self.review_fixture()
+        r["criteria"]["text_density"]["status"]="NOT_ASSESSABLE"
+        self.assertEqual(accept_blueprint_review(art,packet,r)["payload"]["state"],"REVIEW_INCOMPLETE")
+
+    def test_preventive_review_wrong_hash(self):
+        art,packet,r=self.review_fixture()
+        r["request_sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_BINDING"):
+            accept_blueprint_review(art,packet,r)
+
+    def test_preventive_review_missing_lens(self):
+        art,packet,r=self.review_fixture()
+        del r["criteria"]["communication_semantics"]
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_COVERAGE"):
+            accept_blueprint_review(art,packet,r)
+
+    def test_preventive_review_invented_layer(self):
+        art,packet,r=self.review_fixture()
+        r["criteria"]["visual_language"]["layer_ids"]=["INVENTED"]
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_LAYER_REF"):
+            accept_blueprint_review(art,packet,r)
+
+    def test_preventive_review_adjust_without_layer(self):
+        art,packet,r=self.review_fixture()
+        r["criteria"]["visual_language"].update(status="ADJUST",layer_ids=[])
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_ADJUST_EVIDENCE"):
+            accept_blueprint_review(art,packet,r)
+
+    def test_preventive_review_forged_receipt(self):
+        art,packet,r=self.review_fixture()
+        receipt=accept_blueprint_review(art,packet,r)
+        receipt["payload"]["review_provenance"]="INDEPENDENT"
+        forged=seal(receipt["payload"])
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_RECEIPT_DRIFT"):
+            bind_identity_snapshot(art,self.strategy,self.identity,preventive_review=forged)
 
 if __name__=="__main__":
     unittest.main()
