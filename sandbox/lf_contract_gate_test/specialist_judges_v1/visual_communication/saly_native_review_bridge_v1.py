@@ -1,0 +1,218 @@
+"""SALY candidate bridge for the existing native BUILD_CANDIDATE recorder.
+
+The immutable Git artifact carries the full specialized review. A generic
+PASS means successful receipt validation, not artistic approval. No counter,
+database writer, new transport, independent judge or effect authority.
+Only an admitted linear program successor may inherit a prior cycle.
+"""
+import base64
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path, PurePosixPath
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "scripts"))
+from saly_creative_blueprint_handoff_v1 import (
+    accept_blueprint, identity_context, request_blueprint,
+    review_blueprint_cycle, seal, BLUEPRINT_REVIEW_MAX_ATTEMPTS,
+)
+from saly_visual_director_v44 import strategy_packet, accept_strategy
+
+BASE = "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/"
+PLAN = BASE + "saly_native_review_plan_v1.json"
+OUTPUT = BASE + "saly_native_review_output_v1.json"
+BRIDGE = BASE + "saly_native_review_bridge_v1.py"
+SCHEMA = "SALY_NATIVE_REVIEW_CARRIER_V1"
+ACCEPTANCE = "Recibo especializado íntegro, reproducible y vinculado al intento autorizado."
+STAGES = {f"saly_review_{i}": i for i in range(1, 4)}
+
+
+def require(ok, code):
+    if not ok:
+        raise ValueError(code)
+
+
+def public_source(path):
+    return (isinstance(path, str) and path.startswith("sandbox_runs/saly_v04_final/")
+            and path.endswith(".json") and str(PurePosixPath(path)) == path
+            and ".." not in PurePosixPath(path).parts)
+
+
+def git_bytes(receiver, path, ref):
+    require(re.fullmatch(r"[a-f0-9]{40}", ref or "") is not None, "SALY_NATIVE_SOURCE_REF")
+    data = receiver.gh(f"repos/{receiver.repo}/contents/{path}?ref={ref}")
+    require(data.get("type") == "file" and data.get("path") == path
+            and data.get("encoding") == "base64", "SALY_NATIVE_SOURCE_REQUIRED")
+    raw = base64.b64decode("".join(data["content"].split()), validate=True)
+    blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+    require(0 < len(raw) <= 900000 and blob == data.get("sha"), "SALY_NATIVE_SOURCE_DIGEST")
+    return raw
+
+
+def source_request(receiver, task, spec):
+    raw = []
+    for path in (spec["request_path"], spec["identity_path"]):
+        content = git_bytes(receiver, path, receiver.head)
+        source = f"github://{receiver.repo}@{receiver.head}/{path}"
+        require(task["source_sha256"].get(source) == hashlib.sha256(content).hexdigest(),
+                "SALY_NATIVE_SOURCE_PIN")
+        raw.append(content)
+    source = json.loads(raw[0])
+    # Only the public brief and strategy are consumed; never a historical verdict.
+    brief = source["brief"]
+    strategy_req = strategy_packet(brief, [1080, 1350])
+    strategy = accept_strategy(strategy_req, {**source["strategy_response_unbound"],
+                                             "request_sha256": strategy_req["sha256"]})
+    identity = identity_context(raw[1], hashlib.sha256(raw[1]).hexdigest())
+    return request_blueprint(strategy, identity, enriched=True, anti_ai=True,
+                             advertising=True, flexible_cta=True)
+
+
+def replay(packet, cycle):
+    require(isinstance(cycle, dict) and set(cycle) == {"payload", "sha256"}
+            and cycle == seal(cycle["payload"]), "SALY_NATIVE_CYCLE_SEAL")
+    p = cycle["payload"]
+    history = p.get("history")
+    require(isinstance(history, list) and 1 <= len(history) <= BLUEPRINT_REVIEW_MAX_ATTEMPTS,
+            "SALY_NATIVE_ATTEMPT_LIMIT")
+    require(p.get("state") in ("BLUEPRINT_REVIEW_PASS", "RETURN_TO_ART_DIRECTION",
+                               "BLUEPRINT_REVIEW_EXHAUSTED"), "SALY_NATIVE_JUDGMENT_REQUIRED")
+    require(all(isinstance(row, dict) and set(row) == {"art_response", "review_response"}
+                for row in history), "SALY_NATIVE_HISTORY_FIELDS")
+    strategy, identity = packet["payload"]["strategy"], packet["payload"]["identity"]
+    art = accept_blueprint(packet, history[-1]["art_response"], strategy, identity)
+    checked = review_blueprint_cycle(art, strategy, identity, history[:-1],
+                                    history[-1]["review_response"], specialized=True)
+    require(checked == cycle and p["attempt"] == len(history), "SALY_NATIVE_CYCLE_DRIFT")
+    return p
+
+
+def envelope(packet, cycle, program_sha256):
+    return {"schema": SCHEMA, "program_sha256": program_sha256,
+            "request_sha256": packet["sha256"], "cycle": cycle,
+            "effect_authority": False}
+
+
+def evaluate_artifact(packet, artifact, *, program_sha256, attempt, prior=None):
+    require(isinstance(artifact, dict)
+            and artifact == envelope(packet, artifact.get("cycle"), program_sha256)
+            and re.fullmatch(r"[a-f0-9]{64}", program_sha256 or "") is not None,
+            "SALY_NATIVE_PROGRAM_OR_REQUEST_DRIFT")
+    require(type(attempt) is int and 1 <= attempt <= BLUEPRINT_REVIEW_MAX_ATTEMPTS,
+            "SALY_NATIVE_ATTEMPT_LIMIT")
+    p = replay(packet, artifact["cycle"])
+    require(p["attempt"] == attempt, "SALY_NATIVE_ATTEMPT_DRIFT")
+    if attempt == 1:
+        require(prior is None, "SALY_NATIVE_ORIGIN_HAS_PREDECESSOR")
+    else:
+        require(isinstance(prior, dict) and prior == envelope(packet, prior.get("cycle"), program_sha256),
+                "SALY_NATIVE_PREDECESSOR_REQUIRED")
+        previous = replay(packet, prior["cycle"])
+        require(previous["state"] == "RETURN_TO_ART_DIRECTION",
+                "SALY_NATIVE_PREDECESSOR_TERMINAL")
+        require(previous["attempt"] == attempt - 1
+                and previous["history"] == p["history"][:-1]
+                and previous["receipts"] == p["receipts"][:-1],
+                "SALY_NATIVE_HISTORY_DRIFT")
+    return {"schema": SCHEMA, "program_sha256": program_sha256,
+            "request_sha256": packet["sha256"], "attempt": p["attempt"],
+            "state": p["state"], "cycle_sha256": artifact["cycle"]["sha256"],
+            "blueprint_sha256": p["blueprint_sha256"],
+            "last_receipt_sha256": p["receipts"][-1]["sha256"],
+            "remaining_attempts": p["remaining_attempts"],
+            "effect_authority": False}
+
+
+def read_previous(receiver, predecessor, program, mandate, read_predecessor):
+    # This callback is the existing authenticated program-archive reader,
+    # not material supplied by the native response or owner event.
+    verified = read_predecessor(receiver, program, mandate, predecessor, include_receipt=True)
+    receipt = verified["receipt"]
+    history = receipt.get("history")
+    require(isinstance(history, list) and len(history) == 1, "SALY_NATIVE_PREDECESSOR_HISTORY")
+    row = history[0]
+    candidate = row.get("verified_candidate_artifact")
+    consumed = row.get("receipt") or {}
+    require(isinstance(candidate, dict) and candidate == consumed.get("candidate_artifact")
+            and consumed.get("state") == "CONSUMED"
+            and candidate.get("verified") is True and candidate.get("effect_authority") is False
+            and candidate.get("branch_updated") is False
+            and candidate.get("changed_paths") == [OUTPUT]
+            and isinstance(candidate.get("specialized_review"), dict),
+            "SALY_NATIVE_PREDECESSOR_UNCONSUMED")
+    prior = candidate["specialized_review"]
+    require(prior.get("program_sha256") == program["program_sha256"],
+            "SALY_NATIVE_PREDECESSOR_FOREIGN")
+    return candidate, prior
+
+
+def prepare_step(receiver, steps, parent_steps, program, mandate, read_predecessor):
+    selected = [s for s in steps + (parent_steps or []) if "specialized_review" in s]
+    if not selected:
+        return
+    require(len(steps) == len(selected) == 1 and parent_steps is None,
+            "SALY_NATIVE_SINGLE_ATTEMPT_REQUIRED")
+    step = selected[0]
+    spec = step["specialized_review"]
+    require(isinstance(spec, dict) and set(spec) == {"schema", "request_path", "identity_path"}
+            and spec["schema"] == SCHEMA and public_source(spec["request_path"])
+            and public_source(spec["identity_path"]) and spec["request_path"] != spec["identity_path"]
+            and step["kind"] == "BUILD_CANDIDATE" and step["allowed_paths"] == [OUTPUT]
+            and step["criteria"] == [ACCEPTANCE], "SALY_NATIVE_STEP_CONTRACT")
+    require(isinstance(program, dict) and program["plan_path"] == PLAN
+            and program["stage_id"] in STAGES and program["closes_stage"] is True,
+            "SALY_NATIVE_PROGRAM_REQUIRED")
+    require({PLAN, BRIDGE, spec["request_path"], spec["identity_path"],
+             "scripts/saly_creative_blueprint_handoff_v1.py"}.issubset(step["source_paths"]),
+            "SALY_NATIVE_SOURCE_COVERAGE")
+    plan_bytes = git_bytes(receiver, PLAN, receiver.head)
+    expected_plan = {"schema_version": "SALY_NATIVE_REVIEW_PROGRAM_V1",
+                     "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT", "effect_authority": False,
+                     "stages": [{"id": f"saly_review_{i}",
+                                 "depends_on": [] if i == 1 else [f"saly_review_{i-1}"],
+                                 "acceptance": [ACCEPTANCE]} for i in range(1, 4)]}
+    require(json.loads(plan_bytes) == expected_plan
+            and hashlib.sha256(plan_bytes).hexdigest() == program["plan_sha256"],
+            "SALY_NATIVE_PROGRAM_PLAN_DRIFT")
+    attempt = STAGES[program["stage_id"]]
+    predecessors = program["predecessors"]
+    require(len(predecessors) == (0 if attempt == 1 else 1)
+            and program["entry_stage"] == (attempt == 1),
+            "SALY_NATIVE_PREDECESSOR_REQUIRED")
+    packet = source_request(receiver, step, spec)
+    pin = {**spec, "attempt": attempt, "program_sha256": program["program_sha256"],
+           "request_sha256": packet["sha256"], "prior": None, "output_path": OUTPUT}
+    if attempt > 1:
+        predecessor = predecessors[0]
+        require(predecessor["stage_id"] == f"saly_review_{attempt-1}", "SALY_NATIVE_PREDECESSOR_STAGE")
+        candidate, summary = read_previous(receiver, predecessor, program, mandate, read_predecessor)
+        prior = json.loads(git_bytes(receiver, OUTPUT, candidate["candidate_sha"]))
+        p = replay(packet, prior["cycle"])
+        require(prior == envelope(packet, prior["cycle"], program["program_sha256"])
+                and summary["request_sha256"] == packet["sha256"]
+                and summary["cycle_sha256"] == prior["cycle"]["sha256"]
+                and summary["attempt"] == p["attempt"] == attempt-1
+                and summary["state"] == p["state"] == "RETURN_TO_ART_DIRECTION",
+                "SALY_NATIVE_PREDECESSOR_TERMINAL_OR_DRIFT")
+        pin["prior"] = {"candidate_sha": candidate["candidate_sha"],
+                        "cycle_sha256": summary["cycle_sha256"],
+                        "exit_comment_id": predecessor["exit_comment_id"]}
+    step["specialized_review"] = pin
+
+
+def verify_candidate_output(receiver, task, candidate):
+    spec = task["specialized_review"]
+    packet = source_request(receiver, task, spec)
+    require(packet["sha256"] == spec["request_sha256"]
+            and candidate["changed_paths"] == [OUTPUT], "SALY_NATIVE_CANDIDATE_SCOPE")
+    previous = None
+    if spec["prior"] is not None:
+        previous = json.loads(git_bytes(receiver, OUTPUT, spec["prior"]["candidate_sha"]))
+        require(previous["cycle"]["sha256"] == spec["prior"]["cycle_sha256"],
+                "SALY_NATIVE_PREDECESSOR_DRIFT")
+    artifact = json.loads(git_bytes(receiver, OUTPUT, candidate["candidate_sha"]))
+    summary = evaluate_artifact(packet, artifact, program_sha256=spec["program_sha256"],
+                                attempt=spec["attempt"], prior=previous)
+    return {**candidate, "specialized_review": summary}

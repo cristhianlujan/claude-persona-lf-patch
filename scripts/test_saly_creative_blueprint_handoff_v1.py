@@ -1,6 +1,7 @@
 """Structural integration tests. Fixture responses are not creative or semantic approval."""
 import copy
 import json
+import runpy
 from unittest.mock import patch
 import unittest
 from pathlib import Path
@@ -492,6 +493,67 @@ class BlueprintTest(unittest.TestCase):
         p["preventive_review_cycle"]=seal(c)
         with self.assertRaisesRegex(ValueError,"BLUEPRINT_REVIEW_CYCLE_DRIFT"):
             verify_reviewed_render_binding(seal(p))
+
+
+    def native_review_fixture(self):
+        bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
+        packet=request_blueprint(self.strategy,self.identity,enriched=True,anti_ai=True,advertising=True,flexible_cta=True)
+        art=self.flexible_cta_artifact()
+        cycles=[]
+        history=[]
+        for i in range(3):
+            res=self.advertising_response(art,history,defect="ADVERTISING_CTA")
+            cycle=review_blueprint_cycle(art,self.strategy,self.identity,history,res,specialized=True)
+            cycles.append(bridge["envelope"](packet,cycle,"a"*64))
+            history=cycle["payload"]["history"]
+        return bridge,packet,cycles
+
+    def test_native_review_linear_three_total(self):
+        b,p,rows=self.native_review_fixture()
+        prior=None
+        for i,row in enumerate(rows,1):
+            result=b["evaluate_artifact"](p,row,program_sha256="a"*64,attempt=i,prior=prior)
+            self.assertEqual(result["attempt"],i)
+            self.assertEqual(result["remaining_attempts"],3-i)
+            prior=row
+        self.assertEqual(result["state"],"BLUEPRINT_REVIEW_EXHAUSTED")
+        with self.assertRaisesRegex(ValueError,"SALY_NATIVE_ATTEMPT_LIMIT"):
+            b["evaluate_artifact"](p,rows[-1],program_sha256="a"*64,attempt=4,prior=prior)
+
+    def test_native_review_requires_predecessor_and_no_reset(self):
+        b,p,rows=self.native_review_fixture()
+        with self.assertRaisesRegex(ValueError,"SALY_NATIVE_PREDECESSOR_REQUIRED"):
+            b["evaluate_artifact"](p,rows[1],program_sha256="a"*64,attempt=2)
+        with self.assertRaisesRegex(ValueError,"SALY_NATIVE_ATTEMPT_DRIFT"):
+            b["evaluate_artifact"](p,rows[0],program_sha256="a"*64,attempt=2,prior=rows[0])
+
+    def test_native_review_rejects_skipped_or_changed_lineage(self):
+        b,p,rows=self.native_review_fixture()
+        with self.assertRaisesRegex(ValueError,"SALY_NATIVE_HISTORY_DRIFT"):
+            b["evaluate_artifact"](p,rows[2],program_sha256="a"*64,attempt=3,prior=rows[0])
+        art=self.flexible_cta_artifact("OUTLINE")
+        changed=review_blueprint_cycle(art,self.strategy,self.identity,[],self.advertising_response(art,[],defect="ADVERTISING_CTA"),specialized=True)
+        wrong=b["envelope"](p,changed,"a"*64)
+        with self.assertRaisesRegex(ValueError,"SALY_NATIVE_HISTORY_DRIFT"):
+            b["evaluate_artifact"](p,rows[1],program_sha256="a"*64,attempt=2,prior=wrong)
+
+    def test_native_review_pass_cannot_be_followed(self):
+        b,p,rows=self.native_review_fixture()
+        art=self.flexible_cta_artifact()
+        passed=review_blueprint_cycle(art,self.strategy,self.identity,[],self.advertising_response(art,[]),specialized=True)
+        prior=b["envelope"](p,passed,"a"*64)
+        self.assertEqual(b["evaluate_artifact"](p,prior,program_sha256="a"*64,attempt=1)["state"],"BLUEPRINT_REVIEW_PASS")
+        with self.assertRaisesRegex(ValueError,"SALY_NATIVE_PREDECESSOR_TERMINAL"):
+            b["evaluate_artifact"](p,rows[1],program_sha256="a"*64,attempt=2,prior=prior)
+
+    def test_native_review_rejects_forgery_and_foreign_program(self):
+        b,p,rows=self.native_review_fixture()
+        wrong=copy.deepcopy(rows[0]);wrong["cycle"]["payload"]["state"]="BLUEPRINT_REVIEW_PASS"
+        wrong["cycle"]=seal(wrong["cycle"]["payload"])
+        with self.assertRaisesRegex(ValueError,"SALY_NATIVE_CYCLE_DRIFT"):
+            b["evaluate_artifact"](p,wrong,program_sha256="a"*64,attempt=1)
+        with self.assertRaisesRegex(ValueError,"SALY_NATIVE_PROGRAM_OR_REQUEST_DRIFT"):
+            b["evaluate_artifact"](p,rows[0],program_sha256="b"*64,attempt=1)
 
 if __name__=="__main__":
     unittest.main()

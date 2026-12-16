@@ -1510,10 +1510,19 @@ def verify_candidate(receiver,contract,answer):
             and len(files)>0 and len(files)<=len(allowed)
             and {x["filename"] for x in files}<=allowed
             and all(x.get("status") in {"modified","added"} for x in files),"NATIVE_CANDIDATE_PATH_SCOPE_INVALID")
-    return {"candidate_sha":sha,"parent_sha":receiver.head,"tree_sha":git["tree"]["sha"],
+    candidate = {"candidate_sha":sha,"parent_sha":receiver.head,"tree_sha":git["tree"]["sha"],
             "changed_paths":sorted(x["filename"] for x in files),
             "source_refs":[f"github://{receiver.repo}@{sha}/{x['filename']}" for x in files],
             "verified":True,"branch_updated":False,"effect_authority":False}
+    if "specialized_review" in contract["task"]:
+        candidate = saly_review_bridge()["verify_candidate_output"](receiver,contract["task"],candidate)
+    return candidate
+
+
+def saly_review_bridge():
+    # Fixed candidate adapter, only entered by an explicit pinned SALY contract.
+    return runpy.run_path(str(Path(__file__).resolve().parents[1] /
+        "specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
 
 def terminal_readback(final, history, steps, eid, offer):
     """Fail closed on incomplete or foreign canonical work; do not infer closure from CI."""
@@ -2790,7 +2799,7 @@ def combine_program_recovery(priors,binding,mandate):
             "program_transfer":transfer,"effect_authority":False}
 
 
-def read_program_predecessor(receiver,program,mandate,predecessor):
+def read_program_predecessor(receiver,program,mandate,predecessor,*,include_receipt=False):
     code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
     api=runpy.run_path(str(Path(__file__).with_name("program_continuity.py")))
     item={k:predecessor[k] for k in ("exit_comment_id","receipt_sha256")}
@@ -2821,7 +2830,7 @@ def read_program_predecessor(receiver,program,mandate,predecessor):
     helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
     try:
         prior=helper["read_program_recovery_archive"](downloaded.stdout,found[0],source,
-            material,predecessor,admitted_program_binding(program),mandate)
+            material,predecessor,admitted_program_binding(program),mandate,include_receipt=include_receipt)
     except (ValueError,KeyError,TypeError,OSError) as exc:
         raise RuntimeError(code) from exc
     require(receiver.gh(f"{root}/runs/{run_id}")==source
@@ -3165,6 +3174,11 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
             reply_format={"verdict":"PASS | FAIL | BLOCKED","findings":[{"criterion":"exact criterion","verdict":"PASS | FAIL | BLOCKED","reason":"actual evidence and conclusion","evidence_ref":"exact registered ref"}]}
             if claimed["contract"]["task"].get("kind")=="BUILD_CANDIDATE":
                 reply_format["candidate_sha"]="exact off-branch single-parent candidate commit; do not move active head"
+            if "specialized_review" in claimed["contract"]["task"]:
+                task["instruction"] += (" Construye el request exacto desde las fuentes fijadas y ejecuta el juez SALY completo. "
+                    "Conserva el recibo de ciclo íntegro en output_path mediante un commit candidato de un solo padre, "
+                    "usando envelope del bridge. Recobra prior cuando exista; añade una sola evaluación real. "
+                    "El PASS del carrier significa recibo válido, no aprobación artística. No publiques imágenes privadas.")
             handoff={"schema_version":"LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1","binding":bind,"task":task,
                      "reply_format":reply_format,"effect_authority":False}
             # Exercise refusal on the *same live dispatch* before publication, not a separate fixture.
@@ -3367,6 +3381,8 @@ def _run(receiver,native_dispatch):
     if "parent_steps" in config:
         prepare_steps(receiver,root,parent_steps)
         require(len(steps)+len(parent_steps)<=8,"NATIVE_MANDATE_STEP_BUDGET_EXCEEDED")
+    if any("specialized_review" in s for s in steps+(parent_steps or [])):
+        saly_review_bridge()["prepare_step"](receiver,steps,parent_steps,program,mandate,read_program_predecessor)
     # Existing native cognitive contract generator, not a second template.
     consumer_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction"
     selector_dir=root/"sandbox/lf_contract_gate_test/transversal_assets/capability_selector"
