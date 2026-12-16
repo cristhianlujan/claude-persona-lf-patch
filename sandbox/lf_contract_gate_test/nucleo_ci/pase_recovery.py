@@ -422,6 +422,10 @@ def open_carrier(receiver,config,consumer):
     init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
     m["bind_prior_recovery"](receiver,eid,mandate,prior)
     require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
+    pending=m["read_pending_recovery_route"](receiver,eid,mandate,prior,init["offer"])
+    if pending is not None:
+        init["pending_recovery_route"]=pending
+        print("LF_PASE_PENDING_RECOVERY_ROUTE="+m["compact"](pending),flush=True)
     return eid,init,steps[0]
 
 class Factory:
@@ -497,6 +501,11 @@ class Factory:
         return {"state":"PASE_RECOVERY_CANDIDATE_ONLY","execution_id":self.eid,"candidate":candidate,
                 "recovery_state":recovery.get("state"),"sufficiency":recovery.get("sufficiency"),
                 "stop_readback":recovery.get("stop_readback"),
+                **({"pending_recovery_route":self.init["pending_recovery_route"]}
+                   if "pending_recovery_route" in self.init else {}),
+                **({"pending_continuation":recovery["continuation_readback"],
+                    "pending_causal_graph":recovery["causal_graph"]}
+                   if recovery.get("continuation_readback") else {}),
                 "head_sha":self.receiver.head,"run_id":self.receiver.run,
                 "recovery_continuity":proof,"effect_authority":False,
                 "production_write":False,"paid_model_api_calls":0}
