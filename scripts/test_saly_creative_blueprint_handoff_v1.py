@@ -602,6 +602,75 @@ class BlueprintTest(unittest.TestCase):
         # Reprocess the actual authored candidate, not the generic geometry fixture.
         authored={**fresh["art_response_unbound"],"request_sha256":blueprint["sha256"]}
         accepted=accept_blueprint(blueprint,authored,strategy,resolved_identity)
+        # Full producer readback. This is not a semantic judge and does not render.
+        from saly_creative_contract_v4 import canonical
+        p=accepted["payload"]
+        plan=p["plan"]; bp=plan["blueprint"]
+        layers=authored["layers"]
+        names=[l["id"] for l in layers]
+        projection={
+            "author_response_exact": p["art_response"]==authored,
+            "request_exact": p["effective_request"]==blueprint,
+            "decision_exact": p["effective_request"]["payload"]["concept_decision"]==decision,
+            "strategy_exact": p["strategy"]==strategy,
+            "identity_exact": p["identity"]==resolved_identity,
+            "six_dimensions_exact": len(plan["direction"])==6 and all(
+                plan["direction"][k]["instruction"]==authored["direction"][k] and
+                plan["direction"][k]["rationale"]==authored["artistic_vision"]["dimension_rationale"][k]
+                for k in authored["direction"]),
+            "layers_exact": bp["layer_specs"]==layers and bp["design_lock"]["LOCK"]["layer_specs"]==layers,
+            "component_order_exact": [c["name"] for c in plan["components"]]==names,
+            "region_projection_exact": [(c["name"],c["box"],c["owner"]) for c in bp["composition_layout"]["regions"]]==
+                [(l["id"],l["box"],"NATIVE" if l["kind"]=="generated" else "COMPOSITOR") for l in layers],
+            "literal_copy_exact": all(c["copy"]==[strategy["brief"][k] for k in l["copy_keys"]] for c,l in zip(plan["components"],layers)),
+            "resource_per_layer": [x["layer"] for x in p["resource_requirements"]]==names,
+            "logo_locator_exact": next(x["locator"] for x in p["resource_requirements"] if x["need"]=="LOGO_BYTES")==resolved_identity["logo_locator"],
+            "native_prompt_exact": all(q["payload"]["prompt"]==l["resource"] and q["payload"]["placement_instruction"]==l["instruction"] and q["payload"]["box"]==l["box"]
+                for q,l in zip(p["native_resource_requests"],[l for l in layers if l["kind"]=="generated"])),
+            "vision_exact": p["artistic_vision"]==authored["artistic_vision"],
+            "sealed_json_roundtrip": json.loads(canonical(accepted))==accepted,
+            "pinned_source_replay": accept_blueprint(blueprint,json.loads(canonical(authored)),strategy,resolved_identity)==accepted,
+            "no_render_or_effect": not p["render_executed"] and not p["effect_authority"] and not p["preflight"]["image_generation_allowed"],
+        }
+        self.assertTrue(all(projection.values()),projection)
+        observations={}
+        def probe(name,change):
+            bad=copy.deepcopy(authored);change(bad)
+            try:
+                result=accept_blueprint(blueprint,bad,strategy,resolved_identity)
+                observations[name]={"outcome":"ACCEPTED_BY_CURRENT_CONSTRUCTOR","state":result["payload"]["state"]}
+            except ValueError as exc:
+                observations[name]={"outcome":"REJECTED","code":str(exc)}
+        def overlap(o):
+            next(l for l in o["layers"] if l["id"]=="emphasis")["box"]=next(l for l in o["layers"] if l["id"]=="headline")["box"][:]
+        def cover(o):
+            scene=next(l for l in o["layers"] if l["kind"]=="generated");o["layers"].remove(scene);o["layers"].append(scene)
+        def prompt_loss(o):
+            next(l for l in o["layers"] if l["kind"]=="generated")["resource"]="Fotografía de una persona."
+        def direction_repeat(o):
+            o["direction"]={k:"Una composición editorial con luz natural." for k in o["direction"]}
+        def copy_loss(o):
+            o["layers"]=[l for l in o["layers"] if l["id"]!="helper"]
+        def logo_wrong(o):
+            next(l for l in o["layers"] if l["kind"]=="logo")["resource"]="LOGO_RECREADO"
+        def selected_wrong(o):
+            o["concept"]="Un concepto diferente al elegido."
+        for key,change in (("overlapping_headlines",overlap),("full_scene_after_foreground",cover),
+            ("native_prompt_loses_specificity",prompt_loss),("repeated_direction",direction_repeat),
+            ("missing_copy",copy_loss),("wrong_logo",logo_wrong),("wrong_selected_concept",selected_wrong)):
+            probe(key,change)
+        for key in ("missing_copy","wrong_logo","wrong_selected_concept"):
+            self.assertEqual(observations[key]["outcome"],"REJECTED")
+        try:
+            replay=accept_blueprint(json.loads(canonical(blueprint)),json.loads(canonical(authored)),
+                json.loads(canonical(strategy)),json.loads(canonical(resolved_identity)))
+            observations["full_serialized_input_replay"]={"outcome":"EXACT" if replay==accepted else "DRIFT",
+                "original_sha256":accepted["sha256"],"replay_sha256":replay["sha256"]}
+        except ValueError as exc:
+            observations["full_serialized_input_replay"]={"outcome":"REJECTED","code":str(exc)}
+        print("SALY_PRODUCER_FULL_JSON_AUDIT "+json.dumps({"blueprint_sha256":accepted["sha256"],
+            "projection_checks":projection,"layer_count":len(layers),"dimensions":list(authored["direction"]),
+            "observations":observations,"semantic_judge_executed":False,"render_executed":False},ensure_ascii=False),flush=True)
         bp=accepted["payload"]["plan"]["blueprint"]
         self.assertEqual(bp["art"],decision["payload"]["selected_concept"]["concept"])
         self.assertEqual(bp["layer_specs"],authored["layers"])
