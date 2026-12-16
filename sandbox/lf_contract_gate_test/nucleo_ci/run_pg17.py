@@ -122,7 +122,10 @@ def producer_obligation_readback(container, gaps, sql_runner):
     payload=sql_literal(json.dumps(gaps,sort_keys=True,ensure_ascii=False))+"::jsonb"
     declaration="""SELECT coalesce(jsonb_agg(jsonb_build_object(
        'operation_code',c.operation_code,'contract_code',c.contract_code,
-       'status',c.status,'resolver_id',c.allowed#>>'{producer_accreditation,resolver_id}',
+       'status',c.status,'contract_sha',c.contract_sha,
+       'resolver_id',c.allowed#>>'{producer_accreditation,resolver_id}',
+       'consumer_scope',c.allowed#>>'{producer_accreditation,consumer_operation_scope}',
+       'authorized_consumer_required',c.allowed#>'{producer_accreditation,requires_authorized_consumer_scope}',
        'definition_sha256',c.allowed#>>ARRAY['producer_accreditation','fact_resolver_definitions',g->>'resolver_ref']
        ) ORDER BY c.operation_code,c.contract_code),'[]'::jsonb)
        FROM public.lf_operation_contracts c
@@ -134,6 +137,7 @@ def producer_obligation_readback(container, gaps, sql_runner):
       WHERE r.resolver_id IN (SELECT d->>'resolver_id' FROM jsonb_array_elements(declarations) d)"""
     receipts="""SELECT coalesce(jsonb_agg(jsonb_build_object('resolver_id',l.resolver_id,
        'execution_id',l.execution_id,'verification_state',l.verification_state,
+       'receipt_id',l.receipt_id,'provider_ref',l.provider_ref,'source_head_sha',l.source_head_sha,
        'subject_sha256',l.subject_sha256) ORDER BY l.execution_id,l.subject_sha256),'[]'::jsonb)
        FROM private.lf_evidence_ledger_v1 l
        WHERE l.subject_ref=g->>'resolver_ref'
@@ -145,12 +149,50 @@ def producer_obligation_readback(container, gaps, sql_runner):
     result=read("""WITH obligations AS (SELECT value AS g FROM jsonb_array_elements("""+payload+""")),
       declared AS (SELECT g,("""+(declaration if surfaces.get("contracts") is True else "SELECT NULL::jsonb")+""") AS declarations,
       (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-        WHERE p.prokind='f' AND n.nspname||'.'||p.proname=g->>'routine') AS routine_count
+        WHERE p.prokind='f' AND n.nspname||'.'||p.proname=g->>'routine') AS routine_count,
+      (SELECT CASE WHEN count(*)=1 THEN min(encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')) END
+        FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+        WHERE p.prokind='f' AND n.nspname||'.'||p.proname=g->>'routine') AS routine_sha256
       FROM obligations)
       SELECT coalesce(jsonb_agg(jsonb_build_object('obligation',g,'routine_count',routine_count,
+        'routine_sha256',routine_sha256,
         'declarations',declarations,'registry',("""+(registry if surfaces.get("resolvers") is True else "SELECT NULL::jsonb")+"""),
         'receipt_candidates',("""+(receipts if surfaces.get("receipts") is True else "SELECT NULL::jsonb")+""")
         ) ORDER BY g::text),'[]'::jsonb) FROM declared;""")
+    # Per-obligation recovery directions are advisory. In particular, a
+    # rollback may remove a declaration introduced in the failed transaction.
+    if isinstance(result,list):
+        for row in result:
+            declarations=row["declarations"]
+            active=[c for c in declarations or [] if c["status"]=="ACTIVE_ENFORCEMENT"]
+            qualified=[c for c in active if c["definition_sha256"]==row["routine_sha256"]
+                       and row["routine_count"]==1 and c["consumer_scope"]=="*"
+                       and c["authorized_consumer_required"] is True]
+            resolver_ids={c["resolver_id"] for c in qualified}
+            registry=[r for r in row["registry"] or [] if r["resolver_id"] in resolver_ids
+                      and r["active"] is True and r["trust_level"]=="TRUSTED_PROVIDER_BOUND"]
+            receipts=[r for r in row["receipt_candidates"] or []
+                      if r["resolver_id"] in {x["resolver_id"] for x in registry}]
+            if declarations is None:
+                route="READ_EXISTING_PRODUCER_DECLARATION_AUTHORITY"
+            elif row["routine_count"]!=1:
+                route="RECOVER_EXACT_PRODUCER_DEFINITION"
+            elif not declarations:
+                route="RESOLVE_PRODUCER_HOMOLOGATION"
+            elif len(qualified)!=1:
+                route="RECONCILE_EXISTING_PRODUCER_DECLARATION_AND_REVISION"
+            elif row["registry"] is None or len(registry)!=1:
+                route="RECOVER_REGISTERED_RESOLVER_AUTHORITY"
+            elif row["receipt_candidates"] is None:
+                route="RECOVER_EXISTING_RECEIPT_AUTHORITY"
+            elif not receipts:
+                route="REQUEST_ACCREDITATION_FROM_COMPETENT_PRODUCER"
+            else:
+                route="VALIDATE_EXACT_RECEIPT_AND_APPLICABILITY"
+            row["next_action"]=route
+            row["authority_sources"]={"declaration":"supabase://public/lf_operation_contracts",
+                "resolver":"supabase://private/lf_evidence_resolver_registry_v1",
+                "receipt":"supabase://private/lf_evidence_ledger_v1"}
     return {"basis":"POST_TERMINAL_REPLAY_READBACK","surfaces":surfaces,
             "obligations":result,"accreditation_verified":False,"effect_authority":False,
             "next_action":"RESOLVE_EXISTING_PRODUCER_AND_ACCREDITATION_ROUTE",
