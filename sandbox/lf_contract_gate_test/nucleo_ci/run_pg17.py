@@ -1618,6 +1618,9 @@ INSERT INTO transversal.decision_log VALUES
                     psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
                          "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
                          + ",".join(sql_literal(x) for x in values) + ");")
+            r_p2 = path.name.endswith("_lf_nucleo_rules_as_data_oidc_v1.sql")
+            if r_p2:
+                psql(name, (ROOT / "supabase/tests/lf_nucleo_rules_oidc_dependencies_pg17.sql").read_text(encoding="utf-8"))
             r_p1 = path.name.endswith("_lf_nucleo_rules_as_data_p1_v1.sql")
             r_p1b = path.name.endswith("_lf_nucleo_rules_as_data_p1b_v1.sql")
             if r_p1 or r_p1b:
@@ -1649,6 +1652,11 @@ INSERT INTO transversal.decision_log VALUES
                 if (r_p1b_result.returncode or "R_P1B_PG17_PASS 29/29" not in r_p1b_result.stderr
                         or psql(name, r_p1_snapshot).stdout.strip() != r_p1_before):
                     raise RuntimeError("R_P1B_PG17_OR_HISTORY_FAILED")
+            if r_p2:
+                r_p2_result = psql(name, (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text(encoding="utf-8"), check=False)
+                print(r_p2_result.stdout + r_p2_result.stderr, flush=True)
+                if r_p2_result.returncode or "R_P2_PG17_NEGATIVE_PASS 6/6" not in r_p2_result.stderr:
+                    raise RuntimeError("R_P2_PG17_FAILED")
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)
                 if (replay.stderr.count("MN2_FINAL_PUBLISHED ") != 2
