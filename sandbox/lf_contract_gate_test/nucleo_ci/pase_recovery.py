@@ -4,6 +4,7 @@ The ordinary check keeps the original failed HEAD red. Only a separate,
 disposable candidate may be repaired. No GitHub write token, external DB,
 model API or automatic publication is used.
 """
+import base64
 import contextlib
 import hashlib
 import json
@@ -14,6 +15,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
+import urllib.parse
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[3]
@@ -24,16 +27,72 @@ require=m["require"]
 def digest(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
-class MigrationAdapter:
-    """Competent deterministic repair for a uniquely proved read-only SQL
-    alias mismatch. Unsupported incidents keep the real causal observation;
-    no synthetic root, general SQL rewrite or effect authority.
+class ExactCandidateReplay:
+    """Same pre-failure sandbox database, independently pinned acceptance.
+
+    The existing native BUILD_CANDIDATE route supplies an off-branch commit.
+    D07 requires no producer accreditation. It verifies that the original
+    fails and the candidate satisfies the unchanged acceptance oracle on
+    separate clones. This proves a source-level repair boundary, not the
+    root cause of every internal code line or publication authority.
     """
-    def __init__(self,receiver,container,path,failed,sql_runner,output,root=ROOT):
+    def __init__(self,container,source,candidate,oracle,spec,sql_runner):
+        self.container,self.source,self.candidate=container,source,candidate
+        self.oracle,self.spec,self.sql_runner=oracle,spec,sql_runner
+        self.snapshot="lf_d07_snapshot_"+uuid.uuid4().hex
+        mode=subprocess.check_output(["docker","inspect","--format",
+            "{{.HostConfig.NetworkMode}}",container],text=True,timeout=10).strip()
+        require(mode=="none","NATIVE_SANDBOX_REQUIRED")
+        self.sql_runner(container,"CREATE DATABASE "+self.snapshot+" TEMPLATE postgres;",
+                        database="template1")
+    def close(self):
+        self.sql_runner(self.container,"DROP DATABASE IF EXISTS "+self.snapshot+" WITH (FORCE);",
+                        database="template1",check=False)
+    def run(self,source):
+        db="lf_d07_probe_"+uuid.uuid4().hex
+        self.sql_runner(self.container,"CREATE DATABASE "+db+" TEMPLATE "+self.snapshot+";",
+                        database="template1")
+        try:
+            result=self.sql_runner(self.container,source,database=db,check=False)
+            acceptance=self.sql_runner(self.container,"BEGIN READ ONLY;\n"+self.oracle+"\nROLLBACK;",
+                                       database=db,check=False)
+            return result,acceptance
+        finally:
+            self.sql_runner(self.container,"DROP DATABASE IF EXISTS "+db+" WITH (FORCE);",
+                            database="template1",check=False)
+    @staticmethod
+    def evidence(result):
+        return {"returncode":result.returncode,"sha256":digest(result.stdout+result.stderr)}
+    def qualify(self,incident,failed):
+        old,old_oracle=self.run(self.source)
+        new,new_oracle=self.run(self.candidate)
+        # Compare the terminal observed failure, not an error-name guess.
+        observed=m["observed_process_failure"](failed.stderr)
+        original=m["observed_process_failure"](old.stderr)
+        same_failure=(old.returncode!=0 and original==observed
+                      and original["literal"]==incident["literal"])
+        proof={"original":self.evidence(old),"original_oracle":self.evidence(old_oracle),
+               "candidate":self.evidence(new),"candidate_oracle":self.evidence(new_oracle),
+               "same_failure":same_failure,"candidate_sha":self.spec["candidate_sha"],
+               "oracle_sha256":digest(self.oracle),"source_sha256":digest(self.source),
+               "candidate_sha256":digest(self.candidate)}
+        confirmed=(same_failure and old_oracle.returncode!=0
+                   and new.returncode==0 and new_oracle.returncode==0)
+        return {"confirmed":confirmed,"evidence_ref":"pg17://counterfactual/"+digest(m["compact"](proof)),
+                "counterfactual":proof}
+
+
+class MigrationAdapter:
+    """Repair a proved local alias or qualify a native source candidate
+    against the independent acceptance oracle on a pre-failure snapshot.
+    Unsupported incidents remain open; no synthetic root or effect authority.
+    """
+    def __init__(self,receiver,container,path,failed,sql_runner,output,root=ROOT,replay_candidate=None):
         self.receiver,self.container,self.path=receiver,container,path
         self.failed,self.sql_runner,self.output=failed,sql_runner,output
         self.logical=path.relative_to(root).as_posix()
         self.original=path.read_text(encoding="utf-8")
+        self.replay_candidate=replay_candidate
         self.observer=None
         self.investigator=None
         self.alias_probes={}
@@ -82,6 +141,12 @@ class MigrationAdapter:
         return None
 
     def candidate_options(self,inc):
+        if self.replay_candidate is not None:
+            candidate=self.replay_candidate
+            if inc["artifact_sha256"]!=digest(candidate.source) or self.original!=candidate.source:
+                return {}
+            return {"sha256:"+digest(candidate.candidate):{
+                "text":candidate.candidate,"evidence_class":"DIRECT","expected":None,"generic":True}}
         match=self.alias_match(inc)
         if not match:
             return {}
@@ -105,7 +170,8 @@ class MigrationAdapter:
                     "dependencies_complete":key=="incident" or verified,
                     "root_cause_verified":key!="incident" and verified,
                     "source_ref":self.logical,"evidence_ref":inc["evidence_ref"],
-                    **({"falsifier_ref":proof["evidence_ref"]} if verified else {})}
+                    **({"falsifier_ref":proof["evidence_ref"],
+                        "counterfactual":proof.get("counterfactual")} if verified else {})}
         if self.observer is not None:
             return self.observer(inc,key)
         return {"key":key,"state":"UNKNOWN","dependencies":[],"dependencies_complete":False,
@@ -128,10 +194,13 @@ class MigrationAdapter:
         proofs=self.alias_probes.setdefault(inc["artifact_sha256"],{})
         if ref not in proofs:
             option=options[ref]
-            observed=self.sql_runner(self.container,option["text"],check=False)
-            evidence_ref="pg17://probe/"+digest(observed.stdout+observed.stderr)
-            confirmed=observed.returncode==0 and observed.stdout.strip()==option["expected"]
-            proofs[ref]={"confirmed":confirmed,"evidence_ref":evidence_ref}
+            if option.get("generic"):
+                proofs[ref]=self.replay_candidate.qualify(inc,self.failed)
+            else:
+                observed=self.sql_runner(self.container,option["text"],check=False)
+                evidence_ref="pg17://probe/"+digest(observed.stdout+observed.stderr)
+                confirmed=observed.returncode==0 and observed.stdout.strip()==option["expected"]
+                proofs[ref]={"confirmed":confirmed,"evidence_ref":evidence_ref}
         return proofs[ref]
 
     def experiment(self,inc,probe):
@@ -188,12 +257,25 @@ class MigrationAdapter:
 
     def revalidate(self,inc,applied):
         actual=self.applied.read_text(encoding="utf-8")
-        result=self.sql_runner(self.container,actual,check=False)
         require(digest(actual)==applied["artifact_sha256"],"NATIVE_SOURCE_WORKTREE_MISMATCH")
-        ref="pg17://terminal/"+digest(result.stdout+result.stderr)
-        validation={"terminal":True,"verified":True,"artifact_sha256":digest(actual),"evidence_ref":ref}
-        if result.returncode==0 and result.stdout.strip()==self.expected:
-            return {**validation,"outcome":"PASS"}
+        if self.replay_candidate is not None:
+            require(actual==self.replay_candidate.candidate,"NATIVE_SOURCE_WORKTREE_MISMATCH")
+            replay,acceptance=self.replay_candidate.run(actual)
+            material={"migration":ExactCandidateReplay.evidence(replay),
+                      "acceptance":ExactCandidateReplay.evidence(acceptance),
+                      "oracle_sha256":digest(self.replay_candidate.oracle)}
+            validation={"terminal":True,"verified":True,"artifact_sha256":digest(actual),
+                        "evidence_ref":"pg17://terminal/"+digest(m["compact"](material)),
+                        "acceptance_readback":material}
+            if replay.returncode==0 and acceptance.returncode==0:
+                return {**validation,"outcome":"PASS"}
+            result=replay if replay.returncode else acceptance
+        else:
+            result=self.sql_runner(self.container,actual,check=False)
+            ref="pg17://terminal/"+digest(result.stdout+result.stderr)
+            validation={"terminal":True,"verified":True,"artifact_sha256":digest(actual),"evidence_ref":ref}
+            if result.returncode==0 and result.stdout.strip()==self.expected:
+                return {**validation,"outcome":"PASS"}
         # A failed candidate cannot be reported as successful or reused as
         # exact-HEAD evidence. Preserve the literal terminal observation.
         observation=self.failure_observation(result)
@@ -224,6 +306,8 @@ def load_consumer():
 def open_carrier(receiver,config,consumer):
     """Use the exact owner event, registered policy and existing admission."""
     m["require_current"](receiver,"NATIVE_HEAD_CHANGED")
+    require("program" not in config and "predecessors" not in config,
+            "PASE_PROGRAM_SUCCESSOR_ADMISSION_ROUTE_REQUIRED")
     require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
             and "parent_steps" not in config and len(config.get("steps",[]))==1,
             "NATIVE_OPERATION_CONFIG_INVALID")
@@ -254,6 +338,47 @@ class Factory:
         self.receiver,self.eid,self.init,self.step=receiver,eid,init,step
         self.consumer,self.sql_runner,self.output,self.root=consumer,sql_runner,output,root
         self.adapter=None
+        self.prepared=None
+
+    def prepare_replay(self,container,path,source):
+        spec=self.step.get("repair_candidate")
+        logical=path.relative_to(self.root).as_posix()
+        if spec is None or logical!=spec.get("source_path"):
+            return
+        require(self.prepared is None and set(spec)=={"source_path","candidate_sha","oracle_path"}
+                and logical in self.step["allowed_paths"],"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+        oracle_path=spec["oracle_path"]
+        require(oracle_path in self.step["source_paths"] and oracle_path not in self.step["allowed_paths"]
+                and oracle_path.endswith(".sql"),"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+        oracle=(self.root/oracle_path).resolve()
+        require(oracle.is_relative_to(self.root.resolve()) and oracle.is_file(),
+                "NATIVE_SOURCE_PATH_INVALID")
+        oracle_text=oracle.read_text(encoding="utf-8")
+        for path_text,material in ((logical,source),(oracle_path,oracle_text)):
+            ref=f"github://{self.receiver.repo}@{self.receiver.head}/{path_text}"
+            require(self.step.get("source_sha256",{}).get(ref)==digest(material),
+                    "NATIVE_SOURCE_WORKTREE_MISMATCH")
+        verified=m["verify_candidate"](self.receiver,{"task":{"allowed_paths":[logical]}},
+                                        {"candidate_sha":spec["candidate_sha"]})
+        require(verified["changed_paths"]==[logical],"NATIVE_CANDIDATE_PATH_SCOPE_INVALID")
+        file=self.receiver.gh("repos/"+self.receiver.repo+"/contents/"+
+            urllib.parse.quote(logical,safe="/")+"?ref="+verified["candidate_sha"])
+        require(file.get("type")=="file" and file.get("path")==logical
+                and file.get("encoding")=="base64","NATIVE_SOURCE_PATH_INVALID")
+        raw=base64.b64decode("".join(file["content"].split()),validate=True)
+        require(file.get("size")==len(raw) and file.get("sha")==hashlib.sha1(
+            b"blob "+str(len(raw)).encode()+b"\x00"+raw).hexdigest(),
+            "NATIVE_SOURCE_WORKTREE_MISMATCH")
+        candidate=raw.decode("utf-8")
+        require(candidate!=source and oracle_text.strip(),"NATIVE_REPAIR_NO_MATERIAL_CORRECTION")
+        self.prepared=ExactCandidateReplay(container,source,candidate,oracle_text,spec,self.sql_runner)
+
+    def finish_replay(self):
+        if self.prepared is not None:
+            try:
+                self.prepared.close()
+            finally:
+                self.prepared=None
 
     def __call__(self,container,path,result):
         logical=path.relative_to(self.root).as_posix()
@@ -262,7 +387,8 @@ class Factory:
         m["require_current"](self.receiver,"NATIVE_HEAD_CHANGED")
         require(m["recovery_source_path_allowed"](logical,self.step,self.receiver.branch),
                 "NATIVE_CANDIDATE_SCOPE_INVALID")
-        self.adapter=MigrationAdapter(self.receiver,container,path,result,self.sql_runner,self.output,self.root)
+        self.adapter=MigrationAdapter(self.receiver,container,path,result,self.sql_runner,self.output,self.root,
+                                      replay_candidate=self.prepared)
         return {"receiver":self.receiver,"execution_id":self.eid,"init":self.init,
                 "consumer":self.consumer,"adapter":self.adapter}
 
@@ -276,7 +402,9 @@ class Factory:
                        "artifact_sha256":digest(actual),
                        "revalidation":(self.adapter.recorded or {}).get("revalidation"),
                        "effect_authority":False}
+        recovery=(self.adapter.recorded or {}) if self.adapter is not None else {}
         return {"state":"PASE_RECOVERY_CANDIDATE_ONLY","execution_id":self.eid,"candidate":candidate,
+                "recovery_state":recovery.get("state"),"sufficiency":recovery.get("sufficiency"),
                 "head_sha":self.receiver.head,"run_id":self.receiver.run,
                 "recovery_continuity":proof,"effect_authority":False,
                 "production_write":False,"paid_model_api_calls":0}

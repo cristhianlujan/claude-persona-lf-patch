@@ -526,7 +526,10 @@ def resolve_incident(incident,consumer,port,policy=None):
     current=incident
     while True:
         graph,investigation=investigate_frontier(current,port)
-        record={"incident":current,"causal_graph":graph,"effect_authority":False}
+        record={"incident":current,"causal_graph":graph,"effect_authority":False,
+                "sufficiency":{"status":"INSUFFICIENT","reason":"ORIGINAL_ACCEPTANCE_NOT_REVALIDATED",
+                  "unresolved_count":len(graph["unresolved"]),
+                  "next_action":"INVESTIGATE_OR_CONSTRUCT_NATIVE_CANDIDATE"}}
         if investigation:
             record["investigation"]=investigation
         # The port is the existing admitted carrier. It must read back the
@@ -537,6 +540,7 @@ def resolve_incident(incident,consumer,port,policy=None):
                 and type(history.get("attempts_used")) is int and history["attempts_used"]>=0):
             # A terminal CI process can supply causal evidence before the
             # admitted mandate carrier is reachable. Never invent its budget.
+            record["sufficiency"]["next_action"]="ADMIT_EXISTING_RECOVERY_MANDATE"
             record.update(state="NEEDS_MORE_EVIDENCE",attempts_readback=history,
                           authority_verified=False)
             port.record(record)
@@ -554,10 +558,13 @@ def resolve_incident(incident,consumer,port,policy=None):
         if prior is not None:
             require(prior.get("mandate")==current["mandate"],"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
         if any(repeated_failed_identity(current,prior)):
+            record["sufficiency"]["next_action"]="RECONCILE_REPEATED_FAILED_IDENTITY"
             record.update(state="NO_PROGRESS",enforcement="NATIVE_REPAIR_REPEATED_NO_PROGRESS")
             port.record(record)
             return record
         if not budget["remaining"] or not graph["root_cause_verified"]:
+            record["sufficiency"]["next_action"]=("INVESTIGATE_OR_CONSTRUCT_NATIVE_CANDIDATE"
+                if budget["remaining"] else "RECOVER_AUTHORIZED_BUDGET_DISPOSITION")
             record.update(state="NEEDS_MORE_EVIDENCE" if budget["remaining"] else "BUDGET_EXHAUSTED")
             port.record(record)
             return record
@@ -573,6 +580,7 @@ def resolve_incident(incident,consumer,port,policy=None):
                 and set(proposal.get("frontier",[]))==set(graph["minimum_frontier"])
                 and isinstance(proposal.get("delta_ref"),str) and proposal["delta_ref"].strip()
                 and isinstance(proposal.get("authority_ref"),str) and proposal["authority_ref"].strip()):
+            record["sufficiency"]["next_action"]="CONSTRUCT_AND_QUALIFY_NATIVE_CANDIDATE"
             record.update(state="NEEDS_MORE_EVIDENCE",proposal=proposal)
             port.record(record)
             return record
@@ -599,6 +607,9 @@ def resolve_incident(incident,consumer,port,policy=None):
                 "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
         record.update(proposal=proposal,reservation=reserved,applied=applied,revalidation=validation)
         if validation.get("outcome")=="PASS":
+            record["sufficiency"]={"status":"SUFFICIENT_FOR_LOCAL_ACCEPTANCE",
+                "evidence_ref":validation["evidence_ref"],"artifact_sha256":validation["artifact_sha256"],
+                "global_completion_attested":False,"next_action":"CONTINUE_CANONICAL_NEXT_CONTRACT"}
             record.update(state="REVALIDATED")
             port.record(record)
             # Continuation belongs to the same carrier, not an invented
@@ -611,6 +622,7 @@ def resolve_incident(incident,consumer,port,policy=None):
                 and successor.get("outcome") in ("FAIL","BLOCKED","RETURN")
                 and successor.get("identity_verifiable") is True,
                 "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
+        record["sufficiency"]["next_action"]="INVESTIGATE_REVALIDATION_FAILURE"
         record.update(state="REVALIDATION_FAILED")
         port.record(record)
         current=successor
@@ -661,6 +673,7 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
        'source_paths',r.source_paths,'step_source_paths',c.input_required->'source_paths',
        'allowed_paths',c.input_required->'allowed_paths',
        'governed_source_operation',c.input_required->>'governed_source_operation',
+       'repair_candidate',c.input_required->'repair_candidate',
        'cursor',c.step_id)
        FROM public.lf_operation_execution e
        JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_kind='OPERATION_REVISION'
@@ -686,6 +699,9 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 and mandate.get("repository")==receiver.repo
                 and migration_paths.issubset(scope.get("source_paths") or []),
                 "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    replay_candidate=getattr(adapter,"replay_candidate",None)
+    require(scope.get("repair_candidate")==getattr(replay_candidate,"spec",None),
+            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
     # Verify the external terminal observation through the competent adapter
     # before reserving anything. No authority is inherited from a previous run.
     def bind_observation(raw):
@@ -771,7 +787,7 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
              ORDER BY p.seq DESC LIMIT 1),'{}'::jsonb);""",eid,"")
             last=local.get("incident") if not local.get("resolved") else None
-            if not local and previous:
+            if not local and previous and not previous.get("program_transfer"):
                 last=previous["proof"]["last_failures"].get("external:"+init.get("mandate_role","child"))
             return {"verified":True,"mandate":mandate_sha,
                     "attempts_used":rb["attempts_used"]+rb["inherited_attempts_used"],
@@ -1071,7 +1087,22 @@ def poll_native_comments(receiver, deadline):
             time.sleep(delays[attempt])
 
 
+class NativeClaimQualificationPending(RuntimeError):
+    """Explicit CI qualification stop, never a live response or completion."""
+    def __init__(self, evidence):
+        super().__init__("NATIVE_CLAIM_QUALIFICATION_PENDING")
+        self.evidence=evidence
+
+
+def _is_claim_qualification_pending(exc):
+    """Stable identity across independent runpy loads of this runner."""
+    return (exc.__class__.__name__=="NativeClaimQualificationPending"
+            and str(exc)=="NATIVE_CLAIM_QUALIFICATION_PENDING"
+            and isinstance(getattr(exc,"evidence",None),dict))
+
+
 def exchange(receiver,cp):
+    started=time.monotonic()
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
             and cp.get("effect_authority") is False,"NATIVE_HANDOFF_INVALID")
     require_current(receiver,"NATIVE_HANDOFF_INVALID")
@@ -1126,8 +1157,8 @@ def exchange(receiver,cp):
             try: previous=json.loads(c["body"][len(receiver.REQUEST):])
             except ValueError: continue
             require(previous.get("binding")!=binding,"NATIVE_HANDOFF_ALREADY_PUBLISHED")
-    if binding["phase"]=="CLAIM":
-        time.sleep(15)
+    # The exact offer/contract and duplicate-publication checks above, not a
+    # wall-clock delay, authorize publication. Recheck the HEAD before POST.
     require_current(receiver,"NATIVE_HEAD_CHANGED")
     public={"binding":binding,"phase":binding["phase"],"task":cp["task"],"effect_authority":False,
             "sandbox":True,"reply_format":cp["reply_format"]}
@@ -1141,12 +1172,34 @@ def exchange(receiver,cp):
     if binding["phase"]=="CLAIM":
         canonical=helper["build"](public,posted["id"],public["reply_format"],receiver)
         canonical_body=helper["format_response"](canonical)
-        claim_notice(receiver,public,posted,"CLAIM_RESPONSE_CANONICAL_READY",canonical_body)
+        notice=claim_notice(receiver,public,posted,"CLAIM_RESPONSE_CANONICAL_READY",canonical_body)
+        if os.environ.get("LF_NATIVE_CLAIM_QUALIFICATION")=="true":
+            # Exact publication and notice readback, plus the still-open offer.
+            # No owner response is synthesized and no lease is taken.
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            comments=receiver.comments()
+            for expected in (posted,notice):
+                matches=[c for c in comments if c.get("id")==expected["id"]]
+                require(len(matches)==1 and matches[0].get("body")==expected["body"]
+                        and matches[0].get("user",{}).get("login")=="github-actions[bot]",
+                        "NATIVE_CLAIM_QUALIFICATION_PUBLICATION_UNVERIFIED")
+            current=receiver.sql("SELECT private.lf_native_sandbox_offer_v1(:'eid');",
+                                 binding["execution_id"],binding["cursor_step"])
+            require(current==offer and current["offer"].get("status")=="QUEUED",
+                    "NATIVE_CLAIM_QUALIFICATION_OFFER_CHANGED")
+            raise NativeClaimQualificationPending({
+                "binding":binding,"request_comment_id":posted["id"],
+                "notice_comment_id":notice["id"],"response_comment_id":None,
+                "canonical_response_sha256":hashlib.sha256(canonical_body.encode()).hexdigest(),
+                "offer":current,"effect_authority":False})
     else:
         claim_notice(receiver,public,posted,"EVALUATION_RESPONSE_CANONICAL_REQUIRED",None)
-    deadline=time.monotonic()+int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
+    wait_started=time.monotonic()
+    deadline=wait_started+int(os.environ.get("LF_NATIVE_RESPONSE_TIMEOUT","150"))
+    polls=0
     while time.monotonic()<deadline:
-        require_current(receiver,"NATIVE_HEAD_CHANGED")
+        # poll_native_comments already checks currentness before every read/retry.
+        polls+=1
         comments=poll_native_comments(receiver,deadline)
         matches=collect_claim_responses(receiver,public,posted,owner,canonical,canonical_body,helper,state,comments)
         require(len(matches)<=1,"NATIVE_RESPONSE_AMBIGUOUS")
@@ -1155,6 +1208,11 @@ def exchange(receiver,cp):
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             result=json.loads(a["material"])
             require(isinstance(result,dict),"NATIVE_RESPONSE_OBJECT_REQUIRED")
+            print("LF_NATIVE_EXCHANGE_TIMING="+compact({
+                "phase":binding["phase"],"dispatch_id":binding["dispatch_id"],
+                "elapsed_ms":round((time.monotonic()-started)*1000),
+                "response_window_ms":round((time.monotonic()-wait_started)*1000),
+                "polls":polls,"effect_authority":False}),flush=True)
             return {"material":result,"response_ref":f"github://{receiver.repo}/issues/comments/{c['id']}",
                     "request_comment_id":posted["id"],"response_comment_id":c["id"],
                     "owner_id":owner,"material_sha256":a["material_sha256"]}
@@ -1429,6 +1487,16 @@ def prepare_steps(receiver,root,steps):
                             for x in allowed),"NATIVE_CANDIDATE_SCOPE_INVALID")
         else:
             require(not step.get("allowed_paths"),"NATIVE_EVALUATION_WRITE_SCOPE_FORBIDDEN")
+        spec=step.get("repair_candidate")
+        if spec is not None:
+            require(kind=="BUILD_CANDIDATE" and isinstance(spec,dict)
+                and set(spec)=={"source_path","candidate_sha","oracle_path"}
+                and governed_migration_source(spec["source_path"])
+                and spec["source_path"] in step["allowed_paths"]
+                and isinstance(spec["candidate_sha"],str) and re.fullmatch(r"[a-f0-9]{40}",spec["candidate_sha"])
+                and isinstance(spec["oracle_path"],str) and spec["oracle_path"].endswith(".sql")
+                and spec["oracle_path"] in step["source_paths"] and spec["oracle_path"] not in step["allowed_paths"],
+                "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
         refs=[]
         source_hashes={}
         for path in step["source_paths"]:
@@ -1483,7 +1551,17 @@ def modular_policy_readback(receiver,eid):
     return result
 
 
-def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,mandate=None):
+def admitted_program_binding(program):
+    """Project the already verified program, not a second plan or registry."""
+    if program is None:
+        return None
+    return {k:program[k] for k in ("program_sha256","plan_path","plan_ref","plan_sha256",
+        "stage_id","closes_stage","predecessors","entry_stage","acceptance_items_covered")} | {
+        "consumer_mandate_sha256":program["_spec"]["consumer_mandate_sha256"],
+        "effect_authority":False}
+
+
+def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,mandate=None,*,program=None):
     policy_source=modular_policy_source(receiver,eid,scope)
     template=continuation_template(policy_source["policy_payload"])
     observed={"runtime_real_autorizado":True,"costo_cero_acreditado":True,"evidencia_sustituta":False,"bypass_generador":False}
@@ -1492,6 +1570,11 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
       "run_id":receiver.run,"observed_facts":observed,"native_parent_binding":binding}
     if mandate is not None:
         manifest["direct_mandate"]=mandate
+    program_binding=admitted_program_binding(program)
+    if program_binding is not None:
+        require(mandate is None or program_binding["consumer_mandate_sha256"]==mandate["mandate_sha256"],
+                "NATIVE_PROGRAM_ADMISSION_BINDING_MISMATCH")
+        manifest["native_program_binding"]=program_binding
     # Registration and admission are actual PG17 transactions. All task names
     # are data supplied by the active event and then resolved from the registry.
     init=receiver.sql(r"""BEGIN;
@@ -1533,6 +1616,9 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
         'native_continuation_template',:'template'::jsonb,'native_parent_binding',:'binding'::jsonb,
         'harness_modular_configuration',:'policy_source'::jsonb,
         'harness_reuse_scope_sha256',private.lf_sha256_jsonb_v1(to_jsonb(q)-'updated_at'))
+        || CASE WHEN (:'manifest'::jsonb) ? 'native_program_binding'
+          THEN jsonb_build_object('native_program_binding',(:'manifest'::jsonb)->'native_program_binding')
+          ELSE '{}'::jsonb END
       FROM private.lf_harness_shadow_scope_v1 q WHERE operation_code=:'op';
       INSERT INTO private.lf_harness_step_class_v1(operation_code,classification_version,classified_for_revision_sha256,step_id,effect_class,destination_phase,never_reuse,rationale)
       SELECT operation_code,1,public.lf_operation_revision_sha256_v1(operation_code),step_id,'COGNITIVE_RESULT','PRELIMINARY',true,'native sandbox operation'
@@ -1556,8 +1642,32 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
     require(template==continuation_template(snapshot["snapshot"]["policy_payload"]),
             "NATIVE_CONTINUATION_PROJECTION_READBACK_MISMATCH")
     init["modular_configuration"]=snapshot
+    if program_binding is not None:
+        init["program_admission_readback"]=program_admission_readback(
+            receiver,eid,program_binding,snapshot["operation_revision_sha256"])
     print("NATIVE_PG17_ADMISSION_OPEN="+compact(init),flush=True)
     return init
+
+def program_admission_readback(receiver,eid,expected,revision):
+    """Read both persisted program copies under the exact admitted revision."""
+    rb=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object(
+      'execution_program',e.manifest->'native_program_binding',
+      'operation_program',c.allowed->'native_program_binding',
+      'operation_revision_sha256',r.pin_sha256)
+      FROM public.lf_operation_execution e
+      JOIN public.lf_operation_contracts c ON c.operation_code=e.operation_code
+        AND c.contract_code='NATIVE_OPERATION' AND c.status='ACTIVE_ENFORCEMENT'
+      JOIN private.lf_execution_pins_v1 r ON r.execution_id=e.execution_id AND r.pin_kind='OPERATION_REVISION'
+      WHERE e.execution_id=:'eid' AND e.status='IN_PROGRESS'
+        AND e.manifest->>'native_sandbox'='true' AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
+        AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+        AND r.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code)),'{}'::jsonb);""",
+        eid,"",run_id=receiver.run)
+    require(rb=={"execution_program":expected,"operation_program":expected,
+                "operation_revision_sha256":revision},
+            "NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED")
+    return rb
+
 
 def resolve_consumed_successor(receiver, eid, settled, steps):
     """A consumed receipt is not a continuation receipt. Reconcile the
@@ -1631,13 +1741,37 @@ PASE_RECOVERY_STEP="Run authenticated governed migration replay"
 def recovery_channel(run):
     return RECOVERY_WORKFLOWS.get((run.get("path") or "").split("@",1)[0])
 
+def ordinary_pase_without_recovery(job):
+    """The mutually exclusive ordinary lane cannot have a recovery archive.
+
+    A pending conditional recovery step is not a carrier when ordinary PASE
+    is already executing. Do not exclude a started recovery step, or infer
+    non-admission from a missing receipt or arbitrary cancellation.
+    """
+    if job.get("name")!="PASE":
+        return False
+    steps=job.get("steps",[])
+    recovery=[s for s in steps if s.get("name")==PASE_RECOVERY_STEP]
+    ordinary=[s for s in steps if s.get("name")=="Run LF/SALY nucleus regression on isolated PG17"]
+    if len(recovery)==1 and recovery[0].get("conclusion")=="skipped":
+        return True
+    return (len(ordinary)==1 and
+            (ordinary[0].get("status")=="in_progress"
+             or ordinary[0].get("conclusion") in ("success","failure"))
+            and (not recovery or (len(recovery)==1
+                 and recovery[0].get("status") in ("queued","pending")
+                 and recovery[0].get("conclusion") is None
+                 and recovery[0].get("started_at") is None
+                 and recovery[0].get("completed_at") is None)))
+
+
 def recovery_job(jobs,channel):
     if channel=="native":
         return [j for j in jobs if j.get("name")=="LF Harness isolated active native issue receiver"
                 and j.get("conclusion")!="skipped"]
-    return [j for j in jobs if j.get("name")=="PASE" and any(
-        s.get("name")==PASE_RECOVERY_STEP and s.get("conclusion")!="skipped"
-        for s in j.get("steps",[]))]
+    return [j for j in jobs if j.get("name")=="PASE" and not ordinary_pase_without_recovery(j)
+            and any(s.get("name")==PASE_RECOVERY_STEP and s.get("conclusion")!="skipped"
+                    for s in j.get("steps",[]))]
 
 def cancelled_archive_gap(run,job,mandate):
     """Record authenticated terminal cancellation, not a historical receipt."""
@@ -1713,13 +1847,15 @@ def recovery_reissue_readback(receiver,mandate,archives,current):
     return [a for a in result if sum(b["request"]["gap_refs"]==a["request"]["gap_refs"] for b in result)==1]
 
 
-def consolidate_recovery_archives(archives,reissues=()):
+def consolidate_recovery_archives(archives,initial=None,*,reissues=()):
     """Validate cumulative attempts; preserve unknown cancellation history.
     A scoped owner reissue allows continuing with the verified attempt count,
     never resetting it. A later unapproved cancellation holds the budget again.
     """
     code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
-    prior=None
+    prior=initial
+    # Cancellation reissue is scoped to its original direct mandate; do not transfer it.
+    require(initial is None or not (initial.get("archive_gaps") or initial.get("proof",{}).get("archive_gaps")),code)
     gaps=[]
     def authorization():
         matches=[a for a in reissues if a["request"]["gap_refs"]==recovery_gap_refs(gaps)]
@@ -1727,6 +1863,7 @@ def consolidate_recovery_archives(archives,reissues=()):
         return matches[0] if matches else None
     for item in archives:
         if item.get("continuity_kind")=="CANCELLED_ARCHIVE_GAP":
+            require(initial is None,code)
             require(item.get("attempts_charged") is None and item.get("archive_count")==0
                     and item.get("historical_approvals_transfer") is False
                     and item.get("effect_authority") is False
@@ -1754,7 +1891,8 @@ def consolidate_recovery_archives(archives,reissues=()):
         held=bool(gaps and declared is None)
         require(proof["prior_archive_digest"]==(prior["archive_digest"] if prior else None)
                 and ledger["inherited_attempts_used"]==(prior["proof"]["attempts_used"] if prior else 0)
-                and (prior is None or proof["mandate"]==prior["proof"]["mandate"])
+                and (prior is None or proof["mandate"]==(
+                    prior.get("program_transfer",{}).get("target_mandate") or prior["proof"]["mandate"]))
                 and proof.get("archive_gaps",[])==gaps
                 and ledger.get("repair_budget_held",False)==held
                 and (not held or ledger["attempts_used"]==0)
@@ -1904,8 +2042,23 @@ def native_setup_failure_before_admission(source,log):
                 "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=", "LF_RECOVERY_INCIDENT=",
                 "NATIVE_PG17_PARENT_TERMINAL=")):
             return False
-        funcs={n.name:n for n in ast.parse(source).body if isinstance(n,ast.FunctionDef)}
         lines=source.splitlines()
+        try:
+            tree=ast.parse(source)
+        except SyntaxError as exc:
+            # A source file that cannot be parsed cannot reach any admission.
+            # Accept it only when the terminal Actions traceback binds the exact
+            # runner path, source line and SyntaxError message.
+            if not isinstance(exc.lineno,int) or not (0<exc.lineno<=len(lines)):
+                return False
+            normalized=re.sub(r'(?m)^\S+Z[ \t]+','',log)
+            terminal=normalized.rsplit("Traceback (most recent call last):",1)[-1]
+            source_line=lines[exc.lineno-1].strip()
+            pattern=(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line '
+                     +str(exc.lineno)+r'[ \t]*\n[ \t]*'+re.escape(source_line)+r'[ \t]*\n'
+                     +r'(?:[ \t]*[~^]+[ \t]*\n)*SyntaxError: '+re.escape(exc.msg)+r'[ \t]*$')
+            return re.search(pattern,terminal,re.M) is not None
+        funcs={n.name:n for n in tree.body if isinstance(n,ast.FunctionDef)}
         def frame(function,statement):
             matches=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in '
                                +function+r'\s*\n[^\n]*'+re.escape(statement),log)
@@ -1966,12 +2119,35 @@ def native_setup_failure_before_admission(source,log):
                     and exact_excerpt(1,sites[0].lineno,sites[0].end_lineno)
                     and exact_excerpt(2,guard.lineno,guard.end_lineno)
                     and exact_excerpt(3,int(records[3].group(1)),int(records[3].group(1))))
+        # A successor HEAD may arrive while the old run is still reading
+        # predecessor archives. Prove the exact call chain before admission;
+        # a head-change raised after admission must retain its archive.
+        normalized=re.sub(r'(?m)^\S+Z[ \t]+','',log)
+        if "Traceback (most recent call last):" in normalized:
+            final_stack=normalized.rsplit("Traceback (most recent call last):",1)[-1]
+            terminal=re.search(r'(?m)^RuntimeError: NATIVE_HEAD_CHANGED[ \t]*$',final_stack)
+            if terminal is not None:
+                records=list(re.finditer(
+                    r'(?m)^[ \t]*File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in (\w+)[ \t]*$',
+                    final_stack[:terminal.start()]))
+                expected=[("run","return _run(receiver,native_dispatch)"),
+                    ("_run","prior=previous_recovery_receipt(receiver,mandate)"),
+                    ("previous_recovery_receipt",'require_current(receiver,"NATIVE_HEAD_CHANGED")'),
+                    ("require_current","raise RuntimeError(code)")]
+                return ([x.group(2) for x in records]==[x[0] for x in expected]
+                        and all(frame(fn,statement)==int(rec.group(1))
+                                for rec,(fn,statement) in zip(records,expected))
+                        and int(records[1].group(1))<min(admissions)
+                        and not re.search(r'(?m)^(?:Traceback \(most recent call last\):|RuntimeError:)',
+                                          final_stack[terminal.end():]))
         checks=(("require_current(receiver,\"NATIVE_OPERATION_CONFIG_INVALID\")",
                  "require_current","NATIVE_OPERATION_CONFIG_INVALID"),
                 ("prior=previous_recovery_receipt(receiver,mandate)",
                  "previous_recovery_receipt","ARTIFACT_CARRIER_SCOPE_UNATTESTED"),
                 ("program=verify_program_stage(program_api,receiver,config,mandate)",
-                 "verify_program_stage","NATIVE_PROGRAM_STAGE_REJECTED"))
+                 "verify_program_stage","NATIVE_PROGRAM_STAGE_REJECTED"),
+                ("prior=verify_program_recovery(receiver,program,mandate)",
+                 "verify_program_recovery","NATIVE_PROGRAM_STAGE_REJECTED"))
         for statement,callee,code in checks:
             line=frame("_run",statement)
             if line is None or line>=min(admissions):
@@ -1982,23 +2158,61 @@ def native_setup_failure_before_admission(source,log):
                 continue
             if callee=="require_current":
                 return bool(frame(callee,"raise RuntimeError(code)"))
-            if callee=="verify_program_stage":
+            if callee in ("verify_program_stage","verify_program_recovery"):
                 # Read-only pre-admission rejection: no consumption was recorded.
                 return bool(frame(callee,'require(False,"NATIVE_PROGRAM_STAGE_REJECTED")')
                             and frame("require","raise RuntimeError(code)"))
-            matches=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in previous_recovery_receipt\s*\n',log)
+            # A chained archive rejection ("raise RuntimeError(code) from exc") prints
+            # the cause first; only the final traceback is the terminal stack.
+            last=re.sub(r'(?m)^\S+Z[ \t]+','',log).rsplit("Traceback (most recent call last):",1)[-1]
+            matches=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in previous_recovery_receipt\s*\n',last)
             if len(matches)!=1:
                 return False
             inner=int(matches[0])
-            return (funcs[callee].lineno<inner<=funcs[callee].end_lineno
-                    and bool(frame("require","raise RuntimeError(code)")))
+            if not funcs[callee].lineno<inner<=funcs[callee].end_lineno:
+                return False
+            if re.search(r'File "[^"\n]+", line \d+, in require\s*\n',last):
+                return bool(frame("require","raise RuntimeError(code)"))
+            chained=re.search(r'line '+str(inner)+r', in previous_recovery_receipt\s*\n[ \t]*raise RuntimeError\(code\) from exc[ \t]*\n'
+                              r'(?:[ \t]*[~^]+[ \t]*\n)*RuntimeError: '+re.escape(code)+r'[ \t]*$',last,re.M)
+            return (0<inner<=len(lines) and lines[inner-1].strip()=="raise RuntimeError(code) from exc"
+                    and chained is not None)
         return False
     except (SyntaxError,KeyError,ValueError,TypeError):
         return False
 
 
+def native_cancelled_before_runner_assignment(run,job):
+    """Positive Actions metadata proof: the exact terminal job never acquired
+    a worker. Missing logs or archives alone are not proof. The caller has
+    already verified PR, ancestry and archive absence."""
+    return (run.get("status")=="completed" and run.get("conclusion")=="cancelled"
+            and run.get("run_attempt")==1 and recovery_channel(run)=="native"
+            and type(run.get("id")) is int and run["id"]>0
+            and type(job.get("id")) is int and job["id"]>0
+            and job.get("run_id")==run["id"] and job.get("run_attempt")==1
+            and isinstance(run.get("head_sha"),str)
+            and re.fullmatch(r"[a-f0-9]{40}",run["head_sha"]) is not None
+            and job.get("head_sha")==run["head_sha"]
+            and isinstance(run.get("head_branch"),str) and bool(run["head_branch"])
+            and job.get("head_branch")==run["head_branch"]
+            and job.get("name")=="LF Harness isolated active native issue receiver"
+            and job.get("status")=="completed" and job.get("conclusion")=="cancelled"
+            and type(job.get("runner_id")) is int and job["runner_id"]==0
+            and type(job.get("runner_group_id")) is int and job["runner_group_id"]==0
+            and job.get("runner_name")=="" and job.get("runner_group_name")==""
+            and job.get("steps")==[])
+
+
 def verified_native_bootstrap_failure(receiver,run,job):
-    """Use the shared read-only terminal log transport; never infer from absence."""
+    """Use positive pre-admission proof, never infer from missing logs."""
+    if native_cancelled_before_runner_assignment(run,job):
+        print("LF_NATIVE_PRE_ADMISSION_CANCELLED_UNASSIGNED="+compact({
+            "run_id":run["id"],"job_id":job["id"],"head_sha":run["head_sha"],
+            "terminal_job_metadata_sha256":hashlib.sha256(compact(job).encode()).hexdigest(),
+            "runner_id":job["runner_id"],"steps_count":len(job["steps"]),
+            "admission_started":False,"attempts_charged":False}),flush=True)
+        return True
     if not (run.get("status")=="completed" and run.get("conclusion")=="failure"
             and job.get("status")=="completed" and job.get("conclusion")=="failure"
             and any(s.get("name")=="Actual main and active issue polling with real local dispatch claim"
@@ -2028,9 +2242,10 @@ def prior_runs_of_current_pr(runs,pr_created_at,current_run):
             and isinstance(r.get("created_at"),str) and r["created_at"]>=pr_created_at]
 
 
-def previous_recovery_receipt(receiver,mandate):
+def previous_recovery_receipt(receiver,mandate,initial=None):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
+    started=time.monotonic()
     root=f"repos/{receiver.repo}/actions"
     current=receiver.gh(f"{root}/runs/{receiver.run}")
     code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
@@ -2051,6 +2266,7 @@ def previous_recovery_receipt(receiver,mandate):
     older=sorted((r for r in prior_runs_of_current_pr(runs,pr["created_at"],receiver.run)
                   if recovery_channel(r) is not None),key=lambda r:r["id"])
     archives=[]
+    proven_pre_admission=0
     helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
     for run in older:
         if run.get("head_repository",{}).get("full_name")!=receiver.repo:
@@ -2059,6 +2275,12 @@ def previous_recovery_receipt(receiver,mandate):
         if prs and not any(x.get("number")==receiver.pr_number for x in prs):
             continue
         channel=recovery_channel(run)
+        # Historical reruns mutate aggregate metadata to the latest attempt.
+        # Preserve ordinary attempt-1 runs as-is (including in-flight fixtures);
+        # pin to the immutable attempt-1 endpoint only after a rerun exists.
+        if run.get("run_attempt")!=1:
+            run=receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
+        require(run.get("run_attempt")==1 and recovery_channel(run)==channel,code)
         # Inspect status only until terminal. A skipped opposite channel has
         # no carrier; it must not wait on unrelated jobs in the same workflow.
         while True:
@@ -2066,11 +2288,20 @@ def previous_recovery_receipt(receiver,mandate):
             if channel=="native" and any(j.get("name")=="LF Harness isolated active native issue receiver"
                     and j.get("conclusion")=="skipped" for j in jobs):
                 break
+            # Ordinary PASE may wait for this native carrier's admission.
+            # The ordinary regression and governed replay are mutually
+            # exclusive in PASE. An observed ordinary execution or explicitly
+            # skipped replay proves this run is not a recovery archive carrier.
+            # Do not wait for it, or both workflows can wait on one another.
+            if channel=="pase" and any(ordinary_pase_without_recovery(j) for j in jobs):
+                break
             if run.get("status")=="completed":
                 break
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             time.sleep(5)
-            run=receiver.gh(f"{root}/runs/{run['id']}")
+            refreshed=receiver.gh(f"{root}/runs/{run['id']}")
+            run=(receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
+                 if refreshed.get("run_attempt")!=1 else refreshed)
         selected=recovery_job(jobs,channel)
         if not selected:
             continue
@@ -2092,13 +2323,16 @@ def previous_recovery_receipt(receiver,mandate):
             # admitted archives and the cumulative repair budget.
             verifier=verified_pase_bootstrap_failure if channel=="pase" else verified_native_bootstrap_failure
             if verifier(receiver,run,selected[0]):
+                proven_pre_admission+=1
                 continue
             # An authenticated cancellation allows no-effect validation only.
             # Keep all automatic repair reservations frozen while consumption
             # is unknown. Other absent or corrupt carriers still reject.
-            if run.get("conclusion")=="cancelled" and selected[0].get("conclusion")=="cancelled":
+            if initial is None and run.get("conclusion")=="cancelled" and selected[0].get("conclusion")=="cancelled":
                 gap=cancelled_archive_gap(run,selected[0],mandate)
                 again=receiver.gh(f"{root}/runs/{run['id']}")
+                if again.get("run_attempt")!=1:
+                    again=receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
                 require(again.get("head_sha")==old and again.get("run_attempt")==1
                         and again.get("status")=="completed" and again.get("conclusion")=="cancelled"
                         and recovery_channel(again)==channel,code)
@@ -2114,17 +2348,123 @@ def previous_recovery_receipt(receiver,mandate):
         except (ValueError,KeyError,TypeError,OSError) as exc:
             raise RuntimeError(code) from exc
         again=receiver.gh(f"{root}/runs/{run['id']}")
+        if again.get("run_attempt")!=1:
+            again=receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
         require(again.get("head_sha")==old and again.get("run_attempt")==1
                 and again.get("status")=="completed" and recovery_channel(again)==channel,code)
         archives.append(prior)
     reissues=recovery_reissue_readback(receiver,mandate,archives,current)
-    prior=consolidate_recovery_archives(archives,reissues)
-    if prior and prior.get("reissue_authorization"):
+    result=consolidate_recovery_archives(archives,initial,reissues=reissues)
+    if result and result.get("reissue_authorization"):
         print("LF_RECOVERY_REISSUE_ADMITTED="+compact({
-            "authorization":prior["reissue_authorization"],
-            "verified_attempts_inherited":prior["proof"]["attempts_used"],
+            "authorization":result["reissue_authorization"],
+            "verified_attempts_inherited":result["proof"]["attempts_used"],
             "historical_attempts_unknown":True,"effect_authority":False}),flush=True)
+    print("LF_NATIVE_HISTORY_TIMING="+compact({
+        "eligible_runs":len(older),"verified_archives":len(archives),
+        "proven_pre_admission":proven_pre_admission,
+        "elapsed_ms":round((time.monotonic()-started)*1000),
+        "effect_authority":False}),flush=True)
+    return result
+
+
+def program_prior_recovery(receiver,program,mandate):
+    """Resolve each exact predecessor before admission; no partial consumption."""
+    if program is None or not program["predecessors"]:
+        return None
+    binding=admitted_program_binding(program)
+    priors=[read_program_predecessor(receiver,program,mandate,predecessor)
+            for predecessor in program["predecessors"]]
+    if len(priors)==1:
+        return priors[0]
+    return combine_program_recovery(priors,binding,mandate)
+
+
+def combine_program_recovery(priors,binding,mandate):
+    """Conservative sum of authenticated cumulative snapshots, not a new ledger.
+
+    Shared ancestry is charged conservatively until attempt-level identity
+    can prove deduplication. This can refuse a join, never mint budget.
+    """
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    predecessors=binding["predecessors"]
+    require(len(priors)==len(predecessors)>1,code)
+    sources=[]
+    for prior,predecessor in zip(priors,predecessors):
+        proof=prior["proof"]
+        transfer=prior["program_transfer"]
+        require(transfer=={"target_mandate":mandate,"program_binding":binding,
+                           "predecessor":predecessor,"effect_authority":False}
+                and proof["mandate"]==predecessor["local_mandate"]
+                and proof["effect_authority"] is False
+                and proof["historical_approvals_transfer"] is False
+                and prior["effect_authority"] is False
+                and type(proof["attempts_used"]) is int and 0<=proof["attempts_used"]<=3
+                and re.fullmatch(r"sha256:[0-9a-f]{64}",prior["archive_digest"]),code)
+        sources.append({"predecessor":predecessor,"archive_digest":prior["archive_digest"],
+                        "artifact_id":prior["artifact_id"],"source_run_id":prior["source_run_id"],
+                        "source_head_sha":prior["source_head_sha"],"attempts_used":proof["attempts_used"]})
+    require(len({x["archive_digest"] for x in sources})==len(sources)
+            and len({x["source_run_id"] for x in sources})==len(sources),code)
+    used=sum(x["attempts_used"] for x in sources)
+    require(used<=3,"PROGRAM_RECOVERY_JOIN_BUDGET_EXHAUSTED")
+    transfer={"target_mandate":mandate,"program_binding":binding,"sources":sources,
+              "effect_authority":False}
+    return {"proof":{"mandate":mandate,"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+                     "attempts_used":used,"last_failures":{},
+                     "historical_approvals_transfer":False,"effect_authority":False},
+            "archive_digest":"sha256:"+hashlib.sha256(compact(transfer).encode()).hexdigest(),
+            "program_transfer":transfer,"effect_authority":False}
+
+
+def read_program_predecessor(receiver,program,mandate,predecessor):
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    api=runpy.run_path(str(Path(__file__).with_name("program_continuity.py")))
+    item={k:predecessor[k] for k in ("exit_comment_id","receipt_sha256")}
+    material=api["read_exit"](receiver,item)
+    run_id=material.get("run_id")
+    require(isinstance(run_id,str) and run_id.isdigit() and int(run_id)<int(receiver.run),code)
+    root=f"repos/{receiver.repo}/actions"
+    source=receiver.gh(f"{root}/runs/{run_id}")
+    require(str(source.get("id"))==run_id and source.get("status")=="completed"
+            and source.get("conclusion")=="success" and recovery_channel(source) is not None,code)
+    def rows(endpoint,key):
+        pages=receiver.gh(endpoint,"--paginate","--slurp")
+        require(isinstance(pages,list) and bool(pages),code)
+        out=[x for page in pages for x in page[key]]
+        require(all(page.get("total_count")==len(out) for page in pages)
+                and len({x["id"] for x in out})==len(out),code)
+        return out
+    jobs=recovery_job(rows(f"{root}/runs/{run_id}/attempts/1/jobs?per_page=100","jobs"),recovery_channel(source))
+    require(len(jobs)==1 and jobs[0].get("status")=="completed"
+            and jobs[0].get("conclusion")=="success" and str(jobs[0].get("run_id"))==run_id
+            and jobs[0].get("head_sha")==source.get("head_sha"),code)
+    found=[a for a in rows(f"{root}/runs/{run_id}/artifacts?per_page=100","artifacts")
+           if a.get("name")=="lf-native-issue-receiver-receipt"]
+    require(len(found)==1 and type(found[0].get("id")) is int,code)
+    downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
+        capture_output=True,check=False,timeout=30)
+    require(downloaded.returncode==0,code)
+    helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
+    try:
+        prior=helper["read_program_recovery_archive"](downloaded.stdout,found[0],source,
+            material,predecessor,admitted_program_binding(program),mandate)
+    except (ValueError,KeyError,TypeError,OSError) as exc:
+        raise RuntimeError(code) from exc
+    require(receiver.gh(f"{root}/runs/{run_id}")==source
+            and api["read_exit"](receiver,item)==material,code)
     return prior
+
+
+def verify_program_recovery(receiver,program,mandate):
+    """Read-only predecessor/attempt lineage check; preserve D07 pre-entry proof."""
+    try:
+        seed=program_prior_recovery(receiver,program,mandate)
+        return previous_recovery_receipt(receiver,mandate,seed)
+    except RuntimeError as exc:
+        reason=str(exc)
+    print("NATIVE_PROGRAM_STAGE_REJECTED="+compact({"reason":reason,"effect_authority":False}),flush=True)
+    require(False,"NATIVE_PROGRAM_STAGE_REJECTED")
 
 
 def bind_prior_recovery(receiver,eid,mandate,prior):
@@ -2136,11 +2476,18 @@ def bind_prior_recovery(receiver,eid,mandate,prior):
         return
     proof=prior["proof"]
     require(len(compact(prior).encode())<=22000,"ARTIFACT_CARRIER_REQUEST_INVALID")
-    require(proof["mandate"]==mandate and proof["effect_authority"] is False
+    transfer=prior.get("program_transfer")
+    joined=transfer is not None and "sources" in transfer
+    require((proof["mandate"]==mandate if transfer is None else
+             transfer.get("target_mandate")==mandate
+             and transfer.get("effect_authority") is False
+             and (proof["mandate"]==mandate if joined else
+                  transfer.get("predecessor",{}).get("local_mandate")==proof["mandate"]))
+            and proof["effect_authority"] is False
             and proof["historical_approvals_transfer"] is False
             and prior["effect_authority"] is False
-            and proof["source_head_sha"]==prior["source_head_sha"]
-            and proof["source_run_id"]==prior["source_run_id"],
+            and (joined or (proof["source_head_sha"]==prior["source_head_sha"]
+                            and proof["source_run_id"]==prior["source_run_id"])),
             "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
     rb=receiver.sql("""WITH inserted AS (
       INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
@@ -2152,6 +2499,21 @@ def bind_prior_recovery(receiver,eid,mandate,prior):
         AND e.manifest->>'native_sandbox'='true' AND e.manifest->>'cost_mode'='ZERO_COST_ONLY'
         AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
         AND e.manifest->'direct_mandate'=:'mandate'::jsonb
+        AND (NOT (:'prior'::jsonb ? 'program_transfer') OR
+          ((:'prior'::jsonb)#>'{program_transfer,target_mandate}'=e.manifest->'direct_mandate'
+           AND (:'prior'::jsonb)#>'{program_transfer,program_binding}'=e.manifest->'native_program_binding'
+           AND (((:'prior'::jsonb)#>'{program_transfer,predecessor}'=e.manifest#>'{native_program_binding,predecessors,0}'
+             AND jsonb_array_length(e.manifest#>'{native_program_binding,predecessors}')=1
+             AND (:'prior'::jsonb)#>'{program_transfer,predecessor,local_mandate}'=(:'prior'::jsonb)#>'{proof,mandate}')
+             OR (jsonb_array_length(e.manifest#>'{native_program_binding,predecessors}')>1
+               AND (:'prior'::jsonb)#>'{proof,mandate}'=e.manifest->'direct_mandate'
+               AND (SELECT jsonb_agg(x->'predecessor' ORDER BY n) FROM
+                 jsonb_array_elements((:'prior'::jsonb)#>'{program_transfer,sources}') WITH ORDINALITY AS q(x,n))
+                 =e.manifest#>'{native_program_binding,predecessors}'
+               AND (SELECT sum((x->>'attempts_used')::int) FROM
+                 jsonb_array_elements((:'prior'::jsonb)#>'{program_transfer,sources}') AS q(x))
+                 =((:'prior'::jsonb)#>>'{proof,attempts_used}')::int
+               AND ((:'prior'::jsonb)#>>'{proof,attempts_used}')::int BETWEEN 0 AND 3))))
         AND p.pin_sha256=public.lf_operation_revision_sha256_v1(e.operation_code)
         AND NOT EXISTS (SELECT 1 FROM private.lf_execution_pins_v1 q
           WHERE q.execution_id=e.execution_id AND q.pin_key='native-recovery-prior')
@@ -2172,7 +2534,9 @@ def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
     prior=previous["proof"] if previous else {}
     inherited=prior.get("attempts_used",0)
     require(previous==init.get("prior_recovery"),"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
-    last=dict(prior.get("last_failures",{}))
+    # Cross-operation lineage carries the budget, never the predecessor's
+    # judgments, cursor, failed artifact or repair authority.
+    last={} if previous and previous.get("program_transfer") else dict(prior.get("last_failures",{}))
     role=init.get("mandate_role","child")
     for h in history:
         key=role+":"+h["binding"]["cursor_step"]
@@ -2243,7 +2607,9 @@ def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
             "ledger_readback":ledger,"prior_archive_digest":previous["archive_digest"] if previous else None,
             **({"archive_gaps":previous["archive_gaps"]} if previous and previous.get("archive_gaps") else {}),
             **({"reissue_authorization":previous["reissue_authorization"]} if previous and previous.get("reissue_authorization") else {}),
-            "historical_approvals_transfer":False,"effect_authority":False}
+            "historical_approvals_transfer":False,"effect_authority":False,
+            **({"program_binding":init["program_admission_readback"]["execution_program"]}
+               if "program_admission_readback" in init else {})}
 
 
 def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=False):
@@ -2275,7 +2641,23 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
     ), prior AS (
       SELECT p.pin_payload AS payload,
         p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
-        AND p.pin_payload#>'{proof,mandate}'=e.manifest->'direct_mandate'
+        AND ((NOT (p.pin_payload ? 'program_transfer')
+              AND p.pin_payload#>'{proof,mandate}'=e.manifest->'direct_mandate')
+          OR (p.pin_payload#>'{program_transfer,target_mandate}'=e.manifest->'direct_mandate'
+            AND p.pin_payload#>'{program_transfer,program_binding}'=e.manifest->'native_program_binding'
+            AND p.pin_payload#>'{program_transfer,effect_authority}'='false'::jsonb
+            AND ((jsonb_array_length(e.manifest#>'{native_program_binding,predecessors}')=1
+              AND p.pin_payload#>'{program_transfer,predecessor}'=e.manifest#>'{native_program_binding,predecessors,0}'
+              AND p.pin_payload#>'{program_transfer,predecessor,local_mandate}'=p.pin_payload#>'{proof,mandate}')
+              OR (jsonb_array_length(e.manifest#>'{native_program_binding,predecessors}')>1
+                AND p.pin_payload#>'{proof,mandate}'=e.manifest->'direct_mandate'
+                AND (SELECT jsonb_agg(x->'predecessor' ORDER BY n) FROM
+                  jsonb_array_elements(p.pin_payload#>'{program_transfer,sources}') WITH ORDINALITY AS q(x,n))
+                  =e.manifest#>'{native_program_binding,predecessors}'
+                AND (SELECT sum((x->>'attempts_used')::int) FROM
+                  jsonb_array_elements(p.pin_payload#>'{program_transfer,sources}') AS q(x))
+                  =(p.pin_payload#>>'{proof,attempts_used}')::int
+                AND (p.pin_payload#>>'{proof,attempts_used}')::int BETWEEN 0 AND 3))))
         AND p.pin_payload#>>'{proof,scope}'='PUBLIC_SOURCE_SANDBOX_NON_EFFECT'
         AND p.pin_payload#>'{proof,historical_approvals_transfer}'='false'::jsonb
         AND p.pin_payload#>'{proof,effect_authority}'='false'::jsonb
@@ -2355,6 +2737,15 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
                     and inherited+rb["attempts_used"]<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
             rb["historical_attempts_unknown"]=True
     return rb if details else rb["attempts_used"]+inherited
+
+
+def require_recovery_budget(consumer,policy,used):
+    recovery=consumer["bounded_recovery_settings"](policy,attempts_used=used)
+    require(recovery["remaining"]>0,
+            "NATIVE_REPAIR_REQUIRES_GOVERNED_HANDOFF:"+
+            ("AUTOMATIC_RECOVERY_DISABLED" if not recovery["enabled"]
+             else "REPAIR_BUDGET_EXHAUSTED"))
+    return recovery
 
 
 def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,prior_child=None,
@@ -2454,18 +2845,12 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 require(budget.get("repair_budget_held") is not True,
                         "NATIVE_REPAIR_REQUIRES_GOVERNED_HANDOFF:RECOVERY_BUDGET_UNVERIFIED")
                 used=budget["attempts_used"]+budget["inherited_attempts_used"]
-                if previous:
+                if previous and not previous.get("program_transfer"):
                     prior_failure=previous["proof"]["last_failures"].get(
                         init.get("mandate_role","child")+":"+cursor)
                     if prior_failure and not history[-1].get("repairs"):
                         history[-1]["prior_revision_attempt"]=prior_failure
-                recovery=consumer["bounded_recovery_settings"](
-                    init["modular_configuration"]["snapshot"]["policy_payload"],
-                    attempts_used=used)
-                require(recovery["remaining"]>0,
-                        "NATIVE_REPAIR_REQUIRES_GOVERNED_HANDOFF:"+
-                        ("AUTOMATIC_RECOVERY_DISABLED" if not recovery["enabled"]
-                         else "REPAIR_BUDGET_EXHAUSTED"))
+                require_recovery_budget(consumer,init["modular_configuration"]["snapshot"]["policy_payload"],used)
                 answer=resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,ans,history[-1])
             offer=resolve_consumed_successor(receiver,eid,settled,steps)
         final=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
@@ -2494,6 +2879,16 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         if str(exc)=="SUPERSEDED_BY_MERGE":
             raise
         checkpoint=failure_checkpoint(receiver,eid,history,offer,str(exc))
+        if _is_claim_qualification_pending(exc):
+            gate=checkpoint["exit_gate"]
+            state=(gate.get("canonical_readback") or {}).get("execution") or {}
+            require(state.get("status")=="IN_PROGRESS" and state.get("lease",{}).get("held") is False
+                    and state.get("cursor_step")==exc.evidence["binding"]["cursor_step"]
+                    and not history,"NATIVE_CLAIM_QUALIFICATION_STATE_UNVERIFIED")
+            gate.update(state="NONTERMINAL_CLAIM_PUBLISHED",qualification_only=True,
+                        durable_resume_attested=False,
+                        next_action="REENTER_AUTHORIZED_NATIVE_CARRIER_AND_CONSUME_FRESH_CLAIM")
+            checkpoint["claim_qualification"]=exc.evidence
         for h in history:
             evidence=(h.get("recovery_block") or {}).get("recovery_evidence")
             if evidence and callable(consumer.get("prepare_learning")) and h.get("native_response_ref"):
@@ -2599,8 +2994,12 @@ def _run(receiver,native_dispatch):
     op="OP_NATIVE_"+receiver.run
     policy=modular_policy_source(receiver,eid,config["scope"])["policy_payload"]
     if consumer["bounded_recovery_settings"](policy)["enabled"]:
-        prior=previous_recovery_receipt(receiver,mandate)
+        if program is not None and program["predecessors"]:
+            prior=verify_program_recovery(receiver,program,mandate)
+        else:
+            prior=previous_recovery_receipt(receiver,mandate)
     else:
+        require(program is None or not program["predecessors"],"NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
         # The existing single switch preserves the old carrier without any
         # new archive read or inherited retry authority.
         mandate=None
@@ -2608,7 +3007,7 @@ def _run(receiver,native_dispatch):
     owner="native:"+str(receiver.gh(f"repos/{receiver.repo}")["owner"]["id"])+":"+receiver.run
     receipt_path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
     if parent_steps is None:
-        init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate)
+        init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate,program=program)
         init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=eid)
         require(init["offer"]["state"]=="OPEN","NATIVE_OPEN_FAILED")
         result=consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,receipt_path,
@@ -2627,10 +3026,10 @@ def _run(receiver,native_dispatch):
       'child_request_sha256',private.lf_canonical_sha256_v1(:'child_steps'::jsonb),
       'head_sha',:'head','event_sha',:'event_sha','run_id',:'run_id');""",
       eid,"",parent=parent,parent_steps=compact(parent_steps),child_steps=compact(steps),run_id=receiver.run)
-    parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,config["scope"],mandate)
+    parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,config["scope"],mandate,program=program)
     parent_init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="parent",local_parent_execution_id=parent)
     ensure_active_parent(receiver,parent,binding,parent_steps[0]["step_id"],parent_init["admission"])
-    init=admit_operation(receiver,eid,op,steps,continuation_template,binding,config["scope"],mandate)
+    init=admit_operation(receiver,eid,op,steps,continuation_template,binding,config["scope"],mandate,program=program)
     init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="child",local_parent_execution_id=parent)
     require(init["offer"]["state"]=="OPEN","NATIVE_CHILD_OPEN_FAILED")
     pre=receiver.sql("""SELECT jsonb_build_object('offer',private.lf_native_sandbox_offer_v1(:'eid'),
@@ -2688,10 +3087,35 @@ def _run(receiver,native_dispatch):
 
 
 
+def _complete_claim_qualification(receiver,exc):
+    # runpy loads this file independently in main() and receiver.__call__().
+    # Match the controlled stop semantically, then bind it to the exact receipt;
+    # never treat a generic RuntimeError with the same text as qualification.
+    require(_is_claim_qualification_pending(exc),
+            "NATIVE_CLAIM_QUALIFICATION_EXCEPTION_UNVERIFIED")
+    require(os.environ.get("LF_NATIVE_CLAIM_QUALIFICATION")=="true",
+            "NATIVE_CLAIM_QUALIFICATION_NOT_AUTHORIZED")
+    path=Path(os.environ["TEST_DIR"])/"native-issue-dispatch-receipt.json"
+    receipt=json.loads(path.read_text())
+    require(receipt.get("state")=="NATIVE_OPERATION_NOT_COMPLETED"
+            and receipt.get("claim_qualification")==exc.evidence
+            and receipt.get("exit_gate",{}).get("state")=="NONTERMINAL_CLAIM_PUBLISHED"
+            and receipt["exit_gate"].get("qualification_only") is True
+            and receipt["exit_gate"].get("terminal_response_allowed") is False
+            and receipt["exit_gate"].get("durable_resume_attested") is False,
+            "NATIVE_CLAIM_QUALIFICATION_RECEIPT_UNVERIFIED")
+    print("LF_NATIVE_CLAIM_QUALIFICATION_PASS="+compact(receipt["exit_gate"]),flush=True)
+    return 0
+
+
 def run(receiver,native_dispatch):
     try:
         return _run(receiver,native_dispatch)
+    except NativeClaimQualificationPending as exc:
+        return _complete_claim_qualification(receiver,exc)
     except RuntimeError as exc:
+        if _is_claim_qualification_pending(exc):
+            return _complete_claim_qualification(receiver,exc)
         if str(exc)!="SUPERSEDED_BY_MERGE":
             raise
         # Recheck merge evidence before classifying the CI carrier as neutral.
