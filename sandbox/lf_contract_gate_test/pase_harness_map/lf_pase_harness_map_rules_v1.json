@@ -1,0 +1,79 @@
+{
+  "schema_version": "lf-pase-harness-map-rules/v1",
+  "carrier": "PASE_HARNESS_MAP",
+  "classifier_ref": "scripts/lf_harness_map_v3.py",
+  "standard_ref": "docs/lf_construction_standard_v1.md#requisitos-universales-y-condicionales",
+  "read_from": "main",
+  "scope": {
+    "description": "Aplica a los PR que traen el bloque harness-map o una etiqueta blk:, t: o dec:. Los bloques A-O son responsabilidades, no carpetas: el alcance no se deriva de rutas.",
+    "applies_when_map_block": true,
+    "applies_when_label_prefixes": [
+      "blk:",
+      "t:",
+      "dec:"
+    ]
+  },
+  "labels": {
+    "merge": "ready-to-merge",
+    "out_of_map": "fuera-de-mapa"
+  },
+  "activation_order": [
+    "HM02",
+    "HM01",
+    "HM05",
+    "HM04"
+  ],
+  "controls": [
+    {
+      "control_id": "HM01",
+      "name": "El PR declara bloque, tramo y decisión",
+      "carrier": "PASE_HARNESS_MAP",
+      "mode": "shadow",
+      "implemented": true
+    },
+    {
+      "control_id": "HM02",
+      "name": "Con dec:espera no puede haber ready-to-merge",
+      "carrier": "PASE_HARNESS_MAP",
+      "mode": "shadow",
+      "implemented": true
+    },
+    {
+      "control_id": "HM03",
+      "name": "Aviso: validador o recibo usa validation_report con FAIL de 2 o más dominios",
+      "carrier": "PASE_HARNESS_MAP",
+      "mode": "shadow",
+      "implemented": false,
+      "pending_on": [
+        "PR_TEST_EVIDENCE_JOB_PULL_REQUEST",
+        "VALIDATION_REPORT_FILE_OUTPUT"
+      ],
+      "allowed_modes": [
+        "shadow"
+      ]
+    },
+    {
+      "control_id": "HM04",
+      "name": "Recibo nuevo declarado con receipt_schema y registrado en G05",
+      "carrier": "PASE_HARNESS_MAP",
+      "mode": "shadow",
+      "implemented": false,
+      "pending_on": [
+        "P3_G05_CI_READONLY_WRAPPER"
+      ]
+    },
+    {
+      "control_id": "HM05",
+      "name": "El PR no mezcla bloques que no declara",
+      "carrier": "PASE_HARNESS_MAP",
+      "mode": "shadow",
+      "implemented": false,
+      "pending_on": [
+        "HARNESS_PATHS_A_O"
+      ]
+    }
+  ],
+  "advisory_only": [
+    "HM03"
+  ]
+}
