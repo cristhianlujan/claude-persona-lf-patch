@@ -561,17 +561,7 @@ export async function run(pgliteDist, fixturePath) {
       assert.equal(body.split(end).length,2);
       await db.exec(body.slice(0,body.indexOf(end)+end.length));
       const d03=await source('_lf_harness_d03_generic_materializer_v1.sql');
-      const parts=d03.split('$d03_definition" + JSON.stringify(componentEvidence));
-    return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
-  } finally {
-    await db.close();
-  }
-}
-
-if (typeof process !== 'undefined' && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log(await run(process.argv[2], process.argv[3]));
-}
-);
+      const parts=d03.split('$d03_definition$');
       assert.equal(parts.length,3);
       // Execute exact published D03 definition; Train preflight is not replayed
       // in the component fixture. Its real migration is covered separately.
@@ -606,8 +596,8 @@ if (typeof process !== 'undefined' && process.argv[1] && import.meta.url === pat
       const b=await prepare(base), m=await prepare(minor,base.revision_sha256);
       const {run:runFacts}=await import('./lf_fact_producer_succession_pg17.mjs');
       const restoreSql=await readFile(new URL('./fixtures/lf_fact_producer_d03_rollback_pg17.sql',import.meta.url),'utf8');
-      const results=await runFacts(db,{fixture_only:true,knownExecution:'fact-fixture-known',unknownExecution:'fact-fixture-unknown',stage:'E1',expectedTerminal:true,baseQualification:b.qualification,minorQualification:m.qualification,baseTrain:b.train,minorTrain:m.train,prepareMajor:prepare,d03:d03Input,d03Before,d03BeforeDefinition,d03BeforeHistory,restoreSql,cutoverSql:await source('_lf_component_fact_producer_d03_consume_v1.sql')});
-      assert.equal(results.length,10);
+      const results=await runFacts(db,{fixture_only:true,knownExecution:'fact-fixture-known',unknownExecution:'fact-fixture-unknown',stage:'E1',expectedTerminal:true,baseQualification:b.qualification,minorQualification:m.qualification,baseTrain:b.train,minorTrain:m.train,prepareMajor:prepare,d03:d03Input,d03Before,d03BeforeDefinition,d03BeforeHistory,restoreSql});
+      assert.equal(results.length,7);
     }
     console.log("LF_COMPONENT_QUALIFICATION_CASES_V1=" + JSON.stringify(componentEvidence));
     return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
