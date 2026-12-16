@@ -1,7 +1,7 @@
 {
   "schema_version": "LF_D06_INSTALLATION_CONTRACT_CANDIDATE_V1",
   "component": "D06",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "status": "CANDIDATE_NOT_ACTIVATED",
   "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
   "purpose": "Discover, install or reuse, configure, activate and qualify D06 for an exact authorized native execution in the existing isolated no-effect carrier. No historical PR, commit or run ID is required from the operator.",
@@ -40,14 +40,70 @@
     ],
     "discovery_order": [
       "Read AGENTS.md mandatory entry and linked continuity guide from trusted repository source.",
-      "Resolve current qualified implementation through existing authoritative release/source evidence. A main branch head alone is not qualification.",
+      "For new admission read the same stable contract from trusted main; resolve the exact native-mode binding in entry.qualified_release_discovery. Verify the referenced existing qualification and governed publication evidence, never select a recent PR/run or trust main alone. For admitted work use its verified pinned identity and compatible revision instead.",
       "Resolve one active scoped policy for new admission; for recovery read exact execution pins and compatible revision.",
       "Resolve transport from existing authorized same-repository PR/event and owner-owned tracking issue or registered configuration; if no eligible transport exists, identify the missing dependency rather than guess identifiers."
     ],
     "bootstrap_gap": {
       "status": "NOT_YET_QUALIFIED",
-      "description": "No verified generic D06 installation/qualification resolver or standalone component registration has been found. Until the existing publication and qualification evidence can resolve the exact revision without manual historical lookup, I01 must remain blocked for official installation.",
-      "next_action": "Qualify and bind the existing carrier/release evidence through the governed publication route; do not introduce a new registry or bypass the approved procedure."
+      "description": "Stable entry exists only in this candidate and mode bindings remain null. Live policy discovery is available; official release discovery requires real mode-specific qualification, original receipt and governed publication. The current component catalog does not provide a D06 activation entry; do not extend it in this scope.",
+      "next_action": "Populate the mode binding only from actual authenticated qualification and exact-source review, then publish via existing Train when all prerequisites are met. Verify from a fresh native chat using only the stable entry and authorized mandate."
+    },
+    "qualified_release_discovery": {
+      "status": "CANDIDATE_PROCEDURE_NOT_QUALIFIED",
+      "authority": "Existing trusted repository main, existing governed Train publication, existing native carrier receipts and admission pins. This is a binding inside the installation contract, not a separate registry, runtime API or self-issued qualification.",
+      "locator": {
+        "ref": "main",
+        "entry_path": "AGENTS.md",
+        "guide_path": "sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md",
+        "guide_anchor": "d06-installation-and-activation",
+        "contract_path": "sandbox/lf_contract_gate_test/transversal_assets/d06_installation_contract_candidate_v1.json"
+      },
+      "input": [
+        "literal mandate",
+        "authenticated native mode",
+        "trusted configured repository",
+        "existing execution reference if known"
+      ],
+      "current_binding": {
+        "GPT_NATIVE": null,
+        "CLAUDE_NATIVE": null
+      },
+      "binding_schema": {
+        "qualified_head_sha": "exact immutable Git commit SHA checked out by qualification carrier",
+        "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+        "mode": "GPT_NATIVE or CLAUDE_NATIVE, independently evidenced",
+        "policy_version": "exact policy version",
+        "policy_sha": "verified policy digest",
+        "qualification_refs": "nonempty exact references to original authenticated multi-contract terminal receipt(s), source and CI evidence; include artifact digest and originating repository/run/job/PR binding, or an existing governed durable archive of the original bytes",
+        "source_identity": "exact qualified checkout and relevant implementation/dependency identity; no substitutions from latest main",
+        "compatibility_evidence": "existing governed review of intended runtime/policy compatibility; must bind the exact mode and revision",
+        "publication_evidence": "existing governed Train publication receipt resolved from contract provenance; not a self-reported flag"
+      },
+      "procedure": [
+        "Resolve existing execution before new-source selection. For existing admission use modular_policy_readback, exact operation/source/transport pins and inherited recovery budget; never silently update a live revision.",
+        "For new work read AGENTS.md on the trusted repository default authority main, follow its continuity guide link and read the exact stable contract path at the same main revision. A missing section/path, draft, ambiguous binding, or candidate status is a hard discovery boundary for official installation. Never search PR titles or choose by date as fallback.",
+        "For an officially published successor resolve exactly one binding for the authenticated mode, scope and verified ACTIVE policy identity. A null binding is UNRESOLVED_SOURCE_OR_QUALIFICATION, not a request for an operator-supplied historical identifier.",
+        "Read the bound qualification evidence through existing GitHub Actions run/job/artifact readback and exact source checkout. Current native receipt artifact: lf-native-issue-receiver-receipt, file native-issue-dispatch-receipt.json; verify actual completed run, job and artifact origin, expected exact head, original bytes and digest. Where an existing authorized archive preserves the original receipt, verify its provenance and digest. Missing or expired evidence without such archive blocks qualification; do not synthesize a replacement.",
+        "Apply the qualified revision's terminal_readback checks to the actual receipt and verify expected acceptance, all dispatches issued/consumed, canonical history/ledger/cursor and released lease; require actual owner-authenticated responses and independent evidence of the native mode. Require multi-contract continuity for each mode and the applicable integrated correction and review; no fixtures, transport-only response or CI green as substitute.",
+        "Verify publication by the existing Train route and contract provenance on trusted main; ensure the binding covers the exact implementation and dependencies consumed, not just the documentary source. Use only the bound immutable qualified checkout. If active policy, source compatibility or qualification currentness differs, block new admission until governed successor qualification; do not change policy or select another revision heuristically.",
+        "Return observed source revision, policy version/digest, exact evidence references, and PASS/FAIL/BLOCKED for every independent control; proceed to I02 only when all applicable I01 controls pass."
+      ],
+      "negative_readback": {
+        "missing_stable_entry": "BLOCKED",
+        "candidate_only": "BLOCKED",
+        "null_mode_binding": "BLOCKED",
+        "foreign_or_missing_receipt": "BLOCKED",
+        "mode_unverified": "BLOCKED",
+        "source_or_policy_drift": "BLOCKED",
+        "ambiguous_binding": "BLOCKED"
+      },
+      "constraints": [
+        "No operator PR, SHA or run input required.",
+        "No new registry, dispatcher, workflow, component type, schema or permission.",
+        "No change to the current qualified source until governed promotion.",
+        "No qualification is asserted by this candidate or by the existence of the binding schema."
+      ]
     }
   },
   "checklist": [
@@ -57,7 +113,8 @@
       "action": "Read stable entry and exact applicable source; distinguish installed qualified source from candidates. Resolve current policy for new admissions or the pinned policy for existing executions.",
       "required_evidence": [
         "policy identity, scope and verified digest",
-        "source revision and qualification evidence for intended native mode"
+        "source revision and qualification evidence for intended native mode",
+        "existing verified Train publication and original native-mode-specific qualification receipt, with exact source and policy binding"
       ],
       "source_refs": [
         {
@@ -81,13 +138,16 @@
       ],
       "procedure": [
         "Resolve candidate vs official source; verify qualification for exact native mode.",
+        "For new admissions execute entry.qualified_release_discovery; return explicit per-control readback even when stable entry or mode binding is absent. Never infer official source from candidate or policy.",
         "Resolve exact execution before selecting version; if existing, use its pins.",
         "Resolve one ACTIVE scoped policy only for new execution."
       ],
       "validation_controls": [
         "I01.1 qualified revision and mode",
         "I01.2 exact mandate and scope",
-        "I01.3 verified current/pinned policy"
+        "I01.3 verified current/pinned policy",
+        "I01.4 stable entry on trusted main and exact mode binding",
+        "I01.5 original qualification evidence, compatibility and publication"
       ],
       "success_state": "DISCOVERED",
       "failure_classification": "UNRESOLVED_SOURCE_OR_QUALIFICATION",
@@ -455,6 +515,12 @@
         "test": "invalid or incomplete JSON with multiple independent faults",
         "expected": "report all independent faults; dependent controls NOT_EVALUATED",
         "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N17",
+        "test": "stable entry or mode binding absent, original evidence expired/unavailable, or publication provenance unverified",
+        "expected": "I01 blocks official discovery; independent policy checks continue; no historical fallback, synthetic receipt or operator ID required",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
       }
     ],
     "required_before_publication": [
@@ -469,7 +535,7 @@
       {
         "id": "A01",
         "test": "resolve current qualified source without historical PR/SHA supplied by operator",
-        "expected": "verified revision, qualification and policy digest",
+        "expected": "Stable entry from trusted main resolves one verified mode-specific binding, original terminal qualification receipt, exact qualified revision and policy digest without historical identifiers from operator.",
         "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
       },
       {
@@ -883,7 +949,7 @@
   },
   "lifecycle_governance": {
     "owner": "D06 enforcement contract owner via existing repository governance; no new registry entry created.",
-    "versioning": "Candidate 0.2.0 supersedes draft 0.1.0 only. Official version requires governed qualification and publication. Do not alter immutable policy or historical pins.",
+    "versioning": "Candidate 0.3.0 supersedes draft 0.2.0 only. Official version requires governed qualification and publication. Do not alter immutable policy or historical pins.",
     "update": "Compare input/output schema, meaning, authority, applicable consumers and pinned executions before succession. Preserve old revision and rollback path.",
     "retirement": "Only through existing governed procedure; no deletion of active dependencies or evidence.",
     "review": "Review complete contract against actual existing carrier and runtime, not only presence of source symbols.",
