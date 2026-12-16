@@ -564,7 +564,12 @@ class PaseRecovery(unittest.TestCase):
             self.assertEqual(rows["missing_fact"]["declarations"],[])
             self.assertEqual(rows["registered_fact"]["declarations"][0]["operation_code"],"FIXTURE_PRODUCER")
             self.assertEqual(rows["registered_fact"]["routine_count"],1)
-            self.assertEqual(record["budget"]["remaining"],record["budget"]["max_attempts"])
+            self.assertEqual(rows["missing_fact"]["next_action"],"RESOLVE_PRODUCER_HOMOLOGATION")
+            self.assertEqual(rows["registered_fact"]["next_action"],"RECONCILE_EXISTING_PRODUCER_DECLARATION_AND_REVISION")
+            self.assertFalse(record["authority_verified"])
+            self.assertFalse(record["attempts_readback"]["verified"])
+            self.assertNotIn("reservation",record)
+            self.assertNotIn("budget",record)  # No admitted mandate; do not invent one.
             self.assertEqual(rb["next_action"],"RESOLVE_EXISTING_PRODUCER_AND_ACCREDITATION_ROUTE")
             print("LF_D07_STRUCTURED_PRODUCER_READBACK_PG17_PASS direct_probe=true missing_and_declared=true "
                   "malformed_ref_rejected=true no_authority=true no_repair_charge=true",flush=True)
