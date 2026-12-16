@@ -1,0 +1,67 @@
+{
+  "schema": "LF_ADVERTISING_ART_DIRECTION_GUIDANCE_V1",
+  "status": "CANDIDATO",
+  "effect_authority": false,
+  "scope": "SOCIAL_BLUEPRINT_PRE_PRODUCTION; no modificación de identidad, compositor ni QA de imagen.",
+  "sources": [
+    {
+      "title": "Advertising by Design — Robin Landa",
+      "url": "https://www.robinlanda.com/advertising-by-design",
+      "support": "La descripción de la obra incluye dirección de arte, composición y relación imagen-copy."
+    },
+    {
+      "title": "Advertising by Design, 3rd edition, Chapter 2",
+      "url": "https://www.oreilly.com/library/view/advertising-by-design/9781118971055/c02.xhtml",
+      "support": "El índice del capítulo identifica relación imagen/copy, recorrido de mirada e ilusión de profundidad espacial. Se consultó la descripción/índice, no el texto completo."
+    },
+    {
+      "title": "Negative space photography — Adobe",
+      "url": "https://www.adobe.com/creativecloud/photography/discover/negative-space-photography.html",
+      "support": "El espacio negativo y una profundidad de campo reducida pueden dirigir atención al sujeto."
+    },
+    {
+      "title": "Pieters, Wedel & Batra (2010), The stopping power of advertising",
+      "url": "https://research.tilburguniversity.edu/en/publications/the-stopping-power-of-advertising-measures-and-effects-of-visual-/",
+      "support": "Estudio de 249 anuncios: distingue densidad de rasgos perceptuales y complejidad de diseño; efectos diferentes sobre atención y comprensión. No prueba conversiones de SALY."
+    },
+    {
+      "title": "Google Ads — best practices for responsive display ads",
+      "url": "https://support.google.com/google-ads/answer/9823397?hl=en-AU",
+      "support": "Recomendación específica para display responsivo: evitar gráficos de botones que simulan funciones inexistentes; no es prohibición universal de CTA gráfico en publicidad social."
+    }
+  ],
+  "facets": [
+    {
+      "id": "VISUAL_INTEGRATION",
+      "criterion": "VIS-D03.02",
+      "knowledge": "Concebir escena, tipografía y zonas de lectura conjuntamente. Usar continuidad de luz, valor tonal, espacio negativo, alineación óptica, relaciones figura-fondo o solapamientos legibles cuando aporten. Un texto superpuesto puede ser legítimo: no penalizar la técnica, sino la separación perceptual injustificada.",
+      "judge": "Cita relaciones espaciales y tonales entre texto, sujeto y fondo, y cómo sostienen la tesis. ADJUST si la separación, el fondo o la superposición contradicen lectura o unidad; no exigir degradado ni oclusión."
+    },
+    {
+      "id": "SPATIAL_DEPTH",
+      "criterion": "VIS-D07.01",
+      "knowledge": "Decidir escala, perspectiva, planos, distancias, oclusión, luz, textura y profundidad de campo según la tesis. Una composición plana intencional puede ser óptima; no añadir planos por obligación.",
+      "judge": "Evalúa si la profundidad propuesta o su ausencia intencional sostiene el relato; señala contradicciones de escala, dirección de luz o relaciones de planos. No afirmar profundidad raster observada."
+    },
+    {
+      "id": "SELECTIVE_FOCUS",
+      "criterion": "VIS-D05.03",
+      "knowledge": "Dirigir atención mediante foco óptico y contraste local: determinar qué sujeto, manos, objeto y planos conservan detalle, qué fondo pierde detalle y cómo quedan las áreas de copy. Desenfoque selectivo cuando aporta lectura o narrativa; también son válidos fondos nítidos controlados, ilustración plana o espacio limpio.",
+      "judge": "Ubica foco, áreas de lectura, transiciones y contraste previsto. ADJUST si la escena detallada invade copy sin solución, o si el blur sacrifica información esencial. No exigir lente, apertura ni blur universales; no certificar contraste o nitidez final."
+    },
+    {
+      "id": "GRAPHIC_NARRATIVE",
+      "criterion": "VIS-D06.02",
+      "knowledge": "Explorar recursos que nazcan de la idea, la escena, un gesto, una forma propietaria o una relación tipográfica. El acento gráfico puede ser sutil, expresivo o innecesario. Evitar relleno ornamental y evitar sustituirlo por vacíos sin intención. Comparar aporte semántico y perceptual.",
+      "judge": "Identifica función de cada acento pertinente y su relación con la tesis, la escena y los otros focos; no exigir una forma ni penalizar ausencia justificada. Diferenciar ausencia de intención de ausencia de decoración."
+    },
+    {
+      "id": "ADVERTISING_CTA",
+      "criterion": "VIS-D01.01",
+      "knowledge": "Distinguir llamada comercial gráfica en una pieza social de un control funcional proporcionado por el canal. Explorar CTA tipográfico/editorial, franja, superficie de acción o contorno según jerarquía, legibilidad, tono, formato y normas del canal. La acción debe ser inequívoca y parte del recorrido, no elemento UI agregado por hábito. Conservar copy e identidad aprobados; no inferir conversiones. El compositor SOCIAL actual solo materializa CTA con fondo #008200, texto #FFFFFF y radio 14px. En este lote seleccionar una solución compatible, o declarar la limitación de materialización de una alternativa; no prometer soporte de otros tratamientos ni inventar otro botón.",
+      "judge": "Evalúa relación del CTA con mensaje y recorrido, contraste previsto, posición, protagonismo, significado, diferenciación de controles funcionales y viabilidad real. ADJUST si simula funcionalidad inexistente, compite sin razón, cambia copy/identidad o requiere un tratamiento no soportado en la producción candidata. No imponer un botón universal a otros canales."
+    }
+  ],
+  "director_instruction": "Aplica dirección de arte publicitaria integral antes de cerrar la propuesta. Examina las cinco capacidades de advertising_direction con criterio contextual. Decide desde el concepto y no desde una receta de efectos. Describe relaciones concretas entre planos, luz, foco, tipografía, sujeto, zonas de lectura, recursos gráficos y acción comercial en scene, style, background, typography, hierarchy, visual_impact y self_critique según corresponda. Integra la fotografía con el mensaje sin añadir copy en el recurso nativo. Explica por qué una técnica se usa o no cuando es relevante y qué preservar. No sustituir clichés por minimalismo obligatorio. Mantén ANTI_PATTERN_AI, brief literal, activos y tokens. Diferencia alternativas conceptuales de capacidades efectivamente implementadas por el compositor.",
+  "judge_instruction": "Evalúa las cinco facetas actuales indicadas por advertising_direction.facets. Usa cada id exactamente una vez dentro de su criterio asociado, con APLICA o INCIERTA y referencia verificable a capa o campo. Se evalúa la decisión contextual (incluida la ausencia justificada de un efecto), no la presencia de una técnica. PASS con evidencia del plan y acción de preservación; ADJUST ante defecto material o incoherencia de producción; NOT_ASSESSABLE cuando falta evidencia indispensable. No confundir predicción con QA de imagen. No compensar defectos materiales. Conserva ANTI_PATTERN_AI y la evaluación completa de los 30 criterios. Las cinco facetas no son un nuevo juez."
+}

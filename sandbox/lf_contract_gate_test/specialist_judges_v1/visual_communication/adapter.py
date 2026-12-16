@@ -40,7 +40,11 @@ def read_rubric():
             and len(ids)==len(set(ids))==30 and set(CORE)<=set(ids),"VISUAL_RUBRIC_INVALID")
     return {"sha256":sha256(raw).hexdigest(),"rubric":r}
 
-def specialize(payload, art_response, *, anti_ai=None):
+ADVERTISING_FACETS = {"VISUAL_INTEGRATION":"VIS-D03.02", "SPATIAL_DEPTH":"VIS-D07.01",
+                      "SELECTIVE_FOCUS":"VIS-D05.03", "GRAPHIC_NARRATIVE":"VIS-D06.02",
+                      "ADVERTISING_CTA":"VIS-D01.01"}
+
+def specialize(payload, art_response, *, anti_ai=None, advertising=None):
     p=deepcopy(payload)
     p.update(schema="SALY_BLUEPRINT_SPECIALIZED_REVIEW_REQUEST_V2", specialization=read_rubric(),
              required_current_criteria=list(CORE), future_facet_criteria=sorted(DEFERABLE),
@@ -62,6 +66,14 @@ Usa JUEZ_COMUNICACION_VISUAL_V1 y su rúbrica completa como especialidad. Evalú
         p["anti_pattern_ai"] = deepcopy(anti_ai)
         p["required_current_criteria"] = sorted(set(p["required_current_criteria"]) | set(required))
         p["instruction"] += "\n" + guide["judge_instruction"] + "\nUsa id ANTI_PATTERN_AI exactamente una vez en cada uno de los tres criterios indicados, con aplicabilidad APLICA o INCIERTA y evidencia del plan."
+    if advertising is not None:
+        guide = advertising["guidance"]
+        require(anti_ai is not None and guide["schema"] == "LF_ADVERTISING_ART_DIRECTION_GUIDANCE_V1"
+                and guide["effect_authority"] is False and len(guide["facets"]) == len(ADVERTISING_FACETS)
+                and {f["id"]:f["criterion"] for f in guide["facets"]} == ADVERTISING_FACETS, "ADVERTISING_GUIDANCE_INVALID")
+        p["advertising_direction"] = deepcopy(advertising)
+        p["required_current_criteria"] = sorted(set(p["required_current_criteria"]) | set(ADVERTISING_FACETS.values()))
+        p["instruction"] += "\n" + guide["judge_instruction"]
     return p
 
 def project(payload,response):
@@ -102,6 +114,12 @@ def project(payload,response):
             selected = [f for f in active if f["id"] == "ANTI_PATTERN_AI"]
             require(len(selected) == 1, "VISUAL_ANTI_AI_FACET_REQUIRED:"+cid)
             require(bool(selected[0]["layer_ids"] or selected[0]["source_refs"]), "VISUAL_ANTI_AI_SOURCE_REQUIRED:"+cid)
+        if "advertising_direction" in payload:
+            for fid, target in ADVERTISING_FACETS.items():
+                if cid == target:
+                    selected = [f for f in active if f["id"] == fid]
+                    require(len(selected) == 1, "VISUAL_ADVERTISING_FACET_REQUIRED:"+fid)
+                    require(bool(selected[0]["layer_ids"] or selected[0]["source_refs"]), "VISUAL_ADVERTISING_SOURCE_REQUIRED:"+fid)
         require("NO_APLICA" not in states or len(states)==1,"VISUAL_EXCLUSION_CONTRADICTORY:"+cid)
         require(cid not in payload["required_current_criteria"] or bool(active),"VISUAL_CURRENT_DUTY_HIDDEN:"+cid)
         projected.setdefault(row["lens"],[]).extend((cid,f) for f in active)

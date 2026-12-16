@@ -385,5 +385,43 @@ class BlueprintTest(unittest.TestCase):
         self.assertEqual(two["payload"]["state"],"BLUEPRINT_REVIEW_PASS")
         self.assertEqual(bind_reviewed_identity(art,self.strategy,self.identity,two)["payload"]["preventive_review_cycle"],two)
 
+
+    def advertising_artifact(self):
+        _, response = self.enriched_fixture()
+        req = request_blueprint(self.strategy,self.identity,enriched=True,anti_ai=True,advertising=True)
+        response["request_sha256"] = req["sha256"]
+        return accept_blueprint(req,response,self.strategy,self.identity)
+
+    def advertising_response(self, art, history, defect=None, omit=None):
+        r=self.anti_ai_response(art,history)
+        packet=review_blueprint_cycle(art,self.strategy,self.identity,history,specialized=True)["payload"]["review_request"]
+        for f in packet["payload"]["advertising_direction"]["guidance"]["facets"]:
+            if f["id"]==omit: continue
+            extra=copy.deepcopy(r["criteria"][f["criterion"]][0])
+            extra.update(id=f["id"])
+            if f["id"]==defect:
+                extra.update(status="ADJUST",evidence="Fixture: incompatible treatment.",action="Corregir tratamiento.")
+            r["criteria"][f["criterion"]].append(extra)
+        return r
+
+    def test_advertising_facets_required(self):
+        art=self.advertising_artifact()
+        with self.assertRaisesRegex(ValueError,"VISUAL_ADVERTISING_FACET_REQUIRED:SELECTIVE_FOCUS"):
+            review_blueprint_cycle(art,self.strategy,self.identity,[],self.advertising_response(art,[],omit="SELECTIVE_FOCUS"),specialized=True)
+
+    def test_advertising_contextual_cta_defect_returns(self):
+        art=self.advertising_artifact()
+        one=review_blueprint_cycle(art,self.strategy,self.identity,[],self.advertising_response(art,[],defect="ADVERTISING_CTA"),specialized=True)
+        self.assertEqual(one["payload"]["state"],"RETURN_TO_ART_DIRECTION")
+        self.assertIn("ADVERTISING_CTA",one["payload"]["findings"]["communication_semantics"]["action"])
+        history=one["payload"]["history"]
+        two=review_blueprint_cycle(art,self.strategy,self.identity,history,self.advertising_response(art,history),specialized=True)
+        self.assertEqual(two["payload"]["state"],"BLUEPRINT_REVIEW_PASS")
+        self.assertEqual(bind_reviewed_identity(art,self.strategy,self.identity,two)["payload"]["preventive_review_cycle"],two)
+
+    def test_advertising_requires_anti_ai(self):
+        with self.assertRaisesRegex(ValueError,"ADVERTISING_DIRECTION_REQUIRES_ANTI_AI"):
+            request_blueprint(self.strategy,self.identity,enriched=True,advertising=True)
+
 if __name__=="__main__":
     unittest.main()

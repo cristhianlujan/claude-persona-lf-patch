@@ -121,8 +121,9 @@ def creative_knowledge():
     return {"sources": sources, "limitations": snapshot["limitations"],
             "dynamic_ekb": "NOT_CONNECTED", "authority": "CREATIVE_GUIDANCE_ONLY"}
 
-def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False):
+def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, advertising=False):
     require(not anti_ai or enriched, "ANTI_AI_ENRICHED_REQUIRED")
+    require(not advertising or (enriched and anti_ai), "ADVERTISING_DIRECTION_REQUIRES_ANTI_AI")
     require(isinstance(strategy, dict) and strategy.get("state") == "STRATEGY_RESPONSE_ACCEPTED", "BLUEPRINT_STRATEGY_REQUIRED")
     brief = strategy["brief"]
     require("direction" not in brief, "BLUEPRINT_PREDETERMINED_LAYOUT")
@@ -147,11 +148,17 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False):
         require(guide["schema"] == "LF_VISUAL_ANTI_PATTERN_AI_GUIDANCE_V1" and guide["effect_authority"] is False, "ANTI_AI_GUIDANCE_INVALID")
         payload["anti_pattern_ai"] = {"sha256": sha256(raw).hexdigest(), "guidance": guide}
         payload["instruction"] += "\n" + guide["director_instruction"]
+    if advertising:
+        raw = (ROOT / "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/advertising_art_direction_v1.json").read_bytes()
+        guide = json.loads(raw)
+        require(guide["schema"] == "LF_ADVERTISING_ART_DIRECTION_GUIDANCE_V1" and guide["effect_authority"] is False, "ADVERTISING_GUIDANCE_INVALID")
+        payload["advertising_direction"] = {"sha256": sha256(raw).hexdigest(), "guidance": guide}
+        payload["instruction"] += "\n" + guide["director_instruction"]
     return seal(payload)
 
 def accept_blueprint(packet, response, strategy, identity):
     enriched = packet["payload"].get("schema") == "SALY_ART_BLUEPRINT_REQUEST_V2"
-    require(packet == request_blueprint(strategy, identity, enriched=enriched, anti_ai="anti_pattern_ai" in packet["payload"]), "BLUEPRINT_PACKET_CHANGED")
+    require(packet == request_blueprint(strategy, identity, enriched=enriched, anti_ai="anti_pattern_ai" in packet["payload"], advertising="advertising_direction" in packet["payload"]), "BLUEPRINT_PACKET_CHANGED")
     p = packet["payload"]
     fields(response, " ".join(p["response_fields"]), "BLUEPRINT_RESPONSE_FIELDS")
     require(response["schema"] == ("SALY_ART_BLUEPRINT_RESPONSE_V2" if enriched else "SALY_ART_BLUEPRINT_RESPONSE_V1") and response["request_sha256"] == packet["sha256"], "BLUEPRINT_RESPONSE_BINDING")
@@ -296,8 +303,8 @@ def request_blueprint_review(artifact, *, attempt_context=None, specialized=Fals
     if specialized:
         import runpy
         adapter = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/adapter.py"))
-        guide = p.get("effective_request", {}).get("payload", {}).get("anti_pattern_ai")
-        payload = adapter["specialize"](payload, p["art_response"], anti_ai=guide)
+        effective = p.get("effective_request", {}).get("payload", {})
+        payload = adapter["specialize"](payload, p["art_response"], anti_ai=effective.get("anti_pattern_ai"), advertising=effective.get("advertising_direction"))
     else:
         require("anti_pattern_ai" not in p.get("effective_request", {}).get("payload", {}), "ANTI_AI_SPECIALIZED_REVIEW_REQUIRED")
     return seal(payload)
@@ -347,7 +354,8 @@ def review_blueprint_cycle(artifact, strategy, identity, history, response=None,
             "BLUEPRINT_REVIEW_ATTEMPT_LIMIT")
     anti_ai = "anti_pattern_ai" in artifact["payload"].get("effective_request", {}).get("payload", {})
     require(not anti_ai or specialized, "ANTI_AI_SPECIALIZED_REVIEW_REQUIRED")
-    request = request_blueprint(strategy, identity, enriched=True, anti_ai=anti_ai)
+    advertising = "advertising_direction" in artifact["payload"].get("effective_request", {}).get("payload", {})
+    request = request_blueprint(strategy, identity, enriched=True, anti_ai=anti_ai, advertising=advertising)
     require(artifact == accept_blueprint(request, artifact["payload"]["art_response"], strategy, identity),
             "BLUEPRINT_ARTIFACT_DRIFT")
     previous = None
@@ -422,7 +430,8 @@ def bind_identity_snapshot(artifact, strategy, identity, *, preventive_review=No
     p = artifact["payload"]
     enriched = p["art_response"]["schema"] == "SALY_ART_BLUEPRINT_RESPONSE_V2"
     anti_ai = "anti_pattern_ai" in p.get("effective_request", {}).get("payload", {})
-    request = request_blueprint(strategy, identity, enriched=enriched, anti_ai=anti_ai)
+    advertising = "advertising_direction" in p.get("effective_request", {}).get("payload", {})
+    request = request_blueprint(strategy, identity, enriched=enriched, anti_ai=anti_ai, advertising=advertising)
     require(artifact == accept_blueprint(request, p["art_response"], strategy, identity), "BLUEPRINT_ARTIFACT_DRIFT")
     require(not anti_ai or reviewed_cycle is not None, "ANTI_AI_REVIEW_CYCLE_REQUIRED")
     checked_cycle = None if reviewed_cycle is None else verify_review_cycle(artifact, strategy, identity, reviewed_cycle)
