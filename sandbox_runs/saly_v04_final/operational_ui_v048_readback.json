@@ -1,0 +1,54 @@
+{
+  "schema": "saly.operational_ui_candidate_readback.v1",
+  "scope": "CANDIDATE_NON_EFFECT",
+  "version": "0.4.8",
+  "parent": "0.4.7",
+  "manifest_file_sha256": "a198626807de72372908fe399af7bc23aa678904cf5c51fd5581d5253d7c86fd",
+  "private_qa_report_sha256": "661905926580faa72046c59538256520576d9ce9248a07cd128f7d1232d80b48",
+  "legacy_html_exact": 8,
+  "native_qa_private": 4,
+  "viewport_checks_private": 10,
+  "keyboard_checks_private": 8,
+  "contrast_texts_native_private": 93,
+  "negative_contract_tests": 6,
+  "synthetic_local": {
+    "scope": "LOCAL_SYNTHETIC_NO_DB",
+    "native_channels_passed": 4,
+    "viewport_checks_passed": 10,
+    "keyboard_checks_passed": 8,
+    "legacy_compilation_matches": 8
+  },
+  "native_browser_zoom": "NOT_VERIFIED",
+  "db_registration": "NOT_APPLIED",
+  "effect_authority": false,
+  "native_execution_attested": false,
+  "photo_official": false,
+  "limitations": [
+    "Demo navigation only; no authenticated flows, backend actions or commercial claims verification.",
+    "Reflow 320 CSS px verified; browser zoom 200% and independent judgment pending.",
+    "No real DB registration of successor.",
+    "Candidate-only local evidence, not canonical CI accreditation."
+  ],
+  "learning_candidates": [
+    {
+      "code": "VISUAL-FIXED-CANVAS-REFLOW-001",
+      "repair": "Separate responsive UI from fixed artboards; horizontal and ancestor text clipping checks; permit legitimate vertical scroll.",
+      "status": "LOCAL_VALIDATED_EKB_PENDING"
+    },
+    {
+      "code": "VISUAL-SEMANTIC-NAVIGATION-001",
+      "repair": "Use semantic fragment links, keyboard Enter, focus destination and aria-current; local demo only.",
+      "status": "LOCAL_VALIDATED_EKB_PENDING"
+    },
+    {
+      "code": "VISUAL-TOKEN-COMPUTED-DRIFT-001",
+      "repair": "Normalize to manifest 400/500/600/700 weights and card radii 8/12/14/9999; inspect computed DOM.",
+      "status": "LOCAL_VALIDATED_EKB_PENDING"
+    },
+    {
+      "code": "VISUAL-TEMPLATE-NAV-TRANSFORM-001",
+      "repair": "Allow exact legacy navItem active and trailing-space forms; still require exactly four nodes.",
+      "status": "LOCAL_VALIDATED_EKB_PENDING"
+    }
+  ]
+}

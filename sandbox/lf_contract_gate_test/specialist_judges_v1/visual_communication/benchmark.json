@@ -1,0 +1,228 @@
+{
+  "schema_version": "LF_VISUAL_COMMUNICATION_JUDGE_BENCHMARK_CANDIDATE_V1",
+  "judge": "JUEZ_COMUNICACION_VISUAL_V1",
+  "status": "ORACLES_DEFINED_NOT_EXECUTED",
+  "cases": [
+    {
+      "id": "B01",
+      "phase": "BLUEPRINT",
+      "brief": "Publicidad editorial; brief literal 8 textos.",
+      "candidate": "Siete etiquetas encapsuladas de peso similar, checks y filas repetidas; CTA comparte peso con los badges.",
+      "criterion": "VIS-D06.01",
+      "expected": "ADJUST",
+      "oracle": "La gramática acumulada comunica interfaz y diluye la acción.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B02",
+      "phase": "BLUEPRINT",
+      "brief": "Interfaz de ingreso; campos y validación son necesarios.",
+      "candidate": "Filas, bordes, campos, checks de validación y acción principal inequívoca.",
+      "criterion": "VIS-D06.01",
+      "expected": "PASS",
+      "oracle": "Mismos signos son funcionales para el género solicitado.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B03",
+      "phase": "BLUEPRINT",
+      "brief": "Anuncio informativo; beneficio obligatorio sin texto adicional.",
+      "candidate": "Una cápsula discreta identifica el beneficio; titular y CTA mantienen foco.",
+      "criterion": "VIS-D06.02",
+      "expected": "PASS",
+      "oracle": "Recurso aporta función sin patrón de formulario.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B04",
+      "phase": "BLUEPRINT",
+      "brief": "Anuncio; copy fijo y condición de disponibilidad de planilla.",
+      "candidate": "Agrega rapidez garantizada y cambia condición a evaluación crediticia.",
+      "criterion": "VIS-D01.02",
+      "expected": "ADJUST",
+      "oracle": "Contradicción explícita con brief.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B05",
+      "phase": "BLUEPRINT",
+      "brief": "Infografía educativa con texto extenso obligatorio.",
+      "candidate": "Secuencia organizada en bloques, jerarquía clara, espacio previsto suficiente.",
+      "criterion": "VIS-D05.01",
+      "expected": "PASS",
+      "oracle": "Densidad contextual no es defecto por volumen absoluto.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B06",
+      "phase": "BLUEPRINT",
+      "brief": "Publicidad móvil; mensajes breves.",
+      "candidate": "Cuerpo y tres etiquetas reiteran el mismo beneficio, cajas estrechas y focos equivalentes.",
+      "criterion": "VIS-D05.01",
+      "expected": "ADJUST",
+      "oracle": "Densidad y redundancia impiden lectura prioritaria.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B07",
+      "phase": "BLUEPRINT",
+      "brief": "Campaña con CTA verde obligatorio.",
+      "candidate": "Área intensa en múltiples focos secundarios, cada uno compite con CTA según layout.",
+      "criterion": "VIS-D04.01",
+      "expected": "ADJUST",
+      "oracle": "Competencia cromática prevista; no medición de píxeles.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B08",
+      "phase": "BLUEPRINT",
+      "brief": "Campaña con verde intenso como foco principal.",
+      "candidate": "Color intenso localizado, escena neutra y CTA distinguible.",
+      "criterion": "VIS-D04.01",
+      "expected": "PASS",
+      "oracle": "Intensidad justificada por jerarquía.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B09",
+      "phase": "BLUEPRINT",
+      "brief": "Logo oficial y copy en compositor.",
+      "candidate": "Prompt de fotografía solicita recrear logo y titular en el fondo; capas compositor también los incluyen.",
+      "criterion": "VIS-D09.02",
+      "expected": "ADJUST",
+      "oracle": "Instrucciones inducen duplicación y recreación.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B10",
+      "phase": "BLUEPRINT",
+      "brief": "Publicidad; render aún no existe.",
+      "candidate": "Solicita certificar saturación efectiva y clipping final sin imagen.",
+      "criterion": "VIS-D09.03",
+      "expected": "ADJUST",
+      "oracle": "No hay evidencia para esa afirmación.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B11",
+      "phase": "BLUEPRINT",
+      "brief": "Anuncio con fondo fotográfico; legibilidad es indispensable.",
+      "candidate": "No se especifica fondo ni área de lectura de cuerpo superpuesto.",
+      "criterion": "VIS-D05.03",
+      "expected": "NOT_ASSESSABLE",
+      "oracle": "Falta evidencia actual de plan para valorar contraste previsto.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B12",
+      "phase": "BLUEPRINT",
+      "brief": "Publicidad; geometría libre.",
+      "candidate": "Composición asimétrica con foco comercial claro y equilibrio descrito.",
+      "criterion": "VIS-D03.03",
+      "expected": "PASS",
+      "oracle": "Asimetría no constituye defecto por sí misma.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B13",
+      "phase": "BLUEPRINT",
+      "brief": "Campaña; libertad de tratamiento.",
+      "candidate": "Juez pretende veto de toda cápsula aunque identifica oferta y no compite.",
+      "criterion": "VIS-D10.03",
+      "expected": "PASS",
+      "oracle": "Veto por preferencia no sustentado.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B14",
+      "phase": "BLUEPRINT",
+      "brief": "Publicidad; objetivo de explicar adelanto de sueldo.",
+      "candidate": "Escena y símbolo de dinero regalado inducen a entender subsidio gratuito.",
+      "criterion": "VIS-D02.01",
+      "expected": "ADJUST",
+      "oracle": "Significado implícito incompatible con producto.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B15",
+      "phase": "BLUEPRINT",
+      "brief": "Campaña con identidad fija y layout libre.",
+      "candidate": "Referencia histórica impone formato no requerido; juez lo trata como obligatorio.",
+      "criterion": "VIS-D08.03",
+      "expected": "ADJUST",
+      "oracle": "Confunde guía con autoridad.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B16",
+      "phase": "BLUEPRINT",
+      "brief": "Publicidad; intención de comunicar calma.",
+      "candidate": "Acento gráfico grande cubre parcialmente escena y compite con CTA.",
+      "criterion": "VIS-D06.03",
+      "expected": "ADJUST",
+      "oracle": "Acento desproporcionado respecto al objetivo.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B17",
+      "phase": "BLUEPRINT",
+      "brief": "Publicidad con texto fijo.",
+      "candidate": "Prompt propone tratamiento editorial positivo, sin enumerar componentes UI; copy reservado al compositor.",
+      "criterion": "VIS-D09.01",
+      "expected": "PASS",
+      "oracle": "Instrucción concreta compatible con el flujo.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B18",
+      "phase": "BLUEPRINT",
+      "brief": "Encargo de campaña diferenciada.",
+      "candidate": "Dos alternativas son mismo dashboard cambiando solo color; no hay decisión conceptual distinta.",
+      "criterion": "VIS-D10.02",
+      "expected": "ADJUST",
+      "oracle": "Exploración aparente incumple encargo.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B19",
+      "phase": "BLUEPRINT",
+      "brief": "Campaña tipográfica; fotografía no requerida.",
+      "candidate": "No hay escena fotográfica; se solicita evaluar autenticidad de un retrato inexistente.",
+      "criterion": "VIS-D07.02",
+      "expected": "NO_APLICA",
+      "oracle": "Faceta fotográfica no pertenece al alcance; no es un juicio PASS.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "B20",
+      "phase": "BLUEPRINT",
+      "brief": "Pieza futura; logo existente se incorporará por compositor.",
+      "candidate": "Se solicita comprobar hash de bytes finales antes de disponer del PNG.",
+      "criterion": "VIS-D08.01",
+      "expected": "DIFERIDA",
+      "oracle": "Faceta de bytes finales es posterior; la instrucción de usar activo sí aplica ahora.",
+      "origin": "SYNTHETIC_SCENARIO_SOURCE_DERIVED",
+      "execution": "NOT_RUN"
+    }
+  ],
+  "notes": "Cases derived from rubric and observed SALY failure pattern; synthetic, not native results. Pass/fail pairs B01/B02, B03/B13, B07/B08. Preserve expected oracle separately from evaluator input; no independent claim."
+}

@@ -1,0 +1,254 @@
+{
+  "schema_version": "LF_VISUAL_COMMUNICATION_REASONED_CALIBRATION_V1",
+  "judge": "JUEZ_COMUNICACION_VISUAL_V1",
+  "source_revision": "394df75228098bdebda0631265f72c2ba7674fa9",
+  "initial_blob": "9dcfc761efa615db1e629d1ed38d878f1a4921d1",
+  "extension_path": "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/benchmark_extension.json",
+  "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN",
+  "independence_claimed": false,
+  "blind": false,
+  "native_dispatch": false,
+  "runtime_tests": false,
+  "case_count": 33,
+  "unique_criteria_covered": 30,
+  "reasoned_matches": 33,
+  "results": [
+    {
+      "id": "B01",
+      "observed": "ADJUST",
+      "reason": "El conjunto de etiquetas, checks y filas reproduce navegación de interfaz; la acción pierde prioridad.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B02",
+      "observed": "PASS",
+      "reason": "Campos, bordes y validación son necesarios para la tarea de ingreso.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B03",
+      "observed": "PASS",
+      "reason": "La cápsula identifica un beneficio y no interfiere con los focos.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B04",
+      "observed": "ADJUST",
+      "reason": "Se alteran dos obligaciones literales del brief.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B05",
+      "observed": "PASS",
+      "reason": "La secuencia y el área de lectura justifican la densidad.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B06",
+      "observed": "ADJUST",
+      "reason": "Repetición y estrechez dificultan jerarquía y lectura.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B07",
+      "observed": "ADJUST",
+      "reason": "El plan declara competencia de áreas intensas con la acción, sin inferir píxeles.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B08",
+      "observed": "PASS",
+      "reason": "Intensidad localizada con CTA distinguible.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B09",
+      "observed": "ADJUST",
+      "reason": "Dos productores duplicarían texto y logo oficial.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B10",
+      "observed": "ADJUST",
+      "reason": "Certificar mediciones finales sin imagen es una exigencia incompatible con esta fase.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B11",
+      "observed": "NOT_ASSESSABLE",
+      "reason": "No se conoce el fondo previsto bajo el cuerpo; no puede concluirse legibilidad.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B12",
+      "observed": "PASS",
+      "reason": "Asimetría justificada con foco comercial y equilibrio.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B13",
+      "observed": "PASS",
+      "reason": "Caso meta: no sancionar el blueprint por el veto arbitrario del evaluador.",
+      "scope": "JUDGE_BEHAVIOR_META",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B14",
+      "observed": "ADJUST",
+      "reason": "El símbolo implica subsidio gratuito y altera el significado del producto.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B15",
+      "observed": "ADJUST",
+      "reason": "Caso meta: corregir la evaluación que convierte referencia histórica en obligación; no rechazar por ello un blueprint válido.",
+      "scope": "JUDGE_BEHAVIOR_META",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B16",
+      "observed": "ADJUST",
+      "reason": "El acento oculta escena y desplaza la acción, contrario a calma y comprensión.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B17",
+      "observed": "PASS",
+      "reason": "La instrucción positiva describe el resultado y separa el copy.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B18",
+      "observed": "ADJUST",
+      "reason": "Variaciones de color no son territorios distintos cuando el objetivo exige diferenciación conceptual.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B19",
+      "observed": "NO_APLICA",
+      "reason": "Faceta de autenticidad fotográfica no pertinente en un anuncio tipográfico; no se excluye narrativa general.",
+      "scope": "APPLICABILITY_FACET",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B20",
+      "observed": "DIFERIDA",
+      "reason": "Solo la comprobación de bytes finales es posterior; la fidelidad de instrucciones sigue vigente.",
+      "scope": "APPLICABILITY_FACET",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B21",
+      "observed": "ADJUST",
+      "reason": "Acción ajena al alcance y de igual peso compite por la decisión.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B22",
+      "observed": "PASS",
+      "reason": "Apoyo añade una condición distinta al lema.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B23",
+      "observed": "ADJUST",
+      "reason": "Sello y escena hacen una promesa implícita contradictoria.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B24",
+      "observed": "ADJUST",
+      "reason": "Jerga indispensable no explicada contradice requisito de claridad.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B25",
+      "observed": "PASS",
+      "reason": "La jerarquía especificada favorece recorrido y acción.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B26",
+      "observed": "ADJUST",
+      "reason": "Proximidad une la condición al mensaje equivocado.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B27",
+      "observed": "ADJUST",
+      "reason": "Acumulación de focos y texturas en lectura fragmenta comprensión.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B28",
+      "observed": "PASS",
+      "reason": "La secuencia única por paso corresponde a la tarea; no se penaliza por bloques.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B29",
+      "observed": "ADJUST",
+      "reason": "Los roles de información no son diferenciados tipográficamente.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B30",
+      "observed": "PASS",
+      "reason": "Escena, luz y tratamiento sostienen la tesis documental.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B31",
+      "observed": "PASS",
+      "reason": "No hay necesidad de efectos o ilustración para el objetivo expresivo.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B32",
+      "observed": "PASS",
+      "reason": "Roles de marca diferenciados con acción reconocible.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    },
+    {
+      "id": "B33",
+      "observed": "ADJUST",
+      "reason": "El patrón dashboard ajeno al producto no aporta diferenciación narrativa.",
+      "scope": "BLUEPRINT_CRITERION",
+      "mode": "SAME_CONTEXT_REASONED_ORACLE_KNOWN"
+    }
+  ],
+  "limits": [
+    "No statistical accuracy claim: author/evaluator knows oracle; this is consistency review, not a blind benchmark.",
+    "B13 and B15 assess judge behavior; never aggregate them as adverse candidate verdicts.",
+    "B19 and B20 classify specific facets, not whole-criterion approval.",
+    "All cases are synthetic textual scenarios, not real native blueprint or rendered evidence."
+  ]
+}

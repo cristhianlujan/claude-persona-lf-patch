@@ -176,10 +176,25 @@ def _keys(material):
     (program, predecessor stage, producing PR). The stage key makes reruns of
     one producer (several exits) a single consumable unit, so a chain cannot fork."""
     ids = material.get("predecessor_exit_comment_ids")
-    if not isinstance(ids, list) or not ids:
+    if not isinstance(ids, list):
         return []
     stage_keys = material.get("predecessor_stage_keys") or []
-    return [f"exit:{i}" for i in ids] + [k for k in stage_keys if isinstance(k, str)]
+    keys = [f"exit:{i}" for i in ids] + [k for k in stage_keys if isinstance(k, str)] if ids else []
+    # Opt-in exclusive stage reservation: unlike a predecessor key, this
+    # belongs to the whole program stage, including the origin. Reuse the
+    # same authenticated admission stream and all-or-nothing winner rule.
+    slot = material.get("exclusive_stage_key")
+    if slot is not None:
+        program, stage = material.get("program_sha256"), material.get("stage_id")
+        consumer = material.get("consumer") or {}
+        if (isinstance(program, str) and HEX64.fullmatch(program)
+                and isinstance(stage, str) and STAGE.fullmatch(stage)
+                and slot == f"exclusive-stage:{program}:{stage}"
+                and isinstance(consumer.get("run_id"), str) and consumer["run_id"].isdigit()):
+            keys.append(slot)
+        else:
+            return []
+    return keys
 
 
 def _owners(admissions):
@@ -207,7 +222,7 @@ def stage_key(program_sha256, verified_item):
 def admission_material(receiver, identity, spec, verified):
     """Shared canonical reservation identity for publisher and read-only consumer."""
     ids = [v["exit_comment_id"] for v in verified]
-    return {"program_sha256": identity["program_sha256"], "stage_id": spec["stage_id"],
+    material = {"program_sha256": identity["program_sha256"], "stage_id": spec["stage_id"],
                 "predecessor_exit_comment_ids": ids,
                 "predecessor_receipt_sha256s": [v["receipt_sha256"] for v in verified],
                 "predecessor_stage_keys": sorted({stage_key(identity["program_sha256"], v) for v in verified}),
@@ -217,6 +232,25 @@ def admission_material(receiver, identity, spec, verified):
                              "mandate_sha256": spec.get("consumer_mandate_sha256")},
                 "state": "SUCCESSOR_ADMITTED_NOT_COMPLETE",
                 "global_completion_attested": False, "effect_authority": False}
+    run = spec.get("exclusive_stage_run")
+    if run is not None:
+        require(isinstance(run, str) and run.isdigit() and run == str(receiver.run),
+                "PROGRAM_EXCLUSIVE_STAGE_RUN_INVALID")
+        material["exclusive_stage_key"] = f"exclusive-stage:{identity['program_sha256']}:{spec['stage_id']}"
+        material["consumer"]["run_id"] = run
+    return material
+
+
+def enable_exclusive_stage(receiver, program):
+    """Internal opt-in after a specialized contract is verified, never owner input.
+
+    A different run of the same mandate is a competing consumer. A failed
+    reservation requires explicit recovery; it cannot mint another evaluation.
+    """
+    require(isinstance(program, dict) and isinstance(program.get("_spec"), dict)
+            and program.get("admission_comment_id") is None
+            and str(receiver.run).isdigit(), "PROGRAM_EXCLUSIVE_STAGE_RUN_INVALID")
+    return {**program, "_spec": {**program["_spec"], "exclusive_stage_run": str(receiver.run)}}
 
 
 def read_predecessor_admission(receiver, identity, spec, verified):
@@ -325,7 +359,8 @@ def claim_program_stage(receiver, program):
     """Record consumption only after the local operation is admitted and open.
     A later local failure keeps the reservation with this same consumer, which
     can re-run idempotently; no other carrier can take it over."""
-    if program is None or not program["predecessors"]:
+    if program is None or (not program["predecessors"] and
+                           "exclusive_stage_run" not in program["_spec"]):
         return program
     # Re-verify at claim time: the exits must be unchanged since setup.
     verified = verify_predecessors(receiver, program["_spec"],

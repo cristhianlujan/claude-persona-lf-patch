@@ -1,0 +1,2306 @@
+{
+  "schema_version": "SALY_SOCIAL_BLUEPRINT_NATIVE_CONTEXT_PILOT_V1",
+  "scope": "CANDIDATE_NON_EFFECT",
+  "source_head": "75ac28e13dbeb0fd5f859ca766bca6651979098d",
+  "source_manifest_blob": "c8ee19e87546a8cc641d7423bd095b0df9db4ed7",
+  "rubric_blob": "5c1ac781e1917bd3b73b92195691a361a5b0f2e9",
+  "brief": {
+    "objective": "Explicar el adelanto de sueldo como opción para afrontar un imprevisto y recuperar el control del día, sin añadir promesas financieras.",
+    "audience": "Trabajadores peruanos con planilla.",
+    "label": "Adelanto de sueldo",
+    "kicker": "Tu sueldo, tu ritmo",
+    "headline": "Cuando surge un imprevisto,",
+    "emphasis": "tienes opciones.",
+    "body": "Conoce cómo acceder a parte del sueldo que ya trabajaste, antes de tu fecha de pago.",
+    "badge": "Sueldo ya trabajado",
+    "cta": "Conoce SALY",
+    "helper": "Sujeto a disponibilidad según tu planilla."
+  },
+  "strategy_response_unbound": {
+    "schema": "SALY_CREATIVE_STRATEGY_RESPONSE_V1",
+    "audience_hypothesis": "Una persona que ya trabajó y enfrenta un gasto imprevisto necesita entender que existe una opción, sin sentirse evaluada ni presionada.",
+    "alternatives": [
+      "Recuperar el ritmo del día",
+      "Explicar el mecanismo de adelanto"
+    ],
+    "selected": "Recuperar el ritmo del día",
+    "central_idea": "Una pausa breve devuelve perspectiva y permite continuar el día con opciones.",
+    "rationale": "La identificación con una situación cotidiana introduce la explicación concreta del sueldo trabajado; el CTA invita a conocer, no promete aprobación.",
+    "message_priority": [
+      "headline",
+      "emphasis",
+      "label",
+      "body",
+      "cta",
+      "badge",
+      "kicker",
+      "helper"
+    ],
+    "success_signal": "La persona comprende qué servicio es, qué sueldo puede conocer y qué acción puede realizar.",
+    "guardrails": [
+      "Conservar los ocho textos literales una sola vez.",
+      "No prometer desembolso, elegibilidad, rapidez, aprobación ni condiciones adicionales."
+    ]
+  },
+  "art_response_unbound": {
+    "schema": "SALY_ART_BLUEPRINT_RESPONSE_V2",
+    "concept": "El día sigue: una pausa cotidiana abre perspectiva, antes de retomar el ritmo.",
+    "exploration": [
+      "Pausa junto a la ventana",
+      "El tiempo recuperado"
+    ],
+    "rationale": "La primera tesis materializa el control del día mediante un momento real y una relación editorial abierta entre texto y escena; la alternativa abstracta enfatizaría tiempo pero podría disminuir identificación.",
+    "direction": {
+      "scene": "Un trabajador toma una pausa cerca de una ventana y mira su teléfono; gesto natural, encuadre con profundidad a la derecha, sin representación de aprobación ni entrega de dinero.",
+      "style": "Publicidad editorial documental asimétrica. Integrar textos abiertos con fotografía continua y utilizar un detalle verde pequeño dentro de la escena; no convertir la comunicación en módulos.",
+      "background": "Zona superior y franja izquierda de pared blanca cálida mate y escaso detalle; volumen visual y luz natural en el lado derecho inferior.",
+      "typography": "Inter; enunciado principal 64 y 74 px en peso 700, texto de apoyo 34 px, mensaje secundario 30 px, condición 24 px. Mantener roles diferenciados y lectura a tamaño móvil; tinta oscura sobre plano claro.",
+      "hierarchy": "Enunciado y resolución primero; categoría y antetítulo contextualizan; cuerpo y sueldo trabajado explican; CTA verde único y condición asociada. No hay otros controles comerciales.",
+      "visual_impact": "Composición asimétrica y escena continua con una sola tensión editorial entre mensaje y persona. Concentrar color intenso en la acción y pequeño detalle ambiental; preservar aire y no competir con CTA."
+    },
+    "backdrop_role": "white",
+    "layers": [
+      {
+        "id": "scene",
+        "kind": "generated",
+        "box": [
+          0,
+          0,
+          1080,
+          1350
+        ],
+        "instruction": "Una sola escena continua; proteger las zonas altas y de lectura izquierda descritas, con detalle concentrado abajo a la derecha.",
+        "copy_keys": [],
+        "color_roles": [],
+        "font_weight": null,
+        "text_layout": null,
+        "resource": "Escena editorial fotográfica vertical 4:5 de un trabajador peruano adulto durante una pausa en su jornada, junto a una ventana amplia de un espacio de trabajo cotidiano luminoso, tomando su teléfono con naturalidad sin mirar a cámara. Expresión serena y concentrada, luz lateral cálida, texturas auténticas de madera y pared clara, perspectiva documental de 50 mm. Composición para sobreimpresión posterior: el sujeto, manos, teléfono y elementos de detalle quedan en la mitad derecha a partir aproximadamente de x=535 y y=440 en un lienzo 1080 por 1350; la parte superior completa hasta y=430 y la franja izquierda x=0 a 520 hasta y=1010 son zonas de pared blanco cálido mate, uniformemente iluminadas, de valor alto y escaso detalle. La escena se prolonga naturalmente hacia el borde inferior y derecho; conservar sensación de profundidad y continuidad en una sola fotografía, no recuadros. Un pequeño detalle arquitectónico verde de marca, integrado en el lugar, acompaña el recorrido sin ser un foco independiente. Fotografía sin texto, letras, logotipos, pantallas legibles ni interfaces superpuestas; el compositor incorpora toda la comunicación comercial y marca."
+      },
+      {
+        "id": "logo",
+        "kind": "logo",
+        "box": [
+          0,
+          26,
+          288,
+          108
+        ],
+        "instruction": "Aplicar el activo oficial transparente sin recortarlo ni redibujarlo. Readback: ancho de archivo 1600, alto 600 y caja alfa [457,85,1143,515]. La caja compensada, con object-fit contain, proyecta huella visible de ancho 123.48 px y alto 77.40 px; alinea ópticamente la marca con el bloque editorial y mantiene libre el antetítulo.",
+        "copy_keys": [],
+        "color_roles": [],
+        "font_weight": null,
+        "text_layout": null,
+        "resource": "OFFICIAL_LOGO"
+      },
+      {
+        "id": "label",
+        "kind": "text",
+        "box": [
+          642,
+          70,
+          366,
+          42
+        ],
+        "instruction": "Identificación del servicio, tipografía abierta y discreta alineada al margen superior derecho.",
+        "copy_keys": [
+          "label"
+        ],
+        "color_roles": [
+          "secondary"
+        ],
+        "font_weight": 500,
+        "text_layout": {
+          "size_px": 26,
+          "line_height_px": 34,
+          "tracking_px": 0,
+          "align": "right",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "kicker",
+        "kind": "text",
+        "box": [
+          72,
+          174,
+          650,
+          42
+        ],
+        "instruction": "Antetítulo editorial abierto que introduce la promesa, sin contenedor.",
+        "copy_keys": [
+          "kicker"
+        ],
+        "color_roles": [
+          "secondary"
+        ],
+        "font_weight": 500,
+        "text_layout": {
+          "size_px": 32,
+          "line_height_px": 38,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "headline",
+        "kind": "text",
+        "box": [
+          72,
+          240,
+          936,
+          78
+        ],
+        "instruction": "Primera línea del enunciado principal, conservar coma y relación inmediata con el énfasis.",
+        "copy_keys": [
+          "headline"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 700,
+        "text_layout": {
+          "size_px": 64,
+          "line_height_px": 72,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "emphasis",
+        "kind": "text",
+        "box": [
+          72,
+          318,
+          936,
+          94
+        ],
+        "instruction": "Resolución del enunciado en continuidad tipográfica, sin cursiva ni gesto gráfico superpuesto.",
+        "copy_keys": [
+          "emphasis"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 700,
+        "text_layout": {
+          "size_px": 74,
+          "line_height_px": 84,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "body",
+        "kind": "text",
+        "box": [
+          72,
+          495,
+          440,
+          184
+        ],
+        "instruction": "Texto corrido en la zona de pared clara; lectura en cuatro líneas naturales sin fragmentarlo en beneficios.",
+        "copy_keys": [
+          "body"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 400,
+        "text_layout": {
+          "size_px": 34,
+          "line_height_px": 44,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "badge",
+        "kind": "text",
+        "box": [
+          72,
+          708,
+          440,
+          44
+        ],
+        "instruction": "Subrayado semántico mediante peso tipográfico, en una línea abierta vinculada al cuerpo; el nombre contractual badge no determina su forma visual.",
+        "copy_keys": [
+          "badge"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 600,
+        "text_layout": {
+          "size_px": 30,
+          "line_height_px": 38,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "action",
+        "kind": "cta",
+        "box": [
+          72,
+          825,
+          322,
+          80
+        ],
+        "instruction": "Única superficie de acción comercial, verde CTA oficial y texto blanco, con radio del compositor.",
+        "copy_keys": [
+          "cta"
+        ],
+        "color_roles": [
+          "cta",
+          "on_cta"
+        ],
+        "font_weight": 600,
+        "text_layout": {
+          "size_px": 32,
+          "line_height_px": 38,
+          "tracking_px": 0,
+          "align": "center",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null
+      },
+      {
+        "id": "helper",
+        "kind": "text",
+        "box": [
+          72,
+          924,
+          440,
+          70
+        ],
+        "instruction": "Condición de planilla en texto abierto legible bajo el CTA, sin alterar su contenido.",
+        "copy_keys": [
+          "helper"
+        ],
+        "color_roles": [
+          "secondary"
+        ],
+        "font_weight": 400,
+        "text_layout": {
+          "size_px": 24,
+          "line_height_px": 32,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      }
+    ],
+    "self_critique": "La superficie clara permite lectura prevista; se elimina todo beneficio adicional y toda repetición encapsulada. El detalle verde queda subordinado al CTA. Verificar fondo, legibilidad efectiva, fidelidad y recurso final después del render. Se compensó el margen transparente real del logo sin alterar sus bytes.",
+    "artistic_vision": {
+      "territories": [
+        {
+          "name": "Pausa junto a la ventana",
+          "approach": "Retrato documental en una pausa, con espacio negativo natural y mensaje abierto integrado en la pared iluminada.",
+          "benefit": "Identificación cotidiana y continuidad visual sin parecer una aplicación.",
+          "risk": "La fotografía podría ocupar la zona de lectura si no respeta composición.",
+          "counterfactual": "Si el sujeto invade la izquierda, pedir nuevo encuadre y conservar tesis."
+        },
+        {
+          "name": "El tiempo recuperado",
+          "approach": "Composición tipográfica abstracta centrada en el concepto de tiempo; una sombra de luz y gesto gráfico expresan avance sin retrato.",
+          "benefit": "Mayor síntesis y menor dependencia de una escena.",
+          "risk": "Puede parecer una campaña genérica y perder identificación con trabajadores.",
+          "counterfactual": "Conservar texto y comparar con narrativa documental para priorizar comprensión."
+        }
+      ],
+      "selected": "Pausa junto a la ventana",
+      "dimension_rationale": {
+        "scene": "El gesto cotidiano comunica una pausa, no la aprobación del producto.",
+        "style": "Lenguaje editorial y escena única evitan la gramática de formularios.",
+        "background": "Pared clara planificada como soporte natural de texto, no una colección de tarjetas.",
+        "typography": "Contraste de escala y pesos sin multiplicar tratamientos; espacio y líneas plausibles en el plan.",
+        "hierarchy": "Un foco principal y una acción comercial, secundarios abiertos y agrupados por función.",
+        "visual_impact": "Equilibrio de fotografía, masa tipográfica y acento verde discreto; croma y densidad estimados antes del render."
+      },
+      "source_use": {
+        "SALY_ATLAS": "V01–V04 orientan tesis, color por rol, contraste y composición editorial; no se usan como receta.",
+        "SALY_INTEGRAL_METHOD": "Se comparan estructuras antes de decidir recursos y se vincula escena, mensaje y acción."
+      },
+      "limitations": [
+        "Identidad candidata de manifiesto fijado; no se afirma resolución Supabase en este piloto local.",
+        "La foto aún no existe y los bytes del logo deben comprobarse fuera de Git.",
+        "La evaluación del plan no certifica saturación ni legibilidad de píxeles finales."
+      ]
+    }
+  },
+  "review_response_unbound": {
+    "schema": "SALY_BLUEPRINT_SPECIALIZED_REVIEW_RESPONSE_V2",
+    "criteria": {
+      "VIS-D01.01": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "emphasis",
+            "action"
+          ],
+          "source_refs": [
+            "brief",
+            "message_priority"
+          ],
+          "evidence": "El enunciado explica que hay opciones; Conoce SALY es una acción informativa inequívoca, no una aprobación.",
+          "action": "Preservar el foco principal y un solo CTA."
+        }
+      ],
+      "VIS-D01.02": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "label",
+            "kicker",
+            "headline",
+            "emphasis",
+            "body",
+            "badge",
+            "action",
+            "helper"
+          ],
+          "source_refs": [
+            "brief"
+          ],
+          "evidence": "Los ocho textos se asignan una vez a capas; no hay beneficios o condiciones añadidos en el recurso.",
+          "action": "Conservar copy y condición literalmente."
+        }
+      ],
+      "VIS-D01.03": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "body",
+            "badge",
+            "kicker"
+          ],
+          "source_refs": [
+            "brief"
+          ],
+          "evidence": "La línea de sueldo trabajado refuerza un concepto de producto relevante; no se multiplica en etiquetas redundantes.",
+          "action": "Mantener una sola línea de refuerzo en relación con el cuerpo."
+        }
+      ],
+      "VIS-D02.01": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "action"
+          ],
+          "source_refs": [
+            "brief",
+            "concept"
+          ],
+          "evidence": "Pausa con teléfono y texto de opciones no representan entrega de dinero ni aprobación.",
+          "action": "Conservar gesto cotidiano y ausencia de claims visuales."
+        }
+      ],
+      "VIS-D02.02": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "emphasis"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "La calma de la pausa y la resolución del mensaje se apoyan mutuamente.",
+          "action": "Conservar coherencia entre gesto y mensaje."
+        }
+      ],
+      "VIS-D02.03": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "brief"
+          ],
+          "evidence": "Texto directo y situación de trabajo contextual, sin jerga nueva ni promesas.",
+          "action": "Preservar registro cotidiano y literal."
+        }
+      ],
+      "VIS-D03.01": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "emphasis",
+            "body",
+            "action"
+          ],
+          "source_refs": [
+            "canvas"
+          ],
+          "evidence": "64/74 px dominan; 34 px explica; única superficie verde conduce a la acción.",
+          "action": "Mantener diferenciación de los focos."
+        }
+      ],
+      "VIS-D03.02": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "body",
+            "badge",
+            "action",
+            "helper"
+          ],
+          "source_refs": [
+            "canvas"
+          ],
+          "evidence": "Cuerpo y refuerzo comparten margen x72; CTA y condición están próximos y tienen una relación clara.",
+          "action": "Conservar agrupación sin encapsular textos."
+        }
+      ],
+      "VIS-D03.03": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "action"
+          ],
+          "source_refs": [
+            "canvas",
+            "direction"
+          ],
+          "evidence": "Masa tipográfica superior-izquierda y escena inferior-derecha forman contrapeso; no se exige simetría.",
+          "action": "Conservar tensión diagonal y área de lectura."
+        }
+      ],
+      "VIS-D04.01": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "action",
+            "headline"
+          ],
+          "source_refs": [
+            "identity",
+            "direction"
+          ],
+          "evidence": "CTA es único plano verde intenso; tinta oscura expresa jerarquía y el detalle ambiental es pequeño. Es estimación de plan.",
+          "action": "Confirmar área y contraste sobre imagen real; ajustar si el detalle compite."
+        },
+        {
+          "id": "RENDER",
+          "applicability": "DIFERIDA",
+          "phase": "RENDERED",
+          "reason": "La comprobación de la ejecución efectiva requiere imagen o bytes finales; no se confunde con evaluación de intención.",
+          "trigger": "Imagen materializada y recibos de recursos.",
+          "evidence_required": [
+            "PNG final y evidencia técnica pertinente"
+          ],
+          "status": null,
+          "layer_ids": [],
+          "source_refs": [],
+          "evidence": "",
+          "action": ""
+        }
+      ],
+      "VIS-D04.02": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "badge",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Una sola fotografía, textos abiertos y único CTA; el conjunto no acumula contenedores ni focos decorativos.",
+          "action": "Conservar economía de señales y comprobar el fondo final."
+        },
+        {
+          "id": "RENDER",
+          "applicability": "DIFERIDA",
+          "phase": "RENDERED",
+          "reason": "La comprobación de la ejecución efectiva requiere imagen o bytes finales; no se confunde con evaluación de intención.",
+          "trigger": "Imagen materializada y recibos de recursos.",
+          "evidence_required": [
+            "PNG final y evidencia técnica pertinente"
+          ],
+          "status": null,
+          "layer_ids": [],
+          "source_refs": [],
+          "evidence": "",
+          "action": ""
+        }
+      ],
+      "VIS-D04.03": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "body",
+            "action"
+          ],
+          "source_refs": [
+            "medium",
+            "canvas"
+          ],
+          "evidence": "Ocho textos agrupados por rol, una acción y una escena; no se propone una lista de decisiones simultáneas.",
+          "action": "Mantener jerarquía y validar lectura móvil en render."
+        }
+      ],
+      "VIS-D05.01": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "emphasis",
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "brief",
+            "canvas"
+          ],
+          "evidence": "La caja de cuerpo 440×184 prevé cuatro líneas a interlineado 44; la condición tiene dos líneas a 32; no se agrega copy.",
+          "action": "Conservar espacio previsto y medir clipping real después."
+        }
+      ],
+      "VIS-D05.02": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "kicker",
+            "headline",
+            "emphasis",
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Roles de tamaño y peso 32/64/74/34/24 diferencian contexto, foco, apoyo y condición.",
+          "action": "Conservar escala y continuidad del enunciado."
+        }
+      ],
+      "VIS-D05.03": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "identity",
+            "canvas"
+          ],
+          "evidence": "Se pide fondo mate de valor alto y tinta oscura; las zonas de lectura están explícitas. No se declara contraste raster.",
+          "action": "Confirmar contraste efectivo y fuente cargada en el render."
+        },
+        {
+          "id": "RENDER",
+          "applicability": "DIFERIDA",
+          "phase": "RENDERED",
+          "reason": "La comprobación de la ejecución efectiva requiere imagen o bytes finales; no se confunde con evaluación de intención.",
+          "trigger": "Imagen materializada y recibos de recursos.",
+          "evidence_required": [
+            "PNG final y evidencia técnica pertinente"
+          ],
+          "status": null,
+          "layer_ids": [],
+          "source_refs": [],
+          "evidence": "",
+          "action": ""
+        }
+      ],
+      "VIS-D06.01": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "label",
+            "kicker",
+            "badge",
+            "action"
+          ],
+          "source_refs": [
+            "medium"
+          ],
+          "evidence": "Identificaciones y refuerzo son líneas abiertas; solo la acción comercial tiene superficie funcional. No hay filas de inputs ni tarjetas.",
+          "action": "Conservar género editorial y no convertir el nombre badge en un contenedor."
+        }
+      ],
+      "VIS-D06.02": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "badge",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "El detalle ambiental relaciona marca y escena; el CTA identifica una acción; el refuerzo es tipográfico.",
+          "action": "Conservar recursos por su función, no prohibirlos por su nombre."
+        }
+      ],
+      "VIS-D06.03": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "emphasis",
+            "scene",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Acento principal tipográfico, comercial verde y ambiental pequeño se asignan a funciones distintas.",
+          "action": "Verificar que el detalle ambiental real no compita con CTA."
+        }
+      ],
+      "VIS-D07.01": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline"
+          ],
+          "source_refs": [
+            "concept",
+            "direction"
+          ],
+          "evidence": "Retrato documental, luz natural, tipografía editorial y pared de lectura corresponden a la misma tesis.",
+          "action": "Mantener dirección documental."
+        }
+      ],
+      "VIS-D07.02": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene"
+          ],
+          "source_refs": [
+            "brief",
+            "direction"
+          ],
+          "evidence": "Se especifica gesto de un trabajador durante una pausa y lugar cotidiano, sin simular una persona real ni aval externo.",
+          "action": "Conservar naturalidad, comprobar ejecución visual posterior."
+        },
+        {
+          "id": "RENDER",
+          "applicability": "DIFERIDA",
+          "phase": "RENDERED",
+          "reason": "La comprobación de la ejecución efectiva requiere imagen o bytes finales; no se confunde con evaluación de intención.",
+          "trigger": "Imagen materializada y recibos de recursos.",
+          "evidence_required": [
+            "PNG final y evidencia técnica pertinente"
+          ],
+          "status": null,
+          "layer_ids": [],
+          "source_refs": [],
+          "evidence": "",
+          "action": ""
+        }
+      ],
+      "VIS-D07.03": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "badge"
+          ],
+          "source_refs": [
+            "concept"
+          ],
+          "evidence": "La escena aporta identificación; no se introducen efectos que necesiten justificar complejidad adicional.",
+          "action": "Conservar expresión proporcional."
+        }
+      ],
+      "VIS-D08.01": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "logo",
+            "action"
+          ],
+          "source_refs": [
+            "identity"
+          ],
+          "evidence": "Logo queda reservado a activo oficial y CTA usa roles cta/on_cta; ningún prompt solicita recrearlos.",
+          "action": "Verificar hash de logo y color real al materializar."
+        },
+        {
+          "id": "RENDER",
+          "applicability": "DIFERIDA",
+          "phase": "RENDERED",
+          "reason": "La comprobación de la ejecución efectiva requiere imagen o bytes finales; no se confunde con evaluación de intención.",
+          "trigger": "Imagen materializada y recibos de recursos.",
+          "evidence_required": [
+            "PNG final y evidencia técnica pertinente"
+          ],
+          "status": null,
+          "layer_ids": [],
+          "source_refs": [],
+          "evidence": "",
+          "action": ""
+        }
+      ],
+      "VIS-D08.02": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "logo",
+            "scene",
+            "action",
+            "headline"
+          ],
+          "source_refs": [
+            "identity",
+            "direction"
+          ],
+          "evidence": "La caja ampliada del logo oficial proyecta ancho visible 123.48 px, casi el doble del previo, sin invadir etiqueta o antetítulo. Identidad y color funcional no se repiten como decoración.",
+          "action": "Conservar la caja compensada y verificar huella y legibilidad reales en captura."
+        }
+      ],
+      "VIS-D08.03": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "logo",
+            "action"
+          ],
+          "source_refs": [
+            "brief",
+            "identity"
+          ],
+          "evidence": "Requisitos de identidad y textos se preservan; la composición se decide por tesis, sin imponer layout histórico.",
+          "action": "Conservar autonomía dentro de requisitos vinculantes."
+        }
+      ],
+      "VIS-D09.01": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "badge"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Prompt da escena, relaciones, zonas y límites concretos; badge tiene tratamiento tipográfico positivo, no lista de controles.",
+          "action": "Transmitir solo las instrucciones de recursos que corresponde generar."
+        }
+      ],
+      "VIS-D09.02": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "logo",
+            "headline"
+          ],
+          "source_refs": [
+            "brief",
+            "direction"
+          ],
+          "evidence": "La escena no pide texto ni logo; compositor añade ocho textos y activo oficial; responsabilidades no se duplican.",
+          "action": "Mantener separación generador/compositor."
+        }
+      ],
+      "VIS-D09.03": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "logo"
+          ],
+          "source_refs": [
+            "identity",
+            "canvas"
+          ],
+          "evidence": "Plano y recurso solicitado se distinguen de bytes disponibles; no se declara render ni medición final.",
+          "action": "Verificar inventario, captura y QA antes de entregar pieza final."
+        },
+        {
+          "id": "RENDER",
+          "applicability": "DIFERIDA",
+          "phase": "RENDERED",
+          "reason": "La comprobación de la ejecución efectiva requiere imagen o bytes finales; no se confunde con evaluación de intención.",
+          "trigger": "Imagen materializada y recibos de recursos.",
+          "evidence_required": [
+            "PNG final y evidencia técnica pertinente"
+          ],
+          "status": null,
+          "layer_ids": [],
+          "source_refs": [],
+          "evidence": "",
+          "action": ""
+        }
+      ],
+      "VIS-D10.01": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline"
+          ],
+          "source_refs": [
+            "concept",
+            "medium"
+          ],
+          "evidence": "La pausa real y el espacio de luz sirven al mensaje, no imitan una app bancaria; no se exige novedad gratuita.",
+          "action": "Preservar tesis editorial y autenticidad."
+        }
+      ],
+      "VIS-D10.02": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene"
+          ],
+          "source_refs": [
+            "exploration"
+          ],
+          "evidence": "Alternativas descritas: relato documental con persona frente a solución tipográfica abstracta sin retrato. La diferencia es conceptual.",
+          "action": "Mantener la alternativa documental elegida."
+        }
+      ],
+      "VIS-D10.03": [
+        {
+          "id": "PLAN",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+          "trigger": "Brief y blueprint antes de producción.",
+          "evidence_required": [
+            "Instrucciones, capas o fuente indicada del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "action",
+            "badge",
+            "scene"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "CTA encapsulado tiene función comercial y los demás recursos se juzgan por su efecto; no hay veto por gusto.",
+          "action": "Conservar libertad contextual y el CTA funcional."
+        }
+      ]
+    }
+  },
+  "review_mode": "SAME_CONTEXT_COGNITIVE_REVIEW_NOT_INDEPENDENT",
+  "review_status": "REASONED_CORRECTION_THEN_PASS_PENDING_EXACT_RUNTIME_CONSUMPTION",
+  "native_dispatch": false,
+  "render_executed": false,
+  "effect_authority": false,
+  "prior_candidate": {
+    "source_commit": "bfbeb3dfffc1b477ec7932582c99498edd301fa7",
+    "source_blob": "8089fb24857725bea14089ffb865f222cdea0fd0",
+    "reason": "Nuevo readback de bytes oficiales; la revisión razonada inicial no fue consumida ni terminal."
+  },
+  "first_attempt": {
+    "art_response_unbound": {
+      "schema": "SALY_ART_BLUEPRINT_RESPONSE_V2",
+      "concept": "El día sigue: una pausa cotidiana abre perspectiva, antes de retomar el ritmo.",
+      "exploration": [
+        "Pausa junto a la ventana",
+        "El tiempo recuperado"
+      ],
+      "rationale": "La primera tesis materializa el control del día mediante un momento real y una relación editorial abierta entre texto y escena; la alternativa abstracta enfatizaría tiempo pero podría disminuir identificación.",
+      "direction": {
+        "scene": "Un trabajador toma una pausa cerca de una ventana y mira su teléfono; gesto natural, encuadre con profundidad a la derecha, sin representación de aprobación ni entrega de dinero.",
+        "style": "Publicidad editorial documental asimétrica. Integrar textos abiertos con fotografía continua y utilizar un detalle verde pequeño dentro de la escena; no convertir la comunicación en módulos.",
+        "background": "Zona superior y franja izquierda de pared blanca cálida mate y escaso detalle; volumen visual y luz natural en el lado derecho inferior.",
+        "typography": "Inter; enunciado principal 64 y 74 px en peso 700, texto de apoyo 34 px, mensaje secundario 30 px, condición 24 px. Mantener roles diferenciados y lectura a tamaño móvil; tinta oscura sobre plano claro.",
+        "hierarchy": "Enunciado y resolución primero; categoría y antetítulo contextualizan; cuerpo y sueldo trabajado explican; CTA verde único y condición asociada. No hay otros controles comerciales.",
+        "visual_impact": "Composición asimétrica y escena continua con una sola tensión editorial entre mensaje y persona. Concentrar color intenso en la acción y pequeño detalle ambiental; preservar aire y no competir con CTA."
+      },
+      "backdrop_role": "white",
+      "layers": [
+        {
+          "id": "scene",
+          "kind": "generated",
+          "box": [
+            0,
+            0,
+            1080,
+            1350
+          ],
+          "instruction": "Una sola escena continua; proteger las zonas altas y de lectura izquierda descritas, con detalle concentrado abajo a la derecha.",
+          "copy_keys": [],
+          "color_roles": [],
+          "font_weight": null,
+          "text_layout": null,
+          "resource": "Escena editorial fotográfica vertical 4:5 de un trabajador peruano adulto durante una pausa en su jornada, junto a una ventana amplia de un espacio de trabajo cotidiano luminoso, tomando su teléfono con naturalidad sin mirar a cámara. Expresión serena y concentrada, luz lateral cálida, texturas auténticas de madera y pared clara, perspectiva documental de 50 mm. Composición para sobreimpresión posterior: el sujeto, manos, teléfono y elementos de detalle quedan en la mitad derecha a partir aproximadamente de x=535 y y=440 en un lienzo 1080 por 1350; la parte superior completa hasta y=430 y la franja izquierda x=0 a 520 hasta y=1010 son zonas de pared blanco cálido mate, uniformemente iluminadas, de valor alto y escaso detalle. La escena se prolonga naturalmente hacia el borde inferior y derecho; conservar sensación de profundidad y continuidad en una sola fotografía, no recuadros. Un pequeño detalle arquitectónico verde de marca, integrado en el lugar, acompaña el recorrido sin ser un foco independiente. Fotografía sin texto, letras, logotipos, pantallas legibles ni interfaces superpuestas; el compositor incorpora toda la comunicación comercial y marca."
+        },
+        {
+          "id": "logo",
+          "kind": "logo",
+          "box": [
+            72,
+            60,
+            178,
+            58
+          ],
+          "instruction": "Aplicar el logo oficial transparente en la zona superior izquierda, sin redibujarlo. Readback del activo oficial: lienzo de ancho 1600 y alto 600; caja alfa [457,85,1143,515]. Con object-fit contain en la caja prevista, la huella visible tiene ancho 66.31 px y alto 41.57 px. Se conserva el hash original.",
+          "copy_keys": [],
+          "color_roles": [],
+          "font_weight": null,
+          "text_layout": null,
+          "resource": "OFFICIAL_LOGO"
+        },
+        {
+          "id": "label",
+          "kind": "text",
+          "box": [
+            642,
+            70,
+            366,
+            42
+          ],
+          "instruction": "Identificación del servicio, tipografía abierta y discreta alineada al margen superior derecho.",
+          "copy_keys": [
+            "label"
+          ],
+          "color_roles": [
+            "secondary"
+          ],
+          "font_weight": 500,
+          "text_layout": {
+            "size_px": 26,
+            "line_height_px": 34,
+            "tracking_px": 0,
+            "align": "right",
+            "vertical_align": "center",
+            "wrap": true
+          },
+          "resource": null
+        },
+        {
+          "id": "kicker",
+          "kind": "text",
+          "box": [
+            72,
+            174,
+            650,
+            42
+          ],
+          "instruction": "Antetítulo editorial abierto que introduce la promesa, sin contenedor.",
+          "copy_keys": [
+            "kicker"
+          ],
+          "color_roles": [
+            "secondary"
+          ],
+          "font_weight": 500,
+          "text_layout": {
+            "size_px": 32,
+            "line_height_px": 38,
+            "tracking_px": 0,
+            "align": "left",
+            "vertical_align": "center",
+            "wrap": true
+          },
+          "resource": null
+        },
+        {
+          "id": "headline",
+          "kind": "text",
+          "box": [
+            72,
+            240,
+            936,
+            78
+          ],
+          "instruction": "Primera línea del enunciado principal, conservar coma y relación inmediata con el énfasis.",
+          "copy_keys": [
+            "headline"
+          ],
+          "color_roles": [
+            "ink"
+          ],
+          "font_weight": 700,
+          "text_layout": {
+            "size_px": 64,
+            "line_height_px": 72,
+            "tracking_px": 0,
+            "align": "left",
+            "vertical_align": "center",
+            "wrap": true
+          },
+          "resource": null
+        },
+        {
+          "id": "emphasis",
+          "kind": "text",
+          "box": [
+            72,
+            318,
+            936,
+            94
+          ],
+          "instruction": "Resolución del enunciado en continuidad tipográfica, sin cursiva ni gesto gráfico superpuesto.",
+          "copy_keys": [
+            "emphasis"
+          ],
+          "color_roles": [
+            "ink"
+          ],
+          "font_weight": 700,
+          "text_layout": {
+            "size_px": 74,
+            "line_height_px": 84,
+            "tracking_px": 0,
+            "align": "left",
+            "vertical_align": "center",
+            "wrap": true
+          },
+          "resource": null
+        },
+        {
+          "id": "body",
+          "kind": "text",
+          "box": [
+            72,
+            495,
+            440,
+            184
+          ],
+          "instruction": "Texto corrido en la zona de pared clara; lectura en cuatro líneas naturales sin fragmentarlo en beneficios.",
+          "copy_keys": [
+            "body"
+          ],
+          "color_roles": [
+            "ink"
+          ],
+          "font_weight": 400,
+          "text_layout": {
+            "size_px": 34,
+            "line_height_px": 44,
+            "tracking_px": 0,
+            "align": "left",
+            "vertical_align": "center",
+            "wrap": true
+          },
+          "resource": null
+        },
+        {
+          "id": "badge",
+          "kind": "text",
+          "box": [
+            72,
+            708,
+            440,
+            44
+          ],
+          "instruction": "Subrayado semántico mediante peso tipográfico, en una línea abierta vinculada al cuerpo; el nombre contractual badge no determina su forma visual.",
+          "copy_keys": [
+            "badge"
+          ],
+          "color_roles": [
+            "ink"
+          ],
+          "font_weight": 600,
+          "text_layout": {
+            "size_px": 30,
+            "line_height_px": 38,
+            "tracking_px": 0,
+            "align": "left",
+            "vertical_align": "center",
+            "wrap": true
+          },
+          "resource": null
+        },
+        {
+          "id": "action",
+          "kind": "cta",
+          "box": [
+            72,
+            825,
+            322,
+            80
+          ],
+          "instruction": "Única superficie de acción comercial, verde CTA oficial y texto blanco, con radio del compositor.",
+          "copy_keys": [
+            "cta"
+          ],
+          "color_roles": [
+            "cta",
+            "on_cta"
+          ],
+          "font_weight": 600,
+          "text_layout": {
+            "size_px": 32,
+            "line_height_px": 38,
+            "tracking_px": 0,
+            "align": "center",
+            "vertical_align": "center",
+            "wrap": false
+          },
+          "resource": null
+        },
+        {
+          "id": "helper",
+          "kind": "text",
+          "box": [
+            72,
+            924,
+            440,
+            70
+          ],
+          "instruction": "Condición de planilla en texto abierto legible bajo el CTA, sin alterar su contenido.",
+          "copy_keys": [
+            "helper"
+          ],
+          "color_roles": [
+            "secondary"
+          ],
+          "font_weight": 400,
+          "text_layout": {
+            "size_px": 24,
+            "line_height_px": 32,
+            "tracking_px": 0,
+            "align": "left",
+            "vertical_align": "center",
+            "wrap": true
+          },
+          "resource": null
+        }
+      ],
+      "self_critique": "La superficie clara permite lectura prevista; se elimina todo beneficio adicional y toda repetición encapsulada. El detalle verde queda subordinado al CTA. Verificar fondo, legibilidad efectiva, fidelidad y recurso final después del render.",
+      "artistic_vision": {
+        "territories": [
+          {
+            "name": "Pausa junto a la ventana",
+            "approach": "Retrato documental en una pausa, con espacio negativo natural y mensaje abierto integrado en la pared iluminada.",
+            "benefit": "Identificación cotidiana y continuidad visual sin parecer una aplicación.",
+            "risk": "La fotografía podría ocupar la zona de lectura si no respeta composición.",
+            "counterfactual": "Si el sujeto invade la izquierda, pedir nuevo encuadre y conservar tesis."
+          },
+          {
+            "name": "El tiempo recuperado",
+            "approach": "Composición tipográfica abstracta centrada en el concepto de tiempo; una sombra de luz y gesto gráfico expresan avance sin retrato.",
+            "benefit": "Mayor síntesis y menor dependencia de una escena.",
+            "risk": "Puede parecer una campaña genérica y perder identificación con trabajadores.",
+            "counterfactual": "Conservar texto y comparar con narrativa documental para priorizar comprensión."
+          }
+        ],
+        "selected": "Pausa junto a la ventana",
+        "dimension_rationale": {
+          "scene": "El gesto cotidiano comunica una pausa, no la aprobación del producto.",
+          "style": "Lenguaje editorial y escena única evitan la gramática de formularios.",
+          "background": "Pared clara planificada como soporte natural de texto, no una colección de tarjetas.",
+          "typography": "Contraste de escala y pesos sin multiplicar tratamientos; espacio y líneas plausibles en el plan.",
+          "hierarchy": "Un foco principal y una acción comercial, secundarios abiertos y agrupados por función.",
+          "visual_impact": "Equilibrio de fotografía, masa tipográfica y acento verde discreto; croma y densidad estimados antes del render."
+        },
+        "source_use": {
+          "SALY_ATLAS": "V01–V04 orientan tesis, color por rol, contraste y composición editorial; no se usan como receta.",
+          "SALY_INTEGRAL_METHOD": "Se comparan estructuras antes de decidir recursos y se vincula escena, mensaje y acción."
+        },
+        "limitations": [
+          "Identidad candidata de manifiesto fijado; no se afirma resolución Supabase en este piloto local.",
+          "La foto aún no existe y los bytes del logo deben comprobarse fuera de Git.",
+          "La evaluación del plan no certifica saturación ni legibilidad de píxeles finales."
+        ]
+      }
+    },
+    "review_response_unbound": {
+      "schema": "SALY_BLUEPRINT_SPECIALIZED_REVIEW_RESPONSE_V2",
+      "criteria": {
+        "VIS-D01.01": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "headline",
+              "emphasis",
+              "action"
+            ],
+            "source_refs": [
+              "brief",
+              "message_priority"
+            ],
+            "evidence": "El enunciado explica que hay opciones; Conoce SALY es una acción informativa inequívoca, no una aprobación.",
+            "action": "Preservar el foco principal y un solo CTA."
+          }
+        ],
+        "VIS-D01.02": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "label",
+              "kicker",
+              "headline",
+              "emphasis",
+              "body",
+              "badge",
+              "action",
+              "helper"
+            ],
+            "source_refs": [
+              "brief"
+            ],
+            "evidence": "Los ocho textos se asignan una vez a capas; no hay beneficios o condiciones añadidos en el recurso.",
+            "action": "Conservar copy y condición literalmente."
+          }
+        ],
+        "VIS-D01.03": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "body",
+              "badge",
+              "kicker"
+            ],
+            "source_refs": [
+              "brief"
+            ],
+            "evidence": "La línea de sueldo trabajado refuerza un concepto de producto relevante; no se multiplica en etiquetas redundantes.",
+            "action": "Mantener una sola línea de refuerzo en relación con el cuerpo."
+          }
+        ],
+        "VIS-D02.01": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "headline",
+              "action"
+            ],
+            "source_refs": [
+              "brief",
+              "concept"
+            ],
+            "evidence": "Pausa con teléfono y texto de opciones no representan entrega de dinero ni aprobación.",
+            "action": "Conservar gesto cotidiano y ausencia de claims visuales."
+          }
+        ],
+        "VIS-D02.02": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "headline",
+              "emphasis"
+            ],
+            "source_refs": [
+              "direction"
+            ],
+            "evidence": "La calma de la pausa y la resolución del mensaje se apoyan mutuamente.",
+            "action": "Conservar coherencia entre gesto y mensaje."
+          }
+        ],
+        "VIS-D02.03": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "body",
+              "helper"
+            ],
+            "source_refs": [
+              "brief"
+            ],
+            "evidence": "Texto directo y situación de trabajo contextual, sin jerga nueva ni promesas.",
+            "action": "Preservar registro cotidiano y literal."
+          }
+        ],
+        "VIS-D03.01": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "headline",
+              "emphasis",
+              "body",
+              "action"
+            ],
+            "source_refs": [
+              "canvas"
+            ],
+            "evidence": "64/74 px dominan; 34 px explica; única superficie verde conduce a la acción.",
+            "action": "Mantener diferenciación de los focos."
+          }
+        ],
+        "VIS-D03.02": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "body",
+              "badge",
+              "action",
+              "helper"
+            ],
+            "source_refs": [
+              "canvas"
+            ],
+            "evidence": "Cuerpo y refuerzo comparten margen x72; CTA y condición están próximos y tienen una relación clara.",
+            "action": "Conservar agrupación sin encapsular textos."
+          }
+        ],
+        "VIS-D03.03": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "headline",
+              "action"
+            ],
+            "source_refs": [
+              "canvas",
+              "direction"
+            ],
+            "evidence": "Masa tipográfica superior-izquierda y escena inferior-derecha forman contrapeso; no se exige simetría.",
+            "action": "Conservar tensión diagonal y área de lectura."
+          }
+        ],
+        "VIS-D04.01": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "action",
+              "headline"
+            ],
+            "source_refs": [
+              "identity",
+              "direction"
+            ],
+            "evidence": "CTA es único plano verde intenso; tinta oscura expresa jerarquía y el detalle ambiental es pequeño. Es estimación de plan.",
+            "action": "Confirmar área y contraste sobre imagen real; ajustar si el detalle compite."
+          },
+          {
+            "id": "RENDER",
+            "applicability": "DIFERIDA",
+            "phase": "RENDERED",
+            "reason": "La comprobación de la ejecución efectiva requiere imagen o bytes finales; no se confunde con evaluación de intención.",
+            "trigger": "Imagen materializada y recibos de recursos.",
+            "evidence_required": [
+              "PNG final y evidencia técnica pertinente"
+            ],
+            "status": null,
+            "layer_ids": [],
+            "source_refs": [],
+            "evidence": "",
+            "action": ""
+          }
+        ],
+        "VIS-D04.02": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "badge",
+              "action"
+            ],
+            "source_refs": [
+              "direction"
+            ],
+            "evidence": "Una sola fotografía, textos abiertos y único CTA; el conjunto no acumula contenedores ni focos decorativos.",
+            "action": "Conservar economía de señales y comprobar el fondo final."
+          },
+          {
+            "id": "RENDER",
+            "applicability": "DIFERIDA",
+            "phase": "RENDERED",
+            "reason": "La comprobación de la ejecución efectiva requiere imagen o bytes finales; no se confunde con evaluación de intención.",
+            "trigger": "Imagen materializada y recibos de recursos.",
+            "evidence_required": [
+              "PNG final y evidencia técnica pertinente"
+            ],
+            "status": null,
+            "layer_ids": [],
+            "source_refs": [],
+            "evidence": "",
+            "action": ""
+          }
+        ],
+        "VIS-D04.03": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "headline",
+              "body",
+              "action"
+            ],
+            "source_refs": [
+              "medium",
+              "canvas"
+            ],
+            "evidence": "Ocho textos agrupados por rol, una acción y una escena; no se propone una lista de decisiones simultáneas.",
+            "action": "Mantener jerarquía y validar lectura móvil en render."
+          }
+        ],
+        "VIS-D05.01": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "headline",
+              "emphasis",
+              "body",
+              "helper"
+            ],
+            "source_refs": [
+              "brief",
+              "canvas"
+            ],
+            "evidence": "La caja de cuerpo 440×184 prevé cuatro líneas a interlineado 44; la condición tiene dos líneas a 32; no se agrega copy.",
+            "action": "Conservar espacio previsto y medir clipping real después."
+          }
+        ],
+        "VIS-D05.02": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "kicker",
+              "headline",
+              "emphasis",
+              "body",
+              "helper"
+            ],
+            "source_refs": [
+              "direction"
+            ],
+            "evidence": "Roles de tamaño y peso 32/64/74/34/24 diferencian contexto, foco, apoyo y condición.",
+            "action": "Conservar escala y continuidad del enunciado."
+          }
+        ],
+        "VIS-D05.03": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "body",
+              "helper"
+            ],
+            "source_refs": [
+              "identity",
+              "canvas"
+            ],
+            "evidence": "Se pide fondo mate de valor alto y tinta oscura; las zonas de lectura están explícitas. No se declara contraste raster.",
+            "action": "Confirmar contraste efectivo y fuente cargada en el render."
+          },
+          {
+            "id": "RENDER",
+            "applicability": "DIFERIDA",
+            "phase": "RENDERED",
+            "reason": "La comprobación de la ejecución efectiva requiere imagen o bytes finales; no se confunde con evaluación de intención.",
+            "trigger": "Imagen materializada y recibos de recursos.",
+            "evidence_required": [
+              "PNG final y evidencia técnica pertinente"
+            ],
+            "status": null,
+            "layer_ids": [],
+            "source_refs": [],
+            "evidence": "",
+            "action": ""
+          }
+        ],
+        "VIS-D06.01": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "label",
+              "kicker",
+              "badge",
+              "action"
+            ],
+            "source_refs": [
+              "medium"
+            ],
+            "evidence": "Identificaciones y refuerzo son líneas abiertas; solo la acción comercial tiene superficie funcional. No hay filas de inputs ni tarjetas.",
+            "action": "Conservar género editorial y no convertir el nombre badge en un contenedor."
+          }
+        ],
+        "VIS-D06.02": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "badge",
+              "action"
+            ],
+            "source_refs": [
+              "direction"
+            ],
+            "evidence": "El detalle ambiental relaciona marca y escena; el CTA identifica una acción; el refuerzo es tipográfico.",
+            "action": "Conservar recursos por su función, no prohibirlos por su nombre."
+          }
+        ],
+        "VIS-D06.03": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "headline",
+              "emphasis",
+              "scene",
+              "action"
+            ],
+            "source_refs": [
+              "direction"
+            ],
+            "evidence": "Acento principal tipográfico, comercial verde y ambiental pequeño se asignan a funciones distintas.",
+            "action": "Verificar que el detalle ambiental real no compita con CTA."
+          }
+        ],
+        "VIS-D07.01": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "headline"
+            ],
+            "source_refs": [
+              "concept",
+              "direction"
+            ],
+            "evidence": "Retrato documental, luz natural, tipografía editorial y pared de lectura corresponden a la misma tesis.",
+            "action": "Mantener dirección documental."
+          }
+        ],
+        "VIS-D07.02": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene"
+            ],
+            "source_refs": [
+              "brief",
+              "direction"
+            ],
+            "evidence": "Se especifica gesto de un trabajador durante una pausa y lugar cotidiano, sin simular una persona real ni aval externo.",
+            "action": "Conservar naturalidad, comprobar ejecución visual posterior."
+          },
+          {
+            "id": "RENDER",
+            "applicability": "DIFERIDA",
+            "phase": "RENDERED",
+            "reason": "La comprobación de la ejecución efectiva requiere imagen o bytes finales; no se confunde con evaluación de intención.",
+            "trigger": "Imagen materializada y recibos de recursos.",
+            "evidence_required": [
+              "PNG final y evidencia técnica pertinente"
+            ],
+            "status": null,
+            "layer_ids": [],
+            "source_refs": [],
+            "evidence": "",
+            "action": ""
+          }
+        ],
+        "VIS-D07.03": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "headline",
+              "badge"
+            ],
+            "source_refs": [
+              "concept"
+            ],
+            "evidence": "La escena aporta identificación; no se introducen efectos que necesiten justificar complejidad adicional.",
+            "action": "Conservar expresión proporcional."
+          }
+        ],
+        "VIS-D08.01": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "logo",
+              "action"
+            ],
+            "source_refs": [
+              "identity"
+            ],
+            "evidence": "Logo queda reservado a activo oficial y CTA usa roles cta/on_cta; ningún prompt solicita recrearlos.",
+            "action": "Verificar hash de logo y color real al materializar."
+          },
+          {
+            "id": "RENDER",
+            "applicability": "DIFERIDA",
+            "phase": "RENDERED",
+            "reason": "La comprobación de la ejecución efectiva requiere imagen o bytes finales; no se confunde con evaluación de intención.",
+            "trigger": "Imagen materializada y recibos de recursos.",
+            "evidence_required": [
+              "PNG final y evidencia técnica pertinente"
+            ],
+            "status": null,
+            "layer_ids": [],
+            "source_refs": [],
+            "evidence": "",
+            "action": ""
+          }
+        ],
+        "VIS-D08.02": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "ADJUST",
+            "layer_ids": [
+              "logo"
+            ],
+            "source_refs": [
+              "identity",
+              "canvas"
+            ],
+            "evidence": "La caja propuesta para logo, según el readback incorporado a la instrucción de capa, produce una huella de ancho 66.31 px; a una vista de 375 px representa aproximadamente 23 px y debilita reconocimiento de marca.",
+            "action": "Ampliar la caja del archivo transparente, manteniendo su hash, proporción y zona superior; compensar el margen alfa sin recortar ni redibujar el activo."
+          }
+        ],
+        "VIS-D08.03": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "logo",
+              "action"
+            ],
+            "source_refs": [
+              "brief",
+              "identity"
+            ],
+            "evidence": "Requisitos de identidad y textos se preservan; la composición se decide por tesis, sin imponer layout histórico.",
+            "action": "Conservar autonomía dentro de requisitos vinculantes."
+          }
+        ],
+        "VIS-D09.01": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "badge"
+            ],
+            "source_refs": [
+              "direction"
+            ],
+            "evidence": "Prompt da escena, relaciones, zonas y límites concretos; badge tiene tratamiento tipográfico positivo, no lista de controles.",
+            "action": "Transmitir solo las instrucciones de recursos que corresponde generar."
+          }
+        ],
+        "VIS-D09.02": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "logo",
+              "headline"
+            ],
+            "source_refs": [
+              "brief",
+              "direction"
+            ],
+            "evidence": "La escena no pide texto ni logo; compositor añade ocho textos y activo oficial; responsabilidades no se duplican.",
+            "action": "Mantener separación generador/compositor."
+          }
+        ],
+        "VIS-D09.03": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "logo"
+            ],
+            "source_refs": [
+              "identity",
+              "canvas"
+            ],
+            "evidence": "Plano y recurso solicitado se distinguen de bytes disponibles; no se declara render ni medición final.",
+            "action": "Verificar inventario, captura y QA antes de entregar pieza final."
+          },
+          {
+            "id": "RENDER",
+            "applicability": "DIFERIDA",
+            "phase": "RENDERED",
+            "reason": "La comprobación de la ejecución efectiva requiere imagen o bytes finales; no se confunde con evaluación de intención.",
+            "trigger": "Imagen materializada y recibos de recursos.",
+            "evidence_required": [
+              "PNG final y evidencia técnica pertinente"
+            ],
+            "status": null,
+            "layer_ids": [],
+            "source_refs": [],
+            "evidence": "",
+            "action": ""
+          }
+        ],
+        "VIS-D10.01": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene",
+              "headline"
+            ],
+            "source_refs": [
+              "concept",
+              "medium"
+            ],
+            "evidence": "La pausa real y el espacio de luz sirven al mensaje, no imitan una app bancaria; no se exige novedad gratuita.",
+            "action": "Preservar tesis editorial y autenticidad."
+          }
+        ],
+        "VIS-D10.02": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "scene"
+            ],
+            "source_refs": [
+              "exploration"
+            ],
+            "evidence": "Alternativas descritas: relato documental con persona frente a solución tipográfica abstracta sin retrato. La diferencia es conceptual.",
+            "action": "Mantener la alternativa documental elegida."
+          }
+        ],
+        "VIS-D10.03": [
+          {
+            "id": "PLAN",
+            "applicability": "APLICA",
+            "phase": "BLUEPRINT",
+            "reason": "Faceta prevista del criterio pertinente al anuncio editorial y al encargo actual.",
+            "trigger": "Brief y blueprint antes de producción.",
+            "evidence_required": [
+              "Instrucciones, capas o fuente indicada del plan"
+            ],
+            "status": "PASS",
+            "layer_ids": [
+              "action",
+              "badge",
+              "scene"
+            ],
+            "source_refs": [
+              "direction"
+            ],
+            "evidence": "CTA encapsulado tiene función comercial y los demás recursos se juzgan por su efecto; no hay veto por gusto.",
+            "action": "Conservar libertad contextual y el CTA funcional."
+          }
+        ]
+      }
+    },
+    "expected_state": "RETURN_TO_ART_DIRECTION"
+  },
+  "logo_readback": {
+    "source": "https://drive.google.com/file/d/1rbB5SbrzziEf5fvqzovNa5GDuUWfDXK0/view",
+    "sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+    "dimensions": [
+      1600,
+      600
+    ],
+    "alpha_bbox": [
+      457,
+      85,
+      1143,
+      515
+    ],
+    "old_box": [
+      72,
+      60,
+      178,
+      58
+    ],
+    "old_visible_px": [
+      66.31333333333333,
+      41.56666666666667
+    ],
+    "new_box": [
+      0,
+      26,
+      288,
+      108
+    ],
+    "new_visible_px": [
+      123.48,
+      77.4
+    ],
+    "measurement": "Local sha256sum and PIL Image.getbbox; official bytes not committed. Projected contain geometry, not rendered pixels."
+  }
+}

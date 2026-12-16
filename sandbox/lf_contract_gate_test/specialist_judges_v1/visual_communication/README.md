@@ -1,0 +1,17 @@
+# JUEZ_COMUNICACION_VISUAL_V1 — candidato transversal
+
+Estado: CANDIDATO, no registrado ni activado. Alcance de implementación: definición cognitiva y banco inicial para BLUEPRINT; RENDERED definido únicamente como frontera futura. Cero autoridad de efecto. No se exige modelo distinto, evaluación independiente ni cambio de Router.
+
+## Fuentes y decisión
+- `LF_JUDGE_UPDATER` SKILL.md v0.4 (revisión 9aafd11e4aeab04d9d4818488fc5f74c93fa215d) limitado al piloto J18 de actualización, no es creador de jueces. Se reutiliza su método W3/W4/W6 de especialización, oráculo, negativos y calibración; no sus pesos, casos ni autoridad.
+- `specialist_judges_v1/README_v2_6.md` y `fuentes/rubrica_y_piloto_v1_5.md` (JUEZ_DATOS) fundamentan descriptor, inventario completo, selección de aplicabilidad, evidencia y no promedio de fallos. El lector V2.6 está fijado a DATOS; no se registra como VIGENTE ni se modifica ese lector sin demostrar compatibilidad.
+- Ruta candidata SALY `scripts/saly_creative_blueprint_handoff_v1.py` ya tiene cinco lentes y ciclo de tres evaluaciones. Se mantiene por compatibilidad hasta calificar el nuevo adaptador, que deberá proyectar cada criterio activo a sus lentes existentes; no construir otro ciclo, contador ni escritor. El nuevo perfil tiene 10 dimensiones y 30 criterios, cada uno con patrón, antipatrón, evidencia y casos positivo/negativo.
+
+## Procedimiento cognitivo ejecutable como rol nativo
+1. Recibe brief, objetivo, audiencia, medio, fase, identidad aplicable y artefacto exacto. No usa la justificación del autor como sustituto de evidencia. Si falta el artefacto no emitir veredicto.
+2. Lee la totalidad de rubric.json. Emite por ID una o más facetas justificadas: APLICA, NO_APLICA, DIFERIDA, INCIERTA. Cada decisión incluye activador, etapa, motivo y evidencia requerida. No ocultar obligación explícita ni confundir falta de evidencia con exclusión. Distinguir facetas previstas de mediciones finales. No tratar un estilo como norma.
+3. Evalúa facetas activas con evidencia localizada en capa, campo o fuente; resultado PASS, ADJUST o NOT_ASSESSABLE. Para ajuste: defecto, efecto sobre objetivo, instrucción positiva de corrección y qué preservar. No construye la solución ni modifica el brief. Si la evidencia no demuestra defecto, no penaliza por preferencia. Consolida sin compensación: un ADJUST material impide entrega, una incertidumbre material impide PASS. No atribuir juicio de imagen a un blueprint.
+4. El receptor actual conserva historial, devuelve al director y reevalúa el conjunto hasta tres oportunidades totales; luego detiene. El futuro adaptador debe obtener presupuesto y recibo de Harness, no reiniciar contador por sesión. Rúbrica candidata no concede efecto ni modifica otras especialidades.
+
+## Calificación
+benchmark.json contiene 20 casos sintéticos congelados con oráculo separado y controles de discriminación. Ejecutar evaluación nativa sin mostrar expected/oracle al evaluador (mismo contexto permitido, no independencia), registrar resultados contra oráculo, falsos positivos, falsos negativos, faltas de evidencia y casos no aplicables. No acreditar precisión de clasificación por validación de JSON. Calificar sobre casos reales del blueprint SALY cuando se disponga de él; no usar imagen generada como prueba de blueprint no observado. Pendiente adaptador de catálogo/proyección, integración Harness y benchmark nativo. No activar hasta comprobar compatibilidad y consumidor real.
