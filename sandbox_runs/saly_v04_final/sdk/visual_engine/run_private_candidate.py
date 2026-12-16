@@ -27,7 +27,13 @@ def main():
     parser.add_argument('--standard-version-id', type=int)
     parser.add_argument('--context-id', type=int)
     parser.add_argument('--standard-manifest-sha256')
+    parser.add_argument('--render-blueprint', action='store_true', help='Materialize a complete identity-bound candidate blueprint; no semantic QA.')
+    parser.add_argument('--resource-bindings', type=Path, help='Explicit local logo, font and generated-image registry with hashes.')
     args = parser.parse_args()
+    if args.render_blueprint and (not args.identity_only or args.resource_bindings is None):
+        parser.error('--render-blueprint requires --identity-only and --resource-bindings')
+    if args.resource_bindings is not None and not args.render_blueprint:
+        parser.error('--resource-bindings requires --render-blueprint')
     full_blueprint = args.art_only and not args.legacy_art_parameters
     db_identity = full_blueprint and args.identity_source != 'file'
     if db_identity:
@@ -108,6 +114,11 @@ def main():
                         packet, json.loads(args.art_response.read_text(encoding='utf-8')), strategy, identity)
                     if args.identity_only:
                         result = bind_identity_snapshot(result, strategy, identity)
+                        if args.render_blueprint:
+                            from blueprint_render import materialize
+                            from renderer import capture_artboard
+                            result = materialize(result, json.loads(args.resource_bindings.read_text(encoding='utf-8')),
+                                                 args.output_dir, capture_artboard)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         binding, colors = verify_private_candidate(spec)

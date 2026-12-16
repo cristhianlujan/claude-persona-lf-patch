@@ -403,6 +403,30 @@ body{{width:1600px;height:900px}} .canvas{{padding:34px 44px}} .grid{{display:gr
 </div></div></body></html>'''
 
 
+
+def capture_artboard(html, size, routes, audit_js):
+    """P5 offline browser capture for a complete blueprint (no template bypass)."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get('SALY_CHROMIUM_PATH','/usr/bin/chromium'), args=['--no-sandbox','--disable-gpu'])
+        try:
+            page = browser.new_page(viewport={'width':size[0],'height':size[1]}, device_scale_factor=1)
+            def local(route):
+                value = routes.get(route.request.url)
+                if value is None:
+                    route.abort()
+                else:
+                    route.fulfill(content_type=value[0], body=value[1], headers={'access-control-allow-origin':'*'})
+            page.route('**/*', local)
+            page.set_content(html, wait_until='load')
+            page.evaluate('document.fonts.ready')
+            page.locator('img').evaluate_all('(imgs)=>Promise.all(imgs.map(i=>i.decode()))')
+            audit = page.evaluate(audit_js)
+            png = page.screenshot(animations='disabled')
+            return png, audit
+        finally:
+            browser.close()
+
+
 def render_html(name: str, html: str, size: tuple[int, int], out_path: Path, *, resolution=None, synthetic=False, private_candidate=None, creative_brief=None) -> dict:
     binding = None
     ui = None
