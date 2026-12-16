@@ -62,6 +62,55 @@ class PaseRecovery(unittest.TestCase):
             "workflow_run":{"id":run["id"],"head_sha":receiver.head}}
         return run,artifact,raw
 
+    def test_native_transient_read_burst_stays_in_existing_wait(self):
+        wait=m["await_native_response"]
+        code="NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503"
+        binding={"phase":"EVALUATE","dispatch_id":1,"execution_id":"fixture-parent"}
+        for mode in ("recover","exhaust","permanent"):
+            with self.subTest(mode=mode):
+                clock=[0.0]
+                calls=[]
+                def sleep(seconds):
+                    clock[0]+=seconds
+                def comments():
+                    calls.append(clock[0])
+                    if mode=="permanent":
+                        raise RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:403")
+                    if mode=="exhaust" or len(calls)<=3:
+                        raise RuntimeError(code)
+                    return [{"id":22}]
+                receiver=SimpleNamespace(repo="fixture/repo",head_current=lambda:True,comments=comments)
+                renewals=[]
+                def collect(*args):
+                    return [({"id":22},{"material":'{"verdict":"PASS"}',"material_sha256":"fixture"})]
+                with patch.object(time,"monotonic",side_effect=lambda:clock[0]), patch.object(time,"sleep",side_effect=sleep), patch.dict(wait.__globals__,{
+                    "verify_native_tracking_issue":lambda receiver:7,
+                    "renew_native_wait_lease":lambda receiver,binding,ttl:renewals.append((binding,ttl)),
+                    "collect_claim_responses":collect}):
+                    args=(receiver,{"binding":binding},{"id":21},7,None,None,None,{"owner_rejections":[]},0,
+                          {"windows":1,"window":12,"ttl":60,"wait_limit":None,"hard_limit":None})
+                    if mode=="recover":
+                        rb=wait(*args)
+                        self.assertEqual(rb["response_comment_id"],22)
+                        self.assertEqual(rb["request_comment_id"],21)
+                        self.assertEqual(rb["material"],{"verdict":"PASS"})
+                        self.assertEqual(len(calls),4)
+                    elif mode=="exhaust":
+                        with self.assertRaisesRegex(RuntimeError,code+":NONTERMINAL") as exc:
+                            wait(*args)
+                        self.assertFalse(exc.exception.wait_evidence["terminal_response_allowed"])
+                        self.assertEqual(exc.exception.wait_evidence["repair_attempts_charged"],0)
+                        self.assertGreater(exc.exception.wait_evidence["transport_bursts"],0)
+                        self.assertEqual(exc.exception.wait_evidence["binding"],binding)
+                        self.assertEqual(clock[0],12)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError,":403") as exc:
+                            wait(*args)
+                        self.assertFalse(hasattr(exc.exception,"wait_evidence"))
+                        self.assertEqual(len(calls),1)
+                    self.assertEqual(renewals,[(binding,60)])
+        print("LF_NATIVE_TRANSIENT_READ_WINDOW_PASS recovered=true bounded=true permanent_refused=true no_material_charge=true",flush=True)
+
     def test_recovery_workflow_preserves_archive_before_successor(self):
         workflow=(p.ROOT/".github/workflows/pase.yml").read_text(encoding="utf-8")
         concurrency=workflow.split("\nconcurrency:\n",1)[1].split("\njobs:\n",1)[0]

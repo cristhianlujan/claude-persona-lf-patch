@@ -1273,6 +1273,13 @@ def collect_claim_responses(receiver, public, posted, owner, canonical, canonica
     return matches
 
 
+NATIVE_TRANSIENT_COMMENT_ERRORS = {
+    "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:502",
+    "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503",
+    "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:504",
+}
+
+
 def poll_native_comments(receiver, deadline):
     """Retry only transient, read-only polling failures; never replay a POST."""
     delays=(1,2)
@@ -1283,11 +1290,8 @@ def poll_native_comments(receiver, deadline):
         try:
             return receiver.comments()
         except RuntimeError as exc:
-            if str(exc) not in {
-                "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:502",
-                "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503",
-                "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:504",
-            } or attempt>=len(delays) or time.monotonic()+delays[attempt]>=deadline:
+            if (str(exc) not in NATIVE_TRANSIENT_COMMENT_ERRORS or attempt>=len(delays)
+                    or time.monotonic()+delays[attempt]>=deadline):
                 raise
             print("NATIVE_COMMENT_READ_TRANSIENT_RETRY="+compact({
                 "code":str(exc),"retry":attempt+1,"effect_authority":False}),flush=True)
@@ -1392,10 +1396,13 @@ def await_native_response(receiver,public,posted,owner,canonical,canonical_body,
     wait_started=time.monotonic()
     polls=0
     opened=0
+    transport_bursts=0
+    last_transport_error=None
     def pending(reason):
         return NativeResponseWaitPending(reason,{"binding":binding,"request_comment_id":posted["id"],
             "windows_opened":opened,"max_windows":policy["windows"],"window_seconds":policy["window"],
             "polls":polls,"elapsed_ms":round((time.monotonic()-wait_started)*1000),
+            "transport_bursts":transport_bursts,"last_transport_error":last_transport_error,
             "repair_attempts_charged":0,"effect_authority":False,"terminal_response_allowed":False,
             "next_action":"RECONCILE_LIVE_BINDING_OR_REENTER_AUTHORIZED_NATIVE_CARRIER"})
     for index in range(policy["windows"]):
@@ -1435,7 +1442,21 @@ def await_native_response(receiver,public,posted,owner,canonical,canonical_body,
             except RuntimeError as exc:
                 if str(exc)=="NATIVE_RESPONSE_TIMEOUT_NONTERMINAL":
                     break
-                raise
+                if str(exc) not in NATIVE_TRANSIENT_COMMENT_ERRORS:
+                    raise
+                # A failed read burst is not a failed judgment. Preserve the
+                # live binding and continue within the already authorized wait
+                # windows; never republish the request or charge D07 repair.
+                transport_bursts+=1
+                last_transport_error=str(exc)
+                print("NATIVE_COMMENT_READ_WINDOW_DEFERRED="+compact({
+                    "code":last_transport_error,"window":opened,"burst":transport_bursts,
+                    "request_comment_id":posted["id"],"effect_authority":False}),flush=True)
+                remaining=deadline-time.monotonic()
+                if remaining>0:
+                    time.sleep(min(5,remaining))
+                continue
+            last_transport_error=None
             matches=collect_claim_responses(receiver,public,posted,owner,canonical,canonical_body,helper,state,comments)
             require(len(matches)<=1,"NATIVE_RESPONSE_AMBIGUOUS")
             if matches:
@@ -1456,6 +1477,8 @@ def await_native_response(receiver,public,posted,owner,canonical,canonical_body,
             remaining=deadline-time.monotonic()
             if remaining>0:
                 time.sleep(min(2,remaining))
+    if last_transport_error is not None:
+        raise pending(last_transport_error+":NONTERMINAL")
     if state["owner_rejections"]:
         raise pending("NATIVE_CLAIM_RESPONSE_RETRY_TIMEOUT_NONTERMINAL" if canonical is not None
                       else "NATIVE_EVALUATION_RESPONSE_RETRY_TIMEOUT_NONTERMINAL")
