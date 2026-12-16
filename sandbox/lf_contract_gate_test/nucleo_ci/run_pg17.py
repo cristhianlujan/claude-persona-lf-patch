@@ -545,9 +545,15 @@ def source_history_readback(receiver,root,logical,current_source,current_stderr,
                 continue
             # The terminal step must have replayed the specific source.
             marker="NUCLEO_CI_REPLAY "+pathlib.PurePosixPath(previous_path).name
-            if len(re.findall(r"(?m)^"+re.escape(marker)+r"\s*$",old_text))!=1:
+            markers=list(re.finditer(r"(?m)^NUCLEO_CI_REPLAY [^\r\n]+$",old_text))
+            selected_markers=[i for i,m in enumerate(markers) if m.group().strip()==marker]
+            if len(selected_markers)!=1:
                 continue
-            before=stable_notice_fields(old_text)
+            i=selected_markers[0]
+            # Scope historical notices to the matched replay interval. Other
+            # migrations can emit the same notice names with unrelated values.
+            end=markers[i+1].start() if i+1<len(markers) else len(old_text)
+            before=stable_notice_fields(old_text[markers[i].end():end])
             after=stable_notice_fields(current_stderr)
             compare=[{"notice":key[0],"field":key[1],"previous":before[key],"current":after[key],
                       "changed":before[key]!=after[key]} for key in sorted(before.keys()&after.keys())]
