@@ -375,6 +375,10 @@ class PaseRecovery(unittest.TestCase):
         current={**common,"id":nonce+1,"path":next(k for k,v in m["RECOVERY_WORKFLOWS"].items() if v=="native")}
         ordinary={**common,"id":nonce,"path":next(k for k,v in m["RECOVERY_WORKFLOWS"].items() if v=="pase"),
             "status":"in_progress"}
+        ordinary_step={"name":"Run LF/SALY nucleus regression on isolated PG17",
+                       "status":"in_progress","conclusion":None}
+        recovery_step={"name":m["PASE_RECOVERY_STEP"],"status":"pending","conclusion":None,
+                       "started_at":None,"completed_at":None}
         def gh(url,*args):
             if url==f"{root}/runs/{nonce+1}": return current
             if url.startswith(f"{root}/runs?"): return [{"total_count":2,"workflow_runs":[ordinary,current]}]
@@ -382,14 +386,22 @@ class PaseRecovery(unittest.TestCase):
                 return {"number":nonce,"created_at":"2026-01-01T00:00:00Z"}
             if url.startswith(f"{root}/runs/{nonce}/attempts/1/jobs?"):
                 return [{"total_count":1,"jobs":[{"id":nonce,"name":"PASE","steps":[
-                    {"name":"Run LF/SALY nucleus regression on isolated PG17","status":"completed","conclusion":"success"},
-                    {"name":m["PASE_RECOVERY_STEP"],"status":"completed","conclusion":"skipped"},
-                    {"name":"Read authenticated native EVALUATE successor admission","status":"in_progress"}]}]}]
+                    ordinary_step,recovery_step,
+                    {"name":"Read authenticated native EVALUATE successor admission","status":"pending"}]}]}]
             self.fail("Unexpected wait/archive request "+url)
         receiver=SimpleNamespace(repo=repo,branch=branch,pr_number=nonce,head=head,
             run=str(nonce+1),gh=gh,head_current=lambda:True)
         with patch.object(time,"sleep",side_effect=AssertionError("circular wait")):
             self.assertIsNone(m["previous_recovery_receipt"](receiver,mandate))
+            ordinary_step.update(status="completed",conclusion="success")
+            recovery_step.update(status="completed",conclusion="skipped")
+            self.assertIsNone(m["previous_recovery_receipt"](receiver,mandate))
+        # A started recovery must never be discarded by ordinary-lane metadata.
+        recovery_step.update(status="in_progress",conclusion=None,started_at="2026-01-02T00:00:01Z")
+        job={"name":"PASE","steps":[ordinary_step,recovery_step]}
+        self.assertEqual(m["recovery_job"]([job],"pase"),[job])
+        self.assertFalse(m["ordinary_pase_without_recovery"](job))
+        print("LF_D07_PASE_PENDING_CONDITIONAL_EXCLUDED_PASS started_recovery_retained=true",flush=True)
 
     def test_multi_predecessor_budget_sum_and_exclusive_join(self):
         api=runpy.run_path(str(p.RUNTIME/"program_continuity.py"))

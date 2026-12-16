@@ -1721,13 +1721,37 @@ PASE_RECOVERY_STEP="Run authenticated governed migration replay"
 def recovery_channel(run):
     return RECOVERY_WORKFLOWS.get((run.get("path") or "").split("@",1)[0])
 
+def ordinary_pase_without_recovery(job):
+    """The mutually exclusive ordinary lane cannot have a recovery archive.
+
+    A pending conditional recovery step is not a carrier when ordinary PASE
+    is already executing. Do not exclude a started recovery step, or infer
+    non-admission from a missing receipt or arbitrary cancellation.
+    """
+    if job.get("name")!="PASE":
+        return False
+    steps=job.get("steps",[])
+    recovery=[s for s in steps if s.get("name")==PASE_RECOVERY_STEP]
+    ordinary=[s for s in steps if s.get("name")=="Run LF/SALY nucleus regression on isolated PG17"]
+    if len(recovery)==1 and recovery[0].get("conclusion")=="skipped":
+        return True
+    return (len(ordinary)==1 and
+            (ordinary[0].get("status")=="in_progress"
+             or ordinary[0].get("conclusion") in ("success","failure"))
+            and (not recovery or (len(recovery)==1
+                 and recovery[0].get("status") in ("queued","pending")
+                 and recovery[0].get("conclusion") is None
+                 and recovery[0].get("started_at") is None
+                 and recovery[0].get("completed_at") is None)))
+
+
 def recovery_job(jobs,channel):
     if channel=="native":
         return [j for j in jobs if j.get("name")=="LF Harness isolated active native issue receiver"
                 and j.get("conclusion")!="skipped"]
-    return [j for j in jobs if j.get("name")=="PASE" and any(
-        s.get("name")==PASE_RECOVERY_STEP and s.get("conclusion")!="skipped"
-        for s in j.get("steps",[]))]
+    return [j for j in jobs if j.get("name")=="PASE" and not ordinary_pase_without_recovery(j)
+            and any(s.get("name")==PASE_RECOVERY_STEP and s.get("conclusion")!="skipped"
+                    for s in j.get("steps",[]))]
 
 def consolidate_recovery_archives(archives,initial=None):
     """Validate the cumulative chain across channels, including zero-use runs."""
@@ -2127,11 +2151,7 @@ def previous_recovery_receipt(receiver,mandate,initial=None):
             # exclusive in PASE. An observed ordinary execution or explicitly
             # skipped replay proves this run is not a recovery archive carrier.
             # Do not wait for it, or both workflows can wait on one another.
-            if channel=="pase" and any(j.get("name")=="PASE" and any(
-                    (s.get("name")==PASE_RECOVERY_STEP and s.get("conclusion")=="skipped")
-                    or (s.get("name")=="Run LF/SALY nucleus regression on isolated PG17"
-                        and (s.get("status")=="in_progress" or s.get("conclusion") in ("success","failure")))
-                    for s in j.get("steps",[])) for j in jobs):
+            if channel=="pase" and any(ordinary_pase_without_recovery(j) for j in jobs):
                 break
             if run.get("status")=="completed":
                 break
