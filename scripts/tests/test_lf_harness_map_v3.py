@@ -50,6 +50,29 @@ class MapTests(unittest.TestCase):
         self.change(0, absorbed_by=None)
         with self.assertRaises(ValueError):
             MOD.parse(self.pulls[0]["body"])
+    def test_receipt_schema_optional(self):
+        self.assertNotIn("receipt_schema", MOD.parse(self.pulls[1]["body"]))
+        self.change(1, receipt_schema=["test-evidence/v2"])
+        self.assertEqual(MOD.parse(self.pulls[1]["body"])["receipt_schema"], ["test-evidence/v2"])
+        self.assertEqual(MOD.classify(self.pulls)["issues"], [])
+        valid = MOD.parse(self.pulls[1]["body"])
+        for extra in ({"receipt_schema": []}, {"receipt_schema": "test-evidence/v2"},
+                      {"receipt_schema": ["x", "x"]}, {"receipt_schema": [""]},
+                      {"receipt_schema": [3]}, {"unknown_field": 1}):
+            body = MOD.START + "\n" + json.dumps({**valid, **extra}) + "\n" + MOD.END
+            with self.assertRaises(ValueError):
+                MOD.parse(body)
+    def test_out_of_map_is_listed_not_blocking(self):
+        self.pulls[2]["labels"] = [{"name": "fuera-de-mapa"}]
+        self.pulls[2]["body"] = "texto\nfuera-de-mapa: solo documentación externa al Harness\n"
+        result = MOD.classify(self.pulls)
+        self.assertEqual(result["out_of_map"], [{"pr": 3, "reason": "solo documentación externa al Harness"}])
+        self.assertEqual(result["issues"], [])
+        self.assertEqual(result["unclassified"], [3])
+        self.pulls[2]["body"] = "sin motivo"
+        self.assertEqual(MOD.classify(self.pulls)["out_of_map"], [{"pr": 3, "reason": None}])
+        self.pulls[2]["labels"] = []
+        self.assertEqual(MOD.classify(self.pulls)["out_of_map"], [])
     def test_readonly_pagination(self):
         requests = []
         def opener(req, timeout):
