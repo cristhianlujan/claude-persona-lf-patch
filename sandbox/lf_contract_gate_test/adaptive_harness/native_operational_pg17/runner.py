@@ -2373,6 +2373,73 @@ def terminal_actions_job_log(receiver,job):
         print("LF_PASE_TERMINAL_LOG_TRANSPORT="+type(exc).__name__,flush=True)
         return None
 
+def pase_source_path_failure_before_admission(source,runner_source,log,head):
+    """Prove an exact prepare_steps rejection before admission.
+
+    Scope the official job log to the actual governed replay; subsequent PG17
+    regression fixtures may contain admissions and synthetic incident traces.
+    Missing archives, filename guesses and fixture failures prove nothing.
+    """
+    import ast
+    try:
+        if not re.fullmatch(r"[a-f0-9]{40}",head):
+            return False
+        plain=re.sub(r"\x1b\[[0-9;]*m","",log)
+        plain=re.sub(r"(?m)^\S+Z[ \t]+","",plain)
+        groups=re.split(r"(?m)^##\[group\]Run[^\n]*\n",plain)
+        command='python3 sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py --base "$LF_NUCLEO_BASE_SHA" --head "$LF_NUCLEO_HEAD_SHA"'
+        selected=[g for g in groups if command in g.split("##[endgroup]",1)[0]
+                  and "LF_PASE_RECOVERY_ENABLED: true" in g.split("##[endgroup]",1)[0]]
+        if len(selected)!=1:
+            return False
+        env,trace=selected[0].split("##[endgroup]",1)
+        if not re.search(r"(?m)^ *LF_NUCLEO_HEAD_SHA: "+head+r" *$",env):
+            return False
+        if any(marker in trace for marker in ("NATIVE_PG17_ADMISSION_OPEN=",
+                "NATIVE_PG17_CLAIMED=","LF_RECOVERY_INCIDENT=","NATIVE_PG17_CONSUMED=")):
+            return False
+        if trace.count("Traceback (most recent call last):")!=1 or not re.search(
+                r"RuntimeError: NATIVE_SOURCE_PATH_INVALID[ \t]*\n##\[error\]Process completed with exit code 1\.",trace):
+            return False
+        if "in __enter__" not in trace or "with runtime() as admitted_recovery:" not in trace:
+            return False
+        def function(src,name):
+            return next(n for n in ast.parse(src).body if isinstance(n,ast.FunctionDef) and n.name==name)
+        runtime=function(source,"runtime")
+        opener=function(source,"open_carrier")
+        prepare=function(runner_source,"prepare_steps")
+        runtime_calls=[n.lineno for n in ast.walk(runtime) if isinstance(n,ast.Call)
+                       and isinstance(n.func,ast.Name) and n.func.id=="open_carrier"]
+        def calls(node,name):
+            return [n.lineno for n in ast.walk(node) if isinstance(n,ast.Call)
+                    and isinstance(n.func,ast.Subscript) and isinstance(n.func.value,ast.Name)
+                    and n.func.value.id=="m" and isinstance(n.func.slice,ast.Constant)
+                    and n.func.slice.value==name]
+        prepare_calls=calls(opener,"prepare_steps")
+        admit_calls=calls(opener,"admit_operation")
+        guard_lines=[n.lineno for n in ast.walk(prepare) if isinstance(n,ast.Call)
+                     and isinstance(n.func,ast.Name) and n.func.id=="require"
+                     and len(n.args)==2 and isinstance(n.args[1],ast.Constant)
+                     and n.args[1].value=="NATIVE_SOURCE_PATH_INVALID"]
+        if not (len(runtime_calls)==len(prepare_calls)==len(admit_calls)==len(guard_lines)==1
+                and prepare_calls[0]<admit_calls[0]):
+            return False
+        positions=[]
+        for path,name,lines,src in (
+            ("sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py","runtime",runtime_calls,source),
+            ("sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py","open_carrier",prepare_calls,source),
+            ("sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py","prepare_steps",guard_lines,runner_source)):
+            line=lines[0]
+            matches=list(re.finditer(r'File "[^"\n]+/'+re.escape(path)+r'", line '+str(line)
+                +r', in '+name+r'\s*\n[ \t]*'+re.escape(src.splitlines()[line-1].strip()),trace))
+            if len(matches)!=1:
+                return False
+            positions.append(matches[0].start())
+        return positions==sorted(set(positions))
+    except (SyntaxError,StopIteration,ValueError,TypeError,IndexError):
+        return False
+
+
 def verified_pase_bootstrap_failure(receiver,run,job):
     if not (run.get("status")=="completed" and job.get("status")=="completed"
             and job.get("conclusion")=="failure"
@@ -2393,7 +2460,18 @@ def verified_pase_bootstrap_failure(receiver,run,job):
     if logs is None:
         print("LF_PASE_PRE_ADMISSION_PROOF terminal_log_read_failed=true run_id="+str(run["id"]),flush=True)
         return False
-    if not pase_setup_failure_before_admission(source.stdout,logs.decode("utf-8","replace"),run["id"]):
+    log=logs.decode("utf-8","replace")
+    verified=pase_setup_failure_before_admission(source.stdout,log,run["id"])
+    if not verified:
+        runner_source=subprocess.run(["git","show",run["head_sha"]+
+            ":sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"],
+            cwd=root,capture_output=True,text=True,timeout=30,check=False)
+        verified=(runner_source.returncode==0
+                  and job.get("run_id")==run.get("id")
+                  and job.get("head_sha")==run.get("head_sha")
+                  and pase_source_path_failure_before_admission(
+                      source.stdout,runner_source.stdout,log,run["head_sha"]))
+    if not verified:
         print("LF_PASE_PRE_ADMISSION_PROOF terminal_trace_unverified=true run_id="+str(run["id"]),flush=True)
         return False
     print("LF_PASE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],

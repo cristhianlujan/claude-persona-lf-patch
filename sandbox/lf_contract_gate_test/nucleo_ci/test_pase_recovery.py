@@ -135,6 +135,82 @@ class PaseRecovery(unittest.TestCase):
         self.assertFalse(check(source,history+"\nLF_RECOVERY_INCIDENT={}",run))
         self.assertFalse(check(source,history.replace("ARTIFACT_CARRIER_SCOPE_UNATTESTED","UNKNOWN"),run))
 
+    def test_train_rename_preserves_literal_mandate_and_exact_content(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def git(*args):
+                return subprocess.check_output(["git",*args],cwd=root,stderr=subprocess.STDOUT).decode().strip()
+            git("init","-q")
+            git("config","user.name","Fixture")
+            git("config","user.email","fixture@example.invalid")
+            old="supabase/migrations/20261201000000_lf_example.sql"
+            new="supabase/migrations/20261202000000_lf_example.sql"
+            (root/old).parent.mkdir(parents=True)
+            (root/old).write_text("SELECT 1;\n")
+            git("add",old)
+            git("commit","-qm","original")
+            git("mv",old,new)
+            git("commit","-qm","chore(migrations): assign merge-train version")
+            renamed=git("rev-parse","HEAD")
+            record={"sha":renamed,"author":{"login":"lf-migration-train[bot]","id":338337340},
+                    "commit":{"message":"chore(migrations): assign merge-train version",
+                              "verification":{"verified":True}}}
+            receiver=SimpleNamespace(head=renamed,repo="fixture/repo",branch="fixture",
+                pr_number=1,issue=1,gh=lambda endpoint:record)
+            steps=[{"step_id":"repair","kind":"BUILD_CANDIDATE","source_paths":[old],
+                    "allowed_paths":[old],"governed_source_operation":"ACTUALIZACION_DB_LF"}]
+            config={"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","steps":steps}
+            prior=m["direct_mandate_identity"](receiver,config)
+            effective=p.resolve_train_source_paths(receiver,root,steps)
+            self.assertEqual(effective[0]["source_paths"],[new])
+            self.assertEqual(effective[0]["allowed_paths"],[new])
+            self.assertEqual(steps[0]["source_paths"],[old])
+            self.assertEqual(m["direct_mandate_identity"](receiver,config),prior)
+            record["commit"]["verification"]["verified"]=False
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_TRAIN_SOURCE_RENAME_UNVERIFIED"):
+                p.resolve_train_source_paths(receiver,root,steps)
+            record["commit"]["verification"]["verified"]=True
+            (root/new).write_text("SELECT 2;\n")
+            git("add",new)
+            git("commit","-qm","material change")
+            receiver.head=git("rev-parse","HEAD")
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_TRAIN_SOURCE_RENAME_UNVERIFIED"):
+                p.resolve_train_source_paths(receiver,root,steps)
+            print("LF_PASE_TRAIN_RENAME_PARITY_PASS mandate_preserved=true altered_content_rejected=true unverified_author_rejected=true",flush=True)
+
+    def test_governed_replay_path_failure_proof_is_step_scoped(self):
+        import ast
+        source=Path(p.__file__).read_text()
+        runner=(p.RUNTIME/"runner.py").read_text()
+        def line(src,function,statement):
+            node=next(n for n in ast.parse(src).body if isinstance(n,ast.FunctionDef) and n.name==function)
+            return next(i for i in range(node.lineno,node.end_lineno+1)
+                        if src.splitlines()[i-1].strip()==statement)
+        runtime_stmt="eid,init,step=open_carrier(receiver,config,consumer)"
+        open_stmt='m["prepare_steps"](receiver,ROOT,steps)'
+        guard_stmt='require(p.is_relative_to(root.resolve()) and p.is_file() and not p.is_symlink(),"NATIVE_SOURCE_PATH_INVALID")'
+        def frame(src,path,fn,stmt):
+            return f'File "/fixture/{path}", line {line(src,fn,stmt)}, in {fn}\n    {stmt}\n'
+        head="a"*40
+        path="sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py"
+        trace=('##[group]Run set -euo pipefail\n'
+            'python3 sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py --base "$LF_NUCLEO_BASE_SHA" --head "$LF_NUCLEO_HEAD_SHA"\n'
+            '  LF_PASE_RECOVERY_ENABLED: true\n  LF_NUCLEO_HEAD_SHA: '+head+'\n##[endgroup]\n'
+            'Traceback (most recent call last):\nFile "/fixture/run_pg17.py", line 1, in <module>\n'
+            '    with runtime() as admitted_recovery:\nFile "/fixture/contextlib.py", line 1, in __enter__\n'
+            +frame(source,path,"runtime",runtime_stmt)+frame(source,path,"open_carrier",open_stmt)
+            +frame(runner,"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py","prepare_steps",guard_stmt)
+            +'RuntimeError: NATIVE_SOURCE_PATH_INVALID\n##[error]Process completed with exit code 1.\n'
+            '##[group]Run regression fixture\nLF_RECOVERY_INCIDENT={}\n')
+        check=m["pase_source_path_failure_before_admission"]
+        self.assertTrue(check(source,runner,trace,head))
+        self.assertFalse(check(source,runner,trace,"b"*40))
+        self.assertFalse(check(source,runner,trace.replace("RuntimeError: NATIVE_SOURCE_PATH_INVALID","RuntimeError: UNKNOWN"),head))
+        self.assertFalse(check(source,runner,trace.replace("Traceback (most recent call last):","NATIVE_PG17_ADMISSION_OPEN={}\nTraceback (most recent call last):"),head))
+        self.assertFalse(check(source,runner,trace.replace("in prepare_steps","in admit_operation"),head))
+        self.assertFalse(check(source,runner,"missing receipt",head))
+        print("LF_PASE_PRE_ADMISSION_PATH_FAILURE_PROOF_PASS exact_trace=true later_fixture_ignored=true post_admission_rejected=true",flush=True)
+
     def test_cancelled_native_job_requires_positive_unassigned_proof(self):
         head="a"*40
         run={"id":123,"status":"completed","conclusion":"cancelled","run_attempt":1,

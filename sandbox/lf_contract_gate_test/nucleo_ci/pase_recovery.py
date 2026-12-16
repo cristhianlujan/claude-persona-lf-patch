@@ -303,6 +303,72 @@ def load_consumer():
     finally:
         del sys.path[:2]
 
+def resolve_train_source_paths(receiver,root,steps):
+    """Translate only an exact, authenticated Train rename, not the owner mandate.
+
+    The original literal config remains the identity used by recovery archives.
+    No wildcard or suffix search grants repair authority to another artifact.
+    """
+    effective=json.loads(json.dumps(steps))
+    code="NATIVE_TRAIN_SOURCE_RENAME_UNVERIFIED"
+    def git(*args):
+        return subprocess.check_output(["git",*args],cwd=root,timeout=30)
+    def present(rev,path):
+        return subprocess.run(["git","cat-file","-e",rev+":"+path],cwd=root,
+                              capture_output=True,timeout=30).returncode==0
+    for step in effective:
+        aliases={}
+        for logical in step["source_paths"]:
+            if present(receiver.head,logical):
+                continue
+            require(m["governed_migration_source"](logical)
+                    and step["kind"]=="BUILD_CANDIDATE"
+                    and step.get("governed_source_operation")=="ACTUALIZACION_DB_LF"
+                    and step.get("repair_candidate") is None,code)
+            current=logical
+            visited={current}
+            original_blob=None
+            while not present(receiver.head,current):
+                revision=git("log","-1","--first-parent","--format=%H",receiver.head,"--",current).decode().strip()
+                require(re.fullmatch(r"[a-f0-9]{40}",revision) is not None,code)
+                ancestry=git("rev-list","--parents","-n","1",revision).decode().split()
+                require(len(ancestry)==2 and ancestry[0]==revision,code)
+                parent=ancestry[1]
+                delta=git("diff-tree","--no-commit-id","-r","--name-status","-M100%","-z",parent,revision).decode().rstrip("\0").split("\0")
+                require(len(delta)==3 and delta[:2]==["R100",current],code)
+                target=delta[2]
+                require(m["governed_migration_source"](target)
+                        and Path(current).name[15:]==Path(target).name[15:]
+                        and target not in visited and not present(parent,target),code)
+                # GitHub's authenticated commit metadata pins the existing Train
+                # App actor documented by MIGRATION_ROUTE_GUARD_V2, not a
+                # caller-provided rename or a matching filename.
+                record=receiver.gh("repos/"+receiver.repo+"/commits/"+revision)
+                verification=record.get("commit",{}).get("verification",{})
+                require(record.get("sha")==revision
+                        and record.get("author",{}).get("id")==338337340
+                        and record.get("author",{}).get("login")=="lf-migration-train[bot]"
+                        and verification.get("verified") is True
+                        and record.get("commit",{}).get("message")=="chore(migrations): assign merge-train version",code)
+                before=git("rev-parse",parent+":"+current).strip()
+                after=git("rev-parse",revision+":"+target).strip()
+                require(before==after and (original_blob is None or before==original_blob),code)
+                original_blob=before
+                visited.add(target)
+                current=target
+            require(git("rev-parse",receiver.head+":"+current).strip()==original_blob,code)
+            aliases[logical]=current
+        if aliases:
+            step["source_paths"]=[aliases.get(path,path) for path in step["source_paths"]]
+            step["allowed_paths"]=[aliases.get(path,path) for path in step.get("allowed_paths",[])]
+            require(len(set(step["source_paths"]))==len(step["source_paths"])
+                    and len(set(step["allowed_paths"]))==len(step["allowed_paths"]),code)
+            print("LF_PASE_TRAIN_SOURCE_RENAME_VERIFIED="+m["compact"]({
+                "head_sha":receiver.head,"source_aliases":aliases,
+                "mandate_preserved":True,"effect_authority":False}),flush=True)
+    return effective
+
+
 def open_carrier(receiver,config,consumer):
     """Use the exact owner event, registered policy and existing admission."""
     m["require_current"](receiver,"NATIVE_HEAD_CHANGED")
@@ -317,6 +383,7 @@ def open_carrier(receiver,config,consumer):
             and all(m["governed_migration_source"](p) for p in steps[0].get("allowed_paths",[])),
             "NATIVE_CANDIDATE_SCOPE_INVALID")
     mandate=m["direct_mandate_identity"](receiver,config)
+    steps=resolve_train_source_paths(receiver,ROOT,steps)
     m["prepare_steps"](receiver,ROOT,steps)
     eid="EXEC-NATIVE-"+receiver.run
     policy=m["modular_policy_source"](receiver,eid,config["scope"])["policy_payload"]
