@@ -1,0 +1,62 @@
+{
+  "schema_version": "LF_ADVERTISING_ART_DIRECTION_ADAPTER_LOCAL_EVIDENCE_V1",
+  "source_commit": "d34ef696f61a80cbad5d9f278cad68a902a4eab6",
+  "adapter_blob": "e6e44ba9632c23aef9933f61e2eac06e064c16e8",
+  "test_blob": "59f666cc6235bbd8913ab1f5fb91b0973ce43c39",
+  "command": "python test_advertising_adapter.py",
+  "execution_mode": "LOCAL_PYTHON_EXACT_ADAPTER_GIT_BLOB_WITH_SYNTHETIC_RUBRIC_AND_GUIDES",
+  "tests": [
+    {
+      "name": "test_all_pass",
+      "result": "PASS"
+    },
+    {
+      "name": "test_every_facet_required",
+      "result": "PASS"
+    },
+    {
+      "name": "test_defect_veto",
+      "result": "PASS"
+    },
+    {
+      "name": "test_uncertainty",
+      "result": "PASS"
+    },
+    {
+      "name": "test_reference_required",
+      "result": "PASS"
+    },
+    {
+      "name": "test_defer_not_allowed_as_substitute",
+      "result": "PASS"
+    },
+    {
+      "name": "test_anti_ai_still_required",
+      "result": "PASS"
+    },
+    {
+      "name": "test_guide_requires_anti_ai",
+      "result": "PASS"
+    },
+    {
+      "name": "test_guide_mapping_rejected",
+      "result": "PASS"
+    },
+    {
+      "name": "test_prior_anti_ai_compatible",
+      "result": "PASS"
+    }
+  ],
+  "total": 10,
+  "passed": 10,
+  "failed": 0,
+  "elapsed_seconds": 0.011,
+  "effect_authority": false,
+  "limitations": [
+    "Structural projection tests, not native cognitive judgment.",
+    "Three new integrated cycle tests not executed.",
+    "Fourteen benchmark cases have defined oracles but have not been evaluated.",
+    "CTA renderer unchanged: fixed green fill, white type and radius 14px. Other treatments are conceptual, not executable under current contract.",
+    "No render, native dispatch, or durable budget verification."
+  ]
+}
