@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-harness-honest-attempt-telemetry-v1",
+  "paths": {
+    "supabase/migrations/20261216230000_lf_harness_honest_attempt_telemetry_v1.sql": "MIGRATION",
+    "supabase/tests/lf_harness_honest_attempt_telemetry_pg17.sql": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-honest-attempt-telemetry-v1.json": "CHANGESET_MANIFEST"
+  }
+}
