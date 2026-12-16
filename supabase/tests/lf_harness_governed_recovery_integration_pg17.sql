@@ -293,4 +293,62 @@ BEGIN
  RAISE NOTICE 'LF_HARNESS_D07_FAILURE_GUIDANCE_PG17_PASS cases=% fixture_only=true live_writes=0',n;
 END $failure$;
 ROLLBACK;
+
+-- Isolated candidate qualification after the exact installed release proof.
+-- The existing plan is the entrypoint; all EKB changes are rolled back.
+BEGIN;
+\ir ../../sandbox/lf_contract_gate_test/adaptive_harness/failure_guidance_candidate.sql
+DO $coverage$
+DECLARE id0 text:='EXEC-INC-3'; v record; g jsonb; r jsonb; n int:=0; a0 bigint;
+ old_count bigint; started timestamptz:=clock_timestamp();
+BEGIN
+ IF current_database()<>'lf_step_attempts_shadow_sandbox' THEN RAISE EXCEPTION 'D07_UNSAFE_DATABASE'; END IF;
+ INSERT INTO transversal.error_knowledge(codigo,categoria,titulo,patron,estado,source_ref)
+ VALUES('D07-FIXTURE-TRANSPORT','FIXTURE','transport','D07_TRANSPORT_PATTERN','ACTIVO','fixture://transport'),
+       ('D07-FIXTURE-CI','FIXTURE','ci','D07_CI_PATTERN','ACTIVO','fixture://ci'),
+       ('D07-FIXTURE-PREFLIGHT','FIXTURE','preflight','D07_PREFLIGHT_PATTERN','ACTIVO','fixture://preflight'),
+       ('D07-FIXTURE-STALE','FIXTURE','stale','D07_STALE_PATTERN','SUPERSEDED','fixture://stale'),
+       ('D07-FIXTURE-NO-SOURCE','FIXTURE','unproven','D07_NO_SOURCE_PATTERN','ACTIVO',NULL);
+ IF EXISTS(SELECT 1 FROM private.lf_harness_evidence_integrity_patterns_v1 WHERE code LIKE 'D07-FIXTURE-%') THEN RAISE EXCEPTION 'D07_FIXTURE_DETECTOR_PRESENT'; END IF;
+ FOR v IN SELECT * FROM (VALUES
+  (1,'{"blocking_codes":["D07-FIXTURE-TRANSPORT"]}'::jsonb,'D07-FIXTURE-TRANSPORT','REPORTED_CODE'),
+  (2,'{"error_code":"D07-FIXTURE-CI"}'::jsonb,'D07-FIXTURE-CI','REPORTED_CODE'),
+  (3,'{"error_pattern":"D07_PREFLIGHT_PATTERN"}'::jsonb,'D07-FIXTURE-PREFLIGHT','REPORTED_PATTERN'),
+  (4,'{"blocking_codes":["D07_PREFLIGHT_PATTERN"]}'::jsonb,'D07-FIXTURE-PREFLIGHT','REPORTED_PATTERN'),
+  (5,'{"blocking_codes":["D07-FIXTURE-UNKNOWN"]}'::jsonb,NULL,NULL),
+  (6,'{"blocking_codes":["D07-FIXTURE-STALE"]}'::jsonb,NULL,NULL),
+  (7,'{"blocking_codes":["D07-FIXTURE-NO-SOURCE"]}'::jsonb,NULL,NULL),
+  (8,'{"message":"D07-FIXTURE-CI D07_PREFLIGHT_PATTERN"}'::jsonb,NULL,NULL)
+ ) cases(seq,payload,expected,basis) ORDER BY seq LOOP
+  DELETE FROM public.lf_operation_execution_steps WHERE execution_id=id0 AND step_id='authorize';
+  INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload,observed_at)
+  VALUES(id0,4,'authorize','RETURN_TO_WORKER_FOR_SELF_REPAIR','fixture://d07-coverage/'||v.seq,
+    jsonb_build_object('value','failure')||v.payload,clock_timestamp());
+  SELECT attempt_id INTO a0 FROM private.lf_operation_step_attempts_v1 WHERE execution_id=id0 AND step_id='authorize' ORDER BY attempt_id DESC LIMIT 1;
+  r:=public.lf_harness_recovery_plan_v1(id0);g:=r->'failure_guidance';
+  IF g->>'attempt_id' IS DISTINCT FROM a0::text OR r->>'cursor' IS DISTINCT FROM 'authorize'
+   OR g->>'repair_authorized' IS DISTINCT FROM 'false' OR g->>'effect_authority' IS DISTINCT FROM 'false'
+   OR g->>'judge_required' IS DISTINCT FROM 'true' OR g->>'new_block' IS DISTINCT FROM 'false'
+   THEN RAISE EXCEPTION 'D07_COVERAGE_IDENTITY_OR_AUTHORITY:%:%',v.seq,r; END IF;
+  IF v.expected IS NULL THEN
+   IF g->>'next_action' IS DISTINCT FROM 'ANALYZE_ORIGINAL_FAILURE' OR g->'registered_patterns' IS DISTINCT FROM '[]'::jsonb
+   THEN RAISE EXCEPTION 'D07_COVERAGE_FALSE_MATCH:%:%',v.seq,g; END IF;
+  ELSE
+   IF g->>'next_action' IS DISTINCT FROM 'READ_REGISTERED_PATTERN_AND_VALIDATE_APPLICABILITY'
+    OR jsonb_array_length(g->'registered_patterns') IS DISTINCT FROM 1
+    OR g#>>'{registered_patterns,0,code}' IS DISTINCT FROM v.expected
+    OR g#>>'{registered_patterns,0,match_basis}' IS DISTINCT FROM v.basis
+    OR g#>>'{registered_patterns,0,semantic_applicability}' IS DISTINCT FROM 'REQUIRES_CURRENT_JUDGMENT'
+    THEN RAISE EXCEPTION 'D07_COVERAGE_MISSING_MATCH:%:%',v.seq,g; END IF;
+  END IF;
+  SELECT count(*) INTO old_count FROM private.lf_operation_step_attempts_v1;
+  IF public.lf_harness_recovery_plan_v1(id0)->'failure_guidance' IS DISTINCT FROM g
+   OR (SELECT count(*) FROM private.lf_operation_step_attempts_v1)<>old_count
+   OR EXISTS(SELECT 1 FROM public.lf_error_knowledge WHERE codigo LIKE 'D07-FIXTURE-%' AND frecuencia<>1)
+   THEN RAISE EXCEPTION 'D07_COVERAGE_REPLAY_MUTATES:%',v.seq; END IF;
+  n:=n+1;
+ END LOOP;
+ RAISE NOTICE 'LF_HARNESS_D07_EKB_COVERAGE_PG17_PASS cases=% elapsed_ms=% fixture_only=true live_writes=0',n,round(extract(epoch FROM clock_timestamp()-started)*1000,3);
+END $coverage$;
+ROLLBACK;
 \endif
