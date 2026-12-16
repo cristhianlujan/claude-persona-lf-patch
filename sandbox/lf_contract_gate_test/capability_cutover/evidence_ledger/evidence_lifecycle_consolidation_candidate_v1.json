@@ -115,6 +115,35 @@
     "Candidate definition only, no operational behavior installed",
     "Exact field/state mappings and existing authority path require live/source verification",
     "44 textual function matches are inventory leads, not complete dependency closure",
-    "No performance claim until measured"
-  ]
+    "No performance claim until measured",
+    "Generic typed-need discovery and fact producer revision succession are distinct mechanisms; production integration and provider registration-only extensibility not yet proven."
+  ],
+  "dynamic_composition": {
+    "objective": "Resolve needs from pinned operation/step contracts through the existing discovery, admission, invocation and continuation boundaries; no consumer-specific wiring.",
+    "discovery": {
+      "source": "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/INTERFACE_DISCOVERY.md",
+      "reuse": "CAPABILITY_SELECTOR through existing component_readback.modular_context.interface transport",
+      "request": "Typed need: purpose_code, material_type, compatibility, derived from admitted contract; exact signature alternative where contract already pins it.",
+      "provider_declaration": "Existing qualified versioned manifest compatibility.provided_interfaces and compatibility.interface_discovery; no new catalog.",
+      "scope": "Derived server-side from admitted execution, never from caller assertion.",
+      "selection": "Exact compatible scope and qualified revision; do not arbitrarily choose ambiguous candidates. Preserve existing PINNED semantics; compatible succession only where explicitly qualified and applicable.",
+      "limitation": "Existing typed-need discovery is documented as candidate; executable evidence-provider discovery/invocation and authenticated transport require end-to-end readback. Do not equate material readback with execution."
+    },
+    "invocation": {
+      "authority": "Existing binding, qualification and admission; discovery grants no effect authority.",
+      "transport": "Reuse existing authenticated transport and runtime adapter. No arbitrary function execution from manifest text.",
+      "producer": "New compatible provider should require registration and qualification only, once the generic interface adapter exists.",
+      "judge": "Use contract-bound existing judge; no additional execution solely to validate data.",
+      "evidence": "One logical registration on same admitted execution and exact occurrence when applicable; references carried through existing execution context, not copied payloads.",
+      "recovery": "Normal resolution first. Existing D07 admitted carrier only on verified impediment; preserve mandate budget and continue after validated repair."
+    },
+    "gap_policy": "Verify current capabilities before implementing. Extend existing generic adapter only if required; never add provider-specific consumer wiring or parallel selector.",
+    "scalability_acceptance": [
+      "Add second compatible producer through manifest/qualification only; unchanged Harness, consumer, selector and transport source; prove authenticated discovery, invocation, judgment, registration and continuation.",
+      "Incompatible, unauthorized, ambiguous and revoked provider cannot be silently invoked.",
+      "Existing pinned execution retains applicable identity; separately qualified major revision does not silently replace old line.",
+      "NOT_DUE continues with no lookup; missing required evidence resolves via typed need; only actual failure enters D07.",
+      "Measure dispatches, logical writes, queries, payload bytes and latency at equal workload; no unbounded search or duplicate transport."
+    ]
+  }
 }
