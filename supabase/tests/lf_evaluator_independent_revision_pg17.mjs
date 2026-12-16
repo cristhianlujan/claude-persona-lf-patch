@@ -205,7 +205,7 @@ export async function run(pgliteDist, fixturePath) {
     await query(`INSERT INTO lf_test_suite_cases VALUES
       ($1,'complete-context',1,'CANDIDATO','{"qualification_role":"POSITIVE"}'),
       ($1,'false-positive',2,'CANDIDATO','{"qualification_role":"NEGATIVE"}')`, [evaluatorSuite]);
-    const packageProof = async (revision, contract, skip = [], predecessor = null) => {
+    const packageProof = async (revision, contract, skip = [], predecessor = null, proofSuite = evaluatorSuite, proofSubject = subject) => {
       const proofHash = 'e'.repeat(64);
       const ref = 'fixture://authorized-ci-run';
       const runId = await value(`INSERT INTO lf_test_suite_runs(suite_run_id,suite_code,status,metadata,manifest,
@@ -213,14 +213,14 @@ export async function run(pgliteDist, fixturePath) {
         VALUES (gen_random_uuid(),$1,'PASSED','{"recorder":"lf_record_external_ci_suite_evidence_v1"}',
           jsonb_build_object('exact_case_set',true,'source_ref',$2::text,'external_ci_evidence_sha256',$3::text),
           'GITHUB_ACTIONS_NORMALIZED_CI',$4,$5,$5,0,0,0) RETURNING suite_run_id value`,
-        [evaluatorSuite,ref,proofHash,head,await value('SELECT count(*)::int value FROM lf_test_suite_cases WHERE suite_code=$1 AND NOT test_code=ANY($2)', [evaluatorSuite,skip])]);
+        [proofSuite,ref,proofHash,head,await value('SELECT count(*)::int value FROM lf_test_suite_cases WHERE suite_code=$1 AND NOT test_code=ANY($2)', [proofSuite,skip])]);
       await query("INSERT INTO lf_test_artifacts VALUES ($1,'CI_RUN',$2,$3)", [runId,proofHash,ref]);
       await query(`INSERT INTO lf_test_runs SELECT $1::uuid,suite_code,test_code,'PASS',$2,
         jsonb_build_object('subject_code',$3::text,'revision_sha256',$4::text,'contract_sha256',$5::text,
           'suite_revision_sha256',lf_test_suite_revision_sha256_v1(suite_code),
           'predecessor_revision_sha256',$9::text,'compatibility',CASE WHEN $9::text IS NOT NULL THEN 'COMPATIBLE' END),
         jsonb_build_object('external_ci_evidence_sha256',$6::text)
-        FROM lf_test_suite_cases WHERE suite_code=$7 AND NOT test_code=ANY($8)`, [runId,head,subject,revision,contract,proofHash,evaluatorSuite,skip,predecessor]);
+        FROM lf_test_suite_cases WHERE suite_code=$7 AND NOT test_code=ANY($8)`, [runId,head,proofSubject,revision,contract,proofHash,proofSuite,skip,predecessor]);
       return runId;
     };
     const qualifyCandidate = await train('QUALIFY', candidate.revision_sha256);
@@ -595,8 +595,7 @@ export async function run(pgliteDist, fixturePath) {
       };
       const b=await prepare(base), m=await prepare(minor,base.revision_sha256);
       const {run:runFacts}=await import('./lf_fact_producer_succession_pg17.mjs');
-      const restoreSql=await readFile(new URL('./fixtures/lf_fact_producer_d03_rollback_pg17.sql',import.meta.url),'utf8');
-      const results=await runFacts(db,{fixture_only:true,knownExecution:'fact-fixture-known',unknownExecution:'fact-fixture-unknown',stage:'E1',expectedTerminal:true,baseQualification:b.qualification,minorQualification:m.qualification,baseTrain:b.train,minorTrain:m.train,prepareMajor:prepare,d03:d03Input,d03Before,d03BeforeDefinition,d03BeforeHistory,restoreSql});
+      const results=await runFacts(db,{fixture_only:true,knownExecution:'fact-fixture-known',unknownExecution:'fact-fixture-unknown',stage:'E1',expectedTerminal:true,baseQualification:b.qualification,minorQualification:m.qualification,baseTrain:b.train,minorTrain:m.train,prepareMajor:prepare,d03:d03Input,d03Before,d03BeforeDefinition,d03BeforeHistory});
       assert.equal(results.length,7);
     }
     console.log("LF_COMPONENT_QUALIFICATION_CASES_V1=" + JSON.stringify(componentEvidence));
