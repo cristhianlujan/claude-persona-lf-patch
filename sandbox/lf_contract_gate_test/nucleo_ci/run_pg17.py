@@ -1685,6 +1685,10 @@ INSERT INTO transversal.decision_log VALUES
                         or psql(name, r_p1_snapshot).stdout.strip() != r_p1_before):
                     raise RuntimeError("R_P1B_PG17_OR_HISTORY_FAILED")
             if r_p2:
+                parser = run_cmd(["python3","-m","unittest","discover","-s",str(HERE.parent / "profile_execution_runtime"),"-p","test_profile_resume_issue_request.py"],check=False)
+                print(parser.stdout+parser.stderr,flush=True)
+                if parser.returncode:
+                    raise RuntimeError("R_P2_ISSUE_PARSER_FAILED")
                 source = (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text(encoding="utf-8")
                 r_p2_result = psql(name, source.replace("BEGIN;", "BEGIN;\n"+r_p2_signed_fixture(),1), check=False)
                 print(r_p2_result.stdout + r_p2_result.stderr, flush=True)
