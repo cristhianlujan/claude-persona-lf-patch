@@ -631,6 +631,8 @@ class BlueprintTest(unittest.TestCase):
             "sealed_json_roundtrip": json.loads(canonical(accepted))==accepted,
             "pinned_source_replay": accept_blueprint(blueprint,json.loads(canonical(authored)),strategy,resolved_identity)==accepted,
             "no_render_or_effect": not p["render_executed"] and not p["effect_authority"] and not p["preflight"]["image_generation_allowed"],
+            "separate_orders": bp["stack_order"]==names and bp["reading_order"]==authored["reading_order"] and bp["stack_order"]!=bp["reading_order"],
+            "direction_links_exact": bp["direction_bindings"]==authored["direction_bindings"] and p["producer_projection"]["direction_bindings"]==authored["direction_bindings"],
         }
         self.assertTrue(all(projection.values()),projection)
         observations={}
@@ -642,7 +644,8 @@ class BlueprintTest(unittest.TestCase):
             except ValueError as exc:
                 observations[name]={"outcome":"REJECTED","code":str(exc)}
         def overlap(o):
-            next(l for l in o["layers"] if l["id"]=="emphasis")["box"]=next(l for l in o["layers"] if l["id"]=="headline")["box"][:]
+            head=next(l for l in o["layers"] if l["id"]=="headline"); emph=next(l for l in o["layers"] if l["id"]=="emphasis")
+            emph["box"]=head["box"][:]; emph["text_layout"]=copy.deepcopy(head["text_layout"])
         def cover(o):
             scene=next(l for l in o["layers"] if l["kind"]=="generated");o["layers"].remove(scene);o["layers"].append(scene)
         def prompt_loss(o):
@@ -659,8 +662,18 @@ class BlueprintTest(unittest.TestCase):
             ("native_prompt_loses_specificity",prompt_loss),("repeated_direction",direction_repeat),
             ("missing_copy",copy_loss),("wrong_logo",logo_wrong),("wrong_selected_concept",selected_wrong)):
             probe(key,change)
-        for key in ("missing_copy","wrong_logo","wrong_selected_concept"):
-            self.assertEqual(observations[key]["outcome"],"REJECTED")
+        expected_codes={"overlapping_headlines":"ART_TEXT_BOX_COLLISION",
+            "full_scene_after_foreground":"ART_FULL_SCENE_OCCLUDES_LOCKED_CONTENT",
+            "native_prompt_loses_specificity":"ART_DIRECTION_BINDING_EVIDENCE:scene",
+            "repeated_direction":"ART_DIRECTION_INSTRUCTIONS_REPEATED",
+            "missing_copy":"BLUEPRINT_COPY_COVERAGE","wrong_logo":"BLUEPRINT_LOGO_ROLE",
+            "wrong_selected_concept":"ART_CONCEPT_BLUEPRINT_DRIFT"}
+        for key,code in expected_codes.items():
+            self.assertEqual(observations[key],{"outcome":"REJECTED","code":code},key)
+        bad=copy.deepcopy(authored);bad["reading_order"]=bad["reading_order"][:-1]
+        with self.assertRaisesRegex(ValueError,"ART_READING_ORDER_COVERAGE"): accept_blueprint(blueprint,bad,strategy,resolved_identity)
+        bad=copy.deepcopy(authored);del bad["direction_bindings"]["background"]
+        with self.assertRaisesRegex(ValueError,"ART_DIRECTION_BINDINGS_COVERAGE"): accept_blueprint(blueprint,bad,strategy,resolved_identity)
         try:
             replay=accept_blueprint(json.loads(canonical(blueprint)),json.loads(canonical(authored)),
                 json.loads(canonical(strategy)),json.loads(canonical(resolved_identity)))
@@ -668,6 +681,7 @@ class BlueprintTest(unittest.TestCase):
                 "original_sha256":accepted["sha256"],"replay_sha256":replay["sha256"]}
         except ValueError as exc:
             observations["full_serialized_input_replay"]={"outcome":"REJECTED","code":str(exc)}
+        self.assertEqual(observations["full_serialized_input_replay"]["outcome"],"EXACT",observations["full_serialized_input_replay"])
         print("SALY_PRODUCER_FULL_JSON_AUDIT "+json.dumps({"blueprint_sha256":accepted["sha256"],
             "projection_checks":projection,"layer_count":len(layers),"dimensions":list(authored["direction"]),
             "observations":observations,"semantic_judge_executed":False,"render_executed":False},ensure_ascii=False),flush=True)

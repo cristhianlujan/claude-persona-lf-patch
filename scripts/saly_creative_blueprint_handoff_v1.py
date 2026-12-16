@@ -268,6 +268,65 @@ def verify_concept_blueprint(decision,response):
             "ART_CONCEPT_DIMENSION_RATIONALE_REPEATED")
     # Structural and lexical controls only, not semantic artistic approval.
 
+def validate_staged_composition(response, direction_fields):
+    """V2 staged producer contract: explicit projection evidence, not semantic QA."""
+    from itertools import combinations
+    direction=response["direction"]
+    require(not any(_near_same(a,b) for a,b in combinations(direction.values(),2)),
+            "ART_DIRECTION_INSTRUCTIONS_REPEATED")
+    layers=response["layers"]
+    names=[l["id"] for l in layers]
+    by_id={l["id"]:l for l in layers}
+    order=response["reading_order"]
+    require(isinstance(order,list) and all(isinstance(k,str) for k in order)
+            and len(order)==len(names) and set(order)==set(names),"ART_READING_ORDER_COVERAGE")
+    # Existing compositor consumes layers in paint order. A full-canvas generated
+    # scene has no certified alpha mask: it cannot paint over locked copy/logo.
+    for i,l in enumerate(layers):
+        if l["kind"]=="generated" and l["box"]==[0,0,1080,1350]:
+            require(not any(a["kind"] in ("text","cta","logo") for a in layers[:i]),
+                    "ART_FULL_SCENE_OCCLUDES_LOCKED_CONTENT")
+    # Exact coincident text boxes with identical alignment are a collision.
+    # Partial/intentional layering is not prohibited by this structural check.
+    texts=[l for l in layers if l["kind"] in ("text","cta")]
+    for a,b in combinations(texts,2):
+        require(not (a["box"]==b["box"] and
+            all(a["text_layout"][k]==b["text_layout"][k] for k in ("align","vertical_align"))),
+            "ART_TEXT_BOX_COLLISION")
+    bindings=response["direction_bindings"]
+    fields(bindings," ".join(direction_fields),"ART_DIRECTION_BINDINGS_COVERAGE")
+    resource_axes={l["id"]:set() for l in layers if l["kind"]=="generated"}
+    resource_excerpts={k:set() for k in resource_axes}
+    for axis in direction_fields:
+        links=bindings[axis]
+        require(isinstance(links,list) and bool(links),"ART_DIRECTION_BINDING_EMPTY:"+axis)
+        for link in links:
+            fields(link,"layer field source_excerpt layer_excerpt","ART_DIRECTION_BINDING_FIELDS")
+            lid,field=link["layer"],link["field"]
+            require(isinstance(lid,str) and lid in by_id and field in ("instruction","resource"),
+                    "ART_DIRECTION_BINDING_TARGET")
+            layer=by_id[lid]
+            require(field!="resource" or layer["kind"]=="generated","ART_DIRECTION_BINDING_TARGET")
+            source,target=link["source_excerpt"],link["layer_excerpt"]
+            require(note(source) and note(target) and source in direction[axis]
+                    and isinstance(layer[field],str) and target in layer[field]
+                    and len(set(_concept_words(source)))>=3 and len(set(_concept_words(target)))>=3,
+                    "ART_DIRECTION_BINDING_EVIDENCE:"+axis)
+            if field=="resource":
+                normalized=" ".join(_concept_words(target))
+                require(normalized not in resource_excerpts[lid],"ART_RESOURCE_DIRECTION_REUSED_EXCERPT")
+                resource_excerpts[lid].add(normalized)
+                resource_axes[lid].add(axis)
+    for lid,axes in resource_axes.items():
+        require(bool(axes),"ART_RESOURCE_DIRECTION_UNBOUND:"+lid)
+        if by_id[lid]["box"]==[0,0,1080,1350]:
+            require({"scene","style","background","visual_impact"}<=axes,
+                    "ART_FULL_SCENE_DIRECTION_COVERAGE:"+lid)
+    return {"schema":"SALY_ART_PRODUCER_PROJECTION_V1","stack_order":names,
+            "reading_order":deepcopy(order),"direction_bindings":deepcopy(bindings),
+            "resource_direction_axes":{k:sorted(v) for k,v in resource_axes.items()},
+            "semantic_quality":"NOT_EVALUATED"}
+
 def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, advertising=False, flexible_cta=False, concept_decision=None):
     require(not flexible_cta or advertising, "CTA_FLEX_ADVERTISING_REQUIRED")
     require(not anti_ai or enriched, "ANTI_AI_ENRICHED_REQUIRED")
@@ -314,6 +373,9 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
             record={k:v for k,v in locator.items() if k not in ("uri","retrieval","bytes_verified")}
             require(locator==verified_logo_locator(record,identity["logo_sha256"]),"BLUEPRINT_LOGO_LOCATOR_DRIFT")
             payload["instruction"] += "\nEl logo se obtiene exclusivamente de identity.logo_locator (Drive autenticado); no inventes ni redibujes el activo. El constructor transmite su ubicación y hash al compositor; los bytes deben verificarse antes de producir."
+            payload["response_fields"] += ["reading_order","direction_bindings"]
+            payload["producer_projection_contract"]={"schema":"SALY_ART_PRODUCER_PROJECTION_V1","reading_order":"Todos los IDs de capa, en orden perceptivo; no equivale al orden de pintado de fondo a frente.","direction_bindings":{"keys":payload["direction_fields"],"link_fields":["layer","field","source_excerpt","layer_excerpt"],"fields":["instruction","resource"]}}
+            payload["instruction"] += "\nDiferencia las seis instrucciones artísticas. Declara reading_order independiente de layers (orden de pintado). Una escena generada de lienzo completo va detrás del copy y logo bloqueados; las cajas de texto coincidentes no deben colisionar. En direction_bindings, por cada dimensión identifica las capas que la materializan y cita fragmentos literales específicos de la instrucción de dirección y del campo instruction o resource de esa capa. Todo recurso generado debe tener vínculos reales; si abarca el lienzo completo, vincula escena, estilo, fondo e impacto visual a fragmentos distintos del prompt. Tipografía y jerarquía pueden vincularse a instrucciones de composición. No sustituyas el prompt autónomo por etiquetas genéricas. Los vínculos comprueban trazabilidad, no garantizan calidad estética."
         payload["instruction"] += "\nLa selección ya está fijada. Desarrolla solo concept_decision.selected_concept. Conserva literalmente concept, exploration, los territorios y selección de artistic_vision. No maquetes la alternativa descartada. Justifica cada dimensión por su función específica."
     return seal(payload)
 
@@ -350,13 +412,16 @@ def accept_blueprint(packet, response, strategy, identity):
     require(response["backdrop_role"] in ("white", "tech"), "BLUEPRINT_BACKDROP")
     brief = strategy["brief"]
     copy_keys = set(brief) - {"objective", "audience"}
-    literal = "\n".join(f"{key}: {value}" for key, value in brief.items()) + "\nFormato 1080 × 1350"
+    staged="producer_projection_contract" in p
+    # JSON objects are unordered; only the declared strategy priority is semantic.
+    brief_items=[(k,brief[k]) for k in ("objective","audience",*strategy["strategy"]["message_priority"])] if staged else list(brief.items())
+    literal = "\n".join(f"{key}: {value}" for key, value in brief_items) + "\nFormato 1080 × 1350"
     source_text = canonical(identity).decode("utf-8")
     sources = [{"id": "IDENTITY", "business_code": "SALY", "ref": identity["source"],
                 "version": identity["manifest_revision"], "status": "CANDIDATE", "text": source_text,
                 "sha256": sha256(source_text.encode()).hexdigest()}]
     sources += [{**{k: x[k] for k in ("id", "ref", "version", "status", "text", "sha256")}, "business_code": "SALY"} for x in admitted]
-    requirements = [{"id": key, "source": "REQUEST", "quote": value} for key, value in brief.items()]
+    requirements = [{"id": key, "source": "REQUEST", "quote": value} for key, value in brief_items]
     requirements += [{"id": "format", "source": "REQUEST", "quote": "1080 × 1350"},
                      {"id": "identity", "source": "IDENTITY", "quote": identity["logo_sha256"]}]
     layers = response["layers"]
@@ -415,6 +480,12 @@ def accept_blueprint(packet, response, strategy, identity):
     layout = {"canvas": [1080, 1350], "backdrop": {"kind": "COLOR", "source_id": response["backdrop_role"]}, "regions": regions}
     lock = {"hierarchy": [c["name"] for c in components], "intent": brief["objective"],
             "art": response["concept"], "composition_layout": layout, "layer_specs": deepcopy(layers)}
+    if staged:
+        projection=validate_staged_composition(response,p["direction_fields"])
+        # Legacy hierarchy remains the component coverage index. Explicit reading
+        # and stacking orders are distinct, locked fields for this staged route.
+        lock.update(stack_order=projection["stack_order"],reading_order=projection["reading_order"],
+                    direction_bindings=projection["direction_bindings"])
     guided = ["Preserve selected artistic narrative and brand hierarchy"]
     free = ["Explore scene and graphic treatments before freezing the selected blueprint"]
     bp = {"schema_version": "CREATIVE_VISUAL_BLUEPRINT_V1", "mode": "PLAN_ONLY", "brand": "SALY",
@@ -429,6 +500,8 @@ def accept_blueprint(packet, response, strategy, identity):
                  "strategy": strategy, "identity": identity, "art_response": response, "plan": plan,
                  "preflight": checked, "resource_requirements": pending, "next_stage": "DESIGN_SYSTEM",
                  "render_executed": False, "effect_authority": False}
+    if staged:
+        artifact["producer_projection"]=projection
     if enriched:
         artifact.update(effective_request=deepcopy(packet), artistic_vision=deepcopy(vision),
                         admitted_sources=admitted, source_use_status="AUTHOR_REPORTED_NOT_INDEPENDENTLY_VERIFIED",

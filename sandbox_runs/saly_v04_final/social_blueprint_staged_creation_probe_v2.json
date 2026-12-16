@@ -406,6 +406,74 @@
         "No existe aún la escena rasterizada; el plan de luz y foco debe comprobarse.",
         "La identidad de consulta es candidata; los bytes oficiales se verifican en la etapa correspondiente."
       ]
+    },
+    "reading_order": [
+      "headline",
+      "emphasis",
+      "scene",
+      "body",
+      "action",
+      "helper",
+      "label",
+      "badge",
+      "kicker",
+      "logo"
+    ],
+    "direction_bindings": {
+      "scene": [
+        {
+          "layer": "scene",
+          "field": "resource",
+          "source_excerpt": "Un trabajador peruano adulto termina una pieza de carpintería",
+          "layer_excerpt": "trabajador adulto revisa el canto de una pieza de madera que acaba de terminar"
+        }
+      ],
+      "style": [
+        {
+          "layer": "scene",
+          "field": "resource",
+          "source_excerpt": "Editorial documental con una composición unitaria",
+          "layer_excerpt": "Mantener una sola perspectiva continua, sin paneles gráficos"
+        }
+      ],
+      "background": [
+        {
+          "layer": "scene",
+          "field": "resource",
+          "source_excerpt": "Taller de madera clara con ventana lateral",
+          "layer_excerpt": "Luz natural lateral de ventana alta, textura auténtica de madera"
+        }
+      ],
+      "typography": [
+        {
+          "layer": "headline",
+          "field": "instruction",
+          "source_excerpt": "Inter con titular de 78 px y énfasis de 88 px, peso 700",
+          "layer_excerpt": "Primera línea del enunciado principal en tinta, con espacio para una lectura editorial"
+        }
+      ],
+      "hierarchy": [
+        {
+          "layer": "body",
+          "field": "instruction",
+          "source_excerpt": "continúa en el apoyo abierto del plano inferior",
+          "layer_excerpt": "Apoyo abierto sobre el banco de madera clara"
+        },
+        {
+          "layer": "action",
+          "field": "instruction",
+          "source_excerpt": "termina en la acción verde con condición contigua",
+          "layer_excerpt": "Única superficie comercial sólida verde, clara y proporcionada"
+        }
+      ],
+      "visual_impact": [
+        {
+          "layer": "scene",
+          "field": "resource",
+          "source_excerpt": "La diagonal de la arista conecta físicamente los planos",
+          "layer_excerpt": "con arista de madera en diagonal suave hacia la derecha"
+        }
+      ]
     }
   },
   "logo_asset": {
