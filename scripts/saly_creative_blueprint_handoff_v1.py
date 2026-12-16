@@ -169,10 +169,72 @@ def accept_art_concept(packet,response):
                  "selected_concept":next(t for t in ts if t["name"]==response["selected"]),
                  "layers_generated":False,"render_executed":False,"effect_authority":False})
 
+# V2: exploration and comparison/selection are independently sealed checkpoints.
+ART_SELECTION_CRITERIA = ("message_fit", "audience_connection", "visual_differentiation", "composition_potential")
+
+def request_art_exploration(strategy,identity):
+    p=request_art_concept(strategy,identity)["payload"]
+    return seal({**p,"schema":"SALY_ART_EXPLORATION_REQUEST_V1",
+        "instruction":"Explora exactamente dos territorios distintos: narrativa, estructura visual, foco, beneficio, riesgo y contrafactual. No selecciones ganador ni construyas capas, cajas o prompts. Conserva brief e identidad.",
+        "response_fields":["schema","request_sha256","territories"]})
+
+def accept_art_exploration(packet,response):
+    p=packet["payload"]
+    require(packet==request_art_exploration(p["strategy"],p["identity"]),"ART_EXPLORATION_REQUEST_DRIFT")
+    fields(response," ".join(p["response_fields"]),"ART_EXPLORATION_RESPONSE_FIELDS")
+    require(response["schema"]=="SALY_ART_EXPLORATION_RESPONSE_V1" and response["request_sha256"]==packet["sha256"],"ART_EXPLORATION_BINDING")
+    ts=response["territories"]
+    require(isinstance(ts,list) and len(ts)==2,"ART_CONCEPT_TWO_TERRITORIES")
+    for t in ts:
+        fields(t," ".join(CONCEPT_TERRITORY),"ART_CONCEPT_TERRITORY_FIELDS")
+        require(all(note(v) for v in t.values()),"ART_CONCEPT_TERRITORY_EMPTY")
+    require(len({" ".join(_concept_words(t["name"])) for t in ts})==2
+            and not _near_same(ts[0]["concept"],ts[1]["concept"])
+            and sum(not _near_same(ts[0][k],ts[1][k]) for k in CONCEPT_AXES)>=2,"ART_CONCEPT_INSUFFICIENT_DISTINCTION")
+    return seal({"state":"ART_EXPLORATION_ACCEPTED","request_sha256":packet["sha256"],
+                 "response":response,"selected":None,"layers_generated":False,"effect_authority":False})
+
+def request_art_selection(strategy,identity,exploration):
+    require(isinstance(exploration,dict) and isinstance(exploration.get("payload"),dict),"ART_EXPLORATION_REQUIRED")
+    expected=accept_art_exploration(request_art_exploration(strategy,identity),exploration["payload"].get("response"))
+    require(exploration==expected,"ART_EXPLORATION_DRIFT")
+    return seal({"schema":"SALY_ART_SELECTION_REQUEST_V1","role":"NATIVE_GPT_ART_DIRECTOR",
+        "strategy":strategy,"identity":identity,"exploration":exploration,
+        "criteria":list(ART_SELECTION_CRITERIA),
+        "instruction":"Compara los dos territorios ya fijados frente al objetivo: adecuación al mensaje, conexión con audiencia, diferenciación y potencial compositivo en SOCIAL 4:5. Para cada criterio indica una preferencia o empate y justifica con una comparación concreta de ambos. Elige un solo territorio y explica el tradeoff decisivo y por qué descartas el otro. No cambies territorios ni construyas capas. No hay suma automática ni aprobación artística independiente.",
+        "response_fields":["schema","request_sha256","comparison","selected","selection_reason","rejection_reasons"],
+        "effect_authority":False})
+
+def accept_art_selection(packet,response):
+    p=packet["payload"]
+    require(packet==request_art_selection(p["strategy"],p["identity"],p["exploration"]),"ART_SELECTION_REQUEST_DRIFT")
+    fields(response," ".join(p["response_fields"]),"ART_SELECTION_RESPONSE_FIELDS")
+    require(response["schema"]=="SALY_ART_SELECTION_RESPONSE_V1" and response["request_sha256"]==packet["sha256"],"ART_SELECTION_BINDING")
+    ts=p["exploration"]["payload"]["response"]["territories"]
+    names=[t["name"] for t in ts]
+    cmp=response["comparison"]
+    fields(cmp," ".join(ART_SELECTION_CRITERIA),"ART_SELECTION_COMPARISON_COVERAGE")
+    for item in cmp.values():
+        fields(item,"preferred evidence","ART_SELECTION_COMPARISON_FIELDS")
+        require(item["preferred"] in [*names,"TIE"] and note(item["evidence"]),"ART_SELECTION_COMPARISON_INVALID")
+    require(len({" ".join(_concept_words(x["evidence"])) for x in cmp.values()})==len(ART_SELECTION_CRITERIA),
+            "ART_SELECTION_COMPARISON_REPEATED")
+    require(response["selected"] in names,"ART_CONCEPT_SELECTION")
+    # Reuse the original selection contract and keep its downstream response shape.
+    cr=request_art_concept(p["strategy"],p["identity"])
+    legacy=accept_art_concept(cr,{"schema":"SALY_ART_CONCEPT_RESPONSE_V1","request_sha256":cr["sha256"],
+        "territories":ts,**{k:response[k] for k in ("selected","selection_reason","rejection_reasons")}})
+    return seal({**legacy["payload"],"decision_version":"V2","exploration_receipt":p["exploration"],
+                 "selection_request_sha256":packet["sha256"],"selection_response":response})
+
 def verify_art_concept(decision,strategy,identity):
     require(isinstance(decision,dict) and set(decision)=={"payload","sha256"}
             and isinstance(decision["payload"],dict),"ART_CONCEPT_DECISION_REQUIRED")
-    expected=accept_art_concept(request_art_concept(strategy,identity),decision["payload"].get("response"))
+    if decision["payload"].get("decision_version")=="V2":
+        packet=request_art_selection(strategy,identity,decision["payload"].get("exploration_receipt"))
+        expected=accept_art_selection(packet,decision["payload"].get("selection_response"))
+    else:
+        expected=accept_art_concept(request_art_concept(strategy,identity),decision["payload"].get("response"))
     require(decision==expected,"ART_CONCEPT_DECISION_DRIFT")
     return expected
 

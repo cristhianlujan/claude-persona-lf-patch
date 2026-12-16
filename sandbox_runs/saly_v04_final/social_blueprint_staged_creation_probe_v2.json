@@ -1,0 +1,100 @@
+{
+  "schema_version": "SALY_STAGED_CREATION_PROBE_V2",
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "case": "Exploración y decisión comparativa como checkpoints distintos; no capas antes de selección.",
+  "brief": {
+    "objective": "Explicar el adelanto de sueldo como opción sobre el esfuerzo realizado, sin prometer disponibilidad.",
+    "audience": "Trabajadores peruanos con planilla.",
+    "label": "Adelanto de sueldo",
+    "kicker": "Lo que ya trabajaste",
+    "headline": "Tu esfuerzo de hoy",
+    "emphasis": "cuenta.",
+    "body": "Conoce cómo acceder a parte del sueldo que ya trabajaste antes de tu fecha de pago.",
+    "badge": "Sueldo ya trabajado",
+    "cta": "Conoce SALY",
+    "helper": "Sujeto a disponibilidad según tu planilla."
+  },
+  "strategy_response_unbound": {
+    "schema": "SALY_CREATIVE_STRATEGY_RESPONSE_V1",
+    "audience_hypothesis": "El trabajador necesita reconocer el valor de su esfuerzo y comprender el servicio sin presión.",
+    "alternatives": [
+      "Reconocimiento del esfuerzo cotidiano",
+      "Explicación directa del adelanto"
+    ],
+    "selected": "Reconocimiento del esfuerzo cotidiano",
+    "central_idea": "Reconocer el trabajo realizado antes de explicar el acceso al sueldo.",
+    "rationale": "La identificación acerca el producto sin atribuir aprobación ni disponibilidad garantizada.",
+    "message_priority": [
+      "headline",
+      "emphasis",
+      "label",
+      "body",
+      "cta",
+      "badge",
+      "kicker",
+      "helper"
+    ],
+    "success_signal": "Se entiende el servicio, su relación con el sueldo trabajado y la acción de conocerlo.",
+    "guardrails": [
+      "Conservar el copy literal una sola vez.",
+      "No prometer aprobación, desembolso, rapidez, condiciones ni disponibilidad."
+    ]
+  },
+  "art_response_status": "NOT_AUTHORED",
+  "review_status": "NOT_RUN",
+  "render_executed": false,
+  "effect_authority": false,
+  "exploration_response_unbound": {
+    "schema": "SALY_ART_EXPLORATION_RESPONSE_V1",
+    "territories": [
+      {
+        "name": "La huella de una jornada",
+        "concept": "El trabajo deja una huella concreta; reconocer lo ya hecho da sentido al adelanto de sueldo.",
+        "approach": "Narrativa documental del cierre de una tarea cotidiana.",
+        "benefit": "Identificación humana antes de explicar el servicio.",
+        "risk": "Una escena demasiado literal podría parecer una foto de catálogo.",
+        "counterfactual": "Cambiar retrato posado por gesto natural de cierre de tarea.",
+        "narrative": "Una persona termina una tarea y observa el resultado.",
+        "visual_structure": "Escena fotográfica continua con composición editorial.",
+        "focal_element": "Gesto humano y objeto material trabajado."
+      },
+      {
+        "name": "El valor del tiempo trabajado",
+        "concept": "Representar el tiempo como materia acumulada en una composición abstracta.",
+        "approach": "Metáfora no figurativa con planos de papel y luz.",
+        "benefit": "Síntesis del mensaje sin depender de personaje.",
+        "risk": "Menor identificación con la experiencia laboral.",
+        "counterfactual": "Reforzar vínculo temporal mediante tipografía, no reloj literal.",
+        "narrative": "Secuencia abstracta de capas que representa tiempo acumulado.",
+        "visual_structure": "Composición gráfica de planos superpuestos y tipografía dominante.",
+        "focal_element": "Relación entre planos de papel y sombra."
+      }
+    ]
+  },
+  "selection_response_unbound": {
+    "schema": "SALY_ART_SELECTION_RESPONSE_V1",
+    "comparison": {
+      "message_fit": {
+        "preferred": "La huella de una jornada",
+        "evidence": "La huella muestra trabajo ya realizado, vinculándolo directamente al sueldo trabajado; la metáfora temporal exige interpretar qué representan los planos."
+      },
+      "audience_connection": {
+        "preferred": "La huella de una jornada",
+        "evidence": "El gesto de finalizar una tarea facilita identificación de trabajadores en planilla; la abstracción no ofrece un referente humano."
+      },
+      "visual_differentiation": {
+        "preferred": "El valor del tiempo trabajado",
+        "evidence": "Los planos de papel y luz ofrecen un lenguaje menos habitual que la fotografía de una jornada, aunque su lectura es menos inmediata."
+      },
+      "composition_potential": {
+        "preferred": "TIE",
+        "evidence": "La escena documental ofrece profundidad y relación entre sujeto y objeto; la abstracción ofrece jerarquía por planos y tipografía. Ambas permiten una composición editorial 4:5 sin añadir cajas innecesarias."
+      }
+    },
+    "selected": "La huella de una jornada",
+    "selection_reason": "La comprensión del producto y el reconocimiento del trabajo pesan más que la novedad aislada. Elegir la huella permite una narrativa humana y una composición con profundidad; conservar la originalidad mediante el gesto específico y la relación espacial, no adornos.",
+    "rejection_reasons": {
+      "El valor del tiempo trabajado": "Aunque gana en diferenciación conceptual, requiere una interpretación adicional y no conecta tan directamente con la experiencia de la audiencia."
+    }
+  }
+}

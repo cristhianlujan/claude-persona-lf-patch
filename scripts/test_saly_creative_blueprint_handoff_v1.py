@@ -554,6 +554,50 @@ class BlueprintTest(unittest.TestCase):
             history=cycle["payload"]["history"]
         return bridge,packet,cycles
 
+    def test_explicit_art_selection_checkpoint_v2(self):
+        from saly_creative_blueprint_handoff_v1 import (request_art_exploration,accept_art_exploration,
+            request_art_selection,accept_art_selection,verify_art_concept)
+        from types import SimpleNamespace
+        source="sandbox_runs/saly_v04_final/social_blueprint_staged_creation_probe_v2.json"
+        identity="sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json"
+        fresh=json.loads((ROOT/source).read_bytes())
+        sr=strategy_packet(fresh["brief"],[1080,1350])
+        strategy=accept_strategy(sr,{**fresh["strategy_response_unbound"],"request_sha256":sr["sha256"]})
+        er=request_art_exploration(strategy,self.identity)
+        raw={**fresh["exploration_response_unbound"],"request_sha256":er["sha256"]}
+        exploration=accept_art_exploration(er,raw)
+        self.assertIsNone(exploration["payload"]["selected"])
+        self.assertFalse(exploration["payload"]["layers_generated"])
+        bad=copy.deepcopy(raw);bad["selected"]="Anticipado"
+        with self.assertRaisesRegex(ValueError,"ART_EXPLORATION_RESPONSE_FIELDS"): accept_art_exploration(er,bad)
+        with self.assertRaisesRegex(ValueError,"ART_EXPLORATION_REQUIRED"): request_art_selection(strategy,self.identity,None)
+        # An exploration receipt cannot be passed off as a concept decision.
+        with self.assertRaises(ValueError): request_blueprint(strategy,self.identity,enriched=True,concept_decision=exploration)
+        request=request_art_selection(strategy,self.identity,exploration)
+        res={**fresh["selection_response_unbound"],"request_sha256":request["sha256"]}
+        bad=copy.deepcopy(res);del bad["comparison"]["message_fit"]
+        with self.assertRaisesRegex(ValueError,"ART_SELECTION_COMPARISON_COVERAGE"): accept_art_selection(request,bad)
+        bad=copy.deepcopy(res);bad["comparison"]["message_fit"]["preferred"]="Otra"
+        with self.assertRaisesRegex(ValueError,"ART_SELECTION_COMPARISON_INVALID"): accept_art_selection(request,bad)
+        bad=copy.deepcopy(res);bad["territories"]=raw["territories"]
+        with self.assertRaisesRegex(ValueError,"ART_SELECTION_RESPONSE_FIELDS"): accept_art_selection(request,bad)
+        bad=copy.deepcopy(res);bad["selected"]="Otra"
+        with self.assertRaisesRegex(ValueError,"ART_CONCEPT_SELECTION"): accept_art_selection(request,bad)
+        bad=copy.deepcopy(res);bad["request_sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"ART_SELECTION_BINDING"): accept_art_selection(request,bad)
+        decision=accept_art_selection(request,res)
+        self.assertEqual(verify_art_concept(decision,strategy,self.identity),decision)
+        self.assertEqual(decision["payload"]["selected_concept"]["name"],res["selected"])
+        self.assertFalse(decision["payload"]["layers_generated"])
+        blueprint=request_blueprint(strategy,self.identity,enriched=True,anti_ai=True,advertising=True,flexible_cta=True,concept_decision=decision)
+        bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
+        receiver=SimpleNamespace(repo="owner/repo",head="a"*40)
+        task={"source_sha256":{f"github://{receiver.repo}@{receiver.head}/{p}":sha256((ROOT/p).read_bytes()).hexdigest() for p in (source,identity)}}
+        fn=bridge["source_request"]
+        with patch.dict(fn.__globals__,{"git_bytes":lambda r,p,s:(ROOT/p).read_bytes()}):
+            self.assertEqual(blueprint,fn(receiver,task,{"request_path":source,"identity_path":identity}))
+        print("SALY_ART_SELECTION_V2_TRACE "+json.dumps({"exploration_sha256":exploration["sha256"],"selection_request_sha256":request["sha256"],"decision_sha256":decision["sha256"],"selected":res["selected"],"comparison":{k:v["preferred"] for k,v in res["comparison"].items()},"rejected":list(res["rejection_reasons"]),"layers_generated":False,"blueprint_request_sha256":blueprint["sha256"],"effect_authority":False},ensure_ascii=False),flush=True)
+
     def test_staged_concept_native_source_and_single_blueprint_binding(self):
         from saly_creative_blueprint_handoff_v1 import request_art_concept, accept_art_concept
         from types import SimpleNamespace
