@@ -179,8 +179,9 @@ def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=Fa
              and continuation.get("receipt_ref")=="pg17://"+material["execution_id"]+"/receipt/"+continuation["pin_sha256"]
              and continuation.get("next_route")=="EXISTING_NATIVE_ADMISSION_OR_CURRENT_CURSOR"
              and continuation.get("boundary")=="PASE_READ_ONLY_GITHUB_TRANSPORT")
-        recovered={"pending_continuation":continuation,"pending_stop_readback":stop,
-                   "pending_causal_graph":graph}
+        # The complete graph remains in the authenticated archive. The prior
+        # ledger pin carries the bounded checkpoint and its archive locator.
+        recovered={"pending_continuation":continuation}
     return {"proof":proof,"artifact_id":artifact["id"],"archive_digest":artifact["digest"],
             "source_run_id":str(run["id"]),"source_head_sha":run["head_sha"],
             "effect_authority":False, **recovered, **({"receipt":receipt} if include_receipt else {})}
