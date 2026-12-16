@@ -205,7 +205,7 @@ export async function run(pgliteDist, fixturePath) {
     await query(`INSERT INTO lf_test_suite_cases VALUES
       ($1,'complete-context',1,'CANDIDATO','{"qualification_role":"POSITIVE"}'),
       ($1,'false-positive',2,'CANDIDATO','{"qualification_role":"NEGATIVE"}')`, [evaluatorSuite]);
-    const packageProof = async (revision, contract, skip = [], predecessor = null) => {
+    const packageProof = async (revision, contract, skip = [], predecessor = null, proofSuite = evaluatorSuite, proofSubject = subject) => {
       const proofHash = 'e'.repeat(64);
       const ref = 'fixture://authorized-ci-run';
       const runId = await value(`INSERT INTO lf_test_suite_runs(suite_run_id,suite_code,status,metadata,manifest,
@@ -213,14 +213,14 @@ export async function run(pgliteDist, fixturePath) {
         VALUES (gen_random_uuid(),$1,'PASSED','{"recorder":"lf_record_external_ci_suite_evidence_v1"}',
           jsonb_build_object('exact_case_set',true,'source_ref',$2::text,'external_ci_evidence_sha256',$3::text),
           'GITHUB_ACTIONS_NORMALIZED_CI',$4,$5,$5,0,0,0) RETURNING suite_run_id value`,
-        [evaluatorSuite,ref,proofHash,head,await value('SELECT count(*)::int value FROM lf_test_suite_cases WHERE suite_code=$1 AND NOT test_code=ANY($2)', [evaluatorSuite,skip])]);
+        [proofSuite,ref,proofHash,head,await value('SELECT count(*)::int value FROM lf_test_suite_cases WHERE suite_code=$1 AND NOT test_code=ANY($2)', [proofSuite,skip])]);
       await query("INSERT INTO lf_test_artifacts VALUES ($1,'CI_RUN',$2,$3)", [runId,proofHash,ref]);
       await query(`INSERT INTO lf_test_runs SELECT $1::uuid,suite_code,test_code,'PASS',$2,
         jsonb_build_object('subject_code',$3::text,'revision_sha256',$4::text,'contract_sha256',$5::text,
           'suite_revision_sha256',lf_test_suite_revision_sha256_v1(suite_code),
           'predecessor_revision_sha256',$9::text,'compatibility',CASE WHEN $9::text IS NOT NULL THEN 'COMPATIBLE' END),
         jsonb_build_object('external_ci_evidence_sha256',$6::text)
-        FROM lf_test_suite_cases WHERE suite_code=$7 AND NOT test_code=ANY($8)`, [runId,head,subject,revision,contract,proofHash,evaluatorSuite,skip,predecessor]);
+        FROM lf_test_suite_cases WHERE suite_code=$7 AND NOT test_code=ANY($8)`, [runId,head,proofSubject,revision,contract,proofHash,proofSuite,skip,predecessor]);
       return runId;
     };
     const qualifyCandidate = await train('QUALIFY', candidate.revision_sha256);
@@ -481,6 +481,10 @@ export async function run(pgliteDist, fixturePath) {
       assert.deepEqual(await value("SELECT jsonb_agg(to_jsonb(r) ORDER BY revision_sha256) value FROM private.lf_component_revisions_v1 r"),originalRevisions);
       const a1=await value("SELECT max(activation_id) value FROM private.lf_component_activations_v1 WHERE revision_sha256=$1",[candidate.revision_sha256]);
       const payload=await value("SELECT public.lf_creator_current_revision_material_v1()->'revision_payload'->'judges' value");
+      const originalPayload=JSON.stringify(payload);
+      const originalMinimum=payload.find(j=>j.judge_code===j18).pass_if.pass_minimum;
+      assert.ok(Array.isArray(originalMinimum));
+      assert.ok(!originalMinimum.includes('l09_major_fixture'));
       const resolveMethod=async (id,basePayload=payload)=> {
         const resolved=await value("SELECT private.lf_component_resolve_pins_v1('EVALUATOR',$1::jsonb,jsonb_build_object($2::text,$3::bigint)) value",[JSON.stringify(basePayload),subject,id]);
         return resolved?.find(j=>j.judge_code===j18)?.pass_if?.native_evaluation_method?.version ?? null;
@@ -515,12 +519,101 @@ export async function run(pgliteDist, fixturePath) {
       await link(a12.activation,a2.activation,'INCOMPATIBLE');
       assert.equal(await resolveMethod(a1),'L09_FIXTURE_V1_2');
       const majorPayload=await value("SELECT public.lf_creator_current_revision_material_v1()->'revision_payload'->'judges' value");
+      assert.ok(majorPayload.find(j=>j.judge_code===j18).pass_if.pass_minimum.includes('l09_major_fixture'));
       assert.equal(await resolveMethod(a2.activation,majorPayload),'L09_FIXTURE_V2');
+      // A newly required criterion must never leak into an old pinned consumer.
+      const retained=await value("SELECT private.lf_component_resolve_pins_v1('EVALUATOR',$1::jsonb,jsonb_build_object($2::text,$3::bigint)) value",
+        [originalPayload,subject,a1]);
+      assert.deepEqual(retained.find(j=>j.judge_code===j18).pass_if.pass_minimum,originalMinimum);
+      assert.ok(!retained.find(j=>j.judge_code===j18).pass_if.pass_minimum.includes('l09_major_fixture'));
+      assert.equal(JSON.stringify(payload),originalPayload);
       await assert.rejects(query("DELETE FROM private.lf_component_succession_v1"),/LF_COMPONENT_HISTORY_IMMUTABLE/);
       assert.equal(await value("SELECT has_table_privilege('service_role','private.lf_component_succession_v1','INSERT') value"),false);
       await revoke(minor2,a12.qualification,await train('REVOKE',minor2));
       assert.equal(await resolveMethod(a1),'L09_FIXTURE_V1_1');
       console.log('LF_COMPONENT_SUCCESSION_PG17_PASS minor_chain major_coexistence undetermined incompatible immutable revoked_fallback fixture_only=true');
+    }
+    // L08.2 uses this same isolated registry and qualification carrier.
+    const factFiles=(await readdir(migrationsDir)).filter(f=>/^\d{14}_lf_component_fact_producer_base_v1\.sql$/.test(f));
+    if (factFiles.length) {
+      assert.equal(factFiles.length,1);
+      const source=async suffix=>{
+        const found=(await readdir(migrationsDir)).filter(f=>f.endsWith(suffix));
+        assert.equal(found.length,1,suffix);
+        return readFile(new URL(found[0],migrationsDir),'utf8');
+      };
+      await db.exec(await readFile(new URL('./fixtures/lf_fact_producer_registry_pg17.sql',import.meta.url),'utf8'));
+      // Registry DDL evolves through the canonical migration, not a copied table.
+      // The original registry and handoff are already installed by this carrier.
+      const archive=await source('_lf_operation_revision_material_v1.sql');
+      const ddlStart='ALTER TABLE private.lf_component_types_v1';
+      const ddlEnd='CREATE OR REPLACE FUNCTION private.lf_component_type_bound_v1(';
+      assert.equal(archive.split(ddlStart).length,2);
+      assert.equal(archive.split(ddlEnd).length,2);
+      await db.exec(archive.slice(archive.indexOf(ddlStart),archive.indexOf(ddlEnd)));
+      assert.equal(await value("SELECT execution_supported value FROM private.lf_component_types_v1 WHERE component_type='EVALUATOR'"),true);
+      assert.equal(await value("SELECT execution_supported value FROM private.lf_component_types_v1 WHERE component_type='OPERATION'"),false);
+      const producer=await source('_lf_harness_continuity_producer_readback_v1.sql');
+      const start='CREATE OR REPLACE FUNCTION public.lf_execution_facts_v1(';
+      assert.equal(producer.split(start).length,2);
+      const body=producer.slice(producer.indexOf(start));
+      const end='END $fn$;';
+      assert.equal(body.split(end).length,2);
+      await db.exec(body.slice(0,body.indexOf(end)+end.length));
+      const d03=await source('_lf_harness_d03_generic_materializer_v1.sql');
+      const parts=d03.split('$d03_definition$');
+      assert.equal(parts.length,3);
+      // Execute exact published D03 definition; Train preflight is not replayed
+      // in the component fixture. Its real migration is covered separately.
+      await db.exec(parts[1].trim());
+      await db.exec('REVOKE ALL ON FUNCTION private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text) FROM PUBLIC,anon,authenticated,service_role');
+      await db.exec(await readFile(new URL('./fixtures/lf_fact_producer_d03_occurrence_pg17.sql',import.meta.url),'utf8'));
+      const d03Input={execution:'fact-fixture-unknown',step:'init_execution',event:'ADMIT',preparedSha:await value("SELECT receipt_sha256 value FROM private.lf_execution_transition_receipts_v1 WHERE execution_id='fact-fixture-unknown'"),output:'HARNESS_FACTS'};
+      const d03Signature='private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)';
+      const d03BeforeDefinition=await value("SELECT pg_get_functiondef(to_regprocedure($1)) value",[d03Signature]);
+      const d03Before=await value("SELECT private.lf_harness_prepare_fact_material_candidate_v1($1,$2,$3,$4,$5) value",[d03Input.execution,d03Input.step,d03Input.event,d03Input.preparedSha,d03Input.output]);
+      assert.equal(d03Before.state,'MATERIAL_PREPARED',JSON.stringify(d03Before));
+      const d03BeforeHistory=await value("SELECT jsonb_build_object('executions',(SELECT jsonb_agg(to_jsonb(e) ORDER BY execution_id) FROM public.lf_operation_execution e WHERE execution_id=$1),'pins',(SELECT jsonb_agg(to_jsonb(p) ORDER BY seq) FROM private.lf_execution_pins_v1 p WHERE execution_id=$1),'receipts',(SELECT jsonb_agg(to_jsonb(r) ORDER BY receipt_sha256) FROM private.lf_execution_transition_receipts_v1 r WHERE execution_id=$1)) value",[d03Input.execution]);
+      await db.exec(await readFile(new URL(factFiles[0],migrationsDir),'utf8'));
+      assert.equal(await value("SELECT count(*)::int value FROM private.lf_component_activations_v1 WHERE component_type='FACT_PRODUCER'"),0);
+      assert.equal(await value("SELECT pg_get_functiondef(to_regprocedure($1)) value",[d03Signature]),d03BeforeDefinition);
+      assert.deepEqual(await value("SELECT private.lf_harness_prepare_fact_material_candidate_v1($1,$2,$3,$4,$5) value",[d03Input.execution,d03Input.step,d03Input.event,d03Input.preparedSha,d03Input.output]),d03Before);
+      assert.deepEqual(await value("SELECT jsonb_build_object('executions',(SELECT jsonb_agg(to_jsonb(e) ORDER BY execution_id) FROM public.lf_operation_execution e WHERE execution_id=$1),'pins',(SELECT jsonb_agg(to_jsonb(p) ORDER BY seq) FROM private.lf_execution_pins_v1 p WHERE execution_id=$1),'receipts',(SELECT jsonb_agg(to_jsonb(r) ORDER BY receipt_sha256) FROM private.lf_execution_transition_receipts_v1 r WHERE execution_id=$1)) value",[d03Input.execution]),d03BeforeHistory);
+      const factSubject='public.lf_execution_facts_v1(text,text)';
+      const factSuite='fixture-fact-producer-suite';
+      await suite(factSuite,'FACT_PRODUCER',factSubject);
+      await query("INSERT INTO lf_test_suite_cases VALUES ($1,'positive',1,'CANDIDATO','{\"qualification_role\":\"POSITIVE\"}'),($1,'negative',2,'CANDIDATO','{\"qualification_role\":\"NEGATIVE\"}')",[factSuite]);
+      const revisions=await query("SELECT revision_sha256,contract_sha256,implementation FROM private.lf_component_revisions_v1 WHERE component_type='FACT_PRODUCER' AND component_code=$1",[factSubject]);
+      const base=revisions.find(r=>r.implementation.entrypoint===factSubject);
+      const minor=revisions.find(r=>r.implementation.entrypoint==='private.lf_execution_facts_minor_v1(text,text)');
+      assert.ok(base && minor);
+      const prepare=async (r,prev=null)=>{
+        const proof=await packageProof(r.revision_sha256,r.contract_sha256,[],prev,factSuite,factSubject);
+        const authority=await train('QUALIFY',r.revision_sha256,{type:'fact_producer'});
+        const qualification=await value("SELECT private.lf_component_qualify_v1('FACT_PRODUCER',$1,$2,ARRAY[$3::uuid],$4) value",[factSubject,r.revision_sha256,proof,authority]);
+        return {qualification,train:await train('ACTIVATE',r.revision_sha256,{type:'fact_producer'})};
+      };
+      const b=await prepare(base), m=await prepare(minor,base.revision_sha256);
+      const {run:runFacts}=await import('./lf_fact_producer_succession_pg17.mjs');
+      const cutoverSql=await source('_lf_component_fact_producer_d03_consume_v1.sql');
+      const restoreSql=await readFile(new URL('./fixtures/lf_fact_producer_d03_rollback_pg17.sql',import.meta.url),'utf8');
+      const results=await runFacts(db,{fixture_only:true,knownExecution:'fact-fixture-known',unknownExecution:'fact-fixture-unknown',stage:'E1',expectedTerminal:true,baseQualification:b.qualification,minorQualification:m.qualification,baseTrain:b.train,minorTrain:m.train,prepareMajor:prepare,d03:d03Input,d03Before,d03BeforeDefinition,d03BeforeHistory,cutoverSql,restoreSql});
+      assert.equal(results.length,10);
+      // Exact published base identity, from the production registry readback.
+      // Never promote the fixture qualification ID or its synthetic Train.
+      assert.equal(base.revision_sha256,'7bf901951bb0e7dd05a4012d8c20bc344587ad746168673ea9c0a13f53b304eb');
+      assert.equal(base.contract_sha256,'1af5357de81db764570f7eb9df39133c5cf1fc42f848266efccb2bfa52ad59f4');
+      assert.equal(base.implementation.definition_sha256,'84bb02cb2ece8da259bd7018474b74010bde1006b3b42e24c11dd2bf7503d52b');
+      const baseCases=['registration_without_activation_preserves_d03','unqualified_or_wrong_digest_denied','qualified_base_exact_parity'];
+      assert.ok(baseCases.every(code=>results.includes(code)));
+      console.log('LF_FACT_PRODUCER_BASE_QUALIFICATION_CASES_V1='+JSON.stringify({
+        schema_version:'LF_FACT_PRODUCER_BASE_QUALIFICATION_CASES_V1',
+        subject_type:'FACT_PRODUCER',subject_code:factSubject,
+        revision_sha256:base.revision_sha256,contract_sha256:base.contract_sha256,
+        definition_sha256:base.implementation.definition_sha256,
+        server_version:await value("SELECT current_setting('server_version') value"),
+        cases:baseCases.map(test_code=>({test_code,status:'PASS',observed:{asserted_case:test_code}}))
+      }));
     }
     console.log("LF_COMPONENT_QUALIFICATION_CASES_V1=" + JSON.stringify(componentEvidence));
     return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;

@@ -22,6 +22,10 @@ on:
       - 'supabase/migrations/*_lf_direct_operation_root_admission_v1.sql'
       - 'supabase/tests/lf_direct_operation_root_admission_pg17.mjs'
       - 'supabase/migrations/*_lf_evaluator_independent_revision_v1.sql'
+      - 'supabase/migrations/*_lf_component_fact_producer_base_v1.sql'
+      - 'supabase/migrations/*_lf_component_fact_producer_d03_consume_v1.sql'
+      - 'supabase/tests/lf_fact_producer_succession_pg17.mjs'
+      - 'supabase/tests/fixtures/lf_fact_producer_*_pg17.sql'
       - 'supabase/tests/lf_evaluator_independent_revision_pg17.mjs'
       - 'supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json'
       - 'supabase/migrations/*_lf_profile_update_descriptor_close_guard_v1.sql'
@@ -46,6 +50,7 @@ on:
       - 'supabase/migrations/*_lf_harness_governed_reuse_scope_v1.sql'
       - 'supabase/migrations/*_lf_harness_governed_recovery_integration_v1.sql'
       - 'supabase/migrations/*_lf_harness_failure_guidance_v1.sql'
+      - 'supabase/migrations/*_lf_harness_failure_guidance_ekb_lookup_v1.sql'
       - 'supabase/tests/lf_harness_governed_recovery_integration_pg17.sql'
       - 'supabase/tests/lf_harness_governed_reuse_scope_pg17.sql'
       - 'supabase/tests/fixtures/lf_creator_recorder_live_v1.sql'
@@ -2098,7 +2103,7 @@ jobs:
 
   lf-component-registry-pg17:
     name: LF component registry + J18 pilot PG17 (PGlite)
-    if: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'draft/lf-component-registry-') || github.head_ref == 'codex/lf-capability-projection-v1') }}
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -2108,8 +2113,24 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+          fetch-depth: 0
+      - name: Resolve applicable component registry regression
+        id: registry_scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+          required=false
+          if [[ "$HEAD_REF" == draft/lf-component-registry-* ]] || grep -Eq '^(supabase/migrations/[0-9]{14}_lf_(evaluator_independent_revision_v1|component_revision_succession_v1)\.sql|supabase/tests/lf_evaluator_independent_revision_pg17\.mjs|supabase/tests/fixtures/lf_evaluator_creator_fixture_v1\.json)$' <<< "$changed"; then
+            required=true
+          fi
+          echo "required=$required" >> "$GITHUB_OUTPUT"
       - name: Isolated PG17 registry, pilot and consumer tests
-        if: ${{ github.head_ref != 'codex/lf-capability-projection-v1' }}
+        if: ${{ github.head_ref != 'codex/lf-capability-projection-v1' && steps.registry_scope.outputs.required == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -2120,6 +2141,9 @@ jobs:
           node supabase/tests/lf_evaluator_independent_revision_pg17.mjs /tmp/pglite/node_modules/@electric-sql/pglite/dist \
             supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json | tee /tmp/component-registry.log
           grep -F 'PASS PG17' /tmp/component-registry.log
+          if compgen -G 'supabase/migrations/*_lf_component_fact_producer_base_v1.sql' >/dev/null; then
+            grep -F 'LF_FACT_PRODUCER_SUCCESSION_PG17_PASS' /tmp/component-registry.log
+          fi
 
       - name: Governed native readback and capability projection PG17
         if: ${{ github.head_ref == 'codex/lf-capability-projection-v1' }}
@@ -2722,6 +2746,9 @@ jobs:
       group: lf-native-issue-${{ github.event.pull_request.number }}
       cancel-in-progress: false
     steps:
+      - name: Establish bounded native carrier deadline
+        run: |
+          python3 -c 'import time; print("LF_NATIVE_CARRIER_DEADLINE_MONOTONIC="+str(int(time.monotonic())+780))' >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -2746,7 +2773,11 @@ jobs:
           LF_NATIVE_DISPATCH_RECEIVER: GITHUB_ISSUE_SANDBOX
           LF_NATIVE_OPERATIONAL_SANDBOX: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_OPERATION_CONFIG') }}
           LF_NATIVE_FIXTURE_PROBE: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->') }}
+          # Legacy operational carriers remain live. Explicit qualification
+          # does not certify a consumed operation or durable sandbox resume.
+          LF_NATIVE_CLAIM_QUALIFICATION: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_CLAIM_QUALIFICATION -->') }}
           LF_NATIVE_RESPONSE_TIMEOUT: "180"
+          LF_NATIVE_RESPONSE_WINDOWS: "3"
           LF_NATIVE_LEASE_TTL: "240"
           LF_NATIVE_EVALUATION_READBACK_PROBE: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_EVALUATION_READBACK_PROBE -->') }}
           LF_COST_MODE: ZERO_COST_ONLY
@@ -4494,10 +4525,15 @@ jobs:
             if [ "${#gi[@]}" -gt 0 ]; then
               test "${#gi[@]}" = 1
               proof=()
-              if [[ "$GITHUB_HEAD_REF" == "lf/harness-d07-failure-guidance" ]]; then
-                fg=(supabase/migrations/*_lf_harness_failure_guidance_v1.sql)
+              fg=(supabase/migrations/*_lf_harness_failure_guidance_v1.sql)
+              if [ "${#fg[@]}" -gt 0 ]; then
                 test "${#fg[@]}" = 1
                 proof=(-v d07_failure_proof=1 -v failure_release="${fg[0]}" -v failure_release_code="$(basename "${fg[0]}" .sql)")
+                lookup=(supabase/migrations/*_lf_harness_failure_guidance_ekb_lookup_v1.sql)
+                if [ "${#lookup[@]}" -gt 0 ]; then
+                  test "${#lookup[@]}" = 1
+                  proof+=(-v failure_lookup_release="${lookup[0]}" -v failure_lookup_release_code="$(basename "${lookup[0]}" .sql)")
+                fi
               fi
               psql -X -v ON_ERROR_STOP=1 "${proof[@]}" -v migration_governed_recovery="${gi[0]}" -f supabase/tests/lf_harness_governed_recovery_integration_pg17.sql 2>&1 | tee /tmp/lf_harness_governed_recovery.log
               grep -F 'LF_HARNESS_GOVERNED_RECOVERY_INTEGRATION_PG17_PASS 8/8' /tmp/lf_harness_governed_recovery.log
@@ -4507,9 +4543,13 @@ jobs:
               grep -F 'LF_HARNESS_C4_CANONICAL_DURABLE_STATE_PG17_PASS 12/12' /tmp/lf_harness_durable_state.log
               psql -X -v ON_ERROR_STOP=1 -v candidate_state=sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_state_candidate.sql -v candidate_config=sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_binding_config_candidate.sql -v candidate_writer=sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_recorder_candidate.sql -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_durable_recorder_pg17.sql 2>&1 | tee /tmp/lf_harness_durable_recorder.log
               grep -F 'LF_HARNESS_C4_BOUND_RECORDER_PG17_PASS 24/24' /tmp/lf_harness_durable_recorder.log
-              if [[ "$GITHUB_HEAD_REF" == "lf/harness-d07-failure-guidance" ]]; then
+              if [ "${#proof[@]}" -gt 0 ]; then
                 grep -F 'LF_HARNESS_D07_FAILURE_GUIDANCE_PG17_PASS cases=7' /tmp/lf_harness_governed_recovery.log
                 grep -F 'LF_HARNESS_D07_RELEASE_EXACT_PASS' /tmp/lf_harness_governed_recovery.log
+                grep -F 'LF_HARNESS_D07_EKB_COVERAGE_PG17_PASS cases=8' /tmp/lf_harness_governed_recovery.log
+                if [ "${#lookup[@]}" -gt 0 ]; then
+                  grep -F 'LF_HARNESS_D07_EKB_LOOKUP_RELEASE_EXACT_PASS' /tmp/lf_harness_governed_recovery.log
+                fi
               fi
             fi
           fi

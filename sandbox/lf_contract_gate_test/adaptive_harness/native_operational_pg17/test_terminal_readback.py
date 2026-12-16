@@ -1,5 +1,6 @@
 """Regression of the actual isolated runner exit predicate, not a native attestation."""
 import copy
+import json
 import runpy
 import unittest
 from pathlib import Path
@@ -70,6 +71,22 @@ class NativePreAdmissionProof(unittest.TestCase):
         log="\n".join("2000-01-01T00:00:00.0000000Z "+x for x in self.trace().splitlines())
         self.assertTrue(self.check(self.source,log))
 
+    def test_exact_syntax_failure_is_pre_admission(self):
+        import ast
+        bad=self.source.replace("def program_prior_recovery(receiver,program,mandate):",
+                                "def program_prior_recovery(receiver,program,mandate)")
+        with self.assertRaises(SyntaxError) as raised:
+            ast.parse(bad)
+        exc=raised.exception
+        line=bad.splitlines()[exc.lineno-1].strip()
+        log=("Traceback (most recent call last):\n"
+             +f'File "{self.path}", line {exc.lineno}\n    {line}\n'
+             +"    ^\n"
+             +f"SyntaxError: {exc.msg}\n")
+        self.assertTrue(self.check(bad,log))
+        self.assertFalse(self.check(bad,log+"NATIVE_PG17_ADMISSION_OPEN={}"))
+        self.assertFalse(self.check(bad,log.replace(f"line {exc.lineno}",f"line {exc.lineno+1}")))
+
     def program_trace(self):
         return ("Traceback (most recent call last):\n"
                 +self.frame("run","return _run(receiver,native_dispatch)")
@@ -83,6 +100,17 @@ class NativePreAdmissionProof(unittest.TestCase):
         self.assertFalse(self.check(self.source,self.program_trace()+"NATIVE_PG17_ADMISSION_OPEN={}"))
         self.assertFalse(self.check(self.source,self.program_trace().replace(
             "RuntimeError: NATIVE_PROGRAM_STAGE_REJECTED","RuntimeError: PROGRAM_PREDECESSOR_REQUIRED")))
+
+    def test_program_recovery_rejection_is_pre_admission(self):
+        log=("Traceback (most recent call last):\n"
+             +self.frame("run","return _run(receiver,native_dispatch)")
+             +self.frame("_run","prior=verify_program_recovery(receiver,program,mandate)")
+             +self.frame("verify_program_recovery",'require(False,"NATIVE_PROGRAM_STAGE_REJECTED")')
+             +self.frame("require","raise RuntimeError(code)")
+             +"RuntimeError: NATIVE_PROGRAM_STAGE_REJECTED\n")
+        self.assertTrue(self.check(self.source,log))
+        self.assertFalse(self.check(self.source,log+"NATIVE_PG17_ADMISSION_OPEN={}"))
+        self.assertFalse(self.check(self.source,log.replace("in verify_program_recovery","in foreign")))
 
     def test_missing_archive_is_not_proof(self):
         self.assertFalse(self.check(self.source,"missing receipt"))
@@ -165,6 +193,169 @@ class NativePreAdmissionProof(unittest.TestCase):
         self.assertFalse(self.check(self.source,log.replace(
             self.frame("require","raise RuntimeError(code)"),
             self.frame("require","raise RuntimeError(code)")*2)))
+
+
+class ClaimQualificationRunpyBoundary(unittest.TestCase):
+    def receipt(self,evidence):
+        return {"state":"NATIVE_OPERATION_NOT_COMPLETED","claim_qualification":evidence,
+                "exit_gate":{"state":"NONTERMINAL_CLAIM_PUBLISHED","qualification_only":True,
+                             "terminal_response_allowed":False,"durable_resume_attested":False}}
+
+    def test_foreign_runpy_pending_is_verified_and_nonterminal_pass(self):
+        import json
+        import os
+        import tempfile
+        from unittest.mock import patch
+        evidence={"binding":{"execution_id":"E","cursor_step":"s"},"effect_authority":False}
+        foreign=type("NativeClaimQualificationPending",(RuntimeError,),{})(
+            "NATIVE_CLAIM_QUALIFICATION_PENDING")
+        foreign.evidence=evidence
+        def raise_foreign(*_args,**_kwargs):
+            raise foreign
+        with tempfile.TemporaryDirectory() as td:
+            Path(td,"native-issue-dispatch-receipt.json").write_text(
+                json.dumps(self.receipt(evidence)),encoding="utf-8")
+            with patch.dict(os.environ,{"LF_NATIVE_CLAIM_QUALIFICATION":"true","TEST_DIR":td},clear=False):
+                with patch.dict(m["run"].__globals__,{"_run":raise_foreign}):
+                    self.assertEqual(m["run"](object(),None),0)
+
+    def test_generic_runtimeerror_same_text_is_not_qualification(self):
+        from unittest.mock import patch
+        def raise_generic(*_args,**_kwargs):
+            raise RuntimeError("NATIVE_CLAIM_QUALIFICATION_PENDING")
+        with patch.dict(m["run"].__globals__,{"_run":raise_generic}):
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_CLAIM_QUALIFICATION_PENDING"):
+                m["run"](object(),None)
+
+
+
+class NativeExchangeLatency(unittest.TestCase):
+    """Immediate publication keeps all provenance and HEAD checks."""
+    def scenario(self, *, changed=False, invalid_offer=False):
+        from unittest.mock import Mock, patch
+        import os
+        f=m["exchange"]
+        receiver=Mock()
+        receiver.repo="owner/repo"
+        receiver.issue=1
+        receiver.head="head"
+        receiver.run="run"
+        receiver.event_sha="event"
+        receiver.REQUEST="REQUEST:"
+        receiver.comments.return_value=[]
+        binding={"phase":"CLAIM","head_sha":"head","run_id":"run",
+                 "event_sha":"event","execution_id":"exec","cursor_step":"step",
+                 "dispatch_id":1,"offer_sha256":"offer"}
+        cp={"schema_version":"LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1",
+            "effect_authority":False,"binding":binding,"task":{},"reply_format":{}}
+        receiver.sql.return_value={"state":"OPEN" if not invalid_offer else "CLOSED",
+            "offer_sha256":"offer","offer":{"dispatch_id":1}}
+        def gh(path,*args):
+            if path.endswith("/comments"):
+                return {"id":10,"body":args[-1][5:],"user":{"login":"github-actions[bot]"}}
+            if path.endswith("/issues/1"):
+                return {"state":"open","user":{"id":7}}
+            return {"owner":{"id":7}}
+        receiver.gh.side_effect=gh
+        clock=Mock()
+        clock.monotonic.return_value=0
+        guard=Mock(side_effect=[None,None,None,RuntimeError("NATIVE_HEAD_CHANGED")]
+                   if changed else None)
+        helper={"build":Mock(return_value={}),"format_response":Mock(return_value="canonical")}
+        runpy_port=Mock()
+        runpy_port.run_path.return_value=helper
+        collect=Mock(return_value=[({"id":11},{"material":"{}","material_sha256":"digest"})])
+        self.receiver,self.clock,self.guard=receiver,clock,guard
+        with patch.dict(os.environ,{"LF_NATIVE_CLAIM_QUALIFICATION":"false"}):
+            with patch.dict(f.__globals__,{"require_current":guard,"time":clock,
+                    "runpy":runpy_port,"claim_notice":Mock(),"collect_claim_responses":collect}):
+                return f(receiver,cp)
+
+    def test_immediate_claim_no_fixed_wait_or_duplicate_head_read(self):
+        result=self.scenario()
+        self.assertEqual(result["response_comment_id"],11)
+        self.clock.sleep.assert_not_called()
+        self.assertEqual(self.guard.call_count,4)
+        self.assertEqual(self.receiver.comments.call_count,2)
+
+    def test_invalid_offer_blocks_before_publication(self):
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_OFFER_READBACK_REQUIRED"):
+            self.scenario(invalid_offer=True)
+        self.assertFalse(any("--method" in call.args for call in self.receiver.gh.call_args_list))
+
+    def test_head_change_still_blocks_response_acceptance(self):
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_HEAD_CHANGED"):
+            self.scenario(changed=True)
+        self.assertEqual(self.guard.call_count,4)
+
+
+class BoundedNativeResponseWindows(unittest.TestCase):
+    def scenario(self, *, phase="CLAIM", response_at=None, limit=None, stale=False, renewal_fails=False):
+        from unittest.mock import Mock, patch
+        from types import SimpleNamespace
+        f=m["await_native_response"]
+        clock=SimpleNamespace(now=0)
+        clock.monotonic=lambda:clock.now
+        clock.sleep=lambda secs:setattr(clock,"now",clock.now+secs)
+        receiver=Mock()
+        receiver.repo="fixture/recovery"
+        receiver.run="fixture"
+        b={"phase":phase,"execution_id":"exec","cursor_step":"step","dispatch_id":1,
+           "offer_sha256":"offer","lease_fence":7,"contract_pin_sha256":"pin","dispatch_claim_sha256":"claim"}
+        receiver.sql.return_value={"state":"OPEN" if not stale else "CLOSED",
+            "offer_sha256":"offer","offer":{"dispatch_id":1,"status":"QUEUED"}}
+        renew=Mock(side_effect=RuntimeError("NATIVE_WAIT_BINDING_NO_LONGER_VALID") if renewal_fails else None)
+        collect=Mock(side_effect=lambda *args: [({"id":11},{"material":"{}","material_sha256":"digest"})]
+                     if response_at is not None and clock.now>=response_at else [])
+        policy={"window":180,"windows":3,"ttl":240,"wait_limit":limit,
+                "hard_limit":limit+45 if limit is not None else None}
+        self.clock,self.receiver,self.renew=clock,receiver,renew
+        with patch.dict(f.__globals__,{"time":clock,"require_current":Mock(),
+                "verify_native_tracking_issue":Mock(return_value=7),
+                "poll_native_comments":Mock(return_value=[]),"collect_claim_responses":collect,
+                "renew_native_wait_lease":renew}):
+            return f(receiver,{"binding":b},{"id":10},7,None,None,{},{"owner_rejections":0},0,policy)
+
+    def test_claim_response_in_third_window_same_request_no_repost(self):
+        result=self.scenario(response_at=362)
+        self.assertEqual(result["request_comment_id"],10)
+        self.assertEqual(result["response_comment_id"],11)
+        self.assertEqual(self.clock.now,362)
+        self.assertEqual(self.receiver.sql.call_count,2)
+        self.receiver.gh.assert_not_called()
+        self.renew.assert_not_called()
+
+    def test_silence_exhausts_three_windows_without_material_attempt(self):
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RESPONSE_TIMEOUT_NONTERMINAL") as ctx:
+            self.scenario()
+        self.assertEqual(self.clock.now,540)
+        self.assertEqual(ctx.exception.wait_evidence["windows_opened"],3)
+        self.assertEqual(ctx.exception.wait_evidence["repair_attempts_charged"],0)
+        self.assertFalse(ctx.exception.wait_evidence["terminal_response_allowed"])
+
+    def test_carrier_deadline_caps_total_wait(self):
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RESPONSE_TIMEOUT_NONTERMINAL") as ctx:
+            self.scenario(limit=200)
+        self.assertEqual(self.clock.now,200)
+        self.assertEqual(ctx.exception.wait_evidence["windows_opened"],2)
+
+    def test_stale_offer_refused_without_repost(self):
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_WAIT_BINDING_NO_LONGER_VALID"):
+            self.scenario(stale=True)
+        self.assertEqual(self.clock.now,180)
+        self.receiver.gh.assert_not_called()
+
+    def test_evaluate_renews_exact_live_fence_per_window(self):
+        self.scenario(phase="EVALUATE",response_at=182)
+        self.assertEqual(self.renew.call_count,2)
+        self.assertTrue(all(c.args[1]["lease_fence"]==7 and c.args[2]==240
+                            for c in self.renew.call_args_list))
+
+    def test_expired_evaluation_lease_never_reclaimed(self):
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_WAIT_BINDING_NO_LONGER_VALID"):
+            self.scenario(phase="EVALUATE",renewal_fails=True)
+        self.assertEqual(self.clock.now,0)
+        self.assertEqual(self.renew.call_count,1)
 
 
 class TransientNativeCommentRead(unittest.TestCase):
@@ -536,6 +727,163 @@ class ExitGate(unittest.TestCase):
         before = m["admit_operation"](carrier, "POLICY-PROBE-OLD", "OP_POLICY_PROBE_OLD", steps,
                                       template, {}, scope)["modular_configuration"]
         self.assertEqual(before["snapshot"], source)
+
+        # Reuse the canonical staged-program verifier from main. GitHub event
+        # metadata is a fixture; the admission and operation revision are real PG17.
+        import base64
+        import hashlib
+        import uuid
+        nonce=uuid.uuid4().hex
+        plan_bytes=json.dumps({"stages":[{"id":"origin","depends_on":[],
+            "acceptance":steps[0]["criteria"]},{"id":"next","depends_on":["origin"]}]}).encode()
+        plan_sha=hashlib.sha256(plan_bytes).hexdigest()
+        origin=SimpleNamespace(sql=sql,repo=carrier.repo,head=head,event_sha=head,
+            run="program-"+nonce,branch="fixture-"+nonce,pr_number=1,issue=2)
+        def origin_gh(path):
+            self.assertEqual(path,f"repos/{origin.repo}/contents/fixture-plan.json?ref={head}")
+            return {"type":"file","encoding":"base64","content":base64.b64encode(plan_bytes).decode()}
+        origin.gh=origin_gh
+        cfg={"scope":scope,"steps":copy.deepcopy(steps),
+            "program":{"plan_path":"fixture-plan.json","plan_ref":head,
+                       "plan_sha256":plan_sha,"stage_id":"origin","closes_stage":True}}
+        mandate=m["direct_mandate_identity"](origin,cfg)
+        api=runpy.run_path(str(runtime/"program_continuity.py"))
+        program=api["verify_program_stage"](origin,cfg,mandate)
+        pin=m["admitted_program_binding"](program)
+        self.assertEqual(pin["consumer_mandate_sha256"],mandate["mandate_sha256"])
+        eid="PROGRAM-PROBE-"+nonce
+        op="OP_PROGRAM_PROBE_"+nonce.upper()
+        admitted=m["admit_operation"](origin,eid,op,cfg["steps"],template,{},scope,mandate,program=program)
+        revision=admitted["modular_configuration"]["operation_revision_sha256"]
+        readback=m["program_admission_readback"]
+        expected={"execution_program":pin,"operation_program":pin,
+                  "operation_revision_sha256":revision}
+        self.assertEqual(admitted["admission"]["outcome"],"ADMITTED")
+        self.assertEqual(admitted["program_admission_readback"],expected)
+        self.assertEqual(readback(origin,eid,pin,revision),expected)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED"):
+            readback(origin,"POLICY-PROBE-OLD",pin,revision)
+        wrong=copy.deepcopy(pin)
+        wrong["stage_id"]="next"
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED"):
+            readback(origin,eid,wrong,revision)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED"):
+            readback(origin,eid,pin,"f"*64)
+        foreign=SimpleNamespace(sql=sql,run=origin.run+"-foreign")
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PROGRAM_ADMISSION_READBACK_REQUIRED"):
+            readback(foreign,eid,pin,revision)
+        self.assertEqual(readback(origin,eid,pin,revision),expected)
+        print("LF_PROGRAM_ORIGIN_PG17=ADMITTED_PINNED_READBACK; NEGATIVES=4/4; AUTHORITY_FIXTURE=true",flush=True)
+
+        # Real PG17 origin and different admitted successor. The authenticated
+        # GitHub exit/terminal fixture models transport only, not a live judgment.
+        import io
+        import zipfile
+        def sha(value):
+            return hashlib.sha256(value.encode()).hexdigest()
+        # Material repair pins in the origin's actual admitted execution.
+        for number in (1,2,3):
+            sql("""WITH a AS (
+              INSERT INTO private.lf_operation_step_attempts_v1
+                (execution_id,step_id,step_order,attempt_no,tg_op,step_status,operation_code,
+                 target_code,contract_source,identity_verifiable,effect_class,outcome,
+                 build_sha256,artifact_sha256,evaluation_sha256,build_inputs,build_inputs_complete,
+                 reuse_decision,harness_overhead_ms)
+              VALUES(:'eid',:'cursor',1,:'n'::int,'INSERT','BLOCKED',:'op',:'head',
+                'PINNED_REVISION',true,'COGNITIVE_RESULT','FAIL',:'hash',:'hash',:'hash',
+                '{}'::jsonb,true,'FULL_BUILD_AND_JUDGE',0) RETURNING attempt_id
+            ), p AS (
+              SELECT attempt_id,jsonb_build_object('step_id',:'cursor',
+                'refusal',jsonb_build_object('attempt_id',attempt_id)) AS payload FROM a
+            ) INSERT INTO private.lf_execution_pins_v1
+                (execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+              SELECT :'eid','ARTIFACT','native-repair:'||attempt_id,
+                private.lf_canonical_sha256_v1(payload),payload,
+                (SELECT stage FROM private.lf_lifecycle_stages_v1 WHERE code='RECOVERY') FROM p;
+              SELECT to_jsonb(true);""",eid,steps[0]["step_id"],n=str(number),op=op,hash=sha(nonce+str(number)))
+        origin_init={**admitted,"direct_mandate":mandate,"local_parent_execution_id":eid}
+        proof=m["recovery_continuity_checkpoint"](origin,eid,[],None,origin_init)
+        self.assertEqual(proof["attempts_used"],3)
+        self.assertEqual(proof["program_binding"],pin)
+        receipt={"state":"LOCAL_PG17_NATIVE_OPERATION_COMPLETED","execution_id":eid,
+            "head_sha":head,"run_id":origin.run,"effect_authority":False,
+            "recovery_continuity":proof,"exit_gate":{"state":"TERMINAL_READBACK_VERIFIED",
+                "execution_id":eid,"open_dispatches":0,"lease_held":False,"effect_authority":False}}
+        receipt_sha=sha(m["compact"](receipt)+"\n")
+        exit_material={"action":"CONTINUE_CANONICAL_NEXT_CONTRACT","execution_id":eid,
+            "head_sha":head,"run_id":origin.run,"receipt_sha256":receipt_sha,
+            "local_mandate":mandate,"global_completion_attested":False,"effect_authority":False,
+            "program":{**{k:pin[k] for k in ("program_sha256","plan_path","plan_ref","plan_sha256","stage_id")},
+                       "stage_closed":True}}
+        exit_body=api["EXIT_PREFIX"]+m["compact"](exit_material)
+        comment_id=1
+        receipt["continuation_handoff"]={"state":"DELIVERED_NOT_CONSUMED","comment_id":comment_id,
+            "body_sha256":sha(exit_body),"material":exit_material}
+        raw=io.BytesIO()
+        with zipfile.ZipFile(raw,"w",compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr("native-issue-dispatch-receipt.json",m["compact"](receipt)+"\n")
+        archive=raw.getvalue()
+        # Fixture run id must be numeric for the existing archive transport.
+        # Use the exact origin run string in both metadata and receipt.
+        run_meta={"id":origin.run,"head_sha":head,"status":"completed","conclusion":"success",
+            "run_attempt":1,"event":"pull_request","head_repository":{"full_name":origin.repo},
+            "head_branch":origin.branch,"pull_requests":[{"number":origin.pr_number}]}
+        artifact_meta={"id":1,"name":"lf-native-issue-receiver-receipt","expired":False,
+            "digest":"sha256:"+hashlib.sha256(archive).hexdigest(),
+            "workflow_run":{"id":origin.run,"head_sha":head}}
+        target=SimpleNamespace(sql=sql,repo=origin.repo,head=head,event_sha=head,
+            run=origin.run+"-next",branch=origin.branch+"-next",pr_number=origin.pr_number+1,issue=origin.issue)
+        def target_gh(path):
+            if path==f"repos/{target.repo}/issues/comments/{comment_id}":
+                return {"id":comment_id,"user":{"login":"github-actions[bot]"},
+                    "issue_url":f"https://api.github.com/repos/{target.repo}/issues/{target.issue}","body":exit_body}
+            return origin_gh(path)
+        target.gh=target_gh
+        successor_cfg=copy.deepcopy(cfg)
+        successor_cfg["program"].update(stage_id="next",closes_stage=False)
+        successor_cfg["predecessors"]=[{"exit_comment_id":comment_id,"receipt_sha256":receipt_sha}]
+        successor_mandate=m["direct_mandate_identity"](target,successor_cfg)
+        successor_program=api["verify_program_stage"](target,successor_cfg,successor_mandate)
+        successor_pin=m["admitted_program_binding"](successor_program)
+        predecessor=successor_program["predecessors"][0]
+        helper=runpy.run_path(str(runtime/"native_response.py"))
+        verify=helper["read_program_recovery_archive"]
+        prior=verify(archive,artifact_meta,run_meta,exit_material,predecessor,successor_pin,successor_mandate)
+        self.assertEqual(prior["proof"],proof)
+        self.assertEqual(prior["proof"]["attempts_used"],3)
+        self.assertEqual(m["consolidate_recovery_archives"]([],prior),prior)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            verify(archive+b"bad",artifact_meta,run_meta,exit_material,predecessor,successor_pin,successor_mandate)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            verify(archive,artifact_meta,run_meta,exit_material,predecessor,
+                   dict(successor_pin,program_sha256="f"*64),successor_mandate)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            verify(archive,artifact_meta,run_meta,dict(exit_material,receipt_sha256="f"*64),
+                   predecessor,successor_pin,successor_mandate)
+        target_eid=eid+"-NEXT"
+        target_op=op+"_NEXT"
+        target_init=m["admit_operation"](target,target_eid,target_op,successor_cfg["steps"],template,{},scope,
+                                         successor_mandate,program=successor_program)
+        self.assertEqual(m["recovery_attempts_readback"](target,target_eid,[]),0)
+        with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            m["bind_prior_recovery"](target,target_eid,successor_mandate,
+                {**prior,"program_transfer":{**prior["program_transfer"],"program_binding":dict(successor_pin,stage_id="foreign")}})
+        m["bind_prior_recovery"](target,target_eid,successor_mandate,prior)
+        used=m["recovery_attempts_readback"](target,target_eid,[])
+        self.assertEqual(used,3)
+        # The same guard invoked by consume_operation before any repair dispatch.
+        policy_consumer=make.__globals__
+        with self.assertRaisesRegex(RuntimeError,"REPAIR_BUDGET_EXHAUSTED"):
+            m["require_recovery_budget"](policy_consumer,target_init["modular_configuration"]["snapshot"]["policy_payload"],used)
+        self.assertEqual(m["recovery_attempts_readback"](target,target_eid,[]),3)
+        target_proof=m["recovery_continuity_checkpoint"](target,target_eid,[],None,
+            {**target_init,"direct_mandate":successor_mandate,"local_parent_execution_id":target_eid,
+             "prior_recovery":prior})
+        self.assertEqual(target_proof["attempts_used"],3)
+        self.assertEqual(target_proof["ledger_readback"]["inherited_attempts_used"],3)
+        self.assertEqual(target_proof["prior_archive_digest"],artifact_meta["digest"])
+        self.assertFalse(target_proof["historical_approvals_transfer"])
+        print("LF_PROGRAM_D07_PG17=3_INHERITED; FOURTH_REPAIR_REFUSED; EXACT_ARCHIVE; AUTHORITY_FIXTURE=true",flush=True)
 
         # Use the complete admitted PG17 snapshot for both native call shapes.
         # Neither the ordinary contract nor its repair receives an event list.
@@ -985,6 +1333,153 @@ class ExitGate(unittest.TestCase):
         self.assertIsNone(c["exit_gate"]["canonical_readback"])
         self.assertFalse(c["exit_gate"]["durable_resume_attested"])
 
+class TrackingTransportCorrection(unittest.TestCase):
+    def test_destination_must_be_an_open_owner_issue_not_a_pr(self):
+        from types import SimpleNamespace
+        issue={"state":"open","user":{"id":7}}
+        receiver=SimpleNamespace(repo="fixture/recovery",issue=8,
+            gh=lambda path: issue if "/issues/" in path else {"owner":{"id":7}})
+        self.assertEqual(m["verify_native_tracking_issue"](receiver),7)
+        for invalid in ({"pull_request":{}},{"state":"closed"},{"user":{"id":9}}):
+            original=dict(issue)
+            issue.update(invalid)
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED"):
+                m["verify_native_tracking_issue"](receiver)
+            issue.clear()
+            issue.update(original)
+
+    def test_only_exact_zero_progress_transport_archive_can_change_destination(self):
+        from types import SimpleNamespace
+        from copy import deepcopy
+        import hashlib
+        receiver=SimpleNamespace(repo="fixture/recovery",branch="fixture",pr_number=7,issue=8)
+        config={"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","steps":[{"step_id":"review_source"}]}
+        old=m["direct_mandate_identity"](receiver,config,tracking_issue=7)
+        new=m["direct_mandate_identity"](receiver,config)
+        head=hashlib.sha256(b"fixture head").hexdigest()[:40]
+        digest="sha256:"+hashlib.sha256(b"fixture archive").hexdigest()
+        run="41"
+        reason="NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED"
+        proof={"mandate":old,"attempts_used":0,"last_failures":{},"prior_archive_digest":None,
+               "local_parent_execution_id":"fixture-execution","effect_authority":False,
+               "historical_approvals_transfer":False,
+               "ledger_readback":dict.fromkeys(("total","verified","attempts_used","rejudges","inherited_attempts_used"),0)}
+        prior={"proof":proof,"source_head_sha":head,"source_run_id":run,
+               "archive_digest":digest,"effect_authority":False,
+               "receipt":{"state":"NATIVE_OPERATION_NOT_COMPLETED","reason":reason,"history":[],
+                          "execution_id":"fixture-execution",
+                          "exit_gate":{"state":"NONTERMINAL_OR_UNVERIFIED","reason":reason,
+                              "terminal_response_allowed":False,"durable_resume_attested":False,
+                              "canonical_readback":{"execution":{"execution_id":"fixture-execution",
+                                  "status":"IN_PROGRESS","lease":{"held":False,"fence":0},
+                                  "ledger":{"attempts":0},"steps_clean":0},
+                                  "offer":{"state":"OPEN","effect_authority":False,
+                                      "offer":{"status":"QUEUED","execution_id":"fixture-execution",
+                                               "head_sha":head,"run_id":run}}}}}}
+        qualify=m["qualify_tracking_transport_correction"]
+        corrected=qualify(prior,new)
+        self.assertEqual(corrected["proof"],proof)
+        self.assertEqual(corrected["archive_digest"],digest)
+        self.assertEqual(corrected["tracking_transport_correction"]["target_mandate"],new)
+        self.assertEqual(m["consolidate_recovery_archives"]([corrected]),corrected)
+        successor={"proof":dict(proof,mandate=new,prior_archive_digest=digest),"archive_digest":"next"}
+        self.assertEqual(m["consolidate_recovery_archives"]([corrected,successor]),successor)
+        for mutation in ("attempt","claim","history","cause","predecessor","different_scope","same_issue"):
+            bad=deepcopy(prior)
+            target=deepcopy(new)
+            if mutation=="attempt": bad["proof"]["attempts_used"]=1
+            if mutation=="claim": bad["receipt"]["exit_gate"]["canonical_readback"]["offer"]["offer"]["status"]="CLAIMED"
+            if mutation=="history": bad["receipt"]["history"]=[{"state":"CONSUMED"}]
+            if mutation=="cause": bad["receipt"]["reason"]="OTHER"
+            if mutation=="predecessor": bad["proof"]["prior_archive_digest"]=digest
+            if mutation=="different_scope": target["branch"]="foreign"
+            if mutation=="same_issue": target=old
+            with self.subTest(mutation=mutation), self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                qualify(bad,target)
+
+
+    def test_terminal_archive_gap_requires_positive_consumption_and_exact_failure_frame(self):
+        from copy import deepcopy
+        import ast
+        import hashlib
+        from types import SimpleNamespace
+        src=Path(__file__).with_name("runner.py").read_text(encoding="utf-8")
+        funcs={n.name:n for n in ast.parse(src).body if isinstance(n,ast.FunctionDef)}
+        consume=funcs["consume_operation"]
+        t=next(n for n in consume.body if isinstance(n,ast.Try))
+        def line_in(body,name):
+            return next(n.lineno for n in body if isinstance(n,ast.Assign)
+                and isinstance(n.targets[0],ast.Name) and n.targets[0].id==name)
+        def frame(fn,line):
+            return ('  File "/fixture/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py", line '
+                    +str(line)+', in '+fn+'\n    '+src.splitlines()[line-1].strip()+'\n')
+        trace=("Traceback (most recent call last):\n"
+            +frame("consume_operation",line_in(t.body,"continuity"))
+            +frame("recovery_continuity_checkpoint",line_in(funcs["recovery_continuity_checkpoint"].body,"details"))
+            +frame("recovery_attempts_readback",line_in(funcs["recovery_attempts_readback"].body,"rb"))
+            +"RuntimeError: NATIVE_PG17_SQL_FAILED\n"
+            +"No files were found with the provided path: /fixture/native-issue-dispatch-receipt.json. No artifacts will be uploaded.\n")
+        receiver=SimpleNamespace(repo="fixture/recovery",branch="fixture",pr_number=7,issue=8)
+        mandate=m["direct_mandate_identity"](receiver,{"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","steps":[{"step_id":"evaluate"}]})
+        head=hashlib.sha256(b"fixture head").hexdigest()[:40]
+        digest=lambda label:hashlib.sha256(label.encode()).hexdigest()
+        run={"id":41,"head_sha":head,"status":"completed","conclusion":"failure","run_attempt":1,
+            "event":"pull_request","path":next(k for k,v in m["RECOVERY_WORKFLOWS"].items() if v=="native"),
+            "head_repository":{"full_name":receiver.repo},"head_branch":receiver.branch,
+            "pull_requests":[{"number":receiver.pr_number}]}
+        job={"id":42,"run_id":41,"head_sha":head,"status":"completed","conclusion":"failure",
+            "name":"LF Harness isolated active native issue receiver","steps":[
+                {"name":"Actual main and active issue polling with real local dispatch claim","conclusion":"failure"}]}
+        eid="EXEC-NATIVE-41"
+        binding={"execution_id":eid,"parent_execution_id":eid,"head_sha":head,"run_id":"41",
+            "pr_number":7,"tracking_issue":8,"mandate_sha256":mandate["mandate_sha256"],
+            "cursor_step":"evaluate","dispatch_id":1}
+        claim={"binding":dict(binding,phase="CLAIM"),"request_comment_id":51}
+        evaluate={"binding":dict(binding,phase="EVALUATE",lease_fence=1,
+            contract_pin_sha256=digest("contract"),dispatch_claim_sha256=digest("claim")),"request_comment_id":52}
+        receipt={"state":"CONSUMED","execution_id":eid,"effect_authority":False,"independence_attested":False,
+            "step_id":"evaluate","dispatch_id":1,"attempt_id":1,"lease_fence":1,
+            "receipt_sha256":digest("receipt"),"contract_pin_sha256":digest("contract"),
+            "dispatch_claim_sha256":digest("claim"),"native_judgment_sha256":digest("judgment"),
+            "execution_state":{"execution_id":eid,"effect_authority":False,"ledger":{"attempts":1},
+                "steps_clean":1,"steps_total":1,"lease":{"held":False},"status":"COMPLETED"},
+            "next_cursor":None,"next_offer":{"state":"NO_OPEN_DISPATCH"},
+            "evidence_ref":"github://fixture/recovery/issues/comments/53"}
+        def log(r=receipt,e=evaluate,s=trace):
+            return ("NATIVE_PG17_ADMISSION_OPEN="+json.dumps({"admission":{"execution_id":eid,"outcome":"ADMITTED"}})+"\n"
+                    +"NATIVE_OPERATIONAL_PUBLISHED="+json.dumps(claim)+"\n"
+                    +"NATIVE_OPERATIONAL_PUBLISHED="+json.dumps(e)+"\n"
+                    +"NATIVE_PG17_CONSUMED="+json.dumps(r)+"\n"+s).encode()
+        verify=m["terminal_native_archive_gap"]
+        gap=verify(src,log(),run,job,mandate)
+        self.assertEqual(gap["additional_repair_attempts"],0)
+        self.assertFalse(gap["archive_created"])
+        self.assertEqual(gap["consumed_receipts"][0]["receipt_sha256"],receipt["receipt_sha256"])
+        for altered in (dict(receipt,state="BLOCKED"),
+                        dict(receipt,execution_state=dict(receipt["execution_state"],ledger={"attempts":2})),
+                        dict(receipt,next_cursor="remaining"),
+                        dict(receipt,execution_state=dict(receipt["execution_state"],lease={"held":True}))):
+            self.assertIsNone(verify(src,log(altered),run,job,mandate))
+        self.assertIsNone(verify(src,log(e=dict(evaluate,binding=dict(evaluate["binding"],head_sha="foreign"))),run,job,mandate))
+        self.assertIsNone(verify(src,log(s=trace.replace("NATIVE_PG17_SQL_FAILED","OTHER")),run,job,mandate))
+        with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            m["consolidate_recovery_archives"]([gap])
+        proof={"mandate":mandate,"attempts_used":2,"prior_archive_digest":None,
+            "ledger_readback":{"inherited_attempts_used":0,"attempts_used":2}}
+        prior={"proof":proof,"archive_digest":"sha256:"+digest("prior")}
+        result=m["consolidate_recovery_archives"]([prior,gap])
+        self.assertEqual(result["archive_digest"],prior["archive_digest"])
+        self.assertEqual(result["proof"]["attempts_used"],2)
+        self.assertEqual(result["verified_terminal_archive_gaps"],[gap])
+        successor={"proof":dict(proof,prior_archive_digest=prior["archive_digest"],
+            ledger_readback={"inherited_attempts_used":2,"attempts_used":0},
+            verified_terminal_archive_gaps=[gap]),"archive_digest":"sha256:"+digest("successor")}
+        self.assertEqual(m["consolidate_recovery_archives"]([prior,gap,successor])["verified_terminal_archive_gaps"],[gap])
+        del successor["proof"]["verified_terminal_archive_gaps"]
+        with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            m["consolidate_recovery_archives"]([prior,gap,successor])
+
+
 class RefusalRecovery(unittest.TestCase):
     def setUp(self):
         self.ref="github://fixture/repo@revision/source.py"
@@ -1046,6 +1541,10 @@ class RefusalRecovery(unittest.TestCase):
                 resolver(Mock(),Mock(),consumer,{"binding":binding,"task":{"contract":self.contract}},
                          settled,self.original,entry)
         self.assertTrue(entry["recovery_block"]["repeated_error"])
+        report=entry["recovery_block"]["stop_readback"]
+        self.assertEqual(report["stop_reason"]["state"],"NO_PROGRESS")
+        self.assertFalse(report["terminal_response_allowed"])
+        self.assertFalse(report["requirement_change_authorized"])
         self.assertFalse(entry["recovery_block"]["repeated_artifact"])
         self.assertEqual(entry["recovery_block"]["recovery_evidence"]["error_sha256"],rb["error_sha256"])
         consumer["_continuation"].assert_not_called()
@@ -1093,6 +1592,42 @@ class RefusalRecovery(unittest.TestCase):
         self.answer["corrected_judgment"]=self.original
         with self.assertRaisesRegex(RuntimeError,"SCOPE_EXPANSION"):
             m["repair_disposition"](self.answer,self.original,self.contract)
+    def test_actionable_governed_handoff_requires_complete_registered_report(self):
+        answer=dict(self.answer,disposition="SEPARATE_AUTHORITY_REQUIRED",corrected_judgment=None,
+                    diagnostic={"boundary":"fixture boundary","file":"source.py","function":None,
+                                "rule":None,"patch":None})
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED"):
+            m["repair_disposition"](answer,self.original,self.contract,require_actionable=True)
+        report={"diagnosis_status":"PROVISIONAL",
+                "requirement_review":{k:{"status":"UNKNOWN","reason":"unresolved",
+                    "evidence_refs":[]} for k in ("necessity","redundancy","contradiction","compatibility","impact")},
+                "alternatives":[{"id":x,"assessment":"UNKNOWN","reason":"needs test","evidence_refs":[]}
+                                for x in ("existing_path","requirement_revision")],
+                "recommendation":{"alternative_id":"existing_path","reason":"inspect first","evidence_refs":[]},
+                "actions":[{"action":"read pinned source","expected":"exact boundary",
+                    "authority_required":"read-only","evidence_refs":[self.ref]}],
+                "stop_reason":"separate authority absent"}
+        answer["actionable"]=report
+        self.assertEqual(m["repair_disposition"](answer,self.original,self.contract,require_actionable=True),
+                         ("SEPARATE_AUTHORITY_REQUIRED",None))
+        report["actions"][0]["evidence_refs"]=["foreign"]
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED"):
+            m["repair_disposition"](answer,self.original,self.contract,require_actionable=True)
+        report["actions"][0]["evidence_refs"]=[self.ref]
+        selected=report["alternatives"][0]
+        selected.update(assessment="REJECTED_REPORTED",evidence_refs=[self.ref])
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED"):
+            m["repair_disposition"](answer,self.original,self.contract,require_actionable=True)
+        selected.update(assessment="VIABLE_REPORTED",evidence_refs=[self.ref])
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED"):
+            m["repair_disposition"](answer,self.original,self.contract,require_actionable=True)
+        report["recommendation"]["evidence_refs"]=[self.ref]
+        self.assertEqual(m["repair_disposition"](answer,self.original,self.contract,require_actionable=True),
+                         ("SEPARATE_AUTHORITY_REQUIRED",None))
+        del report["requirement_review"]["impact"]
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_RECOVERY_ACTIONABLE_READBACK_REQUIRED"):
+            m["repair_disposition"](answer,self.original,self.contract,require_actionable=True)
+
     def test_foreign_source_rejected(self):
         self.answer["corrected_judgment"]["findings"][0]["evidence_ref"]="foreign"
         with self.assertRaisesRegex(RuntimeError,"NO_MATERIAL_CORRECTION"):
