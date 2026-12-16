@@ -155,7 +155,14 @@
       "PROFILE_CREATOR",
       "SKILL",
       "CAPABILITY",
-      "OPERATION"
+      "OPERATION",
+      "SKILL_CREATOR",
+      "STEP",
+      "JUDGE",
+      "PRODUCER",
+      "DECISION",
+      "VALIDATOR",
+      "SOLUTION"
     ],
     "principle": "One declarative composition model; no per-consumer wiring or independent dispatcher. Evidence lifecycle is a first use case, not the owner of the methodology.",
     "model": {
@@ -201,8 +208,183 @@
       "Sequential and parallel DAG variants prove ready frontier, deterministic join, conflict rejection, cycle rejection and no duplicated execution.",
       "Parallel join proves deduplicated inherited D07 budget and exact predecessor receipts before enabling multi-predecessor transfer.",
       "Retire component with zero live dependencies and no orphan storage, duplicated transport or stale routing.",
-      "Prove unchanged consumer source and bounded overhead at representative workload; no performance claim without measurement."
+      "Prove unchanged consumer source and bounded overhead at representative workload; no performance claim without measurement.",
+      "Semantic descriptor and progressive discovery acceptance must pass on representative assets before transversal methodology is accredited."
     ],
-    "limits": "Definition only; no new active gate or runtime. Do not mark universal applicability proven before representative cross-component tests. Transversal standard update requires its governed promotion; this candidate records the proposed extension."
+    "limits": "Definition only; no new active gate or runtime. Do not mark universal applicability proven before representative cross-component tests. Transversal standard update requires its governed promotion; this candidate records the proposed extension.",
+    "semantic_descriptor": {
+      "status": "REQUIRED_IN_PROPOSED_STANDARD_NOT_ACTIVE",
+      "applies_to": [
+        "HARNESS",
+        "PROFILE",
+        "PROFILE_CREATOR",
+        "SKILL",
+        "SKILL_CREATOR",
+        "CAPABILITY",
+        "OPERATION",
+        "STEP",
+        "JUDGE",
+        "PRODUCER",
+        "DECISION",
+        "VALIDATOR",
+        "SOLUTION"
+      ],
+      "principle": "Every reusable asset, solution and executable step must expose enough compact semantic and contractual clues to be discovered, understood, selected, connected, scheduled, invoked, verified, replaced and retired. Reuse canonical manifests, operation/step contracts, registry and authenticated readback. These are information requirements, not instructions to add database columns or a new catalog.",
+      "information_requirements": [
+        {
+          "field": "identity",
+          "meaning": "Stable unique identity and asset type"
+        },
+        {
+          "field": "purpose",
+          "meaning": "Problem solved and intended outcome"
+        },
+        {
+          "field": "semantic_context",
+          "meaning": "When applicable and when not applicable, examples where useful"
+        },
+        {
+          "field": "semantic_tags",
+          "meaning": "Compact controlled discovery terms and aliases"
+        },
+        {
+          "field": "inputs",
+          "meaning": "Required and optional inputs, types and contract references"
+        },
+        {
+          "field": "outputs",
+          "meaning": "Produced data, facts, decisions and output signatures"
+        },
+        {
+          "field": "dependencies",
+          "meaning": "Required upstream obligations, capabilities and evidence"
+        },
+        {
+          "field": "preconditions",
+          "meaning": "Conditions that must be satisfied before invocation"
+        },
+        {
+          "field": "postconditions",
+          "meaning": "Verifiable results and what they enable downstream"
+        },
+        {
+          "field": "constraints",
+          "meaning": "Scope, effect authority, resource conflicts, cost and limits"
+        },
+        {
+          "field": "composition",
+          "meaning": "Parent/child boundaries, interfaces and correlation"
+        },
+        {
+          "field": "parallelism",
+          "meaning": "Independence conditions, conflict keys, resource limits and join semantics"
+        },
+        {
+          "field": "compatibility",
+          "meaning": "Qualified interface signatures and consumer scopes"
+        },
+        {
+          "field": "validation",
+          "meaning": "Applicable judge, acceptance contract and evidence requirements"
+        },
+        {
+          "field": "recovery",
+          "meaning": "Existing recovery contract or competent route; no separate recovery engine"
+        },
+        {
+          "field": "short_route",
+          "meaning": "Compact canonical locator and governed invocation entry reference"
+        },
+        {
+          "field": "revision",
+          "meaning": "Revision identity, currentness, compatible succession and historical pin semantics"
+        }
+      ],
+      "short_route": {
+        "purpose": "Direct retrieval and invocation without scanning full documents or repositories.",
+        "source": "Existing canonical registry and qualified manifest; resolve current or pinned revision using existing readback.",
+        "requirements": [
+          "Stable canonical asset reference and exact interface/contract identity where applicable",
+          "Direct source locator and existing governed entrypoint or adapter reference",
+          "Resolve dynamically; no hardcoded PR IDs, commit hashes or branch routing in consumer logic",
+          "Verify identity, revision, digest, scope and authority before invoking",
+          "Locator is a reference, not a payload copy, permission grant or arbitrary executable instruction"
+        ],
+        "prohibitions": [
+          "Parallel catalog",
+          "Duplicate asset content",
+          "New transport solely for lookup",
+          "Bypass of qualification or admission"
+        ]
+      },
+      "progressive_discovery": [
+        {
+          "level": "N1",
+          "name": "LOCALIZE",
+          "material": "Compact identity, purpose, semantic context, tags and short locator",
+          "action": "Find relevant candidates without loading full assets"
+        },
+        {
+          "level": "N2",
+          "name": "SELECT",
+          "material": "Input/output signatures, provided interfaces, scope, revision and compatibility",
+          "action": "Filter candidates by exact contractual eligibility"
+        },
+        {
+          "level": "N3",
+          "name": "COMPOSE",
+          "material": "Dependencies, pre/postconditions, parent/child boundaries, resource/effect constraints and parallelism",
+          "action": "Propose dependency topology and ready frontier"
+        },
+        {
+          "level": "N4",
+          "name": "INVOKE",
+          "material": "Exact pinned contract, qualified implementation, authority and validation/recovery references",
+          "action": "Admit, invoke and verify via existing Harness transport"
+        }
+      ],
+      "semantic_operational_boundary": "Semantic reasoning proposes matching and topology; deterministic contract checks validate dependency satisfaction, compatibility, scope, effects, concurrency, budget and immutable completed occurrences. Semantic similarity does not grant authority. Missing or ambiguous descriptors must be resolved through existing competent discovery/recovery, never guessed.",
+      "creator_requirement": "Profile Creator, Skill Creator and other existing construction routes must produce or reference the same descriptor as part of asset creation and evolution. Qualify discoverability, compatibility, invocation and substitution before governed officialization. Historical assets: map existing fields, classify gaps and migrate proportionately without silently invalidating admitted work.",
+      "acceptance": [
+        "A new qualified asset can be found from a typed need and short locator without editing selector or consumer code.",
+        "A semantic planner can compose sequential, parallel and parent/child variants from declared input/output and pre/postconditions, with deterministic rejection of cycles, conflicts and unauthorized effects.",
+        "An incomplete or misleading descriptor cannot authorize invocation; incompatible and ambiguous candidates are handled explicitly.",
+        "Canonical source and exact pinned revision can be read back from the compact locator without duplicating asset content or transport.",
+        "Profile Creator and Skill Creator produce compliant descriptors using the same existing contract model; demonstrate representative assets and retirement/succession.",
+        "Compare lookup count, loaded bytes, tokens where measurable, dispatch count and latency against baseline; no unmeasured savings claim."
+      ]
+    },
+    "plan": [
+      {
+        "stage": "T01",
+        "goal": "Map existing canonical descriptor fields and lookup routes across registries, manifests, operation/step contracts and creator outputs",
+        "exit": "Field-level reuse/gap matrix, no duplicate catalog or new storage assumed"
+      },
+      {
+        "stage": "T02",
+        "goal": "Complete unified descriptor and short-route contract using existing authority",
+        "exit": "Exact interface, field mapping and compatibility design; governed standard candidate"
+      },
+      {
+        "stage": "T03",
+        "goal": "Qualify progressive discovery and generic invocation through existing selector and Harness",
+        "exit": "New compatible assets discoverable and executable without consumer edits"
+      },
+      {
+        "stage": "T04",
+        "goal": "Qualify dynamic topology, parent/child composition, sequential/parallel scheduling and D07 shared budget",
+        "exit": "Positive and negative tests, no replay or unauthorized effects"
+      },
+      {
+        "stage": "T05",
+        "goal": "Integrate common descriptor requirements into existing construction routes and exercise evidence lifecycle as first use case",
+        "exit": "Representative profile, skill, judge, producer and decision acceptance"
+      },
+      {
+        "stage": "T06",
+        "goal": "Governed promotion, consumer reconciliation and retirement of redundant structures",
+        "exit": "One canonical architecture, zero orphan or duplicate operational data/transport, exact readback; destructive actions require authority"
+      }
+    ]
   }
 }
