@@ -557,7 +557,17 @@ export async function run(pgliteDist, fixturePath) {
       await db.exec(parts[1].trim());
       await db.exec('REVOKE ALL ON FUNCTION private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text) FROM PUBLIC,anon,authenticated,service_role');
       await db.exec(await readFile(new URL('./fixtures/lf_fact_producer_d03_occurrence_pg17.sql',import.meta.url),'utf8'));
+      const d03Input={execution:'fact-fixture-unknown',step:'init_execution',event:'ADMIT',preparedSha:await value("SELECT receipt_sha256 value FROM private.lf_execution_transition_receipts_v1 WHERE execution_id='fact-fixture-unknown'"),output:'HARNESS_FACTS'};
+      const d03Signature='private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)';
+      const d03BeforeDefinition=await value("SELECT pg_get_functiondef(to_regprocedure($1)) value",[d03Signature]);
+      const d03Before=await value("SELECT private.lf_harness_prepare_fact_material_candidate_v1($1,$2,$3,$4,$5) value",[d03Input.execution,d03Input.step,d03Input.event,d03Input.preparedSha,d03Input.output]);
+      assert.equal(d03Before.state,'MATERIAL_PREPARED',JSON.stringify(d03Before));
+      const d03BeforeHistory=await value("SELECT jsonb_build_object('executions',(SELECT jsonb_agg(to_jsonb(e) ORDER BY execution_id) FROM public.lf_operation_execution e WHERE execution_id=$1),'pins',(SELECT jsonb_agg(to_jsonb(p) ORDER BY seq) FROM private.lf_execution_pins_v1 p WHERE execution_id=$1),'receipts',(SELECT jsonb_agg(to_jsonb(r) ORDER BY receipt_sha256) FROM private.lf_execution_transition_receipts_v1 r WHERE execution_id=$1)) value",[d03Input.execution]);
       await db.exec(await readFile(new URL(factFiles[0],migrationsDir),'utf8'));
+      assert.equal(await value("SELECT count(*)::int value FROM private.lf_component_activations_v1 WHERE component_type='FACT_PRODUCER'"),0);
+      assert.equal(await value("SELECT pg_get_functiondef(to_regprocedure($1)) value",[d03Signature]),d03BeforeDefinition);
+      assert.deepEqual(await value("SELECT private.lf_harness_prepare_fact_material_candidate_v1($1,$2,$3,$4,$5) value",[d03Input.execution,d03Input.step,d03Input.event,d03Input.preparedSha,d03Input.output]),d03Before);
+      assert.deepEqual(await value("SELECT jsonb_build_object('executions',(SELECT jsonb_agg(to_jsonb(e) ORDER BY execution_id) FROM public.lf_operation_execution e WHERE execution_id=$1),'pins',(SELECT jsonb_agg(to_jsonb(p) ORDER BY seq) FROM private.lf_execution_pins_v1 p WHERE execution_id=$1),'receipts',(SELECT jsonb_agg(to_jsonb(r) ORDER BY receipt_sha256) FROM private.lf_execution_transition_receipts_v1 r WHERE execution_id=$1)) value",[d03Input.execution]),d03BeforeHistory);
       const factSubject='public.lf_execution_facts_v1(text,text)';
       const factSuite='fixture-fact-producer-suite';
       await suite(factSuite,'FACT_PRODUCER',factSubject);
@@ -573,10 +583,10 @@ export async function run(pgliteDist, fixturePath) {
         return {qualification,train:await train('ACTIVATE',r.revision_sha256,{type:'fact_producer'})};
       };
       const b=await prepare(base), m=await prepare(minor,base.revision_sha256);
-      const preparedSha=await value("SELECT receipt_sha256 value FROM private.lf_execution_transition_receipts_v1 WHERE execution_id='fact-fixture-unknown'");
       const {run:runFacts}=await import('./lf_fact_producer_succession_pg17.mjs');
-      const results=await runFacts(db,{fixture_only:true,knownExecution:'fact-fixture-known',unknownExecution:'fact-fixture-unknown',stage:'E1',expectedTerminal:true,baseQualification:b.qualification,minorQualification:m.qualification,baseTrain:b.train,minorTrain:m.train,prepareMajor:prepare,d03:{execution:'fact-fixture-unknown',step:'init_execution',event:'ADMIT',preparedSha,output:'HARNESS_FACTS'}});
-      assert.equal(results.length,7);
+      const restoreSql=await readFile(new URL('./fixtures/lf_fact_producer_d03_rollback_pg17.sql',import.meta.url),'utf8');
+      const results=await runFacts(db,{fixture_only:true,knownExecution:'fact-fixture-known',unknownExecution:'fact-fixture-unknown',stage:'E1',expectedTerminal:true,baseQualification:b.qualification,minorQualification:m.qualification,baseTrain:b.train,minorTrain:m.train,prepareMajor:prepare,d03:d03Input,d03Before,d03BeforeDefinition,d03BeforeHistory,restoreSql});
+      assert.equal(results.length,10);
     }
     console.log("LF_COMPONENT_QUALIFICATION_CASES_V1=" + JSON.stringify(componentEvidence));
     return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;

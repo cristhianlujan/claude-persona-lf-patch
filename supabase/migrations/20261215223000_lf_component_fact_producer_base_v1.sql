@@ -190,20 +190,55 @@ BEGIN
 END $resolve$;
 REVOKE ALL ON FUNCTION private.lf_fact_producer_resolve_declared_v1(jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
--- Forward-only replacement of the deployed 20261215163000 materializer.
--- Preserve the sealed context, receipt digest, owner, ACL and all generic paths.
-DO $d03$
-DECLARE oid0 regprocedure; before0 text; after0 text;
+-- T3-1: registration leaves the installed D03 route unchanged.
+-- An explicitly authorized ACTIVATE Train must activate the exact base and
+-- invoke the cutover in the same transaction. No runtime fallback is installed.
+CREATE FUNCTION private.lf_fact_producer_cutover_d03_v1(p_activation bigint,p_train text)
+RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,private AS $cutover$
+DECLARE a private.lf_component_activations_v1%ROWTYPE; r private.lf_component_revisions_v1%ROWTYPE;
+ root_count bigint;
+ oid0 regprocedure; before0 text; after0 text; owner0 oid; acl0 aclitem[];
  old0 text:=$old$rb:=public.lf_execution_facts_v1(p_execution_id,ctx#>>'{stage,lifecycle_stage}');$old$;
  new0 text:=$new$rb:=private.lf_fact_producer_resolve_declared_v1(b,jsonb_build_object('execution_id',p_execution_id,'stage',ctx#>>'{stage,lifecycle_stage}'));$new$;
 BEGIN
+ SELECT * INTO a FROM private.lf_component_activations_v1 WHERE activation_id=p_activation;
+ IF NOT FOUND OR a.component_type IS DISTINCT FROM 'FACT_PRODUCER'
+ OR a.component_code IS DISTINCT FROM 'public.lf_execution_facts_v1(text,text)'
+ OR a.consumer_scope IS DISTINCT FROM 'HARNESS_FACT_PRODUCTION'
+ OR a.promotion_execution_id IS DISTINCT FROM p_train
+ OR private.lf_component_train_authorized_v1(p_train,'ACTIVATE','FACT_PRODUCER',a.revision_sha256) IS NOT TRUE
+ THEN RAISE EXCEPTION 'FACT_PRODUCER_D03_CUTOVER_AUTHORITY_REQUIRED'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('lf_component:'||a.component_type||':'||a.component_code,0));
+ SELECT * INTO STRICT r FROM private.lf_component_revisions_v1
+ WHERE component_type=a.component_type AND component_code=a.component_code AND revision_sha256=a.revision_sha256;
+ IF r.implementation->>'entrypoint' IS DISTINCT FROM a.component_code
+ OR r.contract->>'interface_major' IS DISTINCT FROM '1'
+ OR private.lf_fact_producer_implementation_valid_v1(r.implementation) IS NOT TRUE
+ OR private.lf_component_activation_current_v1(p_activation) IS NOT TRUE
+ OR EXISTS(SELECT 1 FROM private.lf_component_succession_v1
+ WHERE successor_activation_id=p_activation AND disposition='COMPATIBLE')
+ THEN RAISE EXCEPTION 'FACT_PRODUCER_D03_CUTOVER_BASE_NOT_ACCREDITED'; END IF;
+ SELECT count(*) INTO root_count FROM private.lf_component_activations_v1 x
+ JOIN private.lf_component_revisions_v1 v USING(component_type,component_code,revision_sha256)
+ WHERE x.component_type=a.component_type AND x.component_code=a.component_code
+ AND x.consumer_scope=a.consumer_scope AND v.implementation->>'entrypoint'=a.component_code
+ AND v.implementation->>'definition_sha256'=r.implementation->>'definition_sha256'
+ AND NOT EXISTS(SELECT 1 FROM private.lf_component_succession_v1 e
+ WHERE e.successor_activation_id=x.activation_id AND e.disposition='COMPATIBLE');
+ IF root_count<>1 THEN RAISE EXCEPTION 'FACT_PRODUCER_D03_CUTOVER_BASE_AMBIGUOUS'; END IF;
  oid0:=to_regprocedure('private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)');
  before0:=pg_get_functiondef(oid0);
+ SELECT proowner,proacl INTO owner0,acl0 FROM pg_proc WHERE oid=oid0;
  IF before0 IS NULL OR position('FACT_MATERIAL_SOURCE_RECEIPT_NOT_UNIQUE' in before0)=0
  OR (length(before0)-length(replace(before0,old0,'')))/length(old0)<>1
+ OR position(new0 in before0)>0
  THEN RAISE EXCEPTION 'FACT_PRODUCER_D03_PREIMAGE_MISMATCH'; END IF;
  after0:=replace(before0,old0,new0);
  EXECUTE after0;
-END $d03$;
-
+ IF NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid=oid0 AND proowner=owner0 AND proacl IS NOT DISTINCT FROM acl0)
+ OR pg_get_functiondef(oid0) IS DISTINCT FROM after0
+ THEN RAISE EXCEPTION 'FACT_PRODUCER_D03_CUTOVER_READBACK_MISMATCH'; END IF;
+END $cutover$;
+REVOKE ALL ON FUNCTION private.lf_fact_producer_cutover_d03_v1(bigint,text)
+ FROM PUBLIC,anon,authenticated,service_role;
 COMMIT;
