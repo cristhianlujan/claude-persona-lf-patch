@@ -407,5 +407,17 @@
         "La identidad de consulta es candidata; los bytes oficiales se verifican en la etapa correspondiente."
       ]
     }
+  },
+  "logo_asset": {
+    "asset_id": 9,
+    "code": "logo.primary.transparent",
+    "version_number": 1,
+    "filename": "01_SALY_PRINCIPAL_TRANSPARENTE.png",
+    "provider": "GOOGLE_DRIVE",
+    "file_id": "1xQyhrhrqgjHvkPVSg1vYCgDjlFV7ox78",
+    "sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+    "approval_status": "APPROVED",
+    "approval_reference": "GOOGLE_DRIVE_ACTA:1CUetXF_XIc5DA8Rgo5XmH3iG2X4rsA3M",
+    "source": "saly.brand_assets"
   }
 }

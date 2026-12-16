@@ -561,19 +561,22 @@ class BlueprintTest(unittest.TestCase):
         source="sandbox_runs/saly_v04_final/social_blueprint_staged_creation_probe_v2.json"
         identity="sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json"
         fresh=json.loads((ROOT/source).read_bytes())
+        resolved_identity=identity_context(self.raw,self.sha,logo_asset=fresh["logo_asset"])
+        bad_asset=copy.deepcopy(fresh["logo_asset"]);bad_asset["sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"BLUEPRINT_LOGO_LOCATOR_HASH"): identity_context(self.raw,self.sha,logo_asset=bad_asset)
         sr=strategy_packet(fresh["brief"],[1080,1350])
         strategy=accept_strategy(sr,{**fresh["strategy_response_unbound"],"request_sha256":sr["sha256"]})
-        er=request_art_exploration(strategy,self.identity)
+        er=request_art_exploration(strategy,resolved_identity)
         raw={**fresh["exploration_response_unbound"],"request_sha256":er["sha256"]}
         exploration=accept_art_exploration(er,raw)
         self.assertIsNone(exploration["payload"]["selected"])
         self.assertFalse(exploration["payload"]["layers_generated"])
         bad=copy.deepcopy(raw);bad["selected"]="Anticipado"
         with self.assertRaisesRegex(ValueError,"ART_EXPLORATION_RESPONSE_FIELDS"): accept_art_exploration(er,bad)
-        with self.assertRaisesRegex(ValueError,"ART_EXPLORATION_REQUIRED"): request_art_selection(strategy,self.identity,None)
+        with self.assertRaisesRegex(ValueError,"ART_EXPLORATION_REQUIRED"): request_art_selection(strategy,resolved_identity,None)
         # An exploration receipt cannot be passed off as a concept decision.
-        with self.assertRaises(ValueError): request_blueprint(strategy,self.identity,enriched=True,concept_decision=exploration)
-        request=request_art_selection(strategy,self.identity,exploration)
+        with self.assertRaises(ValueError): request_blueprint(strategy,resolved_identity,enriched=True,concept_decision=exploration)
+        request=request_art_selection(strategy,resolved_identity,exploration)
         res={**fresh["selection_response_unbound"],"request_sha256":request["sha256"]}
         bad=copy.deepcopy(res);del bad["comparison"]["message_fit"]
         with self.assertRaisesRegex(ValueError,"ART_SELECTION_COMPARISON_COVERAGE"): accept_art_selection(request,bad)
@@ -586,10 +589,10 @@ class BlueprintTest(unittest.TestCase):
         bad=copy.deepcopy(res);bad["request_sha256"]="0"*64
         with self.assertRaisesRegex(ValueError,"ART_SELECTION_BINDING"): accept_art_selection(request,bad)
         decision=accept_art_selection(request,res)
-        self.assertEqual(verify_art_concept(decision,strategy,self.identity),decision)
+        self.assertEqual(verify_art_concept(decision,strategy,resolved_identity),decision)
         self.assertEqual(decision["payload"]["selected_concept"]["name"],res["selected"])
         self.assertFalse(decision["payload"]["layers_generated"])
-        blueprint=request_blueprint(strategy,self.identity,enriched=True,anti_ai=True,advertising=True,flexible_cta=True,concept_decision=decision)
+        blueprint=request_blueprint(strategy,resolved_identity,enriched=True,anti_ai=True,advertising=True,flexible_cta=True,concept_decision=decision)
         bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
         receiver=SimpleNamespace(repo="owner/repo",head="a"*40)
         task={"source_sha256":{f"github://{receiver.repo}@{receiver.head}/{p}":sha256((ROOT/p).read_bytes()).hexdigest() for p in (source,identity)}}
@@ -598,10 +601,16 @@ class BlueprintTest(unittest.TestCase):
             self.assertEqual(blueprint,fn(receiver,task,{"request_path":source,"identity_path":identity}))
         # Reprocess the actual authored candidate, not the generic geometry fixture.
         authored={**fresh["art_response_unbound"],"request_sha256":blueprint["sha256"]}
-        accepted=accept_blueprint(blueprint,authored,strategy,self.identity)
+        accepted=accept_blueprint(blueprint,authored,strategy,resolved_identity)
         bp=accepted["payload"]["plan"]["blueprint"]
         self.assertEqual(bp["art"],decision["payload"]["selected_concept"]["concept"])
         self.assertEqual(bp["layer_specs"],authored["layers"])
+        logo=next(x for x in accepted["payload"]["resource_requirements"] if x["need"]=="LOGO_BYTES")
+        self.assertEqual(logo["locator"]["file_id"],fresh["logo_asset"]["file_id"])
+        self.assertEqual(logo["locator"]["sha256"],resolved_identity["logo_sha256"])
+        self.assertFalse(logo["locator"]["bytes_verified"])
+        self.assertEqual(logo["locator"],blueprint["payload"]["identity"]["logo_locator"])
+        print("SALY_LOGO_LOCATOR_TRACE "+json.dumps({"layer":logo["layer"],"locator":logo["locator"],"render_executed":False},ensure_ascii=False),flush=True)
         self.assertEqual(len(accepted["payload"]["native_resource_requests"]),1)
         self.assertFalse(accepted["payload"]["render_executed"])
         self.assertFalse(accepted["payload"]["preflight"]["image_generation_allowed"])

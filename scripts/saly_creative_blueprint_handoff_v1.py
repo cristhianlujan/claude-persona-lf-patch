@@ -62,13 +62,31 @@ def _identity_values(m):
             "effect_authority": False}
 
 
-def identity_context(raw, expected_sha):
+def verified_logo_locator(record, expected_sha):
+    """Candidate snapshot of the approved registry row; bytes remain a production input."""
+    import re
+    fields(record,"asset_id code version_number filename provider file_id sha256 approval_status approval_reference source","BLUEPRINT_LOGO_LOCATOR_FIELDS")
+    require(type(record["asset_id"]) is int and record["asset_id"]>0
+            and record["code"]=="logo.primary.transparent" and type(record["version_number"]) is int
+            and record["version_number"]>0 and record["filename"].endswith(".png")
+            and record["provider"]=="GOOGLE_DRIVE" and record["approval_status"]=="APPROVED"
+            and record["source"]=="saly.brand_assets"
+            and re.fullmatch(r"[A-Za-z0-9_-]{10,}",record["file_id"] or "") is not None
+            and note(record["approval_reference"]),"BLUEPRINT_LOGO_LOCATOR_INVALID")
+    require(record["sha256"]==expected_sha,"BLUEPRINT_LOGO_LOCATOR_HASH")
+    return {**deepcopy(record),"uri":"https://drive.google.com/file/d/"+record["file_id"]+"/view",
+            "retrieval":"AUTHENTICATED_DRIVE_FILE_BYTES","bytes_verified":False}
+
+def identity_context(raw, expected_sha, *, logo_asset=None):
     """Explicit offline regression: a pinned file is not database identity."""
     require(isinstance(raw, bytes) and sha256(raw).hexdigest() == expected_sha, "BLUEPRINT_MANIFEST_HASH")
     m = json.loads(raw)
     require(operational_ui(m) is not None and composition(m) is not None, "BLUEPRINT_MANIFEST_VERSION")
-    return {"scope": "CANDIDATE_MANIFEST_ONLY", "source": "PINNED_FILE_OFFLINE",
+    result={"scope": "CANDIDATE_MANIFEST_ONLY", "source": "PINNED_FILE_OFFLINE",
             "manifest_file_sha256": expected_sha, **_identity_values(m)}
+    if logo_asset is not None:
+        result["logo_locator"]=verified_logo_locator(logo_asset,result["logo_sha256"])
+    return result
 
 
 def resolve_identity(conn, *, version_id, context_id, expected_sha):
@@ -290,6 +308,12 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
     if concept_decision is not None:
         require(enriched,"ART_CONCEPT_ENRICHED_REQUIRED")
         payload["concept_decision"]=verify_art_concept(concept_decision,strategy,identity)
+        if concept_decision["payload"].get("decision_version")=="V2":
+            locator=identity.get("logo_locator")
+            require(isinstance(locator,dict),"BLUEPRINT_LOGO_LOCATOR_REQUIRED")
+            record={k:v for k,v in locator.items() if k not in ("uri","retrieval","bytes_verified")}
+            require(locator==verified_logo_locator(record,identity["logo_sha256"]),"BLUEPRINT_LOGO_LOCATOR_DRIFT")
+            payload["instruction"] += "\nEl logo se obtiene exclusivamente de identity.logo_locator (Drive autenticado); no inventes ni redibujes el activo. El constructor transmite su ubicación y hash al compositor; los bytes deben verificarse antes de producir."
         payload["instruction"] += "\nLa selección ya está fijada. Desarrolla solo concept_decision.selected_concept. Conserva literalmente concept, exploration, los territorios y selección de artistic_vision. No maquetes la alternativa descartada. Justifica cada dimensión por su función específica."
     return seal(payload)
 
@@ -374,7 +398,10 @@ def accept_blueprint(packet, response, strategy, identity):
             if kind == "logo":
                 require(layer["resource"] == "OFFICIAL_LOGO", "BLUEPRINT_LOGO_ROLE")
                 logo_count += 1
-                pending.append({"layer": lid, "need": "LOGO_BYTES", "sha256": identity["logo_sha256"]})
+                logo_need={"layer":lid,"need":"LOGO_BYTES","sha256":identity["logo_sha256"]}
+                if "logo_locator" in identity:
+                    logo_need["locator"]=deepcopy(identity["logo_locator"])
+                pending.append(logo_need)
             else:
                 pending.append({"layer": lid, "need": "GENERATED_RESOURCE", "description": layer["resource"]})
         seen_copy.extend(keys)
@@ -599,6 +626,8 @@ def bind_identity_snapshot(artifact, strategy, identity, *, preventive_review=No
     for layer, binding in zip(layers, bound):
         if "cta_treatment" in layer:
             binding["cta_treatment"] = deepcopy(layer["cta_treatment"])
+        if layer["kind"]=="logo" and "logo_locator" in identity:
+            binding["resource_locator"]=deepcopy(identity["logo_locator"])
     result = {"state": "IDENTITY_BOUND_RESOURCES_PENDING", "blueprint_sha256": artifact["sha256"],
                  "identity_source": deepcopy(identity), "plan": deepcopy(plan), "bindings": bound,
                  "backdrop_color": identity["colors"][p["art_response"]["backdrop_role"]],
