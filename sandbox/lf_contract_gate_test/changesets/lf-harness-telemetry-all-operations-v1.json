@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-harness-telemetry-all-operations-v1",
+  "paths": {
+    "supabase/migrations/20261216233000_lf_harness_telemetry_all_operations_v1.sql": "MIGRATION",
+    "supabase/tests/lf_harness_telemetry_all_operations_pg17.sql": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-harness-telemetry-all-operations-v1.json": "CHANGESET_MANIFEST"
+  }
+}

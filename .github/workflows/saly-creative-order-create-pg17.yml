@@ -55,6 +55,8 @@ on:
       - 'supabase/tests/lf_harness_governed_reuse_scope_pg17.sql'
       - 'supabase/migrations/*_lf_harness_honest_attempt_telemetry_v1.sql'
       - 'supabase/tests/lf_harness_honest_attempt_telemetry_pg17.sql'
+      - 'supabase/migrations/*_lf_harness_telemetry_all_operations_v1.sql'
+      - 'supabase/tests/lf_harness_telemetry_all_operations_pg17.sql'
       - 'supabase/tests/fixtures/lf_creator_recorder_live_v1.sql'
       - 'sandbox/lf_contract_gate_test/adaptive_harness/**'
       - 'supabase/functions/run-creacion-perfil-lf/harness_reuse*'
@@ -4529,6 +4531,13 @@ jobs:
               psql -X -v ON_ERROR_STOP=1 -v migration_honest="${ht[0]}" -f supabase/tests/lf_harness_honest_attempt_telemetry_pg17.sql 2>&1 | tee /tmp/lf_harness_honest_telemetry.log
               grep -F 'LF_HARNESS_HONEST_TELEMETRY_PG17_PASS 7/7' /tmp/lf_harness_honest_telemetry.log
               grep -F 'LF_HARNESS_HONEST_TELEMETRY_OVERHEAD' /tmp/lf_harness_honest_telemetry.log
+            fi
+            ao=(supabase/migrations/*_lf_harness_telemetry_all_operations_v1.sql)
+            if [ -f "${ao[0]}" ]; then
+              test "${#ao[@]}" = 1
+              psql -X -v ON_ERROR_STOP=1 -v migration_honest="${ht[0]}" -v migration_allops="${ao[0]}" -f supabase/tests/lf_harness_telemetry_all_operations_pg17.sql 2>&1 | tee /tmp/lf_harness_telemetry_all_ops.log
+              grep -F 'LF_HARNESS_TELEMETRY_ALL_OPS_PG17_PASS 7/7' /tmp/lf_harness_telemetry_all_ops.log
+              grep -F 'LF_HARNESS_TELEMETRY_ALL_OPS_OVERHEAD' /tmp/lf_harness_telemetry_all_ops.log
             fi
             gi=(supabase/migrations/*_lf_harness_governed_recovery_integration_v1.sql)
             if [ "${#gi[@]}" -gt 0 ]; then
