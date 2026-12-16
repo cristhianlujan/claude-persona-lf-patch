@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-component-registry-fact-producer-d03-consume-v1",
+  "paths": {
+    "supabase/migrations/20261216023000_lf_component_fact_producer_d03_consume_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-component-registry-fact-producer-d03-consume-v1.json": "CHANGESET_MANIFEST",
+    "supabase/tests/lf_fact_producer_succession_pg17.mjs": "RUNTIME_TESTING",
+    "supabase/tests/lf_evaluator_independent_revision_pg17.mjs": "RUNTIME_TESTING"
+  }
+}
