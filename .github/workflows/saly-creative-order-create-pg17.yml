@@ -2099,7 +2099,7 @@ jobs:
 
   lf-component-registry-pg17:
     name: LF component registry + J18 pilot PG17 (PGlite)
-    if: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'draft/lf-component-registry-') || github.head_ref == 'codex/lf-capability-projection-v1') }}
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -2109,8 +2109,24 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+          fetch-depth: 0
+      - name: Resolve applicable component registry regression
+        id: registry_scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+          required=false
+          if [[ "$HEAD_REF" == draft/lf-component-registry-* ]] || grep -Eq '^(supabase/migrations/[0-9]{14}_lf_(evaluator_independent_revision_v1|component_revision_succession_v1)\.sql|supabase/tests/lf_evaluator_independent_revision_pg17\.mjs|supabase/tests/fixtures/lf_evaluator_creator_fixture_v1\.json)$' <<< "$changed"; then
+            required=true
+          fi
+          echo "required=$required" >> "$GITHUB_OUTPUT"
       - name: Isolated PG17 registry, pilot and consumer tests
-        if: ${{ github.head_ref != 'codex/lf-capability-projection-v1' }}
+        if: ${{ github.head_ref != 'codex/lf-capability-projection-v1' && steps.registry_scope.outputs.required == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -2723,6 +2739,9 @@ jobs:
       group: lf-native-issue-${{ github.event.pull_request.number }}
       cancel-in-progress: false
     steps:
+      - name: Establish bounded native carrier deadline
+        run: |
+          python3 -c 'import time; print("LF_NATIVE_CARRIER_DEADLINE_MONOTONIC="+str(int(time.monotonic())+780))' >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -2751,6 +2770,7 @@ jobs:
           # does not certify a consumed operation or durable sandbox resume.
           LF_NATIVE_CLAIM_QUALIFICATION: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_CLAIM_QUALIFICATION -->') }}
           LF_NATIVE_RESPONSE_TIMEOUT: "180"
+          LF_NATIVE_RESPONSE_WINDOWS: "3"
           LF_NATIVE_LEASE_TTL: "240"
           LF_NATIVE_EVALUATION_READBACK_PROBE: ${{ contains(github.event.pull_request.body, '<!-- LF_NATIVE_EVALUATION_READBACK_PROBE -->') }}
           LF_COST_MODE: ZERO_COST_ONLY

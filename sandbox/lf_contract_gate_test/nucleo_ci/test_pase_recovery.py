@@ -225,6 +225,40 @@ class PaseRecovery(unittest.TestCase):
         self.assertEqual(result["state"],"NEEDS_MORE_EVIDENCE")
         self.assertNotIn("budget",result)
         self.assertFalse(result["effect_authority"])
+        report=result["stop_readback"]
+        self.assertEqual(report["diagnosis"]["status"],"CAUSE_VERIFIED")
+        self.assertEqual(report["diagnosis"]["requirement_necessity"],"NOT_EVALUATED")
+        self.assertFalse(report["terminal_response_allowed"])
+        self.assertFalse(report["requirement_change_authorized"])
+        self.assertEqual(report["actions"][-1]["action"],"ADMIT_EXISTING_RECOVERY_MANDATE")
+
+    def test_generic_recovery_stop_readback_is_nonterminal_and_evidence_bound(self):
+        for state,next_action in (
+            ("NEEDS_MORE_EVIDENCE","INVESTIGATE_OR_CONSTRUCT_NATIVE_CANDIDATE"),
+            ("NO_PROGRESS","RECONCILE_REPEATED_FAILED_IDENTITY"),
+            ("BUDGET_EXHAUSTED","RECOVER_AUTHORIZED_BUDGET_DISPOSITION"),
+            ("REVALIDATION_FAILED","INVESTIGATE_REVALIDATION_FAILURE")):
+            with self.subTest(state=state):
+                record={"incident":{"literal":"arbitrary contract refusal","evidence_ref":"fixture://incident"},
+                        "causal_graph":{"root_cause_verified":False,"minimum_frontier":[],
+                            "nodes":{"dependency":{"source_ref":"fixture://source",
+                                                 "evidence_ref":"fixture://observed"}},
+                            "unresolved":[{"node":"dependency","reason":"unknown"}]},
+                        "state":state,"sufficiency":{"next_action":next_action,
+                            "reason":"ORIGINAL_ACCEPTANCE_NOT_REVALIDATED"}}
+                port=SimpleNamespace(record=lambda r:None)
+                m["record_recovery_checkpoint"](port,record)
+                report=record["stop_readback"]
+                self.assertEqual(report["diagnosis"]["status"],"PROVISIONAL")
+                self.assertEqual(report["diagnosis"]["unresolved"][0]["evidence_ref"],"fixture://observed")
+                self.assertEqual(report["stop_reason"]["next_action"],next_action)
+                self.assertEqual(report["actions"][-1]["action"],next_action)
+                self.assertEqual(report["diagnosis"]["impact"],"NOT_EVALUATED")
+                self.assertTrue(all(a["status"]=="NOT_EVALUATED" for a in report["alternatives"]))
+                self.assertFalse(report["effect_authority"])
+                self.assertFalse(report["terminal_response_allowed"])
+                self.assertFalse(report["requirement_change_authorized"])
+                self.assertFalse(report["global_completion_attested"])
 
     def test_ranked_investigation_exhausts_unique_safe_probes(self):
         class Port:
@@ -709,6 +743,14 @@ class PaseRecovery(unittest.TestCase):
             self.assertNotIn("reservation",record)
             self.assertNotIn("budget",record)  # No admitted mandate; do not invent one.
             self.assertEqual(rb["next_action"],"RESOLVE_EXISTING_PRODUCER_AND_ACCREDITATION_ROUTE")
+            report=record["stop_readback"]
+            self.assertEqual(report["diagnosis"]["status"],"PROVISIONAL")
+            self.assertEqual(report["diagnosis"]["observed_failure"],"FIXTURE_RELEASE_INCOMPLETE")
+            self.assertEqual(report["diagnosis"]["requirement_necessity"],"NOT_EVALUATED")
+            self.assertIn(node["evidence_ref"],report["actions"][0]["evidence_refs"])
+            self.assertEqual(report["actions"][1]["action"],"COMPARE_COMPATIBILITY_AND_ALTERNATIVES")
+            self.assertFalse(report["requirement_change_authorized"])
+            self.assertFalse(report["terminal_response_allowed"])
             print("LF_D07_STRUCTURED_PRODUCER_READBACK_PG17_PASS direct_probe=true missing_and_declared=true "
                   "malformed_ref_rejected=true no_authority=true no_repair_charge=true",flush=True)
 
@@ -782,6 +824,8 @@ class PaseRecovery(unittest.TestCase):
         result=m["resolve_incident"]({"mandate":mandate["mandate_sha256"]},consumer,HeldPort())
         self.assertEqual(result["state"],"NEEDS_MORE_EVIDENCE")
         self.assertTrue(result["repair_budget_held"])
+        self.assertEqual(result["stop_readback"]["stop_reason"]["next_action"],"RECOVER_AUTHORIZED_BUDGET_DISPOSITION")
+        self.assertFalse(result["stop_readback"]["terminal_response_allowed"])
         self.assertEqual(result["attempts_readback"]["attempts_used"],0)
         self.assertNotIn("budget",result)
         receipt=p.Factory(receiver,eid,init,step,consumer,replay.psql,p.ROOT).receipt()
