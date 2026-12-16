@@ -1,5 +1,6 @@
 """Regression of the actual isolated runner exit predicate, not a native attestation."""
 import copy
+import json
 import runpy
 import unittest
 from pathlib import Path
