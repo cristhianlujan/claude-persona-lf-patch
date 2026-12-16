@@ -1,0 +1,12 @@
+{
+  "solution_ref": "lf-d07-causal-continuity",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-d07-causal-continuity.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql": "RUNTIME_TESTING"
+  }
+}

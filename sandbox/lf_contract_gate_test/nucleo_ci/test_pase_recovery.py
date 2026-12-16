@@ -4,6 +4,7 @@ GitHub run metadata in this test is a transport fixture; SQL and pins are real.
 import hashlib
 import io
 import json
+import pathlib
 import runpy
 import subprocess
 import tempfile
@@ -60,6 +61,177 @@ class PaseRecovery(unittest.TestCase):
             "expired":False,"name":"lf-native-issue-receiver-receipt",
             "workflow_run":{"id":run["id"],"head_sha":receiver.head}}
         return run,artifact,raw
+
+    def test_native_transient_read_burst_stays_in_existing_wait(self):
+        wait=m["await_native_response"]
+        code="NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503"
+        binding={"phase":"EVALUATE","dispatch_id":1,"execution_id":"fixture-parent"}
+        for mode in ("recover","exhaust","permanent"):
+            with self.subTest(mode=mode):
+                clock=[0.0]
+                calls=[]
+                def sleep(seconds):
+                    clock[0]+=seconds
+                def comments():
+                    calls.append(clock[0])
+                    if mode=="permanent":
+                        raise RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:403")
+                    if mode=="exhaust" or len(calls)<=3:
+                        raise RuntimeError(code)
+                    return [{"id":22}]
+                receiver=SimpleNamespace(repo="fixture/repo",head_current=lambda:True,comments=comments)
+                renewals=[]
+                def collect(*args):
+                    return [({"id":22},{"material":'{"verdict":"PASS"}',"material_sha256":"fixture"})]
+                with patch.object(time,"monotonic",side_effect=lambda:clock[0]), patch.object(time,"sleep",side_effect=sleep), patch.dict(wait.__globals__,{
+                    "verify_native_tracking_issue":lambda receiver:7,
+                    "renew_native_wait_lease":lambda receiver,binding,ttl:renewals.append((binding,ttl)),
+                    "collect_claim_responses":collect}):
+                    args=(receiver,{"binding":binding},{"id":21},7,None,None,None,{"owner_rejections":[]},0,
+                          {"windows":1,"window":12,"ttl":60,"wait_limit":None,"hard_limit":None})
+                    if mode=="recover":
+                        rb=wait(*args)
+                        self.assertEqual(rb["response_comment_id"],22)
+                        self.assertEqual(rb["request_comment_id"],21)
+                        self.assertEqual(rb["material"],{"verdict":"PASS"})
+                        self.assertEqual(len(calls),4)
+                    elif mode=="exhaust":
+                        with self.assertRaisesRegex(RuntimeError,code+":NONTERMINAL") as exc:
+                            wait(*args)
+                        self.assertFalse(exc.exception.wait_evidence["terminal_response_allowed"])
+                        self.assertEqual(exc.exception.wait_evidence["repair_attempts_charged"],0)
+                        self.assertGreater(exc.exception.wait_evidence["transport_bursts"],0)
+                        self.assertEqual(exc.exception.wait_evidence["binding"],binding)
+                        self.assertEqual(clock[0],12)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError,":403") as exc:
+                            wait(*args)
+                        self.assertFalse(hasattr(exc.exception,"wait_evidence"))
+                        self.assertEqual(len(calls),1)
+                    self.assertEqual(renewals,[(binding,60)])
+        print("LF_NATIVE_TRANSIENT_READ_WINDOW_PASS recovered=true bounded=true permanent_refused=true no_material_charge=true",flush=True)
+
+    def test_external_incident_without_source_path_checkpoint_pg17(self):
+        """Provider observation is a fixture; admission, pins and budget are real PG17."""
+        consumer=p.load_consumer()
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
+        identity={"repository":"fixture/recovery","branch":"fixture-recovery",
+                  "pr_number":1,"tracking_issue":1}
+        logical="sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py"
+        step={"step_id":"investigate_runtime","kind":"BUILD_CANDIDATE",
+              "purpose":"Investigate runtime observation without an associated source",
+              "criteria":["Preserve the existing cursor and budget"],
+              "source_paths":[logical],"allowed_paths":[logical]}
+        scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+        def template(policy):
+            return consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT","source","readback",
+                       policy=policy,authorized_events=())
+        with tempfile.TemporaryDirectory() as tmp:
+            receiver,db=self.carrier(Path(tmp),str(uuid.uuid4().int%1000000000+1),head,identity)
+            mandate=m["direct_mandate_identity"](receiver,{"scope":scope,"steps":[step]})
+            eid="fixture-"+uuid.uuid4().hex
+            init=m["admit_operation"](receiver,eid,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                [step],template,{},scope,mandate)
+            init.update(direct_mandate=mandate,prior_recovery=None,mandate_role="child",
+                        local_parent_execution_id=eid)
+            incident=m["recovery_incident"](mandate=mandate["mandate_sha256"],
+                origin="fixture_runtime_observer",literal="RUNTIME_OBSERVATION_WITHOUT_SOURCE",
+                artifact_sha256=hashlib.sha256(b"fixture runtime observation").hexdigest(),
+                evidence_ref="fixture://runtime/observation",observations={"runtime_fact":"unresolved"})
+            self.assertNotIn("source_path",incident["observations"])
+            records=[]
+            adapter=SimpleNamespace(
+                verify_incident=lambda raw,scope:{"verified":True,"terminal":True,"incident":raw,
+                                                  "head_sha":head,"production_write":False},
+                inspect=lambda inc,key:{"key":key,"state":"UNKNOWN","dependencies_complete":False,
+                                        "dependencies":[],"evidence_ref":inc["evidence_ref"]},
+                record=records.append)
+            before=m["recovery_attempts_readback"](receiver,eid,[])
+            self.assertEqual(before,0)
+            result=m["admitted_external_recovery"](receiver,eid,init,consumer,incident,adapter)
+            self.assertEqual(result["state"],"NEEDS_MORE_EVIDENCE")
+            self.assertNotIn("reservation",result)
+            self.assertEqual(records,[result])
+            rb=result["continuation_readback"]
+            material=rb["material"]
+            self.assertIsNone(material["source_path"])
+            self.assertEqual(material["cursor"],step["step_id"])
+            self.assertEqual(material["attempts_used"],before)
+            self.assertFalse(material["dispatch_consumed"])
+            self.assertFalse(material["terminal_response_allowed"])
+            self.assertFalse(material["effect_authority"])
+            self.assertEqual(m["recovery_attempts_readback"](receiver,eid,[]),before)
+            pin=receiver.sql("""SELECT jsonb_build_object('sha256',pin_sha256,'payload',pin_payload,
+                'verified',pin_sha256=private.lf_canonical_sha256_v1(pin_payload))
+                FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid'
+                AND pin_key LIKE 'native-external-continuation:%';""",eid,"")
+            self.assertEqual(pin,{"sha256":rb["pin_sha256"],"payload":material,"verified":True})
+            state=receiver.sql("""SELECT jsonb_build_object('status',status,
+                'cursor',private.lf_execution_cursor_v1(execution_id)->>'next_step')
+                FROM public.lf_operation_execution WHERE execution_id=:'eid';""",eid,"")
+            self.assertEqual(state,{"status":"IN_PROGRESS","cursor":step["step_id"]})
+            again=m["admitted_external_recovery"](receiver,eid,init,consumer,incident,adapter)
+            self.assertEqual(again["continuation_readback"],rb)
+            self.assertEqual(m["recovery_attempts_readback"](receiver,eid,[]),before)
+            print("LF_D07_NO_SOURCE_CHECKPOINT_PG17_PASS source_null=true cursor_preserved=true budget_preserved=true idempotent=true dispatch_not_consumed=true",flush=True)
+
+    def test_repair_contract_instruction_reference_pg17(self):
+        """Actual PG17 admission, CLAIM and append-only pin, with fixture transport."""
+        consumer=p.load_consumer()
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
+        identity={"repository":"fixture/recovery","branch":"fixture-recovery",
+                  "pr_number":1,"tracking_issue":1}
+        logical="sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py"
+        step={"step_id":"evaluate_runtime","kind":"EVALUATE","purpose":"Verify evidence",
+              "criteria":["Verify evidence"],"source_paths":[logical]}
+        scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+        def template(policy):
+            return consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT","source","readback",
+                       policy=policy,authorized_events=())
+        with tempfile.TemporaryDirectory() as tmp:
+            receiver,db=self.carrier(Path(tmp),str(uuid.uuid4().int%1000000000+1),head,identity)
+            mandate=m["direct_mandate_identity"](receiver,{"scope":scope,"steps":[step]})
+            eid="fixture-"+uuid.uuid4().hex
+            init=m["admit_operation"](receiver,eid,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                [step],template,{},scope,mandate)
+            offer=init["offer"]
+            did=offer["offer"]["dispatch_id"]
+            owner="native:fixture:"+receiver.run
+            claimed=receiver.sql("SELECT public.lf_native_sandbox_claim_v1(:'eid',:'did'::bigint,:'offer',:'native_owner',:'claim_ref',240);",
+                eid,step["step_id"],did=str(did),offer=offer["offer_sha256"],native_owner=owner,
+                claim_ref="github://fixture/recovery/issues/comments/1")
+            self.assertEqual(claimed["state"],"CLAIMED")
+            binding={"execution_id":eid,"cursor_step":step["step_id"],"dispatch_id":did,
+                     "contract_pin_sha256":claimed["contract_pin_sha256"],
+                     "dispatch_claim_sha256":claimed["dispatch_claim_sha256"],
+                     "lease_fence":claimed["dispatch_claim"]["lease_fence"],"repair_refusal_id":1}
+            # Deliberately exceed the real column bound with a long instruction.
+            # The transport refusal below is a fixture, not a native judgment.
+            refusal={"refusal_id":1,"attempt_id":1,"code":"FIXTURE_REFUSAL"}
+            contract={"instruction":("Conserva evidencia y revisión. "*1000),
+                      "execution_id":eid,"step_id":step["step_id"],"refusal":refusal,
+                      "original_contract_pin_sha256":binding["contract_pin_sha256"],
+                      "effect_authority":False,"original_judgment":{"verdict":"BLOCKED"}}
+            full_bytes=receiver.sql("SELECT to_jsonb(octet_length((:'value'::jsonb)::text));",
+                eid,"",value=m["compact"](contract))
+            self.assertGreater(full_bytes,24000)
+            payload=m["repair_contract_pin_payload"](contract)
+            key=m["repair_key"](binding)
+            pinned=m["pin_repair"](receiver,binding,key,payload)
+            self.assertEqual(pinned["payload"],payload)
+            binding["repair_pin_sha256"]=pinned["sha256"]
+            verify=m["verify_repair_request"]
+            with patch.dict(verify.__globals__,{"repair_readback":lambda *_:refusal}):
+                verify(receiver,binding,{"repair_contract":contract})
+                with self.assertRaisesRegex(RuntimeError,"NATIVE_REPAIR_CONTRACT_PIN_REQUIRED"):
+                    verify(receiver,binding,{"repair_contract":{**contract,"instruction":contract["instruction"]+" DRIFT"}})
+                with self.assertRaisesRegex(RuntimeError,"NATIVE_REPAIR_CONTRACT_PIN_REQUIRED"):
+                    verify(receiver,binding,{"repair_contract":{**contract,"original_judgment":{"verdict":"PASS"}}})
+            stored_bytes=receiver.sql("SELECT to_jsonb(octet_length(pin_payload::text)) FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid' AND pin_key=:'key';",eid,"",key=key)
+            self.assertLess(stored_bytes,24000)
+            self.assertTrue(m["repair_contract_pin_matches"](contract,contract))
+            self.assertFalse(m["repair_contract_pin_matches"](payload,{**contract,"effect_authority":True}))
+            print("LF_D07_REPAIR_PIN_REFERENCE_PG17_PASS original_bytes="+str(full_bytes)+" stored_bytes="+str(stored_bytes)+" drift_refused=true legacy_readable=true",flush=True)
 
     def test_terminal_log_redirect_preserves_read_only_token_boundary(self):
         import urllib.error
@@ -603,7 +775,36 @@ class PaseRecovery(unittest.TestCase):
             self.assertNotIn("reservation",fourth)
             self.assertIsNone(port.adapter.applied)
             self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),3)
-            final=port.receipt()["recovery_continuity"]
+            handoff=fourth["continuation_readback"]
+            self.assertEqual(handoff["material"]["cursor"],step["step_id"])
+            self.assertEqual(handoff["material"]["attempts_used"],3)
+            self.assertFalse(handoff["material"]["dispatch_consumed"])
+            self.assertFalse(handoff["material"]["terminal_response_allowed"])
+            archived=port.receipt()
+            self.assertEqual(archived["pending_continuation"],handoff)
+            self.assertEqual(archived["pending_causal_graph"],fourth["causal_graph"])
+            archive_run,archive_meta,archive_bytes=self.archive(archived,"pase",second)
+            archive_run["conclusion"]="failure"
+            recovered=helper["read_recovery_archive"](archive_bytes,archive_meta,archive_run,target_mandate)
+            self.assertEqual(recovered["pending_continuation"],handoff)
+            # Admit a fresh carrier on the same mandate, with the actual prior
+            # pin and actual open offer. Read-only delivery must not consume it.
+            third,db3=self.carrier(root,str(base_run+2),head,target_identity)
+            third.gh=target_gh;third.comments=lambda:list(rows)
+            eid3="fixture-"+uuid.uuid4().hex
+            init3=m["admit_operation"](third,eid3,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                [step],template,{},scope,target_mandate,program=program2)
+            m["bind_prior_recovery"](third,eid3,target_mandate,recovered)
+            resumed=m["read_pending_recovery_route"](third,eid3,target_mandate,recovered,init3["offer"])
+            self.assertEqual(resumed["state"],"CURRENT_OFFER_RECONCILED_NOT_CONSUMED")
+            self.assertEqual(resumed["cursor"],step["step_id"])
+            self.assertFalse(resumed["dispatch_consumed"])
+            self.assertEqual(m["recovery_attempts_readback"](third,eid3,[]),3)
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_SUCCESSOR_CURSOR_UNVERIFIED"):
+                m["read_pending_recovery_route"](third,eid3,target_mandate,recovered,
+                    {**init3["offer"],"offer_sha256":"f"*64})
+            print("LF_D07_PENDING_CONTINUITY_PIN_READBACK_PASS same_cursor=true no_budget_reset=true dispatch_not_claimed=true",flush=True)
+            final=archived["recovery_continuity"]
             self.assertEqual(final["attempts_used"],3)
             self.assertEqual(final["ledger_readback"]["inherited_attempts_used"],2)
             self.assertEqual(final["prior_archive_digest"],art["digest"])
@@ -678,6 +879,124 @@ class PaseRecovery(unittest.TestCase):
                     self.assertEqual(record["sufficiency"]["status"],"INSUFFICIENT")
                     self.assertFalse(factory.adapter.continued)
                 print("LF_D07_NATIVE_CANDIDATE_ORACLE="+expected_state+" original_head_unchanged=true",flush=True)
+
+    def test_guard_operand_capture_real_pg17(self):
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
+        identity={"repository":"fixture/recovery","branch":"fixture-recovery",
+                  "pr_number":1,"tracking_issue":1}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            receiver,db=self.carrier(root,str(uuid.uuid4().int%1000000000+1),head,identity)
+            source="""BEGIN;
+DO $fixture$
+DECLARE expected0 text:='before'; actual0 text; ok0 boolean:=true;
+BEGIN
+ actual0:='after';
+ IF actual0 IS DISTINCT FROM expected0
+ OR ok0 IS DISTINCT FROM true
+ OR EXISTS(SELECT 1 WHERE false)
+ THEN RAISE EXCEPTION 'FIXTURE_GUARD_MISMATCH' USING DETAIL='exact';
+ END IF;
+END $fixture$;
+COMMIT;
+"""
+            path=root/"fixture.sql";path.write_text(source)
+            result,record=replay.replay_governed_migration(db,path,source,source_root=root)
+            self.assertNotEqual(result.returncode,0)
+            node=record["causal_graph"]["nodes"]["condition:operands"]
+            rb=node["operand_readback"]
+            self.assertEqual(rb["status"],"OBSERVED")
+            self.assertEqual(rb["unobserved_terms"],[2])
+            self.assertEqual([r["state"] for r in rb["operands"]],["FAILED","SATISFIED"])
+            self.assertNotEqual(rb["operands"][0]["left_sha256"],rb["operands"][0]["right_sha256"])
+            self.assertEqual(rb["operands"][1]["left_sha256"],rb["operands"][1]["right_sha256"])
+            self.assertTrue(rb["operands"][0]["left_sources"])
+            self.assertFalse(record["causal_graph"]["root_cause_verified"])
+            self.assertNotIn("reservation",record)
+            observed=m["observed_process_failure"](result.stderr)
+            prior=source.replace("actual0:='after';","actual0:='before';")
+            plan=replay.historical_assignment_intervention(source,prior,rb)
+            self.assertIsNotNone(plan)
+            self.assertIsNone(replay.historical_assignment_intervention(
+                source,prior.replace("expected0 text:='before'","expected0 text:='after'"),rb))
+            self.assertIsNone(replay.historical_assignment_intervention(
+                source,source.replace("actual0 IS DISTINCT FROM expected0","actual0 IS NOT DISTINCT FROM expected0"),rb))
+            experiment=replay.run_assignment_counterfactual(db,source,observed,plan,replay.psql,m["observed_process_failure"])
+            self.assertEqual(experiment["status"],"CAUSAL_BOUNDARY_OBSERVED")
+            self.assertTrue(experiment["causal_boundary_verified"])
+            self.assertFalse(experiment["root_cause_verified"])
+            self.assertFalse(experiment["acceptance_revalidated"])
+            print("LF_D07_HISTORICAL_ASSIGNMENT_PG17_PASS control_reproduced=true local_intervention=true guard_unchanged=true acceptance_not_claimed=true",flush=True)
+            self.assertIsNone(replay.guarded_value_capture(source.replace("COMMIT;","COMMIT; SELECT 1;"),observed))
+            self.assertIsNone(replay.guarded_value_capture(source.replace("actual0 IS DISTINCT FROM expected0","lower(actual0) IS DISTINCT FROM expected0").replace("ok0 IS DISTINCT FROM true","false"),observed))
+            self.assertIsNone(replay.guarded_value_capture(source.replace("BEGIN;","SELECT 1;"),observed))
+            print("LF_D07_GUARD_OPERANDS_PG17_PASS failed_and_satisfied=true unsupported_unknown=true producer_candidates=true no_root_claim=true no_repair_charge=true",flush=True)
+
+    def test_history_comparison_exact_pr_and_terminal_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            def git(*args):
+                return subprocess.check_output(["git",*args],cwd=root,stderr=subprocess.STDOUT).decode().strip()
+            git("init","-q")
+            git("config","user.name","Fixture")
+            git("config","user.email","fixture@example.invalid")
+            old_path="supabase/migrations/20261201000000_lf_history_probe.sql"
+            path="supabase/migrations/20261202000000_lf_history_probe.sql"
+            (root/old_path).parent.mkdir(parents=True)
+            sql="BEGIN; SELECT 1; COMMIT;\n"
+            (root/old_path).write_text(sql)
+            git("add",old_path); git("commit","-qm","baseline")
+            old=git("rev-parse","HEAD")
+            git("mv",old_path,path); git("commit","-qm","retimestamp")
+            head=git("rev-parse","HEAD")
+            run={"id":11,"head_sha":old,"status":"completed","conclusion":"success",
+                 "run_attempt":1,"event":"pull_request","head_branch":"fixture",
+                 "head_repository":{"full_name":"fixture/repo"},"pull_requests":[{"number":7}],
+                 "path":".github/workflows/pase.yml"}
+            job={"id":21,"run_id":11,"head_sha":old,"name":"PASE","status":"completed",
+                 "conclusion":"success","steps":[{"name":"Run authenticated governed migration replay",
+                                                 "status":"completed","conclusion":"success"}]}
+            calls=[]
+            def gh(endpoint):
+                calls.append(endpoint)
+                if "/workflows/" in endpoint:
+                    return {"workflow_runs":[dict(run,id=12,pull_requests=[{"number":8}]),run]}
+                self.assertIn("/runs/11/attempts/1/jobs",endpoint)
+                return {"total_count":1,"jobs":[job]}
+            receiver=SimpleNamespace(head=head,repo="fixture/repo",branch="fixture",run="13",pr_number=7,gh=gh)
+            old_log=('##[group]Run set -euo pipefail\n'
+                'python3 sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py --base "$LF_NUCLEO_BASE_SHA" --head "$LF_NUCLEO_HEAD_SHA"\n'
+                '  LF_NUCLEO_HEAD_SHA: '+old+'\n##[endgroup]\n'
+                'NUCLEO_CI_REPLAY 20261130000000_lf_unrelated_before.sql\n'
+                'NOTICE: FIXTURE_BINDING contract='+"d"*64+' count=8\n'
+                'NUCLEO_CI_REPLAY '+pathlib.PurePosixPath(old_path).name+'\n'
+                'NOTICE: FIXTURE_BINDING contract='+"a"*64+' count=2\n'
+                'NUCLEO_CI_REPLAY 20261203000000_lf_unrelated_after.sql\n'
+                'NOTICE: FIXTURE_BINDING contract='+"e"*64+' count=9\n'
+                '##[group]Run unrelated regression\nNOTICE: FIXTURE_BINDING contract='+"c"*64+'\n').encode()
+            current='NOTICE: FIXTURE_BINDING contract='+"b"*64+' count=2\n'
+            rb=replay.source_history_readback(receiver,root,path,sql,current,lambda r,j:old_log)
+            self.assertEqual(rb["status"],"VERIFIED_BASELINE")
+            self.assertEqual(rb["baseline"]["run_id"],11)
+            self.assertEqual(rb["baseline"]["source_path"],old_path)
+            self.assertTrue(rb["path_changed"])
+            self.assertTrue(rb["source_bytes_equal"])
+            changes={x["field"]:x for x in rb["notice_comparison"]}
+            self.assertTrue(changes["contract"]["changed"])
+            self.assertFalse(changes["count"]["changed"])
+            self.assertFalse(rb["root_cause_verified"])
+            self.assertFalse(rb["historical_approval_transfer"])
+            bad=replay.source_history_readback(receiver,root,path,sql,current,
+                lambda r,j:old_log.replace(old.encode(),head.encode()))
+            self.assertNotEqual(bad["status"],"VERIFIED_BASELINE")
+            bad=replay.source_history_readback(receiver,root,path,sql,current,
+                lambda r,j:old_log.replace(b"NUCLEO_CI_REPLAY ",b"NOT_REPLAYED "))
+            self.assertNotEqual(bad["status"],"VERIFIED_BASELINE")
+            job["steps"][0]["conclusion"]="skipped"
+            bad=replay.source_history_readback(receiver,root,path,sql,current,lambda r,j:old_log)
+            self.assertNotEqual(bad["status"],"VERIFIED_BASELINE")
+            self.assertEqual(replay.stable_notice_fields("NOTICE: FIXTURE_BINDING count=1\nNOTICE: FIXTURE_BINDING count=2\n"),{})
+            print("LF_D07_HISTORY_READBACK_PASS exact_pr=true exact_terminal_step=true renamed_source_comparison=true conflicting_values_rejected=true no_authority_transfer=true transport_fixture=true",flush=True)
 
     def test_structured_producer_obligation_readback(self):
         head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
