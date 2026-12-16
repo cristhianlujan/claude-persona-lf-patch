@@ -4497,8 +4497,8 @@ jobs:
             if [ "${#gi[@]}" -gt 0 ]; then
               test "${#gi[@]}" = 1
               proof=()
-              if [[ "$GITHUB_HEAD_REF" == "lf/harness-d07-failure-guidance" ]]; then
-                fg=(supabase/migrations/*_lf_harness_failure_guidance_v1.sql)
+              fg=(supabase/migrations/*_lf_harness_failure_guidance_v1.sql)
+              if [ "${#fg[@]}" -gt 0 ]; then
                 test "${#fg[@]}" = 1
                 proof=(-v d07_failure_proof=1 -v failure_release="${fg[0]}" -v failure_release_code="$(basename "${fg[0]}" .sql)")
               fi
@@ -4510,9 +4510,10 @@ jobs:
               grep -F 'LF_HARNESS_C4_CANONICAL_DURABLE_STATE_PG17_PASS 12/12' /tmp/lf_harness_durable_state.log
               psql -X -v ON_ERROR_STOP=1 -v candidate_state=sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_state_candidate.sql -v candidate_config=sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_binding_config_candidate.sql -v candidate_writer=sandbox/lf_contract_gate_test/adaptive_harness/harness_durable_recorder_candidate.sql -f sandbox/lf_contract_gate_test/adaptive_harness/test_harness_durable_recorder_pg17.sql 2>&1 | tee /tmp/lf_harness_durable_recorder.log
               grep -F 'LF_HARNESS_C4_BOUND_RECORDER_PG17_PASS 24/24' /tmp/lf_harness_durable_recorder.log
-              if [[ "$GITHUB_HEAD_REF" == "lf/harness-d07-failure-guidance" ]]; then
+              if [ "${#proof[@]}" -gt 0 ]; then
                 grep -F 'LF_HARNESS_D07_FAILURE_GUIDANCE_PG17_PASS cases=7' /tmp/lf_harness_governed_recovery.log
                 grep -F 'LF_HARNESS_D07_RELEASE_EXACT_PASS' /tmp/lf_harness_governed_recovery.log
+                grep -F 'LF_HARNESS_D07_EKB_COVERAGE_PG17_PASS cases=8' /tmp/lf_harness_governed_recovery.log
               fi
             fi
           fi
