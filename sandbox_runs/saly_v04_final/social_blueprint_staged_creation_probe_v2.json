@@ -40,7 +40,7 @@
       "No prometer aprobación, desembolso, rapidez, condiciones ni disponibilidad."
     ]
   },
-  "art_response_status": "NOT_AUTHORED",
+  "art_response_status": "NATIVE_GPT_AUTHORED_DIAGNOSTIC_PENDING_VALIDATION",
   "review_status": "NOT_RUN",
   "render_executed": false,
   "effect_authority": false,
@@ -95,6 +95,317 @@
     "selection_reason": "La comprensión del producto y el reconocimiento del trabajo pesan más que la novedad aislada. Elegir la huella permite una narrativa humana y una composición con profundidad; conservar la originalidad mediante el gesto específico y la relación espacial, no adornos.",
     "rejection_reasons": {
       "El valor del tiempo trabajado": "Aunque gana en diferenciación conceptual, requiere una interpretación adicional y no conecta tan directamente con la experiencia de la audiencia."
+    }
+  },
+  "art_response_unbound": {
+    "schema": "SALY_ART_BLUEPRINT_RESPONSE_V2",
+    "concept": "El trabajo deja una huella concreta; reconocer lo ya hecho da sentido al adelanto de sueldo.",
+    "exploration": [
+      "La huella de una jornada",
+      "El valor del tiempo trabajado"
+    ],
+    "rationale": "La comprensión del producto y el reconocimiento del trabajo pesan más que la novedad aislada. Elegir la huella permite una narrativa humana y una composición con profundidad; conservar la originalidad mediante el gesto específico y la relación espacial, no adornos.",
+    "direction": {
+      "scene": "Un trabajador peruano adulto termina una pieza de carpintería y pasa suavemente la mano por el canto recién trabajado; la mirada se dirige a la pieza, no a cámara. El plano muestra el resultado tangible del esfuerzo, sin dinero ni aprobación financiera.",
+      "style": "Editorial documental con una composición unitaria: la arista de la pieza de madera y la luz que recorre el taller conducen la mirada desde el gesto de trabajo hacia el mensaje y el CTA. Acento principal tipográfico, acento gráfico en la arista real de la madera, acento comercial verde sólido. No añadir adornos ni cápsulas.",
+      "background": "Taller de madera clara con ventana lateral, pared superior cálida de textura suave y banco de trabajo continuo en primer plano. Fondo de herramientas discretamente desenfocado; el gesto, la madera acabada y su canto permanecen nítidos. La superficie inferior del banco es clara y mate, con iluminación difusa para el texto.",
+      "typography": "Inter con titular de 78 px y énfasis de 88 px, peso 700, tinta oscura; el antetítulo se mantiene abierto. Cuerpo 40 px con interlineado 50 y condición 33 px con interlineado 41, ambos sobre zonas luminosas previstas. Sin cursivas ni trazos decorativos. CTA blanco sobre verde, 38 px.",
+      "hierarchy": "La lectura comienza con el enunciado superior, desciende hacia la mano y el objeto terminado, continúa en el apoyo abierto del plano inferior y termina en la acción verde con condición contigua. Logo y categoría contextualizan; la frase de sueldo trabajado refuerza sin encapsular.",
+      "visual_impact": "Usar el contraste entre superficie luminosa superior, gesto central y plano inferior continuo como ritmo. La diagonal de la arista conecta físicamente los planos, sin gráficos flotantes; el verde de mayor croma se reserva al CTA. Mantener aire alrededor del gesto y el mensaje; la foto no es un recuadro separado."
+    },
+    "backdrop_role": "white",
+    "layers": [
+      {
+        "id": "scene",
+        "kind": "generated",
+        "box": [
+          0,
+          0,
+          1080,
+          1350
+        ],
+        "instruction": "Una sola escena continua que vincula la tarea terminada con los planos de lectura superior e inferior.",
+        "copy_keys": [],
+        "color_roles": [],
+        "font_weight": null,
+        "text_layout": null,
+        "resource": "Fotografía editorial vertical 4:5 en un taller de carpintería peruano contemporáneo, trabajador adulto revisa el canto de una pieza de madera que acaba de terminar, mano sobre el borde, expresión concentrada y satisfecha sin mirar a cámara. Luz natural lateral de ventana alta, textura auténtica de madera, plano medio con enfoque selectivo en mano, rostro y pieza. Reservar parte superior y hasta y=370 de pared cálida clara mate con detalle muy bajo. Situar el gesto, rostro y objeto terminado entre y=380 y y=875, con arista de madera en diagonal suave hacia la derecha. El banco de madera clara se prolonga hacia el primer plano inferior desde y=895, con luz difusa homogénea y escaso detalle para integrar el texto posteriormente. Mantener una sola perspectiva continua, sin paneles gráficos, sin texto, logotipos ni dinero. Paleta natural, profundidad y materiales reales."
+      },
+      {
+        "id": "logo",
+        "kind": "logo",
+        "box": [
+          0,
+          20,
+          300,
+          110
+        ],
+        "instruction": "Reservar el activo oficial completo y comprobar su huella visible con los bytes de identidad.",
+        "copy_keys": [],
+        "color_roles": [],
+        "font_weight": null,
+        "text_layout": null,
+        "resource": "OFFICIAL_LOGO"
+      },
+      {
+        "id": "label",
+        "kind": "text",
+        "box": [
+          650,
+          60,
+          358,
+          45
+        ],
+        "instruction": "Categoría abierta en el extremo superior, subordinada al enunciado.",
+        "copy_keys": [
+          "label"
+        ],
+        "color_roles": [
+          "secondary"
+        ],
+        "font_weight": 500,
+        "text_layout": {
+          "size_px": 30,
+          "line_height_px": 38,
+          "tracking_px": 0,
+          "align": "right",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "kicker",
+        "kind": "text",
+        "box": [
+          72,
+          132,
+          936,
+          45
+        ],
+        "instruction": "Antetítulo abierto en la zona de pared clara, sin cápsula.",
+        "copy_keys": [
+          "kicker"
+        ],
+        "color_roles": [
+          "secondary"
+        ],
+        "font_weight": 500,
+        "text_layout": {
+          "size_px": 33,
+          "line_height_px": 41,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "headline",
+        "kind": "text",
+        "box": [
+          72,
+          184,
+          936,
+          94
+        ],
+        "instruction": "Primera línea del enunciado principal en tinta, con espacio para una lectura editorial.",
+        "copy_keys": [
+          "headline"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 700,
+        "text_layout": {
+          "size_px": 78,
+          "line_height_px": 90,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "emphasis",
+        "kind": "text",
+        "box": [
+          72,
+          278,
+          936,
+          100
+        ],
+        "instruction": "Resolución inmediata del titular, acento por peso y escala, sin gesto gráfico añadido.",
+        "copy_keys": [
+          "emphasis"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 700,
+        "text_layout": {
+          "size_px": 88,
+          "line_height_px": 98,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "body",
+        "kind": "text",
+        "box": [
+          72,
+          895,
+          936,
+          112
+        ],
+        "instruction": "Apoyo abierto sobre el banco de madera clara; distribuir en dos líneas naturales sin alterar el copy.",
+        "copy_keys": [
+          "body"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 400,
+        "text_layout": {
+          "size_px": 40,
+          "line_height_px": 50,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "badge",
+        "kind": "text",
+        "box": [
+          72,
+          1015,
+          936,
+          45
+        ],
+        "instruction": "Refuerzo semántico en texto abierto, sin contenedor, subordinado al enunciado.",
+        "copy_keys": [
+          "badge"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 600,
+        "text_layout": {
+          "size_px": 34,
+          "line_height_px": 42,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "action",
+        "kind": "cta",
+        "box": [
+          72,
+          1090,
+          370,
+          94
+        ],
+        "instruction": "Única superficie comercial sólida verde, clara y proporcionada; alinear con apoyo.",
+        "copy_keys": [
+          "cta"
+        ],
+        "color_roles": [
+          "cta",
+          "on_cta"
+        ],
+        "font_weight": 600,
+        "text_layout": {
+          "size_px": 38,
+          "line_height_px": 46,
+          "tracking_px": 0,
+          "align": "center",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null,
+        "cta_treatment": {
+          "mode": "FILLED",
+          "radius_px": 12,
+          "padding_x_px": 24,
+          "stroke_px": 0
+        }
+      },
+      {
+        "id": "helper",
+        "kind": "text",
+        "box": [
+          72,
+          1202,
+          936,
+          70
+        ],
+        "instruction": "Condición literal contigua a la acción sobre el mismo plano claro, sin agregar mensajes.",
+        "copy_keys": [
+          "helper"
+        ],
+        "color_roles": [
+          "secondary"
+        ],
+        "font_weight": 400,
+        "text_layout": {
+          "size_px": 33,
+          "line_height_px": 41,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": true
+        },
+        "resource": null
+      }
+    ],
+    "self_critique": "La tesis depende de que se vea una tarea terminada y no una pose de catálogo. La composición necesita una zona superior tranquila y un plano inferior de madera clara que no invada el gesto central. Comprobar la textura y luz del fondo en el render; preservar la acción comercial como único elemento verde intenso. No afirmar contraste de píxeles ni disponibilidad de activos antes de producir.",
+    "artistic_vision": {
+      "territories": [
+        {
+          "name": "La huella de una jornada",
+          "approach": "Narrativa documental del cierre de una tarea cotidiana.",
+          "benefit": "Identificación humana antes de explicar el servicio.",
+          "risk": "Una escena demasiado literal podría parecer una foto de catálogo.",
+          "counterfactual": "Cambiar retrato posado por gesto natural de cierre de tarea."
+        },
+        {
+          "name": "El valor del tiempo trabajado",
+          "approach": "Metáfora no figurativa con planos de papel y luz.",
+          "benefit": "Síntesis del mensaje sin depender de personaje.",
+          "risk": "Menor identificación con la experiencia laboral.",
+          "counterfactual": "Reforzar vínculo temporal mediante tipografía, no reloj literal."
+        }
+      ],
+      "selected": "La huella de una jornada",
+      "dimension_rationale": {
+        "scene": "El resultado de una tarea y el gesto de comprobarlo expresan esfuerzo realizado sin presentar una transacción.",
+        "style": "El lenguaje fotográfico editorial traduce el reconocimiento humano en una composición publicitaria y evita reproducir una interfaz.",
+        "background": "La luz lateral y las superficies reales conectan las zonas de lectura con el gesto sin una frontera gráfica artificial.",
+        "typography": "El contraste de escalas y pesos establece el orden semántico sin competir con el sujeto ni añadir efectos.",
+        "hierarchy": "El recorrido enunciado, gesto, explicación y CTA conecta la emoción con el mecanismo y una única acción.",
+        "visual_impact": "La arista material es un acento gráfico pertinente y subordinado; el verde comercial funciona como cierre focal."
+      },
+      "source_use": {
+        "FACTORY_DIRECTOR": "Organizar los elementos por relación funcional, no como una lista de módulos; distinguir contexto, mensaje y acción.",
+        "FACTORY_COGNITION": "Contrastar jerarquía, proporción, saturación y alternativas para revisar si el acento ambiental sirve al objetivo."
+      },
+      "limitations": [
+        "No existe aún la escena rasterizada; el plan de luz y foco debe comprobarse.",
+        "La identidad de consulta es candidata; los bytes oficiales se verifican en la etapa correspondiente."
+      ]
     }
   }
 }

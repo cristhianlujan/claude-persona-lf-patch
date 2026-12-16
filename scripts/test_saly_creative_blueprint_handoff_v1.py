@@ -596,6 +596,17 @@ class BlueprintTest(unittest.TestCase):
         fn=bridge["source_request"]
         with patch.dict(fn.__globals__,{"git_bytes":lambda r,p,s:(ROOT/p).read_bytes()}):
             self.assertEqual(blueprint,fn(receiver,task,{"request_path":source,"identity_path":identity}))
+        # Reprocess the actual authored candidate, not the generic geometry fixture.
+        authored={**fresh["art_response_unbound"],"request_sha256":blueprint["sha256"]}
+        accepted=accept_blueprint(blueprint,authored,strategy,self.identity)
+        bp=accepted["payload"]["plan"]["blueprint"]
+        self.assertEqual(bp["art"],decision["payload"]["selected_concept"]["concept"])
+        self.assertEqual(bp["layer_specs"],authored["layers"])
+        self.assertEqual(len(accepted["payload"]["native_resource_requests"]),1)
+        self.assertFalse(accepted["payload"]["render_executed"])
+        self.assertFalse(accepted["payload"]["preflight"]["image_generation_allowed"])
+        self.assertEqual(accepted["payload"]["preflight"]["status"],"STRUCTURAL_PASS_SEMANTIC_PENDING")
+        print("SALY_ART_BLUEPRINT_V2_TRACE "+json.dumps({"decision_sha256":decision["sha256"],"blueprint_request_sha256":blueprint["sha256"],"blueprint_sha256":accepted["sha256"],"concept":bp["art"],"direction":authored["direction"],"layers":[{"id":x["id"],"kind":x["kind"],"box":x["box"],"copy_keys":x["copy_keys"]} for x in bp["layer_specs"]],"native_resources":len(accepted["payload"]["native_resource_requests"]),"preflight":accepted["payload"]["preflight"]["status"],"render_executed":False,"effect_authority":False},ensure_ascii=False),flush=True)
         print("SALY_ART_SELECTION_V2_TRACE "+json.dumps({"exploration_sha256":exploration["sha256"],"selection_request_sha256":request["sha256"],"decision_sha256":decision["sha256"],"selected":res["selected"],"comparison":{k:v["preferred"] for k,v in res["comparison"].items()},"rejected":list(res["rejection_reasons"]),"layers_generated":False,"blueprint_request_sha256":blueprint["sha256"],"effect_authority":False},ensure_ascii=False),flush=True)
 
     def test_staged_concept_native_source_and_single_blueprint_binding(self):
