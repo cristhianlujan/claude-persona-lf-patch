@@ -568,6 +568,61 @@ class BlueprintTest(unittest.TestCase):
             self.assertEqual(result["attempt"], i)
             prior = stored
 
+    def test_review_bundle_roundtrip_three_attempts_and_disk(self):
+        from tempfile import TemporaryDirectory
+        from saly_review_bundle_v1 import pack, unpack, write_bundle, read_bundle, canonical
+        bridge, packet, rows = self.native_review_fixture()
+        prior = None
+        for i, original in enumerate(rows, 1):
+            bundle = pack(original)
+            restored = unpack(json.loads(canonical(bundle)))
+            self.assertEqual(canonical(restored), canonical(original))
+            self.assertEqual(bridge["evaluate_artifact"](packet, restored, program_sha256="a"*64,
+                                 attempt=i, prior=prior)["cycle_sha256"], original["cycle"]["sha256"])
+            self.assertLess(len(canonical(bundle["manifest"])), 24000)
+            prior = restored
+            print("SALY_REVIEW_BUNDLE_BYTES", i, len(canonical(original)),
+                  len(canonical(bundle)), len(canonical(bundle["manifest"])), flush=True)
+        with TemporaryDirectory() as directory:
+            target = Path(directory) / "bundle"
+            manifest = write_bundle(rows[0], target)
+            self.assertEqual(read_bundle(target), rows[0])
+            self.assertEqual({p.name for p in target.iterdir()},
+                             {"manifest.json"} | {x+".json" for x in manifest["domains"]})
+            with self.assertRaisesRegex(ValueError, "SALY_BUNDLE_OUTPUT_EXISTS"):
+                write_bundle(rows[0], target)
+            (target/"extra.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError, "SALY_BUNDLE_FILE_COVERAGE"):
+                read_bundle(target)
+
+    def test_review_bundle_rejects_schema_hash_missing_and_unused(self):
+        from saly_review_bundle_v1 import pack, unpack, digest, validate_structure
+        _, _, rows = self.native_review_fixture()
+        original = pack(rows[0])
+        bad = copy.deepcopy(original); bad["manifest"]["effect_authority"] = True
+        with self.assertRaisesRegex(ValueError, "SALY_BUNDLE_SCHEMA"):
+            validate_structure(bad)
+        bad = copy.deepcopy(original); bad["manifest"]["root"]["program_sha256"] = 42
+        with self.assertRaisesRegex(ValueError, "SALY_BUNDLE_SCHEMA"):
+            unpack(bad)
+        bad = copy.deepcopy(original); del bad["domains"]["evidence"]
+        with self.assertRaisesRegex(ValueError, "SALY_BUNDLE_DOMAIN_COVERAGE"):
+            unpack(bad)
+        bad = copy.deepcopy(original); bad["domains"]["evidence"]["objects"]["0"*64] = {"unused": True}
+        with self.assertRaisesRegex(ValueError, "SALY_BUNDLE_DOMAIN_HASH"):
+            unpack(bad)
+        bad["manifest"]["domains"]["evidence"] = digest(bad["domains"]["evidence"])
+        with self.assertRaisesRegex(ValueError, "SALY_BUNDLE_NONCANONICAL_OR_UNUSED"):
+            unpack(bad)
+        bad = copy.deepcopy(original)
+        ref = bad["manifest"]["root"]["cycle"]["$saly_ref"]
+        ref["sha256"] = "0"*64
+        with self.assertRaisesRegex(ValueError, "SALY_BUNDLE_REF_MISSING"):
+            unpack(bad)
+        bad = copy.deepcopy(original); bad["manifest"]["original_sha256"] = "0"*64
+        with self.assertRaisesRegex(ValueError, "SALY_BUNDLE_ORIGINAL_HASH"):
+            unpack(bad)
+
     def test_native_review_linear_three_total(self):
         b,p,rows=self.native_review_fixture()
         prior=None
