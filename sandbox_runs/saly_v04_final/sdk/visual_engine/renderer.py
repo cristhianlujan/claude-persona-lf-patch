@@ -587,14 +587,20 @@ def social_brief(brief):
     return result
 
 
+def social_direction_capabilities():
+    return {'layout': ['split', 'headline_first'], 'photo_side': ['left', 'right'],
+            'photo_share': [42, 58], 'headline_px': [52, 84], 'gap_px': [16, 44], 'photo_height_pct': [84, 100]}
+
+
 def social_direction(direction):
     """Bounded design decisions, not arbitrary CSS; candidate only."""
-    fields = {'layout', 'photo_side', 'photo_share', 'headline_px', 'gap_px', 'photo_height_pct'}
-    if not isinstance(direction, dict) or set(direction) != fields:
+    caps = social_direction_capabilities()
+    if not isinstance(direction, dict) or set(direction) != set(caps):
         raise ValueError('SOCIAL_DIRECTION_FIELDS_INVALID')
-    if direction['layout'] not in ('split', 'headline_first') or direction['photo_side'] not in ('left', 'right'):
+    if direction['layout'] not in caps['layout'] or direction['photo_side'] not in caps['photo_side']:
         raise ValueError('SOCIAL_DIRECTION_LAYOUT_INVALID')
-    for key, low, high in (('photo_share', 42, 58), ('headline_px', 52, 84), ('gap_px', 16, 44), ('photo_height_pct', 84, 100)):
+    for key in ('photo_share', 'headline_px', 'gap_px', 'photo_height_pct'):
+        low, high = caps[key]
         if type(direction[key]) is not int or not low <= direction[key] <= high:
             raise ValueError('SOCIAL_DIRECTION_RANGE_INVALID:'+key)
     return dict(direction)

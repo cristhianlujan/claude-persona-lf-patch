@@ -85,3 +85,44 @@ def accept_strategy(packet, response):
             'brief': deepcopy(payload['brief']), 'strategy': deepcopy(response),
             'next_stage': 'ART_DIRECTION', 'art_direction_executed': False,
             'render_executed': False, 'effect_authority': False}
+
+
+ART_SOCIAL = """Recibe la estrategia ya aceptada, sin reescribirla. Define dos conceptos visuales realmente distintos para comunicarla: jerarquía, recorrido, intención fotográfica y composición. Elige uno y justifica su adecuación al objetivo. Propón decisiones ejecutables dentro de las capacidades del motor, conservando todo el brief. No confundas intención fotográfica con una imagen disponible: declara explícitamente las limitaciones y los recursos que necesitarías. No generes imágenes, no apliques tokens ni declares calidad visual verificada. Devuelve solo los campos solicitados."""
+
+
+def social_art_packet(strategy, dimensions, capabilities):
+    import hashlib
+    require(isinstance(strategy, dict) and strategy.get('state') == 'STRATEGY_RESPONSE_ACCEPTED', 'ART_STRATEGY_REQUIRED')
+    brief = strategy['brief']
+    require('direction' not in brief, 'ART_PREDETERMINED_DIRECTION')
+    prior = strategy_packet(brief, dimensions)
+    require(accept_strategy(prior, strategy['strategy']) == strategy, 'ART_STRATEGY_CHANGED')
+    payload = {'schema': 'SALY_SOCIAL_ART_REQUEST_V1', 'role': 'NATIVE_GPT_CREATIVE_DIRECTOR',
+               'instruction': ART_SOCIAL, 'strategy': deepcopy(strategy), 'channel': 'SOCIAL',
+               'dimensions': list(dimensions), 'capabilities': deepcopy(capabilities),
+               'response_fields': ['schema', 'request_sha256', 'alternatives', 'selected', 'rationale', 'limitations'],
+               'effect_authority': False}
+    return {'payload': payload, 'sha256': hashlib.sha256(canonical(payload)).hexdigest()}
+
+
+def accept_social_art(packet, response, dimensions, capabilities, validate_direction):
+    payload = packet['payload']
+    require(packet == social_art_packet(payload['strategy'], dimensions, capabilities), 'ART_PACKET_CHANGED')
+    require(isinstance(response, dict) and set(response) == set(payload['response_fields']), 'ART_RESPONSE_FIELDS')
+    require(response['schema'] == 'SALY_SOCIAL_ART_RESPONSE_V1' and response['request_sha256'] == packet['sha256'], 'ART_RESPONSE_BINDING')
+    options = response['alternatives']
+    require(isinstance(options, list) and len(options) == 2, 'ART_ALTERNATIVES')
+    for option in options:
+        require(isinstance(option, dict) and set(option) == {'id', 'concept', 'hierarchy', 'image_intent', 'direction'}, 'ART_OPTION_FIELDS')
+        for key in ('id', 'concept', 'hierarchy', 'image_intent'):
+            require(isinstance(option[key], str) and bool(option[key].strip()), 'ART_OPTION_TEXT:'+key)
+        validate_direction(option['direction'])
+    require(options[0]['id'] != options[1]['id'] and options[0]['direction']['layout'] != options[1]['direction']['layout'], 'ART_OPTIONS_NOT_DISTINCT')
+    require(response['selected'] in [o['id'] for o in options], 'ART_SELECTION')
+    require(isinstance(response['rationale'], str) and bool(response['rationale'].strip()), 'ART_RATIONALE')
+    require(isinstance(response['limitations'], list) and bool(response['limitations']) and all(isinstance(x, str) and x.strip() for x in response['limitations']), 'ART_LIMITATIONS')
+    selected = next(o for o in options if o['id'] == response['selected'])
+    return {'state': 'ART_DIRECTION_RESPONSE_ACCEPTED', 'request_sha256': packet['sha256'],
+            'strategy': deepcopy(payload['strategy']), 'art_direction': deepcopy(response),
+            'candidate_brief': {**deepcopy(payload['strategy']['brief']), 'direction': deepcopy(selected['direction'])},
+            'next_stage': 'DESIGN_SYSTEM', 'design_system_executed': False, 'render_executed': False, 'effect_authority': False}

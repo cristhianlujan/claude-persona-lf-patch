@@ -19,7 +19,13 @@ def main():
     parser.add_argument('--creative-brief', type=Path, help='Optional SOCIAL candidate brief; other channels remain unchanged.')
     parser.add_argument('--strategy-only', action='store_true', help='Stop after SOCIAL strategy request or response; never render.')
     parser.add_argument('--strategy-response', type=Path, help='Native-chat strategy response for the exact brief.')
+    parser.add_argument('--art-only', action='store_true', help='Stop after SOCIAL art direction; never render.')
+    parser.add_argument('--art-response', type=Path, help='Native-chat art direction for the exact accepted strategy.')
     args = parser.parse_args()
+    if args.art_only and (not args.strategy_only or args.strategy_response is None):
+        parser.error('--art-only requires --strategy-only and --strategy-response')
+    if args.art_response is not None and not args.art_only:
+        parser.error('--art-response requires --art-only')
     if args.strategy_only and args.creative_brief is None:
         parser.error('--strategy-only requires --creative-brief')
     if args.strategy_response is not None and not args.strategy_only:
@@ -52,6 +58,14 @@ def main():
             packet = strategy_packet(social_brief(brief), CHANNELS['social'])
             result = packet if args.strategy_response is None else accept_strategy(
                 packet, json.loads(args.strategy_response.read_text(encoding='utf-8')))
+            if args.art_only:
+                from saly_visual_director_v44 import social_art_packet, accept_social_art
+                from renderer import social_direction_capabilities, social_direction
+                caps = social_direction_capabilities()
+                packet = social_art_packet(result, CHANNELS['social'], caps)
+                result = packet if args.art_response is None else accept_social_art(
+                    packet, json.loads(args.art_response.read_text(encoding='utf-8')),
+                    CHANNELS['social'], caps, social_direction)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0
         binding, colors = verify_private_candidate(spec)
