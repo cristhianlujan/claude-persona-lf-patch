@@ -1143,7 +1143,10 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
           if (stage.schema_version !== "LF_ROUTER_STAGE1_V2" ||
               stage.texto_original !== requestText ||
               stage.downstream_execution_allowed !== false ||
-              stage.negocio_codigo !== "LF" ||
+              // Business eligibility belongs to the canonical Router catalog and route.
+              typeof stage.negocio_codigo !== "string" ||
+              !stage.negocio_codigo.trim() ||
+              stage.negocio_codigo !== stage.negocio_codigo.trim() ||
               stage.es_operacion !== true ||
               judge.decision !== "SELECTED" ||
               typeof judge.selected_profile_code !== "string" ||
@@ -1177,6 +1180,8 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
             {p_context_token:r1.context_token,p_raw:JSON.stringify(judge)});
           if (!r2 || r2.status !== "GATE2_DERIVED_PENDING_GOVERNED_ADMISSION" ||
               r2.transport_mode !== "CONTEXT_TRANSPORT" ||
+              (r2.stage1_payload as Record<string,unknown>|undefined)?.negocio_codigo !== stage.negocio_codigo ||
+              (r2.route_result as Record<string,unknown>|undefined)?.negocio_codigo !== stage.negocio_codigo ||
               (r2.semantic_validation as Record<string,unknown>|undefined)?.status !== "VALID" ||
               (r2.semantic_validation as Record<string,unknown>|undefined)?.selected_profile_code !== judge.selected_profile_code) {
             return json({outcome:"BLOCKED",code:"PROFILE_PHRASE_GATE2_NOT_VALID"},409);
