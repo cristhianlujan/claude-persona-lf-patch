@@ -23,7 +23,7 @@ def main():
     parser.add_argument('--art-response', type=Path, help='Native-chat art direction for the exact accepted strategy.')
     parser.add_argument('--legacy-art-parameters', action='store_true', help='Explicit regression-only V1 art selector.')
     parser.add_argument('--baseline-blueprint', action='store_true', help='Explicit V1 regression control; default SOCIAL art uses enriched candidate V2.')
-    parser.add_argument('--review-blueprint', action='store_true', help='Opt into preventive native judge before blueprint handoff; no final-image judgment.')
+    parser.add_argument('--review-blueprint', action='store_true', help='Request preventive native judge explicitly (default on enriched handoff); no final-image judgment.')
     parser.add_argument('--review-response', type=Path, help='Judge response bound to the exact preventive review request.')
     parser.add_argument('--review-history', type=Path, help='Exact prior attempts returned by the preventive review cycle; retain across corrections.')
     parser.add_argument('--identity-only', action='store_true', help='Resolve candidate identity roles after accepting full blueprint; never render.')
@@ -41,9 +41,12 @@ def main():
     full_blueprint = args.art_only and not args.legacy_art_parameters
     if args.baseline_blueprint and not full_blueprint:
         parser.error('--baseline-blueprint requires full blueprint path')
-    review_enabled = args.review_blueprint or args.review_response is not None or args.review_history is not None
-    if review_enabled and (not full_blueprint or args.baseline_blueprint or args.art_response is None):
+    review_requested = args.review_blueprint or args.review_response is not None or args.review_history is not None
+    if review_requested and (not full_blueprint or args.baseline_blueprint or args.art_response is None):
         parser.error('Preventive review requires an enriched full blueprint and --art-response')
+    # Current V2 candidate handoff always prepares/consumes its preventive review.
+    # Explicit V1 regression and historical parameter path retain their behavior.
+    review_enabled = full_blueprint and not args.baseline_blueprint and args.art_response is not None
     db_identity = full_blueprint and args.identity_source != 'file'
     if db_identity:
         if args.manifest is not None or args.manifest_sha256 is not None:
