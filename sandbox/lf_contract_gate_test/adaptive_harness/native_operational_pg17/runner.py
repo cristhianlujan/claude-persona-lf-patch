@@ -141,6 +141,36 @@ def repair_key(binding):
     return "native-repair:"+str(binding["dispatch_id"])+":"+str(binding["repair_refusal_id"])
 
 
+def repair_contract_pin_payload(contract):
+    """Keep the complete refusal identity and a digest of the rendered instruction.
+
+    The exact instruction is rendered from the pinned modular policy and the
+    registered repair task; it remains in the emitted request and run archive.
+    Never truncate it or weaken the original acceptance. The pin commits to
+    the full instruction without duplicating its growing text.
+    """
+    require(isinstance(contract,dict) and isinstance(contract.get("instruction"),str)
+            and bool(contract["instruction"]) and "repair_instruction_ref" not in contract
+            and re.fullmatch(r"[0-9a-f]{64}",contract.get("original_contract_pin_sha256") or ""),
+            "NATIVE_REPAIR_INSTRUCTION_REFERENCE_INVALID")
+    return {**{k:v for k,v in contract.items() if k!="instruction"},
+            "repair_instruction_ref":{"original_contract_pin_sha256":contract["original_contract_pin_sha256"],
+                "instruction_sha256":hashlib.sha256(compact(contract["instruction"]).encode("utf-8")).hexdigest()}}
+
+
+def repair_contract_pin_matches(stored, contract):
+    # Older full-payload pins remain readable. A new projected pin must match
+    # every field plus the exact digest; no fallback if the reference is present.
+    if not isinstance(stored,dict) or not isinstance(contract,dict):
+        return False
+    if "repair_instruction_ref" not in stored:
+        return stored==contract
+    try:
+        return stored==repair_contract_pin_payload(contract)
+    except RuntimeError:
+        return False
+
+
 def pin_repair(receiver, binding, key, payload):
     """Reuse the local append-only execution pin ledger, never a live DB writer."""
     require_current(receiver,"NATIVE_HEAD_CHANGED")
@@ -185,7 +215,9 @@ def verify_repair_request(receiver, binding, task):
         AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)),'{}'::jsonb);""",
       binding["execution_id"],binding["cursor_step"],repair_key=repair_key(binding),
       repair_sha=binding["repair_pin_sha256"])
-    require(rb.get("sha256")==binding["repair_pin_sha256"] and rb.get("payload")==repair,
+    require(rb.get("sha256")==binding["repair_pin_sha256"]
+            and repair.get("original_contract_pin_sha256")==binding["contract_pin_sha256"]
+            and repair_contract_pin_matches(rb.get("payload"),repair),
             "NATIVE_REPAIR_CONTRACT_PIN_REQUIRED")
 
 
@@ -1155,8 +1187,10 @@ def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,e
                     original_judgment=original,original_response_ref=entry.get("native_response_ref"),
                     registered_evidence_refs=handoff["task"]["contract"]["task"]["evidence_refs"])
     rbinding={**b,"repair_refusal_id":rb["refusal_id"]}
-    pinned=pin_repair(receiver,rbinding,repair_key(rbinding),contract)
-    require(pinned.get("payload")==contract and re.fullmatch(r"[0-9a-f]{64}",pinned.get("sha256","")),
+    payload=repair_contract_pin_payload(contract)
+    pinned=pin_repair(receiver,rbinding,repair_key(rbinding),payload)
+    require(repair_contract_pin_matches(pinned.get("payload"),contract)
+            and re.fullmatch(r"[0-9a-f]{64}",pinned.get("sha256","")),
             "NATIVE_REPAIR_CONTRACT_NOT_PINNED")
     rbinding["repair_pin_sha256"]=pinned["sha256"]
     row={"binding":rbinding,"contract":contract,"refusal":rb,"state":"ISSUED_NOT_CONSUMED",
@@ -1654,7 +1688,8 @@ def terminal_readback(final, history, steps, eid, offer):
                     and failed.get("outcome")==refused.get("attempt_outcome") and failed.get("outcome") in {"BLOCKED","RETURN","FAIL"}
                     and rr.get("disposition")=="REVALIDATE_EVIDENCE" and rr.get("effect_authority") is False
                     and p.get("sha256")==rb.get("repair_pin_sha256")==rr.get("repair_pin_sha256")
-                    and p.get("payload")==repair.get("contract") and p.get("verified") is True
+                    and repair_contract_pin_matches(p.get("payload"),repair.get("contract"))
+                    and p.get("verified") is True
                     and rp.get("sha256")==repair.get("receipt_sha256") and rp.get("payload")==rr
                     and rp.get("verified") is True,
                     "NATIVE_TERMINAL_REPAIR_READBACK_MISMATCH")

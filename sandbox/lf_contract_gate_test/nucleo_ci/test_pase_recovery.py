@@ -175,6 +175,64 @@ class PaseRecovery(unittest.TestCase):
             self.assertEqual(m["recovery_attempts_readback"](receiver,eid,[]),before)
             print("LF_D07_NO_SOURCE_CHECKPOINT_PG17_PASS source_null=true cursor_preserved=true budget_preserved=true idempotent=true dispatch_not_consumed=true",flush=True)
 
+    def test_repair_contract_instruction_reference_pg17(self):
+        """Actual PG17 admission, CLAIM and append-only pin, with fixture transport."""
+        consumer=p.load_consumer()
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
+        identity={"repository":"fixture/recovery","branch":"fixture-recovery",
+                  "pr_number":1,"tracking_issue":1}
+        logical="sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py"
+        step={"step_id":"evaluate_runtime","kind":"EVALUATE","purpose":"Verify evidence",
+              "criteria":["Verify evidence"],"source_paths":[logical]}
+        scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+        def template(policy):
+            return consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT","source","readback",
+                       policy=policy,authorized_events=())
+        with tempfile.TemporaryDirectory() as tmp:
+            receiver,db=self.carrier(Path(tmp),str(uuid.uuid4().int%1000000000+1),head,identity)
+            mandate=m["direct_mandate_identity"](receiver,{"scope":scope,"steps":[step]})
+            eid="fixture-"+uuid.uuid4().hex
+            init=m["admit_operation"](receiver,eid,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                [step],template,{},scope,mandate)
+            offer=init["offer"]
+            did=offer["offer"]["dispatch_id"]
+            owner="native:fixture:"+receiver.run
+            claimed=receiver.sql("SELECT public.lf_native_sandbox_claim_v1(:'eid',:'did'::bigint,:'offer',:'native_owner',:'claim_ref',240);",
+                eid,step["step_id"],did=str(did),offer=offer["offer_sha256"],native_owner=owner,
+                claim_ref="github://fixture/recovery/issues/comments/1")
+            self.assertEqual(claimed["state"],"CLAIMED")
+            binding={"execution_id":eid,"cursor_step":step["step_id"],"dispatch_id":did,
+                     "contract_pin_sha256":claimed["contract_pin_sha256"],
+                     "dispatch_claim_sha256":claimed["dispatch_claim_sha256"],
+                     "lease_fence":claimed["dispatch_claim"]["lease_fence"],"repair_refusal_id":1}
+            # Deliberately exceed the real column bound with a long instruction.
+            # The transport refusal below is a fixture, not a native judgment.
+            refusal={"refusal_id":1,"attempt_id":1,"code":"FIXTURE_REFUSAL"}
+            contract={"instruction":("Conserva evidencia y revisión. "*1000),
+                      "execution_id":eid,"step_id":step["step_id"],"refusal":refusal,
+                      "original_contract_pin_sha256":binding["contract_pin_sha256"],
+                      "effect_authority":False,"original_judgment":{"verdict":"BLOCKED"}}
+            full_bytes=receiver.sql("SELECT to_jsonb(octet_length((:'value'::jsonb)::text));",
+                eid,"",value=m["compact"](contract))
+            self.assertGreater(full_bytes,24000)
+            payload=m["repair_contract_pin_payload"](contract)
+            key=m["repair_key"](binding)
+            pinned=m["pin_repair"](receiver,binding,key,payload)
+            self.assertEqual(pinned["payload"],payload)
+            binding["repair_pin_sha256"]=pinned["sha256"]
+            verify=m["verify_repair_request"]
+            with patch.dict(verify.__globals__,{"repair_readback":lambda *_:refusal}):
+                verify(receiver,binding,{"repair_contract":contract})
+                with self.assertRaisesRegex(RuntimeError,"NATIVE_REPAIR_CONTRACT_PIN_REQUIRED"):
+                    verify(receiver,binding,{"repair_contract":{**contract,"instruction":contract["instruction"]+" DRIFT"}})
+                with self.assertRaisesRegex(RuntimeError,"NATIVE_REPAIR_CONTRACT_PIN_REQUIRED"):
+                    verify(receiver,binding,{"repair_contract":{**contract,"original_judgment":{"verdict":"PASS"}}})
+            stored_bytes=receiver.sql("SELECT to_jsonb(octet_length(pin_payload::text)) FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid' AND pin_key=:'key';",eid,"",key=key)
+            self.assertLess(stored_bytes,24000)
+            self.assertTrue(m["repair_contract_pin_matches"](contract,contract))
+            self.assertFalse(m["repair_contract_pin_matches"](payload,{**contract,"effect_authority":True}))
+            print("LF_D07_REPAIR_PIN_REFERENCE_PG17_PASS original_bytes="+str(full_bytes)+" stored_bytes="+str(stored_bytes)+" drift_refused=true legacy_readable=true",flush=True)
+
     def test_recovery_workflow_preserves_archive_before_successor(self):
         workflow=(p.ROOT/".github/workflows/pase.yml").read_text(encoding="utf-8")
         concurrency=workflow.split("\nconcurrency:\n",1)[1].split("\njobs:\n",1)[0]
