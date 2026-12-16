@@ -1867,6 +1867,83 @@ class MandateExitDelivery(unittest.TestCase):
         self.assertEqual(self.posts,0)
 
 
+class PendingWaitDelivery(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from types import SimpleNamespace
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path=Path(self.tmp.name)/"receipt.json"
+        self.mandate={"repository":"fixture/repo","branch":"fixture","pr_number":1,"tracking_issue":2,
+            "scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","mandate_sha256":"a"*64}
+        self.binding={"execution_id":"local","cursor_step":"parent_step","phase":"EVALUATE",
+            "run_id":"fixture-run","head_sha":"b"*40,"event_sha":"c"*40,"dispatch_id":1,
+            "mandate_sha256":"a"*64,"pr_number":1,"tracking_issue":2}
+        self.request={"id":10,"user":{"login":"github-actions[bot]"},
+            "issue_url":"https://api.github.com/repos/fixture/repo/issues/2",
+            "body":"REQUEST:"+m["compact"]({"binding":self.binding,"sandbox":True,"effect_authority":False})}
+        self.receipt={"state":"NATIVE_OPERATION_NOT_COMPLETED","execution_id":"local",
+            "head_sha":"b"*40,"run_id":"fixture-run","effect_authority":False,
+            "reason":"NATIVE_RESPONSE_TIMEOUT_NONTERMINAL",
+            "wait_readback":{"binding":self.binding,"request_comment_id":10,
+                "repair_attempts_charged":0,"terminal_response_allowed":False,"effect_authority":False},
+            "recovery_continuity":{"mandate":self.mandate,"attempts_used":2},
+            "exit_gate":{"state":"NONTERMINAL_OR_UNVERIFIED","durable_resume_attested":False,
+                "terminal_response_allowed":False,"canonical_readback":{"execution":{
+                    "execution_id":"local","cursor_step":"parent_step","status":"IN_PROGRESS",
+                    "effect_authority":False}}}}
+        self.rows=[];self.posts=0;self.drop=False
+        self.receiver=SimpleNamespace(repo="fixture/repo",branch="fixture",pr_number=1,
+            issue=2,head="b"*40,run="fixture-run",event_sha="c"*40,REQUEST="REQUEST:",
+            head_current=lambda:True,comments=lambda:list(self.rows),gh=self.gh)
+        self.save()
+    def save(self):
+        self.path.write_text(m["compact"](self.receipt)+"\n",encoding="utf-8")
+    def gh(self,path,*args):
+        if path=="repos/fixture/repo":
+            return {"owner":{"id":7}}
+        if path=="repos/fixture/repo/issues/2":
+            return {"number":2,"state":"open","user":{"id":7}}
+        if path=="repos/fixture/repo/issues/comments/10":
+            return self.request
+        if path=="repos/fixture/repo/issues/2/comments":
+            self.posts+=1
+            row={"id":11,"body":args[-1][5:],"user":{"login":"github-actions[bot]"}}
+            if not self.drop:self.rows.append(row)
+            return row
+        raise AssertionError(path)
+    def deliver(self):
+        return m["publish_pending_wait_continuation"](self.receiver,self.receipt,self.path,self.mandate)
+    def test_pending_delivery_preserves_budget_without_claiming_activation(self):
+        import hashlib
+        digest=hashlib.sha256(self.path.read_bytes()).hexdigest()
+        h=self.deliver()
+        self.assertEqual(h["state"],"DELIVERED_NOT_CONSUMED")
+        self.assertEqual(h["material"]["receipt_sha256"],digest)
+        self.assertEqual(h["material"]["attempts_used"],2)
+        for key in ("native_executor_activation_attested","durable_resume_attested",
+                    "dispatch_consumed","terminal_response_allowed","effect_authority"):
+            self.assertFalse(h["material"][key])
+        self.assertEqual(self.deliver(),h)
+        self.assertEqual(self.posts,1)
+    def test_foreign_request_refused_before_post(self):
+        self.request["issue_url"]="https://api.github.com/repos/fixture/repo/issues/3"
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PENDING_CONTINUATION_REQUEST_UNVERIFIED"):
+            self.deliver()
+        self.assertEqual(self.posts,0)
+    def test_cursor_mismatch_refused_before_post(self):
+        self.receipt["exit_gate"]["canonical_readback"]["execution"]["cursor_step"]="other"
+        self.save()
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PENDING_CONTINUATION_RECEIPT_INVALID"):
+            self.deliver()
+        self.assertEqual(self.posts,0)
+    def test_missing_delivery_readback_not_claimed(self):
+        self.drop=True
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_PENDING_CONTINUATION_READBACK_UNVERIFIED"):
+            self.deliver()
+        self.assertNotIn("pending_wait_handoff",self.receipt)
+
+
 class SuccessorReadback(unittest.TestCase):
     def setUp(self):
         self.eid="fixture-current"
