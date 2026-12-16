@@ -80,6 +80,66 @@ def inspect_evaluation_response(comment, binding, request_id, owner_id, receiver
     return inspect_correlated_response(comment, binding, request_id, owner_id, None, receiver)
 
 
+def read_pending_wait_archive(receipt, run, mandate):
+    """Bind the nonterminal obligation to its original archive, not a lease."""
+    import hashlib
+    handoff=receipt.get("pending_wait_handoff")
+    if handoff is None:
+        return None
+    def need(ok):
+        if not ok:
+            raise ValueError("NATIVE_PENDING_WAIT_ARCHIVE_UNVERIFIED")
+    def canonical(value):
+        return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+    need(isinstance(handoff,dict))
+    wait=receipt.get("wait_readback") or {}
+    binding=wait.get("binding") or {}
+    gate=receipt.get("exit_gate") or {}
+    state=(gate.get("canonical_readback") or {}).get("execution") or {}
+    proof=receipt.get("recovery_continuity") or {}
+    need(receipt.get("state")=="NATIVE_OPERATION_NOT_COMPLETED"
+         and receipt.get("effect_authority") is False
+         and run.get("status")=="completed"
+         and run.get("conclusion") in ("failure","cancelled","timed_out")
+         and gate.get("state")=="NONTERMINAL_OR_UNVERIFIED"
+         and gate.get("terminal_response_allowed") is False
+         and gate.get("durable_resume_attested") is False
+         and wait.get("terminal_response_allowed") is False
+         and wait.get("effect_authority") is False
+         and wait.get("repair_attempts_charged")==0
+         and type(wait.get("request_comment_id")) is int and wait["request_comment_id"]>0
+         and binding.get("phase") in ("CLAIM","EVALUATE")
+         and receipt.get("execution_id")==binding.get("execution_id")==state.get("execution_id")
+         and state.get("status")=="IN_PROGRESS" and state.get("effect_authority") is False
+         and isinstance(binding.get("cursor_step"),str) and bool(binding["cursor_step"])
+         and state.get("cursor_step")==binding["cursor_step"]
+         and receipt.get("head_sha")==binding.get("head_sha")==run.get("head_sha")
+         and str(receipt.get("run_id"))==binding.get("run_id")==str(run.get("id"))
+         and proof.get("mandate")==mandate
+         and binding.get("parent_execution_id")==proof.get("local_parent_execution_id")
+         and isinstance(binding.get("parent_execution_id"),str)
+         and bool(binding["parent_execution_id"])
+         and binding.get("mandate_sha256")==mandate.get("mandate_sha256")
+         and binding.get("pr_number")==mandate.get("pr_number")
+         and binding.get("tracking_issue")==mandate.get("tracking_issue")
+         and type(proof.get("attempts_used")) is int and 0<=proof["attempts_used"]<=3
+         and type(handoff.get("comment_id")) is int
+         and handoff["comment_id"]>wait["request_comment_id"])
+    original={k:v for k,v in receipt.items() if k!="pending_wait_handoff"}
+    expected={"action":"RECONCILE_LIVE_BINDING_OR_REENTER_AUTHORIZED_NATIVE_CARRIER",
+        "local_mandate":mandate,"binding":binding,"request_comment_id":wait["request_comment_id"],
+        "reason":receipt["reason"],"attempts_used":proof["attempts_used"],
+        "receipt_sha256":hashlib.sha256((canonical(original)+"\n").encode("utf-8")).hexdigest(),
+        "native_executor_activation_attested":False,"durable_resume_attested":False,
+        "dispatch_consumed":False,"historical_approvals_transfer":False,
+        "global_completion_attested":False,"terminal_response_allowed":False,"effect_authority":False}
+    body="LF_NATIVE_PENDING_CONTINUATION_V1\n"+canonical(expected)
+    need(handoff.get("state")=="DELIVERED_NOT_CONSUMED"
+         and handoff.get("material")==expected
+         and handoff.get("body_sha256")==hashlib.sha256(body.encode("utf-8")).hexdigest())
+    return handoff
+
+
 # The existing Actions artifact is the transport. It is not an execution
 # approval: only exact, authenticated, terminal sandbox provenance is accepted.
 def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=False):
@@ -182,6 +242,10 @@ def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=Fa
         # The complete graph remains in the authenticated archive. The prior
         # ledger pin carries the bounded checkpoint and its archive locator.
         recovered={"pending_continuation":continuation}
+    wait_handoff=read_pending_wait_archive(receipt,run,mandate)
+    if wait_handoff is not None:
+        need("pending_continuation" not in recovered)
+        recovered["pending_wait_handoff"]=wait_handoff
     return {"proof":proof,"artifact_id":artifact["id"],"archive_digest":artifact["digest"],
             "source_run_id":str(run["id"]),"source_head_sha":run["head_sha"],
             "effect_authority":False, **recovered, **({"receipt":receipt} if include_receipt else {})}

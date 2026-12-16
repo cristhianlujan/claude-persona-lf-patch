@@ -2841,6 +2841,43 @@ def prior_runs_of_current_pr(runs,pr_created_at,current_run):
             and isinstance(r.get("created_at"),str) and r["created_at"]>=pr_created_at]
 
 
+def verify_pending_wait_transport(receiver, prior):
+    """Read both authenticated issue messages for an archived wait obligation."""
+    handoff=prior.get("pending_wait_handoff")
+    if handoff is None:
+        return None
+    material=handoff["material"]
+    mandate=material["local_mandate"]
+    code="NATIVE_PENDING_WAIT_TRANSPORT_UNVERIFIED"
+    require(mandate==prior["proof"]["mandate"]
+            and mandate.get("repository")==receiver.repo
+            and mandate.get("branch")==receiver.branch
+            and mandate.get("pr_number")==receiver.pr_number
+            and mandate.get("tracking_issue")==receiver.issue,code)
+    verify_native_tracking_issue(receiver)
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    issue_url=f"https://api.github.com/repos/{receiver.repo}/issues/{receiver.issue}"
+    def read(cid):
+        row=receiver.gh(f"repos/{receiver.repo}/issues/comments/{cid}")
+        require(row.get("id")==cid and row.get("issue_url")==issue_url
+                and row.get("user",{}).get("login")=="github-actions[bot]",code)
+        return row.get("body","")
+    body="LF_NATIVE_PENDING_CONTINUATION_V1\n"+compact(material)
+    require(read(handoff["comment_id"])==body
+            and hashlib.sha256(body.encode("utf-8")).hexdigest()==handoff["body_sha256"],code)
+    raw=read(material["request_comment_id"])
+    prefix="LF_NATIVE_DISPATCH_REQUEST_V1\n"
+    require(raw.startswith(prefix),code)
+    try:
+        request=json.loads(raw[len(prefix):])
+    except (ValueError,TypeError) as exc:
+        raise RuntimeError(code) from exc
+    require(isinstance(request,dict) and request.get("binding")==material["binding"]
+            and request.get("sandbox") is True and request.get("effect_authority") is False,code)
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    return handoff
+
+
 def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correction=None):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
@@ -2952,6 +2989,7 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
             again=receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
         require(again.get("head_sha")==old and again.get("run_attempt")==1
                 and again.get("status")=="completed" and recovery_channel(again)==channel,code)
+        verify_pending_wait_transport(receiver,prior)
         archives.append(prior)
     result=consolidate_recovery_archives(archives,initial)
     print("LF_NATIVE_HISTORY_TIMING="+compact({
@@ -3127,19 +3165,48 @@ def bind_prior_recovery(receiver,eid,mandate,prior):
             "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
 
 
-def read_pending_recovery_route(receiver,eid,mandate,prior,offer):
+def read_pending_recovery_route(receiver,eid,mandate,prior,offer,*,local_parent=None):
     """Reconcile a historical checkpoint to the *current* admitted offer.
-    This is delivery of diagnostic context only; consumption still requires
-    the real CLAIM/EVALUATE settlement. Never transfer an old cursor or lease.
+    Consumption still requires the real CLAIM/EVALUATE settlement.
+    Never transfer an old cursor, lease, judgment or effect permission.
     """
-    if not isinstance(prior,dict) or "pending_continuation" not in prior:
+    if not isinstance(prior,dict):
         return None
     if prior.get("program_transfer") or prior.get("tracking_transport_correction"):
-        return None  # Different mandates inherit only the existing budget.
-    pending=prior["pending_continuation"]
-    material=pending["material"]
+        return None
+    is_wait="pending_wait_handoff" in prior
+    if is_wait:
+        if local_parent is None:
+            return None
+        pending=prior["pending_wait_handoff"]
+        material=pending["material"]
+        binding=material["binding"]
+        cursor=binding["cursor_step"]
+        # A child's replay must not consume a parent's wait; earlier
+        # obligations still use their own fresh admission and evaluation.
+        if ((eid==local_parent)!=(binding["execution_id"]==binding["parent_execution_id"])
+                or offer.get("offer",{}).get("cursor_step")!=cursor):
+            return None
+        require(material["local_mandate"]==mandate
+                and binding["mandate_sha256"]==mandate["mandate_sha256"]
+                and binding["run_id"]!=receiver.run and binding["execution_id"]!=eid
+                and offer["offer"].get("execution_id")==eid
+                and offer["offer"].get("head_sha")==receiver.head
+                and str(offer["offer"].get("run_id"))==receiver.run
+                and material["native_executor_activation_attested"] is False
+                and material["durable_resume_attested"] is False
+                and pending["state"]=="DELIVERED_NOT_CONSUMED",
+                "NATIVE_PENDING_WAIT_SUCCESSOR_BINDING_UNVERIFIED")
+        verify_pending_wait_transport(receiver,prior)
+    elif "pending_continuation" in prior:
+        pending=prior["pending_continuation"]
+        material=pending["material"]
+        cursor=material["cursor"]
+        require(material["mandate_sha256"]==mandate["mandate_sha256"],
+                "NATIVE_CONTINUATION_CHECKPOINT_UNVERIFIED")
+    else:
+        return None
     require(prior["proof"]["mandate"]==mandate
-            and material["mandate_sha256"]==mandate["mandate_sha256"]
             and material["attempts_used"]==prior["proof"]["attempts_used"]
             and material["dispatch_consumed"] is False and material["effect_authority"] is False
             and material["terminal_response_allowed"] is False,
@@ -3163,7 +3230,7 @@ def read_pending_recovery_route(receiver,eid,mandate,prior,offer):
             and rb.get("offer")==offer and offer.get("state")=="OPEN"
             and state.get("execution_id")==eid and state.get("status")=="IN_PROGRESS"
             and state.get("effect_authority") is False
-            and state.get("cursor_step")==offer["offer"]["cursor_step"]==material["cursor"],
+            and state.get("cursor_step")==offer["offer"]["cursor_step"]==cursor,
             "NATIVE_CONTINUATION_SUCCESSOR_CURSOR_UNVERIFIED")
     return {"state":"CURRENT_OFFER_RECONCILED_NOT_CONSUMED",
             "execution_id":eid,"cursor":state["cursor_step"],
@@ -3172,7 +3239,10 @@ def read_pending_recovery_route(receiver,eid,mandate,prior,offer):
             "prior_run_id":prior["source_run_id"],"prior_archive_id":prior["artifact_id"],
             "prior_archive_digest":prior["archive_digest"],"checkpoint":pending,
             "effect_authority":False,"dispatch_consumed":False,
-            "historical_approvals_transfer":False}
+            "historical_approvals_transfer":False,
+            **({"kind":"NATIVE_RESPONSE_WAIT","prior_phase":binding["phase"],
+                "native_executor_activation_attested":False,"durable_resume_attested":False}
+               if is_wait else {})}
 
 
 def recovery_continuity_checkpoint(receiver,eid,history,prior_child,init):
@@ -3412,6 +3482,11 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
             before_dispatch()
         while offer["state"]=="OPEN":
             o=offer["offer"]; did=o["dispatch_id"]; cursor=o["cursor_step"]
+            if resume is None and inherited and "pending_wait_handoff" in inherited:
+                resume=read_pending_recovery_route(receiver,eid,init["direct_mandate"],inherited,offer,
+                    local_parent=init["local_parent_execution_id"])
+                if resume is not None:
+                    print("LF_NATIVE_PENDING_WAIT_RECONCILED="+compact(resume),flush=True)
             binding={"execution_id":eid,"dispatch_id":did,"cursor_step":cursor,"head_sha":receiver.head,
                      "event_sha":receiver.event_sha,"run_id":receiver.run,"pr_number":receiver.pr_number,
                      "tracking_issue":receiver.issue,"phase":"CLAIM","offer_sha256":offer["offer_sha256"]}
@@ -3435,7 +3510,10 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
             history.append({"binding":bind,"contract":claimed["contract"],"claim":claimed["dispatch_claim"],"receipt":{"state":"CLAIMED_NOT_CONSUMED"}})
             if resume is not None and resume["dispatch_id"]==did:
                 task["prior_recovery_checkpoint"]=resume
-                task["instruction"]+=" Recupera la investigación pendiente desde el archivo autenticado indicado y sus digests; úsala solo como contexto diagnóstico. Revalida las fuentes y el criterio actual; no transfieras juicios ni autoridad."
+                if resume.get("kind")=="NATIVE_RESPONSE_WAIT":
+                    task["instruction"]+=" Reconcilia el checkpoint de espera autenticado; responde solo al contrato, binding, fence y fuentes vigentes. No reutilices la oferta ni el juicio histórico."
+                else:
+                    task["instruction"]+=" Recupera la investigación pendiente desde el archivo autenticado indicado y sus digests; úsala solo como contexto diagnóstico. Revalida las fuentes y el criterio actual; no transfieras juicios ni autoridad."
                 history[-1]["prior_recovery_route"]=resume
             reply_format={"verdict":"PASS | FAIL | BLOCKED","findings":[{"criterion":"exact criterion","verdict":"PASS | FAIL | BLOCKED","reason":"actual evidence and conclusion","evidence_ref":"exact registered ref"}]}
             if claimed["contract"]["task"].get("kind")=="BUILD_CANDIDATE":

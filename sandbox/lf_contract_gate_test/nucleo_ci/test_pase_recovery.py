@@ -815,6 +815,87 @@ class PaseRecovery(unittest.TestCase):
             print("LF_PROGRAM_D07_EXTERNAL_PASE_PG17=2_INHERITED; THIRD_REVALIDATED; FOURTH_REFUSED; UNIQUE_ADMISSION_FIXTURE; NO_GLOBAL_CLOSURE",flush=True)
 
 
+    def test_native_pending_wait_archive_reenters_fresh_pg17_offer(self):
+        """Actual two-carrier PG17 admission/pin readback; GitHub transport fixture."""
+        consumer=p.load_consumer()
+        helper=runpy.run_path(str(p.RUNTIME/"native_response.py"))
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
+        identity={"repository":"fixture/recovery","branch":"fixture-recovery","pr_number":1,"tracking_issue":1}
+        step={"step_id":"evaluate_wait","kind":"EVALUATE","purpose":"Verify wait recovery",
+              "criteria":["Verify fresh offer"],"source_paths":["sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py"]}
+        scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
+        def template(policy):
+            return consumer["_continuation"]("CONTINUE_CANONICAL_NEXT_CONTRACT","source","readback",
+                       policy=policy,authorized_events=())
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); base_run=uuid.uuid4().int%1000000000+1
+            first,_=self.carrier(root,str(base_run),head,identity)
+            mandate=m["direct_mandate_identity"](first,{"scope":scope,"steps":[step]})
+            eid="fixture-"+uuid.uuid4().hex
+            init=m["admit_operation"](first,eid,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                [step],template,{},scope,mandate)
+            init.update(direct_mandate=mandate,prior_recovery=None,mandate_role="child",local_parent_execution_id=eid)
+            offer=init["offer"]
+            binding={"execution_id":eid,"cursor_step":step["step_id"],"phase":"CLAIM",
+                     "run_id":first.run,"head_sha":head,"event_sha":head,
+                     "dispatch_id":offer["offer"]["dispatch_id"],"offer_sha256":offer["offer_sha256"],
+                     "mandate_sha256":mandate["mandate_sha256"],"pr_number":1,"tracking_issue":1,
+                     "parent_execution_id":eid}
+            reason="NATIVE_RESPONSE_TIMEOUT_NONTERMINAL"
+            receipt=m["failure_checkpoint"](first,eid,[],offer,reason)
+            receipt["recovery_continuity"]=m["recovery_continuity_checkpoint"](first,eid,[],None,init)
+            receipt["wait_readback"]={"binding":binding,"request_comment_id":10,
+                "repair_attempts_charged":0,"terminal_response_allowed":False,"effect_authority":False}
+            prefix="LF_NATIVE_DISPATCH_REQUEST_V1\n"
+            issue_url="https://api.github.com/repos/fixture/recovery/issues/1"
+            rows=[{"id":10,"user":{"login":"github-actions[bot]"},"issue_url":issue_url,
+                "body":prefix+m["compact"]({"binding":binding,"sandbox":True,"effect_authority":False})}]
+            def gh(path,*args):
+                if path=="repos/fixture/recovery": return {"owner":{"id":7}}
+                if path=="repos/fixture/recovery/issues/1": return {"number":1,"state":"open","user":{"id":7}}
+                if path.startswith("repos/fixture/recovery/issues/comments/"):
+                    return next(x for x in rows if x["id"]==int(path.rsplit("/",1)[-1]))
+                if path=="repos/fixture/recovery/issues/1/comments":
+                    row={"id":11,"user":{"login":"github-actions[bot]"},"issue_url":issue_url,"body":args[-1][5:]}
+                    rows.append(row)
+                    return row
+                raise AssertionError(path)
+            first.gh=gh;first.comments=lambda:list(rows);first.REQUEST=prefix
+            path=root/"receipt.json";path.write_text(m["compact"](receipt)+"\n",encoding="utf-8")
+            handoff=m["publish_pending_wait_continuation"](first,receipt,path,mandate)
+            run,artifact,raw=self.archive(receipt,"native",first);run["conclusion"]="failure"
+            prior=helper["read_recovery_archive"](raw,artifact,run,mandate)
+            self.assertEqual(prior["pending_wait_handoff"],handoff)
+            drift=json.loads(json.dumps(receipt));drift["reason"]="DRIFT"
+            with self.assertRaisesRegex(ValueError,"NATIVE_PENDING_WAIT_ARCHIVE_UNVERIFIED"):
+                helper["read_pending_wait_archive"](drift,run,mandate)
+            second,_=self.carrier(root,str(base_run+1),head,identity);second.gh=gh
+            eid2="fixture-"+uuid.uuid4().hex
+            init2=m["admit_operation"](second,eid2,"OP_FIXTURE_"+uuid.uuid4().hex.upper(),
+                [step],template,{},scope,mandate)
+            m["bind_prior_recovery"](second,eid2,mandate,prior)
+            self.assertIsNone(m["read_pending_recovery_route"](second,eid2,mandate,prior,init2["offer"],
+                local_parent="other-parent"))
+            resumed=m["read_pending_recovery_route"](second,eid2,mandate,prior,init2["offer"],local_parent=eid2)
+            self.assertEqual(resumed["state"],"CURRENT_OFFER_RECONCILED_NOT_CONSUMED")
+            self.assertEqual(resumed["kind"],"NATIVE_RESPONSE_WAIT")
+            self.assertEqual(resumed["prior_phase"],"CLAIM")
+            self.assertEqual(resumed["execution_id"],eid2)
+            self.assertEqual(resumed["prior_run_id"],first.run)
+            self.assertEqual(resumed["offer_sha256"],init2["offer"]["offer_sha256"])
+            self.assertFalse(resumed["dispatch_consumed"])
+            self.assertFalse(resumed["native_executor_activation_attested"])
+            self.assertEqual(m["recovery_attempts_readback"](second,eid2,[]),0)
+            self.assertEqual(len(rows),2)
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_CONTINUATION_SUCCESSOR_CURSOR_UNVERIFIED"):
+                m["read_pending_recovery_route"](second,eid2,mandate,prior,
+                    {**init2["offer"],"offer_sha256":"f"*64},local_parent=eid2)
+            rows[1]["issue_url"]="https://api.github.com/repos/fixture/recovery/issues/9"
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_PENDING_WAIT_TRANSPORT_UNVERIFIED"):
+                m["read_pending_recovery_route"](second,eid2,mandate,prior,init2["offer"],local_parent=eid2)
+            print("LF_NATIVE_PENDING_WAIT_SUCCESSOR_PG17_PASS fresh_offer=true prior_pin=true wrong_parent_refused=true foreign_transport_refused=true no_activation_claim=true",flush=True)
+
+
     def test_native_candidate_repairs_non_alias_against_independent_oracle(self):
         import base64
         head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=p.ROOT,text=True).strip()
