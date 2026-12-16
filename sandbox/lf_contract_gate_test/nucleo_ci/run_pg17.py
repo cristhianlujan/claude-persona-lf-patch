@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the actual LF/SALY migrations and 17 autopruebas in a disposable PG17 container."""
 import argparse
+import base64
 import hashlib
 import json
 import pathlib
@@ -384,6 +385,37 @@ def replay_governed_migration(container,path,migration_sql,*,admitted=None,
 
 def sql_literal(value):
     return "'" + value.replace("'", "''") + "'"
+
+def r_p2_signed_fixture():
+    """Ephemeral local RSA key; never a GitHub credential or a production pin."""
+    def b64(value):
+        return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+    with tempfile.TemporaryDirectory(prefix="lf-r-p2-") as tmp:
+        key = str(pathlib.Path(tmp) / "fixture.pem")
+        subprocess.run(["openssl","genpkey","-algorithm","RSA","-pkeyopt","rsa_keygen_bits:2048","-out",key],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        modulus = subprocess.check_output(["openssl","rsa","-in",key,"-noout","-modulus"], text=True).strip().split("=",1)[1]
+        now = int(time.time())
+        claims = {"iss":"https://token.actions.githubusercontent.com",
+                  "aud":"lf-profiles-governance-caller-v1",
+                  "repository":"cristhianlujan/claude-persona-lf-patch","repository_id":"1244397752",
+                  "repository_owner_id":"259964988","actor_id":"259964988","ref":"refs/heads/main",
+                  "workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",
+                  "event_name":"issues","environment":"lf-edge-deploy","workflow_sha":"a"*40,
+                  "run_id":"999000001","run_attempt":"1","iat":now,"nbf":now-1,"exp":now+180}
+        def sign(material):
+            preimage = (b64(json.dumps({"alg":"RS256","kid":"R_P2_ISOLATED_FIXTURE"},separators=(",",":")).encode())+"."+
+                        b64(json.dumps(material,separators=(",",":")).encode())).encode()
+            signature = subprocess.run(["openssl","dgst","-sha256","-sign",key],input=preimage,capture_output=True,check=True,timeout=10).stdout
+            return preimage.decode()+"."+b64(signature)
+        tokens = {"valid":sign(claims),"other":sign({**claims,"run_id":"999000002"}),
+                  "wrong_owner":sign({**claims,"run_id":"999000003","actor_id":"1"}),
+                  "expired":sign({**claims,"run_id":"999000004","exp":now-1})}
+    sql = ("INSERT INTO private.lf_pg01_oidc_jwks_v1(kid,kty,n,e,issuer,source_ref) VALUES "
+           "('R_P2_ISOLATED_FIXTURE','RSA',decode("+sql_literal(modulus)+",'hex'),decode('010001','hex'),"
+           "'https://token.actions.githubusercontent.com','pg17://ephemeral-test-key');\n")
+    return sql+"\n".join("SET LOCAL lf.r_p2_"+k+" = "+sql_literal(v)+";" for k,v in tokens.items())+"\n"
+
 
 def suite_sql(mutate=False):
     out = ["BEGIN;", "DO $parity$\nBEGIN\n IF EXISTS(SELECT * FROM lf_ops.reglas EXCEPT ALL SELECT * FROM lf_ops.v_reglas_compat_v1 WHERE id IS NOT NULL) OR\n    EXISTS(SELECT * FROM lf_ops.v_reglas_compat_v1 WHERE id IS NOT NULL EXCEPT ALL SELECT * FROM lf_ops.reglas)\n THEN RAISE EXCEPTION 'AM_COEX_LEGACY_PARITY_FAILED'; END IF;\n IF EXISTS(SELECT codigo FROM lf_ops.v_reglas_compat_v1 GROUP BY codigo HAVING count(*)>1)\n THEN RAISE EXCEPTION 'AM_COEX_DUPLICATE_CODE'; END IF;\n RAISE NOTICE 'AM_COEX_LEGACY_PARITY_OK';\nEND $parity$;\n"]
@@ -1653,9 +1685,19 @@ INSERT INTO transversal.decision_log VALUES
                         or psql(name, r_p1_snapshot).stdout.strip() != r_p1_before):
                     raise RuntimeError("R_P1B_PG17_OR_HISTORY_FAILED")
             if r_p2:
-                r_p2_result = psql(name, (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text(encoding="utf-8"), check=False)
+                source = (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text(encoding="utf-8")
+                r_p2_result = psql(name, source.replace("BEGIN;", "BEGIN;\n"+r_p2_signed_fixture(),1), check=False)
                 print(r_p2_result.stdout + r_p2_result.stderr, flush=True)
-                if r_p2_result.returncode or "R_P2_PG17_NEGATIVE_PASS 6/6" not in r_p2_result.stderr:
+                if r_p2_result.returncode or "R_P2_PG17_PASS 12/12" not in r_p2_result.stderr:
+                    # If the G05 positive failed, expose the hidden SQL error only in an
+                    # isolated diagnostic transaction. The actual candidate is not changed.
+                    if "R_P2_G05_POSITIVE" in r_p2_result.stderr:
+                        a = migration_sql.index("CREATE OR REPLACE FUNCTION private.fn_lf_typed_evidence_payload_valid_v3(")
+                        b = migration_sql.index("$function$;",a)+len("$function$;")
+                        diagnostic = migration_sql[a:b].replace("exception when others then return false;","exception when others then raise;")
+                        probe = json.dumps({"schema_version":"LF_NUCLEO_RULE_REQUEST_V1","op":"proponer","regla":"R_P2_PROBE","expected_version":0,"expected_hash":None,"payload":{"codigo":"R_P2_PROBE"}})
+                        rd = psql(name,"BEGIN;\n"+diagnostic+"\nSELECT schema_version,required_keys,active FROM private.lf_typed_evidence_schema_registry_v3;\nSELECT private.fn_lf_typed_evidence_payload_valid_v3('LF_NUCLEO_RULE_REQUEST_V1',"+sql_literal(probe)+"::jsonb);\nROLLBACK;",check=False)
+                        print("R_P2_G05_ISOLATED_DIAGNOSTIC",rd.stdout+rd.stderr,flush=True)
                     raise RuntimeError("R_P2_PG17_FAILED")
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)
