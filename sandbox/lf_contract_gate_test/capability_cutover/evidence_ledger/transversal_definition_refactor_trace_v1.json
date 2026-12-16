@@ -261,563 +261,1038 @@
     "G01": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/0",
       "owner": "J",
-      "target": "/blocks/J/mechanism",
-      "disposition": "ABSORBED_BY_OWNER"
+      "target": "/blocks/G/mechanism",
+      "disposition": "ABSORBED_BY_OWNER",
+      "targets": [
+        "/blocks/G/mechanism",
+        "/blocks/J/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G02": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/1",
       "owner": "G",
-      "target": "/blocks/G/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/context_contract/base",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/context_contract/base"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G03": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/2",
       "owner": "G",
-      "target": "/blocks/G/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/context_contract/working",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/context_contract/working"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G04": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/3",
       "owner": "G",
-      "target": "/blocks/G/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/context_contract/working",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/context_contract/working"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G05": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/4",
       "owner": "G",
-      "target": "/blocks/G/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/context_contract/delta",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/context_contract/delta"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G06": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/5",
       "owner": "G",
-      "target": "/blocks/G/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/context_contract/lifetime",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/context_contract/lifetime"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G07": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/6",
       "owner": "G",
-      "target": "/blocks/G/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/context_contract/delta",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/context_contract/delta"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G08": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/7",
       "owner": "L",
       "target": "/blocks/L/mechanism",
-      "disposition": "ABSORBED_BY_OWNER"
+      "disposition": "ABSORBED_BY_OWNER",
+      "targets": [
+        "/blocks/L/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G09": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/8",
       "owner": "G",
-      "target": "/blocks/G/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/context_contract/transport",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/context_contract/transport",
+        "/blocks/J/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G10": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/9",
       "owner": "G",
-      "target": "/blocks/G/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/blocks/G/persistence",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/G/persistence"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G11": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/10",
       "owner": "I",
-      "target": "/blocks/I/mechanism",
-      "disposition": "ABSORBED_BY_OWNER"
+      "target": "/common/recovery_contract/durable_minimum",
+      "disposition": "ABSORBED_BY_OWNER",
+      "targets": [
+        "/common/recovery_contract/durable_minimum",
+        "/common/recovery_contract/resume"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G12": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/11",
       "owner": "J",
       "target": "/blocks/J/mechanism",
-      "disposition": "ABSORBED_BY_OWNER"
+      "disposition": "ABSORBED_BY_OWNER",
+      "targets": [
+        "/blocks/J/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G13": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/12",
       "owner": "G",
-      "target": "/blocks/G/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/context_contract/transport",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/context_contract/transport"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G14": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/13",
       "owner": "G",
-      "target": "/blocks/G/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/context_contract/lifetime",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/context_contract/lifetime"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "G15": {
       "source": "/transversal_methodology/additional_transversal_requirements/G/items/14",
       "owner": "M",
       "target": "/blocks/M/mechanism",
-      "disposition": "ABSORBED_BY_OWNER"
+      "disposition": "ABSORBED_BY_OWNER",
+      "targets": [
+        "/blocks/M/mechanism",
+        "/qualification/cases/Q-M/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "H01": {
       "source": "/transversal_methodology/additional_transversal_requirements/H/items/0",
       "owner": "H",
-      "target": "/blocks/H/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/identity_lineage/correlation",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/identity_lineage/correlation"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "H02": {
       "source": "/transversal_methodology/additional_transversal_requirements/H/items/1",
       "owner": "H",
       "target": "/blocks/H/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/H/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "H03": {
       "source": "/transversal_methodology/additional_transversal_requirements/H/items/2",
       "owner": "H",
-      "target": "/blocks/H/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/qualification/cases/Q-H/criteria",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/qualification/cases/Q-H/criteria",
+        "/common/identity_lineage/correlation"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "H04": {
       "source": "/transversal_methodology/additional_transversal_requirements/H/items/3",
       "owner": "H",
       "target": "/blocks/H/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/H/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "H05": {
       "source": "/transversal_methodology/additional_transversal_requirements/H/items/4",
       "owner": "J",
       "target": "/blocks/J/mechanism",
-      "disposition": "ABSORBED_BY_OWNER"
+      "disposition": "ABSORBED_BY_OWNER",
+      "targets": [
+        "/blocks/J/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "H06": {
       "source": "/transversal_methodology/additional_transversal_requirements/H/items/5",
       "owner": "H",
-      "target": "/blocks/H/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/blocks/H/persistence",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/H/persistence",
+        "/blocks/H/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "I01": {
       "source": "/transversal_methodology/additional_transversal_requirements/I/items/0",
       "owner": "I",
-      "target": "/blocks/I/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/recovery_contract/resume",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/recovery_contract/resume"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "I02": {
       "source": "/transversal_methodology/additional_transversal_requirements/I/items/1",
       "owner": "I",
-      "target": "/blocks/I/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/recovery_contract/failure",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/recovery_contract/failure",
+        "/blocks/I/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "I03": {
       "source": "/transversal_methodology/additional_transversal_requirements/I/items/2",
       "owner": "I",
-      "target": "/blocks/I/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/recovery_contract/budget",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/recovery_contract/budget",
+        "/blocks/I/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "I04": {
       "source": "/transversal_methodology/additional_transversal_requirements/I/items/3",
       "owner": "L",
       "target": "/blocks/L/mechanism",
-      "disposition": "ABSORBED_BY_OWNER"
+      "disposition": "ABSORBED_BY_OWNER",
+      "targets": [
+        "/blocks/L/mechanism",
+        "/blocks/I/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "I05": {
       "source": "/transversal_methodology/additional_transversal_requirements/I/items/4",
       "owner": "I",
-      "target": "/blocks/I/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/recovery_contract/durable_minimum",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/recovery_contract/durable_minimum",
+        "/common/recovery_contract/resume"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "I06": {
       "source": "/transversal_methodology/additional_transversal_requirements/I/items/5",
       "owner": "F",
-      "target": "/blocks/F/mechanism",
-      "disposition": "ABSORBED_BY_OWNER"
+      "target": "/common/compatibility/in_flight",
+      "disposition": "ABSORBED_BY_OWNER",
+      "targets": [
+        "/common/compatibility/in_flight",
+        "/blocks/F/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "I07": {
       "source": "/transversal_methodology/additional_transversal_requirements/I/items/6",
       "owner": "I",
-      "target": "/blocks/I/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/recovery_contract/failure",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/recovery_contract/failure",
+        "/blocks/I/recovery"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "J01": {
       "source": "/transversal_methodology/additional_transversal_requirements/J/items/0",
       "owner": "J",
       "target": "/blocks/J/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/J/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "J02": {
       "source": "/transversal_methodology/additional_transversal_requirements/J/items/1",
       "owner": "J",
-      "target": "/blocks/J/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/blocks/J/responsibility",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/J/responsibility",
+        "/blocks/J/scalability"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "J03": {
       "source": "/transversal_methodology/additional_transversal_requirements/J/items/2",
       "owner": "J",
-      "target": "/blocks/J/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/query_modes/EXACT_HISTORICAL",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/query_modes/EXACT_HISTORICAL",
+        "/blocks/J/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "J04": {
       "source": "/transversal_methodology/additional_transversal_requirements/J/items/3",
       "owner": "C",
       "target": "/blocks/C/mechanism",
-      "disposition": "ABSORBED_BY_OWNER"
+      "disposition": "ABSORBED_BY_OWNER",
+      "targets": [
+        "/blocks/C/mechanism",
+        "/blocks/C/efficiency"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "J05": {
       "source": "/transversal_methodology/additional_transversal_requirements/J/items/4",
       "owner": "J",
       "target": "/blocks/J/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/J/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "J06": {
       "source": "/transversal_methodology/additional_transversal_requirements/J/items/5",
       "owner": "J",
       "target": "/blocks/J/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/J/mechanism",
+        "/blocks/J/persistence"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "J07": {
       "source": "/transversal_methodology/additional_transversal_requirements/J/items/6",
       "owner": "J",
       "target": "/blocks/J/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/J/mechanism",
+        "/qualification/cases/Q-M/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "K01": {
       "source": "/transversal_methodology/additional_transversal_requirements/K/items/0",
       "owner": "K",
       "target": "/blocks/K/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/K/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "K02": {
       "source": "/transversal_methodology/additional_transversal_requirements/K/items/1",
       "owner": "K",
       "target": "/blocks/K/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/K/mechanism",
+        "/blocks/K/efficiency",
+        "/common/recovery_contract/failure"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "K03": {
       "source": "/transversal_methodology/additional_transversal_requirements/K/items/2",
       "owner": "K",
-      "target": "/blocks/K/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/blocks/K/efficiency",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/K/efficiency"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "K04": {
       "source": "/transversal_methodology/additional_transversal_requirements/K/items/3",
       "owner": "I",
-      "target": "/blocks/I/mechanism",
-      "disposition": "ABSORBED_BY_OWNER"
+      "target": "/blocks/K/mechanism",
+      "disposition": "ABSORBED_BY_OWNER",
+      "targets": [
+        "/blocks/K/mechanism",
+        "/blocks/I/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "K05": {
       "source": "/transversal_methodology/additional_transversal_requirements/K/items/4",
       "owner": "I",
       "target": "/blocks/I/mechanism",
-      "disposition": "ABSORBED_BY_OWNER"
+      "disposition": "ABSORBED_BY_OWNER",
+      "targets": [
+        "/blocks/I/mechanism",
+        "/blocks/D/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "L01": {
       "source": "/transversal_methodology/additional_transversal_requirements/L/items/0",
       "owner": "L",
       "target": "/blocks/L/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/L/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "L02": {
       "source": "/transversal_methodology/additional_transversal_requirements/L/items/1",
       "owner": "G",
-      "target": "/blocks/G/mechanism",
-      "disposition": "ABSORBED_BY_OWNER"
+      "target": "/common/context_contract/base",
+      "disposition": "ABSORBED_BY_OWNER",
+      "targets": [
+        "/common/context_contract/base",
+        "/common/context_contract/delta"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "L03": {
       "source": "/transversal_methodology/additional_transversal_requirements/L/items/2",
       "owner": "L",
       "target": "/blocks/L/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/L/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "L04": {
       "source": "/transversal_methodology/additional_transversal_requirements/L/items/3",
       "owner": "L",
       "target": "/blocks/L/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/L/mechanism",
+        "/blocks/I/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "L05": {
       "source": "/transversal_methodology/additional_transversal_requirements/L/items/4",
       "owner": "L",
-      "target": "/blocks/L/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/recovery_contract/budget",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/recovery_contract/budget",
+        "/qualification/cases/Q-L/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "L06": {
       "source": "/transversal_methodology/additional_transversal_requirements/L/items/5",
       "owner": "N",
       "target": "/blocks/N/mechanism",
-      "disposition": "ABSORBED_BY_OWNER"
+      "disposition": "ABSORBED_BY_OWNER",
+      "targets": [
+        "/blocks/N/mechanism",
+        "/blocks/L/mechanism",
+        "/common/compatibility/in_flight"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "M01": {
       "source": "/transversal_methodology/additional_transversal_requirements/M/items/0",
       "owner": "M",
       "target": "/blocks/M/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/M/mechanism",
+        "/blocks/H/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "M02": {
       "source": "/transversal_methodology/additional_transversal_requirements/M/items/1",
       "owner": "M",
-      "target": "/blocks/M/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/blocks/M/output",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/M/output",
+        "/blocks/D/output"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "M03": {
       "source": "/transversal_methodology/additional_transversal_requirements/M/items/2",
       "owner": "M",
       "target": "/blocks/M/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/M/mechanism",
+        "/qualification/cases/Q-M/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "M04": {
       "source": "/transversal_methodology/additional_transversal_requirements/M/items/3",
       "owner": "M",
-      "target": "/blocks/M/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/blocks/M/persistence",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/M/persistence"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "M05": {
       "source": "/transversal_methodology/additional_transversal_requirements/M/items/4",
       "owner": "M",
       "target": "/blocks/M/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/M/mechanism",
+        "/common/recovery_contract/failure"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "N01": {
       "source": "/transversal_methodology/additional_transversal_requirements/N/items/0",
       "owner": "N",
       "target": "/blocks/N/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/N/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "N02": {
       "source": "/transversal_methodology/additional_transversal_requirements/N/items/1",
       "owner": "N",
       "target": "/blocks/N/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/N/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "N03": {
       "source": "/transversal_methodology/additional_transversal_requirements/N/items/2",
       "owner": "N",
       "target": "/blocks/N/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/N/mechanism",
+        "/common/context_contract/working"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "N04": {
       "source": "/transversal_methodology/additional_transversal_requirements/N/items/3",
       "owner": "N",
       "target": "/blocks/N/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/N/mechanism",
+        "/blocks/C/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "N05": {
       "source": "/transversal_methodology/additional_transversal_requirements/N/items/4",
       "owner": "N",
       "target": "/blocks/N/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/N/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "N06": {
       "source": "/transversal_methodology/additional_transversal_requirements/N/items/5",
       "owner": "N",
       "target": "/blocks/N/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/N/mechanism",
+        "/common/query_modes/CURRENT"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O01": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/0",
       "owner": "O",
       "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/O/mechanism",
+        "/qualification/cases/Q-O/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O02": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/1",
       "owner": "O",
       "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/O/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O03": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/2",
       "owner": "O",
       "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/O/mechanism",
+        "/qualification/cases/Q-O/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O04": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/3",
       "owner": "O",
-      "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/blocks/O/preimplementation_impact_gate/assessment",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/O/preimplementation_impact_gate/assessment",
+        "/blocks/O/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O05": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/4",
       "owner": "O",
       "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/O/mechanism",
+        "/common/compatibility"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O06": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/5",
       "owner": "O",
-      "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/dispositions/NOT_DUE",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/dispositions/NOT_DUE",
+        "/blocks/D/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O07": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/6",
       "owner": "O",
-      "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/compatibility/in_flight",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/compatibility/in_flight",
+        "/common/legacy_rollout/rule"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O08": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/7",
       "owner": "O",
-      "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/common/dependency_semantics/operational",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/common/dependency_semantics/operational",
+        "/blocks/O/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O09": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/8",
       "owner": "O",
       "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/O/mechanism",
+        "/blocks/I/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O10": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/9",
       "owner": "O",
       "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/O/mechanism",
+        "/blocks/F/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O11": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/10",
       "owner": "O",
       "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/O/mechanism"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O12": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/11",
       "owner": "O",
-      "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/blocks/K/mechanism",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/K/mechanism",
+        "/common/recovery_contract/failure"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O13": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/12",
       "owner": "O",
-      "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/blocks/O/preimplementation_impact_gate/trigger",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/O/preimplementation_impact_gate/trigger",
+        "/blocks/O/preimplementation_impact_gate/assessment"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O14": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/13",
       "owner": "O",
-      "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/blocks/O/preimplementation_impact_gate/decision",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/O/preimplementation_impact_gate/decision"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O15": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/14",
       "owner": "O",
-      "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/blocks/O/preimplementation_impact_gate/decision",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/O/preimplementation_impact_gate/decision",
+        "/qualification/cases/Q-O/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O16": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/15",
       "owner": "O",
-      "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/blocks/O/preimplementation_impact_gate/assessment",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/O/preimplementation_impact_gate/assessment",
+        "/qualification/cases/Q-O/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     "O17": {
       "source": "/transversal_methodology/additional_transversal_requirements/O/items/16",
       "owner": "O",
-      "target": "/blocks/O/mechanism",
-      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION"
+      "target": "/blocks/O/preimplementation_impact_gate/decision",
+      "disposition": "REPLACED_BY_CANONICAL_SPECIFICATION",
+      "targets": [
+        "/blocks/O/preimplementation_impact_gate/decision",
+        "/common/legacy_rollout/rule",
+        "/qualification/cases/Q-F/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     }
   },
   "acceptance_map": [
     {
       "source": "/transversal_methodology/acceptance/0",
       "target": "Q-A",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-A/criteria",
+        "/qualification/cases/Q-C/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/acceptance/1",
       "target": "Q-A",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-A/criteria",
+        "/qualification/cases/Q-B/criteria",
+        "/qualification/cases/Q-F/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/acceptance/2",
       "target": "Q-A",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-A/criteria",
+        "/qualification/cases/Q-H/criteria",
+        "/qualification/cases/Q-I/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/acceptance/3",
       "target": "Q-A",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-A/criteria",
+        "/qualification/cases/Q-L/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/acceptance/4",
       "target": "Q-L",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-L/criteria",
+        "/qualification/cases/Q-I/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/acceptance/5",
       "target": "Q-F",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-F/criteria",
+        "/qualification/cases/Q-E/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/acceptance/6",
       "target": "Q-M",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-M/criteria",
+        "/qualification/cases/Q-A/criteria",
+        "/qualification/cases/Q-C/criteria",
+        "/qualification/cases/Q-F/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/acceptance/7",
       "target": "Q-B",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-B/criteria",
+        "/qualification/cases/Q-C/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/acceptance/8",
       "target": "Q-O",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-O/criteria",
+        "/qualification/cases/Q-F/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/acceptance/9",
       "target": "Q-G",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-G/criteria",
+        "/qualification/cases/Q-J/criteria",
+        "/qualification/cases/Q-M/criteria",
+        "/qualification/cases/Q-N/criteria",
+        "/qualification/cases/Q-I/criteria",
+        "/qualification/cases/Q-H/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/acceptance/10",
       "target": "Q-I",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-I/criteria",
+        "/qualification/cases/Q-H/criteria",
+        "/qualification/cases/Q-K/criteria",
+        "/qualification/cases/Q-L/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/acceptance/11",
       "target": "Q-O",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-O/criteria",
+        "/qualification/cases/Q-F/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/semantic_descriptor/acceptance/0",
       "target": "Q-C",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-C/criteria",
+        "/qualification/cases/Q-B/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/semantic_descriptor/acceptance/1",
       "target": "Q-A",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-A/criteria",
+        "/qualification/cases/Q-N/criteria",
+        "/qualification/cases/Q-L/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/semantic_descriptor/acceptance/2",
-      "target": "Q-N",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "target": "Q-B",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-B/criteria",
+        "/qualification/cases/Q-C/criteria",
+        "/qualification/cases/Q-N/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/semantic_descriptor/acceptance/3",
       "target": "Q-B",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-B/criteria",
+        "/qualification/cases/Q-J/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/semantic_descriptor/acceptance/4",
       "target": "Q-F",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-F/criteria",
+        "/qualification/cases/Q-B/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/transversal_methodology/semantic_descriptor/acceptance/5",
       "target": "Q-M",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-M/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/dynamic_composition/scalability_acceptance/0",
       "target": "Q-C",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-C/criteria",
+        "/qualification/cases/Q-D/criteria",
+        "/qualification/cases/Q-E/criteria",
+        "/qualification/cases/Q-N/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/dynamic_composition/scalability_acceptance/1",
-      "target": "Q-N",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "target": "Q-C",
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-C/criteria",
+        "/qualification/cases/Q-N/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/dynamic_composition/scalability_acceptance/2",
       "target": "Q-F",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-F/criteria",
+        "/qualification/cases/Q-I/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/dynamic_composition/scalability_acceptance/3",
       "target": "Q-D",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-D/criteria",
+        "/qualification/cases/Q-C/criteria",
+        "/qualification/cases/Q-I/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     },
     {
       "source": "/dynamic_composition/scalability_acceptance/4",
       "target": "Q-M",
-      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION"
+      "disposition": "ABSORBED_BY_CANONICAL_QUALIFICATION",
+      "targets": [
+        "/qualification/cases/Q-M/criteria",
+        "/qualification/cases/Q-C/criteria",
+        "/qualification/cases/Q-G/criteria",
+        "/qualification/cases/Q-E/criteria"
+      ],
+      "semantic_review": "AUTHOR_REVIEWED_CANDIDATE"
     }
   ],
   "section_dispositions": [
@@ -912,5 +1387,120 @@
       "owner": "E"
     }
   ],
-  "verification": "Structural readback and mapping counts only; semantic no-loss independent review still required."
+  "verification": "Structural readback and mapping counts only; semantic no-loss independent review still required.",
+  "semantic_audit": {
+    "status": "AUTHOR_DOCUMENTARY_REVIEW_CORRECTED_NOT_INDEPENDENT_QUALIFICATION",
+    "reviewed_ref": "d61aad04453950e6eded639c5fb8fc3e2fe9ee14",
+    "baseline_ref": "8a385894c38ef868ec16a8e8dd4ae991e261105a",
+    "issues": [
+      {
+        "id": "AS01",
+        "owners": [
+          "A",
+          "C",
+          "D",
+          "E"
+        ],
+        "change": "Restore full declaration-only extension and end-to-end acceptance",
+        "status": "CORRECTED_IN_CANDIDATE"
+      },
+      {
+        "id": "AS02",
+        "owners": [
+          "B",
+          "F"
+        ],
+        "change": "Explicit qualification of both creators",
+        "status": "CORRECTED_IN_CANDIDATE"
+      },
+      {
+        "id": "AS03",
+        "owners": [
+          "F"
+        ],
+        "change": "Precise source and destination pointers",
+        "status": "CORRECTED_IN_CANDIDATE"
+      },
+      {
+        "id": "AS04",
+        "owners": [
+          "G",
+          "J",
+          "M"
+        ],
+        "change": "J owns cache and batched reads",
+        "status": "CORRECTED_IN_CANDIDATE"
+      },
+      {
+        "id": "AS05",
+        "owners": [
+          "E",
+          "N"
+        ],
+        "change": "Technical verification cannot substitute required Juez",
+        "status": "CORRECTED_IN_CANDIDATE"
+      },
+      {
+        "id": "AS06",
+        "owners": [
+          "F"
+        ],
+        "change": "Source/target semantic author review; independent review still open",
+        "status": "CORRECTED_IN_CANDIDATE"
+      },
+      {
+        "id": "AS07",
+        "owners": [
+          "M"
+        ],
+        "change": "Restore token and comparable workload measurements",
+        "status": "CORRECTED_IN_CANDIDATE"
+      },
+      {
+        "id": "AS08",
+        "owners": [
+          "C"
+        ],
+        "change": "Generic adapter, no per-provider wiring",
+        "status": "CORRECTED_IN_CANDIDATE"
+      },
+      {
+        "id": "AS09",
+        "owners": [
+          "A",
+          "D",
+          "N"
+        ],
+        "change": "Missing input is not invalid topology; dispatch is not authority",
+        "status": "CORRECTED_IN_CANDIDATE"
+      },
+      {
+        "id": "AS10",
+        "owners": [
+          "E",
+          "L",
+          "H"
+        ],
+        "change": "Distinguish evidence-item identity from occurrence",
+        "status": "CORRECTED_IN_CANDIDATE"
+      },
+      {
+        "id": "AS11",
+        "owners": [
+          "O",
+          "K",
+          "J",
+          "N"
+        ],
+        "change": "Explicit invalidation, fallback, lost coverage and provenance",
+        "status": "CORRECTED_IN_CANDIDATE"
+      }
+    ],
+    "validation": "74 source and precise target mappings; 23 acceptance mappings. Structural pointer checks and author semantic review only.",
+    "residuals": [
+      "Independent review unperformed",
+      "Six technical decisions remain open",
+      "No live tests, activation or physical retirement"
+    ]
+  }
 }
