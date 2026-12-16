@@ -1845,8 +1845,23 @@ def native_setup_failure_before_admission(source,log):
                 "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=", "LF_RECOVERY_INCIDENT=",
                 "NATIVE_PG17_PARENT_TERMINAL=")):
             return False
-        funcs={n.name:n for n in ast.parse(source).body if isinstance(n,ast.FunctionDef)}
         lines=source.splitlines()
+        try:
+            tree=ast.parse(source)
+        except SyntaxError as exc:
+            # A source file that cannot be parsed cannot reach any admission.
+            # Accept it only when the terminal Actions traceback binds the exact
+            # runner path, source line and SyntaxError message.
+            if not isinstance(exc.lineno,int) or not (0<exc.lineno<=len(lines)):
+                return False
+            normalized=re.sub(r'(?m)^\\S+Z[ \\t]+','',log)
+            terminal=normalized.rsplit("Traceback (most recent call last):",1)[-1]
+            source_line=lines[exc.lineno-1].strip()
+            pattern=(r'File "[^"\\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\\.py", line '
+                     +str(exc.lineno)+r'[ \\t]*\\n[ \\t]*'+re.escape(source_line)+r'[ \\t]*\\n'
+                     +r'(?:[ \\t]*[~^]+[ \\t]*\\n)*SyntaxError: '+re.escape(exc.msg)+r'[ \\t]*$')
+            return re.search(pattern,terminal,re.M) is not None
+        funcs={n.name:n for n in tree.body if isinstance(n,ast.FunctionDef)}
         def frame(function,statement):
             matches=re.findall(r'File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in '
                                +function+r'\s*\n[^\n]*'+re.escape(statement),log)
