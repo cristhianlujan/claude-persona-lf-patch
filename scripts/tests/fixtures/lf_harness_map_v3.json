@@ -1,0 +1,43 @@
+[
+  {
+    "number": 1,
+    "state": "open",
+    "body": "prefix <!-- LF_NATIVE_OPERATION_CONFIG -->\n\n<!-- harness-map:start -->\n{\"schema_version\":3,\"primary_block\":\"I\",\"blocks\":[\"I\",\"H\"],\"tramo\":\"T04\",\"decision\":\"espera\",\"modules\":[\"D07\"],\"absorbed_by\":null,\"depends_on\":[\"PR#2\"],\"blocked_by\":[\"qualification_only_no_merge\"]}\n<!-- harness-map:end -->",
+    "labels": [
+      {
+        "name": "blk:I"
+      },
+      {
+        "name": "blk:H"
+      },
+      {
+        "name": "t:T04"
+      },
+      {
+        "name": "dec:espera"
+      }
+    ]
+  },
+  {
+    "number": 2,
+    "state": "open",
+    "body": "prefix <!-- LF_NATIVE_OPERATION_CONFIG -->\n\n<!-- harness-map:start -->\n{\"schema_version\":3,\"primary_block\":\"H\",\"blocks\":[\"H\"],\"tramo\":\"T04\",\"decision\":\"integra\",\"modules\":[\"D07\"],\"absorbed_by\":null,\"depends_on\":[],\"blocked_by\":[]}\n<!-- harness-map:end -->",
+    "labels": [
+      {
+        "name": "blk:H"
+      },
+      {
+        "name": "t:T04"
+      },
+      {
+        "name": "dec:integra"
+      }
+    ]
+  },
+  {
+    "number": 3,
+    "state": "open",
+    "body": "unclassified",
+    "labels": []
+  }
+]
