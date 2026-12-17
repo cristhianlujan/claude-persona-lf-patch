@@ -2355,6 +2355,31 @@ END $normative_promote$;
                          "D06_P3B_FIXTURE_RESIDUE", {"action":"Rollback all isolated fixtures."})
             print("D06_P3B_PG17_CASES " + str(sum(row.get("ok") is True for row in rows)) + "/" + str(len(cases)), flush=True)
             report.raise_if_failed()
+            # D07c.3: project actual PG17 D06 receipts, not hand-built PASS
+            # or a substitute for the missing governed actuator.
+            project=runpy.run_path(str(HERE.parent/"transversal_assets/d07_ci_repair_order.py"))["project_ci_repair_order"]
+            d07_cases={"stalled":"TIMEOUT_RETRY_CI_STALLED",
+                       "pending_deadline":"TIMEOUT_RETRY_CI_WAIT_EXPIRED",
+                       "repair":"TESTING_OBLIGATIONS_CI_JOB_FAILED",
+                       "expired_wait":"TIMEOUT_RETRY_CI_READER_EXHAUSTED","empty_legacy":None}
+            d07_report=common["ValidationReport"](tuple(d07_cases),name="d07-ci-repair-order-pg17")
+            for case,code in d07_cases.items():
+                def evaluate(report,case=case,code=code):
+                    row=next(x for x in rows if x["name"]==case)
+                    r=row["response"]
+                    order=project({"execution_id":r["execution_id"],"step_id":r["step_id"],"event":r["event"],
+                                   "ci_run_id":r["d06_ci"]["requested_run_id"]},r)
+                    valid=(order is None if code is None else
+                        order["transition_receipt_sha256"]==r["receipt_sha256"]
+                        and order["ci_receipt_sha256"]==r["d06_ci"]["receipt_sha256"]
+                        and order["actions"]==r["d06_ci"]["repair"]["actions"]
+                        and any(x["code"]==code for x in order["actions"]))
+                    report.check(case,valid,"D07_CI_ORDER_PG17_FAILED",
+                        {"action":"Recover exact source and preserve all normative actions.","case":case})
+                    print("D07_CI_ORDER_PG17_CASE "+json.dumps({"case":case,"ok":bool(valid),"order":order}),flush=True)
+                d07_report.run_domain(case,evaluate)
+            d07_report.raise_if_failed()
+            print("D07_CI_ORDER_PG17_PASS 5/5; projection only; no repair authority",flush=True)
             tick=run_cmd([sys.executable, "-m", "unittest", "discover", "-s",
                 str(HERE.parent / "profile_execution_runtime"), "-p", "test_profile_resume_issue_request.py", "-k", "test_p3b_ci_tick"], check=False)
             print(tick.stdout + tick.stderr, flush=True)

@@ -2874,7 +2874,8 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
     return action_required("CANONICAL_NEXT_CONTRACT_REQUIRED")
 
 
-def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=None, refresh=None, persist=None):
+def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=None, refresh=None, persist=None,
+                              admitted_recovery=None):
     """Existing dispatch invocation consumes all bounded WAIT ticks.
     No new workflow, no manual Issue, no change to effect authority.
     The SQL receipt owns the deadline and the next tick; the runner never
@@ -2890,6 +2891,7 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
     bound_run = str(request["ci_run_id"]) if request.get("ci_run_id") is not None else None
     receipt_refs = []
     previous_tick = None
+    repair_readbacks = []
     while True:
         try:
             code, reply = send(request, headers)
@@ -2926,8 +2928,59 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                              "run_id":current_run,"deadline":ci.get("deadline")})
         persist({"phase":"HARNESS_CI_DISPATCH_TICK","execution_id":payload.get("execution_id"),
                  "reply":reply,"ci_tick_receipts":list(receipt_refs),"effect_authority":False})
+        if result.get("decision")=="REPAIR" and ci.get("decision")!="LEGACY":
+            # Trusted runtime dependency only. Never derive a recovery port,
+            # budget, or actuator from the Issue body or CI response.
+            base=Path(__file__).resolve().parents[1]/"sandbox/lf_contract_gate_test"
+            project=runpy.run_path(str(base/"transversal_assets/d07_ci_repair_order.py"))["project_ci_repair_order"]
+            def blocked(reason,action,order=None,detail=None):
+                value={"outcome":"BLOCKED","code":reason,"action":action,
+                    "effect_authority":False,"terminal_response_allowed":False,
+                    "next_action":"RECOVER_AUTHORIZED_CONTINUATION","repair_order":order,
+                    "ci_tick_receipts":receipt_refs,"d07_readbacks":repair_readbacks}
+                if detail is not None:value["detail"]=detail
+                persist({"phase":"HARNESS_D07_REPAIR_HANDOFF","execution_id":request.get("execution_id"),
+                         "reply":value,"effect_authority":False})
+                return 409,value
+            try:
+                order=project(request,result)
+            except RuntimeError as exc:
+                return blocked("D07_CI_ORDER_INVALID","Recover the exact normative receipt.",
+                               detail={"failures":getattr(exc,"failures",[])})
+            if admitted_recovery is None:
+                return blocked("D07_RECOVERY_PORT_UNAVAILABLE",
+                    "Recover the existing admitted D07 carrier and its authoritative budget; "
+                    "do not infer repair from an OIDC transition receipt.",order)
+            if repair_readbacks:
+                # A fresh transition is indispensable, but another REPAIR is
+                # not proof of a new material delta or authorized successor.
+                return blocked("D07_CI_REVALIDATION_REPAIR_REQUIRED",
+                    "Reconcile the persisted recovery receipt and authorized successor; "
+                    "never repeat a repair on the old run/attempt pin.",order)
+            engine=runpy.run_path(str(base/"adaptive_harness/native_operational_pg17/runner.py"))
+            try:
+                rb=engine["consume_d06_ci_repair_order"](admitted_recovery,request,result,order)
+            except (RuntimeError,KeyError,ValueError) as exc:
+                return blocked("D07_ADMITTED_RECOVERY_UNVERIFIED",
+                    "Recover the competent same-carrier port and readback; do not reset the budget.",order,
+                    {"code":str(exc)})
+            repair_readbacks.append(rb)
+            if rb.get("state")!="REVALIDATED":
+                exhausted=rb.get("state")=="BUDGET_EXHAUSTED"
+                return blocked("D07_REPAIR_BUDGET_EXHAUSTED" if exhausted else "D07_REPAIR_NOT_REVALIDATED",
+                    "Recover the governed budget disposition; do not retry." if exhausted
+                    else "Consume the recorded recovery checkpoint; no terminal success is attested.",order)
+            persist({"phase":"HARNESS_D07_REVALIDATED","execution_id":request["execution_id"],
+                     "order":order,"readback":rb,"effect_authority":False})
+            # Only the official transition can decide the next state. The
+            # existing attempt/run binding is preserved, never overwritten.
+            request["event_id"]=order["event_id"]
+            request["ci_run_id"]=bound_run
+            headers=refresh()
+            continue
         if result.get("decision")!="WAIT":
-            return code, {**reply,"ci_tick_receipts":receipt_refs}
+            return code, {**reply,"ci_tick_receipts":receipt_refs,
+                          **({"d07_readbacks":repair_readbacks} if repair_readbacks else {})}
         wait=ci.get("wait")
         try:
             if not isinstance(wait,dict) or wait.get("retry_allowed") is not True or wait.get("next_action")!="RECONSULT_SAME_SUBJECT" or not wait.get("timeout_action"):

@@ -122,16 +122,25 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                             "next_tick_at":(initial+dt.timedelta(seconds=5 if i==1 else 15)).isoformat(),
                             "timeout_action":"D07: recuperar lectura"}
             else:
-                ci["repair"]={"next_action":"D07_CORRECT_SAME_CARRIER"}
+                ci.update(schema_version="LF_D06_TRANSITION_CI_V1",decision="CORREGIR",transition_decision="REPAIR",
+                    legacy_decision="ALLOW_WITH_UNDETERMINED",package_digest="c"*64,source_verified=False,
+                    g05_verified=False,source_refs=[],read_failures=[{"code":"CI_READER_UNAVAILABLE"}],
+                    repair={"next_action":"D07_CORRECT_SAME_CARRIER","effect_authority":False,
+                            "actions":[{"code":"TIMEOUT_RETRY_CI_READER_EXHAUSTED","action":"Recuperar lector"}]})
             return 200,{"outcome":"OK","effect_authority":False,"result":{
+                "execution_id":"EXEC-P3B","step_id":"intake","event":"ENTER",
                 "decision":"WAIT" if i<3 else "REPAIR","receipt_sha256":"b"*64,"d06_ci":ci,
-                "occurrence":{"event_id":"lf-harness://transition/fixture"}}}
+                "occurrence":{"event_id":"lf-harness://transition/fixture"},"effect_authority":False}}
         def sleep(n):
             sleeps.append(n);now[0]+=dt.timedelta(seconds=n)
-        code,reply=helper({"op":"transition_decide","execution_id":"EXEC-P3B","ci_run_id":"9001"},{"authorization":"Bearer fixture"},
+        code,reply=helper({"op":"transition_decide","execution_id":"EXEC-P3B","step_id":"intake",
+                           "event":"ENTER","ci_run_id":"9001"},{"authorization":"Bearer fixture"},
                           send=send,now=lambda:now[0],sleep=sleep,refresh=lambda:{},persist=records.append)
-        self.assertEqual(code,200);self.assertEqual(reply["result"]["decision"],"REPAIR")
-        self.assertEqual(sleeps,[5,10]);self.assertEqual(len(records),3)
+        self.assertEqual((code,reply["code"]),(409,"D07_RECOVERY_PORT_UNAVAILABLE"))
+        self.assertFalse(reply["terminal_response_allowed"])
+        self.assertEqual(reply["repair_order"]["actions"][0]["code"],"TIMEOUT_RETRY_CI_READER_EXHAUSTED")
+        self.assertEqual(reply["d07_readbacks"],[])
+        self.assertEqual(sleeps,[5,10]);self.assertEqual(len(records),4)
         self.assertTrue(all(c["ci_run_id"]=="9001" for c in calls))
         self.assertTrue(all(c["event_id"]=="lf-harness://transition/fixture" for c in calls[1:]))
         self.assertEqual(len(reply["ci_tick_receipts"]),3)

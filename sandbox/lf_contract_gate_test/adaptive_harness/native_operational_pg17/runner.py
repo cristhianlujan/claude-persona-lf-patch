@@ -1019,6 +1019,72 @@ def receive_external_incident(incident, *, observer=None, admitted=None):
         admitted.get("prior_child"))
 
 
+def consume_d06_ci_repair_order(admitted,request,transition,order):
+    """Use only an already admitted, compatible external recovery port.
+
+    Do not adapt a product OIDC identity into a sandbox SQL receiver. In
+    particular a stalled/nonterminal CI cannot be treated as a terminal
+    material failure. The existing engine owns attempt reservation and charge.
+    """
+    helper=Path(__file__).resolve().parents[2]/"transversal_assets/d07_ci_repair_order.py"
+    project=runpy.run_path(str(helper))["project_ci_repair_order"]
+    require(order==project(request,transition),"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    receiver=admitted["receiver"]; eid=admitted["execution_id"]; init=admitted["init"]
+    consumer=admitted["consumer"]; adapter=admitted["adapter"]
+    require(eid==order["execution_id"] and init.get("admission",{}).get("outcome")=="ADMITTED",
+            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    # Full authoritative receipt, not a client hash or a caller assertion.
+    material={k:v for k,v in transition.items() if k!="receipt_sha256"}
+    read=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('verified',true,
+       'receipt_sha256',r.receipt_sha256,'decision_material',r.decision_material)
+       FROM private.lf_execution_transition_receipts_v1 r
+       WHERE r.execution_id=:'eid' AND r.step_id=:'cursor'
+         AND r.seq=(SELECT max(x.seq) FROM private.lf_execution_transition_receipts_v1 x
+           WHERE x.execution_id=:'eid' AND x.step_id=:'cursor')
+         AND r.decision='REPAIR' AND r.receipt_sha256=:'receipt'
+         AND r.receipt_sha256=private.lf_sha256_jsonb_v1(r.decision_material)
+         AND r.decision_material=:'material'::jsonb
+         AND r.decision_material#>>'{d06_ci,receipt_sha256}'=private.lf_sha256_jsonb_v1(
+              (r.decision_material->'d06_ci')-'receipt_sha256')),'{}'::jsonb);""",
+       eid,order["step_id"],receipt=order["transition_receipt_sha256"],material=compact(material))
+    require(read=={"verified":True,"receipt_sha256":order["transition_receipt_sha256"],
+                   "decision_material":material},"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    # The existing material repair engine cannot accept a synthetic terminal
+    # observation. Only an adapter that can derive and verify the original
+    # artifact and causal incident from this source is eligible.
+    derive=getattr(adapter,"ci_incident",None)
+    require(callable(derive) and order["source"]["source_verified"] is True
+            and order["source"]["g05_verified"] is True,
+            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    incident=derive(order)
+    require(isinstance(incident,dict) and incident.get("mandate")==init["direct_mandate"]["mandate_sha256"]
+            and incident.get("observations",{}).get("d06_repair_order")==order,
+            "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    result=admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,admitted.get("prior_child"))
+    # Never accept a local PASS as a D06 transition. Verify the existing D07
+    # pin after the engine's actual material repair and independent revalidation.
+    rb={"state":result.get("state"),"order":order,"effect_authority":False,
+        "budget":result.get("budget"),"stop_readback":result.get("stop_readback")}
+    if result.get("state")=="REVALIDATED":
+        ref=result.get("receipt_ref",""); prefix="pg17://"+eid+"/receipt/"
+        require(ref.startswith(prefix) and re.fullmatch(r"[a-f0-9]{64}",ref[len(prefix):]),
+                "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
+        receipt=receiver.sql("""SELECT coalesce((SELECT p.pin_payload FROM private.lf_execution_pins_v1 p
+           WHERE p.execution_id=:'eid' AND p.pin_key LIKE 'native-external-result:%'
+             AND p.pin_sha256=:'receipt' AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)),'{}'::jsonb);""",
+           eid,order["step_id"],receipt=ref[len(prefix):])
+        validation=result.get("revalidation") or {}
+        require(receipt.get("effect_authority") is False
+                and receipt.get("record",{}).get("state")=="REVALIDATED"
+                and receipt.get("record",{}).get("revalidation",{}).get("outcome")=="PASS"
+                and receipt.get("record",{}).get("revalidation",{}).get("artifact_sha256")==validation.get("artifact_sha256")
+                and validation.get("verified") is True and validation.get("terminal") is True,
+                "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
+        rb.update(receipt_ref=ref,receipt=receipt,
+                  budget_readback=recovery_attempts_readback(receiver,eid,[],admitted.get("prior_child"),details=True))
+    return rb
+
 def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,entry):
     """Consume a new, refusal-bound recovery contract before a legal retry."""
     b=handoff["binding"]

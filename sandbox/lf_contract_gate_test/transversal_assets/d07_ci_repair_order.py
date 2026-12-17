@@ -1,0 +1,78 @@
+"""Deterministic D06 -> D07 order projection. No actuator or effect authority.
+
+The authoritative producer is the existing transition recorder. This projection
+retains its full receipt; the admitted D07 carrier independently verifies it.
+A projection alone is not a repair receipt, a budget or a terminal decision.
+"""
+import re
+import runpy
+from pathlib import Path
+
+def obj(value):
+    return value if isinstance(value,dict) else {}
+
+def sha(value):
+    return isinstance(value,str) and re.fullmatch(r"[a-f0-9]{64}",value) is not None
+
+def text(value):
+    return isinstance(value,str) and bool(value.strip())
+
+def project_ci_repair_order(request,transition):
+    r=obj(transition); ci=obj(r.get("d06_ci")); repair=obj(ci.get("repair"))
+    if r.get("decision")!="REPAIR" or not ci or ci.get("decision")=="LEGACY":
+        return None
+    common=runpy.run_path(str(Path(__file__).resolve().parent/"validation_report/validation_report.py"))
+    report=common["ValidationReport"](("identity","receipt","normative","source","actions"),
+                                      name="d07-ci-repair-order")
+    def check(domain,ok,code,action):
+        report.check(domain,ok,code,{"action":action})
+    check("identity",text(request.get("execution_id")) and text(request.get("step_id"))
+          and r.get("execution_id")==request.get("execution_id")
+          and r.get("step_id")==request.get("step_id")
+          and r.get("event")==request.get("event"),"D07_CI_ORDER_IDENTITY_MISMATCH",
+          "Recover the exact execution, cursor and event from the transition recorder.")
+    occ=obj(r.get("occurrence"))
+    check("identity",text(occ.get("event_id")) and (not request.get("event_id")
+          or request["event_id"]==occ["event_id"]),"D07_CI_ORDER_OCCURRENCE_MISMATCH",
+          "Recover the recorded occurrence; do not mint a new event.")
+    check("receipt",sha(r.get("receipt_sha256")) and sha(ci.get("receipt_sha256"))
+          and sha(ci.get("package_digest")),"D07_CI_ORDER_RECEIPT_INVALID",
+          "Read back the canonical transition, CI receipt and rule package hashes.")
+    check("normative",ci.get("schema_version")=="LF_D06_TRANSITION_CI_V1"
+          and ci.get("decision")=="CORREGIR" and ci.get("transition_decision")=="REPAIR"
+          and repair.get("next_action")=="D07_CORRECT_SAME_CARRIER"
+          and ci.get("legacy_gate_preserved") is True and ci.get("legacy_decision")!="BLOCK"
+          and r.get("effect_authority") is False and ci.get("effect_authority") is False
+          and repair.get("effect_authority") is False and ci.get("terminal_response_allowed") is False,
+          "D07_CI_ORDER_NORMATIVE_INVALID",
+          "Re-read the authorized CORREGIR receipt; never override a legacy BLOCK.")
+    run=ci.get("requested_run_id"); subject=ci.get("expected_subject")
+    verified=ci.get("source_verified"); source=ci.get("source_refs"); failures=ci.get("read_failures")
+    check("source",isinstance(run,str) and re.fullmatch(r"[1-9][0-9]{0,14}",run)
+          and (request.get("ci_run_id") is None or str(request["ci_run_id"])==run),
+          "D07_CI_ORDER_SUBJECT_MISMATCH","Recover the same CI run; do not replace its pin.")
+    check("source",isinstance(source,list) and all(text(x) for x in source)
+          and isinstance(failures,list) and all(isinstance(x,dict) for x in failures)
+          and type(verified) is bool and type(ci.get("g05_verified")) is bool
+          and (not verified or (ci.get("g05_verified") is True and isinstance(subject,dict)
+               and subject.get("run_id")==run and text(ci.get("server_source")))),
+          "D07_CI_ORDER_SOURCE_INVALID",
+          "Read the authenticated source, G05 and subject; retain unavailable-reader evidence.")
+    actions=repair.get("actions")
+    check("actions",isinstance(actions,list) and bool(actions),"D07_CI_ORDER_ACTIONS_MISSING",
+          "Recover all codes and corrective actions from the normative receipt.")
+    if isinstance(actions,list):
+        for index,item in enumerate(actions):
+            check("actions",isinstance(item,dict) and text(item.get("code")) and text(item.get("action")),
+                  "D07_CI_ORDER_ACTION_INVALID","Recover code and action at index "+str(index)+".")
+    report.raise_if_failed()
+    return {"schema_version":"LF_D07_CI_REPAIR_ORDER_V1","execution_id":r["execution_id"],
+            "step_id":r["step_id"],"event":r["event"],"event_id":occ["event_id"],
+            "transition_receipt_sha256":r["receipt_sha256"],"ci_receipt_sha256":ci["receipt_sha256"],
+            "package_digest":ci["package_digest"],"run_id":run,
+            "source":{"kind":ci.get("source_kind"),"server_source":ci.get("server_source"),
+                      "source_state":ci.get("source_state"),"source_reason":ci.get("source_reason"),
+                      "source_verified":verified,"g05_verified":ci["g05_verified"],
+                      "expected_subject":subject,"source_refs":source,"read_failures":failures},
+            "actions":actions,"validation_report":ci.get("validation_report"),
+            "deadline":ci.get("deadline"),"effect_authority":False}
