@@ -2800,4 +2800,79 @@ class RecoveryLedgerPG17(unittest.TestCase):
         self.assertFalse(final_proof["historical_approvals_transfer"])
         print("LF_D07_PG17_DIRECT_MANDATE_CONTINUITY=1,2,2; ARCHIVE_DIGEST_VERIFIED",flush=True)
 
+class D06InstallationCandidateDiscovery(unittest.TestCase):
+    """Read the actual candidate; structural regression only, not qualification."""
+    def setUp(self):
+        self.assets = Path(__file__).resolve().parents[2] / "transversal_assets"
+        self.path = self.assets / "d06_installation_contract_candidate_v1.json"
+        self.contract = json.loads(self.path.read_text(encoding="utf-8"))
+        self.guide = (self.assets / "continuity-and-claim.md").read_text(encoding="utf-8")
+        self.report_class = runpy.run_path(str(self.assets / "validation_report" /
+                                               "validation_report.py"))["ValidationReport"]
+
+    def report(self, candidate):
+        r = self.report_class(("entry", "qualification", "authority", "continuity"),
+                              name="d06-installation-candidate")
+        def entry(out):
+            loc = candidate["entry"]["qualified_release_discovery"]["locator"]
+            out.check("entry", Path(loc["contract_path"]).name == self.path.name,
+                      "D06_CANDIDATE_LOCATOR_MISMATCH")
+            out.check("entry", "## D06 installation and activation" in self.guide
+                      and self.path.name in self.guide, "D06_CANDIDATE_ENTRY_MISSING")
+        def qualification(out):
+            discovery = candidate["entry"]["qualified_release_discovery"]
+            out.check("qualification", discovery["prepublication_validation"]["scope"]
+                      == "CANDIDATE_ONLY_NO_EFFECT", "D06_CANDIDATE_PREPUBLICATION_SCOPE")
+            out.check("qualification", bool(candidate["acceptance"]
+                      ["required_after_publication_before_official_installation"]),
+                      "D06_CANDIDATE_POSTPUBLICATION_CHECK_MISSING")
+            out.check("qualification", set(discovery["current_binding"]) ==
+                      {"GPT_NATIVE", "CLAUDE_NATIVE"}, "D06_CANDIDATE_MODE_SET")
+            out.check("qualification", all(x is None for x in
+                      discovery["current_binding"].values()), "D06_CANDIDATE_UNVERIFIED_BINDING")
+            out.check("qualification", discovery["negative_readback"]["null_mode_binding"]
+                      == "BLOCKED", "D06_CANDIDATE_NULL_BINDING_NOT_BLOCKED")
+        def authority(out):
+            out.check("authority", candidate["status"] == "CANDIDATE_NOT_ACTIVATED",
+                      "D06_CANDIDATE_STATUS")
+            out.check("authority", candidate["boundary"]["official_installation_attested"] is False,
+                      "D06_CANDIDATE_INSTALLATION_UNATTESTED")
+            out.check("authority", candidate["authority"]["effect_authority"] is False,
+                      "D06_CANDIDATE_EFFECT_AUTHORITY")
+            out.check("authority", candidate["authority"]["publication_authority"] is False,
+                      "D06_CANDIDATE_PUBLICATION_AUTHORITY")
+        def continuity(out):
+            out.check("continuity", [x["id"] for x in candidate["checklist"]]
+                      == ["I01","I02","I03","I04","I05","I06","I07"],
+                      "D06_CANDIDATE_CHECKLIST_ORDER")
+            out.check("continuity", all(x.get("state") == "NOT_EXECUTED_FOR_THIS_CONTRACT"
+                      for group in ("positive_cases", "negative_cases")
+                      for x in candidate["acceptance"][group]),
+                      "D06_CANDIDATE_CASES_NOT_RUN")
+        for domain, fn in (("entry", entry), ("qualification", qualification),
+                           ("authority", authority), ("continuity", continuity)):
+            r.run_domain(domain, fn)
+        return r
+
+    def test_actual_candidate_structural_readback(self):
+        self.report(self.contract).raise_if_failed()
+
+    def test_independent_faults_accumulate_before_cognitive_work(self):
+        bad = copy.deepcopy(self.contract)
+        bad["entry"]["qualified_release_discovery"]["locator"]["contract_path"] = "wrong.json"
+        bad["entry"]["qualified_release_discovery"]["current_binding"]["GPT_NATIVE"] = {}
+        bad["authority"]["effect_authority"] = True
+        bad["checklist"].reverse()
+        r = self.report(bad)
+        self.assertFalse(r.passed)
+        self.assertEqual(set(x["domain"] for x in r.failures),
+                         {"entry", "qualification", "authority", "continuity"})
+        layers = runpy.run_path(str(self.assets / "validation_report" /
+                                     "validation_report.py"))["run_layers"]
+        invoked = []
+        result = layers(lambda: r, lambda _: invoked.append(True))
+        self.assertFalse(result["cognitive_invoked"])
+        self.assertEqual(invoked, [])
+
+
 if __name__=="__main__": unittest.main()

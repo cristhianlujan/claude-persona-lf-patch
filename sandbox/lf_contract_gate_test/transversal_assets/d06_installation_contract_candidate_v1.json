@@ -1,0 +1,987 @@
+{
+  "schema_version": "LF_D06_INSTALLATION_CONTRACT_CANDIDATE_V1",
+  "component": "D06",
+  "version": "0.4.0",
+  "status": "CANDIDATE_NOT_ACTIVATED",
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "purpose": "Discover, install or reuse, configure, activate and qualify D06 for an exact authorized native execution in the existing isolated no-effect carrier. No historical PR, commit or run ID is required from the operator.",
+  "authority": {
+    "policy_registry": "public.lf_policy_versions",
+    "policy_code": "POL-LF-HARNESS-MODULAR-CONFIGURATION",
+    "new_admission": "Resolve exactly one ACTIVE policy for the authorized scope; use modular_policy_source to verify identity and digest.",
+    "existing_execution": "Use modular_policy_readback and the original verified admission snapshot, not the latest policy as a replacement.",
+    "cost_mode": "ZERO_COST_ONLY",
+    "effect_authority": false,
+    "publication_authority": false,
+    "creates_registry": false,
+    "creates_scheduler": false
+  },
+  "supported_modes": {
+    "GPT_NATIVE": "Requires actual current native carrier and successful qualification of the installed revision.",
+    "CLAUDE_NATIVE": "Requires separately authenticated native mode and equivalent real qualification; do not relabel GPT evidence as Claude."
+  },
+  "entry": {
+    "stable_locator": "sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md#d06-installation-and-activation",
+    "mandatory_source": "AGENTS.md",
+    "routing": "Resolve the applicable existing route from literal owner mandate. This contract only covers the no-effect sandbox carrier. Profile, persistent writes and publication stay on their own governed routes.",
+    "operator_inputs": [
+      "literal authorized mandate",
+      "target source and acceptance criteria",
+      "actual native mode",
+      "existing execution reference if known; otherwise discover by exact mandate"
+    ],
+    "resolved_not_operator_inputs": [
+      "current qualified source revision",
+      "policy version and digest",
+      "authorized tracking issue",
+      "PR/head/run and dispatch binding",
+      "lease fence and cursor",
+      "recovery budget and prior receipts"
+    ],
+    "discovery_order": [
+      "Read AGENTS.md mandatory entry and linked continuity guide from trusted repository source.",
+      "For new admission read the same stable contract from trusted main; resolve the exact native-mode binding in entry.qualified_release_discovery. Verify the referenced existing qualification and governed publication evidence, never select a recent PR/run or trust main alone. For admitted work use its verified pinned identity and compatible revision instead.",
+      "Resolve one active scoped policy for new admission; for recovery read exact execution pins and compatible revision.",
+      "Resolve transport from existing authorized same-repository PR/event and owner-owned tracking issue or registered configuration; if no eligible transport exists, identify the missing dependency rather than guess identifiers."
+    ],
+    "bootstrap_gap": {
+      "status": "NOT_YET_QUALIFIED",
+      "description": "Stable entry exists only in this candidate and mode bindings remain null. Live policy discovery is available; official release discovery requires real mode-specific qualification, original receipt and governed publication. The current component catalog does not provide a D06 activation entry; do not extend it in this scope.",
+      "next_action": "Qualify multi-contract execution on exact compatible source for each enabled native mode. Existing runner records GPT_NATIVE literally; independently resolve actual Claude Native identity before parity. Populate bindings only with verified receipts; complete prepublication candidate checks, then governed publication and independent fresh-chat official discovery."
+    },
+    "qualified_release_discovery": {
+      "status": "CANDIDATE_PROCEDURE_NOT_QUALIFIED",
+      "authority": "Existing trusted repository main, existing governed Train publication, existing native carrier receipts and admission pins. This is a binding inside the installation contract, not a separate registry, runtime API or self-issued qualification.",
+      "locator": {
+        "ref": "main",
+        "entry_path": "AGENTS.md",
+        "guide_path": "sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md",
+        "guide_anchor": "d06-installation-and-activation",
+        "contract_path": "sandbox/lf_contract_gate_test/transversal_assets/d06_installation_contract_candidate_v1.json"
+      },
+      "input": [
+        "literal mandate",
+        "authenticated native mode",
+        "trusted configured repository",
+        "existing execution reference if known"
+      ],
+      "current_binding": {
+        "GPT_NATIVE": null,
+        "CLAUDE_NATIVE": null
+      },
+      "binding_schema": {
+        "qualified_head_sha": "exact immutable Git commit SHA checked out by qualification carrier",
+        "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+        "mode": "GPT_NATIVE or CLAUDE_NATIVE, independently evidenced",
+        "policy_version": "exact policy version",
+        "policy_sha": "verified policy digest",
+        "qualification_refs": "nonempty exact references to original authenticated multi-contract terminal receipt(s), source and CI evidence; include artifact digest and originating repository/run/job/PR binding, or an existing governed durable archive of the original bytes",
+        "source_identity": "exact qualified checkout and relevant implementation/dependency identity; no substitutions from latest main",
+        "compatibility_evidence": "existing governed review of intended runtime/policy compatibility; must bind the exact mode and revision",
+        "publication_evidence": "existing governed Train publication receipt resolved from contract provenance; not a self-reported flag"
+      },
+      "procedure": [
+        "Resolve existing execution before new-source selection. For existing admission use modular_policy_readback, exact operation/source/transport pins and inherited recovery budget; never silently update a live revision.",
+        "For new work read AGENTS.md on the trusted repository default authority main, follow its continuity guide link and read the exact stable contract path at the same main revision. A missing section/path, draft, ambiguous binding, or candidate status is a hard discovery boundary for official installation. Never search PR titles or choose by date as fallback.",
+        "For an officially published successor resolve exactly one binding for the authenticated mode, scope and verified ACTIVE policy identity. A null binding is UNRESOLVED_SOURCE_OR_QUALIFICATION, not a request for an operator-supplied historical identifier.",
+        "Read the bound qualification evidence through existing GitHub Actions run/job/artifact readback and exact source checkout. Current native receipt artifact: lf-native-issue-receiver-receipt, file native-issue-dispatch-receipt.json; verify actual completed run, job and artifact origin, expected exact head, original bytes and digest. Where an existing authorized archive preserves the original receipt, verify its provenance and digest. Missing or expired evidence without such archive blocks qualification; do not synthesize a replacement.",
+        "Apply the qualified revision's terminal_readback checks to the actual receipt and verify expected acceptance, all dispatches issued/consumed, canonical history/ledger/cursor and released lease; require actual owner-authenticated responses and independent evidence of the native mode. Require multi-contract continuity for each mode and the applicable integrated correction and review; no fixtures, transport-only response or CI green as substitute.",
+        "Verify publication by the existing Train route and contract provenance on trusted main; ensure the binding covers the exact implementation and dependencies consumed, not just the documentary source. Use only the bound immutable qualified checkout. If active policy, source compatibility or qualification currentness differs, block new admission until governed successor qualification; do not change policy or select another revision heuristically.",
+        "Return observed source revision, policy version/digest, exact evidence references, and PASS/FAIL/BLOCKED for every independent control; proceed to I02 only when all applicable I01 controls pass."
+      ],
+      "negative_readback": {
+        "missing_stable_entry": "BLOCKED",
+        "candidate_only": "BLOCKED",
+        "null_mode_binding": "BLOCKED",
+        "foreign_or_missing_receipt": "BLOCKED",
+        "mode_unverified": "BLOCKED",
+        "source_or_policy_drift": "BLOCKED",
+        "ambiguous_binding": "BLOCKED"
+      },
+      "constraints": [
+        "No operator PR, SHA or run input required.",
+        "No new registry, dispatcher, workflow, component type, schema or permission.",
+        "No change to the current qualified source until governed promotion.",
+        "No qualification is asserted by this candidate or by the existence of the binding schema."
+      ],
+      "prepublication_validation": {
+        "scope": "CANDIDATE_ONLY_NO_EFFECT",
+        "source": "immutable candidate revision supplied by the existing governed qualification carrier, not operator-provided historical IDs",
+        "checks": "Same discovery, identity, mode, source, policy, receipt and compatibility checks; publication provenance is pending, never treated as PASS. The candidate cannot authorize official installation. Post-publication discovery uses trusted main only."
+      },
+      "observed_partial_evidence": [
+        {
+          "mode": "GPT_NATIVE",
+          "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+          "head_sha": "e2b8778fd52f90a08f8227daaf9638b7bab49f2a",
+          "pr": 6023,
+          "run_id": "49892569506",
+          "job_id": "153757185522",
+          "artifact_id": "17043229293",
+          "artifact_reported_digest": "sha256:da40326e1bda1c5473534ce53b012a92ffc70867f68f3392c42f6a58ef7a37e6",
+          "execution_id": "EXEC-NATIVE-49892569506",
+          "receipt_sha256": "9f26a3e259e3e506f64a1a923c63a768aa8d556c2a25b4e132c10cdbdeab5e9c",
+          "state": "LOCAL_TERMINAL_SINGLE_CONTRACT_CONSUMED",
+          "contracts_consumed": 1,
+          "open_dispatches": 0,
+          "lease_held": false,
+          "parent_completion_attested": false,
+          "qualification_limit": "Observed completed job log and artifact metadata; original ZIP bytes not independently reverified here. Single contract only, separate historical qualification head; no multi-contract, cross-mode, official currentness or parent closure claim."
+        }
+      ]
+    }
+  },
+  "checklist": [
+    {
+      "id": "I01",
+      "stage": "DISCOVER",
+      "action": "Read stable entry and exact applicable source; distinguish installed qualified source from candidates. Resolve current policy for new admissions or the pinned policy for existing executions.",
+      "required_evidence": [
+        "policy identity, scope and verified digest",
+        "source revision and qualification evidence for intended native mode",
+        "existing verified Train publication and original native-mode-specific qualification receipt, with exact source and policy binding"
+      ],
+      "source_refs": [
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "modular_policy_source"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "modular_policy_readback"
+        }
+      ],
+      "inputs": [
+        "literal mandate",
+        "native mode",
+        "existing execution context"
+      ],
+      "authoritative_handlers": [
+        "AGENTS.md",
+        "qualified source/receipt evidence",
+        "modular_policy_source or modular_policy_readback"
+      ],
+      "procedure": [
+        "Resolve candidate vs official source; verify qualification for exact native mode.",
+        "For new admissions execute entry.qualified_release_discovery; return explicit per-control readback even when stable entry or mode binding is absent. Never infer official source from candidate or policy.",
+        "Resolve exact execution before selecting version; if existing, use its pins.",
+        "Resolve one ACTIVE scoped policy only for new execution."
+      ],
+      "validation_controls": [
+        "I01.1 qualified revision and mode",
+        "I01.2 exact mandate and scope",
+        "I01.3 verified current/pinned policy",
+        "I01.4 stable entry on trusted main and exact mode binding",
+        "I01.5 original qualification evidence, compatibility and publication"
+      ],
+      "success_state": "DISCOVERED",
+      "failure_classification": "UNRESOLVED_SOURCE_OR_QUALIFICATION",
+      "next_transition": "I02"
+    },
+    {
+      "id": "I02",
+      "stage": "INSTALL_VERIFY",
+      "action": "Verify required core, lease_fence, claim, evaluate and recorder modules and their dependency graph from the resolved policy. Evaluate conditional modules for the mandate. Verify publication, ddl, declarative_dml and effect_authority are disabled in this no-effect scope.",
+      "required_evidence": [
+        "complete policy snapshot and verified module dependencies",
+        "installed compatible implementation and native-mode qualification"
+      ],
+      "source_refs": [
+        {
+          "path": "CLAUDE.md",
+          "symbol": "## Harness modular configuration"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "modular_policy_source"
+        }
+      ],
+      "inputs": [
+        "I01 verified source and policy",
+        "actual runtime availability"
+      ],
+      "authoritative_handlers": [
+        "existing native job and five SQL parts",
+        "existing transport patch and self-test"
+      ],
+      "procedure": [
+        "Reuse compatible verified runtime if already present.",
+        "If absent in authorized disposable run, let existing workflow check out exact source, apply checked transport patch, run self-test, create PG17 and load SQL parts in order.",
+        "Verify required modules, conditional applicability and no-effect modules; missing official publication is not fixed by local installation."
+      ],
+      "validation_controls": [
+        "I02.1 compatible source and dependencies",
+        "I02.2 actual runtime setup/readback",
+        "I02.3 no-effect boundary",
+        "I02.4 idempotent reuse"
+      ],
+      "success_state": "INSTALLATION_VERIFIED",
+      "failure_classification": "INSTALLATION_OR_COMPATIBILITY_UNVERIFIED",
+      "next_transition": "I03"
+    },
+    {
+      "id": "I03",
+      "stage": "ACTIVATE",
+      "action": "Recover the exact matching execution first. If absent, invoke existing authenticated same-repository non-main native sandbox admission with LF_NATIVE_OPERATION_CONFIG and verified owner-owned open tracking issue. Use EVALUATE without allowed write paths for read-only work; BUILD_CANDIDATE only when a material candidate is authorized. Preserve current carrier and parent requirements. Do not invent issue, PR, registry or dispatcher.",
+      "required_evidence": [
+        "exact mandate, authorized route and authenticated owner",
+        "admission receipt, operation/step/rule/effect pins",
+        "execution ID, active cursor and policy snapshot"
+      ],
+      "source_refs": [
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "verify_native_tracking_issue"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "admit_operation"
+        },
+        {
+          "path": ".github/workflows/saly-creative-order-create-pg17.yml",
+          "symbol": "LF_NATIVE_OPERATION_CONFIG"
+        }
+      ],
+      "inputs": [
+        "I02 verified installation",
+        "exact mandate and owner-authenticated carrier"
+      ],
+      "authoritative_handlers": [
+        "direct_mandate_identity",
+        "verify_native_tracking_issue",
+        "prepare_steps",
+        "admit_operation"
+      ],
+      "procedure": [
+        "Recover existing exact admitted execution or invoke eligible owner event once.",
+        "Validate full configuration and source bytes before admission. Select EVALUATE for read-only; no candidate path.",
+        "Verify admission receipt, policy/operation revision, rule/effect pins and first OPEN offer; never call protected write RPC through RO connector."
+      ],
+      "validation_controls": [
+        "I03.1 owner/event/route",
+        "I03.2 exact config and source",
+        "I03.3 idempotent existing-or-new admission",
+        "I03.4 admission and pins"
+      ],
+      "success_state": "ADMITTED",
+      "failure_classification": "ADMISSION_UNVERIFIED",
+      "next_transition": "I04"
+    },
+    {
+      "id": "I04",
+      "stage": "CLAIM",
+      "action": "Read the complete current offer and verify all binding fields. Publish only canonical response using the existing authenticated native owner. Verify claim and fresh fence before evaluation.",
+      "required_evidence": [
+        "current offer and matching mandate, head, run, cursor, dispatch",
+        "authenticated claim response and accepted fence",
+        "current contract and claim pins"
+      ],
+      "source_refs": [
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql",
+          "symbol": "lf_native_sandbox_claim_v1"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py",
+          "symbol": "def build("
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py",
+          "symbol": "def format_response("
+        }
+      ],
+      "inputs": [
+        "I03 current OPEN offer",
+        "authenticated request and current binding"
+      ],
+      "authoritative_handlers": [
+        "native_response.build/format_response",
+        "lf_native_sandbox_claim_v1"
+      ],
+      "procedure": [
+        "Inspect all JSON fields and independently evaluate applicable checks.",
+        "Verify bot request and owner response; use canonical generator or exact canonical CLAIM response supplied by carrier.",
+        "Verify current offer, claim readback, fence and contract pin; do not issue duplicate claim."
+      ],
+      "validation_controls": [
+        "I04.1 whole request and binding",
+        "I04.2 canonical response/authorship",
+        "I04.3 accepted live claim/fence"
+      ],
+      "success_state": "ACTIVE_CLAIMED",
+      "failure_classification": "CLAIM_UNVERIFIED",
+      "next_transition": "I05"
+    },
+    {
+      "id": "I05",
+      "stage": "CONSUME",
+      "action": "Evaluate each applicable criterion against pinned source and full contract. Record via existing recorder and settle the current dispatch. Read next cursor and consume eligible successor, preserving scope and authority.",
+      "required_evidence": [
+        "actual native judgment and exact evidence refs",
+        "settlement receipt with state CONSUMED",
+        "next cursor or no open dispatch"
+      ],
+      "source_refs": [
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql",
+          "symbol": "lf_native_sandbox_settle_v1"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "terminal_readback"
+        }
+      ],
+      "inputs": [
+        "I04 accepted current claim",
+        "full EVALUATE contract and pinned evidence"
+      ],
+      "authoritative_handlers": [
+        "existing native evaluation consumer",
+        "existing recorder and lf_native_sandbox_settle_v1"
+      ],
+      "procedure": [
+        "Evaluate each criterion with actual evidence; no independent judge claim without proof.",
+        "Publish canonical material bound to live request; verify recorder receipt and exact CONSUMED state.",
+        "Read next eligible cursor; repeat I04→I05 for each open successor, not a new admission."
+      ],
+      "validation_controls": [
+        "I05.1 criterion coverage and registered refs",
+        "I05.2 exact native response",
+        "I05.3 persisted CONSUMED receipt",
+        "I05.4 successor cursor"
+      ],
+      "success_state": "DISPATCH_CONSUMED",
+      "failure_classification": "CONSUMPTION_UNVERIFIED",
+      "next_transition": "I04_IF_SUCCESSOR_ELSE_I07"
+    },
+    {
+      "id": "I06",
+      "stage": "RECOVER",
+      "conditional": "A failure or interruption is observed.",
+      "action": "Use existing D07 recovery within the pinned cumulative budget. Reconcile authenticated prior receipts, diagnose material cause, perform authorized repair, or retain an evidence-bound nonterminal checkpoint. Never reuse historical lease, judgment, approval, or treat unknown attempts as zero.",
+      "required_evidence": [
+        "prior archive and digest or explicit missing-evidence checkpoint",
+        "causal diagnosis, budget readback, next eligible contract"
+      ],
+      "source_refs": [
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "failure_checkpoint"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py",
+          "symbol": "bounded_recovery_settings"
+        }
+      ],
+      "inputs": [
+        "observed failure or interrupted contract",
+        "current/prior receipts and pinned budget"
+      ],
+      "authoritative_handlers": [
+        "existing D07 recovery",
+        "failure_checkpoint",
+        "bounded_recovery_settings"
+      ],
+      "procedure": [
+        "Inventory whole payload and independent failures; trace cause and control of escape.",
+        "Verify historical archive and cumulative attempts; unknown is not zero. Repair only authorized material cause within pinned budget.",
+        "Revalidate exact revision; continue at eligible failed stage without resetting budget. If no eligible action, record nonterminal checkpoint and alternatives."
+      ],
+      "validation_controls": [
+        "I06.1 observed cause and exact evidence",
+        "I06.2 inherited budget",
+        "I06.3 authorized material delta and revalidation when applicable",
+        "I06.4 next action or checkpoint"
+      ],
+      "success_state": "RECOVERED_OR_SUSPENDED",
+      "failure_classification": "RECOVERY_BOUNDARY",
+      "next_transition": "RETURN_TO_AFFECTED_STAGE_OR_SUSPEND"
+    },
+    {
+      "id": "I07",
+      "stage": "EXIT",
+      "action": "Verify terminal readback of the entire local execution and reconcile any parent obligations. Report each contract and any remaining scope separately. An active carrier can govern its own work but cannot wake or force continuity of a closed chat.",
+      "required_evidence": [
+        "all expected contracts issued and consumed, clean ledger and exact receipts",
+        "COMPLETED, no open dispatch, released lease, correct final cursor",
+        "parent reconciliation when applicable"
+      ],
+      "source_refs": [
+        {
+          "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+          "symbol": "terminal_readback"
+        },
+        {
+          "path": "sandbox/lf_contract_gate_test/transversal_assets/continuity-and-claim.md",
+          "symbol": "## Exit readback"
+        }
+      ],
+      "inputs": [
+        "all expected local steps consumed",
+        "canonical final execution/ledger/offer",
+        "parent contract if required"
+      ],
+      "authoritative_handlers": [
+        "terminal_readback",
+        "existing continuation handoff and mandatory exit readback"
+      ],
+      "procedure": [
+        "Verify exact execution COMPLETED, expected issued/consumed/history/ledger counts, clean attempts, DONE dispatches, no open offer, released lease and final cursor.",
+        "Reconcile local receipt with actual mandate; consume next eligible parent/program obligation when applicable.",
+        "Output evidence-bound readback; do not claim global closure or host autonomy from local success."
+      ],
+      "validation_controls": [
+        "I07.1 all local contracts and ledger",
+        "I07.2 terminal offer/lease/cursor",
+        "I07.3 parent reconciliation/applicability"
+      ],
+      "success_state": "QUALIFIED_LOCAL_OR_MANDATE_COMPLETED",
+      "failure_classification": "TERMINAL_READBACK_UNVERIFIED",
+      "next_transition": "COMPLETE_ONLY_IF_NO_REMAINING_OBLIGATION"
+    }
+  ],
+  "acceptance": {
+    "source_installed": "Published compatible revision and required qualification, not merely a draft or merged source.",
+    "active_in_execution": "I01-I04 satisfied by canonical current evidence, not a prompt or policy flag.",
+    "qualified_consumption": "I05 and I07 proven with real native CLAIM/EVALUATE/CONSUMED and readback; I06 required when applicable.",
+    "negative_cases": [
+      {
+        "id": "N01",
+        "test": "missing or ambiguous active policy",
+        "expected": "Reject or suspend affected obligation; preserve evidence, do not grant effect authority or declare closure.",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N02",
+        "test": "unverified or foreign pinned snapshot",
+        "expected": "Reject or suspend affected obligation; preserve evidence, do not grant effect authority or declare closure.",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N03",
+        "test": "disabled required applicable module or unmet dependency",
+        "expected": "Reject or suspend affected obligation; preserve evidence, do not grant effect authority or declare closure.",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N04",
+        "test": "unqualified native mode",
+        "expected": "Reject or suspend affected obligation; preserve evidence, do not grant effect authority or declare closure.",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N05",
+        "test": "foreign mandate, revision, run, cursor or lease",
+        "expected": "Reject or suspend affected obligation; preserve evidence, do not grant effect authority or declare closure.",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N06",
+        "test": "write scope on EVALUATE",
+        "expected": "Reject or suspend affected obligation; preserve evidence, do not grant effect authority or declare closure.",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N07",
+        "test": "transport delivery without consumption",
+        "expected": "Reject or suspend affected obligation; preserve evidence, do not grant effect authority or declare closure.",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N08",
+        "test": "local closure with required parent still incomplete",
+        "expected": "Reject or suspend affected obligation; preserve evidence, do not grant effect authority or declare closure.",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N09",
+        "test": "unknown inherited budget",
+        "expected": "Reject or suspend affected obligation; preserve evidence, do not grant effect authority or declare closure.",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N10",
+        "test": "host activation claimed without independent evidence",
+        "expected": "Reject or suspend affected obligation; preserve evidence, do not grant effect authority or declare closure.",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N11",
+        "test": "duplicate admission or duplicate consumed dispatch",
+        "expected": "reuse exact canonical result or reject ambiguous replay",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N12",
+        "test": "new policy or incompatible revision during admitted execution",
+        "expected": "retain pinned revision or require governed successor",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N13",
+        "test": "candidate or CI green presented as official installation",
+        "expected": "installation not accredited",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N14",
+        "test": "PASE and native carrier markers conflict",
+        "expected": "refuse route; preserve exact mandate and archived evidence",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N15",
+        "test": "missing discovery route or no qualified mode",
+        "expected": "block installation; identify missing resolver or qualification",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N16",
+        "test": "invalid or incomplete JSON with multiple independent faults",
+        "expected": "report all independent faults; dependent controls NOT_EVALUATED",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "N17",
+        "test": "stable entry or mode binding absent, original evidence expired/unavailable, or publication provenance unverified",
+        "expected": "I01 blocks official discovery; independent policy checks continue; no historical fallback, synthetic receipt or operator ID required",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      }
+    ],
+    "required_before_publication": [
+      "GPT_NATIVE multi-contract continuity",
+      "CLAUDE_NATIVE equivalent authenticated qualification",
+      "integrated correction and CI",
+      "review of this candidate against qualified runtime and existing authorities",
+      "Verify the stable discovery route against an immutable prepublication candidate with real mode bindings and exact qualified-source evidence; do not claim official installation until post-publication readback. No historical IDs required from operator.",
+      "Verify install/reuse idempotency and execute applicable positive/negative cases; no source-reference-only certification."
+    ],
+    "positive_cases": [
+      {
+        "id": "A01",
+        "test": "resolve current qualified source without historical PR/SHA supplied by operator",
+        "expected": "Stable entry from trusted main resolves one verified mode-specific binding, original terminal qualification receipt, exact qualified revision and policy digest without historical identifiers from operator.",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "A02",
+        "test": "already installed compatible runtime",
+        "expected": "reuse with readback; no duplicate installation",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "A03",
+        "test": "fresh isolated installation",
+        "expected": "actual existing job materializes dependencies and verifies setup",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "A04",
+        "test": "resume existing mandate",
+        "expected": "same pinned execution or authorized successor with lineage",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "A05",
+        "test": "GPT Native multi-contract actual execution",
+        "expected": "each dispatch CONSUMED, next cursor exact, terminal readback",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "A06",
+        "test": "Claude Native equivalent authenticated execution",
+        "expected": "actual Claude mode evidence, same acceptance",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "A07",
+        "test": "read-only PASE successor",
+        "expected": "archive verified, fresh claim, no transferred judgment/lease, no candidate, consumed",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "A08",
+        "test": "recovery and inherited budget",
+        "expected": "actual causal correction or evidenced checkpoint; budget not reset",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      },
+      {
+        "id": "A09",
+        "test": "install checklist from stable entry",
+        "expected": "new agent resolves route and completes controls without operator providing historical IDs",
+        "state": "NOT_EXECUTED_FOR_THIS_CONTRACT"
+      }
+    ],
+    "required_after_publication_before_official_installation": [
+      "Read trusted main from a new active native chat; resolve the official stable contract and verified Train provenance and independently validate the exact native mode, policy and original qualification evidence.",
+      "Run the applicable installation/reuse and activation checklist; fail closed on any drift. Preserve historical pins. Do not claim official installation or closure solely from a merged document."
+    ]
+  },
+  "boundary": {
+    "host_activation_attested": false,
+    "production_write": false,
+    "paid_model_api_calls": 0,
+    "official_installation_attested": false,
+    "automatic_activation_on_chat_open": false,
+    "notes": "The checklist is a projection of this contract. It does not create a runtime, add a component type, grant permissions, redefine normative policy, or substitute for existing authoritative receipts. If a required route or mode is absent, record the exact boundary and continue eligible independent work."
+  },
+  "definitions": {
+    "D06": "Enforcement of admitted work: scope, binding, applicability, lease/fence, contract consumption, dependency order and closure. D06 does not decide normative content.",
+    "D07": "Existing bounded recovery of failures/interruption; consumes causal evidence and inherited repair budget; does not create new authority.",
+    "installation": "Availability of a compatible qualified source revision and successful materialization of its existing runtime dependencies in the intended environment. Distinct from policy status and activation.",
+    "reuse": "Use already verified installation and, for an existing execution, its exact pinned revision; do not reinstall or create duplicate admissions.",
+    "configuration": "Resolve applicable modules, dependency graph, route, authenticated transport and scope from the authoritative policy and literal mandate.",
+    "activation": "Admission or recovery of the exact execution with verified pins and accepted first native CLAIM; not a prompt, merged file or enabled policy flag.",
+    "functional_qualification": "Actual authenticated native judgment, recorder settlement CONSUMED, correct next cursor and terminal readback; not a fixture or CI status alone.",
+    "installation_readback": "A proposed structured view of existing authoritative evidence, not a new runtime receipt, table, write API or independent attestation.",
+    "mandate": "Literal owner-authorized operation, target, scope, acceptance and exclusions; identity derived by existing direct_mandate_identity before prepare_steps mutates evidence refs.",
+    "pin": "Immutable execution-bound reference and digest produced by the existing admission/recorder.",
+    "dispatch": "Current execution-bound work offer for a specific cursor and authenticated native lane.",
+    "lease_fence": "Current lease and monotonic fence required for claim, settlement and recovery; never reuse a historical lease.",
+    "consumed": "Canonical settlement state for the exact dispatch after persisted accepted judgment; distinct from transport delivery.",
+    "terminal": "Canonical execution COMPLETED with all required contracts consumed, no outstanding cursor or dispatch, lease released, and any applicable parent obligations reconciled.",
+    "suspension": "Nonterminal boundary with exact cause, observed evidence, alternatives, remaining budget and eligible resume action. No fabricated completion.",
+    "qualification_candidate": "Isolated draft source with no official publication, activation or effect authority.",
+    "current_revision": "For new work, qualified compatible revision resolved through existing published source and evidence; for admitted work, original pinned revision, never silently replaced.",
+    "native_mode": "Actual authenticated GPT_NATIVE or CLAUDE_NATIVE executor; transport ownership alone does not establish model identity.",
+    "zero_cost": "No paid model API or new cost authority; existing authorized native tools only.",
+    "host_boundary": "The carrier cannot wake a closed chat or force a turn to stay active. No autonomous scheduling is established by installation."
+  },
+  "scope_definition": {
+    "included": [
+      "existing isolated PUBLIC_SOURCE_SANDBOX_NON_EFFECT carrier",
+      "source-only evaluation",
+      "authorized sandbox candidate construction",
+      "native admission, dispatch, recording and recovery",
+      "installation qualification and evidence review"
+    ],
+    "excluded": [
+      "production",
+      "persistent DDL/DML",
+      "publication or merge",
+      "changes to normative policy or permissions",
+      "new component type, installer service, dispatcher or scheduler",
+      "activation of a closed chat",
+      "profile route replacement"
+    ],
+    "mode_availability": {
+      "GPT_NATIVE": "Real single-contract PASE-to-native consumption demonstrated in isolated qualification; multi-contract and official installation remain unqualified.",
+      "CLAUDE_NATIVE": "Required parity; current runner must be checked for actual mode support before any claim. Do not treat GPT_NATIVE hardcoded metadata as Claude qualification."
+    }
+  },
+  "dependencies": {
+    "policy": {
+      "code": "POL-LF-HARNESS-MODULAR-CONFIGURATION",
+      "resolver": "modular_policy_source",
+      "pinned_resolver": "modular_policy_readback",
+      "source": "public.lf_policy_versions"
+    },
+    "required_modules": [
+      "core",
+      "lease_fence",
+      "claim",
+      "evaluate",
+      "recorder"
+    ],
+    "conditional_modules": [
+      "ci",
+      "parent",
+      "learning"
+    ],
+    "disabled_for_scope": [
+      "publication",
+      "ddl",
+      "declarative_dml",
+      "effect_authority"
+    ],
+    "resolution": "Read the actual complete policy graph, verify required/applicable flags and dependency satisfaction; lists describe the currently observed baseline, not a new policy or permission. Unknown module/condition, cycle, missing dependency or incompatible required module prevents the affected activation; use pinned version for admitted work.",
+    "runtime": {
+      "existing_job": "lf-harness-native-issue-receiver",
+      "workflow": ".github/workflows/saly-creative-order-create-pg17.yml",
+      "runtime_directory": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/",
+      "materialization_order": [
+        "schema.sql",
+        "lifecycle.sql",
+        "recorder.sql",
+        "catalog.sql",
+        "operational.sql"
+      ],
+      "transport_patch": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch",
+      "transport_script": "scripts/lf_profile_native_resume.py",
+      "response_generator": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py",
+      "pase_workflow": ".github/workflows/pase.yml",
+      "temporary_database": "PG17 disposable per run; do not claim durable installation in Supabase from sandbox setup.",
+      "permissions": "Existing job: contents read, issues write, actions read; no credential or permission expansion."
+    }
+  },
+  "interface": {
+    "status": "CANDIDATE_DOCUMENTARY_INTERFACE_NOT_RUNTIME_API",
+    "input": {
+      "required": {
+        "mandate": {
+          "type": "object",
+          "fields": {
+            "literal_request": "nonempty string",
+            "target": "exact source/operation reference",
+            "acceptance": "nonempty ordered criteria",
+            "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+            "excluded_effects": "explicit exclusions"
+          }
+        },
+        "native_mode": {
+          "type": "enum",
+          "values": [
+            "GPT_NATIVE",
+            "CLAUDE_NATIVE"
+          ],
+          "source": "authenticated runtime evidence, not caller assertion"
+        }
+      },
+      "optional": {
+        "resume_reference": {
+          "type": "string or null",
+          "rule": "If absent, resolve existing matching execution; null does not authorize duplicate admission."
+        }
+      },
+      "derived": {
+        "repository": "trusted configured repository",
+        "source_revision": "qualified revision or pinned admitted revision",
+        "policy_snapshot": "verified scoped policy",
+        "transport": "verified existing owner event and tracking issue",
+        "execution_id": "actual admission readback",
+        "mandate_sha256": "existing canonical identity function",
+        "cursor": "canonical execution state",
+        "lease_fence": "current claim readback",
+        "budget": "canonical cumulative ledger/prior receipts"
+      }
+    },
+    "carrier_configuration": {
+      "marker": "<!-- LF_NATIVE_OPERATION_CONFIG",
+      "terminator": "-->",
+      "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+      "steps": {
+        "type": "array",
+        "min_items": 1,
+        "max_items": 8,
+        "unique_by": "step_id",
+        "fields": {
+          "step_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,80}$"
+          },
+          "kind": {
+            "enum": [
+              "EVALUATE",
+              "BUILD_CANDIDATE"
+            ],
+            "default": "EVALUATE"
+          },
+          "purpose": {
+            "type": "string",
+            "rule": "literal authorized purpose"
+          },
+          "criteria": {
+            "type": "array of strings",
+            "min_items": 1,
+            "max_items": 4,
+            "min_length": 1,
+            "max_length": 100
+          },
+          "source_paths": {
+            "type": "array of committed repository-relative paths",
+            "rule": "nonempty, exact bytes, not symlink or external path"
+          },
+          "allowed_paths": {
+            "type": "array",
+            "rule": "EVALUATE absent/empty; BUILD_CANDIDATE 1–8 unique paths with existing scope validation"
+          },
+          "governed_source_operation": {
+            "type": "string or absent",
+            "rule": "only when required by actual governed source route"
+          },
+          "repair_candidate": {
+            "type": "object or absent",
+            "rule": "BUILD_CANDIDATE only; existing exact source/candidate/oracle verifier"
+          }
+        }
+      },
+      "parent_steps": "Only if required by mandate; total steps plus parent_steps <=8.",
+      "program_and_predecessors": "Only through existing program continuity contract; not invented by D06.",
+      "tracking_issue": "Resolve existing authorized open owner-owned non-PR issue via actual receiver configuration; do not guess.",
+      "event_conditions": [
+        "pull_request event",
+        "same repository",
+        "non-main",
+        "OWNER author association",
+        "run_attempt=1",
+        "operation config present",
+        "no LF_PASE_RECOVERY marker in native receiver phase"
+      ],
+      "pase_boundary": "PASE recovery admission and native receiver are distinct carriers. Read-only PASE support exists in qualification candidate, not assumed integrated. Preserve same literal mandate and archived receipt before carrier change.",
+      "schema_authority": "runner.prepare_steps and authenticated workflow; fields here do not alter existing accepted schema."
+    },
+    "output": {
+      "schema_version": "LF_D06_INSTALLATION_READBACK_CANDIDATE_V1",
+      "type": "documentary projection of existing receipts; not a new persisted authority",
+      "required_fields": {
+        "contract_version": "string",
+        "native_mode": "enum or null when unverified",
+        "scope": "string",
+        "status": "proposed state enum",
+        "installation_status": "UNRESOLVED|MISSING|INCOMPATIBLE|REUSED|MATERIALIZED_VERIFIED",
+        "activation_status": "NOT_ADMITTED|ADMITTED|CLAIMED|CONSUMED|SUSPENDED",
+        "qualification_status": "NOT_EVALUATED|PASS|FAIL|BLOCKED",
+        "revision": "qualified source ref/digest or null",
+        "policy": "verified version/digest or null",
+        "mandate_sha256": "64 hex or null",
+        "execution_id": "string or null",
+        "run_id": "string or null",
+        "cursor": "string or null",
+        "dispatch_id": "integer or null",
+        "lease_fence": "integer or null",
+        "attempts_used": "nonnegative integer or null if unknown",
+        "max_attempts": "pinned policy integer or null",
+        "checks": "array of per-stage results",
+        "evidence_refs": "array of exact refs/digests",
+        "blockers": "array of structured reasons",
+        "next_action": "exact eligible route/action or null at completed scope",
+        "effect_authority": "false",
+        "host_activation_attested": "false"
+      },
+      "check_record": {
+        "stage_id": "I01–I07",
+        "control_id": "stable check id",
+        "status": "PASS|FAIL|BLOCKED|NOT_EVALUATED|NOT_APPLICABLE",
+        "expected": "string",
+        "observed": "actual value or null",
+        "evidence_ref": "exact reference or null",
+        "depends_on": "array of check ids",
+        "reason": "required for non-PASS",
+        "next_action": "eligible corrective action or null"
+      },
+      "blocker_record": {
+        "stage_id": "string",
+        "code": "observed runtime code or explicitly design classification",
+        "origin": "source file/function/line or verified missing route",
+        "expected": "string",
+        "observed": "string or null",
+        "evidence_ref": "exact reference",
+        "dependent_checks": "array",
+        "alternatives": "array",
+        "budget": "actual remaining or null",
+        "next_action": "string"
+      }
+    }
+  },
+  "state_machine": {
+    "status": "PROPOSED_INSTALLATION_READBACK_STATES; existing runtime states unchanged",
+    "initial": "UNRESOLVED",
+    "success_path": [
+      "UNRESOLVED",
+      "DISCOVERED",
+      "INSTALLATION_VERIFIED",
+      "ADMITTED",
+      "ACTIVE_CLAIMED",
+      "DISPATCH_CONSUMED",
+      "QUALIFIED_LOCAL",
+      "MANDATE_COMPLETED"
+    ],
+    "loop": "DISPATCH_CONSUMED → ACTIVE_CLAIMED only for the next verified OPEN dispatch; same pinned execution unless existing authorized successor route requires a new one.",
+    "failure": "Any stage may enter existing recovery when applicable; RECOVERED returns to failed/eligible stage; SUSPENDED_NONTERMINAL preserves evidence and next action; no direct transition to COMPLETED.",
+    "closure": "QUALIFIED_LOCAL is not MANDATE_COMPLETED if parent or other authorized obligations remain. Failed or unverified dependencies mark their dependents NOT_EVALUATED; independent controls continue.",
+    "idempotency": {
+      "installation": "Reuse only exact verified compatible source/runtime; new disposable environment may require setup again. No repeat installation solely because new chat.",
+      "admission": "Look up exact mandate and current execution first. Reuse verified matching run; do not create duplicate or adopt historical/foreign run. Use existing carrier identity/idempotency; absent generic root resolver is a blocker, not permission to invent one.",
+      "claim": "Do not publish duplicate response to accepted live request; read back current claim and fence.",
+      "consumption": "Never resubmit consumed dispatch; read next cursor. On replay verify same receipt; no new judgment or attempt for already verified work.",
+      "recovery": "Maintain cumulative attempts across revisions/carriers; no reset by new SHA or job.",
+      "upgrade": "New admission uses qualified compatible active revision. Existing operation keeps pinned revision; successor only via existing compatibility/lineage procedure."
+    }
+  },
+  "error_policy": {
+    "observed_codes": [
+      {
+        "code": "NATIVE_MODULAR_POLICY_SOURCE_NOT_UNIQUE",
+        "stage": "I01",
+        "action": "Resolve correct active scoped policy; no latest-by-date fallback."
+      },
+      {
+        "code": "NATIVE_MODULAR_POLICY_SNAPSHOT_UNVERIFIED",
+        "stage": "I01",
+        "action": "Recover exact existing snapshot; no policy replacement."
+      },
+      {
+        "code": "NATIVE_ENTRY_SCOPE_MISMATCH",
+        "stage": "I01",
+        "action": "Preserve original scope; route separately if authorized."
+      },
+      {
+        "code": "NATIVE_ENTRY_EFFECT_MODULE_NOT_DISABLED",
+        "stage": "I02",
+        "action": "Block no-effect activation; do not switch off mandatory controls."
+      },
+      {
+        "code": "NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED",
+        "stage": "I03",
+        "action": "Resolve authorized existing transport; do not guess issue."
+      },
+      {
+        "code": "NATIVE_OPERATION_CONFIG_INVALID",
+        "stage": "I03",
+        "action": "Correct configuration through existing authorized route."
+      },
+      {
+        "code": "NATIVE_STEP_CONFIG_INVALID",
+        "stage": "I03",
+        "action": "Validate all criteria, ids and limits together."
+      },
+      {
+        "code": "NATIVE_EVALUATION_WRITE_SCOPE_FORBIDDEN",
+        "stage": "I03",
+        "action": "Remove unauthorized write scope; no fabricated candidate."
+      },
+      {
+        "code": "NATIVE_SOURCE_WORKTREE_MISMATCH",
+        "stage": "I03",
+        "action": "Re-read exact committed bytes; preserve pins."
+      },
+      {
+        "code": "NATIVE_RESPONSE_SCOPE_INVALID",
+        "stage": "I04",
+        "action": "Use exact live binding and canonical response generator."
+      },
+      {
+        "code": "NATIVE_RESPONSE_CLAIM_MISMATCH",
+        "stage": "I04",
+        "action": "Verify offer/request correlation; no stale reply."
+      },
+      {
+        "code": "NATIVE_TERMINAL_CONTRACTS_PENDING",
+        "stage": "I07",
+        "action": "Consume eligible pending contract; no terminal claim."
+      },
+      {
+        "code": "NATIVE_TERMINAL_EXECUTION_NOT_CLOSED",
+        "stage": "I07",
+        "action": "Read canonical state, lease and continuation."
+      },
+      {
+        "code": "NATIVE_TERMINAL_CONTRACT_READBACK_MISMATCH",
+        "stage": "I07",
+        "action": "Reconcile exact recorder history and identities."
+      }
+    ],
+    "handling": "Accumulate independent observed failures across the whole input. Mark dependent checks NOT_EVALUATED, never fabricate missing values. Preserve actual code and source; proposed classifications in this document are not existing runtime error codes.",
+    "retry": "Only existing bounded recovery, with material causal delta or authorized transport correction and evidence. CI active is not terminal. No logs before completed; no blind retry or permission bypass.",
+    "rollback": "No production changes. Use existing isolated carrier cleanup for temporary runtime, retain receipt and lineage. Published changes require separate governed rollback authority. Do not delete evidence or force state.",
+    "timeout": "Read actual carrier limits for resolved revision. Current verified workflow declares 14 minutes, 780s deadline, 180s response timeout, 3 windows, 240s lease TTL; these are observed defaults, not new constants or a host guarantee."
+  },
+  "lifecycle_governance": {
+    "owner": "D06 enforcement contract owner via existing repository governance; no new registry entry created.",
+    "versioning": "Candidate 0.4.0 supersedes candidate 0.3.0 only; preserve immutable evidence and pinned admissions. Official publication and activation remain separate governed actions.",
+    "update": "Compare input/output schema, meaning, authority, applicable consumers and pinned executions before succession. Preserve old revision and rollback path.",
+    "retirement": "Only through existing governed procedure; no deletion of active dependencies or evidence.",
+    "review": "Review complete contract against actual existing carrier and runtime, not only presence of source symbols.",
+    "source_of_truth": "This candidate is the single checklist definition. Human checklist/readback are projections; actual authority remains existing policy, admission, recorder and qualification evidence."
+  }
+}
