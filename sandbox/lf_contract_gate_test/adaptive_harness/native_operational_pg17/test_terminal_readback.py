@@ -66,6 +66,16 @@ class NativePreAdmissionProof(unittest.TestCase):
         self.assertFalse(self.check(self.source,self.chained_trace().replace(
             "raise RuntimeError(code) from exc","raise RuntimeError(other) from exc")))
 
+    def test_config_correction_rejection_is_pre_admission_only(self):
+        trace=self.chained_trace().replace(
+            self.frame("_run","prior=previous_recovery_receipt(receiver,mandate)"),
+            self.frame("_run","prior=previous_recovery_receipt(receiver,mandate,config_correction=config_correction)")).replace(
+            self.frame("previous_recovery_receipt","raise RuntimeError(code) from exc"),
+            self.frame("previous_recovery_receipt","raise RuntimeError(code) from correction_exc"))
+        self.assertTrue(self.check(self.source,trace))
+        self.assertFalse(self.check(self.source,trace+"NATIVE_PG17_ADMISSION_OPEN={}"))
+        self.assertFalse(self.check(self.source,trace+"NATIVE_PG17_CONSUMED={}"))
+
     def test_timestamped_terminal_log(self):
         # Actions prefixes every traceback line with a timestamp.
         log="\n".join("2000-01-01T00:00:00.0000000Z "+x for x in self.trace().splitlines())
