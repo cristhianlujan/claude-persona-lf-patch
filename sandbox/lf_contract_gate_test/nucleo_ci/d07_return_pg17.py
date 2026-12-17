@@ -11,14 +11,14 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql):
+def qualify(container, root, psql, live_validation=None):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd)
+    run_local_bridge(root,cmd,live_validation)
 
 
-def run_local_bridge(root,cmd):
+def run_local_bridge(root,cmd,live_validation=None):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -29,6 +29,14 @@ def run_local_bridge(root,cmd):
     query("ALTER TABLE private.lf_execution_transition_receipts_v1 DROP CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey, ADD CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey FOREIGN KEY (execution_id) REFERENCES public.lf_operation_execution(execution_id);")
     run_bridge(native,root,cmd,query)
     qualify_learning(root,cmd,query)
+    if live_validation is not None:
+        import runpy
+        module = runpy.run_path(str(native.parents[1] / "nucleo_ci/d06_live_pg17.py"))
+        module["qualify"](root, query, live_validation)
+        # Restore the original provider context used to publish the CI rules.
+        # Keep the P4 transition installed for all D07 owner regressions.
+        p3b = (native.parents[1] / "nucleo_ci/d06_p3b_transition_pg17.sql").read_text()
+        query(p3b[:p3b.index("CREATE TEMP TABLE")])
     qualify_owner_dispatch(root,query)
 
 

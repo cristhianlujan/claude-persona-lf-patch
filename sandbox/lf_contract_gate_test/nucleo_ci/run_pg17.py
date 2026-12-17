@@ -489,11 +489,15 @@ def replay_paths(relevant):
             paths[path.name] = path
     # D07c.3 projection regression consumes the exact published P3b
     # transition. Replay the source even when only the test/consumer changes.
-    if any(path.endswith("/d06_p3b_transition_pg17.sql") for path in relevant):
+    if any(path.endswith(("/d06_p3b_transition_pg17.sql", "_lf_d06_live_validation_v1.sql",
+                          "/d06_live_pg17.py", "/d06_live_validation_pg17.sql")) for path in relevant):
         sources=list(MIG.glob("*_lf_d06_package_enforcement_v1.sql"))
         if len(sources)!=1:
             raise RuntimeError("D07_CI_ORDER_PREDECESSOR_NOT_UNIQUE: recover exact P3b source.")
         paths[sources[0].name]=sources[0]
+    if any(path.endswith(("/d06_live_pg17.py", "/d06_live_validation_pg17.sql")) for path in relevant):
+        source, = MIG.glob("*_lf_d06_live_validation_v1.sql")
+        paths[source.name] = source
     # The occurrence adapter is a successor to the existing private consumer.
     # Replay both exact sources together for its focused and legacy fixture checks.
     direct_suffixes = ("_lf_normative_direct_consumption_v1.sql", "_lf_normative_harness_occurrence_adapter_v1.sql")
@@ -859,6 +863,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             psql(name, dpig03_fixture.read_text())
         replayed_names = [p.name for p in replay]
         d07_learning_replayed = False
+        live_validation = next((p for p in replay if p.name.endswith("_lf_d06_live_validation_v1.sql")), None)
         # When this PR qualifies the autonomous publication, preserve the exact
         # preimage for the established MN2 campaign, then replay the actual
         # migration (rollback and commit) before the final LF/SALY regression.
@@ -1711,13 +1716,16 @@ INSERT INTO transversal.decision_log VALUES
                     'applications',(SELECT jsonb_agg(to_jsonb(a) ORDER BY regla,nodo) FROM plataforma.nucleo_aplicaciones a),
                     'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM plataforma.nucleo_reglas r));"""
                 r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
+            if path == live_validation:
+                # Executed below after #6058 on the full native clone.
+                continue
             if path.name.endswith("_lf_d07_ci_learning_v1.sql"):
                 # The reduced Núcleo DB has no full pipeline EKB writer substrate.
                 # Replay this exact migration on the existing full native clone,
                 # with the original writer, gate-negative and idempotence readback.
                 # Do not replace the writer or omit migration execution.
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql)
+                bridge["qualify"](name,ROOT,psql,live_validation)
                 d07_learning_replayed = True
                 print("D07_LEARNING_MIGRATION_REPLAY_PASS exact_source=true isolated_clone=true",flush=True)
                 continue
@@ -2406,7 +2414,7 @@ END $normative_promote$;
             print("D06_P3B_DISPATCH_TICKS_PASS 5/5", flush=True)
             if not d07_learning_replayed:
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql)
+                bridge["qualify"](name,ROOT,psql,live_validation)
         # The authenticated native carrier can consume the exact same replay
         # without the synthetic P3 publications. The ordinary PASE path below
         # still runs every candidate and legacy test.
