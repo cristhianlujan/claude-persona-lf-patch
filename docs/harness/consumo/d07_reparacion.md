@@ -128,3 +128,9 @@ HEAD `83bd53f799411f075cb94a519d946ee6b9cfb240`, PASE job [154238548098](https:/
 ```
 
 El caso sin regla exigible retorna `null` (no se invoca D07). Se acreditó regresión D07 existente en PG17 con material repair y cadena 1/3 → 2/3, no un actuator productivo. Los primeros intentos de receptor terminaron antes de admisión por `NATIVE_STEP_CONFIG_INVALID` (criterio >100 caracteres); el mandato se ajusta sin modificar alcance ni trasladar juicio/lease/presupuesto.
+
+## 5. Recuperación del carrier y aprendizaje (checkpoint no terminal)
+
+PASE 50047285870 SUCCESS: P3b 17/17, proyección D07 5/5, ticks 5/5, Núcleo 17/17. El receptor 50047285673/job 154284477007 falló nuevamente antes de admisión por NATIVE_SOURCE_WORKTREE_MISMATCH; no se observó CLAIM ni consumo. El clasificador histórico corregido en 1617e079 reconoce exclusivamente la traza exacta de esa guarda antes de admisión. La configuración de evidencia del PR pasa a fijar el parche inmutable del transporte y sus pruebas; el diff exacto del script sigue siendo objeto de revisión. No se altera la guarda ni el workflow. La nueva calificación debe demostrar readback histórico y consumo; no transferir aprobaciones ni reiniciar presupuesto.
+
+Criterios EKB autorizados (comentario 7804853146): consultar código/patrón/familia causal y registrar resultados y aplicabilidad antes de reparar; preparar y persistir aprendizaje verificado por la ruta competente existente con deduplicación/readback; probar reincidencia. ARTIFACT_CARRIER_SCOPE_UNATTESTED tiene reparación acreditada en #6055; NATIVE_SOURCE_WORKTREE_MISMATCH tiene causa acreditada, reparación pendiente hasta nueva evidencia. La persistencia EKB y el adaptador productivo siguen sin acreditar. No publicar.
