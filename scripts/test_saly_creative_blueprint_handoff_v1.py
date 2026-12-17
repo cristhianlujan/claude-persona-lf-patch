@@ -865,6 +865,40 @@ class BlueprintTest(unittest.TestCase):
             "skill_accounting":p["skill_accounting"],"layers":[(l["id"],l["kind"],l["box"]) for l in authored["layers"]],
             "judge_attempt":pending["payload"]["attempt"],"render_executed":False,"effect_authority":False},ensure_ascii=False),flush=True)
 
+    def test_skills_concept_route_reaches_reviewed_render_binding(self):
+        # Producer entry for V3: each stage stops with its exact sealed request, then the
+        # concept feeds the blueprint, the judge cycle and the identity binding used by the renderer.
+        from saly_creative_blueprint_handoff_v1 import skills_concept_route
+        fresh=json.loads((ROOT/"sandbox_runs/saly_v04_final/social_blueprint_skills_creation_probe_v3.json").read_bytes())
+        idn=identity_context(self.raw,self.sha,logo_asset=fresh["logo_asset"])
+        sr=strategy_packet(fresh["brief"],[1080,1350])
+        strategy=accept_strategy(sr,{**fresh["strategy_response_unbound"],"request_sha256":sr["sha256"]})
+        with self.assertRaisesRegex(ValueError,"SKILLS_ROUTE_EXPLORATION_FIRST"):
+            skills_concept_route(strategy,idn,None,{"schema":"x"})
+        one=skills_concept_route(strategy,idn)
+        self.assertEqual((one["state"],one["request"]["payload"]["schema"]),("AWAITING_EXPLORATION_RESPONSE","SALY_ART_EXPLORATION_REQUEST_V3"))
+        ex={**fresh["exploration_response_unbound"],"request_sha256":one["request"]["sha256"]}
+        two=skills_concept_route(strategy,idn,ex)
+        self.assertEqual((two["state"],two["request"]["payload"]["schema"]),("AWAITING_SELECTION_RESPONSE","SALY_ART_SELECTION_REQUEST_V3"))
+        with self.assertRaisesRegex(ValueError,"ART_SELECTION_BINDING"):
+            skills_concept_route(strategy,idn,ex,{**fresh["selection_response_unbound"],"request_sha256":"0"*64})
+        three=skills_concept_route(strategy,idn,ex,{**fresh["selection_response_unbound"],"request_sha256":two["request"]["sha256"]})
+        self.assertEqual(three["state"],"CONCEPT_SELECTED")
+        self.assertEqual(three["decision"]["payload"]["decision_version"],"V3")
+        packet=request_blueprint(strategy,idn,enriched=True,anti_ai=True,advertising=True,flexible_cta=True,concept_decision=three["decision"])
+        art=accept_blueprint(packet,{**fresh["art_response_unbound"],"request_sha256":packet["sha256"]},strategy,idn)
+        self.assertIn("skill_accounting",art["payload"])
+        with self.assertRaisesRegex(ValueError,"ANTI_AI_REVIEW_CYCLE_REQUIRED"):
+            bind_identity_snapshot(art,strategy,idn)
+        # Technical judge fixture only (not a native judgment): proves the binding path, not quality.
+        self.strategy,self.identity=strategy,idn
+        cycle=review_blueprint_cycle(art,strategy,idn,[],self.advertising_response(art,[]),specialized=True)
+        self.assertEqual(cycle["payload"]["state"],"BLUEPRINT_REVIEW_PASS")
+        bound=bind_reviewed_identity(art,strategy,idn,cycle)
+        self.assertEqual(bound["payload"]["state"],"IDENTITY_BOUND_RESOURCES_PENDING")
+        self.assertEqual(verify_reviewed_render_binding(bound),bound)
+        self.assertEqual([b["layer"] for b in bound["payload"]["bindings"]],[l["id"] for l in fresh["art_response_unbound"]["layers"]])
+
     def test_native_review_roundtrip_preserves_artifact_and_receipt(self):
         bridge, packet, rows = self.native_review_fixture()
         # Simulate actual Git artifact transport with recursively sorted keys.

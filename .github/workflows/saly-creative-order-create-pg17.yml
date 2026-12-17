@@ -1436,6 +1436,42 @@ jobs:
           python -m pip install -q playwright==1.48.0 pillow==11.0.0
           python scripts/run_saly_native_creative_trial_v44.py
 
+  saly-p5-skills-route-render-v3:
+    name: SALY P5 V3 skills route through the real renderer (technical, not semantic approval)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision pinned browser and Inter
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-inter
+          for w in Regular Medium SemiBold Bold; do test -f "/usr/share/fonts/opentype/inter/Inter-$w.otf"; done
+          python -m pip install -q playwright==1.48.0 pillow==11.0.0
+          python -m playwright install --with-deps chromium
+          path="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          test -x "$path"
+          echo "SALY_CHROMIUM_PATH=$path" >> "$GITHUB_ENV"
+      - name: V3 exploration, selection, blueprint, judge fixture, identity and render
+        run: |
+          set -euo pipefail
+          python sandbox_runs/saly_v04_final/sdk/visual_engine/run_skills_route_cli_v3.py "$RUNNER_TEMP/saly_v3_render" --render
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: saly-p5-v3-render-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/saly_v3_render/render/
+          if-no-files-found: warn
+          retention-days: 30
+
   v44-candidate-carrier-contract:
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -11,6 +11,7 @@
     "sandbox_runs/saly_v04_final/sdk/visual_engine/qa_checks.py": "RUNTIME_TESTING",
     "sandbox_runs/saly_v04_final/sdk/visual_engine/renderer.py": "RUNTIME_TESTING",
     "sandbox_runs/saly_v04_final/sdk/visual_engine/run_private_candidate.py": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/sdk/visual_engine/run_skills_route_cli_v3.py": "RUNTIME_TESTING",
     "sandbox_runs/saly_v04_final/sdk/visual_engine/supabase_manifest_resolver.py": "RUNTIME_TESTING",
     "sandbox_runs/saly_v04_final/sdk/visual_engine/test_cta_render_local.py": "RUNTIME_TESTING",
     "sandbox_runs/saly_v04_final/sdk/visual_engine/test_cta_treatment_local.py": "RUNTIME_TESTING",
