@@ -9,6 +9,7 @@
   - Diseño de reglas como datos: [arquitectura/reglas_como_datos_v1.md](arquitectura/reglas_como_datos_v1.md)
   - Diseño del Creator flexible: [arquitectura/creator_flexible_v1.md](arquitectura/creator_flexible_v1.md)
   - Plantilla obligatoria de documentación de consumo: [consumo/_plantilla_api_v1.md](consumo/_plantilla_api_v1.md)
+  - Cómo poner cualquier trabajo o agente en el carril del Harness: [consumo/carril_harness.md](consumo/carril_harness.md) (llega con P3, P4 y P5)
   - Estándar de construcción: `docs/lf_construction_standard_v1.md` y la sección "Antes de construir en el Harness" de `AGENTS.md`/`CLAUDE.md`.
 
 ---
@@ -242,6 +243,15 @@ Todos aplican además el checklist de la §8.
   - D07 repara la falla acotada y escala al dueño solo lo que exige su decisión, con código y acción.
   - El presupuesto, los reintentos y la profundidad son datos del Núcleo.
   - Prueba E2E: un frente de construcción real (por ejemplo, la siguiente pieza R) avanza de un paso al siguiente sin que nadie escriba "continuar". Se mide cuántos pasos avanzaron solos sobre el total.
+- **P3, P4 y P5: guía de consumo obligatoria en el mismo PR.** Va en [consumo/carril_harness.md](consumo/carril_harness.md) y sigue la plantilla tipo API. Incluye el **procedimiento paso a paso, sin pasos manuales, para poner cualquier trabajo o agente en el carril del Harness**:
+  - declarar el agente y su carril;
+  - abrir la ejecución;
+  - cómo recibe el agente su siguiente paso;
+  - cómo entrega su resultado;
+  - qué hacen D06 y D07 en cada estado;
+  - cómo se retira.
+
+  Cada paso lleva su función o ruta, sus parámetros, su respuesta, sus errores con su acción y un ejemplo real. Sin esta guía, el PR no se aprueba.
 - **DOC**
   - Sigue la plantilla tipo API: encabezado; por función, firma, estado, parámetros, respuesta, errores con su acción, permisos y ciclo de vida, y ejemplos de OK y de error con la respuesta completa.
 
