@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-d06-p3b-package-enforcement",
+  "paths": {
+    "supabase/migrations/20261217073517_lf_d06_package_enforcement_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d06_p3b_transition_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-d06-p3b-package-enforcement.json": "CHANGESET_MANIFEST"
+  }
+}

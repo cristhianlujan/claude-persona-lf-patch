@@ -634,6 +634,45 @@ El carrier real anterior acreditó dos contratos GPT Native con entrega autentic
 | 0.2 | #6026 | P3 v0.5.1, lectura real de CI, registro en carrier existente y casos adicionales |
 | 0.3 | #6026 | G05 explícito, binding de sujeto, ejemplos PG17 completos y recuperación de timeout; pendiente readback exacto del recorder |
 
-### Activación oficial (pendiente, PR sucesor)
+### 1.8 P3b — transición oficial, candidata a instalación (2026-12-17)
 
-La política vigente `POL-LF-HARNESS-MODULAR-CONFIGURATION` tiene `modules.ci.activation=CONDITIONAL`, `when=EXACT_CARRIER_CI_RUN`. No cambiar a ENABLED globalmente. La función P3 todavía no está instalada en Supabase. `pase.yml` ejecuta `nucleo_ci/run_pg17.py` y `saly-creative-order-create-pg17.yml` usa el receptor nativo aislado; ninguno instala P3 productivo. La ruta oficial `lf-edge-deploy-credential-readback.yml` → Edge `lf-profiles-governance-caller-v1/harness_lifecycle.ts` → `public.lf_execution_transition_decide_v1` requiere integrar la observación CI autenticada y el recorder oficial, respetando la revisión vigente, sombra, G05 y guardas anteriores. Una migración separada `*_lf_d06_package_enforcement_v1.sql` por Train y una integración de ese consumidor con pruebas PG17 son necesarias; no basta copiar SQL ni modificar la política. La fuente real de reportes FAIL terminales queda pendiente de acreditar. P2c publica las reglas por su ruta propia; este PR no las activa ni cambia .github/.
+| Campo | Contenido |
+|---|---|
+| Firma | `public.lf_execution_transition_decide_v1(p_execution_id text,p_step_id text,p_event text,p_occurrence jsonb DEFAULT '{}',p_facts jsonb DEFAULT '{}',p_evidence_refs jsonb DEFAULT '{}') RETURNS jsonb` |
+| Estado | Candidato P3b; P3 #6051 publicado en main; P3b no desplegado |
+| Ciclo | preparación/reuso de la ocurrencia existente; recibo append-only; sombra → exigible según cada versión |
+| Permisos | Issue `lf-profile-resume-governed` → OIDC → Edge `harness_lifecycle_v1` → service_role; mismos ACL. Funciones privadas sin acceso de service_role |
+| Efectos | sin autoridad de efecto; precedencia BLOCK legacy; LEGACY/PERMITIR conservan gate previo; WAIT/REPAIR/BLOCK por P3 según paquete |
+
+Parámetros existentes y firma intactos. Para una transición CI, el cliente puede declarar `facts.ci_run_observation` (esquema §2 o null); su presencia indica solicitud de observación, **no** identidad, verdad o autoridad. Una vez registrada, la omisión posterior en el mismo paso no desactiva la observación. El sujeto esperado se obtiene exclusivamente del puerto privado de lectura competente, nunca del JSON de solicitud. El puerto productivo actual devuelve UNVERIFIED: el lector existente `run-github-readback-perfil-lf/index.ts:97-113,149-151` usa Contents GET, no Actions; el job `native-profile-resume` solo tiene contents:read/id-token:write. No se presume que un token de otro job esté disponible. El receptor aislado #6051 sí dispone de Actions GET pero no es el productor Edge.
+
+Respuesta: conserva todos los campos de LF_EXECUTION_TRANSITION_DECISION_V1; cuando el paso solicita observación incluye `d06_ci` (LF_D06_TRANSITION_CI_V1), con package_digest, source_kind, source_verified, g05_claim_verified, claim_sha256, source_reason, package_evaluation (recibo P3 completo), decision, transition_decision, legacy_decision, legacy_gate_preserved, applied, validation_report, wait, terminal_response_allowed=false, effect_authority=false y receipt_sha256. El hash externo incorpora este objeto y el mismo recorder persiste la respuesta íntegra en decision_material. Sin solicitud o regla CI publicada no se cambia el resultado anterior; sombra solo informa. No se concede autoridad de hecho. Si no existe lease vigente, E5 recupera continuación sin ampliar el presupuesto. El puerto no verifica una corrida a partir del OIDC de otro workflow. La decisión WAIT/REPAIR no es permiso ni cierre.
+
+| Código | Cuándo | Acción |
+|---|---|---|
+| TIMEOUT_RETRY_CI_READER_UNVERIFIED | regla CI exigible sin observación autenticada | acreditar lector CI |
+| TIMEOUT_RETRY_CI_OBSERVATION_INVALID | G05 inválido o sujeto de proveedor no coincidente | Recuperar la observación tipada del mismo repositorio, PR, HEAD, corrida, intento, workflow y check. |
+| D06_P3B_PREDECESSOR_DRIFT | definición anterior no coincide | reconciliar la transición exacta y repetir regresión |
+| D06_P3B_TRAIN_AUTHORITY_REQUIRED | ausencia de autoridad Train exacta | recuperar ejecución Train autorizada |
+
+**Ejemplo de solicitud (fixture, no llamada productiva):** `{"schema_version":"LF_HARNESS_LIFECYCLE_REQUEST_V1","op":"transition_decide","execution_id":"ZZT-P3B","step_id":"forged_success","event":"ENTER","facts":{"ci_run_observation":null}}`. El test `D06_P3B_CASE` imprime la respuesta completa, incluye el hash del paquete y verifica la fila real de recibo. Ejemplos efectivos se extraerán de ese PASE exacto; no se inventa un resultado productivo.
+
+**Readback posterior al Train:** verificar la migración `20261217073517`, funciones y ACL, la política `modules.ci.activation=CONDITIONAL` sin cambio, ausencia de nuevas reglas, y el hash de la respuesta persistida en `private.lf_execution_transition_receipts_v1`. Ejecutar una transición de canario autorizada con y sin observación; sin regla publicada, misma decisión legacy; con regla exigible y lector no acreditado, WAIT/E5. No ejecutar efectos, no promover reglas.
+
+**Propuesta CONTROL_SYSTEM separada (no aplicada):** calificar el lector Actions y la vinculación automática del sujeto exacto en el carril, transportar únicamente readback autenticado y el informe FAIL original. Diff mínimo de permisos/entorno a evaluar en el job existente, no en P3b:
+
+```diff
+   native-profile-resume:
+     permissions:
+       contents: read
++      actions: read
+       id-token: write
+     steps:
+       # En el step existente de continuación, solo para la lectura exacta:
+       - name: Continue existing authorized profile without modifying product data
+         env:
++          GH_TOKEN: ${{ github.token }}
+```
+
+El cambio de permisos por sí solo no autentica un payload. La propuesta debe además verificar que el código del workflow en main derive la identidad desde el contexto gobernado, consulte workflow/run/attempt/jobs con paginación y exactitud, recupere el validation_report original, selle la observación con el mecanismo de evidencia existente ligado a OIDC/ocurrencia y no permita al solicitante proveer la prueba. Probar negativo de suplantación, omisión de alcance y cross-run; calificación CONTROL_SYSTEM exact-head, autorización del dueño y readback antes de activar. Hasta entonces P3b solo implementa la frontera conservadora, no la activación productiva completa. No cambia globalmente la política ni publica P2c.
+
