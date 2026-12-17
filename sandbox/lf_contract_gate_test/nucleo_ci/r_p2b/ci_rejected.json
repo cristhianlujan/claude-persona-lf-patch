@@ -32,7 +32,8 @@
     "origen": {
       "tipo": "CHAT",
       "ref": "Mandato R-P2, 2026-12-16 19:27 Lima; ruta publicada PR#6033",
-      "solicitante": "Cristhian Lujan"
+      "solicitante": "Cristhian Lujan",
+      "proponente": "GPT"
     },
     "pruebas": [
       {
