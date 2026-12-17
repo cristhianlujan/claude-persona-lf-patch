@@ -83,13 +83,37 @@ El orquestador es el GPT de la conversación vigente. Carga el contrato de la et
 - Mantener la misma ficha y el objetivo literal. No añadir montos, promesas de aprobación/disponibilidad inmediata, nombres internos ni afirmaciones prohibidas. Copywriter y revisor no deciden composición ni imagen.
 - Si no hay ejecución disponible de los validadores, la prueba cognitiva en el chat se reporta como tal, sin atribuirle PASS canónico. Una evaluación por rol del mismo GPT no es independencia entre modelos.
 
-### Continuidad del flujo P5
+### L02.2–L02.5 — Enlaces del resto de los roles nativos
 
-1. Recibir el pedido una sola vez. Recuperar ficha y logo oficial asset 9. Usar la cadena canónica y la secuencia COPY, LANGUAGE_REVIEW, STRATEGY, ART_EXPLORATION_V3, ART_SELECTION_V3, ART_BLUEPRINT y SPECIALIZED_REVIEW en el mismo chat. Conservar contexto, presupuestos y resultados; no abrir nuevas corridas por corrección.
-2. `scripts/saly_p5_executor_v1.py::run_native_chat` conserva la integración candidata con un carrier directo autorizado y callbacks `call`, `consume_stage`, `generate_image`, `judge_image`. No es un requisito para invocar el generador del chat en una prueba nativa; no inventar identidad, callbacks, ejecución de Python ni readback. El cableado formal de las etapas posteriores a LANGUAGE_REVIEW sigue pendiente de revisión por lotes.
-3. Consumir el prompt de producción y el logo real en GPT Native dentro de la misma conversación. Mantener SOCIAL 1080 × 1350, texto literal y presupuesto de tres imágenes del candidato. Verificar la imagen final y conservar la evidencia de normalización cuando corresponda. No generar nuevas piezas durante la revisión del cableado salvo solicitud autorizada.
-4. Distinguir entrega en el chat, QA visual, PASS canónico y cierre gobernado. Una prueba nativa puede demostrar generación y entrega sin registro externo; no atribuirle la cadena canónica completa, identidad binaria del logo, recibo del proveedor, persistencia o cierre formal que no se haya verificado.
-5. Estado: candidato no publicado. No usar Issues como fallback; no sustituir el generador por el renderer de pantallas. No hacer cambios de producción.
+Mantener una sola identidad, objetivo y copy revisado. Los roles se resuelven por el campo `role` de cada paquete sellado. No crear perfiles nuevos ni afirmar activación de un descriptor oficial que no se ha homologado.
+
+| Etapa | Responsable y contrato existente | Entrada → salida |
+|---|---|---|
+| STRATEGY | `NATIVE_GPT_CREATIVE_STRATEGIST`, `saly_visual_director_v44.py::strategy_packet / accept_strategy` | Brief revisado + ficha → hipótesis de audiencia, dos enfoques, selección, prioridad de los ocho textos, guardrails |
+| ART_EXPLORATION_V3 | `NATIVE_GPT_ART_DIRECTOR`, `saly_creative_blueprint_handoff_v1.py::request_art_exploration / accept_art_exploration` | Estrategia + identidad + conocimiento creativo + guías anti-IA y publicidad → dos territorios visuales realmente distintos y fundamento por fuente |
+| ART_SELECTION_V3 | Mismo director, `request_art_selection / accept_art_selection` | Dos territorios fijos → comparación de mensaje, audiencia, diferenciación y composición, un ganador, razones y mitigaciones |
+| ART_BLUEPRINT | Mismo director, `request_blueprint / accept_blueprint` | Concepto seleccionado + estrategia + identidad + guías → escena, estilo, fondo, tipografía, jerarquía, impacto, capas, textos literales y CTA |
+| SPECIALIZED_REVIEW | `NATIVE_GPT_VISUAL_JUDGE`, `review_blueprint_cycle` + adaptador `specialist_judges_v1/visual_communication/adapter.py` | Blueprint exacto y contexto; sin autojustificación del autor → 30 criterios con aplicabilidad, evidencia y correcciones |
+| IMAGE_PROMPT | Constructor determinista `saly_p5_chain_v1.py::image_prompt` | Blueprint aprobado y ligado a identidad → prompt sellado, ocho literales, asset 9, formato y controles |
+| IMAGE_GENERATION | GPT Native del mismo chat | Prompt + logo oficial real + hallazgos del intento previo si aplica → PNG original |
+| IMAGE_QA | `NATIVE_VISUAL_JUDGE`, `saly_creative_cognition_v44.py::QUESTIONS / validate_visual_findings` y `saly_p5_executor_v1.py::native_image_qa_request / native_image_qa_accept` | PNG final normalizado, referencia de logo, prompt y QA técnico → 12 criterios, transcripción, hallazgos y recibo ligado al hash de imagen |
+
+- El estratega no reescribe el copy ni diseña. El director no cambia mensajes ni identidad; sus tres etapas conservan sus respectivos contratos V3 y la elección aceptada.
+- El conocimiento de arte es el snapshot de `creative_knowledge()` y sus guías; la EKB dinámica no está conectada. No afirmar consumo en vivo ni crear otra fuente.
+- El juez especializado usa las 30 filas de la rúbrica, sin compensar defectos materiales; `RETURN_TO_ART_DIRECTION` devuelve hallazgos y elementos a conservar al director. Tres evaluaciones como máximo; `BLUEPRINT_REVIEW_EXHAUSTED` bloquea. Solo `BLUEPRINT_REVIEW_PASS` permite construir el prompt.
+- Recuperar los bytes del asset 9 de su fuente aprobada y cotejar SHA. La disponibilidad del archivo no acredita por sí sola el attachment recibido por el generador.
+- Evaluar la imagen final real, no una imagen previa. Reutilizar `native_image_normalize`: solo ajuste proporcional elegible, originales intactos, hashes fuente/final. El juez inspecciona ambas referencias, texto exacto y 12 criterios; si no puede verificar un criterio, UNVERIFIED. Si existe un defecto, `CORRECT` vuelve a generación con el mismo prompt y hallazgos; tres imágenes máximo, no duplicar hashes ni reiniciar.
+- El mismo GPT puede desempeñar roles separados, no se presume independencia entre modelos. No inventar resultados de jueces, mediciones, hashes o procedencia.
+
+### L02.6 — Orquestación de sesión y entrega
+
+El ejecutor candidato dispone de `scripts/saly_p5_executor_v1.py::run_native_chat_session`, sin argumento de transporte ni base de datos. Reutiliza `chain.start/replay/answer`, valida el rol esperado, encadena resultados aceptados, conserva trazas y presupuestos y prepara el handoff desde el prompt canónico. El host vincula `consume_stage`, `generate_image` y `judge_image` a consumidores reales del chat; no afirmar que esos callbacks están vinculados solo porque existe la interfaz. `stop_before_image=True` permite verificar toda la cadena hasta el prompt sin generar imágenes. Una sesión `CHAT-SALY-P5-...` no es un `EXEC-SALY-P5-...` de Supabase.
+
+El adaptador anterior `run_native_chat` con carrier persistente queda separado; no es requisito de una prueba o entrega nativa. El componente RECORD compartido queda como candidato de trazabilidad, no intermediario de la generación. No escribir en producción ni usar Issues como fallback.
+
+Secuencia de la sesión: recibir una vez → cargar fuentes → COPY → LANGUAGE_REVIEW → STRATEGY → ART_EXPLORATION_V3 → ART_SELECTION_V3 → ART_BLUEPRINT → SPECIALIZED_REVIEW → IMAGE_PROMPT → IMAGE_GENERATION → normalización/QA → entrega al usuario. Los retornos de corrección no reinician la sesión. El estado `READY_FOR_CHAT_DELIVERY` devuelve los bytes finales y su hash al host, no afirma que el usuario los haya recibido. Verificar entrega real en el mismo chat y distinguir de cierre formal persistido. Si los validadores o consumidores no están disponibles, reportar el alcance de la prueba nativa, sin falso PASS ni cierre gobernado.
+
+Estado: cableado contractual candidato, pendiente de CI y de acreditación nativa integral con el host real. No generar nuevas piezas durante la revisión del cableado salvo nueva solicitud del dueño.
 
 ## Criterios de diseño (obligatorios)
 

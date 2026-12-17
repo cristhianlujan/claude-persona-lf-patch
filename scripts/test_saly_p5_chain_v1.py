@@ -283,6 +283,45 @@ class P5RunTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "P5_NATIVE_IMAGE_PNG_INVALID"):
             executor.native_image_qa_request(handoff, logo, image[:-12])
 
+    def test_native_chat_session_all_roles_without_external_transport(self):
+        import saly_p5_executor_v1 as executor
+        fixture = state()
+        order = []
+        attempts = iter(fixture["attempts"])
+        current = None
+
+        def consume(pending):
+            nonlocal current
+            stage = pending["stage"]
+            order.append(stage)
+            self.assertEqual(pending["request"]["payload"]["role"], executor.NATIVE_CHAT_ROLES[stage])
+            if stage == "ART_BLUEPRINT":
+                current = next(attempts)
+                return copy.deepcopy(current["art_response"])
+            if stage == "SPECIALIZED_REVIEW":
+                return copy.deepcopy(current["review_response"])
+            return copy.deepcopy(fixture["answers"][{v: k for k, v in run.STAGE_NAMES.items()}[stage]])
+
+        def never(*args):
+            self.fail("The no-image preflight must not invoke a generator or judge")
+        out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume, generate_image=never,
+                                                    judge_image=never, stop_before_image=True)
+        self.assertEqual(rc, 0, out.get("code"))
+        self.assertEqual(out["status"], "IMAGE_PROMPT_READY")
+        self.assertEqual(order, ["COPY","LANGUAGE_REVIEW","STRATEGY","ART_EXPLORATION_V3",
+                                 "ART_SELECTION_V3","ART_BLUEPRINT","SPECIALIZED_REVIEW",
+                                 "ART_BLUEPRINT","SPECIALIZED_REVIEW"])
+        self.assertEqual(out["image_prompt"], run.replay(fixture)["result"])
+        self.assertTrue(out["session_id"].startswith("CHAT-SALY-P5-"))
+        self.assertFalse(out["operation_closed"])
+        self.assertFalse(out["storage_written"])
+        self.assertFalse(out["dispatch_attested"])
+        self.assertEqual(out["trace"][-1]["stage"], "IMAGE_PROMPT")
+        self.assertEqual(len(out["trace"]), 10)
+        blocked, rc = executor.run_native_chat_session(REQUEST, consume_stage=None, stop_before_image=True)
+        self.assertEqual(rc, 1)
+        self.assertEqual(blocked["code"], "P5_CHAT_CONSUMER_UNAVAILABLE")
+
     def test_candidate_positive_fixture_preserves_prompt(self):
         old = state()
         candidate = copy.deepcopy(old)

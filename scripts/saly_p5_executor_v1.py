@@ -171,7 +171,19 @@ def native_image_request(readback):
     replayed = chain.replay(cp["state"])
     chain.require(replayed["stage"] == "IMAGE_PROMPT" and replayed["result"] == cp["image_prompt"],
                   "P5_NATIVE_PROMPT_DRIFT")
-    sealed = replayed["result"]
+    chain.require(EXECUTION_ID.fullmatch(readback.get("execution_id", "")) is not None
+                  and type(readback.get("checkpoint_seq")) is int and readback["checkpoint_seq"] > 0,
+                  "P5_NATIVE_READBACK_IDENTITY")
+    return _native_handoff(replayed["result"], readback["execution_id"], readback["checkpoint_seq"],
+                           len(history) + 1, prior)
+
+
+def _native_handoff(sealed, context_id, sequence, attempt, prior, *, chat_only=False):
+    """Shared pure handoff; a chat context is not an admitted database execution."""
+    from saly_creative_cognition_v44 import MAX_ATTEMPTS
+    chain.require(sealed == chain.seal(sealed["payload"]), "P5_NATIVE_PROMPT_SEAL")
+    chain.require(type(attempt) is int and 1 <= attempt <= MAX_ATTEMPTS
+                  and (prior is None) == (attempt == 1), "P5_NATIVE_IMAGE_BUDGET_EXHAUSTED")
     p = sealed["payload"]
     logo = p["logo_attachment"]
     chain.require(p["target"] == "GPT_NATIVE_IMAGE_GENERATOR" and
@@ -180,19 +192,19 @@ def native_image_request(readback):
     chain.require(isinstance(logo, dict) and logo.get("approval_status") == "APPROVED"
                   and re.fullmatch(r"[0-9a-f]{64}", logo.get("sha256", "")) is not None,
                   "P5_NATIVE_LOGO_LOCATOR_INVALID")
-    chain.require(EXECUTION_ID.fullmatch(readback.get("execution_id", "")) is not None
-                  and type(readback.get("checkpoint_seq")) is int and readback["checkpoint_seq"] > 0,
-                  "P5_NATIVE_READBACK_IDENTITY")
-    return chain.seal({"schema": "SALY_P5_NATIVE_IMAGE_HANDOFF_V1",
-                       "execution_id": readback["execution_id"], "checkpoint_seq": readback["checkpoint_seq"],
-                       "consumer": "CURRENT_ACTIVE_NATIVE_CHAT", "target": p["target"],
-                       "image_attempt": len(history) + 1, "max_image_attempts": MAX_ATTEMPTS,
+    payload = {"schema": "SALY_P5_NATIVE_IMAGE_HANDOFF_V1",
+               "execution_id": context_id, "checkpoint_seq": sequence,
+               "consumer": "CURRENT_ACTIVE_NATIVE_CHAT", "target": p["target"],
+               "image_attempt": attempt, "max_image_attempts": MAX_ATTEMPTS,
                        "previous_qa_sha256": prior["sha256"] if prior else None,
                        "previous_qa_receipt": prior,
                        "image_prompt": sealed, "prompt_text_sha256": hashlib.sha256(p["prompt"].encode("utf-8")).hexdigest(),
                        "logo_attachment": deepcopy(logo), "dimensions": [1080, 1350],
                        "next_action": "VERIFY_LOGO_BYTES_AND_CONSUME_EXACT_PROMPT",
-                       "dispatch_attested": False, "render_executed": False, "effect_authority": False})
+                       "dispatch_attested": False, "render_executed": False, "effect_authority": False}
+    if chat_only:
+        payload["context_scope"] = "CHAT_ONLY_NON_EFFECT"
+    return chain.seal(payload)
 
 
 def native_logo_preflight(handoff, logo_bytes):
@@ -383,6 +395,105 @@ def run_native_chat(text, *, call, consume_stage, generate_image, judge_image, l
         if rc != 0:
             return receipt, rc
     return _blocked("SALY_P5_NATIVE_CHAT","SALY_P5_DIRECT_ORCHESTRATION_LIMIT",execution_id=xid), 1
+
+
+# Native chat composition is a separate, non-effect session. The host supplies
+# native role/image consumers; this code never calls an external model API,
+# performs a database admission, or claims a provider or delivery receipt.
+NATIVE_CHAT_ROLES = {
+    "COPY": "NATIVE_GPT_COPYWRITER",
+    "LANGUAGE_REVIEW": "NATIVE_GPT_UX_WRITER",
+    "STRATEGY": "NATIVE_GPT_CREATIVE_STRATEGIST",
+    "ART_EXPLORATION_V3": "NATIVE_GPT_ART_DIRECTOR",
+    "ART_SELECTION_V3": "NATIVE_GPT_ART_DIRECTOR",
+    "ART_BLUEPRINT": "NATIVE_GPT_ART_DIRECTOR",
+    "SPECIALIZED_REVIEW": "NATIVE_GPT_VISUAL_JUDGE",
+}
+
+
+def run_native_chat_session(text, *, consume_stage, generate_image=None,
+                            judge_image=None, logo_bytes=None, stop_before_image=False):
+    """Compose in the owning chat using the canonical chain, without a DB carrier.
+
+    The returned bytes are for the host to deliver; READY_FOR_CHAT_DELIVERY
+    is not proof of a user-visible message or a governed operation closure.
+    Callbacks in tests are doubles, never evidence of actual native dispatch.
+    """
+    import uuid
+    from saly_creative_cognition_v44 import MAX_ATTEMPTS, native_image_normalize
+    if not callable(consume_stage) or (not stop_before_image and
+            not all(callable(x) for x in (generate_image, judge_image))):
+        return _blocked("SALY_P5_CHAT_SESSION", "P5_CHAT_CONSUMER_UNAVAILABLE"), 1
+    sid = "CHAT-SALY-P5-" + uuid.uuid4().hex
+    trace, history = [], []
+    state = None
+
+    def result(status, **extra):
+        return {"phase": "SALY_P5_CHAT_SESSION", "session_id": sid,
+                "status": status, "scope": "CHAT_ONLY_NON_EFFECT",
+                "trace": deepcopy(trace), "state": deepcopy(state),
+                "image_qa_history": deepcopy(history), "dispatch_attested": False,
+                "independent_judge_attested": False, "storage_written": False,
+                "operation_closed": False, "effect_authority": False, **extra}
+
+    try:
+        state = chain.start(text, recovery=True)
+        for _ in range(40):
+            pending = chain.replay(state)
+            stage = pending["stage"]
+            if stage == "BLOCKED":
+                return result("BLOCKED", terminal=pending["result"]), 1
+            if stage == "IMAGE_PROMPT":
+                prompt = pending["result"]
+                trace.append({"stage": stage, "role": "DETERMINISTIC_PROMPT_BUILDER",
+                              "result_sha256": prompt["sha256"]})
+                break
+            request = pending["request"]
+            role = NATIVE_CHAT_ROLES.get(stage)
+            chain.require(role is not None and request["payload"]["role"] == role,
+                          "P5_CHAT_STAGE_ROLE_DRIFT")
+            response = consume_stage(deepcopy(pending))
+            nxt = chain.answer(state, response)
+            trace.append({"stage": stage, "role": role,
+                          "request_sha256": request["sha256"],
+                          "response_sha256": chain.seal(response)["sha256"],
+                          "next_stage": nxt["stage"]})
+        else:
+            return result("BLOCKED", code="P5_CHAT_COGNITIVE_LIMIT"), 1
+        if stop_before_image:
+            return result("IMAGE_PROMPT_READY", image_prompt=prompt), 0
+
+        prior = None
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            handoff = _native_handoff(prompt, sid, len(trace) + 1, attempt, prior, chat_only=True)
+            native_logo_preflight(handoff, logo_bytes)
+            source_bytes = generate_image(deepcopy(handoff), logo_bytes)
+            request = native_image_qa_request(handoff, logo_bytes, source_bytes)
+            final_bytes, normalization = native_image_normalize(source_bytes, handoff["payload"]["dimensions"])
+            chain.require(request["payload"]["technical"]["payload"]["normalization"] == chain.seal(normalization),
+                          "P5_NATIVE_NORMALIZATION_DRIFT")
+            response = judge_image(deepcopy(request), final_bytes, logo_bytes)
+            receipt = native_image_qa_accept(handoff, logo_bytes, source_bytes, request, response)
+            hashes = {normalization["source_sha256"], normalization["final_sha256"]}
+            chain.require(not any(hashes.intersection({row["qa_receipt"]["payload"]["image_sha256"],
+                          row["qa_receipt"]["payload"]["technical"]["payload"]["source_image_sha256"]})
+                          for row in history), "P5_NATIVE_IMAGE_DUPLICATE")
+            history.append({"handoff": handoff, "qa_request": request, "qa_receipt": receipt})
+            trace.append({"stage": "IMAGE_GENERATION", "role": "GPT_NATIVE_IMAGE_GENERATOR",
+                          "handoff_sha256": handoff["sha256"], "attempt": attempt,
+                          "source_sha256": normalization["source_sha256"]})
+            trace.append({"stage": "IMAGE_QA", "role": "NATIVE_VISUAL_JUDGE",
+                          "attempt": attempt, "qa_sha256": receipt["sha256"],
+                          "state": receipt["payload"]["state"]})
+            if receipt["payload"]["state"] == "REVIEW_ACCEPTED_CANDIDATE":
+                return result("READY_FOR_CHAT_DELIVERY", image_prompt=prompt, image_qa=receipt,
+                              final_image_bytes=final_bytes,
+                              final_image_sha256=normalization["final_sha256"],
+                              delivery_attested=False), 0
+            prior = receipt
+        return result("BLOCKED", code="P5_NATIVE_IMAGE_BUDGET_EXHAUSTED"), 1
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, OSError) as exc:
+        return result("BLOCKED", code=str(exc)), 1
 
 
 def execute(req, call):
