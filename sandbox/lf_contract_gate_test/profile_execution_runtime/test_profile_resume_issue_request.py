@@ -101,7 +101,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.event["issue"]["body"]=json.dumps(data)
         self.assertEqual(self.check()["payload"]["ci_run_id"],"9001")
         for extra in ({"facts":{"ci_run_observation":{"verified":True}}},
-                      {"facts":{"d06_ci_server":{"verified":True}}},{"ci_run_id":"not-a-run"}):
+                      {"facts":{"d06_ci_server":{"verified":True}}},{"facts":{"admitted_recovery":{}}},{"ci_run_id":"not-a-run"}):
             self.event["issue"]["body"]=json.dumps({**data,**extra})
             with self.assertRaisesRegex(ValueError,"PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID"):
                 self.check()
@@ -122,16 +122,25 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                             "next_tick_at":(initial+dt.timedelta(seconds=5 if i==1 else 15)).isoformat(),
                             "timeout_action":"D07: recuperar lectura"}
             else:
-                ci["repair"]={"next_action":"D07_CORRECT_SAME_CARRIER"}
+                ci.update(schema_version="LF_D06_TRANSITION_CI_V1",decision="CORREGIR",transition_decision="REPAIR",
+                    legacy_decision="ALLOW_WITH_UNDETERMINED",package_digest="c"*64,source_verified=False,
+                    g05_verified=False,source_refs=[],read_failures=[{"code":"CI_READER_UNAVAILABLE"}],
+                    repair={"next_action":"D07_CORRECT_SAME_CARRIER","effect_authority":False,
+                            "actions":[{"code":"TIMEOUT_RETRY_CI_READER_EXHAUSTED","action":"Recuperar lector"}]})
             return 200,{"outcome":"OK","effect_authority":False,"result":{
+                "execution_id":"EXEC-P3B","step_id":"intake","event":"ENTER",
                 "decision":"WAIT" if i<3 else "REPAIR","receipt_sha256":"b"*64,"d06_ci":ci,
-                "occurrence":{"event_id":"lf-harness://transition/fixture"}}}
+                "occurrence":{"event_id":"lf-harness://transition/fixture"},"effect_authority":False}}
         def sleep(n):
             sleeps.append(n);now[0]+=dt.timedelta(seconds=n)
-        code,reply=helper({"op":"transition_decide","execution_id":"EXEC-P3B","ci_run_id":"9001"},{"authorization":"Bearer fixture"},
+        code,reply=helper({"op":"transition_decide","execution_id":"EXEC-P3B","step_id":"intake",
+                           "event":"ENTER","ci_run_id":"9001"},{"authorization":"Bearer fixture"},
                           send=send,now=lambda:now[0],sleep=sleep,refresh=lambda:{},persist=records.append)
-        self.assertEqual(code,200);self.assertEqual(reply["result"]["decision"],"REPAIR")
-        self.assertEqual(sleeps,[5,10]);self.assertEqual(len(records),3)
+        self.assertEqual((code,reply["code"]),(409,"DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE"))
+        self.assertFalse(reply["terminal_response_allowed"])
+        self.assertEqual(reply["repair_order"]["actions"][0]["code"],"TIMEOUT_RETRY_CI_READER_EXHAUSTED")
+        self.assertEqual(reply["d07_readbacks"],[])
+        self.assertEqual(sleeps,[5,10]);self.assertEqual(len(records),4)
         self.assertTrue(all(c["ci_run_id"]=="9001" for c in calls))
         self.assertTrue(all(c["event_id"]=="lf-harness://transition/fixture" for c in calls[1:]))
         self.assertEqual(len(reply["ci_tick_receipts"]),3)
@@ -157,6 +166,177 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         def sleep(n):now[0]+=dt.timedelta(seconds=n)
         code,reply=helper({"ci_run_id":"9001"},{},send=send,now=lambda:now[0],sleep=sleep,refresh=lambda:{})
         self.assertEqual((code,reply["code"]),(409,"CI_WAIT_BUDGET_EXTENDED"))
+
+    def test_p3b_ci_transport_reconsult_and_terminal_checkpoint(self):
+        import datetime as dt
+        with patch.dict(os.environ,self.env,clear=True):
+            ticks=runpy.run_path(str(SCRIPT),run_name="ci_tick_transport_test")["harness_ci_dispatch_ticks"]
+        initial=dt.datetime(2026,12,17,2,0,0,tzinfo=dt.timezone.utc)
+        end=(initial+dt.timedelta(seconds=5)).isoformat()
+        event="lf-harness://transition/fixture"
+        payload={"execution_id":"EXEC-P3B","step_id":"intake","event":"ENTER","ci_run_id":"9001"}
+        for recover in (True,False):
+            clock=[initial]; calls=[]; records=[]
+            def send(request,headers):
+                calls.append(dict(request))
+                if len(calls)>1:
+                    if len(calls)==2 or not recover:
+                        raise TimeoutError("fixture transport outage")
+                    return 200,{"outcome":"OK","effect_authority":False,"result":{
+                        "decision":"BLOCK","receipt_sha256":"c"*64,"d06_ci":{
+                        "requested_run_id":"9001","receipt_sha256":"d"*64,
+                        "effect_authority":False,"terminal_response_allowed":False,"legacy_gate_preserved":True}}}
+                return 200,{"outcome":"OK","effect_authority":False,"result":{
+                    "decision":"WAIT","receipt_sha256":"b"*64,"occurrence":{"event_id":event},
+                    "d06_ci":{"requested_run_id":"9001","receipt_sha256":"a"*64,
+                        "effect_authority":False,"terminal_response_allowed":False,"legacy_gate_preserved":True,
+                        "deadline":end,"wait":{"until":end,"next_tick_at":end,
+                            "retry_allowed":True,"next_action":"RECONSULT_SAME_SUBJECT","timeout_action":"D07"}}}}
+            def sleep(n): clock[0]+=dt.timedelta(seconds=n)
+            code,reply=ticks(payload,{},send=send,now=lambda:clock[0],sleep=sleep,
+                refresh=lambda:{},persist=records.append)
+            self.assertEqual(len(calls),3)
+            self.assertEqual(calls[1],calls[2])
+            self.assertEqual(calls[2]["event_id"],event)
+            self.assertEqual(records[1]["phase"],"HARNESS_CI_TRANSPORT_RECONSULT")
+            self.assertEqual(records[1]["deadline"],end)
+            if recover:
+                self.assertEqual((code,reply["result"]["decision"]),(200,"BLOCK"))
+                self.assertEqual(len(reply["ci_tick_receipts"]),2)
+            else:
+                self.assertEqual((code,reply["code"]),(502,"CI_TRANSITION_TRANSPORT_UNAVAILABLE"))
+                self.assertFalse(reply["terminal_response_allowed"])
+                self.assertEqual(reply["event_id"],event)
+                self.assertEqual(reply["deadline"],end)
+                self.assertEqual(len(reply["ci_tick_receipts"]),1)
+                self.assertEqual(records[-1]["reply"],reply)
+        records=[]
+        def missing(request,headers): raise TimeoutError("no known occurrence")
+        code,reply=ticks(payload,{},send=missing,persist=records.append)
+        self.assertEqual((code,reply["code"]),(502,"CI_TRANSITION_TRANSPORT_UNAVAILABLE"))
+        self.assertIsNone(reply["event_id"])
+        self.assertEqual(len(records),1)
+
+    def test_d07_oidc_handoff_reconsults_exact_occurrence_and_blocks_without_port(self):
+        import datetime as dt
+        with patch.dict(os.environ,self.env,clear=True):
+            ticks=runpy.run_path(str(SCRIPT),run_name="ci_handoff_test")["harness_ci_dispatch_ticks"]
+        initial=dt.datetime(2026,12,17,18,0,0,tzinfo=dt.timezone.utc)
+        deadline=(initial+dt.timedelta(seconds=5)).isoformat()
+        clock=[initial]; calls=[]; records=[]
+        req={"execution_id":"EXEC-P3B","step_id":"intake","event":"ENTER","ci_run_id":"9001"}
+        event="lf-harness://transition/fixture"
+        ci={"schema_version":"LF_D06_TRANSITION_CI_V1","decision":"CORREGIR","transition_decision":"REPAIR",
+            "legacy_decision":"ALLOW_WITH_UNDETERMINED","legacy_gate_preserved":True,"receipt_sha256":"a"*64,
+            "package_digest":"c"*64,"requested_run_id":"9001","source_verified":False,"g05_verified":False,
+            "source_refs":[],"read_failures":[{"code":"CI_READER_UNAVAILABLE"}],"deadline":deadline,
+            "terminal_response_allowed":False,"effect_authority":False,
+            "repair":{"next_action":"D07_CORRECT_SAME_CARRIER","effect_authority":False,
+                      "actions":[{"code":"TIMEOUT_RETRY_CI_READER_EXHAUSTED","action":"Recover the reader"}]}}
+        result={"execution_id":req["execution_id"],"step_id":req["step_id"],"event":"ENTER",
+                "decision":"REPAIR","receipt_sha256":"b"*64,"d06_ci":ci,
+                "occurrence":{"event_id":event},"effect_authority":False}
+        handoff={"state":"NOT_ADMITTED","code":"DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE",
+                 "execution_id":req["execution_id"],"step_id":req["step_id"],"event_id":event,
+                 "run_id":"9001","deadline":deadline,"transition_receipt_sha256":"b"*64,
+                 "ci_receipt_sha256":"a"*64,"plan_state":"SAME_CURSOR_READ_ONLY",
+                 "budget":None,"ekb_state":"NOT_ATTESTED","effect_authority":False}
+        def send(p,h):
+            calls.append(dict(p))
+            return 200,{"outcome":"OK","effect_authority":False,"result":result,"recovery_handoff":handoff}
+        def sleep(n):clock[0]+=dt.timedelta(seconds=n)
+        code,reply=ticks(req,{},send=send,now=lambda:clock[0],sleep=sleep,refresh=lambda:{},persist=records.append)
+        self.assertEqual((code,reply.get("decision"),reply["canonical_block_attested"]),(409,None,False))
+        self.assertEqual(reply["code"],"DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE")
+        self.assertFalse(reply["terminal_response_allowed"])
+        self.assertEqual(clock[0].isoformat(),deadline)
+        self.assertEqual(len(calls),2);self.assertEqual(calls[1],{**req,"event_id":event})
+        self.assertEqual(len(reply["ci_tick_receipts"]),2)
+        self.assertEqual(records[1]["phase"],"HARNESS_D07_RECOVERY_RECONSULT")
+        self.assertEqual(reply["d07_readbacks"],[])
+        # A missing-port reconsult cannot pass with stale/foreign or unverified CI.
+        for bad in ({**result,"execution_id":"OTHER"},{**result,"decision":"ALLOW_WITH_UNDETERMINED"}):
+            clock[0]=initial;calls.clear()
+            def changed(p,h):
+                calls.append(dict(p))
+                return 200,{"outcome":"OK","effect_authority":False,
+                    "result":result if len(calls)==1 else bad,"recovery_handoff":handoff}
+            code,reply=ticks(req,{},send=changed,now=lambda:clock[0],sleep=sleep,refresh=lambda:{})
+            self.assertEqual(code,409)
+            self.assertIn(reply["code"],("CI_TICK_SUBJECT_CHANGED","FRESHNESS_INVALIDATION_D07_CI_RETURN_UNVERIFIED"))
+        owner_order={"schema_version":"LF_D07_OWNER_REPAIR_ORDER_V1","state":"DISPATCHED","effect_authority":False,
+          "carrier":{"execution_id":req["execution_id"],"step_id":req["step_id"],"event_id":event,"owner":"fixture-owner","lane":"GPT_NATIVE","dispatch_id":1},
+          "source":{"ci_receipt_sha256":"a"*64},"last_ci_receipt_sha256":"a"*64,"package_digest":"c"*64,
+          "budget":{"attempts_used":1,"max_attempts":3,"remaining":2},"ekb":{"status":"NO_MATCH"},"actions":ci["repair"]["actions"]}
+        code,reply=ticks(req,{},send=lambda p,h:(200,{"outcome":"OK","effect_authority":False,
+            "result":{**result,"d07_recovery":owner_order},"recovery_handoff":owner_order}),now=lambda:initial)
+        self.assertEqual((code,reply["next_action"]),(200,"CLAIM_EXISTING_OWNER_LANE_REPAIR"))
+        self.assertFalse(reply["terminal_response_allowed"])
+        canonical={**result,"decision":"BLOCK","d06_ci":{**ci,"decision":"BLOQUEAR","transition_decision":"BLOCK"},"d07_recovery":{**owner_order,"state":"BLOCKED"}}
+        code,reply=ticks(req,{},send=lambda p,h:(200,{"outcome":"OK","effect_authority":False,"result":canonical}),now=lambda:initial)
+        self.assertEqual((code,reply["result"]["decision"]),(200,"BLOCK"))
+        self.assertEqual(reply["result"]["d07_recovery"]["state"],"BLOCKED")
+        # A serialized object or mismatched binding cannot become the runtime port.
+        for extra in ({"admitted_recovery":{}},{"recovery_handoff":{**handoff,"event_id":"other"}}):
+            code,reply=ticks(req,{},send=lambda p,h:(200,{"outcome":"OK","effect_authority":False,
+                "result":result,**extra}),now=lambda:initial,persist=lambda x:None)
+            self.assertEqual((code,reply["code"]),(409,"GOVERNANCE_APPROVAL_D07_ADMITTED_RECOVERY_UNVERIFIED"))
+        # Budget exhaustion only from the admitted runtime; no fabricated D06 receipt.
+        real_runpy=ticks.__globals__["runpy"].run_path
+        def fake_engine(path,*a,**kw):
+            if str(path).endswith("native_operational_pg17/runner.py"):
+                return {"consume_d06_ci_repair_order":lambda *args:{"state":"BUDGET_EXHAUSTED","budget":{"remaining":0},"effect_authority":False}}
+            return real_runpy(path,*a,**kw)
+        with patch.object(ticks.__globals__["runpy"],"run_path",side_effect=fake_engine):
+            code,reply=ticks(req,{},send=lambda p,h:(200,{"outcome":"OK","effect_authority":False,"result":result}),
+                             admitted_recovery=object(),now=lambda:initial)
+        self.assertEqual((code,reply["code"],reply.get("decision")),(409,"TIMEOUT_RETRY_D07_REPAIR_BUDGET_EXHAUSTED",None))
+        self.assertFalse(reply["canonical_block_attested"])
+        self.assertEqual(reply["d07_readbacks"][0]["budget"]["remaining"],0)
+        legacy={**result,"decision":"ALLOW_WITH_UNDETERMINED","d06_ci":{**ci,"decision":"LEGACY"}}
+        original={"outcome":"OK","effect_authority":False,"result":legacy}
+        code,reply=ticks(req,{},send=lambda p,h:(200,original))
+        self.assertEqual(code,200)
+        self.assertEqual({k:v for k,v in reply.items() if k!="ci_tick_receipts"},original)
+
+    def test_p3b_ci_tick_d07_order_accumulates_failures(self):
+        base=SCRIPT.parents[1]/"sandbox/lf_contract_gate_test/transversal_assets"
+        project=runpy.run_path(str(base/"d07_ci_repair_order.py"))["project_ci_repair_order"]
+        r={"decision":"REPAIR","execution_id":"OTHER","step_id":"other","event":"ENTER",
+           "receipt_sha256":"bad","effect_authority":True,"occurrence":{"event_id":"other"},
+           "d06_ci":{"decision":"CORREGIR","requested_run_id":"9999","source_verified":True,
+                     "g05_verified":False,"repair":{"actions":[{},{"code":"B"}]}}}
+        with self.assertRaises(RuntimeError) as err:
+            project({"execution_id":"EXEC-P3B","step_id":"intake","event":"ENTER",
+                     "ci_run_id":"9001","event_id":"lf-harness://transition/fixture"},r)
+        failures=err.exception.failures
+        self.assertEqual({x["domain"] for x in failures},{"identity","receipt","normative","source","actions"})
+        self.assertTrue(all(x["detail"]["action"] for x in failures))
+        self.assertGreaterEqual(len(failures),7)
+
+    def test_p3b_ci_tick_d07_order_refuses_unverified_carrier(self):
+        from types import SimpleNamespace
+        base=SCRIPT.parents[1]/"sandbox/lf_contract_gate_test"
+        runner=runpy.run_path(str(base/"adaptive_harness/native_operational_pg17/runner.py"))
+        project=runpy.run_path(str(base/"transversal_assets/d07_ci_repair_order.py"))["project_ci_repair_order"]
+        req={"execution_id":"EXEC-P3B","step_id":"intake","event":"ENTER","ci_run_id":"9001"}
+        ci={"schema_version":"LF_D06_TRANSITION_CI_V1","decision":"CORREGIR","transition_decision":"REPAIR",
+            "legacy_decision":"ALLOW_WITH_UNDETERMINED","legacy_gate_preserved":True,"receipt_sha256":"a"*64,
+            "package_digest":"c"*64,"requested_run_id":"9001","source_verified":True,"g05_verified":True,
+            "expected_subject":{"run_id":"9001"},"server_source":"SERVER_GITHUB_PUBLIC","source_refs":["fixture://run"],
+            "read_failures":[],"terminal_response_allowed":False,"effect_authority":False,
+            "repair":{"next_action":"D07_CORRECT_SAME_CARRIER","effect_authority":False,
+                      "actions":[{"code":"TESTING_OBLIGATIONS_CI_JOB_FAILED","action":"Correct the job"}]}}
+        reply={**req,"decision":"REPAIR","receipt_sha256":"b"*64,"d06_ci":ci,
+               "occurrence":{"event_id":"lf-harness://transition/fixture"},"effect_authority":False}
+        order=project(req,reply)
+        calls=[]
+        receiver=SimpleNamespace(head_current=lambda:True,sql=lambda *a,**kw:calls.append(a) or {})
+        admitted={"receiver":receiver,"execution_id":"EXEC-P3B","init":{"admission":{"outcome":"ADMITTED"}},
+                  "consumer":{},"adapter":object()}
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED"):
+            runner["consume_d06_ci_repair_order"](admitted,req,reply,order)
+        self.assertEqual(len(calls),1)
 
     def test_harness_diagnostic_uses_durable_evidence_for_unknown_step(self):
         eid = "EXEC-SKILL-A7D85021C204E8EE"

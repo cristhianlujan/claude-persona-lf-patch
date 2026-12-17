@@ -1,5 +1,5 @@
 import {verifyCiRun,type CiSubject} from "./verified_ci_run.ts";
-import {handleHarnessLifecycle} from "./harness_lifecycle.ts";
+import {handleHarnessLifecycle,verifyRepairSuccessor} from "./harness_lifecycle.ts";
 import {githubActionsJson,installationActionsReader} from "../_shared/lf_github_actions_reader.ts";
 import {resolveOidcIdentity, type CallerConfig} from "./caller.ts";
 import {deriveSuccessorId,trustedSuccessorContext,verifyEffectSkillSourceQa,creatorContinuityBlockCode,creatorRequiredFilesComplete,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
@@ -2331,4 +2331,83 @@ Deno.test("P3b lifecycle rejects G05 failed evidence before normative transition
     rpc,{repository:ciSubject.repository,run_id:"77"},(b,s=200)=>new Response(JSON.stringify(b),{status:s}),{gh:f.gh,now:ciNow});
   eq(res.status,200);const server=calls[2].args.p_facts.d06_ci_server;
   eq(server.state,"REJECTED");eq(server.code,"CI_G05_OR_SUBJECT_INVALID");eq(server.observation,undefined);
+});
+
+Deno.test("D07 rejects missing server proof before any EKB write",async()=>{
+ const {persistD07Learning}=await import("./profile_continuation.ts");
+ let calls=0;
+ const stopped=await persistD07Learning(config,async()=>{calls++;return new Response();},
+   async()=>({executionId:"EXEC-X",receipt:"",pin:{},approved:{}}))
+   .then(()=>"unexpected",e=>e.message);
+ eq(stopped,"GOVERNANCE_APPROVAL_D07_EKB_PROOF_REQUIRED");
+ eq(calls,0);
+});
+
+Deno.test("D07 OIDC exact receipt exposes read-only handoff, never fake admission; LEGACY unchanged",async()=>{
+ const digest="a".repeat(64), deadline="2026-12-17T18:00:00Z";
+ const req={op:"transition_decide",execution_id:"EXEC-D07",step_id:"intake",event:"ENTER",ci_run_id:"9001"};
+ const identity={repository:ciSubject.repository,run_id:"77",workflow_sha:ciSubject.head_sha};
+ const occurrence={event_id:"lf-harness://transition/d07"};
+ const repair={next_action:"D07_CORRECT_SAME_CARRIER",effect_authority:false};
+ const result={decision:"REPAIR",execution_id:req.execution_id,step_id:req.step_id,event:req.event,
+   occurrence,receipt_sha256:digest,effect_authority:false,d06_ci:{decision:"CORREGIR",
+     repair,receipt_sha256:digest,requested_run_id:"9001",deadline,effect_authority:false,
+     legacy_gate_preserved:true,legacy_decision:"ALLOW_WITH_UNDETERMINED"}};
+ let legacy=false,unavailable=false;
+ const calls:string[]=[];
+ const rpc=async(name:string,args:Record<string,unknown>)=>{
+   calls.push(name);
+   if(name==="lf_d06_ci_context_v1")return {result:{state:"NOT_APPLICABLE"}};
+   if(name==="lf_harness_recovery_plan_v1"){
+     eq(args,{p_execution_id:req.execution_id});
+     if(unavailable)throw Error("private data must not escape");
+     return {result:{schema_version:"LF_HARNESS_RECOVERY_PLAN_V1",execution_id:req.execution_id,
+       cursor:req.step_id,status:"PLANNED",recovery_action:"CONTINUE_SAME_EXECUTION",effect_authority:false,
+       failure_guidance:{schema_version:"LF_HARNESS_FAILURE_GUIDANCE_V1",execution_id:req.execution_id,
+       step_id:req.step_id,effect_authority:false,repair_authorized:false,raw:"PRIVATE_FIXTURE"}}};
+   }
+   return {result:legacy?{...result,decision:"ALLOW_WITH_UNDETERMINED",d06_ci:{decision:"LEGACY"}}:result};
+ };
+ const respond=(b:Record<string,unknown>,s=200)=>new Response(JSON.stringify(b),{status:s});
+ const invoke=()=>handleHarnessLifecycle(req,rpc,identity,respond,{gh:async()=>{throw Error("unused")}});
+ let response=await (await invoke()).json();
+ eq(response.result,result);eq(response.admitted_recovery,undefined);
+ eq(response.recovery_handoff,{state:"NOT_ADMITTED",code:"DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE",
+   action:"Recover the competent same-carrier port and authoritative accumulated budget; do not transfer admission.",
+   execution_id:req.execution_id,step_id:req.step_id,event_id:occurrence.event_id,run_id:"9001",
+   transition_receipt_sha256:digest,ci_receipt_sha256:digest,deadline,plan_state:"SAME_CURSOR_READ_ONLY",
+   budget:null,ekb_state:"CURRENT_STEP_GUIDANCE_ONLY",effect_authority:false});
+ if(JSON.stringify(response).includes("PRIVATE_FIXTURE"))throw Error("raw plan leaked");
+ unavailable=true;response=await (await invoke()).json();
+ eq(response.recovery_handoff.plan_state,"UNAVAILABLE");eq(response.recovery_handoff.budget,null);
+ const count=calls.length;legacy=true;response=await (await invoke()).json();
+ eq(response,{outcome:"OK",op:"transition_decide",result:{...result,decision:"ALLOW_WITH_UNDETERMINED",
+   d06_ci:{decision:"LEGACY"}},effect_authority:false});
+ eq(calls.slice(count),["lf_d06_ci_context_v1","lf_execution_transition_decide_v1"]);
+ const forged=await handleHarnessLifecycle({...req,facts:{admitted_recovery:{}}},rpc,identity,respond);
+ eq(forged.status,400);
+});
+
+Deno.test("D07 canonical owner order and BLOCK remain recorder outputs",async()=>{
+ const req={op:"transition_decide",execution_id:"EXEC-D07",step_id:"intake",event:"ENTER",ci_run_id:"9001"};
+ const identity={repository:ciSubject.repository,run_id:"77",workflow_sha:ciSubject.head_sha};
+ const order={schema_version:"LF_D07_OWNER_REPAIR_ORDER_V1",state:"DISPATCHED",effect_authority:false,carrier:{owner:"fixture-owner",dispatch_id:1},budget:{attempts_used:1,max_attempts:3,remaining:2}};
+ let block=false; const rpc=async(name:string,_args:Record<string,unknown>)=>({result:name==="lf_d06_ci_context_v1"?{state:"NOT_APPLICABLE"}:{decision:block?"BLOCK":"REPAIR",effect_authority:false,d06_ci:{decision:block?"BLOQUEAR":"CORREGIR"},d07_recovery:block?{...order,state:"BLOCKED"}:order}});
+ const invoke=()=>handleHarnessLifecycle(req,rpc,identity,(b,s=200)=>new Response(JSON.stringify(b),{status:s}),{gh:async()=>{throw Error("unused")}});
+ let body=await (await invoke()).json();eq(body.recovery_handoff,order);eq(body.result.d07_recovery,order);
+ block=true;body=await (await invoke()).json();eq(body.result.decision,"BLOCK");eq(body.result.d07_recovery.state,"BLOCKED");eq(body.recovery_handoff,undefined);
+});
+
+Deno.test("D07 successor requires exact claimed order scope and new PR HEAD",async()=>{
+ const {event,...old}=ciSubject,head="b".repeat(40),runId="9002";
+ const spec={prior_subject:old,run_id:runId,order_receipt_sha256:"c".repeat(64),allowed_paths:["src/repair.py"]};
+ let path="src/repair.py";const gh=async(ref:string)=>{
+  if(ref.startsWith("/compare/"))return {status:"ahead",base_commit:{sha:old.head_sha},merge_base_commit:{sha:old.head_sha},total_commits:1,commits:[{sha:head}],files:[{filename:path,status:"modified"}]};
+  if(ref==="/actions/runs/9002")return {id:9002,repository:{full_name:old.repository},head_repository:{full_name:old.repository},head_sha:head,path:old.workflow_ref,event,run_attempt:1,pull_requests:[{number:old.pr,head:{sha:head}}],status:"completed",conclusion:"success",created_at:"2026-12-17T02:00:00Z"};
+  if(ref==="/pulls/37")return {number:37,head:{sha:head,repo:{full_name:old.repository}},base:{repo:{full_name:old.repository}}};
+  if(ref.startsWith("/actions/runs/9002/attempts/1/jobs"))return {total_count:1,jobs:[{id:101,run_id:9002,head_sha:head,run_attempt:1,name:"PASE",status:"completed",conclusion:"success",steps:[]}]};
+  throw Error("CI_UNEXPECTED_FIXTURE_PATH");
+ };
+ const verified=await verifyRepairSuccessor(spec,gh,undefined,ciNow);eq(verified.state,"VERIFIED");eq((verified.successor_proof as any).head_sha,head);
+ path="other.py";const denied=await verifyRepairSuccessor(spec,gh,undefined,ciNow);eq(denied.state,"REJECTED");eq(denied.code,"CI_REPAIR_SUCCESSOR_SCOPE_INVALID");
 });

@@ -841,6 +841,33 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
         return bound,{**proof,"incident":bound,
                       "source_incident_sha256":hashlib.sha256(compact(raw).encode()).hexdigest()}
     incident,proof=bind_observation(incident)
+    order=incident["observations"].get("d06_repair_order")
+    def consult(incident):
+        if not order:
+            return None
+        helper=Path(__file__).resolve().parents[2]/"transversal_assets/d07_ci_repair_order.py"
+        lookup=runpy.run_path(str(helper))["lookup_ci_knowledge"]
+        require(scope["cursor"]==order["step_id"],"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        codes=[action["code"] for action in order["actions"]]
+        codes.extend(item["code"] for item in order["source"]["read_failures"]
+                     if isinstance(item.get("code"),str) and item["code"].strip())
+        diagnostic=incident["observations"].get("error_code")
+        if diagnostic:
+            codes.append(diagnostic)
+        knowledge=lookup(receiver,eid,scope["cursor"],codes,incident["observations"].get("root_cause_family"))
+        exact=[hit for hit in knowledge["results"] if hit["basis"]!="FAMILY"]
+        if exact:
+            judge=getattr(adapter,"evaluate_knowledge",None)
+            require(callable(judge),"GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED")
+            for hit in exact:
+                decision=judge(incident,dict(hit))
+                require(isinstance(decision,dict) and type(decision.get("applicable")) is bool
+                        and isinstance(decision.get("reason"),str) and decision["reason"].strip(),
+                        "GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED")
+                hit["applicability"]={"applicable":decision["applicable"],"reason":decision["reason"]}
+        knowledge["error_sha256"]=incident["error_sha256"]
+        knowledge["transition_receipt_sha256"]=order["transition_receipt_sha256"]
+        return knowledge
 
     def pin(key,payload):
         require_current(receiver,"NATIVE_HEAD_CHANGED")
@@ -875,7 +902,10 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
         def __init__(self):
             self.active=None
             self.proofs={incident["artifact_sha256"]:proof}
+            self.knowledge=None
         def inspect(self,inc,key):
+            if key=="incident" and (not self.knowledge or self.knowledge["error_sha256"]!=inc["error_sha256"]):
+                self.knowledge=consult(inc)
             return adapter.inspect(inc,key)
         @property
         def investigation_limit(self):
@@ -964,6 +994,9 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 result={**result,"incident":next_inc}
             return result
         def record(self,record):
+            knowledge=self.knowledge
+            if knowledge is not None:
+                record["ekb"]=knowledge
             if self.active is not None:
                 key,digest=self.active
                 evidence={"error_sha256":record["incident"]["error_sha256"],
@@ -974,6 +1007,9 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                     "revalidation":record.get("revalidation"),"learning_promoted":False,
                     "effect_authority":False}
                 ref="pg17://"+eid+"/receipt/"+digest
+                if knowledge is not None:
+                    evidence["ekb_sha256"]=hashlib.sha256(compact(knowledge).encode()).hexdigest()
+                    evidence["transition_receipt_sha256"]=order["transition_receipt_sha256"]
                 # Existing Learning Engine candidate surface; no EKB promotion.
                 learning=consumer["prepare_learning"]({"state":"JUDGMENT_CONSISTENT","verdict":"FAIL",
                       "recovery_evidence":evidence},ref)
@@ -993,6 +1029,8 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                                        "contract_sha256":hashlib.sha256(compact(learning).encode()).hexdigest(),
                                        "status":"CANDIDATE_ONLY","evidence_ref":ref},
                            "effect_authority":False}
+                if knowledge is not None:
+                    projected["ekb_sha256"]=evidence["ekb_sha256"]
                 record["receipt_ref"]="pg17://"+eid+"/receipt/"+pin(
                     "native-external-result:"+key.partition(":")[2],
                     {"reservation_sha256":digest,"record":projected,"effect_authority":False})
@@ -1018,6 +1056,86 @@ def receive_external_incident(incident, *, observer=None, admitted=None):
         admitted["init"],admitted["consumer"],incident,admitted["adapter"],
         admitted.get("prior_child"))
 
+
+def consume_d06_ci_repair_order(admitted,request,transition,order):
+    """Use only an already admitted, compatible external recovery port.
+
+    Do not adapt a product OIDC identity into a sandbox SQL receiver. In
+    particular a stalled/nonterminal CI cannot be treated as a terminal
+    material failure. The existing engine owns attempt reservation and charge.
+    """
+    helper=Path(__file__).resolve().parents[2]/"transversal_assets/d07_ci_repair_order.py"
+    project=runpy.run_path(str(helper))["project_ci_repair_order"]
+    require(isinstance(order,dict) and order==project(request,transition),"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    receiver=admitted["receiver"]; eid=admitted["execution_id"]; init=admitted["init"]
+    consumer=admitted["consumer"]; adapter=admitted["adapter"]
+    require(eid==order["execution_id"] and init.get("admission",{}).get("outcome")=="ADMITTED",
+            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    # Full authoritative receipt, not a client hash or a caller assertion.
+    material={k:v for k,v in transition.items() if k!="receipt_sha256"}
+    read=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('verified',true,
+       'receipt_sha256',r.receipt_sha256,'decision_material',r.decision_material)
+       FROM private.lf_execution_transition_receipts_v1 r
+       WHERE r.execution_id=:'eid' AND r.step_id=:'cursor'
+         AND r.seq=(SELECT max(x.seq) FROM private.lf_execution_transition_receipts_v1 x
+           WHERE x.execution_id=:'eid' AND x.step_id=:'cursor')
+         AND r.decision='REPAIR' AND r.receipt_sha256=:'receipt'
+         AND r.receipt_sha256=private.lf_sha256_jsonb_v1(r.decision_material)
+         AND r.decision_material=:'material'::jsonb
+         AND r.decision_material#>>'{d06_ci,receipt_sha256}'=private.lf_sha256_jsonb_v1(
+              (r.decision_material->'d06_ci')-'receipt_sha256')),'{}'::jsonb);""",
+       eid,order["step_id"],receipt=order["transition_receipt_sha256"],material=compact(material))
+    require(read=={"verified":True,"receipt_sha256":order["transition_receipt_sha256"],
+                   "decision_material":material},"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    # The existing material repair engine cannot accept a synthetic terminal
+    # observation. Only an adapter that can derive and verify the original
+    # artifact and causal incident from this source is eligible.
+    subject=order["source"]["expected_subject"]
+    require(isinstance(subject,dict) and subject.get("head_sha")==receiver.head
+            and subject.get("repository")==receiver.repo and subject.get("pr")==receiver.pr_number
+            and type(subject.get("run_attempt")) is int and subject["run_attempt"]>0,
+            "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    derive=getattr(adapter,"ci_incident",None)
+    require(callable(derive) and order["source"]["source_verified"] is True
+            and order["source"]["g05_verified"] is True,
+            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    incident=derive(order)
+    require(isinstance(incident,dict) and incident.get("mandate") in (init["direct_mandate"]["mandate_sha256"],"unadmitted:"+receiver.head)
+            and incident.get("observations",{}).get("d06_repair_order")==order,
+            "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    observed=incident["observations"]
+    failed_jobs=[a for a in order["actions"] if a.get("job_id") is not None]
+    require(observed.get("head_sha")==receiver.head and str(observed.get("run_id"))==order["run_id"]
+            and type(observed.get("run_attempt")) is int and observed["run_attempt"]==subject["run_attempt"]
+            and (not failed_jobs or any(a["job_id"]==observed.get("job_id")
+                 and a.get("conclusion")==observed.get("conclusion") for a in failed_jobs)),
+            "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    result=receive_external_incident(incident,admitted=admitted)
+    # Never accept a local PASS as a D06 transition. Verify the existing D07
+    # pin after the engine's actual material repair and independent revalidation.
+    rb={"state":result.get("state"),"order":order,"effect_authority":False,
+        "budget":result.get("budget"),"stop_readback":result.get("stop_readback")}
+    rb["ekb"]=result.get("ekb")
+    if result.get("state")=="REVALIDATED":
+        ref=result.get("receipt_ref",""); prefix="pg17://"+eid+"/receipt/"
+        require(ref.startswith(prefix) and re.fullmatch(r"[a-f0-9]{64}",ref[len(prefix):]),
+                "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
+        receipt=receiver.sql("""SELECT coalesce((SELECT p.pin_payload FROM private.lf_execution_pins_v1 p
+           WHERE p.execution_id=:'eid' AND p.pin_key LIKE 'native-external-result:%'
+             AND p.pin_sha256=:'receipt' AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)),'{}'::jsonb);""",
+           eid,order["step_id"],receipt=ref[len(prefix):])
+        validation=result.get("revalidation") or {}
+        require(receipt.get("effect_authority") is False
+                and rb["ekb"] and receipt.get("record",{}).get("ekb_sha256")==hashlib.sha256(compact(rb["ekb"]).encode()).hexdigest()
+                and receipt.get("record",{}).get("state")=="REVALIDATED"
+                and receipt.get("record",{}).get("revalidation",{}).get("outcome")=="PASS"
+                and receipt.get("record",{}).get("revalidation",{}).get("artifact_sha256")==validation.get("artifact_sha256")
+                and validation.get("verified") is True and validation.get("terminal") is True,
+                "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
+        rb.update(receipt_ref=ref,receipt=receipt,
+                  budget_readback=recovery_attempts_readback(receiver,eid,[],admitted.get("prior_child"),details=True))
+    return rb
 
 def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,entry):
     """Consume a new, refusal-bound recovery contract before a legal retry."""
@@ -1854,6 +1972,8 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
       "run_id":receiver.run,"observed_facts":observed,"native_parent_binding":binding}
     if mandate is not None:
         manifest["direct_mandate"]=mandate
+        if "pr_number" in mandate:
+            manifest["pr_number"]=mandate["pr_number"]
     program_binding=admitted_program_binding(program)
     if program_binding is not None:
         require(mandate is None or program_binding["consumer_mandate_sha256"]==mandate["mandate_sha256"],
@@ -2288,6 +2408,34 @@ def terminal_actions_job_log(receiver,job):
         print("LF_PASE_TERMINAL_LOG_TRANSPORT="+type(exc).__name__,flush=True)
         return None
 
+def observe_bootstrap_failure(receiver,run,job,logs):
+    """Hand a proven pre-admission failure to D07 without an admitted port."""
+    require(job.get("run_id")==run["id"] and job.get("head_sha")==run["head_sha"]
+            and run.get("run_attempt")==1 and job.get("run_attempt",1)==1
+            and run.get("status")==job.get("status")=="completed" and job.get("conclusion")=="failure"
+            and logs,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+    ref=f"https://github.com/{receiver.repo}/actions/runs/{run['id']}/job/{job['id']}"
+    digest=hashlib.sha256(logs).hexdigest()
+    codes=re.findall(rb"RuntimeError: ([A-Z][A-Z_0-9]+)\s*$",logs,re.M)
+    incident=recovery_incident(mandate="unadmitted:"+run["head_sha"],origin="GitHub Actions",
+        literal=codes[-1].decode() if codes else "Pre-admission setup failed",
+        artifact_sha256=digest,evidence_ref=ref,
+        observations={"run_id":run["id"],"run_attempt":run["run_attempt"],"job_id":job["id"],
+                      "head_sha":run["head_sha"],"terminal_log_sha256":digest,"conclusion":job["conclusion"],
+                      "admission_started":False,"attempts_charged":False})
+
+    class Observer:
+        def inspect(self,inc,key):
+            return {"key":key,"state":"FAILED","dependencies_complete":False,
+                    "dependencies":[],"evidence_ref":inc["evidence_ref"]}
+        def attempts_readback(self,mandate):
+            return {"verified":False,"mandate":mandate,"reason":"Pre-admission observation only"}
+        def record(self,record):
+            print("LF_RECOVERY_INCIDENT="+compact(record),flush=True)
+
+    return receive_external_incident(incident,observer=Observer())
+
+
 def verified_pase_bootstrap_failure(receiver,run,job):
     if not (run.get("status")=="completed" and job.get("status")=="completed"
             and job.get("conclusion")=="failure"
@@ -2311,6 +2459,7 @@ def verified_pase_bootstrap_failure(receiver,run,job):
     if not pase_setup_failure_before_admission(source.stdout,logs.decode("utf-8","replace"),run["id"]):
         print("LF_PASE_PRE_ADMISSION_PROOF terminal_trace_unverified=true run_id="+str(run["id"]),flush=True)
         return False
+    observe_bootstrap_failure(receiver,run,job,logs)
     print("LF_PASE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
           "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
           "admission_started":False,"attempts_charged":False}),flush=True)
@@ -2360,8 +2509,11 @@ def native_setup_failure_before_admission(source,log):
             return False
         # Bind the multiline historical guard to exact terminal source proof.
         # Only the two known pre-admission prepare_steps call sites qualify.
-        code="NATIVE_STEP_CONFIG_INVALID"
-        if re.search(r'(?m)^(?:\S+Z\s+)?RuntimeError: '+code+r'\s*$',log):
+        prepare_codes=("NATIVE_STEP_CONFIG_INVALID","NATIVE_SOURCE_WORKTREE_MISMATCH")
+        prepare_terminal=re.sub(r'(?m)^\S+Z[ \t]+','',log).rsplit("Traceback (most recent call last):",1)[-1]
+        code=next((c for c in prepare_codes if re.search(
+            r'(?m)^RuntimeError: '+c+r'[ \t]*$',prepare_terminal)),None)
+        if code is not None:
             normalized=re.sub(r'(?m)^\S+Z[ \t]+','',log)
             traceback=normalized.rsplit("Traceback (most recent call last):",1)[-1]
             terminal=re.search(r'(?m)^RuntimeError: '+code+r'[ \t]*$',traceback)
@@ -2396,6 +2548,13 @@ def native_setup_failure_before_admission(source,log):
             if len(sites)!=1 or len(guards)!=1 or call_line>=min(admissions):
                 return False
             guard=guards[0]
+            # Positive historical pre-admission proof only; never waive source integrity.
+            if code=="NATIVE_SOURCE_WORKTREE_MISMATCH" and (
+                    guard.lineno!=guard.end_lineno or
+                    lines[guard.lineno-1].strip()!='require(p.read_bytes()==committed,"NATIVE_SOURCE_WORKTREE_MISMATCH")'
+                    or any(marker in log for marker in ("NATIVE_OPERATIONAL_PUBLISHED=",
+                                                        "LF_NATIVE_PROGRAM_STAGE_ADMITTED="))):
+                return False
             if re.search(r'(?m)^(?:Traceback \(most recent call last\):|RuntimeError:)',traceback[terminal.end():]):
                 return False
             return (bool(frame("require","raise RuntimeError(code)"))
@@ -2585,6 +2744,7 @@ def verified_native_bootstrap_failure(receiver,run,job):
     if not (native_setup_failure_before_admission(source.stdout,decoded)
             or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)):
         return False
+    observe_bootstrap_failure(receiver,run,job,logs)
     print("LF_NATIVE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
           "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
           "admission_started":False,"attempts_charged":False}),flush=True)
