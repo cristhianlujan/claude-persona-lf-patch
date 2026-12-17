@@ -167,6 +167,40 @@ class P5RunTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "P5_RUN_FINISHED"):
             run.answer(s, {})
 
+    def test_candidate_native_handoff_requires_exact_replay(self):
+        import saly_p5_executor_v1 as executor
+        s = state()
+        s.update(schema=run.RECOVERY_STATE, copy_history=[], copy_correction=None)
+        prompt = run.replay(s)["result"]
+        readback = {"execution_id": "EXEC-SALY-P5-1-123456789abc", "checkpoint_seq": 10,
+                    "status": "IN_PROGRESS", "checkpoint_payload": {
+                        "state": s, "next_stage": "IMAGE_GENERATION",
+                        "image_prompt": prompt, "next_request": prompt}}
+        handoff = executor.native_image_request(readback)
+        self.assertEqual(handoff, seal(handoff["payload"]))
+        p = handoff["payload"]
+        self.assertEqual(p["image_prompt"], prompt)
+        self.assertEqual(p["logo_attachment"], prompt["payload"]["logo_attachment"])
+        self.assertEqual(p["consumer"], "CURRENT_ACTIVE_NATIVE_CHAT")
+        self.assertFalse(p["dispatch_attested"])
+        self.assertFalse(p["render_executed"])
+        changed = copy.deepcopy(readback)
+        changed["checkpoint_payload"]["image_prompt"] = seal(dict(prompt["payload"], prompt="Texto sustituido"))
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_PROMPT_DRIFT"):
+            executor.native_image_request(changed)
+        changed = copy.deepcopy(readback)
+        changed["checkpoint_payload"]["next_stage"] = "LANGUAGE_REVIEW"
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_STAGE_REQUIRED"):
+            executor.native_image_request(changed)
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_LOGO_PNG_REQUIRED"):
+            executor.native_logo_preflight(handoff, b"not a png")
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_LOGO_DIGEST_MISMATCH"):
+            executor.native_logo_preflight(handoff, b"\\x89PNG\\r\\n\\x1a\\nwrong")
+        tampered = copy.deepcopy(handoff)
+        tampered["payload"]["logo_attachment"]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_HANDOFF_DRIFT"):
+            executor.native_logo_preflight(tampered, b"")
+
     def test_candidate_positive_fixture_preserves_prompt(self):
         old = state()
         candidate = copy.deepcopy(old)

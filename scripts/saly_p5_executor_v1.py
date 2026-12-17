@@ -160,6 +160,52 @@ def step(req, call):
     return receipt, 0 if consistent and outcome == "ACCEPTED" else 1
 
 
+def native_image_request(readback):
+    """Prepare an exact same-chat handoff, not a model call or dispatch attestation."""
+    chain.require(readback.get("status") == "IN_PROGRESS", "P5_NATIVE_RUN_NOT_ACTIVE")
+    cp = readback["checkpoint_payload"]
+    chain.require(cp["next_stage"] == "IMAGE_GENERATION", "P5_NATIVE_STAGE_REQUIRED")
+    chain.require(cp["state"]["schema"] == chain.RECOVERY_STATE, "P5_NATIVE_RECOVERY_STATE_REQUIRED")
+    replayed = chain.replay(cp["state"])
+    chain.require(replayed["stage"] == "IMAGE_PROMPT" and
+                  replayed["result"] == cp["image_prompt"] == cp["next_request"],
+                  "P5_NATIVE_PROMPT_DRIFT")
+    sealed = replayed["result"]
+    p = sealed["payload"]
+    logo = p["logo_attachment"]
+    chain.require(p["target"] == "GPT_NATIVE_IMAGE_GENERATOR" and
+                  p["render_executed"] is False and p["effect_authority"] is False,
+                  "P5_NATIVE_TARGET_INVALID")
+    chain.require(isinstance(logo, dict) and logo.get("approval_status") == "APPROVED"
+                  and re.fullmatch(r"[0-9a-f]{64}", logo.get("sha256", "")) is not None,
+                  "P5_NATIVE_LOGO_LOCATOR_INVALID")
+    chain.require(EXECUTION_ID.fullmatch(readback.get("execution_id", "")) is not None
+                  and type(readback.get("checkpoint_seq")) is int and readback["checkpoint_seq"] > 0,
+                  "P5_NATIVE_READBACK_IDENTITY")
+    return chain.seal({"schema": "SALY_P5_NATIVE_IMAGE_HANDOFF_V1",
+                       "execution_id": readback["execution_id"], "checkpoint_seq": readback["checkpoint_seq"],
+                       "consumer": "CURRENT_ACTIVE_NATIVE_CHAT", "target": p["target"],
+                       "image_prompt": sealed, "prompt_text_sha256": hashlib.sha256(p["prompt"].encode("utf-8")).hexdigest(),
+                       "logo_attachment": deepcopy(logo), "dimensions": [1080, 1350],
+                       "next_action": "VERIFY_LOGO_BYTES_AND_CONSUME_EXACT_PROMPT",
+                       "dispatch_attested": False, "render_executed": False, "effect_authority": False})
+
+
+def native_logo_preflight(handoff, logo_bytes):
+    """Verify actual PNG bytes against the pinned reference; do not claim attachment."""
+    p = handoff["payload"]
+    chain.require(handoff == chain.seal(p) and p["schema"] == "SALY_P5_NATIVE_IMAGE_HANDOFF_V1",
+                  "P5_NATIVE_HANDOFF_DRIFT")
+    chain.require(isinstance(logo_bytes, bytes) and logo_bytes.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+                  "P5_NATIVE_LOGO_PNG_REQUIRED")
+    digest = hashlib.sha256(logo_bytes).hexdigest()
+    chain.require(digest == p["logo_attachment"]["sha256"], "P5_NATIVE_LOGO_DIGEST_MISMATCH")
+    return chain.seal({"schema": "SALY_P5_NATIVE_LOGO_PREFLIGHT_V1", "handoff_sha256": handoff["sha256"],
+                       "logo_sha256": digest, "size_bytes": len(logo_bytes),
+                       "asset_verified": True, "attachment_attested": False,
+                       "dispatch_attested": False, "effect_authority": False})
+
+
 def execute(req, call):
     """req from parse_request; call(payload) -> (http_status, json_reply) through the OIDC Edge."""
     if req["kind"] == "SALY_P5_RUN":
