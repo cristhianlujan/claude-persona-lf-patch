@@ -76,7 +76,9 @@ $$;
 DO $cases$
 DECLARE requests jsonb:=current_setting('lf.r_p2b_requests')::jsonb;
  context0 jsonb:=jsonb_build_object('operation_code','P3_FIXTURE','operation_revision_sha256',repeat('a',64),
-  'lifecycle_stage','E1','event_contract_ref','fixture/p3b','effect_scope','NO_EFFECT');
+  'lifecycle_stage','E1','event_contract_ref','fixture/p3b','effect_scope','NO_EFFECT',
+  'domain','PLATAFORMA','harness_action','ENTER','event_contract_sha256',repeat('c',64),
+  'event_contract_version',1,'occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1');
  subject0 jsonb:='{"repository":"fixture/repo","pr":37,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","run_id":"9001","run_attempt":1,"workflow_ref":".github/workflows/pase.yml","check_name":"PASE"}';
  obs jsonb; good jsonb; req jsonb; r jsonb; row0 jsonb; payload jsonb; case0 jsonb; name0 text; step0 text; ok boolean; msg text;
  threshold0 numeric:=plataforma.nucleo_param_valor_v1('NUCLEO.CI_STALL_AFTER_SECONDS')::numeric;
@@ -113,6 +115,7 @@ BEGIN
     r:=pg_temp.p3b_call('ZZT-P3B',name0,coalesce(case0->'claim',case0->'observation'));
     ok:=pg_temp.p3b_verify(r,case0->>'expect','ALLOW_WITH_UNDETERMINED',name0 IN ('wait','repair'))
        AND r#>>'{d06_ci,decision}'=case0->>'effect';
+    IF name0 IN ('wait','repair') THEN ok:=ok AND EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{d06_ci,applied}') v WHERE v->>'effect'=case0->>'effect' AND nullif(v->>'action','') IS NOT NULL); END IF;
     IF name0='repair' THEN ok:=ok AND r#>'{d06_ci,package_evaluation,observation_projection,validation_report}'=report0;END IF;
     IF name0 IN ('forged_success','wrong_subject','invalid_claim') THEN
      ok:=ok AND jsonb_array_length(r#>'{d06_ci,applied}')=0
