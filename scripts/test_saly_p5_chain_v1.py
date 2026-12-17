@@ -249,6 +249,31 @@ class P5RunTest(unittest.TestCase):
             executor.native_image_qa_accept(handoff, logo, png(1080, 1080), req, response)
         with self.assertRaisesRegex(ValueError, "P5_NATIVE_IMAGE_PNG_INVALID"):
             executor.native_image_qa_request(handoff, logo, b"not an image")
+        from saly_creative_cognition_v44 import native_image_normalize, native_png_dimensions
+        original = png(1122, 1402)
+        original_sha = hashlib.sha256(original).hexdigest()
+        normalized, lineage = native_image_normalize(original, [1080, 1350])
+        self.assertEqual(native_png_dimensions(normalized), [1080, 1350])
+        self.assertEqual(lineage["source_sha256"], original_sha)
+        self.assertEqual(lineage["crop_source_px"], ["2/5", "0"])
+        self.assertEqual(lineage["final_sha256"], hashlib.sha256(normalized).hexdigest())
+        self.assertEqual(lineage["method"], "PROPORTIONAL_LANCZOS_CENTER_CROP")
+        self.assertEqual(hashlib.sha256(original).hexdigest(), original_sha)
+        normalized_request = executor.native_image_qa_request(handoff, logo, original)
+        self.assertEqual(normalized_request["payload"]["image_sha256"], lineage["final_sha256"])
+        self.assertEqual(normalized_request["payload"]["technical"]["payload"]["normalization"], seal(lineage))
+        self.assertTrue(normalized_request["payload"]["technical"]["payload"]["dimensions_match"])
+        adjusted = copy.deepcopy(response)
+        adjusted.update(request_sha256=normalized_request["sha256"], image_sha256=lineage["final_sha256"])
+        for finding in adjusted["criteria"].values():
+            finding["evidence_refs"] = [lineage["final_sha256"] if ref == p["image_sha256"] else ref
+                                       for ref in finding["evidence_refs"]]
+        self.assertEqual(executor.native_image_qa_accept(handoff,logo,original,normalized_request,adjusted)["payload"]["state"],
+                         "REVIEW_ACCEPTED_CANDIDATE")
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_QA_REQUEST_DRIFT"):
+            executor.native_image_qa_accept(handoff,logo,normalized,normalized_request,adjusted)
+        self.assertEqual(native_image_normalize(image,[1080,1350])[0], image)
+        self.assertEqual(native_image_normalize(png(864,1080),[1080,1350])[1]["method"], "NOT_ELIGIBLE")
         wrong_size = executor.native_image_qa_request(handoff, logo, png(1080, 1080))
         self.assertFalse(wrong_size["payload"]["technical"]["payload"]["dimensions_match"])
         bad_crc = bytearray(image)

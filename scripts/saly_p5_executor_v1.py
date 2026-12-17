@@ -212,7 +212,7 @@ def native_logo_preflight(handoff, logo_bytes):
 
 def native_image_qa_request(handoff, logo_bytes, image_bytes):
     """Prepare the existing judge's criteria for actual bytes, not a renderer receipt."""
-    from saly_creative_cognition_v44 import native_png_dimensions, QUESTIONS
+    from saly_creative_cognition_v44 import native_image_normalize, QUESTIONS
     logo_receipt = native_logo_preflight(handoff, logo_bytes)
     p = handoff["payload"]
     chain.require(p["image_prompt"] == chain.seal(p["image_prompt"]["payload"]),
@@ -220,14 +220,19 @@ def native_image_qa_request(handoff, logo_bytes, image_bytes):
     chain.require(isinstance(image_bytes, bytes) and 0 < len(image_bytes) <= 25 * 1024 * 1024,
                   "P5_NATIVE_IMAGE_BYTES_REQUIRED")
     try:
-        dimensions = native_png_dimensions(image_bytes)
+        final_bytes, normalization = native_image_normalize(image_bytes, p["dimensions"])
     except (OSError, ValueError, SyntaxError) as exc:
+        if str(exc) in ("COGNITION_NATIVE_NORMALIZER_UNAVAILABLE", "COGNITION_NATIVE_NORMALIZER_VERSION"):
+            raise
         raise ValueError("P5_NATIVE_IMAGE_PNG_INVALID") from exc
-    image_sha = hashlib.sha256(image_bytes).hexdigest()
-    chain.require(image_sha != logo_receipt["payload"]["logo_sha256"], "P5_NATIVE_IMAGE_IS_LOGO")
+    dimensions = normalization["final_dimensions"]
+    image_sha = normalization["final_sha256"]
+    source_sha = normalization["source_sha256"]
+    chain.require(logo_receipt["payload"]["logo_sha256"] not in (image_sha, source_sha), "P5_NATIVE_IMAGE_IS_LOGO")
     prompt = p["image_prompt"]["payload"]
     tech = chain.seal({"schema": "SALY_P5_NATIVE_IMAGE_TECHNICAL_V1", "image_sha256": image_sha,
-                       "size_bytes": len(image_bytes), "dimensions": dimensions,
+                       "size_bytes": len(final_bytes), "dimensions": dimensions,
+                       "source_image_sha256": source_sha, "normalization": chain.seal(normalization),
                        "dimensions_match": dimensions == p["dimensions"],
                        "logo_preflight_sha256": logo_receipt["sha256"],
                        "dispatch_attested": False, "pixel_logo_fidelity_attested": False,
@@ -239,7 +244,7 @@ def native_image_qa_request(handoff, logo_bytes, image_bytes):
                        "image_prompt": deepcopy(p["image_prompt"]),
                        "references": [{"sha256": p["logo_attachment"]["sha256"], "kind": "OFFICIAL_LOGO"}],
                        "questions": deepcopy(QUESTIONS), "expected_texts": deepcopy(prompt["texts"]),
-                       "instruction": "Inspecciona el PNG real y el logo de referencia. Evalúa los criterios existentes; "
+                       "instruction": "Inspecciona el PNG final vinculado por image_sha256 y el logo de referencia. Evalúa los criterios existentes; "
                                       "transcribe los textos visibles y registra cualquier literal extra o ausente. "
                                       "No afirmes que el generador recibió el prompt exacto o el logo solo por la imagen. "
                                       "Si no puedes inspeccionar un criterio, usa UNVERIFIED. No autorices publicación.",
@@ -290,7 +295,9 @@ def record_native_image_qa(execution_id, logo_bytes, image_bytes, request, respo
         return _blocked("SALY_P5_NATIVE_QA", str(exc)), 1
     old_cp = current["checkpoint_payload"]
     history = old_cp.get("image_qa_history", [])
-    if any(row["qa_receipt"]["payload"]["image_sha256"] == receipt["payload"]["image_sha256"] for row in history):
+    hashes = {receipt["payload"]["image_sha256"], receipt["payload"]["technical"]["payload"]["source_image_sha256"]}
+    if any(hashes.intersection({row["qa_receipt"]["payload"]["image_sha256"],
+               row["qa_receipt"]["payload"]["technical"]["payload"].get("source_image_sha256")}) for row in history):
         return _blocked("SALY_P5_NATIVE_QA", "P5_NATIVE_IMAGE_DUPLICATE"), 1
     exhausted = (receipt["payload"]["state"] == "CORRECT"
                  and handoff["payload"]["image_attempt"] == handoff["payload"]["max_image_attempts"])
@@ -363,7 +370,11 @@ def run_native_chat(text, *, call, consume_stage, generate_image, judge_image, l
                 native_logo_preflight(handoff, logo_bytes)
                 image_bytes = generate_image(deepcopy(handoff), logo_bytes)
                 qa = native_image_qa_request(handoff, logo_bytes, image_bytes)
-                response = judge_image(deepcopy(qa), image_bytes, logo_bytes)
+                from saly_creative_cognition_v44 import native_image_normalize
+                final_bytes, normalization = native_image_normalize(image_bytes, handoff["payload"]["dimensions"])
+                chain.require(qa["payload"]["technical"]["payload"]["normalization"] == chain.seal(normalization),
+                              "P5_NATIVE_NORMALIZATION_DRIFT")
+                response = judge_image(deepcopy(qa), final_bytes, logo_bytes)
                 receipt, rc = record_native_image_qa(xid,logo_bytes,image_bytes,qa,response,call)
             else:
                 return _blocked("SALY_P5_NATIVE_CHAT","SALY_P5_DIRECT_STAGE_UNSUPPORTED",execution_id=xid), 1

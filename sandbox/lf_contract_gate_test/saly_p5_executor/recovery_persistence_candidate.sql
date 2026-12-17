@@ -212,6 +212,13 @@ BEGIN
        OR v_qa->>'image_sha256' IS DISTINCT FROM v_qa_request#>>'{payload,image_sha256}'
        OR v_qa->'technical' IS DISTINCT FROM v_qa_request#>'{payload,technical}'
        OR v_qa#>>'{technical,payload,image_sha256}' IS DISTINCT FROM v_qa->>'image_sha256'
+       OR v_qa#>>'{technical,payload,source_image_sha256}' IS DISTINCT FROM v_qa#>>'{technical,payload,normalization,payload,source_sha256}'
+       OR v_qa#>>'{technical,payload,normalization,payload,final_sha256}' IS DISTINCT FROM v_qa->>'image_sha256'
+       OR v_qa#>'{technical,payload,normalization,payload,final_dimensions}' IS DISTINCT FROM v_qa#>'{technical,payload,dimensions}'
+       OR v_qa#>>'{technical,payload,normalization,payload,schema}' IS DISTINCT FROM 'SALY_P5_NATIVE_IMAGE_NORMALIZATION_V1'
+       OR coalesce(v_qa#>>'{technical,payload,source_image_sha256}','') !~ '^[0-9a-f]{64}$'
+       OR v_qa#>'{technical,payload,normalization,payload,dispatch_attested}' IS DISTINCT FROM 'false'::jsonb
+       OR v_qa#>'{technical,payload,normalization,payload,effect_authority}' IS DISTINCT FROM 'false'::jsonb
        OR v_qa#>>'{review,image_sha256}' IS DISTINCT FROM v_qa->>'image_sha256'
        OR v_qa#>>'{review,request_sha256}' IS DISTINCT FROM v_qa_request->>'sha256'
        OR coalesce(v_qa->>'image_sha256','') !~ '^[0-9a-f]{64}$'
@@ -226,7 +233,10 @@ BEGIN
       RAISE EXCEPTION 'SALY_P5_NATIVE_QA_EVIDENCE_INVALID' USING errcode='22023';
     END IF;
     IF EXISTS (SELECT 1 FROM jsonb_array_elements(v_image_history) h
-               WHERE h#>>'{qa_receipt,payload,image_sha256}'=v_qa->>'image_sha256') THEN
+               WHERE h#>>'{qa_receipt,payload,image_sha256}' IN
+                   (v_qa->>'image_sha256',v_qa#>>'{technical,payload,source_image_sha256}')
+                  OR h#>>'{qa_receipt,payload,technical,payload,source_image_sha256}' IN
+                   (v_qa->>'image_sha256',v_qa#>>'{technical,payload,source_image_sha256}')) THEN
       RAISE EXCEPTION 'SALY_P5_NATIVE_IMAGE_DUPLICATE' USING errcode='22023';
     END IF;
     v_status := 'IN_PROGRESS';

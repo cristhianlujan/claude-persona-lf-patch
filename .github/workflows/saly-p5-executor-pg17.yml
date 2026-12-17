@@ -50,10 +50,12 @@ jobs:
           set -euo pipefail
           test "$PGHOST" = '127.0.0.1'
           test "$(psql -X -qAt -v ON_ERROR_STOP=1 -c 'SHOW server_version_num;' | cut -c1-2)" = '17'
+      - name: Install existing pinned visual runtime dependency
+        run: python3 -m pip install Pillow==12.3.0
       - name: Stage controls (P5 chain unit tests)
         working-directory: scripts
         run: python3 -m unittest -v test_saly_p5_chain_v1
-      - name: Migration with ROLLBACK, then full run through the real Issue runner
+      - name: Migration with ROLLBACK and direct carrier; legacy Issue refusal
         run: python3 sandbox/lf_contract_gate_test/saly_p5_executor/run_saly_p5_executor_pg17.py
       - name: Edge transport and caller OIDC routing
         run: |

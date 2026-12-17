@@ -62,6 +62,57 @@ def png_dimensions(data):
         im.verify()
         return list(size)
 
+def native_image_normalize(data, target):
+    """Return final PNG bytes and factual source/derivative lineage.
+
+    Only downscale an almost identical aspect ratio (at most one source pixel
+    removed in total on either axis). No stretching, padding, enlargement,
+    or creative edits. Other sizes remain unchanged for the existing judge.
+    """
+    import hashlib
+    from fractions import Fraction
+    source = native_png_dimensions(data)
+    require(isinstance(target, list) and len(target) == 2 and
+            all(type(n) is int and 0 < n <= 8192 for n in target),
+            "COGNITION_NATIVE_TARGET_INVALID")
+    w, h = source
+    tw, th = target
+    crop_x = max(Fraction(0), Fraction(w) - Fraction(h * tw, th))
+    crop_y = max(Fraction(0), Fraction(h) - Fraction(w * th, tw))
+    final = data
+    method = "IDENTITY" if source == target else "NOT_ELIGIBLE"
+    version = None
+    if source != target and w >= tw and h >= th and crop_x <= 1 and crop_y <= 1:
+        try:
+            import PIL
+            from PIL import Image, ImageOps
+        except ImportError as exc:
+            raise ValueError("COGNITION_NATIVE_NORMALIZER_UNAVAILABLE") from exc
+        require(PIL.__version__ == "12.3.0", "COGNITION_NATIVE_NORMALIZER_VERSION")
+        version = PIL.__version__
+        with Image.open(io.BytesIO(data)) as im:
+            require(im.format == "PNG" and im.mode in ("RGB", "RGBA"),
+                    "COGNITION_NATIVE_NORMALIZER_MODE")
+            out = ImageOps.fit(im, (tw, th), method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+            buf = io.BytesIO()
+            out.save(buf, format="PNG")
+            final = buf.getvalue()
+        method = "PROPORTIONAL_LANCZOS_CENTER_CROP"
+        require(native_png_dimensions(final) == target, "COGNITION_NATIVE_NORMALIZATION_FAILED")
+    result = native_png_dimensions(final)
+    return final, {
+        "schema": "SALY_P5_NATIVE_IMAGE_NORMALIZATION_V1",
+        "method": method, "normalizer_version": version,
+        "source_sha256": hashlib.sha256(data).hexdigest(),
+        "source_dimensions": source, "source_size_bytes": len(data),
+        "final_sha256": hashlib.sha256(final).hexdigest(),
+        "final_dimensions": result, "final_size_bytes": len(final),
+        "target_dimensions": target,
+        "crop_source_px": [str(crop_x), str(crop_y)] if method == "PROPORTIONAL_LANCZOS_CENTER_CROP" else ["0", "0"],
+        "dispatch_attested": False, "effect_authority": False,
+    }
+
+
 def native_png_dimensions(data):
     """Dependency-free validation of native 8-bit RGB/RGBA PNGs, not pixel-level QA.
 
