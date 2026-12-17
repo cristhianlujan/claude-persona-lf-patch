@@ -833,7 +833,54 @@ No enviar `p_caller`, calificación, componente ni autorización. Edge construye
 | DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE | Registrar/calificar compatible por L09 y revalidar el mismo carril. |
 | DEPENDENCIES_AGENT_COMPONENT_AMBIGUOUS | Resolver ámbitos y activaciones gobernadas; no elegir arbitrariamente. |
 
-**Readback real:** el campaign PG17 `P5A_PG17_RESPONSES` emitirá los JSON de dos variantes de datos, carril ajeno, dueño ajeno, pin sin calificación, revocación, ambigüedad y descriptor inválido. `P5A_DISPATCH_CLAIM_PARITY` compara las salidas reales de #6058/#6066 sobre dos clones de la misma base P4. `P5A_PG17_P4_PARITY` repite casos deterministas de P4 y G05 antes de callback. Pendiente de CI del candidato; no se presenta ningún ejemplo inventado como recibo real.
+**Readback real de la campaña PG17.** [PASE R50178374463, job 154744470879](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50178374463/job/154744470879), HEAD `d28ab0f7`, terminal SUCCESS. Postgres 17 aislado; calificadores y activaciones de fixture, no producción. El marcador `P5A_PG17_RESPONSES` contiene los JSON completos; resultados:
+
+| Caso | Resultado | Componente/código | FAIL |
+|---|---|---|---:|
+| `revoked` | FAIL | `DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE` | 1 |
+| `ambiguous` | FAIL | `DEPENDENCIES_AGENT_COMPONENT_AMBIGUOUS` | 1 |
+| `variant_a` | RESOLVED | fixture-agent-a | 0 |
+| `variant_b` | RESOLVED | fixture-agent-b | 0 |
+| `unqualified` | FAIL | `DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE` | 1 |
+| `foreign_both` | FAIL | `GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH` | 2 |
+| `foreign_lane` | FAIL | `GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH` | 1 |
+| `foreign_owner` | FAIL | `GOVERNANCE_APPROVAL_AGENT_OWNER_MISMATCH` | 1 |
+| `foreign_caller` | FAIL | `GOVERNANCE_APPROVAL_AGENT_CALLER_MISMATCH` | 1 |
+| `bad_descriptor` | FAIL | API_DATA_CONTRACT_AGENT_DESCRIPTOR_INVALID | 9 |
+
+Respuestas SQL reales (sin transformar campos dentro de los objetos):
+
+**variant_a**
+
+```json
+{"code":null,"lane":"fixture:lane-a","action":null,"outcome":"RESOLVED","component":{"descriptor":{"formats":{"result":["fixture-result-a"],"request":["fixture-request-a"]},"agent_type":"fixture-type-a","receiver_ref":"fixture:receiver-a","schema_version":"LF_HARNESS_AGENT_DESCRIPTOR_V1","interface_major":1,"compatible_lanes":["fixture:lane-a"],"resume_supported":true},"activation_id":4,"component_code":"fixture-agent-a","component_type":"AGENT","contract_sha256":"2877884467077027433ee36d32371842eb5d604e59e6e4b0d6e175186bd703fa","revision_sha256":"a3c044a3f423ae57d0a0cfd153b4d1d365e50969d090d20a0e90d06ca1c1bd3d"},"execution_id":"ZZT-P5-a","schema_version":"LF_HARNESS_AGENT_RESOLUTION_V1","effect_authority":false,"validation_report":{"domains":{"lane":"PASS","owner":"PASS","caller":"PASS","component":"PASS","execution":"PASS"},"verdict":"PASS","failures":[],"failure_count":0,"domains_not_run":[]}}
+```
+
+**variant_b**
+
+```json
+{"code":null,"lane":"fixture:lane-b","action":null,"outcome":"RESOLVED","component":{"descriptor":{"formats":{"result":["fixture-result-b"],"request":["fixture-request-b"]},"agent_type":"fixture-type-b","receiver_ref":"fixture:receiver-b","schema_version":"LF_HARNESS_AGENT_DESCRIPTOR_V1","interface_major":1,"compatible_lanes":["fixture:lane-b"],"resume_supported":false},"activation_id":5,"component_code":"fixture-agent-b","component_type":"AGENT","contract_sha256":"cd900c164b4dbbf55f433d8263f99218a63803086bfe169503e411bfae986cf9","revision_sha256":"fd647f87eff3f0b1d17c18faec74e645c0cadeded563e1f9929f106bc0300b2d"},"execution_id":"ZZT-P5-b","schema_version":"LF_HARNESS_AGENT_RESOLUTION_V1","effect_authority":false,"validation_report":{"domains":{"lane":"PASS","owner":"PASS","caller":"PASS","component":"PASS","execution":"PASS"},"verdict":"PASS","failures":[],"failure_count":0,"domains_not_run":[]}}
+```
+
+**foreign_lane**
+
+```json
+{"code":"GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH","lane":"fixture:lane-b","action":"Recuperar el carril OWNER_LANE vigente y verificar su hash.","outcome":"FAIL","component":null,"execution_id":"ZZT-P5-a","schema_version":"LF_HARNESS_AGENT_RESOLUTION_V1","effect_authority":false,"validation_report":{"domains":{"lane":"FAIL","owner":"PASS","caller":"PASS","execution":"PASS"},"verdict":"FAIL","failures":[{"code":"GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH","action":"Recuperar el carril OWNER_LANE vigente y verificar su hash.","detail":{"domain":"lane"},"domain":"lane"}],"failure_count":1,"domains_not_run":["component"]}}
+```
+
+**foreign_owner**
+
+```json
+{"code":"GOVERNANCE_APPROVAL_AGENT_OWNER_MISMATCH","lane":"fixture:lane-a","action":"Recuperar el dueño exacto; no adquirir otro claim ni transferir autoridad.","outcome":"FAIL","component":null,"execution_id":"ZZT-P5-a","schema_version":"LF_HARNESS_AGENT_RESOLUTION_V1","effect_authority":false,"validation_report":{"domains":{"lane":"PASS","owner":"FAIL","caller":"PASS","execution":"PASS"},"verdict":"FAIL","failures":[{"code":"GOVERNANCE_APPROVAL_AGENT_OWNER_MISMATCH","action":"Recuperar el dueño exacto; no adquirir otro claim ni transferir autoridad.","detail":{"domain":"owner"},"domain":"owner"}],"failure_count":1,"domains_not_run":["component"]}}
+```
+
+**foreign_both**
+
+```json
+{"code":"GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH","lane":"fixture:lane-b","action":"Recuperar el carril OWNER_LANE vigente y verificar su hash.","outcome":"FAIL","component":null,"execution_id":"ZZT-P5-a","schema_version":"LF_HARNESS_AGENT_RESOLUTION_V1","effect_authority":false,"validation_report":{"domains":{"lane":"FAIL","owner":"FAIL","caller":"PASS","execution":"PASS"},"verdict":"FAIL","failures":[{"code":"GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH","action":"Recuperar el carril OWNER_LANE vigente y verificar su hash.","detail":{"domain":"lane"},"domain":"lane"},{"code":"GOVERNANCE_APPROVAL_AGENT_OWNER_MISMATCH","action":"Recuperar el dueño exacto; no adquirir otro claim ni transferir autoridad.","detail":{"domain":"owner"},"domain":"owner"}],"failure_count":2,"domains_not_run":["component"]}}
+```
+
+**Paridad y orden de capas comprobados:** `P5A_PG17_P4_PARITY` devolvió 23 casos P4 y cinco funciones legadas idénticas por SHA; `P5A_AGENT_PG17_PASS` verificó que los dos PASS alcanzaron el callback cognitivo y cada FAIL lo omitió. `P5A_DISPATCH_CLAIM_PARITY`: antes=después de #6058/#6066, REPAIR, DISPATCHED, intento 1/3, claim ajeno EMPTY, claim dueño CLAIMED, retorno ALLOW_WITH_UNDETERMINED / CI_REVALIDATED, BLOCK canónico por presupuesto y por plazo con sus códigos. El test Edge/Issue y su mirror sandbox pasaron. Receptor [R50178374295](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50178374295), [salida #6079](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6079#issuecomment-7823965477): D06 LEGACY, PASE TERMINAL_PASS, paquete `76b43bff8e396e78de60d44651a31a1edcea83d503a9dc6dce19ee5c66279ed3`, recibo `19fef36f8198347c4bbbd3e72efa4498732de8fe11f112686c33d03f27039302`; recorder leído. EVALUATE CONSUMED 1/1, recibo `1aa96bd1e8fef138aa416cb9a514813384e6a209f163eab6b8019866baf74929`, cursor nulo, lease cerrado, reparación D07 consumida 0 (no se emitió orden en esta corrida verde). La primera corrida ab23e11c falló antes del claim por G05 local; se corrigieron dos causas independientes en d28ab0f7, sin atribuirles un recibo D07 que no emitió el receptor. D07 canónico verificado por replay aislado, no como reparación productiva de este PR. No se afirma actividad de agentes en producción.
 
 **Siguiente lote:** P5b usa el mismo OWNER_LANE y registro al despachar el siguiente paso por el receptor autorizado. P5c consume el resultado G05 y la política del Núcleo; P5d acredita el E2E A/T (pasos autónomos/total), no se declara en P5a.
 
