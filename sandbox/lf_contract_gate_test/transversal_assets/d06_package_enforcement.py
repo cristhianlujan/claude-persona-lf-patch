@@ -51,9 +51,10 @@ def poll_current(*, observe, consume, record, expected_subject, legacy, deadline
     if not isinstance(interval, (int,float)) or isinstance(interval,bool) or interval <= 0:
         raise ValueError("D06_CARRIER_INTERVAL_INVALID")
     while True:
-        observation = observe(expected_subject)
-        receipt = consume(observation, expected_subject)
-        report = validate_receipt(receipt, expected_subject)
+        subject = expected_subject() if callable(expected_subject) else expected_subject
+        observation = observe(subject)
+        receipt = consume(observation, subject)
+        report = validate_receipt(receipt, subject)
         # Always retain the full original receipt and all validation failures.
         # An invalid result is E5, not a success or a closure.
         if not report.passed:

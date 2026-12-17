@@ -4,6 +4,7 @@
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-d06-installation-qualification-v1.json": "CHANGESET_MANIFEST",
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/nucleo_ci/d06_p3_pg17.sql": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/nucleo_ci/d06_p3_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING"
   }
 }

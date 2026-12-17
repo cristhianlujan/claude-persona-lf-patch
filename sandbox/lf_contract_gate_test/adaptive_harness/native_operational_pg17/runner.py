@@ -3209,6 +3209,19 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         # the existing checkpoint boundary, so a failure leaves a recovery receipt.
         if before_dispatch is not None:
             before_dispatch()
+        d06_ci=None
+        # Additive P3 candidate binding. The policy and exact admitted operation
+        # determine whether CI is applicable; legacy work without the candidate
+        # source retains its original gate. No production path is installed.
+        ci_module=init["modular_configuration"]["snapshot"]["policy_payload"]["modules"].get("ci")
+        candidate=Path(__file__).resolve().parents[2]/"transversal_assets/d06_live_ci.py"
+        if candidate.is_file() and isinstance(ci_module,dict) and ci_module.get("activation")!="DISABLED":
+            d06_ci=runpy.run_path(str(candidate))["consume_live_ci"](receiver,eid,init,native_wait_policy())
+            if d06_ci["receipt"].get("decision") not in ("LEGACY","PERMITIR"):
+                error=RuntimeError("D06_CI_CONTINUATION_REQUIRED:"+compact(d06_ci["receipt"]))
+                error.wait_evidence={"next_action":(d06_ci["receipt"].get("wait") or {}).get("next_action")
+                    or "RECOVER_AUTHORIZED_CONTINUATION","d06_ci":d06_ci}
+                raise error
         while offer["state"]=="OPEN":
             o=offer["offer"]; did=o["dispatch_id"]; cursor=o["cursor_step"]
             binding={"execution_id":eid,"dispatch_id":did,"cursor_step":cursor,"head_sha":receiver.head,
@@ -3259,6 +3272,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 evidence={"native_judgment":ans,"native_receipt":{"dispatch_id":did,"lease_fence":bind["lease_fence"],
                     "contract_pin_sha256":bind["contract_pin_sha256"],"dispatch_claim_sha256":bind["dispatch_claim_sha256"],
                     "response_ref":ref,"judgment_sha256":digest,"native_owner_verified":True,"independence_attested":False}}
+                if d06_ci is not None:
+                    evidence["d06_ci_receipts"]=d06_ci["records"]
                 if "repair_receipt" in answer:
                     require(answer["repair_receipt"]["corrected_judgment_sha256"]==digest,
                             "NATIVE_REPAIR_CORRECTED_DIGEST_MISMATCH")
@@ -3283,6 +3298,10 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 print("NATIVE_PG17_CONSUMED="+compact(settled),flush=True)
                 history[-1].update({"native_response_ref":ref,"receipt":settled})
                 if settled["state"]=="CONSUMED":
+                    if d06_ci is not None:
+                        read=receiver.sql("SELECT evidence_payload->'d06_ci_receipts' FROM public.lf_operation_execution_steps WHERE execution_id=:'eid' AND step_id=:'cursor';",eid,cursor)
+                        require(read==d06_ci["records"],"D06_CI_LEASED_RECORDER_READBACK_MISMATCH")
+                        history[-1]["d06_ci_recorder_readback"]=read
                     if "repair_receipt" in answer:
                         proof=answer["repair_receipt"].get("recovery_evidence")
                         if isinstance(proof,dict):
@@ -3327,6 +3346,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
          "admission":init["admission"],"modular_configuration":snapshot,"head_sha":receiver.head,"run_id":receiver.run,
          "independent_judge_attested":False,"official_edge_oidc_attested":False,"effect_authority":False,
          "production_write":False,"paid_model_api_calls":0,"schema_projection":True}
+        if d06_ci is not None:
+            receipt["d06_ci"]=d06_ci
         continuity=recovery_continuity_checkpoint(receiver,eid,history,prior_child,init)
         if continuity is not None:
             receipt["recovery_continuity"]=continuity
