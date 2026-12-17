@@ -171,7 +171,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | PM | Este plan maestro (estado vivo en el Issue #6045) | #6046 | PUBLICADO (2026-12-16) | — | — |
 | P2c | Las 3 reglas ENF_CI_* propuestas, juzgadas y promovidas por Issue (sombra de 14 días) | Issues | PENDIENTE | P2b, P2j | Orden §9.1 |
 | P3 | D06 consume paquete MODULO.D06, sombra, efectos, E5, G05 y recibo | #6051 / Issue #6050 | PUBLICADO (candidato aislado; merge 32cac37b) | P2b, P2j publicados | P3b instala transición oficial; P2c para reglas |
-| P3b | Instalar P3 en transición oficial y recorder; observación no autenticada E5 | #6055 / Issue #6054 | EN REVISIÓN (sin Train) | #6051 publicado | Calificar PG17 y lector CI por CONTROL_SYSTEM separado; readback tras OK del dueño |
+| P3b | Transición oficial y recorder; CI leída por servidor y G05, ticks automáticos, salida CORREGIR con plazo | #6055 / Issue #6054 | EN REVISIÓN PUNTO 11 (sin Train) | #6051 publicado | PASE exact-head y readback del lector tras OK del dueño; P2c separado |
 | D07c | **D07 de la mano con D06:** integrar los candidatos ya calificados (#5955 localización exacta, #5998 investigación causal, #6001/#6002 continuidad del sucesor, #6023 recuperación desde PASE) reconciliados con main, y que D07 consuma la acción CORREGIR del Núcleo como orden de reparación acotada, con recibo y readback | #5955, #5998, #6001, #6002, #6023 | PENDIENTE (prioridad, junto a P3b) | P3b | Reconciliar con main y calificar en un PR por pieza |
 | P4 | Validación en vivo: D06 corre por paso los mismos validadores de PASE, según el nodo | — | PENDIENTE (prioridad 2) | P3 | Orden §9.4 |
 | P5 | **Trabajo de agentes externos como ejecución del Harness** (aprobado por el dueño 2026-12-16 23:15 Lima): cualquier agente (GPT, Claude, Codex u otro) y cualquier operación corre como ejecución con carril declarado; D06 la despacha y continúa, D07 la repara; sin "continuar" humano | — | PENDIENTE (prioridad 3) | P3, P4 | Orden §9.5 |
@@ -267,7 +267,7 @@ Todos aplican además el checklist de la §8.
 - **DOC**
   - Sigue la plantilla tipo API: encabezado; por función, firma, estado, parámetros, respuesta, errores con su acción, permisos y ciclo de vida, y ejemplos de OK y de error con la respuesta completa.
 
-## 8. Checklist de auditoría (10 puntos; se aplica a cada PR)
+## 8. Checklist de auditoría (11 puntos; se aplica a cada PR)
 
 1. El validador devuelve TODOS los FAIL (`validation_report`) y no se corta en el primero.
 2. La capa determinista G05 corre antes de lo cognitivo.
@@ -284,6 +284,7 @@ Todos aplican además el checklist de la §8.
 8. No toca D06/D07 en curso ni el Router. Es ZERO_COST. La respuesta trae el SHA y el estado de PASE, parity, pase-merge-gate y F0.
 9. Tiene documentación de consumo tipo API actualizada en `docs/harness/consumo/<pieza>.md`.
 10. **Actualiza este plan maestro** (fila de la §6 y lo que cambie) y el comentario de estado del Issue "Plan maestro Harness".
+11. **Ningún ESPERAR sin salida automática verificable:** reconsulta/despacho del mismo sujeto, plazo fijo, acción y recibo al vencer. Probar salida por éxito, fallo, vencimiento y dependencia caída; ningún timeout se presenta como cierre ni exige un OK humano para continuar dentro del mandato.
 
 Señales de alarma ya vistas:
 - La precedencia de operadores en SQL falló 2 veces.
