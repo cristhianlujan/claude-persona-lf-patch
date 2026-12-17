@@ -858,6 +858,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
                 raise RuntimeError("DPIG03_ORACLE_FIXTURE_MISSING")
             psql(name, dpig03_fixture.read_text())
         replayed_names = [p.name for p in replay]
+        d07_learning_replayed = False
         # When this PR qualifies the autonomous publication, preserve the exact
         # preimage for the established MN2 campaign, then replay the actual
         # migration (rollback and commit) before the final LF/SALY regression.
@@ -1710,6 +1711,16 @@ INSERT INTO transversal.decision_log VALUES
                     'applications',(SELECT jsonb_agg(to_jsonb(a) ORDER BY regla,nodo) FROM plataforma.nucleo_aplicaciones a),
                     'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM plataforma.nucleo_reglas r));"""
                 r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
+            if path.name.endswith("_lf_d07_ci_learning_v1.sql"):
+                # The reduced Núcleo DB has no full pipeline EKB writer substrate.
+                # Replay this exact migration on the existing full native clone,
+                # with the original writer, gate-negative and idempotence readback.
+                # Do not replace the writer or omit migration execution.
+                bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
+                bridge["qualify"](name,ROOT,psql)
+                d07_learning_replayed = True
+                print("D07_LEARNING_MIGRATION_REPLAY_PASS exact_source=true isolated_clone=true",flush=True)
+                continue
             replay,recovery = replay_governed_migration(
                 name,path,migration_sql,admitted=admitted_recovery)
             if replay.returncode:
@@ -2393,8 +2404,9 @@ END $normative_promote$;
             if tick.returncode or "Ran 5 tests" not in tick.stderr or "OK" not in tick.stderr:
                 raise RuntimeError("D06_P3B_DISPATCH_TICKS_FAILED: Correct bounded tick transport and rerun.")
             print("D06_P3B_DISPATCH_TICKS_PASS 5/5", flush=True)
-            bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-            bridge["qualify"](name,ROOT,psql)
+            if not d07_learning_replayed:
+                bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
+                bridge["qualify"](name,ROOT,psql)
         # The authenticated native carrier can consume the exact same replay
         # without the synthetic P3 publications. The ordinary PASE path below
         # still runs every candidate and legacy test.
