@@ -450,6 +450,25 @@ class P5RunTest(unittest.TestCase):
                     self.assertEqual(out["final_image_bytes"],images[1])
                     self.assertEqual(len(seen),2)
                     self.assertFalse(out["delivery_attested"])
+                    delivery=out["delivery_receipt"]
+                    self.assertEqual(delivery,seal(delivery["payload"]))
+                    d=delivery["payload"]
+                    self.assertEqual(d["session_id"],out["session_id"])
+                    self.assertEqual(d["attempts"],2)
+                    self.assertEqual(d["final_sha256"],hashlib.sha256(images[1]).hexdigest())
+                    self.assertEqual(d["qa_sha256"],out["image_qa"]["sha256"])
+                    self.assertEqual(d["trace_sha256"],seal(out["trace"])["sha256"])
+                    self.assertFalse(d["delivery_attested"])
+                    self.assertFalse(d["storage_written"])
+                    self.assertEqual(out["source_image_bytes"],images[1])
+                    with self.assertRaisesRegex(ValueError,"P5_CHAT_DELIVERY_BYTES_DRIFT"):
+                        executor.prepare_chat_delivery(out["session_id"],out["state"],out["trace"],
+                            out["image_qa_history"],images[1],images[0])
+                    bad_history=copy.deepcopy(out["image_qa_history"])
+                    bad_history[0]["qa_receipt"]["payload"]["state"]="REVIEW_ACCEPTED_CANDIDATE"
+                    with self.assertRaisesRegex(ValueError,"P5_CHAT_DELIVERY_SEAL_DRIFT"):
+                        executor.prepare_chat_delivery(out["session_id"],out["state"],out["trace"],
+                            bad_history,images[1],images[1])
                 else:
                     self.assertEqual(rc,1,out.get("code"))
                     self.assertEqual(out["status"],"BLOCKED")

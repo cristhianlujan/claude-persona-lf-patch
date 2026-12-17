@@ -113,7 +113,13 @@ El adaptador anterior `run_native_chat` con carrier persistente queda separado; 
 
 Secuencia de la sesión: recibir una vez → cargar fuentes → COPY → LANGUAGE_REVIEW → STRATEGY → ART_EXPLORATION_V3 → ART_SELECTION_V3 → ART_BLUEPRINT → SPECIALIZED_REVIEW → IMAGE_PROMPT → IMAGE_GENERATION → normalización/QA → entrega al usuario. Los retornos de corrección no reinician la sesión. El estado `READY_FOR_CHAT_DELIVERY` devuelve los bytes finales y su hash al host, no afirma que el usuario los haya recibido. Verificar entrega real en el mismo chat y distinguir de cierre formal persistido. Si los validadores o consumidores no están disponibles, reportar el alcance de la prueba nativa, sin falso PASS ni cierre gobernado.
 
-Estado: cableado contractual candidato, pendiente de CI y de acreditación nativa integral con el host real. No generar nuevas piezas durante la revisión del cableado salvo nueva solicitud del dueño.
+### L05 — Entrega y trazabilidad en la misma conversación
+
+Tras QA aceptado, `prepare_chat_delivery` comprueba la continuidad de la sesión, sellos de los intentos, mismo prompt, último QA sin defectos, dimensiones y hashes de los bytes original/final. Devuelve `SALY_P5_CHAT_DELIVERY_V1` con vínculo a la solicitud, prompt, QA, traza y normalización. El resultado de sesión proporciona bytes original/final y recibo al host; solo la imagen final aprobada es la pieza a entregar. No se requieren una escritura de Storage, una RPC, un Issue, un PR por pieza ni una nueva ejecución. RECORD permanece como trazabilidad opcional gobernada.
+
+El host muestra la pieza en el mismo chat. Registrar por separado: (a) resultado listo para entrega, (b) imagen efectivamente visible en la conversación cuando se observe, (c) recepción confirmada por el usuario si ocurre. No inventar mensaje/ID, acuse, identidad del proveedor o entrega automática a partir de un hash. El recibo preparado conserva `delivery_attested=false` y `operation_closed=false`: no es un cierre en Supabase. Si el host nativo ya muestra la imagen, no generar otra para obtener un recibo. Ante fallo de QA o bytes alterados, no declarar lista la pieza.
+
+Estado: candidato no publicado; CI y acreditación nativa integral se reportan separadamente. No generar nuevas piezas durante la revisión del cableado salvo nueva solicitud del dueño.
 
 ## Criterios de diseño (obligatorios)
 

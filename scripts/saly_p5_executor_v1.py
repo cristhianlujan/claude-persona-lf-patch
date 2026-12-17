@@ -411,6 +411,70 @@ NATIVE_CHAT_ROLES = {
 }
 
 
+def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final_bytes):
+    """Bind the deliverable to the accepted session and actual bytes, without storage.
+    
+    This is an in-session handoff, not a host delivery acknowledgment.
+    """
+    from saly_creative_cognition_v44 import native_png_dimensions, MAX_ATTEMPTS
+    chain.require(isinstance(session_id,str) and re.fullmatch(r"CHAT-SALY-P5-[0-9a-f]{32}",session_id) is not None,
+                  "P5_CHAT_DELIVERY_SESSION_INVALID")
+    chain.require(isinstance(history,list) and 1 <= len(history) <= MAX_ATTEMPTS,
+                  "P5_CHAT_DELIVERY_HISTORY_INVALID")
+    replayed = chain.replay(state)
+    chain.require(replayed["stage"] == "IMAGE_PROMPT", "P5_CHAT_DELIVERY_PROMPT_REQUIRED")
+    prompt = replayed["result"]
+    previous = None
+    for i, row in enumerate(history, 1):
+        h, q, r = (row[k] for k in ("handoff","qa_request","qa_receipt"))
+        chain.require(all(x == chain.seal(x["payload"]) for x in (h,q,r)),
+                      "P5_CHAT_DELIVERY_SEAL_DRIFT")
+        hp, qp, rp = h["payload"],q["payload"],r["payload"]
+        chain.require(hp["context_scope"] == "CHAT_ONLY_NON_EFFECT" and hp["execution_id"] == session_id
+                      and hp["image_attempt"] == i and hp["image_prompt"] == prompt
+                      and hp["previous_qa_receipt"] == previous
+                      and hp["previous_qa_sha256"] == (previous["sha256"] if previous else None)
+                      and qp["handoff_sha256"] == h["sha256"]
+                      and rp["handoff_sha256"] == h["sha256"]
+                      and rp["request_sha256"] == q["sha256"]
+                      and qp["execution_id"] == rp["execution_id"] == session_id
+                      and qp["technical"] == rp["technical"]
+                      and qp["image_sha256"] == rp["image_sha256"]
+                      and rp["state"] == ("REVIEW_ACCEPTED_CANDIDATE" if i == len(history) else "CORRECT")
+                      and rp["dispatch_attested"] is False and rp["operation_closed"] is False
+                      and rp["effect_authority"] is False,
+                      "P5_CHAT_DELIVERY_HISTORY_DRIFT")
+        previous = r
+    qa = previous
+    technical = qa["payload"]["technical"]
+    chain.require(technical == chain.seal(technical["payload"]), "P5_CHAT_DELIVERY_TECHNICAL_DRIFT")
+    tech = technical["payload"]
+    normalization = tech["normalization"]
+    chain.require(normalization == chain.seal(normalization["payload"]), "P5_CHAT_DELIVERY_NORMALIZATION_DRIFT")
+    norm = normalization["payload"]
+    chain.require(isinstance(source_bytes,bytes) and isinstance(final_bytes,bytes)
+                  and qa["payload"]["unresolved"] == [] and tech["dimensions_match"] is True
+                  and native_png_dimensions(source_bytes) == norm["source_dimensions"]
+                  and native_png_dimensions(final_bytes) == norm["final_dimensions"] == [1080,1350]
+                  and hashlib.sha256(source_bytes).hexdigest() == tech["source_image_sha256"] == norm["source_sha256"]
+                  and hashlib.sha256(final_bytes).hexdigest() == tech["image_sha256"] == norm["final_sha256"]
+                  == qa["payload"]["image_sha256"]
+                  and len(source_bytes) == norm["source_size_bytes"]
+                  and len(final_bytes) == norm["final_size_bytes"] == tech["size_bytes"],
+                  "P5_CHAT_DELIVERY_BYTES_DRIFT")
+    return chain.seal({"schema":"SALY_P5_CHAT_DELIVERY_V1","scope":"CHAT_ONLY_NON_EFFECT",
+                       "session_id":session_id,"status":"READY_FOR_CHAT_DELIVERY",
+                       "request_text_sha256":hashlib.sha256(state["request"].encode("utf-8")).hexdigest(),
+                       "prompt_sha256":prompt["sha256"],"qa_sha256":qa["sha256"],
+                       "trace_sha256":chain.seal(trace)["sha256"],
+                       "attempts":len(history),"source_sha256":norm["source_sha256"],
+                       "final_sha256":norm["final_sha256"],"dimensions":norm["final_dimensions"],
+                       "png_bytes":len(final_bytes),"normalization":normalization,
+                       "dispatch_attested":False,"delivery_attested":False,
+                       "independent_judge_attested":False,"storage_written":False,
+                       "operation_closed":False,"effect_authority":False})
+
+
 def run_native_chat_session(text, *, consume_stage, generate_image=None,
                             judge_image=None, logo_bytes=None, stop_before_image=False):
     """Compose in the owning chat using the canonical chain, without a DB carrier.
@@ -492,10 +556,11 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             history.append({"handoff": handoff, "qa_request": request, "qa_receipt": receipt})
             qa_event.update(qa_sha256=receipt["sha256"], state=receipt["payload"]["state"])
             if receipt["payload"]["state"] == "REVIEW_ACCEPTED_CANDIDATE":
+                delivery = prepare_chat_delivery(sid, state, trace, history, source_bytes, final_bytes)
                 return result("READY_FOR_CHAT_DELIVERY", image_prompt=prompt, image_qa=receipt,
-                              final_image_bytes=final_bytes,
+                              source_image_bytes=source_bytes, final_image_bytes=final_bytes,
                               final_image_sha256=normalization["final_sha256"],
-                              delivery_attested=False), 0
+                              delivery_receipt=delivery, delivery_attested=False), 0
             prior = receipt
         return result("BLOCKED", code="P5_NATIVE_IMAGE_BUDGET_EXHAUSTED"), 1
     except (ValueError, KeyError, TypeError, IndexError, AttributeError, OSError) as exc:
