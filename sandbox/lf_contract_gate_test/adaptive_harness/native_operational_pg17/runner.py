@@ -2426,8 +2426,11 @@ def native_setup_failure_before_admission(source,log):
             return False
         # Bind the multiline historical guard to exact terminal source proof.
         # Only the two known pre-admission prepare_steps call sites qualify.
-        code="NATIVE_STEP_CONFIG_INVALID"
-        if re.search(r'(?m)^(?:\S+Z\s+)?RuntimeError: '+code+r'\s*$',log):
+        prepare_codes=("NATIVE_STEP_CONFIG_INVALID","NATIVE_SOURCE_WORKTREE_MISMATCH")
+        prepare_terminal=re.sub(r'(?m)^\S+Z[ \t]+','',log).rsplit("Traceback (most recent call last):",1)[-1]
+        code=next((c for c in prepare_codes if re.search(
+            r'(?m)^RuntimeError: '+c+r'[ \t]*$',prepare_terminal)),None)
+        if code is not None:
             normalized=re.sub(r'(?m)^\S+Z[ \t]+','',log)
             traceback=normalized.rsplit("Traceback (most recent call last):",1)[-1]
             terminal=re.search(r'(?m)^RuntimeError: '+code+r'[ \t]*$',traceback)
@@ -2462,6 +2465,13 @@ def native_setup_failure_before_admission(source,log):
             if len(sites)!=1 or len(guards)!=1 or call_line>=min(admissions):
                 return False
             guard=guards[0]
+            # Positive historical pre-admission proof only; never waive source integrity.
+            if code=="NATIVE_SOURCE_WORKTREE_MISMATCH" and (
+                    guard.lineno!=guard.end_lineno or
+                    lines[guard.lineno-1].strip()!='require(p.read_bytes()==committed,"NATIVE_SOURCE_WORKTREE_MISMATCH")'
+                    or any(marker in log for marker in ("NATIVE_OPERATIONAL_PUBLISHED=",
+                                                        "LF_NATIVE_PROGRAM_STAGE_ADMITTED="))):
+                return False
             if re.search(r'(?m)^(?:Traceback \(most recent call last\):|RuntimeError:)',traceback[terminal.end():]):
                 return False
             return (bool(frame("require","raise RuntimeError(code)"))

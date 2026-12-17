@@ -38,6 +38,28 @@ class NativePreAdmissionProof(unittest.TestCase):
                 +self.frame("require_current","raise RuntimeError(code)")
                 +"RuntimeError: NATIVE_OPERATION_CONFIG_INVALID\n")
 
+    def test_exact_worktree_mismatch_is_pre_admission(self):
+        trace=("Traceback (most recent call last):\n"
+               +self.frame("run","return _run(receiver,native_dispatch)")
+               +self.frame("_run","prepare_steps(receiver,root,steps)")
+               +self.frame("prepare_steps",'require(p.read_bytes()==committed,"NATIVE_SOURCE_WORKTREE_MISMATCH")')
+               +self.frame("require","raise RuntimeError(code)")
+               +"RuntimeError: NATIVE_SOURCE_WORKTREE_MISMATCH\n")
+        timestamped="\n".join("2000-01-01T00:00:00.0000000Z "+x for x in trace.splitlines())
+        self.assertTrue(self.check(self.source,timestamped))
+        self.assertTrue(self.check(self.source,trace))
+        for marker in ("NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=",
+                       "NATIVE_PG17_CONSUMED=", "NATIVE_CLAIM_TRANSPORT=",
+                       "LF_RECOVERY_INCIDENT=", "NATIVE_OPERATIONAL_PUBLISHED=",
+                       "LF_NATIVE_PROGRAM_STAGE_ADMITTED="):
+            self.assertFalse(self.check(self.source,trace+marker+"{}"))
+        self.assertFalse(self.check(self.source,trace.replace(
+            "p.read_bytes()==committed","p.read_bytes()!=committed")))
+        self.assertFalse(self.check(self.source,trace.replace(
+            "in prepare_steps","in foreign")))
+        self.assertFalse(self.check(self.source,"RuntimeError: NATIVE_SOURCE_WORKTREE_MISMATCH"))
+        self.assertFalse(self.check(self.source,trace+"RuntimeError: OTHER_FAILURE\n"))
+
     def test_exact_native_pre_admission_head_failure(self):
         self.assertTrue(self.check(self.source,self.trace()))
 
