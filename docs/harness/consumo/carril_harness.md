@@ -1,0 +1,410 @@
+# Carril del Harness — referencia de consumo API
+
+## 0. Encabezado
+
+**Pieza:** D06 / carril del Harness. **Documento:** v0.1 candidato. **Fecha:** 2026-12-16 Lima. **PR:** #6026, P3 sobre v0.4.0; candidato v0.5.0.
+
+**Consumidores:** propietario del mandato (autoriza alcance); transportista autenticado (reserva y entrega contexto); agente propietario del carril (consume el siguiente contrato); D06 (aplica reglas); D07 (repara según contrato y presupuesto); G05/PASE (validación); registrador canónico (recibo y cursor). No se concede autoridad por el nombre del agente.
+
+**Flujo:** 1. Resolver mandato y reservar una ejecución por su entrada gobernada → 2. Admitir y fijar pines → 3. Declarar propietario/carril una sola vez → 4. Despachar y reclamar → 5. D06 consulta paquete y verifica evidencia → 6. Agente entrega resultado → 7. G05/registrador valida, consume y devuelve cursor → 8. D07 corrige si procede, o repite el ciclo → 9. Readback y retiro/cierre del trabajo.
+
+**Autenticación:** los RPC publicados de ciclo de vida se consumen mediante el Issue de continuación gobernada y OIDC → Edge `lf-profiles-governance-caller-v1`, acción `harness_lifecycle_v1`, con service_role en servidor. El carrier aislado PG17 usa el Issue autenticado existente y su DB desechable, no la base productiva. No se entregan credenciales al agente. Las funciones privadas se invocan solo por su autoridad interna. Los permisos de cada contrato son adicionales.
+
+**Convenciones:** JSON exacto, UTC en timestamps, identidad de ejecución/cursor/fence/HEAD y digests inmutables; errores `code`, `action`, `domain` en el reporte P3, los RPC históricos conservan sus formas. `validation_report` acumula todos los FAIL. No repetir POST o reclamar por segunda vez si existe recibo válido. Un CI en verde no es consumo. Cero API pagada, sin efecto ni publicación por este PR. Las respuestas de fuente indicadas como forma contractual no constituyen ejecuciones nuevas.
+
+## 1. Referencia por función, endpoint o acción
+
+### 1.1 Resolver y reservar: entrada gobernada; admisión canónica
+
+| Campo | Contenido |
+|---|---|
+| Tipo | Entrada Router o carrier sandbox según mandato; SQL de admisión |
+| Firma exacta | `public.lf_execution_admit_v1(p_execution_id text, p_facts jsonb DEFAULT '{}'::jsonb) RETURNS jsonb` |
+| Estado | Publicado; carrier de #6026 solo candidato aislado |
+| Versión y ciclo | v1; reservar una vez, admitir idempotentemente, no readmitir ejecutado |
+| Permisos | RPC de autoridad gobernada; no Supabase RO para escribir |
+| Efectos | Fija OPERATION_REVISION, STEP_CONTRACT_SET, EFFECT_SCOPE, RULE_PACKAGE en los pines existentes |
+
+| Parámetro | Tipo | Obligatorio | Descripción | Valores |
+|---|---|---|---|---|
+| p_execution_id | text | sí | ejecución reservada por la entrada competente | exacta, no histórica |
+| p_facts | jsonb | no | hechos del contrato de admisión | objeto |
+
+No insertar directamente un run oficial: el Router/operación competente lo reserva, el carrier sandbox admite el mandato público sin efectos. `ADMITTED` incluye `idempotent`, `execution_id`, `check`, `pins`, y `adopted` cuando aplica. `BLOCKED` incluye `code` y contexto disponible.
+
+| Código | Cuándo | Acción |
+|---|---|---|
+| EXECUTION_NOT_FOUND | no se reservó la ejecución | recuperar entrada gobernada, no inventar ID |
+| HISTORICAL_ADMISSION_EVIDENCE_REQUIRED | trabajo previo sin pin acreditado | recuperar el pin original |
+| LIFECYCLE_ADMISSION_BLOCKED | control de admisión falla | corregir todos los controles del check |
+| NORMATIVE_PIN_REFERENCE_SNAPSHOT_UNRESOLVED | snapshot no verificable | resolver referencias con Núcleo |
+
+Ejemplo real: #6026, run 49935336538, ejecución `EXEC-NATIVE-49935336538`; admisión del carrier aislado:
+```json
+{
+  "adopted": false,
+  "check": {
+    "codes": [],
+    "continuity": null,
+    "decision": "ALLOW_WITH_UNDETERMINED",
+    "event": "ADMIT",
+    "execution_id": "EXEC-NATIVE-49935336538",
+    "facts_sha256": "a681970628b02427caec89d5b35a6eac25f11e251939bb2ac1c14f496fa3359d",
+    "normative": {
+      "basis": "CURRENT",
+      "harness_facts_resolved": 6,
+      "nodo": "ETAPA.ADMISION",
+      "nodo_declared": true,
+      "package_drift": false,
+      "package_hash": "fc57125234150db564ea8d9c83a6ea3e1027295ff6650188462c401cf4974a65",
+      "satisfied": 0,
+      "undetermined": [
+        {
+          "code": "NUCLEO_EVAL_HECHO_SIN_VALOR",
+          "hecho": "atestacion_requerida_disponible",
+          "regla": "ZERO_COST_ONLY",
+          "version": 3
+        }
+      ],
+      "undetermined_count": 1,
+      "violated": []
+    },
+    "operation_code": "OP_NATIVE_49935336538",
+    "receipt_sha256": "d5033d8749d794647f8ee18ce49d7575c3c6723bebab44a94bc1b9f6fd1c0898",
+    "schema_version": "LF_EXECUTION_TRANSITION_CHECK_V1",
+    "stage": "E1",
+    "stage_code": "ADMISSION"
+  },
+  "execution_id": "EXEC-NATIVE-49935336538",
+  "idempotent": false,
+  "outcome": "ADMITTED",
+  "pins": [
+    {
+      "kind": "OPERATION_REVISION",
+      "sha256": "095ab3291a9beb0777e5f9e6cc19cda576eed970aaef9f16b1c6a9b318c09b51",
+      "source": "OPERATION_REVISION_AT_ADMISSION"
+    },
+    {
+      "kind": "STEP_CONTRACT_SET",
+      "sha256": "b208795c1258578c612b8284cc80a2c3ac7dccb1da730e5d9c8f63f7fce7caeb"
+    },
+    {
+      "kind": "EFFECT_SCOPE",
+      "sha256": "9ccf82141657d1a5aeda54dee59c59526df917606d8ac88e3822fb279fd30079"
+    },
+    {
+      "key": "GLOBAL",
+      "kind": "RULE_PACKAGE",
+      "sha256": "fc57125234150db564ea8d9c83a6ea3e1027295ff6650188462c401cf4974a65"
+    }
+  ]
+}
+```
+Ejemplo de error según fuente: `{"outcome":"BLOCKED","code":"EXECUTION_NOT_FOUND"}`. No volver a abrir un histórico.
+
+### 1.2 Declarar propietario y carril
+
+| Campo | Contenido |
+|---|---|
+| Tipo | RPC SQL / Edge `owner_declare` |
+| Firma | `public.lf_execution_owner_declare_v1(p_execution_id text,p_lane text,p_owner text) RETURNS jsonb` |
+| Estado | Publicado (migración 20261210120607) |
+| Versión y ciclo | v1; primera declaración fija OWNER_LANE, repetición idéntica idempotente, cambio rechazado |
+| Permisos | service_role; Edge autenticado; no anon/authenticated directo |
+| Efectos | Pin OWNER_LANE y relane de QUEUED; no acredita procedencia del proveedor |
+
+| Parámetro | Tipo | Obligatorio | Descripción | Valores |
+|---|---|---|---|---|
+| p_execution_id | text | sí | ejecución ya admitida | exacta |
+| p_lane | text | sí | modo nativo autorizado | catálogo vigente; API actual admite GPT_NATIVE / CLAUDE_NATIVE |
+| p_owner | text | sí | identificador de sesión propietaria | formato permitido por contrato |
+
+Respuesta: `outcome`, `lane`, `idempotent` cuando DECLARED; `code` y carril actual cuando BLOCKED. Ejemplo de llamada derivado de la ejecución real, no reenviar al run cerrado: `{"action":"harness_lifecycle_v1","op":"owner_declare","execution_id":"EXEC-NATIVE-49935336538","lane":"GPT_NATIVE","owner":"native:owner:49935336538"}`. La admisión aislada ya declaró ese carril en manifest (no se ejecutó este RPC adicional); la respuesta real del despacho posterior confirma `lane` en §1.3. Forma de éxito de la función: `{"outcome":"DECLARED","lane":"GPT_NATIVE","idempotent":true}`.
+
+| Código | Cuándo | Acción |
+|---|---|---|
+| OWNER_LANE_INVALID | carril no admitido | resolver el modo por autoridad existente; no forzar |
+| OWNER_INVALID | propietario inválido | recuperar identidad actual |
+| EXECUTION_NOT_ADMITTED | falta admisión | volver a §1.1 |
+| OWNER_ALREADY_DECLARED | carril diferente | conservar el dueño/pin; sucesión autorizada si procede |
+| EXECUTION_NOT_IN_PROGRESS | trabajo cerrado | no reabrir |
+
+Ejemplo de error de fuente: `{"outcome":"BLOCKED","code":"EXECUTION_NOT_IN_PROGRESS"}`.
+
+### 1.3 Recibir siguiente paso: cola, oferta y CLAIM
+
+| Campo | Contenido |
+|---|---|
+| Tipo | SQL, Edge `dispatch_status` / `dispatch_claim`, Issue sandbox |
+| Firmas | `public.lf_harness_dispatch_status_v1() RETURNS jsonb`; `private.lf_harness_dispatch_tick_v1() RETURNS jsonb`; `public.lf_harness_dispatch_claim_v1(p_lane text,p_owner text) RETURNS jsonb` |
+| Estado | Publicadas; protocolo Issue sandbox acreditado en v0.4.0 |
+| Versión y ciclo | v1; QUEUED → CLAIMED → DONE/SUPERSEDED; lease/fence vigente |
+| Permisos | servicio/autoridad interna; tick no se expone como acceso libre |
+| Efectos | status solo lectura; claim actualiza el despacho exacto, no concede efecto |
+
+`p_lane` text, carril declarado obligatorio por Edge; `p_owner` text, sesión propietaria obligatoria. Status retorna `schema_version,queue,last_tick,config`. Claim retorna `outcome`, y si CLAIMED `dispatch_id,execution_id,operation_code,cursor_step,lane,continuation,stage_context,recovery_plan,resume`; EMPTY no significa trabajo cerrado. El sandbox usa su offer/claim y pin exactos, no un claim paralelo por el RPC publicado.
+
+| Código | Cuándo | Acción |
+|---|---|---|
+| DISPATCH_OWNER_INVALID | propietario no válido | recuperar identidad |
+| HISTORICAL_ADMISSION_EVIDENCE_REQUIRED | no existe pin de origen | recuperar evidencia; no reclamar histórico |
+| NATIVE_HEAD_CHANGED | candidato cambió | reconciliar el head autorizado sin trasladar juicio |
+| NATIVE_RESPONSE_AMBIGUOUS | respuesta múltiple | resolver identidad antes de consumir |
+
+Ejemplo de llamada: `{"action":"harness_lifecycle_v1","op":"dispatch_status"}`; el carrier reclama por el mecanismo indicado en su oferta. Ejemplo real de CLAIM PG17 (no equivale a respuesta del RPC publicado):
+```json
+{
+  "claim_ref": "github://cristhianlujan/claude-persona-lf-patch/issues/comments/7789672897",
+  "claimed_at": "2026-12-16T23:50:48.488009+00:00",
+  "claimed_by": "native:259964988:49935336538",
+  "cursor_step": "review_d06_candidate_discovery",
+  "dispatch_id": 1,
+  "execution_id": "EXEC-NATIVE-49935336538",
+  "head_sha": "4cb0dadb50f4febfab3a00f881ab4edfc43afb7c",
+  "lease_fence": 1,
+  "offer_sha256": "3f4f189e18347f5542e386932cc50ad288bca8c00a10c1da0e0dd023edaa1dba",
+  "run_id": "49935336538",
+  "status": "CLAIMED"
+}
+```
+Oferta real del segundo paso:
+```json
+{
+  "effect_authority": false,
+  "offer": {
+    "cursor_step": "review_d06_mode_and_terminal_boundary",
+    "dispatch_id": 2,
+    "event_sha": "83caa021cbf7c9f1f4d7f3f989082f246062984d",
+    "execution_id": "EXEC-NATIVE-49935336538",
+    "head_sha": "4cb0dadb50f4febfab3a00f881ab4edfc43afb7c",
+    "lane": "GPT_NATIVE",
+    "operation_revision_sha256": "095ab3291a9beb0777e5f9e6cc19cda576eed970aaef9f16b1c6a9b318c09b51",
+    "run_id": "49935336538",
+    "status": "QUEUED"
+  },
+  "offer_sha256": "594edbb3648c47905385ad4914ca91d6253a6121869f4d052d5fe2d26d8911ab",
+  "state": "OPEN"
+}
+```
+Ejemplo de error de fuente: `{"outcome":"BLOCKED","code":"DISPATCH_OWNER_INVALID"}`.
+
+### 1.4 D06 — observación actual y efectos P3
+
+| Campo | Contenido |
+|---|---|
+| Tipo | Lectura SQL privada y port de polling del candidato |
+| Firmas | `plataforma.nucleo_consumo_paquete_v1(p_nodo text,p_fecha timestamptz,p_contexto jsonb) RETURNS jsonb`; `private.lf_ci_run_observation_facts_v1(p_observation jsonb,p_expected_subject jsonb) RETURNS jsonb`; candidato `private.lf_d06_package_enforcement_v1(p_contexto jsonb,p_observation jsonb,p_expected_subject jsonb,p_at timestamptz,p_wait_until timestamptz) RETURNS jsonb` |
+| Estado | Lector y G05 publicados; consumidor P3 candidato #6026, solo PG17 |
+| Ciclo | paquete vigente por ocurrencia; hash en recibo, no reemplaza pines históricos |
+| Permisos | privado; ejecución aislada; no grants nuevos |
+| Efectos | lectura, devuelve recibo sin autoridad; el port existente lo registra y aplica solo la acción autorizada |
+
+| Parámetro | Tipo | Obligatorio | Descripción | Valores |
+|---|---|---|---|---|
+| p_contexto | jsonb | sí | contexto gobernado de etapa/evento, no identificador inventado | objeto |
+| p_observation | jsonb | no si corrida ausente | evidencia G05 | ci-run-observation/v1 o NULL |
+| p_expected_subject | jsonb | sí | sujeto recuperado independientemente de la observación | repositorio, PR, HEAD, run, intento, workflow, check |
+| p_at | timestamptz | sí | reloj de la ocurrencia del carrier | actual; futuro solo fixture |
+| p_wait_until | timestamptz | sí | límite autorizado preexistente | no sustituye presupuesto de reparación |
+
+`COMPOSED` retorna `manifest,digest,context_authority_verified,effect_authority`; el consumidor retorna `schema_version,node_ref,package_digest,expected_subject,context,observed_at,observation_sha256,observation_projection,selected_rules,shadow,applied,decision,legacy_gate_preserved,terminal_response_allowed,effect_authority,validation_report,wait,receipt_sha256`. El resultado es determinista, no juicio cognitivo. La vigencia proviene del paquete; NOT_DUE antes de exigibilidad registra sombra. No seleccionar por código de regla. Condiciones y parámetros se evalúan con el Núcleo sobre referencias exactas del paquete. `LEGACY` y `PERMITIR` pasan al gate previo, no autorizan efecto; `ESPERAR` reconsulta el mismo sujeto hasta el límite, sin cerrar; `CORREGIR` devuelve código/acción y reporte completo al recuperador autorizado; `BLOQUEAR` conserva el bloqueo. E5 devuelve espera acotada con todos los FAIL, no PASS.
+
+| Código | Cuándo | Acción |
+|---|---|---|
+| TIMEOUT_RETRY_CI_PENDING | regla exigible coincide | consultar misma corrida, no cerrar |
+| TIMEOUT_RETRY_CI_STALLED | regla exigible detecta atasco | diagnosticar y recuperar por D07 autorizado |
+| TESTING_OBLIGATIONS_CI_REJECTED | rechazo exacto PASE | aplicar todas las correcciones del validation_report |
+| D06_PACKAGE_UNCLASSIFIED | paquete no verificable | releer paquete y digest |
+| D06_RESULT_UNCLASSIFIED | resultado sin clasificación | ESPERAR acotado; recuperar regla/acción y reportar |
+| CI_SUBJECT_MISMATCH | observación ajena | recuperar sujeto exacto, no inferir PASS |
+
+Ejemplo ejecutable en la sesión PG17 de P3: `SELECT private.lf_d06_package_enforcement_v1(contexto, observacion, sujeto, transaction_timestamp(), limite);` con los valores del caso de `nucleo_ci/d06_p3_pg17.sql`. El log `D06_P3_CASE` contendrá la respuesta completa y hash. Mientras no exista ejecución terminal de ese commit, no se presenta una respuesta inventada como real. Los ejemplos reales de continuidad pre-P3 están en §§1.3 y 1.5. P3 usa el port `poll_current(observe,consume,record,expected_subject,legacy,deadline,interval)` con callbacks autorizados; no acepta un transportista que se autoconceda permisos.
+
+### 1.5 Entregar resultado: G05 y recorder canónico
+
+| Campo | Contenido |
+|---|---|
+| Tipo | Transporte Issue sandbox, registrador; Edge lifecycle en ruta publicada |
+| Firmas | sandbox `public.lf_record_native_sandbox_step_v1(text,text,text,jsonb,text)`; publicada `public.lf_execution_transition_decide_v1(p_execution_id text,p_step_id text,p_event text,p_occurrence jsonb,p_facts jsonb,p_evidence_refs jsonb) RETURNS jsonb` |
+| Estado | Registrador sandbox probado en #6026; transición publicada; adaptador universal P5 pendiente |
+| Ciclo | CLAIM → EVALUATE → CONSUMED; nunca sustituir pin/fence/recibo |
+| Permisos | sandbox aislado / Edge OIDC; no escrituras directas a ledger |
+| Efectos | persistencia canónica de evaluación, recibo y cursor por su autoridad; no efecto del negocio |
+
+Transición: ejecución y paso exactos (text), evento (text ADMIT/ENTER/PRODUCE/RESUME/RETRY/COMPLETE según contrato), ocurrencia, facts y refs (jsonb objetos). Edge prepara autoridad y request hash; no admitir hecho solo por URI. G05 `private.fn_lf_typed_evidence_payload_valid_v3(p_schema_version text,p_payload jsonb)` valida el esquema registrado antes de lo cognitivo (confirmar firma en catálogo); no concede autenticidad. En la ruta sandbox, la respuesta se publica por el protocolo `LF_NATIVE_DISPATCH_RESPONSE_V1` con binding inalterado, request_comment_id, material JSON y digest; el carrier comprueba identidad y consume. Para cualquier esquema de trabajo se usa el G05 exacto del contrato, no un supuesto esquema universal de P5.
+
+| Código | Cuándo | Acción |
+|---|---|---|
+| NATIVE_CONTRACT_CLAIM_READBACK_REQUIRED | claim/pin no coincide | releer claim y contrato |
+| NORMATIVE_OCCURRENCE_NOT_PREPARED | falta preparación canónica | preparar por la ruta autorizada |
+| NORMATIVE_LEDGER_REF_UNRESOLVED | ref no pertenece a ejecución | recuperar recibo del ledger |
+| LIFECYCLE_EFFECT_AUTHORITY_UNATTESTED | efecto no autorizado | no escribir; pedir decisión competente si corresponde |
+
+Ejemplo real de binding EVALUATE:
+```json
+{
+  "contract_pin_sha256": "5f1766d4d5104b179c51e9913381ed51ecdddb80a57dbadd3c8b41291a55b614",
+  "cursor_step": "review_d06_candidate_discovery",
+  "dispatch_claim_sha256": "908f0ede801434c0f3caac7df3039ff85e5e8af03bb15d2c5f84a13f6399d240",
+  "dispatch_id": 1,
+  "event_sha": "83caa021cbf7c9f1f4d7f3f989082f246062984d",
+  "execution_id": "EXEC-NATIVE-49935336538",
+  "head_sha": "4cb0dadb50f4febfab3a00f881ab4edfc43afb7c",
+  "lease_fence": 1,
+  "mandate_sha256": "5a9eb58e2d92682a8a6a880cd0634e4451a12396b3844046e3c29a1bc92c31f5",
+  "offer_sha256": "3f4f189e18347f5542e386932cc50ad288bca8c00a10c1da0e0dd023edaa1dba",
+  "parent_execution_id": "EXEC-NATIVE-49935336538",
+  "phase": "EVALUATE",
+  "pr_number": 6026,
+  "run_id": "49935336538",
+  "tracking_issue": 5687
+}
+```
+Respuesta real completa del primer consumo:
+```json
+{
+  "artifact_sha256": "b18227ba2540f58be9a2d8b09f86c6294b5095e2dbf32e2251f20cfcf38c5003",
+  "attempt_id": 1,
+  "contract_pin_sha256": "5f1766d4d5104b179c51e9913381ed51ecdddb80a57dbadd3c8b41291a55b614",
+  "dispatch_claim_sha256": "908f0ede801434c0f3caac7df3039ff85e5e8af03bb15d2c5f84a13f6399d240",
+  "dispatch_id": 1,
+  "effect_authority": false,
+  "evaluation_sha256": "9b90e2872b877ae70b7a6d6a4ac636e8772ade732336e183d220387c4eb6f5cf",
+  "evidence_ref": "github://cristhianlujan/claude-persona-lf-patch/issues/comments/7789706401",
+  "execution_id": "EXEC-NATIVE-49935336538",
+  "execution_state": {
+    "closed_state": "ACTIVE",
+    "continuation": {
+      "code": "RESUMABLE",
+      "decision": "SAME_EXECUTION",
+      "execution_id": "EXEC-NATIVE-49935336538",
+      "lease_live": false,
+      "operation_code": "OP_NATIVE_49935336538",
+      "schema_version": "LF_EXECUTION_CONTINUATION_V1",
+      "status": "IN_PROGRESS"
+    },
+    "cursor_step": "review_d06_mode_and_terminal_boundary",
+    "effect_authority": false,
+    "execution_id": "EXEC-NATIVE-49935336538",
+    "lease": {
+      "fence": 1,
+      "held": false
+    },
+    "ledger": {
+      "attempts": 1,
+      "head_sha256": "0ad4784b680e23ae488423e06e63d7fbd774bde05832189a2a0003c1f0d9a9d8",
+      "last_attempt_id": 1
+    },
+    "operation_code": "OP_NATIVE_49935336538",
+    "resumable": true,
+    "schema_version": "LF_HARNESS_EXECUTION_STATE_V1",
+    "state": "READY",
+    "state_basis": "CANONICAL_EXECUTION_PINS",
+    "status": "IN_PROGRESS",
+    "steps_clean": 1,
+    "steps_total": 2
+  },
+  "independence_attested": false,
+  "lease_fence": 1,
+  "native_judgment_sha256": "3ecf3975d3d5facb8a316d43105248a17a6333fccd326f44d37dac4862b06e04",
+  "next_cursor": "review_d06_mode_and_terminal_boundary",
+  "next_offer": {
+    "effect_authority": false,
+    "offer": {
+      "cursor_step": "review_d06_mode_and_terminal_boundary",
+      "dispatch_id": 2,
+      "event_sha": "83caa021cbf7c9f1f4d7f3f989082f246062984d",
+      "execution_id": "EXEC-NATIVE-49935336538",
+      "head_sha": "4cb0dadb50f4febfab3a00f881ab4edfc43afb7c",
+      "lane": "GPT_NATIVE",
+      "operation_revision_sha256": "095ab3291a9beb0777e5f9e6cc19cda576eed970aaef9f16b1c6a9b318c09b51",
+      "run_id": "49935336538",
+      "status": "QUEUED"
+    },
+    "offer_sha256": "594edbb3648c47905385ad4914ca91d6253a6121869f4d052d5fe2d26d8911ab",
+    "state": "OPEN"
+  },
+  "receipt_sha256": "4c9507ebeaf4fc96b90039293a06244b4d764a02cba2077e563d9881f51fb430",
+  "state": "CONSUMED",
+  "step_id": "review_d06_candidate_discovery"
+}
+```
+Ejemplo de error según fuente: `NORMATIVE_OCCURRENCE_NOT_PREPARED`; no inventar un recibo o reabrir un contrato.
+
+### 1.6 D07, continuación y cierre/retiro del trabajo
+
+| Campo | Contenido |
+|---|---|
+| Tipo | RPC de readback/continuación y recorder de la operación |
+| Firma | `public.lf_execution_continuation_decide_v1(p_execution_id text) RETURNS jsonb`; `public.lf_execution_stage_context_v1(p_execution_id text,p_step_id text,p_event text) RETURNS jsonb` |
+| Estado | Publicados; D07 no se modifica en P3 |
+| Ciclo | misma ejecución o sucesor autorizado; conservar historial y presupuesto |
+| Permisos | readback gobernado / Edge; cierre por registrador competente |
+| Efectos | readback no escribe; D07 aplica únicamente corrección autorizada, revalida y devuelve al cursor |
+
+Parámetros: execution_id y step_id exactos (text), event declarado (text). Continuación devuelve schema_version, execution_id, status, operation_code, lease_live, decision, code y changed_pending_steps cuando aplica. El cierre lo acredita el recorder y no el estado de la cola. No hay retiro universal de agentes instalado: retirar el trabajo significa liberar su lease, cerrar sus despachos y comprobar ejecución terminal; retirar la capacidad/agente exige sucesión gobernada y P5.
+
+| Código | Cuándo | Acción |
+|---|---|---|
+| RESUMABLE / LEASE_LIVE | pendiente o lease vigente | conservar mismo ID; continuar o esperar |
+| OPERATION_REVISION_INCOMPATIBLE | cambia contrato pendiente | sucesor gobernado con evidencia |
+| EXECUTION_STATUS_COMPLETED | cierre previo | verificar, no reclamar |
+| RECOVER_CANONICAL_PARENT_CONTRACT | cierre local | recuperar padre; no declarar cierre global |
+
+Ejemplo real de continuación/fin:
+```json
+{
+  "code": "EXECUTION_STATUS_COMPLETED",
+  "decision": "NOT_CONTINUABLE",
+  "execution_id": "EXEC-NATIVE-49935336538",
+  "lease_live": false,
+  "operation_code": "OP_NATIVE_49935336538",
+  "schema_version": "LF_EXECUTION_CONTINUATION_V1",
+  "status": "COMPLETED"
+}
+```
+Readback terminal real:
+```json
+{
+  "contracts_consumed": 2,
+  "effect_authority": false,
+  "execution_id": "EXEC-NATIVE-49935336538",
+  "lease_held": false,
+  "next_action": "RECOVER_CANONICAL_PARENT_CONTRACT",
+  "next_cursor": null,
+  "open_dispatches": 0,
+  "parent_completion_attested": false,
+  "repair_contracts_consumed": 0,
+  "scope": "LOCAL_PINNED_OPERATION_ONLY",
+  "state": "TERMINAL_READBACK_VERIFIED",
+  "terminal_response_allowed": false
+}
+```
+Ejemplo de error/estado de fuente: `{"schema_version":"LF_EXECUTION_CONTINUATION_V1","execution_id":"<id inexistente>","decision":"NOT_FOUND"}`.
+
+## 2. Esquemas compartidos
+
+- `ci-run-observation/v1`: G05 publicado #6037. Campos: evidence_schema_version (string), repository (string), pr (integer positivo), head_sha (40 hex), run_id (string numérico), run_attempt (integer), workflow_ref/check_name/status (string), conclusion (null o string terminal), created_at/observed_at (timestamp), validation_report (null o reporte FAIL completo). G05 valida antes de proyectar estado/edad. No es autoridad de hecho.
+- `LF_D06_PACKAGE_ENFORCEMENT_CANDIDATE_V1`: §1.4; hash canónico de la respuesta sin receipt_sha256, binding al sujeto, paquete exacto, efectos aplicados y sombra, autoridad falsa.
+- `LF_NATIVE_DISPATCH_RESPONSE_V1`: binding exacto, request_comment_id, material, material_sha256. Ejemplo real §1.5; conservar el esquema tipado específico de cada contrato y las fronteras de autoridad.
+- `lf-validation-report/v1`: verdict, domains, failures (domain/code/action o detail), failure_count, domains_not_run; todos los fallos, determinista primero.
+
+## 3. Procedimiento sin microaprobaciones
+
+1. Resolver la entrada competente por mandato exacto y reservar una ejecución; recuperar la misma si existe (§1.1).
+2. Admitir y declarar la sesión/carril a través de su ruta autorizada (§1.2); verificar los pines, no pedir nueva aprobación por paso.
+3. Consumir oferta y CLAIM de la cola existente (§1.3), sin saltar lease/fence ni copiar IDs de ejemplos.
+4. Antes de decidir por CI, obtener observación autenticada del mismo sujeto y consumir el paquete (§1.4). Sombra registra. ESPERAR reconsulta; E5 conserva reporte y, agotado el límite, recupera la continuación sin cierre. CORREGIR devuelve la acción a D07 dentro de alcance y presupuesto. BLOQUEAR conserva causa; PERMITIR/LEGACY no saltan gate.
+5. Ejecutar contrato habilitado, entregar el resultado por la ruta de su esquema G05, registrar y verificar CONSUMED (§1.5). Si hay FAIL, D07 recupera únicamente el trabajo afectado y revalida; si procede otro contrato, volver automáticamente a §1.3.
+6. Leer estado/cursor y ledger; si cursor nulo, despachos abiertos 0 y lease liberado, verificar cierre local y obligación padre (§1.6). Retirar el trabajo sin borrar histórico ni modificar pines.
+7. Para incorporar cualquier agente no soportado por el carril actual, seguir P5: tipo/carril como dato, adaptador autorizado que recibe y entrega el contrato, evidencia G05 y prueba E2E sin "continuar". No sustituir el adaptador faltante por un paso manual ni afirmar que ya existe.
+
+## 4. Límites y pendientes
+
+El carrier real anterior acreditó dos contratos GPT Native con entrega autenticada en Issue y cierre local PG17, no autenticidad de proveedor ni ejecución autónoma de host. Claude Native queda en pausa para la prueba del dueño. P3 aislado no instala la unión al transportista vivo: falta calificar el binding autorizado de observación/recorder en la ruta oficial y la publicación. P2c todavía debe publicar por su ruta (fixtures de P3 no son reglas oficiales). P4/P5 implementan validación en vivo y el despacho de cualquier agente/operación, respectivamente. Hoy el carril nativo tiene los modos que admite el contrato publicado, no una API universal de agentes arbitrarios. No agregar grants, tablas ni scheduler en P3. Ningún ejemplo de un run histórico autoriza reejecutarlo.
+
+## 5. Historial
+
+| Versión | PR | Cambio |
+|---|---|---|
+| 0.1 | #6026 | Referencia candidata del carril y P3; conserva v0.4.0 como evidencia histórica |
