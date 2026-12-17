@@ -1339,3 +1339,36 @@ Tras promoción inmediata exigir publicada, plazo_ok y en_sombra verdaderos, ETA
 | Siguiente | #6037 / #6041 / P3 | Actualizar esta referencia con estado efectivo, compatibilidad G05, ejemplos reales y recibos acreditados en cada PR; no anticipar publicación. |
 
 Fuentes: [P1](../../../supabase/migrations/20261216230000_lf_nucleo_rules_as_data_p1_v1.sql), [P1b](../../../supabase/migrations/20261216232000_lf_nucleo_rules_as_data_p1b_v1.sql), [P2](../../../supabase/migrations/20261216234500_lf_nucleo_rules_as_data_oidc_v1.sql), [MN2](../../../supabase/migrations/20261210121000_lf_nucleo_plataforma_aplicabilidad_autonoma_v1.sql), [MN2 tests](../../../sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql), [estándar](../../lf_construction_standard_v1.md).
+
+ 
+## 6. P2c — productor de edad de espera CI (candidato sin activar)
+
+**Alcance:** P4 publicado (`1201d459`); no modifica STALLED v1 / REJECTED v1
+ni sus versiones, juicios, sombra, plazos o códigos. #6075/#6076 promovidas
+(eventos 23038/23039, exigibles 31/12/2026 a las 22:18:21.615408Z y 22:19:26.680696Z).
+PENDING v1 devuelto por Claude (#6074). #6077/#6078 se despachan únicamente
+después del readback de la activación acreditada. Este PR registra vocabulario,
+revisión e interfaz, no calificación, activación ni publicación de reglas.
+
+| API privada | Firma / contrato |
+|---|---|
+| Productor | `private.lf_ci_wait_age_seconds_v1(p_execution_id text,p_step_id text,p_run_id text) RETURNS jsonb` |
+| Resolución | `private.lf_d06_ci_wait_fact_v1(text,text,text) RETURNS jsonb` |
+| Interfaz modular | `FACT_PRODUCER/ci_wait_age_seconds/<revision_sha256>`, major 1, scope MODULO.D06, READ_ONLY_NO_EFFECT |
+| Consumo | `private.lf_d06_ci_observation_readback_v1(text,text,jsonb)` recupera identidad; `private.lf_d06_transition_ci_v1(jsonb,jsonb,timestamptz,timestamptz,text)` conserva presupuesto y recibe el hecho por el servidor; `private.lf_d06_package_enforcement_v2(jsonb,jsonb,jsonb,timestamptz,timestamptz,jsonb)` evalúa referencias exactas con G05 antes del Núcleo. No hay nuevo endpoint ni ALLOW por este hecho. |
+
+**Entrada:** los tres IDs son obligatorios, el run debe ser numérico positivo. El readback existente recupera el run del contexto de D06, nunca una edad del caller. El productor solo lee la primera fila canónica de transición CI del mismo execution/step/run; compara los hashes de la decisión y del recibo CI interno, el execution y el step de la ocurrencia. Calcula floor(segundos entre recorded_at y statement_timestamp()); el reloj no es parámetro. No sustituye el plazo menor del carrier ni modifica el presupuesto D07. El primer tick sin recibo o material corrupto/ajeno devuelve desconocido, no cero/PASS; la salida anterior acotada sigue disponible.
+
+**Respuesta:** `schema_version=LF_CI_WAIT_AGE_V1`, `resolved.ci_wait_age_seconds` (number|null), `execution_id`, `step_id`, `run_id`, `anchor_receipt_sha256` (sha256|null), `started_at` (timestamp|null), `observed_at` (reloj servidor), `effect_authority=false`. La resolución activa agrega `resolver_ref`, `activation_id`; sin activación válida devuelve SQL NULL. El consumidor conserva la edad G05 exacta de la corrida NONTERMINAL y el valor de observación terminal para evaluar NO_MATCH; para UNDETERMINED usa exclusivamente el hecho acreditado del recibo. No se acepta un valor suministrado externamente. El receipt D06 incorpora material del productor solo al evaluar una regla que lo refiere, de modo que reglas anteriores no adquieren otro origen.
+
+| Resultado esperado, regla ligada por datos | Salida |
+|---|---|
+| UNDETERMINED, edad < parámetro | ESPERAR, siguiente tick mismo sujeto, menor de plazo existente y umbral |
+| UNDETERMINED, edad >= parámetro | CORREGIR, TIMEOUT_RETRY_CI_READER_EXHAUSTED: recuperar lector servidor/broker, revalidar, no declarar PASS |
+| NONTERMINAL | PENDING debajo del límite; STALLED desde el límite (edad original) |
+| PASE_REJECTED | REJECTED, no solape |
+| Falta ancla o resolución | Mantener E5 / salida previa con plazo; recuperar recibo exacto y revalidar, no reiniciar espera |
+
+**Acreditación separada:** (1) registrar esta migración por Train; (2) obtener revisión y contrato exactos y evidencia PG17 terminal normalizada, con casos positivos/negativos; (3) migración única `lf_component_qualify_fact_producer_<revision>` usando `lf_component_qualify_v1`; (4) migración única `lf_component_activate_fact_producer_<revision>` con recibo exacto de QUALIFY y `lf_fact_producer_activate_v1`; cada paso tiene Train propio. No se fabrican recibos. (5) Readback activo y revisión; añadir a #6077/#6078 la referencia exacta de FACT_PRODUCER y binding de aplicabilidad, G05, OIDC y juicio independiente. No publicar un PR en espera; preservar la sombra de 14 días y la recuperación automática.
+
+**Ensayo:** `nucleo_ci/d06_ci_wait_age_pg17.py` y SQL adyacente, sobre clon real de P3b/D07c.3/P4. La prueba de activación usa únicamente catálogo/recibos sintéticos de fixture; conserva igualdad de decisiones anteriores, simula edad de recibo 1799/1800/1801, no reinicio, rechazo de caller/otro sujeto, ausencia y plazo menor. La salida JSON y los identificadores de revisión son evidencia del ensayo, no registro productivo.

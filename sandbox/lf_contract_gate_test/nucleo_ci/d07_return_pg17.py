@@ -11,14 +11,14 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql, live_validation=None):
+def qualify(container, root, psql, live_validation=None, wait_age=None):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd,live_validation)
+    run_local_bridge(root,cmd,live_validation,wait_age)
 
 
-def run_local_bridge(root,cmd,live_validation=None):
+def run_local_bridge(root,cmd,live_validation=None,wait_age=None):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -37,6 +37,10 @@ def run_local_bridge(root,cmd,live_validation=None):
         # Keep the P4 transition installed for all D07 owner regressions.
         p3b = (native.parents[1] / "nucleo_ci/d06_p3b_transition_pg17.sql").read_text()
         query(p3b[:p3b.index("CREATE TEMP TABLE")])
+    if wait_age is not None:
+        if live_validation is None:
+            raise RuntimeError('P2C_P4_PREDECESSOR_REQUIRED')
+        runpy.run_path(str(native.parents[1] / 'nucleo_ci/d06_ci_wait_age_pg17.py'))['qualify'](root, query, wait_age, replay_inputs)
     qualify_owner_dispatch(root,query)
 
 
