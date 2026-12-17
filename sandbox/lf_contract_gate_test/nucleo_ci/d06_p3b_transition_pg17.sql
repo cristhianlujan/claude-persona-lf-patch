@@ -1,4 +1,4 @@
--- Actual official transition and recorder; isolated source-boundary fixtures only.
+-- Actual official transition, G05 server preflight, and recorder; isolated provider fixtures only.
 -- The runner installs the exact prior and candidate definitions, and executes this
 -- in one rolled-back PG17 transaction. No live provider/owner authority is claimed.
 CREATE OR REPLACE FUNCTION private.lf_step_stage_v1(p_operation_code text,p_step_id text) RETURNS text
@@ -26,7 +26,13 @@ $$;
 CREATE FUNCTION pg_temp.p3b_call(e text,step0 text,claim0 jsonb,include_claim boolean DEFAULT true) RETURNS jsonb LANGUAGE sql AS $$
  SELECT public.lf_execution_transition_decide_v1(e,step0,'ENTER',
  jsonb_build_object('authority_receipt_ref','github-oidc://fixture/repo/actions/runs/1','request_sha256',repeat('d',64)),
- CASE WHEN include_claim THEN jsonb_build_object('ci_run_observation',claim0) ELSE '{}'::jsonb END)
+ CASE WHEN include_claim THEN jsonb_build_object('d06_ci_server',
+   coalesce((SELECT jsonb_build_object('state','VERIFIED','verified',true,'source','SERVER_GITHUB_PUBLIC',
+     'run_id','9001','observation',observation,'expected_subject',expected_subject,'report_source','GITHUB_ACTIONS_JOBS_AND_STEPS')
+    FROM pg_temp.p3b_provider WHERE execution_id=e AND step_id=step0),
+     jsonb_build_object('state','UNAVAILABLE','verified',false,'run_id','9001','code','CI_READER_UNAVAILABLE',
+       'read_failures','[{"source":"SERVER_GITHUB_PUBLIC","code":"GITHUB_PUBLIC_READBACK_429"},{"source":"SERVER_BROKER_V2_INSTALLATION_READER","code":"GITHUB_AUTH_READBACK_503"}]'::jsonb)),
+   'ci_run_observation',claim0) ELSE '{}'::jsonb END)
 $$;
 CREATE FUNCTION pg_temp.p3b_fixture_publish(payload jsonb,context0 jsonb,days0 int) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE refs jsonb; meta jsonb; q jsonb; e jsonb; pts jsonb;
@@ -53,26 +59,21 @@ DO $baseline$
 DECLARE r jsonb; legacy jsonb;
 BEGIN
  INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,lease_expires_at)
- VALUES('ZZT-P3B','P3_FIXTURE','CAPABILITY','ZZT-P3B','fixture','fixture/ci','IN_PROGRESS','{}',clock_timestamp()+interval '5 minutes');
+ VALUES('ZZT-P3B','P3_FIXTURE','CAPABILITY','ZZT-P3B','fixture/repo','fixture/ci','IN_PROGRESS',
+  jsonb_build_object('pr',37,'head_sha',repeat('a',40)),clock_timestamp()+interval '5 minutes');
  r:=pg_temp.p3b_call('ZZT-P3B','baseline',NULL,false);
  legacy:=pg_temp.p3b_call('ZZT-P3B','baseline',NULL,true);
  RAISE NOTICE 'D06_P3B_CASE %',jsonb_build_object('name','empty_legacy','ok',
   coalesce(NOT (r ? 'd06_ci') AND pg_temp.p3b_verify(legacy,r->>'decision',r->>'decision',false)
    AND (r-ARRAY['occurrence','receipt_sha256'])=(legacy-ARRAY['occurrence','receipt_sha256','d06_ci'])
    AND legacy#>>'{d06_ci,decision}'='LEGACY',false),'response',legacy);
- r:=private.lf_d06_ci_observation_readback_v1('ZZT-P3B','baseline','{}');
+ r:=private.lf_d06_ci_observation_readback_v1('ZZT-P3B','baseline',
+    '{"state":"UNAVAILABLE","run_id":"9001","code":"CI_READER_UNAVAILABLE","verified":false}'::jsonb);
  RAISE NOTICE 'D06_P3B_CASE %',jsonb_build_object('name','reader_unavailable','ok',
-   r->>'state'='UNVERIFIED' AND r->>'reason'='TIMEOUT_RETRY_CI_READER_UNVERIFIED'
+   r->>'state'='UNAVAILABLE' AND r->>'code'='CI_READER_UNAVAILABLE' AND r->'verified'='false'::jsonb
    AND NOT has_function_privilege('service_role','private.lf_d06_ci_observation_readback_v1(text,text,jsonb)','EXECUTE'),'response',r);
 END $baseline$;
--- Substitute ONLY the external provider boundary in this test transaction.
--- A separate fixture table supplies the expected subject; caller JSON is never used.
-CREATE OR REPLACE FUNCTION private.lf_d06_ci_observation_readback_v1(p_execution_id text,p_step_id text,p_occurrence jsonb)
-RETURNS jsonb LANGUAGE sql STABLE SET search_path TO pg_catalog AS $$
- SELECT coalesce((SELECT jsonb_build_object('state','VERIFIED','observation',observation,'expected_subject',expected_subject)
- FROM pg_temp.p3b_provider WHERE execution_id=p_execution_id AND step_id=p_step_id),
- '{"state":"UNVERIFIED"}'::jsonb)
-$$;
+-- The temp fixture supplies only the server envelope; the real SQL preflight and G05 remain installed.
 DO $cases$
 DECLARE requests jsonb:=current_setting('lf.r_p2b_requests')::jsonb;
  context0 jsonb:=jsonb_build_object('operation_code','P3_FIXTURE','operation_revision_sha256',repeat('a',64),
@@ -106,24 +107,39 @@ BEGIN
    jsonb_build_object('name','wait','observation',obs,'expect','WAIT','effect','ESPERAR'),
    jsonb_build_object('name','repair','observation',obs||jsonb_build_object('status','completed','conclusion','failure','validation_report',report0),'expect','REPAIR','effect','CORREGIR'),
    jsonb_build_object('name','forged_success','claim',good,'expect','WAIT','effect','ESPERAR'),
-   jsonb_build_object('name','wrong_subject','observation',good||'{"run_id":"9002"}','expect','WAIT','effect','ESPERAR'),
-   jsonb_build_object('name','invalid_claim','claim','{"status":"success"}'::jsonb,'expect','WAIT','effect','ESPERAR')
+   jsonb_build_object('name','wrong_subject','observation',good||'{"run_id":"9002"}','expect','REPAIR','effect','CORREGIR'),
+   jsonb_build_object('name','invalid_claim','observation','{"status":"success"}'::jsonb,'expect','REPAIR','effect','CORREGIR'),
+   jsonb_build_object('name','wrong_sha','observation',good||jsonb_build_object('head_sha',repeat('f',40)),'expect','REPAIR','effect','CORREGIR'),
+   jsonb_build_object('name','stalled','observation',obs||jsonb_build_object('observed_at',
+      to_char(('2026-12-01 00:00:00+00'::timestamptz+threshold0*interval '1 second') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')),
+     'expect','REPAIR','effect','CORREGIR')
   )) LOOP
    name0:=case0->>'name';
    BEGIN
     IF case0 ? 'observation' THEN INSERT INTO pg_temp.p3b_provider VALUES('ZZT-P3B',name0,case0->'observation',subject0);END IF;
     r:=pg_temp.p3b_call('ZZT-P3B',name0,coalesce(case0->'claim',case0->'observation'));
-    ok:=pg_temp.p3b_verify(r,case0->>'expect','ALLOW_WITH_UNDETERMINED',name0 IN ('wait','repair'))
+    ok:=pg_temp.p3b_verify(r,case0->>'expect','ALLOW_WITH_UNDETERMINED',name0 IN ('wait','repair','stalled'))
        AND r#>>'{d06_ci,decision}'=case0->>'effect';
-    IF name0 IN ('wait','repair') THEN ok:=ok AND EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{d06_ci,applied}') v WHERE v->>'effect'=case0->>'effect' AND nullif(v->>'action','') IS NOT NULL); END IF;
-    IF name0='repair' THEN ok:=ok AND r#>'{d06_ci,package_evaluation,observation_projection,validation_report}'=report0;END IF;
-    IF name0 IN ('forged_success','wrong_subject','invalid_claim') THEN
-     ok:=ok AND jsonb_array_length(r#>'{d06_ci,applied}')=0
+    IF name0 IN ('wait','repair','stalled') THEN ok:=ok AND EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{d06_ci,applied}') v WHERE v->>'effect'=case0->>'effect' AND nullif(v->>'action','') IS NOT NULL); END IF;
+    IF name0='repair' THEN ok:=ok AND r#>'{d06_ci,package_evaluation,observation_projection,validation_report}'=report0
+      AND (r#>'{d06_ci,validation_report,failures}') @> (report0->'failures');END IF;
+    IF name0='stalled' THEN ok:=ok AND EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{d06_ci,repair,actions}') v
+      WHERE v->>'code'='TIMEOUT_RETRY_CI_STALLED' AND v->>'action' LIKE '%relanzar la corrida%') AND r#>'{d06_ci,wait}'='null'::jsonb;END IF;
+    IF name0='wait' THEN ok:=ok AND r#>>'{d06_ci,wait,next_action}'='RECONSULT_SAME_SUBJECT'
+      AND r#>>'{d06_ci,wait,next_tick_at}' IS NOT NULL AND r#>>'{d06_ci,wait,timeout_action}' IS NOT NULL;END IF;
+    IF name0='forged_success' THEN
+     ok:=ok AND jsonb_array_length(r#>'{d06_ci,applied}')=0 AND r#>'{d06_ci,wait,backoff_seconds}'='5'::jsonb
+       AND r#>>'{d06_ci,wait,next_action}'='RECONSULT_SAME_SUBJECT'
+       AND jsonb_array_length(r#>'{d06_ci,read_failures}')=2
        AND EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{d06_ci,validation_report,failures}') v
-         WHERE v->>'code'='TIMEOUT_RETRY_CI_READER_UNVERIFIED' AND v->>'action'='acreditar lector CI');
+         WHERE v->>'code'='TIMEOUT_RETRY_CI_READER_RETRY' AND nullif(v->>'action','') IS NOT NULL);
     END IF;
-    IF name0='invalid_claim' THEN ok:=ok AND EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{d06_ci,validation_report,failures}') v
-         WHERE v->>'code'='TIMEOUT_RETRY_CI_OBSERVATION_INVALID'); END IF;
+    IF name0 IN ('wrong_subject','invalid_claim','wrong_sha') THEN
+      ok:=ok AND jsonb_array_length(r#>'{d06_ci,applied}')=0 AND r#>>'{d06_ci,source_state}'='REJECTED'
+       AND r#>'{d06_ci,wait}'='null'::jsonb
+       AND EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{d06_ci,validation_report,failures}') v
+         WHERE v->>'code'='TIMEOUT_RETRY_CI_OBSERVATION_INVALID' AND nullif(v->>'action','') IS NOT NULL);
+    END IF;
     RAISE NOTICE 'D06_P3B_CASE %',jsonb_build_object('name',name0,'ok',coalesce(ok,false),'response',r);
    EXCEPTION WHEN OTHERS THEN GET STACKED DIAGNOSTICS msg=MESSAGE_TEXT;
     RAISE NOTICE 'D06_P3B_CASE %',jsonb_build_object('name',name0,'ok',false,'error',msg);
@@ -131,12 +147,26 @@ BEGIN
   END LOOP;
   r:=pg_temp.p3b_call('ZZT-P3B','forged_success',NULL,false);
   RAISE NOTICE 'D06_P3B_CASE %',jsonb_build_object('name','omission_no_bypass','ok',
-   pg_temp.p3b_verify(r,'WAIT','ALLOW_WITH_UNDETERMINED',false),'response',r);
+   pg_temp.p3b_verify(r,'WAIT','ALLOW_WITH_UNDETERMINED',false)
+     AND r#>'{d06_ci,wait,backoff_seconds}'='10'::jsonb AND r#>>'{d06_ci,wait,next_tick_at}' IS NOT NULL,'response',r);
+  -- The same run is re-read at another tick. Its deadline cannot grow.
+  row0:=r;
+  r:=pg_temp.p3b_call('ZZT-P3B','forged_success',NULL,true);
+  RAISE NOTICE 'D06_P3B_CASE %',jsonb_build_object('name','reader_backoff','ok',
+    pg_temp.p3b_verify(r,'WAIT','ALLOW_WITH_UNDETERMINED',false)
+    AND r#>'{d06_ci,wait,backoff_seconds}'='20'::jsonb AND r#>>'{d06_ci,deadline}'=row0#>>'{d06_ci,deadline}','response',r);
   UPDATE public.lf_operation_execution SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE execution_id='ZZT-P3B';
   r:=pg_temp.p3b_call('ZZT-P3B','forged_success',NULL,false);
   RAISE NOTICE 'D06_P3B_CASE %',jsonb_build_object('name','expired_wait','ok',
-    pg_temp.p3b_verify(r,'WAIT','ALLOW_WITH_UNDETERMINED',false)
-     AND r#>'{d06_ci,wait,retry_allowed}'='false'::jsonb AND r#>>'{d06_ci,wait,next_action}'='RECOVER_AUTHORIZED_CONTINUATION','response',r);
+    pg_temp.p3b_verify(r,'REPAIR','ALLOW_WITH_UNDETERMINED',false)
+     AND r#>'{d06_ci,wait}'='null'::jsonb AND r#>>'{d06_ci,repair,next_action}'='D07_CORRECT_SAME_CARRIER'
+     AND EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{d06_ci,repair,actions}') v
+       WHERE v->>'code'='TIMEOUT_RETRY_CI_READER_EXHAUSTED' AND nullif(v->>'action','') IS NOT NULL),'response',r);
+  -- Valid CI still pending when the carrier deadline expires: corrective exit.
+  r:=pg_temp.p3b_call('ZZT-P3B','wait',obs,true);
+  RAISE NOTICE 'D06_P3B_CASE %',jsonb_build_object('name','pending_deadline','ok',
+   pg_temp.p3b_verify(r,'REPAIR','ALLOW_WITH_UNDETERMINED',true) AND r#>'{d06_ci,wait}'='null'::jsonb
+    AND EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{d06_ci,repair,actions}') v WHERE v->>'code'='TIMEOUT_RETRY_CI_WAIT_EXPIRED'),'response',r);
   RAISE EXCEPTION USING ERRCODE='P3B02',MESSAGE='ROLLBACK_DUE_FIXTURES';
  EXCEPTION WHEN SQLSTATE 'P3B02' THEN NULL; WHEN OTHERS THEN GET STACKED DIAGNOSTICS msg=MESSAGE_TEXT;
   RAISE NOTICE 'D06_P3B_SETUP_ERROR %',msg;

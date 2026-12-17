@@ -2333,7 +2333,8 @@ END $normative_promote$;
                         for f in ("ci_pending.json", "ci_stalled.json", "ci_rejected.json")]
             cases = ("empty_legacy", "reader_unavailable", "shadow", "wait", "repair",
                      "forged_success", "wrong_subject", "invalid_claim", "omission_no_bypass",
-                     "expired_wait", "block", "permit", "legacy_block_preserved")
+                     "expired_wait", "block", "permit", "legacy_block_preserved",
+                     "wrong_sha", "stalled", "reader_backoff", "pending_deadline")
             common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
             snapshot = "SELECT jsonb_build_object('rules',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),'receipts',(SELECT count(*) FROM private.lf_execution_transition_receipts_v1));"
             before = psql(name, snapshot).stdout.strip()

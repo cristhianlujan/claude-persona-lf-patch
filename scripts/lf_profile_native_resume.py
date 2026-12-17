@@ -2942,7 +2942,7 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
             current=now()
             # After the scheduled deadline tick the server must return REPAIR
             # (or a protective/terminal CI outcome), not another WAIT.
-            if previous_tick is not None and previous_tick>=deadline and current>=deadline:
+            if previous_tick is not None and tick<=previous_tick and current>=tick:
                 return invalid("CI_WAIT_AFTER_DEADLINE")
             if current<tick:
                 sleep((tick-current).total_seconds())
