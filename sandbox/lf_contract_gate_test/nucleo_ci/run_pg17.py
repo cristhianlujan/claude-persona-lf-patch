@@ -1693,15 +1693,6 @@ INSERT INTO transversal.decision_log VALUES
                 r_p2_result = psql(name, source.replace("BEGIN;", "BEGIN;\n"+r_p2_signed_fixture(),1), check=False)
                 print(r_p2_result.stdout + r_p2_result.stderr, flush=True)
                 if r_p2_result.returncode or "R_P2_PG17_PASS 12/12" not in r_p2_result.stderr:
-                    # If the G05 positive failed, expose the hidden SQL error only in an
-                    # isolated diagnostic transaction. The actual candidate is not changed.
-                    if "R_P2_G05_POSITIVE" in r_p2_result.stderr:
-                        a = migration_sql.index("CREATE OR REPLACE FUNCTION private.fn_lf_typed_evidence_payload_valid_v3(")
-                        b = migration_sql.index("$function$;",a)+len("$function$;")
-                        diagnostic = migration_sql[a:b].replace("exception when others then return false;","exception when others then raise;")
-                        probe = json.dumps({"schema_version":"LF_NUCLEO_RULE_REQUEST_V1","op":"proponer","regla":"R_P2_PROBE","expected_version":0,"expected_hash":None,"payload":{"codigo":"R_P2_PROBE"}})
-                        rd = psql(name,"BEGIN;\n"+diagnostic+"\nSELECT schema_version,required_keys,active FROM private.lf_typed_evidence_schema_registry_v3;\nSELECT private.fn_lf_typed_evidence_payload_valid_v3('LF_NUCLEO_RULE_REQUEST_V1',"+sql_literal(probe)+"::jsonb);\nROLLBACK;",check=False)
-                        print("R_P2_G05_ISOLATED_DIAGNOSTIC",rd.stdout+rd.stderr,flush=True)
                     raise RuntimeError("R_P2_PG17_FAILED")
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)

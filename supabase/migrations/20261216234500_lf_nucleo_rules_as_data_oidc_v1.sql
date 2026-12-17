@@ -110,15 +110,15 @@ begin
         and case p_payload->>'op'
           when 'proponer' then p_payload#>>'{payload,codigo}'=p_payload->>'regla'
           when 'promover' then p_payload->>'expected_version'<>'0'
-            and (p_payload->'payload' - array['decision'])='{}'::jsonb
+            and ((p_payload->'payload') - array['decision'])='{}'::jsonb
             and (not (p_payload->'payload' ? 'decision') or p_payload#>'{payload,decision}'='null'::jsonb
               or (jsonb_typeof(p_payload#>'{payload,decision}')='object'
-               and (p_payload#>'{payload,decision}' - array['autoridad','decision','motivo'])='{}'::jsonb
+               and ((p_payload#>'{payload,decision}') - array['autoridad','decision','motivo'])='{}'::jsonb
                and p_payload#>>'{payload,decision,decision}' in ('APROBAR','RECHAZAR')
                and length(btrim(p_payload#>>'{payload,decision,autoridad}'))>0
                and length(btrim(p_payload#>>'{payload,decision,motivo}'))>=10))
           when 'deprecar' then p_payload->>'expected_version'<>'0'
-            and (p_payload->'payload' - array['autoridad','motivo'])='{}'::jsonb
+            and ((p_payload->'payload') - array['autoridad','motivo'])='{}'::jsonb
             and length(btrim(p_payload#>>'{payload,autoridad}'))>0
             and length(btrim(p_payload#>>'{payload,motivo}'))>=10
           else false end;
