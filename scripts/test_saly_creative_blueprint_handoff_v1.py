@@ -1107,7 +1107,7 @@ class BlueprintTest(unittest.TestCase):
         source=json.loads((ROOT/order).read_bytes())
         profile=validate_profile(source["company_profile"])
         self.assertEqual((profile["project_code"],profile["version_label"]),("SALY-001","v1"))
-        self.assertEqual([x["field"] for x in profile["pending"]],["AFIRMACIONES_PERMITIDAS"]+["PRODUCTO"]*4)
+        self.assertEqual([x["field"] for x in profile["pending"]],["AFIRMACIONES_PERMITIDAS"]+["PRODUCTO"]*2)
         bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
         receiver=SimpleNamespace(repo="owner/repo",head="a"*40)
         task={"source_sha256":{f"github://{receiver.repo}@{receiver.head}/{p}":sha256((ROOT/p).read_bytes()).hexdigest() for p in (order,identity_path)}}

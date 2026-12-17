@@ -150,10 +150,10 @@ BEGIN
   ('PRODUCTO',5,'CONFIRMED','Recomendaciones y alertas tempranas: antes de retirar, la plataforma avisa cuando un monto un poco mayor cambia el tramo de comisión y recomienda el monto conveniente. La decisión es del usuario.','Dictado del propietario, 17/12/2026',NULL),
   ('PRODUCTO',6,'CONFIRMED','SALY Financiamiento, para la empresa: la empresa puede financiar los adelantos de sus trabajadores y gana un porcentaje por ese préstamo.','Dictado del propietario, 17/12/2026',NULL),
   ('PRODUCTO',7,'CONFIRMED','Más adelante: préstamos personales, también por descuento por planilla.','Dictado del propietario, 17/12/2026',NULL),
-  ('PRODUCTO',8,'PENDING',NULL,NULL,'¿El cerca de 10% que gana la empresa con SALY Financiamiento es anual, como el 0,5% anual del banco, y se puede mencionar en piezas?'),
-  ('PRODUCTO',9,'PENDING',NULL,NULL,'¿El nombre oficial del modelo one shot es «carga única del saldo» u otro?'),
-  ('PRODUCTO',10,'PENDING',NULL,NULL,'¿Los tramos de comisión que mencionaste (S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51) están vigentes y se pueden mostrar en piezas?'),
-  ('PRODUCTO',11,'PENDING',NULL,NULL,'¿Cuáles de estos productos están disponibles hoy y cuáles vienen después (Rewards, Plus, alertas, SALY Financiamiento, cursos)?'),
+  ('PRODUCTO',8,'CONFIRMED','Con SALY Financiamiento la empresa gana cerca de 10% anual por financiar los adelantos; el banco le paga 0,5% anual.','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',9,'CONFIRMED','SALY todavía no ha lanzado. Saldrá con todos sus productos a la vez, menos los préstamos personales, que vienen más adelante.','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',10,'PENDING',NULL,NULL,'¿El nombre oficial del modelo one shot es «carga única del saldo» u otro?'),
+  ('PRODUCTO',11,'PENDING',NULL,NULL,'¿Los tramos de comisión que mencionaste (S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51) están vigentes y se pueden mostrar en piezas?'),
   ('PUBLICOS',1,'SOURCED','Trabajadores.','SALY_BRANDBOOK_v1.md §1',NULL),
   ('PUBLICOS',2,'SOURCED','Finanzas y RR. HH.','SALY_BRANDBOOK_v1.md §1',NULL),
   ('PUBLICOS',3,'CONFIRMED','Trabajadores de las empresas que firman convenio con SALY.','Dictado del propietario, 17/12/2026',NULL),
@@ -175,6 +175,7 @@ BEGIN
   ('AFIRMACIONES_PROHIBIDAS',2,'SOURCED','«Sin impactar tu flujo de caja» requiere validar el modelo de fondeo y las condiciones del cliente antes de publicarse.','SALY_BRANDBOOK_v1.md §6 Deck',NULL),
   ('AFIRMACIONES_PROHIBIDAS',3,'SOURCED','Las cifras 100%, -48% y S/0 son datos de demostración hasta tener sustento comercial.','SALY_BRANDBOOK_v1.md §6 Web B2B',NULL),
   ('AFIRMACIONES_PROHIBIDAS',4,'CONFIRMED','No presentar SALY Rewards como un premio por usar más: premia la buena conducta financiera.','Dictado del propietario, 17/12/2026',NULL),
+  ('AFIRMACIONES_PROHIBIDAS',5,'CONFIRMED','No mencionar en piezas públicas el cerca de 10% anual que gana la empresa con SALY Financiamiento: es información de venta B2B que se entrega aparte, de forma exclusiva a la empresa.','Dictado del propietario, 17/12/2026',NULL),
   ('AFIRMACIONES_PERMITIDAS',1,'PENDING',NULL,NULL,'¿Qué afirmaciones sobre SALY están aprobadas para publicar?')
  ) x(f,o,s,t,src,q);
  UPDATE saly.company_profiles SET state='SEALED' WHERE id=v_id;
@@ -184,9 +185,9 @@ DO $postflight$
 DECLARE v jsonb;
 BEGIN
  v:=saly.company_profile_v1('SALY-001');
- IF v->>'version_label'<>'v1' OR jsonb_array_length(v->'pending')<>5
+ IF v->>'version_label'<>'v1' OR jsonb_array_length(v->'pending')<>3
  OR (SELECT count(*) FROM jsonb_object_keys(v->'fields'))<>7
- OR (SELECT count(*) FROM saly.company_profile_fields)<>38
+ OR (SELECT count(*) FROM saly.company_profile_fields)<>39
  OR (SELECT count(*) FROM saly.company_profiles)<>1
  THEN RAISE EXCEPTION 'SALY_COMPANY_PROFILE_SEED_DRIFT'; END IF;
  IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace

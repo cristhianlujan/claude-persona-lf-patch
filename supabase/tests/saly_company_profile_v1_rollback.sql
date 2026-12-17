@@ -8,7 +8,7 @@ BEGIN
  -- 1. Seeded SALY v1 reads back with 7 stated fields and 5 questions.
  v:=saly.company_profile_v1('SALY-001');
  IF v->>'schema'<>'SALY_COMPANY_PROFILE_V1' OR v->>'version_label'<>'v1'
- OR jsonb_array_length(v->'pending')<>5 OR NOT (v->'fields' ? 'PRODUCTO') OR v->'fields' ? 'AFIRMACIONES_PERMITIDAS'
+ OR jsonb_array_length(v->'pending')<>3 OR NOT (v->'fields' ? 'PRODUCTO') OR v->'fields' ? 'AFIRMACIONES_PERMITIDAS'
  OR v#>>'{fields,PRODUCTO,0,source}'<>'Dictado del propietario, 17/12/2026'
  OR v#>>'{fields,QUE_ES,0,source}'<>'saly.proyecto.objetivo'
  THEN RAISE EXCEPTION 'T1_SEED_READBACK'; END IF;
@@ -62,7 +62,7 @@ BEGIN
  WHERE p.version_label='v1' AND p.project_id=(SELECT id FROM saly.proyecto WHERE codigo='SALY-001');
  UPDATE saly.company_profiles SET state='SEALED' WHERE id=v_id;
  v:=saly.company_profile_v1('SALY-001');
- IF v->>'version_label'<>'v2' OR jsonb_array_length(v->'pending')<>4
+ IF v->>'version_label'<>'v2' OR jsonb_array_length(v->'pending')<>2
  OR v#>>'{fields,AFIRMACIONES_PERMITIDAS,0,status}'<>'CONFIRMED'
  OR saly.company_profile_v1('SALY-001','v1')->>'version_label'<>'v1'
  THEN RAISE EXCEPTION 'T6_LATEST_VERSION'; END IF;

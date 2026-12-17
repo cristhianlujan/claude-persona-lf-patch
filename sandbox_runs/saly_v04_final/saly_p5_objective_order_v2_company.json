@@ -42,6 +42,11 @@
      "source": "Dictado del propietario, 17/12/2026",
      "statement": "No presentar SALY Rewards como un premio por usar más: premia la buena conducta financiera.",
      "status": "CONFIRMED"
+    },
+    {
+     "source": "Dictado del propietario, 17/12/2026",
+     "statement": "No mencionar en piezas públicas el cerca de 10% anual que gana la empresa con SALY Financiamiento: es información de venta B2B que se entrega aparte, de forma exclusiva a la empresa.",
+     "status": "CONFIRMED"
     }
    ],
    "POSICIONAMIENTO": [
@@ -95,6 +100,16 @@
     {
      "source": "Dictado del propietario, 17/12/2026",
      "statement": "Más adelante: préstamos personales, también por descuento por planilla.",
+     "status": "CONFIRMED"
+    },
+    {
+     "source": "Dictado del propietario, 17/12/2026",
+     "statement": "Con SALY Financiamiento la empresa gana cerca de 10% anual por financiar los adelantos; el banco le paga 0,5% anual.",
+     "status": "CONFIRMED"
+    },
+    {
+     "source": "Dictado del propietario, 17/12/2026",
+     "statement": "SALY todavía no ha lanzado. Saldrá con todos sus productos a la vez, menos los préstamos personales, que vienen más adelante.",
      "status": "CONFIRMED"
     }
    ],
@@ -209,19 +224,11 @@
    },
    {
     "field": "PRODUCTO",
-    "question": "¿El cerca de 10% que gana la empresa con SALY Financiamiento es anual, como el 0,5% anual del banco, y se puede mencionar en piezas?"
-   },
-   {
-    "field": "PRODUCTO",
     "question": "¿El nombre oficial del modelo one shot es «carga única del saldo» u otro?"
    },
    {
     "field": "PRODUCTO",
     "question": "¿Los tramos de comisión que mencionaste (S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51) están vigentes y se pueden mostrar en piezas?"
-   },
-   {
-    "field": "PRODUCTO",
-    "question": "¿Cuáles de estos productos están disponibles hoy y cuáles vienen después (Rewards, Plus, alertas, SALY Financiamiento, cursos)?"
    }
   ],
   "project_code": "SALY-001",
