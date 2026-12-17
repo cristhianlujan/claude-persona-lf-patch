@@ -12,7 +12,7 @@
     "sandbox/lf_contract_gate_test/nucleo_ci/d07_return_pg17.py": "RUNTIME_TESTING",
     "supabase/migrations/20261217141000_lf_d07_ci_learning_v1.sql": "MIGRATION",
     "supabase/functions/lf-profiles-governance-caller-v1/harness_lifecycle.ts": "SUPABASE_FUNCTION",
-    "supabase/functions/lf-profiles-governance-caller-v1/harness_lifecycle_test.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "SUPABASE_FUNCTION",
     "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "SUPABASE_FUNCTION"
   }
 }

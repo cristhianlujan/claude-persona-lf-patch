@@ -44,6 +44,16 @@ ALTER TABLE public.lf_operation_step_contracts SET SCHEMA displaced;
 ALTER TABLE public.lf_operation_step_judge_bindings SET SCHEMA displaced;
 """
     parts=[schema[schema.index('SET search_path='):]]+[(native/(p+'.sql')).read_text() for p in ('lifecycle','recorder','catalog','operational')]
+    # Docker receives stdin only. Resolve the native catalog's local includes
+    # against this checkout, with the same order and no container filesystem dependency.
+    def include(line):
+        if not line.startswith("\\i "):
+            return line
+        target=(native.parents[3]/line[3:].strip()).resolve()
+        if target.parent!=native.parent.resolve() or target.suffix!=".sql":
+            raise ValueError("D07_INVALID_NATIVE_FIXTURE_INCLUDE")
+        return target.read_text()
+    parts[3]="\n".join(include(line) for line in parts[3].splitlines())
     return before+'\n'.join(parts).replace('"plataforma".','"native_catalog".').replace('plataforma.','native_catalog.')
 
 

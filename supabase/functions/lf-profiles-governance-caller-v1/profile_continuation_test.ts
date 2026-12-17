@@ -2332,3 +2332,13 @@ Deno.test("P3b lifecycle rejects G05 failed evidence before normative transition
   eq(res.status,200);const server=calls[2].args.p_facts.d06_ci_server;
   eq(server.state,"REJECTED");eq(server.code,"CI_G05_OR_SUBJECT_INVALID");eq(server.observation,undefined);
 });
+
+Deno.test("D07 rejects missing server proof before any EKB write",async()=>{
+ const {persistD07Learning}=await import("./profile_continuation.ts");
+ let calls=0;
+ const stopped=await persistD07Learning(config,async()=>{calls++;return new Response();},
+   async()=>({executionId:"EXEC-X",receipt:"",pin:{},approved:{}}))
+   .then(()=>"unexpected",e=>e.message);
+ eq(stopped,"D07_EKB_PROOF_REQUIRED");
+ eq(calls,0);
+});

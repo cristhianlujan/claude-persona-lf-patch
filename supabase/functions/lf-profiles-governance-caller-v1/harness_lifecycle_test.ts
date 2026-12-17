@@ -50,14 +50,3 @@ Deno.test("artifact reference reuses authenticated carrier; no material or raw e
  r=await handleHarnessLifecycle(body,async()=>({result:{state:"ABSENT",effect_authority:false,material:"PRIVATE_FIXTURE"}}),caller,respond);
  eq(await r.json(),{outcome:"OK",op:"artifact_ref",result:{state:"ABSENT",...body.artifact_ref},effect_authority:false});
 });
-
-Deno.test("D07 rejects missing server proof before any EKB write",async()=>{
- const {writeD07Learning}=await import("./harness_lifecycle.ts");
- const m=mk();
- const stopped=await writeD07Learning(m.rpc,{
-   resolve:async()=>({executionId:"EXEC-X",receipt:"",pin:{},approved:{}}),
-   read:async()=>[],
- }).then(()=>"unexpected",e=>e.message);
- eq(stopped,"D07_EKB_PROOF_REQUIRED");
- eq(m.calls.length,0);
-});
