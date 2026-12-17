@@ -394,6 +394,19 @@ def governed_request():
     # This never opens another RUN and cannot provide signer/role credentials.
     # Adaptive Harness lifecycle (claim, owner, status, stage context, transition decision) through the
     # same native lane. Edge binds the OIDC run as authority and hashes the request; the body cannot.
+    if isinstance(data, dict) and data.get("schema_version") == "LF_NUCLEO_RULE_REQUEST_V1":
+        helper = runpy.run_path(str(Path(__file__).resolve().parents[1] / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+        report = helper["ValidationReport"](["envelope", "operation", "rule", "version", "hash", "payload"], name="nucleo_rule_issue")
+        report.check("envelope", set(data) == {"schema_version","op","regla","expected_version","expected_hash","payload"}, "NUCLEO_REQUEST_SCHEMA_INVALID", "Corregir campos del Issue.")
+        report.check("operation", data.get("op") in ("proponer","promover","deprecar"), "NUCLEO_REQUEST_OP_INVALID", "Usar la puerta autorizada.")
+        report.check("rule", isinstance(data.get("regla"),str) and bool(re.fullmatch(r"[A-Z][A-Z0-9_-]{1,159}",data["regla"])), "NUCLEO_REQUEST_RULE_INVALID", "Indicar código de regla.")
+        version = data.get("expected_version")
+        report.check("version", type(version) is int and 0 <= version <= 999999999, "NUCLEO_REQUEST_VERSION_INVALID", "Indicar revisión vigente.")
+        h = data.get("expected_hash")
+        report.check("hash", (version==0 and h is None) or (type(version) is int and version>0 and isinstance(h,str) and bool(re.fullmatch(r"[0-9a-f]{64}",h))), "NUCLEO_REQUEST_HASH_INVALID", "Recuperar hash de paquete vigente.")
+        report.check("payload", isinstance(data.get("payload"),dict) and len(json.dumps(data,ensure_ascii=False).encode("utf-8"))<=65536, "NUCLEO_REQUEST_PAYLOAD_INVALID", "Enviar objeto de puerta dentro del límite.")
+        report.raise_if_failed()
+        return {"kind":"NUCLEO_RULE","payload":data}
     if isinstance(data, dict) and data.get("schema_version") == "LF_HARNESS_LIFECYCLE_REQUEST_V1":
         if data.get("op") == "artifact_ref":
             ref = data.get("artifact_ref")
@@ -2880,6 +2893,19 @@ def main(request=None, parent_handoff=None):
             return 1
     token = oidc()
     headers = {"authorization": f"Bearer {token}"}
+    if isinstance(request, dict) and request.get("kind") == "NUCLEO_RULE":
+        code, reply = call_json(EDGE_URL, {"action":"nucleo_rule_governed_v1","request":request["payload"]}, headers)
+        response = reply if isinstance(reply,dict) else {}
+        receipt = response.get("receipt")
+        valid = (code == 200 and response.get("outcome") == "OK" and isinstance(receipt,dict)
+                 and receipt.get("op")==request["payload"]["op"] and receipt.get("regla")==request["payload"]["regla"]
+                 and receipt.get("identity",{}).get("run_id")==os.environ.get("GITHUB_RUN_ID")
+                 and receipt.get("identity",{}).get("workflow_sha")==os.environ.get("GITHUB_SHA")
+                 and isinstance(receipt.get("receipt_sha256"),str) and bool(re.fullmatch(r"[0-9a-f]{64}",receipt["receipt_sha256"])))
+        audit = {"phase":"NUCLEO_RULE","http_status":code,"verified":valid,"reply":response}
+        (Path.cwd()/"profile-native-continuation.json").write_text(json.dumps(audit,ensure_ascii=False,sort_keys=True)+"\n",encoding="utf-8")
+        print(json.dumps(audit,ensure_ascii=False,sort_keys=True))
+        return 0 if valid else 1
     if isinstance(request, dict) and request.get("kind") == "HARNESS_LIFECYCLE":
         payload = {"action": "harness_lifecycle_v1", **request["payload"]}
         code, reply = call_json(EDGE_URL, payload, headers)
