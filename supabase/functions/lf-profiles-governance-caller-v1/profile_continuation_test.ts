@@ -2387,3 +2387,13 @@ Deno.test("D07 OIDC exact receipt exposes read-only handoff, never fake admissio
  const forged=await handleHarnessLifecycle({...req,facts:{admitted_recovery:{}}},rpc,identity,respond);
  eq(forged.status,400);
 });
+
+Deno.test("D07 canonical owner order and BLOCK remain recorder outputs",async()=>{
+ const req={op:"transition_decide",execution_id:"EXEC-D07",step_id:"intake",event:"ENTER",ci_run_id:"9001"};
+ const identity={repository:ciSubject.repository,run_id:"77",workflow_sha:ciSubject.head_sha};
+ const order={schema_version:"LF_D07_OWNER_REPAIR_ORDER_V1",state:"DISPATCHED",effect_authority:false,carrier:{owner:"fixture-owner",dispatch_id:1},budget:{attempts_used:1,max_attempts:3,remaining:2}};
+ let block=false; const rpc=async(name:string,_args:Record<string,unknown>)=>({result:name==="lf_d06_ci_context_v1"?{state:"NOT_APPLICABLE"}:{decision:block?"BLOCK":"REPAIR",effect_authority:false,d06_ci:{decision:block?"BLOQUEAR":"CORREGIR"},d07_recovery:block?{...order,state:"BLOCKED"}:order}});
+ const invoke=()=>handleHarnessLifecycle(req,rpc,identity,(b,s=200)=>new Response(JSON.stringify(b),{status:s}),{gh:async()=>{throw Error("unused")}});
+ let body=await (await invoke()).json();eq(body.recovery_handoff,order);eq(body.result.d07_recovery,order);
+ block=true;body=await (await invoke()).json();eq(body.result.decision,"BLOCK");eq(body.result.d07_recovery.state,"BLOCKED");eq(body.recovery_handoff,undefined);
+});

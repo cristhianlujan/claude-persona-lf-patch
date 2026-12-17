@@ -29,6 +29,7 @@ def run_local_bridge(root,cmd):
     query("ALTER TABLE private.lf_execution_transition_receipts_v1 DROP CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey, ADD CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey FOREIGN KEY (execution_id) REFERENCES public.lf_operation_execution(execution_id);")
     run_bridge(native,root,cmd,query)
     qualify_learning(root,cmd,query)
+    qualify_owner_dispatch(root,query)
 
 
 def ddl(native):
@@ -141,6 +142,10 @@ def qualify_learning(root,cmd,query):
             'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
             '{"producer":"lf-migration-merge-train","pr":"1","train_run_id":"1","fixture_only":true}');
         """+writer[start:end],code=migration.stem)
+    # Existing schema clone already has the production queue and pin shapes.
+    deadline,=mig.glob('*_lf_harness_deadline_cause_control_v1.sql')
+    policy=deadline.read_text()
+    query(policy[policy.index('CREATE TABLE private.lf_harness_deadline_policy_v1'):policy.index('CREATE TABLE private.lf_harness_execution_escalation_v1')])
     body=migration.read_text()
     denied=subprocess.run(cmd,input=body,capture_output=True,text=True,timeout=30)
     if not denied.returncode or 'not governed by active PRE_EKB_GATE' not in denied.stderr:
@@ -173,3 +178,39 @@ def qualify_learning(root,cmd,query):
         WHERE k.frecuencia=1 AND e.payload->>'classification'='NEW_ERROR';""").strip()!='2':
         raise RuntimeError('D07_EKB_DUPLICATE_DELIVERY')
     print('D07_EKB_PG17 seeds=2 events=2 replay=deduplicated recurrence=2/2 missing_gate=rejected',flush=True)
+
+
+def qualify_owner_dispatch(root,query):
+    """Replay the real recorder and queue in the isolated clone."""
+    old=json.loads(query("""SELECT jsonb_build_object('execution_id',r.execution_id,'subject',r.decision_material#>'{d06_ci,expected_subject}','stage',r.stage)
+      FROM private.lf_execution_transition_receipts_v1 r WHERE r.step_id='repair_external' AND r.decision='REPAIR'
+      AND r.decision_material ? 'd06_ci' ORDER BY r.seq LIMIT 1;"""))
+    eid="fixture-owner-"+uuid.uuid4().hex
+    query("""UPDATE private.lf_harness_dispatch_v1 SET status='SUPERSEDED',closed_at=clock_timestamp() WHERE status IN ('QUEUED','CLAIMED');
+      INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,idempotency_key,request_sha256,created_by_execution_id)
+      SELECT :'eid',operation_code,target_type,target_code,target_repo,target_path,'IN_PROGRESS',manifest,:'eid',request_sha256,:'eid'
+      FROM public.lf_operation_execution WHERE execution_id=:'old';
+      SELECT public.lf_execution_admit_v1(:'eid');
+      INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+      VALUES(:'eid','OWNER_LANE','GPT_NATIVE',private.lf_sha256_jsonb_v1('{"lane":"GPT_NATIVE","owner":"fixture-owner"}'::jsonb),'{"owner":"fixture-owner"}',:'stage');""",eid=eid,old=old["execution_id"],stage=old["stage"])
+    subject=old["subject"]
+    def transition(event=None):
+        obs={**subject,"evidence_schema_version":"ci-run-observation/v1","status":"completed","conclusion":"failure","validation_report":{
+          "verdict":"FAIL","failure_count":1,"domains_not_run":[],"failures":[{"domain":"github_actions","code":"TESTING_OBLIGATIONS_CI_JOB_FAILED","action":"Correct the failed declaration","job_name":"declaration","job_id":42,"conclusion":"failure"}]}}
+        return json.loads(query("""WITH stamp AS (SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') t)
+          SELECT public.lf_execution_transition_decide_v1(:'eid','repair_external','ENTER',
+            jsonb_strip_nulls(jsonb_build_object('authority_receipt_ref','github-oidc://fixture/repo/actions/runs/9001','request_sha256',repeat('a',64),'event_id',nullif(:'event',''))),
+            jsonb_build_object('d06_ci_server',jsonb_build_object('state','VERIFIED','verified',true,'source','SERVER_GITHUB_PUBLIC',
+              'run_id','9001','observation',(:'obs'::jsonb)||jsonb_build_object('created_at',t,'observed_at',t),'expected_subject',:'subject'::jsonb,'report_source','GITHUB_ACTIONS_JOBS_AND_STEPS'))) FROM stamp;""",
+              eid=eid,event=event or "",obs=json.dumps(obs),subject=json.dumps(subject)))
+    before=transition(); order=before.get("d07_recovery") or {}
+    if before["decision"]!="REPAIR" or order.get("state")!="DISPATCHED" or order["budget"]["attempts_used"]!=1:
+        raise RuntimeError("D07_OWNER_ORDER_NOT_DISPATCHED "+json.dumps(before)[:1500])
+    event=before["occurrence"]["event_id"]
+    other=json.loads(query("SELECT public.lf_harness_dispatch_claim_v1('GPT_NATIVE','foreign-owner');"))
+    assert other["outcome"]=="EMPTY",other
+    claim=json.loads(query("SELECT public.lf_harness_dispatch_claim_v1('GPT_NATIVE','fixture-owner');"))
+    assert claim["outcome"]=="CLAIMED" and claim["repair_order"]==order and claim["repair_order_receipt_sha256"]==before["receipt_sha256"],claim
+    repeated=transition(event); assert repeated["d07_recovery"]["budget"]==order["budget"],repeated
+    assert repeated["d07_recovery"]["carrier"]==order["carrier"],repeated
+    print("D07_OWNER_LANE_PG17 order=1 claim=1 foreign=REJECTED retry=DEDUPLICATED",flush=True)

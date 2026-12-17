@@ -3030,6 +3030,31 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                 return blocked("GOVERNANCE_APPROVAL_D07_ADMITTED_RECOVERY_UNVERIFIED",
                     "Reject serialized recovery authority; recover the trusted runtime port.",order)
             handoff=reply.get("recovery_handoff")
+            if isinstance(handoff,dict) and handoff.get("state")=="DISPATCHED":
+                carrier=handoff.get("carrier") or {}
+                budget=handoff.get("budget") or {}
+                if (handoff!=result.get("d07_recovery") or handoff.get("effect_authority") is not False
+                    or handoff.get("schema_version")!="LF_D07_OWNER_REPAIR_ORDER_V1"
+                    or any(carrier.get(k)!=order[k] for k in ("execution_id","step_id","event_id"))
+                    or handoff.get("last_ci_receipt_sha256")!=order["ci_receipt_sha256"]
+                    or handoff.get("package_digest")!=order["package_digest"]
+                    or type(carrier.get("dispatch_id")) is not int or carrier["dispatch_id"]<1
+                    or not isinstance(carrier.get("owner"),str) or not carrier["owner"]
+                    or not isinstance(carrier.get("lane"),str) or not carrier["lane"]
+                    or type(budget.get("attempts_used")) is not int
+                    or type(budget.get("max_attempts")) is not int
+                    or type(budget.get("remaining")) is not int
+                    or not 1<=budget["attempts_used"]<=budget["max_attempts"]
+                    or budget["remaining"]!=budget["max_attempts"]-budget["attempts_used"]
+                    or (handoff.get("ekb") or {}).get("status") not in ("MATCHES","NO_MATCH")
+                    or handoff.get("actions")!=order["actions"]):
+                    return blocked("GOVERNANCE_APPROVAL_D07_ADMITTED_RECOVERY_UNVERIFIED",
+                        "Read the exact owner order from the official transition and claim.",order)
+                persist({"phase":"HARNESS_D07_OWNER_REPAIR_DISPATCHED","execution_id":request["execution_id"],
+                         "order":handoff,"ci_tick_receipts":list(receipt_refs),"effect_authority":False,
+                         "terminal_response_allowed":False})
+                return code,{**reply,"ci_tick_receipts":receipt_refs,"terminal_response_allowed":False,
+                             "next_action":"CLAIM_EXISTING_OWNER_LANE_REPAIR"}
             if handoff is not None:
                 expected={k:order[k] for k in ("execution_id","step_id","event_id","run_id",
                           "transition_receipt_sha256","ci_receipt_sha256","deadline")}

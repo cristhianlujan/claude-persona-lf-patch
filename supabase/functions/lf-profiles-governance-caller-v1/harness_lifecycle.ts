@@ -138,6 +138,13 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
   const result = decided.result ?? null;
   const envelope: Payload = {outcome:"OK",op,result,effect_authority:false};
   const ciResult = obj(result?.d06_ci), repair = obj(ciResult?.repair), occ = obj(result?.occurrence);
+  const ownerOrder=obj(result?.d07_recovery);
+  if (ownerOrder && result?.decision==="REPAIR" && ownerOrder.state==="DISPATCHED") {
+    // This is the persisted owner-lane order, not a serialized actuator.
+    // The existing claim route is the authority to accept the repair.
+    return respond({...envelope,recovery_handoff:ownerOrder});
+  }
+  if (ownerOrder && result?.decision==="BLOCK" && ownerOrder.state==="BLOCKED") return respond(envelope);
   const digest = (x:unknown) => typeof x==="string" && /^[0-9a-f]{64}$/.test(x);
   // The production plan is read-only. Never serialize it as an admitted PG17
   // actuator or invent a budget/claim. The exact D06 receipt stays unchanged.

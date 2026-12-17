@@ -264,6 +264,14 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             code,reply=ticks(req,{},send=changed,now=lambda:clock[0],sleep=sleep,refresh=lambda:{})
             self.assertEqual(code,409)
             self.assertIn(reply["code"],("CI_TICK_SUBJECT_CHANGED","FRESHNESS_INVALIDATION_D07_CI_RETURN_UNVERIFIED"))
+        owner_order={"schema_version":"LF_D07_OWNER_REPAIR_ORDER_V1","state":"DISPATCHED","effect_authority":False,
+          "carrier":{"execution_id":req["execution_id"],"step_id":req["step_id"],"event_id":event,"owner":"fixture-owner","lane":"GPT_NATIVE","dispatch_id":1},
+          "source":{"ci_receipt_sha256":"a"*64},"last_ci_receipt_sha256":"a"*64,"package_digest":"c"*64,
+          "budget":{"attempts_used":1,"max_attempts":3,"remaining":2},"ekb":{"status":"NO_MATCH"},"actions":ci["repair"]["actions"]}
+        code,reply=ticks(req,{},send=lambda p,h:(200,{"outcome":"OK","effect_authority":False,
+            "result":{**result,"d07_recovery":owner_order},"recovery_handoff":owner_order}),now=lambda:initial)
+        self.assertEqual((code,reply["next_action"]),(200,"CLAIM_EXISTING_OWNER_LANE_REPAIR"))
+        self.assertFalse(reply["terminal_response_allowed"])
         # A serialized object or mismatched binding cannot become the runtime port.
         for extra in ({"admitted_recovery":{}},{"recovery_handoff":{**handoff,"event_id":"other"}}):
             code,reply=ticks(req,{},send=lambda p,h:(200,{"outcome":"OK","effect_authority":False,
