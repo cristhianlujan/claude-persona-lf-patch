@@ -148,74 +148,181 @@ REVOKE ALL ON FUNCTION private.lf_d06_package_enforcement_v1(jsonb,jsonb,jsonb,t
 -- END EXACT P3 CONSUMER
 REVOKE ALL ON FUNCTION private.lf_d06_package_enforcement_v1(jsonb,jsonb,jsonb,timestamptz,timestamptz) FROM service_role;
 
+-- Transport recovery is not a new normative rule. All actions are data in
+-- the existing error catalog; P3 still selects/evaluates the current package.
 INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion) VALUES
- ('TIMEOUT_RETRY_CI_READER_UNVERIFIED','MODULO.D06','La observación CI no proviene de una lectura autenticada y ligada al sujeto','acreditar lector CI'),
- ('TIMEOUT_RETRY_CI_OBSERVATION_INVALID','MODULO.D06','La observación CI no satisface G05 o su sujeto exacto','Recuperar la observación tipada del mismo repositorio, PR, HEAD, corrida, intento, workflow y check.');
+ ('TIMEOUT_RETRY_CI_READER_RETRY','MODULO.D06','La lectura servidor no está disponible temporalmente','Releer la misma corrida en el próximo tick con backoff y respaldo autenticado.'),
+ ('TIMEOUT_RETRY_CI_READER_EXHAUSTED','MODULO.D06','Venció el presupuesto de lectura CI','D07: recuperar la lectura del mismo sujeto con el lector servidor y el respaldo autenticado; revalidar sin ampliar el presupuesto.'),
+ ('TIMEOUT_RETRY_CI_OBSERVATION_INVALID','MODULO.D06','Observación o identidad CI no verificable','D07: reconciliar repositorio, PR, HEAD, corrida, intento, workflow y check; no consumir evidencia ajena.'),
+ ('TIMEOUT_RETRY_CI_WAIT_EXPIRED','MODULO.D06','Venció el plazo de espera del carrier','D07: recuperar la continuación del mismo carrier y reevaluar la corrida; relanzar la corrida solo por la ruta autorizada si corresponde.'),
+ ('CI_JOB_FAILED','MODULO.D06','Job de Actions fallido','Diagnosticar y corregir el job exacto por D07.'),
+ ('CI_STEP_FAILED','MODULO.D06','Paso de Actions fallido','Corregir el paso fallido y revalidar el mismo alcance.');
+UPDATE plataforma.nucleo_errores SET accion='D07: diagnosticar el atasco y relanzar la corrida por la ruta autorizada; conservar HEAD y alcance.'
+ WHERE codigo='TIMEOUT_RETRY_CI_STALLED';
 
--- Competent provider boundary: the existing productive reader only reads files.
--- Until its Actions readback and independent subject binding are qualified, no
--- observation can be certified here. Deliberately no caller-controlled trust flag.
--- A later CONTROL_SYSTEM change must implement the readback, not bypass this port.
-CREATE FUNCTION private.lf_d06_ci_observation_readback_v1(p_execution_id text,p_step_id text,p_occurrence jsonb)
-RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path TO pg_catalog AS $source$
- SELECT jsonb_build_object('state','UNVERIFIED','source_kind','CALLER_EVIDENCE',
-   'reason','TIMEOUT_RETRY_CI_READER_UNVERIFIED','effect_authority',false)
-$source$;
+-- Read-only server preflight. Scope comes from the existing admitted execution
+-- and its append-only receipt, never from the CI observation or request body.
+-- Only service_role can call this RPC. 150 s is the existing native carrier
+-- transport window (LF_NATIVE_RESPONSE_TIMEOUT), not the Núcleo stall threshold.
+-- It is deliberately shorter than the existing seven-minute bridge job.
+CREATE FUNCTION public.lf_d06_ci_context_v1(p_execution_id text,p_step_id text,p_run_id text DEFAULT NULL,
+ p_observation jsonb DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path TO pg_catalog AS $ctx$
+DECLARE e public.lf_operation_execution%ROWTYPE; prior jsonb; run0 text; pr0 text; head0 text;
+ subject0 jsonb; threshold0 integer; until0 timestamptz; now0 timestamptz:=clock_timestamp();
+ attempt0 integer; valid0 boolean:=false; exact0 boolean:=false; streak0 integer:=0;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND THEN RETURN jsonb_build_object('state','REJECTED','code','CI_EXECUTION_NOT_FOUND');END IF;
+ SELECT r.decision_material->'d06_ci' INTO prior FROM private.lf_execution_transition_receipts_v1 r
+  WHERE r.execution_id=p_execution_id AND r.step_id=p_step_id AND (r.decision_material ? 'd06_ci')
+  ORDER BY r.seq DESC LIMIT 1;
+ run0:=coalesce(prior->>'requested_run_id',nullif(p_run_id,''),nullif(e.manifest->>'pase_run_id',''));
+ IF run0 IS NULL THEN RETURN jsonb_build_object('state','NOT_APPLICABLE');END IF;
+ IF run0 !~ '^[1-9][0-9]{0,14}$' OR (p_run_id IS NOT NULL AND p_run_id<>run0) THEN
+  RETURN jsonb_build_object('state','REJECTED','code','CI_RUN_BINDING_MISMATCH','run_id',run0);END IF;
+ pr0:=coalesce(e.manifest->>'pr',e.manifest->>'pr_number');
+ head0:=coalesce(e.manifest->>'head_sha',e.manifest->>'candidate_head_sha');
+ IF e.status<>'IN_PROGRESS' OR coalesce(e.target_repo,'') !~ '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+  OR coalesce(pr0,'') !~ '^[1-9][0-9]{0,8}$' OR coalesce(head0,'') !~ '^[0-9a-f]{40}$'
+  OR (e.manifest ? 'pr' AND e.manifest ? 'pr_number' AND e.manifest->>'pr' IS DISTINCT FROM e.manifest->>'pr_number')
+  OR (e.manifest ? 'head_sha' AND e.manifest ? 'candidate_head_sha' AND e.manifest->>'head_sha' IS DISTINCT FROM e.manifest->>'candidate_head_sha')
+ THEN RETURN jsonb_build_object('state','REJECTED','code','CI_CARRIER_SUBJECT_UNRESOLVED','run_id',run0);END IF;
+ -- Current package parameter, not a literal age threshold.
+ threshold0:=plataforma.nucleo_param_valor_v1('NUCLEO.CI_STALL_AFTER_SECONDS')::integer;
+ IF threshold0 IS NULL OR threshold0<1 THEN RETURN jsonb_build_object('state','REJECTED','code','CI_STALL_PARAMETER_UNRESOLVED','run_id',run0);END IF;
+ until0:=least(coalesce((prior->>'deadline')::timestamptz,now0+make_interval(secs=>least(150,threshold0))),
+    coalesce(e.lease_expires_at,'infinity'::timestamptz));
+ attempt0:=(prior#>>'{expected_subject,run_attempt}')::integer;
+ subject0:=jsonb_build_object('repository',e.target_repo,'pr',pr0::integer,'head_sha',head0,
+   'run_id',run0,'run_attempt',attempt0,'workflow_ref','.github/workflows/pase.yml','check_name','PASE','event','pull_request');
+ IF prior->'expected_subject' IS NOT NULL AND prior->'expected_subject'<>'null'::jsonb
+  AND EXISTS(SELECT 1 FROM unnest(ARRAY['repository','pr','head_sha','run_id','workflow_ref','check_name']) k
+     WHERE (prior#>'{expected_subject}') -> k IS DISTINCT FROM subject0->k) THEN
+  RETURN jsonb_build_object('state','REJECTED','code','CI_CARRIER_SUBJECT_CHANGED','run_id',run0,'deadline',until0);END IF;
+ IF p_observation IS NOT NULL THEN
+  valid0:=coalesce(private.fn_lf_typed_evidence_payload_valid_v3('ci-run-observation/v1',p_observation),false);
+  IF valid0 THEN
+   subject0:=subject0||jsonb_build_object('run_attempt',coalesce(attempt0,(p_observation->>'run_attempt')::integer));
+   exact0:=NOT EXISTS(SELECT 1 FROM unnest(ARRAY['repository','pr','head_sha','run_id','run_attempt','workflow_ref','check_name']) k
+      WHERE p_observation->k IS DISTINCT FROM subject0->k);
+  END IF;
+ END IF;
+ streak0:=coalesce((prior->>'failure_streak')::integer,0);
+ RETURN jsonb_build_object('state','READY','subject',subject0,'deadline',until0,'stall_after_seconds',threshold0,
+    'failure_streak',streak0,'g05_verified',valid0,'subject_verified',exact0,'effect_authority',false);
+END $ctx$;
+REVOKE ALL ON FUNCTION public.lf_d06_ci_context_v1(text,text,text,jsonb) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.lf_d06_ci_context_v1(text,text,text,jsonb) TO service_role;
+
+-- This envelope is constructed only by the authenticated Edge reader. The
+-- transport rejects reserved caller fields. G05 and independent DB subject
+-- checks run again here, before P3. No fact/effect authority is granted.
+CREATE FUNCTION private.lf_d06_ci_observation_readback_v1(p_execution_id text,p_step_id text,p_server jsonb)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path TO pg_catalog AS $source$
+DECLARE ctx jsonb; obs jsonb; expected0 jsonb; verified0 boolean; state0 text; source0 text;
+BEGIN
+ obs:=p_server->'observation';
+ ctx:=public.lf_d06_ci_context_v1(p_execution_id,p_step_id,p_server->>'run_id',
+    CASE WHEN p_server->>'state'='VERIFIED' THEN obs END);
+ IF ctx->>'state'='NOT_APPLICABLE' THEN RETURN ctx;END IF;
+ expected0:=(ctx->'subject')-'event';
+ source0:=p_server->>'source';
+ verified0:=coalesce(ctx->>'state'='READY' AND p_server->>'state'='VERIFIED'
+   AND p_server->'verified'='true'::jsonb AND source0 IN ('SERVER_GITHUB_PUBLIC','SERVER_BROKER_V2_INSTALLATION_READER')
+   AND ctx->'g05_verified'='true'::jsonb AND ctx->'subject_verified'='true'::jsonb
+   AND p_server->'expected_subject'=expected0,false);
+ state0:=CASE WHEN verified0 THEN 'VERIFIED' WHEN ctx->>'state'='REJECTED' OR p_server->>'state' IN ('REJECTED','VERIFIED')
+   THEN 'REJECTED' ELSE 'UNAVAILABLE' END;
+ RETURN jsonb_build_object('state',state0,'verified',verified0,'source',source0,
+   'code',CASE WHEN verified0 THEN NULL ELSE coalesce(ctx->>'code',p_server->>'code','CI_READER_UNAVAILABLE') END,
+   'run_id',coalesce(ctx#>>'{subject,run_id}',ctx->>'run_id',p_server->>'run_id'),
+   'expected_subject',CASE WHEN verified0 THEN expected0 WHEN ctx->>'state'='READY' AND expected0->>'run_attempt' IS NOT NULL THEN expected0 END,
+   'observation',CASE WHEN verified0 THEN obs END,'g05_verified',coalesce(ctx->'g05_verified','false'::jsonb),
+   'deadline',coalesce(ctx->'deadline',to_jsonb(clock_timestamp())),'stall_after_seconds',ctx->'stall_after_seconds',
+   'failure_streak',coalesce((ctx->>'failure_streak')::integer,0),
+   'report_source',CASE WHEN verified0 THEN p_server->'report_source' END,
+   'source_refs',coalesce(p_server->'source_refs','[]'::jsonb),'read_failures',coalesce(p_server->'read_failures','[]'::jsonb),
+   'effect_authority',false);
+END $source$;
 REVOKE ALL ON FUNCTION private.lf_d06_ci_observation_readback_v1(text,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 
--- Private overlay; no new RPC or trust inferred from the OIDC request.
--- p_source is returned by the private provider boundary, never the request.
-CREATE FUNCTION private.lf_d06_transition_ci_v1(p_context jsonb,p_claim jsonb,p_source jsonb,
- p_at timestamptz,p_until timestamptz,p_legacy text)
+CREATE FUNCTION private.lf_d06_transition_ci_v1(p_context jsonb,p_source jsonb,p_at timestamptz,p_until timestamptz,p_legacy text)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO pg_catalog AS $overlay$
-DECLARE claim_valid boolean; provider_valid boolean; source_verified boolean; projection jsonb;
- observation0 jsonb; subject0 jsonb; pkg jsonb; effective0 text; decision0 text; failures jsonb;
- due0 boolean; action0 text; code0 text; core jsonb; wait0 jsonb;
+DECLARE source_verified boolean; pkg jsonb; effective0 text; decision0 text; failures jsonb;
+ due0 boolean; action0 text; code0 text; core jsonb; wait0 jsonb; repair0 jsonb;
+ timeout_code text; timeout_action text; source_reason0 text; deadline0 timestamptz;
+ streak0 integer; delay0 integer; raw_failures jsonb;
 BEGIN
- claim_valid:=coalesce(private.fn_lf_typed_evidence_payload_valid_v3('ci-run-observation/v1',p_claim),false);
- observation0:=p_source->'observation'; subject0:=p_source->'expected_subject';
- provider_valid:=coalesce(private.fn_lf_typed_evidence_payload_valid_v3('ci-run-observation/v1',observation0),false);
- projection:=private.lf_ci_run_observation_facts_v1(observation0,subject0);
- source_verified:=coalesce(p_source->>'state'='VERIFIED' AND provider_valid
-   AND projection->>'reason' NOT IN ('CI_EVIDENCE_MISSING_OR_INVALID','CI_SUBJECT_MISMATCH'),false);
- -- G05 and independent subject verification precede evaluation. Unauthenticated
- -- material is not passed to the P3 rule evaluator; its projection is unknown.
+ source_verified:=coalesce(p_source->'verified'='true'::jsonb,false);
  pkg:=private.lf_d06_package_enforcement_v1(p_context,
-   CASE WHEN source_verified THEN observation0 END,CASE WHEN source_verified THEN subject0 END,p_at,p_until);
+   CASE WHEN source_verified THEN p_source->'observation' END,
+   CASE WHEN source_verified THEN p_source->'expected_subject' END,p_at,p_until);
  failures:=coalesce(pkg#>'{validation_report,failures}','[]'::jsonb);
  effective0:=pkg->>'decision';
  due0:=EXISTS(SELECT 1 FROM jsonb_array_elements(pkg->'selected_rules') v
    WHERE v->>'applicability' IN ('DUE','UNCLASSIFIED'));
+ deadline0:=least(p_until,coalesce((p_source->>'deadline')::timestamptz,p_until));
+ -- A valid pending observation wakes at the earlier of the carrier deadline
+ -- and the Núcleo age boundary. The rule, not this transport, decides CI_STALLED.
+ IF source_verified AND pkg#>>'{observation_projection,facts,ci_observation_state}'='NONTERMINAL'
+  AND p_source->>'stall_after_seconds' IS NOT NULL THEN
+  deadline0:=least(deadline0,(p_source#>>'{observation,created_at}')::timestamptz+
+    make_interval(secs=>(p_source->>'stall_after_seconds')::integer));END IF;
+ streak0:=CASE WHEN p_source->>'state'='UNAVAILABLE' THEN least(30,coalesce((p_source->>'failure_streak')::integer,0)+1) ELSE 0 END;
+ -- Existing five-second dispatch polling; exponential backoff capped at 30 s.
+ delay0:=CASE WHEN streak0>0 THEN least(30,5*(1<<least(streak0-1,3))) ELSE 5 END;
+ source_reason0:=CASE WHEN source_verified THEN pkg#>>'{observation_projection,reason}' ELSE p_source->>'code' END;
  IF NOT source_verified AND (due0 OR effective0 IS DISTINCT FROM 'LEGACY') THEN
-  -- E5: even if an unknown-fact condition would match a stronger effect,
-  -- no unauthenticated CI assertion may BLOCK, CORRECT or PERMIT.
-  effective0:='ESPERAR';
-  FOR code0 IN SELECT x FROM unnest(ARRAY['TIMEOUT_RETRY_CI_READER_UNVERIFIED',
-   CASE WHEN (p_claim IS NOT NULL AND p_claim<>'null'::jsonb AND NOT claim_valid)
-     OR (p_source->>'state'='VERIFIED' AND NOT source_verified) THEN 'TIMEOUT_RETRY_CI_OBSERVATION_INVALID' END]) x
-   WHERE x IS NOT NULL LOOP
-   SELECT accion INTO action0 FROM plataforma.nucleo_errores WHERE codigo=code0;
-   failures:=failures||jsonb_build_array(jsonb_build_object('domain','ci_observation','code',code0,'action',action0));
-  END LOOP;
+  -- A foreign/invalid observation is rejected; temporary read failures have
+  -- an automatic next tick and a fixed expiration, not an accreditation loop.
+  effective0:=CASE WHEN p_source->>'state'='REJECTED' OR p_at>=deadline0 THEN 'CORREGIR' ELSE 'ESPERAR' END;
+  code0:=CASE WHEN p_source->>'state'='REJECTED' THEN 'TIMEOUT_RETRY_CI_OBSERVATION_INVALID'
+    WHEN effective0='CORREGIR' THEN 'TIMEOUT_RETRY_CI_READER_EXHAUSTED' ELSE 'TIMEOUT_RETRY_CI_READER_RETRY' END;
+ END IF;
+ IF source_verified AND due0 AND pkg#>>'{observation_projection,reason}'='CI_TERMINAL_WITHOUT_PASE_VERDICT'
+    AND effective0='ESPERAR' THEN
+  effective0:='CORREGIR';code0:='TIMEOUT_RETRY_CI_OBSERVATION_INVALID';
+ END IF;
+ -- Point 11: no exhausted E5, including unclassified package, can return WAIT.
+ IF effective0='ESPERAR' AND p_at>=deadline0 THEN
+  effective0:='CORREGIR';code0:=coalesce(code0,'TIMEOUT_RETRY_CI_WAIT_EXPIRED');
+ END IF;
+ IF code0 IS NOT NULL THEN
+  SELECT accion INTO action0 FROM plataforma.nucleo_errores WHERE codigo=code0;
+  failures:=failures||jsonb_build_array(jsonb_build_object('domain','ci_observation','code',code0,'action',action0));
+ END IF;
+ -- Preserve every GitHub failure (jobs AND steps) as returned by the server.
+ -- This is an Actions-derived report, not an invented original PASE report.
+ IF source_verified AND jsonb_typeof(p_source#>'{observation,validation_report,failures}')='array' THEN
+  raw_failures:=p_source#>'{observation,validation_report,failures}';
+  failures:=failures||raw_failures;
  END IF;
  decision0:=CASE WHEN p_legacy='BLOCK' THEN 'BLOCK'
    WHEN effective0='BLOQUEAR' THEN 'BLOCK' WHEN effective0='ESPERAR' THEN 'WAIT'
    WHEN effective0='CORREGIR' THEN 'REPAIR' ELSE p_legacy END;
- wait0:=CASE WHEN effective0='ESPERAR' THEN jsonb_build_object('until',p_until,
-    'retry_allowed',p_at<p_until,'next_action',CASE WHEN p_at<p_until THEN 'RECONSULT_SAME_SUBJECT'
-       ELSE 'RECOVER_AUTHORIZED_CONTINUATION' END) END;
+ timeout_code:=CASE WHEN p_source->>'state'='UNAVAILABLE' THEN 'TIMEOUT_RETRY_CI_READER_EXHAUSTED' ELSE 'TIMEOUT_RETRY_CI_WAIT_EXPIRED' END;
+ SELECT accion INTO timeout_action FROM plataforma.nucleo_errores WHERE codigo=timeout_code;
+ wait0:=CASE WHEN effective0='ESPERAR' THEN jsonb_build_object('until',deadline0,
+    'retry_allowed',true,'next_action','RECONSULT_SAME_SUBJECT',
+    'next_tick_at',least(deadline0,p_at+make_interval(secs=>delay0)),
+    'backoff_seconds',delay0,'timeout_code',timeout_code,'timeout_action',timeout_action) END;
+ repair0:=CASE WHEN effective0='CORREGIR' THEN jsonb_build_object('next_action','D07_CORRECT_SAME_CARRIER',
+   'actions',coalesce((SELECT jsonb_agg(v) FROM jsonb_array_elements((CASE WHEN source_verified THEN pkg->'applied' ELSE '[]'::jsonb END)||failures) v
+      WHERE nullif(v->>'action','') IS NOT NULL),'[]'::jsonb),'effect_authority',false) END;
  core:=jsonb_build_object('schema_version','LF_D06_TRANSITION_CI_V1','package_digest',pkg->>'package_digest',
-   'source_kind','CALLER_EVIDENCE','source_verified',source_verified,'g05_claim_verified',claim_valid,
-   'claim_sha256',CASE WHEN p_claim IS NOT NULL THEN encode(sha256(convert_to(p_claim::text,'UTF8')),'hex') END,
-   'source_reason',CASE WHEN source_verified THEN projection->>'reason' ELSE 'TIMEOUT_RETRY_CI_READER_UNVERIFIED' END,
+   'source_kind','CALLER_EVIDENCE','server_source',p_source->'source','source_verified',source_verified,'source_state',p_source->'state',
+   'g05_verified',p_source->'g05_verified','requested_run_id',p_source->'run_id',
+   'expected_subject',p_source->'expected_subject','deadline',deadline0,'failure_streak',streak0,
+   'source_reason',source_reason0,'report_source',p_source->'report_source','source_refs',p_source->'source_refs','read_failures',p_source->'read_failures',
    'package_evaluation',pkg,'decision',effective0,'transition_decision',decision0,'legacy_decision',p_legacy,
    'legacy_gate_preserved',true,'applied',CASE WHEN source_verified THEN pkg->'applied' ELSE '[]'::jsonb END,
    'validation_report',jsonb_build_object('verdict',CASE WHEN jsonb_array_length(failures)>0 THEN 'FAIL' ELSE 'PASS' END,
      'failures',failures,'failure_count',jsonb_array_length(failures)),
-   'wait',wait0,'terminal_response_allowed',false,'effect_authority',false);
+   'wait',wait0,'repair',repair0,'terminal_response_allowed',false,'effect_authority',false);
  RETURN core||jsonb_build_object('receipt_sha256',private.lf_sha256_jsonb_v1(core));
 END $overlay$;
-REVOKE ALL ON FUNCTION private.lf_d06_transition_ci_v1(jsonb,jsonb,jsonb,timestamptz,timestamptz,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION private.lf_d06_transition_ci_v1(jsonb,jsonb,timestamptz,timestamptz,text) FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE OR REPLACE FUNCTION public.lf_execution_transition_decide_v1(p_execution_id text, p_step_id text, p_event text, p_occurrence jsonb DEFAULT '{}'::jsonb, p_facts jsonb DEFAULT '{}'::jsonb, p_evidence_refs jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb
@@ -229,7 +336,7 @@ DECLARE e public.lf_operation_execution%ROWTYPE; st private.lf_lifecycle_stages_
  ref0 jsonb; ref_text text; parts text[]; ids jsonb:='[]'::jsonb; consumer jsonb; material jsonb;
  nstatus text:='NOT_EVALUATED'; nreason text; codes jsonb; decision text; core jsonb; rsha text;
  producer_proof jsonb; producer_receipts jsonb:='[]'::jsonb;
- ci0 jsonb; ci_context jsonb; ci_at timestamptz; ci_until timestamptz; ci_previous timestamptz; ci_requested boolean; ci_source jsonb;
+ ci0 jsonb; ci_context jsonb; ci_at timestamptz; ci_until timestamptz; ci_source jsonb;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
  IF NOT FOUND THEN RETURN jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_DECISION_V1',
@@ -377,28 +484,20 @@ BEGIN
  END IF;
  decision:=CASE WHEN jsonb_array_length(codes)>0 OR structural->>'decision'='BLOCK' THEN 'BLOCK'
   ELSE coalesce(structural->>'decision','BLOCK') END;
- -- P3b: opt-in observation on the existing route, sticky to this step once recorded.
- -- The carrier declaration and authenticated reader are separate CONTROL_SYSTEM work.
- -- Do not infer CI scope from arbitrary operation names, or trust a caller's subject.
+ -- P3b: the existing server re-reads the same run at each dispatch tick.
+ -- A previous receipt pins the run and budget; omission is not a bypass.
  IF occ IS NOT NULL AND phase IN ('PREPARED','REUSED') THEN
-  SELECT coalesce(bool_or(true),false),min((r.decision_material#>>'{d06_ci,wait,until}')::timestamptz)
-    INTO ci_requested,ci_previous
-    FROM private.lf_execution_transition_receipts_v1 r
-   WHERE r.execution_id=p_execution_id AND r.step_id=p_step_id
-     AND (r.decision_material ? 'd06_ci');
-  IF ci_requested OR (coalesce(p_facts,'{}'::jsonb) ? 'ci_run_observation') THEN
-   ci_at:=clock_timestamp();
-   -- No extension of an existing bound, no fabricated duration when no lease exists.
-   ci_until:=least(coalesce(e.lease_expires_at,ci_at),coalesce(ci_previous,e.lease_expires_at,ci_at));
-   ci_context:=jsonb_build_object('operation_code',e.operation_code,'operation_revision_sha256',occ->'operation_revision_sha256',
-     'lifecycle_stage',st.stage,'event_contract_ref',occ->'event_contract_ref',
-     'event_contract_sha256',occ->'event_contract_sha256','event_contract_version',occ->'event_contract_version',
-     'effect_scope',occ->'effect_scope','domain',occ->'domain','harness_action',p_event,
-     'occurrence_schema_version',occ->'schema_version');
-   ci_source:=private.lf_d06_ci_observation_readback_v1(p_execution_id,p_step_id,occ);
-   ci0:=private.lf_d06_transition_ci_v1(ci_context,p_facts->'ci_run_observation',ci_source,ci_at,ci_until,decision);
-   decision:=ci0->>'transition_decision';
-  END IF;
+   ci_source:=private.lf_d06_ci_observation_readback_v1(p_execution_id,p_step_id,p_facts->'d06_ci_server');
+   IF ci_source->>'state'<>'NOT_APPLICABLE' THEN
+    ci_at:=clock_timestamp();ci_until:=coalesce((ci_source->>'deadline')::timestamptz,ci_at);
+    ci_context:=jsonb_build_object('operation_code',e.operation_code,'operation_revision_sha256',occ->'operation_revision_sha256',
+      'lifecycle_stage',st.stage,'event_contract_ref',occ->'event_contract_ref',
+      'event_contract_sha256',occ->'event_contract_sha256','event_contract_version',occ->'event_contract_version',
+      'effect_scope',occ->'effect_scope','domain',occ->'domain','harness_action',p_event,
+      'occurrence_schema_version',occ->'schema_version');
+    ci0:=private.lf_d06_transition_ci_v1(ci_context,ci_source,ci_at,ci_until,decision);
+    decision:=ci0->>'transition_decision';
+   END IF;
  END IF;
  core:=jsonb_build_object('schema_version','LF_EXECUTION_TRANSITION_DECISION_V1','execution_id',p_execution_id,
   'operation_code',e.operation_code,'step_id',p_step_id,'stage',st.stage,'event',p_event,'decision',decision,'codes',codes,
@@ -428,6 +527,10 @@ BEGIN
 END $function$;
 DO $acl$
 BEGIN
+ IF NOT has_function_privilege('service_role','public.lf_d06_ci_context_v1(text,text,text,jsonb)','EXECUTE')
+ OR has_function_privilege('authenticated','public.lf_d06_ci_context_v1(text,text,text,jsonb)','EXECUTE')
+ OR has_function_privilege('anon','public.lf_d06_ci_context_v1(text,text,text,jsonb)','EXECUTE')
+ THEN RAISE EXCEPTION 'D06_P3B_CONTEXT_ACL_DRIFT' USING HINT='Restore service-role-only context readback.';END IF;
  IF NOT has_function_privilege('service_role','public.lf_execution_transition_decide_v1(text,text,text,jsonb,jsonb,jsonb)','EXECUTE')
  OR has_function_privilege('authenticated','public.lf_execution_transition_decide_v1(text,text,text,jsonb,jsonb,jsonb)','EXECUTE')
  OR has_function_privilege('anon','public.lf_execution_transition_decide_v1(text,text,text,jsonb,jsonb,jsonb)','EXECUTE')
