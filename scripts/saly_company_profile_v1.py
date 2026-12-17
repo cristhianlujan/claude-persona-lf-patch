@@ -62,10 +62,25 @@ def company_context(profile, *, source):
             "profile": profile, "effect_authority": False}
 
 
+# Contexts already verified in this process, by fingerprint. A run reads the profile once
+# (the order's snapshot) and copy, strategy and art direction reuse that context, so each
+# stage only compares against the private verified copy instead of re-validating and
+# re-hashing the whole profile. Any change to the context makes the comparison fail and
+# the full check runs again; a new sealed version has a new fingerprint.
+_VERIFIED = {}
+_VERIFIED_MAX = 8
+
+
 def check_context(context):
+    known = _VERIFIED.get(context.get("profile_sha256")) if isinstance(context, dict) else None
+    if known is not None and context == known:
+        return context
     require(isinstance(context, dict) and set(context) == {"source", "profile_sha256", "profile", "effect_authority"}
             and context == company_context(context["profile"], source=context["source"]),
             "COMPANY_PROFILE_CONTEXT_DRIFT")
+    if len(_VERIFIED) >= _VERIFIED_MAX:
+        _VERIFIED.pop(next(iter(_VERIFIED)))
+    _VERIFIED[context["profile_sha256"]] = deepcopy(context)
     return context
 
 
