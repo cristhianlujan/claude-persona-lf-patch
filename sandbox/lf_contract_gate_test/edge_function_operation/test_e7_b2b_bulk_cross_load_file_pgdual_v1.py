@@ -107,7 +107,7 @@ class BulkLoadOwnershipGatePGDual(unittest.TestCase):
     self.assertEqual(started.returncode,0,started.stderr[-1500:])
     try:
      for _ in range(90):
-      ready=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+      ready=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
        capture_output=True,text=True,timeout=10)
       logs=subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=10)
       if ready.returncode==0 and "PostgreSQL init process complete; ready for start up." in (logs.stdout+logs.stderr):

@@ -1,5 +1,5 @@
 """B07 SALY create-profile native request gate audit. Pure source/JSON checks only."""
-import json, pathlib, unittest
+import json, pathlib, runpy, unittest
 ROOT=pathlib.Path(__file__).resolve().parents[3]
 PACK=ROOT/"profiles/saly_product_director"
 DOC=ROOT/"docs/input-governance/b07_parent_child_candidate"
@@ -47,7 +47,26 @@ class SalyNativeProfilePreflight(unittest.TestCase):
   self.assertIn('if (!salyTarget && caller.method !== CUSTOMER_CALLER_METHOD)',runtime)
   self.assertIn('lf-profile-update-governed',workflow)
   self.assertIn("PROFILE_NATIVE_BEGIN_GATE2_INVALID",begin)
-  self.assertIn("s.get('negocio_codigo') != 'LF'",begin)
+  # The shared preflight now takes an expected business, defaulting to LF.
+  # Verify behavior with the complete existing Gate2 fixture rather than
+  # requiring obsolete literal source. Keep all runtime authority checks above.
+  fixture=runpy.run_path(str(GATE2.with_name("test_lf_profile_begin_payload.py")))
+  prepare=runpy.run_path(str(GATE2))["prepare"]
+  context=fixture["valid"]()
+  self.assertEqual(prepare(context)["router_context"],context)
+  context["stage1_payload"]["negocio_codigo"]="SALY"
+  context["route_result"]["negocio_codigo"]="SALY"
+  with self.assertRaisesRegex(ValueError,"LF_PROFILE_NATIVE_BEGIN_GATE2_INVALID"):
+   prepare(context)
+  # An explicit different business permits structural transport only.
+  # It cannot imply authority, a terminal result or downstream execution.
+  out=prepare(context,expected_business="SALY")["router_context"]
+  self.assertFalse(out["effect_authority"])
+  self.assertFalse(out["handoff_authorized"])
+  self.assertFalse(out["downstream_execution_allowed"])
+  self.assertFalse(out["terminal"])
+  with self.assertRaisesRegex(ValueError,"LF_PROFILE_NATIVE_BEGIN_GATE2_INVALID"):
+   prepare(context,expected_business="LF")
   doc=(DOC/"12_saly_native_profile_creation_route_v1.md").read_text()
   self.assertIn("CREACION_PERFIL_LF",doc)
   self.assertIn("lf-profile-resume-governed",doc)

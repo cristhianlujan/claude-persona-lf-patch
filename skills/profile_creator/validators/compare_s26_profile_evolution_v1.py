@@ -110,7 +110,8 @@ def compare(trusted_root: Path, slug: str, base_dir: Path, candidate_dir: Path,
             operational_root: Path | None = None) -> dict[str, Any]:
     trusted_root = trusted_root.resolve()
     result: dict[str, Any] = {"schema": SCHEMA, "profile_slug": slug, "verdict": "BLOCKED",
-                              "blocking_codes": [], "improved_dimensions": [], "regressed_dimensions": []}
+                              "blocking_codes": [], "improved_dimensions": [], "regressed_dimensions": [],
+                              "technical_validation": "FAIL"}
     for label, directory in (("BASE", base_dir), ("CANDIDATE", candidate_dir)):
         if not directory.is_dir():
             result["blocking_codes"].append(f"{label}_PROFILE_DIR_MISSING")
@@ -160,6 +161,29 @@ def compare(trusted_root: Path, slug: str, base_dir: Path, candidate_dir: Path,
         result["evolution_basis"] = basis
     else:
         result["verdict"] = "NO_DEMONSTRATED_IMPROVEMENT"
+    # A declared new obligation with no base run must have real candidate
+    # checks before technical qualification. This never asserts semantic PASS.
+    if operational.get("scope_expansion_problems"):
+        result["blocking_codes"].append("SCOPE_EXPANSION_DECLARATION_INVALID")
+    if operational.get("scope_expansion"):
+        if any(item["status"] != "STRUCTURAL_CHECKS_MET" for item in operational["scope_expansion"]):
+            result["blocking_codes"].append("SCOPE_EXPANSION_CANDIDATE_CHECKS_INCOMPLETE")
+        if operational.get("scope_expansion_regression_evidence_missing"):
+            result["blocking_codes"].append("SCOPE_EXPANSION_EXISTING_REGRESSION_UNMEASURED")
+        if operational.get("problems"):
+            result["blocking_codes"].append("SCOPE_EXPANSION_EVIDENCE_INVALID")
+    if result["blocking_codes"]:
+        result["verdict"] = "BLOCKED"
+    # Step 90 validates the existing required technical floor, not improvement.
+    # Evolution metrics are diagnostic only; UNMEASURED is never a behavioral PASS.
+    failed = sorted(d for d, v in cand["dimensions"].items() if not v["pass"])
+    result["technical_failed_dimensions"] = failed
+    if (not failed and cand["score"] == cand["required"] and cand["required"] > 0
+            and not cand.get("blocking_codes") and not result["blocking_codes"]
+            and candidate_binding["status"] == "PASS"
+            and not regressed and not operational["regressed_checks"]
+            and not operational.get("candidate_validator_schema_contradictions")):
+        result["technical_validation"] = "PASS"
     return _seal(result)
 
 
@@ -184,7 +208,8 @@ def measure(trusted_root: Path, slug: str, profile_dir: Path, operational_root: 
         "failed_dimensions": sorted(d for d, v in ev["dimensions"].items() if not v["pass"]),
     })
     # Group 2: a structurally complete profile still needs an update while a trusted business-case check
-    # recorded for this exact tree is unmet. Without bound runs nothing changes.
+    # recorded for this exact tree is unmet. Missing measurements are not proof
+    # of no change, and a new-responsibility declaration is not write authority.
     operational = opc.unmet(operational_root or trusted_root / opc.OPERATIONAL_REL, slug, profile_dir)
     binding_check = runtime_validator_binding_check(profile_dir, slug)
     result["runtime_validator_binding"] = binding_check
@@ -201,6 +226,11 @@ def measure(trusted_root: Path, slug: str, profile_dir: Path, operational_root: 
             result["decision"] = "UPDATE_REQUIRED"
             result["update_basis"] = (["OPERATIONAL_COVERAGE"] if real_operational_unmet else []) + (
                 ["RUNTIME_VALIDATOR_BINDING"] if binding_check["status"] == "FAIL" else [])
+        if result["decision"] == "NO_UPDATE_REQUIRED":
+            if operational.get("scope_expansion_candidates"):
+                result["decision"] = "SCOPE_EXPANSION_REVIEW_REQUIRED"
+            elif operational.get("unmeasured_cases") or operational.get("problems"):
+                result["decision"] = "NEEDS_MORE_EVIDENCE"
     return _seal(result)
 
 
@@ -220,7 +250,7 @@ def main() -> int:
         return 2
     out = compare(Path(sys.argv[2]), sys.argv[1], Path(sys.argv[3]), Path(sys.argv[4]))
     print(json.dumps(out, indent=2, sort_keys=True))
-    return 0 if out["verdict"] == "EVOLUTION_DEMONSTRATED" else 1
+    return 0 if out["technical_validation"] == "PASS" else 1
 
 
 if __name__ == "__main__":

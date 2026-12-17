@@ -1,0 +1,181 @@
+{
+  "type": "object",
+  "required": [
+    "status",
+    "predecessor_execution_id",
+    "successor_execution_id",
+    "candidate_tree",
+    "effect_verified",
+    "next_action"
+  ],
+  "properties": {
+    "status": {
+      "enum": [
+        "SUCCESSOR_OPENED_REPLAY_REQUIRED",
+        "SUCCESSOR_OPENED_REPLAY_VERIFIED",
+        "IDEMPOTENT_READBACK",
+        "BLOCKED_PREDECESSOR_SCOPE",
+        "BLOCKED_CANDIDATE_OR_ROUTE",
+        "BLOCKED_IDENTITY_OR_CONFLICT",
+        "BLOCKED_ATOMIC_POSTCONDITION"
+      ]
+    },
+    "predecessor_execution_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^(EXEC-SKILL-[A-Z0-9]{16}|EXEC-[A-Z0-9-]+-[0-9]{3})$",
+      "maxLength": 180
+    },
+    "successor_execution_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^(EXEC-SKILL-[A-Z0-9]{16}|EXEC-[A-Z0-9-]+-[0-9]{3})$",
+      "maxLength": 180
+    },
+    "candidate_tree": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "effect_verified": {
+      "type": "boolean"
+    },
+    "next_action": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "effect_receipt": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "blocking_code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "\\S"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "SUCCESSOR_OPENED_REPLAY_REQUIRED"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "predecessor_execution_id": {
+            "type": "string"
+          },
+          "successor_execution_id": {
+            "type": "string"
+          },
+          "candidate_tree": {
+            "type": "string"
+          },
+          "effect_verified": {
+            "const": false
+          },
+          "next_action": {
+            "const": "REPLAY_EXISTING_CREATOR_STEPS_10_170"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "SUCCESSOR_OPENED_REPLAY_VERIFIED"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "predecessor_execution_id": {
+            "type": "string"
+          },
+          "successor_execution_id": {
+            "type": "string"
+          },
+          "candidate_tree": {
+            "type": "string"
+          },
+          "effect_verified": {
+            "const": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "effect_verified": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "effect_receipt"
+        ],
+        "properties": {
+          "predecessor_execution_id": {
+            "type": "string"
+          },
+          "successor_execution_id": {
+            "type": "string"
+          },
+          "candidate_tree": {
+            "type": "string"
+          },
+          "effect_receipt": {
+            "type": "object",
+            "minProperties": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "BLOCKED_PREDECESSOR_SCOPE",
+              "BLOCKED_CANDIDATE_OR_ROUTE",
+              "BLOCKED_IDENTITY_OR_CONFLICT",
+              "BLOCKED_ATOMIC_POSTCONDITION"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "blocking_code"
+        ],
+        "properties": {
+          "effect_verified": {
+            "const": false
+          },
+          "blocking_code": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
+    }
+  ]
+}

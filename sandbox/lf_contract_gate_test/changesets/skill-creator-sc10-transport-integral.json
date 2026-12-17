@@ -1,0 +1,11 @@
+{
+  "solution_ref": "skill-creator-sc10-transport-integral",
+  "paths": {
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "SUPABASE_FUNCTION",
+    "skills/skill_creator/SKILL.md": "TRANSVERSAL_ASSETS",
+    "gobernanza/contratos/contrato_skill_lf.yaml": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/skill-creator-sc10-transport-integral.json": "CHANGESET_MANIFEST",
+    "supabase/tests/skill_creator_sc10_transport_integral_pg17_rollback.sql": "RUNTIME_TESTING"
+  }
+}

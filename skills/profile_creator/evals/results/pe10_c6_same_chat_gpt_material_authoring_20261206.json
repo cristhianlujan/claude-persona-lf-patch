@@ -1,0 +1,233 @@
+{
+  "handoff": {
+    "schema": "LF_PE10_V02_SAME_CHAT_NATIVE_HANDOFF_V1",
+    "run_id": "PE10-C6-GPT-NATIVE-MATERIAL-20261206-001",
+    "profile_slug": "systemic_root_cause_repair_lf",
+    "executor_mode": "GPT_NATIVE",
+    "current_chat_surface": "CHATGPT_CURRENT_CONVERSATION",
+    "conversation_scope": "EXISTING_CONVERSATION_ONLY",
+    "session_creation": false,
+    "api_invocation": false,
+    "contract_sha256": "f41aa1d1c4d763117410bc470817da89c1856d2794f3bec985c4de588a50f187",
+    "input_sha256": "8e66429660631b10e13b9d702c6aeecbed5668fb71f4d1369bd7cde47e23dfb0",
+    "source_manifest": [
+      {
+        "ref": "profiles/systemic_root_cause_repair_lf/SKILL.md",
+        "sha256": "ac22fa9319da137eeb3ddfecff9dbfec014c62c946514b40ad07761cf054845b"
+      }
+    ],
+    "source_manifest_sha256": "0e594298627c48bb2eae3d0d2c3bbb8f1b587986c943dbdec0f9ad76810f55e1",
+    "profile_plan_sha256": "1585c31ae27559fb3ce3584fdf4130a68c3d3a48fb7d581a813feb1de82d3344",
+    "evolution_mode": "ADAPT",
+    "selected_method_ids": [
+      "CAUSAL_ANALYSIS",
+      "SELF_REFINE"
+    ],
+    "selection_scope": "CHAT_AUTHORING_NON_ATTESTED",
+    "authority_pending": true,
+    "authority_blockers": [
+      "METHOD_AND_ASSESSMENT_AUTHORITY_UNRESOLVED"
+    ],
+    "input_literal": "Diagnose the recurrent SOURCE_HEAD_DRIFT in the PE10_C6 source-only test: distinguish actual current-source capture from historical replay, identify the first bad lifecycle boundary, compare three bounded repair alternatives, give a negative falsifier and readback. Use only retrieved evidence. This is an unauthenticated same-conversation content regression fixture, not an official Router execution, independent semantic review, or permission to write profiles.",
+    "cutover_eligible": false,
+    "handoff_sha256": "f0bd9626a21002f493cfabb080f453e8c4114ca08f0c131351a9273b46b67b69"
+  },
+  "capture": {
+    "schema": "LF_PE10_V02_SAME_CHAT_RAW_CAPTURE_V1",
+    "run_id": "PE10-C6-GPT-NATIVE-MATERIAL-20261206-001",
+    "executor_mode": "GPT_NATIVE",
+    "producer_transport": "CHAT_SESSION_AUTHORING",
+    "conversation_scope": "EXISTING_CONVERSATION_ONLY",
+    "handoff_sha256": "f0bd9626a21002f493cfabb080f453e8c4114ca08f0c131351a9273b46b67b69",
+    "raw_output": {
+      "run_id": "PE10-C6-GPT-NATIVE-MATERIAL-20261206-001",
+      "evolution_mode": "ADAPT",
+      "methods_applied": [
+        "CAUSAL_ANALYSIS",
+        "SELF_REFINE"
+      ],
+      "deliverable": {
+        "case_mode": "INCIDENT_REPAIR",
+        "artifact_scope": "PE10 same-chat material content fixture; not a canonical typed SRCR profile output or a governed execution",
+        "symptom": {
+          "status": "OBSERVED",
+          "claim": "PE10_C6_SOURCE_ONLY_REGRESSION returns SOURCE_HEAD_DRIFT in both base and consolidated candidate. S26 now passes all 26 cases; the integral validator has only PE10 outstanding.",
+          "evidence_refs": [
+            "github:actions/jobs/146362071683",
+            "github:actions/jobs/146355219376"
+          ]
+        },
+        "immediate_cause": {
+          "status": "ESTABLISHED",
+          "claim": "check_material_capture compares bytes at the live relative path to the hash frozen in the old source manifest. The 2026-10-27 capture expects 4643da5474f46de107644d1a31b399f4741d54d8ce8b0b45d2284db33d1a6fe6; actual source is ac22fa9319da137eeb3ddfecff9dbfec014c62c946514b40ad07761cf054845b. The old source is recoverable exactly from merge 3f4c9f3b8e41308c7d4c47914af3dd587ac9edd1. The hash guard is working.",
+          "evidence_refs": [
+            "github:3f4c9f3b8e41308c7d4c47914af3dd587ac9edd1:profiles/systemic_root_cause_repair_lf/SKILL.md",
+            "github:fbc459ca4f72dcb4935d092ce12007a90b503947:profiles/systemic_root_cause_repair_lf/SKILL.md",
+            "github:c0e622fb1679b0bfaf4c3fdc6d5884c11520635b:sandbox/lf_contract_gate_test/engineering_checkpoints/pe10_c6_transactional_dry_run_v1.py",
+            "github:c0e622fb1679b0bfaf4c3fdc6d5884c11520635b:skills/profile_creator/evals/results/pe10_c6_same_chat_claude_material_authoring_20261027.json"
+          ]
+        },
+        "causal_chain": [
+          {
+            "status": "OBSERVED",
+            "claim": "The stored Claude capture itself records the earlier GPT capture becoming stale after a legitimate profile change."
+          },
+          {
+            "status": "OBSERVED",
+            "claim": "The checker now points to the October 27 capture and reads the mutable current profile file, rather than its historical revision."
+          },
+          {
+            "status": "ESTABLISHED",
+            "claim": "Another legitimate change makes the current-source assertion false; this is correct evidence rejection, not evidence that the profile or the four Creator enhancements are defective."
+          },
+          {
+            "status": "ESTABLISHED",
+            "claim": "The source-only regression cannot complete until the material capture is refreshed from current native authoring, or an authorized contract explicitly separates historical replay from current qualification."
+          }
+        ],
+        "systemic_root_cause": {
+          "status": "HYPOTHESIS",
+          "claim": "The observed checker lifecycle has a manually pinned capture without a visible refresh trigger. The complete upstream ownership/refresh process was not verified; do not claim system-wide absence of a refresh mechanism."
+        },
+        "first_bad_control": {
+          "status": "ESTABLISHED",
+          "claim": "At the tested boundary, the fixed CAPTURE pointer is not automatically reconciled with the current canonical source before the regression suite consumes it. Do not relax the currentness guard."
+        },
+        "escape_control": {
+          "status": "ESTABLISHED",
+          "claim": "The fail-closed current hash comparison detects the stale capture before receipt construction; it is an effective last control."
+        },
+        "alternatives": [
+          {
+            "id": "A",
+            "decision": "PREFERRED_FOR_THIS_TEST",
+            "description": "Retain the old capture unchanged, bind a new GPT_NATIVE same-chat fixture to the current exact source and use the existing authoring helper to reproduce handoff and capture. Point the existing current-source check to the new capture. No profile mutation."
+          },
+          {
+            "id": "B",
+            "decision": "REJECTED_FOR_CURRENT_GATE",
+            "description": "Replay the original source at its historical revision. Useful for forensic integrity only; it cannot satisfy the current-source requirement."
+          },
+          {
+            "id": "C",
+            "decision": "REJECTED",
+            "description": "Rewrite the old manifest hash or suppress SOURCE_HEAD_DRIFT. This would assert observations never made and destroy evidentiary meaning."
+          }
+        ],
+        "self_refinement": {
+          "initial_hypothesis": "The old capture can be accepted because the source-only suites are unrelated to the current profile.",
+          "refutation": "The actual checker explicitly requires current bytes; an old capture is not current evidence even if it is valid history. Only a new, independently distinguished authoring event or an authorized contract change resolves the mismatch.",
+          "revised_hypothesis": "Refresh with a new exact-source non-attested material fixture and retain the old artifact. Treat the current fixture as content authoring only, not runtime qualification."
+        },
+        "falsification_plan": [
+          {
+            "status": "PLANNED",
+            "setup": "Use new fixture and exact current SKILL bytes in the existing check.",
+            "action": "Run the actual freeze/capture helpers and compare their complete output to the stored objects.",
+            "assertions": [
+              "Exact match of both objects",
+              "Current source SHA matches",
+              "Old capture is intact",
+              "All current structural source suites still execute"
+            ]
+          },
+          {
+            "status": "PLANNED",
+            "setup": "Copy the new fixture and change one manifest SHA, recalculate its handoff and capture digests to avoid a trivial tamper failure.",
+            "action": "Call the existing check with that copy.",
+            "assertions": [
+              "SOURCE_HEAD_DRIFT before any positive receipt"
+            ]
+          },
+          {
+            "status": "PLANNED",
+            "setup": "Copy raw output and change a claim without rehashing.",
+            "action": "Call existing check.",
+            "assertions": [
+              "RAW or CAPTURE digest mismatch; no PASS"
+            ]
+          }
+        ],
+        "readback": {
+          "status": "PLANNED",
+          "method": "Run PE10 script against exact candidate with scoped QA fixes; report actual current source hash and test count. Verify old capture Git blob remains c9f069793c0f81262cfa82d3416255ec12849ab9.",
+          "expected": "Current source bound and no runtime/provider/production authority claimed."
+        },
+        "second_order_recurrence": {
+          "status": "UNRESOLVED",
+          "claim": "A later Reparador profile edit can stale this capture again. Durable closure needs the owner to bind capture refresh to the existing profile update lifecycle; not addressed by this local test refresh."
+        },
+        "rollback": {
+          "status": "PLANNED",
+          "action": "Restore checker pointer to old file and revert only new fixture/checker changes. Preserve historical capture; restored stale failure is expected, not a verified release."
+        },
+        "limitations": [
+          "Actual same-conversation authored analysis, not independent review, full schema-valid profile execution or provider-attested execution.",
+          "Method selection and contract are manually bounded QA fixture inputs, not a live governed planner decision.",
+          "No full systemic closure, no profile writes, no production, no activation; planned negative cases must run before any claim."
+        ],
+        "evidence_refs": [
+          "github:pull/5169#issuecomment-7470179510",
+          "github:actions/jobs/146362071683",
+          "github:actions/jobs/146355219376",
+          "github:be1573348fc54a5b41096420b31dd83247277786:profiles/systemic_root_cause_repair_lf/SKILL.md"
+        ]
+      }
+    },
+    "raw_output_sha256": "b1bef7528334db3bfc853d24b0567da60ee80f7fb02468a11b696dae5abd6964",
+    "capture_status": "SOURCE_BOUND_NATIVE_CHAT_RAW_UNATTESTED",
+    "runtime_provider_attested": false,
+    "independent_review_executed": false,
+    "method_qualification_claimed": false,
+    "method_execution_certified": false,
+    "benchmark_admitted": false,
+    "cutover_eligible": false,
+    "production_activated": false,
+    "capture_sha256": "f55d68d157b31f3e98300df4dc45d2d2432fca7a48d9ebf3508a9eb702aba4c5"
+  },
+  "fixture": {
+    "source_revision": "fbc459ca4f72dcb4935d092ce12007a90b503947",
+    "source_blob": "9cbd448dee9e4299b7a32115959110bb8b9c0936",
+    "contract": {
+      "executor_mode": "GPT_NATIVE",
+      "run_id": "PE10-C6-GPT-NATIVE-MATERIAL-20261206-001",
+      "profile_slug": "systemic_root_cause_repair_lf",
+      "fixture_scope": "CURRENT_CHAT_CONTENT_REGRESSION_ONLY",
+      "official_runtime_execution": false,
+      "contract_sha256": "f41aa1d1c4d763117410bc470817da89c1856d2794f3bec985c4de588a50f187"
+    },
+    "plan": {
+      "schema": "PROFILE_EVOLUTION_PLAN_V1",
+      "operation_code": "ACTUALIZACION_PERFIL_LF",
+      "profile_slug": "systemic_root_cause_repair_lf",
+      "profile_source_write_allowed": false,
+      "automatic_production_activation": false,
+      "blocking_codes": [
+        "METHOD_AND_ASSESSMENT_AUTHORITY_UNRESOLVED"
+      ],
+      "evolution_mode": "ADAPT",
+      "profile_assessment": {
+        "assessment_status": "EVIDENCE_SUFFICIENT",
+        "scope": "Observed source-drift diagnosis only; no canonical method assessment or profile qualification"
+      },
+      "selection": {
+        "execution_authorized": false,
+        "method_requirements": [
+          {
+            "method_id": "CAUSAL_ANALYSIS",
+            "eligible_for_composition": true,
+            "within_budget": true
+          },
+          {
+            "method_id": "SELF_REFINE",
+            "eligible_for_composition": true,
+            "within_budget": true
+          }
+        ]
+      },
+      "fixture_selection": true
+    },
+    "freeze_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5169#issuecomment-7470179510",
+    "evidence_ceiling": "Manually selected test fixture. Existing native ChatGPT conversation, no canonical planner invocation, no signed runtime execution. Existing helper must reproduce the handoff in CI."
+  }
+}

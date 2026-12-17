@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LF Adaptive Harness component query result v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "mode", "components", "dependency_checks", "comparisons"],
+  "properties": {
+    "version": {"const": 1},
+    "mode": {"enum": ["CURRENT", "PINNED"]},
+    "execution_id": {"$ref": "component_readback_request.schema.json#/properties/execution_id"},
+    "components": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/component"}},
+    "dependency_checks": {"type": "array", "maxItems": 32, "items": {
+      "allOf": [{"$ref": "#/$defs/edge"}, {"required": ["from"], "properties": {"from": {"$ref": "component_readback_request.schema.json#/$defs/component"}}}],
+      "unevaluatedProperties": false
+    }},
+    "comparisons": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/comparison"}},
+    "pinned_revision": {
+      "type": "object", "additionalProperties": false, "required": ["state"],
+      "properties": {
+        "state": {"enum": ["PRESENT", "ABSENT", "UNDETERMINED"]},
+        "sha256": {"$ref": "component_readback_request.schema.json#/$defs/sha"},
+        "source": {"const": "lf_creator_pinned_context_v1"}, "reason": {"type": "string"}
+      },
+      "if": {"properties": {"state": {"const": "PRESENT"}}},
+      "then": {"required": ["sha256", "source"], "not": {"required": ["reason"]}},
+      "else": {"required": ["reason"], "not": {"anyOf": [{"required": ["sha256"]}, {"required": ["source"]}]}}
+    },
+    "checkpoint": {
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["state", "reason"],
+          "properties": {"state": {"const": "UNDETERMINED"}, "reason": {"type": "string"}}},
+        {"$ref": "#/$defs/checkpoint"}
+      ]
+    }
+  },
+  "$defs": {
+    "decimal": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
+    "edge": {
+      "type": "object", "required": ["relation", "to", "state"],
+      "properties": {
+        "to": {"oneOf": [{"$ref": "component_readback_request.schema.json#/$defs/step"}, {"$ref": "component_readback_request.schema.json#/$defs/component"}]},
+        "relation": {"$ref": "component_readback_request.schema.json#/$defs/relation"},
+        "state": {"enum": ["PRESENT", "ABSENT", "NOT_APPLICABLE", "UNDETERMINED"]},
+        "reason": {"type": "string"},
+        "source": {"type": "string"},
+        "binding_step_order": {"type": "integer"},
+        "binding_judge_code": {"type": "string"}
+      },
+      "if": {"properties": {"state": {"const": "PRESENT"}}},
+      "then": {"required": ["source"]},
+      "else": {"required": ["reason"]}
+    },
+    "component": {
+      "type": "object", "additionalProperties": false,
+      "required": ["key", "identity", "contract", "revision", "qualification", "activation"],
+      "properties": {
+        "key": {"$ref": "component_readback_request.schema.json#/$defs/component"},
+        "identity": {"type": "object", "additionalProperties": false, "required": ["state"], "properties": {
+          "state": {"enum": ["PRESENT", "ABSENT"]}, "source": {"type": "string"}, "reason": {"type": "string"},
+          "catalog_status": {"type": "string"}, "canonical_profile_key": {"type": "string"}
+        }},
+        "contract": {"type": "object", "additionalProperties": false, "required": ["state"], "properties": {
+          "state": {"enum": ["KNOWN", "UNDETERMINED"]}, "kind": {"enum": ["EXACT_SHA256", "REFERENCE_SET"]},
+          "sha256": {"$ref": "component_readback_request.schema.json#/$defs/sha"}, "count": {"type": "integer", "minimum": 1},
+          "source": {"type": "string"}, "reason": {"type": "string"}
+        }},
+        "revision": {"type": "object", "additionalProperties": false, "required": ["state"], "properties": {
+          "state": {"enum": ["KNOWN", "UNDETERMINED"]}, "reason": {"type": "string"},
+          "kind": {"enum": ["COMPONENT_SHA256", "OPERATION_SNAPSHOT_SHA256", "CAPABILITY_VERSION", "SOURCE_REVISION"]},
+          "sha256": {"$ref": "component_readback_request.schema.json#/$defs/sha"}, "manifest_sha256": {"$ref": "component_readback_request.schema.json#/$defs/sha"},
+          "version": {"type": "string"}, "source_revision": {"type": "string"}, "source_ref": {"type": "string"}
+        }},
+        "qualification": {"type": "object", "additionalProperties": false, "required": ["state"], "properties": {
+          "state": {"enum": ["QUALIFIED", "REVOKED", "UNDETERMINED"]}, "receipt_id": {"type": "string"},
+          "revision_sha256": {"$ref": "component_readback_request.schema.json#/$defs/sha"}, "reason": {"type": "string"}
+        }},
+        "activation": {"type": "object", "additionalProperties": false, "required": ["state"], "properties": {
+          "state": {"enum": ["ACTIVE", "PINNED", "INACTIVE", "UNDETERMINED"]},
+          "activation_id": {"$ref": "#/$defs/decimal"}, "source": {"type": "string"}, "reason": {"type": "string"}
+        }},
+        "details": {"type": "object", "additionalProperties": false, "properties": {
+          "descriptor_ref": {"type": "string"},
+          "contract": {"type": "object", "additionalProperties": false, "properties": {
+            "consumer_count": {"type": "integer", "minimum": 0},
+            "truncated": {"type": "boolean"},
+            "page_state": {"const": "STALE"},
+            "next_cursor": {"$ref": "component_readback_request.schema.json#/$defs/pageCursor"},
+            "references": {"type": "array", "maxItems": 20, "items": {
+              "type": "object", "additionalProperties": false, "properties": {
+                "code": {"type": "string"}, "sha": {"type": "string"}, "path": {"type": "string"}
+              }
+            }}
+          }},
+          "version_references": {"type": "object", "additionalProperties": false, "properties": {
+            "source_ref": {"type": "string"}, "docs_ref": {"type": "string"}, "validator_ref": {"type": "string"}
+          }}
+        }},
+        "dependencies": {"type": "object", "additionalProperties": false, "required": ["coverage", "items", "truncated"], "properties": {
+          "coverage": {"enum": ["COMPLETE", "PARTIAL", "NOT_APPLICABLE", "UNDETERMINED"]},
+          "items": {"type": "array", "maxItems": 20, "items": {
+            "allOf": [{"$ref": "#/$defs/edge"}], "unevaluatedProperties": false
+          }},
+          "reason": {"type": "string"}, "truncated": {"type": "boolean"},
+          "page_state": {"const": "STALE"}, "next_cursor": {"$ref": "component_readback_request.schema.json#/$defs/pageCursor"}
+        }},
+        "evidence": {"type": "object", "additionalProperties": false, "properties": {
+          "qualification_receipt_id": {"type": "string"}, "execution_pin_ref": {"type": "string"},
+          "effective_judge": {"type": "object", "additionalProperties": false, "required": ["state"], "properties": {
+            "state": {"enum": ["PRESENT", "UNDETERMINED"]},
+            "kind": {"enum": ["COMPONENT_SHA256", "LEGACY_JUDGE_SHA"]},
+            "judge_sha": {"type": "string", "minLength": 1}, "reason": {"type": "string"}
+          },
+          "if": {"properties": {"state": {"const": "PRESENT"}}},
+          "then": {"required": ["kind", "judge_sha"], "not": {"required": ["reason"]}},
+          "else": {"required": ["reason"], "not": {"anyOf": [{"required": ["kind"]}, {"required": ["judge_sha"]}]}}}
+        }}
+      }
+    },
+    "comparison": {
+      "type": "object", "additionalProperties": false,
+      "required": ["component", "state", "coverage", "affected_consumers", "truncated"],
+      "oneOf": [
+        {"required": ["base_revision_sha256", "candidate_revision_sha256"], "not": {"anyOf": [{"required": ["base_source_revision"]}, {"required": ["candidate_source_revision"]}]}},
+        {"required": ["base_source_revision", "candidate_source_revision"], "not": {"anyOf": [{"required": ["base_revision_sha256"]}, {"required": ["candidate_revision_sha256"]}]}}
+      ],
+      "properties": {
+        "component": {"$ref": "component_readback_request.schema.json#/$defs/component"},
+        "base_revision_sha256": {"$ref": "component_readback_request.schema.json#/$defs/sha"},
+        "candidate_revision_sha256": {"$ref": "component_readback_request.schema.json#/$defs/sha"},
+        "base_source_revision": {"$ref": "component_readback_request.schema.json#/$defs/sourceRevision"},
+        "candidate_source_revision": {"$ref": "component_readback_request.schema.json#/$defs/sourceRevision"},
+        "basis": {"enum": ["REGISTERED_CONTRACT", "OPERATION_INTERFACE", "CAPABILITY_MANIFEST_CONTRACT", "SELECTION_DESCRIPTOR"]},
+        "state": {"enum": ["COMPATIBLE", "INCOMPATIBLE", "UNDETERMINED"]},
+        "coverage": {"enum": ["COMPLETE", "PARTIAL", "UNDETERMINED"]},
+        "affected_consumers": {"type": "array", "maxItems": 20, "items": {"type": "string"}},
+        "truncated": {"type": "boolean"}, "reason": {"type": "string"},
+        "page_state": {"const": "STALE"}, "next_cursor": {"$ref": "component_readback_request.schema.json#/$defs/pageCursor"}
+      }
+    },
+    "checkpoint": {
+      "type": "object", "additionalProperties": false,
+      "required": ["state", "ledger_ref", "execution_status", "seq", "effects", "effects_truncated"],
+      "properties": {
+        "state": {"const": "KNOWN"}, "ledger_ref": {"type": "string"}, "execution_status": {"type": "string"},
+        "seq": {"$ref": "#/$defs/decimal"},
+        "payload_ref": {"type": "object", "additionalProperties": false, "required": ["execution_id", "seq"], "properties": {
+          "execution_id": {"type": "string"}, "seq": {"$ref": "#/$defs/decimal"}
+        }},
+        "last_observed_step": {"type": "object", "additionalProperties": false, "required": ["step_id", "step_order", "status"], "properties": {
+          "step_id": {"type": "string"}, "step_order": {"type": "integer"}, "status": {"type": "string"}, "evidence_ref": {"type": "string"}
+        }},
+        "effects": {"type": "array", "maxItems": 20, "items": {"type": "object", "additionalProperties": false,
+          "required": ["scope", "state", "dispatch_key", "request_sha256"], "properties": {
+            "scope": {"type": "string"}, "state": {"type": "string"}, "dispatch_key": {"type": "string"},
+            "request_sha256": {"$ref": "component_readback_request.schema.json#/$defs/sha"},
+            "receipt_ref": {"type": "object", "additionalProperties": false, "required": ["execution_id", "scope", "request_sha256"], "properties": {
+              "execution_id": {"type": "string"}, "scope": {"type": "string"}, "request_sha256": {"$ref": "component_readback_request.schema.json#/$defs/sha"}
+            }}
+          }
+        }},
+        "effects_truncated": {"type": "boolean"},
+        "page_state": {"const": "STALE"}, "next_cursor": {"$ref": "component_readback_request.schema.json#/$defs/pageCursor"}
+      }
+    }
+  }
+}

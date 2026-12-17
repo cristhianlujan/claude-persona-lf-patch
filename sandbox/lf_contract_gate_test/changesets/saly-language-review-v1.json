@@ -1,0 +1,8 @@
+{
+  "solution_ref": "saly-language-review-v1",
+  "paths": {
+    "scripts/saly_language_review_v1.py": "RUNTIME_TESTING",
+    "scripts/test_saly_creative_blueprint_handoff_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py": "RUNTIME_TESTING"
+  }
+}

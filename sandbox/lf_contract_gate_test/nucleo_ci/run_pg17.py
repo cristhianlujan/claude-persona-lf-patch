@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Run the actual LF/SALY migrations and 17 autopruebas in a disposable PG17 container."""
 import argparse
+import base64
+import hashlib
+import json
 import pathlib
 import re
+import runpy
 import subprocess
+import sys
+import tempfile
 import time
 import uuid
 import f4_conformance
@@ -57,12 +63,361 @@ def changed_core(base, head):
 def run_cmd(args, *, data=None, check=True):
     return subprocess.run(args, input=data, text=True, capture_output=True, check=check, timeout=180)
 
-def psql(container, data, *, check=True):
-    return run_cmd(["docker", "exec", "-i", container, "psql", "-X", "-U", "postgres", "-d", "postgres",
+def psql(container, data, *, check=True, database="postgres"):
+    return run_cmd(["docker", "exec", "-i", container, "psql", "-X", "-U", "postgres", "-d", database,
                     "-v", "ON_ERROR_STOP=1", "-At"], data=data, check=check)
+
+
+def structured_producer_gaps(details):
+    """Extract explicit fact obligations from terminal structured detail.
+
+    The fact suffix must match the declared resolver reference. No error-name
+    dispatch, free-text guesses, caller-supplied SQL or producer invocation.
+    Preserve the rule, version and occurrence; deduplicate identical obligations.
+    """
+    gaps={}
+    def walk(value, rule=None, version=None):
+        if isinstance(value,list):
+            for child in value:
+                walk(child,rule,version)
+        elif isinstance(value,dict):
+            rule=value.get("rule",value.get("regla",rule))
+            version=value.get("version",version)
+            ref=value.get("resolver_ref")
+            fact=value.get("fact")
+            context=value.get("context")
+            reason=value.get("reason")
+            match=re.fullmatch(r"supabase://([a-z_][a-z_0-9]*)/([a-z_][a-z_0-9]*)#resolved/([A-Za-z_][A-Za-z_0-9]*)",ref) if isinstance(ref,str) else None
+            if (match and fact==match[3] and isinstance(context,dict) and context
+                and isinstance(reason,str) and reason):
+                row={"rule":rule,"version":version,"fact":fact,"resolver_ref":ref,
+                     "routine":match[1]+"."+match[2],"context":context,"reason":reason}
+                gaps[json.dumps(row,sort_keys=True,ensure_ascii=False)]=row
+            for child in value.values():
+                if isinstance(child,(dict,list)):
+                    walk(child,rule,version)
+    walk(details)
+    return [gaps[k] for k in sorted(gaps)]
+
+
+def producer_obligation_readback(container, gaps, sql_runner):
+    """Read the existing authority surfaces, never create or execute a producer.
+
+    Replay failure may have rolled back its transaction. Preserve the observed
+    failure separately from the post-rollback catalog; absence now does not
+    prove absence before the exception. Neither counts nor declarations are
+    accreditation, evidence of effect, or authorization to publish.
+    """
+    def read(query):
+        r=sql_runner(container,query,check=False)
+        if r.returncode:
+            return {"read_error":r.stderr.strip()[:1000]}
+        try:
+            return json.loads(r.stdout)
+        except (TypeError,ValueError):
+            return {"read_error":"invalid JSON readback"}
+    surfaces=read("""SELECT jsonb_build_object(
+      'contracts',to_regclass('public.lf_operation_contracts') IS NOT NULL,
+      'resolvers',to_regclass('private.lf_evidence_resolver_registry_v1') IS NOT NULL,
+      'receipts',to_regclass('private.lf_evidence_ledger_v1') IS NOT NULL);""")
+    if not isinstance(surfaces,dict):
+        surfaces={"read_error":"unexpected catalog readback"}
+    payload=sql_literal(json.dumps(gaps,sort_keys=True,ensure_ascii=False))+"::jsonb"
+    declaration="""SELECT coalesce(jsonb_agg(jsonb_build_object(
+       'operation_code',c.operation_code,'contract_code',c.contract_code,
+       'status',c.status,'contract_sha',c.contract_sha,
+       'resolver_id',c.allowed#>>'{producer_accreditation,resolver_id}',
+       'consumer_scope',c.allowed#>>'{producer_accreditation,consumer_operation_scope}',
+       'authorized_consumer_required',c.allowed#>'{producer_accreditation,requires_authorized_consumer_scope}',
+       'definition_sha256',c.allowed#>>ARRAY['producer_accreditation','fact_resolver_definitions',g->>'resolver_ref']
+       ) ORDER BY c.operation_code,c.contract_code),'[]'::jsonb)
+       FROM public.lf_operation_contracts c
+       WHERE (c.allowed#>'{producer_accreditation,fact_resolver_definitions}') ? (g->>'resolver_ref')"""
+    registry="""SELECT coalesce(jsonb_agg(jsonb_build_object('resolver_id',r.resolver_id,
+      'active',r.active,'trust_level',r.trust_level,'provider',r.provider)
+      ORDER BY r.resolver_id),'[]'::jsonb)
+      FROM private.lf_evidence_resolver_registry_v1 r
+      WHERE r.resolver_id IN (SELECT d->>'resolver_id' FROM jsonb_array_elements(declarations) d)"""
+    receipts="""SELECT coalesce(jsonb_agg(jsonb_build_object('resolver_id',l.resolver_id,
+       'execution_id',l.execution_id,'verification_state',l.verification_state,
+       'receipt_id',l.receipt_id,'provider_ref',l.provider_ref,'source_head_sha',l.source_head_sha,
+       'subject_sha256',l.subject_sha256) ORDER BY l.execution_id,l.subject_sha256),'[]'::jsonb)
+       FROM private.lf_evidence_ledger_v1 l
+       WHERE l.subject_ref=g->>'resolver_ref'
+       AND l.gate_code='PRODUCER_ACCREDITATION_BEFORE_OFFICIALIZATION'
+       AND l.receipt_kind='RESOLVER_RECEIPT'
+       AND l.receipt_payload#>>'{producer_accreditation,fact_code}'=g->>'fact'
+       AND l.receipt_payload#>'{producer_accreditation,context}'=((g->'context')-'operation_code')
+       AND l.resolver_id IN (SELECT d->>'resolver_id' FROM jsonb_array_elements(declarations) d)"""
+    result=read("""WITH obligations AS (SELECT value AS g FROM jsonb_array_elements("""+payload+""")),
+      declared AS (SELECT g,("""+(declaration if surfaces.get("contracts") is True else "SELECT NULL::jsonb")+""") AS declarations,
+      (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+        WHERE p.prokind='f' AND n.nspname||'.'||p.proname=g->>'routine') AS routine_count,
+      (SELECT CASE WHEN count(*)=1 THEN min(encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')) END
+        FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+        WHERE p.prokind='f' AND n.nspname||'.'||p.proname=g->>'routine') AS routine_sha256
+      FROM obligations)
+      SELECT coalesce(jsonb_agg(jsonb_build_object('obligation',g,'routine_count',routine_count,
+        'routine_sha256',routine_sha256,
+        'declarations',declarations,'registry',("""+(registry if surfaces.get("resolvers") is True else "SELECT NULL::jsonb")+"""),
+        'receipt_candidates',("""+(receipts if surfaces.get("receipts") is True else "SELECT NULL::jsonb")+""")
+        ) ORDER BY g::text),'[]'::jsonb) FROM declared;""")
+    # Per-obligation recovery directions are advisory. In particular, a
+    # rollback may remove a declaration introduced in the failed transaction.
+    if isinstance(result,list):
+        for row in result:
+            declarations=row["declarations"]
+            active=[c for c in declarations or [] if c["status"]=="ACTIVE_ENFORCEMENT"]
+            qualified=[c for c in active if c["definition_sha256"]==row["routine_sha256"]
+                       and row["routine_count"]==1 and c["consumer_scope"]=="*"
+                       and c["authorized_consumer_required"] is True]
+            resolver_ids={c["resolver_id"] for c in qualified}
+            registry=[r for r in row["registry"] or [] if r["resolver_id"] in resolver_ids
+                      and r["active"] is True and r["trust_level"]=="TRUSTED_PROVIDER_BOUND"]
+            receipts=[r for r in row["receipt_candidates"] or []
+                      if r["resolver_id"] in {x["resolver_id"] for x in registry}]
+            if declarations is None:
+                route="READ_EXISTING_PRODUCER_DECLARATION_AUTHORITY"
+            elif row["routine_count"]!=1:
+                route="RECOVER_EXACT_PRODUCER_DEFINITION"
+            elif not declarations:
+                route="RESOLVE_PRODUCER_HOMOLOGATION"
+            elif len(qualified)!=1:
+                route="RECONCILE_EXISTING_PRODUCER_DECLARATION_AND_REVISION"
+            elif row["registry"] is None or len(registry)!=1:
+                route="RECOVER_REGISTERED_RESOLVER_AUTHORITY"
+            elif row["receipt_candidates"] is None:
+                route="RECOVER_EXISTING_RECEIPT_AUTHORITY"
+            elif not receipts:
+                route="REQUEST_ACCREDITATION_FROM_COMPETENT_PRODUCER"
+            else:
+                route="VALIDATE_EXACT_RECEIPT_AND_APPLICABILITY"
+            row["next_action"]=route
+            row["authority_sources"]={"declaration":"supabase://public/lf_operation_contracts",
+                "resolver":"supabase://private/lf_evidence_resolver_registry_v1",
+                "receipt":"supabase://private/lf_evidence_ledger_v1"}
+    return {"basis":"POST_TERMINAL_REPLAY_READBACK","surfaces":surfaces,
+            "obligations":result,"accreditation_verified":False,"effect_authority":False,
+            "next_action":"RESOLVE_EXISTING_PRODUCER_AND_ACCREDITATION_ROUTE",
+            "qualification_required":True}
+
+
+def trace_terminal_replay_failure(container, path, result, *, admitted=None,
+                                  source_root=ROOT, sql_runner=psql):
+    """Use D07's existing incident entry on a real completed PG17 process.
+
+    This port reads the exact source and isolated catalog. It is not the
+    authenticated native repair carrier and cannot reserve an attempt or
+    publish. Return unresolved evidence to the existing governed handoff.
+    """
+    module=runpy.run_path(str(HERE.parent/"adaptive_harness/native_operational_pg17/runner.py"))
+    observed=module["observed_process_failure"](result.stderr)
+    source=path.read_text(encoding="utf-8")
+    artifact=hashlib.sha256(source.encode()).hexdigest()
+    source_ref=path.relative_to(source_root).as_posix()
+    inc=module["recovery_incident"](mandate="unadmitted:"+git("rev-parse","HEAD").strip(),
+          origin="terminal PG17 replay",literal=observed["literal"],artifact_sha256=artifact,
+          evidence_ref="pg17://terminal-process/"+hashlib.sha256(result.stderr.encode()).hexdigest(),
+          observations={"details":observed["details"],"context":observed["context"],
+                        "source_path":source_ref})
+    candidates=module["sql_emitter_candidates"](source,observed)
+    catalog=sql_runner(container,"SELECT coalesce(jsonb_agg(nspname ORDER BY nspname),'[]'::jsonb) "
+                 "FROM pg_namespace WHERE nspname NOT LIKE 'pg_%' AND nspname<>'information_schema';",check=False)
+    schemas=set(json.loads(catalog.stdout)) if catalog.returncode==0 else set()
+    evidence={}
+    producer_gaps=structured_producer_gaps(observed['details'])
+    producer_node='obligations:producer_accreditation'
+    producer_probe='pg17://producer-accreditation/obligations'
+    def catalog_node(ref):
+        # Only identifiers from the actual source and schemas from this
+        # disposable catalog. No dynamic execution of discovered functions.
+        query="""SELECT jsonb_build_object('relations',coalesce((SELECT jsonb_agg(jsonb_build_object(
+              'kind',c.relkind,'columns',(SELECT coalesce(jsonb_agg(jsonb_build_object('name',a.attname,
+               'type',format_type(a.atttypid,a.atttypmod),'not_null',a.attnotnull,
+               'default',pg_get_expr(d.adbin,d.adrelid)) ORDER BY a.attnum),'[]'::jsonb)
+              FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+              WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped),
+              'view_definition',CASE WHEN c.relkind IN ('v','m') THEN pg_get_viewdef(c.oid,true) END))
+             FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+             WHERE n.nspname||'.'||c.relname="""+sql_literal(ref)+"""),'[]'::jsonb),
+          'routines',coalesce((SELECT jsonb_agg(jsonb_build_object('signature',pg_get_function_identity_arguments(p.oid),
+              'definition',pg_get_functiondef(p.oid)))
+             FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+             WHERE n.nspname||'.'||p.proname="""+sql_literal(ref)+""" AND p.prokind IN ('f','p')),'[]'::jsonb));"""
+        read=sql_runner(container,query,check=False)
+        if read.returncode:
+            return {"catalog_error":module["observed_process_failure"](read.stderr)}
+        return json.loads(read.stdout)
+    def source_dependencies(body):
+        return sorted({x for x in re.findall(r"\b[a-z_][a-z_0-9]*\.[a-z_][a-z_0-9]*\b",body,re.I)
+                       if x.partition(".")[0] in schemas})
+    def inspect(incident,key):
+        base={"key":key,"state":"UNKNOWN","dependencies":[],"dependencies_complete":False,
+              "evidence_ref":incident["evidence_ref"],"root_cause_verified":False}
+        if incident["artifact_sha256"]!=artifact:
+            return {**base,"reason":"observation belongs to another source artifact"}
+        if key=="incident":
+            return {**base,"state":"FAILED","dependencies":(["source:"+str(c["line"]) for c in candidates]
+                        + ([producer_node] if producer_gaps else [])),
+                    "dependencies_complete":len(candidates)==1,"observations":incident["observations"]}
+        if key==producer_node and producer_gaps:
+            data=evidence.get(producer_node)
+            if data is None:
+                return {**base,"source_ref":producer_probe,"obligations":producer_gaps,
+                        "reason":"direct obligation readback required"}
+            return {**base,"source_ref":producer_probe,
+                    "evidence_ref":producer_probe+"#"+hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest(),
+                    "producer_readback":data,
+                    "reason":"verify exact producer qualification through competent route; terminal replay may have rolled back"}
+        if key.startswith("source:"):
+            item=next(c for c in candidates if str(c["line"])==key.partition(":")[2])
+            refs=[r for r in item["references"] if r.partition(".")[0] in schemas]
+            return {**base,"source_ref":source_ref+"#L"+str(item["line"]),
+                    "state":"FAILED" if len(candidates)==1 else "UNKNOWN",
+                    "dependencies":["catalog:"+r for r in refs],"localization":item,
+                    "dependencies_complete":False}
+        ref=key.partition(":")[2]
+        if ref not in evidence:
+            return {**base,"source_ref":"pg17://catalog/"+ref,
+                    "reason":"catalog evidence not yet acquired"}
+        data=evidence[ref]
+        definitions=[r.get("definition","") for r in data.get("routines",[])]
+        definitions += [r.get("view_definition") or "" for r in data.get("relations",[])]
+        deps=sorted({r for d in definitions for r in source_dependencies(d) if r!=ref})
+        return {**base,"source_ref":"pg17://catalog/"+ref,
+                "evidence_ref":"pg17://catalog/"+ref+"#"+hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest(),
+                "catalog":{"relations":data.get("relations",[]),
+                           "routine_signatures":[r["signature"] for r in data.get("routines",[])],
+                           "catalog_error":data.get("catalog_error")},
+                "dependencies":["catalog:"+r for r in deps]}
+    class Port:
+        # Existing catalog observation resource ceiling; not repair attempts.
+        investigation_limit=96
+        def inspect(self,incident,key): return inspect(incident,key)
+        def evidence_candidates(self,incident,graph):
+            if incident["artifact_sha256"]!=artifact:
+                return []
+            probes=[]
+            if (producer_gaps and producer_node not in evidence
+                and any(g["node"]==producer_node for g in graph["unresolved"])):
+                probes.append({"probe_ref":producer_probe,"basis_ref":incident["evidence_ref"],
+                    "node":producer_node,"evidence_class":"DIRECT","cost_rank":0,
+                    "available":True,"material":True,"read_only":True})
+            for gap in graph["unresolved"]:
+                key=gap["node"]
+                if not key.startswith("catalog:"):
+                    continue
+                ref=key.partition(":")[2]
+                if ref in evidence or ref.partition(".")[0] not in schemas:
+                    continue
+                parents=[n for n in graph["nodes"].values() if key in n["dependencies"]]
+                direct=next((n for n in parents if n["key"].startswith("source:")),None)
+                basis=direct or next(iter(parents),None)
+                if basis is None:
+                    continue
+                probes.append({"probe_ref":"pg17://catalog/"+ref,"basis_ref":basis["evidence_ref"],
+                    "node":key,"evidence_class":"DECLARED" if direct else "RELATED",
+                    "cost_rank":0,"available":True,"material":True,"read_only":True})
+            return probes
+        def experiment(self,incident,probe):
+            key=probe["node"]
+            if (key==producer_node and producer_gaps and key not in evidence
+                and incident["artifact_sha256"]==artifact and probe["probe_ref"]==producer_probe
+                and len(evidence)<self.investigation_limit):
+                evidence[key]=producer_obligation_readback(container,producer_gaps,sql_runner)
+                result=inspect(incident,key)
+                return {"verified":True,"probe_ref":producer_probe,"evidence_ref":result["evidence_ref"],
+                        "read_only":True,"production_write":False,"paid_model_api_calls":0}
+            ref=key.partition(":")[2]
+            if (incident["artifact_sha256"]!=artifact or ref in evidence or
+                probe["probe_ref"]!="pg17://catalog/"+ref or not key.startswith("catalog:") or
+                ref.partition(".")[0] not in schemas or len(evidence)>=self.investigation_limit):
+                raise RuntimeError("NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+            evidence[ref]=catalog_node(ref)
+            result=inspect(incident,key)
+            return {"verified":True,"probe_ref":probe["probe_ref"],"evidence_ref":result["evidence_ref"],
+                    "read_only":True,"production_write":False,"paid_model_api_calls":0}
+        def attempts_readback(self,mandate):
+            # A CI process is not admission of the parent D07 mandate.
+            return {"verified":False,"mandate":mandate,"reason":"no admitted native recovery carrier in replay"}
+        def record(self,record):
+            print("LF_RECOVERY_INCIDENT="+json.dumps(record,sort_keys=True,ensure_ascii=False),flush=True)
+    # The shared resolver accepts the incident but cannot apply without
+    # verified mandate budget and a competent material repair port.
+    observer=Port()
+    if admitted is not None and callable(getattr(admitted["adapter"],"bind_observer",None)):
+        admitted["adapter"].bind_observer(inspect)
+        bind=getattr(admitted["adapter"],"bind_investigator",None)
+        if callable(bind):
+            bind(observer)
+    return module["receive_external_incident"](inc,observer=observer,admitted=admitted)
+
+
+def replay_governed_migration(container,path,migration_sql,*,admitted=None,
+                              source_root=ROOT,sql_runner=psql):
+    """Run the exact source and forward terminal failure to an admitted port.
+
+    The native owner may supply a runtime factory for an already admitted
+    mandate. Ordinary CI without that context remains observation-only.
+    A successful repair qualifies a different artifact, not the failing HEAD.
+    """
+    prepare=getattr(admitted,"prepare_replay",None)
+    finish=getattr(admitted,"finish_replay",None)
+    if callable(prepare):
+        prepare(container,path,migration_sql)
+    try:
+        result=sql_runner(container,migration_sql,check=False)
+        recovery=None
+        if result.returncode:
+            print(result.stdout + result.stderr,flush=True)
+            if migration_sql!=path.read_text(encoding="utf-8"):
+                raise RuntimeError("NATIVE_SOURCE_WORKTREE_MISMATCH")
+            context=admitted(container,path,result) if callable(admitted) else admitted
+            recovery=trace_terminal_replay_failure(container,path,result,admitted=context,
+                                                   source_root=source_root,sql_runner=sql_runner)
+            if recovery.get("state")=="REVALIDATED":
+                print("LF_GOVERNED_MIGRATION_REVALIDATED candidate_only=true original_replay_failed=true",
+                      flush=True)
+        return result,recovery
+    finally:
+        if callable(finish):
+            finish()
+
 
 def sql_literal(value):
     return "'" + value.replace("'", "''") + "'"
+
+def r_p2_signed_fixture():
+    """Ephemeral local RSA key; never a GitHub credential or a production pin."""
+    def b64(value):
+        return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+    with tempfile.TemporaryDirectory(prefix="lf-r-p2-") as tmp:
+        key = str(pathlib.Path(tmp) / "fixture.pem")
+        subprocess.run(["openssl","genpkey","-algorithm","RSA","-pkeyopt","rsa_keygen_bits:2048","-out",key],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        modulus = subprocess.check_output(["openssl","rsa","-in",key,"-noout","-modulus"], text=True).strip().split("=",1)[1]
+        now = int(time.time())
+        claims = {"iss":"https://token.actions.githubusercontent.com",
+                  "aud":"lf-profiles-governance-caller-v1",
+                  "repository":"cristhianlujan/claude-persona-lf-patch","repository_id":"1244397752",
+                  "repository_owner_id":"259964988","actor_id":"259964988","ref":"refs/heads/main",
+                  "workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",
+                  "event_name":"issues","environment":"lf-edge-deploy","workflow_sha":"a"*40,
+                  "run_id":"999000001","run_attempt":"1","iat":now,"nbf":now-1,"exp":now+180}
+        def sign(material):
+            preimage = (b64(json.dumps({"alg":"RS256","kid":"R_P2_ISOLATED_FIXTURE"},separators=(",",":")).encode())+"."+
+                        b64(json.dumps(material,separators=(",",":")).encode())).encode()
+            signature = subprocess.run(["openssl","dgst","-sha256","-sign",key],input=preimage,capture_output=True,check=True,timeout=10).stdout
+            return preimage.decode()+"."+b64(signature)
+        tokens = {"valid":sign(claims),"other":sign({**claims,"run_id":"999000002"}),
+                  "wrong_owner":sign({**claims,"run_id":"999000003","actor_id":"1"}),
+                  "expired":sign({**claims,"run_id":"999000004","exp":now-1}),
+                  **{"extra"+str(i):sign({**claims,"run_id":str(999000004+i)}) for i in range(1,4)}}
+    sql = ("INSERT INTO private.lf_pg01_oidc_jwks_v1(kid,kty,n,e,issuer,source_ref) VALUES "
+           "('R_P2_ISOLATED_FIXTURE','RSA',decode("+sql_literal(modulus)+",'hex'),decode('010001','hex'),"
+           "'https://token.actions.githubusercontent.com','pg17://ephemeral-test-key');\n")
+    return sql+"\n".join("SET LOCAL lf.r_p2_"+k+" = "+sql_literal(v)+";" for k,v in tokens.items())+"\n"
+
 
 def suite_sql(mutate=False):
     out = ["BEGIN;", "DO $parity$\nBEGIN\n IF EXISTS(SELECT * FROM lf_ops.reglas EXCEPT ALL SELECT * FROM lf_ops.v_reglas_compat_v1 WHERE id IS NOT NULL) OR\n    EXISTS(SELECT * FROM lf_ops.v_reglas_compat_v1 WHERE id IS NOT NULL EXCEPT ALL SELECT * FROM lf_ops.reglas)\n THEN RAISE EXCEPTION 'AM_COEX_LEGACY_PARITY_FAILED'; END IF;\n IF EXISTS(SELECT codigo FROM lf_ops.v_reglas_compat_v1 GROUP BY codigo HAVING count(*)>1)\n THEN RAISE EXCEPTION 'AM_COEX_DUPLICATE_CODE'; END IF;\n RAISE NOTICE 'AM_COEX_LEGACY_PARITY_OK';\nEND $parity$;\n"]
@@ -76,6 +431,47 @@ def suite_sql(mutate=False):
                     f"RAISE NOTICE 'NUCLEO_CI_OK {f}: %', got;"])
     out.extend(["END $gate$;", "ROLLBACK;"])
     return "\n".join(out) + "\n"
+
+def replay_fact_producer_d03_registry(path):
+    """Use the exact PG17 component carrier for the registry-bound D03 DDL.
+
+    The nucleus-only fixture does not own registry qualification or activation.
+    Run the complete existing carrier, including phase A and B negatives, before
+    continuing the independent nucleus regression. No skipped migration or
+    substituted SQL counts as evidence.
+    """
+    sources = list(MIG.glob("*_lf_component_fact_producer_d03_consume_v1.sql"))
+    if sources != [path]:
+        raise RuntimeError("FACT_PRODUCER_D03_REPLAY_SOURCE_NOT_UNIQUE")
+    source_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    with tempfile.TemporaryDirectory(prefix="lf-component-registry-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund",
+                 "@electric-sql/pglite@0.3.16"])
+        result = run_cmd([
+            "node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"),
+            str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
+            str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json"),
+        ], check=False)
+    print(result.stdout + result.stderr, flush=True)
+    prefix = "LF_FACT_PRODUCER_SUCCESSION_PG17_PASS "
+    markers = [line[len(prefix):] for line in result.stdout.splitlines() if line.startswith(prefix)]
+    expected = {
+        "registration_without_activation_preserves_d03",
+        "unqualified_or_wrong_digest_denied", "qualified_base_exact_parity",
+        "accredited_base_before_governed_d03_cutover",
+        "compatible_successor_additive_coverage", "unknown_remains_null",
+        "incompatible_disposition_rejected", "d03_existing_occurrence_identity_preserved",
+        "major_incompatible_line_coexists", "forward_restoration_preserves_d03_and_registry_history",
+    }
+    if result.returncode or len(markers) != 1 or "PASS PG17" not in result.stdout:
+        raise RuntimeError("FACT_PRODUCER_D03_REGISTRY_PG17_FAILED")
+    cases = json.loads(markers[0])
+    if len(cases) != len(expected) or set(cases) != expected:
+        raise RuntimeError("FACT_PRODUCER_D03_REGISTRY_CASES_INCOMPLETE")
+    if hashlib.sha256(path.read_bytes()).hexdigest() != source_sha:
+        raise RuntimeError("FACT_PRODUCER_D03_REPLAY_SOURCE_DRIFT")
+    print("NUCLEO_CI_COMPONENT_REGISTRY_EXACT_PG17_PASS sha256=" + source_sha, flush=True)
+
 
 def replay_paths(relevant):
     paths = {p.name: p for p in MIG.glob("*.sql") if CORE_NAME.fullmatch(p.name)}
@@ -91,6 +487,22 @@ def replay_paths(relevant):
             if not path.is_file():
                 raise RuntimeError(f"NUCLEO_CI_REMOVED_MIGRATION {name}")
             paths[path.name] = path
+    # D07c.3 projection regression consumes the exact published P3b
+    # transition. Replay the source even when only the test/consumer changes.
+    if any(path.endswith("/d06_p3b_transition_pg17.sql") for path in relevant):
+        sources=list(MIG.glob("*_lf_d06_package_enforcement_v1.sql"))
+        if len(sources)!=1:
+            raise RuntimeError("D07_CI_ORDER_PREDECESSOR_NOT_UNIQUE: recover exact P3b source.")
+        paths[sources[0].name]=sources[0]
+    # The occurrence adapter is a successor to the existing private consumer.
+    # Replay both exact sources together for its focused and legacy fixture checks.
+    direct_suffixes = ("_lf_normative_direct_consumption_v1.sql", "_lf_normative_harness_occurrence_adapter_v1.sql")
+    if any(name.endswith(direct_suffixes) for name in paths):
+        for suffix in direct_suffixes:
+            sources = [p for p in MIG.glob("*" + suffix)]
+            if len(sources) != 1:
+                raise RuntimeError("NORMATIVE_OCCURRENCE_PREDECESSOR_NOT_UNIQUE " + suffix)
+            paths[sources[0].name] = sources[0]
     # Replay actual SALY nucleus history and configuration seed/delta sources
     # in migration order. No module allowlists or timestamp-specific dependencies.
     saly_nucleus = re.compile(r"^\d{14}_lf_saly_nucleo_.+\.sql$")
@@ -109,18 +521,299 @@ def replay_paths(relevant):
         if len(predecessors) != 1:
             raise RuntimeError("SALY_MAB_NODE_PREDECESSOR_NOT_UNIQUE " + str(len(predecessors)))
         paths[predecessors[0].name] = predecessors[0]
+    # Adaptive Harness lifecycle extensions replay on top of the actual base lifecycle migration.
+    if any(re.fullmatch(r"\d{14}_lf_harness_lifecycle_(?!generic_v1\.sql).+\.sql", name) for name in paths):
+        base = [p for p in MIG.glob("*.sql") if re.fullmatch(r"\d{14}_lf_harness_lifecycle_generic_v1\.sql", p.name)]
+        if len(base) != 1:
+            raise RuntimeError("HARNESS_LIFECYCLE_BASE_PREDECESSOR_NOT_UNIQUE " + str(len(base)))
+        paths[base[0].name] = base[0]
     return [paths[name] for name in sorted(paths)]
 
-def main():
+def hydrate_normative_producer_replay_dependencies(container, *, materializer_predecessor=None):
+    """Provision exact published schema/source slices for cross-module replay.
+    Disposable PG17 only. No fabricated producer facts, judgments or receipts.
+    Missing/ambiguous sources fail closed; the migration runs unchanged.
+    """
+    def source(suffix):
+        matches = list(MIG.glob("*_" + suffix + ".sql"))
+        if len(matches) != 1:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_SOURCE_NOT_UNIQUE " + suffix)
+        return matches[0].read_text(encoding="utf-8")
+
+    def segment(body, first, last):
+        if body.count(first) != 1 or body.count(last) != 1:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_SOURCE_ANCHOR " + first)
+        start, end = body.index(first), body.index(last)
+        if end <= start:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_SOURCE_ORDER " + first)
+        return body[start:end]
+
+    def relation_missing(name):
+        return psql(container, "SELECT to_regclass(" + sql_literal(name) + ") IS NULL;").stdout.strip() == "t"
+
+    def function_missing(signature):
+        return psql(container, "SELECT to_regprocedure(" + sql_literal(signature) + ") IS NULL;").stdout.strip() == "t"
+
+    psql(container, "CREATE SCHEMA IF NOT EXISTS private;")
+    harness = source("lf_harness_lifecycle_generic_v1")
+    transitions = source("lf_harness_lifecycle_normative_consumption_v1")
+    receipt = source("lf_harness_transition_receipt_binding_v1")
+    ledger = source("lf_evidence_ledger_v1")
+    if relation_missing("public.lf_operation_execution"):
+        schema = (HERE.parent / "adaptive_harness/native_operational_pg17/schema.sql").read_text(encoding="utf-8")
+        definitions = re.findall(r'CREATE TABLE "public"\."lf_operation_execution" \([\s\S]*?\n\);', schema)
+        keys = [line for line in schema.splitlines() if line.startswith('ALTER TABLE "public"."lf_operation_execution" ADD CONSTRAINT "lf_operation_execution_pkey" ')]
+        if len(definitions) != 1 or len(keys) != 1:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_EXECUTION_SCHEMA_UNRESOLVED")
+        psql(container, definitions[0] + "\n" + keys[0])
+    if relation_missing("private.lf_lifecycle_stages_v1"):
+        psql(container, segment(harness, "CREATE TABLE private.lf_lifecycle_stages_v1(", "-- 2. Step -> stage"))
+    if relation_missing("private.lf_execution_pins_v1"):
+        psql(container, segment(harness, "CREATE TABLE private.lf_execution_pins_v1(", "-- 4. Dispatch queue"))
+    if relation_missing("private.lf_harness_dispatch_v1"):
+        psql(container, segment(harness, "CREATE TABLE private.lf_harness_dispatch_v1(", "-- 5. Helpers."))
+    if function_missing("private.lf_sha256_jsonb_v1(jsonb)"):
+        psql(container, segment(harness, "CREATE FUNCTION private.lf_sha256_jsonb_v1(", "CREATE FUNCTION private.lf_execution_pin_current_v1("))
+    if relation_missing("private.lf_execution_transition_receipts_v1"):
+        psql(container, segment(transitions, "CREATE TABLE private.lf_execution_transition_receipts_v1(", "-- 3. Real context"))
+    if psql(container, "SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('private.lf_execution_transition_receipts_v1') AND attname='decision_material' AND NOT attisdropped);").stdout.strip() != "t":
+        psql(container, segment(receipt, "ALTER TABLE private.lf_execution_transition_receipts_v1 ADD COLUMN decision_material", "CREATE OR REPLACE FUNCTION public.lf_execution_transition_decide_v1("))
+    if function_missing("public.lf_execution_stage_context_v1(text,text,text)"):
+        psql(container, segment(transitions, "CREATE FUNCTION public.lf_execution_stage_context_v1(", "-- 4. Transition decision"))
+    if function_missing("public.lf_execution_facts_v1(text,text)"):
+        # Reuse the existing exact definition projection, not its rule rows or
+        # synthetic declaration/authority. The function is not invoked here.
+        fixture = (HERE.parent / "adaptive_harness/native_operational_pg17/d03_stage_context_readback_fixture.sql").read_text(encoding="utf-8")
+        first = "CREATE OR REPLACE FUNCTION public.lf_execution_facts_v1("
+        if fixture.count(first) != 1:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_FACT_SOURCE_UNRESOLVED")
+        body = fixture[fixture.index(first):]
+        finish = body.find("END $function$;")
+        if finish < 0:
+            raise RuntimeError("NORMATIVE_PRODUCER_REPLAY_FACT_SOURCE_END_MISSING")
+        psql(container, body[:finish + len("END $function$;")])
+    if relation_missing("public.lf_capability_registry"):
+        capability = source("lf_capability_registry_destination_resolution_v1")
+        psql(container, segment(capability, "create table public.lf_capability_registry (", "create table public.lf_capability_version_registry ("))
+    if relation_missing("private.lf_evidence_resolver_registry_v1"):
+        psql(container, segment(ledger, "create table private.lf_evidence_resolver_registry_v1 (", "alter table private.lf_evidence_resolver_registry_v1 enable row level security;"))
+        psql(container, "ALTER TABLE private.lf_evidence_resolver_registry_v1 ENABLE ROW LEVEL SECURITY;")
+    # Reuse the published DML, not a second resolver registry. The historical
+    # parent is a read-only official projection, confined to this disposable
+    # database; it is never a synthetic active execution or an effect receipt.
+    snapshot = json.loads((HERE / "resolver_registry_replay_readback.json").read_text(encoding="utf-8"))
+    source_path = ROOT / snapshot["source_path"]
+    if (source_path.parent != MIG or source_path.read_text(encoding="utf-8") != ledger
+            or git("hash-object", str(source_path)).strip() != snapshot["source_blob_sha"]):
+        raise RuntimeError("NORMATIVE_REPLAY_RESOLVER_SOURCE_DRIFT")
+    parents = snapshot["execution_rows"]
+    declared = snapshot["resolver_rows"]
+    if (not parents or not declared
+            or any(p["status"] != "COMPLETED" or p["target_path"] != snapshot["source_path"] for p in parents)
+            or {p["execution_id"] for p in parents} != {r["created_by_execution_id"] for r in declared}
+            or len({r["resolver_id"] for r in declared}) != len(declared)):
+        raise RuntimeError("NORMATIVE_REPLAY_RESOLVER_PROVENANCE_INVALID")
+    parent_cols = ("execution_id", "operation_code", "target_type", "target_code", "target_repo",
+                   "target_path", "status", "created_by_execution_id", "started_at", "completed_at",
+                   "created_at", "updated_at")
+    parent_columns = ",".join(parent_cols)
+    parent_json = sql_literal(json.dumps(parents))
+    psql(container, "INSERT INTO public.lf_operation_execution (" + parent_columns + ") SELECT "
+         + parent_columns + " FROM jsonb_populate_recordset(NULL::public.lf_operation_execution,"
+         + parent_json + "::jsonb) ON CONFLICT (execution_id) DO NOTHING;")
+    # Validate the whole projected row; compare typed values in SQL so
+    # timestamp serialization does not substitute for identity/parity.
+    if psql(container, "SELECT NOT EXISTS(SELECT 1 FROM jsonb_populate_recordset(NULL::public.lf_operation_execution,"
+            + parent_json + "::jsonb) p LEFT JOIN public.lf_operation_execution e USING(execution_id) WHERE "
+            + " OR ".join("e." + c + " IS DISTINCT FROM p." + c for c in parent_cols)
+            + ");").stdout.strip() != "t":
+        raise RuntimeError("NORMATIVE_REPLAY_RESOLVER_PROVENANCE_DRIFT")
+    if psql(container, "SELECT count(*) FROM private.lf_evidence_resolver_registry_v1;").stdout.strip() == "0":
+        psql(container, segment(ledger, "insert into private.lf_evidence_resolver_registry_v1(",
+                                "create or replace function private.fn_lf_evidence_resolver_registry_immutable_v1()"))
+    resolver_cols = ("resolver_id", "provider", "verification_method", "trust_level", "active",
+                     "description", "created_by_execution_id")
+    actual = json.loads(psql(container, "SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY resolver_id),'[]'::jsonb) FROM (SELECT "
+                              + ",".join(resolver_cols) + " FROM private.lf_evidence_resolver_registry_v1) r;").stdout)
+    if actual != sorted(declared, key=lambda r: r["resolver_id"]):
+        raise RuntimeError("NORMATIVE_REPLAY_RESOLVER_DECLARATION_DRIFT")
+    print("NORMATIVE_REPLAY_RESOLVER_DECLARATIONS_VERIFIED count=" + str(len(actual)) + " fixture_only=true effect_authority=false", flush=True)
+    if relation_missing("private.lf_evidence_ledger_v1"):
+        psql(container, segment(ledger, "create table private.lf_evidence_ledger_v1 (", "alter table private.lf_evidence_ledger_v1 enable row level security;"))
+    # Hydrate the entire positive declaration frontier together. Reuse the
+    # official catalog readback and published event-map source, never seed
+    # transitions, producer receipts, judgments or active executions.
+    projection = snapshot["catalog_projection"]
+    for artifact in projection["sources"]:
+        path = ROOT / artifact["path"]
+        if path.parent != MIG or git("hash-object", str(path)).strip() != artifact["blob_sha"]:
+            raise RuntimeError("NORMATIVE_REPLAY_DECLARATION_SOURCE_DRIFT:" + artifact["path"])
+    identifier = re.compile(r"[a-z_][a-z0-9_]*")
+    allowed_types = {"text", "integer", "bigint", "boolean", "jsonb", "text[]", "timestamp with time zone"}
+    def exact_rows(relation, rows, columns):
+        cols = ",".join(columns)
+        value = sql_literal(json.dumps(rows))
+        projected = "SELECT " + cols + " FROM jsonb_populate_recordset(NULL::" + relation + "," + value + "::jsonb)"
+        live = "SELECT " + cols + " FROM " + relation
+        if psql(container, "SELECT NOT EXISTS((" + live + " EXCEPT ALL " + projected + ") UNION ALL ("
+                + projected + " EXCEPT ALL " + live + "));").stdout.strip() != "t":
+            raise RuntimeError("NORMATIVE_REPLAY_CATALOG_DRIFT:" + relation)
+    for table in projection["tables"]:
+        relation = table["relation"]
+        parts = relation.split(".")
+        columns = table["columns"]
+        names = [c["name"] for c in columns]
+        keys = table["primary_key"]
+        if (len(parts) != 2 or parts[0] not in {"public", "private"}
+                or not all(identifier.fullmatch(x) for x in parts + names + keys)
+                or len(set(names)) != len(names) or not set(keys).issubset(names)
+                or any(c["type"] not in allowed_types for c in columns)
+                or any(set(row) != set(names) for row in table["rows"])):
+            raise RuntimeError("NORMATIVE_REPLAY_CATALOG_SHAPE_INVALID:" + relation)
+        # Replay every official column default, including explicit absence.
+        # The isolated runner consumes the catalog readback, not a live DSN.
+        if any("column_default" not in c or
+               (c["column_default"] is not None and
+                (not isinstance(c["column_default"], str) or not c["column_default"].strip()))
+               for c in columns):
+            raise RuntimeError("NORMATIVE_REPLAY_CATALOG_DEFAULT_MISSING:" + relation)
+        if relation_missing(relation):
+            definitions = [
+                c["name"] + " " + c["type"]
+                + (" DEFAULT (" + c["column_default"] + ")" if c["column_default"] is not None else "")
+                + (" NOT NULL" if c["not_null"] else "")
+                for c in columns
+            ]
+            if keys:
+                definitions.append("PRIMARY KEY (" + ",".join(keys) + ")")
+            psql(container, "CREATE TABLE " + relation + "(" + ",".join(definitions) + ");")
+        # Read back the actual catalog before any declaration or successor DML.
+        actual_defaults = json.loads(psql(container,
+            "SELECT coalesce(jsonb_object_agg(a.attname,pg_get_expr(d.adbin,d.adrelid)),'{}'::jsonb) "
+            "FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum "
+            "WHERE a.attrelid=to_regclass(" + sql_literal(relation) + ") "
+            "AND a.attnum>0 AND NOT a.attisdropped;").stdout)
+        expected_defaults = {c["name"]: c["column_default"] for c in columns}
+        if actual_defaults != expected_defaults:
+            drift = sorted(k for k in set(actual_defaults) | set(expected_defaults)
+                           if k not in actual_defaults or k not in expected_defaults
+                           or actual_defaults[k] != expected_defaults[k])
+            raise RuntimeError("NORMATIVE_REPLAY_CATALOG_DEFAULT_DRIFT:" + relation + ":" + ",".join(drift))
+        print("NORMATIVE_REPLAY_CATALOG_DEFAULT_PARITY relation=" + relation
+              + " columns=" + str(len(columns))
+              + " defaults=" + str(sum(v is not None for v in expected_defaults.values())), flush=True)
+        if psql(container, "SELECT count(*) FROM " + relation + ";").stdout.strip() == "0" and table["rows"]:
+            cols = ",".join(names)
+            psql(container, "INSERT INTO " + relation + "(" + cols + ") SELECT " + cols
+                 + " FROM jsonb_populate_recordset(NULL::" + relation + ","
+                 + sql_literal(json.dumps(table["rows"])) + "::jsonb);")
+        exact_rows(relation, table["rows"], names)
+    if relation_missing("private.lf_harness_event_map_v1"):
+        psql(container, segment(transitions, "CREATE TABLE private.lf_harness_event_map_v1(", "-- 2. Append-only transition receipts."))
+    exact_rows("private.lf_harness_event_map_v1", projection["event_map_rows"], ["harness_event", "event_code"])
+    if function_missing("private.lf_step_stage_v1(text,text)"):
+        stage_source = (HERE.parent / "adaptive_harness/native_operational_pg17/d03_stage_context_readback_fixture.sql").read_text(encoding="utf-8")
+        psql(container, segment(stage_source, "CREATE OR REPLACE FUNCTION private.lf_step_stage_v1(",
+                                "CREATE OR REPLACE FUNCTION private.lf_operation_revision_material_v1("))
+    # Install the exact existing stage reader projection and its definitions;
+    # only structural catalog relations, not runtime claims or evidence.
+    if function_missing("private.lf_operation_stage_contract_readback_v1(jsonb)"):
+        schema = (HERE.parent / "adaptive_harness/native_operational_pg17/schema.sql").read_text(encoding="utf-8")
+        stage_source = (HERE.parent / "adaptive_harness/native_operational_pg17/d03_stage_context_readback_fixture.sql").read_text(encoding="utf-8")
+        for relation in ("lf_operation_registry", "lf_operation_step_judge_bindings"):
+            if relation_missing("public." + relation):
+                pattern = r'CREATE TABLE "public"\."' + re.escape(relation) + r'" \([\s\S]*?\n\);'
+                definitions = re.findall(pattern, schema)
+                if len(definitions) != 1:
+                    raise RuntimeError("NORMATIVE_REPLAY_STAGE_SCHEMA_UNRESOLVED:" + relation)
+                psql(container, definitions[0])
+        if relation_missing("private.lf_component_revisions_v1"):
+            definitions = [line for line in stage_source.splitlines() if line.startswith("CREATE TABLE private.lf_component_revisions_v1(")]
+            if len(definitions) != 1:
+                raise RuntimeError("NORMATIVE_REPLAY_COMPONENT_SCHEMA_UNRESOLVED")
+            psql(container, definitions[0])
+        psql(container, "CREATE SCHEMA IF NOT EXISTS extensions; CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;")
+        for signature, first, last in (
+            ("private.lf_component_digest_v1(jsonb)", "private.lf_component_digest_v1(", "private.lf_execution_pin_current_v1("),
+            ("private.lf_execution_pin_current_v1(text,text,text)", "private.lf_execution_pin_current_v1(", "private.lf_step_contract_set_v1("),
+            ("private.lf_step_contract_set_v1(text)", "private.lf_step_contract_set_v1(", "private.lf_step_stage_v1("),
+            ("private.lf_operation_revision_material_v1(text)", "private.lf_operation_revision_material_v1(", "public.lf_operation_revision_sha256_v1("),
+            ("public.lf_operation_revision_sha256_v1(text)", "public.lf_operation_revision_sha256_v1(", "private.lf_operation_revision_material_ref_v1("),
+            ("private.lf_operation_revision_material_ref_v1(text,text,text,text)", "private.lf_operation_revision_material_ref_v1(", "private.lf_operation_stage_contract_readback_v1("),
+            ("private.lf_operation_stage_contract_readback_v1(jsonb)", "private.lf_operation_stage_contract_readback_v1(", "plataforma.nucleo_contexto_consumo_v1("),
+        ):
+            if function_missing(signature):
+                psql(container, segment(stage_source, "CREATE OR REPLACE FUNCTION " + first, "CREATE OR REPLACE FUNCTION " + last))
+    view_name = "public.v_lf_event_contract_provenance_effective_v4"
+    view_source = projection["provenance_view"]["definition"]
+    if relation_missing(view_name):
+        psql(container, "CREATE VIEW " + view_name + " AS " + view_source)
+    view_actual = psql(container, "SELECT pg_get_viewdef(" + sql_literal(view_name) + "::regclass,true);").stdout
+    if re.sub(r"\s+", " ", view_actual.strip()) != re.sub(r"\s+", " ", view_source.strip()):
+        raise RuntimeError("NORMATIVE_REPLAY_EVENT_PROVENANCE_VIEW_DRIFT")
+    view_rows = projection["provenance_view"]["rows"]
+    if not view_rows:
+        raise RuntimeError("NORMATIVE_REPLAY_EVENT_PROVENANCE_EMPTY")
+    exact_rows(view_name, view_rows, list(view_rows[0]))
+    # Successor migrations declare the exact published predecessor source.
+    # Hydrate its DDL/ACL only, not historical rule promotion or authority DML.
+    if materializer_predecessor is not None:
+        predecessor = source(materializer_predecessor)
+        signature = "private.lf_harness_prepare_fact_material_candidate_v1(text,text,text,text,text)"
+        if function_missing(signature):
+            psql(container, segment(predecessor,
+                "CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(",
+                "CREATE OR REPLACE FUNCTION private.lf_harness_normative_reference_snapshot_v1("))
+        if function_missing(signature):
+            raise RuntimeError("NORMATIVE_REPLAY_MATERIALIZER_PREDECESSOR_MISSING")
+        print("NORMATIVE_REPLAY_MATERIALIZER_PREDECESSOR_PRESENT source=" +
+              materializer_predecessor + " fixture_only=true effect_authority=false", flush=True)
+    print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT declarative_registry_verified=true catalog_tables="
+          + str(len(projection["tables"])) + " fixture_only=true effect_authority=false", flush=True)
+
+
+def hydrate_p3b_transition_replay_dependencies(container):
+    """Exact predecessor DDL and existing Train fixture; no live authority."""
+    def source(suffix):
+        matches = list(MIG.glob("*_" + suffix + ".sql"))
+        if len(matches) != 1:
+            raise RuntimeError("D06_P3B_PREDECESSOR_NOT_UNIQUE " + suffix)
+        return matches[0].read_text(encoding="utf-8")
+    def segment(body, first, last):
+        if body.count(first) != 1 or body.count(last) != 1:
+            raise RuntimeError("D06_P3B_PREDECESSOR_ANCHOR " + first)
+        return body[body.index(first):body.index(last)]
+    def missing(relation):
+        return psql(container, "SELECT to_regclass(" + sql_literal(relation) + ") IS NULL;").stdout.strip() == "t"
+    generic = source("lf_harness_lifecycle_generic_v1")
+    receipt = source("lf_harness_lifecycle_normative_consumption_v1")
+    bound = source("lf_harness_transition_receipt_binding_v1")
+    prior = source("lf_harness_normative_producer_materialization_v1")
+    if missing("private.lf_lifecycle_stages_v1"):
+        psql(container, segment(generic, "CREATE TABLE private.lf_lifecycle_stages_v1(", "-- 2. Step -> stage"))
+    if missing("private.lf_execution_transition_receipts_v1"):
+        psql(container, segment(receipt, "CREATE TABLE private.lf_execution_transition_receipts_v1(", "-- 3. Real context"))
+    if psql(container, "SELECT NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='private.lf_execution_transition_receipts_v1'::regclass AND attname='decision_material' AND NOT attisdropped);").stdout.strip() == "t":
+        psql(container, segment(bound, "ALTER TABLE private.lf_execution_transition_receipts_v1 ADD COLUMN decision_material", "CREATE OR REPLACE FUNCTION public.lf_execution_transition_decide_v1("))
+    if psql(container, "SELECT to_regprocedure('private.lf_sha256_jsonb_v1(jsonb)') IS NULL;").stdout.strip() == "t":
+        psql(container, segment(generic, "CREATE FUNCTION private.lf_sha256_jsonb_v1(", "CREATE FUNCTION private.lf_execution_pin_current_v1("))
+    signature = "public.lf_execution_transition_decide_v1(text,text,text,jsonb,jsonb,jsonb)"
+    if psql(container, "SELECT to_regprocedure(" + sql_literal(signature) + ") IS NULL;").stdout.strip() == "t":
+        psql(container, segment(prior, "CREATE OR REPLACE FUNCTION public.lf_execution_transition_decide_v1(", "-- Materialize a successor declaration"))
+        psql(container, "REVOKE ALL ON FUNCTION " + signature + " FROM PUBLIC,anon,authenticated; GRANT EXECUTE ON FUNCTION " + signature + " TO service_role;")
+    print("D06_P3B_PREDECESSOR_REPLAY exact_source=true fixture_only=true", flush=True)
+
+
+def main(*,admitted_recovery=None, argv=None, live_ci=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
     ap.add_argument("--head", required=True)
     ap.add_argument("--force-fail", action="store_true")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     if git("rev-parse", "HEAD").strip() != args.head:
         raise RuntimeError("NUCLEO_CI_HEAD_MISMATCH")
     relevant = changed_core(args.base, args.head)
-    if not relevant and not args.force_fail:
+    if not relevant and not args.force_fail and live_ci is None:
         print("NUCLEO_CI_NOT_APPLICABLE")
         return
     print("NUCLEO_CI_APPLICABLE " + ",".join(relevant), flush=True)
@@ -165,8 +858,80 @@ def main():
                 raise RuntimeError("DPIG03_ORACLE_FIXTURE_MISSING")
             psql(name, dpig03_fixture.read_text())
         replayed_names = [p.name for p in replay]
+        d07_learning_replayed = False
+        # When this PR qualifies the autonomous publication, preserve the exact
+        # preimage for the established MN2 campaign, then replay the actual
+        # migration (rollback and commit) before the final LF/SALY regression.
+        mn2_autonomous = [p for p in replay if p.name.endswith("_lf_nucleo_plataforma_aplicabilidad_autonoma_v1.sql")]
+        mn2_campaign = "sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql" in relevant
+        if len(mn2_autonomous) > 1:
+            raise RuntimeError("MN2_AUTONOMOUS_MIGRATION_NOT_UNIQUE")
         for path in replay:
+            if mn2_campaign and path in mn2_autonomous:
+                continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
+            if re.fullmatch(r"\d{14}_lf_component_fact_producer_d03_consume_v1\.sql", path.name):
+                replay_fact_producer_d03_registry(path)
+                continue
+            if re.fullmatch(r"\d{14}_lf_creator_flexible_r08_v1\.sql", path.name):
+                run_creator_flexible_r08(path)
+                continue
+            if path.name.endswith("_lf_normative_direct_consumption_v1.sql"):
+                psql(name, "CREATE SCHEMA IF NOT EXISTS private;")
+            # The actual governed stage catalog is not part of the Núcleo-only
+            # replay. Hydrate only its exact DDL/seed in isolated PG17, never a
+            # second production catalog. Drop only the disposable source fixture.
+            if path.name.endswith("_lf_nucleo_plataforma_stage_nodes_v1.sql"):
+                stage_sources = list(MIG.glob("*_lf_harness_lifecycle_generic_v1.sql"))
+                if len(stage_sources) != 1:
+                    raise RuntimeError("MN3_STAGE_SOURCE_NOT_UNIQUE")
+                stage_text = stage_sources[0].read_text()
+                start = "CREATE TABLE private.lf_lifecycle_stages_v1("
+                end = "-- 2. Step -> stage"
+                if stage_text.count(start) != 1 or stage_text.count(end) != 1:
+                    raise RuntimeError("MN3_STAGE_SOURCE_ANCHOR")
+                # A Harness lifecycle extension in the same PR already replayed the real stage source.
+                stage_present = psql(name, "SELECT to_regclass('private.lf_lifecycle_stages_v1') IS NOT NULL;").stdout.strip() != "f"
+                if stage_present and stage_sources[0].name not in replayed_names:
+                    raise RuntimeError("MN3_STAGE_FIXTURE_ALREADY_PRESENT")
+                if not stage_present:
+                    psql(name, "CREATE SCHEMA IF NOT EXISTS private;\n" + stage_text[stage_text.index(start):stage_text.index(end)])
+                stage_sql = path.read_text().rstrip()
+                if not stage_sql.startswith("--") or stage_sql.count("\nBEGIN;") != 1 or not stage_sql.endswith("\nCOMMIT;"):
+                    raise RuntimeError("MN3_STAGE_TRANSACTION_BOUNDARY")
+                before = psql(name, "SELECT jsonb_agg(to_jsonb(n) ORDER BY codigo) FROM plataforma.nucleo_nodos n;").stdout
+                if str(path.relative_to(ROOT)) in relevant:
+                    trial = psql(name, stage_sql[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                    print(trial.stdout + trial.stderr, flush=True)
+                    if trial.returncode or "MN3_STAGE_NODES_PASS 13/13" not in trial.stderr or psql(name, "SELECT jsonb_agg(to_jsonb(n) ORDER BY codigo) FROM plataforma.nucleo_nodos n;").stdout != before:
+                        raise RuntimeError("MN3_STAGE_ROLLBACK_FAILED")
+                    mutant_sql = stage_sql.replace("\nBEGIN;", "\nBEGIN;\nUPDATE private.lf_lifecycle_stages_v1 SET nucleo_nodo='ETAPA.ZZT_WRONG' WHERE stage='E1';", 1)
+                    mutant = psql(name, mutant_sql, check=False)
+                    if not mutant.returncode or "MN3_STAGE_SOURCE_DRIFT" not in mutant.stderr or psql(name, "SELECT jsonb_agg(to_jsonb(n) ORDER BY codigo) FROM plataforma.nucleo_nodos n;").stdout != before:
+                        raise RuntimeError("MN3_STAGE_SOURCE_MUTATION_FAILED")
+                    print("MN3_STAGE_ROLLBACK_AND_SOURCE_MUTATION_PASS", flush=True)
+                stage_replay = psql(name, stage_sql, check=False)
+                print(stage_replay.stdout + stage_replay.stderr, flush=True)
+                if stage_replay.returncode or "MN3_STAGE_NODES_PASS 13/13" not in stage_replay.stderr:
+                    raise RuntimeError("MN3_STAGE_REPLAY_FAILED")
+                if psql(name, "SELECT count(*) FROM plataforma.nucleo_nodos WHERE codigo LIKE 'ETAPA.%';").stdout.strip() != "13":
+                    raise RuntimeError("MN3_STAGE_COMMITTED_READBACK_FAILED")
+                print("MN3_STAGE_COMMITTED_READBACK_PASS 13/13", flush=True)
+                if not stage_present:
+                    psql(name, "DROP TABLE private.lf_lifecycle_stages_v1;")
+                continue
+            # A consumer migration outside the Núcleo replays on the minimal LF execution surface, with a
+            # synthetic Train execution for its exact file name so its own authority block runs unchanged.
+            migration_text = path.read_text(encoding="utf-8")
+            normative_replay = ("CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(" in migration_text
+                                and "private.lf_evidence_resolver_registry_v1" in migration_text
+                                and "plataforma.nucleo_regla_versiones" in migration_text)
+            if not normative_replay and not CORE_NAME.fullmatch(path.name) and "lf_router_downstream_authority_validate_v1" in migration_text:
+                psql(name, (HERE / "harness_consumer_pg17.sql").read_text())
+                code = path.name[:-4]
+                psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest) "
+                     f"VALUES ('EXEC-DB-TRAIN-PR1-{code[:14]}-R1','ACTUALIZACION_DB_LF','MIGRATION','{code}','cristhianlujan/claude-persona-lf-patch',"
+                     f"'supabase/migrations/{path.name}','IN_PROGRESS','{{\"producer\":\"lf-migration-merge-train\",\"pr\":\"1\",\"train_run_id\":\"1\"}}') ON CONFLICT DO NOTHING;")
             if "_lf_nucleo_piloto_publicacion_2_v1.sql" in path.name:
                 # Preserve original DP-IG-03 legacy-only cases on their original
                 # screen before publication; after replay run them on unaffected 43.
@@ -743,7 +1508,310 @@ def main():
                 if trial.returncode or trial.stderr.count("SALY_COMPONENT_RESULT ") != 10 or "SALY_COMPONENT_PASS 10/10 judged" not in trial.stderr or psql(name, snapshot).stdout != before:
                     raise RuntimeError("SALY_COMPONENT_ROLLBACK_FAILED")
                 print("SALY_COMPONENT_OUTER_ROLLBACK_PASS", flush=True)
-            replay = psql(name, path.read_text())
+            if "_lf_nucleo_instancia_plataforma_v1.sql" in path.name:
+                source = path.read_text().rstrip()
+                if not source.endswith("\nCOMMIT;"):
+                    raise RuntimeError("PLATAFORMA_TRANSACTION_BOUNDARY")
+                rollback_trial = psql(name, source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(rollback_trial.stdout + rollback_trial.stderr, flush=True)
+                if rollback_trial.returncode or psql(name, "SELECT to_regnamespace('plataforma') IS NULL;").stdout.strip() != "t":
+                    raise RuntimeError("PLATAFORMA_MIGRATION_ROLLBACK_FAILED")
+                print("PLATAFORMA_MIGRATION_ROLLBACK_PASS", flush=True)
+            if "_lf_nucleo_plataforma_zero_cost_only_v1.sql" in path.name:
+                # Certify the empty platform baseline before inserting its first real rule.
+                candidate = (HERE / "plataforma_instance_pg17.sql").read_text()
+                positive = psql(name, candidate, check=False)
+                print(positive.stdout + positive.stderr, flush=True)
+                if (positive.returncode or positive.stderr.count("PLATAFORMA_CORE_PASS ") != 7
+                        or "PLATAFORMA_RLS_PASS 23/23" not in positive.stderr
+                        or "PLATAFORMA_ISOLATION_STRUCTURE_PASS" not in positive.stderr
+                        or "PLATAFORMA_LIFECYCLE_ISOLATION_PASS" not in positive.stderr):
+                    raise RuntimeError("PLATAFORMA_CANDIDATE_TEST_FAILED")
+                clean = "SELECT NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas) AND NOT EXISTS(SELECT 1 FROM plataforma.nucleo_familias) AND NOT EXISTS(SELECT 1 FROM plataforma.nucleo_autoridades);"
+                if psql(name, clean).stdout.strip() != "t":
+                    raise RuntimeError("PLATAFORMA_ROLLBACK_RESIDUE")
+                marker = "DO $test$"
+                if candidate.count(marker) != 1:
+                    raise RuntimeError("PLATAFORMA_MUTATION_ANCHOR")
+                mutant = candidate.replace(marker, "ALTER TABLE plataforma.nucleo_hechos ADD CONSTRAINT zzt_external_fk FOREIGN KEY(campo_id) REFERENCES saly.campos(id);\n" + marker)
+                negative_platform = psql(name, mutant, check=False)
+                print(negative_platform.stdout + negative_platform.stderr, flush=True)
+                if not negative_platform.returncode or "PLATAFORMA_EXTERNAL_FK" not in negative_platform.stderr:
+                    raise RuntimeError("PLATAFORMA_MUTANT_NOT_DETECTED")
+                if psql(name, clean).stdout.strip() != "t" or psql(name, "SELECT NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='zzt_external_fk');").stdout.strip() != "t":
+                    raise RuntimeError("PLATAFORMA_NEGATIVE_ROLLBACK_RESIDUE")
+                print("PLATAFORMA_PG17_PASS 7/7 core suites; RLS 23/23; lifecycle isolation; external FK rejected; rollback clean", flush=True)
+                source = path.read_text().rstrip()
+                if not source.endswith("\nCOMMIT;"):
+                    raise RuntimeError("ZERO_COST_TRANSACTION_BOUNDARY")
+                trial = psql(name, source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(trial.stdout + trial.stderr, flush=True)
+                if (trial.returncode or "ZERO_COST_PROPOSAL_PASS 14/14" not in trial.stderr
+                        or "ZERO_COST_PACKAGE_HASH a877252559e7aa647d26fdeafb72bbcda45d3b1a150d4f7ac948849ab0755b65" not in trial.stderr
+                        or "ZERO_COST_PROMOTION_PASS " not in trial.stderr):
+                    raise RuntimeError("ZERO_COST_ROLLBACK_TRIAL_FAILED")
+                if psql(name, "SELECT NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='ZERO_COST_ONLY');").stdout.strip() != "t":
+                    raise RuntimeError("ZERO_COST_ROLLBACK_RESIDUE")
+                print("ZERO_COST_OUTER_ROLLBACK_PASS", flush=True)
+            if "_lf_nucleo_plataforma_native_executor_v1.sql" in path.name:
+                native_source = path.read_text().rstrip()
+                if not native_source.endswith("\nCOMMIT;"):
+                    raise RuntimeError("NATIVE_TRANSACTION_BOUNDARY")
+                native_trial = psql(name, native_source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(native_trial.stdout + native_trial.stderr, flush=True)
+                if (native_trial.returncode or "NATIVE_PROPOSAL_PASS 22/22" not in native_trial.stderr
+                        or "NATIVE_PACKAGE_HASH 13930165c23ad66117b868232c2ff5012589d75bbeb97ceb910c41a3967401f5" not in native_trial.stderr
+                        or "NATIVE_PROMOTION_PASS " not in native_trial.stderr):
+                    raise RuntimeError("NATIVE_ROLLBACK_TRIAL_FAILED")
+                if psql(name, "SELECT NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='NATIVE_EXECUTOR_PROVENANCE') AND EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo='ZERO_COST_ONLY' AND estado='VIGENTE');").stdout.strip() != "t":
+                    raise RuntimeError("NATIVE_ROLLBACK_RESIDUE")
+                print("NATIVE_OUTER_ROLLBACK_PASS", flush=True)
+            if "_lf_nucleo_plataforma_source_resolution_v1.sql" in path.name:
+                source_resolution = path.read_text().rstrip()
+                if not source_resolution.endswith("\nCOMMIT;"):
+                    raise RuntimeError("SOURCE_TRANSACTION_BOUNDARY")
+                source_trial = psql(name, source_resolution[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(source_trial.stdout + source_trial.stderr, flush=True)
+                if (source_trial.returncode or "SOURCE_PROPOSAL_PASS SOURCE_AUTHORITY_RESOLUTION 16/16" not in source_trial.stderr
+                        or "SOURCE_PROPOSAL_PASS NO_ZIP_MIGRATIONS 17/17" not in source_trial.stderr
+                        or source_trial.stderr.count("SOURCE_PACKAGE_HASH ") != 2
+                        or source_trial.stderr.count("SOURCE_PROMOTION_PASS ") != 2):
+                    raise RuntimeError("SOURCE_ROLLBACK_TRIAL_FAILED")
+                if psql(name, "SELECT count(*)=0 FROM plataforma.nucleo_reglas WHERE codigo IN ('SOURCE_AUTHORITY_RESOLUTION','NO_ZIP_MIGRATIONS');").stdout.strip() != "t":
+                    raise RuntimeError("SOURCE_ROLLBACK_RESIDUE")
+                print("SOURCE_OUTER_ROLLBACK_PASS", flush=True)
+            if "_lf_nucleo_plataforma_exigibilidad_continuidad_v2.sql" in path.name:
+                timing_sql = path.read_text().rstrip()
+                if not timing_sql.endswith("\nCOMMIT;"):
+                    raise RuntimeError("TIMING_TRANSACTION_BOUNDARY")
+                timing_trial = psql(name, timing_sql[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(timing_trial.stdout + timing_trial.stderr, flush=True)
+                if (timing_trial.returncode or timing_trial.stderr.count("EXEC_RULE_PACKAGE_HASH ") != 11
+                        or timing_trial.stderr.count("EXEC_RULE_PROPOSAL_PASS ") != 11
+                        or timing_trial.stderr.count("EXIGIBILITY_PACKAGE_HASH ") != 4
+                        or timing_trial.stderr.count("EXIGIBILITY_PROPOSAL_PASS ") != 4
+                        or timing_trial.stderr.count("TIMING_PROMOTION_PASS ") != 15):
+                    raise RuntimeError("TIMING_ROLLBACK_TRIAL_FAILED")
+                if psql(name, "SELECT count(*)=4 AND count(*) FILTER(WHERE version=1 AND estado='PUBLICADA' AND vigente_hasta IS NULL)=4 FROM plataforma.nucleo_regla_versiones;").stdout.strip() != "t":
+                    raise RuntimeError("TIMING_ROLLBACK_RESIDUE")
+                print("TIMING_OUTER_ROLLBACK_PASS", flush=True)
+            if "_lf_nucleo_plataforma_construction_safeguards_v1.sql" in path.name:
+                # Synthetic PG17 source fixture only: exact readback values from canonical ADRs.
+                # This proves source binding behavior, not live authority.
+                psql(name, """CREATE SCHEMA IF NOT EXISTS transversal;
+CREATE TABLE transversal.decision_log (adr text PRIMARY KEY, estado text NOT NULL, decision text NOT NULL);
+INSERT INTO transversal.decision_log VALUES
+('ADR-EKB-007','vigente','Todo trabajo operativo o handoff comienza verificando herramientas y scopes mediante discovery y una operación mínima real. El agente no puede asumir ni disponibilidad ni ausencia de acceso.'),
+('ADR-EKB-035','vigente','Ante defectos cuya causa o solución no esté demostrada, separar obligatoriamente HYPOTHESIS → ISOLATED_EXPERIMENT → VERIFIED/REJECTED → IMPLEMENTATION → REGRESSION → AUDIT. No modificar código productivo por una solución plausible. Para el frente OCR/visión, los 12 casos observados funcionan como microbenchmark causal fijo y sólo una técnica que demuestre mejora de familia sin regresiones pasa a implementación.');""")
+                safeguards_sql = path.read_text().rstrip()
+                if not safeguards_sql.endswith("\nCOMMIT;"):
+                    raise RuntimeError("SAFEGUARDS_TRANSACTION_BOUNDARY")
+                fingerprint_query = """SELECT jsonb_build_object('rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM plataforma.nucleo_reglas r),'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),'facts',(SELECT jsonb_agg(to_jsonb(h) ORDER BY codigo) FROM plataforma.nucleo_hechos h),'families',(SELECT jsonb_agg(to_jsonb(f) ORDER BY codigo) FROM plataforma.nucleo_familias f),'authorities',(SELECT jsonb_agg(to_jsonb(a) ORDER BY codigo) FROM plataforma.nucleo_autoridades a),'vocab',(SELECT jsonb_agg(to_jsonb(v) ORDER BY familia,hecho) FROM plataforma.nucleo_familia_vocabulario v));"""
+                before = psql(name, fingerprint_query).stdout.strip()
+                if psql(name, "SELECT count(*)=15 FROM plataforma.nucleo_reglas WHERE estado='VIGENTE';").stdout.strip() != "t":
+                    raise RuntimeError("SAFEGUARDS_WRONG_BASELINE")
+                authority_negative = safeguards_sql.replace("BEGIN;\n", "BEGIN;\nUPDATE transversal.decision_log SET decision=decision||' alterada' WHERE adr='ADR-EKB-007';\n", 1)
+                negative = psql(name, authority_negative, check=False)
+                if not negative.returncode or "SAFEGUARDS_ADR_NOT_CURRENT" not in negative.stderr:
+                    raise RuntimeError("SAFEGUARDS_AUTHORITY_MUTATION_NOT_REJECTED")
+                if psql(name, fingerprint_query).stdout.strip() != before:
+                    raise RuntimeError("SAFEGUARDS_NEGATIVE_RESIDUE")
+                trial = psql(name, safeguards_sql[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(trial.stdout + trial.stderr, flush=True)
+                if (trial.returncode or trial.stderr.count("SAFEGUARDS_PACKAGE_HASH ") != 28
+                        or trial.stderr.count("SAFEGUARDS_PROPOSAL_PASS ") != 28
+                        or trial.stderr.count("SAFEGUARDS_PROMOTION_PASS ") != 28):
+                    raise RuntimeError("SAFEGUARDS_TRIAL_FAILED")
+                observed_cases = [line.split()[-1] for line in trial.stderr.splitlines()
+                                  if "NOTICE:  SAFEGUARDS_PROPOSAL_PASS " in line]
+                if (len(observed_cases) != 28 or any(int(c.split("/")[0]) != int(c.split("/")[1]) for c in observed_cases)
+                        or sum(int(c.split("/")[0]) for c in observed_cases) != 370):
+                    raise RuntimeError("SAFEGUARDS_CASE_CENSUS_MISMATCH")
+                if psql(name, fingerprint_query).stdout.strip() != before:
+                    raise RuntimeError("SAFEGUARDS_OUTER_ROLLBACK_RESIDUE")
+                print("SAFEGUARDS_OUTER_ROLLBACK_PASS 28 promotions / 370 cases / 114 missing facts; authority tampering rejected", flush=True)
+            if "_lf_nucleo_plataforma_construction_safeguards_v1.sql" in path.name:
+                before_safeguards_predecessors = psql(name, """SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v;""").stdout.strip()
+            # Final MN2 delta: exact transaction rollback and isolated commit, no new consumer activation.
+            mn2_final_focal = (path.name.endswith("_lf_nucleo_plataforma_aplicabilidad_final_v1.sql")
+                               and str(path.relative_to(ROOT)) in relevant)
+            if mn2_final_focal:
+                snapshot = """SELECT jsonb_build_object(
+                    'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),
+                    'tests',(SELECT jsonb_agg(to_jsonb(t) ORDER BY regla,version,n) FROM plataforma.nucleo_regla_pruebas t),
+                    'judgments',(SELECT jsonb_agg(to_jsonb(j) ORDER BY id) FROM plataforma.nucleo_juicios j),
+                    'evaluations',(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM plataforma.nucleo_evaluaciones e));"""
+                prior = psql(name, snapshot).stdout
+                source = path.read_text().rstrip()
+                if not source.endswith("\nCOMMIT;") or source.count("\nCOMMIT;") != 1:
+                    raise RuntimeError("MN2_FINAL_TRANSACTION_BOUNDARY")
+                trial = psql(name, source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+                print(trial.stdout + trial.stderr, flush=True)
+                if (trial.returncode or trial.stderr.count("MN2_FINAL_PUBLISHED ") != 2
+                        or "MN2_FINAL_PUBLICATION_PASS rules=2 cases=23 current=43" not in trial.stderr
+                        or psql(name, snapshot).stdout != prior):
+                    raise RuntimeError("MN2_FINAL_OUTER_ROLLBACK_FAILED")
+                print("MN2_FINAL_OUTER_ROLLBACK_PASS 2/2, 23/23", flush=True)
+            # A cross-module producer migration needs the existing Harness
+            # source projection as well as the actual Núcleo catalog. Do not
+            # drop it from replay or synthesize a successful normative receipt.
+            migration_sql = path.read_text(encoding="utf-8")
+            if path.name.endswith("_lf_d06_package_enforcement_v1.sql"):
+                p3b_source = (HERE.parent / "transversal_assets/d06_package_enforcement_v1.sql").read_text(encoding="utf-8").strip()
+                if migration_sql.split("-- BEGIN EXACT P3 CONSUMER (parity verified in PG17)\n")[1].split("\n-- END EXACT P3 CONSUMER")[0].strip() != p3b_source:
+                    raise RuntimeError("D06_P3B_CONSUMER_SOURCE_DRIFT")
+                hydrate_p3b_transition_replay_dependencies(name)
+            # Resolve declared DDL predecessor by unique source suffix and
+            # chronological order. No PR/hash, runtime writes or fake receipt.
+            marker = "-- LF_NORMATIVE_REPLAY_DDL_PREDECESSOR:"
+            declarations = [line for line in migration_sql.splitlines()
+                            if line.startswith(marker)]
+            if declarations:
+                if len(declarations) != 1:
+                    raise RuntimeError("NORMATIVE_REPLAY_PREDECESSOR_DECLARATION_NOT_UNIQUE")
+                match = re.fullmatch(re.escape(marker) + r" (lf_[a-z0-9_]+)", declarations[0])
+                if not match:
+                    raise RuntimeError("NORMATIVE_REPLAY_PREDECESSOR_DECLARATION_INVALID")
+                predecessor = match.group(1)
+                sources = list(MIG.glob("*_" + predecessor + ".sql"))
+                if len(sources) != 1 or sources[0].name >= path.name:
+                    raise RuntimeError("NORMATIVE_REPLAY_PREDECESSOR_SOURCE_UNRESOLVED")
+                hydrate_normative_producer_replay_dependencies(name, materializer_predecessor=predecessor)
+            elif ("CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(" in migration_sql
+                    and "private.lf_evidence_resolver_registry_v1" in migration_sql
+                    and "plataforma.nucleo_regla_versiones" in migration_sql):
+                hydrate_normative_producer_replay_dependencies(name)
+                if "lf_router_downstream_authority_validate_v1" in migration_sql:
+                    # Existing isolated Train transport fixture, after the full schema.
+                    transport = (HERE / "harness_consumer_pg17.sql").read_text()
+                    authority_start = "CREATE OR REPLACE FUNCTION public.lf_router_downstream_authority_validate_v1("
+                    if transport.count(authority_start) != 1:
+                        raise RuntimeError("NORMATIVE_REPLAY_TRAIN_FIXTURE_SOURCE_UNRESOLVED")
+                    psql(name, transport[transport.index(authority_start):])
+                    code = path.stem
+                    fixture_pr = str(uuid.uuid4().int % (10**12) + 1)
+                    fixture_run = str(uuid.uuid4().int % (10**12) + 1)
+                    fixture_id = "EXEC-DB-TRAIN-PR" + fixture_pr + "-" + code[:14] + "-R" + fixture_run
+                    manifest = {"producer": "lf-migration-merge-train", "pr": fixture_pr,
+                                "train_run_id": fixture_run, "fixture_only": True, "effect_authority": False}
+                    values = [fixture_id, "ACTUALIZACION_DB_LF", "MIGRATION", code,
+                              git("config", "--get", "remote.origin.url").strip(), str(path.relative_to(ROOT)),
+                              "IN_PROGRESS", json.dumps(manifest), fixture_id]
+                    psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
+                         "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
+                         + ",".join(sql_literal(x) for x in values) + ");")
+            r_p2 = path.name.endswith("_lf_nucleo_rules_as_data_oidc_v1.sql")
+            if r_p2:
+                psql(name, (ROOT / "supabase/tests/lf_nucleo_rules_oidc_dependencies_pg17.sql").read_text(encoding="utf-8"))
+            r_p1 = path.name.endswith("_lf_nucleo_rules_as_data_p1_v1.sql")
+            r_p1b = path.name.endswith("_lf_nucleo_rules_as_data_p1b_v1.sql")
+            if r_p1 or r_p1b:
+                r_p1_snapshot = """SELECT jsonb_build_object(
+                    'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),
+                    'applications',(SELECT jsonb_agg(to_jsonb(a) ORDER BY regla,nodo) FROM plataforma.nucleo_aplicaciones a),
+                    'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM plataforma.nucleo_reglas r));"""
+                r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
+            if path.name.endswith("_lf_d07_ci_learning_v1.sql"):
+                # The reduced Núcleo DB has no full pipeline EKB writer substrate.
+                # Replay this exact migration on the existing full native clone,
+                # with the original writer, gate-negative and idempotence readback.
+                # Do not replace the writer or omit migration execution.
+                bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
+                bridge["qualify"](name,ROOT,psql)
+                d07_learning_replayed = True
+                print("D07_LEARNING_MIGRATION_REPLAY_PASS exact_source=true isolated_clone=true",flush=True)
+                continue
+            replay,recovery = replay_governed_migration(
+                name,path,migration_sql,admitted=admitted_recovery)
+            if replay.returncode:
+                # A repaired sandbox artifact is not an exact-HEAD PASE PASS.
+                # The admitted port owns continuation and independent revalidation.
+                replay.check_returncode()
+            if r_p1:
+                if psql(name, r_p1_snapshot).stdout.strip() != r_p1_before:
+                    raise RuntimeError("R_P1_RULE_HISTORY_DRIFT")
+                r_p1_test = ROOT / "supabase/tests/lf_rules_as_data_p1_pg17.sql"
+                r_p1_result = psql(name, r_p1_test.read_text(encoding="utf-8"), check=False)
+                print(r_p1_result.stdout + r_p1_result.stderr, flush=True)
+                if (r_p1_result.returncode or "R_P1_E1_E2_E3_PG17_PASS 16/16" not in r_p1_result.stderr
+                        or psql(name, r_p1_snapshot).stdout.strip() != r_p1_before):
+                    raise RuntimeError("R_P1_PG17_OR_HISTORY_FAILED")
+            if r_p1b:
+                if psql(name, r_p1_snapshot).stdout.strip() != r_p1_before:
+                    raise RuntimeError("R_P1B_RULE_HISTORY_DRIFT")
+                r_p1b_result = psql(name, (ROOT / "supabase/tests/lf_rules_as_data_p1b_pg17.sql").read_text(encoding="utf-8"), check=False)
+                print(r_p1b_result.stdout + r_p1b_result.stderr, flush=True)
+                if (r_p1b_result.returncode or "R_P1B_PG17_PASS 29/29" not in r_p1b_result.stderr
+                        or psql(name, r_p1_snapshot).stdout.strip() != r_p1_before):
+                    raise RuntimeError("R_P1B_PG17_OR_HISTORY_FAILED")
+            if r_p2:
+                parser = run_cmd(["python3","-m","unittest","discover","-s",str(HERE.parent / "profile_execution_runtime"),"-p","test_profile_resume_issue_request.py"],check=False)
+                print(parser.stdout+parser.stderr,flush=True)
+                if parser.returncode:
+                    raise RuntimeError("R_P2_ISSUE_PARSER_FAILED")
+                source = (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text(encoding="utf-8")
+                r_p2_result = psql(name, source.replace("BEGIN;", "BEGIN;\n"+r_p2_signed_fixture(),1), check=False)
+                print(r_p2_result.stdout + r_p2_result.stderr, flush=True)
+                if r_p2_result.returncode or "R_P2_PG17_PASS 12/12" not in r_p2_result.stderr:
+                    raise RuntimeError("R_P2_PG17_FAILED")
+            if path.name.endswith("_lf_nucleo_ci_observation_v1.sql"):
+                # Hydrate the existing timestamp parser only if the isolated
+                # catalog lacks it. Replay its exact prior source, not a
+                # rewritten candidate validator or a substitute parser.
+                if psql(name, "SELECT to_regprocedure('private.fn_lf_try_timestamptz(text)') IS NULL;").stdout.strip() == "t":
+                    dependency = (ROOT / "sandbox/lf_contract_gate_test/PR93_V7_RUNTIME_BASE.sql").read_text(encoding="utf-8")
+                    first = "create or replace function private.fn_lf_try_timestamptz(p_value text)"
+                    if dependency.count(first) != 1:
+                        raise RuntimeError("R_P2B_TIMESTAMP_DEPENDENCY_SOURCE_UNRESOLVED")
+                    a = dependency.index(first)
+                    b = dependency.index("$function$;", a) + len("$function$;")
+                    psql(name, dependency[a:b])
+                    print("R_P2B_TIMESTAMP_DEPENDENCY_HYDRATED exact prior source", flush=True)
+                requests = [json.loads((HERE / "r_p2b" / file).read_text(encoding="utf-8"))
+                            for file in ("ci_pending.json", "ci_stalled.json", "ci_rejected.json")]
+                source = (ROOT / "supabase/tests/lf_nucleo_ci_observation_pg17.sql").read_text(encoding="utf-8")
+                probe = psql(name, source.replace("BEGIN;", "BEGIN;\nSET LOCAL lf.r_p2b_requests = "
+                             + sql_literal(json.dumps(requests, ensure_ascii=False)) + ";", 1), check=False)
+                print(probe.stdout + probe.stderr, flush=True)
+                common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+                report = common["ValidationReport"](("pg17", "coverage"), name="nucleo-ci-observation")
+                report.check("pg17", probe.returncode == 0, "R_P2B_PG17_FAILED", {"action": "Correct the reported PG17 failure and rerun exact source"})
+                report.check("coverage", "R_P2B_PG17_PASS 36/36" in probe.stderr, "R_P2B_CASES_INCOMPLETE",
+                             {"action": "Execute every exact CI observation and proposal case"})
+                report.raise_if_failed()
+            if path.name.endswith("_lf_nucleo_rule_governed_judgement_v1.sql"):
+                source = (ROOT / "supabase/tests/lf_nucleo_rule_governed_judgement_pg17.sql").read_text(encoding="utf-8")
+                probe = psql(name, source.replace("BEGIN;", "BEGIN;\n"+r_p2_signed_fixture(),1), check=False)
+                print(probe.stdout+probe.stderr, flush=True)
+                common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+                report = common["ValidationReport"](("pg17","coverage"), name="nucleo-judgement")
+                report.check("pg17", probe.returncode == 0, "R_P2A_PG17_FAILED", {"action":"Correct causal PG17 failure and rerun exact source"})
+                report.check("coverage","R_P2A_PG17_PASS 7/7" in probe.stderr,"R_P2A_CASES_INCOMPLETE",{"action":"Execute all judgement cases"})
+                report.raise_if_failed()
+            if mn2_final_focal:
+                print(replay.stdout + replay.stderr, flush=True)
+                if (replay.stderr.count("MN2_FINAL_PUBLISHED ") != 2
+                        or "MN2_FINAL_PUBLICATION_PASS rules=2 cases=23 current=43" not in replay.stderr):
+                    raise RuntimeError("MN2_FINAL_COMMITTED_REPLAY_FAILED")
+                committed = psql(name, """SELECT count(*)=43 AND count(*) FILTER(WHERE ficha->'aplicabilidad'->>'binding_state'='UNBOUND')=43
+                    FROM plataforma.nucleo_regla_versiones WHERE estado='PUBLICADA' AND vigente_hasta IS NULL;""").stdout.strip()
+                if committed != "t":
+                    raise RuntimeError("MN2_FINAL_COMMITTED_READBACK_FAILED")
+                print("MN2_FINAL_COMMITTED_READBACK_PASS 43/43 isolated", flush=True)
+            if "_lf_nucleo_plataforma_construction_safeguards_v1.sql" in path.name:
+                print(replay.stdout + replay.stderr, flush=True)
+                if replay.stderr.count("SAFEGUARDS_PROMOTION_PASS ") != 28:
+                    raise RuntimeError("SAFEGUARDS_COMMITTED_PROMOTION_COUNT")
+                committed = psql(name, """SELECT count(*)=43 AND count(*) FILTER(WHERE plazo_dias=0 AND publicada_desde=exigible_desde)=43 FROM plataforma.nucleo_regla_versiones WHERE estado='PUBLICADA' AND vigente_hasta IS NULL;""").stdout.strip()
+                if committed != "t":
+                    raise RuntimeError("SAFEGUARDS_COMMITTED_READBACK_FAILED")
+                import json
+                old_versions = json.loads(before_safeguards_predecessors)
+                after_versions = json.loads(psql(name, """SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v;""").stdout.strip())
+                old_codes = {v["regla"] for v in old_versions}
+                if [v for v in after_versions if v["regla"] in old_codes] != old_versions:
+                    raise RuntimeError("SAFEGUARDS_PREDECESSOR_DRIFT")
+                print("SAFEGUARDS_COMMITTED_READBACK_PASS 43 immediate; 15 predecessor rules preserved", flush=True)
             if path.name[15:] == "lf_saly_nucleo_juicios_componente_tanda10_v1.sql":
                 print(replay.stdout + replay.stderr, flush=True)
                 if replay.stderr.count("SALY_COMPONENT_RESULT ") != 10 or "SALY_COMPONENT_PASS 10/10 judged" not in replay.stderr:
@@ -1008,6 +2076,420 @@ def main():
             if conc.returncode or "PROCESOS_CONC_PASS" not in conc.stdout:
                 raise RuntimeError("PROCESOS_SALY_CONCURRENCY_FAILED")
             print("PROCESOS_SALY_PG17_PASS", flush=True)
+        if any("_lf_nucleo_instancia_plataforma_v1.sql" in n for n in replayed_names) and not any("_lf_nucleo_plataforma_zero_cost_only_v1.sql" in n for n in replayed_names):
+            candidate = (HERE / "plataforma_instance_pg17.sql").read_text()
+            positive = psql(name, candidate, check=False)
+            print(positive.stdout + positive.stderr, flush=True)
+            if (positive.returncode or positive.stderr.count("PLATAFORMA_CORE_PASS ") != 7
+                    or "PLATAFORMA_RLS_PASS 23/23" not in positive.stderr
+                    or "PLATAFORMA_ISOLATION_STRUCTURE_PASS" not in positive.stderr
+                    or "PLATAFORMA_LIFECYCLE_ISOLATION_PASS" not in positive.stderr):
+                raise RuntimeError("PLATAFORMA_CANDIDATE_TEST_FAILED")
+            clean = "SELECT NOT EXISTS(SELECT 1 FROM plataforma.nucleo_reglas) AND NOT EXISTS(SELECT 1 FROM plataforma.nucleo_familias) AND NOT EXISTS(SELECT 1 FROM plataforma.nucleo_autoridades);"
+            if psql(name, clean).stdout.strip() != "t":
+                raise RuntimeError("PLATAFORMA_ROLLBACK_RESIDUE")
+            marker = "DO $test$"
+            if candidate.count(marker) != 1:
+                raise RuntimeError("PLATAFORMA_MUTATION_ANCHOR")
+            mutant = candidate.replace(marker, "ALTER TABLE plataforma.nucleo_hechos ADD CONSTRAINT zzt_external_fk FOREIGN KEY(campo_id) REFERENCES saly.campos(id);\n" + marker)
+            negative_platform = psql(name, mutant, check=False)
+            print(negative_platform.stdout + negative_platform.stderr, flush=True)
+            if not negative_platform.returncode or "PLATAFORMA_EXTERNAL_FK" not in negative_platform.stderr:
+                raise RuntimeError("PLATAFORMA_MUTANT_NOT_DETECTED")
+            if psql(name, clean).stdout.strip() != "t" or psql(name, "SELECT NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='zzt_external_fk');").stdout.strip() != "t":
+                raise RuntimeError("PLATAFORMA_NEGATIVE_ROLLBACK_RESIDUE")
+            print("PLATAFORMA_PG17_PASS 7/7 core suites; RLS 23/23; lifecycle isolation; external FK rejected; rollback clean", flush=True)
+        if "sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql" in relevant:
+            # Candidate proof only: no deploy and no grants outside the disposable DB.
+            mn2 = HERE / "mn2_applicability_pg17.sql"
+            fingerprint = """SELECT encode(sha256(convert_to(jsonb_build_object(
+              'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),
+              'config',(SELECT jsonb_agg(to_jsonb(g) ORDER BY scope,config_key,valid_from) FROM plataforma.config_global g),
+              'contracts',(SELECT jsonb_agg(to_jsonb(c) ORDER BY puerta,version) FROM plataforma.nucleo_contratos c),
+              'eval_fn',pg_get_functiondef('plataforma.nucleo_eval_v1(jsonb,jsonb)'::regprocedure),
+              'hash_fn',pg_get_functiondef('plataforma.nucleo_hash_paquete_v1(text,integer)'::regprocedure),
+              'proposal_fn',pg_get_functiondef('plataforma.nucleo_regla_proponer_v1(jsonb,boolean)'::regprocedure),
+              'helpers',(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname='plataforma' AND p.proname IN ('nucleo_particion_condicion_valida_v1','nucleo_paquete_historico_ref_v1','nucleo_parametro_historico_ref_v1','nucleo_aplicabilidad_grupos_v1','nucleo_aplicabilidad_current_v1','nucleo_aplicabilidad_resultado_v1','nucleo_detalle_historico_v1','nucleo_condicion_parametros_fijados_v1','nucleo_evaluacion_historica_v1','nucleo_consumo_listar_v1','nucleo_consumo_paquete_v1','nucleo_consumo_paquete_releer_v1','nucleo_contexto_consumo_v1','nucleo_momento_coincide_v1','nucleo_consumo_decision_calcular_v1','nucleo_aplicabilidad_metadata_problema_v1','nucleo_recibo_fuente_releer_v1','nucleo_hecho_fuente_resolver_v1','nucleo_vinculo_hijo_releer_v1','nucleo_paquetes_padre_hijo_v1','nucleo_consumo_desde_recibos_v1'))
+            )::text,'UTF8')),'hex');"""
+            before_mn2 = psql(name, fingerprint).stdout.strip()
+            trial = psql(name, mn2.read_text(), check=False)
+            print(trial.stdout + trial.stderr, flush=True)
+            if trial.returncode or "MN2_HELPERS_PASS 18/18" not in trial.stderr or "MN2_HASH_BINDING_PASS 7/7" not in trial.stderr or "MN2_SELECTION_PASS 10/10" not in trial.stderr or "MN2_CURRENT_PASS 8/8" not in trial.stderr or "MN2_FACT_TRANSITION_PASS 10/10" not in trial.stderr or "MN2_HISTORICAL_PASS 10/10" not in trial.stderr or "MN2_LIST_PASS 9/9" not in trial.stderr or "MN2_PACKAGE_PASS 7/7" not in trial.stderr or "MN2_ADAPTER_PASS 7/7" not in trial.stderr or "MN2_DECISION_PASS 6/6" not in trial.stderr:
+                raise RuntimeError("MN2_PG17_FAILED")
+            if psql(name, fingerprint).stdout.strip() != before_mn2:
+                raise RuntimeError("MN2_ROLLBACK_RESIDUE")
+            print("MN2_PG17_PASS 92/92; isolated rollback", flush=True)
+            release = HERE / "mn2_release_candidate_rollback.sql"
+            # Verify the standalone normative design against the real Núcleo replay,
+            # without a producer, carrier, event mapping or fabricated authority.
+            design = HERE / "mn2_normative_obligations_design_v1.json"
+            design_sql = "CREATE TEMP TABLE mn2_design_doc(doc jsonb) ON COMMIT DROP;\nINSERT INTO mn2_design_doc VALUES (" + sql_literal(design.read_text()) + "::jsonb);\n"
+            design_sql += r"""
+DO $normative_design$
+DECLARE d jsonb;r jsonb;g jsonb;req jsonb;sub0 jsonb;v record;paths jsonb;actual jsonb;
+ rc int:=0;gc int:=0;fc int:=0;nrules int;tc int:=0;pc int:=0;meta jsonb;proposal jsonb;result0 jsonb;
+ t record;original jsonb;group_value jsonb;combined boolean;negative0 jsonb;
+ candidate record; prior_digest text;candidate_digest text; candidate_tests jsonb;old_tests jsonb;registered int:=0;blocked_count int:=0;
+BEGIN
+ SELECT doc INTO STRICT d FROM mn2_design_doc;
+ IF d->>'schema_version' IS DISTINCT FROM 'MN2_NORMATIVE_OBLIGATIONS_DESIGN_V1'
+ OR d->>'state' IS DISTINCT FROM 'CANDIDATE_DESIGN_NOT_PUBLISHED'
+ OR jsonb_typeof(d->'rules') IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_CONTRACT';END IF;
+ SELECT count(*) INTO nrules FROM plataforma.nucleo_regla_versiones WHERE estado='PUBLICADA' AND vigente_hasta IS NULL;
+ IF jsonb_array_length(d->'rules')<>nrules OR nrules<>(SELECT count(DISTINCT x->>'rule_code') FROM jsonb_array_elements(d->'rules') x)
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_COVERAGE %',nrules;END IF;
+ FOR r IN SELECT value FROM jsonb_array_elements(d->'rules') LOOP
+  SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones WHERE regla=r->>'rule_code'
+   AND version=(r->>'revision')::int AND estado='PUBLICADA' AND vigente_hasta IS NULL;
+  IF v.hash IS DISTINCT FROM r->>'version_hash' OR v.condicion IS DISTINCT FROM r->'condition_tree'
+   OR v.efecto IS DISTINCT FROM r->>'effect' OR nullif(btrim(r->>'rule_scope_semantic'),'') IS NULL
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_SOURCE_DRIFT %',v.regla;END IF;
+  SELECT jsonb_agg(value->'condition_path') INTO paths FROM jsonb_array_elements(r->'groups');
+  IF plataforma.nucleo_particion_condicion_valida_v1(v.condicion,paths) IS NOT TRUE
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_PARTITION %',v.regla;END IF;
+  FOR g IN SELECT value FROM jsonb_array_elements(r->'groups') LOOP
+   sub0:=v.condicion#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path'));
+   SELECT coalesce(jsonb_agg(k ORDER BY k COLLATE "C"),'[]'::jsonb) INTO actual
+    FROM (SELECT DISTINCT x.value#>>'{}' AS k FROM jsonb_path_query(sub0,'$.**.hecho') AS x(value)) a;
+   IF actual IS DISTINCT FROM g->'required_facts' OR jsonb_array_length(g->'requirements')<>jsonb_array_length(actual)
+   OR (SELECT count(DISTINCT x->>'fact_code') FROM jsonb_array_elements(g->'requirements') x)<>jsonb_array_length(actual)
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_FACT_COVERAGE % %',v.regla,g->'condition_path';END IF;
+   FOR req IN SELECT value FROM jsonb_array_elements(g->'requirements') LOOP
+    IF NOT actual ? (req->>'fact_code') OR nullif(btrim(req->>'when_due_semantic'),'') IS NULL
+    OR NOT EXISTS (SELECT 1 FROM plataforma.nucleo_hechos h WHERE h.codigo=req->>'fact_code' AND h.tipo_dato=req->>'value_type')
+    THEN RAISE EXCEPTION 'MN2_NORMATIVE_DESIGN_FACT % %',v.regla,req;END IF;
+    fc:=fc+1;
+   END LOOP;
+   gc:=gc+1;
+  END LOOP;
+  -- Existing rule tests are the normative oracle, not invented caller observations.
+  FOR t IN SELECT * FROM plataforma.nucleo_regla_pruebas WHERE regla=v.regla AND version=v.version ORDER BY n LOOP
+   original:=plataforma.nucleo_eval_v1(v.condicion,t.entrada);
+   IF original IS DISTINCT FROM t.esperado OR jsonb_typeof(original) IS DISTINCT FROM 'boolean'
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_ORACLE_DRIFT % %',v.regla,t.n;END IF;
+   combined:=false;
+   FOR g IN SELECT value FROM jsonb_array_elements(r->'groups') LOOP
+    sub0:=v.condicion#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path'));
+    group_value:=plataforma.nucleo_eval_v1(sub0,t.entrada);
+    IF jsonb_typeof(group_value) IS DISTINCT FROM 'boolean'
+     THEN RAISE EXCEPTION 'MN2_NORMATIVE_GROUP_TYPE % %',v.regla,t.n;END IF;
+    combined:=combined OR (group_value='true'::jsonb);
+   END LOOP;
+   IF to_jsonb(combined) IS DISTINCT FROM original THEN RAISE EXCEPTION 'MN2_NORMATIVE_GROUP_PARITY % %',v.regla,t.n;END IF;
+   tc:=tc+1;
+  END LOOP;
+  meta:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','binding_state','UNBOUND',
+   'scope_semantic',r->>'rule_scope_semantic','groups',r->'groups');
+  IF plataforma.nucleo_aplicabilidad_metadata_problema_v1(v.condicion,meta) IS NOT NULL
+  THEN RAISE EXCEPTION 'MN2_NORMATIVE_INTERNAL_METADATA %',v.regla;END IF;
+  -- Submit to the actual proposal door without persisting or claiming judgment.
+  proposal:=v.ficha||jsonb_build_object('tipo','CAMBIO','aplicabilidad',meta,
+   'pruebas',(SELECT jsonb_agg(jsonb_build_object('casuistica',casuistica,'entrada',entrada,'esperado',esperado) ORDER BY n)
+    FROM plataforma.nucleo_regla_pruebas WHERE regla=v.regla AND version=v.version));
+  result0:=plataforma.nucleo_regla_proponer_v1(proposal,false);
+  IF result0->>'resultado' IS DISTINCT FROM 'EVALUADA_SIN_ESCRIBIR' OR result0->'bloqueantes' IS DISTINCT FROM '0'::jsonb
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_INTERNAL_PROPOSAL % %',v.regla,result0;END IF;
+  IF plataforma.nucleo_aplicabilidad_grupos_v1(v.condicion,meta,'{}')->>'reason' IS DISTINCT FROM 'INTEGRATION_BINDING_PENDING'
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_UNBOUND_NOT_CLOSED %',v.regla;END IF;
+  pc:=pc+1;
+  rc:=rc+1;
+ END LOOP;
+ -- Mutate one field of a real rule's metadata; the canonical proposal door
+ -- must reject it for the exact expected control, not an unrelated SQL error.
+ SELECT value INTO STRICT r FROM jsonb_array_elements(d->'rules') WHERE value->>'rule_code'='ZERO_COST_ONLY';
+ SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones WHERE regla=r->>'rule_code' AND version=(r->>'revision')::int;
+ meta:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','binding_state','UNBOUND',
+ 'scope_semantic',r->>'rule_scope_semantic','groups',r->'groups');
+ negative0:=jsonb_set(meta,'{groups,0,requirements,0,value_type}','"text"'::jsonb);
+ IF plataforma.nucleo_aplicabilidad_metadata_problema_v1(v.condicion,negative0) IS DISTINCT FROM 'UNBOUND_FACT_REQUIREMENT_INVALID'
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_TYPE_MUTANT_SURVIVED';END IF;
+ proposal:=v.ficha||jsonb_build_object('tipo','CAMBIO','aplicabilidad',negative0,
+  'pruebas',(SELECT jsonb_agg(jsonb_build_object('casuistica',casuistica,'entrada',entrada,'esperado',esperado) ORDER BY n)
+   FROM plataforma.nucleo_regla_pruebas WHERE regla=v.regla AND version=v.version));
+ result0:=plataforma.nucleo_regla_proponer_v1(proposal,false);
+ IF result0->>'resultado' IS DISTINCT FROM 'RECHAZADA' OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(result0->'controles') x
+ WHERE x->>'control'='Metadatos de aplicabilidad' AND x->'ok'='false'::jsonb AND x->>'detalle'='UNBOUND_FACT_REQUIREMENT_INVALID')
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_PROPOSAL_TYPE_MUTANT_SURVIVED';END IF;
+ RAISE NOTICE 'MN2_NORMATIVE_DESIGN_STRUCTURAL_PASS rules=% groups=% requirements=%',rc,gc,fc;
+ RAISE NOTICE 'MN2_NORMATIVE_INTERNAL_PASS oracle=% proposals=%; unbound fail closed; mutant rejected',tc,pc;
+ -- Rehearse actual candidate insertion through the established proposal door.
+ -- No synthetic judge or human decision; confirm that promotion is denied.
+ FOR r IN SELECT value FROM jsonb_array_elements(d->'rules') LOOP
+  SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones
+   WHERE regla=r->>'rule_code' AND version=(r->>'revision')::int AND estado='PUBLICADA' AND vigente_hasta IS NULL;
+  prior_digest:=plataforma.nucleo_hash_paquete_v1(v.regla,v.version);
+  SELECT jsonb_agg(jsonb_build_object('casuistica',p.casuistica,'entrada',p.entrada,'esperado',p.esperado) ORDER BY p.n)
+    INTO old_tests FROM plataforma.nucleo_regla_pruebas p WHERE p.regla=v.regla AND p.version=v.version;
+  meta:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','binding_state','UNBOUND',
+   'scope_semantic',r->>'rule_scope_semantic','groups',r->'groups');
+  proposal:=v.ficha||jsonb_build_object('tipo','CAMBIO','aplicabilidad',meta,'pruebas',old_tests);
+  result0:=plataforma.nucleo_regla_proponer_v1(proposal,true);
+  IF result0->>'resultado' IS DISTINCT FROM 'CANDIDATA' OR result0->'bloqueantes' IS DISTINCT FROM '0'::jsonb
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_REGISTER % %',v.regla,result0;END IF;
+  SELECT * INTO STRICT candidate FROM plataforma.nucleo_regla_versiones
+   WHERE regla=v.regla AND version=(result0->>'version')::int AND estado='CANDIDATA';
+  candidate_digest:=plataforma.nucleo_hash_paquete_v1(candidate.regla,candidate.version);
+  SELECT jsonb_agg(jsonb_build_object('casuistica',p.casuistica,'entrada',p.entrada,'esperado',p.esperado) ORDER BY p.n)
+    INTO candidate_tests FROM plataforma.nucleo_regla_pruebas p WHERE p.regla=candidate.regla AND p.version=candidate.version;
+  IF candidate.version<=v.version OR candidate.publicada_desde IS NOT NULL OR candidate.exigible_desde IS NOT NULL
+   OR candidate.vigente_hasta IS NOT NULL OR candidate.ficha->'aplicabilidad' IS DISTINCT FROM meta
+   OR candidate.condicion IS DISTINCT FROM v.condicion OR candidate.efecto IS DISTINCT FROM v.efecto
+   OR candidate.autoridad IS DISTINCT FROM v.autoridad OR candidate_tests IS DISTINCT FROM old_tests
+   OR candidate_digest IS NULL OR candidate_digest=prior_digest
+   OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones old
+    WHERE old.regla=v.regla AND old.version=v.version AND old.estado='PUBLICADA' AND old.vigente_hasta IS NULL
+      AND old.hash=v.hash AND plataforma.nucleo_hash_paquete_v1(old.regla,old.version)=prior_digest)
+  THEN RAISE EXCEPTION 'MN2_NORMATIVE_REGISTER_READBACK %',v.regla;END IF;
+  result0:=plataforma.nucleo_regla_promover_v1(v.regla,NULL);
+  IF result0->>'resultado' IS DISTINCT FROM 'BLOQUEADA' OR result0->>'hash_paquete' IS DISTINCT FROM candidate_digest
+    OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(result0->'motivos') x WHERE x->>'dimension'='JUICIO')
+    OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones x WHERE x.regla=candidate.regla AND x.version=candidate.version AND x.estado='CANDIDATA' AND x.publicada_desde IS NULL)
+  THEN RAISE EXCEPTION 'MN2_NORMATIVE_PREMATURE_PROMOTION % %',v.regla,result0;END IF;
+  RAISE NOTICE 'MN2_NORMATIVE_CANDIDATE % % %',candidate.regla,candidate.version,candidate_digest;
+  registered:=registered+1;blocked_count:=blocked_count+1;
+ END LOOP;
+ RAISE NOTICE 'MN2_NORMATIVE_REGISTRATION_PASS candidates=% promotion_denied_without_judgment=%',registered,blocked_count;
+END $normative_design$;
+"""
+            # Real contextual judgments by GPT in the current conversation, not fixture PASSes.
+            # Bind to exact observed package and keep concurrent rules unpromoted.
+            judgments = HERE / "mn2_normative_contextual_judgments_v1.json"
+            design_sql += "\nCREATE TEMP TABLE mn2_judgment_doc(doc jsonb) ON COMMIT DROP;\nINSERT INTO mn2_judgment_doc VALUES (" + sql_literal(judgments.read_text()) + "::jsonb);\n"
+            design_sql += r"""
+DO $normative_promote$
+DECLARE d jsonb;j jsonb;e jsonb;v record;old record;count0 int:=0;auto0 int:=0;manual0 int:=0;blocked0 int:=0;
+ old_digest text;actual_digest text;
+BEGIN
+ SELECT doc INTO STRICT d FROM mn2_judgment_doc;
+ IF d->>'schema_version' IS DISTINCT FROM 'MN2_CONTEXTUAL_JUDGMENTS_V1'
+ OR d->>'state' IS DISTINCT FROM 'CONTEXTUAL_REVIEW_EVIDENCE_NOT_REGISTERED'
+ OR jsonb_array_length(d->'judgments')<>41 OR jsonb_array_length(d->'pending')<>2
+ OR (SELECT count(DISTINCT x->>'regla') FROM jsonb_array_elements(d->'judgments') x)<>41
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_JUDGMENT_INVENTORY';END IF;
+ FOR j IN SELECT value FROM jsonb_array_elements(d->'judgments') LOOP
+  SELECT * INTO STRICT v FROM plataforma.nucleo_regla_versiones WHERE regla=j->>'regla' AND estado='CANDIDATA';
+  actual_digest:=plataforma.nucleo_hash_paquete_v1(v.regla,v.version);
+  IF v.version IS DISTINCT FROM (j->>'version')::int OR actual_digest IS DISTINCT FROM j->>'hash_evaluado'
+   OR j->>'modo' IS DISTINCT FROM 'CONTEXTO_ACTUAL' OR j->'revisor_es_productor' IS DISTINCT FROM 'true'::jsonb
+   OR j->>'veredicto' IS DISTINCT FROM 'PASS' OR v.regla IN ('AUTHORIZED_RESTRICTION_PROVENANCE','STAGE_APPROPRIATE_GENERIC_CONTRACT')
+  THEN RAISE EXCEPTION 'MN2_NORMATIVE_JUDGMENT_BINDING % %',v.regla,actual_digest;END IF;
+  SELECT * INTO STRICT old FROM plataforma.nucleo_regla_versiones WHERE regla=v.regla AND estado='PUBLICADA' AND vigente_hasta IS NULL;
+  old_digest:=plataforma.nucleo_hash_paquete_v1(old.regla,old.version);
+  PERFORM plataforma.nucleo_juicio_registrar_v1(j);
+  e:=plataforma.nucleo_regla_promover_v1(v.regla,NULL);
+  IF e->>'hash_paquete' IS DISTINCT FROM actual_digest THEN RAISE EXCEPTION 'MN2_NORMATIVE_PROMOTE_HASH %',v.regla;END IF;
+  IF e->>'resultado'='PROMOVIDA_AUTO' THEN
+   IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones x WHERE x.regla=v.regla AND x.version=v.version
+    AND x.estado='PUBLICADA' AND x.publicada_desde IS NOT NULL AND x.exigible_desde IS NOT NULL AND x.vigente_hasta IS NULL
+    AND x.ficha->'aplicabilidad' IS NOT DISTINCT FROM v.ficha->'aplicabilidad'
+    AND plataforma.nucleo_hash_paquete_v1(x.regla,x.version)=actual_digest)
+   OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_regla_versiones x WHERE x.regla=old.regla AND x.version=old.version
+    AND x.estado='PUBLICADA' AND x.vigente_hasta IS NOT NULL
+    AND plataforma.nucleo_hash_paquete_v1(x.regla,x.version)=old_digest)
+   THEN RAISE EXCEPTION 'MN2_NORMATIVE_PROMOTE_READBACK %',v.regla;END IF;
+   auto0:=auto0+1;
+  ELSIF e->>'resultado'='PENDIENTE_DECISION' THEN manual0:=manual0+1;
+  ELSE blocked0:=blocked0+1;RAISE NOTICE 'MN2_NORMATIVE_PROMOTION_NOT_AUTO % %',v.regla,e;END IF;
+  count0:=count0+1;
+ END LOOP;
+ IF (SELECT count(*) FROM plataforma.nucleo_regla_versiones WHERE estado='CANDIDATA'
+ AND regla IN ('AUTHORIZED_RESTRICTION_PROVENANCE','STAGE_APPROPRIATE_GENERIC_CONTRACT'))<>2
+ THEN RAISE EXCEPTION 'MN2_NORMATIVE_CONCURRENT_SCOPE_CHANGED';END IF;
+ RAISE NOTICE 'MN2_NORMATIVE_PROMOTION_REHEARSAL judgments=% auto=% manual=% other=%; concurrent=2',count0,auto0,manual0,blocked0;
+END $normative_promote$;
+"""
+            release_sql = release.read_text()
+            anchor = "DO $release_readback$"
+            if release_sql.count(anchor) != 1:
+                raise RuntimeError("MN2_NORMATIVE_DESIGN_RELEASE_ANCHOR")
+            trial = psql(name, release_sql.replace(anchor, design_sql + "\n" + anchor, 1), check=False)
+            print(trial.stdout + trial.stderr, flush=True)
+            if trial.returncode or "MN2_RELEASE_DEFINITIONS_PASS" not in trial.stderr or "MN2_CONTRACT_REGISTRY_PASS 5/5" not in trial.stderr or "MN2_SOURCE_BINDING_PASS" not in trial.stderr or "MN2_RELATION_READBACK_PASS" not in trial.stderr or "MN2_CONSUMER_INTERFACE_PASS 5/5" not in trial.stderr or "MN2_NORMATIVE_DESIGN_STRUCTURAL_PASS rules=43 groups=160 requirements=171" not in trial.stderr or "MN2_NORMATIVE_INTERNAL_PASS oracle=514 proposals=43" not in trial.stderr or "MN2_NORMATIVE_REGISTRATION_PASS candidates=43 promotion_denied_without_judgment=43" not in trial.stderr or "MN2_NORMATIVE_PROMOTION_REHEARSAL judgments=41 auto=41 manual=0 other=0; concurrent=2" not in trial.stderr:
+                raise RuntimeError("MN2_RELEASE_DEFINITIONS_FAILED")
+            if psql(name, fingerprint).stdout.strip() != before_mn2:
+                raise RuntimeError("MN2_RELEASE_ROLLBACK_RESIDUE")
+            print("MN2_RELEASE_ROLLBACK_PASS; 21 new definitions, proposal/hash adjustments, contract/source/relationship/consumer rehearsal", flush=True)
+        if mn2_campaign and mn2_autonomous:
+            path = mn2_autonomous[0]
+            source = path.read_text().rstrip()
+            if not source.endswith("\nCOMMIT;") or source.count("\nCOMMIT;") != 1:
+                raise RuntimeError("MN2_AUTONOMOUS_TRANSACTION_BOUNDARY")
+            snapshot = """SELECT encode(sha256(convert_to(jsonb_build_object(
+              'versions',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),
+              'tests',(SELECT jsonb_agg(to_jsonb(t) ORDER BY regla,version,n) FROM plataforma.nucleo_regla_pruebas t),
+              'judges',(SELECT jsonb_agg(to_jsonb(j) ORDER BY id) FROM plataforma.nucleo_juicios j),
+              'eval',(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM plataforma.nucleo_evaluaciones e),
+              'contracts',(SELECT jsonb_agg(to_jsonb(c) ORDER BY puerta,version) FROM plataforma.nucleo_contratos c),
+              'functions',(SELECT jsonb_agg(pg_get_functiondef(p.oid) ORDER BY p.proname,p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                WHERE n.nspname='plataforma' AND p.prokind='f')
+            )::text,'UTF8')),'hex');"""
+            before = psql(name, snapshot).stdout.strip()
+            trial = psql(name, source[:-len("COMMIT;")] + "ROLLBACK;\n", check=False)
+            print(trial.stdout + trial.stderr, flush=True)
+            if (trial.returncode or trial.stderr.count("NOTICE:  MN2_AUTONOMOUS_PUBLISHED ") != 41
+                    or "MN2_AUTONOMOUS_PUBLICATION_PASS rules=41" not in trial.stderr
+                    or psql(name, snapshot).stdout.strip() != before):
+                raise RuntimeError("MN2_AUTONOMOUS_EXACT_ROLLBACK_FAILED")
+            print("MN2_AUTONOMOUS_EXACT_ROLLBACK_PASS 41/41", flush=True)
+            committed = psql(name, source, check=False)
+            print(committed.stdout + committed.stderr, flush=True)
+            if (committed.returncode or committed.stderr.count("NOTICE:  MN2_AUTONOMOUS_PUBLISHED ") != 41
+                    or "MN2_AUTONOMOUS_PUBLICATION_PASS rules=41" not in committed.stderr
+                    or psql(name, """SELECT count(*)=41 FROM plataforma.nucleo_regla_versiones
+                       WHERE estado='PUBLICADA' AND vigente_hasta IS NULL AND ficha->'aplicabilidad'->>'binding_state'='UNBOUND';""").stdout.strip() != "t"):
+                raise RuntimeError("MN2_AUTONOMOUS_COMMITTED_READBACK_FAILED")
+            print("MN2_AUTONOMOUS_COMMITTED_READBACK_PASS 41/41 isolated", flush=True)
+        if any(name.endswith("_lf_normative_direct_consumption_v1.sql") for name in replayed_names):
+            direct = psql(name, (HERE / "normative_direct_consumption_pg17.sql").read_text(), check=False)
+            print(direct.stdout + direct.stderr, flush=True)
+            if direct.returncode or "LF_NORMATIVE_DIRECT_CONSUMPTION_PASS 7/7" not in direct.stderr or "LF_NORMATIVE_EVIDENCE_READBACK_PASS 5/5" not in direct.stderr or "LF_NORMATIVE_RECEIPTS_FLOW_PASS 1/1" not in direct.stderr or "LF_NORMATIVE_OCCURRENCE_ADAPTER_PASS 4/4" not in direct.stderr:
+                raise RuntimeError("LF_NORMATIVE_DIRECT_CONSUMPTION_FAILED")
+        # P3b reuses the exact migration and actual official transition/recorder.
+        # Provider and legacy input fixtures exist only in a rolled-back transaction.
+        if any(p.endswith("_lf_d06_package_enforcement_v1.sql") for p in replayed_names):
+            requests = [json.loads((HERE / "r_p2b" / f).read_text(encoding="utf-8"))
+                        for f in ("ci_pending.json", "ci_stalled.json", "ci_rejected.json")]
+            cases = ("empty_legacy", "reader_unavailable", "shadow", "wait", "repair",
+                     "forged_success", "wrong_subject", "invalid_claim", "omission_no_bypass",
+                     "expired_wait", "block", "permit", "legacy_block_preserved",
+                     "wrong_sha", "stalled", "reader_backoff", "pending_deadline")
+            common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+            snapshot = "SELECT jsonb_build_object('rules',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),'receipts',(SELECT count(*) FROM private.lf_execution_transition_receipts_v1));"
+            before = psql(name, snapshot).stdout.strip()
+            trial = psql(name, "BEGIN;\nSET LOCAL lf.r_p2b_requests = " + sql_literal(json.dumps(requests)) + ";\n"
+                         + (HERE / "d06_p3b_transition_pg17.sql").read_text(encoding="utf-8") + "\nROLLBACK;", check=False)
+            print(trial.stdout + trial.stderr, flush=True)
+            report = common["ValidationReport"](("execution", "rollback", *cases), name="d06-p3b-transition-pg17")
+            report.check("execution", trial.returncode == 0, "D06_P3B_PG17_FAILED",
+                         {"action":"Recover the exact transition/fixture error and rerun PG17."})
+            rows = [json.loads(line.split("D06_P3B_CASE ", 1)[1]) for line in trial.stderr.splitlines()
+                    if "NOTICE:  D06_P3B_CASE " in line]
+            for case in cases:
+                matched = [row for row in rows if row["name"] == case]
+                report.check(case, len(matched) == 1 and matched[0].get("ok") is True,
+                             "D06_P3B_CASE_FAILED", {"action":"Inspect the exact transition and recorder readback.", "cases":matched})
+            report.check("rollback", psql(name, snapshot).stdout.strip() == before,
+                         "D06_P3B_FIXTURE_RESIDUE", {"action":"Rollback all isolated fixtures."})
+            print("D06_P3B_PG17_CASES " + str(sum(row.get("ok") is True for row in rows)) + "/" + str(len(cases)), flush=True)
+            report.raise_if_failed()
+            # D07c.3: project actual PG17 D06 receipts, not hand-built PASS
+            # or a substitute for the missing governed actuator.
+            project=runpy.run_path(str(HERE.parent/"transversal_assets/d07_ci_repair_order.py"))["project_ci_repair_order"]
+            d07_cases={"stalled":"TIMEOUT_RETRY_CI_STALLED",
+                       "pending_deadline":"TIMEOUT_RETRY_CI_WAIT_EXPIRED",
+                       "repair":"TESTING_OBLIGATIONS_CI_JOB_FAILED",
+                       "expired_wait":"TIMEOUT_RETRY_CI_READER_EXHAUSTED","empty_legacy":None}
+            d07_report=common["ValidationReport"](tuple(d07_cases),name="d07-ci-repair-order-pg17")
+            for case,code in d07_cases.items():
+                def evaluate(report,case=case,code=code):
+                    row=next(x for x in rows if x["name"]==case)
+                    r=row["response"]
+                    order=project({"execution_id":r["execution_id"],"step_id":r["step_id"],"event":r["event"],
+                                   "ci_run_id":r["d06_ci"]["requested_run_id"]},r)
+                    valid=(order is None if code is None else
+                        order["transition_receipt_sha256"]==r["receipt_sha256"]
+                        and order["ci_receipt_sha256"]==r["d06_ci"]["receipt_sha256"]
+                        and order["actions"]==r["d06_ci"]["repair"]["actions"]
+                        and any(x["code"]==code for x in order["actions"]))
+                    report.check(case,valid,"D07_CI_ORDER_PG17_FAILED",
+                        {"action":"Recover exact source and preserve all normative actions.","case":case})
+                    print("D07_CI_ORDER_PG17_CASE "+json.dumps({"case":case,"ok":bool(valid),"order":order}),flush=True)
+                d07_report.run_domain(case,evaluate)
+            d07_report.raise_if_failed()
+            print("D07_CI_ORDER_PG17_PASS 5/5; projection only; no repair authority",flush=True)
+            tick=run_cmd([sys.executable, "-m", "unittest", "discover", "-s",
+                str(HERE.parent / "profile_execution_runtime"), "-p", "test_profile_resume_issue_request.py", "-k", "test_p3b_ci_tick"], check=False)
+            print(tick.stdout + tick.stderr, flush=True)
+            if tick.returncode or "Ran 5 tests" not in tick.stderr or "OK" not in tick.stderr:
+                raise RuntimeError("D06_P3B_DISPATCH_TICKS_FAILED: Correct bounded tick transport and rerun.")
+            print("D06_P3B_DISPATCH_TICKS_PASS 5/5", flush=True)
+            if not d07_learning_replayed:
+                bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
+                bridge["qualify"](name,ROOT,psql)
+        # The authenticated native carrier can consume the exact same replay
+        # without the synthetic P3 publications. The ordinary PASE path below
+        # still runs every candidate and legacy test.
+        if live_ci is not None:
+            return live_ci(name, psql)
+        requests = [json.loads((HERE / "r_p2b" / file).read_text(encoding="utf-8"))
+                    for file in ("ci_pending.json", "ci_stalled.json", "ci_rejected.json")]
+        common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+        # P3: actual Núcleo package and P2b payloads; fixture rollback only.
+        p3_source = HERE.parent / "transversal_assets/d06_package_enforcement_v1.sql"
+        p3_tests = HERE / "d06_p3_pg17.sql"
+        if p3_source.is_file() and p3_tests.is_file():
+            p3_names = ("legacy_empty", "shadow", "no_run", "queued", "running",
+                        "stalled", "rejected", "success", "unclassified", "wait_expired", "block", "permit")
+            p3_snapshot = "SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v;"
+            p3_before = psql(name, p3_snapshot).stdout.strip()
+            p3_sql = ("BEGIN;\nSET LOCAL lf.r_p2b_requests = " +
+                      sql_literal(json.dumps(requests, ensure_ascii=False)) + ";\n" +
+                      (p3_source.read_text(encoding="utf-8") if psql(name, "SELECT to_regprocedure('private.lf_d06_package_enforcement_v1(jsonb,jsonb,jsonb,timestamptz,timestamptz)') IS NULL;").stdout.strip() == "t" else "") + "\n" +
+                      p3_tests.read_text(encoding="utf-8") + "\nROLLBACK;")
+            p3 = psql(name, p3_sql, check=False)
+            print(p3.stdout + p3.stderr, flush=True)
+            p3_report = common["ValidationReport"](("execution", "rollback", "automatic_reconsult", "legacy_equivalence", *p3_names), name="d06-p3-pg17")
+            p3_report.check("execution", p3.returncode == 0, "D06_P3_PG17_FAILED",
+                            {"action": "Correct exact fixture or consumer failure and rerun PG17."})
+            p3_rows = [json.loads(line.split("D06_P3_CASE ", 1)[1])
+                       for line in p3.stderr.splitlines() if "NOTICE:  D06_P3_CASE " in line]
+            for case in p3_names:
+                matches = [row for row in p3_rows if row["name"] == case]
+                p3_report.check(case, len(matches) == 1 and matches[0].get("ok") is True,
+                                "D06_P3_CASE_FAILED", {"action": "Inspect exact rule and receipt readback.", "cases": matches})
+            # Drive the actual PEP loop using the real SQL receipts
+            # returned by the same PG17 fixture (no generated verdict).
+            def p3_loop(domain_report):
+                rows = {row["name"]: row for row in p3_rows if row.get("ok") is True}
+                names = ("queued", "running", "success")
+                if not all(k in rows for k in names):
+                    domain_report.check("automatic_reconsult", False, "D06_P3_RECEIPTS_MISSING",
+                                        {"action": "Recover the three exact PG17 receipts."})
+                    return
+                observed = iter(names)
+                receipts = []
+                elapsed = [0]
+                poll = runpy.run_path(str(HERE.parent / "transversal_assets/d06_package_enforcement.py"))["poll_current"]
+                subject = rows["queued"]["response"]["expected_subject"]
+                got = poll(observe=lambda _: next(observed),
+                           consume=lambda obs, _: rows[obs]["response"],
+                           record=receipts.append, expected_subject=subject,
+                           legacy=lambda receipt: receipt, deadline=10, interval=1,
+                           clock=lambda: elapsed[0], sleep=lambda n: elapsed.__setitem__(0,elapsed[0]+n))
+                domain_report.check("automatic_reconsult",
+                                    got == rows["success"]["response"] and receipts == [rows[k]["response"] for k in names]
+                                    and elapsed[0] == 2, "D06_P3_RECONSULT_FAILED",
+                                    {"action": "Keep polling the same subject until its existing gate can continue."})
+            p3_report.run_domain("automatic_reconsult", p3_loop)
+            # Compatibility: empty CI subpackage returns exactly the old
+            # gate result and invokes it once; the protective gate remains
+            # in control even when an explicit PERMITIR rule matches.
+            def p3_legacy(domain_report):
+                rows = {row["name"]: row for row in p3_rows if row.get("ok") is True}
+                if not all(k in rows for k in ("legacy_empty","permit","block")):
+                    domain_report.check("legacy_equivalence", False, "D06_P3_LEGACY_RECEIPTS_MISSING",
+                                        {"action":"Recover exact empty, permit and block receipts."})
+                    return
+                poll = runpy.run_path(str(HERE.parent / "transversal_assets/d06_package_enforcement.py"))["poll_current"]
+                for name in ("legacy_empty","permit","block"):
+                    receipt = rows[name]["response"]
+                    calls, written = [], []
+                    # Deliberately blocked predecessor output. PERMITIR
+                    # must not bypass an unrelated legacy protection.
+                    prior = {"decision":"BLOCK","codes":["EXISTING_GUARD"],"effect_authority":False}
+                    got = poll(observe=lambda _: None,consume=lambda obs, _: receipt,
+                               record=written.append,expected_subject=receipt["expected_subject"],
+                               legacy=lambda r: calls.append(r) or prior,deadline=10,interval=1,clock=lambda:0)
+                    domain_report.check("legacy_equivalence",written == [receipt] and
+                        (got == receipt and calls == [] if name == "block" else got == prior and calls == [receipt]),
+                        "D06_P3_LEGACY_GATE_REGRESSION",{"action":"Preserve exact prior decision and recorder.","case":name})
+            p3_report.run_domain("legacy_equivalence", p3_legacy)
+
+            p3_report.check("rollback", psql(name, p3_snapshot).stdout.strip() == p3_before,
+                            "D06_P3_FIXTURE_RESIDUE", {"action": "Remove fixture-only changes through rollback."})
+            print("D06_P3_PG17_CASES " + str(sum(row.get("ok") is True for row in p3_rows)) + "/" + str(len(p3_names)), flush=True)
+            p3_report.raise_if_failed()
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)
@@ -1031,5 +2513,160 @@ def main():
     finally:
         run_cmd(["docker", "rm", "-f", name], check=False)
 
+
+# R02 uses the existing isolated component carrier, not the Núcleo-only
+# replay fixture. Additive: no modification of other fronts or their checks.
+def run_creator_flexible_r02():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r02_v1\.sql", path) for path in changed):
+        return
+    sources = list(MIG.glob("*_lf_creator_flexible_r02_v1.sql"))
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("registration_no_activation", "static_resolvers", "unknown_type_and_all_failures",
+                "missing_resolvers_fail_closed", "l09_operation_step_successor")
+    report = common["ValidationReport"](("source", "carrier", *expected), name="creator-flexible-r02")
+    report.check("source", len(sources) == 1, "R02_SOURCE_NOT_UNIQUE", {"action": "Resolve the single exact R02 migration"})
+    if len(sources) == 1:
+        with tempfile.TemporaryDirectory(prefix="lf-r02-registry-pg17-") as tmp:
+            run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+            result = run_cmd(["node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"),
+                str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
+                str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json")], check=False)
+        print(result.stdout + result.stderr, flush=True)
+        report.check("carrier", result.returncode == 0 and "PASS PG17" in result.stdout,
+                     "R02_PG17_CARRIER_FAILED", {"action": "Correct the first causal PG17 failure and rerun"})
+        lines = result.stdout.splitlines()
+        for case in expected:
+            report.check(case, lines.count("R02_PG17_PASS " + case) == 1,
+                         "R02_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact missing case"})
+    else:
+        for domain in ("carrier", *expected):
+            report.check(domain, False, "R02_SOURCE_UNAVAILABLE", {"action": "Restore the exact migration and rerun"})
+    report.raise_if_failed()
+    print("R02_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
+
+# R03 graph qualification, using the established component registry carrier.
+def run_creator_flexible_r03():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r03_v1\.sql", path) for path in changed):
+        return
+    sources = list(MIG.glob("*_lf_creator_flexible_r03_v1.sql"))
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("legacy_explicit_order_and_judges", "mixed_legacy_and_explicit",
+                "all_failures_cycle_inactive_missing_major_order", "absent_and_ambiguous_order", "scale_120_steps")
+    report = common["ValidationReport"](("source", "carrier", *expected), name="creator-flexible-r03")
+    report.check("source", len(sources) == 1, "R03_SOURCE_NOT_UNIQUE", {"action": "Resolve the single exact R03 migration"})
+    if len(sources) == 1:
+        with tempfile.TemporaryDirectory(prefix="lf-r03-graph-pg17-") as tmp:
+            run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+            result = run_cmd(["node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"),
+                str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
+                str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json")], check=False)
+        print(result.stdout + result.stderr, flush=True)
+        report.check("carrier", result.returncode == 0 and "PASS PG17" in result.stdout,
+                     "R03_PG17_CARRIER_FAILED", {"action": "Correct causal PG17 failure and rerun"})
+        lines = result.stdout.splitlines()
+        for case in expected:
+            report.check(case, lines.count("R03_PG17_PASS " + case) == 1,
+                         "R03_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact missing case"})
+    else:
+        for domain in ("carrier", *expected):
+            report.check(domain, False, "R03_SOURCE_UNAVAILABLE", {"action": "Restore exact migration and rerun"})
+    report.raise_if_failed()
+    print("R03_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
+
+# R04 extends the same exact registry and historical Creator PG17 carrier.
+def run_creator_flexible_r04():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r04_v1\.sql", path) for path in changed):
+        return
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("v1_and_in_progress_unchanged", "leaf_only", "root_descendants_only", "historical_revision_stable", "no_fabricated_pin_fail_closed")
+    report = common["ValidationReport"](("carrier", *expected), name="creator-flexible-r04")
+    with tempfile.TemporaryDirectory(prefix="lf-r04-merkle-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
+                          str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json")], check=False)
+    print(result.stdout + result.stderr, flush=True)
+    report.check("carrier", result.returncode == 0 and "PASS PG17" in result.stdout,
+                 "R04_PG17_CARRIER_FAILED", {"action": "Correct the causal PG17 regression"})
+    lines = result.stdout.splitlines()
+    for case in expected:
+        report.check(case, lines.count("R04_PG17_PASS " + case) == 1,
+                     "R04_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact case"})
+    report.raise_if_failed()
+    print("R04_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true no_cutover=true", flush=True)
+
+# R06 runs its independent live-policy snapshot carrier (no live writes).
+def run_creator_flexible_r06():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    migrations = [path for path in changed if re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r06_v1\.sql", path)]
+    if not migrations:
+        return
+    sources = list(MIG.glob("*_lf_creator_flexible_r06_v1.sql"))
+    if len(migrations) != 1 or len(sources) != 1 or sources[0] != ROOT / migrations[0]:
+        raise RuntimeError("R06_REPLAY_SOURCE_NOT_UNIQUE")
+    print("R06_REPLAY_SOURCE " + migrations[0], flush=True)
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("equivalence_10_profiles", "late_binding", "precedence_and_exclusion", "fail_closed_and_reference_integrity", "read_only_acl")
+    report = common["ValidationReport"](("carrier", *expected, "equivalence_marker", "late_binding_marker"), name="creator-flexible-r06")
+    with tempfile.TemporaryDirectory(prefix="lf-r06-skills-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_creator_flexible_r06_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist")], check=False)
+    print(result.stdout + result.stderr, flush=True)
+    report.check("carrier", result.returncode == 0, "R06_PG17_CARRIER_FAILED", {"action": "Correct the exact causal regression"})
+    lines = result.stdout.splitlines()
+    for case in expected:
+        report.check(case, sum(line.startswith("R06_PG17_PASS " + case) for line in lines) == 1,
+                     "R06_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact case"})
+    report.check("equivalence_marker", sum(line.startswith("R06_EQUIVALENCE_PASS 10/10 ") for line in lines) == 1,
+                 "R06_EQUIVALENCE_MARKER_MISSING", {"action": "Accredit the exact ten-profile comparison"})
+    report.check("late_binding_marker", lines.count("R06_LATE_BINDING_PASS") == 1,
+                 "R06_LATE_BINDING_MARKER_MISSING", {"action": "Accredit late binding without profile changes"})
+    report.raise_if_failed()
+    print("R06_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
+
+# R08 uses exact Núcleo inheritance functions with isolated capability rows.
+def run_creator_flexible_r08(path):
+    # Registry dependencies belong to the independent exact-source PG17 carrier.
+    sources = list(MIG.glob("*_lf_creator_flexible_r08_v1.sql"))
+    if sources != [path]:
+        raise RuntimeError("R08_REPLAY_SOURCE_NOT_UNIQUE")
+    source_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("native_promoted_minor_no_profile_change", "major_coexistence_subscription", "exact_existing_binding", "all_reference_failures", "nucleus_inheritance_and_no_effect")
+    report = common["ValidationReport"](("carrier", *expected), name="creator-flexible-r08")
+    with tempfile.TemporaryDirectory(prefix="lf-r08-capability-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_creator_flexible_r08_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist")], check=False)
+    print(result.stdout + result.stderr, flush=True)
+    report.check("carrier", result.returncode == 0, "R08_PG17_CARRIER_FAILED", {"action": "Correct the causal PG17 regression"})
+    lines = result.stdout.splitlines()
+    for case in expected:
+        report.check(case, lines.count("R08_PG17_PASS " + case) == 1,
+                     "R08_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact case"})
+    report.raise_if_failed()
+    if hashlib.sha256(path.read_bytes()).hexdigest() != source_sha:
+        raise RuntimeError("R08_REPLAY_SOURCE_DRIFT")
+    print("R08_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true; native_lineage_not_L09 sha256=" + source_sha, flush=True)
+
 if __name__ == "__main__":
-    main()
+    from pase_recovery import runtime
+    with runtime() as admitted_recovery:
+        main(admitted_recovery=admitted_recovery)
+        run_creator_flexible_r02()
+        run_creator_flexible_r03()
+        run_creator_flexible_r06()
+        run_creator_flexible_r04()

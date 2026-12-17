@@ -1,9 +1,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { resolveProfileRequiredSteps } from "./required_profile_steps.ts";
 import { verifyGithubReadback, verifyGithubWrite } from "./verified_write_evidence.ts";
-import { verifyEvolutionProofRun } from "./verified_proof_evidence.ts";
+import { verifyEvolutionProofRun, verifyScopeExpansionDecision, readScopeExpansionSources, verifyScopeExpansionQualification } from "./verified_proof_evidence.ts";
 import { RECONCILE_RESOLVER, verifyPostMergeReconcile } from "./verified_reconcile_evidence.ts";
 import { DOCUMENTARY_CREATOR_METHOD, verifyProcessArchitectPreflight } from "./process_architect_preflight.ts";
+import { buildReuseEvidence, publicReuseView, withTransportTelemetry } from "./harness_reuse.ts";
+import { typedRefusal, typedRejection } from "./harness_typed.ts";
+import { parseContextRead, readContext, readContextIndex } from "./harness_context.ts";
+import { acquireCreatorLease, creatorLeaseOwner, durableView, leasedRecorderArgs, LEASED_RECORDER_RPC, releaseCreatorLease } from "./harness_durable.ts";
 
 const ENDPOINT_VERSION = "v22-profile-update-server-trust-context";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")?.trim() ?? "";
@@ -24,6 +28,8 @@ const TRUST_FIELDS = new Set([
   "server_trust_context_valid",
   "server_trust_context_source",
   "server_trust_context",
+  "scope_expansion_context",
+  "scope_expansion_qualification",
 ]);
 
 function headers(): HeadersInit {
@@ -126,7 +132,18 @@ async function operationSnapshot(ex: any): Promise<any> {
     next = { step_id: s.step_id, step_order: s.step_order, execution_order: s.execution_order, resolver_ref: c.resolver_ref, required_evidence_keys: b.required_evidence_keys ?? c.required_evidence_keys ?? [], judge_code: b.judge_code, clean_result_value: b.clean_result_value, blocked_result_value: b.blocked_result_value, return_result_value: b.return_result_value, next_if_pass: c.next_if_pass, next_if_blocked: c.next_if_blocked };
     break;
   }
-  return { operation_code: op, target_code: ex.target_code, target_path: ex.target_path, execution_status: ex.status, execution_updated_at: ex.updated_at, declared_step_count: steps.length, recorded_step_count: recorded.length, remaining_required_count: effectiveRequiredSteps.filter((s: any) => !recordedStepIsClean(s.step_id)).length, baseline_observation: op === "ACTUALIZACION_PERFIL_LF" ? baselineObservation(recorded) : null, next_step: next, policies };
+  // Adaptive Harness pilot: the database decides; a failed lookup only hides the candidate (never blocks the step).
+  if (op === "CREACION_PERFIL_LF" && next) {
+    let candidate: unknown = null;
+    try { candidate = await rpc("lf_harness_reuse_candidate_v1", { p_execution_id: ex.execution_id, p_step_id: next.step_id }); } catch { candidate = null; }
+    next.reuse_candidate = publicReuseView(candidate);
+  }
+  const updateResumeReadback = op === "ACTUALIZACION_PERFIL_LF" ? {
+    verified_clean_step_refs: Object.fromEntries(effectiveRequiredSteps
+      .filter((s: any) => recordedStepIsClean(s.step_id) && contractsBy.get(s.step_id)?.status === "ACTIVE_ENFORCEMENT")
+      .map((s: any) => [s.step_id, { evidence_ref: rec.get(s.step_id)?.evidence_ref, execution_order: s.execution_order }]))
+  } : {};
+  return { ...updateResumeReadback, operation_code: op, target_code: ex.target_code, target_path: ex.target_path, execution_status: ex.status, execution_updated_at: ex.updated_at, declared_step_count: steps.length, recorded_step_count: recorded.length, remaining_required_count: effectiveRequiredSteps.filter((s: any) => !recordedStepIsClean(s.step_id)).length, baseline_observation: op === "ACTUALIZACION_PERFIL_LF" ? baselineObservation(recorded) : null, next_step: next, policies };
 }
 
 function stripCallerTrust(evidence: Record<string, unknown>): Record<string, unknown> {
@@ -383,27 +400,59 @@ Deno.serve(async (req: Request) => {
       const ex = await execution(id);
       if (!ex || ex.target_type !== "PERFIL" || ex.target_repo !== REPOSITORY || !PROFILE_OPERATIONS.has(ex.operation_code)) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_EXECUTION_IDENTITY_MISMATCH" }, 409);
       const snapshot = await operationSnapshot(ex);
-      return json({ outcome: snapshot.next_step ? "NEXT_STEP_RESOLVED" : "NO_REQUIRED_STEP_REMAINING", endpoint_version: ENDPOINT_VERSION, execution_id: id, snapshot, write_executed: false }, 200);
+      // Adaptive Harness context: index first for the Creator's next step; evidence is read on demand (logged).
+      const contextIndex = ex.operation_code === "CREACION_PERFIL_LF" && snapshot.next_step ? await readContextIndex(rpc, id, snapshot.next_step.step_id) : null;
+      return json({ outcome: snapshot.next_step ? "NEXT_STEP_RESOLVED" : "NO_REQUIRED_STEP_REMAINING", endpoint_version: ENDPOINT_VERSION, execution_id: id, snapshot, ...(contextIndex ? { context_index: contextIndex } : {}), write_executed: false }, 200);
+    }
+    if (body.action === "harness_context_read_v1") {
+      const id = typeof body.execution_id === "string" ? body.execution_id.trim() : "";
+      const parsed = parseContextRead(body);
+      if (!id || id.length > 180 || !parsed.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: parsed.ok ? "EXECUTION_ID_INVALID" : parsed.code }, 400);
+      const ex = await execution(id);
+      if (!ex || ex.target_type !== "PERFIL" || ex.target_repo !== REPOSITORY || ex.operation_code !== "CREACION_PERFIL_LF") return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_EXECUTION_IDENTITY_MISMATCH" }, 409);
+      // Reads are attributed to the step being built now, so the log reflects what that step consumed.
+      const snapshot = await operationSnapshot(ex);
+      if (snapshot.next_step?.step_id !== parsed.req.for_step_id) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_STEP_NOT_CURRENT", expected_step: snapshot.next_step?.step_id ?? null, requested_step: parsed.req.for_step_id }, 409);
+      const read = await readContext(rpc, id, parsed.req);
+      return json({ outcome: read.status === "OK" ? "CONTEXT_READ" : "BLOCKED", endpoint_version: ENDPOINT_VERSION, execution_id: id, context: read, write_executed: false }, read.status === "OK" ? 200 : 409);
     }
 
     if (body.action === "record_profile_operation_step_v1" || body.action === "record_profile_creation_step_v1") {
       const id = typeof body.execution_id === "string" ? body.execution_id.trim() : "";
       const stepId = typeof body.step_id === "string" ? body.step_id.trim() : "";
       const evidenceRef = typeof body.evidence_ref === "string" ? body.evidence_ref.trim() : "";
+      const t0 = Date.now();
       let evidence = body.evidence_payload && typeof body.evidence_payload === "object" && !Array.isArray(body.evidence_payload) ? body.evidence_payload as Record<string, unknown> : null;
-      if (!id || id.length > 180 || !/^[a-z0-9_]{2,80}$/.test(stepId) || !evidenceRef || !evidence) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "STEP_EVIDENCE_INPUT_INVALID" }, 400);
+      const reuseClaim = body.harness_reuse_claim ?? null;
+      if (reuseClaim !== null && evidence) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "HARNESS_REUSE_CLAIM_WITH_EVIDENCE" }, 400);
+      if (!id || id.length > 180 || !/^[a-z0-9_]{2,80}$/.test(stepId) || !evidenceRef || (!evidence && reuseClaim === null)) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "STEP_EVIDENCE_INPUT_INVALID" }, 400);
       const ex = await execution(id);
       if (!ex || ex.target_type !== "PERFIL" || ex.target_repo !== REPOSITORY || !PROFILE_OPERATIONS.has(ex.operation_code)) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_EXECUTION_IDENTITY_MISMATCH" }, 409);
       const before = await operationSnapshot(ex);
       if (!before.next_step || before.next_step.step_id !== stepId) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_STEP_NOT_CURRENT", expected_step: before.next_step?.step_id ?? null, requested_step: stepId }, 409);
       const identity = ex.status === "IN_PROGRESS" && ex.manifest?.governed_caller_method === caller.method && ex.manifest?.caller_repository === caller.repository && ex.manifest?.caller_workflow_ref === caller.workflow_ref;
       if (!identity) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "STEP_EXECUTION_IDENTITY_MISMATCH" }, 409);
+      if (reuseClaim !== null && ex.operation_code !== "CREACION_PERFIL_LF") return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "HARNESS_REUSE_NOT_SUPPORTED" }, 400);
       if (ex.operation_code === "ACTUALIZACION_PERFIL_LF") {
-        evidence = stripCallerTrust(evidence);
+        evidence = stripCallerTrust(evidence as Record<string, unknown>);
         if (stepId === "pre_write_execution_binding_gate") {
           const trusted = await deriveServerTrust(ex, before, body.evidence_payload as Record<string, unknown>);
           if (!trusted.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: trusted.code, operation_code: ex.operation_code, step_id: stepId, write_executed: false }, 409);
           evidence = trusted.evidence;
+          const decision = await one(`/rest/v1/lf_operation_execution_steps?execution_id=eq.${encodeURIComponent(id)}&step_id=eq.evolution_decision&select=status,evidence_payload`, "SCOPE_DECISION_READ");
+          const scope = decision?.evidence_payload?.scope_expansion_context;
+          if (scope) {
+            const source = await readScopeExpansionSources({
+              gh: (path: string) => githubJson(`https://api.github.com/repos/${REPOSITORY}${path}`, "GITHUB_SCOPE_SOURCE"),
+              baseSha: scope.base_sha, trustedMainSha: String(evidence.bound_revision ?? ""),
+              profileSlug: scope.profile_slug, caseId: scope.case_id, caseSha256: scope.case_sha256,
+              digestCase: (value: unknown) => sha256Hex(canonicalJson(value)),
+            });
+            if (!source.ok || source.evidence.case_git_blob_sha !== scope.case_git_blob_sha
+                || source.evidence.baseline_profile_git_tree_sha !== scope.baseline_profile_git_tree_sha) {
+              return json({ outcome: "BLOCKED", code: "SCOPE_EXPANSION_SOURCE_DRIFT", write_executed: false }, 409);
+            }
+          }
         }
         // Governed-route executions (opened with a Router semantic receipt) never accept caller-asserted write/readback
         // evidence: branch/commit are verified against GitHub and every derived field is computed here.
@@ -428,7 +477,7 @@ Deno.serve(async (req: Request) => {
           const blocked = (code: string) => json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code, operation_code: ex.operation_code, step_id: stepId, write_executed: false }, 409);
           const slug = String(ex.target_path ?? "").split("/")[1] ?? "";
           const anchored = String(ex.manifest?.initial_main_revision ?? "").trim().toLowerCase();
-          const ctxRows = await rows(`/rest/v1/lf_operation_execution_steps?execution_id=eq.${encodeURIComponent(id)}&step_id=in.(method_selection,pre_write_execution_binding_gate,github_write)&select=step_id,created_at,evidence_payload`, "VERIFIED_PROOF_CONTEXT_READ");
+          const ctxRows = await rows(`/rest/v1/lf_operation_execution_steps?execution_id=eq.${encodeURIComponent(id)}&step_id=in.(method_selection,evolution_decision,pre_write_execution_binding_gate,github_write)&select=step_id,created_at,status,evidence_payload`, "VERIFIED_PROOF_CONTEXT_READ");
           const rowOf = (name: string) => ctxRows.find((r: any) => r.step_id === name);
           const gh = (path: string) => githubJson(`https://api.github.com/repos/${REPOSITORY}${path}`, "GITHUB_VERIFY");
           const given = evidence ?? {};
@@ -438,17 +487,65 @@ Deno.serve(async (req: Request) => {
             const measured: any = (proof.evidence as any).proof;
             evidence = { ...given, ...proof.evidence, profile_slug: slug, source_head_sha: anchored, profile_assessment_receipt_id: (proof.evidence as any).proof_run_id, profile_assessment_sha256: measured.proof_sha256, assessment_source: "ACTIONS_EVOLUTION_PROOF" };
           } else if (stepId === "evolution_decision") {
-            const selection = rowOf("method_selection")?.evidence_payload;
+            const selectionRow = rowOf("method_selection");
+            const selection = selectionRow?.evidence_payload;
             if (!selection) return blocked("EVOLUTION_SELECTION_STEP_REQUIRED");
             evidence = { ...given, profile_slug: slug, source_head_sha: selection.source_head_sha, profile_assessment_receipt_id: selection.profile_assessment_receipt_id, profile_assessment_sha256: selection.profile_assessment_sha256 };
+            if (given.scope_expansion_proof_run_id !== undefined || given.scope_expansion_review !== undefined) {
+              if (given.decision !== "UPDATE" || given.evolution_mode !== "ADAPT" || given.github_write_permitted !== false) {
+                return blocked("SCOPE_EXPANSION_DECISION_INVALID");
+              }
+              const handoff = ex.manifest?.profile_handoff;
+              if (typeof handoff?.source_execution_id !== "string" || typeof handoff?.skill_run_id !== "string") {
+                return blocked("SCOPE_EXPANSION_PARENT_AUTHORITY_INVALID");
+              }
+              const parent = await execution(handoff.source_execution_id);
+              const invocation = await one(`/rest/v1/lf_skill_invocation_v1?skill_run_id=eq.${encodeURIComponent(handoff.skill_run_id)}&select=skill_run_id,skill_code,parent_execution_id,profile_code,status,child_execution_id`, "SCOPE_SKILL_READ");
+              const authority = await one(`/rest/v1/lf_profile_write_authority_v1?profile_code=eq.${encodeURIComponent(ex.target_code)}&operation_code=eq.ACTUALIZACION_PERFIL_LF&select=profile_code,operation_code,status,self_update_allowed`, "SCOPE_AUTHORITY_READ");
+              const sameRun = String(given.scope_expansion_proof_run_id ?? "") === String(selection.profile_assessment_receipt_id);
+              const supplement = await verifyEvolutionProofRun({ repository: REPOSITORY, mode: "measure", profileSlug: slug, baseSha: anchored,
+                runId: given.scope_expansion_proof_run_id, notBefore: String(sameRun ? ex.created_at : selectionRow.created_at), gh, requireCurrentMain: true });
+              if (!supplement.ok) return blocked(supplement.code);
+              if (sameRun && (supplement.evidence.proof as any)?.proof_sha256 !== selection.profile_assessment_sha256) {
+                return blocked("SCOPE_EXPANSION_BASELINE_RECEIPT_CHANGED");
+              }
+              const verified = verifyScopeExpansionDecision({ child: ex, parent, invocation, authority, selection: selectionRow,
+                supplement: supplement.evidence, review: given.scope_expansion_review });
+              if (!verified.ok) return blocked(verified.code);
+              const scope = verified.evidence.scope_expansion_context as any;
+              const source = await readScopeExpansionSources({ gh, baseSha: anchored, trustedMainSha: scope.trusted_main_sha, profileSlug: slug, caseId: scope.case_id, caseSha256: scope.case_sha256,
+                digestCase: (value: unknown) => sha256Hex(canonicalJson(value)) });
+              if (!source.ok) return blocked(source.code);
+              evidence = { ...evidence, ...verified.evidence,
+                scope_expansion_context: { ...scope, ...source.evidence } };
+            } else {
+              const measured = selection.proof;
+              if (given.decision === "UPDATE" && measured?.decision !== "UPDATE_REQUIRED") {
+                return blocked("EVOLUTION_UPDATE_BASIS_UNVERIFIED");
+              }
+              if (given.decision === "NO_CHANGE" && (measured?.decision !== "NO_UPDATE_REQUIRED"
+                  || measured?.operational?.status === "UNMEASURED"
+                  || (measured?.operational?.unmeasured_cases ?? []).length
+                  || (measured?.operational?.problems ?? []).length)) {
+                return blocked("EVOLUTION_NO_CHANGE_EVIDENCE_INCOMPLETE");
+              }
+            }
           } else {
             const write = rowOf("github_write");
             if (write) {
               const bound = String(rowOf("pre_write_execution_binding_gate")?.evidence_payload?.bound_revision ?? "").trim().toLowerCase();
               const candidate = String(write.evidence_payload?.server_trust_context?.commit_sha ?? "");
-              const proof = await verifyEvolutionProofRun({ repository: REPOSITORY, mode: "compare", profileSlug: slug, baseSha: bound, candidateSha: candidate, runId: given.evolution_proof_run_id, notBefore: String(write.created_at ?? ""), gh });
+              const scope = rowOf("evolution_decision")?.evidence_payload?.scope_expansion_context;
+              const proof = await verifyEvolutionProofRun({ repository: REPOSITORY, mode: "compare", profileSlug: slug, baseSha: bound, candidateSha: candidate, runId: given.evolution_proof_run_id, notBefore: String(write.created_at ?? ""), gh, requireCurrentMain: !!scope });
               if (!proof.ok) return blocked(proof.code);
-              evidence = { ...given, ...proof.evidence, validator_result: "PASS", evolution_proof_verified: true };
+              if (scope) {
+                if (!verifyScopeExpansionQualification(proof.evidence.proof, scope)) return blocked("SCOPE_EXPANSION_QUALIFICATION_INCOMPLETE");
+                const source = await readScopeExpansionSources({ gh, baseSha: scope.base_sha, trustedMainSha: (proof.evidence.server_trust_context as any).trusted_main_sha, profileSlug: slug, caseId: scope.case_id, caseSha256: scope.case_sha256,
+                  digestCase: (value: unknown) => sha256Hex(canonicalJson(value)) });
+                if (!source.ok || source.evidence.case_git_blob_sha !== scope.case_git_blob_sha) return blocked("SCOPE_EXPANSION_SOURCE_DRIFT");
+              }
+              evidence = { ...given, ...proof.evidence, validator_result: "PASS", evolution_proof_verified: true,
+                ...(scope ? { scope_expansion_qualification: { case_id: scope.case_id, case_sha256: scope.case_sha256, semantic_qualification_pending: true } } : {}) };
             }
           }
         }
@@ -468,9 +565,37 @@ Deno.serve(async (req: Request) => {
         const afterEx = await execution(id), after = afterEx ? await operationSnapshot(afterEx) : null;
         return json({ outcome: result?.outcome ?? "BLOCKED", endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId, result, snapshot_after: after, server_trust_context_derived: stepId === "pre_write_execution_binding_gate", github_write_executed: false }, result?.outcome === "STEP_RECORDED" ? 200 : 409);
       }
-      const result = await rpc("lf_record_creacion_perfil_step_v1", { p_execution_id: id, p_step_id: stepId, p_evidence_ref: evidenceRef, p_evidence_payload: evidence, p_actor_execution_id: id });
+      // Adaptive Harness pilot: a reuse submission carries the claim and this execution's own judge evidence (the judge
+      // read the artifact in the snapshot); the build is re-read from the current candidate, not taken from the request,
+      // and the database guard re-verifies it before the write.
+      // The recorder and its judge run exactly as for a fresh build.
+      let reused = false, extraReads = 0;
+      if (reuseClaim !== null) {
+        extraReads++;
+        const built = buildReuseEvidence(await rpc("lf_harness_reuse_candidate_v1", { p_execution_id: id, p_step_id: stepId }), reuseClaim, body.judge_evidence);
+        if (!built.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: built.code, operation_code: ex.operation_code, step_id: stepId, write_executed: false }, 409);
+        evidence = built.evidence; reused = true;
+      }
+      if (before.next_step?.reuse_candidate?.in_pilot_scope === true) {
+        evidence = withTransportTelemetry(evidence as Record<string, unknown>, body.harness_telemetry,
+          { request_body_bytes: new TextEncoder().encode(JSON.stringify(body)).length, edge_ms: Date.now() - t0, edge_reads: 7 + extraReads, reused }); // execution + 5 snapshot reads + candidate lookup (+ re-read on reuse)
+      }
+      // Adaptive Harness durable execution: Creator steps are written under the existing execution lease, through the
+      // leased recorder (single writer, no-progress stop); the lease is always released or expires.
+      let result: any;
+      if (ex.operation_code === "CREACION_PERFIL_LF") {
+        const got = await acquireCreatorLease(rpc, id, creatorLeaseOwner("run-creacion-perfil-lf", crypto.randomUUID()));
+        if (!got.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: got.code, lease_holder: got.holder, operation_code: ex.operation_code, step_id: stepId, write_executed: false }, 409);
+        try { result = await rpc(LEASED_RECORDER_RPC, leasedRecorderArgs(id, stepId, evidenceRef, evidence, id, got.lease)); }
+        finally { await releaseCreatorLease(rpc, id, got.lease); }
+        // Adaptive Harness typed validation: decided in the leased admission against the contract fixed for the execution.
+        const typed = typedRefusal(result);
+        if (typed) return json({ ...typedRejection(stepId, typed.errors, typed.contractSource), endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId }, 422);
+      } else {
+        result = await rpc("lf_record_creacion_perfil_step_v1", { p_execution_id: id, p_step_id: stepId, p_evidence_ref: evidenceRef, p_evidence_payload: evidence, p_actor_execution_id: id });
+      }
       const afterEx = await execution(id), after = afterEx ? await operationSnapshot(afterEx) : null;
-      return json({ outcome: result?.outcome ?? "BLOCKED", endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId, result, snapshot_after: after, github_write_executed: false }, result?.outcome === "STEP_RECORDED" ? 200 : 409);
+      return json({ outcome: result?.outcome ?? "BLOCKED", endpoint_version: ENDPOINT_VERSION, execution_id: id, operation_code: ex.operation_code, step_id: stepId, result, snapshot_after: after, harness_reused: reused, ...durableView(result), github_write_executed: false }, result?.outcome === "STEP_RECORDED" ? 200 : 409);
     }
 
     if (body.action !== "initialize_profile_creation_v1") return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "ACTION_NOT_ALLOWED" }, 400);

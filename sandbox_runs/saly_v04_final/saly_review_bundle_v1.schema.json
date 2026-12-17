@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:saly:review-bundle:v1",
+  "title": "SALY review bundle, candidate storage transport only",
+  "type": "object",
+  "properties": {
+    "manifest": {
+      "$ref": "#/$defs/manifest"
+    },
+    "domains": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "enum": [
+          "strategy",
+          "identity",
+          "art_direction",
+          "resources",
+          "knowledge",
+          "review",
+          "evidence"
+        ]
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/domain"
+      }
+    }
+  },
+  "required": [
+    "manifest",
+    "domains"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "domain_name": {
+      "enum": [
+        "strategy",
+        "identity",
+        "art_direction",
+        "resources",
+        "knowledge",
+        "review",
+        "evidence"
+      ]
+    },
+    "ref": {
+      "type": "object",
+      "properties": {
+        "$saly_ref": {
+          "type": "object",
+          "properties": {
+            "domain": {
+              "$ref": "#/$defs/domain_name"
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha"
+            }
+          },
+          "required": [
+            "domain",
+            "sha256"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "$saly_ref"
+      ],
+      "additionalProperties": false
+    },
+    "manifest": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "SALY_REVIEW_BUNDLE_V1"
+        },
+        "original_sha256": {
+          "$ref": "#/$defs/sha"
+        },
+        "root": {
+          "type": "object",
+          "properties": {
+            "schema": {
+              "const": "SALY_NATIVE_REVIEW_CARRIER_V1"
+            },
+            "program_sha256": {
+              "$ref": "#/$defs/sha"
+            },
+            "request_sha256": {
+              "$ref": "#/$defs/sha"
+            },
+            "cycle": {
+              "$ref": "#/$defs/ref"
+            },
+            "effect_authority": {
+              "const": false
+            },
+            "chain": {
+              "$ref": "#/$defs/ref"
+            }
+          },
+          "required": [
+            "schema",
+            "program_sha256",
+            "request_sha256",
+            "cycle",
+            "effect_authority"
+          ],
+          "additionalProperties": false
+        },
+        "domains": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/domain_name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/sha"
+          }
+        },
+        "effect_authority": {
+          "const": false
+        }
+      },
+      "required": [
+        "schema",
+        "original_sha256",
+        "root",
+        "domains",
+        "effect_authority"
+      ],
+      "additionalProperties": false
+    },
+    "domain": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "const": "SALY_REVIEW_DOMAIN_V1"
+        },
+        "domain": {
+          "$ref": "#/$defs/domain_name"
+        },
+        "objects": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/sha"
+          },
+          "additionalProperties": {
+            "type": [
+              "object",
+              "array",
+              "string"
+            ]
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "domain",
+        "objects"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

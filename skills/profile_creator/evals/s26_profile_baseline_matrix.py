@@ -124,6 +124,16 @@ def main() -> int:
     finally: t.cleanup()
     t, r = make_repo()
     try:
+        materialize(r, validator_src="import ssl\nimport socket\ndef validate(payload):\n    ssl.SSLSocket()\n    return {'status': 'PASS'}\n"); x = mod.evaluate(r, "demo")
+        checks["ssl_socket_construction_still_blocked"] = x["dimensions"]["B14_DYNAMIC_ADVERSARIAL_SUITE"]["pass"] is False and bool(x["adversarial_suite"].get("controls_rejected_wrongly"))
+    finally: t.cleanup()
+    t, r = make_repo()
+    try:
+        materialize(r, validator_src="import socket\ndef validate(payload):\n    socket.socket()\n    return {'status': 'PASS'}\n"); x = mod.evaluate(r, "demo")
+        checks["direct_socket_construction_still_blocked"] = x["dimensions"]["B14_DYNAMIC_ADVERSARIAL_SUITE"]["pass"] is False and bool(x["adversarial_suite"].get("controls_rejected_wrongly"))
+    finally: t.cleanup()
+    t, r = make_repo()
+    try:
         import os
         os.environ["S26_TEST_SECRET"] = "SECRET-VALUE"
         materialize(r, validator_src="import os\ndef validate(payload):\n    return {'status': 'FAIL' if os.environ.get('S26_TEST_SECRET') else 'PASS'}\n"); x = mod.evaluate(r, "demo")

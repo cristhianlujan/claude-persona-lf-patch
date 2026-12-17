@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-sandbox-native-plan-check-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_plan_check.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/test_native_evaluation_plan_check.py": "TRANSVERSAL_ASSETS",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-sandbox-native-plan-check-v1.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-nucleo-stage-nodes-v1",
+  "paths": {
+    "supabase/migrations/20261210134500_lf_nucleo_plataforma_stage_nodes_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "PASE_SUPPORT",
+    "sandbox/lf_contract_gate_test/changesets/lf-nucleo-stage-nodes-v1.json": "CHANGESET_MANIFEST"
+  }
+}

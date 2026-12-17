@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-sandbox-descriptor-current-v2",
+  "paths": {
+    "supabase/migrations/20261210203500_lf_sandbox_descriptor_current_v2.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-sandbox-descriptor-current-v2.json": "CHANGESET_MANIFEST"
+  }
+}

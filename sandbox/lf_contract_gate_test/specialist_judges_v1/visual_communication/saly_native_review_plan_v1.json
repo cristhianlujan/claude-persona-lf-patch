@@ -1,0 +1,32 @@
+{
+  "schema_version": "SALY_NATIVE_REVIEW_PROGRAM_V1",
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "effect_authority": false,
+  "stages": [
+    {
+      "id": "saly_review_1",
+      "depends_on": [],
+      "acceptance": [
+        "Recibo especializado íntegro, reproducible y vinculado al intento autorizado."
+      ]
+    },
+    {
+      "id": "saly_review_2",
+      "depends_on": [
+        "saly_review_1"
+      ],
+      "acceptance": [
+        "Recibo especializado íntegro, reproducible y vinculado al intento autorizado."
+      ]
+    },
+    {
+      "id": "saly_review_3",
+      "depends_on": [
+        "saly_review_2"
+      ],
+      "acceptance": [
+        "Recibo especializado íntegro, reproducible y vinculado al intento autorizado."
+      ]
+    }
+  ]
+}

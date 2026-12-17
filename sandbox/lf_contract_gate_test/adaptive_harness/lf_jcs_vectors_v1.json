@@ -1,0 +1,131 @@
+{
+ "schema": "LF_JCS_VECTORS_V1",
+ "spec": "RFC 8785",
+ "vectors": [
+  {
+   "name": "number_trailing_zero",
+   "input": "{\"a\":1.0}",
+   "expected": "{\"a\":1}"
+  },
+  {
+   "name": "number_trailing_zeros",
+   "input": "{\"a\":1.50}",
+   "expected": "{\"a\":1.5}"
+  },
+  {
+   "name": "number_exponent_integer",
+   "input": "{\"a\":1e2}",
+   "expected": "{\"a\":100}"
+  },
+  {
+   "name": "key_order_not_by_length",
+   "input": "{\"b\":2,\"aa\":1}",
+   "expected": "{\"aa\":1,\"b\":2}"
+  },
+  {
+   "name": "whitespace_removed",
+   "input": "{ \"a\" : [ 1 , 2 ] }",
+   "expected": "{\"a\":[1,2]}"
+  },
+  {
+   "name": "empty_containers",
+   "input": "{\"b\":{},\"a\":[]}",
+   "expected": "{\"a\":[],\"b\":{}}"
+  },
+  {
+   "name": "negative_zero",
+   "input": "[-0.0,-0]",
+   "expected": "[0,0]"
+  },
+  {
+   "name": "ecma_1e21",
+   "input": "[1e21]",
+   "expected": "[1e+21]"
+  },
+  {
+   "name": "ecma_1e20",
+   "input": "[1e20]",
+   "expected": "[100000000000000000000]"
+  },
+  {
+   "name": "ecma_1e-7",
+   "input": "[1e-7]",
+   "expected": "[1e-7]"
+  },
+  {
+   "name": "ecma_1_5e-5",
+   "input": "[1.5e-5]",
+   "expected": "[0.000015]"
+  },
+  {
+   "name": "ecma_1e-6",
+   "input": "[0.000001]",
+   "expected": "[0.000001]"
+  },
+  {
+   "name": "ecma_negative",
+   "input": "[-1.5e-9,-123.25]",
+   "expected": "[-1.5e-9,-123.25]"
+  },
+  {
+   "name": "double_max",
+   "input": "[1.7976931348623157e308]",
+   "expected": "[1.7976931348623157e+308]"
+  },
+  {
+   "name": "double_min_subnormal",
+   "input": "[5e-324]",
+   "expected": "[5e-324]"
+  },
+  {
+   "name": "large_integer_rounds_to_double",
+   "input": "[12345678901234567890]",
+   "expected": "[12345678901234567000]"
+  },
+  {
+   "name": "safe_integer_max",
+   "input": "[9007199254740991]",
+   "expected": "[9007199254740991]"
+  },
+  {
+   "name": "rfc8785_numbers",
+   "input": "[333333333.33333329,1E30,4.50,2e-3,0.000000000000000000000000001]",
+   "expected": "[333333333.3333333,1e+30,4.5,0.002,1e-27]"
+  },
+  {
+   "name": "rfc8785_string",
+   "input": "\"\\u20ac$\\u000F\\u000aA'\\u0042\\u0022\\u005c\\\\\\\"\\/\"",
+   "expected": "\"€$\\u000f\\nA'B\\\"\\\\\\\\\\\"/\""
+  },
+  {
+   "name": "rfc8785_literals",
+   "input": "[null,true,false]",
+   "expected": "[null,true,false]"
+  },
+  {
+   "name": "rfc8785_key_order_utf16",
+   "input": "{\"\\u20ac\":\"Euro Sign\",\"\\r\":\"Carriage Return\",\"\\ufb33\":\"Hebrew Letter Dalet With Dagesh\",\"1\":\"One\",\"\\ud83d\\ude00\":\"Emoji: Grinning Face\",\"\\u0080\":\"Control\",\"\\u00f6\":\"Latin Small Letter O With Diaeresis\"}",
+   "expected": "{\"\\r\":\"Carriage Return\",\"1\":\"One\",\"\":\"Control\",\"ö\":\"Latin Small Letter O With Diaeresis\",\"€\":\"Euro Sign\",\"😀\":\"Emoji: Grinning Face\",\"דּ\":\"Hebrew Letter Dalet With Dagesh\"}"
+  },
+  {
+   "name": "control_and_del",
+   "input": "[\"\\u001f\\u007f\\b\\t\\f\"]",
+   "expected": "[\"\\u001f\\b\\t\\f\"]"
+  },
+  {
+   "name": "slash_and_unicode_literal",
+   "input": "[\"a/b\",\"\\u00e9\",\"\\u2028\"]",
+   "expected": "[\"a/b\",\"é\",\" \"]"
+  },
+  {
+   "name": "nested_sort",
+   "input": "{\"z\":{\"b\":[{\"d\":1,\"c\":2}],\"a\":null}}",
+   "expected": "{\"z\":{\"a\":null,\"b\":[{\"c\":2,\"d\":1}]}}"
+  },
+  {
+   "name": "reject_out_of_double_range",
+   "input": "[1e400]",
+   "error": true
+  }
+ ]
+}

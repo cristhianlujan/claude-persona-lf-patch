@@ -1,0 +1,8 @@
+- [ ] W1 — R01 — Resolver padre autorizado, identidad exacta de operación/paso/juez, contrato, binding, consumidor y revisión; congelar fuentes. Bloquear faltantes o fuera de alcance.
+- [ ] W2 — R02 — Reproducir falso positivo o negativo contra oráculo de fuente; separar síntoma, causa del juez y causa del consumidor. Si solo inferido, REASONED; exigir reproducción para verificación.
+- [ ] W3 — R03 — Antes de leer conclusión del productor, derivar matriz propia de obligaciones, aplicabilidad, riesgos, capacidades cognitivas especializadas, criterios, patrones, antipatrones y evidencia. Mismo LLM, rol evaluador distinto. No copiar criterios de dominio ajeno.
+- [ ] W4 — R04 — Para cada obligación crítica definir oráculo y caso discriminatorio; particiones, límites, tabla de decisión, positivos, negativos, adversariales y mutaciones según aplicabilidad. Comparar supervivientes y calibrar umbral con casos etiquetados. Veto crítico no compensable.
+- [ ] W5 — R05 — Leer consumidor y recorder reales; proponer diff mínimo con preimagen, binding, recibo ligado a evidencia y revisión exacta, resultados originales, impacto de calificación y rollback. Rebasar sobre ruta común.
+- [ ] W6 — R06 — Ejecutar tests posibles, después casos GPT_NATIVE/CLAUDE_NATIVE y consumidor gobernado; comparar antes/después, conservar logs, fallos, discrepancias y readback. Separar estructura, razonado, ejecutado y runtime. Nunca simular recibo.
+- [ ] W7 — R07 — Entregar diagnóstico, diff, preimagen, casos, regresiones, impacto, bloqueo y handoff a Reparador/Router. Train aplica vía autorización existente; skill read-only.
+- [ ] W8 — R08 — Extraer método reusable solo tras prueba real J18; alcance futuro por juez autorizado, no actualización masiva.

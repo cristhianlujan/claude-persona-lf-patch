@@ -44,9 +44,9 @@ class ProofWorkflow(unittest.TestCase):
         for code in ("BLOCK_PROOF_SLUG_INVALID", "BLOCK_PROOF_BASE_SHA_INVALID", "BLOCK_PROOF_CANDIDATE_SHA_INVALID", "BLOCK_PROOF_MODE_INVALID", "BLOCK_PROOF_SAME_COMMIT"):
             self.assertIn(code, v)
 
-    def test_green_run_means_demonstrated(self):
+    def test_green_run_means_technical_validation(self):
         run = self.doc["jobs"]["proof"]["steps"][-1]["run"]
-        self.assertIn('proof.get("verdict") == "EVOLUTION_DEMONSTRATED"', run)
+        self.assertIn('proof.get("technical_validation") == "PASS"', run)
         self.assertIn("::notice title=LF_PROFILE_EVOLUTION_PROOF::", run)
 
 

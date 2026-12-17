@@ -185,6 +185,14 @@ jobs:
           echo 'NON_CANARY_PROFILE_CREATION_EXECUTED=false'
           echo 'RUNTIME_DEPLOYMENT_EXECUTED=false'
           echo 'PRODUCTION_AUTHORIZED=false'
+      - name: Set up Node for documentary transport regression
+        if: github.event_name == 'workflow_dispatch' && inputs.action == 'process_architect_documentary_preflight'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Test documentary transport before live readback
+        if: github.event_name == 'workflow_dispatch' && inputs.action == 'process_architect_documentary_preflight'
+        run: node --experimental-strip-types --test supabase/functions/run-creacion-perfil-lf/process_architect_preflight.test.mjs
       - name: Verify the Process Architect documentary route with main OIDC
         if: github.event_name == 'workflow_dispatch' && inputs.action == 'process_architect_documentary_preflight'
         env:
@@ -199,22 +207,53 @@ jobs:
             'https://mhwmirqcgxxukpctffuv.supabase.co/functions/v1/lf-profile-creator-governance-caller-v1')
           HTTP_CODE="$code" python3 - <<'PY'
           import json, os, re
-          with open("process-architect-preflight-result.json", encoding="utf-8") as f:
-              result = json.load(f)
+          from pathlib import Path
+          expected_tree = "cf869d8f86129ae8cbe30d6ca77573e81edc8100"
+          baseline_tree = "4dc4f9014895a5a29c61a9d1f44ceb65bc156767"
+          def reject(code, **details):
+              print(json.dumps({"outcome": "BLOCKED", "code": code,
+                  "http_status": os.environ["HTTP_CODE"], **details}, sort_keys=True))
+              raise SystemExit(1)
+          def sha(value, length):
+              return value if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{%d}" % length, value) else None
+          try:
+              result = json.loads(Path("process-architect-preflight-result.json").read_text(encoding="utf-8"))
+          except (OSError, ValueError):
+              reject("DOCUMENTARY_PREFLIGHT_INVALID_RESPONSE")
+          if not isinstance(result, dict):
+              reject("DOCUMENTARY_PREFLIGHT_INVALID_RESPONSE")
           if os.environ["HTTP_CODE"] != "200":
-              error = result.get("code", "")
-              error = error if isinstance(error, str) and re.fullmatch(r"[A-Z0-9_]+", error) else "DOCUMENTARY_PROFILE_PREFLIGHT_BLOCKED"
-              raise SystemExit(error)
-          assert result.get("outcome") == "DOCUMENTARY_PROFILE_ROUTE_VERIFIED"
-          assert result.get("target_code") == "PERFIL-PROCESS-ARCHITECT"
-          assert result.get("target_path") == "profiles/process_architect"
+              error = result.get("code")
+              reject(error if isinstance(error, str) and re.fullmatch(r"[A-Z0-9_]{1,120}", error)
+                     else "DOCUMENTARY_PROFILE_PREFLIGHT_BLOCKED")
+          if result.get("outcome") != "DOCUMENTARY_PROFILE_ROUTE_VERIFIED":
+              reject("DOCUMENTARY_PREFLIGHT_OUTCOME_INVALID")
+          if (result.get("target_code") != "PERFIL-PROCESS-ARCHITECT-LF"
+              or result.get("target_path") != "profiles/process_architect"
+              or result.get("router_caller_code") != "CALLER-GHA-PROCESS-ARCHITECT-CREATE-V1"):
+              reject("DOCUMENTARY_PREFLIGHT_IDENTITY_MISMATCH")
           for field in ("write_executed", "downstream_execution_allowed", "production_authorized", "runtime_enabled", "promotion_authorized"):
-              assert result.get(field) is False, field
-          assert re.fullmatch(r"[0-9a-f]{40}", result.get("main_revision", ""))
-          assert re.fullmatch(r"[0-9a-f]{40}", result.get("profile_source_tree_sha", ""))
-          assert re.fullmatch(r"[0-9a-f]{64}", result.get("semantic_receipt_sha256", ""))
-          print("DOCUMENTARY_PROFILE_ROUTE_VERIFIED", result["main_revision"], result["profile_source_tree_sha"],
-                result["semantic_receipt_sha256"])
+              if result.get(field) is not False:
+                  reject("DOCUMENTARY_PREFLIGHT_EFFECT_SCOPE_INVALID", field=field)
+          main = sha(result.get("main_revision"), 40)
+          if main is None:
+              reject("DOCUMENTARY_PREFLIGHT_MAIN_REVISION_INVALID")
+          observed = sha(result.get("candidate_source_tree_sha"), 40)
+          if observed != expected_tree:
+              reject("CANDIDATE_REVISION_MISMATCH", expected_revision=expected_tree,
+                     observed_revision=observed, main_revision=main,
+                     next_action="VERIFY_RUNTIME_REVISION")
+          phase = result.get("profile_source_phase")
+          if phase not in ("BASELINE_PREPARATION", "PUBLISHED_READBACK"):
+              reject("DOCUMENTARY_PREFLIGHT_PHASE_INVALID")
+          expected_source = baseline_tree if phase == "BASELINE_PREPARATION" else expected_tree
+          if result.get("profile_source_tree_sha") != expected_source:
+              reject("DOCUMENTARY_PREFLIGHT_SOURCE_TREE_MISMATCH", expected_revision=expected_source,
+                     observed_revision=sha(result.get("profile_source_tree_sha"), 40))
+          if sha(result.get("semantic_receipt_sha256"), 64) is None:
+              reject("DOCUMENTARY_PREFLIGHT_SEMANTIC_RECEIPT_INVALID")
+          print("DOCUMENTARY_PROFILE_ROUTE_VERIFIED", main, phase,
+                result["profile_source_tree_sha"], observed, result["semantic_receipt_sha256"])
           PY
 
       - name: Initialize SALY-only documentary profile by exact main OIDC
@@ -362,6 +401,18 @@ jobs:
             -H 'Content-Type: application/json' \
             --data-binary @governed-update-batch-request.json \
             'https://mhwmirqcgxxukpctffuv.supabase.co/functions/v1/lf-profile-creator-governance-caller-v1')
+          batch_ok=false
+          if [ "$code" = "200" ]; then
+            batch_ok=true
+          elif [ "$code" = "409" ] && python3 -c 'import json; d=json.load(open("governed-update-batch.json")); raise SystemExit(0 if d.get("code")=="PROFILE_OPERATION_BATCH_STEP_NOT_CURRENT" and d.get("recorded_count")==0 else 1)'; then
+            # Only recover a stale first step; normal batches keep their original path.
+            recovery_rc=0
+            python3 scripts/lf_profile_update_run.py --resume-interrupted-batch governed-update-batch-request.json governed-update-batch.json > governed-update-recovered.json || recovery_rc=$?
+            if [ -s governed-update-recovered.json ]; then
+              mv governed-update-recovered.json governed-update-batch.json
+            fi
+            if [ "$recovery_rc" = "0" ]; then batch_ok=true; fi
+          fi
           cat governed-update-batch.json
           python3 - <<'PY'
           import json
@@ -374,13 +425,18 @@ jobs:
           except Exception:
               print('::notice title=LF_PROFILE_UPDATE_BATCH::{"outcome":"UNPARSEABLE"}')
           PY
-          test "$code" = "200"
+          test "$batch_ok" = "true"
           python3 - <<'PY'
           import json
           data=json.load(open('governed-update-batch.json',encoding='utf-8'))
           caller=data.get('caller') or {}
-          assert data.get('outcome') == 'BATCH_RECORDED', data
-          assert data.get('recorded_count') == data.get('requested_count') and (data.get('recorded_count') or 0) > 0, data
+          if data.get('outcome') == 'BATCH_RECONCILED':
+              assert data.get('execution_id') == __import__('os').environ['EXECUTION_ID'], data
+              assert data.get('reconciled_count', 0) > 0, data
+              assert data.get('recorded_count', 0) + data['reconciled_count'] == data.get('requested_count'), data
+          else:
+              assert data.get('outcome') == 'BATCH_RECORDED', data
+              assert data.get('recorded_count') == data.get('requested_count') and (data.get('recorded_count') or 0) > 0, data
           assert data.get('blocked_step_id') is None, data
           assert caller.get('method') == 'GITHUB_ACTIONS_OIDC_EXACT_PROFILE_UPDATE_V1', data
           print('GOVERNED_PROFILE_UPDATE_BATCH=PASS')

@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-5082-act0045-additive-source-qa",
+  "paths": {
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-5082-act0045-additive-source-qa.json": "CHANGESET_MANIFEST"
+  }
+}

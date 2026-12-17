@@ -1,0 +1,55 @@
+{
+  "schema_version": "saly-p5-ci-binding-candidate/v1",
+  "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+  "effect_authority": false,
+  "required_outputs": [
+    {
+      "output_code": "P5_PG17_ROLLBACK",
+      "readback_path": [],
+      "job_name": "SALY P5 isolated PG17",
+      "artifact_prefix": "saly-p5-recorder",
+      "marker": "LF_HARNESS_RECORDER_RECEIPT=",
+      "required_payload": {
+        "status": "PASS",
+        "rollback": "PASS",
+        "residual_rows": 0,
+        "asset_scope": "SYNTHETIC_CI",
+        "sealed": 6,
+        "links": 272,
+        "orders": 27
+      }
+    },
+    {
+      "output_code": "VISUAL_GATE_QUALIFICATION",
+      "readback_path": [
+        "visual_qualification"
+      ],
+      "job_name": "Canonical Visual Evidence Gate qualification (isolated)",
+      "artifact_prefix": "visual-gate-recorder",
+      "marker": "LF_HARNESS_RECORDER_RECEIPT=",
+      "required_payload": {
+        "status": "PASS",
+        "control_id": "VISUAL_EVIDENCE_GATE",
+        "checks": 5,
+        "bundle_checks": 24,
+        "pc51_checks": 3,
+        "carrier_cutover": false
+      }
+    }
+  ],
+  "normative_handoff": {
+    "state": "CANDIDATE_ONLY",
+    "existing_contract_family": "HARNESS_SANDBOX_AUDIT_LF",
+    "required_output_resolver": "private.lf_harness_required_output_v1(jsonb,jsonb)",
+    "normative_fact_material": null,
+    "required_authorities": [
+      "OPERATION_OWNED_OCCURRENCE_DECLARATION",
+      "TRUSTED_PROVIDER_RECEIPT_RESOLUTION",
+      "EXACT_ADMITTED_OCCURRENCE",
+      "GOVERNED_LEDGER_DISPATCH"
+    ],
+    "native_execution_attested": false,
+    "ledger_anchor": false,
+    "independent_review": false
+  }
+}

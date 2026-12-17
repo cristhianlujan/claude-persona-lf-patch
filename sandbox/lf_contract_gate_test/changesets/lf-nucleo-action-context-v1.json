@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-nucleo-action-context-v1",
+  "paths": {
+    "supabase/migrations/20261210151000_lf_nucleo_plataforma_action_context_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-nucleo-action-context-v1.json": "CHANGESET_MANIFEST"
+  }
+}

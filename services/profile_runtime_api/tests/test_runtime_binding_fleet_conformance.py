@@ -8,6 +8,8 @@ import importlib.util
 import hashlib
 import json
 import os
+import re
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -23,13 +25,55 @@ spec = importlib.util.spec_from_file_location("binding_conformance_native", ROOT
 native = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(native)
 
-PENDING_OWNER_DECISION = {
-    "evidence_lineage_reviewer_lf",
-    "frontend_prototype_architect_lf",
-    "gamification_system_architect",
-    "saly_product_director",
-    "ux_product_experience_architect_lf",
+# This unprivileged repository test classifies documentary sources only.
+# Operational authority remains in the governed Supabase Router, not in a
+# manifest, SKILL header, or a passing CI check.
+CANDIDATE_MANIFEST_STATES = {
+    "document_status": "CANDIDATO",
+    "operational_status": "READ_ONLY",
+    "runtime": "NO_HABILITADO",
+    "automatic_impact": "BLOQUEADO",
 }
+LEGACY_CANDIDATE_STATUSES = {
+    "CANDIDATE_READ_ONLY / CONTROLLED_GITHUB_IMPACT",
+    "CANDIDATE_READ_ONLY / GOVERNED_SOURCE_MATERIALIZED",
+}
+
+
+def documentary_nonruntime_state(folder: Path) -> tuple[str, str]:
+    """Fail closed: a missing binding requires positive documentary evidence."""
+    manifest = folder / "manifest.json"
+    if manifest.exists():
+        try:
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return "BLOCKED", "MANIFEST_UNREADABLE"
+        if (not isinstance(data, dict)
+                or data.get("schema_version") != "lf-profile-pack-manifest/v1"
+                or data.get("profile_slug") != folder.name
+                or not isinstance(data.get("profile_pack_id"), str)
+                or not data["profile_pack_id"].strip()):
+            return "BLOCKED", "MANIFEST_IDENTITY_INVALID"
+        if any(data.get(k) != v for k, v in CANDIDATE_MANIFEST_STATES.items()):
+            return "BLOCKED", "RUNTIME_BINDING_REQUIRED_OR_STATE_UNRESOLVED"
+        # Contradictory positive authority flags are never a candidate waiver.
+        if any(k in data and data[k] is not False for k in (
+                "production_authorized", "runtime_enabled", "promotion_authorized",
+                "automatic_impact_authorized")):
+            return "BLOCKED", "CONTRADICTORY_AUTHORITY"
+        return "DOCUMENTARY_NONRUNTIME", "CANDIDATE_MANIFEST"
+    # Older source packs use a precise Status header instead of manifest.json.
+    # No slug allowlist. Unrecognized, multiple, or contradictory headers block.
+    try:
+        raw = (folder / "SKILL.md").read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return "BLOCKED", "LIFECYCLE_SOURCE_MISSING"
+    statuses = re.findall(r"(?m)^Status:[ \t]*(.+?)[ \t]*$", raw)
+    if len(statuses) == 1 and statuses[0].strip() in LEGACY_CANDIDATE_STATUSES:
+        return "DOCUMENTARY_NONRUNTIME", "LEGACY_CANDIDATE_HEADER"
+    return "BLOCKED", "LIFECYCLE_SOURCE_UNRESOLVED"
+
+
 FORMS = {
     "ui_architect": [
         ({"output_type": "PRODUCTION_UI_SPEC"}, "UI_PRODUCTION_SPEC", "schemas/ui_production_spec.schema.json"),
@@ -52,10 +96,70 @@ class FleetRuntimeBindingConformance(unittest.TestCase):
         cls.repository = RepositoryBindings(ROOT, max_prompt_chars=120_000)
         cls.folders = sorted(p for p in (ROOT / "profiles").iterdir() if p.is_dir() and not p.name.startswith("_"))
 
-    def test_00_missing_bindings_are_explicit_owner_decisions(self):
-        missing = {p.name for p in self.folders if not (p / "contracts/runtime_binding.json").is_file()}
-        self.assertEqual(missing, PENDING_OWNER_DECISION, "SIN_BINDING_DECLARADO: requieren decision del dueno; no autogenerar")
-        print("SIN_BINDING_DECLARADO: " + ", ".join(sorted(missing)) + " | DECISION_DUENO_PENDIENTE")
+    def test_00_missing_bindings_require_nonruntime_evidence_and_no_invocation(self):
+        defects = []
+        base = os.environ.get("LF_FLEET_BASE_SHA")
+        if os.environ.get("GITHUB_ACTIONS") == "true" and not base:
+            self.fail("FLEET_EXACT_BASE_REQUIRED")
+        if base:
+            self.assertRegex(base, r"^[0-9a-f]{40}$")
+            # Do not let an existing binding vanish merely because a candidate
+            # changed its own documentary status. Base identity is exact.
+            deleted = subprocess.check_output(
+                ["git", "-C", str(ROOT), "diff", "--no-renames", "--diff-filter=D",
+                 "--name-only", base, "HEAD", "--", "profiles"], text=True)
+            removed = [p for p in deleted.splitlines()
+                       if re.fullmatch(r"profiles/[^/]+/contracts/runtime_binding[.]json", p)]
+            self.assertFalse(removed, "RUNTIME_BINDING_REMOVAL_REQUIRES_GOVERNED_DECISION")
+        for folder in self.folders:
+            binding = folder / "contracts/runtime_binding.json"
+            if binding.exists() and not binding.is_file():
+                defects.append(f"{folder.name}: BINDING_NOT_A_FILE")
+                continue
+            if binding.is_file():
+                continue
+            state, source = documentary_nonruntime_state(folder)
+            if state != "DOCUMENTARY_NONRUNTIME":
+                defects.append(f"{folder.name}: {source}")
+                continue
+            # Independently demonstrate that the missing binding does not
+            # become executable through the governed native validator.
+            self.assertIsNone(self.repository.runtime_binding(folder.name))
+            with mock.patch.object(native.Path, "cwd", return_value=ROOT), \
+                    mock.patch.object(native.subprocess, "run") as run:
+                with self.assertRaisesRegex(ValueError, "^PROFILE_RUNTIME_BINDING_REQUIRED$"):
+                    native.run_bound_validator(
+                        f"profiles/{folder.name}/SKILL.md", "UNRESOLVED", {})
+                run.assert_not_called()
+            print(f"DOCUMENTARY_NONRUNTIME: {folder.name} | {source} | "
+                  "NATIVE_BINDING_REQUIRED | NOT_LIVE_CATALOG_AUTHORITY")
+        self.assertFalse(defects, "\n".join(defects))
+
+    def test_00a_lifecycle_classifier_accepts_only_explicit_nonruntime_sources(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / "new_profile_no_name_exception"
+            folder.mkdir()
+            manifest = folder / "manifest.json"
+            skill = folder / "SKILL.md"
+            valid = {"schema_version": "lf-profile-pack-manifest/v1",
+                     "profile_slug": folder.name, "profile_pack_id": "TEST",
+                     **CANDIDATE_MANIFEST_STATES}
+            self.assertEqual(documentary_nonruntime_state(folder)[0], "BLOCKED")
+            skill.write_text("Status: CANDIDATE_READ_ONLY / GOVERNED_SOURCE_MATERIALIZED\n")
+            self.assertEqual(documentary_nonruntime_state(folder)[0], "DOCUMENTARY_NONRUNTIME")
+            skill.write_text("Status: CANDIDATE_READ_ONLY / GOVERNED_SOURCE_MATERIALIZED\nStatus: OPERATIVE\n")
+            self.assertEqual(documentary_nonruntime_state(folder)[0], "BLOCKED")
+            for data in (valid, {**valid, "runtime": "HABILITADO"},
+                         {**valid, "profile_slug": "foreign"},
+                         {**valid, "production_authorized": True},
+                         {**valid, "operational_status": "OPERATIVO"},
+                         {k: v for k, v in valid.items() if k != "runtime"}):
+                manifest.write_text(json.dumps(data))
+                expected = "DOCUMENTARY_NONRUNTIME" if data == valid else "BLOCKED"
+                self.assertEqual(documentary_nonruntime_state(folder)[0], expected)
+            manifest.write_text("{bad-json")
+            skill.write_text("Status: CANDIDATE_READ_ONLY / GOVERNED_SOURCE_MATERIALIZED\n")
+            self.assertEqual(documentary_nonruntime_state(folder)[0], "BLOCKED")
 
     def test_01_all_declared_bindings_are_conformant_at_both_consumers(self):
         defects = []

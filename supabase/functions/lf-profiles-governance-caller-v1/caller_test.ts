@@ -43,7 +43,7 @@ const DISPATCH_CLAIMS: JwtPayload = {
   job_workflow_ref: REUSABLE,
   workflow_ref: DISPATCH,
   event_name: "workflow_dispatch",
-  run_id: "9001",
+  run_id: "90001",
   workflow_sha: SHA,
 };
 
@@ -54,14 +54,14 @@ const REUSABLE_PUSH_CLAIMS: JwtPayload = {
   job_workflow_ref: REUSABLE,
   workflow_ref: REUSABLE,
   event_name: "push",
-  run_id: "9002",
+  run_id: "90002",
   workflow_sha: SHA,
 };
 
 const REUSABLE_CALL_CLAIMS: JwtPayload = {
   ...REUSABLE_PUSH_CLAIMS,
   event_name: "workflow_call",
-  run_id: "9003",
+  run_id: "90003",
 };
 
 const NATIVE_CONTINUATION_CLAIMS: JwtPayload = {
@@ -82,7 +82,7 @@ const LEGACY_CLAIMS: JwtPayload = {
   workflow_ref: LEGACY_WORKFLOW_REF,
   workflow: "LF Profiles Governance Caller",
   event_name: "push",
-  run_id: "9004",
+  run_id: "90004",
   workflow_sha: SHA,
 };
 
@@ -133,6 +133,7 @@ function harness(options: HarnessOptions = {}) {
   let selectionAccepted = options.selectionAccepted ?? true;
   const executionOverrides = options.executionOverrides ?? {};
   const calls: Array<{ url: string; init?: RequestInit; body?: Record<string, unknown> }> = [];
+  const queued = new Map<number,{pantalla_id:number;consumer:string;run_id:string}>();
 
   const handler = createHandler({
     getEnv: (name) => env[name],
@@ -150,6 +151,21 @@ function harness(options: HarnessOptions = {}) {
       calls.push({ url, init, body });
       if (url.endsWith("/rest/v1/rpc/lf_input_gov_recuration_allowlist_v1")) {
         return new Response(JSON.stringify(allowlistPayload), { status: allowlistStatus, headers: { "content-type": "application/json" } });
+      }
+      if (url.endsWith("/rest/v1/rpc/fn_input_governance_queue_submit_oidc_v1")) {
+        assertEquals(body?.p_oidc_run_id, String(claims.run_id));
+        const id = 10000 + Number(body?.p_pantalla_id);
+        queued.set(id,{pantalla_id:Number(body?.p_pantalla_id),consumer:String(body?.p_consumer),run_id:String(body?.p_oidc_run_id)});
+        return new Response(JSON.stringify({request_id:id}),{status:200});
+      }
+      if (url.endsWith("/rest/v1/rpc/fn_input_governance_queue_poll_oidc_v1")) {
+        const q = queued.get(Number(body?.p_request_id));
+        assert(q && q.run_id === body?.p_oidc_run_id,"queue must be bound to same run");
+        return new Response(JSON.stringify({queue_status:"DONE",status:inputStatus,run_id:10000+q.pantalla_id,result:{pantalla_id:q.pantalla_id,consumer:q.consumer,status:inputStatus},step_count:1}),{status:200});
+      }
+      if (url.endsWith("/rest/v1/rpc/lf_profile_execution_plan_for_run_v1")) {
+        return new Response(JSON.stringify({status:"READY",operation_code:"EJECUCION_PERFIL_LF",profile_code:"PERFIL-UX-DESIGN-LF",
+          steps:Array.from({length:11},(_,step_order)=>({step_order,step_id:"fixture_"+step_order})),skills:[]}),{status:200});
       }
       if (url.endsWith("/rest/v1/rpc/lf_profile_input_governance_runtime_ticket_consume_v1")) {
         return new Response(JSON.stringify(runtimeTicketAuthorized
@@ -239,6 +255,10 @@ function harness(options: HarnessOptions = {}) {
           next_step: "profile_resolve",
         }), { status: 200 });
       }
+      if (url.endsWith("/rest/v1/rpc/lf_saly_p5_state_v1")) {
+        return new Response(JSON.stringify({ outcome: "OK", execution_id: body?.p_execution_id, status: "IN_PROGRESS",
+          checkpoint_seq: 1, checkpoint_payload: { next_stage: "COPY" } }), { status: 200 });
+      }
       if (url.endsWith("/functions/v1/run-creacion-perfil-lf")) {
         return new Response(JSON.stringify({ outcome: "INITIALIZED" }), { status: 200 });
       }
@@ -309,35 +329,29 @@ Deno.test("positive: exact workflow_dispatch identity from main", async () => {
   assertEquals(h.calls[0].init?.body, "{}");
 });
 
-Deno.test("positive CONTEXT_PACK: dispatch invokes Edge directly without queue", async () => {
+Deno.test("CONTEXT_PACK: dispatch OIDC without bound profile ticket fails before Edge", async () => {
   const h = harness();
   const { response, payload } = await invoke(h, contextPackBody(51));
-  assertEquals(response.status, 200);
-  assertEquals(payload.outcome, "TERMINAL");
-  assertEquals(payload.scope, "PROFILE_INPUT_GOVERNANCE_CONTEXT_PACK_V1");
-  assertEquals(payload.consumer, "CONTEXT_PACK");
-  assertEquals(payload.pantalla_id, 51);
-  assertEquals(payload.transport, "DIRECT_EDGE_INVOCATION");
-  assertEquals(payload.queue_required, false);
-  assertEquals(payload.polling_required, false);
-  assertEquals(payload.terminal_status, "READY");
-  assertEquals(h.calls.filter((c) => c.url.includes("fn_input_governance_queue_")).length, 0);
-  const edgeCalls = h.calls.filter((c) => c.url.endsWith("/functions/v1/input-governance-agent-v1"));
-  assertEquals(edgeCalls.length, 1);
-  assertEquals(edgeCalls[0].body, { pantalla_id: 51, consumer: "CONTEXT_PACK" });
+  assertEquals(response.status, 400);
+  assertEquals(payload.code,"IG_TRANSPORT_REQUIRED_FIELD_INVALID");
+  assertEquals(payload.field,"ticket");
+  assertEquals(h.calls.filter(c=>c.url.includes("fn_input_governance_queue_")).length,0);
+  assertEquals(h.calls.filter(c=>c.url.endsWith("/functions/v1/input-governance-agent-v1")).length,0);
 });
 
-Deno.test("CONTEXT_PACK continuation: Validator resume is explicit direct continuation", async () => {
-  const h = harness({ inputStatus: "VALIDATOR_RESUME_REQUIRED" });
-  const { response, payload } = await invoke(h, contextPackBody(51));
-  assertEquals(response.status, 202);
-  assertEquals(payload.outcome, "CONTINUATION_REQUIRED");
-  assertEquals(payload.code, "IG_CONTEXT_PACK_VALIDATOR_RESUME_REQUIRED");
-  assertEquals(payload.consumer, "CONTEXT_PACK");
-  assertEquals(payload.transport, "DIRECT_EDGE_INVOCATION");
-  assertEquals(payload.queue_required, false);
-  assertEquals(payload.polling_required, false);
-  assertEquals(h.calls.filter((c) => c.url.includes("fn_input_governance_queue_")).length, 0);
+Deno.test("CONTEXT_PACK continuation: bound profile ticket preserves Validator resume and no queue", async () => {
+  const h = harness({inputStatus:"VALIDATOR_RESUME_REQUIRED",agentRequiresTicket:true});
+  const {response,payload}=await invokeRuntime(h,{action:"input_readiness_context_pack_runtime_v1",
+    execution_id:"EXEC-PROFILE-RUNTIME-11111111-2222-3333-4444-555555555555",pantalla_id:51});
+  assertEquals(response.status,202);
+  assertEquals(payload.outcome,"CONTINUATION_REQUIRED");
+  assertEquals(payload.code,"IG_CONTEXT_PACK_VALIDATOR_RESUME_REQUIRED");
+  assertEquals(payload.consumer,"CONTEXT_PACK");
+  assertEquals(payload.transport,"DIRECT_EDGE_INVOCATION");
+  assertEquals(payload.queue_required,false);
+  assertEquals(payload.polling_required,false);
+  assertEquals(h.calls.filter(c=>c.url.includes("fn_input_governance_queue_")).length,0);
+  assertEquals(h.calls.filter(c=>c.url.endsWith("/functions/v1/input-governance-agent-v1")).length,1);
 });
 
 Deno.test("positive profile runtime ticket: same EJECUCION_PERFIL_LF invokes CONTEXT_PACK without OIDC", async () => {
@@ -371,9 +385,11 @@ Deno.test("positive profile runtime ticket: same EJECUCION_PERFIL_LF invokes CON
 Deno.test("negative: legacy OIDC CONTEXT_PACK cannot bypass deployed Agent profile-ticket requirement", async () => {
   const h = harness({ agentRequiresTicket: true });
   const { response, payload } = await invoke(h, contextPackBody(51));
-  assertEquals(response.status, 409);
+  assertEquals(response.status, 400);
   assertEquals(payload.outcome, "BLOCKED");
-  assert(String(payload.code).includes("IG_PROFILE_TICKET_REQUIRED"));
+  assertEquals(payload.code,"IG_TRANSPORT_REQUIRED_FIELD_INVALID");
+  assertEquals(payload.field,"ticket");
+  assertEquals(h.calls.filter(c=>c.url.endsWith("/functions/v1/input-governance-agent-v1")).length,0);
 });
 
 Deno.test("negative profile runtime ticket: invalid or expired ticket fails before IG Edge", async () => {
@@ -439,8 +455,10 @@ for (const id of SCREEN_IDS) {
     assertEquals(payload.pantalla_id, id);
     assertEquals(payload.consumer, "STORY_CREATOR");
     assertEquals(payload.caller.recuration_rule_id, 661);
-    assertEquals(h.calls.filter((c) => c.url.includes("/rest/v1/rpc/")).length, 1);
-    assertEquals(h.calls.filter((c) => c.url.includes("/functions/v1/input-governance-agent-v1")).length, 1);
+    assertEquals(h.calls.filter((c) => c.url.includes("/rest/v1/rpc/")).length, 3);
+    assertEquals(h.calls.filter((c) => c.url.includes("/functions/v1/input-governance-agent-v1")).length, 0);
+    assertEquals(h.calls[1].body,{p_pantalla_id:id,p_consumer:"STORY_CREATOR",p_oidc_run_id:DISPATCH_CLAIMS.run_id});
+    assertEquals(h.calls[2].body,{p_request_id:10000+id,p_oidc_run_id:DISPATCH_CLAIMS.run_id});
   });
 }
 
@@ -571,7 +589,8 @@ Deno.test("parity v7: legacy single-screen response shape and STORY_CREATOR cons
   assertEquals(payload.required_count, 1);
   assertEquals(payload.ready_count, 1);
   assertEquals(payload.result.consumer, "STORY_CREATOR");
-  assertEquals(h.calls[0].body, { pantalla_id: 2, consumer: "STORY_CREATOR" });
+  assertEquals(h.calls[0].body, {p_pantalla_id:2,p_consumer:"STORY_CREATOR",p_oidc_run_id:LEGACY_CLAIMS.run_id});
+  assertEquals(h.calls[1].body,{p_request_id:10002,p_oidc_run_id:LEGACY_CLAIMS.run_id});
 });
 
 Deno.test("parity v7: pilot response remains four governed screens", async () => {
@@ -582,7 +601,8 @@ Deno.test("parity v7: pilot response remains four governed screens", async () =>
   assertEquals(payload.required_count, 4);
   assertEquals(payload.ready_count, 4);
   assertEquals(payload.results.map((r: Record<string, unknown>) => r.pantalla_id), [2, 3, 57, 5]);
-  assert(h.calls.every((c) => !c.body || c.body.consumer === "STORY_CREATOR"));
+  assertEquals(h.calls.filter(c=>c.url.endsWith("fn_input_governance_queue_submit_oidc_v1")).map(c=>c.body?.p_consumer),Array(4).fill("STORY_CREATOR"));
+  assertEquals(h.calls.filter(c=>c.url.endsWith("fn_input_governance_queue_poll_oidc_v1")).length,4);
 });
 
 Deno.test("parity v7: B2B 402 response keeps MANUAL consumer", async () => {
@@ -592,7 +612,8 @@ Deno.test("parity v7: B2B 402 response keeps MANUAL consumer", async () => {
   assertEquals(payload.outcome, "READY");
   assertEquals(payload.scope, "LF_EMPRESA_ISSUE_402");
   assertEquals(payload.result.consumer, "MANUAL");
-  assertEquals(h.calls[0].body, { pantalla_id: 43, consumer: "MANUAL" });
+  assertEquals(h.calls[0].body,{p_pantalla_id:43,p_consumer:"MANUAL",p_oidc_run_id:LEGACY_CLAIMS.run_id});
+  assertEquals(h.calls[1].body,{p_request_id:10043,p_oidc_run_id:LEGACY_CLAIMS.run_id});
 });
 
 Deno.test("CP2: legacy OIDC identity cannot invoke Edge preflight", async () => {
@@ -662,7 +683,50 @@ Deno.test("CP2: selected profile owns BEGIN and Edge uses existing canonical ser
   assertEquals((writers[0].body?.p_manifest as Record<string,unknown>).profile_operation_begin,true);
   assertEquals((writers[0].body?.p_manifest as Record<string,unknown>).profile_native_execution_identity,"GITHUB_OIDC_RUN_ID_V1");
   assertEquals((writers[0].body?.p_manifest as Record<string,unknown>).profile_native_workflow_run_id,"9021");
+  const manifest=writers[0].body?.p_manifest as Record<string,unknown>;
+  assertEquals(manifest.governed_caller_method,"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1");
+  assertEquals(manifest.caller_repository,REPO);
+  assertEquals(manifest.caller_workflow_ref,NATIVE_CONTINUATION_CLAIMS.workflow_ref);
+  assertEquals(manifest.caller_run_id,"9021");
+  assertEquals(manifest.caller_workflow_sha,SHA);
+  assertEquals(manifest.effect_authority,undefined);
+  assertEquals(manifest.production_authorized,undefined);
   assertEquals(h.calls.filter(c=>c.url.endsWith("/rest/v1/rpc/lf_router_pipeline_context_profile_admit_v2")).length,1);
+});
+
+Deno.test("CP2: native profile BEGIN scope comes from verified OIDC in either native lane, not caller input",async()=>{
+  const context={
+    schema_version:"LF_ROUTER_EXECUTION_PIPELINE_V1",
+    status:"GATE2_DERIVED_PENDING_GOVERNED_ADMISSION",
+    transport_mode:"CONTEXT_TRANSPORT",
+    stage1_payload:{canal_candidato:"PRODUCTO",negocio_codigo:"LF",
+      alcance:{target_type:"PANTALLA"}},
+    after_selection_result:{gate2_request:{schema_version:"LF_ROUTER_PROFILE_GATE2_REQUEST_V1"}},
+    gate2_derivation:{gate2_result:{decision:"RESOLVED"}},
+  };
+  for(const mode of ["GPT_NATIVE","CLAUDE_NATIVE"]){
+    const h=harness({claims:NATIVE_CONTINUATION_CLAIMS});
+    const response=await invoke(h,{action:"profile_native_begin_from_context_v1",context,
+      executor_mode:mode,caller_repository:"untrusted/repo",caller_workflow_ref:"untrusted/workflow",
+      governed_caller_method:"forged",caller_run_id:"9999",caller_workflow_sha:"f".repeat(40),
+      manifest:{caller_repository:"untrusted/repo",production_authorized:true}});
+    // Rejecting extra fields is equally safe; if admitted, the writer must get only verified scope.
+    if(response.response.status>=400){
+      assertEquals(h.calls.filter(c=>c.url.endsWith("/rest/v1/rpc/lf_profile_execution_begin_from_handoff_v1")).length,0);
+      const clean=await invoke(h,{action:"profile_native_begin_from_context_v1",context,executor_mode:mode});
+      assertEquals(clean.response.status,200);
+    }else assertEquals(response.response.status,200);
+    const writers=h.calls.filter(c=>c.url.endsWith("/rest/v1/rpc/lf_profile_execution_begin_from_handoff_v1"));
+    assertEquals(writers.length,1);
+    assertEquals(writers[0].body?.p_executor_mode,mode);
+    const manifest=writers[0].body?.p_manifest as Record<string,unknown>;
+    assertEquals(manifest.caller_repository,REPO);
+    assertEquals(manifest.caller_workflow_ref,NATIVE_CONTINUATION_CLAIMS.workflow_ref);
+    assertEquals(manifest.governed_caller_method,"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1");
+    assertEquals(manifest.caller_run_id,"9021");
+    assertEquals(manifest.caller_workflow_sha,SHA);
+    assertEquals(manifest.production_authorized,undefined);
+  }
 });
 
 Deno.test("CP2: native profile identical request SHA creates a new ID for a distinct authenticated workflow run",async()=>{
@@ -737,8 +801,10 @@ Deno.test("CP2: native profile resume: only exact protected main-branch workflow
   assertEquals(response.status, 200);
   assertEquals(payload.outcome, "SOURCE_BINDING_REQUIRED");
   assertEquals(payload.target_path, "profiles/ux_design_lf/SKILL.md");
-  assertEquals(approved.calls.length, 1);
+  assertEquals(approved.calls.length, 2);
   assertEquals(approved.calls[0].init?.method, "GET");
+  assert(approved.calls[1].url.endsWith("/lf_profile_execution_plan_for_run_v1"));
+  assertEquals(payload.operation_plan.steps.length,11);
 
   for (const claims of [
     LEGACY_CLAIMS,
@@ -798,7 +864,7 @@ Deno.test("CP2: native profile resume: semantic decision is submitted only if sc
   assertEquals(response.status, 200);
   assertEquals(payload.phase, "NATIVE_MODEL_INPUT_READY");
   assertEquals(h.calls.map(c => c.url.split("/").pop()), [
-    "lf_operation_execution?execution_id=eq.EXEC-PROFILE-GATE2-DYNAMICPROFILE000001&select=execution_id,status,operation_code,target_type,target_code,target_repo,target_path,manifest",
+    "lf_operation_execution?execution_id=eq.EXEC-PROFILE-GATE2-DYNAMICPROFILE000001&select=execution_id,status,operation_code,target_type,target_code,target_repo,target_path,created_at,manifest",
     "lf_profile_native_bridge_prepare_v1",
     "lf_profile_screen_selector_semantic_submit_v1",
     "lf_profile_native_bridge_prepare_v1",
@@ -935,4 +1001,34 @@ Deno.test("CP2: LF-AUD-UI-05: a malformed HTTP 409 is still a transport fault",a
   });
   assert(response.status!==200,"Non-blocked 409 must not be READY");
   assert(payload.outcome!=="TERMINAL");
+});
+
+
+Deno.test("SALY P5: same native-continuation OIDC reaches the P5 RPC with service_role kept in Edge", async () => {
+  const h = harness({ claims: { ...NATIVE_CONTINUATION_CLAIMS, event_name: "issues" } });
+  const xid = "EXEC-SALY-P5-9021-020b8e712ef5";
+  const { response, payload } = await invoke(h, { action: "saly_p5_state_v1", execution_id: xid });
+  assertEquals(response.status, 200);
+  assertEquals(payload.execution_id, xid);
+  assertEquals(h.calls.length, 1);
+  assert(h.calls[0].url.endsWith("/rest/v1/rpc/lf_saly_p5_state_v1"));
+  const headers = h.calls[0].init?.headers as Record<string, string>;
+  assertEquals(headers.apikey, "service-role-test-key");
+  assertEquals(h.calls[0].body, { p_execution_id: xid, p_caller: {
+    method: "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1", scope: "PROFILE_NATIVE_CONTINUATION_ONLY",
+    repository: REPO, workflow_ref: NATIVE_CONTINUATION_CLAIMS.workflow_ref, run_id: "9021", workflow_sha: SHA } });
+});
+
+Deno.test("SALY P5: other OIDC identities and bad envelopes never reach the RPC", async () => {
+  for (const claims of [DISPATCH_CLAIMS, LEGACY_CLAIMS]) {
+    const h = harness({ claims });
+    const { response } = await invoke(h, { action: "saly_p5_state_v1", execution_id: "EXEC-SALY-P5-9021-020b8e712ef5" });
+    assertEquals(response.status, 403);
+    assertEquals(h.calls.length, 0);
+  }
+  const h = harness({ claims: NATIVE_CONTINUATION_CLAIMS });
+  const { response, payload } = await invoke(h, { action: "saly_p5_step_record_v1", request: {}, extra: 1 });
+  assertEquals(response.status, 400);
+  assertEquals(payload.code, "SALY_P5_EDGE_ENVELOPE_INVALID");
+  assertEquals(h.calls.length, 0);
 });

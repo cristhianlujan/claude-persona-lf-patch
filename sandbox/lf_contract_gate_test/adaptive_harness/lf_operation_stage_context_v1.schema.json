@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LF versioned operation stage context",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "mode",
+    "state",
+    "operation_code",
+    "operation_revision_sha256"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "LF_OPERATION_STAGE_CONTEXT_V1"
+    },
+    "mode": {
+      "enum": [
+        "CURRENT",
+        "PINNED",
+        null
+      ]
+    },
+    "state": {
+      "enum": [
+        "PRESENT",
+        "UNDETERMINED",
+        "BLOCKED"
+      ]
+    },
+    "code": {
+      "type": "string"
+    },
+    "operation_code": {
+      "$ref": "#/$defs/nullable_text"
+    },
+    "operation_version": {
+      "$ref": "#/$defs/nullable_text"
+    },
+    "execution_id": {
+      "$ref": "#/$defs/nullable_text"
+    },
+    "request_ref": {
+      "$ref": "#/$defs/nullable_text"
+    },
+    "operation_revision_sha256": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/digest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+      "pinned_step_contract_sha256": {
+        "oneOf": [{"$ref": "#/$defs/digest"}, {"type": "null"}]
+      },
+      "stage": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "step_id",
+              "contract_code",
+              "contract_sha256",
+            "contract_ref"
+          ],
+          "properties": {
+            "step_id": {
+              "$ref": "#/$defs/text"
+            },
+            "contract_code": {
+              "$ref": "#/$defs/text"
+            },
+            "contract_ref": {
+              "$ref": "#/$defs/text"
+            },
+              "contract_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "lifecycle_stage": {
+                "$ref": "#/$defs/nullable_text"
+              },
+            "execution_order": {
+              "type": "integer"
+            }
+          }
+        }
+      ]
+    },
+    "domain": {
+      "$ref": "#/$defs/nullable_text"
+    },
+    "event": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "PRESENT",
+                "UNDETERMINED"
+              ]
+            },
+            "event_code": {
+              "$ref": "#/$defs/text"
+            },
+            "code": {
+              "$ref": "#/$defs/text"
+            },
+            "event_id": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "$ref": "#/$defs/text"
+                }
+              ]
+            },
+            "contract_version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "contract_sha256": {
+              "$ref": "#/$defs/digest"
+            },
+            "contract_ref": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "state": {
+                    "const": "PRESENT"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "event_code",
+                  "contract_version",
+                  "contract_sha256",
+                  "contract_ref"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "authority_execution_id": {
+      "$ref": "#/$defs/nullable_text"
+    },
+    "authority_receipt_ref": {
+      "$ref": "#/$defs/nullable_text"
+    },
+    "normative_package_refs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/normative_package_ref"
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "nullable_text": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/text"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "normative_package_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain",
+        "package_id",
+        "revision",
+        "digest",
+        "source_ref"
+      ],
+      "properties": {
+        "domain": {
+          "$ref": "#/$defs/text"
+        },
+        "package_id": {
+          "$ref": "#/$defs/text"
+        },
+        "revision": {
+          "$ref": "#/$defs/text"
+        },
+        "digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "source_ref": {
+          "$ref": "#/$defs/text"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "PRESENT"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "stage"
+        ],
+        "properties": {
+          "stage": {
+            "type": "object"
+          },
+          "operation_revision_sha256": {
+            "$ref": "#/$defs/digest"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "request_ref"
+            ],
+            "properties": {
+              "request_ref": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          },
+          {
+            "required": [
+              "execution_id"
+            ],
+            "properties": {
+              "execution_id": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

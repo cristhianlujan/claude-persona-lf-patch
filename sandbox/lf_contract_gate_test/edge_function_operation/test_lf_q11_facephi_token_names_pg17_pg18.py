@@ -38,7 +38,7 @@ class TestQ11GovernedCopy(unittest.TestCase):
     self.assertEqual(p.returncode,0,"LAB_SQL_ERROR:"+p.stderr[-1500:])
     return [a.strip() for a in p.stdout.splitlines() if a.strip()]
    for _ in range(90):
-    if subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],capture_output=True,timeout=10).returncode==0:
+    if subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],capture_output=True,timeout=10).returncode==0:
       logs=subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=8)
       if "PostgreSQL init process complete; ready for start up." in (logs.stdout+logs.stderr):
        break

@@ -90,6 +90,30 @@ class Proof(unittest.TestCase):
         self.assertEqual(r["verdict"], "NO_DEMONSTRATED_IMPROVEMENT")
         self.assertTrue(r["structural_ceiling_reached"])
 
+    def test_technical_gate_needs_no_evolution_gain(self):
+        # Exercise the production comparator on the complete Reparador floor, with no operational case data.
+        src = ROOT / "profiles/systemic_root_cause_repair_lf"
+        shutil.rmtree(self.base)
+        shutil.rmtree(self.cand)
+        shutil.copytree(src, self.base)
+        shutil.copytree(src, self.cand)
+        with (self.cand / "SKILL.md").open("a", encoding="utf-8") as f:
+            f.write("\n<!-- Technical maintenance; no new operational case. -->\n")
+        r = cmp.compare(ROOT, "systemic_root_cause_repair_lf", self.base, self.cand,
+                        operational_root=self.tmp / "no_cases")
+        self.assertEqual(r["verdict"], "NO_DEMONSTRATED_IMPROVEMENT")
+        self.assertEqual(r["technical_validation"], "PASS")
+        self.assertEqual(r["candidate_score"], r["required"])
+        self.assertEqual(r["technical_failed_dimensions"], [])
+
+    def test_technical_gate_rejects_incomplete_candidate_even_with_gain(self):
+        with (self.cand / "contracts/main_contract.md").open("a") as f:
+            f.write("\nRuta: ACTUALIZACION_PERFIL_LF\n")
+        r = self.run_cmp()
+        self.assertEqual(r["verdict"], "EVOLUTION_DEMONSTRATED")
+        self.assertEqual(r["technical_validation"], "FAIL")
+        self.assertTrue(r["technical_failed_dimensions"])
+
     def test_measure_reports_real_baseline(self):
         r = cmp.measure(ROOT, SLUG, self.base)
         self.assertEqual(r["schema"], "S26_PROFILE_MEASUREMENT_V1")

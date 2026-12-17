@@ -156,6 +156,11 @@ def run(spec, out_png, out_receipt, delivery):
     receipt=dict(mode=contract["mode"],engine=engine,engine_version="4.1",contract_sha256=contract["spec_sha256"],
                  sha256=digest(png),logo_sha256=digest(logo),frame="SCREEN_ONLY",final_ocr="PASS",
                  ocr_proof=ocr_proof,literals_checked=len(boxes),literals_missing=0,design_qa=qa)
+    # Raster geometry, not expected text, is used to align independent full-screen OCR.
+    import math
+    receipt["visible_text_regions"] = {key:[max(0,math.floor(3*x)-3),max(0,math.floor(3*y)-3),
+        min(image.width,math.ceil(3*(x+w))+3)-max(0,math.floor(3*x)-3),
+        min(image.height,math.ceil(3*(y+h))+3)-max(0,math.floor(3*y)-3)] for key,x,y,w,h in boxes}
     if delivery is not None:
         receipt["composition_sha256"]=digest(canonical(delivery))
     Path(out_receipt).write_text(json.dumps(receipt,ensure_ascii=False))

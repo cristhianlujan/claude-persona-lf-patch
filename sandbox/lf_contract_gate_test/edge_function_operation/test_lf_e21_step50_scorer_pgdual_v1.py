@@ -129,7 +129,7 @@ class Step50ScorerPGDual(unittest.TestCase):
     self.assertEqual(run.returncode,0,run.stderr)
     try:
      for _ in range(90):
-      x=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+      x=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
        text=True,capture_output=True,timeout=10)
       if x.returncode==0:
        log=subprocess.run(["docker","logs",name],text=True,capture_output=True,timeout=10)

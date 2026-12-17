@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-profile-creator-l5c-r1",
+  "paths": {
+    "skills/profile_creator/README.md": "TRANSVERSAL_ASSETS",
+    "gobernanza/contratos/contrato_perfil_lf.yaml": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-creator-l5c-r1.json": "CHANGESET_MANIFEST"
+  }
+}

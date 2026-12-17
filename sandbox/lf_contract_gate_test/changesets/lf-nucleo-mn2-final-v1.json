@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-nucleo-mn2-final-v1",
+  "paths": {
+    "supabase/migrations/20261210125000_lf_nucleo_plataforma_aplicabilidad_final_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "PASE_SUPPORT",
+    "sandbox/lf_contract_gate_test/changesets/lf-nucleo-mn2-final-v1.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -67,6 +67,11 @@
       "reason": "Runs PostgreSQL 17 disposable positive and negative rollback tests for the governed single-screen creative order creation function only."
     },
     {
+      "name": "saly-p5-executor-pg17.yml",
+      "owner": "SALY Creative Factory",
+      "reason": "Runs disposable PostgreSQL 17 migration ROLLBACK and replay checks plus a full SALY P5 run through the governed Issue runner with local OIDC and Edge stand-ins; no Supabase credentials or production effects in PR jobs."
+    },
+    {
       "name": "saly-pte-resguardos-pg17.yml",
       "owner": "SALY Ventas — SUNAT/PTE CI",
       "reason": "Runs disposable PostgreSQL 17 positive, negative, rollback and two-session SUNAT/PTE regression on scoped PR changes before governed Merge Train; no Supabase credentials or production effects in PR jobs."

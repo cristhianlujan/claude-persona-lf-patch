@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-rules-as-data-p1b",
+  "paths": {
+    "supabase/migrations/20261216232000_lf_nucleo_rules_as_data_p1b_v1.sql": "MIGRATION",
+    "supabase/tests/lf_rules_as_data_p1b_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-rules-as-data-p1b.json": "CHANGESET_MANIFEST"
+  }
+}

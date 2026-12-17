@@ -1,0 +1,304 @@
+{
+  "scope": "DISPOSABLE_PG17_EXACT_DEPENDENCY_MANIFESTS",
+  "source": "READ_ONLY_CURRENT_REGISTRY_EXPORT",
+  "records": [
+    {
+      "capability_code": "ASSET_RETIREMENT_GOVERNANCE",
+      "version": "1.0.0",
+      "manifest_sha256": "5ae32390ee2743f74cf00b0fd4fdbfcea17162f637024e2856bdc6fd261fa9e6",
+      "manifest": {
+        "usage": {
+          "readme": "github://cristhianlujan/claude-persona-lf-patch/sandbox/lf_contract_gate_test/transversal_assets/asset_retirement_governance/README.md",
+          "contract": "github://cristhianlujan/claude-persona-lf-patch/sandbox/lf_contract_gate_test/transversal_assets/asset_retirement_governance/asset_retirement_contract_v1.json"
+        },
+        "version": "1.0.0",
+        "contract": {
+          "authority": "GITHUB_MAIN_PLUS_SUPABASE_INVENTORY",
+          "lifecycle": [
+            "DISCOVER",
+            "MAP_CONSUMERS",
+            "CLASSIFY_RESPONSIBILITIES",
+            "DISCONNECT",
+            "REHOME",
+            "GUARD",
+            "PROMOTE",
+            "POST_PROMOTION_READBACK",
+            "CLOSE"
+          ],
+          "schema_version": "lf-asset-retirement-governance/v1"
+        },
+        "delivery": {
+          "mode": "GOVERNANCE_CONTRACT_READ_ONLY",
+          "readme": "sandbox/lf_contract_gate_test/transversal_assets/asset_retirement_governance/README.md",
+          "contract": "sandbox/lf_contract_gate_test/transversal_assets/asset_retirement_governance/asset_retirement_contract_v1.json",
+          "first_evidence": "sandbox/lf_contract_gate_test/transversal_assets/asset_retirement_governance/evidence/lf_bootstrap_reproducibility_retirement_20260923.json"
+        },
+        "rollback": {
+          "rule": "REMOVE_REGISTRY_PROJECTION_AND_RESTORE_CANDIDATE_METADATA_ONLY_IF_NO_NEW_BINDINGS_DEPEND_ON_IT",
+          "supported": true
+        },
+        "migration": {
+          "mode": "GOVERNED_PROMOTION_AND_REGISTRY_PROJECTION",
+          "source_pr": 1043,
+          "unit_code": "T-CONSUMERS",
+          "work_code": "PAULO-026",
+          "source_merge_sha": "43aa5b2797b309d75acf516340eb8297ad8df413",
+          "functional_core_change": false
+        },
+        "currentness": {
+          "authority_ref": "github://cristhianlujan/claude-persona-lf-patch/refs/heads/main",
+          "inventory_ref": "supabase://public/lf_activos/ASSET_RETIREMENT_GOVERNANCE",
+          "entry_guard_required": true
+        },
+        "dependencies": {
+          "governance": [
+            "CURRENTNESS_AUTHORITY",
+            "CI_FAST_DEEP_LANE_ROUTER",
+            "GITHUB_CONTRACT_GATE_LF",
+            "FULL_REGRESSION",
+            "ORCHESTRATOR_EXECUTION_GUARD_V1"
+          ]
+        },
+        "installation": {
+          "required": false,
+          "reinstall_required": false,
+          "package_update_mode": "REGISTRY_CURRENT_PROJECTION_ONLY"
+        },
+        "compatibility": {
+          "runtime_activation": false,
+          "production_activation": false,
+          "drive_authority_forbidden": true,
+          "parallel_router_forbidden": true,
+          "duplicate_engine_forbidden": true,
+          "parallel_runtime_forbidden": true
+        },
+        "schema_version": "LF_CAPABILITY_MANIFEST_V1",
+        "capability_code": "ASSET_RETIREMENT_GOVERNANCE"
+      }
+    },
+    {
+      "capability_code": "CAPABILITY_VERSION_COMPATIBILITY",
+      "version": "1.0.0",
+      "manifest_sha256": "f2894a7f433ccd1c92f6f1bd4783c3e27b7f9b94ab28b4ab08b6732c92259bf1",
+      "manifest": {
+        "usage": {
+          "docs": "sandbox/lf_contract_gate_test/transversal_assets/capability_version_compatibility/README.md",
+          "resolver": "public.fn_lf_version_compatibility_resolve_source_v1",
+          "scalar_adapter": "public.fn_lf_version_compatibility_current_version_id_v1"
+        },
+        "version": "1.0.0",
+        "contract": {
+          "input": "VERSIONED_SOURCE_IDENTITY_V1",
+          "output": "LF_VERSION_PIN_RESOLUTION_V1",
+          "authority": "SOURCE_REGISTRY_DELEGATION_NO_PARALLEL_STORE"
+        },
+        "delivery": {
+          "mode": "SUPABASE_SHARED_READ_ONLY",
+          "resolver": "public.fn_lf_version_compatibility_resolve_source_v1"
+        },
+        "rollback": {
+          "rule": "DROP_NEW_RESOLVER_AND_REMOVE_REGISTRY_POINTER_IF_NO_CONSUMER_BOUND",
+          "supported": true
+        },
+        "migration": {
+          "mode": "REGISTRY_CURRENTNESS_PLUS_SOURCE_PIN_RESOLVER",
+          "runtime_activation": false,
+          "functional_core_change": true
+        },
+        "currentness": {
+          "authority_ref": "public.lf_activos:CAPABILITY_VERSION_COMPATIBILITY",
+          "entry_guard_required": false,
+          "source_revision_immutable": false
+        },
+        "dependencies": {
+          "governance": [
+            "ACT-0001"
+          ],
+          "capabilities": [
+            "SOURCE_RESOLUTION_POLICY"
+          ]
+        },
+        "installation": {
+          "required": false,
+          "reinstall_required": false,
+          "package_update_mode": "SUPABASE_MIGRATION"
+        },
+        "compatibility": {
+          "unknown_state": "FAIL_CLOSED",
+          "duplicate_engine_forbidden": true,
+          "source_authority_preserved": true
+        },
+        "schema_version": "LF_CAPABILITY_MANIFEST_V1",
+        "capability_code": "CAPABILITY_VERSION_COMPATIBILITY"
+      }
+    },
+    {
+      "capability_code": "CONSUMER_ADMISSION",
+      "version": "1.0.0",
+      "manifest_sha256": "aac7876af1740b7828bb607eba448f9540ae3998a51fad6d5b21670d2f803135",
+      "manifest": {
+        "owner": "SUPER_ADMIN",
+        "usage": {
+          "docs": "sandbox/lf_contract_gate_test/transversal_assets/consumer_admission/README.md",
+          "evaluate": "public.lf_consumer_admission_evaluate_v1",
+          "aggregate": "public.lf_consumer_admission_aggregate_v1",
+          "entrypoint": "public.fn_lf_capability_bind_from_orchestrator_v1",
+          "drain_retirement_hook": "ASSET_RETIREMENT_GOVERNANCE"
+        },
+        "states": [
+          "PASS",
+          "HOLD",
+          "BLOCK",
+          "NOT_REQUIRED",
+          "UNKNOWN"
+        ],
+        "version": "1.0.0",
+        "contract": {
+          "input": "applicability + requiredness + capability/version + CURRENTNESS_AUTHORITY receipt + receiver_status",
+          "output": "PASS|HOLD|BLOCK|NOT_REQUIRED|UNKNOWN",
+          "aggregate": "truthful REQUIRED-aware aggregate with policy-proven optional veto only",
+          "history_is_authority": false,
+          "same_value_proves_compatibility": false
+        },
+        "delivery": {
+          "mode": "SUPABASE_NATIVE_READ_ONLY_CLASSIFIER",
+          "evaluate_function": "public.lf_consumer_admission_evaluate_v1",
+          "aggregate_function": "public.lf_consumer_admission_aggregate_v1"
+        },
+        "rollback": {
+          "mode": "TRANSACTIONAL_SOURCE_ROLLBACK",
+          "rule": "remove only CONSUMER_ADMISSION v1/current/registry/functions/binding proof; never mutate N-13, N-15 or dependency capabilities",
+          "supported": true
+        },
+        "migration": {
+          "mode": "CAPABILITY_REGISTRY_CURRENTNESS_PLUS_READ_ONLY_CLASSIFIER",
+          "plan_code": "IG_CURATOR_VALIDATOR_REFACTOR_V2",
+          "unit_code": "T-CONS-ADM",
+          "work_code": "PAULO-190"
+        },
+        "prior_art": [
+          "N-13",
+          "N-15",
+          "T-CONSUMERS"
+        ],
+        "currentness": {
+          "dependency_binding": "EXACT_VERSION_AND_MANIFEST_SHA256",
+          "authority_receipt_schema": "LF_CURRENTNESS_AUTHORITY_RECEIPT_V1",
+          "history_authorization_forbidden": true
+        },
+        "dependencies": {
+          "CURRENTNESS_AUTHORITY": {
+            "version": "1.0.0",
+            "manifest_sha256": "9f715dc226fd55a60c4002fa1960f848c4bf39e80b8863792eeef451073fce09"
+          },
+          "ASSET_RETIREMENT_GOVERNANCE": {
+            "version": "1.0.0",
+            "manifest_sha256": "5ae32390ee2743f74cf00b0fd4fdbfcea17162f637024e2856bdc6fd261fa9e6"
+          },
+          "CAPABILITY_VERSION_COMPATIBILITY": {
+            "version": "1.0.0",
+            "manifest_sha256": "f2894a7f433ccd1c92f6f1bd4783c3e27b7f9b94ab28b4ab08b6732c92259bf1"
+          }
+        },
+        "installation": {
+          "required": false,
+          "reinstall_required": false,
+          "package_update_mode": "DATABASE_NATIVE_CUTOVER"
+        },
+        "compatibility": {
+          "ig_role": "CONSUMER",
+          "ig_owner": false,
+          "domain_agnostic": true,
+          "runtime_mutation": false,
+          "production_activation": false,
+          "local_semantic_fallback": false,
+          "duplicates_currentness_authority": false,
+          "duplicates_version_compatibility": false
+        },
+        "schema_version": "LF_CAPABILITY_MANIFEST_V1",
+        "capability_code": "CONSUMER_ADMISSION"
+      }
+    },
+    {
+      "capability_code": "CURRENTNESS_AUTHORITY",
+      "version": "1.0.0",
+      "manifest_sha256": "9f715dc226fd55a60c4002fa1960f848c4bf39e80b8863792eeef451073fce09",
+      "manifest": {
+        "usage": {
+          "attest": "sandbox/lf_contract_gate_test/material_currentness/lf_source_attestation_v1.py",
+          "evaluate": "sandbox/lf_contract_gate_test/material_currentness/lf_currentness_authority_v1.py",
+          "broker_bridge": "sandbox/lf_contract_gate_test/material_currentness/lf_broker_currentness_bridge_v1.py",
+          "bind_after_current_rebound": "public.fn_lf_capability_bind_current_v1"
+        },
+        "version": "1.0.0",
+        "contract": {
+          "input": "LF_MATERIAL_CURRENTNESS_BINDING_V1_PLUS_GOVERNED_COMPATIBILITY",
+          "output": "LF_CURRENTNESS_AUTHORITY_RECEIPT_V1"
+        },
+        "delivery": {
+          "mode": "VERSIONED_REPOSITORY_CAPABILITY",
+          "workflow": ".github/workflows/lf-material-currentness.yml"
+        },
+        "evidence": {
+          "durable_evidence_owner": "EVIDENCE_LEDGER",
+          "binding_context_required": true,
+          "durable_evidence_integration_mode": "SEPARATE_EXCLUSIVE_PR",
+          "source_attestation_authority_level": "CANDIDATE_LOCAL_INTEGRITY",
+          "expected_repo_and_authority_ref_required": true,
+          "material_fingerprints_recomputed_offline": true,
+          "durable_evidence_anchor_required_before_authoritative_cutover": true
+        },
+        "rollback": {
+          "rule": "DO_NOT_REMOVE_LEGACY_SHA_GUARD_UNTIL_MATERIAL_AWARE_REPLACEMENT_IS_PROVEN",
+          "target": null,
+          "supported": true,
+          "pointer_only": true
+        },
+        "migration": {
+          "id": "S31_CURRENTNESS_AUTHORITY_V1",
+          "zero_step": "SAFE_REBIND_AFTER_CURRENTNESS_AUTHORITY",
+          "material_started": "PIN_OR_REVALIDATE_AFFECTED_CLOSURE",
+          "execution_row_mutation": false
+        },
+        "currentness": {
+          "authority_ref": "refs/heads/main",
+          "decision_vocabulary": [
+            "CURRENT",
+            "CURRENT_REBOUND",
+            "STALE_AFFECTED",
+            "UNKNOWN_FAIL_CLOSED"
+          ],
+          "evidence_revision_immutable": true,
+          "required_before_material_write": true,
+          "source_attestation_reusable_offline": true,
+          "global_main_sha_change_alone_causes_stale": false,
+          "dependency_completeness_required_for_auto_rebind": "COMPLETE"
+        },
+        "dependencies": {
+          "packages": [
+            "python>=3.11",
+            "git"
+          ],
+          "capabilities": [],
+          "existing_binder": "public.fn_lf_capability_bind_current_v1"
+        },
+        "installation": {
+          "required": false,
+          "reinstall_required": false,
+          "package_update_mode": "REPOSITORY_BOUND"
+        },
+        "compatibility": {
+          "breaking_change": "SELECTIVE_AFFECTED_CLOSURE",
+          "unknown_dependency": "FAIL_CLOSED",
+          "mid_execution_rebind": false,
+          "proof_context_schema": "LF_COMPATIBILITY_PROOF_CONTEXT_V1",
+          "compatible_contract_change": "BOUNDED_VALIDATION",
+          "missing_compatibility_assessment": "UNKNOWN_FAIL_CLOSED",
+          "auto_rebind_when_dependency_completeness_complete": true
+        },
+        "schema_version": "LF_CAPABILITY_MANIFEST_V1",
+        "capability_code": "CURRENTNESS_AUTHORITY"
+      }
+    }
+  ]
+}

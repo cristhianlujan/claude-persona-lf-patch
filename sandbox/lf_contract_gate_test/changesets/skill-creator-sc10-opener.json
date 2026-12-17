@@ -1,0 +1,7 @@
+{
+  "solution_ref": "skill-creator-sc10-opener",
+  "paths": {
+    "supabase/tests/skill_creator_sc10_opener_pg17_rollback.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/skill-creator-sc10-opener.json": "CHANGESET_MANIFEST"
+  }
+}

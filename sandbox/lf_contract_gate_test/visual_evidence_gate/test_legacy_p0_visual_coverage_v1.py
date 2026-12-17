@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import copy
 import importlib.util
+import json
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -45,6 +48,40 @@ def main() -> int:
 
     bundle.self_test()
     gate.self_test(REPO_ROOT)
+    # Local fixture tests: evidence integrity/coverage, never a real judgment.
+    required = ("v2-negative-restore-suite", "v2-runtime-regressions", "v2-forward-adversarial")
+    declarations = dict(bundle.VISUAL_COMMANDS)
+    with tempfile.TemporaryDirectory() as td:
+        evidence = Path(td) / "executed.json"
+        packet = {"schema_version": "lf-local-executed-checks/v1",
+                  "context": bundle.execution_context(), "effect_authority": False,
+                  "observed": []}
+        for label in required:
+            args = declarations[label]
+            log = evidence.parent / (label + ".log")
+            log.write_text("synthetic integrity test", encoding="utf-8")
+            packet["observed"].append({"check_id": label, "declared_args": list(args),
+                "exit_code": 0, "source_sha256": bundle._file_digest(Path(bundle._command(label, args)[1])),
+                "output_sha256": bundle._file_digest(log)})
+        def check(value):
+            evidence.write_text(json.dumps(value), encoding="utf-8")
+            return bundle.validate_required_execution_evidence(required, evidence)
+        assert check(packet)
+        for mutate in (
+            lambda x: x["observed"].pop(),
+            lambda x: x["observed"].append(x["observed"][0]),
+            lambda x: x["observed"][0].update(exit_code=1),
+            lambda x: x["observed"][0].update(source_sha256="0"*64),
+            lambda x: x["observed"][0].update(output_sha256="0"*64),
+            lambda x: x["observed"][0].update(declared_args=["foreign.py"]),
+            lambda x: x["context"].update(head_sha="0"*40),
+            lambda x: x.update(effect_authority=True),
+        ):
+            altered = copy.deepcopy(packet)
+            mutate(altered)
+            assert not check(altered)
+        assert not bundle.validate_required_execution_evidence(required, evidence.parent / "missing.json")
+    print("PASS_VISUAL_EXECUTION_EVIDENCE_INTEGRITY=10/10")
     print("PASS_VISUAL_EVIDENCE_GATE_LEGACY_P0_COVERAGE=24/24")
     return 0
 

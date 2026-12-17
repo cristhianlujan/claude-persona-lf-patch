@@ -1,0 +1,12 @@
+{
+  "solution_ref": "lf-evaluation-material-readback-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/INTERFACE_DISCOVERY.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/interface_catalog_v1.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/test_interface_catalog_v1.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/capability_selector/lf_evaluation_criteria_material_v1.schema.json": "TRANSVERSAL_ASSETS",
+    "supabase/tests/lf_evaluation_material_readback_pg17.mjs": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-evaluation-material-readback-v1.json": "CHANGESET_MANIFEST"
+  }
+}

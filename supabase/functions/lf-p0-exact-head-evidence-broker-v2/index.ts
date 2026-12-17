@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import {githubActionsJson} from "../_shared/lf_github_actions_reader.ts";
 import {
   REPOSITORY,
   SOURCE_EVIDENCE_OBJECT_ID,
@@ -27,19 +28,9 @@ function isSha64(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 }
 
+// Preserve broker v2's existing scope and error labels.
 async function github(token: string, url: string): Promise<any> {
-  const r = await fetch(url, {
-    headers: {
-      accept: "application/vnd.github+json",
-      authorization: `Bearer ${token}`,
-      "x-github-api-version": "2022-11-28",
-      "user-agent": "lf-p0-exact-head-evidence-broker-v2",
-    },
-    signal: AbortSignal.timeout(15000),
-  });
-  const text = await r.text();
-  if (!r.ok) throw new Error(`GITHUB_AUTH_READBACK_${r.status}`);
-  return text ? JSON.parse(text) : null;
+  return await githubActionsJson(fetch,url,token);
 }
 
 async function authenticate(req: Request, body: Record<string, any>): Promise<any> {

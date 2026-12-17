@@ -152,6 +152,9 @@ for marker in (
     'conclusion != "success"',
     '"{code}_TRAIN_REQUIRED_CHECK_MISSING check={name}"',
     "FAIL_TRAIN_REQUIRED_CHECK_NOT_SUCCESS",
+    "def load_required_check_emitters(",
+    "FAIL_TRAIN_REQUIRED_CHECK_UNEXPECTED_EMITTER",
+    '"--workflow-runs-file", type=Path, required=True',
 ):
     assert marker in guard, marker
     checks += 1
@@ -162,10 +165,16 @@ assert 'python3 sandbox/lf_contract_gate_test/migration_merge_train/lf_train_req
 assert '--checks-file sandbox/lf_contract_gate_test/migration_merge_train/lf_train_required_pre_apply_checks_v1.json' in wf
 assert 'checks="$(gh api --paginate --slurp "repos/$REPO/commits/$EXPECTED_HEAD/check-runs?per_page=100")"' in wf
 assert 'conclusion!="skipped"' not in wf
+# Emitter binding: workflow runs of the exact head, read with the job's own read-only token.
+assert 'RUNS_TOKEN: ${{ github.token }}' in wf
+assert 'GH_TOKEN="$RUNS_TOKEN" gh api --paginate --slurp "repos/$REPO/actions/runs?head_sha=$EXPECTED_HEAD&per_page=100" > .lf_train/required-check-workflow-runs.json' in wf
+assert 'guard_args=(--head-sha "$EXPECTED_HEAD" --workflow-runs-file .lf_train/required-check-workflow-runs.json)' in wf
 checks_config = (ROOT / "sandbox/lf_contract_gate_test/migration_merge_train/lf_train_required_pre_apply_checks_v1.json").read_text(encoding="utf-8")
 assert '"lf-independent-change-admission"' in checks_config
 assert '"ig-runtime-candidate-judge"' in checks_config
 assert '"migration-source-parity"' in checks_config
+assert '"required_check_emitters"' in checks_config
+assert '".github/workflows/pase-merge-gate.yml"' in checks_config
 assert 'lf_train_required_pre_apply_checks_v1.json' in guard
 checks += 1
 

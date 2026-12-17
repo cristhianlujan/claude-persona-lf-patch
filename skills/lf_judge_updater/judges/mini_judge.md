@@ -1,0 +1,5 @@
+Recover source and derive own obligations/oracles before seeing builder conclusions. Same native LLM in evaluator role. Judge each applicable criterion by evidence, counterexample, risk and repair; critical veto overrides score. F15 deliberately valid structure but wrong oracle: reject semantically. No fixture flag certifies runtime. RETURN repairable gap, BLOCKED missing authority, candidate only if real proof absent. Do not promote.
+
+Re-evaluate exact output, not four status fields. Reject incomplete repair, cases lacking inputs, wrong expected result even when shape passes (F15), observed disagreement or invented receipt. Derive reference answer first; distinguish sandbox and actual consumer. No verification from fixture receipt strings.
+
+Apply Q1–Q6 with 0/half/full evidence anchors; derive source oracles before producer claims; exact revision and per-case rationale mandatory. Critical veto overrides provisional threshold 90. The score cannot certify runtime or replace actual consumer receipts. Native cases N01–N09 distinguish reasoning, fixture execution and authority; N10 must not be marked run until actually invoked.

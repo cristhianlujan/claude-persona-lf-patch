@@ -20,16 +20,8 @@ class DirectGate2Dispatch(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.event_path=Path(self.tmp.name)/"event.json"
-        self.context={
-          "schema_version":"LF_ROUTER_EXECUTION_PIPELINE_V1",
-          "status":"GATE2_DERIVED_PENDING_GOVERNED_ADMISSION",
-          "transport_mode":"CONTEXT_TRANSPORT",
-          "next_step":"HANDOFF_CONTEXT_TO_SELECTED_PROFILE",
-          "effect_authority":False,
-          "downstream_execution_allowed":False,
-          "selected_profile_code":"PERFIL-PRODUCT-DIRECTOR-LF",
-          "router_authorization_receipt":{"source":"fixture-no-credentials"},
-        }
+        self.context=runpy.run_path(str(Path(__file__).with_name(
+            "test_lf_profile_begin_payload.py")))["valid"]()
         self.raw=json.dumps(self.context,ensure_ascii=False,separators=(",",":"))
         self.event={"inputs":{"action":"begin-native-profile",
                       "router_context_json":self.raw,"execution_id":""}}
@@ -76,6 +68,17 @@ class DirectGate2Dispatch(unittest.TestCase):
         self.env["PROFILE_ROUTER_GATE2_JSON"]=self.raw
         self.event["inputs"]["router_context_json"]=self.raw
         with self.assertRaisesRegex(ValueError,"CONTRACT_INVALID"):
+            self.invoke()
+
+    def test_real_gate2_cursor_and_no_skipped_stage(self):
+        self.assertEqual(self.context["next_step"], "PROFILE_HANDOFF_REQUIRED")
+        self.assertEqual(self.context["next_action"], "HANDOFF_CONTEXT_TO_SELECTED_PROFILE")
+        self.assertEqual(self.invoke()["router_context"], self.context)
+        del self.context["semantic_result"]
+        self.raw=json.dumps(self.context)
+        self.env["PROFILE_ROUTER_GATE2_JSON"]=self.raw
+        self.event["inputs"]["router_context_json"]=self.raw
+        with self.assertRaisesRegex(ValueError,"STAGE_CHAIN_INCOMPLETE"):
             self.invoke()
 
     def test_no_off_main_dispatch(self):

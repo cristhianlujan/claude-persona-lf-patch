@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-nucleo-plataforma-zero-cost-only-v1",
+  "paths": {
+    "supabase/migrations/20261209224500_lf_nucleo_plataforma_zero_cost_only_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "PASE_SUPPORT",
+    "sandbox/lf_contract_gate_test/changesets/lf-nucleo-plataforma-zero-cost-only-v1.json": "CHANGESET_MANIFEST"
+  }
+}

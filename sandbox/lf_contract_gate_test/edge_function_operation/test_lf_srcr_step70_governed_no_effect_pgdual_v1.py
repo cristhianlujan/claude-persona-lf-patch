@@ -47,7 +47,7 @@ class SrcrGovernedStep70PGDual(unittest.TestCase):
     self.assertEqual(p.returncode,0,p.stderr)
     try:
      for _ in range(90):
-      ok=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],capture_output=True,text=True,timeout=10)
+      ok=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],capture_output=True,text=True,timeout=10)
       if ok.returncode==0:
        logs=subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=10)
        if "PostgreSQL init process complete; ready for start up." in logs.stdout+logs.stderr:break

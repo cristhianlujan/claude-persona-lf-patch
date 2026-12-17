@@ -439,6 +439,16 @@ def run_production(spec,contract,out_png,out_receipt,directed_plan=None):
                        baseline_component_plan_sha256=contract["baseline_component_plan_sha256"],
                        guidance_activation=contract["guidance_activation"],
                        transversal_guidance_evidence=plan["transversal_guidance_evidence"])
+        # Bind actual DOM region to its sealed copy key, without OCR text matching.
+        import math
+        if len(set(spec["copy"].values()))==len(spec["copy"]):
+            by_literal={value:key for key,value in spec["copy"].items()}
+            receipt["visible_text_regions"]={}
+            for b in boxes:
+                x=max(0,math.floor(b["x"])-3); y=max(0,math.floor(b["y"])-3)
+                right=min(img.width,math.ceil(b["x"]+b["w"])+3)
+                bottom=min(img.height,math.ceil(b["y"]+b["h"])+3)
+                receipt["visible_text_regions"][by_literal[b["t"]]]=[x,y,right-x,bottom-y]
         if directed_plan is not None:
             receipt["art_direction"]=deepcopy(plan["art_direction"])
             receipt["art_direction_sha256"]=sha(canonical(plan["art_direction"]))

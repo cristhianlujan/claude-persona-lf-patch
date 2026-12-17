@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-profile-updater-descriptor-close",
+  "paths": {
+    "supabase/tests/lf_profile_update_descriptor_close_pg17.sql": "RUNTIME_TESTING",
+    "docs/profile_updater/README.md": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/validators/gen_selector_descriptor_resync.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-updater-descriptor-close.json": "CHANGESET_MANIFEST"
+  }
+}

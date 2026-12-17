@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-capability-projection-v1",
+  "paths": {
+    "supabase/migrations/20261209173945_lf_component_capability_projection_v1.sql": "MIGRATION",
+    "supabase/tests/lf_component_readback_transport_pg17.mjs": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-capability-projection-v1.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "solution_ref": "lf-router-profile-stage-transport-continuity-v1",
+  "paths": {
+    "scripts/lf_profile_native_resume.py": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/lf_profile_begin_payload.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_lf_profile_begin_payload.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_direct_gate2_dispatch_v1.py": "RUNTIME_TESTING",
+    "AGENTS.md": "AGENTS_GUIDANCE",
+    "sandbox/lf_contract_gate_test/changesets/lf-router-profile-stage-transport-continuity-v1.json": "CHANGESET_MANIFEST"
+  }
+}

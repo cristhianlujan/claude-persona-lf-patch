@@ -39,7 +39,7 @@ class PR3803Rollback(unittest.TestCase):
                     self.assertEqual(p.returncode, 0, "SQL_FAILED:" + p.stderr[-5000:])
                 return p.stdout.strip()
             for _ in range(60):
-                alive = subprocess.run(["docker", "exec", name, "pg_isready", "-U", "postgres"],
+                alive = subprocess.run(["docker", "exec", name, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"],
                                        capture_output=True, text=True, timeout=20)
                 if alive.returncode == 0:
                     logs = subprocess.run(["docker","logs",name],capture_output=True,text=True,timeout=8)

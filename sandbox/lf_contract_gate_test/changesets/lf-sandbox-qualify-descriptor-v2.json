@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-sandbox-qualify-descriptor-v2",
+  "paths": {
+    "supabase/migrations/20261210201500_lf_component_qualify_capability_c6c4a478991e064830dc0a80166b42b53c59cbb7dce92115a50808c45749d426.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-sandbox-qualify-descriptor-v2.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -67,8 +67,11 @@ BEGIN
   IF v->>'outcome' <> 'SYNCED' THEN RAISE EXCEPTION 'SELECTOR_RESYNC_FAILED:%', v; END IF;
 
   v := public.lf_profile_selector_catalog_v1();
-  IF coalesce((v->>'all_canonical_descriptors_complete')::boolean,false) IS NOT TRUE THEN
-    RAISE EXCEPTION 'SELECTOR_RESYNC_CATALOG_STILL_INCOMPLETE:%', left(v::text,500);
+  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v->'profiles') p
+    WHERE p->>'profile_code'={sql_quote(profile_code)}
+      AND p->>'descriptor_status'='CURRENT'
+      AND p->>'descriptor_source_revision'={sql_quote(blob_sha)}) THEN
+    RAISE EXCEPTION 'SELECTOR_RESYNC_TARGET_NOT_CURRENT:%', {sql_quote(profile_code)};
   END IF;
 END
 $resync$;

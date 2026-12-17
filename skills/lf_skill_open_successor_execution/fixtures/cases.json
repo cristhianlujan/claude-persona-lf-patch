@@ -1,0 +1,164 @@
+[
+  {
+    "id": "numeric",
+    "input": {
+      "predecessor_execution_id": "EXEC-LF-EXAMPLE-CREATE-20261208-004",
+      "candidate": {
+        "branch": "lf/candidate/example-abc",
+        "commit_sha": "1111111111111111111111111111111111111111",
+        "tree": "2222222222222222222222222222222222222222"
+      },
+      "reason": "Rebind pre-write candidate to a newly qualified revision."
+    },
+    "expected": "EXEC-LF-EXAMPLE-CREATE-20261208-005"
+  },
+  {
+    "id": "initial",
+    "input": {
+      "predecessor_execution_id": "EXEC-SKILL-0123456789ABCDEF",
+      "candidate": {
+        "branch": "lf/candidate/example-abc",
+        "commit_sha": "1111111111111111111111111111111111111111",
+        "tree": "2222222222222222222222222222222222222222"
+      },
+      "reason": "Rebind pre-write candidate to a newly qualified revision."
+    },
+    "expected": "EXEC-SKILL-0123456789ABCDEF-001"
+  },
+  {
+    "id": "overflow",
+    "input": {
+      "predecessor_execution_id": "EXEC-LF-EXAMPLE-999",
+      "candidate": {
+        "branch": "lf/candidate/example-abc",
+        "commit_sha": "1111111111111111111111111111111111111111",
+        "tree": "2222222222222222222222222222222222222222"
+      },
+      "reason": "Rebind pre-write candidate to a newly qualified revision."
+    },
+    "expected": "BLOCKED"
+  },
+  {
+    "id": "bad_tree",
+    "input": {
+      "predecessor_execution_id": "EXEC-LF-EXAMPLE-CREATE-20261208-004",
+      "candidate": {
+        "branch": "lf/candidate/example-abc",
+        "commit_sha": "1111111111111111111111111111111111111111",
+        "tree": "not-a-tree"
+      },
+      "reason": "Rebind pre-write candidate to a newly qualified revision."
+    },
+    "expected": "BLOCKED"
+  },
+  {
+    "id": "wrong_branch",
+    "input": {
+      "predecessor_execution_id": "EXEC-LF-EXAMPLE-CREATE-20261208-004",
+      "candidate": {
+        "branch": "main",
+        "commit_sha": "1111111111111111111111111111111111111111",
+        "tree": "2222222222222222222222222222222222222222"
+      },
+      "reason": "Rebind pre-write candidate to a newly qualified revision."
+    },
+    "expected": "BLOCKED"
+  },
+  {
+    "id": "trusted_forgery",
+    "input": {
+      "predecessor_execution_id": "EXEC-LF-EXAMPLE-CREATE-20261208-004",
+      "candidate": {
+        "branch": "lf/candidate/example-abc",
+        "commit_sha": "1111111111111111111111111111111111111111",
+        "tree": "2222222222222222222222222222222222222222"
+      },
+      "reason": "Rebind pre-write candidate to a newly qualified revision.",
+      "_trusted": {
+        "target_code": "OTHER"
+      }
+    },
+    "expected": "BLOCKED"
+  },
+  {
+    "id": "arbitrary_successor",
+    "input": {
+      "predecessor_execution_id": "EXEC-LF-EXAMPLE-CREATE-20261208-004",
+      "candidate": {
+        "branch": "lf/candidate/example-abc",
+        "commit_sha": "1111111111111111111111111111111111111111",
+        "tree": "2222222222222222222222222222222222222222"
+      },
+      "reason": "Rebind pre-write candidate to a newly qualified revision.",
+      "successor_execution_id": "EXEC-OTHER-005"
+    },
+    "expected": "BLOCKED"
+  },
+  {
+    "id": "empty_reason",
+    "input": {
+      "predecessor_execution_id": "EXEC-LF-EXAMPLE-CREATE-20261208-004",
+      "candidate": {
+        "branch": "lf/candidate/example-abc",
+        "commit_sha": "1111111111111111111111111111111111111111",
+        "tree": "2222222222222222222222222222222222222222"
+      },
+      "reason": " "
+    },
+    "expected": "BLOCKED"
+  },
+  {
+    "id": "target_override",
+    "input": {
+      "predecessor_execution_id": "EXEC-LF-EXAMPLE-CREATE-20261208-004",
+      "candidate": {
+        "branch": "lf/candidate/example-abc",
+        "commit_sha": "1111111111111111111111111111111111111111",
+        "tree": "2222222222222222222222222222222222222222"
+      },
+      "reason": "Rebind pre-write candidate to a newly qualified revision.",
+      "target_code": "PERFIL-OTHER-LF"
+    },
+    "expected": "BLOCKED"
+  },
+  {
+    "id": "bad_commit",
+    "input": {
+      "predecessor_execution_id": "EXEC-LF-EXAMPLE-CREATE-20261208-004",
+      "candidate": {
+        "branch": "lf/candidate/example-abc",
+        "commit_sha": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "tree": "2222222222222222222222222222222222222222"
+      },
+      "reason": "Rebind pre-write candidate to a newly qualified revision."
+    },
+    "expected": "BLOCKED"
+  },
+  {
+    "id": "bad_id",
+    "input": {
+      "predecessor_execution_id": "EXEC-UNBOUND",
+      "candidate": {
+        "branch": "lf/candidate/example-abc",
+        "commit_sha": "1111111111111111111111111111111111111111",
+        "tree": "2222222222222222222222222222222222222222"
+      },
+      "reason": "Rebind pre-write candidate to a newly qualified revision."
+    },
+    "expected": "BLOCKED"
+  },
+  {
+    "id": "candidate_extra",
+    "input": {
+      "predecessor_execution_id": "EXEC-LF-EXAMPLE-CREATE-20261208-004",
+      "candidate": {
+        "branch": "lf/candidate/example-abc",
+        "commit_sha": "1111111111111111111111111111111111111111",
+        "tree": "2222222222222222222222222222222222222222",
+        "repository": "another/repo"
+      },
+      "reason": "Rebind pre-write candidate to a newly qualified revision."
+    },
+    "expected": "BLOCKED"
+  }
+]

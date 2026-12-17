@@ -1466,3 +1466,83 @@ jobs:
           set -euo pipefail
           test -f supabase/migrations/20261119004500_lf_ig_niubiz_three_owner_v2_candidate_v1.sql
           echo "OWNER_V2_LIVE_3_RULE_BEGIN_ROLLBACK_AND_FINAL_SELECT_REQUIRED_IN_TRAIN"
+
+  reparador-creation-bindings-pg17:
+    name: Reparador creation bindings PG17 rollback
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 5080 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lf_reparador_bindings_sandbox
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lf_reparador_bindings_sandbox"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: lf_reparador_bindings_sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Replay exact candidate in isolated PG17
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = lf_reparador_bindings_sandbox
+          service_id="${{ job.services.postgres.id }}"
+          test "$(docker inspect --format '{{.Config.Image}}' "$service_id")" = postgres:17
+          expected_server_addr="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$service_id")"
+          test -n "$expected_server_addr"
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lf_reparador_creation_bindings_candidate_v1.sql)
+          test "${#candidates[@]}" = 1
+          mkdir -p .lf_ci/reparador_bindings_pg17
+          git rev-parse HEAD | tee .lf_ci/reparador_bindings_pg17/head.txt
+          sha256sum "${candidates[0]}" supabase/tests/reparador_creation_bindings_pg17_rollback.sql | tee .lf_ci/reparador_bindings_pg17/sources.sha256
+          python3 - "${candidates[0]}" .lf_ci/reparador_bindings_pg17/payload.sql <<'PY'
+          import pathlib,sys
+          raw=pathlib.Path(sys.argv[1]).read_bytes()
+          assert raw.count(b'\nBEGIN;\n')==1 and raw.endswith(b'\nCOMMIT;\n')
+          payload=raw.replace(b'\nBEGIN;\n',b'\n-- outer transaction supplied by fixture\n',1)
+          payload=payload[:-len(b'COMMIT;\n')]+b'-- outer rollback supplied by fixture\n'
+          pathlib.Path(sys.argv[2]).write_bytes(payload)
+          PY
+          for scenario in authority receiver parity duplicate positive; do
+            log=".lf_ci/reparador_bindings_pg17/$scenario.log"
+            if psql -X -v ON_ERROR_STOP=1 -v expected_server_addr="$expected_server_addr" -v test_case="$scenario" -v migration_path=.lf_ci/reparador_bindings_pg17/payload.sql -f supabase/tests/reparador_creation_bindings_pg17_rollback.sql >"$log" 2>&1; then
+              test "$scenario" = positive
+              grep -F 'PASS REPARADOR_BINDINGS_2_INACTIVE_EXISTING_UNCHANGED' "$log"
+              grep -F 'PASS REPARADOR_BINDINGS_ROLLBACK_CLEAN' "$log"
+            else
+              cat "$log"
+              case "$scenario" in
+                authority) grep -F 'LF_CREATE_BINDING_AUTHORITY_DRIFT' "$log";;
+                receiver|parity) grep -F 'LF_CREATE_EXISTING_RECEIVER_DRIFT' "$log";;
+                duplicate) grep -F 'LF_CREATE_BINDING_PREIMAGE_DRIFT' "$log";;
+                *) exit 1;;
+              esac
+            fi
+            test "$(psql -X -At -v ON_ERROR_STOP=1 -c "select to_regclass('public.lf_skill_catalog_v1') is null")" = t
+          done
+          echo REPARADOR_BINDINGS_PG17_5_SCENARIOS_PASS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reparador-bindings-pg17-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .lf_ci/reparador_bindings_pg17/
+          if-no-files-found: warn
+          retention-days: 30

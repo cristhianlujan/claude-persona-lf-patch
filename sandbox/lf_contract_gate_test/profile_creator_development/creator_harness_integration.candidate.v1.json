@@ -1,0 +1,120 @@
+{
+ "schema_version": "LF_CREATOR_HARNESS_INTEGRATION_V1",
+ "operation_code": "CREACION_PERFIL_LF",
+ "status": "CANDIDATE_NOT_ACTIVATED",
+ "bindings": [
+  {
+   "concern": "RESUME_PINNED_OPERATION",
+   "engine": {
+    "kind": "DB_MIGRATION",
+    "path": "supabase/migrations/20261208175200_lf_profile_creator_execution_revision_pin_v1.sql",
+    "symbol": "lf_creator_execution_revision_pin_v1"
+   },
+   "consumers": [
+    "every Creator step (resume cursor)"
+   ],
+   "evidence": "sandbox/lf_contract_gate_test/profile_creator_development/creator_resume_readback.v1.json",
+   "note": "Per-execution pinned revision plus immutable revision history; recorder rows are the cursor.",
+   "consumption_traces": [
+    {
+     "kind": "READBACK",
+     "path": "sandbox/lf_contract_gate_test/profile_creator_development/creator_resume_readback.v1.json",
+     "sha256": "ebe1c0104d2922c6d9e7cd3b84c43e7d49d318a57239485aab978e97b3d9b3d9"
+    },
+    {
+     "kind": "CALLED_IN_TEST",
+     "test": "ResumePinnedOperation.test_live_execution_resumes_at_its_pinned_cursor",
+     "calls": "resume_point"
+    }
+   ]
+  },
+  {
+   "concern": "STAGE_CONTINUITY",
+   "engine": {
+    "kind": "REPO_SYMBOL",
+    "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/program_continuity.py",
+    "symbol": "admit_program_stage"
+   },
+   "consumers": [
+    "M00-M07 stage PRs"
+   ],
+   "evidence": "sandbox/lf_contract_gate_test/profile_creator_development/creator_stage_chain_readback.v1.json",
+   "consumption_traces": [
+    {
+     "kind": "READBACK",
+     "path": "sandbox/lf_contract_gate_test/profile_creator_development/creator_stage_chain_readback.v1.json",
+     "sha256": "bc2b56d8f86ff9f446477fcff722ee425b9d11888b44449e06c5ec10e8b89f31"
+    },
+    {
+     "kind": "CALLED_IN_TEST",
+     "test": "StageContinuity.test_existing_ownership_engine_links_every_stage",
+     "calls": "_owners"
+    }
+   ]
+  },
+  {
+   "concern": "BOUNDED_RECOVERY_D07",
+   "engine": {
+    "kind": "REPO_SYMBOL",
+    "path": "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py",
+    "symbol": "consolidate_recovery_archives"
+   },
+   "budget": {
+    "kind": "REPO_SYMBOL",
+    "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py",
+    "symbol": "bounded_recovery_settings"
+   },
+   "consumers": [
+    "native carrier of every stage PR"
+   ],
+   "evidence": "test_creator_m06 drives the existing functions; PR 5987 recovered after a rejected run without resetting the budget",
+   "consumption_traces": [
+    {
+     "kind": "CALLED_IN_TEST",
+     "test": "BoundedRepairThroughD07.test_budget_is_cumulative_and_bounded",
+     "calls": "consolidate_recovery_archives"
+    }
+   ]
+  },
+  {
+   "concern": "EVALUATION_CONSUMPTION",
+   "engine": {
+    "kind": "REPO_SYMBOL",
+    "path": "sandbox/lf_contract_gate_test/adaptive_harness/construction_contracts/judge_consumer.py",
+    "symbol": "evaluate"
+   },
+   "program_owned": "M05",
+   "consumers": [
+    "40 Creator judges (creator_judge_recomposition.candidate.v1.json)"
+   ],
+   "evidence": "M05 tests; criteria discovered via interface_catalog_v1.discover_interface",
+   "consumption_traces": [
+    {
+     "kind": "CALLED_IN_TEST",
+     "test": "EvaluationConsumption.test_judge_consumer_runs_on_a_creator_step",
+     "calls": "evaluate"
+    }
+   ]
+  },
+  {
+   "concern": "LEARNING_EKB",
+   "engine": {
+    "kind": "REPO_SYMBOL",
+    "path": "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_consumer.py",
+    "symbol": "prepare_learning"
+   },
+   "consumers": [
+    "runner learning_preparation",
+    "lf_error_knowledge via Merge Train"
+   ],
+   "evidence": "sandbox/lf_contract_gate_test/profile_creator_development/creator_ekb_candidates.v1.json",
+   "consumption_traces": [
+    {
+     "kind": "CALLED_IN_TEST",
+     "test": "LearningDisposition.test_existing_learning_engine_prepares_each_candidate",
+     "calls": "prepare_learning"
+    }
+   ]
+  }
+ ]
+}

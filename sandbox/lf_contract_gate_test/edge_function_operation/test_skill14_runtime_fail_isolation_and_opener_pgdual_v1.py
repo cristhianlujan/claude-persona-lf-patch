@@ -140,7 +140,7 @@ class SkillRuntimePgDual(unittest.TestCase):
                 try:
                     for _ in range(90):
                         ready=subprocess.run(["docker","exec",name,"pg_isready",
-                                              "-U","postgres"],capture_output=True,timeout=10)
+                                              "-h", "127.0.0.1", "-U","postgres"],capture_output=True,timeout=10)
                         if ready.returncode==0: break
                         time.sleep(1)
                     self.assertEqual(ready.returncode,0)

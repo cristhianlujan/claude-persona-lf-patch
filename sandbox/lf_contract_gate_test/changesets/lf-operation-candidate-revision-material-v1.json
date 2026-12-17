@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-operation-candidate-revision-material-v1",
+  "paths": {
+    "supabase/migrations/20261211100000_lf_operation_candidate_revision_material_v1.sql": "MIGRATION",
+    "supabase/tests/lf_operation_revision_material_pg17.mjs": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-operation-candidate-revision-material-v1.json": "CHANGESET_MANIFEST"
+  }
+}

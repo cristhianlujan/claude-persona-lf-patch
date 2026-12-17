@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-sandbox-evaluation-seed-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_seed_v1.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/transversal_assets/sandbox_construction/native_evaluation_seed.test.mjs": "TRANSVERSAL_ASSETS",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/lf-sandbox-evaluation-seed-v1.json": "CHANGESET_MANIFEST"
+  }
+}

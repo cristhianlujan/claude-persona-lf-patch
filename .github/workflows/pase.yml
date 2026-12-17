@@ -233,6 +233,21 @@ jobs:
           fi
           PYTHONPATH=. python3 sandbox/lf_contract_gate_test/post_pase_e2e/test_post_pase_multi_scenario_e2e_v1.py
 
+      - name: Validate capability interface discovery when changed
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          LF_MODULAR_BASE_SHA: ${{ steps.pase_plan.outputs.resolved_base_sha }}
+          LF_MODULAR_HEAD_SHA: ${{ steps.pase_plan.outputs.resolved_head_sha }}
+        run: |
+          set -euo pipefail
+          if ! git diff --name-only "$LF_MODULAR_BASE_SHA" "$LF_MODULAR_HEAD_SHA" | grep -Eq '^sandbox/lf_contract_gate_test/transversal_assets/capability_selector/|^scripts/lf_profile_native_resume\.py$'; then
+            echo "SKIP_MODULAR_INTERFACE_NOT_CHANGED"
+            exit 0
+          fi
+          python3 sandbox/lf_contract_gate_test/transversal_assets/capability_selector/test_interface_catalog_v1.py -k test_authenticated_source_envelope
+          echo "PASS_MODULAR_INTERFACE_DISCOVERY_FIXTURE"
+
       - name: A4 guard against new direct LF legacy rule readers
         if: github.event_name == 'pull_request'
         shell: bash
@@ -244,7 +259,7 @@ jobs:
           python3 sandbox/lf_contract_gate_test/nucleo_ci/guard_legacy_readers.py --base "$LF_A4_BASE_SHA" --head "$LF_A4_HEAD_SHA"
 
       - name: Run LF/SALY nucleus regression on isolated PG17
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')
         timeout-minutes: 20
         shell: bash
         env:
@@ -253,6 +268,76 @@ jobs:
         run: |
           set -euo pipefail
           python3 sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py --base "$LF_NUCLEO_BASE_SHA" --head "$LF_NUCLEO_HEAD_SHA"
+
+      - name: Run authenticated governed migration replay
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')
+        timeout-minutes: 20
+        shell: bash
+        env:
+          LF_PASE_RECOVERY_ENABLED: "true"
+          SUPABASE_ENV: sandbox
+          LF_COST_MODE: ZERO_COST_ONLY
+          LF_PROFILE_EDGE_URL: http://127.0.0.1:1
+          LF_NATIVE_DISPATCH_RECEIVER: GITHUB_ISSUE_SANDBOX
+          LF_NATIVE_OPERATIONAL_SANDBOX: "true"
+          TRACKING_ISSUE: ${{ vars.TRACKING_ISSUE }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          LF_RECOVERY_RECEIPT: ${{ runner.temp }}/lf-pase-recovery/native-issue-dispatch-receipt.json
+          LF_NUCLEO_BASE_SHA: ${{ steps.pase_plan.outputs.resolved_base_sha }}
+          LF_NUCLEO_HEAD_SHA: ${{ steps.pase_plan.outputs.resolved_head_sha }}
+        run: |
+          set -euo pipefail
+          python3 sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py --base "$LF_NUCLEO_BASE_SHA" --head "$LF_NUCLEO_HEAD_SHA"
+
+      - name: Read authenticated native EVALUATE successor admission
+        if: ${{ github.event_name == 'pull_request' && github.ref != 'refs/heads/main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.author_association == 'OWNER' && !contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->') && !contains(github.event.pull_request.body, '<!-- LF_NATIVE_DISPATCH_SANDBOX_PROBE -->') && contains(github.event.pull_request.body, '<!-- LF_NATIVE_OPERATION_CONFIG') && github.run_attempt == 1 }}
+        timeout-minutes: 12
+        shell: bash
+        env:
+          SUPABASE_ENV: sandbox
+          LF_COST_MODE: ZERO_COST_ONLY
+          LF_PROFILE_EDGE_URL: http://127.0.0.1:1
+          LF_NATIVE_DISPATCH_RECEIVER: GITHUB_ISSUE_SANDBOX
+          TRACKING_ISSUE: ${{ vars.TRACKING_ISSUE }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/program_continuity.py
+
+      - name: Persist admitted PASE recovery continuity
+        if: always() && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')
+        uses: actions/upload-artifact@v4
+        with:
+          name: lf-native-issue-receiver-receipt
+          path: ${{ runner.temp }}/lf-pase-recovery/native-issue-dispatch-receipt.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Persist isolated recovery candidate source
+        if: always() && github.event_name == 'pull_request' && contains(github.event.pull_request.body, '<!-- LF_PASE_RECOVERY -->')
+        uses: actions/upload-artifact@v4
+        with:
+          name: lf-pase-recovery-candidate-source
+          path: ${{ runner.temp }}/lf-pase-recovery/lf-recovery-*/*.sql
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Qualify D07 cross-carrier recovery on isolated PG17
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 10
+        env:
+          LF_RECOVERY_TEST_BASE: ${{ steps.pase_plan.outputs.resolved_base_sha }}
+          LF_RECOVERY_TEST_HEAD: ${{ steps.pase_plan.outputs.resolved_head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! git diff --name-only "$LF_RECOVERY_TEST_BASE" "$LF_RECOVERY_TEST_HEAD" | grep -Eq '^sandbox/lf_contract_gate_test/(nucleo_ci/(pase_recovery.py|test_pase_recovery.py|run_pg17.py)|adaptive_harness/native_operational_pg17/)|^\.github/workflows/pase.yml$'; then
+            exit 0
+          fi
+          docker pull postgres:17
+          python3 sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py -v
 
       - name: Persist canonical PASE plan
         uses: actions/upload-artifact@v4

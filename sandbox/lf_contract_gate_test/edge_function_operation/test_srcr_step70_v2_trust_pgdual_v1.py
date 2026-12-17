@@ -122,7 +122,7 @@ class SrcrV2TrustPgDual(unittest.TestCase):
         self.assertEqual(start.returncode,0,start.stderr[-1200:])
         try:
             for _ in range(80):
-                out=subprocess.run(["docker","exec",name,"pg_isready","-U","postgres"],
+                out=subprocess.run(["docker","exec",name,"pg_isready","-h", "127.0.0.1", "-U","postgres"],
                                    capture_output=True,text=True,timeout=10)
                 if out.returncode==0:break
                 time.sleep(1)

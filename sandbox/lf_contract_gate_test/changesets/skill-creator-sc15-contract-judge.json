@@ -1,0 +1,10 @@
+{
+  "solution_ref": "skill-creator-sc15-contract-judge",
+  "paths": {
+    "supabase/migrations/20261206120000_lf_skill_creation_sc15_contract_judge_results_v1.sql": "MIGRATION",
+    "supabase/tests/skill_creator_sc15_pg17_rollback.sql": "RUNTIME_TESTING",
+    "supabase/tests/skill_creator_sc15_requalification_pg17_rollback.sql": "RUNTIME_TESTING",
+    ".github/workflows/saly-creative-order-create-pg17.yml": "WORKFLOW",
+    "sandbox/lf_contract_gate_test/changesets/skill-creator-sc15-contract-judge.json": "CHANGESET_MANIFEST"
+  }
+}

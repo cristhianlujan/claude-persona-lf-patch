@@ -1,0 +1,1 @@
+import {check} from '../validators/check.mjs';import {cases} from '../fixtures/cases.mjs';for(const t of cases()){const r=check(t.input);if(r.verdict!==t.expected)throw Error(t.id+': '+r.verdict);console.log(t.id,r.verdict,r.code)}

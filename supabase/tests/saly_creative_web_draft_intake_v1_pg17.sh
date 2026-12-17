@@ -5,7 +5,6 @@ test "$PGDATABASE" = 'saly_creative_order_ci'
 test "$(psql -XAt -c 'SHOW server_version_num' | cut -c1-2)" = 17
 shopt -s nullglob
 files=(supabase/migrations/*_lf_saly_creative_web_draft_intake_v1.sql)
-if ((${#files[@]} == 0)); then echo WEB_DRAFT_MIGRATION_NOT_PRESENT; exit 0; fi
 test "${#files[@]}" -eq 1
 sha256sum "${files[0]}" services/saly_creative_web/approved_batch_20261205.json
 # Existing isolated job has orders/items and real intake/context/single-item guards.

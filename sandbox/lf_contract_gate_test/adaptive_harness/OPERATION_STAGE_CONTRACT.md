@@ -1,0 +1,11 @@
+# Contrato compartido de etapas y eventos
+
+El primer paso se resuelve a partir de los contratos de paso activos de la operación, ordenados por su orden de ejecución. Una solicitud inicial aporta su referencia original y el código de operación. La referencia al paso incluye el código del contrato y la huella vigente de la operación, calculada por la autoridad existente. Para una ejecución ya registrada, el caller aporta la ejecución y el paso exactos. El lector entrega evidencia de la operación y del paso. El Harness conserva la decisión de transición y el pinning progresivo.
+
+Una revisión de contrato de operación puede declarar `allowed.lifecycle.events` con `step_id`, `event_code` y `event_contract_sha256`. El lector verifica el evento exacto contra la autoridad existente de contratos de evento. El dominio proviene de `allowed.lifecycle.domain` del mismo contrato. Una declaración sin evidencia suficiente queda en `UNDETERMINED`. Un evento todavía ausente permite conservar la etapa inicial. La declaración contractual de un evento y su ocurrencia son referencias diferentes.
+
+El esquema compartido permite adjuntar la referencia de la autoridad de ejecución y los paquetes normativos bajo su autoridad. Cada paquete tiene dominio, identidad, revisión, digest y origen resoluble en el Núcleo. El resultado actual se etiqueta `CURRENT`; el Harness arma el contexto `PINNED` con las referencias históricas verificadas al producirse. Las huellas históricas conservan su fuente. [Campos acordados con Integración](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5663#issuecomment-7573017650) · [Contrato de Readback](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5548)
+
+CURRENT usa el contrato de paso y la etapa que resuelve Harness. PINNED usa los pines de revisión y contratos de paso que Harness ya produce. Si deriva el contrato, el lector conserva el SHA histórico y entrega `UNDETERMINED` para la materialización de la etapa.
+
+La prueba focalizada usa PG17 y las funciones publicadas de Harness. Incluye dos operaciones de ensayo sin ejecución previa, la referencia a un evento declarado, un evento sin contrato en el dominio contrario y el pin frente a una revisión posterior. El helper es privado. El caller autorizado conserva la admisión y vincula cualquier referencia normativa que el Núcleo pueda verificar.
