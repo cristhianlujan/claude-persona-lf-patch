@@ -35,8 +35,8 @@ async function jobsFor(gh:GitHubReader,run:any,s:CiSubject) {
     const data=await gh("/actions/runs/"+s.run_id+"/attempts/"+run.run_attempt+"/jobs?per_page=100&page="+page);
     if(!Array.isArray(data?.jobs)||!Number.isSafeInteger(data?.total_count)||data.total_count<0
       ||(count!==null&&count!==data.total_count))throw new Error("CI_JOBS_PAGINATION_INCOMPLETE");
-    count=data.total_count;rows.push(...data.jobs);
-    if(rows.length>=count)break;
+    const total=Number(data.total_count);count=total;rows.push(...data.jobs);
+    if(rows.length>=total)break;
     if(data.jobs.length===0)throw new Error("CI_JOBS_PAGINATION_INCOMPLETE");
   }
   if(count===null||rows.length!==count||new Set(rows.map(x=>x.id)).size!==rows.length)throw new Error("CI_JOBS_PAGINATION_INCOMPLETE");
