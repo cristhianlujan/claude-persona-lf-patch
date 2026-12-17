@@ -11,10 +11,10 @@
     "familia": "TIMEOUT_RETRY",
     "naturaleza": "CONDUCTA",
     "clase": "TRANSVERSAL",
-    "alcance": "MODULO.D06",
+    "alcance": "ETAPA.ADMISION",
     "modo": "HEREDA",
     "titulo": "Recuperación de CI no terminal fuera de plazo",
-    "descripcion": "Cuando una corrida exacta y no terminal alcance o supere el parámetro vigente de antigüedad, diagnosticar el atasco y recuperar la corrida por la ruta D07 autorizada sin declarar cierre ni aprobación. Publicación candidata en sombra durante 14 días (exigible_desde futura). Consumir CALLER_EVIDENCE ci-run-observation/v1, con sujeto exacto recuperado del contexto gobernado. No enviar hasta acreditar admisión del nodo y habilitación de consumo.",
+    "descripcion": "Cuando una corrida exacta y no terminal alcance o supere el parámetro vigente de antigüedad, diagnosticar el atasco y recuperar la corrida por la ruta D07 autorizada sin declarar cierre ni aprobación. Publicación candidata en sombra durante 14 días (exigible_desde futura). Consumir CALLER_EVIDENCE ci-run-observation/v1, con sujeto exacto recuperado del contexto gobernado. Aplicación HEREDA en ETAPA.ADMISION; alcanza MODULO.D06 y demás descendientes de admisión. No enviar antes del merge autorizado y readback.",
     "condicion": {
       "op": "y",
       "izq": {

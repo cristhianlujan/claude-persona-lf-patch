@@ -1716,7 +1716,7 @@ INSERT INTO transversal.decision_log VALUES
                 common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
                 report = common["ValidationReport"](("pg17", "coverage"), name="nucleo-ci-observation")
                 report.check("pg17", probe.returncode == 0, "R_P2B_PG17_FAILED", {"action": "Correct the reported PG17 failure and rerun exact source"})
-                report.check("coverage", "R_P2B_PG17_PASS 29/29" in probe.stderr, "R_P2B_CASES_INCOMPLETE",
+                report.check("coverage", "R_P2B_PG17_PASS 36/36" in probe.stderr, "R_P2B_CASES_INCOMPLETE",
                              {"action": "Execute every exact CI observation and proposal case"})
                 report.raise_if_failed()
             if mn2_final_focal:

@@ -6,7 +6,7 @@ DECLARE subject0 jsonb:='{"repository":"fixture/any-repo","pr":37,"head_sha":"aa
  f jsonb; req jsonb; requests jsonb:=current_setting('lf.r_p2b_requests')::jsonb;
  pending0 jsonb:=requests#>'{0,payload,condicion}'; stalled0 jsonb:=requests#>'{1,payload,condicion}'; rejected0 jsonb:=requests#>'{2,payload,condicion}';
  threshold0 numeric:=plataforma.nucleo_param_valor_v1('NUCLEO.CI_STALL_AFTER_SECONDS')::numeric;
- d int; n int:=0; before0 jsonb; r jsonb; test0 jsonb; x jsonb;
+ d int; n int:=0; before0 jsonb; r jsonb; test0 jsonb; x jsonb; msg text;
 BEGIN
  SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) INTO before0 FROM plataforma.nucleo_regla_versiones v;
  obs0:=subject0||jsonb_build_object('evidence_schema_version','ci-run-observation/v1','status','in_progress','conclusion',NULL,
@@ -48,18 +48,44 @@ BEGIN
  FOR req IN SELECT value FROM jsonb_array_elements(requests) LOOP
   IF private.fn_lf_typed_evidence_payload_valid_v3('LF_NUCLEO_RULE_REQUEST_V1',req) IS NOT TRUE
     OR req#>>'{payload,plazo_dias}'<>'14' OR req#>>'{payload,impacto}'='NINGUNO'
-    OR req#>>'{payload,alcance}'<>'MODULO.D06' THEN RAISE EXCEPTION 'R_P2B_REQUEST_SCHEMA %',req; END IF;n:=n+1;
+    OR req#>>'{payload,alcance}'<>'ETAPA.ADMISION' OR req#>>'{payload,modo}'<>'HEREDA' THEN RAISE EXCEPTION 'R_P2B_REQUEST_SCHEMA %',req; END IF;n:=n+1;
   FOR test0 IN SELECT value FROM jsonb_array_elements(req#>'{payload,pruebas}') LOOP
    IF plataforma.nucleo_eval_v1(req#>'{payload,condicion}',test0->'entrada') IS DISTINCT FROM test0->'esperado'
      THEN RAISE EXCEPTION 'R_P2B_REQUEST_CASE % %',req->>'regla',test0;END IF;
   END LOOP;n:=n+1;
   r:=plataforma.nucleo_regla_proponer_v1(req->'payload',false);
+  IF r->>'resultado' IS DISTINCT FROM 'EVALUADA_SIN_ESCRIBIR'
+    OR r#>>'{validation_report,verdict}' IS DISTINCT FROM 'PASS'
+    OR (r->>'bloqueantes')::int IS DISTINCT FROM 0
+    OR r#>>'{validation_report,domains,Clase coherente con el alcance}' IS DISTINCT FROM 'PASS'
+    OR r#>>'{validation_report,domains,Código de resultado y acción}' IS DISTINCT FROM 'PASS'
+    OR NOT EXISTS(SELECT 1 FROM plataforma.nucleo_errores e
+                  WHERE e.codigo=req#>>'{payload,codigo_resultado}' AND e.puerta='MODULO.D06')
+   THEN RAISE EXCEPTION 'R_P2B_SCOPE_ADMISSION % %',req->>'regla',r;END IF;
+  RAISE NOTICE 'R_P2B_SCOPE_ADMISSION_PASS % %',req->>'regla',r->'validation_report';n:=n+1;
+  -- Negative regression: the unchanged gate still rejects a MODULE anchor.
+  r:=plataforma.nucleo_regla_proponer_v1((req->'payload')||'{"alcance":"MODULO.D06"}',false);
   IF r->>'resultado' IS DISTINCT FROM 'RECHAZADA' OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r->'controles') c
        WHERE c->>'control'='Clase coherente con el alcance' AND c->>'ok'='false' AND c->>'n'='19')
     OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(r#>'{validation_report,failures}') c
        WHERE c->>'domain'='Clase coherente con el alcance' AND c->>'code'='NUCLEO_PROPUESTA_CONTROL_FALLIDO')
-   THEN RAISE EXCEPTION 'R_P2B_CLASS_EVIDENCE %',r;END IF;
-  RAISE NOTICE 'R_P2B_CLASS_EVIDENCE % %',req->>'regla',r->'validation_report';n:=n+1;
+   THEN RAISE EXCEPTION 'R_P2B_CLASS_REGRESSION %',r;END IF;n:=n+1;
+  -- Actual proposal in a rolled-back subtransaction: no fabricated judgement,
+  -- no promotion, no publication. Verify persistent application and invisibility
+  -- to the effective rules resolver while the proposal remains a candidate.
+  BEGIN
+   r:=plataforma.nucleo_regla_proponer_v1(req->'payload',true);
+   IF r->>'resultado' IS DISTINCT FROM 'CANDIDATA' OR NOT EXISTS(
+     SELECT 1 FROM plataforma.nucleo_aplicaciones z JOIN plataforma.nucleo_regla_versiones v ON v.regla=z.regla
+     WHERE z.regla=req->>'regla' AND z.nodo='ETAPA.ADMISION' AND z.modo='HEREDA' AND v.estado='CANDIDATA'
+       AND v.plazo_dias=14 AND v.publicada_desde IS NULL AND v.exigible_desde IS NULL)
+     OR EXISTS(SELECT 1 FROM plataforma.nucleo_reglas_efectivas_v1('MODULO.D06') e WHERE e.regla=req->>'regla')
+    THEN RAISE EXCEPTION 'R_P2B_CANDIDATE_APPLICATION %',r;END IF;
+   RAISE EXCEPTION 'R_P2B_ROLLBACK_CANDIDATE';
+  EXCEPTION WHEN raise_exception THEN
+   GET STACKED DIAGNOSTICS msg=MESSAGE_TEXT;
+   IF msg<>'R_P2B_ROLLBACK_CANDIDATE' THEN RAISE;END IF;
+  END;n:=n+1;
  END LOOP;
  IF plataforma.nucleo_efectos_opuestos_v1('PERMITIR','CORREGIR') IS NOT TRUE
    OR plataforma.nucleo_condiciones_solapamiento_v1(rejected0,rejected0)->>'status' IS DISTINCT FROM 'OVERLAP'
@@ -67,7 +93,10 @@ BEGIN
  IF (SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v) IS DISTINCT FROM before0
     OR EXISTS(SELECT 1 FROM plataforma.nucleo_reglas WHERE codigo IN ('ENF_CI_PENDING','ENF_CI_STALLED','ENF_CI_REJECTED'))
     THEN RAISE EXCEPTION 'R_P2B_SHADOW_NOT_PUBLISHED';END IF;n:=n+1;
- IF n<>29 THEN RAISE EXCEPTION 'R_P2B_CASE_COUNT %',n; END IF;
- RAISE NOTICE 'R_P2B_PG17_PASS 29/29; class rejection preserved; no publication';
+ IF NOT EXISTS(SELECT 1 FROM plataforma.nucleo_nodos c JOIN plataforma.nucleo_nodos p ON p.codigo=c.padre
+    WHERE c.codigo='MODULO.D06' AND c.nivel='MODULO' AND p.codigo='ETAPA.ADMISION' AND p.nivel='AMBITO')
+   THEN RAISE EXCEPTION 'R_P2B_INHERITANCE_PATH'; END IF;n:=n+1;
+ IF n<>36 THEN RAISE EXCEPTION 'R_P2B_CASE_COUNT %',n; END IF;
+ RAISE NOTICE 'R_P2B_PG17_PASS 36/36; scope admission and candidate rollback; no publication';
 END $test$;
 ROLLBACK;

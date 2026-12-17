@@ -11,10 +11,10 @@
     "familia": "TIMEOUT_RETRY",
     "naturaleza": "CONDUCTA",
     "clase": "TRANSVERSAL",
-    "alcance": "MODULO.D06",
+    "alcance": "ETAPA.ADMISION",
     "modo": "HEREDA",
     "titulo": "Espera de CI o de evidencia vigente",
-    "descripcion": "Mientras la corrida exacta no sea terminal y su antigüedad esté por debajo del parámetro del Núcleo, esperar y consultar la misma corrida. Si la observación no es acreditable, conservar ESPERAR; ausencia o recibo obsoleto no constituye PASS. Publicación candidata en sombra durante 14 días (exigible_desde futura). Consumir CALLER_EVIDENCE ci-run-observation/v1, con sujeto exacto recuperado del contexto gobernado. No enviar hasta acreditar admisión del nodo y habilitación de consumo.",
+    "descripcion": "Mientras la corrida exacta no sea terminal y su antigüedad esté por debajo del parámetro del Núcleo, esperar y consultar la misma corrida. Si la observación no es acreditable, conservar ESPERAR; ausencia o recibo obsoleto no constituye PASS. Publicación candidata en sombra durante 14 días (exigible_desde futura). Consumir CALLER_EVIDENCE ci-run-observation/v1, con sujeto exacto recuperado del contexto gobernado. Aplicación HEREDA en ETAPA.ADMISION; alcanza MODULO.D06 y demás descendientes de admisión. No enviar antes del merge autorizado y readback.",
     "condicion": {
       "op": "o",
       "izq": {

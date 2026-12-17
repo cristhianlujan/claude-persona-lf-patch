@@ -11,10 +11,10 @@
     "familia": "TESTING_OBLIGATIONS",
     "naturaleza": "CONDUCTA",
     "clase": "TRANSVERSAL",
-    "alcance": "MODULO.D06",
+    "alcance": "ETAPA.ADMISION",
     "modo": "HEREDA",
     "titulo": "Corrección a partir del rechazo terminal de PASE",
-    "descripcion": "Consumir exclusivamente el rechazo terminal de PASE ligado a repositorio, PR, HEAD, run y attempt exactos, junto con su validation_report auténtico. Aplicar las correcciones reportadas, empujar el nuevo candidato y conservar continuidad del turno. No volver a juzgar el PR ni reutilizar un recibo de otro SHA. Publicación candidata en sombra durante 14 días (exigible_desde futura). Consumir CALLER_EVIDENCE ci-run-observation/v1, con sujeto exacto recuperado del contexto gobernado. No enviar hasta acreditar admisión del nodo y habilitación de consumo.",
+    "descripcion": "Consumir exclusivamente el rechazo terminal de PASE ligado a repositorio, PR, HEAD, run y attempt exactos, junto con su validation_report auténtico. Aplicar las correcciones reportadas, empujar el nuevo candidato y conservar continuidad del turno. No volver a juzgar el PR ni reutilizar un recibo de otro SHA. Publicación candidata en sombra durante 14 días (exigible_desde futura). Consumir CALLER_EVIDENCE ci-run-observation/v1, con sujeto exacto recuperado del contexto gobernado. Aplicación HEREDA en ETAPA.ADMISION; alcanza MODULO.D06 y demás descendientes de admisión. No enviar antes del merge autorizado y readback.",
     "condicion": {
       "op": "=",
       "izq": {
