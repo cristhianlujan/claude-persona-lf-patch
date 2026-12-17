@@ -6,6 +6,7 @@ import {typedRefusal,typedRejection} from "../run-creacion-perfil-lf/harness_typ
 import {parseContextRead,readContext,readContextIndex} from "../run-creacion-perfil-lf/harness_context.ts";
 import {consumeComponentReadback} from "../run-creacion-perfil-lf/harness_component.ts";
 import {HARNESS_LIFECYCLE_ACTION,handleHarnessLifecycle} from "./harness_lifecycle.ts";
+import {githubActionsJson,installationActionsReader} from "../_shared/lf_github_actions_reader.ts";
 import {acquireCreatorLease,creatorLeaseOwner,durableView,leasedRecorderArgs,LEASED_RECORDER_RPC,releaseCreatorLease,type CreatorLease} from "../run-creacion-perfil-lf/harness_durable.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
@@ -60,7 +61,7 @@ const NATIVE_EXECUTOR_PROVIDER_BY_MODE = new Set([
 ]);
 
 type Fetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
-type Config = { supabaseUrl: string; serviceRoleKey: string; repository: string };
+type Config = { supabaseUrl: string; serviceRoleKey: string; repository: string; githubInstallationToken?: string };
 // Identity of the authenticated OIDC caller of this route (verified by the Edge function, never by the request body).
 export type CallerIdentity = { method: string; repository: string; workflow_ref: string; run_id: string; workflow_sha: string };
 type Execution = {
@@ -1978,7 +1979,10 @@ export async function handleProfileContinuation(
   const executionId = typeof body.execution_id === "string" ? body.execution_id : "";
   if(action===PROFILE_CREATOR_STEP_BATCH_ACTION)return await recordSkillChildSteps(null,body,config,fetchFn,callerIdentity);
   // Harness lifecycle transport: same OIDC route; Supabase decides, the OIDC run is the authority reference.
-  if(action===HARNESS_LIFECYCLE_ACTION)return await handleHarnessLifecycle(body,(n,a)=>rpc(config,fetchFn,n,a),callerIdentity,respond);
+  if(action===HARNESS_LIFECYCLE_ACTION)return await handleHarnessLifecycle(body,(n,a)=>rpc(config,fetchFn,n,a),callerIdentity,respond,{
+    gh:(path)=>githubActionsJson(fetchFn,GITHUB_API+"/repos/"+config.repository+path,undefined,"GITHUB_PUBLIC_READBACK"),
+    backup:config.githubInstallationToken?installationActionsReader(fetchFn,config.repository,config.githubInstallationToken):undefined,
+  });
   const allowGovernedRepair = action === PROFILE_SOURCE_BIND_ACTION || action === PROFILE_CONTINUE_ACTION;
   const { execution: e, error } = await authorizedExecution(config, fetchFn, executionId, allowGovernedRepair);
   if (error || !e) return error ?? blocked("PROFILE_CONTINUATION_EXECUTION_NOT_FOUND");

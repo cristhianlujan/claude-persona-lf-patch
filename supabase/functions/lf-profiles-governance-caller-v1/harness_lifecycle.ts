@@ -2,6 +2,7 @@
 // Reached only through the existing native-continuation Issue/OIDC/Edge route; every decision stays in Supabase.
 // The OIDC run identity becomes the occurrence's authority reference and the request hash is computed here:
 // the request body can never supply either. Only native owner lanes can claim; no effect authority is granted.
+import {verifyCiRun,type CiSubject,type GitHubReader} from "./verified_ci_run.ts";
 type Payload = Record<string, unknown>;
 type Rpc = (name: string, args: Payload) => Promise<{ result?: Payload; error?: Response }>;
 type Identity = { method?: string; repository?: string; run_id?: string; workflow_sha?: string; workflow_ref?: string } | undefined;
@@ -29,7 +30,7 @@ export async function requestSha256(body: Payload): Promise<string> {
 }
 const obj = (v: unknown): Payload | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Payload : null);
 
-export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: Identity, respond: Respond): Promise<Response> {
+export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: Identity, respond: Respond, ci?:{gh:GitHubReader;backup?:GitHubReader;now?:()=>string}): Promise<Response> {
   const op = typeof body.op === "string" ? body.op : "";
   const bad = (code: string, status = 400) => respond({ outcome: "BLOCKED", code, op }, status);
   if (!(OPS as readonly string[]).includes(op)) return bad("HARNESS_LIFECYCLE_OP_UNSUPPORTED");
@@ -92,7 +93,45 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
     request_sha256: await requestSha256(body),
   };
   if (typeof body.event_id === "string" && REF_RE.test(body.event_id)) occurrence.event_id = body.event_id;
+  // The only accepted caller CI input is an opaque run identifier. Never
+  // forward claimed observations or reserved server trust material.
+  if (["ci_run_observation","d06_ci_server","ci_run_id","source_verified","verified","expected_subject"].some(k=>Object.hasOwn(facts,k))
+      || ["ci_run_observation","d06_ci_server","expected_subject","source_verified","verified"].some(k=>Object.hasOwn(body,k)))
+    return bad("CI_CALLER_OBSERVATION_FORBIDDEN");
+  const runId=body.ci_run_id==null?null:String(body.ci_run_id);
+  if(runId!==null&&!/^[1-9][0-9]{0,14}$/.test(runId))return bad("CI_RUN_ID_INVALID");
+  let server:Payload|undefined;
+  if(ci||runId!==null){
+    if(!ci)return bad("CI_SERVER_READER_UNAVAILABLE",409);
+    const ctx=await rpc("lf_d06_ci_context_v1",{p_execution_id:exec,p_step_id:step,p_run_id:runId,p_observation:null});
+    if(ctx.error)return ctx.error;
+    const context=ctx.result;
+    if(context?.state!=="NOT_APPLICABLE"){
+      if(context?.state!=="READY"||!context.subject){
+        server={state:"REJECTED",verified:false,code:context?.code??"CI_SUBJECT_UNRESOLVED",run_id:runId};
+      }else{
+        const subject=context.subject as CiSubject;
+        if(subject.repository!==identity.repository)return bad("CI_REPOSITORY_IDENTITY_MISMATCH",403);
+        server=await verifyCiRun({subject,gh:ci.gh,backup:ci.backup,now:ci.now});
+        server.run_id=subject.run_id;
+        // Actual G05, not a TypeScript schema approximation. Re-read the
+        // independent execution binding before invoking transition_decide.
+        if(server.state==="VERIFIED"){
+          const checked=await rpc("lf_d06_ci_context_v1",{p_execution_id:exec,p_step_id:step,p_run_id:subject.run_id,p_observation:server.observation});
+          if(checked.error)return checked.error;
+          if(checked.result?.g05_verified!==true||checked.result?.subject_verified!==true){
+            server={state:"REJECTED",verified:false,code:"CI_G05_OR_SUBJECT_INVALID",run_id:subject.run_id};
+          }
+        }
+      }
+    }
+  }
+  // No truncation of a FAIL list. An oversize observation is rejected with
+  // its exact source refs; D07 reads the full jobs endpoint, not an invented PASS.
+  if(server&&new TextEncoder().encode(JSON.stringify({...facts,d06_ci_server:server})).length>14000){
+    server={state:"REJECTED",verified:false,code:"CI_REPORT_OVERSIZE",run_id:server.run_id,source_refs:server.source_refs??[]};
+  }
   return await call("lf_execution_transition_decide_v1", {
-    p_execution_id: exec, p_step_id: step, p_event: event, p_occurrence: occurrence, p_facts: facts, p_evidence_refs: refs,
+    p_execution_id: exec, p_step_id: step, p_event: event, p_occurrence: occurrence, p_facts: server?{...facts,d06_ci_server:server}:facts, p_evidence_refs: refs,
   });
 }
