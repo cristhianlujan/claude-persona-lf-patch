@@ -274,6 +274,40 @@ def native_image_qa_accept(handoff, logo_bytes, image_bytes, request, response):
                        "operation_closed": False, "effect_authority": False})
 
 
+def record_native_image_qa(execution_id, logo_bytes, image_bytes, request, response, call):
+    """Candidate checkpoint write after byte-based QA. No new Issue or closure."""
+    current, fault = read_state(execution_id, call)
+    if fault:
+        return _blocked("SALY_P5_NATIVE_QA", "P5_NATIVE_STATE_NOT_READ"), 1
+    try:
+        handoff = native_image_request(current)
+        receipt = native_image_qa_accept(handoff, logo_bytes, image_bytes, request, response)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        return _blocked("SALY_P5_NATIVE_QA", str(exc)), 1
+    pending = "IMAGE_CORRECTION_REQUIRED" if receipt["payload"]["state"] == "CORRECT" else "EVIDENCE_READBACK"
+    evidence = {"handoff": handoff, "qa_request": request, "qa_receipt": receipt}
+    code, reply = call({"action": STEP_ACTION, "request": {
+        "execution_id": execution_id, "expected_checkpoint_seq": current["checkpoint_seq"],
+        "stage": "IMAGE_GENERATION", "attempt": None, "outcome": "ACCEPTED",
+        "response": evidence, "error_code": None,
+        "next": {"stage": pending, "request": receipt}}})
+    if not _ok(code, reply):
+        return _blocked("SALY_P5_NATIVE_QA", "P5_NATIVE_QA_RECORD_NOT_CONFIRMED", reply=reply), 1
+    after, fault = read_state(execution_id, call)
+    if fault:
+        return {"phase": "SALY_P5_NATIVE_QA", "status": "READBACK_MISMATCH", "write_performed": True}, 1
+    cp = after["checkpoint_payload"]
+    consistent = (after["status"] == "IN_PROGRESS" and after["checkpoint_seq"] == current["checkpoint_seq"] + 1
+                  and cp["state"] == current["checkpoint_payload"]["state"]
+                  and cp["image_prompt"] == current["checkpoint_payload"]["image_prompt"]
+                  and cp["image_qa"] == evidence and cp["next_stage"] == pending
+                  and cp["next_request"] == receipt)
+    return {"phase": "SALY_P5_NATIVE_QA", "status": "RECORDED" if consistent else "READBACK_MISMATCH",
+            "execution_id": execution_id, "checkpoint_seq": after["checkpoint_seq"],
+            "next_stage": cp["next_stage"], "image_sha256": receipt["payload"]["image_sha256"],
+            "qa_sha256": receipt["sha256"], "operation_closed": False, "write_performed": True}, 0 if consistent else 1
+
+
 def execute(req, call):
     """req from parse_request; call(payload) -> (http_status, json_reply) through the OIDC Edge."""
     if req["kind"] == "SALY_P5_RUN":

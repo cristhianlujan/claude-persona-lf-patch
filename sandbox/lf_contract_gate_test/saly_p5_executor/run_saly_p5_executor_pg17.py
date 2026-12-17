@@ -223,6 +223,51 @@ def test_recovery_persistence(fixture, old_id):
     check("v2_prompt_does_not_close", row["status"] == "IN_PROGRESS" and cp["next_stage"] == "IMAGE_GENERATION"
           and cp["image_prompt"] == chain.replay(fixture)["result"]
           and cp["image_prompt"]["payload"]["render_executed"] is False)
+    # Use a synthetic image and synthetic observations, and explicitly replace only
+    # the unavailable private logo byte check in this disposable integration test.
+    # No native provider, independent judge or actual logo attachment is asserted.
+    from unittest.mock import patch
+    import struct
+    import zlib
+    from saly_creative_cognition_v44 import QUESTIONS
+    def png(w, h):
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w,h,8,2,0,0,0))
+                + chunk(b"IDAT", zlib.compress((b"\x00" + b"\xff\xff\xff"*w)*h)) + chunk(b"IEND", b""))
+    handoff = executor.native_image_request(row)
+    logo_sha = handoff["payload"]["logo_attachment"]["sha256"]
+    preflight = chain.seal({"schema":"SALY_P5_NATIVE_LOGO_PREFLIGHT_V1", "handoff_sha256":handoff["sha256"],
+                           "logo_sha256":logo_sha,"asset_verified":False,"test_fixture":True,
+                           "attachment_attested":False,"dispatch_attested":False,"effect_authority":False})
+    image = png(1080, 1350)
+    with patch.object(executor, "native_logo_preflight", return_value=preflight):
+        qa = executor.native_image_qa_request(handoff, b"", image)
+        qp = qa["payload"]
+        answer = {"schema":"SALY_P5_NATIVE_IMAGE_QA_RESPONSE_V1","request_sha256":qa["sha256"],
+                  "image_sha256":qp["image_sha256"],"observed_texts":qp["expected_texts"],"unexpected_texts":[],
+                  "criteria":{k:{"status":"PASS","observation":"Observación sintética de prueba.",
+                                "region":"Área de prueba completa.","cause":None,"confidence":None,
+                                "correction":None,"evidence_refs":[qp["image_sha256"]]} for k in QUESTIONS}}
+        answer["criteria"]["REFERENCE_FIDELITY"]["evidence_refs"].append(logo_sha)
+        expected = executor.native_image_qa_accept(handoff,b"",image,qa,answer)
+        forged = deepcopy(expected)
+        forged["payload"]["operation_closed"] = True
+        bad = edge({"action":executor.STEP_ACTION,"request":{"execution_id":xid,
+                    "expected_checkpoint_seq":row["checkpoint_seq"],"stage":"IMAGE_GENERATION",
+                    "attempt":None,"outcome":"ACCEPTED","response":{"handoff":handoff,"qa_request":qa,"qa_receipt":forged},
+                    "error_code":None,"next":{"stage":"EVIDENCE_READBACK","request":forged}}})
+        check("v2_native_qa_false_closure_rejected",bad[0]==409 and get_state(xid)==row,bad)
+        receipt, rc = executor.record_native_image_qa(xid,b"",image,qa,answer,edge)
+        after = get_state(xid)
+        check("v2_native_qa_same_checkpoint_persisted",rc==0 and after["checkpoint_seq"]==row["checkpoint_seq"]+1
+              and after["checkpoint_payload"]["image_qa"]["qa_receipt"]==expected
+              and after["checkpoint_payload"]["state"]==cp["state"],receipt)
+        check("v2_native_qa_no_premature_completion",after["status"]=="IN_PROGRESS"
+              and after["checkpoint_payload"]["next_stage"]=="EVIDENCE_READBACK"
+              and not expected["payload"]["operation_closed"])
+        refused, rc = executor.record_native_image_qa(xid,b"",image,qa,answer,edge)
+        check("v2_native_qa_duplicate_refused",rc==1 and get_state(xid)==after,refused)
     check("v1_history_unchanged", old_before == one(f"SELECT to_jsonb(e)::text FROM public.lf_operation_execution e WHERE execution_id='{old_id}'"))
     CALLER["run_id"] = "777000111"
 
