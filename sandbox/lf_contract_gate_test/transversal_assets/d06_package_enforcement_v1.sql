@@ -9,7 +9,7 @@ DECLARE pkg jsonb; item jsonb; detail0 jsonb; facts0 jsonb; projection jsonb; ev
  selected0 jsonb:='[]'; shadow0 jsonb:='[]'; active0 jsonb:='[]'; failures0 jsonb:='[]';
  used0 text[]; code0 text; action0 text; effect0 text; temporal0 text; result0 text;
  decision0 text:='LEGACY'; core jsonb; n int:=0; unknown0 boolean:=false;
- resolver_bound boolean; has_block boolean:=false; has_correct boolean:=false; has_wait boolean:=false; has_permit boolean:=false;
+ metadata0 jsonb; resolver_bound boolean; has_block boolean:=false; has_correct boolean:=false; has_wait boolean:=false; has_permit boolean:=false;
 BEGIN
  IF jsonb_typeof(p_contexto) IS DISTINCT FROM 'object' OR p_at IS NULL OR p_wait_until IS NULL THEN
    failures0:=failures0||jsonb_build_array(jsonb_build_object('domain','package','code','D06_CONTEXT_UNCLASSIFIED',
@@ -37,7 +37,7 @@ BEGIN
        IF NOT EXISTS(SELECT 1 FROM unnest(used0) f WHERE facts0 ? f) THEN CONTINUE; END IF;
        n:=n+1;
        effect0:=detail0->>'effect';
-       SELECT v.ficha->>'codigo_resultado' INTO code0
+       SELECT v.ficha->>'codigo_resultado', v.ficha->'aplicabilidad' INTO code0,metadata0
          FROM plataforma.nucleo_regla_versiones v WHERE v.regla=item->>'rule_code' AND v.version=(item->>'revision')::int;
        SELECT e.accion INTO action0 FROM plataforma.nucleo_errores e WHERE e.codigo=code0;
        temporal0:=CASE WHEN item->>'applicability'='NOT_DUE' AND item#>>'{disposition,reason}'='BEFORE_ENFORCEABLE_AT'
@@ -53,7 +53,7 @@ BEGIN
        -- The published applicability metadata, not a rule-code allowlist,
        -- binds this typed source. Unknown bindings are E5 for due rules.
        SELECT coalesce(bool_and(EXISTS(
-         SELECT 1 FROM jsonb_array_elements(coalesce(detail0#>'{applicability,groups}','[]')) g
+         SELECT 1 FROM jsonb_array_elements(coalesce(metadata0->'groups','[]')) g
           WHERE (g->'fact_resolver_refs')->>f='CALLER_EVIDENCE/ci-run-observation/v1/'||f)),false)
        INTO resolver_bound FROM unnest(used0) f;
        evaluated:=NULL;
