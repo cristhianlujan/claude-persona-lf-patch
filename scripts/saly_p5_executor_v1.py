@@ -69,7 +69,7 @@ def _next(step):
     out = {"stage": step["stage"]}
     if "attempt" in step:
         out["attempt"] = step["attempt"]
-    if step["stage"] == "IMAGE_PROMPT":
+    if step["stage"] in ("IMAGE_PROMPT", "BLOCKED"):
         out["result"] = step["result"]
     else:
         out["request"] = step["request"]
@@ -84,8 +84,9 @@ def _blocked(phase, code, **extra):
     return {"phase": phase, "status": "BLOCKED", "code": code, "write_performed": False, **extra}
 
 
-def begin(text, call):
-    state = chain.start(text)
+def begin(text, call, *, recovery=False):
+    # Recovery is opt-in for a qualified carrier; the current Issue route stays V1.
+    state = chain.start(text, recovery=recovery)
     step = chain.replay(state)
     if step["stage"] != "COPY":
         return _blocked("SALY_P5_BEGIN", "SALY_P5_FIRST_STAGE_NOT_COPY"), 1
@@ -137,9 +138,15 @@ def step(req, call):
         return _blocked("SALY_P5_STEP", "SALY_P5_READBACK_FAILED", http_status=fault[0]), 1
     stored = after["checkpoint_payload"]
     if outcome == "ACCEPTED":
+        terminal = nxt["stage"]
+        recovery = state["schema"] == chain.RECOVERY_STATE
+        expected_next = ("IMAGE_GENERATION" if recovery else None) if terminal == "IMAGE_PROMPT" else (None if terminal == "BLOCKED" else terminal)
+        expected_status = "BLOCKED" if terminal == "BLOCKED" else ("COMPLETED" if terminal == "IMAGE_PROMPT" and not recovery else "IN_PROGRESS")
         consistent = (stored.get("state") == state
-                      and stored.get("next_stage") == (None if nxt["stage"] == "IMAGE_PROMPT" else nxt["stage"])
-                      and (nxt["stage"] != "IMAGE_PROMPT" or stored.get("image_prompt") == nxt["result"]))
+                      and stored.get("next_stage") == expected_next
+                      and after.get("status") == expected_status
+                      and (terminal != "IMAGE_PROMPT" or stored.get("image_prompt") == nxt["result"])
+                      and (terminal != "BLOCKED" or stored.get("terminal_result") == nxt["result"]))
     else:
         consistent = (stored.get("state") == cp["state"] and stored.get("next_stage") == req["stage"]
                       and (stored.get("last_error") or {}).get("code") == error)

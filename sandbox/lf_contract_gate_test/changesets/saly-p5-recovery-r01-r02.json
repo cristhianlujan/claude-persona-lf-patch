@@ -5,6 +5,8 @@
     "scripts/saly_p5_chain_v1.py": "SERVICE_RUNTIME",
     "scripts/test_saly_p5_chain_v1.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/saly-p5-recovery-r01-r02.json": "CHANGESET_MANIFEST",
-    "sandbox/lf_contract_gate_test/saly_p5_executor/run_saly_p5_executor_pg17.py": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/saly_p5_executor/run_saly_p5_executor_pg17.py": "RUNTIME_TESTING",
+    "scripts/saly_p5_executor_v1.py": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/saly_p5_executor/recovery_persistence_candidate.sql": "RUNTIME_TESTING"
   }
 }

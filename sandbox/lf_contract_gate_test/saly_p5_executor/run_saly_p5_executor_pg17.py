@@ -145,6 +145,88 @@ def one(sql):
     return psql(sql).stdout.strip()
 
 
+def test_recovery_persistence(fixture, old_id):
+    # Same executor, RPCs and ledger; direct callback in disposable PG17.
+    # No new Issues, no real OIDC credential, no production activation.
+    old_before = one(f"SELECT to_jsonb(e)::text FROM public.lf_operation_execution e WHERE execution_id='{old_id}'")
+    psql((ROOT / "sandbox/lf_contract_gate_test/saly_p5_executor/recovery_persistence_candidate.sql").read_text())
+    def new_run(run_id):
+        CALLER["run_id"] = run_id
+        receipt, rc = executor.begin(fixture["request"], edge, recovery=True)
+        if rc != 0:
+            raise RuntimeError(str(receipt))
+        return receipt["execution_id"]
+    def send(xid, stage, response):
+        receipt, rc = executor.step({"execution_id": xid, "stage": stage, "response": response}, edge)
+        if rc != 0:
+            raise RuntimeError(str(receipt))
+        return receipt
+    def get_state(xid):
+        code, reply = edge({"action": executor.STATE_ACTION, "execution_id": xid})
+        if code != 200:
+            raise RuntimeError(str(reply))
+        return reply
+    xid = new_run("777000112")
+    good = deepcopy(fixture["answers"]["copy_response"])
+    for attempt in range(1, 4):
+        cp = get_state(xid)["checkpoint_payload"]
+        if attempt == 1:
+            reply = good
+        else:
+            good = deepcopy(good)
+            good["copy"]["headline"] = ["", "", "Adelanta parte de tu sueldo", "Solicita parte de tu sueldo"][attempt]
+            reply = {"schema": "SALY_P5_COPY_CORRECTION_RESPONSE_V1",
+                     "request_sha256": cp["next_request"]["sha256"], "copy_response": good}
+        send(xid, "COPY", reply)
+        cp = get_state(xid)["checkpoint_payload"]
+        lr = cp["next_request"]
+        texts = lr["payload"]["copy"]
+        ret = {"schema": "SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1", "request_sha256": lr["sha256"],
+               "reading": "El ángulo necesita claridad.", "verdict": "RETURN_TO_COPY", "copy": texts,
+               "pending": [], "issues": [{"slot": "headline", "original": texts["headline"],
+               "problem": "Ángulo equivocado.", "kind": "CLARITY", "revised": texts["headline"]}]}
+        receipt = send(xid, "LANGUAGE_REVIEW", ret)
+        cp = get_state(xid)["checkpoint_payload"]
+        check("v2_copy_return_" + str(attempt), len(cp["state"]["copy_history"]) == attempt
+              and cp["state"]["copy_history"][-1]["language_review_response"] == ret
+              and cp["next_stage"] == ("COPY" if attempt < 3 else None), receipt)
+    row = get_state(xid)
+    check("v2_copy_exhausted_persisted", row["status"] == "BLOCKED"
+          and row["checkpoint_payload"]["terminal_result"]["payload"]["reason"] == "COPY_REVIEW_EXHAUSTED")
+    xid = new_run("777000113")
+    for key, stage in chain.STAGE_NAMES.items():
+        send(xid, stage, fixture["answers"][key])
+    for attempt in range(1, 4):
+        art = fixture["attempts"][0 if attempt == 1 else 1]["art_response"]
+        send(xid, "ART_BLUEPRINT", art)
+        cp = get_state(xid)["checkpoint_payload"]
+        review = deepcopy(fixture["attempts"][0 if attempt == 1 else 1]["review_response"])
+        review["request_sha256"] = cp["next_request"]["sha256"]
+        review["criteria"]["VIS-D01.01"][0].update(status="ADJUST",
+            evidence="Defecto material de prueba en titular y acción.", action="Corregir jerarquía del titular; conservar el copy.")
+        send(xid, "SPECIALIZED_REVIEW", review)
+    row = get_state(xid)
+    terminal = row["checkpoint_payload"]["terminal_result"]
+    check("v2_art_exhausted_persisted", row["status"] == "BLOCKED"
+          and len(row["checkpoint_payload"]["state"]["attempts"]) == 3
+          and len(terminal["payload"]["evidence"]["payload"]["receipts"]) == 3)
+    refusal, rc = executor.step({"execution_id": xid, "stage": "ART_BLUEPRINT", "response": art}, edge)
+    check("v2_terminal_refuses_restart", rc == 1 and refusal.get("code") == "SALY_P5_RUN_NOT_IN_PROGRESS")
+    xid = new_run("777000114")
+    for key, stage in chain.STAGE_NAMES.items():
+        send(xid, stage, fixture["answers"][key])
+    for attempt in fixture["attempts"]:
+        send(xid, "ART_BLUEPRINT", attempt["art_response"])
+        send(xid, "SPECIALIZED_REVIEW", attempt["review_response"])
+    row = get_state(xid)
+    cp = row["checkpoint_payload"]
+    check("v2_prompt_does_not_close", row["status"] == "IN_PROGRESS" and cp["next_stage"] == "IMAGE_GENERATION"
+          and cp["image_prompt"] == chain.replay(fixture)["result"]
+          and cp["image_prompt"]["payload"]["render_executed"] is False)
+    check("v1_history_unchanged", old_before == one(f"SELECT to_jsonb(e)::text FROM public.lf_operation_execution e WHERE execution_id='{old_id}'"))
+    CALLER["run_id"] = "777000111"
+
+
 def main():
     psql(f"DROP DATABASE IF EXISTS {DB};", db="postgres")
     psql(f"CREATE DATABASE {DB};", db="postgres")
@@ -243,6 +325,7 @@ def main():
         f"SELECT manifest->'operation_policy_snapshot_reconciliation'->>'mode' FROM public.lf_operation_execution WHERE execution_id='{xid}'")
         == "EXPLICIT_ZERO_EXPECTED_POLICY_SET")
 
+    test_recovery_persistence(fixture, xid)
     check("every_issue_within_github_runner_limit", transport_log["max_issue_bytes"] <= 60000, transport_log["max_issue_bytes"])
     out = {"schema": "SALY_P5_EXECUTOR_PG17_RECEIPT_V1", "execution_id": xid,
            "prompt_chars": expected["payload"]["checks"]["chars"],
