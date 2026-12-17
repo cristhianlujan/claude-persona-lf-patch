@@ -9,7 +9,7 @@ DECLARE pkg jsonb; item jsonb; detail0 jsonb; facts0 jsonb; projection jsonb; ev
  selected0 jsonb:='[]'; shadow0 jsonb:='[]'; active0 jsonb:='[]'; failures0 jsonb:='[]';
  used0 text[]; code0 text; action0 text; effect0 text; temporal0 text; result0 text;
  decision0 text:='LEGACY'; core jsonb; n int:=0; unknown0 boolean:=false;
- metadata0 jsonb; resolver_bound boolean; has_block boolean:=false; has_correct boolean:=false; has_wait boolean:=false; has_permit boolean:=false;
+ metadata0 jsonb; g05_verified boolean:=false; subject_verified boolean:=false; resolver_bound boolean; has_block boolean:=false; has_correct boolean:=false; has_wait boolean:=false; has_permit boolean:=false;
 BEGIN
  IF jsonb_typeof(p_contexto) IS DISTINCT FROM 'object' OR p_at IS NULL OR p_wait_until IS NULL THEN
    failures0:=failures0||jsonb_build_array(jsonb_build_object('domain','package','code','D06_CONTEXT_UNCLASSIFIED',
@@ -17,7 +17,13 @@ BEGIN
  ELSE
    -- G05 and exact subject comparison happen before any normative evaluation.
    -- A missing or foreign observation projects UNDETERMINED, never PASS.
+   -- The published G05 validates shape; the canonical projector separately binds
+   -- the subject. Neither check is a FACT_PRODUCER accreditation or effect grant.
+   g05_verified:=coalesce(private.fn_lf_typed_evidence_payload_valid_v3('ci-run-observation/v1',p_observation),false);
    projection:=private.lf_ci_run_observation_facts_v1(p_observation,p_expected_subject);
+   subject_verified:=g05_verified AND coalesce(projection->>'reason' NOT IN ('CI_SUBJECT_MISMATCH','CI_EVIDENCE_MISSING_OR_INVALID'),false);
+   projection:=projection||jsonb_build_object('g05',jsonb_build_object(
+     'schema_version','ci-run-observation/v1','verified',g05_verified,'subject_verified',subject_verified));
    facts0:=projection->'facts';
    pkg:=plataforma.nucleo_consumo_paquete_v1('MODULO.D06',p_at,p_contexto);
    IF pkg->>'status' IS DISTINCT FROM 'COMPOSED'
@@ -59,6 +65,9 @@ BEGIN
        evaluated:=NULL;
        IF temporal0 IN ('SHADOW','DUE') AND resolver_bound
           AND projection->>'source_kind'='CALLER_EVIDENCE'
+          -- Unverified observations may only supply the canonical conservative
+          -- UNDETERMINED projection; no caller assertion is evaluated as a fact.
+          AND (subject_verified OR facts0->>'ci_observation_state'='UNDETERMINED')
           AND NOT EXISTS(SELECT 1 FROM unnest(used0) f WHERE NOT (facts0 ? f)) THEN
          -- Whole condition, exact current package references; no local AST evaluation.
          evaluated:=plataforma.nucleo_evaluacion_historica_v1(item->>'rule_code',(item->>'revision')::int,
