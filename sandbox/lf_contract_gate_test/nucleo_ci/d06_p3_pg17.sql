@@ -85,7 +85,7 @@ BEGIN
   payload:=(requests->0->'payload')||jsonb_build_object(
    'codigo','ZZT_P3_'||upper(name0),'clave','zzt_p3_'||name0,
    'alcance','ETAPA.ADMISION','modo','HEREDA','efecto',case0->>'effect',
-   'codigo_resultado','ZZT_P3_'||upper(name0),
+   'codigo_resultado','TIMEOUT_RETRY_P3_'||upper(name0),
    'titulo','Prueba aislada del efecto '||name0,
    'descripcion','Fixture aislado de proyección de efectos en PG17. No constituye regla oficial.',
    'condicion',jsonb_build_object('op','y','izq',jsonb_build_object('op','=','izq',jsonb_build_object('hecho','ci_observation_state'),'der',jsonb_build_object('lit','TERMINAL_PASS')),
