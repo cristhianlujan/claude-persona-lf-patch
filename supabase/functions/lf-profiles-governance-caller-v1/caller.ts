@@ -65,6 +65,7 @@ export type CallerConfig = {
   profileCreatorSlug: string;
   recurationTimeoutMs: number;
   defaultTimeoutMs: number;
+  githubInstallationToken?: string;
 };
 
 type OidcIdentity = {
@@ -193,6 +194,8 @@ export function loadConfig(getEnv: EnvGetter): CallerConfig {
     profileCreatorSlug,
     recurationTimeoutMs: parseTimeout(recurationTimeoutRaw, "LF_CALLER_RECURATION_TIMEOUT_MS", 149000),
     defaultTimeoutMs: parseTimeout(defaultTimeoutRaw, "LF_CALLER_DEFAULT_TIMEOUT_MS", 149000),
+    // Existing server secret names; never accept a token from the Issue body.
+    ...((getEnv("GITHUB_TOKEN") ?? getEnv("GH_TOKEN"))?.trim() ? {githubInstallationToken:(getEnv("GITHUB_TOKEN") ?? getEnv("GH_TOKEN"))!.trim()} : {}),
   };
 }
 

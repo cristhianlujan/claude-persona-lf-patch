@@ -95,6 +95,69 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID"):
                 self.check()
 
+    def test_p3b_ci_tick_parser_only_run_id(self):
+        data={"schema_version":"LF_HARNESS_LIFECYCLE_REQUEST_V1","op":"transition_decide",
+              "execution_id":"EXEC-P3B","step_id":"intake","event":"ENTER","ci_run_id":"9001"}
+        self.event["issue"]["body"]=json.dumps(data)
+        self.assertEqual(self.check()["payload"]["ci_run_id"],"9001")
+        for extra in ({"facts":{"ci_run_observation":{"verified":True}}},
+                      {"facts":{"d06_ci_server":{"verified":True}}},{"ci_run_id":"not-a-run"}):
+            self.event["issue"]["body"]=json.dumps({**data,**extra})
+            with self.assertRaisesRegex(ValueError,"PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID"):
+                self.check()
+
+    def test_p3b_ci_tick_automatic_same_occurrence_and_deadline(self):
+        import datetime as dt
+        with patch.dict(os.environ,self.env,clear=True):
+            helper=runpy.run_path(str(SCRIPT),run_name="ci_tick_test")["harness_ci_dispatch_ticks"]
+        initial=dt.datetime(2026,12,17,2,0,0,tzinfo=dt.timezone.utc)
+        now=[initial];calls=[];records=[];sleeps=[]
+        end=(initial+dt.timedelta(seconds=15)).isoformat()
+        def send(payload,headers):
+            calls.append(dict(payload));i=len(calls)
+            ci={"requested_run_id":"9001","deadline":end,"receipt_sha256":"a"*64,"effect_authority":False,
+                "terminal_response_allowed":False,"legacy_gate_preserved":True}
+            if i<3:
+                ci["wait"]={"until":end,"retry_allowed":True,"next_action":"RECONSULT_SAME_SUBJECT",
+                            "next_tick_at":(initial+dt.timedelta(seconds=5 if i==1 else 15)).isoformat(),
+                            "timeout_action":"D07: recuperar lectura"}
+            else:
+                ci["repair"]={"next_action":"D07_CORRECT_SAME_CARRIER"}
+            return 200,{"outcome":"OK","effect_authority":False,"result":{
+                "decision":"WAIT" if i<3 else "REPAIR","receipt_sha256":"b"*64,"d06_ci":ci,
+                "occurrence":{"event_id":"lf-harness://transition/fixture"}}}
+        def sleep(n):
+            sleeps.append(n);now[0]+=dt.timedelta(seconds=n)
+        code,reply=helper({"op":"transition_decide","execution_id":"EXEC-P3B","ci_run_id":"9001"},{"authorization":"Bearer fixture"},
+                          send=send,now=lambda:now[0],sleep=sleep,refresh=lambda:{},persist=records.append)
+        self.assertEqual(code,200);self.assertEqual(reply["result"]["decision"],"REPAIR")
+        self.assertEqual(sleeps,[5,10]);self.assertEqual(len(records),3)
+        self.assertTrue(all(c["ci_run_id"]=="9001" for c in calls))
+        self.assertTrue(all(c["event_id"]=="lf-harness://transition/fixture" for c in calls[1:]))
+        self.assertEqual(len(reply["ci_tick_receipts"]),3)
+
+    def test_p3b_ci_tick_rejects_wait_without_exit_and_extension(self):
+        import datetime as dt
+        with patch.dict(os.environ,self.env,clear=True):
+            helper=runpy.run_path(str(SCRIPT),run_name="ci_tick_test")["harness_ci_dispatch_ticks"]
+        now=[dt.datetime(2026,12,17,2,0,0,tzinfo=dt.timezone.utc)]
+        def make(wait):
+            return 200,{"outcome":"OK","effect_authority":False,"result":{"decision":"WAIT","receipt_sha256":"b"*64,
+                "d06_ci":{"requested_run_id":"9001","deadline":wait.get("until"),"receipt_sha256":"a"*64,
+                          "effect_authority":False,"terminal_response_allowed":False,"legacy_gate_preserved":True,"wait":wait}}}
+        code,reply=helper({"ci_run_id":"9001"},{},send=lambda p,h:make({"retry_allowed":True}),
+                         now=lambda:now[0],sleep=lambda n:None,refresh=lambda:{})
+        self.assertEqual((code,reply["code"]),(409,"CI_WAIT_WITHOUT_EXIT"))
+        start=now[0];seen=[]
+        def send(p,h):
+            seen.append(1)
+            return make({"retry_allowed":True,"next_action":"RECONSULT_SAME_SUBJECT","timeout_action":"D07",
+                         "until":(start+dt.timedelta(seconds=5 if len(seen)==1 else 10)).isoformat(),
+                         "next_tick_at":(start+dt.timedelta(seconds=1 if len(seen)==1 else 2)).isoformat()})
+        def sleep(n):now[0]+=dt.timedelta(seconds=n)
+        code,reply=helper({"ci_run_id":"9001"},{},send=send,now=lambda:now[0],sleep=sleep,refresh=lambda:{})
+        self.assertEqual((code,reply["code"]),(409,"CI_WAIT_BUDGET_EXTENDED"))
+
     def test_harness_diagnostic_uses_durable_evidence_for_unknown_step(self):
         eid = "EXEC-SKILL-A7D85021C204E8EE"
         step = "new_business_step"

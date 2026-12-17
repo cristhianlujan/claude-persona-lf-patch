@@ -604,6 +604,62 @@ Ejemplo de error/estado de fuente: `{"schema_version":"LF_EXECUTION_CONTINUATION
 
 **Compatibilidad:** con el paquete CI vacío, LEGACY delega al gate y al recorder anteriores sin cambiar el resultado. PERMITIR tampoco omite el gate; BLOQUEAR no lo invoca. Los fixtures BLOQUEAR/PERMITIR se publican solo dentro del ROLLBACK en PG17; control 19 exige TRANSVERSAL en AMBITO/GLOBAL, por lo que se anclan a ETAPA.ADMISION/HEREDA y se verifica su efectividad en MODULO.D06. No se cambia ese control para crear una regla local oficial.
 
+### 1.8 P3b — CI verificada y salida automática (2026-12-17, PR #6055)
+
+| Campo | Contenido |
+|---|---|
+| Pieza / versión | D06 P3b; documento 0.4; #6055, candidato sin desplegar |
+| Consumidores | D06: decisión y relectura; D07: acciones de reparación; bridge nativo: tick y recibo |
+| Acción Edge | `harness_lifecycle_v1`, `op=transition_decide` |
+| Firma existente | `public.lf_execution_transition_decide_v1(p_execution_id text,p_step_id text,p_event text,p_occurrence jsonb DEFAULT '{}',p_facts jsonb DEFAULT '{}',p_evidence_refs jsonb DEFAULT '{}') RETURNS jsonb` |
+| Preflight | `public.lf_d06_ci_context_v1(p_execution_id text,p_step_id text,p_run_id text DEFAULT NULL,p_observation jsonb DEFAULT NULL) RETURNS jsonb` |
+| Autenticación | Issue `lf-profile-resume-governed` → OIDC → Edge → service_role. RPC de contexto solo service_role; funciones privadas sin acceso directo de clientes. |
+| Efectos | Contexto solo lectura; transición usa el recorder append-only existente; sin autoridad de efecto; legacy BLOCK prevalece. No tablas, columnas ni workflow nuevos. |
+
+**Parámetros** (se conservan los de la transición anterior):
+
+| Nombre | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| execution_id / step_id / event | text | sí | ejecución y paso gobernados; ENTER/RESUME/etc. según contrato |
+| ci_run_id | string numérico o entero positivo | cuando se solicita CI por primera vez | Solo identificador de corrida. El servidor recupera repo, PR, HEAD, workflow, evento e intento. |
+| event_id | text URI | no | ocurrencia preparada por el recorder; el bridge la conserva en relecturas |
+| facts / evidence_refs | JSON objeto | no | contrato existente, sin campos de confianza CI; no se admite ci_run_observation, d06_ci_server, verified, expected_subject ni source_verified declarados |
+| p_observation (preflight) | JSON G05 | no; solo Edge service_role | observación recuperada por servidor; null para resolver contexto inicial |
+
+**Flujo:** 1. Recuperar ejecución y sujeto desde `lf_d06_ci_context_v1` (repo, PR y HEAD del carrier, intento anterior del recibo si existe; la solicitud solo nombra la corrida). 2. `verified_ci_run.ts` usa lectura pública servidor con GitHub API (patrón `run-creacion-perfil-lf/index.ts` githubJson y `verified_proof_evidence.ts`), verifica identidad de la corrida, PR actual, workflow, evento, estado, conclusión y todos los jobs del intento con paginación. 3. Ante fallo de lectura, reusar el lector autenticado compartido de broker v2 (`_shared/lf_github_actions_reader.ts`); comprobar pertenencia de la instalación al repo. Las credenciales son solo de servidor (`GITHUB_TOKEN` / `GH_TOKEN`, nombres ya usados por el readback); si no existen o no tienen permiso, registrar el fallo y conservar la salida acotada. No se amplía el endpoint P0 ni se aceptan tokens de caller. 4. Construir `ci-run-observation/v1`; ejecutar G05 real por preflight y confirmar sujeto. 5. Invocar transición oficial con envelope privado del servidor; SQL revalida G05 y el sujeto, calcula P3 desde Núcleo y persiste recibo. 6. `scripts/lf_profile_native_resume.py::harness_ci_dispatch_ticks` consume automáticamente el siguiente tick, renueva OIDC y conserva el run y la ocurrencia. 7. D06 devuelve la decisión o acción D07 dentro del presupuesto autorizado; no crea autoridad de escritura.
+
+**Salida de espera (punto 11):** el recibo fija `deadline`, `wait.next_tick_at`, `wait.until`, `retry_allowed`, `next_action`, `backoff_seconds`, `timeout_code` y `timeout_action`. El siguiente tick vuelve a leer exactamente la misma corrida. El plazo no se extiende; se acota por lease, la ventana de transporte del carrier (150 s, valor de referencia del native_wait_policy existente) y el umbral de antigüedad del Núcleo (no literal de negocio). El bridge no devuelve WAIT como cierre. En vencimiento, se emite CORREGIR con acción y recibo D07, sin autorizar efectos ni relanzar una corrida sin la ruta competente. Un fallo del propio Edge/DB impide acreditar el tick; se devuelve frontera de transporte explícita, nunca un PASS fabricado.
+
+| Escenario | Salida cuando la regla aplica | Acción |
+|---|---|---|
+| Sin regla exigible / sombra | LEGACY | mismo gate; sombra registra |
+| En curso dentro del plazo | ESPERAR | relectura automática de la misma corrida en siguiente tick |
+| En curso al alcanzar NUCLEO.CI_STALL_AFTER_SECONDS | CI_STALLED / CORREGIR | D07 diagnosticar y relanzar la corrida por ruta autorizada |
+| Fallo terminal | CORREGIR | todos los jobs y pasos fallidos, con IDs y conclusiones |
+| Lector caído / rate limit | ESPERAR | respaldo instalación y backoff 5, 10, 20, hasta 30 s, limitado por el plazo |
+| Lector o espera vencidos | CORREGIR | D07 recuperar lectura/continuación, con acción exacta, sin otra espera |
+| HEAD, PR, intento u otro sujeto ajeno | REJECTED (fuente), CORREGIR si exigible | no usar observación ni conceder efecto; reconciliar identidad |
+| Guarda previa bloqueante | BLOQUEAR (legacy) | conservar causa previa, incluso ante PERMITIR |
+
+**Respuesta**: `LF_EXECUTION_TRANSITION_DECISION_V1` conserva los campos anteriores e incluye opcionalmente `d06_ci` (`LF_D06_TRANSITION_CI_V1`). Sus campos: schema_version (string), package_digest (hash o null si no clasificable), source_kind (CALLER_EVIDENCE, clasificación del hecho existente), server_source (SERVER_GITHUB_PUBLIC / SERVER_BROKER_V2_INSTALLATION_READER / null), source_verified (boolean), source_state (VERIFIED/UNAVAILABLE/REJECTED), g05_verified (boolean), requested_run_id (string), expected_subject (JSON o null), deadline (timestamp), failure_streak (integer), source_reason (string), report_source (string o null), source_refs/read_failures (arrays), package_evaluation (recibo P3 completo), decision/transition_decision/legacy_decision (strings), legacy_gate_preserved (true), applied (array), validation_report (objeto con verdict, failures, failure_count), wait/repair (objetos o null), terminal_response_allowed=false, effect_authority=false y receipt_sha256 (hash). El hash externo incorpora el objeto íntegro; mismo recorder `decision_material`. El preflight retorna state READY/NOT_APPLICABLE/REJECTED, subject, deadline, stall_after_seconds, failure_streak, g05_verified y subject_verified cuando aplica. Los hashes se verifican en PG17.
+
+| Código | Cuándo | Acción |
+|---|---|---|
+| TIMEOUT_RETRY_CI_READER_RETRY | fallo transitorio | releer mismo sujeto en siguiente tick con backoff y respaldo |
+| TIMEOUT_RETRY_CI_READER_EXHAUSTED | venció presupuesto del lector | D07 recuperar lectura y revalidar |
+| TIMEOUT_RETRY_CI_WAIT_EXPIRED | venció plazo del carrier | D07 recuperar continuación; relanzar por ruta autorizada si corresponde |
+| TIMEOUT_RETRY_CI_STALLED | antigüedad exigible alcanzada | D07 diagnosticar atasco y relanzar corrida autorizada |
+| TIMEOUT_RETRY_CI_OBSERVATION_INVALID | G05 o sujeto no coincidente | reconciliar identidad, no consumir evidencia ajena |
+| TESTING_OBLIGATIONS_CI_JOB_FAILED / TESTING_OBLIGATIONS_CI_STEP_FAILED | fallo observado en Actions | corregir job/paso exacto y revalidar |
+| CI_CALLER_OBSERVATION_FORBIDDEN | material declarado por caller | enviar solo ci_run_id |
+| D06_P3B_PREDECESSOR_DRIFT / D06_P3B_TRAIN_AUTHORITY_REQUIRED | deriva/ausencia autoridad | reconciliar definición o recuperar ejecución Train autorizada |
+
+**Ejemplo de solicitud** (fixture, no producción): `{"schema_version":"LF_HARNESS_LIFECYCLE_REQUEST_V1","op":"transition_decide","execution_id":"ZZT-P3B","step_id":"intake","event":"ENTER","ci_run_id":"9001"}`. El PASE imprime el resultado completo `D06_P3B_CASE` y comprueba el hash del paquete y la fila del recorder. Los tests Deno fijan el proveedor; las pruebas de dispatch ticks ejecutan la reconsulta sin nueva intervención. Respuesta de fallo conserva todos los campos de primer nivel, no se confunde una proyección con el recibo completo.
+
+**Límites:** el reporte FAIL derivado de GitHub Jobs/Steps es fuente servidor y queda marcado `GITHUB_ACTIONS_JOBS_AND_STEPS`; no se presenta como el validation_report original interno de PASE. No se trunca un reporte excesivo para fabricar un PASS: se rechaza con sus referencias y acción D07. La reconsulta conserva run/attempt fijados; un relanzamiento que produzca sucesor se reconcilia mediante la ruta D07 competente. La autorización de relanzar, consumo productivo de las reglas (P2c) y prueba post-Train no se confunden con el candidato. El token de instalación se verifica en el runtime; la prueba simulada no acredita su disponibilidad real. Sin modificación de permisos de workflow.
+
+**Readback tras Train autorizado:** verificar migración `20261217073517`, funciones y ACL, despliegue Edge mediante ruta exacta existente, política CONDITIONAL intacta, lectura de corrida real exacta, G05, ticks automáticos y recibo íntegro, más negativo de HEAD distinto y respaldo real si procede. No ejecutar efectos ni promover reglas sin autorización.
+
 ## 2. Esquemas compartidos
 
 - `ci-run-observation/v1`: G05 publicado #6037. Campos: evidence_schema_version (string), repository (string), pr (integer positivo), head_sha (40 hex), run_id (string numérico), run_attempt (integer), workflow_ref/check_name/status (string), conclusion (null o string terminal), created_at/observed_at (timestamp), validation_report (null o reporte FAIL completo). G05 valida antes de proyectar estado/edad. No es autoridad de hecho. Para observación válida y sujeto exacto, `observation_projection.g05.verified=true` y `subject_verified=true`; una forma válida con sujeto ajeno da `verified=true`, `subject_verified=false`. El rechazo por forma inválida no se transforma en PASS.
@@ -616,7 +672,7 @@ Ejemplo de error/estado de fuente: `{"schema_version":"LF_EXECUTION_CONTINUATION
 1. Resolver la entrada competente por mandato exacto y reservar una ejecución; recuperar la misma si existe (§1.1).
 2. Admitir y declarar la sesión/carril a través de su ruta autorizada (§1.2); verificar los pines, no pedir nueva aprobación por paso.
 3. Consumir oferta y CLAIM de la cola existente (§1.3), sin saltar lease/fence ni copiar IDs de ejemplos.
-4. Antes de decidir por CI, obtener observación autenticada del mismo sujeto y consumir el paquete (§1.4). Sombra registra. ESPERAR reconsulta; E5 conserva reporte y, agotado el límite, recupera la continuación sin cierre. CORREGIR devuelve la acción a D07 dentro de alcance y presupuesto. BLOQUEAR conserva causa; PERMITIR/LEGACY no saltan gate.
+4. Antes de decidir por CI, obtener observación autenticada del mismo sujeto y consumir el paquete (§1.4). Sombra registra. ESPERAR reconsulta automáticamente; E5 conserva reporte y, agotado el límite, P3b devuelve CORREGIR con acción D07 y recibo, sin cierre. CORREGIR devuelve la acción a D07 dentro de alcance y presupuesto. BLOQUEAR conserva causa; PERMITIR/LEGACY no saltan gate.
 5. Ejecutar contrato habilitado, entregar el resultado por la ruta de su esquema G05, registrar y verificar CONSUMED (§1.5). Si hay FAIL, D07 recupera únicamente el trabajo afectado y revalida; si procede otro contrato, volver automáticamente a §1.3.
 6. Leer estado/cursor y ledger; si cursor nulo, despachos abiertos 0 y lease liberado, verificar cierre local y obligación padre (§1.6). Retirar el trabajo sin borrar histórico ni modificar pines.
 7. Si el receptor nativo vence sin respuesta, no inventar CLAIM/EVALUATE ni reabrir un despacho cerrado. El carrier deja `NATIVE_RESPONSE_TIMEOUT_NONTERMINAL`, `terminal_response_allowed=false`, y `next_action=RECONCILE_LIVE_BINDING_OR_REENTER_AUTHORIZED_NATIVE_CARRIER`. La reentrada por la ruta vigente recupera la identidad y el presupuesto; un nuevo run exige nueva admisión y no hereda el juicio. Evidencia histórica: #6026 run 49983417967, solicitud 7796193897 y cuerpo canónico 7796194303, sin respuesta de propietario. El mismo método de espera está en main y v0.4.0; main prueba silencio y deadline. No confundir `LEGACY` con cierre ni el timeout de transporte con una decisión de regla.
@@ -624,7 +680,7 @@ Ejemplo de error/estado de fuente: `{"schema_version":"LF_EXECUTION_CONTINUATION
 
 ## 4. Límites y pendientes
 
-El carrier real anterior acreditó dos contratos GPT Native con entrega autenticada en Issue y cierre local PG17, no autenticidad de proveedor ni ejecución autónoma de host. Claude Native queda en pausa para la prueba del dueño. P3 v0.5.1 une el transportista nativo existente con GET autenticado de Actions, el lector Núcleo/G05 del PG17 y el recorder de ejecución ya existente. Es candidato aislado, no despliegue de Edge/producción. El rechazo vivo sin validation_report original queda UNDETERMINED; no se fabrica el informe. P2c debe publicar las reglas por su propia ruta y P4/P5 conservan sus alcances. P2c todavía debe publicar por su ruta (fixtures de P3 no son reglas oficiales). P4/P5 implementan validación en vivo y el despacho de cualquier agente/operación, respectivamente. Hoy el carril nativo tiene los modos que admite el contrato publicado, no una API universal de agentes arbitrarios. No agregar grants, tablas ni scheduler en P3. Ningún ejemplo de un run histórico autoriza reejecutarlo.
+El carrier real anterior acreditó dos contratos GPT Native con entrega autenticada en Issue y cierre local PG17, no autenticidad de proveedor ni ejecución autónoma de host. Claude Native queda en pausa para la prueba del dueño. P3 v0.5.1 une el transportista nativo existente con GET autenticado de Actions, el lector Núcleo/G05 del PG17 y el recorder de ejecución ya existente. Es candidato aislado, no despliegue de Edge/producción. El receptor aislado P3 no fabrica el informe original. P3b agrega reporte servidor derivado de jobs/pasos y lo identifica como tal; no acredita informe interno de PASE. P2c debe publicar las reglas por su propia ruta y P4/P5 conservan sus alcances. P2c todavía debe publicar por su ruta (fixtures de P3 no son reglas oficiales). P4/P5 implementan validación en vivo y el despacho de cualquier agente/operación, respectivamente. Hoy el carril nativo tiene los modos que admite el contrato publicado, no una API universal de agentes arbitrarios. No agregar grants, tablas ni scheduler en P3. Ningún ejemplo de un run histórico autoriza reejecutarlo.
 
 ## 5. Historial
 
@@ -633,7 +689,8 @@ El carrier real anterior acreditó dos contratos GPT Native con entrega autentic
 | 0.1 | #6026 | Referencia candidata del carril y P3; conserva v0.4.0 como evidencia histórica |
 | 0.2 | #6026 | P3 v0.5.1, lectura real de CI, registro en carrier existente y casos adicionales |
 | 0.3 | #6026 | G05 explícito, binding de sujeto, ejemplos PG17 completos y recuperación de timeout; pendiente readback exacto del recorder |
+| 0.4 | #6055 | P3b: lector servidor, respaldo autenticado existente, G05, ticks y salida CORREGIR con plazo |
 
-### Activación oficial (pendiente, PR sucesor)
+### Reconciliación de configuración nativa de cero uso (solo sandbox)
 
-La política vigente `POL-LF-HARNESS-MODULAR-CONFIGURATION` tiene `modules.ci.activation=CONDITIONAL`, `when=EXACT_CARRIER_CI_RUN`. No cambiar a ENABLED globalmente. La función P3 todavía no está instalada en Supabase. `pase.yml` ejecuta `nucleo_ci/run_pg17.py` y `saly-creative-order-create-pg17.yml` usa el receptor nativo aislado; ninguno instala P3 productivo. La ruta oficial `lf-edge-deploy-credential-readback.yml` → Edge `lf-profiles-governance-caller-v1/harness_lifecycle.ts` → `public.lf_execution_transition_decide_v1` requiere integrar la observación CI autenticada y el recorder oficial, respetando la revisión vigente, sombra, G05 y guardas anteriores. Una migración separada `*_lf_d06_package_enforcement_v1.sql` por Train y una integración de ese consumidor con pruebas PG17 son necesarias; no basta copiar SQL ni modificar la política. La fuente real de reportes FAIL terminales queda pendiente de acreditar. P2c publica las reglas por su ruta propia; este PR no las activa ni cambia .github/.
+No confundir el rechazo encadenado de lectura (PRE-ADMISIÓN de la corrida sucesora) con el archivo de una corrida ya ADMITIDA. Nunca se omite un archivo admitido. Primero recuperar el bloque original y comprobar su hash. Si no es recuperable, el evento propietario puede declarar `mandate_config_correction` con `source_mandate_sha256`, `target_mandate_sha256`, `source_run_id` (string numérico) y `archive_digest` (SHA-256 del ZIP). Solo evaluación directa, mismo repo/PR/rama/tracking/scope, sin programa ni padre. Se relee el ZIP autenticado mediante la guarda existente con el mandato fuente; el recibo debe acreditar ejecución ACTIVE, oferta QUEUED, fence 0, historia vacía, ningún intento local/heredado, ningún archivo anterior ni autoridad de efecto. El pin existente retiene el archivo original y la corrección (motivo `NATIVE_MANDATE_CONFIG_ZERO_USE_CORRECTION`), y el readback compara el contenido y el presupuesto. No transfiere cursor, lease, juicios ni permisos. Si cualquier condición falta, `ARTIFACT_CARRIER_SCOPE_UNATTESTED`: recuperar el mandato original o solicitar reconciliación gobernada de la cadena; no reintentar con otro alcance ni saltar archivos. El próximo push autorizado reejecuta el receptor; el rechazo pre-admisión verificable de una corrida intermedia no carga un intento. Un archivo con uso, linaje o identidad no verificable exige la ruta de sucesión competente, no esta corrección. Sin publicación ni efectos.

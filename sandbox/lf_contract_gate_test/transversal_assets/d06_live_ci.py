@@ -176,7 +176,8 @@ def consume_live_ci(receiver,eid,init,wait_policy):
     def live(name,psql):
         # Real replay without fixture publications. The same source executes
         # here and in the ordinary PASE tests; all effects remain isolated.
-        psql(name,source)
+        if psql(name,"SELECT to_regprocedure('private.lf_d06_package_enforcement_v1(jsonb,jsonb,jsonb,timestamptz,timestamptz)') IS NULL;").stdout.strip()=="t":
+            psql(name,source)
         deadline=min(wait_policy["wait_limit"] or float("inf"),
                      time.monotonic()+wait_policy["window"]*wait_policy["windows"])
         until=(datetime.now(timezone.utc)+timedelta(seconds=max(0,deadline-time.monotonic()))).isoformat()

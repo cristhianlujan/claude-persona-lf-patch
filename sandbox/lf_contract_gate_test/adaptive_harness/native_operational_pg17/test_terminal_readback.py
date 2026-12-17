@@ -66,6 +66,16 @@ class NativePreAdmissionProof(unittest.TestCase):
         self.assertFalse(self.check(self.source,self.chained_trace().replace(
             "raise RuntimeError(code) from exc","raise RuntimeError(other) from exc")))
 
+    def test_config_correction_rejection_is_pre_admission_only(self):
+        trace=self.chained_trace().replace(
+            self.frame("_run","prior=previous_recovery_receipt(receiver,mandate)"),
+            self.frame("_run","prior=previous_recovery_receipt(receiver,mandate,config_correction=config_correction)")).replace(
+            self.frame("previous_recovery_receipt","raise RuntimeError(code) from exc"),
+            self.frame("previous_recovery_receipt","raise RuntimeError(code) from correction_exc"))
+        self.assertTrue(self.check(self.source,trace))
+        self.assertFalse(self.check(self.source,trace+"NATIVE_PG17_ADMISSION_OPEN={}"))
+        self.assertFalse(self.check(self.source,trace+"NATIVE_PG17_CONSUMED={}"))
+
     def test_timestamped_terminal_log(self):
         # Actions prefixes every traceback line with a timestamp.
         log="\n".join("2000-01-01T00:00:00.0000000Z "+x for x in self.trace().splitlines())
@@ -1423,6 +1433,69 @@ class TrackingTransportCorrection(unittest.TestCase):
             with self.subTest(mutation=mutation), self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
                 qualify(bad,target)
 
+
+    def test_explicit_zero_use_config_correction_preserves_admitted_archive(self):
+        from copy import deepcopy
+        from types import SimpleNamespace
+        import hashlib
+        receiver=SimpleNamespace(repo="fixture/recovery",branch="fixture",pr_number=7,issue=8)
+        old=m["direct_mandate_identity"](receiver,{"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+                                                "steps":[{"step_id":"review_old"}]})
+        new=m["direct_mandate_identity"](receiver,{"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+                                                "steps":[{"step_id":"review_new"}]})
+        head=hashlib.sha256(b"head").hexdigest()[:40]
+        digest="sha256:"+hashlib.sha256(b"archive").hexdigest()
+        run="41"
+        reason="historical replay failed before claim"
+        proof={"mandate":old,"attempts_used":0,"last_failures":{},"prior_archive_digest":None,
+               "local_parent_execution_id":"fixture-execution","effect_authority":False,
+               "historical_approvals_transfer":False,
+               "ledger_readback":dict(dict.fromkeys(("total","verified","attempts_used","rejudges",
+                   "inherited_attempts_used","prior_count","prior_verified"),0),scope_count=1)}
+        prior={"proof":proof,"source_head_sha":head,"source_run_id":run,
+               "archive_digest":digest,"effect_authority":False,
+               "receipt":{"state":"NATIVE_OPERATION_NOT_COMPLETED","reason":reason,"history":[],
+                          "execution_id":"fixture-execution",
+                          "exit_gate":{"state":"NONTERMINAL_OR_UNVERIFIED","reason":reason,
+                              "parent_completion_attested":False,
+                              "terminal_response_allowed":False,"durable_resume_attested":False,
+                              "canonical_readback":{"execution":{"execution_id":"fixture-execution",
+                                  "effect_authority":False,"closed_state":"ACTIVE",
+                                  "status":"IN_PROGRESS","lease":{"held":False,"fence":0},
+                                  "ledger":{"attempts":0},"steps_clean":0},
+                                  "offer":{"state":"OPEN","effect_authority":False,
+                                      "offer":{"status":"QUEUED","execution_id":"fixture-execution",
+                                               "head_sha":head,"run_id":run}}}}}}
+        declared={"source_mandate_sha256":old["mandate_sha256"],"target_mandate_sha256":new["mandate_sha256"],
+                  "source_run_id":run,"archive_digest":digest}
+        qualify=m["qualify_tracking_transport_correction"]
+        corrected=qualify(prior,new,config_correction=declared)
+        self.assertEqual(corrected["proof"],proof)
+        self.assertEqual(corrected["archive_digest"],digest)
+        self.assertEqual(corrected["tracking_transport_correction"]["target_mandate"],new)
+        self.assertEqual(m["consolidate_recovery_archives"]([corrected]),corrected)
+        successor={"proof":dict(proof,mandate=new,prior_archive_digest=digest),"archive_digest":"next"}
+        self.assertEqual(m["consolidate_recovery_archives"]([corrected,successor]),successor)
+        for mutation in ("attempt","claim","history","lease","prior_count","predecessor","foreign",
+                         "target_hash","source_hash","archive_digest","source_run","effect","program"):
+            bad=deepcopy(prior); target=deepcopy(new); declaration=deepcopy(declared)
+            if mutation=="attempt": bad["proof"]["ledger_readback"]["attempts_used"]=1
+            if mutation=="claim": bad["receipt"]["exit_gate"]["canonical_readback"]["offer"]["offer"]["status"]="CLAIMED"
+            if mutation=="history": bad["receipt"]["history"]=[{"state":"CONSUMED"}]
+            if mutation=="lease": bad["receipt"]["exit_gate"]["canonical_readback"]["execution"]["lease"]["fence"]=1
+            if mutation=="prior_count": bad["proof"]["ledger_readback"]["prior_count"]=1
+            if mutation=="predecessor": bad["proof"]["prior_archive_digest"]=digest
+            if mutation=="foreign": target["branch"]="other"
+            if mutation=="target_hash": declaration["target_mandate_sha256"]="a"*64
+            if mutation=="source_hash": declaration["source_mandate_sha256"]="a"*64
+            if mutation=="archive_digest": declaration["archive_digest"]="sha256:"+"a"*64
+            if mutation=="source_run": declaration["source_run_id"]="42"
+            if mutation=="effect": bad["proof"]["effect_authority"]=True
+            if mutation=="program": bad["proof"]["program_binding"]={}
+            with self.subTest(mutation=mutation), self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                qualify(bad,target,config_correction=declaration)
+        with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            qualify(prior,new)
 
     def test_terminal_archive_gap_requires_positive_consumption_and_exact_failure_frame(self):
         from copy import deepcopy

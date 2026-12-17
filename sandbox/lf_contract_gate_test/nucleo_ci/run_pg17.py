@@ -8,6 +8,7 @@ import pathlib
 import re
 import runpy
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -762,6 +763,38 @@ def hydrate_normative_producer_replay_dependencies(container, *, materializer_pr
               materializer_predecessor + " fixture_only=true effect_authority=false", flush=True)
     print("NORMATIVE_PRODUCER_REPLAY_DEPENDENCIES_PRESENT declarative_registry_verified=true catalog_tables="
           + str(len(projection["tables"])) + " fixture_only=true effect_authority=false", flush=True)
+
+
+def hydrate_p3b_transition_replay_dependencies(container):
+    """Exact predecessor DDL and existing Train fixture; no live authority."""
+    def source(suffix):
+        matches = list(MIG.glob("*_" + suffix + ".sql"))
+        if len(matches) != 1:
+            raise RuntimeError("D06_P3B_PREDECESSOR_NOT_UNIQUE " + suffix)
+        return matches[0].read_text(encoding="utf-8")
+    def segment(body, first, last):
+        if body.count(first) != 1 or body.count(last) != 1:
+            raise RuntimeError("D06_P3B_PREDECESSOR_ANCHOR " + first)
+        return body[body.index(first):body.index(last)]
+    def missing(relation):
+        return psql(container, "SELECT to_regclass(" + sql_literal(relation) + ") IS NULL;").stdout.strip() == "t"
+    generic = source("lf_harness_lifecycle_generic_v1")
+    receipt = source("lf_harness_lifecycle_normative_consumption_v1")
+    bound = source("lf_harness_transition_receipt_binding_v1")
+    prior = source("lf_harness_normative_producer_materialization_v1")
+    if missing("private.lf_lifecycle_stages_v1"):
+        psql(container, segment(generic, "CREATE TABLE private.lf_lifecycle_stages_v1(", "-- 2. Step -> stage"))
+    if missing("private.lf_execution_transition_receipts_v1"):
+        psql(container, segment(receipt, "CREATE TABLE private.lf_execution_transition_receipts_v1(", "-- 3. Real context"))
+    if psql(container, "SELECT NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='private.lf_execution_transition_receipts_v1'::regclass AND attname='decision_material' AND NOT attisdropped);").stdout.strip() == "t":
+        psql(container, segment(bound, "ALTER TABLE private.lf_execution_transition_receipts_v1 ADD COLUMN decision_material", "CREATE OR REPLACE FUNCTION public.lf_execution_transition_decide_v1("))
+    if psql(container, "SELECT to_regprocedure('private.lf_sha256_jsonb_v1(jsonb)') IS NULL;").stdout.strip() == "t":
+        psql(container, segment(generic, "CREATE FUNCTION private.lf_sha256_jsonb_v1(", "CREATE FUNCTION private.lf_execution_pin_current_v1("))
+    signature = "public.lf_execution_transition_decide_v1(text,text,text,jsonb,jsonb,jsonb)"
+    if psql(container, "SELECT to_regprocedure(" + sql_literal(signature) + ") IS NULL;").stdout.strip() == "t":
+        psql(container, segment(prior, "CREATE OR REPLACE FUNCTION public.lf_execution_transition_decide_v1(", "-- Materialize a successor declaration"))
+        psql(container, "REVOKE ALL ON FUNCTION " + signature + " FROM PUBLIC,anon,authenticated; GRANT EXECUTE ON FUNCTION " + signature + " TO service_role;")
+    print("D06_P3B_PREDECESSOR_REPLAY exact_source=true fixture_only=true", flush=True)
 
 
 def main(*,admitted_recovery=None, argv=None, live_ci=None):
@@ -1615,6 +1648,11 @@ INSERT INTO transversal.decision_log VALUES
             # source projection as well as the actual Núcleo catalog. Do not
             # drop it from replay or synthesize a successful normative receipt.
             migration_sql = path.read_text(encoding="utf-8")
+            if path.name.endswith("_lf_d06_package_enforcement_v1.sql"):
+                p3b_source = (HERE.parent / "transversal_assets/d06_package_enforcement_v1.sql").read_text(encoding="utf-8").strip()
+                if migration_sql.split("-- BEGIN EXACT P3 CONSUMER (parity verified in PG17)\n")[1].split("\n-- END EXACT P3 CONSUMER")[0].strip() != p3b_source:
+                    raise RuntimeError("D06_P3B_CONSUMER_SOURCE_DRIFT")
+                hydrate_p3b_transition_replay_dependencies(name)
             # Resolve declared DDL predecessor by unique source suffix and
             # chronological order. No PR/hash, runtime writes or fake receipt.
             marker = "-- LF_NORMATIVE_REPLAY_DDL_PREDECESSOR:"
@@ -2289,6 +2327,40 @@ END $normative_promote$;
             print(direct.stdout + direct.stderr, flush=True)
             if direct.returncode or "LF_NORMATIVE_DIRECT_CONSUMPTION_PASS 7/7" not in direct.stderr or "LF_NORMATIVE_EVIDENCE_READBACK_PASS 5/5" not in direct.stderr or "LF_NORMATIVE_RECEIPTS_FLOW_PASS 1/1" not in direct.stderr or "LF_NORMATIVE_OCCURRENCE_ADAPTER_PASS 4/4" not in direct.stderr:
                 raise RuntimeError("LF_NORMATIVE_DIRECT_CONSUMPTION_FAILED")
+        # P3b reuses the exact migration and actual official transition/recorder.
+        # Provider and legacy input fixtures exist only in a rolled-back transaction.
+        if any(p.endswith("_lf_d06_package_enforcement_v1.sql") for p in replayed_names):
+            requests = [json.loads((HERE / "r_p2b" / f).read_text(encoding="utf-8"))
+                        for f in ("ci_pending.json", "ci_stalled.json", "ci_rejected.json")]
+            cases = ("empty_legacy", "reader_unavailable", "shadow", "wait", "repair",
+                     "forged_success", "wrong_subject", "invalid_claim", "omission_no_bypass",
+                     "expired_wait", "block", "permit", "legacy_block_preserved",
+                     "wrong_sha", "stalled", "reader_backoff", "pending_deadline")
+            common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+            snapshot = "SELECT jsonb_build_object('rules',(SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v),'receipts',(SELECT count(*) FROM private.lf_execution_transition_receipts_v1));"
+            before = psql(name, snapshot).stdout.strip()
+            trial = psql(name, "BEGIN;\nSET LOCAL lf.r_p2b_requests = " + sql_literal(json.dumps(requests)) + ";\n"
+                         + (HERE / "d06_p3b_transition_pg17.sql").read_text(encoding="utf-8") + "\nROLLBACK;", check=False)
+            print(trial.stdout + trial.stderr, flush=True)
+            report = common["ValidationReport"](("execution", "rollback", *cases), name="d06-p3b-transition-pg17")
+            report.check("execution", trial.returncode == 0, "D06_P3B_PG17_FAILED",
+                         {"action":"Recover the exact transition/fixture error and rerun PG17."})
+            rows = [json.loads(line.split("D06_P3B_CASE ", 1)[1]) for line in trial.stderr.splitlines()
+                    if "NOTICE:  D06_P3B_CASE " in line]
+            for case in cases:
+                matched = [row for row in rows if row["name"] == case]
+                report.check(case, len(matched) == 1 and matched[0].get("ok") is True,
+                             "D06_P3B_CASE_FAILED", {"action":"Inspect the exact transition and recorder readback.", "cases":matched})
+            report.check("rollback", psql(name, snapshot).stdout.strip() == before,
+                         "D06_P3B_FIXTURE_RESIDUE", {"action":"Rollback all isolated fixtures."})
+            print("D06_P3B_PG17_CASES " + str(sum(row.get("ok") is True for row in rows)) + "/" + str(len(cases)), flush=True)
+            report.raise_if_failed()
+            tick=run_cmd([sys.executable, "-m", "unittest", "discover", "-s",
+                str(HERE.parent / "profile_execution_runtime"), "-p", "test_profile_resume_issue_request.py", "-k", "test_p3b_ci_tick"], check=False)
+            print(tick.stdout + tick.stderr, flush=True)
+            if tick.returncode or "Ran 3 tests" not in tick.stderr or "OK" not in tick.stderr:
+                raise RuntimeError("D06_P3B_DISPATCH_TICKS_FAILED: Correct bounded tick transport and rerun.")
+            print("D06_P3B_DISPATCH_TICKS_PASS 3/3", flush=True)
         # The authenticated native carrier can consume the exact same replay
         # without the synthetic P3 publications. The ordinary PASE path below
         # still runs every candidate and legacy test.
@@ -2307,7 +2379,7 @@ END $normative_promote$;
             p3_before = psql(name, p3_snapshot).stdout.strip()
             p3_sql = ("BEGIN;\nSET LOCAL lf.r_p2b_requests = " +
                       sql_literal(json.dumps(requests, ensure_ascii=False)) + ";\n" +
-                      p3_source.read_text(encoding="utf-8") + "\n" +
+                      (p3_source.read_text(encoding="utf-8") if psql(name, "SELECT to_regprocedure('private.lf_d06_package_enforcement_v1(jsonb,jsonb,jsonb,timestamptz,timestamptz)') IS NULL;").stdout.strip() == "t" else "") + "\n" +
                       p3_tests.read_text(encoding="utf-8") + "\nROLLBACK;")
             p3 = psql(name, p3_sql, check=False)
             print(p3.stdout + p3.stderr, flush=True)
