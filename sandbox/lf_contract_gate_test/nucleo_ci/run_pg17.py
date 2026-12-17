@@ -764,12 +764,12 @@ def hydrate_normative_producer_replay_dependencies(container, *, materializer_pr
           + str(len(projection["tables"])) + " fixture_only=true effect_authority=false", flush=True)
 
 
-def main(*,admitted_recovery=None):
+def main(*,admitted_recovery=None, argv=None, live_ci=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
     ap.add_argument("--head", required=True)
     ap.add_argument("--force-fail", action="store_true")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     if git("rev-parse", "HEAD").strip() != args.head:
         raise RuntimeError("NUCLEO_CI_HEAD_MISMATCH")
     relevant = changed_core(args.base, args.head)
@@ -1723,81 +1723,6 @@ INSERT INTO transversal.decision_log VALUES
                 report.check("coverage", "R_P2B_PG17_PASS 36/36" in probe.stderr, "R_P2B_CASES_INCOMPLETE",
                              {"action": "Execute every exact CI observation and proposal case"})
                 report.raise_if_failed()
-                # P3: actual Núcleo package and P2b payloads; fixture rollback only.
-                p3_source = HERE.parent / "transversal_assets/d06_package_enforcement_v1.sql"
-                p3_tests = HERE / "d06_p3_pg17.sql"
-                if p3_source.is_file() and p3_tests.is_file():
-                    p3_names = ("legacy_empty", "shadow", "no_run", "queued", "running",
-                                "stalled", "rejected", "success", "unclassified", "wait_expired", "block", "permit")
-                    p3_snapshot = "SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v;"
-                    p3_before = psql(name, p3_snapshot).stdout.strip()
-                    p3_sql = ("BEGIN;\nSET LOCAL lf.r_p2b_requests = " +
-                              sql_literal(json.dumps(requests, ensure_ascii=False)) + ";\n" +
-                              p3_source.read_text(encoding="utf-8") + "\n" +
-                              p3_tests.read_text(encoding="utf-8") + "\nROLLBACK;")
-                    p3 = psql(name, p3_sql, check=False)
-                    print(p3.stdout + p3.stderr, flush=True)
-                    p3_report = common["ValidationReport"](("execution", "rollback", "automatic_reconsult", "legacy_equivalence", *p3_names), name="d06-p3-pg17")
-                    p3_report.check("execution", p3.returncode == 0, "D06_P3_PG17_FAILED",
-                                    {"action": "Correct exact fixture or consumer failure and rerun PG17."})
-                    p3_rows = [json.loads(line.split("D06_P3_CASE ", 1)[1])
-                               for line in p3.stderr.splitlines() if "NOTICE:  D06_P3_CASE " in line]
-                    for case in p3_names:
-                        matches = [row for row in p3_rows if row["name"] == case]
-                        p3_report.check(case, len(matches) == 1 and matches[0].get("ok") is True,
-                                        "D06_P3_CASE_FAILED", {"action": "Inspect exact rule and receipt readback.", "cases": matches})
-                    # Drive the actual PEP loop using the real SQL receipts
-                    # returned by the same PG17 fixture (no generated verdict).
-                    def p3_loop(domain_report):
-                        rows = {row["name"]: row for row in p3_rows if row.get("ok") is True}
-                        names = ("queued", "running", "success")
-                        if not all(k in rows for k in names):
-                            domain_report.check("automatic_reconsult", False, "D06_P3_RECEIPTS_MISSING",
-                                                {"action": "Recover the three exact PG17 receipts."})
-                            return
-                        observed = iter(names)
-                        receipts = []
-                        elapsed = [0]
-                        poll = runpy.run_path(str(HERE.parent / "transversal_assets/d06_package_enforcement.py"))["poll_current"]
-                        subject = rows["queued"]["response"]["expected_subject"]
-                        got = poll(observe=lambda _: next(observed),
-                                   consume=lambda obs, _: rows[obs]["response"],
-                                   record=receipts.append, expected_subject=subject,
-                                   legacy=lambda receipt: receipt, deadline=10, interval=1,
-                                   clock=lambda: elapsed[0], sleep=lambda n: elapsed.__setitem__(0,elapsed[0]+n))
-                        domain_report.check("automatic_reconsult",
-                                            got == rows["success"]["response"] and receipts == [rows[k]["response"] for k in names]
-                                            and elapsed[0] == 2, "D06_P3_RECONSULT_FAILED",
-                                            {"action": "Keep polling the same subject until its existing gate can continue."})
-                    p3_report.run_domain("automatic_reconsult", p3_loop)
-                    # Compatibility: empty CI subpackage returns exactly the old
-                    # gate result and invokes it once; the protective gate remains
-                    # in control even when an explicit PERMITIR rule matches.
-                    def p3_legacy(domain_report):
-                        rows = {row["name"]: row for row in p3_rows if row.get("ok") is True}
-                        if not all(k in rows for k in ("legacy_empty","permit","block")):
-                            domain_report.check("legacy_equivalence", False, "D06_P3_LEGACY_RECEIPTS_MISSING",
-                                                {"action":"Recover exact empty, permit and block receipts."})
-                            return
-                        poll = runpy.run_path(str(HERE.parent / "transversal_assets/d06_package_enforcement.py"))["poll_current"]
-                        for name in ("legacy_empty","permit","block"):
-                            receipt = rows[name]["response"]
-                            calls, written = [], []
-                            # Deliberately blocked predecessor output. PERMITIR
-                            # must not bypass an unrelated legacy protection.
-                            prior = {"decision":"BLOCK","codes":["EXISTING_GUARD"],"effect_authority":False}
-                            got = poll(observe=lambda _: None,consume=lambda obs, _: receipt,
-                                       record=written.append,expected_subject=receipt["expected_subject"],
-                                       legacy=lambda r: calls.append(r) or prior,deadline=10,interval=1,clock=lambda:0)
-                            domain_report.check("legacy_equivalence",written == [receipt] and
-                                (got == receipt and calls == [] if name == "block" else got == prior and calls == [receipt]),
-                                "D06_P3_LEGACY_GATE_REGRESSION",{"action":"Preserve exact prior decision and recorder.","case":name})
-                    p3_report.run_domain("legacy_equivalence", p3_legacy)
-
-                    p3_report.check("rollback", psql(name, p3_snapshot).stdout.strip() == p3_before,
-                                    "D06_P3_FIXTURE_RESIDUE", {"action": "Remove fixture-only changes through rollback."})
-                    print("D06_P3_PG17_CASES " + str(sum(row.get("ok") is True for row in p3_rows)) + "/" + str(len(p3_names)), flush=True)
-                    p3_report.raise_if_failed()
             if path.name.endswith("_lf_nucleo_rule_governed_judgement_v1.sql"):
                 source = (ROOT / "supabase/tests/lf_nucleo_rule_governed_judgement_pg17.sql").read_text(encoding="utf-8")
                 probe = psql(name, source.replace("BEGIN;", "BEGIN;\n"+r_p2_signed_fixture(),1), check=False)
@@ -2364,6 +2289,89 @@ END $normative_promote$;
             print(direct.stdout + direct.stderr, flush=True)
             if direct.returncode or "LF_NORMATIVE_DIRECT_CONSUMPTION_PASS 7/7" not in direct.stderr or "LF_NORMATIVE_EVIDENCE_READBACK_PASS 5/5" not in direct.stderr or "LF_NORMATIVE_RECEIPTS_FLOW_PASS 1/1" not in direct.stderr or "LF_NORMATIVE_OCCURRENCE_ADAPTER_PASS 4/4" not in direct.stderr:
                 raise RuntimeError("LF_NORMATIVE_DIRECT_CONSUMPTION_FAILED")
+        # The authenticated native carrier can consume the exact same replay
+        # without the synthetic P3 publications. The ordinary PASE path below
+        # still runs every candidate and legacy test.
+        if live_ci is not None:
+            return live_ci(name, psql)
+        requests = [json.loads((HERE / "r_p2b" / file).read_text(encoding="utf-8"))
+                    for file in ("ci_pending.json", "ci_stalled.json", "ci_rejected.json")]
+        common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+        # P3: actual Núcleo package and P2b payloads; fixture rollback only.
+        p3_source = HERE.parent / "transversal_assets/d06_package_enforcement_v1.sql"
+        p3_tests = HERE / "d06_p3_pg17.sql"
+        if p3_source.is_file() and p3_tests.is_file():
+            p3_names = ("legacy_empty", "shadow", "no_run", "queued", "running",
+                        "stalled", "rejected", "success", "unclassified", "wait_expired", "block", "permit")
+            p3_snapshot = "SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v;"
+            p3_before = psql(name, p3_snapshot).stdout.strip()
+            p3_sql = ("BEGIN;\nSET LOCAL lf.r_p2b_requests = " +
+                      sql_literal(json.dumps(requests, ensure_ascii=False)) + ";\n" +
+                      p3_source.read_text(encoding="utf-8") + "\n" +
+                      p3_tests.read_text(encoding="utf-8") + "\nROLLBACK;")
+            p3 = psql(name, p3_sql, check=False)
+            print(p3.stdout + p3.stderr, flush=True)
+            p3_report = common["ValidationReport"](("execution", "rollback", "automatic_reconsult", "legacy_equivalence", *p3_names), name="d06-p3-pg17")
+            p3_report.check("execution", p3.returncode == 0, "D06_P3_PG17_FAILED",
+                            {"action": "Correct exact fixture or consumer failure and rerun PG17."})
+            p3_rows = [json.loads(line.split("D06_P3_CASE ", 1)[1])
+                       for line in p3.stderr.splitlines() if "NOTICE:  D06_P3_CASE " in line]
+            for case in p3_names:
+                matches = [row for row in p3_rows if row["name"] == case]
+                p3_report.check(case, len(matches) == 1 and matches[0].get("ok") is True,
+                                "D06_P3_CASE_FAILED", {"action": "Inspect exact rule and receipt readback.", "cases": matches})
+            # Drive the actual PEP loop using the real SQL receipts
+            # returned by the same PG17 fixture (no generated verdict).
+            def p3_loop(domain_report):
+                rows = {row["name"]: row for row in p3_rows if row.get("ok") is True}
+                names = ("queued", "running", "success")
+                if not all(k in rows for k in names):
+                    domain_report.check("automatic_reconsult", False, "D06_P3_RECEIPTS_MISSING",
+                                        {"action": "Recover the three exact PG17 receipts."})
+                    return
+                observed = iter(names)
+                receipts = []
+                elapsed = [0]
+                poll = runpy.run_path(str(HERE.parent / "transversal_assets/d06_package_enforcement.py"))["poll_current"]
+                subject = rows["queued"]["response"]["expected_subject"]
+                got = poll(observe=lambda _: next(observed),
+                           consume=lambda obs, _: rows[obs]["response"],
+                           record=receipts.append, expected_subject=subject,
+                           legacy=lambda receipt: receipt, deadline=10, interval=1,
+                           clock=lambda: elapsed[0], sleep=lambda n: elapsed.__setitem__(0,elapsed[0]+n))
+                domain_report.check("automatic_reconsult",
+                                    got == rows["success"]["response"] and receipts == [rows[k]["response"] for k in names]
+                                    and elapsed[0] == 2, "D06_P3_RECONSULT_FAILED",
+                                    {"action": "Keep polling the same subject until its existing gate can continue."})
+            p3_report.run_domain("automatic_reconsult", p3_loop)
+            # Compatibility: empty CI subpackage returns exactly the old
+            # gate result and invokes it once; the protective gate remains
+            # in control even when an explicit PERMITIR rule matches.
+            def p3_legacy(domain_report):
+                rows = {row["name"]: row for row in p3_rows if row.get("ok") is True}
+                if not all(k in rows for k in ("legacy_empty","permit","block")):
+                    domain_report.check("legacy_equivalence", False, "D06_P3_LEGACY_RECEIPTS_MISSING",
+                                        {"action":"Recover exact empty, permit and block receipts."})
+                    return
+                poll = runpy.run_path(str(HERE.parent / "transversal_assets/d06_package_enforcement.py"))["poll_current"]
+                for name in ("legacy_empty","permit","block"):
+                    receipt = rows[name]["response"]
+                    calls, written = [], []
+                    # Deliberately blocked predecessor output. PERMITIR
+                    # must not bypass an unrelated legacy protection.
+                    prior = {"decision":"BLOCK","codes":["EXISTING_GUARD"],"effect_authority":False}
+                    got = poll(observe=lambda _: None,consume=lambda obs, _: receipt,
+                               record=written.append,expected_subject=receipt["expected_subject"],
+                               legacy=lambda r: calls.append(r) or prior,deadline=10,interval=1,clock=lambda:0)
+                    domain_report.check("legacy_equivalence",written == [receipt] and
+                        (got == receipt and calls == [] if name == "block" else got == prior and calls == [receipt]),
+                        "D06_P3_LEGACY_GATE_REGRESSION",{"action":"Preserve exact prior decision and recorder.","case":name})
+            p3_report.run_domain("legacy_equivalence", p3_legacy)
+
+            p3_report.check("rollback", psql(name, p3_snapshot).stdout.strip() == p3_before,
+                            "D06_P3_FIXTURE_RESIDUE", {"action": "Remove fixture-only changes through rollback."})
+            print("D06_P3_PG17_CASES " + str(sum(row.get("ok") is True for row in p3_rows)) + "/" + str(len(p3_names)), flush=True)
+            p3_report.raise_if_failed()
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)

@@ -1,7 +1,7 @@
 {
   "schema_version": "LF_D06_INSTALLATION_CONTRACT_CANDIDATE_V1",
   "component": "D06",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "status": "CANDIDATE_NOT_ACTIVATED",
   "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
   "purpose": "Discover, install or reuse, configure, activate and qualify D06 for an exact authorized native execution in the existing isolated no-effect carrier. No historical PR, commit or run ID is required from the operator.",
@@ -1003,7 +1003,15 @@
     ],
     "policy": "Use canonical package applicability, evaluate exact package references, record shadow, apply due effects; unresolved => bounded ESPERAR and report, never terminal. Preserve the existing gate and historical pins.",
     "qualification": "Existing Núcleo PG17 carrier with exact P2b payloads, rolled-back fixture publications; no new production rule or authority.",
-    "integration_boundary": "The SQL and polling port are isolated candidate code. The live authorized observation/recorder binding and publication remain separate qualification and approval obligations; no host activation or arbitrary external-agent support asserted.",
-    "documentation": "docs/harness/consumo/carril_harness.md"
+    "integration_boundary": "P3 candidate uses real authenticated Actions observation and the existing native recorder in the isolated native carrier. Rules are read from the actual Núcleo PG17 replay without fixture publications. No official Edge deployment, production installation, external-agent activation or qualification of a live rejected-report source is asserted.",
+    "documentation": "docs/harness/consumo/carril_harness.md",
+    "live_ci": {
+      "status": "CANDIDATE_NATIVE_CARRIER",
+      "workflow_ref": ".github/workflows/pase.yml",
+      "check_name": "PASE",
+      "observation_source": "existing authenticated Actions GET receiver; current PR and exact head; workflow run and attempt independently resolved",
+      "recorder": "existing native execution ARTIFACT pin ledger plus leased step recorder readback",
+      "production_write": false
+    }
   }
 }

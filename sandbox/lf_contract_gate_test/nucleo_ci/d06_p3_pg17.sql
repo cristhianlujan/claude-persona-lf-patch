@@ -74,7 +74,9 @@ BEGIN
    RAISE NOTICE 'D06_P3_CASE %',jsonb_build_object('name',name0,'ok',false,'error',msg);
   END;
  END LOOP;
- -- Additional module-local rules, isolated after the original P2b cases.
+ -- Additional rules effective in MODULO.D06, isolated after the P2b cases.
+ -- Control 19 requires TRANSVERSAL at AMBITO/GLOBAL; use ETAPA.ADMISION/HEREDA,
+ -- exactly as the published P2b route, rather than bypassing the proposal gate.
  -- They match mutually exclusive CI ages of terminal success. Both use the
  -- existing fact catalog and G05 projector; no change to the official rules.
  FOR case0 IN SELECT value FROM jsonb_array_elements(
@@ -82,7 +84,7 @@ BEGIN
   name0:=case0->>'name';
   payload:=(requests->0->'payload')||jsonb_build_object(
    'codigo','ZZT_P3_'||upper(name0),'clave','zzt_p3_'||name0,
-   'alcance','MODULO.D06','modo','SOLO_AQUI','efecto',case0->>'effect',
+   'alcance','ETAPA.ADMISION','modo','HEREDA','efecto',case0->>'effect',
    'codigo_resultado','ZZT_P3_'||upper(name0),
    'titulo','Prueba aislada del efecto '||name0,
    'descripcion','Fixture aislado de proyección de efectos en PG17. No constituye regla oficial.',
@@ -120,6 +122,7 @@ BEGIN
     subject0,at_case,at_case+interval '1 minute');
    ok:=got->>'decision'=case0->>'effect' AND got->'effect_authority'='false'::jsonb
     AND got->'legacy_gate_preserved'='true'::jsonb AND got->'terminal_response_allowed'='false'::jsonb
+    AND EXISTS(SELECT 1 FROM plataforma.nucleo_reglas_efectivas_v1('MODULO.D06',at_case) x WHERE x.regla='ZZT_P3_'||upper(name0))
     AND EXISTS(SELECT 1 FROM jsonb_array_elements(got->'applied') x WHERE x->>'rule_code'='ZZT_P3_'||upper(name0)
       AND x->>'effect'=case0->>'effect' AND x->>'action' IS NOT NULL)
     AND got->>'receipt_sha256'=encode(sha256(convert_to((got-'receipt_sha256')::text,'UTF8')),'hex');
