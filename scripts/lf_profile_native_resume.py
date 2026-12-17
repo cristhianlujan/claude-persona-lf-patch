@@ -2899,6 +2899,7 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
     receipt_refs = []
     previous_tick = None
     repair_readbacks = []
+    repaired_subject = None
     while True:
         try:
             code, reply = send(request, headers)
@@ -2928,6 +2929,12 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
             return invalid("CI_TICK_RECEIPT_INVALID")
         current_run = str(ci.get("requested_run_id") or "")
         if not re.fullmatch(r"[1-9][0-9]{0,14}",current_run) or (bound_run is not None and current_run!=bound_run):
+            return invalid("CI_TICK_SUBJECT_CHANGED")
+        if repair_readbacks and (ci.get("expected_subject")!=repaired_subject
+                or result.get("execution_id")!=request["execution_id"]
+                or result.get("step_id")!=request["step_id"] or result.get("event")!=request["event"]
+                or not isinstance(result.get("occurrence"),dict)
+                or result["occurrence"].get("event_id")!=request["event_id"]):
             return invalid("CI_TICK_SUBJECT_CHANGED")
         bound_run=current_run
         receipt_refs.append({"transition_receipt_sha256":result["receipt_sha256"],
@@ -2981,6 +2988,7 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                      "order":order,"readback":rb,"effect_authority":False})
             # Only the official transition can decide the next state. The
             # existing attempt/run binding is preserved, never overwritten.
+            repaired_subject=dict(order["source"]["expected_subject"])
             request["event_id"]=order["event_id"]
             request["ci_run_id"]=bound_run
             headers=refresh()

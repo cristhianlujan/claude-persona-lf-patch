@@ -76,3 +76,44 @@ def project_ci_repair_order(request,transition):
                       "expected_subject":subject,"source_refs":source,"read_failures":failures},
             "actions":actions,"validation_report":ci.get("validation_report"),
             "deadline":ci.get("deadline"),"effect_authority":False}
+
+
+def lookup_ci_knowledge(receiver, execution_id, step_id, codes, family):
+    """Read through the existing EKB view. Never grant repair authority from a hit."""
+    import hashlib
+    import json
+    import subprocess
+
+    if not (isinstance(codes, list) and codes and all(text(c) for c in codes) and text(family)):
+        raise ValueError("D07_CI_DIAGNOSTICS_REQUIRED")
+    query = {"codes": sorted(set(codes)), "family": family, "source": "public.lf_error_knowledge",
+             "execution_id": execution_id, "step_id": step_id}
+    encoded = json.dumps(query, sort_keys=True, separators=(",", ":"))
+    try:
+        rows = receiver.sql("""
+          WITH q AS (SELECT :'diagnostics'::jsonb AS d), matches AS (
+            SELECT k.codigo, k.source_ref, k.patron, k.causa_raiz, k.prevencion, k.validacion,
+                   k.root_cause_family, k.estado,
+                   CASE WHEN d->'codes' ? k.codigo OR d->'codes' ? replace(k.codigo,'-','_')
+                        THEN 'CODE' WHEN d->'codes' ? k.patron THEN 'PATTERN'
+                        ELSE 'FAMILY' END AS basis
+              FROM public.lf_error_knowledge k CROSS JOIN q
+             WHERE upper(k.estado) IN ('ACTIVE','ACTIVO','OPEN','ABIERTO')
+               AND nullif(btrim(k.source_ref),'') IS NOT NULL
+               AND (d->'codes' ? k.codigo OR d->'codes' ? replace(k.codigo,'-','_')
+                    OR d->'codes' ? k.patron OR k.root_cause_family=d->>'family'))
+          SELECT coalesce(jsonb_agg(jsonb_build_object(
+             'code',codigo,'source_ref',source_ref,'basis',basis,
+             'knowledge_sha256',private.lf_sha256_jsonb_v1(to_jsonb(m)),
+             'applicability',CASE WHEN basis='FAMILY' THEN 'FAMILY_ONLY_INSUFFICIENT'
+                              ELSE 'REQUIRES_CURRENT_JUDGMENT' END)
+             ORDER BY basis,codigo,source_ref),'[]'::jsonb) FROM matches m;
+        """, execution_id, step_id, diagnostics=encoded)
+    except (subprocess.SubprocessError, OSError, RuntimeError, ValueError) as exc:
+        raise RuntimeError("D07_EKB_LOOKUP_FAILED") from exc
+    if not isinstance(rows, list) or not all(isinstance(r, dict) and text(r.get("code"))
+            and text(r.get("source_ref")) and sha(r.get("knowledge_sha256"))
+            and r.get("basis") in ("CODE", "PATTERN", "FAMILY") for r in rows):
+        raise RuntimeError("D07_EKB_LOOKUP_FAILED")
+    return {"query": query, "query_sha256": hashlib.sha256(encoded.encode()).hexdigest(),
+            "status": "MATCHES" if rows else "NO_MATCH", "results": rows, "effect_authority": False}

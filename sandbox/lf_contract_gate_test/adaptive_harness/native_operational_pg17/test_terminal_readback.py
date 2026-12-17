@@ -13,6 +13,47 @@ ProgramAdmission=_program_tests["ProgramAdmission"]
 ProgramRunnerBinding=_program_tests["RunnerBinding"]
 checkpoint=m["failure_checkpoint"]
 
+class CIRecoveryBoundary(unittest.TestCase):
+    def test_pre_admission_observation(self):
+        from types import SimpleNamespace
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import hashlib
+        receiver=SimpleNamespace(repo="fixture/repo")
+        run=dict(id=42,head_sha="a"*40,status="completed",run_attempt=1)
+        job=dict(id=7,run_id=42,head_sha=run["head_sha"],status="completed",conclusion="failure")
+        log=b"RuntimeError: NATIVE_SOURCE_WORKTREE_MISMATCH\n"
+        with redirect_stdout(StringIO()) as out:
+            result=m["observe_bootstrap_failure"](receiver,run,job,log)
+        self.assertEqual(json.loads(out.getvalue().split("=",1)[1]),result)
+        self.assertEqual(result["incident"]["artifact_sha256"],hashlib.sha256(log).hexdigest())
+        self.assertEqual(result["incident"]["literal"],"NATIVE_SOURCE_WORKTREE_MISMATCH")
+        self.assertEqual(result["state"],"NEEDS_MORE_EVIDENCE")
+        self.assertNotIn("budget",result)
+        self.assertFalse(result["authority_verified"])
+        for change in (dict(run_id=43),dict(head_sha="b"*40),dict(run_attempt=2),dict(status="queued")):
+            with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                m["observe_bootstrap_failure"](receiver,run,{**job,**change},log)
+
+    def test_knowledge_readback(self):
+        from types import SimpleNamespace
+        helper=Path(__file__).resolve().parents[2]/"transversal_assets/d07_ci_repair_order.py"
+        lookup=runpy.run_path(str(helper))["lookup_ci_knowledge"]
+        def read(rows):
+            def sql(query,eid,step,**params):
+                if isinstance(rows,Exception):
+                    raise rows
+                self.assertEqual(json.loads(params["diagnostics"])["codes"],["ERR"])
+                return rows
+            return lookup(SimpleNamespace(sql=sql),"exec","step",["ERR","ERR"],"R2_NO_VE")
+        self.assertEqual(read([])["status"],"NO_MATCH")
+        for invalid in (None,{},[{}],RuntimeError("unavailable")):
+            with self.assertRaisesRegex(RuntimeError,"D07_EKB_LOOKUP_FAILED"):
+                read(invalid)
+        with self.assertRaisesRegex(ValueError,"D07_CI_DIAGNOSTICS_REQUIRED"):
+            lookup(None,"exec","step",["ERR"],None)
+
+
 class NativePreAdmissionProof(unittest.TestCase):
     def setUp(self):
         import ast

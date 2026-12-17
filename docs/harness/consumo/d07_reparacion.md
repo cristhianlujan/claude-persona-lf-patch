@@ -139,3 +139,42 @@ Criterios EKB autorizados (comentario 7804853146): consultar código/patrón/fam
 Run 50049439948: cuatro preadmisiones históricas verificadas, admisión y CLAIM emitido, sin respuesta dentro de ventana; archivo de recuperación 17116456524, sin intentos de reparación cargados. Se solicita sucesión exacta del mismo mandato por nuevo HEAD, con lectura del archivo anterior y nuevo CLAIM; no reutilizar oferta vencida. Sin publicación ni cambio de alcance.
 
 Run 50053149716: CLAIM aceptado, EVALUATE emitido y no consumido dentro de ventana. Archivo de recuperación 17117856579 disponible. Se solicita sucesión del mismo mandato con readback del presupuesto acumulado, nuevo CLAIM y EVALUATE, sin reutilizar contratos vencidos ni transferir juicio. No publicar.
+
+## 6. Consulta y recuperación antes de la admisión
+
+El receptor histórico verifica el job terminal, el código de la revisión y la traza antes de llamar a `observe_bootstrap_failure(receiver, run, job, logs)`. El receptor aporta el repositorio y los metadatos autenticados. El argumento `logs` contiene los bytes originales. Un HEAD, run o intento incompatible produce `ARTIFACT_CARRIER_SCOPE_UNATTESTED`. El observador entrega a `receive_external_incident` la referencia del job y el hash del log. Su resultado `NEEDS_MORE_EVIDENCE` no autoriza reserva, reparación ni cierre. La cancelación sin asignación sigue su ruta previa.
+
+Ejemplo real de lectura local del [job 154240505323](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50034505444/job/154240505323) en e13d3153, intento 1. El hash del log `fa130e2ba6f2fc16aaf37e67bf3d14cade802b179089ffb36aa818b08f2af27e` coincide con el del [receptor 154319417250](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50057500851/job/154319417250). D07 devolvió `error_sha256=09207ce25932a3869aba98f01321d1bab9ea9c89d6a825b160f76234a735c5af` y `authority_verified=false`.
+
+Para una orden oficial, el adaptador de confianza debe derivar `observations` con `d06_repair_order`, `head_sha`, `run_id`, `run_attempt`, `job_id`, `conclusion`, `error_code` y `root_cause_family`. El motor comprueba el cursor, sujeto y evidencia antes de reservar. Puede volver a vincular una observación del mismo HEAD solo con admisión y verificación terminal. El receptor de historial por sí solo carece de esas facultades.
+
+### Consulta de conocimiento
+
+`lookup_ci_knowledge(receiver, execution_id, step_id, codes, family)` lee la vista `public.lf_error_knowledge` del receptor SQL aislado. Requiere SELECT y acceso a la función de hash del mismo catálogo. Usa parámetros de psql. Para un intento registrado, la guía oficial sigue disponible por `public.lf_harness_recovery_plan_v1(text)` con service_role. La función privada de guía no está expuesta al cliente.
+
+| Resultado | Tratamiento |
+|---|---|
+| NO_MATCH | Consulta válida sin filas activas con fuente. |
+| MATCHES | Devuelve código, motivo de coincidencia, fuente y hash. Una familia común es insuficiente. Para código o patrón se exige `adapter.evaluate_knowledge(incident, hit)` con booleano `applicable` y texto `reason`. |
+| D07_CI_DIAGNOSTICS_REQUIRED | Falta familia o lista válida de diagnósticos. |
+| D07_EKB_LOOKUP_FAILED | Lectura o estructura inválida. Detener antes de reservar. |
+| D07_EKB_APPLICABILITY_REQUIRED | Falta evaluación del adaptador. No aplicar la solución. |
+
+El campo `ekb` del resultado contiene consulta, hash, hallazgos y vínculo al error y transición. El pin conserva `ekb_sha256` y el consumidor lo vuelve a verificar. Una reconsulta de D06 con identidad de ocurrencia o sujeto distintos devuelve `CI_TICK_SUBJECT_CHANGED`. La sucesión requiere autorización explícita del productor.
+
+### Enforcement
+
+| Contrato | Decisión D06 | Acción | Resultado | Recibo | Siguiente contrato |
+|---|---|---|---|---|---|
+| P3b en PG17 desechable | CORREGIR | Proyectar orden | 17/17 transiciones, 5/5 órdenes y 5/5 ticks | transición de prueba f4ded05d768de0e61a7f248c97a99d126712923d096278aa6523982729e95d97, rollback | Verificar recepción con el mismo carrier |
+| review_d07c3_order_boundary en a6d70b94 | ADMIT ALLOW_WITH_UNDETERMINED | CLAIM y EVALUATE | 1 consumido, cierre local | [#6056](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6056#issuecomment-7806814986) | RECOVER_CANONICAL_PARENT_CONTRACT |
+
+### Recuperación
+
+| Error | Causa | Consulta EKB | Reparación | Presupuesto usado | Revalidación | Aprendizaje | Retorno a D06 |
+|---|---|---|---|---|---|---|---|
+| NATIVE_SOURCE_WORKTREE_MISMATCH | Transporte mutado antes de leer bytes | Sin exactos, permisos de worktree no aplican | Fijar parche inmutable y revisar diff | 0 local y 0 heredado en 50057500851 | Cuatro preadmisiones y tres archivos verificados, operación local completada | Semilla de transporte en PG17 | Pendiente de CORREGIR real |
+| ARTIFACT_CARRIER_SCOPE_UNATTESTED | Archivo admitido de uso cero con configuración irrecuperable | Sin exactos | Corrección de configuración con archivo y pin | 0 local y 0 heredado en #6055 | 50019234635, eb8fbdcd55dadea1d07d36976e196af0cba42641d7c3ca034caa8ed78dc5adf7 | Semilla histórica en PG17 | Sin transferencia de aceptación |
+| FileNotFoundError en 154319413227 | Migración SALY P5 ausente | Fuera de alcance | Ninguna | Sin cargo D07 | Rojo en a6d70b94 | Ninguno | Sin orden aplicable |
+
+La prueba local del escritor `public.lf_write_pipeline_ekb_v1(text,jsonb,text)` usó su fuente SQL en PG17 desechable. Rechazó la operación sin PRE_EKB_GATE. Con contratos de prueba, la consulta por código y fuente evitó repetir la misma entrega de cada semilla y recuperó ambas con frecuencia 1. La promoción requiere el hijo autorizado ACT-0057 y readback oficial. El flujo operativo sigue en CANDIDATE_ONLY. El adaptador CI, el catálogo EKB del carrier y el enlace del recorder al padre siguen pendientes de calificación.
