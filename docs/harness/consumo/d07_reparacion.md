@@ -33,3 +33,98 @@ Forma de respuesta de error (ejemplo contractual, no readback productivo): `{"ou
 
 ## 3. Aceptación restante
 Acreditar el port operativo y autoridad de acciones (incluido relanzamiento, no solo lectura), el linaje del nuevo run/attempt sin reset, el recibo D07 durable y retorno oficial a D06 para las cuatro causas, el bloqueo canónico por presupuesto agotado y no regresión. No promover reglas ni llamar a API pagada. `dec:espera` hasta verificar esos puntos.
+
+## 4. Readback real de la proyección (PG17 aislado)
+
+HEAD `83bd53f799411f075cb94a519d946ee6b9cfb240`, PASE job [154238548098](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50033937697/job/154238548098). 5/5 proyecciones, 17/17 P3b, 5/5 ticks. El siguiente ejemplo es la respuesta completa de `project_ci_repair_order` para el fallo de job, con reglas/receipts de fixture, no un recibo de reparación D07:
+
+```json
+{
+  "schema_version": "LF_D07_CI_REPAIR_ORDER_V1",
+  "execution_id": "ZZT-P3B",
+  "step_id": "repair",
+  "event": "ENTER",
+  "event_id": "lf-harness://transition/38b12302-42d7-446a-81f8-5e4109eed0fb",
+  "transition_receipt_sha256": "4b71f9ed8cc0e0b29526beede9e92a184aa7976b46f253ad8f9bd21b4af5c2c3",
+  "ci_receipt_sha256": "fb719683624aae5e6238f54c493fb8328d155c81a88745749b6dcd7cc14f80f4",
+  "package_digest": "8be2a47faf3ffe6536a96e076d686676d77f64efff45a3434bb64fa53067a52b",
+  "run_id": "9001",
+  "source": {
+    "kind": "CALLER_EVIDENCE",
+    "server_source": "SERVER_GITHUB_PUBLIC",
+    "source_state": "VERIFIED",
+    "source_reason": "CI_PASE_REJECTED",
+    "source_verified": true,
+    "g05_verified": true,
+    "expected_subject": {
+      "pr": 37,
+      "run_id": "9001",
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "check_name": "PASE",
+      "repository": "fixture/repo",
+      "run_attempt": 1,
+      "workflow_ref": ".github/workflows/pase.yml"
+    },
+    "source_refs": [],
+    "read_failures": []
+  },
+  "actions": [
+    {
+      "code": "TESTING_OBLIGATIONS_CI_REJECTED",
+      "action": "Aplicar todas las correcciones del validation_report de PASE y volver a empujar, sin repetir el juicio del PR ni cerrar el turno.",
+      "digest": "24c3953b008cfe7a6649f067a1bff003b31a73595987bdf24aacdd267f3306da",
+      "effect": "CORREGIR",
+      "result": "MATCH",
+      "revision": 1,
+      "rule_code": "ENF_CI_REJECTED",
+      "applicability": "DUE"
+    },
+    {
+      "code": "SHAPE_FAIL",
+      "action": "Correct shape",
+      "domain": "G05"
+    },
+    {
+      "code": "TEST_FAIL",
+      "action": "Correct test",
+      "domain": "PG17"
+    },
+    {
+      "code": "TESTING_OBLIGATIONS_CI_JOB_FAILED",
+      "action": "Diagnosticar y corregir el job exacto por D07.",
+      "domain": "github_actions",
+      "job_id": 42,
+      "job_name": "fixture-ci",
+      "conclusion": "failure"
+    }
+  ],
+  "validation_report": {
+    "verdict": "FAIL",
+    "failures": [
+      {
+        "code": "SHAPE_FAIL",
+        "action": "Correct shape",
+        "domain": "G05"
+      },
+      {
+        "code": "TEST_FAIL",
+        "action": "Correct test",
+        "domain": "PG17"
+      },
+      {
+        "code": "TESTING_OBLIGATIONS_CI_JOB_FAILED",
+        "action": "Diagnosticar y corregir el job exacto por D07.",
+        "domain": "github_actions",
+        "job_id": 42,
+        "job_name": "fixture-ci",
+        "conclusion": "failure"
+      }
+    ],
+    "failure_count": 3
+  },
+  "deadline": "2026-12-17T10:45:05.600165+00:00",
+  "effect_authority": false
+}
+```
+
+El caso sin regla exigible retorna `null` (no se invoca D07). Se acreditó regresión D07 existente en PG17 con material repair y cadena 1/3 → 2/3, no un actuator productivo. Los primeros intentos de receptor terminaron antes de admisión por `NATIVE_STEP_CONFIG_INVALID` (criterio >100 caracteres); el mandato se ajusta sin modificar alcance ni trasladar juicio/lease/presupuesto.
