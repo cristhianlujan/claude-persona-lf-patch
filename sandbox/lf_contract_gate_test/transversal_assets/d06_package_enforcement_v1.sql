@@ -90,7 +90,9 @@ BEGIN
  ELSIF has_wait THEN decision0:='ESPERAR';
  ELSIF has_permit THEN decision0:='PERMITIR'; END IF;
  core:=jsonb_build_object('schema_version','LF_D06_PACKAGE_ENFORCEMENT_CANDIDATE_V1','node_ref','MODULO.D06',
-   'package_digest',pkg->>'digest','observation_projection',projection,'selected_rules',selected0,'shadow',shadow0,'applied',active0,
+   'package_digest',pkg->>'digest','expected_subject',p_expected_subject,'context',p_contexto,'observed_at',p_at,
+   'observation_sha256',CASE WHEN p_observation IS NOT NULL THEN encode(sha256(convert_to(p_observation::text,'UTF8')),'hex') END,
+   'observation_projection',projection,'selected_rules',selected0,'shadow',shadow0,'applied',active0,
    'decision',decision0,'legacy_gate_preserved',true,'terminal_response_allowed',false,'effect_authority',false,
    'validation_report',jsonb_build_object('verdict',CASE WHEN jsonb_array_length(failures0)>0 THEN 'FAIL' ELSE 'PASS' END,
       'failures',failures0,'failure_count',jsonb_array_length(failures0)),

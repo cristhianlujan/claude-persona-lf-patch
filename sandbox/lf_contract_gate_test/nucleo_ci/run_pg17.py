@@ -1734,7 +1734,7 @@ INSERT INTO transversal.decision_log VALUES
                               p3_tests.read_text(encoding="utf-8") + "\nROLLBACK;")
                     p3 = psql(name, p3_sql, check=False)
                     print(p3.stdout + p3.stderr, flush=True)
-                    p3_report = common["ValidationReport"](("execution", "rollback", *p3_names), name="d06-p3-pg17")
+                    p3_report = common["ValidationReport"](("execution", "rollback", "automatic_reconsult", *p3_names), name="d06-p3-pg17")
                     p3_report.check("execution", p3.returncode == 0, "D06_P3_PG17_FAILED",
                                     {"action": "Correct exact fixture or consumer failure and rerun PG17."})
                     p3_rows = [json.loads(line.split("D06_P3_CASE ", 1)[1])
@@ -1743,6 +1743,30 @@ INSERT INTO transversal.decision_log VALUES
                         matches = [row for row in p3_rows if row["name"] == case]
                         p3_report.check(case, len(matches) == 1 and matches[0].get("ok") is True,
                                         "D06_P3_CASE_FAILED", {"action": "Inspect exact rule and receipt readback.", "cases": matches})
+                    # Drive the actual PEP loop using the real SQL receipts
+                    # returned by the same PG17 fixture (no generated verdict).
+                    def p3_loop(domain_report):
+                        rows = {row["name"]: row for row in p3_rows if row.get("ok") is True}
+                        names = ("queued", "running", "success")
+                        if not all(k in rows for k in names):
+                            domain_report.check("automatic_reconsult", False, "D06_P3_RECEIPTS_MISSING",
+                                                {"action": "Recover the three exact PG17 receipts."})
+                            return
+                        observed = iter(names)
+                        receipts = []
+                        elapsed = [0]
+                        poll = runpy.run_path(str(HERE.parent / "transversal_assets/d06_package_enforcement.py"))["poll_current"]
+                        subject = rows["queued"]["response"]["expected_subject"]
+                        got = poll(observe=lambda _: next(observed),
+                                   consume=lambda obs, _: rows[obs]["response"],
+                                   record=receipts.append, expected_subject=subject,
+                                   legacy=lambda receipt: receipt, deadline=10, interval=1,
+                                   clock=lambda: elapsed[0], sleep=lambda n: elapsed.__setitem__(0,elapsed[0]+n))
+                        domain_report.check("automatic_reconsult",
+                                            got == rows["success"]["response"] and receipts == [rows[k]["response"] for k in names]
+                                            and elapsed[0] == 2, "D06_P3_RECONSULT_FAILED",
+                                            {"action": "Keep polling the same subject until its existing gate can continue."})
+                    p3_report.run_domain("automatic_reconsult", p3_loop)
                     p3_report.check("rollback", psql(name, p3_snapshot).stdout.strip() == p3_before,
                                     "D06_P3_FIXTURE_RESIDUE", {"action": "Remove fixture-only changes through rollback."})
                     print("D06_P3_PG17_CASES " + str(sum(row.get("ok") is True for row in p3_rows)) + "/" + str(len(p3_names)), flush=True)

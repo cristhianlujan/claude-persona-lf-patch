@@ -22,7 +22,7 @@ def validate_receipt(receipt, expected_subject):
     r.check("identity", x.get("node_ref") == "MODULO.D06",
             "D06_RECEIPT_NODE", {"action": "Resolve the D06 node through the canonical package."})
     # The existing SQL caller supplies and binds expected_subject separately.
-    r.check("identity", isinstance(expected_subject, dict),
+    r.check("identity", isinstance(expected_subject, dict) and x.get("expected_subject") == expected_subject,
             "D06_SUBJECT_CONTEXT", {"action": "Recover the governed subject."})
     r.check("package", bool(re.fullmatch(r"[0-9a-f]{64}", x.get("package_digest") or "")),
             "D06_PACKAGE_DIGEST", {"action": "Re-read and verify the current package."})

@@ -1,7 +1,7 @@
 {
   "schema_version": "LF_D06_INSTALLATION_CONTRACT_CANDIDATE_V1",
   "component": "D06",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "status": "CANDIDATE_NOT_ACTIVATED",
   "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
   "purpose": "Discover, install or reuse, configure, activate and qualify D06 for an exact authorized native execution in the existing isolated no-effect carrier. No historical PR, commit or run ID is required from the operator.",
@@ -983,5 +983,27 @@
     "retirement": "Only through existing governed procedure; no deletion of active dependencies or evidence.",
     "review": "Review complete contract against actual existing carrier and runtime, not only presence of source symbols.",
     "source_of_truth": "This candidate is the single checklist definition. Human checklist/readback are projections; actual authority remains existing policy, admission, recorder and qualification evidence."
+  },
+  "p3": {
+    "status": "CANDIDATE_NOT_ACTIVATED",
+    "node": "MODULO.D06",
+    "inherits": "ETAPA.ADMISION",
+    "package_reader": "plataforma.nucleo_consumo_paquete_v1(text,timestamptz,jsonb)",
+    "ci_projector": "private.lf_ci_run_observation_facts_v1(jsonb,jsonb)",
+    "consumer_sql": "sandbox/lf_contract_gate_test/transversal_assets/d06_package_enforcement_v1.sql",
+    "consumer_loop": "sandbox/lf_contract_gate_test/transversal_assets/d06_package_enforcement.py",
+    "receipt": "LF_D06_PACKAGE_ENFORCEMENT_CANDIDATE_V1",
+    "receipt_binding": [
+      "expected_subject",
+      "context",
+      "observed_at",
+      "observation_sha256",
+      "package_digest",
+      "receipt_sha256"
+    ],
+    "policy": "Use canonical package applicability, evaluate exact package references, record shadow, apply due effects; unresolved => bounded ESPERAR and report, never terminal. Preserve the existing gate and historical pins.",
+    "qualification": "Existing Núcleo PG17 carrier with exact P2b payloads, rolled-back fixture publications; no new production rule or authority.",
+    "integration_boundary": "The SQL and polling port are isolated candidate code. The live authorized observation/recorder binding and publication remain separate qualification and approval obligations; no host activation or arbitrary external-agent support asserted.",
+    "documentation": "docs/harness/consumo/carril_harness.md"
   }
 }
