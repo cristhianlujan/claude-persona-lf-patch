@@ -1,7 +1,11 @@
-# Reglas como datos — contrato de consumo
+# Reglas como datos — referencia de API y consumo
 
-**Estado:** documentación de consumo v1 · 2026-12-16 (Lima) · base auditada `d78d9082883555c51c44317c139e03ec2ae29f91` · bloque N/D, T04.  
-**Control de auditoría 9 (mandato del dueño):** cada PR posterior que cambie una pieza de este contrato debe actualizar este documento en el mismo PR, con estado publicado/candidato, firmas, esquemas, procedimiento, errores, recibos, compatibilidad y readback. Sin documentación estructurada actualizada no se aprueba la pieza. Esta guía no instala controles ni concede autoridad.
+## 0. Encabezado
+
+**Pieza:** Núcleo normativo / reglas como datos (PDP y PEP).  
+**Documento:** v2.0 · 2026-12-16, Lima · PR de documentación [#6043](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6043).  
+**Origen publicado:** #5698 merge 52e816f4 (paquete), #6031 merge 7b0761ef, #6032 merge 7e1a552e, #6033 merge 406f80f9.  
+**Control de auditoría 9:** plantilla obligatoria. Cada PR siguiente que modifique esta pieza actualiza esta referencia, estados y evidencia en su mismo diff. No aprobar sin documentación de consumo.
 
 | Pieza | Estado al corte |
 |---|---|
@@ -12,7 +16,9 @@
 | [#6041](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6041) P2a | **PENDIENTE DE PUBLICACIÓN**, candidato `e0db8c70e21596f1e7c63b83e3125cf37a7780ed`, migración 20261217014500. Operación juzgar; después de #6037, sincronizar y probar preservación completa de G05. |
 | P3 | DISEÑO ACEPTADO, no construido ni activo. Corte solo al drenar ejecuciones, CLAIM y leases de revisión anterior. |
 
-## 1. Para quién es
+
+
+### Para quién es
 
 | Consumidor | Responsabilidad y alcance |
 |---|---|
@@ -25,115 +31,1036 @@
 
 Los nodos publicados no prueban que todos estos PEP ya consuman el paquete de manera efectiva. Cada integración necesita calificación y readback propios.
 
-## 2. Qué resuelve
 
-Una sola fuente normativa versionada en `plataforma.nucleo_*`, con alcance, condiciones, parámetros, efectos y acciones como datos.  
-El PEP recupera y aplica obligaciones por nodo y ocurrencia, sin duplicar decisiones ni validadores por operación.  
-El administrador evoluciona reglas por puertas gobernadas, con sombra, juicio independiente, pines y auditoría histórica.
+### Flujo de uso
 
-## 3. Cómo se consume
+1. Administrador recupera ficha, autorización y pin → §1.3/1.4 → recibo de candidata §2.2.
+2. Revisor independiente juzga §1.5 (pendiente de publicación) → registra juicio.
+3. Administrador promueve §1.6 → sombra/fecha exigible y readback §3.
+4. PEP recupera contexto §1.9, nodo §1.8 y paquete §1.11 (lista §1.10 opcional) → fija manifest/digest y lee histórico §1.12 si reanuda.
+5. PEP recupera hechos, valida G05 §1.14; CI §1.15 pendiente → cálculo §1.13 → aplica efecto solo con autoridad de transición, registra recibo y revalida.
+6. Administrador depreca §1.7 → cierre de vigencia e histórico; retiro formal pendiente.
 
-### Administración: ruta pública publicada por #6033
+### Autenticación y permisos
 
-`public.lf_nucleo_rule_governed_v1(p_request jsonb, p_request_preimage text, p_request_sha256 text, p_oidc_token text) → jsonb` es un RPC SECURITY DEFINER de acceso restringido a service_role, **no** un RPC invocable por usuarios anon/authenticated. El agente consume el carrier Issue → evento issues:labeled → job native-profile-resume del workflow [lf-edge-deploy-credential-readback.yml](../../../.github/workflows/lf-edge-deploy-credential-readback.yml) → [lf_profile_native_resume.py](../../../scripts/lf_profile_native_resume.py) → Edge lf-profiles-governance-caller-v1 → RPC. Sin nuevo workflow. El Edge forma la preimagen canónica y hash; el workflow emite OIDC RS256 con audiencia del caller, repositorio, main, workflow, entorno lf-edge-deploy, actor dueño, run/intento y vigencia verificados. No enviar secretos o JWT en el Issue.
+El agente no obtiene service_role ni JWT: revisor usa gh api desde cuenta autorizada del dueño, Issues etiquetados disparan workflow `.github/workflows/lf-edge-deploy-credential-readback.yml` job native-profile-resume, entorno lf-edge-deploy, OIDC RS256 de Actions. Edge lf-profiles-governance-caller-v1 valida y llama RPC con service_role. Claims repo/main/workflow/event/env/actor/run/intento/tiempo; no se confunde identidad OIDC con identidad de modelo. ACL confirmada por pg_proc: wrapper postgres/service_role; G05 lf_governance_owner_v3/postgres/service_role; funciones plataforma del paquete/puertas solo postgres; no EXECUTE de anon, authenticated ni supabase_read_only_user. Binding interno no concede acceso directo. El conector RO verificó catálogo, firmas, ACL y datos, no ejecutó funciones sin permiso.
 
-**G05 de entrada:** `LF_NUCLEO_RULE_REQUEST_V1`, exactamente seis claves: schema_version, op, regla, expected_version, expected_hash, payload. Regla usa identificador del Núcleo admitido por el esquema (sin puntos para estas propuestas), versión entero 0 o positiva; hash null solo para versión 0, SHA-256 hexadecimal de 64 caracteres para revisión existente. Payload objeto, código coincidente; preimagen máximo 65536 bytes y cuerpo del Issue máximo 60000 caracteres. No adjuntar autoridad OIDC declarada por el cliente.
+### Convenciones
 
-| op / disponibilidad | Entrada payload (más envelope y pin) | Salida esperada y puerta interna |
-|---|---|---|
-| proponer — PUBLICADA | Ficha completa: codigo, clave, tipo NUEVA/REVISION según contrato vigente, familia, naturaleza, clase, alcance, modo, titulo, descripcion, condicion, efecto, autoridad, dueno, impacto, origen, pruebas, plazo_dias y referencias aplicables. Para CONDUCTA BLOQUEAR/ESPERAR/CORREGIR, codigo_resultado registrado con acción; para juicio futuro declarar origen.proponente canónico. | `nucleo_regla_proponer_v1(payload,true)`; CANDIDATA, versión/hash; RECHAZADA con controles y validation_report. No publica. |
-| juzgar — **PENDIENTE DE PUBLICACIÓN #6041** | Candidata exacta; regla, hash_evaluado (hash paquete), juez canónico, modo INDEPENDIENTE, revisor_es_productor=false, llamadas_modelo entero >=1, evidencia_ref real, veredicto PASS/DEVOLVER, puntajes por criterio. | `nucleo_juicio_registrar_v1(payload)`; JUICIO_REGISTRADO con juicio_id, versión y dimensiones; rechaza proponente ausente/no canónico, juez igual al proponente o hash distinto. Registrar DEVOLVER no equivale a aprobar. |
-| promover — PUBLICADA | Versión candidata y hash del paquete; payload {} o decision null; solo para evaluación MANUAL, decision objeto {autoridad,decision:APROBAR o RECHAZAR,motivo} auténtico. | `nucleo_regla_promover_v1`; PROMOVIDA_AUTO/MANUAL, PENDIENTE_DECISION, BLOQUEADA, DEVUELTA o RECHAZADA_POR_DUENO. Requiere juicio registrado sobre el paquete vigente. |
-| deprecar — PUBLICADA | Versión publicada abierta, hash paquete, payload {autoridad,motivo}; autoridad vigente y motivo >=10 caracteres. | `nucleo_regla_deprecar_v1`; DEPRECADA, versión/hash y vigente_hasta. La puerta interna exige hash de versión, distinto del paquete: verificar la traducción del wrapper antes de usar (ver límite abajo). |
+- Hash de paquete incluye material/pruebas y, según contrato, ficha/código de resultado; hash de versión es distinto; nunca intercambiar. Wrapper deprecar verifica hash de paquete y pasa hash de versión a puerta.
+- Errores: code/action/domain en failures de validation_report; errores singulares del wrapper code/action; funciones SQL de lectura pueden lanzar excepción o retornar status/reason, sin campo code/action, no inventarlos. §2.3/2.11 da correspondencias y acciones.
+- Transporte OK no implica aceptación: disposition y readback son obligatorios. Idempotencia por run/intento + solicitud exacta; no repetir efecto al perder respuesta. Consultas puras reproducibles con pines/fecha exactos, no prometen inmutabilidad CURRENT.
+- Ejemplos: fragmentos SQL de fixtures PG17 aisladas (no autoridad live), respuestas proyectadas a campos asertados; no se falsifican IDs, hashes o resultados completos. Los ejemplos de operación pendientes no se pueden ejecutar contra producción. Lectura RO no autoriza ejecutar puertas. Verificación de evidencia: [PG17 MN2, PASE #5698, run 48544015570 / job 149143367805](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48544015570/job/149143367805) (MN2 LIST 9/9, PACKAGE 7/7, ADAPTER 7/7, DECISION 6/6); [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) (P1 16/16, P1b 29/29, P2 12/12); [PG17 candidato #6037, run 49953703232 / job 153971574219](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49953703232/job/153971574219) (36/36); [PG17 candidato #6041, run 49951472758 / job 153964177475](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49951472758/job/153964177475) (7/7). Los tests de candidatos no acreditan producción. Limitaciones de ejemplos identificadas individualmente.
 
-**G05 de salida:** `nucleo-rule-governed-receipt/v1`, campos evidence_schema_version, identity (repository, workflow_ref, workflow_sha, run_id, run_attempt, actor_id), op, regla, version, package_sha256, version_sha256, request_sha256, disposition, receipt_sha256. Validación de hash, identidad, operación y esquema antes del registro atómico. Respuesta inicial {outcome:OK, receipt, result, replayed:false}; repetición del mismo run/intento y solicitud devuelve mismo recibo con replayed:true, sin repetir efecto; pin obsoleto, autoridad inválida o replay distinto devuelven BLOCKED con código/acción o validation_report. Un HTTP 200/CI verde puede tener disposition RECHAZADA: consumir el resultado, no solo transporte. `lf-validation-report/v1` de #6032 devuelve verdict, domains, failures (domain/code/action/detail), failure_count y domains_not_run; no se declara un esquema G05 adicional para ese reporte.
+## 1. Referencia
 
-### Paquete por nodo — interfaces internas publicadas del Núcleo
+### 1.1. public.lf_nucleo_rule_governed_v1
 
-No son RPC públicos para usuarios. Consumir exclusivamente por el binding gobernado del PEP; no conceder EXECUTE ni invocar desde un cliente sin permiso. El paquete y su cálculo ya existen, pero P3 y el binding específico de CI aún no.
+- **Tipo:** Función SQL SECURITY DEFINER, RPC interno del Edge.
+- **Firma:** `public.lf_nucleo_rule_governed_v1(p_request jsonb, p_request_preimage text, p_request_sha256 text, p_oidc_token text) RETURNS jsonb`.
+- **Estado:** PUBLICADO #6033 · merge `406f80f990b9362bd6acf7d35d29d50d84a8704f`.
+- **Versión/ciclo:** v1 vigente para proponer/promover/deprecar; extensión compatible juzgar pendiente #6041. No operación retirar.
+- **Permisos:** RPC: postgres y service_role; NO PUBLIC, anon, authenticated ni lector RO. El revisor abre/etiqueta Issue con gh api bajo cuenta del dueño autorizada. No exponer service_role ni JWT.
+- **Efectos/idempotencia:** Verifica G05, preimagen/hash, RS256, claims y pin bajo lock; llama puerta; persiste recibo en public.lf_eventos atómicamente. Idempotente por run_id/run_attempt y request_sha256/identity; si replay no vuelve a escribir. Rechazo previo a recibo no implica evento.
 
-| Función `plataforma.` | Entrada | Salida y uso |
-|---|---|---|
-| nucleo_reglas_efectivas_v1 | p_nodo text, p_fecha timestamptz (default now()) | Filas regla, clave, version, nodo_origen, modo, distancia, conflicto. Ancestros; HEREDA, FIJA, SOLO_AQUI; detectar MISMO_NIVEL. Es selección espacial, no juicio de exigibilidad. |
-| nucleo_contexto_consumo_v1 | p_stage jsonb (LF_OPERATION_STAGE_CONTEXT_V1 PRESENT/CURRENT, contrato de paso/evento fijados), p_effect_scope text | CONTEXT_MAPPED con context, referencias y pines; UNDETERMINED si falta contexto. No atesta autoridad. |
-| nucleo_consumo_paquete_v1 | p_nodo text, p_fecha timestamptz, p_contexto jsonb auténtico | COMPOSED, manifest `NUCLEO_PACKAGE_MANIFEST_V1`, digest; INVALID_REQUEST/UNDETERMINED si faltan referencias. Manifest: domain, node_ref, at_utc, context, rules[{rule_code,revision,digest,applicability,disposition,parameter_refs}]. |
-| nucleo_consumo_paquete_releer_v1 | p_manifest jsonb, p_expected_digest text | REPLAYABLE_REFERENCES, digest y rule_count o UNDETERMINED. Solo recuperación histórica, no autoriza pin ni efecto. |
-| nucleo_consumo_decision_calcular_v1 | p_nodo, p_fecha, p_contexto; p_ocurrencia jsonb y p_observaciones jsonb array | `NUCLEO_DECISION_CALCULATION_V1`: status VIOLATION / CALCULATED_COMPLIANT / UNDETERMINED, occurrence, package_digest, manifest, groups, contadores, observations_digest, calculation_digest. Calcula, no aplica. |
+**Parámetros**
 
-Contexto incluye operation_code, operation_revision_sha256, lifecycle_stage, event_contract_ref, effect_scope, event_contract_sha256/version, domain y acción cuando corresponda. Ocurrencia exige request_sha256, execution_id, event_id, authority_receipt_ref y coincidencia de effect_scope, operation_revision_sha256 y event_contract_ref. Cada observación vincula rule_code, revision, digest, condition_path, occurrence, facts y evidence_refs por hecho. Exige exactamente una observación por grupo aplicable, hechos tipados no nulos y referencias no vacías, sin extras. La disposición NOT_DUE se omite; si no hay grupos exigibles o falta evidencia válida no declarar PASS. Los esquemas manifest/calculation son contratos internos de salida, **no** presentarlos como esquemas G05 registrados. La forma de las evidencias que aporte el PEP se valida primero contra el registro G05 vigente. Fijar fecha, identidad, digest y parámetros; para PINNED releer el manifest exacto, no sustituirlo por el CURRENT.
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| p_request | jsonb | Sí | §2.1; op y payload exactos |
+| p_request_preimage | text | Sí | Preimagen JSON equivalente, <=65536 bytes, calculada en Edge |
+| p_request_sha256 | text | Sí | 64 hex calculados sobre preimagen UTF8 |
+| p_oidc_token | text | Sí | JWT RS256 de workflow autorizado; no en Issue |
 
-### Observación CI — **PENDIENTE DE PUBLICACIÓN #6037**
+**Respuesta**
 
-G05 `ci-run-observation/v1`, requerido por CALLER_EVIDENCE: objeto sin campos adicionales, con:
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| outcome | string | Siempre en respuesta RPC | OK o BLOCKED |
+| receipt | object | OK | nucleo-rule-governed-receipt/v1 §2.2 |
+| result | object | OK no replay | Resultado de puerta o code/action del rechazo |
+| replayed | boolean | OK | true si mismo run/intento y solicitud ya registrada |
+| code | string | BLOCKED | Código de admisión, pin o replay |
+| action | string | BLOCKED | Acción concreta |
+| validation_report | object | Admisión fallida | Reporte de dominios fallidos §2.3 |
 
-| Campo | Tipo/restricción |
-|---|---|
-| evidence_schema_version | string exacto ci-run-observation/v1 |
-| repository, pr, head_sha | owner/repo string; entero positivo; SHA 40 hex minúscula |
-| run_id, run_attempt, workflow_ref, check_name | run_id string entero positivo; intento entero positivo; referencias no vacías |
-| status | queued, in_progress, waiting, pending, requested, completed |
-| conclusion | null para no terminal; para completed: success, failure, cancelled, timed_out, action_required, neutral, skipped, stale, startup_failure |
-| created_at, observed_at | timestamps válidos, observed_at >= created_at |
-| validation_report | null o informe original íntegro de completed/failure, verdict FAIL, failures array con domain/code y acción no vacía si presente, failure_count exacto, domains_not_run opcional; al menos un fallo o dominio no ejecutado |
+**Errores**
 
-`private.lf_ci_run_observation_facts_v1(p_observation jsonb,p_expected_subject jsonb) → jsonb` (service_role restringido) compara repositorio, PR, HEAD, run, intento, workflow y check con sujeto recuperado **independientemente** del contexto. Devuelve source_kind CALLER_EVIDENCE, reason, facts {ci_observation_state,ci_run_age_seconds}, validation_report y flags fact_authority_verified/effect_authority false. No lee GitHub. Estados NONTERMINAL, TERMINAL_PASS, PASE_REJECTED (solo PASE/failure con informe) o UNDETERMINED; evidencia obsoleta o incompleta no autoriza. Edad en segundos, null si indeterminada. G05 verifica estructura y consistencia, no autenticidad ni completitud frente a fuente. El PEP debe recuperar referencia exacta de run/log, verificar origen y conservar informe completo.
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| NUCLEO_GOVERNED_ADMISSION_FAILED | G05, preimagen, firma, alcance, identidad, owner o tiempo inválidos | Corregir todos los failures antes de reenviar |
+| NUCLEO_REQUEST_PIN_STALE | Versión/hash no son los actuales | Releer versión/hash paquete; no reescribir solicitud antigua |
+| NUCLEO_OIDC_RUN_REPLAY_MISMATCH | Mismo run/intento con hash/identidad distinta | Reconciliar y emitir solicitud diferente por nuevo Issue/run |
+| NUCLEO_DOOR_REJECTED | Excepción de puerta sin acción de catálogo | Revisar contrato y estado; no aceptar disposition RECHAZADA |
+| NUCLEO_RECEIPT_INVALID | G05 del recibo falla; transacción revertida | Reconciliar contrato G05 y material antes de reintentar |
 
-Reglas propuestas: ENF_CI_PENDING → ESPERAR si UNDETERMINED o NONTERMINAL bajo umbral; ENF_CI_STALLED → CORREGIR si NONTERMINAL >= umbral; ENF_CI_REJECTED → CORREGIR si PASE_REJECTED. `NUCLEO.CI_STALL_AFTER_SECONDS` inicial 1800, por dato versionado. Alcance ETAPA.ADMISION + HEREDA, puerta de errores MODULO.D06. No son reglas instaladas. Sus fichas actuales no contienen aplicabilidad ligada; el paquete devuelve APPLICABILITY_NOT_BOUND cuando corresponda. La edad null tampoco satisface grupos de hechos no nulos. P3 debe resolver binding y espera segura, no confundir prueba de proyección con consumo efectivo.
+**Ejemplo de llamada y respuestas**
 
-## 4. Procedimiento paso a paso (agente, sin copiar datos ni pasos manuales de infraestructura)
-
-**Precondición común.** Autorización de publicación del dueño registrada. El revisor ejecuta `gh api` desde la cuenta del dueño, con actor_id=repository_owner_id (259964988); no bot ni credencial alternativa. Reconciliar Train, despliegue, contratos y pines; bloquear si falta evidencia. Para el ejemplo ENF_CI_PENDING, esperar #6037 publicado y después #6041 publicado con ambas extensiones G05 preservadas. El juicio es actividad independiente real, no un PASS autogenerado.
-
-1. **Proponer.** Recuperar la ficha completa y pruebas desde el merge SHA inmutable. Verificar catálogo, clase/nodo, autoridad, condiciones, hechos y parámetros, código/acción, casos positivos/negativos y conflictos. Ejecutar G05 y puerta; para NUEVA expected_version=0 y expected_hash=null, para REVISION recuperar los pines actuales. Enviar un Issue por regla. Exigir disposition CANDIDATA, versión positiva y hashes reales, registrar receipt y readback. Si falla, corregir todos los FAIL antes de reemitir.
-2. **Juzgar.** Con la versión/hash del paquete registrado, el revisor independiente evalúa la rúbrica activa y el material exacto; genera payload real con identidad y referencia de evidencia. Enviar Issue op=juzgar tras disponibilidad de #6041. Exigir JUICIO_REGISTRADO y juicio persistido sobre la versión/hash. Si DEVOLVER, preparar revisión y repetir ciclo; no promover. No existe todavía ruta Issue/OIDC de juzgar en #6033.
-3. **Promover a sombra.** Con juicio vigente y PASS sobre el hash, enviar op=promover con payload {}. Si PENDIENTE_DECISION, recuperar decisión auténtica MANUAL del dueño y reemitir con pin actual; si BLOQUEADA/DEVUELTA/RECHAZADA, mantener candidata. No inventar una decisión. Para impacto REVISAR y plazo_dias=14, el Núcleo fija publicada_desde=now(), exigible_desde=publicada_desde + interval '14 days'. Verificar publicación, fechas y recibo persistido. Impacto NINGUNO usa plazo 0; si plazo no explícito se usa NUCLEO.PLAZO_IMPLEMENTACION_DIAS. No forzar sombra alterando fechas.
-4. **Exigible.** No abrir Issue ni ejecutar UPDATE para vencer sombra: la selección por fecha cambia automáticamente en exigible_desde; nueva regla NOT_DUE antes; una sucesora puede conservar predecesora exigible por cadena exacta. Releer paquete en fecha autorizada, comprobar exigibilidad, binding y evidencia. Mantener pines de corridas en curso. P3 aplicará solo tras barrera de admisión y ausencia de ejecuciones, CLAIM y leases de la revisión anterior; plazo vencido por sí solo no habilita P3. Para extender sombra, revisión nueva.
-5. **Deprecar.** Reconciliar dependientes vigentes, candidata pendiente, autorización, alcance y hashes. Enviar op=deprecar con motivo concreto solo si la ruta está acreditada para esa versión. Exigir DEPRECADA, vigente_hasta cerrado, fila en nucleo_deprecaciones y recibo G05. **Bloqueo técnico a verificar antes de automatizar:** wrapper #6033 pasa package0 como tercer argumento de nucleo_regla_deprecar_v1, cuya firma/implementación exige hash de versión; los dos hashes pueden diferir. No modificar pines ni invocar puerta directamente; corregir/acreditar traducción en PR autorizado antes del envío cuando no coincidan.
-6. **Retirar.** La identidad DEPRECADA sale de selección CURRENT y conserva historial; comprobar ausencia de selección, referencias y consumidores activos, mantener recuperación PINNED. RETIRADA existe en catálogo de estados, pero no se encontró puerta de retiro de regla ni op=retirar en wrapper/G05; **pendiente de ruta gobernada**, no inventar automatización ni borrar registros. El agente detiene esta transición con diagnóstico y evidencia hasta homologación de ruta. No equivale deprecar a RETIRADA.
-
-### Ejemplo real: ENF_CI_PENDING (payload candidato, no ejecución)
-
-Fuente exacta: [ci_pending.json](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/f5269857d2ff4676bb68aa6682053c9fe41ee0f1/sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/ci_pending.json) (incluye origen.proponente GPT). Reglas hermanas ci_stalled.json y ci_rejected.json en la misma ruta. Familia TIMEOUT_RETRY, clase TRANSVERSAL, naturaleza CONDUCTA, código TIMEOUT_RETRY_CI_PENDING, autoridad POL-LF-NATIVE-CONTINUATION, sombra 14 días. Casos reales del candidato: NONTERMINAL a 1799 s → true, 1800/1801 s → false; UNDETERMINED → true; TERMINAL_PASS/PASE_REJECTED → false. Pruebas usan expresiones relativas al parámetro, no literales fijos. No usar estos datos como evidencia de corrida live.
-
-Comandos de referencia para el agente autorizado (no ejecutar en borrador):
-
-```bash
-set -euo pipefail
-repo=cristhianlujan/claude-persona-lf-patch
-test "$(gh api user --jq .id)" = 259964988
-merge_sha=$(gh api "repos/$repo/pulls/6037" --jq 'select(.merged == true) | .merge_commit_sha')
-test -n "$merge_sha"
-test "$(gh api "repos/$repo/pulls/6041" --jq .merged)" = true
-# Exigir además readback PASS de Train, deploy y G05 ambas ramas.
-dir=sandbox/lf_contract_gate_test/nucleo_ci/r_p2b
-gh api --method GET "repos/$repo/contents/$dir/ci_pending.json" -f ref="$merge_sha" --jq .content | base64 -d > proponer.json
-jq -e '.op=="proponer" and .regla=="ENF_CI_PENDING" and .expected_version==0 and .expected_hash==null and .payload.origen.proponente=="GPT"' proponer.json >/dev/null
-# Antes de abrir: reconciliar título/cuerpo, eventos, candidato, pin y envíos previos.
-# Solo tras constatar ausencia de envío previo, ejecutar:
-number=$(gh api --method POST "repos/$repo/issues" -f title="R-P2b proponer ENF_CI_PENDING @$merge_sha" -f body="$(cat proponer.json)" --jq .number)
-gh api --method POST "repos/$repo/issues/$number/labels" -f 'labels[]=lf-profile-resume-governed'
+Fragmento ejecutable del test aislado `supabase/tests/lf_nucleo_rules_oidc_pg17.sql`, que inicializa `p`, `digest0`, `signed0` y clave RSA efímera; ejecutar el carrier PG17 publicado, no enviar estas fixtures a producción.
+```sql
+r:=public.lf_nucleo_rule_governed_v1(p,p::text,digest0,signed0);
+r0:=public.lf_nucleo_rule_governed_v1(p,p::text,digest0,signed0);
+-- negativo firmado/no firmado del mismo test:
+r:=public.lf_nucleo_rule_governed_v1(p,p::text,encode(sha256(convert_to(p::text,'UTF8')),'hex'),'fake');
 ```
 
-El agente enumera Issues con `gh api --paginate "repos/$repo/issues?state=all&per_page=100"`, filtra título/cuerpo exactos y coteja eventos con `gh api "repos/$repo/issues/$number/events"`. Reutiliza solicitud existente sin modificar cuerpo; no reetiqueta mientras la corrida sea incierta. Para reintento sin efecto comprobado y autorizado, retirar/reponer etiqueta y recuperar nuevo run; no reemitir propuesta ya registrada con pin 0. Enumerar corridas con `gh api --paginate "repos/$repo/actions/workflows/lf-edge-deploy-credential-readback.yml/runs?event=issues&per_page=100"`, correlacionar actor, evento, etiqueta, tiempo, hash canónico y run/intento; no tomar simplemente último run. `gh run view "$run" --repo "$repo" --json status,conclusion,jobs` y `gh run download "$run" --repo "$repo" -n "profile-native-output-$run" -D "$dest"`. Leer profile-native-continuation.json o JSON phase=NUCLEO_RULE del log. Exigir success, verified=true, reply.outcome=OK, receipt exacto y disposición esperada, reconciliar con lf_eventos.
 
-Para juzgar, promover y deprecar el agente reutiliza el mismo envío Issue/label/recuperación, con título único por op, regla, versión y merge SHA; cuerpo generado por `jq` desde readback, nunca hashes inventados:
+OK (campos observados/asertados): `{"outcome":"OK","receipt":{"op":"proponer","disposition":"RECHAZADA","version":0}}` — éxito del transporte auditado, **no** aceptación de propuesta; replay `{"outcome":"OK","replayed":true}` con mismo recibo.
 
-```bash
-# Variables version/package_sha256 recuperadas de recibo CANDIDATA reconciliado.
-# juicio.json lo produce el revisor independiente sobre el paquete real,
-# no este ejemplo. Debe contener la rúbrica y evidencia auténticas.
-jq -e --arg hash "$package_sha256" '.regla=="ENF_CI_PENDING" and .hash_evaluado==$hash and .juez=="CLAUDE" and .modo=="INDEPENDIENTE" and .revisor_es_productor==false' juicio.json >/dev/null
-jq -n --argjson v "$version" --arg h "$package_sha256" --slurpfile j juicio.json '{schema_version:"LF_NUCLEO_RULE_REQUEST_V1",op:"juzgar",regla:"ENF_CI_PENDING",expected_version:$v,expected_hash:$h,payload:$j[0]}' > juzgar.json
-# Después de readback JUICIO_REGISTRADO + PASS vigente:
-jq -n --argjson v "$version" --arg h "$package_sha256" '{schema_version:"LF_NUCLEO_RULE_REQUEST_V1",op:"promover",regla:"ENF_CI_PENDING",expected_version:$v,expected_hash:$h,payload:{}}' > promover.json
-# Deprecación solo tras verificar traducción de hash, dependencias y autoridad.
-# autoridad/motivo provienen de decisión autorizada y pin publicado actual.
-jq -n --argjson v "$version" --arg h "$package_sha256" --arg a "$autoridad" --arg m "$motivo" '{schema_version:"LF_NUCLEO_RULE_REQUEST_V1",op:"deprecar",regla:"ENF_CI_PENDING",expected_version:$v,expected_hash:$h,payload:{autoridad:$a,motivo:$m}}' > deprecar.json
+Error (campos observados/asertados): `{"outcome":"BLOCKED","code":"NUCLEO_GOVERNED_ADMISSION_FAILED"}` con failure `NUCLEO_OIDC_SIGNATURE_INVALID`.
+
+**Evidencia:** [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) · R_P2_PG17_PASS 12/12. Se proyectan campos asertados; hashes dinámicos se recuperan del recibo, no se inventan.
+
+
+### 1.2. Edge nucleo_rule_governed_v1
+
+- **Tipo:** Acción Edge.
+- **Firma:** `POST /functions/v1/lf-profiles-governance-caller-v1 ; Authorization: Bearer <OIDC> ; {action:"nucleo_rule_governed_v1",request:object}`.
+- **Estado:** PUBLICADO #6033 · merge `406f80f990b9362bd6acf7d35d29d50d84a8704f`.
+- **Versión/ciclo:** v1 vigente; sin sucesor publicado específico al corte. Evolución por versión compatible, pines y readback; deprecación/retiro solo por gobernanza, sin borrar histórico.
+- **Permisos:** Solo caller OIDC verificado, entorno lf-edge-deploy y cuenta del dueño para mutación. El Edge usa service_role internamente; cliente no lo obtiene.
+- **Efectos/idempotencia:** Valida envelope, serializa preimagen canónica, calcula request SHA256 y llama §1.1. Sin tablas propias; hereda idempotencia RPC.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| action | string | Sí | nucleo_rule_governed_v1 |
+| request | object | Sí | §2.1, máximo preimagen 65536 bytes |
+| Authorization | HTTP header | Sí | Bearer token OIDC válido de workflow |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| HTTP status | integer | Siempre | 200 si outcome OK; 400 envelope; 409 BLOCKED; 502 excepción RPC |
+| body | json | Siempre | §1.1, o error Edge con code/action/validation_report |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| NUCLEO_EDGE_ENVELOPE_INVALID | Acción o claves adicionales inválidas | Enviar solo action y request |
+| NUCLEO_EDGE_REQUEST_INVALID | request no objeto | Enviar objeto Issue exacto |
+| NUCLEO_EDGE_OIDC_REQUIRED | Token ausente | Usar workflow autorizado |
+| NUCLEO_EDGE_REQUEST_TOO_LARGE | Excede presupuesto | Reducir material |
+| NUCLEO_EDGE_RPC_FAILED | Excepción RPC | Reconciliar recibo antes de reintentar |
+
+**Ejemplo de llamada y respuestas**
+
+Ejecutar test de integración del carrier ya existente: `deno test supabase/functions/lf-profiles-governance-caller-v1/nucleo_rule_test.ts`. Su llamada real usa `handleNucleoRule({action:NUCLEO_RULE_ACTION,request},"verified-fixture",rpc,respond)` con RPC stub para aislar transporte; firma real se verifica separadamente en §1.1.
+
+OK (campos observados/asertados): HTTP 200 y huella/request/token transmitidos sin cambio en prueba de transporte; cuerpo `{"outcome":"OK"}` es fixture RPC, no juicio.
+
+Error (campos observados/asertados): HTTP 400 con `validation_report.failure_count=3`, cero llamadas RPC para `{action:"wrong",request:null,authority:"forged"}` y token vacío.
+
+**Evidencia:** [nucleo_rule_test.ts](../../../supabase/functions/lf-profiles-governance-caller-v1/nucleo_rule_test.ts), [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019); test de transporte separado de mutación live.
+
+
+### 1.3. Issue gobernado LF_NUCLEO_RULE_REQUEST_V1
+
+- **Tipo:** Issue gobernado (API GitHub + carrier).
+- **Firma:** `POST repos/{owner}/{repo}/issues {title,body}; POST repos/{owner}/{repo}/issues/{number}/labels {labels:["lf-profile-resume-governed"]}`.
+- **Estado:** PUBLICADO #6033 · merge `406f80f990b9362bd6acf7d35d29d50d84a8704f`.
+- **Versión/ciclo:** v1 vigente; sin sucesor publicado específico al corte. Evolución por versión compatible, pines y readback; deprecación/retiro solo por gobernanza, sin borrar histórico.
+- **Permisos:** Revisor Claude abre Issue con gh api desde cuenta autorizada del dueño (actor_id=repository_owner_id=259964988). OIDC lo obtiene Actions; no bot alterno. El dueño autoriza efectos; no se envía automáticamente una mutación desde esta guía.
+- **Efectos/idempotencia:** Crea Issue, etiqueta, dispara issues:labeled sobre Issue abierto no PR. Job native-profile-resume ejecuta parser/Edge y conserva artefacto. Reconciliar título/cuerpo/label/run antes de enviar; no duplicar Issue por timeout.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| title | string | Sí | Identificable por op/regla/revisión/merge SHA |
+| body | string | Sí | Exactamente un objeto JSON §2.1, <=60000 caracteres, sin Markdown |
+| number | integer | Sí para etiqueta | Número del Issue creado/reconciliado |
+| labels | array<string> | Sí | lf-profile-resume-governed |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| number | integer | Creación GitHub | Número del Issue |
+| labels | array | API de etiqueta | Etiqueta aplicada; no confirma ejecución |
+| phase | string | Artefacto | NUCLEO_RULE |
+| http_status | integer | Artefacto | HTTP Edge |
+| verified | boolean | Artefacto | Chequeo identidad, operación y recibo |
+| reply | object | Artefacto | §1.1; verificar disposition |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| PROFILE_GOVERNED_ISSUE_TRIGGER_INVALID | Evento distinto de labeled, Issue cerrado/PR/repo inválido | Corregir Issue/label por ruta vigente |
+| PROFILE_GOVERNED_ISSUE_BODY_JSON_INVALID | JSON inválido | Enviar JSON puro |
+| NUCLEO_REQUEST_SCHEMA_INVALID | Envelope inválido | Corregir campos; recuperar reporte completo |
+| NUCLEO_OIDC_OWNER_REQUIRED | Actor diferente del dueño | Usar autorización y cuenta vigente |
+
+**Ejemplo de llamada y respuestas**
+
+Receta ejecutable §3.1 solo con autorización; prueba publicada `python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py` verifica `test_nucleo_rule_issue_transport` con solicitud `proponer`.
+
+OK (campos observados/asertados): Parser devuelve `{"kind":"NUCLEO_RULE","payload":data}` (data es el objeto exacto de entrada, no literal de respuesta HTTP).
+
+Error (campos observados/asertados): `NUCLEO_REQUEST_SCHEMA_INVALID` y al menos 3 failures cuando se agregan authority, op wrong y expected_version -1.
+
+**Evidencia:** [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) + test_profile_resume_issue_request.py. No se abrió un Issue real para validar esta documentación.
+
+
+### 1.4. Acción proponer
+
+- **Tipo:** Issue gobernado → RPC → puerta SQL.
+- **Firma:** `op=proponer; plataforma.nucleo_regla_proponer_v1(p jsonb,p_aplicar boolean) RETURNS jsonb`.
+- **Estado:** PUBLICADO #6032 · merge `7e1a552e1a165e639bc2342857aa421111772e5c`; carrier PUBLICADO #6033 · merge `406f80f990b9362bd6acf7d35d29d50d84a8704f`.
+- **Versión/ciclo:** v1 vigente; sin sucesor publicado específico al corte. Evolución por versión compatible, pines y readback; deprecación/retiro solo por gobernanza, sin borrar histórico.
+- **Permisos:** RPC: postgres y service_role; NO PUBLIC, anon, authenticated ni lector RO. El revisor abre/etiqueta Issue con gh api bajo cuenta del dueño autorizada. No exponer service_role ni JWT. Puerta SQL directa: EXECUTE: postgres; NO PUBLIC, anon, authenticated, service_role ni supabase_read_only_user. Consumir mediante binding gobernado existente; no ampliar ACL. Ejemplos SQL solo PG17 aislado con rol de fixture, no por el conector RO.
+- **Efectos/idempotencia:** p_aplicar=false valida sin escribir; wrapper usa true. Admisión positiva crea/revisa CANDIDATA, aplicación y pruebas; puede descartar candidata anterior por REVISION autorizada. Idempotencia por §1.1, no por reabrir Issue.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| regla | string | Sí | Código de catálogo |
+| expected_version | integer | Sí | Pin exacto, ver acción |
+| expected_hash | string/null | Sí | Hash paquete, no hash_version |
+| payload | object | Sí | Campos siguientes |
+| payload.* | object | Sí | Ficha completa §2.4; NUEVA pin 0/null; CAMBIO/REVISION pin actual según puerta |
+| p_aplicar | boolean | Sí en SQL | false dry-run; true candidata (wrapper) |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| outcome | string | Siempre en respuesta RPC | OK o BLOCKED |
+| receipt | object | OK | nucleo-rule-governed-receipt/v1 §2.2 |
+| result | object | OK no replay | Resultado de puerta o code/action del rechazo |
+| replayed | boolean | OK | true si mismo run/intento y solicitud ya registrada |
+| code | string | BLOCKED | Código de admisión, pin o replay |
+| action | string | BLOCKED | Acción concreta |
+| validation_report | object | Admisión fallida | Reporte de dominios fallidos §2.3 |
+| result.resultado | string | Resultado puerta | CANDIDATA / EVALUADA_SIN_ESCRIBIR / RECHAZADA |
+| result.tipo | string | Puerta | Tipo resuelto |
+| result.version | integer/null | Puerta | Versión asignada si escrita |
+| result.clasificacion | JSON | Puerta | Clasificación de propuesta |
+| result.bloqueantes, avisos | integer | Puerta | Contadores |
+| result.controles | array | Puerta | n/control/ok/bloqueante/detalle; codigo y accion si falla |
+| result.validation_report | object | Puerta | §2.3 |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| NUCLEO_PROPUESTA_CONTROL_FALLIDO | Control determinista falla | Corregir todos los controles |
+| NUCLEO_RESULTADO_CODIGO_INVALIDO | Falta código/acción registrada | Registrar acción de catálogo y codigo_resultado |
+| NUCLEO_CONTRADICCION_REGLA / NUCLEO_CONTRADICCION_INDETERMINADA | Solapamiento o no demostrada disjunción | Reformular condiciones/efecto o ampliar evaluador |
+| NUCLEO_REVISION_SCOPE_CONFLICT / VERSION_CONFLICT | Cambio concurrente | Releer aplicación y versión/hash |
+
+**Ejemplo de llamada y respuestas**
+
+Prueba publicada §1.1 (rechazo auditado) y `supabase/tests/lf_rules_as_data_p1b_pg17.sql`, dry-run `r:=plataforma.nucleo_regla_proponer_v1(p||'{"codigo_resultado":"NUCLEO_EFECTO_INVALIDO"}',false);` con p de fixture del test. Caso completo ENF_CI_PENDING §3.1, **pendiente**; candidato #6041 también prueba propuesta OK real del wrapper.
+
+OK (campos observados/asertados): En P1b control `"Código de resultado y acción"` tiene `ok:true` (no implica PASS global). En PG17 candidato #6041 `receipt.disposition=CANDIDATA`.
+
+Error (campos observados/asertados): `{"resultado":"RECHAZADA"}` y failure `NUCLEO_RESULTADO_CODIGO_INVALIDO` cuando se omite/falsea código.
+
+**Evidencia:** [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) · R_P1B_PG17_PASS 29/29; [PG17 candidato #6041, run 49951472758 / job 153964177475](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49951472758/job/153964177475) 7/7 solo candidato. No hay acreditación de propuesta exitosa live por OIDC en el material revisado.
+
+
+### 1.5. Acción juzgar
+
+- **Tipo:** Issue gobernado → RPC → puerta SQL.
+- **Firma:** `op=juzgar; plataforma.nucleo_juicio_registrar_v1(p jsonb) RETURNS jsonb`.
+- **Estado:** PENDIENTE #6041 (e0db8c70). Puerta SQL interna existente; op pública no publicada.
+- **Versión/ciclo:** Extensión de v1 propuesta; publicar después de #6037 y probar todas las ramas G05; no activar antes.
+- **Permisos:** RPC: postgres y service_role; NO PUBLIC, anon, authenticated ni lector RO. El revisor abre/etiqueta Issue con gh api bajo cuenta del dueño autorizada. No exponer service_role ni JWT. Puerta SQL EXECUTE: postgres; NO PUBLIC, anon, authenticated, service_role ni supabase_read_only_user. Consumir mediante binding gobernado existente; no ampliar ACL. Ejemplos SQL solo PG17 aislado con rol de fixture, no por el conector RO.
+- **Efectos/idempotencia:** Inserta juicio independiente en nucleo_juicios con paquete exacto; recibo y evento atómicos; idempotencia de §1.1. No publica.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| regla | string | Sí | Código de catálogo |
+| expected_version | integer | Sí | Pin exacto, ver acción |
+| expected_hash | string/null | Sí | Hash paquete, no hash_version |
+| payload | object | Sí | Campos siguientes |
+| payload.* | object | Sí | §2.8; versión CANDIDATA y hash_evaluado igual al paquete |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| outcome | string | Siempre en respuesta RPC | OK o BLOCKED |
+| receipt | object | OK | nucleo-rule-governed-receipt/v1 §2.2 |
+| result | object | OK no replay | Resultado de puerta o code/action del rechazo |
+| replayed | boolean | OK | true si mismo run/intento y solicitud ya registrada |
+| code | string | BLOCKED | Código de admisión, pin o replay |
+| action | string | BLOCKED | Acción concreta |
+| validation_report | object | Admisión fallida | Reporte de dominios fallidos §2.3 |
+| result.resultado | string | Éxito | JUICIO_REGISTRADO |
+| result.juicio_id,version | integer | Éxito | ID y versión |
+| result.calidad,semantica,coherencia | number | Éxito | Dimensiones 0..1 |
+| result.code/action | string | Rechazo | Error y acción |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| NUCLEO_JUICIO_NO_INDEPENDIENTE | Juez=origen.proponente | Solicitar juez distinto, mismo paquete |
+| NUCLEO_JUICIO_PROPONENTE_NO_ACREDITADO | Origen sin proponente canónico | Proponer revisión gobernada, no inferir solicitante |
+| NUCLEO_JUICIO_HASH_DISTINTO / NUCLEO_REQUEST_PIN_STALE | Hash de juicio/pin obsoleto | Releer y volver a juzgar |
+| NUCLEO_JUICIO_RUBRICA_INCOMPLETA / VEREDICTO_INCOHERENTE | Criterio faltante o PASS bajo umbral | Completar rúbrica/observaciones y corregir veredicto |
+
+**Ejemplo de llamada y respuestas**
+
+**Solo sandbox candidato:** `supabase/tests/lf_nucleo_rule_governed_judgement_pg17.sql` crea req y token efímero: `r:=public.lf_nucleo_rule_governed_v1(req,req::text,encode(sha256(convert_to(req::text,'UTF8')),'hex'),token);`. Negativo del mismo test cambia `jsonb_set(req,'{payload,juez}','"GPT"')`. No ejecutable con op=juzgar contra #6033 publicado.
+
+OK (campos observados/asertados): `receipt.disposition="JUICIO_REGISTRADO"`; exactamente una fila con juez CLAUDE, versión/hash fijados.
+
+Error (campos observados/asertados): `result.code="NUCLEO_JUICIO_NO_INDEPENDIENTE"`, acción >=10, cero filas de juicio para autojuicio.
+
+**Evidencia:** [PG17 candidato #6041, run 49951472758 / job 153964177475](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49951472758/job/153964177475) · R_P2A_PG17_PASS 7/7, rollback; no acreditación live.
+
+
+### 1.6. Acción promover
+
+- **Tipo:** Issue gobernado → RPC → puerta SQL.
+- **Firma:** `op=promover; plataforma.nucleo_regla_promover_v1(p_regla text,p_decision jsonb DEFAULT NULL) RETURNS jsonb`.
+- **Estado:** PUBLICADO #6033 · merge `406f80f990b9362bd6acf7d35d29d50d84a8704f`.
+- **Versión/ciclo:** v1 vigente; sin sucesor publicado específico al corte. Evolución por versión compatible, pines y readback; deprecación/retiro solo por gobernanza, sin borrar histórico.
+- **Permisos:** RPC: postgres y service_role; NO PUBLIC, anon, authenticated ni lector RO. El revisor abre/etiqueta Issue con gh api bajo cuenta del dueño autorizada. No exponer service_role ni JWT. Puerta SQL EXECUTE: postgres; NO PUBLIC, anon, authenticated, service_role ni supabase_read_only_user. Consumir mediante binding gobernado existente; no ampliar ACL. Ejemplos SQL solo PG17 aislado con rol de fixture, no por el conector RO.
+- **Efectos/idempotencia:** Evalúa candidato, inserta evaluación; MANUAL inserta decisión auténtica; AUTO o MANUAL APROBAR publica y fija fechas, cierra antecesora. Recibo §1.1. No autoaprueba la autorización humana.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| regla | string | Sí | Código de catálogo |
+| expected_version | integer | Sí | Pin exacto, ver acción |
+| expected_hash | string/null | Sí | Hash paquete, no hash_version |
+| payload | object | Sí | Campos siguientes |
+| payload.decision | object/null | No | Solo si evaluación MANUAL: autoridad vigente, decision APROBAR/RECHAZAR, motivo >=10 |
+| p_regla | text | Sí SQL | Código de regla |
+| p_decision | jsonb | No SQL | Default null |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| outcome | string | Siempre en respuesta RPC | OK o BLOCKED |
+| receipt | object | OK | nucleo-rule-governed-receipt/v1 §2.2 |
+| result | object | OK no replay | Resultado de puerta o code/action del rechazo |
+| replayed | boolean | OK | true si mismo run/intento y solicitud ya registrada |
+| code | string | BLOCKED | Código de admisión, pin o replay |
+| action | string | BLOCKED | Acción concreta |
+| validation_report | object | Admisión fallida | Reporte de dominios fallidos §2.3 |
+| result.resultado | string | Puerta | PROMOVIDA_AUTO, PROMOVIDA_MANUAL, PENDIENTE_DECISION, NO_APLICA, RECHAZADA_POR_DUENO o decisión de evaluación |
+| result.* | object | Según evaluación | Material íntegro de nucleo_regla_evaluar_v1: ver §2.9; no se inventan campos si NO_APLICA |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| NUCLEO_DECISION_NO_APLICA | Decision humana fuera de MANUAL | Atender motivos y no enviar decisión |
+| NUCLEO_DECISION_AUTORIDAD_NO_VIGENTE | Autoridad inválida | Usar autoridad vigente |
+| NUCLEO_REGLA_INEXISTENTE | Regla inexistente | Revisar código |
+| NUCLEO_PUBLICAR_SIN_PROMOCION | Sin evaluación/aprobación exacta | Promover por puerta |
+| BLOQUEADA / DEVUELTA | Juicio/criterios/dependencias no satisfechos | Atender motivos; no publicar |
+
+**Ejemplo de llamada y respuestas**
+
+PG17 candidato #6041: `p:=req||jsonb_build_object('op','promover','payload','{}'::jsonb); r:=public.lf_nucleo_rule_governed_v1(p,p::text,encode(sha256(convert_to(p::text,'UTF8')),'hex'),current_setting('lf.r_p2_extra3'));` después de juicio fixture. Puerta publicada admite solo juicio ya persistido.
+
+OK (campos observados/asertados): `receipt.disposition="PROMOVIDA_AUTO"` y readback publicada_desde <= now(), exigible_desde=publicada_desde+14 días y futura (candidato #6041).
+
+Error (campos observados/asertados): PIN_STALE en §1.1 cuando expected_hash no vigente; si puerta devuelve PENDIENTE_DECISION, no hay publicación.
+
+**Evidencia:** [PG17 candidato #6041, run 49951472758 / job 153964177475](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49951472758/job/153964177475) prueba cadena completa en candidato; [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) prueba pin stale y contrato publicado. Éxito de promoción mediante OIDC publicado no acreditado live; no inventar captura.
+
+
+### 1.7. Acción deprecar
+
+- **Tipo:** Issue gobernado → RPC → puerta SQL.
+- **Firma:** `op=deprecar; plataforma.nucleo_regla_deprecar_v1(p_regla text,p_version integer,p_hash_version text,p_autoridad text,p_motivo text) RETURNS jsonb`.
+- **Estado:** PUBLICADO #6033 · merge `406f80f990b9362bd6acf7d35d29d50d84a8704f` (puerta existente anterior).
+- **Versión/ciclo:** v1 vigente; sin sucesor publicado específico al corte. Evolución por versión compatible, pines y readback; deprecación/retiro solo por gobernanza, sin borrar histórico.
+- **Permisos:** RPC: postgres y service_role; NO PUBLIC, anon, authenticated ni lector RO. El revisor abre/etiqueta Issue con gh api bajo cuenta del dueño autorizada. No exponer service_role ni JWT. Puerta SQL EXECUTE: postgres; NO PUBLIC, anon, authenticated, service_role ni supabase_read_only_user. Consumir mediante binding gobernado existente; no ampliar ACL. Ejemplos SQL solo PG17 aislado con rol de fixture, no por el conector RO.
+- **Efectos/idempotencia:** Cierra una publicación, cambia regla a DEPRECADA, inserta nucleo_deprecaciones; conserva versión PUBLICADA e histórico. Wrapper verifica package0 y pasa hash0 de versión a puerta (confirmado en fuente #6033); idempotencia por run.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| regla | string | Sí | Código de catálogo |
+| expected_version | integer | Sí | Pin exacto, ver acción |
+| expected_hash | string/null | Sí | Hash paquete, no hash_version |
+| payload | object | Sí | Campos siguientes |
+| payload.autoridad | string | Sí | Autoridad vigente |
+| payload.motivo | string | Sí | >=10 caracteres |
+| p_hash_version | text | Sí SQL | Hash de versión traducido por wrapper; NO hash paquete |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| outcome | string | Siempre en respuesta RPC | OK o BLOCKED |
+| receipt | object | OK | nucleo-rule-governed-receipt/v1 §2.2 |
+| result | object | OK no replay | Resultado de puerta o code/action del rechazo |
+| replayed | boolean | OK | true si mismo run/intento y solicitud ya registrada |
+| code | string | BLOCKED | Código de admisión, pin o replay |
+| action | string | BLOCKED | Acción concreta |
+| validation_report | object | Admisión fallida | Reporte de dominios fallidos §2.3 |
+| result.regla | string | Éxito | Identidad |
+| result.version | integer | Éxito | Versión cerrada |
+| result.estado | string | Éxito | DEPRECADA |
+| result.hash_version | string | Éxito | Huella de versión |
+| result.autoridad,motivo | string | Éxito | Autoridad y razón |
+| result.vigente_hasta | timestamp string | Éxito | Cierre de vigencia |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| NUCLEO_DEPRECAR_NO_VIGENTE | Regla no vigente | No repetir efecto |
+| NUCLEO_DEPRECAR_VERSION_OBSOLETA | Pin de versión/hash incorrecto | Releer publicación |
+| NUCLEO_DEPRECAR_AUTORIDAD_NO_VIGENTE / SIN_MOTIVO | Autorización o motivo inválido | Verificar autoridad/motivo |
+| NUCLEO_DEPRECAR_CANDIDATA_PENDIENTE / DEPENDIENTE_VIGENTE | Candidata o dependiente activo | Resolver por ruta gobernada |
+| NUCLEO_DEPRECAR_CIERRE_INEXACTO / ESTADO_INEXACTO | No cambia exactamente una fila | Abortar y reconciliar |
+
+**Ejemplo de llamada y respuestas**
+
+Test histórico de puerta `sandbox/lf_contract_gate_test/nucleo_ci/deprecacion_pg17.sql`, carrier sustituye @SCHEMA@ y prepara fixture `code='ZZT-DEPRECACION'`, `h1` recuperado. `r:=@SCHEMA@.nucleo_regla_deprecar_v1(code,1,h1,'ZZT-Q','Deprecación sintética autorizada en fixture');` Negativo usa `repeat('0',64)` en lugar de h1. No ejecutar fuera de fixture.
+
+OK (campos observados/asertados): `result.estado="DEPRECADA"`; versión histórica sigue PUBLICADA con vigente_hasta, deja de seleccionarse. Ejemplo de prueba de puerta, no recibo real OIDC.
+
+Error (campos observados/asertados): Excepción `NUCLEO_DEPRECAR_VERSION_OBSOLETA` para hash incorrecto.
+
+**Evidencia:** Fuente del test histórico DEP_PASS 02/05/06/07, firma y traducción verificadas en readback/fuente publicada; no se obtuvo log terminal de ese test concreto ni hay filas de deprecación live (count=0). OK/error de puerta son aserciones del test, **pendiente acreditación del ejemplo extremo a extremo publicado**.
+
+
+### 1.8. plataforma.nucleo_reglas_efectivas_v1
+
+- **Tipo:** Función SQL STABLE.
+- **Firma:** `plataforma.nucleo_reglas_efectivas_v1(p_nodo text,p_fecha timestamptz DEFAULT now()) RETURNS TABLE(regla text,clave text,version integer,nodo_origen text,modo text,distancia integer,conflicto text)`.
+- **Estado:** PUBLICADO Núcleo previo; nodos PEP #6031 merge `7b0761ef0889b05e21ea2be78387e95edfb0b156`.
+- **Versión/ciclo:** v1 vigente; sin sucesor publicado específico al corte. Evolución por versión compatible, pines y readback; deprecación/retiro solo por gobernanza, sin borrar histórico.
+- **Permisos:** EXECUTE: postgres; NO PUBLIC, anon, authenticated, service_role ni supabase_read_only_user. Consumir mediante binding gobernado existente; no ampliar ACL. Ejemplos SQL solo PG17 aislado con rol de fixture, no por el conector RO.
+- **Efectos/idempotencia:** Solo lectura/cálculo; sin INSERT/UPDATE ni autoridad de efecto. Repetir con mismos datos/pines y fecha reproduce resultado, sin efectos; CURRENT cambia con datos/fecha.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| p_nodo | text | Sí | Nodo registrado en nucleo_nodos (GLOBAL, MODULO.D06, etc.) |
+| p_fecha | timestamptz | No | Default now(); fijar fecha |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| regla,clave | text | Cada fila | Identidad y clave |
+| version | integer | Cada fila | Versión publicada seleccionada |
+| nodo_origen | text | Cada fila | Nodo aplicado/ancestro |
+| modo | text | Cada fila | HEREDA/FIJA/SOLO_AQUI |
+| distancia | integer | Cada fila | 0 propio, >0 ancestros |
+| conflicto | text/null | Cada fila | MISMO_NIVEL/FIJA_IGNORA_ESPECIALIZACION o null |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| NUCLEO_NODO_INEXISTENTE | Nodo no registrado | Usar nucleo_nodos |
+| MISMO_NIVEL | Dos reglas misma clave/distancia | Resolver conflicto, no elegir arbitrariamente |
+
+**Ejemplo de llamada y respuestas**
+
+
+```sql
+SELECT * FROM plataforma.nucleo_reglas_efectivas_v1('MODULO.D06',now());
+-- Nodo inexistente: rechazo según definición publicada.
+SELECT * FROM plataforma.nucleo_reglas_efectivas_v1('NO_EXISTE',now());
 ```
 
-El procedimiento completo de #6037 está en su [README candidato](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/f5269857d2ff4676bb68aa6682053c9fe41ee0f1/sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/README.md) y el contrato de juicio de #6041 en [r_p2a](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/e0db8c70e21596f1e7c63b83e3125cf37a7780ed/sandbox/lf_contract_gate_test/nucleo_ci/r_p2a/README.md). Esta guía manda la reconciliación actual: origen.proponente ya está en los tres payloads; no reescribirlos.
 
-## 5. Errores
+OK (campos observados/asertados): Conjunto de filas según firma; readback RO confirmó nodo MODULO.D06 padre ETAPA.ADMISION. No se obtuvo resultado de invocación SQL con el rol RO.
+
+Error (campos observados/asertados): NUCLEO_NODO_INEXISTENTE (contrato de excepción); no probado con rol RO.
+
+**Evidencia:** PG17 P1 16/16 [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) y catálogo RO; sin ejecutar SQL con privilegios no disponibles.
+
+
+### 1.9. plataforma.nucleo_contexto_consumo_v1
+
+- **Tipo:** Función SQL IMMUTABLE.
+- **Firma:** `plataforma.nucleo_contexto_consumo_v1(p_stage jsonb,p_effect_scope text) RETURNS jsonb`.
+- **Estado:** PUBLICADO #5698 · merge `52e816f42e3893460bc79ea88ea4c0c0408abe7f`.
+- **Versión/ciclo:** v1 vigente; sin sucesor publicado específico al corte. Evolución por versión compatible, pines y readback; deprecación/retiro solo por gobernanza, sin borrar histórico.
+- **Permisos:** EXECUTE: postgres; NO PUBLIC, anon, authenticated, service_role ni supabase_read_only_user. Consumir mediante binding gobernado existente; no ampliar ACL. Ejemplos SQL solo PG17 aislado con rol de fixture, no por el conector RO.
+- **Efectos/idempotencia:** Solo lectura/cálculo; sin INSERT/UPDATE ni autoridad de efecto. Repetir con mismos datos/pines y fecha reproduce resultado, sin efectos; CURRENT cambia con datos/fecha.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| p_stage | jsonb | Sí | LF_OPERATION_STAGE_CONTEXT_V1 PRESENT/CURRENT; §2.5 |
+| p_effect_scope | text | Sí | No vacío, igual al contexto de ocurrencia si presente |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| status | string | Siempre | CONTEXT_MAPPED / UNDETERMINED |
+| context | object | OK | §2.5 contexto derivado |
+| step_contract_ref,step_contract_sha256 | string | OK | Contrato de paso |
+| request_ref,execution_id,event_id | JSON string/null | OK | Identidades disponibles |
+| context_authority_verified | boolean | OK | false |
+| effect_authority | boolean | Siempre | false |
+| reason | string | Error | Causa |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| STAGE_CONTEXT_UNATTESTED | Contexto faltante o no CURRENT/PRESENT | Recuperar reader gobernado |
+| STEP_CONTRACT_UNATTESTED / EVENT_CONTRACT_UNATTESTED | Contrato de paso/evento inválido | Recuperar pin y material exacto |
+| HARNESS_OCCURRENCE_CONTEXT_MISMATCH | Ocurrencia no coincide | Reconciliar contrato/identidad |
+
+**Ejemplo de llamada y respuestas**
+
+
+```sql
+SELECT plataforma.nucleo_contexto_consumo_v1(
+ jsonb_build_object('schema_version','LF_OPERATION_STAGE_CONTEXT_V1','state','PRESENT','mode','CURRENT',
+ 'operation_code','FIXTURE_FLOW','operation_revision_sha256',repeat('a',64),'domain','PLATAFORMA',
+ 'request_ref','FIXTURE_REQUEST','stage',jsonb_build_object('step_id','fixture_step','contract_code','FIXTURE_CONTRACT',
+ 'contract_ref','fixture/step','contract_sha256',repeat('b',64),'lifecycle_stage','E4'),
+ 'event',jsonb_build_object('state','PRESENT','event_code','FIXTURE_SHARED_EVENT','contract_version',1,
+ 'contract_ref','fixture/event','contract_sha256',repeat('c',64))), 'FIXTURE_EFFECT');
+SELECT plataforma.nucleo_contexto_consumo_v1(NULL,'FIXTURE_EFFECT');
+```
+
+
+OK (campos observados/asertados): `{"status":"CONTEXT_MAPPED","context_authority_verified":false,"effect_authority":false}` (proyección de fixture)
+
+Error (campos observados/asertados): `{"status":"UNDETERMINED","reason":"STAGE_CONTEXT_UNATTESTED","effect_authority":false}` (contrato de guarda; ejemplo NULL no ejecutado aquí)
+
+**Evidencia:** [PG17 MN2, PASE #5698, run 48544015570 / job 149143367805](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48544015570/job/149143367805) · MN2_ADAPTER_PASS 7/7, definición actual confirmada RO.
+
+
+### 1.10. plataforma.nucleo_consumo_listar_v1
+
+- **Tipo:** Función SQL STABLE.
+- **Firma:** `plataforma.nucleo_consumo_listar_v1(p_nodo text,p_fecha timestamptz,p_contexto jsonb,p_limit integer,p_cursor jsonb DEFAULT NULL) RETURNS jsonb`.
+- **Estado:** PUBLICADO #5698 · merge `52e816f42e3893460bc79ea88ea4c0c0408abe7f`.
+- **Versión/ciclo:** v1 vigente; sin sucesor publicado específico al corte. Evolución por versión compatible, pines y readback; deprecación/retiro solo por gobernanza, sin borrar histórico.
+- **Permisos:** EXECUTE: postgres; NO PUBLIC, anon, authenticated, service_role ni supabase_read_only_user. Consumir mediante binding gobernado existente; no ampliar ACL. Ejemplos SQL solo PG17 aislado con rol de fixture, no por el conector RO.
+- **Efectos/idempotencia:** Solo lectura/cálculo; sin INSERT/UPDATE ni autoridad de efecto. Repetir con mismos datos/pines y fecha reproduce resultado, sin efectos; CURRENT cambia con datos/fecha.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| p_nodo | text | Sí | Nodo registrado en nucleo_nodos (GLOBAL, MODULO.D06, etc.) |
+| p_fecha | timestamptz | Sí | Fecha de evaluación fijada, no nula |
+| p_contexto | jsonb | Sí | Contexto de §2.5, derivado del contrato gobernado |
+| p_limit | integer | Sí | 1..100 |
+| p_cursor | jsonb/null | No | Default null; {snapshot_digest,offset} devuelto por página anterior |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| status | string | Siempre | LISTED / INVALID_REQUEST / STALE_OR_INVALID_CURSOR |
+| snapshot_digest | string SHA256 | LISTED | Huella de selección |
+| total | integer | LISTED | Total de filas |
+| items | array | LISTED | domain,rule_code,revision,digest,applicability,reason,transition,groups |
+| next_cursor | object/null | LISTED | snapshot_digest,offset o null |
+| context_authority_verified | boolean | LISTED | false |
+| effect_authority | boolean | Siempre | false |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| INVALID_REQUEST | Límite, fecha o contexto inválido | Corregir parámetros |
+| STALE_OR_INVALID_CURSOR | Cursor no coincide con snapshot/offset | Reiniciar lectura con misma fecha/contexto, no avanzar cursor a mano |
+
+**Ejemplo de llamada y respuestas**
+
+
+```sql
+SELECT plataforma.nucleo_consumo_listar_v1('GLOBAL',now(),'{"operation_code":"FIXTURE_OP","operation_revision_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","lifecycle_stage":"DISPATCH","event_contract_ref":"FIXTURE/DISPATCH","effect_scope":"FIXTURE_ISOLATED"}'::jsonb,2,NULL);
+SELECT plataforma.nucleo_consumo_listar_v1('GLOBAL',now(),'{"operation_code":"FIXTURE_OP","operation_revision_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","lifecycle_stage":"DISPATCH","event_contract_ref":"FIXTURE/DISPATCH","effect_scope":"FIXTURE_ISOLATED"}'::jsonb,0,NULL);
+```
+
+
+OK (campos observados/asertados): `status=LISTED`, 2 items, total>=3, `context_authority_verified=false`, `effect_authority=false` en fixture.
+
+Error (campos observados/asertados): `{"status":"INVALID_REQUEST","effect_authority":false}` para límite 0.
+
+**Evidencia:** [PG17 MN2, PASE #5698, run 48544015570 / job 149143367805](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48544015570/job/149143367805) · MN2_LIST_PASS 9/9; fecha estable en transacción y fixture de catálogo del test.
+
+
+### 1.11. plataforma.nucleo_consumo_paquete_v1
+
+- **Tipo:** Función SQL STABLE.
+- **Firma:** `plataforma.nucleo_consumo_paquete_v1(p_nodo text,p_fecha timestamptz,p_contexto jsonb) RETURNS jsonb`.
+- **Estado:** PUBLICADO #5698 · merge `52e816f42e3893460bc79ea88ea4c0c0408abe7f`.
+- **Versión/ciclo:** v1 vigente; sin sucesor publicado específico al corte. Evolución por versión compatible, pines y readback; deprecación/retiro solo por gobernanza, sin borrar histórico.
+- **Permisos:** EXECUTE: postgres; NO PUBLIC, anon, authenticated, service_role ni supabase_read_only_user. Consumir mediante binding gobernado existente; no ampliar ACL. Ejemplos SQL solo PG17 aislado con rol de fixture, no por el conector RO.
+- **Efectos/idempotencia:** Solo lectura/cálculo; sin INSERT/UPDATE ni autoridad de efecto. Repetir con mismos datos/pines y fecha reproduce resultado, sin efectos; CURRENT cambia con datos/fecha.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| p_nodo | text | Sí | Nodo registrado en nucleo_nodos (GLOBAL, MODULO.D06, etc.) |
+| p_fecha | timestamptz | Sí | Fecha de evaluación fijada, no nula |
+| p_contexto | jsonb | Sí | Contexto de §2.5, derivado del contrato gobernado |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| status | string | Siempre | COMPOSED / INVALID_REQUEST / UNDETERMINED |
+| manifest | object | COMPOSED | NUCLEO_PACKAGE_MANIFEST_V1 §2.6 |
+| digest | string SHA256 | COMPOSED | Huella canónica del manifest |
+| context_authority_verified | boolean | COMPOSED | false; no atestación |
+| effect_authority | boolean | Siempre | false |
+| reason | string | Según error | Causa concreta |
+| rule | string | Error de regla | Código de regla |
+| parameter | string | Error de parámetro | Referencia de parámetro |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| INVALID_REQUEST | Fecha null o contexto no objeto | Corregir entrada |
+| RULE_REFERENCE_NOT_REPLAYABLE | Versión sin material histórico verificable | Recuperar regla/hash exactos |
+| PARAMETER_REFERENCE_MISSING / INVALID | Parámetro faltante o inválido | Recuperar config versionada sin fallback |
+| APPLICABILITY_NOT_BOUND / SPATIAL_CONFLICT | Disposición de regla indeterminada | Resolver binding/conflicto, no confundir COMPOSED con PASS |
+
+**Ejemplo de llamada y respuestas**
+
+
+```sql
+SELECT plataforma.nucleo_consumo_paquete_v1('GLOBAL',now(),'{"operation_code":"FIXTURE_OP","operation_revision_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","lifecycle_stage":"DISPATCH","event_contract_ref":"FIXTURE/DISPATCH","effect_scope":"FIXTURE_ISOLATED"}'::jsonb);
+SELECT plataforma.nucleo_consumo_paquete_v1('GLOBAL',NULL,'{"operation_code":"FIXTURE_OP","operation_revision_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","lifecycle_stage":"DISPATCH","event_contract_ref":"FIXTURE/DISPATCH","effect_scope":"FIXTURE_ISOLATED"}'::jsonb);
+```
+
+
+OK (campos observados/asertados): `status=COMPOSED`, manifest.rules con tantas filas como aplicabilidad actual; digest y flags false. No se simula digest.
+
+Error (campos observados/asertados): `{"status":"INVALID_REQUEST","effect_authority":false}` según guarda SQL (NULL no ejecutado aquí).
+
+**Evidencia:** [PG17 MN2, PASE #5698, run 48544015570 / job 149143367805](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48544015570/job/149143367805) · MN2_PACKAGE_PASS 7/7; fuente publicada y readback de firma/ACL.
+
+
+### 1.12. plataforma.nucleo_consumo_paquete_releer_v1
+
+- **Tipo:** Función SQL STABLE.
+- **Firma:** `plataforma.nucleo_consumo_paquete_releer_v1(p_manifest jsonb,p_expected_digest text) RETURNS jsonb`.
+- **Estado:** PUBLICADO #5698 · merge `52e816f42e3893460bc79ea88ea4c0c0408abe7f`.
+- **Versión/ciclo:** v1 vigente; sin sucesor publicado específico al corte. Evolución por versión compatible, pines y readback; deprecación/retiro solo por gobernanza, sin borrar histórico.
+- **Permisos:** EXECUTE: postgres; NO PUBLIC, anon, authenticated, service_role ni supabase_read_only_user. Consumir mediante binding gobernado existente; no ampliar ACL. Ejemplos SQL solo PG17 aislado con rol de fixture, no por el conector RO.
+- **Efectos/idempotencia:** Solo lectura/cálculo; sin INSERT/UPDATE ni autoridad de efecto. Repetir con mismos datos/pines y fecha reproduce resultado, sin efectos; CURRENT cambia con datos/fecha.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| p_manifest | jsonb | Sí | Manifest original §2.6 |
+| p_expected_digest | text | Sí | SHA256 original, no recalcular sustituyendo material |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| status | string | Siempre | REPLAYABLE_REFERENCES / UNDETERMINED |
+| digest | string | OK | Huella original |
+| rule_count | integer | OK | Reglas verificadas |
+| historical_only,pin_authority_verified | boolean | OK | true,false |
+| effect_authority | boolean | Siempre | false |
+| reason | string | Error | Causa |
+| parameter | string | Error param | Referencia inválida |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| PACKAGE_DIGEST_OR_DOMAIN_INVALID | Manifest/domain/hash inválidos | Releer pin exacto |
+| RULE_IDENTITY_DUPLICATE_OR_MISSING | Identidad repetida/ausente | Recuperar manifest original |
+| RULE_OR_PARAM_REFERENCE_INVALID / PARAMETER_REFERENCE_INVALID / REFERENCE_FORMAT_INVALID | Referencia no recuperable | Reconciliar histórico y formato |
+
+**Ejemplo de llamada y respuestas**
+
+
+```sql
+WITH p AS (SELECT plataforma.nucleo_consumo_paquete_v1('GLOBAL',now(),'{"operation_code":"FIXTURE_OP","operation_revision_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","lifecycle_stage":"DISPATCH","event_contract_ref":"FIXTURE/DISPATCH","effect_scope":"FIXTURE_ISOLATED"}'::jsonb) x)
+SELECT plataforma.nucleo_consumo_paquete_releer_v1(x->'manifest',x->>'digest') FROM p;
+SELECT plataforma.nucleo_consumo_paquete_releer_v1('{}'::jsonb,repeat('0',64));
+```
+
+
+OK (campos observados/asertados): `status=REPLAYABLE_REFERENCES`, digest igual al original, `historical_only=true`, `pin_authority_verified=false`, `effect_authority=false`.
+
+Error (campos observados/asertados): `{"status":"UNDETERMINED","reason":"PACKAGE_DIGEST_OR_DOMAIN_INVALID","effect_authority":false}` (guarda de definición).
+
+**Evidencia:** [PG17 MN2, PASE #5698, run 48544015570 / job 149143367805](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48544015570/job/149143367805) · MN2_PACKAGE_PASS 7/7, test de relectura y manipulación de digest/regla/param.
+
+
+### 1.13. plataforma.nucleo_consumo_decision_calcular_v1
+
+- **Tipo:** Función SQL STABLE.
+- **Firma:** `plataforma.nucleo_consumo_decision_calcular_v1(p_nodo text,p_fecha timestamptz,p_contexto jsonb,p_ocurrencia jsonb,p_observaciones jsonb) RETURNS jsonb`.
+- **Estado:** PUBLICADO #5698 · merge `52e816f42e3893460bc79ea88ea4c0c0408abe7f`.
+- **Versión/ciclo:** v1 vigente; sin sucesor publicado específico al corte. Evolución por versión compatible, pines y readback; deprecación/retiro solo por gobernanza, sin borrar histórico.
+- **Permisos:** EXECUTE: postgres; NO PUBLIC, anon, authenticated, service_role ni supabase_read_only_user. Consumir mediante binding gobernado existente; no ampliar ACL. Ejemplos SQL solo PG17 aislado con rol de fixture, no por el conector RO.
+- **Efectos/idempotencia:** Solo lectura/cálculo; sin INSERT/UPDATE ni autoridad de efecto. Repetir con mismos datos/pines y fecha reproduce resultado, sin efectos; CURRENT cambia con datos/fecha.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| p_nodo | text | Sí | Nodo registrado en nucleo_nodos (GLOBAL, MODULO.D06, etc.) |
+| p_fecha | timestamptz | Sí | Fecha de evaluación fijada, no nula |
+| p_contexto | jsonb | Sí | Contexto de §2.5, derivado del contrato gobernado |
+| p_ocurrencia | jsonb | Sí | §2.7: ejecución, evento, contrato y autoridad referenciada |
+| p_observaciones | jsonb array | Sí | Una por grupo aplicable; hechos y evidence_refs exactos, §2.7 |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| schema_version | string | Cálculo | NUCLEO_DECISION_CALCULATION_V1 |
+| status | string | Siempre | VIOLATION/CALCULATED_COMPLIANT/UNDETERMINED o status de paquete fallido |
+| occurrence | object | Cálculo | Ocurrencia exacta |
+| package_digest | string | Cálculo | Huella manifest |
+| manifest | object | Cálculo | §2.6 |
+| groups | array | Cálculo | rule_code,revision,digest,condition_path,calculation |
+| due,unresolved,violations,not_due | integer | Cálculo | Contadores |
+| observations_digest,calculation_digest | string | Cálculo | Huellas |
+| context_authority_verified,fact_authority_verified | boolean | Cálculo | false |
+| effect_authority | boolean | Siempre | false |
+| reason | string | Error previo | Causa; si falla paquete conserva sus campos |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| OCCURRENCE_BINDING_INVALID | Ocurrencia no coincide con contexto | Recuperar identidad y autorización |
+| UNDETERMINED | Grupo sin hechos/referencias, duplicado, no aplicable resuelto o no hay due | Recuperar material; nunca PASS por ausencia |
+| VIOLATION | Condición verdadera | Aplicar efecto por autoridad PEP y conservar evidencia |
+
+**Ejemplo de llamada y respuestas**
+
+Fragmento del fixture `mn2_applicability_pg17.sql`, que recupera ctx, occ y obs reales de prueba: 
+```sql
+r:=plataforma.nucleo_consumo_decision_calcular_v1('GLOBAL',now(),ctx,occ,jsonb_build_array(jsonb_set(obs,'{facts,next_eligible_step_dispatched}','false'::jsonb)));
+r:=plataforma.nucleo_consumo_decision_calcular_v1('GLOBAL',now(),ctx,occ||'{"effect_scope":"WRONG"}'::jsonb,jsonb_build_array(obs));
+```
+
+
+OK (campos observados/asertados): Cálculo exitoso de infracción: `{"status":"VIOLATION","violations":1,"effect_authority":false}`. En el test con hecho true solo un grupo GROUP_COMPLIANT, resultado global UNDETERMINED; no inventar PASS.
+
+Error (campos observados/asertados): `{"status":"UNDETERMINED","reason":"OCCURRENCE_BINDING_INVALID","effect_authority":false}`.
+
+**Evidencia:** [PG17 MN2, PASE #5698, run 48544015570 / job 149143367805](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48544015570/job/149143367805) · MN2_DECISION_PASS 6/6.
+
+
+### 1.14. private.fn_lf_typed_evidence_payload_valid_v3
+
+- **Tipo:** Función SQL de validación G05.
+- **Firma:** `private.fn_lf_typed_evidence_payload_valid_v3(p_schema text,p_payload jsonb) RETURNS boolean`.
+- **Estado:** PUBLICADO #6033 · merge `406f80f990b9362bd6acf7d35d29d50d84a8704f` (2 esquemas aditivos); ramas #6037 y #6041 pendientes.
+- **Versión/ciclo:** v3 vigente. Preservar todas las ramas existentes al agregar operaciones; no cambiar contrato previo sin sucesión.
+- **Permisos:** EXECUTE lf_governance_owner_v3, postgres, service_role; no PUBLIC/anon/authenticated/RO. Llamada dentro de puerta gobernada.
+- **Efectos/idempotencia:** Valida estructura, tipos y hashes según registro G05; no escribe ni atesta fuente. Idempotente.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| p_schema | text | Sí | Esquema registrado activo |
+| p_payload | jsonb | Sí | Material exacto a validar |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| resultado | boolean | Siempre según esquema | true válido, false inválido |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| false | Forma/tipo/hash/versión inválidos | Corregir esquema exacto; caller genera code/action/domain; no inventar error SQL |
+
+**Ejemplo de llamada y respuestas**
+
+
+```sql
+SELECT private.fn_lf_typed_evidence_payload_valid_v3('LF_NUCLEO_RULE_REQUEST_V1','{"schema_version":"LF_NUCLEO_RULE_REQUEST_V1","op":"proponer","regla":"R_P2_PROBE","expected_version":0,"expected_hash":null,"payload":{"codigo":"R_P2_PROBE"}}'::jsonb);
+SELECT private.fn_lf_typed_evidence_payload_valid_v3('LF_NUCLEO_RULE_REQUEST_V1','{"schema_version":"LF_NUCLEO_RULE_REQUEST_V1","op":"proponer","regla":"R_P2_PROBE","expected_version":0,"expected_hash":null,"payload":{"codigo":"R_P2_PROBE"},"authority":"forged"}'::jsonb);
+```
+
+
+OK (campos observados/asertados): true (forma del envelope, no admisión de ficha)
+
+Error (campos observados/asertados): false por campo extra authority
+
+**Evidencia:** [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) · R_P2_G05_POSITIVE y FORGED.
+
+
+### 1.15. private.lf_ci_run_observation_facts_v1
+
+- **Tipo:** Función SQL STABLE SECURITY INVOKER.
+- **Firma:** `private.lf_ci_run_observation_facts_v1(p_observation jsonb,p_expected_subject jsonb) RETURNS jsonb`.
+- **Estado:** PENDIENTE #6037 (f5269857).
+- **Versión/ciclo:** Candidato v1; no consumidor P3 instalado. Publicar y acreditar antes de uso.
+- **Permisos:** Propuesto EXECUTE postgres/propietario y service_role; NO PUBLIC, anon, authenticated. No existe en catálogo publicado al corte.
+- **Efectos/idempotencia:** Proyección pura CALLER_EVIDENCE. Compara sujeto independiente, valida G05, deriva edad y estado; no consulta GitHub ni escribe.
+
+**Parámetros**
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| p_observation | jsonb | Sí | ci-run-observation/v1 §2.10 |
+| p_expected_subject | jsonb | Sí | repository,pr,head_sha,run_id,run_attempt,workflow_ref,check_name del contexto gobernado |
+
+**Respuesta**
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| source_kind | string | Siempre | CALLER_EVIDENCE |
+| reason | string | Siempre | Razón de proyección |
+| facts | object | Siempre | ci_observation_state string; ci_run_age_seconds number/null |
+| validation_report | object/null | Siempre | Informe original si PASE_REJECTED |
+| fact_authority_verified,effect_authority | boolean | Siempre | false |
+
+**Errores**
+
+| Código / estado | Cuándo ocurre | Acción |
+| --- | --- | --- |
+| CI_EVIDENCE_MISSING_OR_INVALID | G05 o evidencia inválida | Recuperar original |
+| CI_SUBJECT_MISMATCH | SHA/run/intento u otro sujeto no coincide | Consultar corrida exacta |
+| CI_TERMINAL_WITHOUT_PASE_VERDICT | Terminal sin PASS ni rechazo PASE acreditable | Conservar UNDETERMINED; no inventar juicio |
+
+**Ejemplo de llamada y respuestas**
+
+Fixture candidato: `r:=private.lf_ci_run_observation_facts_v1(obs,subject0);` y negativo `r:=private.lf_ci_run_observation_facts_v1(obs||'{"run_id":"9002"}',subject0);` desde `supabase/tests/lf_nucleo_ci_observation_pg17.sql` con obs no terminal a umbral-1. Ejemplo exacto de esquema §2.10.
+
+OK (campos observados/asertados): facts `{"ci_observation_state":"NONTERMINAL","ci_run_age_seconds":1799}` (umbral inicial 1800; test relativo -1) y flags false.
+
+Error (campos observados/asertados): facts `{"ci_observation_state":"UNDETERMINED","ci_run_age_seconds":null}` para otro run.
+
+**Evidencia:** [PG17 candidato #6037, run 49953703232 / job 153971574219](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49953703232/job/153971574219) · R_P2B_PG17_PASS 36/36; no publicación ni consumo D06.
+
+
+## 2. Esquemas compartidos
+
+Los esquemas G05 publicados son los dos de §2.1–2.2; §2.10 está pendiente. Los demás son contratos JSON internos o de transporte, no afirmar que están registrados en G05. Todos los ejemplos son fragmentos de fixtures o datos de contrato, no material de autoridad live. Valores variables se recuperan por readback.
+
+### 2.1. LF_NUCLEO_RULE_REQUEST_V1 (G05)
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| schema_version | string | Sí | LF_NUCLEO_RULE_REQUEST_V1 |
+| op | string | Sí | proponer/promover/deprecar; juzgar pendiente #6041 |
+| regla | string | Sí | Código ^[A-Z][A-Z0-9_-]{1,159}$, además restricciones de catálogo |
+| expected_version | integer | Sí | 0 para NUEVA; positiva para pin existente |
+| expected_hash | string/null | Sí | Hash paquete 64 hex; null solo versión 0 |
+| payload | object | Sí | Según acción; sin credenciales |
+
+Ejemplo exacto de forma (test #6033, no ficha completa):
+
+```json
+{
+  "schema_version": "LF_NUCLEO_RULE_REQUEST_V1",
+  "op": "proponer",
+  "regla": "R_P2_PROBE",
+  "expected_version": 0,
+  "expected_hash": null,
+  "payload": {
+    "codigo": "R_P2_PROBE"
+  }
+}
+```
+
+G05 true; puerta puede RECHAZAR por ficha incompleta. Las tres solicitudes completas de CI están en el commit candidato #6037.
+
+### 2.2. nucleo-rule-governed-receipt/v1 (G05)
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| evidence_schema_version | string | Sí | nucleo-rule-governed-receipt/v1 |
+| identity | object | Sí | repository,workflow_ref,workflow_sha,run_id,run_attempt,actor_id (strings) |
+| op | string | Sí | Operación exacta, juzgar pendiente |
+| regla | string | Sí | Código de regla |
+| version | integer | Sí | 0 o positiva |
+| package_sha256,version_sha256 | string/null | Sí | 64 hex, null ambos si version 0 |
+| request_sha256,receipt_sha256 | string | Sí | 64 hex, receipt_sha256 sobre objeto sin ese campo |
+| disposition | string | Sí | Resultado concreto de puerta |
+
+Ejemplo verificable sin fabricar huellas: en PG17 R-P2 ejecutar fixture §1.1 y proyectar `r->'receipt'`; se asertan evidence_schema_version válido, version=0, disposition=RECHAZADA, identity.run_id=999000001 y request_sha256=digest0. La prueba comprueba exactamente una fila de lf_eventos y mismo recibo en replay.
+
+### 2.3. lf-validation-report/v1 (JSON común)
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| schema_version | string | En reporte SQL #6032/#6033 | lf-validation-report/v1 |
+| verdict | string | Sí | PASS/FAIL |
+| domains | object | #6032; opcional en wrapper | Mapa dominio→PASS/FAIL |
+| failures | array | Sí | {domain:string,code:string,action:string cuando disponible,detail opcional} |
+| failure_count | integer | Sí | Cantidad failures |
+| domains_not_run | array<string> | #6032; no siempre en wrapper | Dominios no ejecutados |
+
+Ejemplo concreto de proyección del reporte de #6037 (candidato, preservado íntegro):
+
+```json
+{
+  "verdict": "FAIL",
+  "failures": [
+    {
+      "domain": "G05",
+      "code": "SHAPE_FAIL",
+      "action": "Corregir la forma"
+    },
+    {
+      "domain": "PG17",
+      "code": "TEST_FAIL",
+      "action": "Corregir la prueba"
+    }
+  ],
+  "failure_count": 2,
+  "domains_not_run": []
+}
+```
+
+No inventar action si la fuente no trae; resolver con catálogo. El ejemplo es fixture de reporte, no rechazo real de PR.
+
+### 2.4. Ficha de propuesta (JSON de puerta)
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| codigo,clave | string | Sí | Código y clave únicos; catálogo impone formato |
+| tipo | string | Sí | NUEVA/CAMBIO/REVISION según identidad y estado |
+| familia,naturaleza,clase | string | Sí | Familia activa; CONDUCTA/DEFINICION; TRANSVERSAL/BACKEND/PANTALLA |
+| alcance,modo | string | Sí | Nodo existente; HEREDA/FIJA/SOLO_AQUI |
+| titulo,descripcion | string | Sí | Texto suficiente según puerta |
+| condicion | object | Sí | AST de condición: hecho/param/lit u operador con operandos |
+| efecto | string | Sí | Vocabulario versionado NUCLEO.EFECTOS_* |
+| codigo_resultado | string | Condicional | Obligatorio CONDUCTA BLOQUEAR/ESPERAR/CORREGIR, catálogo con acción |
+| autoridad,dueno,impacto | string | Sí | Autoridad vigente, responsable, NINGUNO/REVISAR/IMPLEMENTAR |
+| origen | object | Sí | tipo/ref/solicitante; proponente canónico para juzgar #6041 |
+| pruebas | array<object> | Sí | casuistica,entrada,esperado; conjunto suficiente |
+| plazo_dias | integer/null | No | >=0; valor explícito o política vigente |
+| depende | array<string> | No | Reglas existentes, sin ciclo |
+| aplicabilidad | object | No para propuesta; necesaria para consumo exigible | Metadatos NUCLEO_APPLICABILITY_V1 según contrato vigente |
+
+Ejemplo completo, sin omitir campos: [ENF_CI_PENDING candidato](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/f5269857d2ff4676bb68aa6682053c9fe41ee0f1/sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/ci_pending.json), §3.2 obtiene JSON byte exacto. Origen GPT; HEREDA ETAPA.ADMISION, ESPERAR, plazo 14, TIMEOUT_RETRY_CI_PENDING, condición UNDETERMINED o NONTERMINAL y edad < parámetro inicial 1800. **Pendiente publicación**; prueba 36/36, no binding operativo. El catálogo de efectos de CONDUCTA contiene BLOQUEAR,RECHAZAR,AVISAR,EXIGIR,PERMITIR,OCULTAR,MOSTRAR,ESPERAR,CORREGIR; DEFINICION CALCULAR,CLASIFICAR,DEFINIR,FORMATEAR (readback config_global). TRANSVERSAL admite GLOBAL/AMBITO, no MODULO.
+
+### 2.5. LF_OPERATION_STAGE_CONTEXT_V1 y contexto de consumo (JSON interno)
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| schema_version,state,mode | string | Sí | LF_OPERATION_STAGE_CONTEXT_V1/PRESENT/CURRENT |
+| operation_code,operation_revision_sha256,domain | string | Sí | Identidad, hash 64 hex, dominio |
+| execution_id/request_ref | string | Al menos uno | Identidad de ejecución o solicitud |
+| stage | object | Sí | step_id,contract_code,contract_ref,contract_sha256,lifecycle_stage |
+| event | object | Sí | state PRESENT,event_code,contract_ref,contract_sha256,contract_version entero positivo; event_id si disponible |
+| occurrence | object | No | LF_HARNESS_OCCURRENCE_BINDING_V1, harness_action,event_id,execution_id,operation_revision_sha256,step_id,step_contract_sha256,event_contract_ref,event_contract_sha256,event_contract_version,domain,effect_scope; coincidencia exacta |
+
+Contexto derivado: operation_code, operation_revision_sha256, lifecycle_stage, event_contract_ref, effect_scope, event_contract_sha256, event_contract_version, domain (todos requeridos por mapper), harness_action y occurrence_schema_version si ocurrencia declarada. Ejemplo completo §1.9; ejemplo de contexto mínimo aislado §1.10. Nunca usar fixture como atestación.
+
+### 2.6. NUCLEO_PACKAGE_MANIFEST_V1, cursor y detalle (JSON interno)
+
+| Campo | Tipo | Presencia | Significado |
+| --- | --- | --- | --- |
+| schema_version | string | Sí | NUCLEO_PACKAGE_MANIFEST_V1 |
+| domain,node_ref,at_utc | string | Sí | plataforma, nodo, fecha UTC canónica |
+| context | object | Sí | §2.5 |
+| rules | array | Sí | Cada item: rule_code string, revision integer, digest string, applicability string, disposition object, parameter_refs object |
+| rules[].parameter_refs | map | Sí | Por referencia scope.key: domain,scope,config_key,valid_from,digest |
+| rules[].disposition | object | Sí | status, reason si indeterminado; groups y transition cuando corresponde |
+| groups[] | array<object> | Condicional | condition_path array, disposition string, required_facts array, referencias de resolver si disponibles |
+
+Cursor: snapshot_digest string y offset integer, ambos obligatorios si cursor no null. Ejemplo ejecutable de manifest/cursor: ejecutar §1.10/1.11 y seleccionar resultado `->'manifest'` o `->'next_cursor'`; no rellenar hashes de muestra. Readback histórico §1.12 usa exactamente manifest/digest devueltos.
+
+### 2.7. Ocurrencia, observaciones y NUCLEO_DECISION_CALCULATION_V1
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| occurrence.request_sha256 | string | Sí | 64 hex |
+| occurrence.execution_id,event_id,authority_receipt_ref | string | Sí | No vacíos |
+| occurrence.effect_scope,operation_revision_sha256,event_contract_ref | string | Sí | Iguales al contexto |
+| observations[] | object | Sí por grupo | rule_code string,revision integer,digest string,condition_path array,occurrence object,facts object,evidence_refs object |
+| facts.<fact_code> | JSON tipado no nulo | Sí | Exactos requeridos por grupo/nucleo_hechos, sin extras |
+| evidence_refs.<fact_code> | string | Sí | Referencia no vacía por hecho |
+
+Salida campo por campo §1.13. Ejemplo exacto PG17 de ocurrencia/observación y cálculo §1.13 en mn2_applicability_pg17.sql; un grupo conforme no prueba conformidad global. 
+
+### 2.8. Juicio independiente (payload extensión G05, PENDIENTE #6041)
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| regla | string | Sí | Igual envelope |
+| hash_evaluado | string | Sí | 64 hex del paquete |
+| veredicto | string | Sí | PASS/DEVOLVER |
+| puntajes | object | Sí | Mapa criterio activo→{puntaje:number 0..1,observacion:string si <1, >=10 caracteres} |
+| juez | string | Sí | Identidad canónica ^[A-Z][A-Z0-9_-]{1,79}$, CLAUDE en este frente |
+| modo | string | Sí | INDEPENDIENTE |
+| revisor_es_productor | boolean | Sí | false |
+| llamadas_modelo | integer | Sí | >=1 |
+| evidencia_ref | string | Sí | Referencia real >=5 caracteres |
+
+Ejemplo: el test candidato genera j con jsonb_object_agg sobre nucleo_rubrica activa, hash_evaluado=hp y juez CLAUDE; SQL exacto §1.5. No copiar puntuaciones fixture a producción.
+
+### 2.9. Decisión de promoción y deprecación
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| decision | object/null | No | Solo promoción MANUAL |
+| decision.autoridad,decision.decision,decision.motivo | string | Si decision objeto | Autoridad vigente; APROBAR/RECHAZAR; motivo >=10 |
+| autoridad,motivo | string | Sí en deprecar | Autoridad vigente y motivo >=10 |
+
+Ejemplo de promoción AUTO: `"payload":{}` en el envelope §3.2. Resultado de evaluación se conserva íntegro (decision, versión, hash_paquete, evaluacion_id cuando registrada, nota/motivos/componentes según puerta); no exigir material inexistente en NO_APLICA. Ejemplo de payload de deprecación en fixture §1.7 usa autoridad ZZT-Q, motivo de fixture; no autoridad de producción.
+
+### 2.10. ci-run-observation/v1 (G05, PENDIENTE #6037)
+
+| Nombre | Tipo | Obligatorio | Descripción / valores |
+| --- | --- | --- | --- |
+| evidence_schema_version | string | Sí | ci-run-observation/v1 |
+| repository | string | Sí | owner/repo |
+| pr | integer | Sí | >0 |
+| head_sha | string | Sí | 40 hex |
+| run_id | string | Sí | Entero positivo en string |
+| run_attempt | integer | Sí | >0 |
+| workflow_ref,check_name | string | Sí | No vacíos |
+| status | string | Sí | queued,in_progress,waiting,pending,requested,completed |
+| conclusion | string/null | Sí | null no terminal; completed success/failure/cancelled/timed_out/action_required/neutral/skipped/stale/startup_failure |
+| created_at,observed_at | string timestamp | Sí | Válidos, observed_at>=created_at |
+| validation_report | object/null | Sí | Null o FAIL original de completed/failure; failures y failure_count consistentes, domain/code, action no vacía si presente; domains_not_run opcional; >=1 failure o dominio pendiente |
+
+Ejemplo exacto candidato:
+
+```json
+{
+  "evidence_schema_version": "ci-run-observation/v1",
+  "repository": "fixture/any-repo",
+  "pr": 37,
+  "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "run_id": "9001",
+  "run_attempt": 1,
+  "workflow_ref": ".github/workflows/pase.yml",
+  "check_name": "PASE",
+  "status": "in_progress",
+  "conclusion": null,
+  "created_at": "2026-12-01T00:00:00Z",
+  "observed_at": "2026-12-01T00:00:01Z",
+  "validation_report": null
+}
+```
+
+G05 PASS en #6037. La proyección no autentica el origen. Solo PASE/failure con informe completo → PASE_REJECTED; success terminal → TERMINAL_PASS; otros terminales sin veredicto → UNDETERMINED. Hechos ci_observation_state y ci_run_age_seconds; null no es hecho no nulo exigible.
+
+### 2.11. Catálogo compartido de errores
 
 Fuente de acciones: `plataforma.nucleo_errores`, readback RO al corte. Resolver el código exacto y devolver su acción; no inventar códigos ni omitir FAIL. La tabla incluye errores NUCLEO_* del catálogo publicado (administración, lectura, evaluación y guardas de integridad).
 
@@ -207,7 +1134,65 @@ Fuente de acciones: `plataforma.nucleo_errores`, readback RO al corte. Resolver 
 
 **Códigos de transporte publicados por #6033, no presentarlos como filas de nucleo_errores:** NUCLEO_REQUEST_SCHEMA_INVALID/OP_INVALID/RULE_INVALID/VERSION_INVALID/PAYLOAD_INVALID/HASH_INVALID (prefijo NUCLEO_REQUEST_ para cada uno): corregir esquema y reenviar por Edge; NUCLEO_OIDC_SIGNATURE_INVALID/SCOPE_INVALID/IDENTITY_INVALID/OWNER_REQUIRED/CLOCK_INVALID (prefijo NUCLEO_OIDC_): recuperar workflow/actor/token autorizados; NUCLEO_GOVERNED_ADMISSION_FAILED: atender todos los failures; NUCLEO_REQUEST_PIN_STALE: releer versión y hash; NUCLEO_OIDC_RUN_REPLAY_MISMATCH: reconciliar y usar Issue/run nuevos si otra solicitud; NUCLEO_DOOR_REJECTED: revisar puerta y contrato; NUCLEO_RECEIPT_INVALID: operación revertida, reconciliar G05. Parser/Edge pueden rechazar antes del RPC: conservar reporte y acción que realmente devuelvan, no inventar evento de base. UNDETERMINED y razones de paquete (p. ej. APPLICABILITY_NOT_BOUND, OCCURRENCE_BINDING_INVALID, PARAMETER_REFERENCE_MISSING) son disposiciones del cálculo, no códigos de catálogo nuevos.
 
-## 6. Ciclo de vida y auditoría
+
+
+## 3. Procedimientos
+
+### 3.1. Ciclo y envío automatizado (referencias §1.1–1.7)
+
+**Precondición común.** Autorización de publicación del dueño registrada. El revisor ejecuta `gh api` desde la cuenta del dueño, con actor_id=repository_owner_id (259964988); no bot ni credencial alternativa. Reconciliar Train, despliegue, contratos y pines; bloquear si falta evidencia. Para el ejemplo ENF_CI_PENDING, esperar #6037 publicado y después #6041 publicado con ambas extensiones G05 preservadas. El juicio es actividad independiente real, no un PASS autogenerado.
+
+1. **Proponer.** Recuperar la ficha completa y pruebas desde el merge SHA inmutable. Verificar catálogo, clase/nodo, autoridad, condiciones, hechos y parámetros, código/acción, casos positivos/negativos y conflictos. Ejecutar G05 y puerta; para NUEVA expected_version=0 y expected_hash=null, para REVISION recuperar los pines actuales. Enviar un Issue por regla. Exigir disposition CANDIDATA, versión positiva y hashes reales, registrar receipt y readback. Si falla, corregir todos los FAIL antes de reemitir.
+2. **Juzgar.** Con la versión/hash del paquete registrado, el revisor independiente evalúa la rúbrica activa y el material exacto; genera payload real con identidad y referencia de evidencia. Enviar Issue op=juzgar tras disponibilidad de #6041. Exigir JUICIO_REGISTRADO y juicio persistido sobre la versión/hash. Si DEVOLVER, preparar revisión y repetir ciclo; no promover. No existe todavía ruta Issue/OIDC de juzgar en #6033.
+3. **Promover a sombra.** Con juicio vigente y PASS sobre el hash, enviar op=promover con payload {}. Si PENDIENTE_DECISION, recuperar decisión auténtica MANUAL del dueño y reemitir con pin actual; si BLOQUEADA/DEVUELTA/RECHAZADA, mantener candidata. No inventar una decisión. Para impacto REVISAR y plazo_dias=14, el Núcleo fija publicada_desde=now(), exigible_desde=publicada_desde + interval '14 days'. Verificar publicación, fechas y recibo persistido. Impacto NINGUNO usa plazo 0; si plazo no explícito se usa NUCLEO.PLAZO_IMPLEMENTACION_DIAS. No forzar sombra alterando fechas.
+4. **Exigible.** No abrir Issue ni ejecutar UPDATE para vencer sombra: la selección por fecha cambia automáticamente en exigible_desde; nueva regla NOT_DUE antes; una sucesora puede conservar predecesora exigible por cadena exacta. Releer paquete en fecha autorizada, comprobar exigibilidad, binding y evidencia. Mantener pines de corridas en curso. P3 aplicará solo tras barrera de admisión y ausencia de ejecuciones, CLAIM y leases de la revisión anterior; plazo vencido por sí solo no habilita P3. Para extender sombra, revisión nueva.
+5. **Deprecar (§1.7).** Reconciliar dependientes, candidata, autoridad y pin publicado; wrapper valida package_sha256 y traduce a version_sha256 (hash0), verificado en fuente publicada. Enviar deprecar por §1.3; exigir DEPRECADA, cierre vigente_hasta, nucleo_deprecaciones y recibo G05. La prueba de puerta histórica no acredita un caso live OIDC; reconciliar antes de declarar cierre.
+6. **Retirar.** La identidad DEPRECADA sale de selección CURRENT y conserva historial; comprobar ausencia de selección, referencias y consumidores activos, mantener recuperación PINNED. RETIRADA existe en catálogo de estados, pero no se encontró puerta de retiro de regla ni op=retirar en wrapper/G05; **pendiente de ruta gobernada**, no inventar automatización ni borrar registros. El agente detiene esta transición con diagnóstico y evidencia hasta homologación de ruta. No equivale deprecar a RETIRADA.
+
+### 3.2. Ejemplo real: ENF_CI_PENDING (payload candidato, no ejecución)
+
+Fuente exacta: [ci_pending.json](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/f5269857d2ff4676bb68aa6682053c9fe41ee0f1/sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/ci_pending.json) (incluye origen.proponente GPT). Reglas hermanas ci_stalled.json y ci_rejected.json en la misma ruta. Familia TIMEOUT_RETRY, clase TRANSVERSAL, naturaleza CONDUCTA, código TIMEOUT_RETRY_CI_PENDING, autoridad POL-LF-NATIVE-CONTINUATION, sombra 14 días. Casos reales del candidato: NONTERMINAL a 1799 s → true, 1800/1801 s → false; UNDETERMINED → true; TERMINAL_PASS/PASE_REJECTED → false. Pruebas usan expresiones relativas al parámetro, no literales fijos. No usar estos datos como evidencia de corrida live.
+
+Comandos de referencia para el agente autorizado (no ejecutar en borrador):
+
+```bash
+set -euo pipefail
+repo=cristhianlujan/claude-persona-lf-patch
+test "$(gh api user --jq .id)" = 259964988
+merge_sha=$(gh api "repos/$repo/pulls/6037" --jq 'select(.merged == true) | .merge_commit_sha')
+test -n "$merge_sha"
+test "$(gh api "repos/$repo/pulls/6041" --jq .merged)" = true
+# Exigir además readback PASS de Train, deploy y G05 ambas ramas.
+dir=sandbox/lf_contract_gate_test/nucleo_ci/r_p2b
+gh api --method GET "repos/$repo/contents/$dir/ci_pending.json" -f ref="$merge_sha" --jq .content | base64 -d > proponer.json
+jq -e '.op=="proponer" and .regla=="ENF_CI_PENDING" and .expected_version==0 and .expected_hash==null and .payload.origen.proponente=="GPT"' proponer.json >/dev/null
+# Antes de abrir: reconciliar título/cuerpo, eventos, candidato, pin y envíos previos.
+# Solo tras constatar ausencia de envío previo, ejecutar:
+number=$(gh api --method POST "repos/$repo/issues" -f title="R-P2b proponer ENF_CI_PENDING @$merge_sha" -f body="$(cat proponer.json)" --jq .number)
+gh api --method POST "repos/$repo/issues/$number/labels" -f 'labels[]=lf-profile-resume-governed'
+```
+
+El agente enumera Issues con `gh api --paginate "repos/$repo/issues?state=all&per_page=100"`, filtra título/cuerpo exactos y coteja eventos con `gh api "repos/$repo/issues/$number/events"`. Reutiliza solicitud existente sin modificar cuerpo; no reetiqueta mientras la corrida sea incierta. Para reintento sin efecto comprobado y autorizado, retirar/reponer etiqueta y recuperar nuevo run; no reemitir propuesta ya registrada con pin 0. Enumerar corridas con `gh api --paginate "repos/$repo/actions/workflows/lf-edge-deploy-credential-readback.yml/runs?event=issues&per_page=100"`, correlacionar actor, evento, etiqueta, tiempo, hash canónico y run/intento; no tomar simplemente último run. `gh run view "$run" --repo "$repo" --json status,conclusion,jobs` y `gh run download "$run" --repo "$repo" -n "profile-native-output-$run" -D "$dest"`. Leer profile-native-continuation.json o JSON phase=NUCLEO_RULE del log. Exigir success, verified=true, reply.outcome=OK, receipt exacto y disposición esperada, reconciliar con lf_eventos.
+
+Para juzgar, promover y deprecar el agente reutiliza el mismo envío Issue/label/recuperación, con título único por op, regla, versión y merge SHA; cuerpo generado por `jq` desde readback, nunca hashes inventados:
+
+```bash
+# Variables version/package_sha256 recuperadas de recibo CANDIDATA reconciliado.
+# juicio.json lo produce el revisor independiente sobre el paquete real,
+# no este ejemplo. Debe contener la rúbrica y evidencia auténticas.
+jq -e --arg hash "$package_sha256" '.regla=="ENF_CI_PENDING" and .hash_evaluado==$hash and .juez=="CLAUDE" and .modo=="INDEPENDIENTE" and .revisor_es_productor==false' juicio.json >/dev/null
+jq -n --argjson v "$version" --arg h "$package_sha256" --slurpfile j juicio.json '{schema_version:"LF_NUCLEO_RULE_REQUEST_V1",op:"juzgar",regla:"ENF_CI_PENDING",expected_version:$v,expected_hash:$h,payload:$j[0]}' > juzgar.json
+# Después de readback JUICIO_REGISTRADO + PASS vigente:
+jq -n --argjson v "$version" --arg h "$package_sha256" '{schema_version:"LF_NUCLEO_RULE_REQUEST_V1",op:"promover",regla:"ENF_CI_PENDING",expected_version:$v,expected_hash:$h,payload:{}}' > promover.json
+# Deprecación solo tras verificar pin publicado, dependencias y autoridad.
+# autoridad/motivo provienen de decisión autorizada y pin publicado actual.
+jq -n --argjson v "$version" --arg h "$package_sha256" --arg a "$autoridad" --arg m "$motivo" '{schema_version:"LF_NUCLEO_RULE_REQUEST_V1",op:"deprecar",regla:"ENF_CI_PENDING",expected_version:$v,expected_hash:$h,payload:{autoridad:$a,motivo:$m}}' > deprecar.json
+```
+
+El procedimiento completo de #6037 está en su [README candidato](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/f5269857d2ff4676bb68aa6682053c9fe41ee0f1/sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/README.md) y el contrato de juicio de #6041 en [r_p2a](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/e0db8c70e21596f1e7c63b83e3125cf37a7780ed/sandbox/lf_contract_gate_test/nucleo_ci/r_p2a/README.md). Esta guía manda la reconciliación actual: origen.proponente ya está en los tres payloads; no reescribirlos.
+
+
+### 3.3. Ciclo, auditoría y readback
 
 ```text
 NUEVA → CANDIDATA → juicio exacto → evaluación / decisión → PUBLICADA en sombra
@@ -247,16 +1232,8 @@ FROM plataforma.nucleo_juicios WHERE regla='ENF_CI_PENDING';
 
 Tras promoción inmediata exigir publicada, plazo_ok y en_sombra verdaderos, ETAPA.ADMISION/HEREDA; tras fecha exigible, verificar nueva selección por nodo y transición exacta. Comparar versión/hash con recibos, juicio con package_sha256 (no confundir con version_sha256); un evento por run/intento, recibo íntegro, sin cambios a versiones ajenas. Verificar G05 en puerta autorizada, no simular validación mediante lectura de una etiqueta. Tras deprecación readback adicional de nucleo_deprecaciones y ausencia de CURRENT; historial permanece.
 
-## 7. Límites y qué NO hace
 
-- Núcleo es PDP, PEP aplica; los flags de cálculo no confieren autoridad de efecto, de contexto ni de hechos. No se publica por escribir documentación, obtener CI verde o registrar candidatura. D06/D07 y sus corridas actuales no se modifican por este PR.
-- #6031 amplía vocabulario de CONDUCTA (mantiene BLOQUEAR, RECHAZAR, AVISAR, EXIGIR, PERMITIR, OCULTAR, MOSTRAR y agrega ESPERAR/CORREGIR); DEFINICION conserva CALCULAR, CLASIFICAR, DEFINIR, FORMATEAR. #6032 detecta incompatibilidad PERMITIR vs BLOQUEAR/ESPERAR/CORREGIR en mismo nodo, incluso distinta clave/familia. Solver determinista limitado a gramática acreditada; fuera de ella UNDETERMINED bloqueante, no prueba SAT aritmético general. TRANSVERSAL solo GLOBAL/AMBITO; HEREDA no amplía automáticamente a GLOBAL.
-- #6033 no ofrece juzgar ni retirar; #6041 pendiente. OIDC acredita dueño y workflow, no identidad criptográfica del modelo. Independencia declarada y control de proponente/juez son distintos de atestación del LLM.
-- G05 comprueba forma; no consulta GitHub, no autentica por sí mismo CALLER_EVIDENCE ni certifica que informe copiado sea completo. No inventar hechos, validaciones, hashes, juicios, recibos, fechas ni autorizaciones.
-- No ejecutar DDL/DML de migración por SQL Editor, psql o MCP; instalación por Train. Operaciones por Issue/OIDC autorizado, lectura por permisos vigentes. No conceder EXECUTE alternativo, no borrar historial ni usar costoso fallback. No simular retiro o resolver divergencia de hash cambiando los datos originales.
-- La ausencia de grupo exigible, regla UNBOUND o evidencia inválida no significa PASS. Las tres candidatas de CI aún requieren binding P3. ESPERAR preserva continuidad/checkpoint; CORREGIR llama reparación autorizada y revalida, no cierra el turno. PASE mantiene juicio final. No se presume P3 operativo.
-
-## 8. Cómo agregar un PEP nuevo que consuma el paquete
+### 3.4. Incorporar PEP nuevo
 
 1. Declarar nodo MODULO.* bajo AMBITO apropiado en nucleo_nodos por ruta constructiva autorizada; comprobar jerarquía, identidad estable, alcance y herencia. Si código de error nuevo, familia activa (o NUCLEO_ histórico), puerta MODULO.* registrada, significado y acción >=10 caracteres. No alterar árbol o catálogo con escritura directa.
 2. Definir contrato de evento/paso, ocurrencia, effect_scope, productor/ref de cada hecho, esquema G05 y límites de autoridad. Registrar hechos/unidades, vocabulario de familia y parámetros en catálogos vigentes; seleccionar regla por alcance, no literal de operación. Proponer reglas y aplicabilidad por ruta del apartado 4.
@@ -266,4 +1243,22 @@ Tras promoción inmediata exigir publicada, plazo_ok y en_sombra verdaderos, ETA
 6. Calificar sucesor en sandbox y pasar PASE. Para corte, barrera de admisión compartida y condición verificable cero ejecuciones, CLAIM y leases activos de revisión anterior; revalidar bajo barrera para evitar carreras y activar automáticamente por ruta gobernada, con recibo y readback. Si hay actividad o evidencia insuficiente conservar revisión anterior. P3 implementará este patrón para D06.
 7. Actualizar este contrato de consumo con PR, revisión, esquemas, errores, pasos y pruebas nuevas (checklist de auditoría punto 9). No cerrar ni marcar consumo acreditado sin evidencia efectiva.
 
-Fuentes publicadas: [P1](../../../supabase/migrations/20261216230000_lf_nucleo_rules_as_data_p1_v1.sql), [P1b](../../../supabase/migrations/20261216232000_lf_nucleo_rules_as_data_p1b_v1.sql), [P2](../../../supabase/migrations/20261216234500_lf_nucleo_rules_as_data_oidc_v1.sql), [herramienta común](../../../sandbox/lf_contract_gate_test/transversal_assets/validation_report/README.md), [estándar constructivo](../../lf_construction_standard_v1.md). Firmas, estados, esquema G05 y catálogo contrastados por lectura de Supabase. Pendientes: [P2b](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6037), [P2a](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6041); verificar su orden y readback antes de cambiar estado.
+
+## 4. Límites y pendientes
+
+- #6037 y #6041 no mergeados al corte; publicar primero #6037, sincronizar #6041 con main y probar conteo/preservación de ramas G05 incluida CI y juzgar. No marcar ready por este documento.
+- P3 diseño aceptado; no construcción/activación hasta cero ejecuciones, CLAIM y leases de revisión anterior bajo barrera. Las tres fichas CI carecen de binding de aplicabilidad; el consumo exigible requiere material y hechos no nulos. ESPERAR conserva checkpoint, CORREGIR usa D07 autorizado sin cerrar turno.
+- Núcleo calcula, no otorga autoridad; G05 valida forma, no autenticidad/completitud ni independencia criptográfica del modelo. La contradicción de #6032 se limita a gramática acreditada (boolean/text =/!=, parámetros escalares); otros casos UNDETERMINED bloqueante.
+- RETIRADA existe como estado, pero no se halló operación retirar gobernada; no simular retiro con UPDATE/DELETE, ni equiparar DEPRECADA con RETIRADA. No hay nueva infraestructura ni cambio D06/D07.
+- Corrección de v1: el wrapper publicado invoca deprecar con hash0 de versión; no package0. Se elimina el supuesto bloqueo de traducción. La acreditación del ejemplo exitoso de deprecación OIDC live no está disponible; readback count(nucleo_deprecaciones)=0. El test histórico de puerta tiene aserciones pero no se recuperó evidencia terminal específica. Los ejemplos de mutación exitosa del wrapper proponer/promover están acreditados en sandbox candidato #6041, no como recorrido live de #6033. Otros ejemplos de guardas inferidos de definición están identificados como tales. No declarar punto 9 aprobado antes de completar las pruebas requeridas por el revisor.
+- No DDL/DML directo, secretos, concesión de permisos, tokens pagados, fixtures de evidencia productiva ni reescritura histórica. Instalación por Train; efectos por puerta autorizada. 
+
+## 5. Historial de cambios
+
+| Versión | PR | Cambio |
+|---|---|---|
+| v1.0 | #6043 / 9ea4a9e2 | Ocho secciones, catálogo y receta CI, primera documentación. |
+| v2.0 | #6043 / este commit | Plantilla API 0–5; firmas/ACL, parámetros, respuesta, errores por interfaz, ejemplos y evidencia PG17/readback; corrección de hash de deprecación. |
+| Siguiente | #6037 / #6041 / P3 | Actualizar esta referencia con estado efectivo, compatibilidad G05, ejemplos reales y recibos acreditados en cada PR; no anticipar publicación. |
+
+Fuentes: [P1](../../../supabase/migrations/20261216230000_lf_nucleo_rules_as_data_p1_v1.sql), [P1b](../../../supabase/migrations/20261216232000_lf_nucleo_rules_as_data_p1b_v1.sql), [P2](../../../supabase/migrations/20261216234500_lf_nucleo_rules_as_data_oidc_v1.sql), [MN2](../../../supabase/migrations/20261210121000_lf_nucleo_plataforma_aplicabilidad_autonoma_v1.sql), [MN2 tests](../../../sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql), [estándar](../../lf_construction_standard_v1.md).
