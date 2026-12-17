@@ -8,6 +8,14 @@ def qualify(root, query, migration, replay_inputs):
     p4 = runpy.run_path(str(here / "nucleo_ci/d06_live_pg17.py"))
     common = runpy.run_path(str(here / "transversal_assets/validation_report/validation_report.py"))
     baseline = p4["replay"](query, replay_inputs)
+    # P4's shared type dispatcher resolves regprocedure constants even in a
+    # non-EVALUATOR branch. Hydrate the exact existing evaluator entrypoints
+    # in the disposable clone; do not replace the dispatcher or stub PASS.
+    evaluator, = migration.parent.glob("*_lf_evaluator_independent_revision_v1.sql")
+    ev = evaluator.read_text()
+    start = ev.index("CREATE FUNCTION private.lf_evaluator_contract_v1")
+    end = ev.index("INSERT INTO private.lf_component_types_v1", start)
+    query("SET check_function_bodies=off;\n"+ev[start:end].replace("CREATE FUNCTION","CREATE OR REPLACE FUNCTION"))
     # Hydrate the FACT_PRODUCER type from its exact existing base migration.
     # The P4 clone has only the VALIDATOR fixture; no additional live authority.
     source, = migration.parent.glob("*_lf_component_fact_producer_base_v1.sql")
