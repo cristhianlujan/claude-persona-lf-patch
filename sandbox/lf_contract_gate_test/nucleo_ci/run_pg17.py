@@ -1695,6 +1695,18 @@ INSERT INTO transversal.decision_log VALUES
                 if r_p2_result.returncode or "R_P2_PG17_PASS 12/12" not in r_p2_result.stderr:
                     raise RuntimeError("R_P2_PG17_FAILED")
             if path.name.endswith("_lf_nucleo_ci_observation_v1.sql"):
+                # Hydrate the existing timestamp parser only if the isolated
+                # catalog lacks it. Replay its exact prior source, not a
+                # rewritten candidate validator or a substitute parser.
+                if psql(name, "SELECT to_regprocedure('private.fn_lf_try_timestamptz(text)') IS NULL;").stdout.strip() == "t":
+                    dependency = (ROOT / "sandbox/lf_contract_gate_test/PR93_V7_RUNTIME_BASE.sql").read_text(encoding="utf-8")
+                    first = "create or replace function private.fn_lf_try_timestamptz(p_value text)"
+                    if dependency.count(first) != 1:
+                        raise RuntimeError("R_P2B_TIMESTAMP_DEPENDENCY_SOURCE_UNRESOLVED")
+                    a = dependency.index(first)
+                    b = dependency.index("$function$;", a) + len("$function$;")
+                    psql(name, dependency[a:b])
+                    print("R_P2B_TIMESTAMP_DEPENDENCY_HYDRATED exact prior source", flush=True)
                 requests = [json.loads((HERE / "r_p2b" / file).read_text(encoding="utf-8"))
                             for file in ("ci_pending.json", "ci_stalled.json", "ci_rejected.json")]
                 source = (ROOT / "supabase/tests/lf_nucleo_ci_observation_pg17.sql").read_text(encoding="utf-8")
@@ -2322,8 +2334,42 @@ def run_creator_flexible_r02():
     report.raise_if_failed()
     print("R02_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
 
+# R03 graph qualification, using the established component registry carrier.
+def run_creator_flexible_r03():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r03_v1\.sql", path) for path in changed):
+        return
+    sources = list(MIG.glob("*_lf_creator_flexible_r03_v1.sql"))
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("legacy_explicit_order_and_judges", "mixed_legacy_and_explicit",
+                "all_failures_cycle_inactive_missing_major_order", "absent_and_ambiguous_order", "scale_120_steps")
+    report = common["ValidationReport"](("source", "carrier", *expected), name="creator-flexible-r03")
+    report.check("source", len(sources) == 1, "R03_SOURCE_NOT_UNIQUE", {"action": "Resolve the single exact R03 migration"})
+    if len(sources) == 1:
+        with tempfile.TemporaryDirectory(prefix="lf-r03-graph-pg17-") as tmp:
+            run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+            result = run_cmd(["node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"),
+                str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
+                str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json")], check=False)
+        print(result.stdout + result.stderr, flush=True)
+        report.check("carrier", result.returncode == 0 and "PASS PG17" in result.stdout,
+                     "R03_PG17_CARRIER_FAILED", {"action": "Correct causal PG17 failure and rerun"})
+        lines = result.stdout.splitlines()
+        for case in expected:
+            report.check(case, lines.count("R03_PG17_PASS " + case) == 1,
+                         "R03_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact missing case"})
+    else:
+        for domain in ("carrier", *expected):
+            report.check(domain, False, "R03_SOURCE_UNAVAILABLE", {"action": "Restore exact migration and rerun"})
+    report.raise_if_failed()
+    print("R03_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
+
 if __name__ == "__main__":
     from pase_recovery import runtime
     with runtime() as admitted_recovery:
         main(admitted_recovery=admitted_recovery)
         run_creator_flexible_r02()
+        run_creator_flexible_r03()
