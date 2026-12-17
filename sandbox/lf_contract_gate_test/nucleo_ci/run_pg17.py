@@ -2309,8 +2309,33 @@ def run_creator_flexible_r02():
     report.raise_if_failed()
     print("R02_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
 
+
+# R06 runs its independent live-policy snapshot carrier (no live writes).
+def run_creator_flexible_r06():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r06_v1\.sql", path) for path in changed):
+        return
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("equivalence_10_profiles", "late_binding", "precedence_and_exclusion", "fail_closed_and_reference_integrity", "read_only_acl")
+    report = common["ValidationReport"](("carrier", *expected), name="creator-flexible-r06")
+    with tempfile.TemporaryDirectory(prefix="lf-r06-skills-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_creator_flexible_r06_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist")], check=False)
+    print(result.stdout + result.stderr, flush=True)
+    report.check("carrier", result.returncode == 0, "R06_PG17_CARRIER_FAILED", {"action": "Correct the exact causal regression"})
+    lines = result.stdout.splitlines()
+    for case in expected:
+        report.check(case, sum(line.startswith("R06_PG17_PASS " + case) for line in lines) == 1,
+                     "R06_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact case"})
+    report.raise_if_failed()
+    print("R06_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
+
 if __name__ == "__main__":
     from pase_recovery import runtime
     with runtime() as admitted_recovery:
         main(admitted_recovery=admitted_recovery)
         run_creator_flexible_r02()
+        run_creator_flexible_r06()
