@@ -273,6 +273,7 @@ BEGIN
  -- Existing five-second dispatch polling; exponential backoff capped at 30 s.
  delay0:=CASE WHEN streak0>0 THEN least(30,5*(1<<least(streak0-1,3))) ELSE 5 END;
  source_reason0:=CASE WHEN source_verified THEN pkg#>>'{observation_projection,reason}' ELSE p_source->>'code' END;
+ IF source_verified AND EXISTS(SELECT 1 FROM jsonb_array_elements(pkg->'applied') v WHERE v->>'code'='TIMEOUT_RETRY_CI_STALLED') THEN source_reason0:='CI_STALLED'; END IF;
  IF NOT source_verified AND (due0 OR effective0 IS DISTINCT FROM 'LEGACY') THEN
   -- A foreign/invalid observation is rejected; temporary read failures have
   -- an automatic next tick and a fixed expiration, not an accreditation loop.

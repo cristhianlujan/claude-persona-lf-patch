@@ -2354,6 +2354,12 @@ END $normative_promote$;
                          "D06_P3B_FIXTURE_RESIDUE", {"action":"Rollback all isolated fixtures."})
             print("D06_P3B_PG17_CASES " + str(sum(row.get("ok") is True for row in rows)) + "/" + str(len(cases)), flush=True)
             report.raise_if_failed()
+            tick=run_cmd([sys.executable, "-m", "unittest", "discover", "-s",
+                str(HERE.parent / "profile_execution_runtime"), "-p", "test_profile_resume_issue_request.py", "-k", "test_p3b_ci_tick"], check=False)
+            print(tick.stdout + tick.stderr, flush=True)
+            if tick.returncode or "Ran 3 tests" not in tick.stderr or "OK" not in tick.stderr:
+                raise RuntimeError("D06_P3B_DISPATCH_TICKS_FAILED: Correct bounded tick transport and rerun.")
+            print("D06_P3B_DISPATCH_TICKS_PASS 3/3", flush=True)
         # The authenticated native carrier can consume the exact same replay
         # without the synthetic P3 publications. The ordinary PASE path below
         # still runs every candidate and legacy test.

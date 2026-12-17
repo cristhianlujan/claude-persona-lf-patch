@@ -86,7 +86,8 @@ DECLARE requests jsonb:=current_setting('lf.r_p2b_requests')::jsonb;
  report0 jsonb:='{"verdict":"FAIL","failures":[{"domain":"G05","code":"SHAPE_FAIL","action":"Correct shape"},{"domain":"PG17","code":"TEST_FAIL","action":"Correct test"}],"failure_count":2,"domains_not_run":[]}';
 BEGIN
  obs:=subject0||jsonb_build_object('evidence_schema_version','ci-run-observation/v1','status','in_progress','conclusion',NULL,
- 'created_at','2026-12-01T00:00:00Z','observed_at','2026-12-01T00:00:01Z','validation_report',NULL);
+ 'created_at',to_char((date_trunc('second',clock_timestamp())-interval '1 second') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+ 'observed_at',to_char(date_trunc('second',clock_timestamp()) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),'validation_report',NULL);
  good:=obs||'{"status":"completed","conclusion":"success"}';
  BEGIN
   PERFORM pg_temp.p3b_fixture_publish(requests->0->'payload',context0,14);
@@ -110,8 +111,9 @@ BEGIN
    jsonb_build_object('name','wrong_subject','observation',good||'{"run_id":"9002"}','expect','REPAIR','effect','CORREGIR'),
    jsonb_build_object('name','invalid_claim','observation','{"status":"success"}'::jsonb,'expect','REPAIR','effect','CORREGIR'),
    jsonb_build_object('name','wrong_sha','observation',good||jsonb_build_object('head_sha',repeat('f',40)),'expect','REPAIR','effect','CORREGIR'),
-   jsonb_build_object('name','stalled','observation',obs||jsonb_build_object('observed_at',
-      to_char(('2026-12-01 00:00:00+00'::timestamptz+threshold0*interval '1 second') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')),
+   jsonb_build_object('name','stalled','observation',obs||jsonb_build_object('created_at',
+      to_char((date_trunc('second',clock_timestamp())-threshold0*interval '1 second') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+      'observed_at',to_char(date_trunc('second',clock_timestamp()) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')),
      'expect','REPAIR','effect','CORREGIR')
   )) LOOP
    name0:=case0->>'name';
@@ -189,8 +191,9 @@ BEGIN
    INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion) VALUES
     (payload->>'codigo_resultado','MODULO.D06','Fixture P3b de efecto '||name0,'Resolver condición y conservar el gate previo.');
    PERFORM pg_temp.p3b_fixture_publish(payload,context0,0);
-   good:=obs||jsonb_build_object('status','completed','conclusion','success','observed_at',
-    to_char(('2026-12-01 00:00:00+00'::timestamptz+(threshold0+(case0->>'offset')::int)*interval '1 second') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'));
+   good:=obs||jsonb_build_object('status','completed','conclusion','success','created_at',
+    to_char((date_trunc('second',clock_timestamp())-(threshold0+(case0->>'offset')::int)*interval '1 second') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+    'observed_at',to_char(date_trunc('second',clock_timestamp()) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'));
    INSERT INTO pg_temp.p3b_provider VALUES('ZZT-P3B',name0,good,subject0);
    r:=pg_temp.p3b_call('ZZT-P3B',name0,good);
    RAISE NOTICE 'D06_P3B_CASE %',jsonb_build_object('name',name0,'ok',

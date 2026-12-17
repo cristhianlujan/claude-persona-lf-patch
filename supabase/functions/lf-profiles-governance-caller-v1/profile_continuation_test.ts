@@ -1,3 +1,6 @@
+import {verifyCiRun,type CiSubject} from "./verified_ci_run.ts";
+import {handleHarnessLifecycle} from "./harness_lifecycle.ts";
+import {githubActionsJson,installationActionsReader} from "../_shared/lf_github_actions_reader.ts";
 import {resolveOidcIdentity, type CallerConfig} from "./caller.ts";
 import {deriveSuccessorId,trustedSuccessorContext,verifyEffectSkillSourceQa,creatorContinuityBlockCode,creatorRequiredFilesComplete,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
 
@@ -2231,4 +2234,101 @@ Deno.test("creator generic phase4 checkpoint: persist, restore, replay and fail 
  mode="source-drift";const sourceDrift=await request({...append,batch_index:2});eq(sourceDrift.body.code,"CREATOR_PHASE4_CHECKPOINT_CURSOR_OR_SOURCE_MISMATCH");
  mode="opener-mismatch";const denied=await request(read);eq(denied.status,403);
  eq(writes,1);eq(seq,1);eq(leased,false);eq(releases,6);eq(decides>6,true);
+});
+
+const ciSubject:CiSubject={repository:"test/lf",pr:37,head_sha:"a".repeat(40),workflow_ref:".github/workflows/pase.yml",check_name:"PASE",event:"pull_request",run_id:"9001",run_attempt:1};
+const ciNow=()=> "2026-12-17T02:00:01Z";
+function ciFixture(status="in_progress",conclusion:any=null,overrides:Record<string,unknown>={}){
+  const calls:string[]=[];
+  const run={id:9001,repository:{full_name:ciSubject.repository},head_repository:{full_name:ciSubject.repository},
+    head_sha:ciSubject.head_sha,path:ciSubject.workflow_ref,event:ciSubject.event,run_attempt:1,
+    pull_requests:[{number:ciSubject.pr,head:{sha:ciSubject.head_sha}}],status,conclusion,created_at:"2026-12-17T02:00:00Z",...overrides};
+  const jobs=[{id:101,run_id:9001,head_sha:ciSubject.head_sha,run_attempt:1,name:"PASE",status,conclusion,
+     steps:conclusion==="failure"?[{number:1,name:"G05",status:"completed",conclusion:"failure"},{number:2,name:"PG17",status:"completed",conclusion:"failure"}]:[]}];
+  if(conclusion==="failure")jobs.push({id:102,run_id:9001,head_sha:ciSubject.head_sha,run_attempt:1,name:"Parity",status,conclusion,steps:[{number:1,name:"Compare migration",status:"completed",conclusion:"failure"}]});
+  return {calls,gh:async(path:string)=>{calls.push(path);
+    if(path==="/actions/runs/9001")return run;
+    if(path==="/pulls/37")return {number:37,head:{sha:ciSubject.head_sha,repo:{full_name:ciSubject.repository}},base:{repo:{full_name:ciSubject.repository}}};
+    if(path==="/actions/runs/9001/attempts/1/jobs?per_page=100&page=1")return {total_count:jobs.length,jobs};
+    throw Error("CI_UNEXPECTED_FIXTURE_PATH");
+  }};
+}
+Deno.test("P3b server CI pending reads exact run, PR and attempt jobs",async()=>{
+  const f=ciFixture(),got=await verifyCiRun({subject:ciSubject,gh:f.gh,now:ciNow});
+  eq(got.state,"VERIFIED");eq(got.source,"SERVER_GITHUB_PUBLIC");
+  eq((got.observation as any).status,"in_progress");
+  eq((got.observation as any).validation_report,null);
+  eq(f.calls,["/actions/runs/9001","/pulls/37","/actions/runs/9001/attempts/1/jobs?per_page=100&page=1"]);
+});
+Deno.test("P3b server CI terminal success exact scope",async()=>{
+  const f=ciFixture("completed","success"),got=await verifyCiRun({subject:ciSubject,gh:f.gh,now:ciNow});
+  eq(got.state,"VERIFIED");eq((got.observation as any).conclusion,"success");
+});
+Deno.test("P3b server CI preserves every failed job and step, never calls logs",async()=>{
+  const f=ciFixture("completed","failure"),got=await verifyCiRun({subject:ciSubject,gh:f.gh,now:ciNow});
+  eq(got.state,"VERIFIED");const report=(got.observation as any).validation_report;
+  eq(report.source,"GITHUB_ACTIONS_JOBS_AND_STEPS");eq(report.failure_count,5);
+  eq(report.failures.map((x:any)=>[x.job_id,x.step_number??null]),[[101,null],[101,1],[101,2],[102,null],[102,1]]);
+  eq(f.calls.some(p=>p.includes("logs")),false);
+});
+Deno.test("P3b server CI rejects distinct HEAD, workflow, event, attempt and PR without backup",async()=>{
+  for(const wrong of [{head_sha:"f".repeat(40)},{path:".github/workflows/other.yml"},{event:"push"},{run_attempt:2},{pull_requests:[]}]){
+    const f=ciFixture("completed","success",wrong);let fallback=0;
+    const got=await verifyCiRun({subject:ciSubject,gh:f.gh,backup:async()=>{fallback++;return null},now:ciNow});
+    eq(got.state,"REJECTED");eq(got.verified,false);eq(got.code,"CI_SUBJECT_MISMATCH");eq(fallback,0);
+  }
+});
+Deno.test("P3b public reader rate limit uses existing installation-token reader",async()=>{
+  const f=ciFixture();const seen:string[]=[];
+  const mock=async(input:string|URL|Request,init?:RequestInit)=>{
+    const url=new URL(String(input));const headers=new Headers(init?.headers);
+    seen.push(url.pathname);
+    if(headers.get("authorization")!=="Bearer fixture-installation")return new Response("{}",{status:429});
+    if(url.pathname==="/installation/repositories")return new Response(JSON.stringify({repositories:[{full_name:ciSubject.repository}]}));
+    const data=await f.gh(url.pathname.slice(("/repos/"+ciSubject.repository).length)+url.search);
+    return new Response(JSON.stringify(data));
+  };
+  const got=await verifyCiRun({subject:ciSubject,now:ciNow,
+    gh:(path)=>githubActionsJson(mock,"https://api.github.com/repos/"+ciSubject.repository+path,undefined,"GITHUB_PUBLIC_READBACK"),
+    backup:installationActionsReader(mock,ciSubject.repository,"fixture-installation")});
+  eq(got.state,"VERIFIED");eq(got.source,"SERVER_BROKER_V2_INSTALLATION_READER");
+  eq((got.read_failures as any[])[0].code,"GITHUB_PUBLIC_READBACK_429");
+  eq(seen.filter(p=>p==="/installation/repositories").length,1);
+});
+Deno.test("P3b server CI both readers down produces explicit failure without fabricated evidence",async()=>{
+  const got=await verifyCiRun({subject:ciSubject,gh:async()=>{throw Error("GITHUB_PUBLIC_READBACK_429")},
+    backup:async()=>{throw Error("GITHUB_AUTH_READBACK_503")},now:ciNow});
+  eq(got.state,"UNAVAILABLE");eq(got.verified,false);eq(got.observation,undefined);
+  eq((got.read_failures as any[]).map(x=>x.code),["GITHUB_PUBLIC_READBACK_429","GITHUB_AUTH_READBACK_503"]);
+});
+Deno.test("P3b lifecycle: caller only names run, real G05 port before transition",async()=>{
+  const f=ciFixture(),calls:any[]=[];
+  const rpc=async(name:string,args:Record<string,unknown>)=>{
+    calls.push({name,args});
+    if(name==="lf_d06_ci_context_v1")return {result:{state:"READY",subject:ciSubject,
+      g05_verified:args.p_observation!==null,subject_verified:args.p_observation!==null}};
+    return {result:{decision:"WAIT",effect_authority:false}};
+  };
+  const identity={repository:ciSubject.repository,run_id:"77",workflow_sha:ciSubject.head_sha};
+  const respond=(b:Record<string,unknown>,status=200)=>new Response(JSON.stringify(b),{status});
+  const req={op:"transition_decide",execution_id:"EXEC-P3B",step_id:"intake",event:"ENTER",ci_run_id:"9001"};
+  const res=await handleHarnessLifecycle(req,rpc,identity,respond,{gh:f.gh,now:ciNow});
+  eq(res.status,200);eq(calls.map(x=>x.name),["lf_d06_ci_context_v1","lf_d06_ci_context_v1","lf_execution_transition_decide_v1"]);
+  eq(calls[0].args.p_observation,null);
+  eq(calls[1].args.p_observation,calls[2].args.p_facts.d06_ci_server.observation);
+  eq(calls[2].args.p_facts.d06_ci_server.source,"SERVER_GITHUB_PUBLIC");
+  const bad=await handleHarnessLifecycle({...req,facts:{ci_run_observation:{verified:true}}},rpc,identity,respond,{gh:f.gh,now:ciNow});
+  eq(bad.status,400);eq((await bad.json()).code,"CI_CALLER_OBSERVATION_FORBIDDEN");eq(calls.length,3);
+});
+Deno.test("P3b lifecycle rejects G05 failed evidence before normative transition",async()=>{
+  const f=ciFixture(),calls:any[]=[];
+  const rpc=async(name:string,args:Record<string,unknown>)=>{
+    calls.push({name,args});
+    if(name==="lf_d06_ci_context_v1")return {result:{state:"READY",subject:ciSubject,g05_verified:false,subject_verified:false}};
+    return {result:{decision:"REPAIR",effect_authority:false}};
+  };
+  const res=await handleHarnessLifecycle({op:"transition_decide",execution_id:"EXEC-P3B",step_id:"intake",event:"ENTER",ci_run_id:"9001"},
+    rpc,{repository:ciSubject.repository,run_id:"77"},(b,s=200)=>new Response(JSON.stringify(b),{status:s}),{gh:f.gh,now:ciNow});
+  eq(res.status,200);const server=calls[2].args.p_facts.d06_ci_server;
+  eq(server.state,"REJECTED");eq(server.code,"CI_G05_OR_SUBJECT_INVALID");eq(server.observation,undefined);
 });
