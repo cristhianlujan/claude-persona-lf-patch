@@ -858,12 +858,12 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
         exact=[hit for hit in knowledge["results"] if hit["basis"]!="FAMILY"]
         if exact:
             judge=getattr(adapter,"evaluate_knowledge",None)
-            require(callable(judge),"D07_EKB_APPLICABILITY_REQUIRED")
+            require(callable(judge),"GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED")
             for hit in exact:
                 decision=judge(incident,dict(hit))
                 require(isinstance(decision,dict) and type(decision.get("applicable")) is bool
                         and isinstance(decision.get("reason"),str) and decision["reason"].strip(),
-                        "D07_EKB_APPLICABILITY_REQUIRED")
+                        "GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED")
                 hit["applicability"]={"applicable":decision["applicable"],"reason":decision["reason"]}
         knowledge["error_sha256"]=incident["error_sha256"]
         knowledge["transition_receipt_sha256"]=order["transition_receipt_sha256"]

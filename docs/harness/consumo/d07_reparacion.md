@@ -22,14 +22,14 @@ El resultado de la proyección es un objeto con schema_version LF_D07_CI_REPAIR_
 
 | Código de transporte | Acción |
 |---|---|
-| D07_CI_ORDER_INVALID | Recuperar recibo oficial y todos los FAIL de validation_report, sin aplicar reparación. |
-| D07_RECOVERY_PORT_UNAVAILABLE | Acreditar el adaptador competente del mismo carrier y su presupuesto; no crear uno paralelo ni simular autoridad. |
-| D07_ADMITTED_RECOVERY_UNVERIFIED | Releer el pin/recibo y productor del incidente, sin reiniciar presupuesto. |
-| D07_REPAIR_BUDGET_EXHAUSTED | Consumir disposición gobernada de presupuesto; sin retry ni declaración de cierre. |
-| D07_REPAIR_NOT_REVALIDATED | Recuperar checkpoint del motor existente y su siguiente acción. |
-| D07_CI_REVALIDATION_REPAIR_REQUIRED | Reconciliar el recibo de recuperación y sucesión de run/attempt; no repetir literalmente. |
+| API_DATA_CONTRACT_D07_CI_ORDER_INVALID | Recuperar recibo oficial y todos los FAIL de validation_report, sin aplicar reparación. |
+| DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE | Acreditar el adaptador competente del mismo carrier y su presupuesto; no crear uno paralelo ni simular autoridad. |
+| GOVERNANCE_APPROVAL_D07_ADMITTED_RECOVERY_UNVERIFIED | Releer el pin/recibo y productor del incidente, sin reiniciar presupuesto. |
+| TIMEOUT_RETRY_D07_REPAIR_BUDGET_EXHAUSTED | Consumir disposición gobernada de presupuesto; sin retry ni declaración de cierre. |
+| FRESHNESS_INVALIDATION_D07_REPAIR_NOT_REVALIDATED | Recuperar checkpoint del motor existente y su siguiente acción. |
+| TIMEOUT_RETRY_D07_CI_REVALIDATION_REPAIR_REQUIRED | Reconciliar el recibo de recuperación y sucesión de run/attempt; no repetir literalmente. |
 
-Forma de respuesta de error (ejemplo contractual, no readback productivo): `{"outcome":"BLOCKED","code":"D07_RECOVERY_PORT_UNAVAILABLE","action":"Recover the existing admitted D07 carrier and its authoritative budget; do not infer repair from an OIDC transition receipt.","effect_authority":false,"terminal_response_allowed":false,"next_action":"RECOVER_AUTHORIZED_CONTINUATION","repair_order":"<objeto íntegro descrito arriba>","ci_tick_receipts":[],"d07_readbacks":[]}`. La orden no es un recibo D07. Los códigos de la frontera son candidatos de transporte; su homologación en Núcleo y la salida canónica BLOQUEAR quedan pendientes antes de activar. Sin tablas, sin DDL, sin modificación de #6055, sin workflow, sin publicación.
+Forma de respuesta de error (ejemplo contractual, no readback productivo): `{"outcome":"BLOCKED","code":"DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE","action":"Recover the existing admitted D07 carrier and its authoritative budget; do not infer repair from an OIDC transition receipt.","effect_authority":false,"terminal_response_allowed":false,"next_action":"RECOVER_AUTHORIZED_CONTINUATION","repair_order":"<objeto íntegro descrito arriba>","ci_tick_receipts":[],"d07_readbacks":[]}`. La orden no es un recibo D07. Los códigos de la frontera son candidatos de transporte; su homologación en Núcleo y la salida canónica BLOQUEAR quedan pendientes antes de activar. Sin tablas, sin DDL, sin modificación de #6055, sin workflow, sin publicación.
 
 ## 3. Aceptación restante
 Acreditar el port operativo y autoridad de acciones (incluido relanzamiento, no solo lectura), el linaje del nuevo run/attempt sin reset, el recibo D07 durable y retorno oficial a D06 para las cuatro causas, el bloqueo canónico por presupuesto agotado y no regresión. No promover reglas ni llamar a API pagada. `dec:espera` hasta verificar esos puntos.
@@ -156,9 +156,9 @@ Para una orden oficial, el adaptador de confianza debe derivar `observations` co
 |---|---|
 | NO_MATCH | Consulta válida sin filas activas con fuente. |
 | MATCHES | Devuelve código, motivo de coincidencia, fuente y hash. Una familia común es insuficiente. Para código o patrón se exige `adapter.evaluate_knowledge(incident, hit)` con booleano `applicable` y texto `reason`. |
-| D07_CI_DIAGNOSTICS_REQUIRED | Falta familia o lista válida de diagnósticos. |
-| D07_EKB_LOOKUP_FAILED | Lectura o estructura inválida. Detener antes de reservar. |
-| D07_EKB_APPLICABILITY_REQUIRED | Falta evaluación del adaptador. No aplicar la solución. |
+| API_DATA_CONTRACT_D07_CI_DIAGNOSTICS_REQUIRED | Falta familia o lista válida de diagnósticos. |
+| DEPENDENCIES_D07_EKB_LOOKUP_FAILED | Lectura o estructura inválida. Detener antes de reservar. |
+| GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED | Falta evaluación del adaptador. No aplicar la solución. |
 
 El campo `ekb` del resultado contiene consulta, hash, hallazgos y vínculo al error y transición. El pin conserva `ekb_sha256` y el consumidor lo vuelve a verificar. Una reconsulta de D06 con identidad de ocurrencia o sujeto distintos devuelve `CI_TICK_SUBJECT_CHANGED`. La sucesión requiere autorización explícita del productor.
 
@@ -206,6 +206,6 @@ La única migración de semillas valida identidad y autoridad del Train, conserv
 
 ## 8. Continuación por dependencia caída y retorno de CI
 
-La reconsulta de una ocurrencia ya registrada conserva el deadline y hace como máximo una recuperación adicional del transporte autenticado, dentro de ese plazo. Si la lectura vuelve a fallar, `HARNESS_CI_RECOVERY_CHECKPOINT` conserva orden, ocurrencia, recibos, readbacks D07 y acción; un timeout inicial sin ocurrencia no se reintenta a ciegas. Tras REVALIDATED, un retorno favorable exige un recibo nuevo, G05 y TERMINAL_PASS del sujeto exacto. El código D07_CI_RETURN_UNVERIFIED conserva la evidencia y deriva la reconciliación del carrier. El catálogo de códigos se prepara en la misma migración de semillas, no instala reglas ENF_CI_* ni modifica la guardia de fuente.
+La reconsulta de una ocurrencia ya registrada conserva el deadline y hace como máximo una recuperación adicional del transporte autenticado, dentro de ese plazo. Si la lectura vuelve a fallar, `HARNESS_CI_RECOVERY_CHECKPOINT` conserva orden, ocurrencia, recibos, readbacks D07 y acción; un timeout inicial sin ocurrencia no se reintenta a ciegas. Tras REVALIDATED, un retorno favorable exige un recibo nuevo, G05 y TERMINAL_PASS del sujeto exacto. El código FRESHNESS_INVALIDATION_D07_CI_RETURN_UNVERIFIED conserva la evidencia y deriva la reconciliación del carrier. El catálogo de códigos se prepara en la misma migración de semillas, no instala reglas ENF_CI_* ni modifica la guardia de fuente.
 
 La prueba de transporte usa el tick existente con dependencia caída y reconsulta en el plazo fijado; no representa activación del port OIDC ni sucesión entre intentos de GitHub. Estos dos puntos y el escritor de aprendizaje conectado al pipeline siguen como fronteras no acreditadas.

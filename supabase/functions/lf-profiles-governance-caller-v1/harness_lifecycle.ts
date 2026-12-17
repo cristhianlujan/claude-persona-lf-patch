@@ -163,7 +163,7 @@ export async function writeD07Learning(
       typeof approved.causa_raiz !== "string" || !approved.causa_raiz.trim() ||
       typeof approved.evidencia !== "string" || !approved.evidencia.trim() ||
       approved.source_ref !== verification.evidence_ref || typeof approved.source_ref !== "string" ||
-      !REF_RE.test(approved.source_ref)) throw new Error("D07_EKB_PROOF_REQUIRED");
+      !REF_RE.test(approved.source_ref)) throw new Error("GOVERNANCE_APPROVAL_D07_EKB_PROOF_REQUIRED");
 
   const marker = "[D07:" + receipt + "]";
   const matches = (row: Payload) => row.codigo === code && row.patron === pattern &&
@@ -171,7 +171,7 @@ export async function writeD07Learning(
     row.validacion === approved.validacion && ["ACTIVO","ACTIVE"].includes(String(row.estado).toUpperCase());
   const contains = (row: Payload) => typeof row.evidencia === "string" && row.evidencia.split("\n").includes(marker);
   const prior = await authority.read(code, pattern);
-  if (prior.length > 1 || (prior.length === 1 && !matches(prior[0]))) throw new Error("D07_EKB_CAUSE_CONFLICT");
+  if (prior.length > 1 || (prior.length === 1 && !matches(prior[0]))) throw new Error("API_DATA_CONTRACT_D07_EKB_CAUSE_CONFLICT");
   if (prior.length && contains(prior[0])) return {status:"ALREADY_RECORDED", code, receipt};
   const writer = await rpc("lf_write_pipeline_ekb_v1", {
     p_operation_code:"ESCRITURA_BASE_CONOCIMIENTO_LF", p_execution_id:executionId,
@@ -180,10 +180,10 @@ export async function writeD07Learning(
   if (writer.error || writer.result?.writer !== "public.lf_write_pipeline_ekb_v1" ||
       !writer.result.event_id || writer.result.error_code !== code ||
       writer.result.classification !== (prior.length ? "RECURRENCE" : "NEW_ERROR") ||
-      obj(writer.result.readback)?.source_ref !== approved.source_ref) throw new Error("D07_EKB_WRITER_REJECTED");
+      obj(writer.result.readback)?.source_ref !== approved.source_ref) throw new Error("GOVERNANCE_APPROVAL_D07_EKB_WRITER_REJECTED");
   const rows = await authority.read(code, pattern);
   if (rows.length !== 1 || !matches(rows[0]) || !contains(rows[0]) ||
       rows[0].source_ref !== approved.source_ref || rows[0].frecuencia !== writer.result.frequency_after)
-    throw new Error("D07_EKB_READBACK_FAILED");
+    throw new Error("API_DATA_CONTRACT_D07_EKB_READBACK_FAILED");
   return {status:"RECORDED",code,receipt,event_id:writer.result.event_id};
 }

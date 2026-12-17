@@ -48,9 +48,9 @@ class CIRecoveryBoundary(unittest.TestCase):
             return lookup(SimpleNamespace(sql=sql),"exec","step",["ERR","ERR"],"R2_NO_VE")
         self.assertEqual(read([])["status"],"NO_MATCH")
         for invalid in (None,{},[{}],RuntimeError("unavailable")):
-            with self.assertRaisesRegex(RuntimeError,"D07_EKB_LOOKUP_FAILED"):
+            with self.assertRaisesRegex(RuntimeError,"DEPENDENCIES_D07_EKB_LOOKUP_FAILED"):
                 read(invalid)
-        with self.assertRaisesRegex(ValueError,"D07_CI_DIAGNOSTICS_REQUIRED"):
+        with self.assertRaisesRegex(ValueError,"API_DATA_CONTRACT_D07_CI_DIAGNOSTICS_REQUIRED"):
             lookup(None,"exec","step",["ERR"],None)
 
 

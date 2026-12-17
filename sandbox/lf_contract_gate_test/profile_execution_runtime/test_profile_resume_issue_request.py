@@ -136,7 +136,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         code,reply=helper({"op":"transition_decide","execution_id":"EXEC-P3B","step_id":"intake",
                            "event":"ENTER","ci_run_id":"9001"},{"authorization":"Bearer fixture"},
                           send=send,now=lambda:now[0],sleep=sleep,refresh=lambda:{},persist=records.append)
-        self.assertEqual((code,reply["code"]),(409,"D07_RECOVERY_PORT_UNAVAILABLE"))
+        self.assertEqual((code,reply["code"]),(409,"DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE"))
         self.assertFalse(reply["terminal_response_allowed"])
         self.assertEqual(reply["repair_order"]["actions"][0]["code"],"TIMEOUT_RETRY_CI_READER_EXHAUSTED")
         self.assertEqual(reply["d07_readbacks"],[])

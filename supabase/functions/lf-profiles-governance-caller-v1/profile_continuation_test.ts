@@ -2339,6 +2339,6 @@ Deno.test("D07 rejects missing server proof before any EKB write",async()=>{
  const stopped=await persistD07Learning(config,async()=>{calls++;return new Response();},
    async()=>({executionId:"EXEC-X",receipt:"",pin:{},approved:{}}))
    .then(()=>"unexpected",e=>e.message);
- eq(stopped,"D07_EKB_PROOF_REQUIRED");
+ eq(stopped,"GOVERNANCE_APPROVAL_D07_EKB_PROOF_REQUIRED");
  eq(calls,0);
 });

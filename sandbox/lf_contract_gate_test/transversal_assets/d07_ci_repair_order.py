@@ -29,14 +29,14 @@ def project_ci_repair_order(request,transition):
     check("identity",text(request.get("execution_id")) and text(request.get("step_id"))
           and r.get("execution_id")==request.get("execution_id")
           and r.get("step_id")==request.get("step_id")
-          and r.get("event")==request.get("event"),"D07_CI_ORDER_IDENTITY_MISMATCH",
+          and r.get("event")==request.get("event"),"API_DATA_CONTRACT_D07_CI_ORDER_IDENTITY_MISMATCH",
           "Recover the exact execution, cursor and event from the transition recorder.")
     occ=obj(r.get("occurrence"))
     check("identity",text(occ.get("event_id")) and (not request.get("event_id")
-          or request["event_id"]==occ["event_id"]),"D07_CI_ORDER_OCCURRENCE_MISMATCH",
+          or request["event_id"]==occ["event_id"]),"API_DATA_CONTRACT_D07_CI_ORDER_OCCURRENCE_MISMATCH",
           "Recover the recorded occurrence; do not mint a new event.")
     check("receipt",sha(r.get("receipt_sha256")) and sha(ci.get("receipt_sha256"))
-          and sha(ci.get("package_digest")),"D07_CI_ORDER_RECEIPT_INVALID",
+          and sha(ci.get("package_digest")),"API_DATA_CONTRACT_D07_CI_ORDER_RECEIPT_INVALID",
           "Read back the canonical transition, CI receipt and rule package hashes.")
     check("normative",ci.get("schema_version")=="LF_D06_TRANSITION_CI_V1"
           and ci.get("decision")=="CORREGIR" and ci.get("transition_decision")=="REPAIR"
@@ -44,27 +44,27 @@ def project_ci_repair_order(request,transition):
           and ci.get("legacy_gate_preserved") is True and ci.get("legacy_decision")!="BLOCK"
           and r.get("effect_authority") is False and ci.get("effect_authority") is False
           and repair.get("effect_authority") is False and ci.get("terminal_response_allowed") is False,
-          "D07_CI_ORDER_NORMATIVE_INVALID",
+          "GOVERNANCE_APPROVAL_D07_CI_ORDER_NORMATIVE_INVALID",
           "Re-read the authorized CORREGIR receipt; never override a legacy BLOCK.")
     run=ci.get("requested_run_id"); subject=ci.get("expected_subject")
     verified=ci.get("source_verified"); source=ci.get("source_refs"); failures=ci.get("read_failures")
     check("source",isinstance(run,str) and re.fullmatch(r"[1-9][0-9]{0,14}",run)
           and (request.get("ci_run_id") is None or str(request["ci_run_id"])==run),
-          "D07_CI_ORDER_SUBJECT_MISMATCH","Recover the same CI run; do not replace its pin.")
+          "API_DATA_CONTRACT_D07_CI_ORDER_SUBJECT_MISMATCH","Recover the same CI run; do not replace its pin.")
     check("source",isinstance(source,list) and all(text(x) for x in source)
           and isinstance(failures,list) and all(isinstance(x,dict) for x in failures)
           and type(verified) is bool and type(ci.get("g05_verified")) is bool
           and (not verified or (ci.get("g05_verified") is True and isinstance(subject,dict)
                and subject.get("run_id")==run and text(ci.get("server_source")))),
-          "D07_CI_ORDER_SOURCE_INVALID",
+          "FRESHNESS_INVALIDATION_D07_CI_ORDER_SOURCE_INVALID",
           "Read the authenticated source, G05 and subject; retain unavailable-reader evidence.")
     actions=repair.get("actions")
-    check("actions",isinstance(actions,list) and bool(actions),"D07_CI_ORDER_ACTIONS_MISSING",
+    check("actions",isinstance(actions,list) and bool(actions),"API_DATA_CONTRACT_D07_CI_ORDER_ACTIONS_MISSING",
           "Recover all codes and corrective actions from the normative receipt.")
     if isinstance(actions,list):
         for index,item in enumerate(actions):
             check("actions",isinstance(item,dict) and text(item.get("code")) and text(item.get("action")),
-                  "D07_CI_ORDER_ACTION_INVALID","Recover code and action at index "+str(index)+".")
+                  "API_DATA_CONTRACT_D07_CI_ORDER_ACTION_INVALID","Recover code and action at index "+str(index)+".")
     report.raise_if_failed()
     return {"schema_version":"LF_D07_CI_REPAIR_ORDER_V1","execution_id":r["execution_id"],
             "step_id":r["step_id"],"event":r["event"],"event_id":occ["event_id"],
@@ -85,7 +85,7 @@ def lookup_ci_knowledge(receiver, execution_id, step_id, codes, family):
     import subprocess
 
     if not (isinstance(codes, list) and codes and all(text(c) for c in codes) and text(family)):
-        raise ValueError("D07_CI_DIAGNOSTICS_REQUIRED")
+        raise ValueError("API_DATA_CONTRACT_D07_CI_DIAGNOSTICS_REQUIRED")
     query = {"codes": sorted(set(codes)), "family": family, "source": "public.lf_error_knowledge",
              "execution_id": execution_id, "step_id": step_id}
     encoded = json.dumps(query, sort_keys=True, separators=(",", ":"))
@@ -110,10 +110,10 @@ def lookup_ci_knowledge(receiver, execution_id, step_id, codes, family):
              ORDER BY basis,codigo,source_ref),'[]'::jsonb) FROM matches m;
         """, execution_id, step_id, diagnostics=encoded)
     except (subprocess.SubprocessError, OSError, RuntimeError, ValueError) as exc:
-        raise RuntimeError("D07_EKB_LOOKUP_FAILED") from exc
+        raise RuntimeError("DEPENDENCIES_D07_EKB_LOOKUP_FAILED") from exc
     if not isinstance(rows, list) or not all(isinstance(r, dict) and text(r.get("code"))
             and text(r.get("source_ref")) and sha(r.get("knowledge_sha256"))
             and r.get("basis") in ("CODE", "PATTERN", "FAMILY") for r in rows):
-        raise RuntimeError("D07_EKB_LOOKUP_FAILED")
+        raise RuntimeError("DEPENDENCIES_D07_EKB_LOOKUP_FAILED")
     return {"query": query, "query_sha256": hashlib.sha256(encoded.encode()).hexdigest(),
             "status": "MATCHES" if rows else "NO_MATCH", "results": rows, "effect_authority": False}

@@ -2975,7 +2975,7 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                     or facts.get("ci_observation_state")!="TERMINAL_PASS"
                     or any(x["transition_receipt_sha256"]==result["receipt_sha256"] or
                            x["ci_receipt_sha256"]==ci["receipt_sha256"] for x in receipt_refs)):
-                return invalid("D07_CI_RETURN_UNVERIFIED")
+                return invalid("FRESHNESS_INVALIDATION_D07_CI_RETURN_UNVERIFIED")
         bound_run=current_run
         receipt_refs.append({"transition_receipt_sha256":result["receipt_sha256"],
                              "ci_receipt_sha256":ci["receipt_sha256"],"decision":result.get("decision"),
@@ -3000,29 +3000,29 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                 order=project(request,result)
                 last_order=order
             except RuntimeError as exc:
-                return blocked("D07_CI_ORDER_INVALID","Recover the exact normative receipt.",
+                return blocked("API_DATA_CONTRACT_D07_CI_ORDER_INVALID","Recover the exact normative receipt.",
                                detail={"failures":getattr(exc,"failures",[])})
             if admitted_recovery is None:
-                return blocked("D07_RECOVERY_PORT_UNAVAILABLE",
+                return blocked("DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE",
                     "Recover the existing admitted D07 carrier and its authoritative budget; "
                     "do not infer repair from an OIDC transition receipt.",order)
             if repair_readbacks:
                 # A fresh transition is indispensable, but another REPAIR is
                 # not proof of a new material delta or authorized successor.
-                return blocked("D07_CI_REVALIDATION_REPAIR_REQUIRED",
+                return blocked("TIMEOUT_RETRY_D07_CI_REVALIDATION_REPAIR_REQUIRED",
                     "Reconcile the persisted recovery receipt and authorized successor; "
                     "never repeat a repair on the old run/attempt pin.",order)
             engine=runpy.run_path(str(base/"adaptive_harness/native_operational_pg17/runner.py"))
             try:
                 rb=engine["consume_d06_ci_repair_order"](admitted_recovery,request,result,order)
             except (RuntimeError,KeyError,ValueError) as exc:
-                return blocked("D07_ADMITTED_RECOVERY_UNVERIFIED",
+                return blocked("GOVERNANCE_APPROVAL_D07_ADMITTED_RECOVERY_UNVERIFIED",
                     "Recover the competent same-carrier port and readback; do not reset the budget.",order,
                     {"code":str(exc)})
             repair_readbacks.append(rb)
             if rb.get("state")!="REVALIDATED":
                 exhausted=rb.get("state")=="BUDGET_EXHAUSTED"
-                return blocked("D07_REPAIR_BUDGET_EXHAUSTED" if exhausted else "D07_REPAIR_NOT_REVALIDATED",
+                return blocked("TIMEOUT_RETRY_D07_REPAIR_BUDGET_EXHAUSTED" if exhausted else "FRESHNESS_INVALIDATION_D07_REPAIR_NOT_REVALIDATED",
                     "Recover the governed budget disposition; do not retry." if exhausted
                     else "Consume the recorded recovery checkpoint; no terminal success is attested.",order)
             persist({"phase":"HARNESS_D07_REVALIDATED","execution_id":request["execution_id"],

@@ -1986,7 +1986,7 @@ export async function persistD07Learning(
         signal: AbortSignal.timeout(15000),
       });
       const rows = await parseResponse(response);
-      if (!response.ok || !Array.isArray(rows)) throw new Error("D07_EKB_LOOKUP_FAILED");
+      if (!response.ok || !Array.isArray(rows)) throw new Error("DEPENDENCIES_D07_EKB_LOOKUP_FAILED");
       return rows;
     },
   });
