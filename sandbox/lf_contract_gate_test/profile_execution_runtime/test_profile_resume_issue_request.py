@@ -47,6 +47,18 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         with patch.dict(os.environ, self.env, clear=True):
             return self.get_request()
 
+    def test_nucleo_rule_issue_transport(self):
+        data = {"schema_version":"LF_NUCLEO_RULE_REQUEST_V1","op":"proponer",
+                "regla":"R_P2_PROBE","expected_version":0,"expected_hash":None,
+                "payload":{"codigo":"R_P2_PROBE"}}
+        self.event["issue"]["body"] = json.dumps(data)
+        self.assertEqual(self.check(), {"kind":"NUCLEO_RULE","payload":data})
+        self.event["issue"]["body"] = json.dumps({**data,"authority":"forged","op":"wrong","expected_version":-1})
+        with self.assertRaises(RuntimeError) as ctx:
+            self.check()
+        self.assertGreaterEqual(len(ctx.exception.failures),3)
+        self.assertIn("NUCLEO_REQUEST_SCHEMA_INVALID",{x["code"] for x in ctx.exception.failures})
+
     def test_harness_artifact_ref_public_transport(self):
         import contextlib
         import io

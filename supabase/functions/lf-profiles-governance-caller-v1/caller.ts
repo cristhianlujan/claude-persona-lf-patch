@@ -1,5 +1,6 @@
 import {CP2_PREFLIGHT_ACTION, CP2_EXECUTE_ACTION, Cp2Fault, executeCp2} from "./cp2_edge_bridge.ts";
 import { PROFILE_CONTINUATION_ACTIONS, handleProfileContinuation } from "./profile_continuation.ts";
+import { NUCLEO_RULE_ACTION, handleNucleoRule } from "./nucleo_rule.ts";
 import {validateLfIgTransport,IG_RPC_REQUIRED,IG_RUNTIME_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
 export const OIDC_ISSUER = "https://token.actions.githubusercontent.com";
 export const OIDC_AUDIENCE = "lf-profiles-governance-caller-v1";
@@ -832,7 +833,7 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
       }
       const isRecurationIdentity = identity.scope === "INPUT_GOVERNANCE_RECURATION_ONLY";
       const isNativeContinuationIdentity = identity.scope === "PROFILE_NATIVE_CONTINUATION_ONLY";
-      const isNativeContinuationAction = (PROFILE_CONTINUATION_ACTIONS as readonly string[]).includes(action);
+      const isNativeContinuationAction = action === NUCLEO_RULE_ACTION || (PROFILE_CONTINUATION_ACTIONS as readonly string[]).includes(action);
       const isProfileNativeBeginAction = action === PROFILE_NATIVE_BEGIN_ACTION || action === PROFILE_PHRASE_BEGIN_ACTION;
       if (isNativeContinuationIdentity && !isNativeContinuationAction && !isProfileNativeBeginAction) {
         return json({ outcome: "BLOCKED", code: "NATIVE_CONTINUATION_OIDC_ACTION_SCOPE_MISMATCH" }, 403);
@@ -879,6 +880,15 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
       };
       if (isRecurationIdentity) caller.workflow_name = config.recurationWorkflowName;
 
+      if (action === NUCLEO_RULE_ACTION) {
+        return await handleNucleoRule(body,(req.headers.get("authorization")??"").slice(7).trim(),async args=>{
+          const response=await deps.fetchFn(config.supabaseUrl+"/rest/v1/rpc/lf_nucleo_rule_governed_v1",{
+            method:"POST",headers:{apikey:config.serviceRoleKey,authorization:"Bearer "+config.serviceRoleKey,"content-type":"application/json"},
+            body:JSON.stringify(args),signal:AbortSignal.timeout(config.defaultTimeoutMs)});
+          if(!response.ok)throw new Error("NUCLEO_RPC_REJECTED");
+          return await response.json();
+        },json);
+      }
       if (isNativeContinuationAction) {
         return await handleProfileContinuation(
           action,

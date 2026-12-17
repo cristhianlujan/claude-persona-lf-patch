@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the actual LF/SALY migrations and 17 autopruebas in a disposable PG17 container."""
 import argparse
+import base64
 import hashlib
 import json
 import pathlib
@@ -384,6 +385,37 @@ def replay_governed_migration(container,path,migration_sql,*,admitted=None,
 
 def sql_literal(value):
     return "'" + value.replace("'", "''") + "'"
+
+def r_p2_signed_fixture():
+    """Ephemeral local RSA key; never a GitHub credential or a production pin."""
+    def b64(value):
+        return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+    with tempfile.TemporaryDirectory(prefix="lf-r-p2-") as tmp:
+        key = str(pathlib.Path(tmp) / "fixture.pem")
+        subprocess.run(["openssl","genpkey","-algorithm","RSA","-pkeyopt","rsa_keygen_bits:2048","-out",key],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        modulus = subprocess.check_output(["openssl","rsa","-in",key,"-noout","-modulus"], text=True).strip().split("=",1)[1]
+        now = int(time.time())
+        claims = {"iss":"https://token.actions.githubusercontent.com",
+                  "aud":"lf-profiles-governance-caller-v1",
+                  "repository":"cristhianlujan/claude-persona-lf-patch","repository_id":"1244397752",
+                  "repository_owner_id":"259964988","actor_id":"259964988","ref":"refs/heads/main",
+                  "workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",
+                  "event_name":"issues","environment":"lf-edge-deploy","workflow_sha":"a"*40,
+                  "run_id":"999000001","run_attempt":"1","iat":now,"nbf":now-1,"exp":now+180}
+        def sign(material):
+            preimage = (b64(json.dumps({"alg":"RS256","kid":"R_P2_ISOLATED_FIXTURE"},separators=(",",":")).encode())+"."+
+                        b64(json.dumps(material,separators=(",",":")).encode())).encode()
+            signature = subprocess.run(["openssl","dgst","-sha256","-sign",key],input=preimage,capture_output=True,check=True,timeout=10).stdout
+            return preimage.decode()+"."+b64(signature)
+        tokens = {"valid":sign(claims),"other":sign({**claims,"run_id":"999000002"}),
+                  "wrong_owner":sign({**claims,"run_id":"999000003","actor_id":"1"}),
+                  "expired":sign({**claims,"run_id":"999000004","exp":now-1})}
+    sql = ("INSERT INTO private.lf_pg01_oidc_jwks_v1(kid,kty,n,e,issuer,source_ref) VALUES "
+           "('R_P2_ISOLATED_FIXTURE','RSA',decode("+sql_literal(modulus)+",'hex'),decode('010001','hex'),"
+           "'https://token.actions.githubusercontent.com','pg17://ephemeral-test-key');\n")
+    return sql+"\n".join("SET LOCAL lf.r_p2_"+k+" = "+sql_literal(v)+";" for k,v in tokens.items())+"\n"
+
 
 def suite_sql(mutate=False):
     out = ["BEGIN;", "DO $parity$\nBEGIN\n IF EXISTS(SELECT * FROM lf_ops.reglas EXCEPT ALL SELECT * FROM lf_ops.v_reglas_compat_v1 WHERE id IS NOT NULL) OR\n    EXISTS(SELECT * FROM lf_ops.v_reglas_compat_v1 WHERE id IS NOT NULL EXCEPT ALL SELECT * FROM lf_ops.reglas)\n THEN RAISE EXCEPTION 'AM_COEX_LEGACY_PARITY_FAILED'; END IF;\n IF EXISTS(SELECT codigo FROM lf_ops.v_reglas_compat_v1 GROUP BY codigo HAVING count(*)>1)\n THEN RAISE EXCEPTION 'AM_COEX_DUPLICATE_CODE'; END IF;\n RAISE NOTICE 'AM_COEX_LEGACY_PARITY_OK';\nEND $parity$;\n"]
@@ -1618,6 +1650,9 @@ INSERT INTO transversal.decision_log VALUES
                     psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
                          "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
                          + ",".join(sql_literal(x) for x in values) + ");")
+            r_p2 = path.name.endswith("_lf_nucleo_rules_as_data_oidc_v1.sql")
+            if r_p2:
+                psql(name, (ROOT / "supabase/tests/lf_nucleo_rules_oidc_dependencies_pg17.sql").read_text(encoding="utf-8"))
             r_p1 = path.name.endswith("_lf_nucleo_rules_as_data_p1_v1.sql")
             r_p1b = path.name.endswith("_lf_nucleo_rules_as_data_p1b_v1.sql")
             if r_p1 or r_p1b:
@@ -1649,6 +1684,16 @@ INSERT INTO transversal.decision_log VALUES
                 if (r_p1b_result.returncode or "R_P1B_PG17_PASS 29/29" not in r_p1b_result.stderr
                         or psql(name, r_p1_snapshot).stdout.strip() != r_p1_before):
                     raise RuntimeError("R_P1B_PG17_OR_HISTORY_FAILED")
+            if r_p2:
+                parser = run_cmd(["python3","-m","unittest","discover","-s",str(HERE.parent / "profile_execution_runtime"),"-p","test_profile_resume_issue_request.py"],check=False)
+                print(parser.stdout+parser.stderr,flush=True)
+                if parser.returncode:
+                    raise RuntimeError("R_P2_ISSUE_PARSER_FAILED")
+                source = (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text(encoding="utf-8")
+                r_p2_result = psql(name, source.replace("BEGIN;", "BEGIN;\n"+r_p2_signed_fixture(),1), check=False)
+                print(r_p2_result.stdout + r_p2_result.stderr, flush=True)
+                if r_p2_result.returncode or "R_P2_PG17_PASS 12/12" not in r_p2_result.stderr:
+                    raise RuntimeError("R_P2_PG17_FAILED")
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)
                 if (replay.stderr.count("MN2_FINAL_PUBLISHED ") != 2
@@ -2263,7 +2308,6 @@ def run_creator_flexible_r02():
             report.check(domain, False, "R02_SOURCE_UNAVAILABLE", {"action": "Restore the exact migration and rerun"})
     report.raise_if_failed()
     print("R02_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
-
 
 # R03 graph qualification, using the established component registry carrier.
 def run_creator_flexible_r03():

@@ -1,5 +1,9 @@
 // Exercise bounded profile continuation/OIDC security in the existing Edge test lane.
+// Existing CP2 CI entry also qualifies every caller test module; no new workflow.
 import "./profile_continuation_test.ts";
+import "./caller_test.ts";
+import "./harness_lifecycle_test.ts";
+import "./nucleo_rule_test.ts";
 // The CP2 CI carrier exercises isolated Stage 06/07 no-write and writer tests.
 import "./router_stage6_stage7_test.ts";
 // Transport preflight contract tests run within the existing authorized CP2 lane.
