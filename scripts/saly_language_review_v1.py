@@ -102,7 +102,7 @@ def language_review_packet(copy_request, written):
                          written["copy_response"]["promise"], c.get("company"))
 
 
-def accept_language_review(packet, response):
+def accept_language_review(packet, response, *, allow_return=False):
     """Accept a native review; check structure, bindings and mechanical readings, not taste."""
     p = packet["payload"]
     require(packet == review_packet(p["order"], p["copy"], p["promise"], p.get("company")),
@@ -133,7 +133,11 @@ def accept_language_review(packet, response):
     for f in p["findings"]:
         require(any(i["slot"] == f["slot"] for i in issues), "LANGUAGE_REVIEW_FINDING_IGNORED:" + f["code"])
     if response["verdict"] == "RETURN_TO_COPY":
-        raise ValueError("LANGUAGE_REVIEW_RETURNED_TO_COPY")
+        if not allow_return:
+            raise ValueError("LANGUAGE_REVIEW_RETURNED_TO_COPY")
+        return {"state": "LANGUAGE_REVIEW_RETURNED_TO_COPY",
+                "request_sha256": packet["sha256"], "review_response": deepcopy(response),
+                "next_stage": "COPY", "render_executed": False, "effect_authority": False}
     require(response["verdict"] == "REVISED" or not p["findings"], "LANGUAGE_REVIEW_FINDINGS_OPEN")
     # Each change is explained, and each explanation matches the final text.
     require({i["slot"] for i in issues} == changed

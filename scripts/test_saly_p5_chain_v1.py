@@ -108,6 +108,71 @@ class P5RunTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "LANGUAGE_REVIEW_RETURNED_TO_COPY"):
             run.answer(s, ret)
 
+    def test_candidate_copy_return_and_correction(self):
+        legacy = state()
+        s = run.start(REQUEST, recovery=True)
+        good = legacy["answers"]["copy_response"]
+        run.answer(s, good)
+        lr = run.replay(s)["request"]
+        c = lr["payload"]["copy"]
+        ret = {"schema": "SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1", "request_sha256": lr["sha256"],
+               "reading": "El ángulo necesita claridad.", "verdict": "RETURN_TO_COPY", "copy": dict(c),
+               "pending": [], "issues": [{"slot": "headline", "original": c["headline"],
+               "problem": "Ángulo equivocado.", "kind": "CLARITY", "revised": c["headline"]}]}
+        back = run.answer(s, ret)
+        self.assertEqual(back["stage"], "COPY")
+        self.assertEqual(len(s["copy_history"]), 1)
+        self.assertEqual(s["copy_history"][0]["language_review_response"], ret)
+        self.assertEqual(back["request"]["payload"]["review_response"], ret)
+        wrap = {"schema": "SALY_P5_COPY_CORRECTION_RESPONSE_V1",
+                "request_sha256": back["request"]["sha256"], "copy_response": copy.deepcopy(good)}
+        before = copy.deepcopy(s)
+        with self.assertRaisesRegex(ValueError, "P5_COPY_CORRECTION_NO_PROGRESS"):
+            run.answer(s, wrap)
+        self.assertEqual(s, before)
+        wrap["copy_response"]["copy"]["headline"] = "Adelanta parte de tu sueldo"
+        wrong = copy.deepcopy(wrap)
+        wrong["request_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "P5_COPY_CORRECTION_BINDING"):
+            run.answer(s, wrong)
+        self.assertEqual(s, before)
+        next_review = run.answer(s, wrap)
+        self.assertEqual(next_review["stage"], "LANGUAGE_REVIEW")
+        self.assertEqual(next_review["request"]["payload"]["copy"]["headline"], "Adelanta parte de tu sueldo")
+        self.assertEqual(len(s["copy_history"]), 1)
+
+    def test_candidate_third_art_failure_retains_terminal(self):
+        fixture = state()
+        s = cut(fixture, attempts=[])
+        s.update(schema=run.RECOVERY_STATE, copy_history=[], copy_correction=None)
+        # Deterministic regression using fixture judgments, not a native creative run.
+        for attempt in range(1, 4):
+            pending = run.replay(s)
+            self.assertEqual((pending["stage"], pending["attempt"]), ("ART_BLUEPRINT", attempt))
+            art = copy.deepcopy(fixture["attempts"][0 if attempt == 1 else 1]["art_response"])
+            judge = run.answer(s, art)
+            self.assertEqual((judge["stage"], judge["attempt"]), ("SPECIALIZED_REVIEW", attempt))
+            review = copy.deepcopy(fixture["attempts"][0 if attempt == 1 else 1]["review_response"])
+            review["request_sha256"] = judge["request"]["sha256"]
+            facet = review["criteria"]["VIS-D01.01"][0]
+            facet.update(status="ADJUST", evidence="Defecto material de prueba en titular y acción.",
+                         action="Corregir jerarquía del titular; conservar el copy.")
+            nxt = run.answer(s, review)
+            if attempt < 3:
+                self.assertEqual(nxt["stage"], "ART_BLUEPRINT")
+        self.assertEqual(nxt["stage"], "BLOCKED")
+        self.assertEqual(nxt["result"]["payload"]["reason"], "BLUEPRINT_REVIEW_EXHAUSTED")
+        self.assertEqual(len(nxt["result"]["payload"]["evidence"]["payload"]["receipts"]), 3)
+        self.assertEqual(run.replay(s), nxt)
+        with self.assertRaisesRegex(ValueError, "P5_RUN_FINISHED"):
+            run.answer(s, {})
+
+    def test_candidate_positive_fixture_preserves_prompt(self):
+        old = state()
+        candidate = copy.deepcopy(old)
+        candidate.update(schema=run.RECOVERY_STATE, copy_history=[], copy_correction=None)
+        self.assertEqual(run.replay(old), run.replay(candidate))
+
     def test_pinned_sources_and_harness_path(self):
         s = state()
         s["sources"]["identity_sha256"] = "0" * 64

@@ -36,6 +36,8 @@ ORDER_PATH = "sandbox_runs/saly_v04_final/saly_p5_objective_order_v2_company.jso
 IDENTITY_PATH = "sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json"
 BRIDGE_PATH = "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"
 STATE = "SALY_P5_RUN_STATE_V1"
+RECOVERY_STATE = "SALY_P5_RUN_STATE_V2_CANDIDATE"
+COPY_REVIEW_MAX_ATTEMPTS = 3
 PROMPT = "SALY_P5_IMAGE_PROMPT_V1"
 # The request is the only input; the copy step picks the audience from the request and the profile.
 AUDIENCE_FROM_REQUEST = "La que indica el pedido; elígela entre los públicos de la ficha de empresa."
@@ -81,17 +83,81 @@ def chain_packet(state):
     return _bridge()["copy_chain_request"](order, identity)
 
 
+def _copy_correction_packet(cr, history):
+    if not history:
+        return None
+    last = history[-1]
+    return seal({"schema": "SALY_P5_COPY_CORRECTION_REQUEST_V1",
+                 "role": "NATIVE_GPT_COPYWRITER",
+                 "instruction": "Corrige los hallazgos del juez. Conserva el encargo y la ficha. "
+                                "Devuelve el copy completo bajo el contrato original, dentro de la respuesta de corrección.",
+                 "original_copy_request": cr, "previous_copy": last["copy_response"],
+                 "review_response": last["language_review_response"],
+                 "history_sha256": hashlib.sha256(canonical(history)).hexdigest(),
+                 "attempt": len(history) + 1, "max_attempts": COPY_REVIEW_MAX_ATTEMPTS,
+                 "response_fields": ["schema", "request_sha256", "copy_response"],
+                 "effect_authority": False})
+
+
+def _check_copy_correction(cr, history, wrapper, response):
+    if not history:
+        require(wrapper is None, "P5_COPY_UNEXPECTED_CORRECTION")
+        return accept_copy(cr, response)
+    correction = _copy_correction_packet(cr, history)
+    require(isinstance(wrapper, dict) and set(wrapper) == {"schema", "request_sha256", "copy_response"}
+            and wrapper["schema"] == "SALY_P5_COPY_CORRECTION_RESPONSE_V1"
+            and wrapper["request_sha256"] == correction["sha256"]
+            and wrapper["copy_response"] == response, "P5_COPY_CORRECTION_BINDING")
+    require(response["copy"] != history[-1]["copy_response"]["copy"], "P5_COPY_CORRECTION_NO_PROGRESS")
+    return accept_copy(cr, response)
+
+
+def _copy_history(state, cr):
+    history = state.get("copy_history")
+    require(isinstance(history, list) and len(history) <= COPY_REVIEW_MAX_ATTEMPTS,
+            "P5_COPY_HISTORY_LIMIT")
+    prior = []
+    for row in history:
+        require(isinstance(row, dict) and set(row) == {"copy_response", "language_review_response", "correction"},
+                "P5_COPY_HISTORY_FIELDS")
+        written = _check_copy_correction(cr, prior, row["correction"], row["copy_response"])
+        lr = language_review_packet(cr, written)
+        review = accept_language_review(lr, row["language_review_response"], allow_return=True)
+        require(review["state"] == "LANGUAGE_REVIEW_RETURNED_TO_COPY", "P5_COPY_HISTORY_NOT_RETURN")
+        prior.append(row)
+    return history
+
+
+def _terminal(reason, evidence):
+    return {"stage": "BLOCKED", "result": seal({"schema": "SALY_P5_RECOVERY_TERMINAL_V1",
+            "state": "BLOCKED", "reason": reason, "evidence": deepcopy(evidence),
+            "render_executed": False, "effect_authority": False})}
+
+
 def replay(state):
     """Re-validate every stored answer in order; return the next pending stage."""
-    require(state.get("schema") == STATE, "P5_STATE_SCHEMA")
+    require(state.get("schema") in (STATE, RECOVERY_STATE), "P5_STATE_SCHEMA")
+    recovery = state["schema"] == RECOVERY_STATE
     packet = chain_packet(state)
     p = packet["payload"]
     identity = p["identity"]
     a = state["answers"]
     cr = p["copy_request"]
-    if "copy_response" not in a:
-        return {"stage": "COPY", "request": cr}
-    written = accept_copy(cr, a["copy_response"])
+    if recovery:
+        copy_history = _copy_history(state, cr)
+        if len(copy_history) == COPY_REVIEW_MAX_ATTEMPTS:
+            require(not a and not state["attempts"] and state.get("copy_correction") is None,
+                    "P5_COPY_AFTER_EXHAUSTED")
+            return _terminal("COPY_REVIEW_EXHAUSTED", copy_history)
+        if "copy_response" not in a:
+            require(not a and not state["attempts"] and state.get("copy_correction") is None,
+                    "P5_COPY_DOWNSTREAM_WITHOUT_COPY")
+            return {"stage": "COPY", "request": _copy_correction_packet(cr, copy_history) or cr}
+        written = _check_copy_correction(cr, copy_history, state.get("copy_correction"), a["copy_response"])
+    else:
+        if "copy_response" not in a:
+            return {"stage": "COPY", "request": cr}
+        written = accept_copy(cr, a["copy_response"])
     lr = language_review_packet(cr, written)
     if "language_review_response" not in a:
         return {"stage": "LANGUAGE_REVIEW", "request": lr}
@@ -129,6 +195,9 @@ def replay(state):
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_PASS")
             bound = bind_reviewed_identity(art, strategy, identity, cycle)
             return {"stage": "IMAGE_PROMPT", "result": image_prompt(bound)}
+        if recovery and state_name == "BLUEPRINT_REVIEW_EXHAUSTED":
+            require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_EXHAUSTED")
+            return _terminal("BLUEPRINT_REVIEW_EXHAUSTED", cycle)
         require(state_name == "RETURN_TO_ART_DIRECTION", "P5_REVIEW_EXHAUSTED")
         history = cycle["payload"]["history"]
     if not state["attempts"]:
@@ -237,10 +306,13 @@ def image_prompt(bound):
                  "bound_sha256": bound["sha256"], "render_executed": False, "effect_authority": False})
 
 
-def start(text):
-    state = {"schema": STATE, "request": text,
+def start(text, *, recovery=False):
+    # Opt-in candidate only; the deployed V1 executor and historical states are unchanged.
+    state = {"schema": RECOVERY_STATE if recovery else STATE, "request": text,
              "sources": {"order_sha256": _read(ORDER_PATH)[1], "identity_sha256": _read(IDENTITY_PATH)[1]},
              "answers": {}, "attempts": []}
+    if recovery:
+        state.update(copy_history=[], copy_correction=None)
     chain_packet(state)
     return state
 
@@ -250,8 +322,23 @@ def answer(state, response):
     pending = replay(state)
     trial = deepcopy(state)
     stage = pending["stage"]
-    require(stage != "IMAGE_PROMPT", "P5_RUN_FINISHED")
-    if stage == "ART_BLUEPRINT":
+    require(stage not in ("IMAGE_PROMPT", "BLOCKED"), "P5_RUN_FINISHED")
+    recovery = trial["schema"] == RECOVERY_STATE
+    if recovery and stage == "COPY" and trial["copy_history"]:
+        require(isinstance(response, dict) and "copy_response" in response, "P5_COPY_CORRECTION_FIELDS")
+        trial["copy_correction"] = deepcopy(response)
+        trial["answers"]["copy_response"] = deepcopy(response["copy_response"])
+    elif recovery and stage == "LANGUAGE_REVIEW" and isinstance(response, dict) and response.get("verdict") == "RETURN_TO_COPY":
+        result = accept_language_review(pending["request"], response, allow_return=True)
+        require(result["state"] == "LANGUAGE_REVIEW_RETURNED_TO_COPY", "P5_COPY_RETURN_REQUIRED")
+        require(set(trial["answers"]) == {"copy_response"} and not trial["attempts"],
+                "P5_COPY_RETURN_DOWNSTREAM_DRIFT")
+        trial["copy_history"].append({"copy_response": deepcopy(trial["answers"]["copy_response"]),
+                                     "language_review_response": deepcopy(response),
+                                     "correction": deepcopy(trial["copy_correction"])})
+        trial["answers"] = {}
+        trial["copy_correction"] = None
+    elif stage == "ART_BLUEPRINT":
         trial["attempts"].append({"art_response": response})
         require(len(trial["attempts"]) <= BLUEPRINT_REVIEW_MAX_ATTEMPTS, "P5_ATTEMPT_LIMIT")
     elif stage == "SPECIALIZED_REVIEW":
