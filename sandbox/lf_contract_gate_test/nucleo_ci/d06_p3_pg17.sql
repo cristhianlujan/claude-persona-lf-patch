@@ -15,6 +15,7 @@ BEGIN
  got:=private.lf_d06_package_enforcement_v1(context0,obs0,subject0,at0,at0+interval '1 minute');
  ok:=got->>'decision'='LEGACY' AND jsonb_array_length(got->'selected_rules')=0 AND got->>'package_digest' ~ '^[0-9a-f]{64}$';
  RAISE NOTICE 'D06_P3_CASE %',jsonb_build_object('name','legacy_empty','ok',coalesce(ok,false),'response',got);
+ BEGIN
  FOR req IN SELECT value FROM jsonb_array_elements(requests) LOOP
   payload:=req->'payload';
   SELECT jsonb_object_agg(f,'CALLER_EVIDENCE/ci-run-observation/v1/'||f) INTO refs FROM
@@ -74,7 +75,12 @@ BEGIN
    RAISE NOTICE 'D06_P3_CASE %',jsonb_build_object('name',name0,'ok',false,'error',msg);
   END;
  END LOOP;
- -- Additional rules effective in MODULO.D06, isolated after the P2b cases.
+  RAISE EXCEPTION USING ERRCODE='P3001', MESSAGE='ROLLBACK_P2B_FIXTURE_ONLY';
+ EXCEPTION WHEN SQLSTATE 'P3001' THEN NULL;
+ END;
+ -- Additional rules effective in MODULO.D06; each is proposed, promoted,
+ -- consumed, and rolled back independently. Never disable the contradiction guard.
+ -- The preceding three P2b fixture publications were rolled back first.
  -- Control 19 requires TRANSVERSAL at AMBITO/GLOBAL; use ETAPA.ADMISION/HEREDA,
  -- exactly as the published P2b route, rather than bypassing the proposal gate.
  -- They match terminal success below and at/above the existing CI age parameter. Both use the
@@ -82,6 +88,7 @@ BEGIN
  FOR case0 IN SELECT value FROM jsonb_array_elements(
   '[{"name":"block","effect":"BLOQUEAR","op":"<","offset":-1,"other":0},{"name":"permit","effect":"PERMITIR","op":">=","offset":0,"other":-1}]'::jsonb) LOOP
   name0:=case0->>'name';
+  BEGIN
   payload:=(requests->0->'payload')||jsonb_build_object(
    'codigo','ZZT_P3_'||upper(name0),'clave','zzt_p3_'||name0,
    'alcance','ETAPA.ADMISION','modo','HEREDA','efecto',case0->>'effect',
@@ -102,6 +109,7 @@ BEGIN
   q:=plataforma.nucleo_regla_proponer_v1(payload,true);
   IF q->>'resultado' IS DISTINCT FROM 'CANDIDATA' THEN RAISE EXCEPTION 'D06_EFFECT_FIXTURE_PROPOSAL % %',name0,q;END IF;
   e:=plataforma.nucleo_regla_evaluar_v1(payload->>'codigo',false);
+  SELECT jsonb_object_agg(codigo,jsonb_build_object('puntaje',1)) INTO pts FROM plataforma.nucleo_rubrica WHERE estado='ACTIVO';
   PERFORM plataforma.nucleo_juicio_registrar_v1(jsonb_build_object('regla',payload->>'codigo','hash_evaluado',e->>'hash_paquete',
    'veredicto','PASS','juez','AUTOTEST_P3','modo','CONTEXTO_ACTUAL','revisor_es_productor',false,'llamadas_modelo',0,
    'evidencia_ref','sandbox fixture P3 rollback only','puntajes',pts));
@@ -110,13 +118,8 @@ BEGIN
    e:=plataforma.nucleo_regla_promover_v1(payload->>'codigo',jsonb_build_object('autoridad',payload->>'autoridad','decision','APROBAR','motivo','Fixture isolated PG17 rollback only'));
   END IF;
   IF e->>'resultado' NOT IN ('PROMOVIDA_AUTO','PROMOVIDA_MANUAL') THEN RAISE EXCEPTION 'D06_EFFECT_FIXTURE_PROMOTION % %',name0,e;END IF;
- END LOOP;
- SELECT max(exigible_desde) INTO at_case FROM plataforma.nucleo_regla_versiones
-  WHERE regla IN ('ZZT_P3_BLOCK','ZZT_P3_PERMIT') AND estado='PUBLICADA';
- FOR case0 IN SELECT value FROM jsonb_array_elements(
-  '[{"name":"block","effect":"BLOQUEAR","op":"<","offset":-1,"other":0},{"name":"permit","effect":"PERMITIR","op":">=","offset":0,"other":-1}]'::jsonb) LOOP
-  name0:=case0->>'name';
-  BEGIN
+   SELECT max(exigible_desde) INTO at_case FROM plataforma.nucleo_regla_versiones
+     WHERE regla=payload->>'codigo' AND estado='PUBLICADA';
    got:=private.lf_d06_package_enforcement_v1(context0,obs0||jsonb_build_object('status','completed','conclusion','success','observed_at',
     to_char(('2026-12-01 00:00:00+00'::timestamptz+(threshold0+(case0->>'offset')::int)*interval '1 second') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')),
     subject0,at_case,at_case+interval '1 minute');
@@ -127,8 +130,10 @@ BEGIN
       AND x->>'effect'=case0->>'effect' AND x->>'action' IS NOT NULL)
     AND got->>'receipt_sha256'=encode(sha256(convert_to((got-'receipt_sha256')::text,'UTF8')),'hex');
    RAISE NOTICE 'D06_P3_CASE %',jsonb_build_object('name',name0,'ok',coalesce(ok,false),'response',got);
-  EXCEPTION WHEN OTHERS THEN GET STACKED DIAGNOSTICS msg=MESSAGE_TEXT;
-   RAISE NOTICE 'D06_P3_CASE %',jsonb_build_object('name',name0,'ok',false,'error',msg);
+   RAISE EXCEPTION USING ERRCODE='P3002',MESSAGE='ROLLBACK_SINGLE_EFFECT_FIXTURE_ONLY';
+  EXCEPTION WHEN SQLSTATE 'P3002' THEN NULL;
+   WHEN OTHERS THEN GET STACKED DIAGNOSTICS msg=MESSAGE_TEXT;
+    RAISE NOTICE 'D06_P3_CASE %',jsonb_build_object('name',name0,'ok',false,'error',msg);
   END;
  END LOOP;
 END $p3_test$;
