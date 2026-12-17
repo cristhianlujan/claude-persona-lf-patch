@@ -415,6 +415,13 @@ def governed_request():
         report.raise_if_failed()
         return {"kind":"NUCLEO_RULE","payload":data}
     if isinstance(data, dict) and data.get("schema_version") == "LF_HARNESS_LIFECYCLE_REQUEST_V1":
+        if data.get("op") == "agent_resolve":
+            if (set(data) != {"schema_version","op","execution_id","lane","owner"}
+                    or any(not isinstance(data.get(k), str) or not re.fullmatch(p, data[k]) for k,p in (
+                        ("execution_id",r"[A-Za-z0-9:._-]{3,200}"), ("lane",r"[A-Za-z0-9_:@./-]{1,160}"),
+                        ("owner",r"[A-Za-z0-9:._#-]{3,160}")))):
+                raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID")
+            return {"kind":"HARNESS_LIFECYCLE","payload":{k:v for k,v in data.items() if k!="schema_version"}}
         if data.get("op") == "artifact_ref":
             ref = data.get("artifact_ref")
             if (set(data) != {"schema_version","op","execution_id","artifact_ref"}
@@ -3217,6 +3224,21 @@ def main(request=None, parent_handoff=None):
             code, reply = call_json(EDGE_URL, payload, headers)
         result = reply if isinstance(reply, dict) else {}
         valid = code == 200 and result.get("outcome") == "OK" and result.get("effect_authority") is False
+        if payload.get("op") == "agent_resolve":
+            x = result.get("result")
+            valid = (code == 200 and result.get("outcome") == "RESOLVED" and result.get("op") == "agent_resolve"
+                     and result.get("effect_authority") is False and isinstance(x,dict)
+                     and x.get("schema_version") == "LF_HARNESS_AGENT_RESOLUTION_V1"
+                     and x.get("execution_id") == payload["execution_id"] and x.get("lane") == payload["lane"]
+                     and x.get("effect_authority") is False and isinstance(x.get("component"),dict)
+                     and isinstance(x.get("validation_report"),dict) and x["validation_report"].get("verdict") == "PASS")
+            rejected = (code == 409 and result.get("outcome") == "FAIL" and result.get("effect_authority") is False
+                        and isinstance(x,dict) and x.get("execution_id") == payload["execution_id"]
+                        and x.get("lane") == payload["lane"] and x.get("component") is None
+                        and isinstance(x.get("code"),str) and isinstance(x.get("action"),str))
+            if not valid and not rejected:
+                result = {"outcome":"FAIL","code":"DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE",
+                          "action":"Recover the exact resolver readback; do not dispatch.","effect_authority":False}
         if payload.get("op") == "artifact_ref":
             # Defense in depth: a stale or malformed Edge reply must not be
             # published in the public workflow artifact or log.
