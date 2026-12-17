@@ -1,0 +1,13 @@
+{
+  "solution_ref": "lf-rules-as-data-p2b",
+  "paths": {
+    "sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/ci_pending.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/ci_stalled.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/ci_rejected.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/README.md": "RUNTIME_TESTING",
+    "supabase/migrations/20261217004500_lf_nucleo_ci_observation_v1.sql": "MIGRATION",
+    "supabase/tests/lf_nucleo_ci_observation_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-rules-as-data-p2b.json": "CHANGESET_MANIFEST"
+  }
+}

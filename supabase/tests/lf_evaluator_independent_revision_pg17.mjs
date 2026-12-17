@@ -763,6 +763,83 @@ export async function run(pgliteDist, fixturePath) {
       assert.equal(scale.edges.length,119);
       console.log('R03_PG17_PASS scale_120_steps');
     }
+
+    // R04: canonical V1 stays unchanged; the opt-in V2 projection reads exact
+    // history and the same R03 graph, without writing any execution or pin.
+    const r04Files=(await readdir(migrationsDir)).filter(f=>/^\d{14}_lf_creator_flexible_r04_v1\.sql$/.test(f));
+    if(r04Files.length){
+      assert.equal(r04Files.length,1);
+      // Exact material reader from the published archive source (the older
+      // carrier fixture already has a byte-equivalent legacy V1 digest).
+      if(!await value("SELECT to_regprocedure('private.lf_operation_revision_material_v1(text)') IS NOT NULL value")){
+        const paths=(await readdir(migrationsDir)).filter(f=>f.endsWith('_lf_operation_revision_material_v1.sql'));
+        assert.equal(paths.length,1);
+        const archive=await readFile(new URL(paths[0],migrationsDir),'utf8');
+        const start=archive.indexOf('CREATE FUNCTION private.lf_operation_revision_material_v1('),end=archive.indexOf('CREATE OR REPLACE FUNCTION public.lf_operation_revision_sha256_v1(',start);
+        assert.ok(start>=0&&end>start);await db.exec(archive.slice(start,end));
+      }
+      const op='R04_FIXTURE',id='r04-in-progress';
+      await query("INSERT INTO public.lf_operation_registry SELECT (jsonb_populate_record(NULL::public.lf_operation_registry,to_jsonb(r)||jsonb_build_object('operation_code',$1::text))).* FROM public.lf_operation_registry r WHERE operation_code=$2",[op,creator]);
+      const add=async(step,order,inputs)=>query("INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,input_required,resolver_ref,status) VALUES($1,$2,$3,$3,$4::jsonb,$5,'ACTIVE_ENFORCEMENT')",[op,step,order,JSON.stringify(inputs),'resolver_'+step]);
+      await add('root',10,[]);await add('independent',20,[]);await add('middle',30,[{key:'root_result',from_step:10,major:1}]);await add('leaf',40,[{key:'middle_result',from_step:30,major:1}]);
+      const oldMaterial=await value("SELECT private.lf_operation_revision_material_v1($1) value",[op]);
+      const hashV1=()=>value("SELECT public.lf_operation_revision_sha256_v1($1) value",[op]);
+      const oldHash=await hashV1();
+      assert.equal(await value("SELECT private.lf_component_digest_v1($1::jsonb) value",[JSON.stringify(oldMaterial)]),oldHash);
+      await query("INSERT INTO private.lf_component_revisions_v1(component_type,component_code,contract,implementation) VALUES('OPERATION',$1,$2::jsonb,'{\"schema_version\":\"LF_OPERATION_REVISION_MATERIAL_V1\"}')",[op,JSON.stringify(oldMaterial)]);
+      await query("INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,target_type,target_code,manifest) VALUES($1,$2,'IN_PROGRESS','PERFIL','R04_TEST','{}')",[id,op]);
+      await query("INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,seq) VALUES($1,'OPERATION_REVISION',$2,$3,'{\"source\":\"OPERATION_REVISION_AT_ADMISSION\"}',1)",[id,op,oldHash]);
+      const graphBefore=await value("SELECT private.lf_creator_step_graph_v1($1) value",[op]);
+      const liveComponent=await value("SELECT private.lf_operation_step_material_v1($1) value",[op+'/10']);
+      const defBefore=await value("SELECT jsonb_build_object('hash',pg_get_functiondef('public.lf_operation_revision_sha256_v1(text)'::regprocedure),'context',pg_get_functiondef('public.lf_creator_pinned_context_v1(text)'::regprocedure)) value");
+      const snapshot=()=>value("SELECT jsonb_build_object('executions',(SELECT jsonb_agg(to_jsonb(e) ORDER BY execution_id) FROM public.lf_operation_execution e WHERE status='IN_PROGRESS'),'creator_pins',(SELECT jsonb_agg(to_jsonb(k) ORDER BY execution_id) FROM public.lf_creator_execution_revision_pin_v1 k),'history',(SELECT jsonb_agg(to_jsonb(h) ORDER BY revision_sha256) FROM public.lf_creator_revision_history_v1 h),'pins',(SELECT jsonb_agg(to_jsonb(p) ORDER BY execution_id,seq) FROM private.lf_execution_pins_v1 p)) value");
+      const existing=await snapshot(),legacyCtx=await value("SELECT public.lf_creator_pinned_context_v1('legacy') value");
+      await db.exec(await readFile(new URL(r04Files[0],migrationsDir),'utf8'));
+      assert.deepEqual(await snapshot(),existing);
+      assert.deepEqual(await value("SELECT public.lf_creator_pinned_context_v1('legacy') value"),legacyCtx);
+      assert.deepEqual(await value("SELECT jsonb_build_object('hash',pg_get_functiondef('public.lf_operation_revision_sha256_v1(text)'::regprocedure),'context',pg_get_functiondef('public.lf_creator_pinned_context_v1(text)'::regprocedure)) value"),defBefore);
+      assert.equal(await hashV1(),oldHash);
+      assert.deepEqual(await value("SELECT private.lf_creator_step_graph_v1($1) value",[op]),graphBefore);
+      assert.deepEqual(await value("SELECT private.lf_operation_step_material_v1($1) value",[op+'/10']),liveComponent);
+      console.log('R04_PG17_PASS v1_and_in_progress_unchanged');
+      const read=()=>value("SELECT private.creator_step_invalidated_v1($1) value",[id]);
+      const pin=()=>value("SELECT private.lf_creator_step_pins_v1($1) value",[id]);
+      const current=()=>value("SELECT private.lf_operation_revision_projection_v2($1) value",[op]);
+      const before=await pin(),orig=await current();
+      assert.equal(before.validation_report.verdict,'PASS',JSON.stringify(before));
+      assert.equal(before.source_kind,'ARCHIVED_EXACT');
+      assert.equal(before.revision_sha256_v1,oldHash);
+      assert.equal(before.revision_sha256_v2,orig.revision_sha256_v2);
+      assert.equal(await value("SELECT public.lf_operation_revision_sha256_v2($1) value",[op]),orig.revision_sha256_v2);
+      assert.deepEqual((await read()).invalidated_steps,[]);
+      const leaf=()=>query("UPDATE public.lf_operation_step_contracts SET resolver_ref='changed_leaf' WHERE operation_code=$1 AND step_order=40",[op]);
+      await leaf();
+      const leafDiff=await read();
+      assert.equal(leafDiff.validation_report.verdict,'PASS',JSON.stringify(leafDiff));
+      assert.deepEqual(leafDiff.invalidated_steps,[{step_order:40,step_id:'leaf',reason:'DIRECT'}]);
+      assert.notEqual((await current()).revision_sha256_v2,orig.revision_sha256_v2);
+      assert.deepEqual(await pin(),before);
+      console.log('R04_PG17_PASS leaf_only');
+      await query("UPDATE public.lf_operation_step_contracts SET resolver_ref='resolver_leaf' WHERE operation_code=$1 AND step_order=40",[op]);
+      await query("UPDATE public.lf_operation_step_contracts SET resolver_ref='changed_root' WHERE operation_code=$1 AND step_order=10",[op]);
+      assert.deepEqual((await read()).invalidated_steps,[{step_order:10,step_id:'root',reason:'DIRECT'},{step_order:30,step_id:'middle',reason:'DEPENDENCY'},{step_order:40,step_id:'leaf',reason:'DEPENDENCY'}]);
+      assert.equal((await current()).step_pins['20'].revision_sha256,orig.step_pins['20'].revision_sha256);
+      console.log('R04_PG17_PASS root_descendants_only');
+      assert.deepEqual(await pin(),before);
+      assert.notEqual(await hashV1(),oldHash);
+      assert.deepEqual(await snapshot(),existing);
+      console.log('R04_PG17_PASS historical_revision_stable');
+      const unpinned=await value("SELECT private.creator_step_invalidated_v1('R04_NO_EXECUTION') value");
+      assert.equal(unpinned.validation_report.verdict,'FAIL');
+      assert.deepEqual(unpinned.invalidated_steps,[]);
+      await query("UPDATE public.lf_operation_step_contracts SET input_required='[{\"key\":\"missing\",\"from_step\":999,\"major\":1}]' WHERE operation_code=$1 AND step_order=40",[op]);
+      const bad=await read();assert.equal(bad.validation_report.verdict,'FAIL');
+      assert.deepEqual(bad.invalidated_steps,[]);
+      assert.ok(bad.validation_report.failures.some(f=>f.code==='LF_CREATOR_PRODUCER_NOT_FOUND'));
+      assert.ok(bad.validation_report.failures.every(f=>f.action));
+      assert.equal(await value("SELECT has_function_privilege('service_role','public.lf_creator_pinned_context_v2(text)','EXECUTE') value"),false);
+      console.log('R04_PG17_PASS no_fabricated_pin_fail_closed');
+    }
     console.log("LF_COMPONENT_QUALIFICATION_CASES_V1=" + JSON.stringify(componentEvidence));
     return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
   } finally {

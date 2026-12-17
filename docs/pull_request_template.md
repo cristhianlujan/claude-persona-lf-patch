@@ -7,6 +7,8 @@
 <!-- Ver "Antes de construir en el Harness" en CLAUDE.md. Marca lo que aplica. -->
 - [ ] El validador evalúa todos los dominios y devuelve todos los FAIL (`transversal_assets/validation_report`).
 - [ ] La capa determinista (esquema G05, tipos, hashes, autoridad, transiciones) corre antes que lo cognitivo.
+- [ ] Documentación de consumo tipo API actualizada en `docs/harness/consumo/<pieza>.md`.
+- [ ] `docs/harness/PLAN_MAESTRO.md` actualizado (fila de la §6 y lo que cambie).
 - [ ] No aplica (motivo):
 
 ## Pruebas
