@@ -6,7 +6,7 @@
     "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/d06_p3b_transition_pg17.sql": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/transversal_assets/d07_ci_repair_order.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/transversal_assets/d07_ci_repair_order.py": "TRANSVERSAL_ASSETS",
     "sandbox/lf_contract_gate_test/changesets/lf-d07c3-normative-repair-bridge.json": "CHANGESET_MANIFEST"
   }
 }

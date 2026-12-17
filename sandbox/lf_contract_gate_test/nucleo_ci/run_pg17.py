@@ -487,6 +487,13 @@ def replay_paths(relevant):
             if not path.is_file():
                 raise RuntimeError(f"NUCLEO_CI_REMOVED_MIGRATION {name}")
             paths[path.name] = path
+    # D07c.3 projection regression consumes the exact published P3b
+    # transition. Replay the source even when only the test/consumer changes.
+    if any(path.endswith("/d06_p3b_transition_pg17.sql") for path in relevant):
+        sources=list(MIG.glob("*_lf_d06_package_enforcement_v1.sql"))
+        if len(sources)!=1:
+            raise RuntimeError("D07_CI_ORDER_PREDECESSOR_NOT_UNIQUE: recover exact P3b source.")
+        paths[sources[0].name]=sources[0]
     # The occurrence adapter is a successor to the existing private consumer.
     # Replay both exact sources together for its focused and legacy fixture checks.
     direct_suffixes = ("_lf_normative_direct_consumption_v1.sql", "_lf_normative_harness_occurrence_adapter_v1.sql")
@@ -2383,9 +2390,9 @@ END $normative_promote$;
             tick=run_cmd([sys.executable, "-m", "unittest", "discover", "-s",
                 str(HERE.parent / "profile_execution_runtime"), "-p", "test_profile_resume_issue_request.py", "-k", "test_p3b_ci_tick"], check=False)
             print(tick.stdout + tick.stderr, flush=True)
-            if tick.returncode or "Ran 3 tests" not in tick.stderr or "OK" not in tick.stderr:
+            if tick.returncode or "Ran 5 tests" not in tick.stderr or "OK" not in tick.stderr:
                 raise RuntimeError("D06_P3B_DISPATCH_TICKS_FAILED: Correct bounded tick transport and rerun.")
-            print("D06_P3B_DISPATCH_TICKS_PASS 3/3", flush=True)
+            print("D06_P3B_DISPATCH_TICKS_PASS 5/5", flush=True)
         # The authenticated native carrier can consume the exact same replay
         # without the synthetic P3 publications. The ordinary PASE path below
         # still runs every candidate and legacy test.

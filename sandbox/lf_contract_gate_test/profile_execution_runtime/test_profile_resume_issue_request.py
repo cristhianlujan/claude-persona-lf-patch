@@ -167,6 +167,45 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         code,reply=helper({"ci_run_id":"9001"},{},send=send,now=lambda:now[0],sleep=sleep,refresh=lambda:{})
         self.assertEqual((code,reply["code"]),(409,"CI_WAIT_BUDGET_EXTENDED"))
 
+    def test_p3b_ci_tick_d07_order_accumulates_failures(self):
+        base=SCRIPT.parents[1]/"sandbox/lf_contract_gate_test/transversal_assets"
+        project=runpy.run_path(str(base/"d07_ci_repair_order.py"))["project_ci_repair_order"]
+        r={"decision":"REPAIR","execution_id":"OTHER","step_id":"other","event":"ENTER",
+           "receipt_sha256":"bad","effect_authority":True,"occurrence":{"event_id":"other"},
+           "d06_ci":{"decision":"CORREGIR","requested_run_id":"9999","source_verified":True,
+                     "g05_verified":False,"repair":{"actions":[{},{"code":"B"}]}}}
+        with self.assertRaises(RuntimeError) as err:
+            project({"execution_id":"EXEC-P3B","step_id":"intake","event":"ENTER",
+                     "ci_run_id":"9001","event_id":"lf-harness://transition/fixture"},r)
+        failures=err.exception.failures
+        self.assertEqual({x["domain"] for x in failures},{"identity","receipt","normative","source","actions"})
+        self.assertTrue(all(x["detail"]["action"] for x in failures))
+        self.assertGreaterEqual(len(failures),7)
+
+    def test_p3b_ci_tick_d07_order_refuses_unverified_carrier(self):
+        from types import SimpleNamespace
+        base=SCRIPT.parents[1]/"sandbox/lf_contract_gate_test"
+        runner=runpy.run_path(str(base/"adaptive_harness/native_operational_pg17/runner.py"))
+        project=runpy.run_path(str(base/"transversal_assets/d07_ci_repair_order.py"))["project_ci_repair_order"]
+        req={"execution_id":"EXEC-P3B","step_id":"intake","event":"ENTER","ci_run_id":"9001"}
+        ci={"schema_version":"LF_D06_TRANSITION_CI_V1","decision":"CORREGIR","transition_decision":"REPAIR",
+            "legacy_decision":"ALLOW_WITH_UNDETERMINED","legacy_gate_preserved":True,"receipt_sha256":"a"*64,
+            "package_digest":"c"*64,"requested_run_id":"9001","source_verified":True,"g05_verified":True,
+            "expected_subject":{"run_id":"9001"},"server_source":"SERVER_GITHUB_PUBLIC","source_refs":["fixture://run"],
+            "read_failures":[],"terminal_response_allowed":False,"effect_authority":False,
+            "repair":{"next_action":"D07_CORRECT_SAME_CARRIER","effect_authority":False,
+                      "actions":[{"code":"TESTING_OBLIGATIONS_CI_JOB_FAILED","action":"Correct the job"}]}}
+        reply={**req,"decision":"REPAIR","receipt_sha256":"b"*64,"d06_ci":ci,
+               "occurrence":{"event_id":"lf-harness://transition/fixture"},"effect_authority":False}
+        order=project(req,reply)
+        calls=[]
+        receiver=SimpleNamespace(head_current=lambda:True,sql=lambda *a,**kw:calls.append(a) or {})
+        admitted={"receiver":receiver,"execution_id":"EXEC-P3B","init":{"admission":{"outcome":"ADMITTED"}},
+                  "consumer":{},"adapter":object()}
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED"):
+            runner["consume_d06_ci_repair_order"](admitted,req,reply,order)
+        self.assertEqual(len(calls),1)
+
     def test_harness_diagnostic_uses_durable_evidence_for_unknown_step(self):
         eid = "EXEC-SKILL-A7D85021C204E8EE"
         step = "new_business_step"
