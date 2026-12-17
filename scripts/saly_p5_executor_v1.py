@@ -1,9 +1,10 @@
 """SALY P5 executor: one active native-chat session, no Issue transport.
 
-The host supplies a qualified direct checkpoint carrier and the native consumers.
-This library orchestrates, validates and reads back; it never claims to be the
-native model, generates an Issue or treats an unqualified carrier as authority.
-The V1 envelopes remain for historical regression; new chat runs use recovery V2.
+The chat-only session consumes native roles and image callbacks supplied by
+its host, without a checkpoint carrier. The optional governed adapter separately
+requires an authorized direct carrier. Neither path invokes a model by itself,
+creates an Issue, or attests provider dispatch or host delivery. V1 envelopes
+remain for historical regression; new chat sessions use recovery V2.
 """
 import hashlib
 import json

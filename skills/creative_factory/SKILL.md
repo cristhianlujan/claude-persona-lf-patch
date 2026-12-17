@@ -1,11 +1,20 @@
 ---
 name: creative-factory
-description: Genera la imagen (PNG) de un pedido gráfico SALY o LF autorizado, por el canal directo de render, en menos de 2 minutos y sin PR. Usar cuando se pida generar, regenerar o revisar la imagen de un pedido de la Fábrica Digital.
+description: Distingue las piezas publicitarias SALY P5 generadas por GPT Native en el mismo chat de los pedidos de pantalla SALY/LF con order_id y renderer gobernado. Usar al generar, regenerar o revisar una pieza o pantalla de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.7 (candidato, 17/12/2026)
+# Fábrica Digital SALY/LF — skill v1.8 (candidato, 17/12/2026)
 
-Esta es la única instrucción vigente. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican.
+Esta fuente describe el candidato de integración; no declara vigencia productiva. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican a esta propuesta.
+
+## Selección de ruta antes de ejecutar
+
+| Solicitud | Ruta | Entrada | Entrega |
+|---|---|---|---|
+| Pieza publicitaria SALY P5 | Sección P5 nativa | Objetivo comercial en texto | Imagen en la misma conversación |
+| Pedido gráfico de pantalla SALY/LF | Contrato de pantalla V4/V4.3 | order_id y autorización existente | Renderer y registro gobernado existentes |
+
+Para P5, saltar directamente a la sección «Piezas SALY P5 desde un pedido en texto». No exigir order_id ni leer las instrucciones operativas de pantalla como requisitos P5. Las secciones V4, V4.3, Entrada, Pasos, Si algo falla, Prohibido y las reglas de pantalla posteriores a P5 pertenecen exclusivamente a la ruta de pantallas. Mantener esa ruta intacta; no generalizarla a publicidad. La identidad común solo se consume desde las fuentes aprobadas de cada ruta.
 
 ## Contrato V4 para pantallas SALY
 
@@ -76,7 +85,7 @@ Resolución por capacidad, 17/12/2026: el registro de selección contiene diez d
 | COPY | `NATIVE_GPT_COPYWRITER` | `scripts/saly_copywriter_v1.py::copy_packet / accept_copy` | Objetivo literal, público de ficha, ficha de empresa sellada, formato 1080 × 1350 | `SALY_CREATIVE_COPY_RESPONSE_V1`: dos ángulos, elección, promesa, objeciones, ocho textos, fuentes de afirmaciones, pendientes |
 | LANGUAGE_REVIEW | `NATIVE_GPT_UX_WRITER` | `scripts/saly_language_review_v1.py::language_review_packet / accept_language_review` | Copy aceptado, promesa, misma ficha y hallazgos mecánicos | `SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1`: lectura del trabajador, hallazgos, copy revisado, veredicto y pendientes |
 
-El orquestador es el GPT de la conversación vigente. Carga el contrato de la etapa y produce su respuesta nativa, no una respuesta de fixture. Mantiene una sola solicitud y una sola cadena de contexto. La librería canónica `scripts/saly_p5_chain_v1.py` ofrece `start(text,recovery=True)`, `replay(state)` y `answer(state,response)`; usar sus paquetes, sellos y validadores cuando el host pueda ejecutarlos. El enlace técnico ya existente es COPY → LANGUAGE_REVIEW → STRATEGY. No inventar un hash, un PASS determinista, una evaluación independiente ni un perfil registrado.
+El orquestador es el GPT de la conversación vigente. Carga el contrato de la etapa y produce su respuesta nativa, no una respuesta de fixture. En cada etapa consume la instrucción y entrada del paquete, entrega la respuesta al control correspondiente y continúa con la siguiente etapa aceptada sin solicitar microaprobaciones. Mantiene una sola solicitud y una sola cadena de contexto. La librería canónica `scripts/saly_p5_chain_v1.py` ofrece `start(text,recovery=True)`, `replay(state)` y `answer(state,response)`; usar sus paquetes, sellos y validadores cuando el host pueda ejecutarlos. El enlace técnico ya existente es COPY → LANGUAGE_REVIEW → STRATEGY. No inventar un hash, un PASS determinista, una evaluación independiente ni un perfil registrado.
 
 - `APPROVED` conserva exactamente el copy; `REVISED` entrega los ocho textos corregidos con la explicación de cada cambio. El estratega recibe solamente el brief revisado.
 - `RETURN_TO_COPY` devuelve los hallazgos y la respuesta anterior al Copywriter mediante el contrato de corrección de la cadena V2. Máximo tres evaluaciones de lenguaje en el candidato. Si se agota, BLOCKED; no reiniciar ni avanzar.
@@ -111,6 +120,8 @@ El ejecutor candidato dispone de `scripts/saly_p5_executor_v1.py::run_native_cha
 
 El adaptador anterior `run_native_chat` con carrier persistente queda separado; no es requisito de una prueba o entrega nativa. El componente RECORD compartido queda como candidato de trazabilidad, no intermediario de la generación. No escribir en producción ni usar Issues como fallback.
 
+**Consumo operativo en GPT Native:** obtener la solicitud, ficha y fuentes de la ruta P5; ejecutar los roles en el orden de sus contratos; conservar los resultados aceptados y sus hallazgos en la misma sesión. Si el host permite ejecutar la librería, utilizar sus validadores reales. Para generación usar la herramienta de imagen nativa de la conversación con el prompt y referencia recuperados, no una API externa ni una representación ficticia de una llamada. Si la herramienta ya mostró un resultado, inspeccionarlo antes de decidir la corrección. El contrato del host puede no exponer confirmación del prompt exacto, attachment o entrega: declarar solo lo observable. No convertir la falta de persistencia en un impedimento para probar generación y entrega; si no se dispone de los controles canónicos, distinguir la prueba cognitiva de la acreditación contractual.
+
 Secuencia de la sesión: recibir una vez → cargar fuentes → COPY → LANGUAGE_REVIEW → STRATEGY → ART_EXPLORATION_V3 → ART_SELECTION_V3 → ART_BLUEPRINT → SPECIALIZED_REVIEW → IMAGE_PROMPT → IMAGE_GENERATION → normalización/QA → entrega al usuario. Los retornos de corrección no reinician la sesión. El estado `READY_FOR_CHAT_DELIVERY` devuelve los bytes finales y su hash al host, no afirma que el usuario los haya recibido. Verificar entrega real en el mismo chat y distinguir de cierre formal persistido. Si los validadores o consumidores no están disponibles, reportar el alcance de la prueba nativa, sin falso PASS ni cierre gobernado.
 
 ### L05 — Entrega y trazabilidad en la misma conversación
@@ -118,6 +129,10 @@ Secuencia de la sesión: recibir una vez → cargar fuentes → COPY → LANGUAG
 Tras QA aceptado, `prepare_chat_delivery` comprueba la continuidad de la sesión, sellos de los intentos, mismo prompt, último QA sin defectos, dimensiones y hashes de los bytes original/final. Devuelve `SALY_P5_CHAT_DELIVERY_V1` con vínculo a la solicitud, prompt, QA, traza y normalización. El resultado de sesión proporciona bytes original/final y recibo al host; solo la imagen final aprobada es la pieza a entregar. No se requieren una escritura de Storage, una RPC, un Issue, un PR por pieza ni una nueva ejecución. RECORD permanece como trazabilidad opcional gobernada.
 
 El host muestra la pieza en el mismo chat. Registrar por separado: (a) resultado listo para entrega, (b) imagen efectivamente visible en la conversación cuando se observe, (c) recepción confirmada por el usuario si ocurre. No inventar mensaje/ID, acuse, identidad del proveedor o entrega automática a partir de un hash. El recibo preparado conserva `delivery_attested=false` y `operation_closed=false`: no es un cierre en Supabase. Si el host nativo ya muestra la imagen, no generar otra para obtener un recibo. Ante fallo de QA o bytes alterados, no declarar lista la pieza.
+
+### L06 — Condiciones de cierre y alcance
+
+Para el candidato de código, verificar los contratos, recuperaciones y preparación de entrega en CI. Para acreditar la sesión nativa integral, exigir evidencia de consumo real de los roles, validadores ejecutados, prompt resultante, generación e inspección de la pieza final y entrega observable en el mismo chat. Ninguna prueba con fixtures acredita autoría GPT ni una invocación real. No reabrir construcción por cada anuncio. Si falta una capacidad del host, identificar exactamente cuál; no añadir transportes alternos ni exigir registros externos para la prueba de generación.
 
 Estado: candidato no publicado; CI y acreditación nativa integral se reportan separadamente. No generar nuevas piezas durante la revisión del cableado salvo nueva solicitud del dueño.
 

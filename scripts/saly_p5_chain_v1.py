@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """SALY P5 chain library: one text request walks the existing chain, then becomes one image prompt.
 
-Used by the governed P5 executor (scripts/saly_p5_executor_v1.py), which runs in GitHub
-Actions on the profile executor's Issue/OIDC/Edge lane and keeps the run in Supabase.
-This module has no CLI, database or network. The company profile and the logo come from
+Used by the native chat-session executor and the separate optional governed
+checkpoint adapter (scripts/saly_p5_executor_v1.py). No Issue/OIDC/Edge lane
+is required by the chat-only session. This module has no CLI, database or network. The company profile and the logo come from
 the pinned order file and the identity from the pinned design tokens (read only). Every
 stage answer is validated by the existing accept_* function of that stage; nothing here
 replaces or relaxes a control. A failing answer is not stored.
