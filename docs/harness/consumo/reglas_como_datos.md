@@ -3,7 +3,7 @@
 ## 0. Encabezado
 
 **Pieza:** Núcleo normativo / reglas como datos (PDP y PEP).  
-**Documento:** v2.0 · 2026-12-16, Lima · PR de documentación [#6043](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6043).  
+**Documento:** v2.1 · 2026-12-16, Lima · PR de documentación [#6043](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6043).  
 **Origen publicado:** #5698 merge 52e816f4 (paquete), #6031 merge 7b0761ef, #6032 merge 7e1a552e, #6033 merge 406f80f9.  
 **Control de auditoría 9:** plantilla obligatoria. Cada PR siguiente que modifique esta pieza actualiza esta referencia, estados y evidencia en su mismo diff. No aprobar sin documentación de consumo.
 
@@ -50,7 +50,7 @@ El agente no obtiene service_role ni JWT: revisor usa gh api desde cuenta autori
 - Hash de paquete incluye material/pruebas y, según contrato, ficha/código de resultado; hash de versión es distinto; nunca intercambiar. Wrapper deprecar verifica hash de paquete y pasa hash de versión a puerta.
 - Errores: code/action/domain en failures de validation_report; errores singulares del wrapper code/action; funciones SQL de lectura pueden lanzar excepción o retornar status/reason, sin campo code/action, no inventarlos. §2.3/2.11 da correspondencias y acciones.
 - Transporte OK no implica aceptación: disposition y readback son obligatorios. Idempotencia por run/intento + solicitud exacta; no repetir efecto al perder respuesta. Consultas puras reproducibles con pines/fecha exactos, no prometen inmutabilidad CURRENT.
-- Ejemplos: fragmentos SQL de fixtures PG17 aisladas (no autoridad live), respuestas proyectadas a campos asertados; no se falsifican IDs, hashes o resultados completos. Los ejemplos de operación pendientes no se pueden ejecutar contra producción. Lectura RO no autoriza ejecutar puertas. Verificación de evidencia: [PG17 MN2, PASE #5698, run 48544015570 / job 149143367805](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48544015570/job/149143367805) (MN2 LIST 9/9, PACKAGE 7/7, ADAPTER 7/7, DECISION 6/6); [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) (P1 16/16, P1b 29/29, P2 12/12); [PG17 candidato #6037, run 49953703232 / job 153971574219](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49953703232/job/153971574219) (36/36); [PG17 candidato #6041, run 49951472758 / job 153964177475](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49951472758/job/153964177475) (7/7). Los tests de candidatos no acreditan producción. Limitaciones de ejemplos identificadas individualmente.
+- Ejemplos: solo se denominan **captura de respuesta** las salidas literales obtenidas de PG17/readback. En cada captura se mantienen **todos los campos de primer nivel**; si se omite contenido interno, se marca con `"..."` y se indica que es extracto editorial, no JSON para enviar. Los fixtures son aislados, no autoridad live. Aserción PASS no equivale a captura. Donde falta el objeto completo se marca CAPTURA PENDIENTE y se indica cómo obtenerlo en el replay sin efecto. Evidencia: PASE #5698 run 48544015570, #6033 run 49939994211, candidato #6037 run 49953703232, candidato #6041 run 49951472758. No se ejecutaron puertas con permisos no disponibles.
 
 ## 1. Referencia
 
@@ -105,9 +105,11 @@ r:=public.lf_nucleo_rule_governed_v1(p,p::text,encode(sha256(convert_to(p::text,
 ```
 
 
-OK (campos observados/asertados): `{"outcome":"OK","receipt":{"op":"proponer","disposition":"RECHAZADA","version":0}}` — éxito del transporte auditado, **no** aceptación de propuesta; replay `{"outcome":"OK","replayed":true}` con mismo recibo.
+OK — captura íntegra pendiente (incluido receipt/result/replayed).
 
-Error (campos observados/asertados): `{"outcome":"BLOCKED","code":"NUCLEO_GOVERNED_ADMISSION_FAILED"}` con failure `NUCLEO_OIDC_SIGNATURE_INVALID`.
+Error — captura íntegra pendiente (incluido validation_report si admisión fallida).
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) · R_P2_PG17_PASS 12/12. Se proyectan campos asertados; hashes dinámicos se recuperan del recibo, no se inventan.
 
@@ -150,9 +152,15 @@ Error (campos observados/asertados): `{"outcome":"BLOCKED","code":"NUCLEO_GOVERN
 
 Ejecutar test de integración del carrier ya existente: `deno test supabase/functions/lf-profiles-governance-caller-v1/nucleo_rule_test.ts`. Su llamada real usa `handleNucleoRule({action:NUCLEO_RULE_ACTION,request},"verified-fixture",rpc,respond)` con RPC stub para aislar transporte; firma real se verifica separadamente en §1.1.
 
-OK (campos observados/asertados): HTTP 200 y huella/request/token transmitidos sin cambio en prueba de transporte; cuerpo `{"outcome":"OK"}` es fixture RPC, no juicio.
+OK — el stub de la prueba devuelve exactamente el objeto literal siguiente, **fixture definida en fuente, no captura del log**:
+```json
+{"outcome":"OK"}
+```
 
-Error (campos observados/asertados): HTTP 400 con `validation_report.failure_count=3`, cero llamadas RPC para `{action:"wrong",request:null,authority:"forged"}` y token vacío.
+
+Error — captura íntegra del body HTTP pendiente; el test aserta HTTP 400 y tres fallos. Para obtenerla, imprimir `await r.clone().text()` antes de consumir el body, y `r.status`.
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** [nucleo_rule_test.ts](../../../supabase/functions/lf-profiles-governance-caller-v1/nucleo_rule_test.ts), [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019); test de transporte separado de mutación live.
 
@@ -199,9 +207,11 @@ Error (campos observados/asertados): HTTP 400 con `validation_report.failure_cou
 
 Receta ejecutable §3.1 solo con autorización; prueba publicada `python3 -m unittest discover -s sandbox/lf_contract_gate_test/profile_execution_runtime -p test_profile_resume_issue_request.py` verifica `test_nucleo_rule_issue_transport` con solicitud `proponer`.
 
-OK (campos observados/asertados): Parser devuelve `{"kind":"NUCLEO_RULE","payload":data}` (data es el objeto exacto de entrada, no literal de respuesta HTTP).
+OK — captura íntegra del parser/artefacto pendiente; el test aserta equivalencia completa de data.
 
-Error (campos observados/asertados): `NUCLEO_REQUEST_SCHEMA_INVALID` y al menos 3 failures cuando se agregan authority, op wrong y expected_version -1.
+Error — captura íntegra del error del parser pendiente; registrar todas las propiedades de la excepción y failures; no sustituir por un código aislado.
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) + test_profile_resume_issue_request.py. No se abrió un Issue real para validar esta documentación.
 
@@ -258,9 +268,62 @@ Error (campos observados/asertados): `NUCLEO_REQUEST_SCHEMA_INVALID` y al menos 
 
 Prueba publicada §1.1 (rechazo auditado) y `supabase/tests/lf_rules_as_data_p1b_pg17.sql`, dry-run `r:=plataforma.nucleo_regla_proponer_v1(p||'{"codigo_resultado":"NUCLEO_EFECTO_INVALIDO"}',false);` con p de fixture del test. Caso completo ENF_CI_PENDING §3.1, **pendiente**; candidato #6041 también prueba propuesta OK real del wrapper.
 
-OK (campos observados/asertados): En P1b control `"Código de resultado y acción"` tiene `ok:true` (no implica PASS global). En PG17 candidato #6041 `receipt.disposition=CANDIDATA`.
+OK — **respuesta real histórica de la puerta en replay M1, anterior a la extensión #6032** (no es el envelope RPC actual; no contiene aún validation_report). Fuente: 2026-12-17T00:19:06.3198714Z NOTICE:  M1_PROPOSE M1-C01. Recorte interno en controles, marcado con `"..."`; todos los campos superiores originales:
+```json
+{
+  "tipo": "NUEVA",
+  "avisos": 0,
+  "version": 1,
+  "controles": [
+    {
+      "n": 0,
+      "ok": true,
+      "control": "Código libre",
+      "detalle": "",
+      "bloqueante": true
+    },
+    "..."
+  ],
+  "resultado": "CANDIDATA",
+  "bloqueantes": 0,
+  "clasificacion": "NUEVA"
+}
+```
 
-Error (campos observados/asertados): `{"resultado":"RECHAZADA"}` y failure `NUCLEO_RESULTADO_CODIGO_INVALIDO` cuando se omite/falsea código.
+**Respuesta de proponer vigente por RPC / #6032:** captura completa pendiente. El reporte completo de admisión del payload candidato está en §2.3.
+
+Error — **respuesta real histórica de puerta anterior a #6032**, no envelope RPC. Fuente: 2026-12-17T00:19:06.3374946Z NOTICE:  M1_NEGATIVE_FIXED_COMMISSION. Se mantienen todos los campos de primer nivel y controles fallidos relevantes; recorte interno marcado:
+```json
+{
+  "tipo": "NUEVA",
+  "avisos": 0,
+  "version": null,
+  "controles": [
+    {
+      "n": 5,
+      "ok": false,
+      "control": "Sin datos fijos",
+      "detalle": "Valores fijos en la condición: 3.5, 3.5. Reemplácelos por {\"param\":\"SCOPE.CLAVE\"} de lf_global_config.",
+      "bloqueante": true
+    },
+    {
+      "n": 15,
+      "ok": false,
+      "control": "Pruebas se ejecutan y pasan",
+      "detalle": "entrada {\"m1_resumen_checkout_en_presentacion\": true, \"m1_resumen_checkout_corresponde_seleccion\": true} dio true y se esperaba false; entrada {\"m1_resumen_checkout_en_presentacion\": false, \"m1_resumen_checkout_corresponde_seleccion\": false} dio true y se esperaba false",
+      "bloqueante": true
+    },
+    "..."
+  ],
+  "resultado": "RECHAZADA",
+  "bloqueantes": 2,
+  "clasificacion": "NUEVA"
+}
+```
+
+**Error vigente #6032/#6033:** captura íntegra pendiente (incluido validation_report).
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) · R_P1B_PG17_PASS 29/29; [PG17 candidato #6041, run 49951472758 / job 153964177475](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49951472758/job/153964177475) 7/7 solo candidato. No hay acreditación de propuesta exitosa live por OIDC en el material revisado.
 
@@ -313,9 +376,11 @@ Error (campos observados/asertados): `{"resultado":"RECHAZADA"}` y failure `NUCL
 
 **Solo sandbox candidato:** `supabase/tests/lf_nucleo_rule_governed_judgement_pg17.sql` crea req y token efímero: `r:=public.lf_nucleo_rule_governed_v1(req,req::text,encode(sha256(convert_to(req::text,'UTF8')),'hex'),token);`. Negativo del mismo test cambia `jsonb_set(req,'{payload,juez}','"GPT"')`. No ejecutable con op=juzgar contra #6033 publicado.
 
-OK (campos observados/asertados): `receipt.disposition="JUICIO_REGISTRADO"`; exactamente una fila con juez CLAUDE, versión/hash fijados.
+OK — captura íntegra pendiente de candidato #6041 (result y receipt completos).
 
-Error (campos observados/asertados): `result.code="NUCLEO_JUICIO_NO_INDEPENDIENTE"`, acción >=10, cero filas de juicio para autojuicio.
+Error — captura íntegra pendiente del autojuicio y del hash obsoleto. Solo aserciones registradas; no reconstruir receipt.
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** [PG17 candidato #6041, run 49951472758 / job 153964177475](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49951472758/job/153964177475) · R_P2A_PG17_PASS 7/7, rollback; no acreditación live.
 
@@ -369,9 +434,16 @@ Error (campos observados/asertados): `result.code="NUCLEO_JUICIO_NO_INDEPENDIENT
 
 PG17 candidato #6041: `p:=req||jsonb_build_object('op','promover','payload','{}'::jsonb); r:=public.lf_nucleo_rule_governed_v1(p,p::text,encode(sha256(convert_to(p::text,'UTF8')),'hex'),current_setting('lf.r_p2_extra3'));` después de juicio fixture. Puerta publicada admite solo juicio ya persistido.
 
-OK (campos observados/asertados): `receipt.disposition="PROMOVIDA_AUTO"` y readback publicada_desde <= now(), exigible_desde=publicada_desde+14 días y futura (candidato #6041).
+OK — **respuesta real completa de la puerta de promoción en PG17**, no wrapper OIDC. Fuente: 2026-12-17T00:20:13.2613924Z NOTICE:  ZERO_COST_PROMOTION_PASS.
+```json
+{"nota": 99, "regla": "ZERO_COST_ONLY", "motivos": [{"detalle": "COH_TEXTO_CONDICION (0.9): Clasificación de indisponibilidad/cuota y emisión de códigos requieren evidencia del consumidor; el predicado cubre el bloqueo.", "dimension": "JUEZ"}], "version": 1, "decision": "AUTO", "resultado": "PROMOVIDA_AUTO", "componentes": {"juicio": true, "calidad": 1.000, "frescura": 1, "semantica": 0.950, "profundidad": 1.000}, "hash_paquete": "a877252559e7aa647d26fdeafb72bbcda45d3b1a150d4f7ac948849ab0755b65", "evaluacion_id": 15}
+```
 
-Error (campos observados/asertados): PIN_STALE en §1.1 cuando expected_hash no vigente; si puerta devuelve PENDIENTE_DECISION, no hay publicación.
+Para el caso #6041 sombra de 14 días, captura íntegra del wrapper pendiente.
+
+Error — captura íntegra pendiente de la rama BLOCKED/DEVUELTA o excepción de puerta; no sustituir por proyección.
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** [PG17 candidato #6041, run 49951472758 / job 153964177475](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49951472758/job/153964177475) prueba cadena completa en candidato; [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) prueba pin stale y contrato publicado. Éxito de promoción mediante OIDC publicado no acreditado live; no inventar captura.
 
@@ -429,9 +501,11 @@ Error (campos observados/asertados): PIN_STALE en §1.1 cuando expected_hash no 
 
 Test histórico de puerta `sandbox/lf_contract_gate_test/nucleo_ci/deprecacion_pg17.sql`, carrier sustituye @SCHEMA@ y prepara fixture `code='ZZT-DEPRECACION'`, `h1` recuperado. `r:=@SCHEMA@.nucleo_regla_deprecar_v1(code,1,h1,'ZZT-Q','Deprecación sintética autorizada en fixture');` Negativo usa `repeat('0',64)` en lugar de h1. No ejecutar fuera de fixture.
 
-OK (campos observados/asertados): `result.estado="DEPRECADA"`; versión histórica sigue PUBLICADA con vigente_hasta, deja de seleccionarse. Ejemplo de prueba de puerta, no recibo real OIDC.
+OK — captura íntegra de la puerta y del wrapper pendiente.
 
-Error (campos observados/asertados): Excepción `NUCLEO_DEPRECAR_VERSION_OBSOLETA` para hash incorrecto.
+Error — captura íntegra de excepción de puerta pendiente; no se registró objeto de respuesta en la prueba revisada.
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** Fuente del test histórico DEP_PASS 02/05/06/07, firma y traducción verificadas en readback/fuente publicada; no se obtuvo log terminal de ese test concreto ni hay filas de deprecación live (count=0). OK/error de puerta son aserciones del test, **pendiente acreditación del ejemplo extremo a extremo publicado**.
 
@@ -480,9 +554,11 @@ SELECT * FROM plataforma.nucleo_reglas_efectivas_v1('NO_EXISTE',now());
 ```
 
 
-OK (campos observados/asertados): Conjunto de filas según firma; readback RO confirmó nodo MODULO.D06 padre ETAPA.ADMISION. No se obtuvo resultado de invocación SQL con el rol RO.
+OK — captura íntegra de filas de esta función pendiente.
 
-Error (campos observados/asertados): NUCLEO_NODO_INEXISTENTE (contrato de excepción); no probado con rol RO.
+Error — captura literal de SQLSTATE/mensaje pendiente.
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** PG17 P1 16/16 [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) y catálogo RO; sin ejecutar SQL con privilegios no disponibles.
 
@@ -538,9 +614,11 @@ SELECT plataforma.nucleo_contexto_consumo_v1(NULL,'FIXTURE_EFFECT');
 ```
 
 
-OK (campos observados/asertados): `{"status":"CONTEXT_MAPPED","context_authority_verified":false,"effect_authority":false}` (proyección de fixture)
+OK — captura íntegra del JSON CONTEXT_MAPPED pendiente.
 
-Error (campos observados/asertados): `{"status":"UNDETERMINED","reason":"STAGE_CONTEXT_UNATTESTED","effect_authority":false}` (contrato de guarda; ejemplo NULL no ejecutado aquí)
+Error — captura íntegra del JSON UNDETERMINED pendiente.
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** [PG17 MN2, PASE #5698, run 48544015570 / job 149143367805](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48544015570/job/149143367805) · MN2_ADAPTER_PASS 7/7, definición actual confirmada RO.
 
@@ -592,9 +670,11 @@ SELECT plataforma.nucleo_consumo_listar_v1('GLOBAL',now(),'{"operation_code":"FI
 ```
 
 
-OK (campos observados/asertados): `status=LISTED`, 2 items, total>=3, `context_authority_verified=false`, `effect_authority=false` en fixture.
+OK — captura íntegra de LISTED y todos sus campos, incluido cursor, pendiente.
 
-Error (campos observados/asertados): `{"status":"INVALID_REQUEST","effect_authority":false}` para límite 0.
+Error — captura íntegra de INVALID_REQUEST/STALE_OR_INVALID_CURSOR pendiente.
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** [PG17 MN2, PASE #5698, run 48544015570 / job 149143367805](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48544015570/job/149143367805) · MN2_LIST_PASS 9/9; fecha estable en transacción y fixture de catálogo del test.
 
@@ -647,9 +727,11 @@ SELECT plataforma.nucleo_consumo_paquete_v1('GLOBAL',NULL,'{"operation_code":"FI
 ```
 
 
-OK (campos observados/asertados): `status=COMPOSED`, manifest.rules con tantas filas como aplicabilidad actual; digest y flags false. No se simula digest.
+OK — captura íntegra de COMPOSED pendiente, incluido manifest/digest.
 
-Error (campos observados/asertados): `{"status":"INVALID_REQUEST","effect_authority":false}` según guarda SQL (NULL no ejecutado aquí).
+Error — captura íntegra de la salida de guarda pendiente.
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** [PG17 MN2, PASE #5698, run 48544015570 / job 149143367805](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48544015570/job/149143367805) · MN2_PACKAGE_PASS 7/7; fuente publicada y readback de firma/ACL.
 
@@ -700,9 +782,11 @@ SELECT plataforma.nucleo_consumo_paquete_releer_v1('{}'::jsonb,repeat('0',64));
 ```
 
 
-OK (campos observados/asertados): `status=REPLAYABLE_REFERENCES`, digest igual al original, `historical_only=true`, `pin_authority_verified=false`, `effect_authority=false`.
+OK — captura íntegra de REPLAYABLE_REFERENCES pendiente.
 
-Error (campos observados/asertados): `{"status":"UNDETERMINED","reason":"PACKAGE_DIGEST_OR_DOMAIN_INVALID","effect_authority":false}` (guarda de definición).
+Error — captura íntegra de UNDETERMINED pendiente.
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** [PG17 MN2, PASE #5698, run 48544015570 / job 149143367805](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48544015570/job/149143367805) · MN2_PACKAGE_PASS 7/7, test de relectura y manipulación de digest/regla/param.
 
@@ -759,9 +843,11 @@ r:=plataforma.nucleo_consumo_decision_calcular_v1('GLOBAL',now(),ctx,occ||'{"eff
 ```
 
 
-OK (campos observados/asertados): Cálculo exitoso de infracción: `{"status":"VIOLATION","violations":1,"effect_authority":false}`. En el test con hecho true solo un grupo GROUP_COMPLIANT, resultado global UNDETERMINED; no inventar PASS.
+OK — captura íntegra del cálculo VIOLATION (incluido manifest/groups/contadores/huellas) pendiente.
 
-Error (campos observados/asertados): `{"status":"UNDETERMINED","reason":"OCCURRENCE_BINDING_INVALID","effect_authority":false}`.
+Error — captura íntegra de UNDETERMINED pendiente.
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** [PG17 MN2, PASE #5698, run 48544015570 / job 149143367805](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/48544015570/job/149143367805) · MN2_DECISION_PASS 6/6.
 
@@ -803,9 +889,11 @@ SELECT private.fn_lf_typed_evidence_payload_valid_v3('LF_NUCLEO_RULE_REQUEST_V1'
 ```
 
 
-OK (campos observados/asertados): true (forma del envelope, no admisión de ficha)
+OK — el retorno es escalar booleano; aserción de PG17 exige `true`, no objeto JSON. Captura literal pendiente.
 
-Error (campos observados/asertados): false por campo extra authority
+Error — aserción de PG17 exige `false` (no tiene otros campos); captura literal pendiente.
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** [PG17 R-P2, PASE #6033, run 49939994211 / job 153925237019](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49939994211/job/153925237019) · R_P2_G05_POSITIVE y FORGED.
 
@@ -848,9 +936,11 @@ Error (campos observados/asertados): false por campo extra authority
 
 Fixture candidato: `r:=private.lf_ci_run_observation_facts_v1(obs,subject0);` y negativo `r:=private.lf_ci_run_observation_facts_v1(obs||'{"run_id":"9002"}',subject0);` desde `supabase/tests/lf_nucleo_ci_observation_pg17.sql` con obs no terminal a umbral-1. Ejemplo exacto de esquema §2.10.
 
-OK (campos observados/asertados): facts `{"ci_observation_state":"NONTERMINAL","ci_run_age_seconds":1799}` (umbral inicial 1800; test relativo -1) y flags false.
+OK — captura íntegra de proyección candidata pendiente.
 
-Error (campos observados/asertados): facts `{"ci_observation_state":"UNDETERMINED","ci_run_age_seconds":null}` para otro run.
+Error — captura íntegra de UNDETERMINED candidata pendiente.
+
+**Captura pendiente:** el log terminal acredita las aserciones, no serializa el objeto completo de esta llamada. No se presenta una proyección como respuesta. En el replay aislado del test referenciado, imprimir la variable de retorno inmediatamente después de la llamada y antes de las aserciones/rollback (`RAISE NOTICE 'API_RESPONSE %', r;` o `SELECT` del objeto completo, según el ejemplo). Conservar salida, SHA, run y caso exacto; no ejecutar mutaciones live para completar una captura.
 
 **Evidencia:** [PG17 candidato #6037, run 49953703232 / job 153971574219](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49953703232/job/153971574219) · R_P2B_PG17_PASS 36/36; no publicación ni consumo D06.
 
@@ -900,7 +990,7 @@ G05 true; puerta puede RECHAZAR por ficha incompleta. Las tres solicitudes compl
 | request_sha256,receipt_sha256 | string | Sí | 64 hex, receipt_sha256 sobre objeto sin ese campo |
 | disposition | string | Sí | Resultado concreto de puerta |
 
-Ejemplo verificable sin fabricar huellas: en PG17 R-P2 ejecutar fixture §1.1 y proyectar `r->'receipt'`; se asertan evidence_schema_version válido, version=0, disposition=RECHAZADA, identity.run_id=999000001 y request_sha256=digest0. La prueba comprueba exactamente una fila de lf_eventos y mismo recibo en replay.
+Captura íntegra del recibo pendiente: en PG17 R-P2 ejecutar fixture §1.1 y registrar `r->'receipt'` completo; se asertan evidence_schema_version válido, version=0, disposition=RECHAZADA, identity.run_id=999000001 y request_sha256=digest0. La prueba comprueba exactamente una fila de lf_eventos y mismo recibo en replay.
 
 ### 2.3. lf-validation-report/v1 (JSON común)
 
@@ -913,26 +1003,9 @@ Ejemplo verificable sin fabricar huellas: en PG17 R-P2 ejecutar fixture §1.1 y 
 | failure_count | integer | Sí | Cantidad failures |
 | domains_not_run | array<string> | #6032; no siempre en wrapper | Dominios no ejecutados |
 
-Ejemplo concreto de proyección del reporte de #6037 (candidato, preservado íntegro):
-
+**Respuesta real completa del esquema de reporte de admisión ENF_CI_PENDING (#6037, candidato)**, registrada en PG17 2026-12-17T01:49:09.0517681Z NOTICE:  R_P2B_SCOPE_ADMISSION_PASS ENF_CI_PENDING. Esto es el objeto validation_report, no el resultado completo de la puerta:
 ```json
-{
-  "verdict": "FAIL",
-  "failures": [
-    {
-      "domain": "G05",
-      "code": "SHAPE_FAIL",
-      "action": "Corregir la forma"
-    },
-    {
-      "domain": "PG17",
-      "code": "TEST_FAIL",
-      "action": "Corregir la prueba"
-    }
-  ],
-  "failure_count": 2,
-  "domains_not_run": []
-}
+{"domains": {"Código libre": "PASS", "Alcance existe": "PASS", "Familia existe": "PASS", "Sin datos fijos": "PASS", "Autoridad vigente": "PASS", "Impacto declarado": "PASS", "Origen del cambio": "PASS", "Campos obligatorios": "PASS", "Parámetros existen": "PASS", "Dependencias existen": "PASS", "Unidades compatibles": "PASS", "Casuísticas conocidas": "PASS", "Condición bien formada": "PASS", "Parámetros con valor real": "PASS", "Pruebas se ejecutan y pasan": "PASS", "Datos dentro del vocabulario": "PASS", "Textos fijos en la condición": "PASS", "Clase coherente con el alcance": "PASS", "Código de resultado y acción": "PASS", "Pruebas mínimas de la familia": "PASS", "Pruebas relativas al parámetro": "PASS", "Clasificación contra lo existente": "PASS", "Efecto coherente con la naturaleza": "PASS", "Sin conflicto con reglas fijas superiores": "PASS"}, "verdict": "PASS", "failures": [], "failure_count": 0, "schema_version": "lf-validation-report/v1", "domains_not_run": []}
 ```
 
 No inventar action si la fuente no trae; resolver con catálogo. El ejemplo es fixture de reporte, no rechazo real de PR.
@@ -1246,6 +1319,9 @@ Tras promoción inmediata exigir publicada, plazo_ok y en_sombra verdaderos, ETA
 
 ## 4. Límites y pendientes
 
+**Capturas de respuesta (control 9, mejora v2.1):** se revisaron cuatro logs terminales exactos. Solo se recuperaron cuerpos completos del replay histórico de propuesta (OK/error, antes de #6032), de la puerta SQL de promoción (OK) y del reporte G05/PG17 de admisión candidato ENF_CI_PENDING. No se presentaron estos objetos como respuestas del wrapper actual. Los logs de los demás casos emiten marcadores PASS y aserciones, no JSON íntegro. Readback RO al corte: cero filas de lf_eventos para producer NUCLEO_RULE_GOVERNED_OIDC_V1; current_user supabase_read_only_user sin EXECUTE de wrapper, G05 ni paquete. No hay PostgreSQL 17 local disponible. No se modificaron pruebas ni workflows para obtener nuevas capturas en este PR de documentación. Pendiente reproducir el carrier PG17 aislado con impresión íntegra por caso; conservar todos los campos de primer nivel, incluidos null, y recortar solo estructuras internas con `"..."`. No declarar acreditación completa de ejemplos hasta recuperarlas.
+
+
 - #6037 y #6041 no mergeados al corte; publicar primero #6037, sincronizar #6041 con main y probar conteo/preservación de ramas G05 incluida CI y juzgar. No marcar ready por este documento.
 - P3 diseño aceptado; no construcción/activación hasta cero ejecuciones, CLAIM y leases de revisión anterior bajo barrera. Las tres fichas CI carecen de binding de aplicabilidad; el consumo exigible requiere material y hechos no nulos. ESPERAR conserva checkpoint, CORREGIR usa D07 autorizado sin cerrar turno.
 - Núcleo calcula, no otorga autoridad; G05 valida forma, no autenticidad/completitud ni independencia criptográfica del modelo. La contradicción de #6032 se limita a gramática acreditada (boolean/text =/!=, parámetros escalares); otros casos UNDETERMINED bloqueante.
@@ -1259,6 +1335,7 @@ Tras promoción inmediata exigir publicada, plazo_ok y en_sombra verdaderos, ETA
 |---|---|---|
 | v1.0 | #6043 / 9ea4a9e2 | Ocho secciones, catálogo y receta CI, primera documentación. |
 | v2.0 | #6043 / este commit | Plantilla API 0–5; firmas/ACL, parámetros, respuesta, errores por interfaz, ejemplos y evidencia PG17/readback; corrección de hash de deprecación. |
+| v2.1 | #6043 / este commit | Respuestas reales recuperadas de logs, sin proyección de campos superiores; capturas no disponibles marcadas pendientes con receta de recuperación. |
 | Siguiente | #6037 / #6041 / P3 | Actualizar esta referencia con estado efectivo, compatibilidad G05, ejemplos reales y recibos acreditados en cada PR; no anticipar publicación. |
 
 Fuentes: [P1](../../../supabase/migrations/20261216230000_lf_nucleo_rules_as_data_p1_v1.sql), [P1b](../../../supabase/migrations/20261216232000_lf_nucleo_rules_as_data_p1b_v1.sql), [P2](../../../supabase/migrations/20261216234500_lf_nucleo_rules_as_data_oidc_v1.sql), [MN2](../../../supabase/migrations/20261210121000_lf_nucleo_plataforma_aplicabilidad_autonoma_v1.sql), [MN2 tests](../../../sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql), [estándar](../../lf_construction_standard_v1.md).
