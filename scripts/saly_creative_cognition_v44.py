@@ -62,6 +62,69 @@ def png_dimensions(data):
         im.verify()
         return list(size)
 
+def native_png_dimensions(data):
+    """Dependency-free validation of native 8-bit RGB/RGBA PNGs, not pixel-level QA.
+
+    Strictly check the complete PNG stream, CRCs, decompressed scanline lengths
+    and filter values. Unsupported variants fail closed. Legacy renderers keep
+    their existing Pillow decoder; no new package or CI workflow is needed.
+    """
+    import struct
+    import zlib
+    require(isinstance(data, bytes) and data.startswith(b"\x89PNG\r\n\x1a\n")
+            and len(data) <= 25 * 1024 * 1024, "COGNITION_NATIVE_PNG_REQUIRED")
+    pos = 8
+    dimensions = None
+    channels = None
+    idat = []
+    phase = "HEADER"
+    while pos + 12 <= len(data):
+        length = struct.unpack_from(">I", data, pos)[0]
+        end = pos + 12 + length
+        require(end <= len(data), "COGNITION_NATIVE_PNG_TRUNCATED")
+        kind = data[pos + 4:pos + 8]
+        body = data[pos + 8:end - 4]
+        crc = struct.unpack_from(">I", data, end - 4)[0]
+        require(zlib.crc32(kind + body) == crc, "COGNITION_NATIVE_PNG_CRC")
+        pos = end
+        if phase == "HEADER":
+            require(kind == b"IHDR" and length == 13, "COGNITION_NATIVE_PNG_HEADER")
+            w, h, depth, color, comp, filt, interlace = struct.unpack(">IIBBBBB", body)
+            require(0 < w <= 8192 and 0 < h <= 8192 and depth == 8 and color in (2, 6)
+                    and (comp, filt, interlace) == (0, 0, 0), "COGNITION_NATIVE_PNG_VARIANT")
+            dimensions = [w, h]
+            channels = 3 if color == 2 else 4
+            require(h * (1 + channels * w) <= 64 * 1024 * 1024, "COGNITION_NATIVE_PNG_LIMIT")
+            phase = "BEFORE_IDAT"
+        elif kind == b"IDAT":
+            require(phase in ("BEFORE_IDAT", "IDAT"), "COGNITION_NATIVE_PNG_IDAT_ORDER")
+            idat.append(body)
+            phase = "IDAT"
+        elif kind == b"IEND":
+            require(length == 0 and pos == len(data) and idat, "COGNITION_NATIVE_PNG_END")
+            phase = "DONE"
+            break
+        else:
+            require(kind != b"IHDR" and len(kind) == 4 and
+                    (kind[0] & 32 or (kind == b"PLTE" and phase == "BEFORE_IDAT")),
+                    "COGNITION_NATIVE_PNG_CRITICAL_CHUNK")
+            if phase == "IDAT":
+                phase = "AFTER_IDAT"
+    require(phase == "DONE", "COGNITION_NATIVE_PNG_END")
+    stride = 1 + dimensions[0] * channels
+    expected = stride * dimensions[1]
+    decoder = zlib.decompressobj()
+    try:
+        scanlines = decoder.decompress(b"".join(idat), expected + 1)
+    except zlib.error as exc:
+        raise ValueError("COGNITION_NATIVE_PNG_ZLIB") from exc
+    require(len(scanlines) == expected and decoder.eof and not decoder.unused_data
+            and not decoder.unconsumed_tail, "COGNITION_NATIVE_PNG_SCANLINES")
+    require(all(scanlines[i] <= 4 for i in range(0, expected, stride)),
+            "COGNITION_NATIVE_PNG_FILTER")
+    return dimensions
+
+
 def seal_payload(x):
     return {"payload": deepcopy(x), "sha256": digest(x)}
 

@@ -251,6 +251,12 @@ class P5RunTest(unittest.TestCase):
             executor.native_image_qa_request(handoff, logo, b"not an image")
         wrong_size = executor.native_image_qa_request(handoff, logo, png(1080, 1080))
         self.assertFalse(wrong_size["payload"]["technical"]["payload"]["dimensions_match"])
+        bad_crc = bytearray(image)
+        bad_crc[-1] ^= 1
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_IMAGE_PNG_INVALID"):
+            executor.native_image_qa_request(handoff, logo, bytes(bad_crc))
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_IMAGE_PNG_INVALID"):
+            executor.native_image_qa_request(handoff, logo, image[:-12])
 
     def test_candidate_positive_fixture_preserves_prompt(self):
         old = state()

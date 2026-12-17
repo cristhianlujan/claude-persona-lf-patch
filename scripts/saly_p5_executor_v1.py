@@ -208,7 +208,7 @@ def native_logo_preflight(handoff, logo_bytes):
 
 def native_image_qa_request(handoff, logo_bytes, image_bytes):
     """Prepare the existing judge's criteria for actual bytes, not a renderer receipt."""
-    from saly_creative_cognition_v44 import png_dimensions, QUESTIONS
+    from saly_creative_cognition_v44 import native_png_dimensions, QUESTIONS
     logo_receipt = native_logo_preflight(handoff, logo_bytes)
     p = handoff["payload"]
     chain.require(p["image_prompt"] == chain.seal(p["image_prompt"]["payload"]),
@@ -216,7 +216,7 @@ def native_image_qa_request(handoff, logo_bytes, image_bytes):
     chain.require(isinstance(image_bytes, bytes) and 0 < len(image_bytes) <= 25 * 1024 * 1024,
                   "P5_NATIVE_IMAGE_BYTES_REQUIRED")
     try:
-        dimensions = png_dimensions(image_bytes)
+        dimensions = native_png_dimensions(image_bytes)
     except (OSError, ValueError, SyntaxError) as exc:
         raise ValueError("P5_NATIVE_IMAGE_PNG_INVALID") from exc
     image_sha = hashlib.sha256(image_bytes).hexdigest()
