@@ -190,7 +190,7 @@ def qualify_owner_dispatch(root,query):
       INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,idempotency_key,request_sha256,created_by_execution_id)
       SELECT :'eid',operation_code,target_type,target_code,target_repo,target_path,'IN_PROGRESS',manifest,:'eid',request_sha256,:'eid'
       FROM public.lf_operation_execution WHERE execution_id=:'old';
-      SELECT public.lf_execution_admit_v1(:'eid');
+      SELECT public.lf_execution_admit_v1(:'eid',(SELECT manifest->'observed_facts' FROM public.lf_operation_execution WHERE execution_id=:'eid'));
       INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
       VALUES(:'eid','OWNER_LANE','GPT_NATIVE',private.lf_sha256_jsonb_v1('{"lane":"GPT_NATIVE","owner":"fixture-owner"}'::jsonb),'{"owner":"fixture-owner"}',:'stage');""",eid=eid,old=old["execution_id"],stage=old["stage"])
     subject=old["subject"]

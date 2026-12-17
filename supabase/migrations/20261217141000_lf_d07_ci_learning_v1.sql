@@ -98,9 +98,6 @@ INSERT INTO plataforma.config_global(scope,config_key,config_value,value_type,va
 VALUES ('NUCLEO','D07_REPAIR_MAX_ATTEMPTS','3','INTEGER','REAL','Existing bounded D07 recovery default; owner lane orders accumulate attempts.'),
  ('NUCLEO','D07_CI_ROOT_CAUSE_FAMILY','R5_EROSION_PROCESO','TEXT','REAL','Existing CI process failure family for EKB consultation.')
 ON CONFLICT DO NOTHING;
-INSERT INTO plataforma.nucleo_parametros(scope,config_key,hecho,minimo,maximo,dueno)
-VALUES ('NUCLEO','D07_REPAIR_MAX_ATTEMPTS','d07_repair_attempts_used',1,3,'LF_GOVERNANCE')
-ON CONFLICT DO NOTHING;
 INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion) VALUES
  ('TIMEOUT_RETRY_D07_TRANSPORT_EXHAUSTED','MODULO.D07','Venció el plazo de recuperación sin evidencia suficiente','Escalar al dueño del carril con diagnóstico y recibos adjuntos; conservar el presupuesto.'),
  ('GOVERNANCE_APPROVAL_D07_OWNER_LANE_UNATTESTED','MODULO.D07','No se acredita dueño, carril, cursor o admisión compatible','Recuperar el pin OWNER_LANE y la admisión exacta sin transferir autoridad.'),
@@ -195,7 +192,8 @@ BEGIN
    code0:='DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE';
  END IF;
  IF code0 IS NULL THEN
-  limit0:=plataforma.nucleo_param_valor_v1('NUCLEO.D07_REPAIR_MAX_ATTEMPTS')::integer;
+  SELECT CASE WHEN config_value ~ '^[1-3]$' THEN config_value::integer END INTO limit0
+    FROM plataforma.config_global WHERE scope='NUCLEO' AND config_key='D07_REPAIR_MAX_ATTEMPTS' AND value_status='REAL' AND value_type='INTEGER';
   SELECT coalesce(max((x.decision_material#>>'{d07_recovery,budget,attempts_used}')::integer),0),
          min((x.decision_material#>>'{d07_recovery,budget,max_attempts}')::integer)
     INTO used0,prior_limit
