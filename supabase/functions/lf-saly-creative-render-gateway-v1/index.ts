@@ -14,17 +14,10 @@ const REPOSITORY = "cristhianlujan/claude-persona-lf-patch";
 const WORKFLOW_REF =
   "cristhianlujan/claude-persona-lf-patch/.github/workflows/saly-creative-render.yml@refs/heads/main";
 const OWNER = "cristhianlujan";
-const BUCKET = "saly-creative-renders";
-const MAX_PNG_BYTES = 5 * 1024 * 1024;
+import { BUCKET, GatewayError, computePngEvidence } from "./record_bytes_v1.ts";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")?.trim() ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim() ?? "";
 const JWKS = createRemoteJWKSet(new URL(`${ISSUER}/.well-known/jwks`));
-
-class GatewayError extends Error {
-  constructor(code: string, public status = 409) {
-    super(code);
-  }
-}
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -82,27 +75,13 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<unknown> 
   return body;
 }
 
-function pngInfo(bytes: Uint8Array): { width: number; height: number } {
-  const sig = [137, 80, 78, 71, 13, 10, 26, 10];
-  if (bytes.length < 33 || sig.some((b, i) => bytes[i] !== b)) throw new GatewayError("PNG_SIGNATURE_INVALID", 400);
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (String.fromCharCode(...bytes.slice(12, 16)) !== "IHDR") throw new GatewayError("PNG_IHDR_MISSING", 400);
-  return { width: dv.getUint32(16), height: dv.getUint32(20) };
-}
-
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", bytes);
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 async function record(body: Record<string, unknown>, runId: string): Promise<unknown> {
   const orderId = Number(body.order_id);
   if (!Number.isInteger(orderId) || orderId < 1) throw new GatewayError("ORDER_ID_INVALID", 400);
   if (typeof body.png_base64 !== "string") throw new GatewayError("PNG_MISSING", 400);
   const bytes = Uint8Array.from(atob(body.png_base64), (c) => c.charCodeAt(0));
-  if (bytes.length === 0 || bytes.length > MAX_PNG_BYTES) throw new GatewayError("PNG_SIZE_INVALID", 400);
-  const { width, height } = pngInfo(bytes);
-  const sha = await sha256Hex(bytes);
+  const computed = await computePngEvidence(bytes);
+  const { width, height, png_sha256: sha } = computed;
   const objectPath = `order-${orderId}/${sha}.png`;
 
   const up = await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${objectPath}`, {
@@ -148,7 +127,7 @@ async function record(body: Record<string, unknown>, runId: string): Promise<unk
 
   return {
     result,
-    computed: { png_sha256: sha, png_bytes: bytes.length, width, height },
+    computed,
     signed_url: signed ? `${SUPABASE_URL}/storage/v1${signed}` : null,
   };
 }
