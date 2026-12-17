@@ -20,6 +20,7 @@ from saly_creative_blueprint_handoff_v1 import (
     review_blueprint_cycle, seal, BLUEPRINT_REVIEW_MAX_ATTEMPTS,
 )
 from saly_visual_director_v44 import strategy_packet, accept_strategy
+from saly_copywriter_v1 import copy_packet, accept_copy
 
 BASE = "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/"
 PLAN = BASE + "saly_native_review_plan_v1.json"
@@ -32,6 +33,10 @@ CHAIN_ORDER = "SALY_OBJECTIVE_CHAIN_ORDER_V1"
 CHAIN_REQUEST = "SALY_OBJECTIVE_CHAIN_REQUEST_V1"
 CHAIN_STAGES = ("STRATEGY", "ART_EXPLORATION_V3", "ART_SELECTION_V3",
                 "ART_BLUEPRINT", "SPECIALIZED_REVIEW")
+# Objective-only order: native GPT writes the texts first, then the same chain follows.
+COPY_CHAIN_ORDER = "SALY_OBJECTIVE_CHAIN_ORDER_V2"
+COPY_CHAIN_REQUEST = "SALY_OBJECTIVE_CHAIN_REQUEST_V2"
+COPY_CHAIN_STAGES = ("COPY",) + CHAIN_STAGES
 
 
 def require(ok, code):
@@ -65,6 +70,10 @@ def source_request(receiver, task, spec):
                 "SALY_NATIVE_SOURCE_PIN")
         raw.append(content)
     source = json.loads(raw[0])
+    if source.get("schema_version") == COPY_CHAIN_ORDER:
+        # Objective-only order: no brief texts exist yet; the chain starts at the copy step.
+        return copy_chain_request(source, identity_context(
+            raw[1], hashlib.sha256(raw[1]).hexdigest(), logo_asset=source.get("logo_asset")))
     # Only the public brief and strategy are consumed; never a historical verdict.
     brief = source["brief"]
     strategy_req = strategy_packet(brief, [1080, 1350])
@@ -103,18 +112,35 @@ def chain_request(source, strategy_req, identity):
                  "effect_authority": False})
 
 
+def copy_chain_request(source, identity):
+    require(set(source) == {"schema_version", "scope", "commercial_order", "logo_asset", "effect_authority"}
+            and source["effect_authority"] is False and isinstance(source["logo_asset"], dict),
+            "SALY_COPY_CHAIN_ORDER_FIELDS")
+    return seal({"schema": COPY_CHAIN_REQUEST, "stages": list(COPY_CHAIN_STAGES),
+                 "copy_request": copy_packet(source["commercial_order"], [1080, 1350]),
+                 "identity": identity, "effect_authority": False})
+
+
 def is_chain(packet):
-    return packet.get("payload", {}).get("schema") == CHAIN_REQUEST
+    return packet.get("payload", {}).get("schema") in (CHAIN_REQUEST, COPY_CHAIN_REQUEST)
 
 
 def chain_blueprint(packet, chain):
     """Replay every native stage in order; no stage may be supplied from a file."""
     require(is_chain(packet) and packet == seal(packet["payload"]), "SALY_CHAIN_REQUEST_SEAL")
-    require(isinstance(chain, dict) and set(chain) == {
-        "strategy_response", "exploration_response", "selection_response"}, "SALY_CHAIN_STAGES_REQUIRED")
     p = packet["payload"]
+    stages = {"strategy_response", "exploration_response", "selection_response"}
+    copy_first = p["schema"] == COPY_CHAIN_REQUEST
+    require(isinstance(chain, dict) and set(chain) == (stages | {"copy_response"} if copy_first else stages),
+            "SALY_CHAIN_STAGES_REQUIRED")
     identity = p["identity"]
-    strategy = accept_strategy(p["strategy_request"], chain["strategy_response"])
+    if copy_first:
+        # The strategy request is derived from the texts native GPT just wrote.
+        written = accept_copy(p["copy_request"], chain["copy_response"])
+        strategy_request = strategy_packet(written["brief"], [1080, 1350])
+    else:
+        strategy_request = p["strategy_request"]
+    strategy = accept_strategy(strategy_request, chain["strategy_response"])
     er = request_art_exploration(strategy, identity, skills=True)
     exploration = accept_art_exploration(er, chain["exploration_response"])
     sr = request_art_selection(strategy, identity, exploration)
@@ -191,7 +217,7 @@ def evaluate_artifact(packet, artifact, *, program_sha256, attempt, prior=None):
             "remaining_attempts": p["remaining_attempts"],
             "effect_authority": False}
     if is_chain(packet):
-        out["chain_stages"] = list(CHAIN_STAGES)
+        out["chain_stages"] = list(packet["payload"]["stages"])
         out["blueprint_request_sha256"] = art_packet["sha256"]
     return out
 
