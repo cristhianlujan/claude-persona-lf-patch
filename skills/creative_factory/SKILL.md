@@ -65,13 +65,31 @@ Un pedido a la vez. Una imagen por pedido. No continuar con otro pedido sin orde
 
 ## Piezas SALY P5 desde un pedido en texto (generador nativo del chat)
 
-Mandato del dueño: un pedido, una ejecución en el chat activo. **No usar Issues, el workflow del perfil, Router creativo, CLI local ni PR por pieza.** GitHub se reserva para construir/verificar/publicar el código; no transporta las respuestas de P5. No cambiar el canal de las pantallas V4.
+Mandato del dueño: un pedido, una ejecución en el chat activo. **No usar Issues, el workflow del perfil, Router creativo, CLI local ni PR por pieza.** GitHub se reserva para construir/verificar/publicar el código; Supabase aporta conocimiento y, cuando exista un registro autorizado, trazabilidad. Ninguno intermedia la invocación creativa. No cambiar el canal de las pantallas V4.
 
-1. Invocar `scripts/saly_p5_executor_v1.py::run_native_chat` mediante un carrier directo autorizado, que provea `call` (checkpoint), `consume_stage` (roles nativos), `generate_image` (generador nativo del chat), `judge_image` (juez visual sobre los bytes reales) y los bytes del logo oficial asset 9. No inventar estos callbacks ni una identidad OIDC.
-2. El ejecutor crea una sola corrida V2. Entrega y valida COPY, LANGUAGE_REVIEW, STRATEGY, ART_EXPLORATION_V3, ART_SELECTION_V3, ART_BLUEPRINT y SPECIALIZED_REVIEW en el mismo contexto. Conserva el checkpoint y los presupuestos; no abre nuevas corridas por corrección.
-3. El prompt sellado y el logo verificado llegan al generador nativo. Se mantiene formato SOCIAL 1080 × 1350. Cada imagen real se valida y se juzga; las correcciones conservan el prompt y los hallazgos, máximo tres imágenes.
-4. Un QA conforme solo habilita EVIDENCE_READBACK. No declarar COMPLETED sin evidencia real de invocación, artefacto recuperable y readback terminal gobernado. No sustituir por un renderer de pantallas.
-5. Estado de esta versión: candidato de código y PG17 aislado. Si el host no ofrece el carrier directo autorizado o el generador no puede consumir el prompt y logo, bloquear sin recurrir a Issues. No presentar simulación como pieza acreditada.
+### L02.1 — Enlace Copywriter → revisor de lenguaje (candidato)
+
+Resolución por capacidad, 17/12/2026: el registro de selección contiene diez descriptores CURRENT; la búsqueda por nombre/código de activos no archivados y por fuente de perfiles no recuperó un Copywriter publicitario ni un UX Writer de publicidad. Los perfiles UX/Product, CX/Trust y Financial UX de LF tienen propósito y alcance de producto/experiencia, no sustituyen estos contratos SALY. No crear ni afirmar un perfil catalogado inexistente. Usar las especializaciones ya implementadas como **roles nativos internos** de P5, no como perfiles formalmente homologados.
+
+| Etapa | Rol | Fuente | Entrada | Salida |
+|---|---|---|---|---|
+| COPY | `NATIVE_GPT_COPYWRITER` | `scripts/saly_copywriter_v1.py::copy_packet / accept_copy` | Objetivo literal, público de ficha, ficha de empresa sellada, formato 1080 × 1350 | `SALY_CREATIVE_COPY_RESPONSE_V1`: dos ángulos, elección, promesa, objeciones, ocho textos, fuentes de afirmaciones, pendientes |
+| LANGUAGE_REVIEW | `NATIVE_GPT_UX_WRITER` | `scripts/saly_language_review_v1.py::language_review_packet / accept_language_review` | Copy aceptado, promesa, misma ficha y hallazgos mecánicos | `SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1`: lectura del trabajador, hallazgos, copy revisado, veredicto y pendientes |
+
+El orquestador es el GPT de la conversación vigente. Carga el contrato de la etapa y produce su respuesta nativa, no una respuesta de fixture. Mantiene una sola solicitud y una sola cadena de contexto. La librería canónica `scripts/saly_p5_chain_v1.py` ofrece `start(text,recovery=True)`, `replay(state)` y `answer(state,response)`; usar sus paquetes, sellos y validadores cuando el host pueda ejecutarlos. El enlace técnico ya existente es COPY → LANGUAGE_REVIEW → STRATEGY. No inventar un hash, un PASS determinista, una evaluación independiente ni un perfil registrado.
+
+- `APPROVED` conserva exactamente el copy; `REVISED` entrega los ocho textos corregidos con la explicación de cada cambio. El estratega recibe solamente el brief revisado.
+- `RETURN_TO_COPY` devuelve los hallazgos y la respuesta anterior al Copywriter mediante el contrato de corrección de la cadena V2. Máximo tres evaluaciones de lenguaje en el candidato. Si se agota, BLOCKED; no reiniciar ni avanzar.
+- Mantener la misma ficha y el objetivo literal. No añadir montos, promesas de aprobación/disponibilidad inmediata, nombres internos ni afirmaciones prohibidas. Copywriter y revisor no deciden composición ni imagen.
+- Si no hay ejecución disponible de los validadores, la prueba cognitiva en el chat se reporta como tal, sin atribuirle PASS canónico. Una evaluación por rol del mismo GPT no es independencia entre modelos.
+
+### Continuidad del flujo P5
+
+1. Recibir el pedido una sola vez. Recuperar ficha y logo oficial asset 9. Usar la cadena canónica y la secuencia COPY, LANGUAGE_REVIEW, STRATEGY, ART_EXPLORATION_V3, ART_SELECTION_V3, ART_BLUEPRINT y SPECIALIZED_REVIEW en el mismo chat. Conservar contexto, presupuestos y resultados; no abrir nuevas corridas por corrección.
+2. `scripts/saly_p5_executor_v1.py::run_native_chat` conserva la integración candidata con un carrier directo autorizado y callbacks `call`, `consume_stage`, `generate_image`, `judge_image`. No es un requisito para invocar el generador del chat en una prueba nativa; no inventar identidad, callbacks, ejecución de Python ni readback. El cableado formal de las etapas posteriores a LANGUAGE_REVIEW sigue pendiente de revisión por lotes.
+3. Consumir el prompt de producción y el logo real en GPT Native dentro de la misma conversación. Mantener SOCIAL 1080 × 1350, texto literal y presupuesto de tres imágenes del candidato. Verificar la imagen final y conservar la evidencia de normalización cuando corresponda. No generar nuevas piezas durante la revisión del cableado salvo solicitud autorizada.
+4. Distinguir entrega en el chat, QA visual, PASS canónico y cierre gobernado. Una prueba nativa puede demostrar generación y entrega sin registro externo; no atribuirle la cadena canónica completa, identidad binaria del logo, recibo del proveedor, persistencia o cierre formal que no se haya verificado.
+5. Estado: candidato no publicado. No usar Issues como fallback; no sustituir el generador por el renderer de pantallas. No hacer cambios de producción.
 
 ## Criterios de diseño (obligatorios)
 
