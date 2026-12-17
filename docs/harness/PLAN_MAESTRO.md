@@ -1,0 +1,326 @@
+# Plan maestro del Adaptive Harness LF
+
+**Fuente única de verdad** para continuar la construcción desde cualquier chat (Claude o GPT) sin reinterpretar. Este documento manda sobre conversaciones, handoffs y notas sueltas. Si algo de aquí contradice un chat, gana este documento; si está desactualizado, se corrige en un PR antes de seguir.
+
+- Última actualización: 2026-12-16 23:20 Lima (UTC−5).
+- Estado vivo (qué está en curso hoy): Issue fijado **"Plan maestro Harness"** en este repo.
+- Repo: `cristhianlujan/claude-persona-lf-patch`. Supabase: proyecto `mhwmirqcgxxukpctffuv`.
+- Anexos en este repo:
+  - Diseño de reglas como datos: [arquitectura/reglas_como_datos_v1.md](arquitectura/reglas_como_datos_v1.md)
+  - Diseño del Creator flexible: [arquitectura/creator_flexible_v1.md](arquitectura/creator_flexible_v1.md)
+  - Plantilla obligatoria de documentación de consumo: [consumo/_plantilla_api_v1.md](consumo/_plantilla_api_v1.md)
+  - Estándar de construcción: `docs/lf_construction_standard_v1.md` y la sección "Antes de construir en el Harness" de `AGENTS.md`/`CLAUDE.md`.
+
+---
+
+## 1. Cómo retomar desde un chat nuevo (procedimiento)
+
+1. Lee este documento completo y el Issue "Plan maestro Harness" (estado vivo).
+2. Lee `AGENTS.md` §"Antes de construir en el Harness" y `docs/lf_construction_standard_v1.md`.
+3. Toma la primera fila de la §6 cuyo estado no sea PUBLICADO y cuyas dependencias estén PUBLICADAS. Esa es la siguiente pieza.
+4. Si la pieza tiene PR abierto: revisa su HEAD, checks y la acción indicada en la columna "Siguiente acción". Si no tiene PR: usa la orden de la §9.
+5. Antes de publicar cualquier cosa que cambie comportamiento, pide el OK del dueño (§2, regla R-09).
+6. Al terminar cada paso: actualiza la tabla de la §6 en este documento (en el mismo PR de la pieza) y el comentario de estado del Issue.
+
+Roles:
+- **GPT** implementa (commits, PR, CI). En ChatGPT, proyecto "Harness refactorización de arquitectura y reglas": el plan va en el chat "Implementar sucesión menor"; la ejecución, en chats aparte (uno de reglas y uno de Creator). Cuando un chat se llena o responde corto, se abre otro en el mismo proyecto y se le pega primero este documento.
+- **Claude** audita y da la aprobación técnica (checklist de la §8). No implementa salvo traspasos sin cambio funcional.
+- **Dueño (Cristhian)**: aprueba publicar todo lo que cambia comportamiento.
+- **Codex**: no se le envía nada salvo temas puntuales que pida el dueño.
+
+Convenciones de comunicación:
+- Español.
+- Cada mensaje a GPT empieza con `[AAAA-MM-DD HH:MM Lima]`.
+- No escribir mientras GPT responde.
+- Pedir a GPT un commit por paso y que responda con SHA, PR y estado de checks.
+- Reportar criterios como "n de m", sin porcentajes.
+
+## 2. Principios y reglas del dueño (vinculantes)
+
+| # | Regla |
+|---|---|
+| R-01 | **Escalabilidad primero.** Toda construcción debe soportar más volumen, nuevas variantes y el paso de estático a dinámico sin rehacer consumidores. Vale por encima de cualquier análisis. |
+| R-02 | **Genérico.** Nada atado a una operación, canal o negocio. La selección es por nodo o tipo, nunca por literales. Aplica también al Creator. |
+| R-03 | **Ciclo de vida para todo:** propuesto → sombra → exigible → deprecado → retirado, con auditoría. Vale para reglas, componentes, recetas, pasos, skills y capacidades. |
+| R-04 | **Toda restricción trae su salida:** un código de error con su acción de corrección. Nunca un bloqueo sin salida. |
+| R-05 | **Nada manual ni controles inmanejables.** No se agregan controles que dependan de pasos manuales o frenen la operativa (son muchos PR). |
+| R-06 | **Sucesión tipo API:** modificar un componente nunca rompe a sus consumidores. Una versión menor se resuelve sola; una mayor abre línea nueva y coexiste (L09). |
+| R-07 | **Una sola fuente de validación:** CI juzga el PR. El Harness consume ese resultado (ENF_CI_REJECTED) y corre en vivo los mismos validadores por paso (P4). |
+| R-08 | **Sin tablas nuevas a la ligera.** No se agregan tablas ni columnas sin probar que lo existente no alcanza. Se piensa como arquitectura. |
+| R-09 | **Publicación:** lo que cambia comportamiento se publica solo con el OK del dueño. Los traspasos sin cambio funcional (etiquetas, mapa, cierre de PR absorbidos) se publican sin esperarlo. |
+| R-10 | **ZERO_COST:** sin APIs de pago. Las métricas son MEASURED (observadas por el Harness), AGENT_REPORTED o ESTIMATED, siempre etiquetadas. |
+| R-11 | **No tocar** D06/D07 mientras tengan corridas en curso, ni el Router, ni `.github/` sin calificación CONTROL_SYSTEM. |
+| R-12 | **Creator:** no reducir los 40 pasos, no debilitar jueces, no reusar evidencias solo por hash y no transferir autorizaciones ni efectos. |
+| R-13 | **Documentación de consumo tipo API** en `docs/harness/consumo/<pieza>.md` para cada pieza. Sin ella, el PR no se aprueba. |
+| R-14 | **Plan maestro vivo:** cada PR del Harness actualiza este documento (§6 y lo que cambie). Sin esa actualización, el PR no se aprueba. |
+| R-15 | **Ruta autorizada:** lo que se engancha al Harness entra por una ruta autorizada (Train, Issue a OIDC), no por ceremonia de prompt. |
+
+## 3. Arquitectura (resumen; el detalle está en los anexos)
+
+**Quién decide y quién aplica**
+
+| Pieza | Qué hace |
+|---|---|
+| Núcleo `plataforma.nucleo_*` | El único **PDP**: decide. Toda regla es dato, con versión, condición, efecto, vigencia, hash, nodo y aplicación HEREDA/FIJA/SOLO_AQUI. |
+| D06 (enforcement), D07 (recuperación), PASE, helper `validation_report` | Son **PEP**: aplican. Piden el paquete vigente de su nodo, aplican el efecto y dejan un recibo. No contienen reglas literales. |
+| `private.lf_component_*` | Registro modular: el código que produce hechos o evalúa (FACT_PRODUCER, EVALUATOR, OPERATION_STEP, SKILL, …), versionado tipo API (L09). |
+| G05 `private.lf_typed_evidence_schema_registry_v3` y `fn_lf_typed_evidence_payload_valid_v3` | Define la forma de la evidencia. Corre antes que lo cognitivo. |
+
+Regla práctica para saber qué tocar:
+- Si cambia cuándo se bloquea o se espera, es un dato del Núcleo.
+- Si cambia cómo se mide, es una revisión de componente.
+- Si cambia la forma, es un esquema G05.
+
+**Reglas como datos**
+- Efectos: PERMITIR, BLOQUEAR, ESPERAR y CORREGIR.
+- Sombra: `nucleo_version_publicar_v1` fija `exigible_desde = now() + plazo_dias`.
+- Ruta sin migración: Issue con etiqueta `lf-profile-resume-governed` → job native-profile-resume (OIDC) → Edge `lf-profiles-governance-caller-v1` → `public.lf_nucleo_rule_governed_v1`, con las operaciones proponer, juzgar, promover y deprecar.
+- El juez debe ser distinto de `origen.proponente`.
+- Datos verificados:
+  - La clase TRANSVERSAL solo se admite en el nivel GLOBAL o AMBITO. Los nodos ETAPA.* son AMBITO y los MODULO.* son MODULO.
+  - Los códigos de regla no llevan punto.
+  - `nucleo_errores` exige el prefijo NUCLEO_.
+
+**Creator flexible**
+- Pasos como datos: el tipo OPERATION_STEP, `execution_order` y `from_step`.
+- Grafo y plan: `lf_creator_step_graph_v1` y `creator_plan_v1`.
+- Revisión por paso v2 (Merkle), que coexiste con la v1.
+- Habilidades como `capability_code@major`.
+- Skills con enlace tardío: suscripción por criterio (`skill_code='*'`) y `skill_resolve_v1`.
+- Nodo `PERFIL.*` en el Núcleo.
+
+**Motor de creación genérico (R07, aprobado por el dueño el 2026-12-17)**
+- Hay un solo motor, y cada tipo (PROFILE, SKILL, CAPABILITY, JUDGE, OPERATION_STEP, RULE) tiene su **receta como datos**, versionada y con ciclo de vida.
+- Flujo único: proponer → G05 de la receta → juez independiente → sombra → exigible → deprecado → retirado.
+- Si falta una pieza, el motor la crea con su receta: sub-creación padre-hijo, profundidad máxima como dato del Núcleo y detección de ciclos.
+- Lo que solo lee (READ_ONLY) entra solo. Lo que escribe pide el OK del dueño.
+- Todo lo creado nace con su documentación de consumo tipo API.
+- El creador de jueces existente pasa a ser una receta, y se agrega la receta CAPABILITY.
+
+**Flujo de publicación de un PR**
+1. Sacarlo de borrador.
+2. Agregar la etiqueta `ready-to-merge`.
+3. El Merge Train hace el merge (uno a la vez).
+4. Hacer el readback en Supabase.
+
+Si el PR quedó atrás de main, se usa "Update branch". Un gate en rojo por STALE_BASE no es un defecto: se vuelve a correr al sincronizar o al etiquetar.
+
+## 4. Mapa A–O (bloques) y tramos T01–T06
+
+Cada PR lleva en su cuerpo un bloque `harness-map` V3 y las etiquetas `blk:<X>`, `t:<T0n>` y `dec:<integra|absorbe|espera>`, validadas con `scripts/lf_harness_map_v3.py`. Un PR con `dec:espera` no se publica.
+
+| Bloque | Objetivo |
+|---|---|
+| A | Evolucionar la composición sin reescribir consumidores compatibles. |
+| B | Que todo activo y paso sea descubrible y componible. |
+| C | Descubrir y componer proveedores sin cableado manual. |
+| D | Continuación automática de obligaciones aplicables, sin intervención humana innecesaria. |
+| E | Evidencia autónoma con un solo dueño lógico, sin ejecución ni almacenamiento redundante. |
+| F | Gobernar la construcción y la evolución con un solo estándar escalable. |
+| G | Leer una vez donde sea válido, compartir contexto con seguridad y mover solo los cambios. |
+| H | Reconstruir qué pasó, por qué y con qué datos, sin búsquedas amplias. |
+| I | Reanudar solo el trabajo afectado, preservando obligaciones exitosas y la seguridad de los efectos. |
+| J | Un solo contrato lógico de consulta, sin accesos repetidos a la fuente física. |
+| K | Evitar que fallas locales o la saturación se propaguen a trabajo independiente. |
+| L | Estado correcto y presupuesto compartido bajo operación paralela y distribuida. |
+| M | Observabilidad accionable sin duplicar evidencia acreditada ni inflar el contexto. |
+| N | Proteger identidad, alcance, datos y efectos en la composición dinámica y la caché. |
+| O | Evitar que requisitos nuevos vuelvan inoperables operaciones no relacionadas. |
+
+| Tramo | Meta |
+|---|---|
+| T01 | Inventario de mecanismos existentes por bloque (cerrado). |
+| T02 | Contratos comunes y matriz de dueño único por subresponsabilidad (cerrado). |
+| T03 | Descubrimiento progresivo, contexto compartido, transporte por referencia e invocación genérica. |
+| T04 | Topología dinámica, padre-hijo, secuencial y paralelo, trazabilidad, recuperación parcial y presupuesto D07. |
+| T05 | Requisitos de exigibilidad en las rutas de construcción; ciclo de vida de evidencia como primer caso. |
+| T06 | Consolidar lo promovido, reconciliar consumidores, despliegue y reversión por alcance, y retirar lo redundante. |
+
+La fuente completa del mapa es `docs/lf_construction_standard_dynamic_composition_candidate_v1.json`, en la rama `draft/lf-evidence-lifecycle-consolidation-v1`.
+
+## 5. Historia ya publicada (contexto, no requiere acción)
+
+- **Capacidades 4 a 7 del Harness:** ejecución durable, recuperación, validación tipada y contexto adaptativo, en #5630 a #5636. Ciclo de vida genérico en #5689, #5690 y #5693. Hechos, despacho y carriles en #5699, #5700 y #5701.
+- **L09**, versiones tipo API: #5986.
+- **Migración al mapa A–O:** cerrada el 2026-12-16. Productor de hechos en #5988 A, #6006, #6007 y #6003 B; clasificador del mapa en #6004.
+- **Reglas transversales en el estándar:** #6008, que exige acumular todos los FAIL y correr G05 antes de lo cognitivo. Helper `validation_report` en #6011. Sección "Antes de construir" y plantilla de PR en #6028.
+- **Calificación CONTROL_SYSTEM:** serie #6019, #6027, #6018, #6021, #6022 y #6020.
+
+## 6. Secuencia de construcción (Frente R): estado y siguiente acción
+
+Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · PENDIENTE.
+
+| Orden | Pieza | PR | Estado | Depende de | Siguiente acción |
+|---|---|---|---|---|---|
+| P1 | E1 a E3: efectos ESPERAR y CORREGIR, códigos por familia, nodos MODULO.* | #6031 | PUBLICADO | — | — |
+| P1b | Acción obligatoria en la propuesta y contradicción entre claves | #6032 | PUBLICADO | P1 | — |
+| P2a | E4: ruta gobernada Issue → OIDC → `lf_nucleo_rule_governed_v1` | #6033 | PUBLICADO | P1b | — |
+| R02 | Tipos de componente OPERATION_STEP y SKILL | #6034 | PUBLICADO | L09 | — |
+| R03 | `lf_creator_step_graph_v1` y `creator_plan_v1` (grafo y plan) | #6035 | PUBLICADO | R02 | — |
+| R06 | Suscripción de skills por criterio y `skill_resolve_v1` | #6036 | PUBLICADO | R02 | — |
+| P2b | Esquema G05 ci-run-observation/v1, parámetro NUCLEO.CI_STALL_AFTER_SECONDS=1800 y payloads de ENF_CI_PENDING, ENF_CI_STALLED y ENF_CI_REJECTED | #6037 | PUBLICADO (2026-12-16) | P2a | Proponer, juzgar y promover las 3 reglas por Issue (fila P2c) |
+| P2j | Operación juzgar, con el juez distinto de `origen.proponente` | #6041 | APROBADO, en sincronización con main | P2b | Sincronizar conservando TODAS las ramas de `fn_lf_typed_evidence_payload_valid_v3`, luego el Train |
+| R08 | `capability_resolve_v1`, habilidades @major y plantilla del nodo PERFIL.* | #6038 | APROBADO | R02 | Train después de #6041 |
+| R04 | Revisión por paso v2 (Merkle, coexiste con la v1), `creator_step_invalidated_v1` y `lf_creator_pinned_context_v2` | #6040 | APROBADO | R03 | Train después de #6038 |
+| R09 | Recibo SUBSCRIPTION_OBSERVED y `lf_skill_subscription_metrics_v1` | #6042 | EN REVISIÓN | R06 | Sincronizar y mostrar R09_BRIDGE_REGRESSION_PASS; luego el OK del dueño |
+| DOC | Documentación de consumo: reglas_como_datos y creator_flexible | #6043, #6044 | APROBADO por el dueño | — | Respuestas completas en los ejemplos; luego el Train |
+| PM | Este plan maestro | (este PR) | EN REVISIÓN | — | Traspaso sin cambio funcional |
+| P2c | Las 3 reglas ENF_CI_* propuestas, juzgadas y promovidas por Issue (sombra de 14 días) | Issues | PENDIENTE | P2b, P2j | Orden §9.1 |
+| R05 | Reglas CREATOR_STEP en MODULO.CREATOR (acíclico, juez obligatorio, retirar solo con sucesor) | ruta de reglas | PENDIENTE | P2j, R03 | Orden §9.2 |
+| R07 | Motor de creación genérico con recetas (R07a, R07b, R07c) | — | PENDIENTE | P2j, R06, R08 | Orden §9.3 |
+| P3 | D06 consume el paquete de su nodo (heredado de ETAPA.ADMISION); E5: un resultado no clasificado se trata como ESPERAR | — | PENDIENTE | P2c y que D06 no tenga corridas ni CLAIM de la revisión anterior | Orden §9.4 |
+| P4 | Validación en vivo: D06 corre por paso los mismos validadores de PASE, según el nodo | — | PENDIENTE | P3 | Orden §9.4 |
+| D07h | Migrar `terminal_readback` de D07 al helper `validation_report` | — | PENDIENTE | D07 sin corridas | Su propio PR |
+| CUT | Corte de `lf_operation_revision_sha256` de v1 a v2 | — | PENDIENTE (decide el dueño, por dato) | R04 | Proponer con evidencia |
+| M1/M2 | Mejora 1 (medición honesta por intento) y mejora 2 (cápsula de políticas desde el manifest) | — | PENDIENTE | — | Ver `estado_del_arte_2026_brechas` |
+| INV | Código duro por migrar a reglas: `require(...)` de D06/D07, controles de PASE, admisión directa e integral (absorbe #5935), hashes fijos del Creator, plazos a `nucleo_parametros` | — | PENDIENTE | P3 | Una familia por PR |
+
+Deudas anotadas:
+- Los CHECK con lista literal de `subject_type` (se resuelven en R07).
+- Unificar la sucesión de CAPABILITY con L09.
+- Una ruta gobernada para retirar reglas.
+
+## 7. Criterios técnicos de aceptación por pieza
+
+Todos aplican además el checklist de la §8.
+
+- **P2c**
+  - Hay 3 recibos G05 válidos.
+  - El juicio lo registra un juez distinto de GPT.
+  - Cada versión publicada tiene `publicada_desde` con fecha y `exigible_desde` igual a la fecha de publicación más 14 días.
+  - D06 todavía no las consume, es decir, quedan solo en sombra.
+- **P2j**
+  - Si el juez es igual al proponente, devuelve NUCLEO_JUICIO_NO_INDEPENDIENTE con su acción.
+  - `fn_lf_typed_evidence_payload_valid_v3` de main conserva todas las ramas, incluida ci-run-observation.
+  - PG17 pasa.
+- **R08**
+  - `capability_resolve_v1` devuelve `code@major`.
+  - Una menor se resuelve sola y una mayor coexiste.
+  - La plantilla PERFIL.* HEREDA de su ámbito.
+  - No se crean tablas.
+- **R04**
+  - `lf_operation_revision_sha256_v1` no cambia.
+  - La v2 invalida solo el paso cambiado y sus descendientes.
+  - `lf_creator_pinned_context_v2` no tiene hashes fijos.
+  - Las 5 de 5 pruebas pasan, sin regresión en R02 ni R03.
+- **R09**
+  - Hay un recibo por selección observada y la métrica cuenta cuántas skills ve cada perfil y desde cuándo.
+  - `lf_profile_native_bridge_prepare_v1` no tiene regresión (R09_BRIDGE_REGRESSION_PASS).
+- **R05**
+  - Una regla por restricción, cada una con un código y su acción, más pruebas positivas y negativas.
+  - Sombra de 14 días.
+  - Se aplican sin migración, por la ruta de reglas.
+- **R07**
+  - El motor no contiene ningún literal de tipo.
+  - Agregar un tipo es registrar una receta.
+  - Las recetas son componentes versionados que se admiten por la ruta de reglas.
+  - Cada creación queda anclada a la revisión de su receta.
+  - La profundidad máxima es un dato (NUCLEO.CREACION_PROFUNDIDAD_MAX).
+  - Pruebas mínimas, todas en verde:
+    1. Una skill que requiere una capacidad inexistente hace que el motor cree la capacidad.
+    2. Un ciclo A→B→A falla con su acción.
+    3. Un juez igual al proponente falla.
+    4. Una receta de escritura queda en owner_decision_required.
+  - Lo creado no pasa a sombra sin su documentación de consumo.
+  - El creador de jueces existente sigue funcionando (sucesión menor).
+- **P3**
+  - D06 lee las reglas del paquete y no tiene literales.
+  - Ante un resultado no clasificado, ESPERA acotado y deja un reporte.
+  - El recibo guarda el hash del paquete consumido.
+  - No hay regresión en las corridas nuevas.
+- **P4**
+  - Los mismos validadores de PASE corren por paso, según el nodo.
+  - Ante una falla, devuelven todos los FAIL con su acción.
+  - Hay una sola fuente: no se duplica la lógica de CI.
+- **DOC**
+  - Sigue la plantilla tipo API: encabezado; por función, firma, estado, parámetros, respuesta, errores con su acción, permisos y ciclo de vida, y ejemplos de OK y de error con la respuesta completa.
+
+## 8. Checklist de auditoría (10 puntos; se aplica a cada PR)
+
+1. El validador devuelve TODOS los FAIL (`validation_report`) y no se corta en el primero.
+2. La capa determinista G05 corre antes de lo cognitivo.
+3. Toda restricción devuelve un código con su acción de corrección (`nucleo_errores`).
+4. Es genérico: no tiene literales de operación, canal ni negocio, y selecciona por nodo o tipo.
+5. Tiene ciclo de vida completo y reutiliza el Núcleo y el registro de componentes (L09).
+6. Migración y SQL:
+   - No agrega tablas ni columnas sin probar que lo existente no alcanza.
+   - Tiene una sola migración, con versión ÚNICA verificada contra main y los PR del frente.
+   - Las pruebas PG17 están fuera de la migración y enganchadas a `sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py`.
+   - No usa EXECUTE dinámico ni toca `.github/`.
+   - Usa paréntesis en toda expresión que combine `->` o `#>` con `-`, `@>`, `?` o `?&`.
+7. El bloque harness-map V3 es válido y tiene las etiquetas `blk:`, `t:` y `dec:`. Con `dec:espera` no se publica.
+8. No toca D06/D07 en curso ni el Router. Es ZERO_COST. La respuesta trae el SHA y el estado de PASE, parity, pase-merge-gate y F0.
+9. Tiene documentación de consumo tipo API actualizada en `docs/harness/consumo/<pieza>.md`.
+10. **Actualiza este plan maestro** (fila de la §6 y lo que cambie) y el comentario de estado del Issue "Plan maestro Harness".
+
+Señales de alarma ya vistas:
+- La precedencia de operadores en SQL falló 2 veces.
+- Hubo versiones de migración repetidas entre PR.
+- Varios PR redefinen `fn_lf_typed_evidence_payload_valid_v3`, y el último en entrar debe incluir todas las ramas.
+- Un gate en rojo por base vieja se arregla con Update branch; no es un error del PR.
+- No hay que revisar los cientos de PR abiertos para verificar la unicidad de versión: basta con main y los PR del frente.
+
+## 9. Órdenes listas para pegar a GPT
+
+Todas empiezan con `[AAAA-MM-DD HH:MM Lima]` y con: "Lee docs/harness/PLAN_MAESTRO.md, AGENTS.md §'Antes de construir en el Harness' y docs/lf_construction_standard_v1.md."
+
+**9.1 Chat Reglas: P2c, reglas de CI en sombra**
+> #6037 y #6041 están publicados. Ejecuta el procedimiento de `sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/`:
+> 1. Abre los 3 Issues de propuesta (ENF_CI_PENDING, ENF_CI_STALLED y ENF_CI_REJECTED) con la etiqueta lf-profile-resume-governed, desde la cuenta del dueño.
+> 2. Deja listos los 3 payloads de juicio, con un juez distinto de GPT.
+> 3. Después del juicio, deja listos los de promover.
+>
+> Devuelve el readback de cada paso: recibo G05, publicada_desde y exigible_desde (+14 días). Actualiza docs/harness/consumo/reglas_como_datos.md y la §6 del plan maestro. Responde con los números de Issue y el readback.
+
+**9.2 Chat Reglas: R05**
+> Propone por la ruta gobernada, sin migración, las reglas de la familia CREATOR_STEP en MODULO.CREATOR, o en su AMBITO padre si la clase lo exige:
+> - (a) El grafo es acíclico y toda entrada tiene un productor activo (usa lf_creator_step_graph_v1).
+> - (b) Todo paso cognitivo tiene binding de juez, sin bajar la severidad.
+> - (c) Retirar un paso exige un sucesor en lf_component_succession_v1.
+>
+> Cada regla lleva su código en nucleo_errores, su acción de corrección, pruebas positivas y negativas, y sombra de 14 días. Actualiza la documentación de consumo y el plan maestro. Responde con el SHA, el PR y los checks.
+
+**9.3 Chat Creator: R07, motor de creación genérico**
+> PR borrador. La migración debe tener una versión única, verificada contra main y los PR del frente.
+>
+> Regla: hay un solo motor. Cada tipo de pieza (PROFILE, SKILL, CAPABILITY, JUDGE, OPERATION_STEP y RULE) tiene su RECETA como datos, registrada como componente versionado en lf_component_*. No crees tablas nuevas; si crees que hace falta una, primero demuestra que lo existente no alcanza.
+>
+> Flujo único para todo tipo: proponer → capa determinista G05 de la receta → juicio con un juez distinto del proponente → sombra → exigible → deprecado → retirado, con auditoría.
+>
+> 1. creation_recipe_v1: la receta declara pasos, piezas requeridas (por tipo y criterio, no por id), esquema G05 de la salida, jueces y efectos.
+> 2. component_propose_v1(tipo, receta, revisión, pruebas), genérico: resuelve las piezas requeridas. Si falta una, abre una sub-creación con la receta de ese tipo (grafo padre-hijo). La profundidad máxima es el dato NUCLEO.CREACION_PROFUNDIDAD_MAX, nunca un literal. Detecta ciclos y devuelve un error con su acción.
+> 3. Migra el creador de jueces existente a la receta JUDGE sin romper a sus consumidores (sucesión menor) y crea la receta CAPABILITY. PROFILE y SKILL usan como datos las recetas actuales del Creator y del Skill Creator.
+> 4. Una regla del Núcleo decide por efecto: READ_ONLY pasa a sombra y después a exigible sola; con efectos de escritura, queda en owner_decision_required.
+> 5. Activación en lf_component_activations_v1 con consumer_scope.
+> 6. Resuelve aquí la deuda de los CHECK con lista literal de subject_type: valida contra lf_component_types_v1.
+> 7. Las recetas tienen versión y ciclo de vida propios y se admiten por la ruta de reglas del Núcleo. Cada creación queda anclada a la revisión exacta de su receta.
+> 8. Todo componente creado nace con su documentación de consumo tipo API (docs/harness/consumo/_plantilla_api_v1.md), generada desde la receta y la salida validada. Sin esa documentación no pasa a sombra.
+>
+> El código del motor no queda atado a ningún tipo u operación: agregar un tipo es registrar una receta. Usa validation_report con todos los FAIL.
+>
+> Pruebas: las 4 de la §7 (R07). Documenta en docs/harness/consumo/motor_creacion.md. Si el alcance no entra en un PR, divídelo:
+> - R07a: recetas y propose genérico.
+> - R07b: sub-creación y ciclos.
+> - R07c: migración de jueces y receta de capacidades.
+>
+> Actualiza el plan maestro. Responde con el SHA, el PR y los checks.
+
+**9.4 Chat Reglas: P3 y P4** (solo cuando D06 no tenga corridas en curso)
+> P3: D06 consume el paquete vigente de MODULO.D06 (que hereda de ETAPA.ADMISION) en lugar de literales. Un resultado no clasificado se trata como ESPERAR acotado más un reporte. El recibo guarda el hash del paquete. CI_PENDING pasa a exigible según su fecha.
+>
+> P4: D06 corre por paso los mismos validadores que PASE, seleccionados por nodo, acumulando todos los FAIL con su acción. No dupliques la lógica de CI: la fuente es una sola.
+>
+> Cada uno en su PR, con pruebas de no regresión. Actualiza el plan maestro.
+
+## 10. Datos operativos útiles
+
+- Para publicar un PR por API:
+  - `POST pulls/N/ccr/ready_for_review`
+  - luego `POST issues/N/labels` con `ready-to-merge`
+  - para sincronizar, `PUT pulls/N/update-branch`
+- Las calificaciones CONTROL_SYSTEM no pueden entrar por el Train. Requieren base == main y el head exacto; el dueño pega el SQL en el SQL Editor (plantilla en el precedente #6019).
+- Las pruebas locales de PostgreSQL usan PG17 o PGlite 0.3.x; el carrier es `nucleo_ci/run_pg17.py`.
+- Chats GPT vigentes (pueden cambiar; el Issue de estado tiene los actuales):
+  - Reglas: "Auditoría PR OIDC".
+  - Creator: "Auditoría R09 flex".
+  - Plan: "Implementar sucesión menor".
