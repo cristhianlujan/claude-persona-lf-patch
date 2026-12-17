@@ -1180,6 +1180,39 @@ class BlueprintTest(unittest.TestCase):
             "states":[r1["state"],r2["state"]],"request_sha256":packet["sha256"],
             "blueprint_request_sha256":blueprint["sha256"]},ensure_ascii=False))
 
+    def test_company_profile_verified_once_per_fingerprint(self):
+        # The run reads the profile once; later stages compare against the verified copy and
+        # only re-validate when the context changes. A change is still refused.
+        import saly_company_profile_v1 as cp
+        source=json.loads((ROOT/"sandbox_runs/saly_v04_final/saly_p5_objective_order_v2_company.json").read_bytes())
+        cp._VERIFIED.clear()
+        ctx=cp.company_context(source["company_profile"],source="PINNED_EXPORT_OFFLINE")
+        full=[]
+        real=cp.company_context
+        def counted(*a,**k):
+            full.append(1); return real(*a,**k)
+        with patch.object(cp,"company_context",counted):
+            for _ in range(5): self.assertIs(cp.check_context(ctx),ctx)
+            self.assertEqual(len(full),1)
+            self.assertIs(cp.check_context(copy.deepcopy(ctx)).__class__,dict)
+            self.assertEqual(len(full),1)
+            # Changing the profile in place, or keeping the fingerprint with other text, is refused.
+            ctx["profile"]["fields"]["TONO"][0]["statement"]="Urgente."
+            with self.assertRaisesRegex(ValueError,"COMPANY_PROFILE_CONTEXT_DRIFT"): cp.check_context(ctx)
+            self.assertEqual(len(full),2)
+            forged=copy.deepcopy(ctx); forged["profile_sha256"]="0"*64
+            with self.assertRaisesRegex(ValueError,"COMPANY_PROFILE_CONTEXT_DRIFT"): cp.check_context(forged)
+        # A new sealed version has a new fingerprint and is verified on its own.
+        v2=copy.deepcopy(source["company_profile"]); v2["version_label"]="v2"
+        c2=cp.company_context(v2,source="PINNED_EXPORT_OFFLINE")
+        self.assertNotEqual(c2["profile_sha256"],ctx["profile_sha256"])
+        self.assertIs(cp.check_context(c2),c2)
+        self.assertIn(c2["profile_sha256"],cp._VERIFIED)
+        for i in range(cp._VERIFIED_MAX+3):
+            p=copy.deepcopy(source["company_profile"]); p["version_label"]=f"v{i+10}"
+            cp.check_context(cp.company_context(p,source="PINNED_EXPORT_OFFLINE"))
+        self.assertLessEqual(len(cp._VERIFIED),cp._VERIFIED_MAX)
+
     @unittest.skipUnless(os.environ.get("SALY_COMPANY_PROFILE_PG") == "1", "needs a replica with the profile migration")
     def test_company_profile_read_from_database_matches_order_snapshot(self):
         import psycopg2
