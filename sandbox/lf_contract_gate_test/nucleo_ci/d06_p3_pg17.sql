@@ -74,4 +74,58 @@ BEGIN
    RAISE NOTICE 'D06_P3_CASE %',jsonb_build_object('name',name0,'ok',false,'error',msg);
   END;
  END LOOP;
+ -- Additional module-local rules, isolated after the original P2b cases.
+ -- They match mutually exclusive CI ages of terminal success. Both use the
+ -- existing fact catalog and G05 projector; no change to the official rules.
+ FOR case0 IN SELECT value FROM jsonb_array_elements(
+  '[{"name":"block","effect":"BLOQUEAR","age":1},{"name":"permit","effect":"PERMITIR","age":2}]'::jsonb) LOOP
+  name0:=case0->>'name';
+  payload:=(requests->0->'payload')||jsonb_build_object(
+   'codigo','ZZT_P3_'||upper(name0),'clave','zzt_p3_'||name0,
+   'alcance','MODULO.D06','modo','SOLO_AQUI','efecto',case0->>'effect',
+   'codigo_resultado','ZZT_P3_'||upper(name0),
+   'titulo','Prueba aislada del efecto '||name0,
+   'descripcion','Fixture aislado de proyección de efectos en PG17. No constituye regla oficial.',
+   'condicion',jsonb_build_object('op','y','izq',jsonb_build_object('op','=','izq',jsonb_build_object('hecho','ci_observation_state'),'der',jsonb_build_object('lit','TERMINAL_PASS')),
+      'der',jsonb_build_object('op','=','izq',jsonb_build_object('hecho','ci_run_age_seconds'),'der',jsonb_build_object('lit',case0->'age'))),
+   'pruebas',jsonb_build_array(
+     jsonb_build_object('casuistica','SE_CUMPLE','entrada',jsonb_build_object('ci_observation_state','TERMINAL_PASS','ci_run_age_seconds',case0->'age'),'esperado',true),
+     jsonb_build_object('casuistica','NO_SE_CUMPLE','entrada',jsonb_build_object('ci_observation_state','TERMINAL_PASS','ci_run_age_seconds',3),'esperado',false),
+     jsonb_build_object('casuistica','NO_SE_CUMPLE','entrada',jsonb_build_object('ci_observation_state','NONTERMINAL','ci_run_age_seconds',case0->'age'),'esperado',false)),
+   'aplicabilidad',jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','binding_state','BOUND','groups',jsonb_build_array(
+    jsonb_build_object('condition_path','[]'::jsonb,'fact_resolver_refs',jsonb_build_object('ci_observation_state','CALLER_EVIDENCE/ci-run-observation/v1/ci_observation_state','ci_run_age_seconds','CALLER_EVIDENCE/ci-run-observation/v1/ci_run_age_seconds'),
+    'moments',jsonb_build_array(jsonb_build_object('context',context0,'disposition','APPLICABLE_DUE'))))));
+  INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion) VALUES
+   (payload->>'codigo_resultado','MODULO.D06','Fixture P3 de efecto '||name0,'Resolver la condición de prueba y consultar el gate previo.');
+  q:=plataforma.nucleo_regla_proponer_v1(payload,true);
+  IF q->>'resultado' IS DISTINCT FROM 'CANDIDATA' THEN RAISE EXCEPTION 'D06_EFFECT_FIXTURE_PROPOSAL % %',name0,q;END IF;
+  e:=plataforma.nucleo_regla_evaluar_v1(payload->>'codigo',false);
+  PERFORM plataforma.nucleo_juicio_registrar_v1(jsonb_build_object('regla',payload->>'codigo','hash_evaluado',e->>'hash_paquete',
+   'veredicto','PASS','juez','AUTOTEST_P3','modo','CONTEXTO_ACTUAL','revisor_es_productor',false,'llamadas_modelo',0,
+   'evidencia_ref','sandbox fixture P3 rollback only','puntajes',pts));
+  e:=plataforma.nucleo_regla_promover_v1(payload->>'codigo');
+  IF e->>'resultado'='PENDIENTE_DECISION' THEN
+   e:=plataforma.nucleo_regla_promover_v1(payload->>'codigo',jsonb_build_object('autoridad',payload->>'autoridad','decision','APROBAR','motivo','Fixture isolated PG17 rollback only'));
+  END IF;
+  IF e->>'resultado' NOT IN ('PROMOVIDA_AUTO','PROMOVIDA_MANUAL') THEN RAISE EXCEPTION 'D06_EFFECT_FIXTURE_PROMOTION % %',name0,e;END IF;
+ END LOOP;
+ SELECT max(exigible_desde) INTO at_case FROM plataforma.nucleo_regla_versiones
+  WHERE regla IN ('ZZT_P3_BLOCK','ZZT_P3_PERMIT') AND estado='PUBLICADA';
+ FOR case0 IN SELECT value FROM jsonb_array_elements(
+  '[{"name":"block","effect":"BLOQUEAR","age":1},{"name":"permit","effect":"PERMITIR","age":2}]'::jsonb) LOOP
+  name0:=case0->>'name';
+  BEGIN
+   got:=private.lf_d06_package_enforcement_v1(context0,obs0||jsonb_build_object('status','completed','conclusion','success','observed_at',
+    to_char(('2026-12-01 00:00:00+00'::timestamptz+(case0->>'age')::int*interval '1 second') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')),
+    subject0,at_case,at_case+interval '1 minute');
+   ok:=got->>'decision'=case0->>'effect' AND got->'effect_authority'='false'::jsonb
+    AND got->'legacy_gate_preserved'='true'::jsonb AND got->'terminal_response_allowed'='false'::jsonb
+    AND EXISTS(SELECT 1 FROM jsonb_array_elements(got->'applied') x WHERE x->>'rule_code'='ZZT_P3_'||upper(name0)
+      AND x->>'effect'=case0->>'effect' AND x->>'action' IS NOT NULL)
+    AND got->>'receipt_sha256'=encode(sha256(convert_to((got-'receipt_sha256')::text,'UTF8')),'hex');
+   RAISE NOTICE 'D06_P3_CASE %',jsonb_build_object('name',name0,'ok',coalesce(ok,false),'response',got);
+  EXCEPTION WHEN OTHERS THEN GET STACKED DIAGNOSTICS msg=MESSAGE_TEXT;
+   RAISE NOTICE 'D06_P3_CASE %',jsonb_build_object('name',name0,'ok',false,'error',msg);
+  END;
+ END LOOP;
 END $p3_test$;

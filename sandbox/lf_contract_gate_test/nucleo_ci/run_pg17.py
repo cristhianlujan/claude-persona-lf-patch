@@ -1728,7 +1728,7 @@ INSERT INTO transversal.decision_log VALUES
                 p3_tests = HERE / "d06_p3_pg17.sql"
                 if p3_source.is_file() and p3_tests.is_file():
                     p3_names = ("legacy_empty", "shadow", "no_run", "queued", "running",
-                                "stalled", "rejected", "success", "unclassified", "wait_expired")
+                                "stalled", "rejected", "success", "unclassified", "wait_expired", "block", "permit")
                     p3_snapshot = "SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v;"
                     p3_before = psql(name, p3_snapshot).stdout.strip()
                     p3_sql = ("BEGIN;\nSET LOCAL lf.r_p2b_requests = " +
@@ -1737,7 +1737,7 @@ INSERT INTO transversal.decision_log VALUES
                               p3_tests.read_text(encoding="utf-8") + "\nROLLBACK;")
                     p3 = psql(name, p3_sql, check=False)
                     print(p3.stdout + p3.stderr, flush=True)
-                    p3_report = common["ValidationReport"](("execution", "rollback", "automatic_reconsult", *p3_names), name="d06-p3-pg17")
+                    p3_report = common["ValidationReport"](("execution", "rollback", "automatic_reconsult", "legacy_equivalence", *p3_names), name="d06-p3-pg17")
                     p3_report.check("execution", p3.returncode == 0, "D06_P3_PG17_FAILED",
                                     {"action": "Correct exact fixture or consumer failure and rerun PG17."})
                     p3_rows = [json.loads(line.split("D06_P3_CASE ", 1)[1])
@@ -1770,6 +1770,30 @@ INSERT INTO transversal.decision_log VALUES
                                             and elapsed[0] == 2, "D06_P3_RECONSULT_FAILED",
                                             {"action": "Keep polling the same subject until its existing gate can continue."})
                     p3_report.run_domain("automatic_reconsult", p3_loop)
+                    # Compatibility: empty CI subpackage returns exactly the old
+                    # gate result and invokes it once; the protective gate remains
+                    # in control even when an explicit PERMITIR rule matches.
+                    def p3_legacy(domain_report):
+                        rows = {row["name"]: row for row in p3_rows if row.get("ok") is True}
+                        if not all(k in rows for k in ("legacy_empty","permit","block")):
+                            domain_report.check("legacy_equivalence", False, "D06_P3_LEGACY_RECEIPTS_MISSING",
+                                                {"action":"Recover exact empty, permit and block receipts."})
+                            return
+                        poll = runpy.run_path(str(HERE.parent / "transversal_assets/d06_package_enforcement.py"))["poll_current"]
+                        for name in ("legacy_empty","permit","block"):
+                            receipt = rows[name]["response"]
+                            calls, written = [], []
+                            # Deliberately blocked predecessor output. PERMITIR
+                            # must not bypass an unrelated legacy protection.
+                            prior = {"decision":"BLOCK","codes":["EXISTING_GUARD"],"effect_authority":False}
+                            got = poll(observe=lambda _: None,consume=lambda obs, _: receipt,
+                                       record=written.append,expected_subject=receipt["expected_subject"],
+                                       legacy=lambda r: calls.append(r) or prior,deadline=10,interval=1,clock=lambda:0)
+                            domain_report.check("legacy_equivalence",written == [receipt] and
+                                (got == receipt and calls == [] if name == "block" else got == prior and calls == [receipt]),
+                                "D06_P3_LEGACY_GATE_REGRESSION",{"action":"Preserve exact prior decision and recorder.","case":name})
+                    p3_report.run_domain("legacy_equivalence", p3_legacy)
+
                     p3_report.check("rollback", psql(name, p3_snapshot).stdout.strip() == p3_before,
                                     "D06_P3_FIXTURE_RESIDUE", {"action": "Remove fixture-only changes through rollback."})
                     print("D06_P3_PG17_CASES " + str(sum(row.get("ok") is True for row in p3_rows)) + "/" + str(len(p3_names)), flush=True)
