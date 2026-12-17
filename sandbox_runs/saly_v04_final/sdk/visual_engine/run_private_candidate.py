@@ -33,6 +33,10 @@ def main():
     parser.add_argument('--standard-manifest-sha256')
     parser.add_argument('--render-blueprint', action='store_true', help='Materialize a complete identity-bound candidate blueprint; no semantic QA.')
     parser.add_argument('--resource-bindings', type=Path, help='Explicit local logo, font and generated-image registry with hashes.')
+    parser.add_argument('--skills-route', action='store_true', help='Opt-in V3: staged exploration and selection with skill accounting before the blueprint.')
+    parser.add_argument('--exploration-response', type=Path, help='V3 native exploration response bound to the exact exploration request.')
+    parser.add_argument('--selection-response', type=Path, help='V3 native selection response bound to the exact selection request.')
+    parser.add_argument('--logo-asset', type=Path, help='V3 approved logo registry row; the blueprint transmits its locator and hash.')
     args = parser.parse_args()
     if args.render_blueprint and (not args.identity_only or args.resource_bindings is None):
         parser.error('--render-blueprint requires --identity-only and --resource-bindings')
@@ -60,6 +64,14 @@ def main():
             parser.error('Offline/replay path requires --manifest and --manifest-sha256')
     if args.identity_only and (not args.art_only or args.art_response is None or args.legacy_art_parameters):
         parser.error('--identity-only requires complete blueprint response')
+    if args.skills_route and (not full_blueprint or args.baseline_blueprint or args.logo_asset is None):
+        parser.error('--skills-route requires the enriched full blueprint path and --logo-asset')
+    if not args.skills_route and any(x is not None for x in (args.exploration_response, args.selection_response, args.logo_asset)):
+        parser.error('--exploration-response, --selection-response and --logo-asset require --skills-route')
+    if args.selection_response is not None and args.exploration_response is None:
+        parser.error('--selection-response requires --exploration-response')
+    if args.skills_route and args.art_response is not None and args.selection_response is None:
+        parser.error('--skills-route --art-response requires --exploration-response and --selection-response')
     if args.legacy_art_parameters and not args.art_only:
         parser.error('--legacy-art-parameters requires --art-only')
     if args.art_only and (not args.strategy_only or args.strategy_response is None):
@@ -121,7 +133,21 @@ def main():
                                                         context_id=args.context_id, expected_sha=args.standard_manifest_sha256)
                     else:
                         identity = identity_context(args.manifest.read_bytes(), args.manifest_sha256)
-                    packet = request_blueprint(strategy, identity, enriched=not args.baseline_blueprint, anti_ai=not args.baseline_blueprint, advertising=not args.baseline_blueprint, flexible_cta=not args.baseline_blueprint)
+                    decision = None
+                    if args.skills_route:
+                        from saly_creative_blueprint_handoff_v1 import skills_concept_route, verified_logo_locator
+                        logo_asset = json.loads(args.logo_asset.read_text(encoding='utf-8'))
+                        if db_identity:
+                            identity = {**identity, 'logo_locator': verified_logo_locator(logo_asset, identity['logo_sha256'])}
+                        else:
+                            identity = identity_context(args.manifest.read_bytes(), args.manifest_sha256, logo_asset=logo_asset)
+                        load = lambda path: None if path is None else json.loads(path.read_text(encoding='utf-8'))
+                        stage = skills_concept_route(strategy, identity, load(args.exploration_response), load(args.selection_response))
+                        if stage['state'] != 'CONCEPT_SELECTED':
+                            print(json.dumps(stage, ensure_ascii=False, indent=2))
+                            return 0
+                        decision = stage['decision']
+                    packet = request_blueprint(strategy, identity, enriched=not args.baseline_blueprint, anti_ai=not args.baseline_blueprint, advertising=not args.baseline_blueprint, flexible_cta=not args.baseline_blueprint, concept_decision=decision)
                     result = packet if args.art_response is None else accept_blueprint(
                         packet, json.loads(args.art_response.read_text(encoding='utf-8')), strategy, identity)
                     cycle = None

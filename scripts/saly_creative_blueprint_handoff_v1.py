@@ -542,6 +542,19 @@ def validate_staged_composition(response, direction_fields):
             "resource_direction_axes":{k:sorted(v) for k,v in resource_axes.items()},
             "semantic_quality":"NOT_EVALUATED"}
 
+def skills_concept_route(strategy, identity, exploration_response=None, selection_response=None):
+    """V3 staged entry for producers: exploration, then selection, then a sealed concept decision.
+    Each step stops with the exact sealed request while its native response is missing."""
+    er=request_art_exploration(strategy,identity,skills=True)
+    if exploration_response is None:
+        require(selection_response is None,"SKILLS_ROUTE_EXPLORATION_FIRST")
+        return {"state":"AWAITING_EXPLORATION_RESPONSE","request":er}
+    exploration=accept_art_exploration(er,exploration_response)
+    sr=request_art_selection(strategy,identity,exploration)
+    if selection_response is None:
+        return {"state":"AWAITING_SELECTION_RESPONSE","request":sr}
+    return {"state":"CONCEPT_SELECTED","decision":accept_art_selection(sr,selection_response)}
+
 def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, advertising=False, flexible_cta=False, concept_decision=None):
     require(not flexible_cta or advertising, "CTA_FLEX_ADVERTISING_REQUIRED")
     require(not anti_ai or enriched, "ANTI_AI_ENRICHED_REQUIRED")
