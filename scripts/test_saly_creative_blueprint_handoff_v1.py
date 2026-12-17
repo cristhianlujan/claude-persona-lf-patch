@@ -899,6 +899,106 @@ class BlueprintTest(unittest.TestCase):
         self.assertEqual(verify_reviewed_render_binding(bound),bound)
         self.assertEqual([b["layer"] for b in bound["payload"]["bindings"]],[l["id"] for l in fresh["art_response_unbound"]["layers"]])
 
+    def test_objective_chain_order_runs_every_stage_through_harness(self):
+        # Harness entry for P5: the order carries only the brief and the logo; native GPT must
+        # answer strategy, exploration V3 and selection V3 before the art director and the judge.
+        from types import SimpleNamespace
+        from saly_creative_blueprint_handoff_v1 import (request_art_exploration,accept_art_exploration,
+            request_art_selection,accept_art_selection)
+        from saly_review_bundle_v1 import pack, unpack, canonical
+        order="sandbox_runs/saly_v04_final/saly_p5_chain_order_v1.json"
+        identity_path="sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json"
+        v3=json.loads((ROOT/"sandbox_runs/saly_v04_final/social_blueprint_skills_creation_probe_v3.json").read_bytes())
+        source=json.loads((ROOT/order).read_bytes())
+        self.assertFalse(any(k.endswith("_unbound") for k in source))
+        bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
+        receiver=SimpleNamespace(repo="owner/repo",head="a"*40)
+        task={"source_sha256":{f"github://{receiver.repo}@{receiver.head}/{p}":sha256((ROOT/p).read_bytes()).hexdigest() for p in (order,identity_path)}}
+        fn=bridge["source_request"]
+        trace=[]
+        with patch.dict(fn.__globals__,{"git_bytes":lambda r,p,s:(ROOT/p).read_bytes()}):
+            packet=fn(receiver,task,{"request_path":order,"identity_path":identity_path})
+            # The legacy probe route is unchanged.
+            legacy=fn(receiver,{"source_sha256":{**task["source_sha256"],
+                f"github://{receiver.repo}@{receiver.head}/sandbox_runs/saly_v04_final/social_blueprint_skills_creation_probe_v3.json":
+                sha256((ROOT/"sandbox_runs/saly_v04_final/social_blueprint_skills_creation_probe_v3.json").read_bytes()).hexdigest()}},
+                {"request_path":"sandbox_runs/saly_v04_final/social_blueprint_skills_creation_probe_v3.json","identity_path":identity_path})
+        self.assertEqual(legacy["payload"]["schema"],"SALY_ART_BLUEPRINT_REQUEST_V2")
+        p=packet["payload"]
+        self.assertEqual(p["schema"],"SALY_OBJECTIVE_CHAIN_REQUEST_V1")
+        self.assertEqual(p["stages"],["STRATEGY","ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT","SPECIALIZED_REVIEW"])
+        self.assertEqual(p["strategy_request"],strategy_packet(source["brief"],[1080,1350]))
+        idn=p["identity"]
+        # Native GPT walks the chain: each answer binds the request produced by the previous stage.
+        sr=p["strategy_request"]; trace.append(sr["payload"]["schema"])
+        strategy_response={**v3["strategy_response_unbound"],"request_sha256":sr["sha256"]}
+        strategy=accept_strategy(sr,strategy_response)
+        er=request_art_exploration(strategy,idn,skills=True); trace.append(er["payload"]["schema"])
+        exploration_response={**v3["exploration_response_unbound"],"request_sha256":er["sha256"]}
+        sel=request_art_selection(strategy,idn,accept_art_exploration(er,exploration_response)); trace.append(sel["payload"]["schema"])
+        selection_response={**v3["selection_response_unbound"],"request_sha256":sel["sha256"]}
+        chain={"strategy_response":strategy_response,"exploration_response":exploration_response,"selection_response":selection_response}
+        blueprint=bridge["chain_blueprint"](packet,chain); trace.append(blueprint["payload"]["schema"])
+        self.assertEqual(blueprint["payload"]["concept_decision"]["payload"]["decision_version"],"V3")
+        art=accept_blueprint(blueprint,{**v3["art_response_unbound"],"request_sha256":blueprint["sha256"]},strategy,idn)
+        self.strategy,self.identity=strategy,idn
+        first=review_blueprint_cycle(art,strategy,idn,[],self.advertising_response(art,[],defect="ADVERTISING_CTA"),specialized=True)
+        trace.append(first["payload"]["review_request"]["payload"]["schema"])
+        history=first["payload"]["history"]
+        second=review_blueprint_cycle(art,strategy,idn,history,self.advertising_response(art,history),specialized=True)
+        self.assertEqual([first["payload"]["state"],second["payload"]["state"]],["RETURN_TO_ART_DIRECTION","BLUEPRINT_REVIEW_PASS"])
+        one=bridge["envelope"](packet,first,"a"*64,chain)
+        two=bridge["envelope"](packet,second,"a"*64,chain)
+        r1=bridge["evaluate_artifact"](packet,json.loads(json.dumps(one)),program_sha256="a"*64,attempt=1)
+        r2=bridge["evaluate_artifact"](packet,json.loads(json.dumps(two)),program_sha256="a"*64,attempt=2,prior=one)
+        self.assertEqual((r1["state"],r2["state"]),("RETURN_TO_ART_DIRECTION","BLUEPRINT_REVIEW_PASS"))
+        self.assertEqual(r2["request_sha256"],packet["sha256"])
+        self.assertEqual(r2["blueprint_request_sha256"],blueprint["sha256"])
+        self.assertEqual(r2["chain_stages"],p["stages"])
+        # Bundle transport keeps the chain.
+        restored=unpack(json.loads(canonical(pack(two))))
+        self.assertEqual(restored,two)
+        self.assertEqual(bridge["evaluate_artifact"](packet,restored,program_sha256="a"*64,attempt=2,prior=one)["state"],"BLUEPRINT_REVIEW_PASS")
+        # No stage may be skipped, reused from a file or answered against another request.
+        bad=dict(one); del bad["chain"]
+        with self.assertRaises(ValueError): bridge["evaluate_artifact"](packet,bad,program_sha256="a"*64,attempt=1)
+        skip={k:v for k,v in chain.items() if k!="exploration_response"}
+        with self.assertRaisesRegex(ValueError,"SALY_CHAIN_STAGES_REQUIRED"): bridge["chain_blueprint"](packet,skip)
+        wrong=copy.deepcopy(chain); wrong["strategy_response"]["request_sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"STRATEGY_RESPONSE_BINDING"): bridge["chain_blueprint"](packet,wrong)
+        v2=request_art_exploration(strategy,idn)
+        wrong=copy.deepcopy(chain); wrong["exploration_response"]["request_sha256"]=v2["sha256"]
+        with self.assertRaises(ValueError): bridge["chain_blueprint"](packet,wrong)
+        other=copy.deepcopy(chain); other["strategy_response"]["rationale"]+=" Variante."
+        drift=bridge["envelope"](packet,second,"a"*64,other)
+        with self.assertRaises(ValueError): bridge["evaluate_artifact"](packet,drift,program_sha256="a"*64,attempt=2,prior=one)
+        with self.assertRaisesRegex(ValueError,"SALY_CHAIN_ORDER_FIELDS"):
+            bridge["chain_request"]({**source,"strategy_response_unbound":{}},sr,idn)
+        self.assertEqual(trace,["SALY_CREATIVE_STRATEGY_REQUEST_V1","SALY_ART_EXPLORATION_REQUEST_V3",
+            "SALY_ART_SELECTION_REQUEST_V3","SALY_ART_BLUEPRINT_REQUEST_V2",trace[4]])
+        # The harness's second attempt reads the first one back through the chain.
+        B=bridge
+        plan=(ROOT/B["PLAN"]).read_bytes()
+        cand={"candidate_sha":"c"*40,"verified":True,"effect_authority":False,"branch_updated":False,
+              "changed_paths":[B["OUTPUT"]],"specialized_review":r1}
+        def read_predecessor(receiver,program,mandate,pred,include_receipt):
+            return {"receipt":{"history":[{"verified_candidate_artifact":cand,
+                "receipt":{"candidate_artifact":cand,"state":"CONSUMED"},"specialized_review_artifact":one}]}}
+        step={"specialized_review":{"schema":B["SCHEMA"],"request_path":order,"identity_path":identity_path},
+              "kind":"BUILD_CANDIDATE","allowed_paths":[B["OUTPUT"]],"criteria":[B["ACCEPTANCE"]],
+              "source_paths":[B["PLAN"],B["BRIDGE"],order,identity_path,"scripts/saly_creative_blueprint_handoff_v1.py"],
+              "source_sha256":task["source_sha256"]}
+        program={"plan_path":B["PLAN"],"stage_id":"saly_review_2","closes_stage":True,"plan_sha256":sha256(plan).hexdigest(),
+                 "predecessors":[{"stage_id":"saly_review_1","exit_comment_id":7}],"entry_stage":False,"program_sha256":"a"*64}
+        prep=B["prepare_step"]
+        with patch.dict(prep.__globals__,{"git_bytes":lambda r,p,s:(ROOT/p).read_bytes()}):
+            prior=prep(receiver,[step],None,program,{},read_predecessor)
+        self.assertEqual(prior,one)
+        self.assertEqual(step["specialized_review"]["request_sha256"],packet["sha256"])
+        self.assertEqual(step["specialized_review"]["prior"]["cycle_sha256"],first["sha256"])
+        print("SALY_P5_CHAIN_TRACE="+json.dumps({"stages":trace,"states":[r1["state"],r2["state"]],
+            "request_sha256":packet["sha256"],"blueprint_request_sha256":blueprint["sha256"]}))
+
     def test_native_review_roundtrip_preserves_artifact_and_receipt(self):
         bridge, packet, rows = self.native_review_fixture()
         # Simulate actual Git artifact transport with recursively sorted keys.
