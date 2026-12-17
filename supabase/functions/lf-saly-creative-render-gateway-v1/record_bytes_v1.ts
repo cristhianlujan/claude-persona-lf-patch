@@ -14,7 +14,7 @@ function pngInfo(bytes: Uint8Array): { width: number; height: number } {
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const d = await crypto.subtle.digest("SHA-256", bytes);
+  const d = await crypto.subtle.digest("SHA-256", new Uint8Array(bytes));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -32,7 +32,7 @@ function obj(v: unknown): Obj {
   if (v === null || typeof v !== "object" || Array.isArray(v)) throw new GatewayError("P5_RECORD_SHAPE_INVALID",400);
   return v as Obj;
 }
-function need(ok: boolean, code: string): void {
+function need(ok: boolean, code: string): asserts ok {
   if (!ok) throw new GatewayError(code);
 }
 function canonical(v: unknown): string {
