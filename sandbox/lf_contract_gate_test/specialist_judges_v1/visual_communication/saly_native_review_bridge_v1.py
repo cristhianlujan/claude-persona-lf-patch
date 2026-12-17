@@ -21,6 +21,7 @@ from saly_creative_blueprint_handoff_v1 import (
 )
 from saly_visual_director_v44 import strategy_packet, accept_strategy
 from saly_copywriter_v1 import copy_packet, accept_copy
+from saly_company_profile_v1 import company_context
 
 BASE = "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/"
 PLAN = BASE + "saly_native_review_plan_v1.json"
@@ -113,11 +114,17 @@ def chain_request(source, strategy_req, identity):
 
 
 def copy_chain_request(source, identity):
-    require(set(source) == {"schema_version", "scope", "commercial_order", "logo_asset", "effect_authority"}
+    base = {"schema_version", "scope", "commercial_order", "logo_asset", "effect_authority"}
+    require(set(source) in (base, base | {"company_profile"})
             and source["effect_authority"] is False and isinstance(source["logo_asset"], dict),
             "SALY_COPY_CHAIN_ORDER_FIELDS")
+    company = None
+    if "company_profile" in source:
+        # Snapshot exported from saly.company_profile_v1; the harness has no database link.
+        company = company_context(source["company_profile"], source="PINNED_EXPORT_OFFLINE")
+        identity = {**identity, "company": company}
     return seal({"schema": COPY_CHAIN_REQUEST, "stages": list(COPY_CHAIN_STAGES),
-                 "copy_request": copy_packet(source["commercial_order"], [1080, 1350]),
+                 "copy_request": copy_packet(source["commercial_order"], [1080, 1350], company),
                  "identity": identity, "effect_authority": False})
 
 
@@ -137,7 +144,7 @@ def chain_blueprint(packet, chain):
     if copy_first:
         # The strategy request is derived from the texts native GPT just wrote.
         written = accept_copy(p["copy_request"], chain["copy_response"])
-        strategy_request = strategy_packet(written["brief"], [1080, 1350])
+        strategy_request = strategy_packet(written["brief"], [1080, 1350], identity.get("company"))
     else:
         strategy_request = p["strategy_request"]
     strategy = accept_strategy(strategy_request, chain["strategy_response"])

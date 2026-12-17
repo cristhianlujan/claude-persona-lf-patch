@@ -10,6 +10,7 @@ import re
 from copy import deepcopy
 
 from saly_creative_contract_v4 import require, canonical
+from saly_company_profile_v1 import check_context
 
 COPY_REQUEST = "SALY_CREATIVE_COPY_REQUEST_V1"
 COPY_RESPONSE = "SALY_CREATIVE_COPY_RESPONSE_V1"
@@ -29,6 +30,8 @@ SLOT_ROLES = {
     "helper": "Condición o aclaración que la audiencia debe conocer.",
 }
 CLAIM_SOURCES = ("objective", "audience", "facts")
+# With a company profile the writer may also cite it; the profile comes from saly.company_profile_v1.
+COMPANY_GUIDE = """Usa la ficha de empresa (company) como el conocimiento de la marca: qué es, a quién se dirige, su propuesta de valor, su posicionamiento y su tono. De la empresa afirma solo lo que la ficha declara y, en claims, cita esas afirmaciones con la fuente company. Respeta las afirmaciones prohibidas. Lo que la ficha deja como pendiente no lo afirmes; si lo necesitas, anótalo en pending."""
 # Mechanical guard against promises the order cannot support.
 RISKY = (r"garantiz", r"al instante", r"inmediat", r"aprobaci[oó]n autom", r"sin requisitos",
          r"sin evaluaci", r"solo hoy", r"[uú]ltima oportunidad", r"100\s*%", r"cero riesgo")
@@ -54,8 +57,8 @@ def _order(order):
     return deepcopy(order)
 
 
-def copy_packet(order, dimensions):
-    """Request native GPT to write every text slot from the commercial order alone."""
+def copy_packet(order, dimensions, company=None):
+    """Request native GPT to write every text slot from the commercial order (and company profile)."""
     order = _order(order)
     require(list(dimensions) == [1080, 1350], "COPY_CHANNEL_DIMENSIONS")
     packet = {"schema": COPY_REQUEST, "role": "NATIVE_GPT_COPYWRITER", "instruction": COPYWRITER,
@@ -65,6 +68,9 @@ def copy_packet(order, dimensions):
               "effect_authority": False,
               "response_fields": ["schema", "request_sha256", "angles", "selected", "rationale",
                                   "promise", "objections", "copy", "claims", "pending"]}
+    if company is not None:
+        packet["instruction"] = COPYWRITER + " " + COMPANY_GUIDE
+        packet["company"] = deepcopy(check_context(company))
     return {"payload": packet, "sha256": hashlib.sha256(canonical(packet)).hexdigest()}
 
 
@@ -76,7 +82,8 @@ def _support(order):
 def accept_copy(packet, response):
     """Accept a native copy response; validate structure and claim guards, not quality."""
     payload = packet["payload"]
-    require(packet == copy_packet(payload["order"], payload["dimensions"]), "COPY_PACKET_CHANGED")
+    require(packet == copy_packet(payload["order"], payload["dimensions"], payload.get("company")),
+            "COPY_PACKET_CHANGED")
     require(isinstance(response, dict) and set(response) == set(payload["response_fields"]),
             "COPY_RESPONSE_FIELDS")
     require(response["schema"] == COPY_RESPONSE and response["request_sha256"] == packet["sha256"],
@@ -100,7 +107,8 @@ def accept_copy(packet, response):
     require(isinstance(claims, list) and bool(claims)
             and all(isinstance(c, dict) and set(c) == {"claim", "source"}
                     and isinstance(c["claim"], str) and c["claim"].strip()
-                    and c["source"] in CLAIM_SOURCES for c in claims), "COPY_CLAIMS")
+                    and c["source"] in CLAIM_SOURCES + (("company",) if "company" in payload else ())
+                    for c in claims), "COPY_CLAIMS")
     require(all(c["source"] != "facts" for c in claims) or "facts" in order, "COPY_CLAIM_SOURCE_MISSING")
     support = _support(order)
     written = " ".join(texts.values()).lower()

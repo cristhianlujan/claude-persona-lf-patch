@@ -1,0 +1,108 @@
+{
+ "schema_version": "SALY_OBJECTIVE_CHAIN_ORDER_V2",
+ "scope": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+ "commercial_order": {
+  "objective": "Explicar el adelanto de sueldo como alternativa para organizar un gasto cotidiano antes de la fecha de pago, sin prometer disponibilidad.",
+  "audience": "Trabajadores peruanos con planilla."
+ },
+ "logo_asset": {
+  "asset_id": 9,
+  "code": "logo.primary.transparent",
+  "version_number": 1,
+  "filename": "01_SALY_PRINCIPAL_TRANSPARENTE.png",
+  "provider": "GOOGLE_DRIVE",
+  "file_id": "1xQyhrhrqgjHvkPVSg1vYCgDjlFV7ox78",
+  "sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+  "approval_status": "APPROVED",
+  "approval_reference": "GOOGLE_DRIVE_ACTA:1CUetXF_XIc5DA8Rgo5XmH3iG2X4rsA3M",
+  "source": "saly.brand_assets"
+ },
+ "effect_authority": false,
+ "company_profile": {
+  "company_name": "Saly",
+  "effect_authority": false,
+  "fields": {
+   "AFIRMACIONES_PROHIBIDAS": [
+    {
+     "source": "SALY_BRANDBOOK_v1.md §1",
+     "statement": "No prometer beneficios financieros sin sustento contractual y medición.",
+     "status": "SOURCED"
+    },
+    {
+     "source": "SALY_BRANDBOOK_v1.md §6 Deck",
+     "statement": "«Sin impactar tu flujo de caja» requiere validar el modelo de fondeo y las condiciones del cliente antes de publicarse.",
+     "status": "SOURCED"
+    },
+    {
+     "source": "SALY_BRANDBOOK_v1.md §6 Web B2B",
+     "statement": "Las cifras 100%, -48% y S/0 son datos de demostración hasta tener sustento comercial.",
+     "status": "SOURCED"
+    }
+   ],
+   "POSICIONAMIENTO": [
+    {
+     "source": "SALY_BRANDBOOK_v1.md §1",
+     "statement": "SALY conecta disponibilidad salarial, claridad y progreso personal.",
+     "status": "SOURCED"
+    },
+    {
+     "source": "SALY_BRANDBOOK_v1.md, Dirección",
+     "statement": "Confianza inteligente para tu progreso.",
+     "status": "SOURCED"
+    }
+   ],
+   "PROPUESTA_DE_VALOR": [
+    {
+     "source": "SALY_BRANDBOOK_v1.md §1",
+     "statement": "Para trabajadores: autonomía sin fricción.",
+     "status": "SOURCED"
+    },
+    {
+     "source": "SALY_BRANDBOOK_v1.md §1",
+     "statement": "Para Finanzas y RR. HH.: visibilidad, integración y trazabilidad.",
+     "status": "SOURCED"
+    }
+   ],
+   "PUBLICOS": [
+    {
+     "source": "SALY_BRANDBOOK_v1.md §1",
+     "statement": "Trabajadores.",
+     "status": "SOURCED"
+    },
+    {
+     "source": "SALY_BRANDBOOK_v1.md §1",
+     "statement": "Finanzas y RR. HH.",
+     "status": "SOURCED"
+    }
+   ],
+   "QUE_ES": [
+    {
+     "source": "saly.proyecto.objetivo",
+     "statement": "Fintech de adelantos de sueldo y prestamos, con capacidad de operar empresas autofondeadas o con fondeo externo y modalidades White Label o app compartida.",
+     "status": "SOURCED"
+    }
+   ],
+   "TONO": [
+    {
+     "source": "SALY_BRANDBOOK_v1.md §1",
+     "statement": "Claro, humano, concreto.",
+     "status": "SOURCED"
+    }
+   ]
+  },
+  "pending": [
+   {
+    "field": "AFIRMACIONES_PERMITIDAS",
+    "question": "¿Qué afirmaciones sobre SALY están aprobadas para publicar?"
+   },
+   {
+    "field": "PRODUCTO",
+    "question": "¿Qué condiciones del adelanto se pueden comunicar: monto máximo, plazo, costo o comisión y requisitos?"
+   }
+  ],
+  "project_code": "SALY-001",
+  "provenance": "Semilla v1 desde saly.proyecto.objetivo y SALY_BRANDBOOK_v1.md (base v0.4.6); los campos PENDING esperan confirmación del propietario.",
+  "schema": "SALY_COMPANY_PROFILE_V1",
+  "version_label": "v1"
+ }
+}

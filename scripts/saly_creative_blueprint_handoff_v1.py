@@ -155,7 +155,7 @@ def _near_same(a,b):
 
 def request_art_concept(strategy, identity):
     require(strategy.get("state") == "STRATEGY_RESPONSE_ACCEPTED"
-            and accept_strategy(strategy_packet(strategy["brief"], [1080,1350]),strategy["strategy"]) == strategy,
+            and accept_strategy(strategy_packet(strategy["brief"], [1080,1350], strategy.get("company")),strategy["strategy"]) == strategy,
             "ART_CONCEPT_STRATEGY_REQUIRED")
     require(identity.get("scope") in ("CANDIDATE_MANIFEST_ONLY","RESOLVED_EXPLORATORY")
             and identity.get("effect_authority") is False,"ART_CONCEPT_IDENTITY_SCOPE")
@@ -562,7 +562,7 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
     require(isinstance(strategy, dict) and strategy.get("state") == "STRATEGY_RESPONSE_ACCEPTED", "BLUEPRINT_STRATEGY_REQUIRED")
     brief = strategy["brief"]
     require("direction" not in brief, "BLUEPRINT_PREDETERMINED_LAYOUT")
-    require(accept_strategy(strategy_packet(brief, [1080, 1350]), strategy["strategy"]) == strategy, "BLUEPRINT_STRATEGY_DRIFT")
+    require(accept_strategy(strategy_packet(brief, [1080, 1350], strategy.get("company")), strategy["strategy"]) == strategy, "BLUEPRINT_STRATEGY_DRIFT")
     require(identity.get("scope") in ("CANDIDATE_MANIFEST_ONLY", "RESOLVED_EXPLORATORY") and identity.get("effect_authority") is False, "BLUEPRINT_IDENTITY_SCOPE")
     payload = {"schema": "SALY_ART_BLUEPRINT_REQUEST_V1", "role": "NATIVE_GPT_ART_DIRECTOR",
                  "instruction": ART, "strategy": strategy, "identity": identity, "canvas": [1080, 1350],
