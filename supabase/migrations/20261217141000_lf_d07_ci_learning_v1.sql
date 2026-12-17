@@ -137,11 +137,11 @@ BEGIN
  lane0:=private.lf_execution_lane_v1(p_execution_id);
  deadline0:=coalesce((previous_order->>'deadline')::timestamptz,(p_ci->>'deadline')::timestamptz,p_at);
  carrier0:=jsonb_build_object('execution_id',p_execution_id,'step_id',p_step_id,
-  'event_id',p_occurrence->>'event_id','lane',lane0,'owner',owner0.pin_payload->>'owner',
+  'event_id',p_occurrence->>'event_id','event',p_occurrence->>'harness_action','lane',lane0,'owner',owner0.pin_payload->>'owner',
   'owner_lane_sha256',owner0.pin_sha256);
  source0:=jsonb_build_object('expected_subject',p_ci->'expected_subject','source_refs',p_ci->'source_refs',
    'source_verified',p_ci->'source_verified','g05_verified',p_ci->'g05_verified','read_failures',p_ci->'read_failures',
-   'source_reason',p_ci->'source_reason','ci_receipt_sha256',p_ci->>'receipt_sha256');
+   'source_reason',p_ci->'source_reason','ci_receipt_sha256',p_ci->>'receipt_sha256','successor',p_ci->'successor');
  budget0:=previous_order->'budget';
  IF prior_state='BLOCKED' THEN RETURN previous_order; END IF;
  IF previous_order IS NOT NULL AND p_occurrence->>'event_id' IS DISTINCT FROM previous_order#>>'{carrier,event_id}' THEN
@@ -153,7 +153,10 @@ BEGIN
  IF prior_state='DISPATCHED' AND p_ci->>'transition_decision' NOT IN ('REPAIR','WAIT','BLOCK') THEN
   IF p_ci->'source_verified'='true'::jsonb AND p_ci->'g05_verified'='true'::jsonb
    AND p_ci#>>'{package_evaluation,observation_projection,facts,ci_observation_state}'='TERMINAL_PASS'
-   AND p_ci->'expected_subject'=previous_order#>'{source,expected_subject}'
+   AND p_ci#>'{successor,from}'=previous_order#>'{source,expected_subject}'
+   AND p_ci#>>'{successor,head_sha}'=p_ci#>>'{expected_subject,head_sha}'
+   AND p_ci#>>'{successor,run_id}'=p_ci#>>'{expected_subject,run_id}'
+   AND p_at<deadline0
    AND EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 q WHERE q.dispatch_id=(previous_order#>>'{carrier,dispatch_id}')::bigint
      AND q.execution_id=p_execution_id AND q.cursor_step=p_step_id AND q.status='CLAIMED'
      AND q.claimed_by=previous_order#>>'{carrier,owner}') THEN
@@ -174,6 +177,12 @@ BEGIN
  END IF;
  IF code0 IS NULL AND p_at>=deadline0 AND (prior_state='DISPATCHED' OR p_ci->'source_verified' IS DISTINCT FROM 'true'::jsonb
       OR prior_state='DEFERRED') THEN code0:='TIMEOUT_RETRY_D07_TRANSPORT_EXHAUSTED'; END IF;
+ IF code0 IS NULL AND prior_state='DISPATCHED' AND p_ci->>'transition_decision'='REPAIR'
+  AND (p_ci#>'{successor,from}' IS DISTINCT FROM previous_order#>'{source,expected_subject}'
+       OR p_ci->'source_verified' IS DISTINCT FROM 'true'::jsonb OR p_ci->'g05_verified' IS DISTINCT FROM 'true'::jsonb)
+ THEN
+  RETURN previous_order||jsonb_build_object('last_ci_receipt_sha256',p_ci->>'receipt_sha256');
+ END IF;
  IF code0 IS NULL AND p_ci->>'transition_decision'<>'REPAIR' THEN
   IF prior_state IS NULL THEN RETURN NULL; END IF;
   RETURN previous_order||jsonb_build_object('last_ci_receipt_sha256',p_ci->>'receipt_sha256');
@@ -281,6 +290,155 @@ BEGIN
  RETURN result0;
 END $order$;
 REVOKE ALL ON FUNCTION private.lf_d07_ci_owner_order_v1(text,text,jsonb,jsonb,timestamptz) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION private.lf_d07_ci_successor_context_v1(p_execution_id text,p_step_id text,p_run_id text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $successor$
+DECLARE e public.lf_operation_execution%ROWTYPE; pin private.lf_execution_pins_v1%ROWTYPE;
+ o jsonb; r jsonb; q private.lf_harness_dispatch_v1%ROWTYPE; paths jsonb; n integer;
+BEGIN
+ IF coalesce(p_run_id,'') !~ '^[1-9][0-9]{0,14}$' THEN RETURN NULL; END IF;
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ r:=private.lf_d07_ci_latest_v1(p_execution_id,p_step_id);o:=r->'order';
+ pin:=private.lf_execution_pin_current_v1(p_execution_id,'OWNER_LANE');
+ IF e.status IS DISTINCT FROM 'IN_PROGRESS' OR o->>'state' IS DISTINCT FROM 'DISPATCHED'
+  OR o#>>'{source,expected_subject,run_id}'=p_run_id
+  OR o#>>'{source,expected_subject,repository}' IS DISTINCT FROM e.target_repo
+  OR o#>>'{carrier,owner_lane_sha256}' IS DISTINCT FROM pin.pin_sha256
+  OR o#>>'{carrier,owner}' IS DISTINCT FROM pin.pin_payload->>'owner'
+  OR o#>>'{carrier,lane}' IS DISTINCT FROM private.lf_execution_lane_v1(p_execution_id)
+  OR private.lf_execution_cursor_v1(p_execution_id)->>'next_step' IS DISTINCT FROM p_step_id
+  OR public.lf_execution_continuation_decide_v1(p_execution_id)->>'decision' IS DISTINCT FROM 'SAME_EXECUTION'
+  OR (o->>'deadline')::timestamptz<=clock_timestamp()
+ THEN RETURN NULL; END IF;
+ SELECT * INTO q FROM private.lf_harness_dispatch_v1 WHERE dispatch_id=(o#>>'{carrier,dispatch_id}')::bigint
+  AND execution_id=p_execution_id AND cursor_step=p_step_id AND status='CLAIMED' AND claimed_by=o#>>'{carrier,owner}';
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ SELECT count(*) INTO n FROM public.lf_operation_step_contracts WHERE operation_code=e.operation_code AND step_id=p_step_id AND status='ACTIVE';
+ SELECT input_required->'allowed_paths' INTO paths FROM public.lf_operation_step_contracts
+ WHERE operation_code=e.operation_code AND step_id=p_step_id AND status='ACTIVE' LIMIT 1;
+ IF n<>1 OR jsonb_typeof(paths) IS DISTINCT FROM 'array' OR jsonb_array_length(paths)=0 THEN RETURN NULL; END IF;
+ RETURN jsonb_build_object('state','SUCCESSOR_PENDING','run_id',p_run_id,'prior_subject',o#>'{source,expected_subject}',
+  'order_receipt_sha256',r->>'receipt_sha256','allowed_paths',paths,'claimed_at',q.claimed_at,'deadline',o->'deadline','effect_authority',false);
+END $successor$;
+REVOKE ALL ON FUNCTION private.lf_d07_ci_successor_context_v1(text,text,text) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION public.lf_d06_ci_context_v1(p_execution_id text,p_step_id text,p_run_id text DEFAULT NULL,
+ p_observation jsonb DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path TO pg_catalog AS $ctx$
+DECLARE e public.lf_operation_execution%ROWTYPE; prior jsonb; run0 text; pr0 text; head0 text;
+ subject0 jsonb; threshold0 integer; until0 timestamptz; now0 timestamptz:=clock_timestamp();
+ attempt0 integer; valid0 boolean:=false; exact0 boolean:=false; streak0 integer:=0;
+ successor0 jsonb; prior_order jsonb; spec0 jsonb; proof0 jsonb; obs0 jsonb:=p_observation; paths0 jsonb; prev_sha text; prior_sha text;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND THEN RETURN jsonb_build_object('state','REJECTED','code','CI_EXECUTION_NOT_FOUND');END IF;
+ SELECT r.decision_material->'d06_ci', r.receipt_sha256 INTO prior,prior_sha FROM private.lf_execution_transition_receipts_v1 r
+  WHERE r.execution_id=p_execution_id AND r.step_id=p_step_id AND (r.decision_material ? 'd06_ci')
+  AND r.receipt_sha256=private.lf_sha256_jsonb_v1(r.decision_material)
+  ORDER BY r.seq DESC LIMIT 1;
+ run0:=coalesce(prior->>'requested_run_id',nullif(p_run_id,''),nullif(e.manifest->>'pase_run_id',''));
+ IF run0 IS NULL THEN RETURN jsonb_build_object('state','NOT_APPLICABLE');END IF;
+ IF run0 !~ '^[1-9][0-9]{0,14}$' THEN
+  RETURN jsonb_build_object('state','REJECTED','code','CI_RUN_BINDING_MISMATCH','run_id',run0);END IF;
+ pr0:=coalesce(e.manifest->>'pr',e.manifest->>'pr_number');
+ head0:=coalesce(e.manifest->>'head_sha',e.manifest->>'candidate_head_sha');
+ IF e.status<>'IN_PROGRESS' OR coalesce(e.target_repo,'') !~ '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+  OR coalesce(pr0,'') !~ '^[1-9][0-9]{0,8}$' OR coalesce(head0,'') !~ '^[0-9a-f]{40}$'
+  OR (e.manifest ? 'pr' AND e.manifest ? 'pr_number' AND e.manifest->>'pr' IS DISTINCT FROM e.manifest->>'pr_number')
+  OR (e.manifest ? 'head_sha' AND e.manifest ? 'candidate_head_sha' AND e.manifest->>'head_sha' IS DISTINCT FROM e.manifest->>'candidate_head_sha')
+ THEN RETURN jsonb_build_object('state','REJECTED','code','CI_CARRIER_SUBJECT_UNRESOLVED','run_id',run0);END IF;
+ -- Current package parameter, not a literal age threshold.
+ threshold0:=plataforma.nucleo_param_valor_v1('NUCLEO.CI_STALL_AFTER_SECONDS')::integer;
+ IF threshold0 IS NULL OR threshold0<1 THEN RETURN jsonb_build_object('state','REJECTED','code','CI_STALL_PARAMETER_UNRESOLVED','run_id',run0);END IF;
+ until0:=least(coalesce((prior->>'deadline')::timestamptz,now0+make_interval(secs=>least(150,threshold0))),
+    coalesce(e.lease_expires_at,'infinity'::timestamptz));
+ -- Only the existing claimed owner order can authorize a new GitHub HEAD/run.
+ -- The previous immutable receipt and operation pin remain the authority.
+ prior_order:=private.lf_d07_ci_latest_v1(p_execution_id,p_step_id);
+ IF prior->'successor' IS NOT NULL AND prior->'successor'<>'null'::jsonb THEN
+   successor0:=prior->'successor';
+   head0:=prior#>>'{expected_subject,head_sha}';
+ END IF;
+ IF p_run_id IS NOT NULL AND p_run_id<>run0 THEN
+   spec0:=private.lf_d07_ci_successor_context_v1(p_execution_id,p_step_id,p_run_id);
+   IF spec0 IS NULL THEN RETURN jsonb_build_object('state','REJECTED','code','CI_RUN_BINDING_MISMATCH','run_id',run0,'deadline',until0); END IF;
+   IF p_observation IS NULL THEN RETURN spec0; END IF;
+   proof0:=p_observation->'successor_proof';obs0:=p_observation->'observation';
+   IF jsonb_typeof(proof0) IS DISTINCT FROM 'object' OR jsonb_typeof(obs0) IS DISTINCT FROM 'object'
+    OR proof0->>'order_receipt_sha256' IS DISTINCT FROM spec0->>'order_receipt_sha256'
+    OR proof0->'from' IS DISTINCT FROM spec0->'prior_subject'
+    OR proof0->>'head_sha' IS DISTINCT FROM obs0->>'head_sha'
+    OR proof0->>'run_id' IS DISTINCT FROM p_run_id
+    OR coalesce(proof0->>'head_sha','') !~ '^[0-9a-f]{40}$'
+    OR proof0->>'head_sha'=spec0#>>'{prior_subject,head_sha}'
+    OR proof0->>'base_sha' IS DISTINCT FROM spec0#>>'{prior_subject,head_sha}'
+    OR proof0->>'merge_base_sha' IS DISTINCT FROM proof0->>'base_sha'
+    OR proof0->>'status' IS DISTINCT FROM 'ahead'
+    OR jsonb_typeof(proof0->'paths') IS DISTINCT FROM 'array'
+    OR jsonb_array_length(proof0->'paths') NOT BETWEEN 1 AND 299
+    OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(proof0->'paths') v WHERE NOT (spec0->'allowed_paths' ? v))
+    OR obs0->>'run_id' IS DISTINCT FROM p_run_id
+    OR obs0->>'repository' IS DISTINCT FROM e.target_repo
+    OR obs0->>'pr' IS DISTINCT FROM pr0
+    OR obs0->>'workflow_ref' IS DISTINCT FROM spec0#>>'{prior_subject,workflow_ref}'
+    OR obs0->>'check_name' IS DISTINCT FROM spec0#>>'{prior_subject,check_name}'
+    OR NOT coalesce(private.fn_lf_typed_evidence_payload_valid_v3('ci-run-observation/v1',obs0),false)
+    OR (obs0->>'created_at')::timestamptz < date_trunc('second',(spec0->>'claimed_at')::timestamptz)
+   THEN RETURN jsonb_build_object('state','REJECTED','code','CI_REPAIR_SUCCESSOR_UNVERIFIED','run_id',run0,'deadline',until0); END IF;
+   run0:=p_run_id;head0:=proof0->>'head_sha';successor0:=proof0;
+   until0:=least(now0+make_interval(secs=>least(150,threshold0)),(spec0->>'deadline')::timestamptz,
+                 coalesce(e.lease_expires_at,'infinity'::timestamptz));
+   prior:=NULL;
+ END IF;
+ attempt0:=(prior#>>'{expected_subject,run_attempt}')::integer;
+ subject0:=jsonb_build_object('repository',e.target_repo,'pr',pr0::integer,'head_sha',head0,
+   'run_id',run0,'run_attempt',attempt0,'workflow_ref','.github/workflows/pase.yml','check_name','PASE','event','pull_request');
+ IF prior->'expected_subject' IS NOT NULL AND prior->'expected_subject'<>'null'::jsonb
+  AND EXISTS(SELECT 1 FROM unnest(ARRAY['repository','pr','head_sha','run_id','workflow_ref','check_name']) k
+     WHERE (prior#>'{expected_subject}') -> k IS DISTINCT FROM subject0->k) THEN
+  RETURN jsonb_build_object('state','REJECTED','code','CI_CARRIER_SUBJECT_CHANGED','run_id',run0,'deadline',until0);END IF;
+ IF obs0 IS NOT NULL THEN
+  valid0:=coalesce(private.fn_lf_typed_evidence_payload_valid_v3('ci-run-observation/v1',obs0),false);
+  IF valid0 THEN
+   subject0:=subject0||jsonb_build_object('run_attempt',coalesce(attempt0,(obs0->>'run_attempt')::integer));
+   exact0:=NOT EXISTS(SELECT 1 FROM unnest(ARRAY['repository','pr','head_sha','run_id','run_attempt','workflow_ref','check_name']) k
+      WHERE obs0->k IS DISTINCT FROM subject0->k);
+  END IF;
+ END IF;
+ streak0:=coalesce((prior->>'failure_streak')::integer,0);
+ RETURN jsonb_build_object('state','READY','subject',subject0,'deadline',until0,'stall_after_seconds',threshold0,
+    'failure_streak',streak0,'g05_verified',valid0,'subject_verified',exact0,'effect_authority',false)
+    || CASE WHEN successor0 IS NOT NULL THEN jsonb_build_object('successor',successor0) ELSE '{}'::jsonb END;
+END $ctx$;
+
+CREATE OR REPLACE FUNCTION private.lf_d06_ci_observation_readback_v1(p_execution_id text,p_step_id text,p_server jsonb)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path TO pg_catalog AS $source$
+DECLARE ctx jsonb; obs jsonb; expected0 jsonb; verified0 boolean; state0 text; source0 text;
+BEGIN
+ obs:=p_server->'observation';
+ ctx:=public.lf_d06_ci_context_v1(p_execution_id,p_step_id,p_server->>'run_id',
+    CASE WHEN p_server->>'state'='VERIFIED' THEN
+      CASE WHEN p_server ? 'successor_proof' THEN jsonb_build_object('observation',obs,'successor_proof',p_server->'successor_proof') ELSE obs END END);
+ IF ctx->>'state'='NOT_APPLICABLE' THEN RETURN ctx;END IF;
+ expected0:=(ctx->'subject')-'event';
+ source0:=p_server->>'source';
+ verified0:=coalesce(ctx->>'state'='READY' AND p_server->>'state'='VERIFIED'
+   AND p_server->'verified'='true'::jsonb AND source0 IN ('SERVER_GITHUB_PUBLIC','SERVER_BROKER_V2_INSTALLATION_READER')
+   AND ctx->'g05_verified'='true'::jsonb AND ctx->'subject_verified'='true'::jsonb
+   AND p_server->'expected_subject'=expected0,false);
+ state0:=CASE WHEN verified0 THEN 'VERIFIED' WHEN ctx->>'state'='REJECTED' OR p_server->>'state' IN ('REJECTED','VERIFIED')
+   THEN 'REJECTED' ELSE 'UNAVAILABLE' END;
+ RETURN jsonb_build_object('state',state0,'verified',verified0,'source',source0,
+   'code',CASE WHEN verified0 THEN NULL ELSE coalesce(ctx->>'code',p_server->>'code','CI_READER_UNAVAILABLE') END,
+   'run_id',coalesce(ctx#>>'{subject,run_id}',ctx->>'run_id',p_server->>'run_id'),
+   'expected_subject',CASE WHEN verified0 THEN expected0 WHEN ctx->>'state'='READY' AND expected0->>'run_attempt' IS NOT NULL THEN expected0 END,
+   'observation',CASE WHEN verified0 THEN obs END,'g05_verified',coalesce(ctx->'g05_verified','false'::jsonb),
+   'deadline',coalesce(ctx->'deadline',to_jsonb(clock_timestamp())),'stall_after_seconds',ctx->'stall_after_seconds',
+   'failure_streak',coalesce((ctx->>'failure_streak')::integer,0),
+   'report_source',CASE WHEN verified0 THEN p_server->'report_source' END,
+   'source_refs',coalesce(p_server->'source_refs','[]'::jsonb),'read_failures',coalesce(p_server->'read_failures','[]'::jsonb),
+   'effect_authority',false)||CASE WHEN ctx ? 'successor' THEN jsonb_build_object('successor',ctx->'successor') ELSE '{}'::jsonb END;
+END $source$;
 
 CREATE OR REPLACE FUNCTION public.lf_execution_transition_decide_v1(p_execution_id text, p_step_id text, p_event text, p_occurrence jsonb DEFAULT '{}'::jsonb, p_facts jsonb DEFAULT '{}'::jsonb, p_evidence_refs jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb
@@ -454,6 +612,10 @@ BEGIN
       'effect_scope',occ->'effect_scope','domain',occ->'domain','harness_action',p_event,
       'occurrence_schema_version',occ->'schema_version');
     ci0:=private.lf_d06_transition_ci_v1(ci_context,ci_source,ci_at,ci_until,decision);
+    IF ci_source ? 'successor' THEN
+      ci0:=(ci0-'receipt_sha256')||jsonb_build_object('successor',ci_source->'successor');
+      ci0:=ci0||jsonb_build_object('receipt_sha256',private.lf_sha256_jsonb_v1(ci0));
+    END IF;
     decision:=ci0->>'transition_decision';
     -- The existing recorder owns the owner-order and terminal disposition.
     -- No caller fact can choose a lane, allocate an attempt or attest a BLOCK.
@@ -534,7 +696,10 @@ BEGIN
   'resume',jsonb_build_object('execution_id',d.execution_id,'step_id',d.cursor_step,'event','RESUME','same_execution',true,
    'decide_with','lf_execution_transition_decide_v1','approvals_transferred',false));
  IF order0#>>'{order,state}'='DISPATCHED' AND order0#>>'{order,carrier,dispatch_id}'=d.dispatch_id::text THEN
-   out0:=out0||jsonb_build_object('repair_order',order0->'order','repair_order_receipt_sha256',order0->>'receipt_sha256');
+   out0:=out0||jsonb_build_object('repair_order',order0->'order','repair_order_receipt_sha256',order0->>'receipt_sha256',
+     'resume',jsonb_build_object('execution_id',d.execution_id,'step_id',d.cursor_step,'event',order0#>>'{order,carrier,event}',
+       'event_id',order0#>>'{order,carrier,event_id}','same_execution',true,'decide_with','lf_execution_transition_decide_v1',
+       'ci_run_id',order0#>>'{order,source,expected_subject,run_id}','next_action','REPAIR_PUSH_AND_RECONSULT_VERIFIED_SUCCESSOR','approvals_transferred',false));
  END IF;
  RETURN out0;
 END $function$

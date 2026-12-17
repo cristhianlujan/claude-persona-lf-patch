@@ -194,15 +194,17 @@ def qualify_owner_dispatch(root,query):
       INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
       VALUES(:'eid','OWNER_LANE','GPT_NATIVE',private.lf_sha256_jsonb_v1('{"lane":"GPT_NATIVE","owner":"fixture-owner"}'::jsonb),'{"owner":"fixture-owner"}',:'stage');""",eid=eid,old=old["execution_id"],stage=old["stage"])
     subject=old["subject"]
-    def transition(event=None):
-        obs={**subject,"evidence_schema_version":"ci-run-observation/v1","status":"completed","conclusion":"failure","validation_report":{
+    def transition(event=None,subject0=None,proof=None,success=False):
+        subject0=subject0 or subject
+        obs={**subject0,"evidence_schema_version":"ci-run-observation/v1","status":"completed","conclusion":"success" if success else "failure","validation_report":None if success else {
           "verdict":"FAIL","failure_count":1,"domains_not_run":[],"failures":[{"domain":"github_actions","code":"TESTING_OBLIGATIONS_CI_JOB_FAILED","action":"Correct the failed declaration","job_name":"declaration","job_id":42,"conclusion":"failure"}]}}
         return json.loads(query("""WITH stamp AS (SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') t)
           SELECT public.lf_execution_transition_decide_v1(:'eid','repair_external','ENTER',
             jsonb_strip_nulls(jsonb_build_object('authority_receipt_ref','github-oidc://fixture/repo/actions/runs/9001','request_sha256',repeat('a',64),'event_id',nullif(:'event',''))),
             jsonb_build_object('d06_ci_server',jsonb_build_object('state','VERIFIED','verified',true,'source','SERVER_GITHUB_PUBLIC',
-              'run_id','9001','observation',(:'obs'::jsonb)||jsonb_build_object('created_at',t,'observed_at',t),'expected_subject',:'subject'::jsonb,'report_source','GITHUB_ACTIONS_JOBS_AND_STEPS'))) FROM stamp;""",
-              eid=eid,event=event or "",obs=json.dumps(obs),subject=json.dumps(subject)))
+              'run_id',(:'subject'::jsonb)->>'run_id','observation',(:'obs'::jsonb)||jsonb_build_object('created_at',t,'observed_at',t),'expected_subject',:'subject'::jsonb,'report_source','GITHUB_ACTIONS_JOBS_AND_STEPS')
+              ||CASE WHEN :'proof'='null' THEN '{}'::jsonb ELSE jsonb_build_object('successor_proof',:'proof'::jsonb) END)) FROM stamp;""",
+              eid=eid,event=event or "",obs=json.dumps(obs),subject=json.dumps(subject0),proof=json.dumps(proof)))
     before=transition(); order=before.get("d07_recovery") or {}
     if before["decision"]!="REPAIR" or order.get("state")!="DISPATCHED" or order["budget"]["attempts_used"]!=1:
         raise RuntimeError("D07_OWNER_ORDER_NOT_DISPATCHED "+json.dumps(before)[:1500])
@@ -214,3 +216,19 @@ def qualify_owner_dispatch(root,query):
     repeated=transition(event); assert repeated["d07_recovery"]["budget"]==order["budget"],repeated
     assert repeated["d07_recovery"]["carrier"]==order["carrier"],repeated
     print("D07_OWNER_LANE_PG17 order=1 claim=1 foreign=REJECTED retry=DEDUPLICATED",flush=True)
+
+    def successor(last,new_run,new_head,success=False):
+        spec=json.loads(query("SELECT public.lf_d06_ci_context_v1(:'eid','repair_external',:'run',NULL);",eid=eid,run=new_run))
+        assert spec["state"]=="SUCCESSOR_PENDING",spec
+        old_subject=spec["prior_subject"]
+        subject0={**old_subject,"head_sha":new_head,"run_id":new_run,"run_attempt":1}
+        proof={"order_receipt_sha256":spec["order_receipt_sha256"],"from":old_subject,"base_sha":old_subject["head_sha"],
+          "merge_base_sha":old_subject["head_sha"],"head_sha":new_head,"run_id":new_run,"status":"ahead","paths":spec["allowed_paths"]}
+        return transition(event,subject0,proof,success)
+    new_head="a"*40 if subject["head_sha"]!="a"*40 else "b"*40
+    after=successor(repeated,"9002",new_head,True)
+    assert after["decision"] in ("ALLOW","ALLOW_WITH_UNDETERMINED") and after["d07_recovery"]["state"]=="CI_REVALIDATED",after
+    assert after["d07_recovery"]["budget"]==order["budget"],after
+    assert after["d06_ci"]["expected_subject"]["head_sha"]==new_head and after["d06_ci"]["source_verified"],after
+    assert query("SELECT status FROM private.lf_harness_dispatch_v1 WHERE dispatch_id=:'id'::bigint;",id=order["carrier"]["dispatch_id"]).strip()=="DONE"
+    print("D07_OWNER_SUCCESSOR_PG17 simulated_push=1 verified_green=1 same_occurrence=1 budget_preserved=1",flush=True)

@@ -1,5 +1,5 @@
 import {verifyCiRun,type CiSubject} from "./verified_ci_run.ts";
-import {handleHarnessLifecycle} from "./harness_lifecycle.ts";
+import {handleHarnessLifecycle,verifyRepairSuccessor} from "./harness_lifecycle.ts";
 import {githubActionsJson,installationActionsReader} from "../_shared/lf_github_actions_reader.ts";
 import {resolveOidcIdentity, type CallerConfig} from "./caller.ts";
 import {deriveSuccessorId,trustedSuccessorContext,verifyEffectSkillSourceQa,creatorContinuityBlockCode,creatorRequiredFilesComplete,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
@@ -2396,4 +2396,18 @@ Deno.test("D07 canonical owner order and BLOCK remain recorder outputs",async()=
  const invoke=()=>handleHarnessLifecycle(req,rpc,identity,(b,s=200)=>new Response(JSON.stringify(b),{status:s}),{gh:async()=>{throw Error("unused")}});
  let body=await (await invoke()).json();eq(body.recovery_handoff,order);eq(body.result.d07_recovery,order);
  block=true;body=await (await invoke()).json();eq(body.result.decision,"BLOCK");eq(body.result.d07_recovery.state,"BLOCKED");eq(body.recovery_handoff,undefined);
+});
+
+Deno.test("D07 successor requires exact claimed order scope and new PR HEAD",async()=>{
+ const {event,...old}=ciSubject,head="b".repeat(40),runId="9002";
+ const spec={prior_subject:old,run_id:runId,order_receipt_sha256:"c".repeat(64),allowed_paths:["src/repair.py"]};
+ let path="src/repair.py";const gh=async(ref:string)=>{
+  if(ref.startsWith("/compare/"))return {status:"ahead",base_commit:{sha:old.head_sha},merge_base_commit:{sha:old.head_sha},total_commits:1,commits:[{sha:head}],files:[{filename:path,status:"modified"}]};
+  if(ref==="/actions/runs/9002")return {id:9002,repository:{full_name:old.repository},head_repository:{full_name:old.repository},head_sha:head,path:old.workflow_ref,event,run_attempt:1,pull_requests:[{number:old.pr,head:{sha:head}}],status:"completed",conclusion:"success",created_at:"2026-12-17T02:00:00Z"};
+  if(ref==="/pulls/37")return {number:37,head:{sha:head,repo:{full_name:old.repository}},base:{repo:{full_name:old.repository}}};
+  if(ref.startsWith("/actions/runs/9002/attempts/1/jobs"))return {total_count:1,jobs:[{id:101,run_id:9002,head_sha:head,run_attempt:1,name:"PASE",status:"completed",conclusion:"success",steps:[]}]};
+  throw Error("CI_UNEXPECTED_FIXTURE_PATH");
+ };
+ const verified=await verifyRepairSuccessor(spec,gh,undefined,ciNow);eq(verified.state,"VERIFIED");eq((verified.successor_proof as any).head_sha,head);
+ path="other.py";const denied=await verifyRepairSuccessor(spec,gh,undefined,ciNow);eq(denied.state,"REJECTED");eq(denied.code,"CI_REPAIR_SUCCESSOR_SCOPE_INVALID");
 });

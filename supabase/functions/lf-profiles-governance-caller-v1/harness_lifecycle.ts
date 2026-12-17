@@ -30,6 +30,43 @@ export async function requestSha256(body: Payload): Promise<string> {
 }
 const obj = (v: unknown): Payload | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Payload : null);
 
+// Read a new run only after SQL resolves the exact claimed owner order.
+export async function verifyRepairSuccessor(spec:Payload,gh:GitHubReader,backup?:GitHubReader,now?:()=>string):Promise<Payload>{
+  const prior=obj(spec.prior_subject);
+  const allowed=spec.allowed_paths;
+  const runId=String(spec.run_id??"");
+  const sha=/^[a-f0-9]{40}$/;
+  const rejected=(reason:string):Payload=>({state:"REJECTED",verified:false,code:reason,run_id:runId});
+  if(!prior||!sha.test(String(prior.head_sha))||!Array.isArray(allowed)||!allowed.length||allowed.some(p=>typeof p!=="string")
+      ||! /^[1-9][0-9]{0,14}$/.test(runId)||runId===prior.run_id||
+      typeof spec.order_receipt_sha256!=="string"||! /^[a-f0-9]{64}$/.test(spec.order_receipt_sha256))return rejected("CI_REPAIR_SUCCESSOR_UNVERIFIED");
+  for(const reader of [gh,backup]){
+    if(!reader)continue;
+    try{
+      const run=await reader("/actions/runs/"+runId);
+      const head=String(run?.head_sha??"");
+      if(!sha.test(head)||head===prior.head_sha||String(run?.id)!==runId)return rejected("CI_REPAIR_SUCCESSOR_UNVERIFIED");
+      const compareRef="/compare/"+prior.head_sha+"..."+head;
+      const cmp=await reader(compareRef);
+      if(cmp?.status!=="ahead"||cmp?.base_commit?.sha!==prior.head_sha||cmp?.merge_base_commit?.sha!==prior.head_sha||
+         !Array.isArray(cmp?.files)||cmp.files.length<1||cmp.files.length>=300||
+         !Array.isArray(cmp?.commits)||cmp.commits.at(-1)?.sha!==head||cmp.total_commits!==cmp.commits.length||
+         cmp.files.some((f:any)=>typeof f.filename!=="string"||!allowed.includes(f.filename)||!["modified","added"].includes(f.status))||
+         new Set(cmp.files.map((f:any)=>f.filename)).size!==cmp.files.length)return rejected("CI_REPAIR_SUCCESSOR_SCOPE_INVALID");
+      const subject={...prior,head_sha:head,run_id:runId,run_attempt:undefined,event:"pull_request"} as CiSubject;
+      const result=await verifyCiRun({subject,gh:reader,now});
+      if(result.state==="UNAVAILABLE")continue;
+      if(result.state!=="VERIFIED")return {...result,run_id:runId};
+      const proof={order_receipt_sha256:spec.order_receipt_sha256,from:prior,base_sha:prior.head_sha,merge_base_sha:cmp.merge_base_commit.sha,
+        head_sha:head,run_id:runId,status:"ahead",paths:cmp.files.map((f:any)=>f.filename).sort()};
+      // Keep the same approved reader identities recognized by the SQL gate.
+      return {...result,run_id:runId,source:reader===gh?"SERVER_GITHUB_PUBLIC":"SERVER_BROKER_V2_INSTALLATION_READER",
+        successor_proof:proof,source_refs:[...((result.source_refs as string[])??[]),compareRef]};
+    }catch{/* availability may use the existing backup reader */}
+  }
+  return {state:"UNAVAILABLE",verified:false,code:"CI_READER_UNAVAILABLE",run_id:runId,read_failures:[]};
+}
+
 export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: Identity, respond: Respond, ci?:{gh:GitHubReader;backup?:GitHubReader;now?:()=>string}): Promise<Response> {
   const op = typeof body.op === "string" ? body.op : "";
   const bad = (code: string, status = 400) => respond({ outcome: "BLOCKED", code, op }, status);
@@ -95,8 +132,8 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
   if (typeof body.event_id === "string" && REF_RE.test(body.event_id)) occurrence.event_id = body.event_id;
   // The only accepted caller CI input is an opaque run identifier. Never
   // forward claimed observations or reserved server trust material.
-  if (["ci_run_observation","d06_ci_server","ci_run_id","source_verified","verified","expected_subject","admitted_recovery","recovery_handoff"].some(k=>Object.hasOwn(facts,k))
-      || ["ci_run_observation","d06_ci_server","expected_subject","source_verified","verified","admitted_recovery","recovery_handoff"].some(k=>Object.hasOwn(body,k)))
+  if (["ci_run_observation","d06_ci_server","ci_run_id","source_verified","verified","expected_subject","admitted_recovery","recovery_handoff","successor_proof"].some(k=>Object.hasOwn(facts,k))
+      || ["ci_run_observation","d06_ci_server","expected_subject","source_verified","verified","admitted_recovery","recovery_handoff","successor_proof"].some(k=>Object.hasOwn(body,k)))
     return bad("CI_CALLER_OBSERVATION_FORBIDDEN");
   const runId=body.ci_run_id==null?null:String(body.ci_run_id);
   if(runId!==null&&!/^[1-9][0-9]{0,14}$/.test(runId))return bad("CI_RUN_ID_INVALID");
@@ -107,7 +144,18 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
     if(ctx.error)return ctx.error;
     const context=ctx.result;
     if(context?.state!=="NOT_APPLICABLE"){
-      if(context?.state!=="READY"||!context.subject){
+      if(context?.state==="SUCCESSOR_PENDING"){
+        const prior=obj(context.prior_subject);
+        if(prior?.repository!==identity.repository)return bad("CI_REPOSITORY_IDENTITY_MISMATCH",403);
+        server=await verifyRepairSuccessor(context,ci.gh,ci.backup,ci.now);
+        if(server.state==="VERIFIED"){
+          const checked=await rpc("lf_d06_ci_context_v1",{p_execution_id:exec,p_step_id:step,p_run_id:runId,
+            p_observation:{observation:server.observation,successor_proof:server.successor_proof}});
+          if(checked.error)return checked.error;
+          if(checked.result?.g05_verified!==true||checked.result?.subject_verified!==true)
+            server={state:"REJECTED",verified:false,code:"CI_REPAIR_SUCCESSOR_UNVERIFIED",run_id:runId};
+        }
+      }else if(context?.state!=="READY"||!context.subject){
         server={state:"REJECTED",verified:false,code:context?.code??"CI_SUBJECT_UNRESOLVED",run_id:runId};
       }else{
         const subject=context.subject as CiSubject;

@@ -434,7 +434,7 @@ def governed_request():
                 or type(data["ci_run_id"]) not in (str, int)
                 or not re.fullmatch(r"[1-9][0-9]{0,14}", str(data["ci_run_id"])))) or (
                 isinstance(data.get("facts"),dict) and set(data["facts"]) &
-                {"ci_run_observation","d06_ci_server","ci_run_id","verified","source_verified","expected_subject","admitted_recovery","recovery_handoff"}):
+                {"ci_run_observation","d06_ci_server","ci_run_id","verified","source_verified","expected_subject","admitted_recovery","recovery_handoff","successor_proof"}):
             raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID")
         if len(json.dumps(data)) > 30000:
             raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_TOO_LARGE")
