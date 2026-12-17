@@ -388,4 +388,105 @@ END $$;
 REVOKE ALL ON FUNCTION private.lf_d06_validation_plan_v1(text,text,text),
  private.lf_d06_validator_resolve_v1(text,text,text) FROM PUBLIC,anon,authenticated,service_role;
 
+-- #6011 result() shape. Keep observations in a separate report so a shadow
+-- failure is visible without changing the verdict of a required domain.
+CREATE FUNCTION private.lf_d06_validation_run_v1(p_execution_id text,p_step_id text,p_event text,
+ p_payload jsonb,p_structural jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $$
+DECLARE plan0 jsonb; ctx jsonb; mode0 text; entry jsonb; validator jsonb; fact text; ok boolean;
+ facts0 jsonb; rule0 jsonb; result0 jsonb; condition0 jsonb; domain0 text; code0 text;
+ action0 text; decision0 text; domains0 jsonb; failures0 jsonb; missing0 jsonb; reports jsonb:='{}';
+ unavailable constant text:='TESTING_OBLIGATIONS_LIVE_UNAVAILABLE';
+ invalid constant text:='TESTING_OBLIGATIONS_LIVE_PLAN';
+BEGIN
+ plan0:=private.lf_d06_validation_plan_v1(p_execution_id,p_step_id,p_event);
+ -- Historical admissions without a snapshot have only the original consumer.
+ -- Never fall forward to CURRENT and never issue a validation PASS for them.
+ IF plan0->>'state'='UNRESOLVED' OR (plan0->>'state'='PIN_UNRESOLVED' AND
+     plan0->>'reason'='PINNED_NORMATIVE_REFERENCE_SNAPSHOT_MISSING') THEN RETURN NULL; END IF;
+ IF plan0->>'state' IS DISTINCT FROM 'PLANNED'
+ OR plan0->>'digest' IS DISTINCT FROM private.lf_sha256_jsonb_v1(plan0-'digest') THEN
+   plan0:=plan0||'{"DUE":[{"domain":"plan"}],"SHADOW":[]}'::jsonb;
+ ELSIF plan0->'DUE'='[]'::jsonb AND plan0->'SHADOW'='[]'::jsonb THEN
+   RETURN NULL;
+ END IF;
+ ctx:=public.lf_execution_stage_context_v1(p_execution_id,p_step_id,p_event);
+ FOREACH mode0 IN ARRAY ARRAY['DUE','SHADOW'] LOOP
+   domains0:='{}'; failures0:='[]'; missing0:='[]';
+   FOR entry IN SELECT value FROM jsonb_array_elements(plan0->mode0) LOOP
+     domain0:=entry->>'domain'; code0:=NULL; facts0:='{}'; rule0:=entry->'rule';
+     BEGIN
+       IF entry->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE'
+       OR coalesce(jsonb_array_length(entry->'validators'),0)=0
+       OR plan0->>'context_sha256' IS DISTINCT FROM private.lf_sha256_jsonb_v1(ctx) THEN code0:=invalid; END IF;
+       FOR validator IN SELECT value FROM jsonb_array_elements(entry->'validators') LOOP
+         fact:=validator->>'fact'; ok:=NULL;
+         BEGIN
+           IF validator#>>'{component,implementation,interface}'='LF_DETERMINISTIC_VALIDATOR_V1'
+           AND validator#>>'{component,implementation,fact}'=fact THEN
+             CASE fact
+             WHEN 'live_evidence_valid' THEN
+               IF plan0->>'registry_sha256' ~ '^[0-9a-f]{64}$' THEN
+                 ok:=coalesce(private.fn_lf_typed_evidence_payload_valid_v3(plan0->>'schema',p_payload),false);
+               END IF;
+             WHEN 'live_transition_valid' THEN
+               -- Reuse the exact result already obtained by the official gate.
+               ok:=(p_structural->>'decision' IN ('ALLOW','ALLOW_WITH_UNDETERMINED','ALLOW_NORMATIVE_NODE_UNDECLARED')
+                   AND p_structural->'codes'='[]'::jsonb);
+             WHEN 'live_step_pin_valid' THEN
+               ok:=ctx#>'{harness,step_contract_pin_match}'='true'::jsonb;
+             ELSE ok:=NULL;
+             END CASE;
+           END IF;
+           IF ok IS NULL THEN code0:=unavailable;
+           ELSE facts0:=facts0||jsonb_build_object(fact,ok); END IF;
+         EXCEPTION WHEN OTHERS THEN code0:='TESTING_OBLIGATIONS_LIVE_ERROR'; END;
+       END LOOP;
+       IF code0 IS NULL THEN
+         IF entry->'path'='[]'::jsonb THEN
+           result0:=plataforma.nucleo_evaluacion_historica_v1(rule0->>'rule_code',(rule0->>'revision')::int,
+             rule0->>'digest',rule0->'parameter_refs',facts0);
+           ok:=CASE WHEN result0->>'status'='HISTORICAL_EVALUATED' THEN (result0->>'result')::boolean END;
+         ELSE
+           -- Use the official parameter substitution on each disjoint OR group.
+           condition0:=(plataforma.nucleo_detalle_historico_v1(rule0->>'rule_code',
+             (rule0->>'revision')::int,rule0->>'digest')->'condition')#>ARRAY(SELECT jsonb_array_elements_text(entry->'path'));
+           condition0:=plataforma.nucleo_condicion_parametros_fijados_v1(condition0,rule0->'parameter_refs');
+           ok:=plataforma.nucleo_eval_v1(condition0,facts0)::boolean;
+         END IF;
+         IF ok IS NULL THEN code0:=invalid;
+         ELSIF ok THEN code0:=coalesce(entry->>'code',invalid); END IF;
+       END IF;
+     EXCEPTION WHEN OTHERS THEN code0:='TESTING_OBLIGATIONS_LIVE_ERROR'; END;
+     IF code0 IS NOT NULL THEN
+       SELECT accion INTO action0 FROM plataforma.nucleo_errores WHERE codigo=code0;
+       IF nullif(btrim(action0),'') IS NULL THEN
+         code0:=unavailable;
+         SELECT accion INTO STRICT action0 FROM plataforma.nucleo_errores WHERE codigo=code0;
+       END IF;
+       IF code0 IN (unavailable,invalid,'TESTING_OBLIGATIONS_LIVE_ERROR') THEN
+         missing0:=missing0||to_jsonb(domain0);
+       END IF;
+       failures0:=failures0||jsonb_build_array(jsonb_build_object('domain',domain0,'code',code0,
+         'action',action0,'detail',jsonb_build_object('action',action0)));
+       IF mode0='DUE' THEN
+         -- No passive wait: only P3b owns the bounded reconsultation port.
+         decision0:=CASE WHEN decision0='BLOQUEAR' OR entry->>'effect'='BLOQUEAR'
+           OR code0 IN (invalid,unavailable,'TESTING_OBLIGATIONS_LIVE_ERROR') THEN 'BLOQUEAR' ELSE 'CORREGIR' END;
+       END IF;
+     END IF;
+     domains0:=domains0||jsonb_build_object(domain0,CASE WHEN code0 IS NULL THEN 'PASS' ELSE 'FAIL' END);
+   END LOOP;
+   reports:=reports||jsonb_build_object(mode0,jsonb_build_object('schema_version','lf-validation-report/v1',
+     'name','d06-live-'||lower(mode0),'domains',domains0,'failures',failures0,
+     'failure_count',jsonb_array_length(failures0),'domains_not_run',missing0,
+     'verdict',CASE WHEN failures0='[]'::jsonb THEN 'PASS' ELSE 'FAIL' END));
+ END LOOP;
+ RETURN jsonb_build_object('plan',plan0,'input_sha256',private.lf_sha256_jsonb_v1(coalesce(p_payload,'null')),
+   'structural_sha256',private.lf_sha256_jsonb_v1(p_structural),'validation_report',reports->'DUE',
+   'shadow_report',reports->'SHADOW','decision',coalesce(decision0,'PRESERVE'),'effect_authority',false);
+END $$;
+REVOKE ALL ON FUNCTION private.lf_d06_validation_run_v1(text,text,text,jsonb,jsonb)
+ FROM PUBLIC,anon,authenticated,service_role;
+
 COMMIT;
