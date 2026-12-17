@@ -47,6 +47,11 @@
      "source": "Dictado del propietario, 17/12/2026",
      "statement": "No mencionar en piezas públicas el cerca de 10% anual que gana la empresa con SALY Financiamiento: es información de venta B2B que se entrega aparte, de forma exclusiva a la empresa.",
      "status": "CONFIRMED"
+    },
+    {
+     "source": "Dictado del propietario, 17/12/2026",
+     "statement": "No usar en piezas públicas los nombres internos del sistema: STEPS, INSTANT ni One-Shot (semanal, mensual o monto fijo). Usar solo el nombre comercial de cada modalidad.",
+     "status": "CONFIRMED"
     }
    ],
    "POSICIONAMIENTO": [
@@ -74,7 +79,7 @@
     },
     {
      "source": "Dictado del propietario, 17/12/2026",
-     "statement": "El adelanto se adapta a cada empresa: diario, una vez al día, semanal, quincenal, mensual o carga única del saldo (one shot), en la que desde el día 1 dispone de todo lo que la empresa le asignó. Hoy son cerca de 40 combinaciones.",
+     "statement": "El adelanto se adapta a cada empresa: diario, una vez al día, semanal, quincenal, mensual o One-Shot, en el que desde el día 1 dispone de todo lo que la empresa le asignó. Hoy son cerca de 40 combinaciones.",
      "status": "CONFIRMED"
     },
     {
@@ -110,6 +115,26 @@
     {
      "source": "Dictado del propietario, 17/12/2026",
      "statement": "SALY todavía no ha lanzado. Saldrá con todos sus productos a la vez, menos los préstamos personales, que vienen más adelante.",
+     "status": "CONFIRMED"
+    },
+    {
+     "source": "Mensaje del propietario, 17/12/2026",
+     "statement": "Nombres internos del sistema, no comerciales. Modalidades técnicas de asignación del disponible: STEPS, asignación escalonada por fechas o eventos, e INSTANT, asignación única e inmediata del disponible. El nombre técnico INSTANT aparece en la homologación del Motor de Disponible del 1 de diciembre de 2026.",
+     "status": "CONFIRMED"
+    },
+    {
+     "source": "Mensaje del propietario, 17/12/2026",
+     "statement": "Nombres internos del sistema, no comerciales. One-Shot tiene tres casos: One-Shot semanal, One-Shot mensual y One-Shot monto fijo.",
+     "status": "CONFIRMED"
+    },
+    {
+     "source": "Dictado del propietario, 17/12/2026",
+     "statement": "Nombre comercial de la modalidad STEPS: «Día trabajado, día que puedes cobrar».",
+     "status": "CONFIRMED"
+    },
+    {
+     "source": "Dictado del propietario, 17/12/2026",
+     "statement": "Las comisiones tienen todo un rango de tramos, para montos hasta S/ 100. S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51 son solo parte de esa tabla.",
      "status": "CONFIRMED"
     }
    ],
@@ -224,11 +249,11 @@
    },
    {
     "field": "PRODUCTO",
-    "question": "¿El nombre oficial del modelo one shot es «carga única del saldo» u otro?"
+    "question": "¿Cuál es el nombre comercial del One-Shot (INSTANT)?"
    },
    {
     "field": "PRODUCTO",
-    "question": "¿Los tramos de comisión que mencionaste (S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51) están vigentes y se pueden mostrar en piezas?"
+    "question": "¿Dónde está la tabla completa de comisiones hasta S/ 100, y qué tramos se pueden mostrar en piezas?"
    }
   ],
   "project_code": "SALY-001",

@@ -144,7 +144,7 @@ BEGIN
   ('QUE_ES',4,'CONFIRMED','Pone la tecnología a disposición del trabajador para que atienda su necesidad desde su celular.','Dictado del propietario, 17/12/2026',NULL),
   ('QUE_ES',5,'CONFIRMED','Todos sus productos van bajo el paraguas del descuento por planilla.','Dictado del propietario, 17/12/2026',NULL),
   ('PRODUCTO',1,'CONFIRMED','Adelanto de sueldo: día trabajado, día que se puede cobrar. El disponible se acumula cada día y el trabajador puede retirar en cualquier momento, según su disponibilidad.','Dictado del propietario, 17/12/2026',NULL),
-  ('PRODUCTO',2,'CONFIRMED','El adelanto se adapta a cada empresa: diario, una vez al día, semanal, quincenal, mensual o carga única del saldo (one shot), en la que desde el día 1 dispone de todo lo que la empresa le asignó. Hoy son cerca de 40 combinaciones.','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',2,'CONFIRMED','El adelanto se adapta a cada empresa: diario, una vez al día, semanal, quincenal, mensual o One-Shot, en el que desde el día 1 dispone de todo lo que la empresa le asignó. Hoy son cerca de 40 combinaciones.','Dictado del propietario, 17/12/2026',NULL),
   ('PRODUCTO',3,'CONFIRMED','SALY Rewards: programa de recompensas que premia la buena conducta financiera medida en el uso de la plataforma, no el uso frecuente, con concursos semanales o mensuales. Busca enseñar usando.','Dictado del propietario, 17/12/2026',NULL),
   ('PRODUCTO',4,'CONFIRMED','SALY Plus: programa con varios beneficios, entre ellos sorteos semanales y mensuales exclusivos y la opción de adelantar 3 días consecutivos (hoy, mañana y pasado mañana).','Dictado del propietario, 17/12/2026',NULL),
   ('PRODUCTO',5,'CONFIRMED','Recomendaciones y alertas tempranas: antes de retirar, la plataforma avisa cuando un monto un poco mayor cambia el tramo de comisión y recomienda el monto conveniente. La decisión es del usuario.','Dictado del propietario, 17/12/2026',NULL),
@@ -152,8 +152,12 @@ BEGIN
   ('PRODUCTO',7,'CONFIRMED','Más adelante: préstamos personales, también por descuento por planilla.','Dictado del propietario, 17/12/2026',NULL),
   ('PRODUCTO',8,'CONFIRMED','Con SALY Financiamiento la empresa gana cerca de 10% anual por financiar los adelantos; el banco le paga 0,5% anual.','Dictado del propietario, 17/12/2026',NULL),
   ('PRODUCTO',9,'CONFIRMED','SALY todavía no ha lanzado. Saldrá con todos sus productos a la vez, menos los préstamos personales, que vienen más adelante.','Dictado del propietario, 17/12/2026',NULL),
-  ('PRODUCTO',10,'PENDING',NULL,NULL,'¿El nombre oficial del modelo one shot es «carga única del saldo» u otro?'),
-  ('PRODUCTO',11,'PENDING',NULL,NULL,'¿Los tramos de comisión que mencionaste (S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51) están vigentes y se pueden mostrar en piezas?'),
+  ('PRODUCTO',10,'CONFIRMED','Nombres internos del sistema, no comerciales. Modalidades técnicas de asignación del disponible: STEPS, asignación escalonada por fechas o eventos, e INSTANT, asignación única e inmediata del disponible. El nombre técnico INSTANT aparece en la homologación del Motor de Disponible del 1 de diciembre de 2026.','Mensaje del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',11,'CONFIRMED','Nombres internos del sistema, no comerciales. One-Shot tiene tres casos: One-Shot semanal, One-Shot mensual y One-Shot monto fijo.','Mensaje del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',12,'CONFIRMED','Nombre comercial de la modalidad STEPS: «Día trabajado, día que puedes cobrar».','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',13,'PENDING',NULL,NULL,'¿Cuál es el nombre comercial del One-Shot (INSTANT)?'),
+  ('PRODUCTO',14,'CONFIRMED','Las comisiones tienen todo un rango de tramos, para montos hasta S/ 100. S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51 son solo parte de esa tabla.','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',15,'PENDING',NULL,NULL,'¿Dónde está la tabla completa de comisiones hasta S/ 100, y qué tramos se pueden mostrar en piezas?'),
   ('PUBLICOS',1,'SOURCED','Trabajadores.','SALY_BRANDBOOK_v1.md §1',NULL),
   ('PUBLICOS',2,'SOURCED','Finanzas y RR. HH.','SALY_BRANDBOOK_v1.md §1',NULL),
   ('PUBLICOS',3,'CONFIRMED','Trabajadores de las empresas que firman convenio con SALY.','Dictado del propietario, 17/12/2026',NULL),
@@ -176,6 +180,7 @@ BEGIN
   ('AFIRMACIONES_PROHIBIDAS',3,'SOURCED','Las cifras 100%, -48% y S/0 son datos de demostración hasta tener sustento comercial.','SALY_BRANDBOOK_v1.md §6 Web B2B',NULL),
   ('AFIRMACIONES_PROHIBIDAS',4,'CONFIRMED','No presentar SALY Rewards como un premio por usar más: premia la buena conducta financiera.','Dictado del propietario, 17/12/2026',NULL),
   ('AFIRMACIONES_PROHIBIDAS',5,'CONFIRMED','No mencionar en piezas públicas el cerca de 10% anual que gana la empresa con SALY Financiamiento: es información de venta B2B que se entrega aparte, de forma exclusiva a la empresa.','Dictado del propietario, 17/12/2026',NULL),
+  ('AFIRMACIONES_PROHIBIDAS',6,'CONFIRMED','No usar en piezas públicas los nombres internos del sistema: STEPS, INSTANT ni One-Shot (semanal, mensual o monto fijo). Usar solo el nombre comercial de cada modalidad.','Dictado del propietario, 17/12/2026',NULL),
   ('AFIRMACIONES_PERMITIDAS',1,'PENDING',NULL,NULL,'¿Qué afirmaciones sobre SALY están aprobadas para publicar?')
  ) x(f,o,s,t,src,q);
  UPDATE saly.company_profiles SET state='SEALED' WHERE id=v_id;
@@ -187,7 +192,7 @@ BEGIN
  v:=saly.company_profile_v1('SALY-001');
  IF v->>'version_label'<>'v1' OR jsonb_array_length(v->'pending')<>3
  OR (SELECT count(*) FROM jsonb_object_keys(v->'fields'))<>7
- OR (SELECT count(*) FROM saly.company_profile_fields)<>39
+ OR (SELECT count(*) FROM saly.company_profile_fields)<>44
  OR (SELECT count(*) FROM saly.company_profiles)<>1
  THEN RAISE EXCEPTION 'SALY_COMPANY_PROFILE_SEED_DRIFT'; END IF;
  IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
