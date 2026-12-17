@@ -3,7 +3,7 @@
 ## 0. Encabezado
 
 **Pieza:** Núcleo normativo / reglas como datos (PDP y PEP).  
-**Documento:** v2.1 · 2026-12-16, Lima · PR de documentación [#6043](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6043).  
+**Documento:** v2.2 candidato P2c · 2026-12-17, Lima · sucesor de [#6043](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6043), PR propio en borrador.  
 **Origen publicado:** #5698 merge 52e816f4 (paquete), #6031 merge 7b0761ef, #6032 merge 7e1a552e, #6033 merge 406f80f9.  
 **Control de auditoría 9:** plantilla obligatoria. Cada PR siguiente que modifique esta pieza actualiza esta referencia, estados y evidencia en su mismo diff. No aprobar sin documentación de consumo.
 
@@ -12,9 +12,10 @@
 | [#6031](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6031) P1 | PUBLICADA. Migración 20261216230000: efectos ESPERAR/CORREGIR, catálogo de errores con acción, nodos PEP. |
 | [#6032](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6032) P1b | PUBLICADA. Migración 20261216232000: control de código de resultado, contradicción y reporte íntegro. |
 | [#6033](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6033) P2 | PUBLICADA. Migración 20261216234500: administración por Issue/OIDC, G05 y auditoría. Instalación no equivale a acreditación live de cada operación. |
-| [#6037](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6037) P2b | **PENDIENTE DE PUBLICACIÓN**, candidato `f5269857d2ff4676bb68aa6682053c9fe41ee0f1`, migración 20261217004500. Observación CI, catálogo y tres payloads; instalarlos no publica las reglas. |
-| [#6041](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6041) P2a | **PENDIENTE DE PUBLICACIÓN**, candidato `e0db8c70e21596f1e7c63b83e3125cf37a7780ed`, migración 20261217014500. Operación juzgar; después de #6037, sincronizar y probar preservación completa de G05. |
-| P3 | DISEÑO ACEPTADO, no construido ni activo. Corte solo al drenar ejecuciones, CLAIM y leases de revisión anterior. |
+| [#6037](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6037) P2b | **PUBLICADO**, merge `075ba50886e952f85a1acc433dde1d2a9ccebbac`, migración 20261217004500. Observación CI, catálogo y tres payloads; instalarlos no publica las reglas. |
+| [#6041](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6041) P2a | **PUBLICADO**, merge `a0162f180201698e08de8109a0c94ef25dd5b893`, migración 20261217042000. Operación juzgar; deploy 49975848828 SUCCESS y esquemas G05 activos. |
+| P3/P3b | PUBLICADOS (#6051/#6055). D06 consume paquete y observación de CI por transición oficial; reglas P2c aún candidatas, sin efecto. |
+| P2c | PROPUESTAS ACREDITADAS 3/3 (#6067–#6069); juicio independiente y promoción pendientes. Ver §3.2.1. |
 
 
 
@@ -22,7 +23,7 @@
 
 | Consumidor | Responsabilidad y alcance |
 |---|---|
-| D06 — PEP admisión/enforcement | `MODULO.D06`, hijo de `ETAPA.ADMISION`: decide continuidad según paquete y evidencia; P3 pendiente. |
+| D06 — PEP admisión/enforcement | `MODULO.D06`, hijo de `ETAPA.ADMISION`: decide continuidad según paquete y evidencia; transición oficial P3b publicada, sin reglas P2c exigibles. |
 | D07 — PEP corrección | `MODULO.D07`, hijo de `ETAPA.CORRECCION`: atiende causas, acciones y reevaluación autorizadas; no decide publicación normativa. |
 | PASE — PEP validación | `MODULO.PASE`, hijo de `ETAPA.VALIDACION`: emite validación determinista y juicio final de CI; comparte la herramienta de validación. |
 | Creator — PEP construcción | `MODULO.CREATOR`, hijo de `ETAPA.CONSTRUCCION`: consume las obligaciones aplicables al alcance y contrato de construcción, sin codificar reglas de negocio en el runtime. |
@@ -35,10 +36,10 @@ Los nodos publicados no prueban que todos estos PEP ya consuman el paquete de ma
 ### Flujo de uso
 
 1. Administrador recupera ficha, autorización y pin → §1.3/1.4 → recibo de candidata §2.2.
-2. Revisor independiente juzga §1.5 (pendiente de publicación) → registra juicio.
+2. Revisor independiente juzga §1.5 (publicada #6041) → registra juicio.
 3. Administrador promueve §1.6 → sombra/fecha exigible y readback §3.
 4. PEP recupera contexto §1.9, nodo §1.8 y paquete §1.11 (lista §1.10 opcional) → fija manifest/digest y lee histórico §1.12 si reanuda.
-5. PEP recupera hechos, valida G05 §1.14; CI §1.15 pendiente → cálculo §1.13 → aplica efecto solo con autoridad de transición, registra recibo y revalida.
+5. PEP recupera hechos, valida G05 §1.14; CI §1.15 publicada → cálculo §1.13 → aplica efecto solo con autoridad de transición, registra recibo y revalida.
 6. Administrador depreca §1.7 → cierre de vigencia e histórico; retiro formal pendiente.
 
 ### Autenticación y permisos
@@ -59,7 +60,7 @@ El agente no obtiene service_role ni JWT: revisor usa gh api desde cuenta autori
 - **Tipo:** Función SQL SECURITY DEFINER, RPC interno del Edge.
 - **Firma:** `public.lf_nucleo_rule_governed_v1(p_request jsonb, p_request_preimage text, p_request_sha256 text, p_oidc_token text) RETURNS jsonb`.
 - **Estado:** PUBLICADO #6033 · merge `406f80f990b9362bd6acf7d35d29d50d84a8704f`.
-- **Versión/ciclo:** v1 vigente para proponer/promover/deprecar; extensión compatible juzgar pendiente #6041. No operación retirar.
+- **Versión/ciclo:** v1 vigente para proponer/juzgar/promover/deprecar; juzgar publicado en #6041. No operación retirar.
 - **Permisos:** RPC: postgres y service_role; NO PUBLIC, anon, authenticated ni lector RO. El revisor abre/etiqueta Issue con gh api bajo cuenta del dueño autorizada. No exponer service_role ni JWT.
 - **Efectos/idempotencia:** Verifica G05, preimagen/hash, RS256, claims y pin bajo lock; llama puerta; persiste recibo en public.lf_eventos atómicamente. Idempotente por run_id/run_attempt y request_sha256/identity; si replay no vuelve a escribir. Rechazo previo a recibo no implica evento.
 
@@ -266,7 +267,7 @@ Error — captura íntegra del error del parser pendiente; registrar todas las p
 
 **Ejemplo de llamada y respuestas**
 
-Prueba publicada §1.1 (rechazo auditado) y `supabase/tests/lf_rules_as_data_p1b_pg17.sql`, dry-run `r:=plataforma.nucleo_regla_proponer_v1(p||'{"codigo_resultado":"NUCLEO_EFECTO_INVALIDO"}',false);` con p de fixture del test. Caso completo ENF_CI_PENDING §3.1, **pendiente**; candidato #6041 también prueba propuesta OK real del wrapper.
+Prueba publicada §1.1 (rechazo auditado) y `supabase/tests/lf_rules_as_data_p1b_pg17.sql`, dry-run `r:=plataforma.nucleo_regla_proponer_v1(p||'{"codigo_resultado":"NUCLEO_EFECTO_INVALIDO"}',false);` con p de fixture del test. Caso ENF_CI_PENDING y hermanas: recibos live reconciliados en §3.2.1; #6041 también probó propuesta OK en PG17 aislado.
 
 OK — **respuesta real histórica de la puerta en replay M1, anterior a la extensión #6032** (no es el envelope RPC actual; no contiene aún validation_report). Fuente: 2026-12-17T00:19:06.3198714Z NOTICE:  M1_PROPOSE M1-C01. Recorte interno en controles, marcado con `"..."`; todos los campos superiores originales:
 ```json
@@ -290,7 +291,7 @@ OK — **respuesta real histórica de la puerta en replay M1, anterior a la exte
 }
 ```
 
-**Respuesta de proponer vigente por RPC / #6032:** captura completa pendiente. El reporte completo de admisión del payload candidato está en §2.3.
+**Respuesta de proponer por RPC vigente:** tres capturas live en §3.2.1, con objeto reply íntegro. El reporte de admisión candidato anterior se conserva en §2.3.
 
 Error — **respuesta real histórica de puerta anterior a #6032**, no envelope RPC. Fuente: 2026-12-17T00:19:06.3374946Z NOTICE:  M1_NEGATIVE_FIXED_COMMISSION. Se mantienen todos los campos de primer nivel y controles fallidos relevantes; recorte interno marcado:
 ```json
@@ -332,8 +333,8 @@ Error — **respuesta real histórica de puerta anterior a #6032**, no envelope 
 
 - **Tipo:** Issue gobernado → RPC → puerta SQL.
 - **Firma:** `op=juzgar; plataforma.nucleo_juicio_registrar_v1(p jsonb) RETURNS jsonb`.
-- **Estado:** PENDIENTE #6041 (e0db8c70). Puerta SQL interna existente; op pública no publicada.
-- **Versión/ciclo:** Extensión de v1 propuesta; publicar después de #6037 y probar todas las ramas G05; no activar antes.
+- **Estado:** PUBLICADO #6041 (`a0162f180201698e08de8109a0c94ef25dd5b893`), juicio live P2c pendiente.
+- **Versión/ciclo:** Extensión compatible v1 instalada después de #6037; G05 preserva la rama CI. Independencia declarada por el juez real y comprobada contra origen.proponente.
 - **Permisos:** RPC: postgres y service_role; NO PUBLIC, anon, authenticated ni lector RO. El revisor abre/etiqueta Issue con gh api bajo cuenta del dueño autorizada. No exponer service_role ni JWT. Puerta SQL EXECUTE: postgres; NO PUBLIC, anon, authenticated, service_role ni supabase_read_only_user. Consumir mediante binding gobernado existente; no ampliar ACL. Ejemplos SQL solo PG17 aislado con rol de fixture, no por el conector RO.
 - **Efectos/idempotencia:** Inserta juicio independiente en nucleo_juicios con paquete exacto; recibo y evento atómicos; idempotencia de §1.1. No publica.
 
@@ -374,7 +375,7 @@ Error — **respuesta real histórica de puerta anterior a #6032**, no envelope 
 
 **Ejemplo de llamada y respuestas**
 
-**Solo sandbox candidato:** `supabase/tests/lf_nucleo_rule_governed_judgement_pg17.sql` crea req y token efímero: `r:=public.lf_nucleo_rule_governed_v1(req,req::text,encode(sha256(convert_to(req::text,'UTF8')),'hex'),token);`. Negativo del mismo test cambia `jsonb_set(req,'{payload,juez}','"GPT"')`. No ejecutable con op=juzgar contra #6033 publicado.
+**Solo sandbox candidato:** `supabase/tests/lf_nucleo_rule_governed_judgement_pg17.sql` crea req y token efímero: `r:=public.lf_nucleo_rule_governed_v1(req,req::text,encode(sha256(convert_to(req::text,'UTF8')),'hex'),token);`. Negativo del mismo test cambia `jsonb_set(req,'{payload,juez}','"GPT"')`. #6033 original no admitía juzgar; extensión #6041 publicada. No ejecutar fixtures contra producción.
 
 OK — captura íntegra pendiente de candidato #6041 (result y receipt completos).
 
@@ -856,7 +857,7 @@ Error — captura íntegra de UNDETERMINED pendiente.
 
 - **Tipo:** Función SQL de validación G05.
 - **Firma:** `private.fn_lf_typed_evidence_payload_valid_v3(p_schema text,p_payload jsonb) RETURNS boolean`.
-- **Estado:** PUBLICADO #6033 · merge `406f80f990b9362bd6acf7d35d29d50d84a8704f` (2 esquemas aditivos); ramas #6037 y #6041 pendientes.
+- **Estado:** PUBLICADO #6033 · merge `406f80f990b9362bd6acf7d35d29d50d84a8704f` (2 esquemas aditivos); extensiones #6037 y #6041 publicadas y esquemas activos.
 - **Versión/ciclo:** v3 vigente. Preservar todas las ramas existentes al agregar operaciones; no cambiar contrato previo sin sucesión.
 - **Permisos:** EXECUTE lf_governance_owner_v3, postgres, service_role; no PUBLIC/anon/authenticated/RO. Llamada dentro de puerta gobernada.
 - **Efectos/idempotencia:** Valida estructura, tipos y hashes según registro G05; no escribe ni atesta fuente. Idempotente.
@@ -902,8 +903,8 @@ Error — aserción de PG17 exige `false` (no tiene otros campos); captura liter
 
 - **Tipo:** Función SQL STABLE SECURITY INVOKER.
 - **Firma:** `private.lf_ci_run_observation_facts_v1(p_observation jsonb,p_expected_subject jsonb) RETURNS jsonb`.
-- **Estado:** PENDIENTE #6037 (f5269857).
-- **Versión/ciclo:** Candidato v1; no consumidor P3 instalado. Publicar y acreditar antes de uso.
+- **Estado:** PUBLICADO #6037 (`075ba50886e952f85a1acc433dde1d2a9ccebbac`).
+- **Versión/ciclo:** v1 instalada; P3/P3b publicados. No atribuir efecto P2c a las candidatas; exigir publicación/fechas y readback.
 - **Permisos:** Propuesto EXECUTE postgres/propietario y service_role; NO PUBLIC, anon, authenticated. No existe en catálogo publicado al corte.
 - **Efectos/idempotencia:** Proyección pura CALLER_EVIDENCE. Compara sujeto independiente, valida G05, deriva edad y estado; no consulta GitHub ni escribe.
 
@@ -954,7 +955,7 @@ Los esquemas G05 publicados son los dos de §2.1–2.2; §2.10 está pendiente. 
 | Nombre | Tipo | Obligatorio | Descripción / valores |
 | --- | --- | --- | --- |
 | schema_version | string | Sí | LF_NUCLEO_RULE_REQUEST_V1 |
-| op | string | Sí | proponer/promover/deprecar; juzgar pendiente #6041 |
+| op | string | Sí | proponer/juzgar/promover/deprecar |
 | regla | string | Sí | Código ^[A-Z][A-Z0-9_-]{1,159}$, además restricciones de catálogo |
 | expected_version | integer | Sí | 0 para NUEVA; positiva para pin existente |
 | expected_hash | string/null | Sí | Hash paquete 64 hex; null solo versión 0 |
@@ -975,7 +976,7 @@ Ejemplo exacto de forma (test #6033, no ficha completa):
 }
 ```
 
-G05 true; puerta puede RECHAZAR por ficha incompleta. Las tres solicitudes completas de CI están en el commit candidato #6037.
+G05 true; puerta puede RECHAZAR por ficha incompleta. Las tres solicitudes completas de CI están en el merge inmutable #6037 y los Issues §3.2.1.
 
 ### 2.2. nucleo-rule-governed-receipt/v1 (G05)
 
@@ -983,7 +984,7 @@ G05 true; puerta puede RECHAZAR por ficha incompleta. Las tres solicitudes compl
 | --- | --- | --- | --- |
 | evidence_schema_version | string | Sí | nucleo-rule-governed-receipt/v1 |
 | identity | object | Sí | repository,workflow_ref,workflow_sha,run_id,run_attempt,actor_id (strings) |
-| op | string | Sí | Operación exacta, juzgar pendiente |
+| op | string | Sí | Operación exacta; juzgar publicado |
 | regla | string | Sí | Código de regla |
 | version | integer | Sí | 0 o positiva |
 | package_sha256,version_sha256 | string/null | Sí | 64 hex, null ambos si version 0 |
@@ -1028,7 +1029,7 @@ No inventar action si la fuente no trae; resolver con catálogo. El ejemplo es f
 | depende | array<string> | No | Reglas existentes, sin ciclo |
 | aplicabilidad | object | No para propuesta; necesaria para consumo exigible | Metadatos NUCLEO_APPLICABILITY_V1 según contrato vigente |
 
-Ejemplo completo, sin omitir campos: [ENF_CI_PENDING candidato](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/f5269857d2ff4676bb68aa6682053c9fe41ee0f1/sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/ci_pending.json), §3.2 obtiene JSON byte exacto. Origen GPT; HEREDA ETAPA.ADMISION, ESPERAR, plazo 14, TIMEOUT_RETRY_CI_PENDING, condición UNDETERMINED o NONTERMINAL y edad < parámetro inicial 1800. **Pendiente publicación**; prueba 36/36, no binding operativo. El catálogo de efectos de CONDUCTA contiene BLOQUEAR,RECHAZAR,AVISAR,EXIGIR,PERMITIR,OCULTAR,MOSTRAR,ESPERAR,CORREGIR; DEFINICION CALCULAR,CLASIFICAR,DEFINIR,FORMATEAR (readback config_global). TRANSVERSAL admite GLOBAL/AMBITO, no MODULO.
+Ejemplo completo, sin omitir campos: [ENF_CI_PENDING candidato](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/075ba50886e952f85a1acc433dde1d2a9ccebbac/sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/ci_pending.json), §3.2 obtiene JSON byte exacto. Origen GPT; HEREDA ETAPA.ADMISION, ESPERAR, plazo 14, TIMEOUT_RETRY_CI_PENDING, condición UNDETERMINED o NONTERMINAL y edad < parámetro inicial 1800. **Pendiente publicación**; prueba 36/36, no binding operativo. El catálogo de efectos de CONDUCTA contiene BLOQUEAR,RECHAZAR,AVISAR,EXIGIR,PERMITIR,OCULTAR,MOSTRAR,ESPERAR,CORREGIR; DEFINICION CALCULAR,CLASIFICAR,DEFINIR,FORMATEAR (readback config_global). TRANSVERSAL admite GLOBAL/AMBITO, no MODULO.
 
 ### 2.5. LF_OPERATION_STAGE_CONTEXT_V1 y contexto de consumo (JSON interno)
 
@@ -1070,7 +1071,7 @@ Cursor: snapshot_digest string y offset integer, ambos obligatorios si cursor no
 
 Salida campo por campo §1.13. Ejemplo exacto PG17 de ocurrencia/observación y cálculo §1.13 en mn2_applicability_pg17.sql; un grupo conforme no prueba conformidad global. 
 
-### 2.8. Juicio independiente (payload extensión G05, PENDIENTE #6041)
+### 2.8. Juicio independiente (payload extensión G05, PUBLICADO #6041)
 | Nombre | Tipo | Obligatorio | Descripción / valores |
 | --- | --- | --- | --- |
 | regla | string | Sí | Igual envelope |
@@ -1095,7 +1096,7 @@ Ejemplo: el test candidato genera j con jsonb_object_agg sobre nucleo_rubrica ac
 
 Ejemplo de promoción AUTO: `"payload":{}` en el envelope §3.2. Resultado de evaluación se conserva íntegro (decision, versión, hash_paquete, evaluacion_id cuando registrada, nota/motivos/componentes según puerta); no exigir material inexistente en NO_APLICA. Ejemplo de payload de deprecación en fixture §1.7 usa autoridad ZZT-Q, motivo de fixture; no autoridad de producción.
 
-### 2.10. ci-run-observation/v1 (G05, PENDIENTE #6037)
+### 2.10. ci-run-observation/v1 (G05, PUBLICADO #6037)
 
 | Nombre | Tipo | Obligatorio | Descripción / valores |
 | --- | --- | --- | --- |
@@ -1216,15 +1217,15 @@ Fuente de acciones: `plataforma.nucleo_errores`, readback RO al corte. Resolver 
 **Precondición común.** Autorización de publicación del dueño registrada. El revisor ejecuta `gh api` desde la cuenta del dueño, con actor_id=repository_owner_id (259964988); no bot ni credencial alternativa. Reconciliar Train, despliegue, contratos y pines; bloquear si falta evidencia. Para el ejemplo ENF_CI_PENDING, esperar #6037 publicado y después #6041 publicado con ambas extensiones G05 preservadas. El juicio es actividad independiente real, no un PASS autogenerado.
 
 1. **Proponer.** Recuperar la ficha completa y pruebas desde el merge SHA inmutable. Verificar catálogo, clase/nodo, autoridad, condiciones, hechos y parámetros, código/acción, casos positivos/negativos y conflictos. Ejecutar G05 y puerta; para NUEVA expected_version=0 y expected_hash=null, para REVISION recuperar los pines actuales. Enviar un Issue por regla. Exigir disposition CANDIDATA, versión positiva y hashes reales, registrar receipt y readback. Si falla, corregir todos los FAIL antes de reemitir.
-2. **Juzgar.** Con la versión/hash del paquete registrado, el revisor independiente evalúa la rúbrica activa y el material exacto; genera payload real con identidad y referencia de evidencia. Enviar Issue op=juzgar tras disponibilidad de #6041. Exigir JUICIO_REGISTRADO y juicio persistido sobre la versión/hash. Si DEVOLVER, preparar revisión y repetir ciclo; no promover. No existe todavía ruta Issue/OIDC de juzgar en #6033.
+2. **Juzgar.** Con la versión/hash del paquete registrado, el revisor independiente evalúa la rúbrica activa y el material exacto; genera payload real con identidad y referencia de evidencia. Enviar Issue op=juzgar por #6041 publicado. Exigir JUICIO_REGISTRADO y juicio persistido sobre la versión/hash. Si DEVOLVER, preparar revisión y repetir ciclo; no promover. La extensión #6041 habilita dicha ruta sobre el carrier #6033; el juicio real sigue pendiente.
 3. **Promover a sombra.** Con juicio vigente y PASS sobre el hash, enviar op=promover con payload {}. Si PENDIENTE_DECISION, recuperar decisión auténtica MANUAL del dueño y reemitir con pin actual; si BLOQUEADA/DEVUELTA/RECHAZADA, mantener candidata. No inventar una decisión. Para impacto REVISAR y plazo_dias=14, el Núcleo fija publicada_desde=now(), exigible_desde=publicada_desde + interval '14 days'. Verificar publicación, fechas y recibo persistido. Impacto NINGUNO usa plazo 0; si plazo no explícito se usa NUCLEO.PLAZO_IMPLEMENTACION_DIAS. No forzar sombra alterando fechas.
-4. **Exigible.** No abrir Issue ni ejecutar UPDATE para vencer sombra: la selección por fecha cambia automáticamente en exigible_desde; nueva regla NOT_DUE antes; una sucesora puede conservar predecesora exigible por cadena exacta. Releer paquete en fecha autorizada, comprobar exigibilidad, binding y evidencia. Mantener pines de corridas en curso. P3 aplicará solo tras barrera de admisión y ausencia de ejecuciones, CLAIM y leases de la revisión anterior; plazo vencido por sí solo no habilita P3. Para extender sombra, revisión nueva.
+4. **Exigible.** No abrir Issue ni ejecutar UPDATE para vencer sombra: la selección por fecha cambia automáticamente en exigible_desde; nueva regla NOT_DUE antes; una sucesora puede conservar predecesora exigible por cadena exacta. Releer paquete en fecha autorizada, comprobar exigibilidad, binding y evidencia. Mantener pines de corridas en curso. P3/P3b publicados; una regla candidata no es eficaz, una publicada NOT_DUE no impone su efecto; fecha alcanzada no sustituye verificación del binding, pines y autoridad. Para extender sombra, revisión nueva.
 5. **Deprecar (§1.7).** Reconciliar dependientes, candidata, autoridad y pin publicado; wrapper valida package_sha256 y traduce a version_sha256 (hash0), verificado en fuente publicada. Enviar deprecar por §1.3; exigir DEPRECADA, cierre vigente_hasta, nucleo_deprecaciones y recibo G05. La prueba de puerta histórica no acredita un caso live OIDC; reconciliar antes de declarar cierre.
 6. **Retirar.** La identidad DEPRECADA sale de selección CURRENT y conserva historial; comprobar ausencia de selección, referencias y consumidores activos, mantener recuperación PINNED. RETIRADA existe en catálogo de estados, pero no se encontró puerta de retiro de regla ni op=retirar en wrapper/G05; **pendiente de ruta gobernada**, no inventar automatización ni borrar registros. El agente detiene esta transición con diagnóstico y evidencia hasta homologación de ruta. No equivale deprecar a RETIRADA.
 
-### 3.2. Ejemplo real: ENF_CI_PENDING (payload candidato, no ejecución)
+### 3.2. Ejemplo: ENF_CI_PENDING (payload de origen; ejecución real §3.2.1)
 
-Fuente exacta: [ci_pending.json](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/f5269857d2ff4676bb68aa6682053c9fe41ee0f1/sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/ci_pending.json) (incluye origen.proponente GPT). Reglas hermanas ci_stalled.json y ci_rejected.json en la misma ruta. Familia TIMEOUT_RETRY, clase TRANSVERSAL, naturaleza CONDUCTA, código TIMEOUT_RETRY_CI_PENDING, autoridad POL-LF-NATIVE-CONTINUATION, sombra 14 días. Casos reales del candidato: NONTERMINAL a 1799 s → true, 1800/1801 s → false; UNDETERMINED → true; TERMINAL_PASS/PASE_REJECTED → false. Pruebas usan expresiones relativas al parámetro, no literales fijos. No usar estos datos como evidencia de corrida live.
+Fuente exacta: [ci_pending.json](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/075ba50886e952f85a1acc433dde1d2a9ccebbac/sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/ci_pending.json) (incluye origen.proponente GPT). Reglas hermanas ci_stalled.json y ci_rejected.json en la misma ruta. Familia TIMEOUT_RETRY, clase TRANSVERSAL, naturaleza CONDUCTA, código TIMEOUT_RETRY_CI_PENDING, autoridad POL-LF-NATIVE-CONTINUATION, sombra 14 días. Casos reales del candidato: NONTERMINAL a 1799 s → true, 1800/1801 s → false; UNDETERMINED → true; TERMINAL_PASS/PASE_REJECTED → false. Pruebas usan expresiones relativas al parámetro, no literales fijos. No usar estos datos como evidencia de corrida live.
 
 Comandos de referencia para el agente autorizado (no ejecutar en borrador):
 
@@ -1262,8 +1263,462 @@ jq -n --argjson v "$version" --arg h "$package_sha256" '{schema_version:"LF_NUCL
 jq -n --argjson v "$version" --arg h "$package_sha256" --arg a "$autoridad" --arg m "$motivo" '{schema_version:"LF_NUCLEO_RULE_REQUEST_V1",op:"deprecar",regla:"ENF_CI_PENDING",expected_version:$v,expected_hash:$h,payload:{autoridad:$a,motivo:$m}}' > deprecar.json
 ```
 
-El procedimiento completo de #6037 está en su [README candidato](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/f5269857d2ff4676bb68aa6682053c9fe41ee0f1/sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/README.md) y el contrato de juicio de #6041 en [r_p2a](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/e0db8c70e21596f1e7c63b83e3125cf37a7780ed/sandbox/lf_contract_gate_test/nucleo_ci/r_p2a/README.md). Esta guía manda la reconciliación actual: origen.proponente ya está en los tres payloads; no reescribirlos.
+El procedimiento completo de #6037 está en su [README candidato](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/075ba50886e952f85a1acc433dde1d2a9ccebbac/sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/README.md) y el contrato de juicio de #6041 en [r_p2a](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/a0162f180201698e08de8109a0c94ef25dd5b893/sandbox/lf_contract_gate_test/nucleo_ci/r_p2a/README.md). Esta guía manda la reconciliación actual: origen.proponente ya está en los tres payloads; no reescribirlos.
 
+
+### 3.2.1. P2c — ejecución live (2026-12-17, Lima)
+
+**Sujeto y autoridad verificados:** #6037 merge `075ba50886e952f85a1acc433dde1d2a9ccebbac`; #6041 merge `a0162f180201698e08de8109a0c94ef25dd5b893`; despliegues #6033 y #6041 SUCCESS (runs 49940608446 y 49975848828). G05 activos (LF_NUCLEO_RULE_REQUEST_V1, nucleo-rule-governed-receipt/v1, ci-run-observation/v1); parámetro NUCLEO.CI_STALL_AFTER_SECONDS=1800 REAL. Readback previo: cero versiones ENF_CI_*. Proponente GPT; identidad del dueño autenticada actor_id=259964988; cada cuerpo coincide exactamente con el archivo de #6037, pin 0/null, etiqueta aplicada después de crear. Un envío por regla tras reconciliar el anterior. Sin escrituras directas ni tablas nuevas.
+
+| Regla / propuesta | Run / intento, job | Evento persistido | Resultado |
+|---|---|---|---|
+| ENF_CI_PENDING [#6067](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6067) | [50146674340/1](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50146674340/job/154633078682) | 23032 | CANDIDATA v1 / G05 PASS, 0 bloqueantes, 1 aviso |
+| ENF_CI_STALLED [#6068](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6068) | [50146947415/1](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50146947415/job/154634031991) | 23033 | CANDIDATA v1 / G05 PASS, 0 bloqueantes, 1 aviso |
+| ENF_CI_REJECTED [#6069](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6069) | [50147172950/1](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50147172950/job/154634824601) | 23034 | CANDIDATA v1 / G05 PASS, 0 bloqueantes, 1 aviso |
+
+Readback de `plataforma.nucleo_regla_versiones` + `nucleo_aplicaciones`: 3/3 CANDIDATA, ETAPA.ADMISION/HEREDA, impacto REVISAR por las fichas propuestas, plazo_dias=14, publicada_desde=null, exigible_desde=null; hashes de versión coinciden con los recibos. Cada recibo íntegro del log coincide campo por campo con el único evento de `public.lf_eventos` para el run/attempt exacto. OIDC acredita el actor, no la identidad criptográfica del modelo. Advertencia no bloqueante en control 5: textos fijos de condición; no ocultarla al juez (valores de estado del vocabulario CI). Sin juicio no hay publicación; **0/3 reglas publicadas**. Aún no consumidas como reglas exigibles por D06.
+
+| Regla | Efecto / condición | Acción del catálogo vigente / salida automática |
+|---|---|---|
+| ENF_CI_PENDING | ESPERAR: NONTERMINAL antes del umbral o UNDETERMINED | TIMEOUT_RETRY_CI_PENDING: consultar misma corrida exacta o recuperar evidencia vigente; no cerrar. P3b #6055: `lf_d06_transition_ci_v1` persiste wait.until/next_tick_at y RECONSULT_SAME_SUBJECT; al alcanzar deadline (acotado también por umbral y plazo del carrier) deriva CORREGIR, TIMEOUT_RETRY_CI_WAIT_EXPIRED / TIMEOUT_RETRY_CI_READER_EXHAUSTED, D07_CORRECT_SAME_CARRIER. No espera abierta, no reset de presupuesto. |
+| ENF_CI_STALLED | CORREGIR: NONTERMINAL con edad >= parámetro | TIMEOUT_RETRY_CI_STALLED: D07 diagnosticar atasco y relanzar por ruta autorizada; conservar HEAD y alcance. |
+| ENF_CI_REJECTED | CORREGIR: PASE_REJECTED con informe íntegro exacto | TESTING_OBLIGATIONS_CI_REJECTED: aplicar todas las correcciones del validation_report y volver a empujar; sin repetir juicio ni cerrar. |
+
+El control de espera se deriva del consumidor publicado; aquí no se instala ni activa un nuevo control. Si no hay evidencia válida, no inventar un rechazo. D07 usa orden y presupuesto existentes #6058. Una vez publicada en sombra, la regla se registra sin aplicar efecto antes de exigible_desde. La operación P4 es independiente y conserva precedencia en cualquier conflicto del plan.
+
+#### Capturas reales de propuesta
+
+Cada bloque se tomó del log terminal phase=NUCLEO_RULE del job de la tabla, **con todos los campos de primer nivel** del transporte y de reply; se recorta editorialmente solo `result.controles` a ["..."] (controles originales en el job exacto; cero bloqueantes y un aviso no bloqueante por propuesta). Los recibos están íntegros, no reconstruidos.
+
+**ENF_CI_PENDING — #6067**
+
+```json
+{
+  "http_status": 200,
+  "phase": "NUCLEO_RULE",
+  "reply": {
+    "outcome": "OK",
+    "receipt": {
+      "disposition": "CANDIDATA",
+      "evidence_schema_version": "nucleo-rule-governed-receipt/v1",
+      "identity": {
+        "actor_id": "259964988",
+        "repository": "cristhianlujan/claude-persona-lf-patch",
+        "run_attempt": "1",
+        "run_id": "50146674340",
+        "workflow_ref": "cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",
+        "workflow_sha": "20922a8616bf3168d2a65b27868c31d2ac47f8d7"
+      },
+      "op": "proponer",
+      "package_sha256": "ba8570be7c413453c5a777d4b5d7e7b54460978f55f09707ca0f2a1cc7e9ce7c",
+      "receipt_sha256": "579442a17258fa180e3cc05ce882f798ed8a412e84fbc34845806321c114ba8c",
+      "regla": "ENF_CI_PENDING",
+      "request_sha256": "d023c57052b5bf81a6a49685b00e31940ca5861083e6df0434990d3d021f4e81",
+      "version": 1,
+      "version_sha256": "ad0f9491301ed8507b9a1ff37da4f4834cb97901dc4e0261017ccda45fb0eac9"
+    },
+    "replayed": false,
+    "result": {
+      "avisos": 1,
+      "bloqueantes": 0,
+      "clasificacion": "NUEVA",
+      "controles": [
+        "..."
+      ],
+      "resultado": "CANDIDATA",
+      "tipo": "NUEVA",
+      "validation_report": {
+        "domains": {
+          "Alcance existe": "PASS",
+          "Autoridad vigente": "PASS",
+          "Campos obligatorios": "PASS",
+          "Casuísticas conocidas": "PASS",
+          "Clase coherente con el alcance": "PASS",
+          "Clasificación contra lo existente": "PASS",
+          "Condición bien formada": "PASS",
+          "Código de resultado y acción": "PASS",
+          "Código libre": "PASS",
+          "Datos dentro del vocabulario": "PASS",
+          "Dependencias existen": "PASS",
+          "Efecto coherente con la naturaleza": "PASS",
+          "Familia existe": "PASS",
+          "Impacto declarado": "PASS",
+          "Origen del cambio": "PASS",
+          "Parámetros con valor real": "PASS",
+          "Parámetros existen": "PASS",
+          "Pruebas mínimas de la familia": "PASS",
+          "Pruebas relativas al parámetro": "PASS",
+          "Pruebas se ejecutan y pasan": "PASS",
+          "Sin conflicto con reglas fijas superiores": "PASS",
+          "Sin datos fijos": "PASS",
+          "Textos fijos en la condición": "PASS",
+          "Unidades compatibles": "PASS"
+        },
+        "domains_not_run": [],
+        "failure_count": 0,
+        "failures": [],
+        "schema_version": "lf-validation-report/v1",
+        "verdict": "PASS"
+      },
+      "version": 1
+    }
+  },
+  "verified": true
+}
+```
+
+**ENF_CI_STALLED — #6068**
+
+```json
+{
+  "http_status": 200,
+  "phase": "NUCLEO_RULE",
+  "reply": {
+    "outcome": "OK",
+    "receipt": {
+      "disposition": "CANDIDATA",
+      "evidence_schema_version": "nucleo-rule-governed-receipt/v1",
+      "identity": {
+        "actor_id": "259964988",
+        "repository": "cristhianlujan/claude-persona-lf-patch",
+        "run_attempt": "1",
+        "run_id": "50146947415",
+        "workflow_ref": "cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",
+        "workflow_sha": "20922a8616bf3168d2a65b27868c31d2ac47f8d7"
+      },
+      "op": "proponer",
+      "package_sha256": "92841e99a6d81eea993006a8accb9297830b6f81a1c15de8ef6a196ae3223b63",
+      "receipt_sha256": "2671c674b8553e132bc9a759e17a00ab7d79c88b5f09ce99f969d80cd8710f24",
+      "regla": "ENF_CI_STALLED",
+      "request_sha256": "f4e995104bbe5afd90521c9f42adbc3bc6de11192bb692d26e7e9070eb70994f",
+      "version": 1,
+      "version_sha256": "d628f848885f8bc35864caf9561cd0c7f2c3f4f4147d872c5964630e327e7421"
+    },
+    "replayed": false,
+    "result": {
+      "avisos": 1,
+      "bloqueantes": 0,
+      "clasificacion": "NUEVA",
+      "controles": [
+        "..."
+      ],
+      "resultado": "CANDIDATA",
+      "tipo": "NUEVA",
+      "validation_report": {
+        "domains": {
+          "Alcance existe": "PASS",
+          "Autoridad vigente": "PASS",
+          "Campos obligatorios": "PASS",
+          "Casuísticas conocidas": "PASS",
+          "Clase coherente con el alcance": "PASS",
+          "Clasificación contra lo existente": "PASS",
+          "Condición bien formada": "PASS",
+          "Código de resultado y acción": "PASS",
+          "Código libre": "PASS",
+          "Datos dentro del vocabulario": "PASS",
+          "Dependencias existen": "PASS",
+          "Efecto coherente con la naturaleza": "PASS",
+          "Familia existe": "PASS",
+          "Impacto declarado": "PASS",
+          "Origen del cambio": "PASS",
+          "Parámetros con valor real": "PASS",
+          "Parámetros existen": "PASS",
+          "Pruebas mínimas de la familia": "PASS",
+          "Pruebas relativas al parámetro": "PASS",
+          "Pruebas se ejecutan y pasan": "PASS",
+          "Sin conflicto con reglas fijas superiores": "PASS",
+          "Sin datos fijos": "PASS",
+          "Textos fijos en la condición": "PASS",
+          "Unidades compatibles": "PASS"
+        },
+        "domains_not_run": [],
+        "failure_count": 0,
+        "failures": [],
+        "schema_version": "lf-validation-report/v1",
+        "verdict": "PASS"
+      },
+      "version": 1
+    }
+  },
+  "verified": true
+}
+```
+
+**ENF_CI_REJECTED — #6069**
+
+```json
+{
+  "http_status": 200,
+  "phase": "NUCLEO_RULE",
+  "reply": {
+    "outcome": "OK",
+    "receipt": {
+      "disposition": "CANDIDATA",
+      "evidence_schema_version": "nucleo-rule-governed-receipt/v1",
+      "identity": {
+        "actor_id": "259964988",
+        "repository": "cristhianlujan/claude-persona-lf-patch",
+        "run_attempt": "1",
+        "run_id": "50147172950",
+        "workflow_ref": "cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",
+        "workflow_sha": "20922a8616bf3168d2a65b27868c31d2ac47f8d7"
+      },
+      "op": "proponer",
+      "package_sha256": "5b31615ef8bbdd63beada51c86c8467a1cf25fda2530c3652016556c2277859e",
+      "receipt_sha256": "44911fb1eff0ac3ae4975ed74c3a780bcda85d00321325a91b8c392f19083e01",
+      "regla": "ENF_CI_REJECTED",
+      "request_sha256": "3519d0c48ee68c16a05b9e0a0fba749d93b4cda056f305c0a0bf4a7d3656629c",
+      "version": 1,
+      "version_sha256": "f4afa828d397c1cc5dc76b43b67be428cbc54fe5b9a5b7fbbf3621a308bfbe18"
+    },
+    "replayed": false,
+    "result": {
+      "avisos": 1,
+      "bloqueantes": 0,
+      "clasificacion": "NUEVA",
+      "controles": [
+        "..."
+      ],
+      "resultado": "CANDIDATA",
+      "tipo": "NUEVA",
+      "validation_report": {
+        "domains": {
+          "Alcance existe": "PASS",
+          "Autoridad vigente": "PASS",
+          "Campos obligatorios": "PASS",
+          "Casuísticas conocidas": "PASS",
+          "Clase coherente con el alcance": "PASS",
+          "Clasificación contra lo existente": "PASS",
+          "Condición bien formada": "PASS",
+          "Código de resultado y acción": "PASS",
+          "Código libre": "PASS",
+          "Datos dentro del vocabulario": "PASS",
+          "Dependencias existen": "PASS",
+          "Efecto coherente con la naturaleza": "PASS",
+          "Familia existe": "PASS",
+          "Impacto declarado": "PASS",
+          "Origen del cambio": "PASS",
+          "Parámetros con valor real": "PASS",
+          "Parámetros existen": "PASS",
+          "Pruebas mínimas de la familia": "PASS",
+          "Pruebas relativas al parámetro": "PASS",
+          "Pruebas se ejecutan y pasan": "PASS",
+          "Sin conflicto con reglas fijas superiores": "PASS",
+          "Sin datos fijos": "PASS",
+          "Textos fijos en la condición": "PASS",
+          "Unidades compatibles": "PASS"
+        },
+        "domains_not_run": [],
+        "failure_count": 0,
+        "failures": [],
+        "schema_version": "lf-validation-report/v1",
+        "verdict": "PASS"
+      },
+      "version": 1
+    }
+  },
+  "verified": true
+}
+```
+
+#### Tres payloads de juicio para Claude (NO ENVIAR sin rellenar)
+
+El juez **CLAUDE** debe leer fichas inmutables, recibos y normas vigentes, contrastar posibles duplicidades/contradicciones, revisar el aviso y emitir **su juicio real** de cada paquete. Rúbrica activa consultada RO: siete criterios, incluidos calidad, coherencia y semántica. Los null son campos deliberadamente pendientes del juez, **no pasan G05**; debe sustituirlos con llamadas_modelo real >=1, evidencia_ref real y hash del paquete, PASS/DEVOLVER, puntaje 0..1 para cada criterio, observación de al menos 10 caracteres cuando <1 (puede omitir observación si puntaje=1). No usar las capturas como juicio ni el HTTP/CI como veredicto. El propietario envía el objeto completo como cuerpo raw de Issue con etiqueta después de la revisión; el juez distinto de origen.proponente queda registrado. Verificar JUICIO_REGISTRADO + persistencia sobre el hash vigente; no promover DEVOLVER.
+
+**ENF_CI_PENDING — desde #6067**
+
+```json
+{
+  "schema_version": "LF_NUCLEO_RULE_REQUEST_V1",
+  "op": "juzgar",
+  "regla": "ENF_CI_PENDING",
+  "expected_version": 1,
+  "expected_hash": "ba8570be7c413453c5a777d4b5d7e7b54460978f55f09707ca0f2a1cc7e9ce7c",
+  "payload": {
+    "regla": "ENF_CI_PENDING",
+    "hash_evaluado": "ba8570be7c413453c5a777d4b5d7e7b54460978f55f09707ca0f2a1cc7e9ce7c",
+    "juez": "CLAUDE",
+    "modo": "INDEPENDIENTE",
+    "revisor_es_productor": false,
+    "llamadas_modelo": null,
+    "evidencia_ref": null,
+    "veredicto": null,
+    "puntajes": {
+      "CAL_ACCIONABLE": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "CAL_ALCANCE": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "CAL_CLARIDAD": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "COH_EFECTO": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "COH_TEXTO_CONDICION": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "SEM_NO_CONTRADICE": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "SEM_NO_DUPLICA": {
+        "puntaje": null,
+        "observacion": null
+      }
+    }
+  }
+}
+```
+
+**ENF_CI_STALLED — desde #6068**
+
+```json
+{
+  "schema_version": "LF_NUCLEO_RULE_REQUEST_V1",
+  "op": "juzgar",
+  "regla": "ENF_CI_STALLED",
+  "expected_version": 1,
+  "expected_hash": "92841e99a6d81eea993006a8accb9297830b6f81a1c15de8ef6a196ae3223b63",
+  "payload": {
+    "regla": "ENF_CI_STALLED",
+    "hash_evaluado": "92841e99a6d81eea993006a8accb9297830b6f81a1c15de8ef6a196ae3223b63",
+    "juez": "CLAUDE",
+    "modo": "INDEPENDIENTE",
+    "revisor_es_productor": false,
+    "llamadas_modelo": null,
+    "evidencia_ref": null,
+    "veredicto": null,
+    "puntajes": {
+      "CAL_ACCIONABLE": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "CAL_ALCANCE": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "CAL_CLARIDAD": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "COH_EFECTO": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "COH_TEXTO_CONDICION": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "SEM_NO_CONTRADICE": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "SEM_NO_DUPLICA": {
+        "puntaje": null,
+        "observacion": null
+      }
+    }
+  }
+}
+```
+
+**ENF_CI_REJECTED — desde #6069**
+
+```json
+{
+  "schema_version": "LF_NUCLEO_RULE_REQUEST_V1",
+  "op": "juzgar",
+  "regla": "ENF_CI_REJECTED",
+  "expected_version": 1,
+  "expected_hash": "5b31615ef8bbdd63beada51c86c8467a1cf25fda2530c3652016556c2277859e",
+  "payload": {
+    "regla": "ENF_CI_REJECTED",
+    "hash_evaluado": "5b31615ef8bbdd63beada51c86c8467a1cf25fda2530c3652016556c2277859e",
+    "juez": "CLAUDE",
+    "modo": "INDEPENDIENTE",
+    "revisor_es_productor": false,
+    "llamadas_modelo": null,
+    "evidencia_ref": null,
+    "veredicto": null,
+    "puntajes": {
+      "CAL_ACCIONABLE": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "CAL_ALCANCE": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "CAL_CLARIDAD": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "COH_EFECTO": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "COH_TEXTO_CONDICION": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "SEM_NO_CONTRADICE": {
+        "puntaje": null,
+        "observacion": null
+      },
+      "SEM_NO_DUPLICA": {
+        "puntaje": null,
+        "observacion": null
+      }
+    }
+  }
+}
+```
+
+#### Tres payloads preparados de promoción (bloqueados por juicio y OK del dueño)
+
+Son cuerpos completos con pines actuales de candidata; revalidar cada pin después de `JUICIO_REGISTRADO` PASS auténtico antes de enviar. Si el juicio/paquete cambia, regenerar pin; no reutilizar el recibo de otra versión. Si PENDIENTE_DECISION por impacto REVISAR, exigir decisión competente real y usar `payload.decision` según §2.9; no anticipar aprobación. Enviar uno a uno por la misma ruta, titular de modo único y reconciliar eventos antes de seguir. Solo PROMOVIDA_AUTO/MANUAL + readback acredita publicación.
+
+```json
+{
+  "schema_version": "LF_NUCLEO_RULE_REQUEST_V1",
+  "op": "promover",
+  "regla": "ENF_CI_PENDING",
+  "expected_version": 1,
+  "expected_hash": "ba8570be7c413453c5a777d4b5d7e7b54460978f55f09707ca0f2a1cc7e9ce7c",
+  "payload": {}
+}
+```
+
+```json
+{
+  "schema_version": "LF_NUCLEO_RULE_REQUEST_V1",
+  "op": "promover",
+  "regla": "ENF_CI_STALLED",
+  "expected_version": 1,
+  "expected_hash": "92841e99a6d81eea993006a8accb9297830b6f81a1c15de8ef6a196ae3223b63",
+  "payload": {}
+}
+```
+
+```json
+{
+  "schema_version": "LF_NUCLEO_RULE_REQUEST_V1",
+  "op": "promover",
+  "regla": "ENF_CI_REJECTED",
+  "expected_version": 1,
+  "expected_hash": "5b31615ef8bbdd63beada51c86c8467a1cf25fda2530c3652016556c2277859e",
+  "payload": {}
+}
+```
+
+**Readback de aceptación restante:** consultar las tres versiones publicadas vigentes y los juicios por regla/version/hash; exigir 3 JUICIO_REGISTRADO y 3 PROMOVIDA_AUTO/MANUAL, cada recibo G05 reconciliado con evento único; `publicada_desde IS NOT NULL`, `exigible_desde = publicada_desde + interval '14 days'`, `publicada_desde <= now() AND now() < exigible_desde`, ETAPA.ADMISION/HEREDA. Fechas exactas las asigna el servidor, no se calculan desde la fecha de propuesta ni se escribe DML. Consultas §3.3 extendidas a los tres códigos. No hay evidencia de publicación/consumo a este corte.
 
 ### 3.3. Ciclo, auditoría y readback
 
@@ -1281,7 +1736,7 @@ NUEVA → CANDIDATA → juicio exacto → evaluación / decisión → PUBLICADA 
 | Deprecación | nucleo_deprecaciones, estado DEPRECADA y vigencia cerrada, versiones y pruebas preservadas. |
 | Cada puerta Issue/OIDC que llega al recibo | public.lf_eventos: evento_tipo GOVERNANCE_AUDIT, entidad_tipo NUCLEO_RULE, productor NUCLEO_RULE_GOVERNED_OIDC_V1, created_by_execution_id GITHUB-OIDC-NUCLEO-<run>-R<attempt>, payload.evidence_schema_version operational-event/v2, payload.nucleo_receipt validado por G05. Inserción atómica con puerta; acceptance_declared=false. No almacenar JWT. |
 | Evidencia de transporte | Issue/cuerpo exacto, run/intento/workflow_sha, artefacto profile-native-output-<run>/profile-native-continuation.json, logs. Cotejar request_sha256 y receipt_sha256, no solo success. |
-| Consumo PEP | Pinar manifest/digest y contexto por ejecución; conservar recibo de transición vigente (private.lf_execution_transition_receipts_v1 contiene occurrence, normative_status/reason/calculation_digest, receipt_sha256 y decision_material). P3 debe acreditar escritura/lectura y enlace a evidencia CI; no declarar recibo operativo nuevo ya activo. |
+| Consumo PEP | Pinar manifest/digest y contexto por ejecución; conservar recibo de transición vigente (private.lf_execution_transition_receipts_v1 contiene occurrence, normative_status/reason/calculation_digest, receipt_sha256 y decision_material). P3b publicado; no declarar consumo efectivo de estas reglas P2c mientras sean candidatas o estén NOT_DUE. |
 
 Consultas readback RO (no writes, no secretos):
 
@@ -1313,17 +1768,17 @@ Tras promoción inmediata exigir publicada, plazo_ok y en_sombra verdaderos, ETA
 3. Integrar por interfaz común: contexto → paquete CURRENT por nodo/fecha → pin → observaciones verificadas → cálculo → aplicación del PEP. En reanudación recuperar los pines existentes; no recalcular con revisión distinta. Guardar evidencia en registro/recibo vigente, no crear tabla paralela.
 4. Validar determinísticamente G05 y todos los dominios aplicables con `validation_report` compartido (misma fuente que PASE); no saltar validadores ni repetirlos cognitivamente. Probar positivos, negativos, herencia y especialización, conflicto, sombra/exigibilidad, parámetros, evidencia ausente/obsoleta, rollback, reanudación, carga y límites, compatibilidad de consumidores antiguos.
 5. Mapear efectos a transiciones autorizadas: BLOQUEAR no permite, ESPERAR conserva checkpoint y recupera evidencia, CORREGIR deriva al reparador y revalida sin cerrar; otros efectos según contrato. Persistir decisión, evidencia y siguiente acción; verificar readback y autoridad antes de cierre.
-6. Calificar sucesor en sandbox y pasar PASE. Para corte, barrera de admisión compartida y condición verificable cero ejecuciones, CLAIM y leases activos de revisión anterior; revalidar bajo barrera para evitar carreras y activar automáticamente por ruta gobernada, con recibo y readback. Si hay actividad o evidencia insuficiente conservar revisión anterior. P3 implementará este patrón para D06.
+6. Calificar sucesor en sandbox y pasar PASE. Para corte, barrera de admisión compartida y condición verificable cero ejecuciones, CLAIM y leases activos de revisión anterior; revalidar bajo barrera para evitar carreras y activar automáticamente por ruta gobernada, con recibo y readback. Si hay actividad o evidencia insuficiente conservar revisión anterior. P3/P3b instalaron el consumidor D06; este procedimiento conserva las mismas exigencias para nuevas integraciones.
 7. Actualizar este contrato de consumo con PR, revisión, esquemas, errores, pasos y pruebas nuevas (checklist de auditoría punto 9). No cerrar ni marcar consumo acreditado sin evidencia efectiva.
 
 
 ## 4. Límites y pendientes
 
-**Capturas de respuesta (control 9, mejora v2.1):** se revisaron cuatro logs terminales exactos. Solo se recuperaron cuerpos completos del replay histórico de propuesta (OK/error, antes de #6032), de la puerta SQL de promoción (OK) y del reporte G05/PG17 de admisión candidato ENF_CI_PENDING. No se presentaron estos objetos como respuestas del wrapper actual. Los logs de los demás casos emiten marcadores PASS y aserciones, no JSON íntegro. Readback RO al corte: cero filas de lf_eventos para producer NUCLEO_RULE_GOVERNED_OIDC_V1; current_user supabase_read_only_user sin EXECUTE de wrapper, G05 ni paquete. No hay PostgreSQL 17 local disponible. No se modificaron pruebas ni workflows para obtener nuevas capturas en este PR de documentación. Pendiente reproducir el carrier PG17 aislado con impresión íntegra por caso; conservar todos los campos de primer nivel, incluidos null, y recortar solo estructuras internas con `"..."`. No declarar acreditación completa de ejemplos hasta recuperarlas.
+**Capturas históricas de respuesta (control 9, corte v2.1):** se revisaron cuatro logs terminales exactos. Solo se recuperaron cuerpos completos del replay histórico de propuesta (OK/error, antes de #6032), de la puerta SQL de promoción (OK) y del reporte G05/PG17 de admisión candidato ENF_CI_PENDING. No se presentaron estos objetos como respuestas del wrapper actual. Los logs de los demás casos emiten marcadores PASS y aserciones, no JSON íntegro. Readback RO al corte: cero filas de lf_eventos para producer NUCLEO_RULE_GOVERNED_OIDC_V1; current_user supabase_read_only_user sin EXECUTE de wrapper, G05 ni paquete. No hay PostgreSQL 17 local disponible. No se modificaron pruebas ni workflows para obtener nuevas capturas en este PR de documentación. Pendiente reproducir el carrier PG17 aislado con impresión íntegra por caso; conservar todos los campos de primer nivel, incluidos null, y recortar solo estructuras internas con `"..."`. No declarar acreditación completa de ejemplos hasta recuperarlas.
 
 
-- #6037 y #6041 no mergeados al corte; publicar primero #6037, sincronizar #6041 con main y probar conteo/preservación de ramas G05 incluida CI y juzgar. No marcar ready por este documento.
-- P3 diseño aceptado; no construcción/activación hasta cero ejecuciones, CLAIM y leases de revisión anterior bajo barrera. Las tres fichas CI carecen de binding de aplicabilidad; el consumo exigible requiere material y hechos no nulos. ESPERAR conserva checkpoint, CORREGIR usa D07 autorizado sin cerrar turno.
+- #6037 y #6041 publicados; G05 activo. P2c tiene tres recibos de propuesta live. Juicio, promoción y readback fechas pendientes; no marcar ready por este documento.
+- P3/P3b y D07c.3 publicados (#6051, #6055, #6058). Las tres versiones P2c están CANDIDATA, no hay publicación ni efecto. No acreditar consumo exigible por catálogo o código; aplicar solo a hechos con evidencia verificada y respetar pines. ESPERAR conserva checkpoint y plazo; CORREGIR usa D07 autorizado sin cerrar turno.
 - Núcleo calcula, no otorga autoridad; G05 valida forma, no autenticidad/completitud ni independencia criptográfica del modelo. La contradicción de #6032 se limita a gramática acreditada (boolean/text =/!=, parámetros escalares); otros casos UNDETERMINED bloqueante.
 - RETIRADA existe como estado, pero no se halló operación retirar gobernada; no simular retiro con UPDATE/DELETE, ni equiparar DEPRECADA con RETIRADA. No hay nueva infraestructura ni cambio D06/D07.
 - Corrección de v1: el wrapper publicado invoca deprecar con hash0 de versión; no package0. Se elimina el supuesto bloqueo de traducción. La acreditación del ejemplo exitoso de deprecación OIDC live no está disponible; readback count(nucleo_deprecaciones)=0. El test histórico de puerta tiene aserciones pero no se recuperó evidencia terminal específica. Los ejemplos de mutación exitosa del wrapper proponer/promover están acreditados en sandbox candidato #6041, no como recorrido live de #6033. Otros ejemplos de guardas inferidos de definición están identificados como tales. No declarar punto 9 aprobado antes de completar las pruebas requeridas por el revisor.
@@ -1336,6 +1791,6 @@ Tras promoción inmediata exigir publicada, plazo_ok y en_sombra verdaderos, ETA
 | v1.0 | #6043 / 9ea4a9e2 | Ocho secciones, catálogo y receta CI, primera documentación. |
 | v2.0 | #6043 / este commit | Plantilla API 0–5; firmas/ACL, parámetros, respuesta, errores por interfaz, ejemplos y evidencia PG17/readback; corrección de hash de deprecación. |
 | v2.1 | #6043 / este commit | Respuestas reales recuperadas de logs, sin proyección de campos superiores; capturas no disponibles marcadas pendientes con receta de recuperación. |
-| Siguiente | #6037 / #6041 / P3 | Actualizar esta referencia con estado efectivo, compatibilidad G05, ejemplos reales y recibos acreditados en cada PR; no anticipar publicación. |
+| v2.2 candidato | P2c · Issues #6067–#6069 | Tres propuestas live con recibos G05, readback, rutas y payloads de juicio/promoción con pins reales. Falta juicio independiente y promoción; no anticipar publicación. |
 
 Fuentes: [P1](../../../supabase/migrations/20261216230000_lf_nucleo_rules_as_data_p1_v1.sql), [P1b](../../../supabase/migrations/20261216232000_lf_nucleo_rules_as_data_p1b_v1.sql), [P2](../../../supabase/migrations/20261216234500_lf_nucleo_rules_as_data_oidc_v1.sql), [MN2](../../../supabase/migrations/20261210121000_lf_nucleo_plataforma_aplicabilidad_autonoma_v1.sql), [MN2 tests](../../../sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql), [estándar](../../lf_construction_standard_v1.md).
