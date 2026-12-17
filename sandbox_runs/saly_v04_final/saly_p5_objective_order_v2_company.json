@@ -139,6 +139,11 @@
     },
     {
      "source": "Dictado del propietario, 17/12/2026",
+     "statement": "Nombre comercial de la modalidad One-Shot (INSTANT): «Tu disponible al toque».",
+     "status": "CONFIRMED"
+    },
+    {
+     "source": "Dictado del propietario, 17/12/2026",
      "statement": "Las comisiones tienen todo un rango de tramos, para montos hasta S/ 1.500 o S/ 2.000 (tope por confirmar). S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51 son solo parte de esa tabla.",
      "status": "CONFIRMED"
     }
@@ -251,10 +256,6 @@
    {
     "field": "AFIRMACIONES_PERMITIDAS",
     "question": "¿Qué afirmaciones sobre SALY están aprobadas para publicar?"
-   },
-   {
-    "field": "PRODUCTO",
-    "question": "¿Cuál es el nombre comercial del One-Shot (INSTANT)?"
    },
    {
     "field": "PRODUCTO",
