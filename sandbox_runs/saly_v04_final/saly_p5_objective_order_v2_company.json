@@ -52,6 +52,11 @@
      "source": "Dictado del propietario, 17/12/2026",
      "statement": "No usar en piezas públicas los nombres internos del sistema: STEPS, INSTANT ni One-Shot (semanal, mensual o monto fijo). Usar solo el nombre comercial de cada modalidad.",
      "status": "CONFIRMED"
+    },
+    {
+     "source": "Regla provisional: tabla de comisiones pendiente, 17/12/2026",
+     "statement": "No mostrar montos de comisión en piezas mientras la tabla completa de comisiones esté pendiente.",
+     "status": "SOURCED"
     }
    ],
    "POSICIONAMIENTO": [
@@ -134,7 +139,7 @@
     },
     {
      "source": "Dictado del propietario, 17/12/2026",
-     "statement": "Las comisiones tienen todo un rango de tramos, para montos hasta S/ 100. S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51 son solo parte de esa tabla.",
+     "statement": "Las comisiones tienen todo un rango de tramos, para montos hasta S/ 1.500 o S/ 2.000 (tope por confirmar). S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51 son solo parte de esa tabla.",
      "status": "CONFIRMED"
     }
    ],
@@ -253,7 +258,7 @@
    },
    {
     "field": "PRODUCTO",
-    "question": "¿Dónde está la tabla completa de comisiones hasta S/ 100, y qué tramos se pueden mostrar en piezas?"
+    "question": "¿Cuál es la tabla completa de comisiones y su tope: S/ 1.500 o S/ 2.000?"
    }
   ],
   "project_code": "SALY-001",
