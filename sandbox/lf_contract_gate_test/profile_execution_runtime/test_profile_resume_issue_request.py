@@ -167,6 +167,56 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         code,reply=helper({"ci_run_id":"9001"},{},send=send,now=lambda:now[0],sleep=sleep,refresh=lambda:{})
         self.assertEqual((code,reply["code"]),(409,"CI_WAIT_BUDGET_EXTENDED"))
 
+    def test_p3b_ci_transport_reconsult_and_terminal_checkpoint(self):
+        import datetime as dt
+        with patch.dict(os.environ,self.env,clear=True):
+            ticks=runpy.run_path(str(SCRIPT),run_name="ci_tick_transport_test")["harness_ci_dispatch_ticks"]
+        initial=dt.datetime(2026,12,17,2,0,0,tzinfo=dt.timezone.utc)
+        end=(initial+dt.timedelta(seconds=5)).isoformat()
+        event="lf-harness://transition/fixture"
+        payload={"execution_id":"EXEC-P3B","step_id":"intake","event":"ENTER","ci_run_id":"9001"}
+        for recover in (True,False):
+            clock=[initial]; calls=[]; records=[]
+            def send(request,headers):
+                calls.append(dict(request))
+                if len(calls)>1:
+                    if len(calls)==2 or not recover:
+                        raise TimeoutError("fixture transport outage")
+                    return 200,{"outcome":"OK","effect_authority":False,"result":{
+                        "decision":"BLOCK","receipt_sha256":"c"*64,"d06_ci":{
+                        "requested_run_id":"9001","receipt_sha256":"d"*64,
+                        "effect_authority":False,"terminal_response_allowed":False,"legacy_gate_preserved":True}}}
+                return 200,{"outcome":"OK","effect_authority":False,"result":{
+                    "decision":"WAIT","receipt_sha256":"b"*64,"occurrence":{"event_id":event},
+                    "d06_ci":{"requested_run_id":"9001","receipt_sha256":"a"*64,
+                        "effect_authority":False,"terminal_response_allowed":False,"legacy_gate_preserved":True,
+                        "deadline":end,"wait":{"until":end,"next_tick_at":end,
+                            "retry_allowed":True,"next_action":"RECONSULT_SAME_SUBJECT","timeout_action":"D07"}}}}
+            def sleep(n): clock[0]+=dt.timedelta(seconds=n)
+            code,reply=ticks(payload,{},send=send,now=lambda:clock[0],sleep=sleep,
+                refresh=lambda:{},persist=records.append)
+            self.assertEqual(len(calls),3)
+            self.assertEqual(calls[1],calls[2])
+            self.assertEqual(calls[2]["event_id"],event)
+            self.assertEqual(records[1]["phase"],"HARNESS_CI_TRANSPORT_RECONSULT")
+            self.assertEqual(records[1]["deadline"],end)
+            if recover:
+                self.assertEqual((code,reply["result"]["decision"]),(200,"BLOCK"))
+                self.assertEqual(len(reply["ci_tick_receipts"]),2)
+            else:
+                self.assertEqual((code,reply["code"]),(502,"CI_TRANSITION_TRANSPORT_UNAVAILABLE"))
+                self.assertFalse(reply["terminal_response_allowed"])
+                self.assertEqual(reply["event_id"],event)
+                self.assertEqual(reply["deadline"],end)
+                self.assertEqual(len(reply["ci_tick_receipts"]),1)
+                self.assertEqual(records[-1]["reply"],reply)
+        records=[]
+        def missing(request,headers): raise TimeoutError("no known occurrence")
+        code,reply=ticks(payload,{},send=missing,persist=records.append)
+        self.assertEqual((code,reply["code"]),(502,"CI_TRANSITION_TRANSPORT_UNAVAILABLE"))
+        self.assertIsNone(reply["event_id"])
+        self.assertEqual(len(records),1)
+
     def test_p3b_ci_tick_d07_order_accumulates_failures(self):
         base=SCRIPT.parents[1]/"sandbox/lf_contract_gate_test/transversal_assets"
         project=runpy.run_path(str(base/"d07_ci_repair_order.py"))["project_ci_repair_order"]

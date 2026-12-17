@@ -151,6 +151,12 @@ def qualify_learning(root,cmd,query):
          'fixture://pre-ekb','ACTIVE_ENFORCEMENT','{"pre_ekb_gate_required":true}');""")
     query(body)
     query(body)
+    if query("""SELECT count(*) FROM plataforma.nucleo_errores
+      WHERE puerta='MODULO.D07' AND codigo IN
+      ('D07_CI_ORDER_IDENTITY_MISMATCH','D07_CI_RETURN_UNVERIFIED',
+       'D07_RECOVERY_PORT_UNAVAILABLE','D07_REPAIR_BUDGET_EXHAUSTED','D07_EKB_PROOF_REQUIRED')
+       AND length(btrim(accion))>=10;""").strip()!='5':
+        raise RuntimeError("D07_ERROR_CATALOG_READBACK_FAILED")
     class Reader:
         def sql(self,statement,eid,step,**params):
             return json.loads(query(statement,**params))

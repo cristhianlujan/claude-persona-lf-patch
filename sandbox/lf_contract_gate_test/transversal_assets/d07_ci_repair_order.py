@@ -94,14 +94,14 @@ def lookup_ci_knowledge(receiver, execution_id, step_id, codes, family):
           WITH q AS (SELECT :'diagnostics'::jsonb AS d), matches AS (
             SELECT k.codigo, k.source_ref, k.patron, k.causa_raiz, k.prevencion, k.validacion,
                    k.root_cause_family, k.estado,
-                   CASE WHEN d->'codes' ? k.codigo OR d->'codes' ? replace(k.codigo,'-','_')
-                        THEN 'CODE' WHEN d->'codes' ? k.patron THEN 'PATTERN'
+                   CASE WHEN (d->'codes') ? k.codigo OR (d->'codes') ? replace(k.codigo,'-','_')
+                        THEN 'CODE' WHEN (d->'codes') ? k.patron THEN 'PATTERN'
                         ELSE 'FAMILY' END AS basis
               FROM public.lf_error_knowledge k CROSS JOIN q
              WHERE upper(k.estado) IN ('ACTIVE','ACTIVO','OPEN','ABIERTO')
                AND nullif(btrim(k.source_ref),'') IS NOT NULL
-               AND (d->'codes' ? k.codigo OR d->'codes' ? replace(k.codigo,'-','_')
-                    OR d->'codes' ? k.patron OR k.root_cause_family=d->>'family'))
+               AND ((d->'codes') ? k.codigo OR (d->'codes') ? replace(k.codigo,'-','_')
+                    OR (d->'codes') ? k.patron OR k.root_cause_family=d->>'family'))
           SELECT coalesce(jsonb_agg(jsonb_build_object(
              'code',codigo,'source_ref',source_ref,'basis',basis,
              'knowledge_sha256',private.lf_sha256_jsonb_v1(to_jsonb(m)),

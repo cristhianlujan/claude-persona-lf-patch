@@ -849,6 +849,8 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
         lookup=runpy.run_path(str(helper))["lookup_ci_knowledge"]
         require(scope["cursor"]==order["step_id"],"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
         codes=[action["code"] for action in order["actions"]]
+        codes.extend(item["code"] for item in order["source"]["read_failures"]
+                     if isinstance(item.get("code"),str) and item["code"].strip())
         diagnostic=incident["observations"].get("error_code")
         if diagnostic:
             codes.append(diagnostic)

@@ -2900,27 +2900,57 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
     previous_tick = None
     repair_readbacks = []
     repaired_subject = None
+    last_order = None
+    transport_retry_used = False
+
+    def checkpoint(reason, action, status=409, detail=None):
+        value = {"outcome":"BLOCKED","code":reason,"action":action,
+                 "effect_authority":False,"terminal_response_allowed":False,
+                 "next_action":"RECOVER_AUTHORIZED_CONTINUATION",
+                 "execution_id":request.get("execution_id"),
+                 "event_id":request.get("event_id"),"repair_order":last_order,
+                 "ci_tick_receipts":list(receipt_refs),"d07_readbacks":list(repair_readbacks),
+                 "deadline":deadline.isoformat() if deadline is not None else None}
+        if detail is not None:
+            value["detail"] = detail
+        persist({"phase":"HARNESS_CI_RECOVERY_CHECKPOINT","execution_id":request.get("execution_id"),
+                 "reply":value,"effect_authority":False})
+        return status,value
+
     while True:
         try:
             code, reply = send(request, headers)
         except (TimeoutError, urllib.error.URLError) as exc:
-            # A dead Edge/DB is not a successful GitHub-reader recovery.
-            return 502, {"outcome":"BLOCKED","code":"CI_TRANSITION_TRANSPORT_UNAVAILABLE",
-                "error_type":type(exc).__name__,"effect_authority":False,
-                "next_action":"RECOVER_AUTHORIZED_CONTINUATION","ci_tick_receipts":receipt_refs}
+            # Only a previously recorded occurrence permits a bounded
+            # idempotent reconsult. A first-send timeout cannot invent an event.
+            if (not transport_retry_used and request.get("event_id") and
+                    deadline is not None and now() <= deadline):
+                transport_retry_used = True
+                persist({"phase":"HARNESS_CI_TRANSPORT_RECONSULT","execution_id":request.get("execution_id"),
+                         "event_id":request["event_id"],"deadline":deadline.isoformat(),
+                         "ci_tick_receipts":list(receipt_refs),"d07_readbacks":list(repair_readbacks),
+                         "effect_authority":False})
+                try:
+                    headers=refresh()
+                except (RuntimeError, OSError, ValueError) as auth:
+                    return checkpoint("CI_TRANSITION_TRANSPORT_UNAVAILABLE",
+                        "Recover the authenticated transport and recorded occurrence; preserve the deadline and budget.",
+                        502,{"error_type":type(auth).__name__})
+                continue
+            return checkpoint("CI_TRANSITION_TRANSPORT_UNAVAILABLE",
+                "Recover the authenticated transport and recorded occurrence; preserve the deadline and budget.",
+                502,{"error_type":type(exc).__name__})
         result = reply.get("result") if isinstance(reply,dict) else None
         ci = result.get("d06_ci") if isinstance(result,dict) else None
         if not isinstance(ci,dict):
             # Legacy requests are unchanged. Losing a previously bound CI
             # receipt cannot be mistaken for a legacy transition.
             if receipt_refs:
-                return 409, {"outcome":"BLOCKED","code":"CI_TICK_RECEIPT_MISSING",
-                    "effect_authority":False,"next_action":"RECOVER_AUTHORIZED_CONTINUATION",
-                    "ci_tick_receipts":receipt_refs}
+                return checkpoint("CI_TICK_RECEIPT_MISSING",
+                    "Recover the exact recorded CI transition; do not discard prior repair evidence.")
             return code, reply
         def invalid(reason):
-            return 409, {"outcome":"BLOCKED","code":reason,"effect_authority":False,
-                "next_action":"RECOVER_AUTHORIZED_CONTINUATION","ci_tick_receipts":receipt_refs}
+            return checkpoint(reason,"Reconcile the canonical occurrence, receipt and fixed deadline; preserve all prior evidence.")
         if (code!=200 or reply.get("outcome")!="OK" or reply.get("effect_authority") is not False
                 or ci.get("effect_authority") is not False or ci.get("terminal_response_allowed") is not False
                 or ci.get("legacy_gate_preserved") is not True
@@ -2936,6 +2966,16 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                 or not isinstance(result.get("occurrence"),dict)
                 or result["occurrence"].get("event_id")!=request["event_id"]):
             return invalid("CI_TICK_SUBJECT_CHANGED")
+        if repair_readbacks and result.get("decision") not in ("REPAIR","WAIT","BLOCK"):
+            observation = (ci.get("package_evaluation") or {}).get("observation_projection") or {}
+            facts = observation.get("facts") or {}
+            # A local material PASS is not a GitHub CI PASS. Require a fresh
+            # recorder response and its independently verified G05 observation.
+            if (ci.get("source_verified") is not True or ci.get("g05_verified") is not True
+                    or facts.get("ci_observation_state")!="TERMINAL_PASS"
+                    or any(x["transition_receipt_sha256"]==result["receipt_sha256"] or
+                           x["ci_receipt_sha256"]==ci["receipt_sha256"] for x in receipt_refs)):
+                return invalid("D07_CI_RETURN_UNVERIFIED")
         bound_run=current_run
         receipt_refs.append({"transition_receipt_sha256":result["receipt_sha256"],
                              "ci_receipt_sha256":ci["receipt_sha256"],"decision":result.get("decision"),
@@ -2958,6 +2998,7 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                 return 409,value
             try:
                 order=project(request,result)
+                last_order=order
             except RuntimeError as exc:
                 return blocked("D07_CI_ORDER_INVALID","Recover the exact normative receipt.",
                                detail={"failures":getattr(exc,"failures",[])})
@@ -2989,6 +3030,13 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
             # Only the official transition can decide the next state. The
             # existing attempt/run binding is preserved, never overwritten.
             repaired_subject=dict(order["source"]["expected_subject"])
+            try:
+                fixed=dt.datetime.fromisoformat(order["deadline"].replace("Z","+00:00"))
+                if fixed.tzinfo is None or (deadline is not None and fixed>deadline):
+                    return invalid("CI_WAIT_DEADLINE_INVALID")
+                deadline=fixed
+            except (KeyError, TypeError, ValueError, AttributeError):
+                return invalid("CI_WAIT_DEADLINE_INVALID")
             request["event_id"]=order["event_id"]
             request["ci_run_id"]=bound_run
             headers=refresh()

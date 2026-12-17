@@ -14,6 +14,39 @@ BEGIN
  IF public.lf_router_downstream_authority_validate_v1(tr)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
  THEN RAISE EXCEPTION 'D07_EKB_TRAIN_REQUIRED' USING HINT='Recover the authorized Train execution for this migration.'; END IF;
 
+ -- Catalog metadata, not new executable rules. Preserve existing authority.
+ INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion)
+ VALUES
+ ('D07_CI_ORDER_IDENTITY_MISMATCH','MODULO.D07','Identidad de ejecución, paso o evento no coincide','Recuperar ejecución, cursor y evento exactos del recorder.'),
+ ('D07_CI_ORDER_OCCURRENCE_MISMATCH','MODULO.D07','Ocurrencia normativa no coincide con el mandato','Recuperar la ocurrencia registrada; no crear un evento nuevo.'),
+ ('D07_CI_ORDER_RECEIPT_INVALID','MODULO.D07','Recibo o hash de paquete normativo inválido','Releer los recibos canónicos de transición, CI y paquete.'),
+ ('D07_CI_ORDER_NORMATIVE_INVALID','MODULO.D07','Orden normativa de reparación no autorizada','Releer CORREGIR y preservar cualquier BLOQUEAR del gate anterior.'),
+ ('D07_CI_ORDER_SUBJECT_MISMATCH','MODULO.D07','Sujeto exacto de CI no coincide','Recuperar la misma corrida de CI sin sustituir su pin.'),
+ ('D07_CI_ORDER_SOURCE_INVALID','MODULO.D07','Fuente o evidencia G05 no válida','Releer fuente autenticada, G05 y sujeto; conservar fallos de lectura.'),
+ ('D07_CI_ORDER_ACTIONS_MISSING','MODULO.D07','Orden de reparación sin acciones correctivas','Recuperar todos los códigos y acciones del recibo normativo.'),
+ ('D07_CI_ORDER_ACTION_INVALID','MODULO.D07','Acción de reparación sin código o instrucción','Recuperar el código y acción completos en el índice señalado.'),
+ ('D07_CI_ORDER_INVALID','MODULO.D07','Proyección de la orden normativa rechazada','Releer el recibo exacto y todos los FAIL antes de reparar.'),
+ ('D07_RECOVERY_PORT_UNAVAILABLE','MODULO.D07','Port competente de recuperación no acreditado','Recuperar adaptador del mismo carrier y su presupuesto; no fabricar autoridad.'),
+ ('D07_ADMITTED_RECOVERY_UNVERIFIED','MODULO.D07','Admisión o readback de reparación no acreditados','Releer admisión, pin y evidencia del incidente sin reiniciar presupuesto.'),
+ ('D07_REPAIR_BUDGET_EXHAUSTED','MODULO.D07','Presupuesto de reparación agotado','Consumir disposición gobernada de bloqueo y conservar el ledger; no reintentar.'),
+ ('D07_REPAIR_NOT_REVALIDATED','MODULO.D07','Reparación sin revalidación terminal acreditada','Recuperar checkpoint del motor y su siguiente acción autorizada.'),
+ ('D07_CI_REVALIDATION_REPAIR_REQUIRED','MODULO.D07','CI vuelve a exigir reparación después de revalidar','Reconciliar recibo y sucesión autorizada; no repetir sobre pin anterior.'),
+ ('D07_CI_RETURN_UNVERIFIED','MODULO.D07','Retorno de CI sin éxito independiente acreditado','Releer nueva transición y evidencia G05 TERMINAL_PASS del sujeto exacto.'),
+ ('D07_CI_DIAGNOSTICS_REQUIRED','MODULO.D07','Diagnóstico de conocimiento incompleto','Recuperar códigos y familia causal antes de consultar EKB.'),
+ ('D07_EKB_LOOKUP_FAILED','MODULO.D07','Consulta de conocimiento no acreditada','Recuperar lectura de la EKB existente y validar todos los resultados.'),
+ ('D07_EKB_APPLICABILITY_REQUIRED','MODULO.D07','Aplicabilidad de conocimiento no juzgada','Evaluar cada coincidencia exacta frente al incidente actual antes de reparar.'),
+ ('D07_EKB_PROOF_REQUIRED','MODULO.D07','Prueba gobernada de aprendizaje incompleta','Recuperar pin, revalidación terminal y propuesta aprobada del pipeline.'),
+ ('D07_EKB_CAUSE_CONFLICT','MODULO.D07','Conflicto con una causa registrada en EKB','Reconciliar patrón, causa, prevención y validación con el registro existente.'),
+ ('D07_EKB_WRITER_REJECTED','MODULO.D07','Escritor gobernado de conocimiento rechazó la entrega','Verificar autoridad, recibo del escritor y evento antes de reintentar.'),
+ ('D07_EKB_READBACK_FAILED','MODULO.D07','Readback de conocimiento no coincide','Releer código, evidencia y frecuencia por la ruta existente.'),
+ ('D07_EKB_DUPLICATE','MODULO.D07','Causa o patrón duplicado en conocimiento','Reconciliar el registro existente antes de aplicar las semillas.'),
+ ('D07_EKB_TRAIN_REQUIRED','MODULO.D07','Autoridad del Train para semillas ausente','Recuperar ejecución autorizada del Train para la migración exacta.')
+ ON CONFLICT (codigo) DO NOTHING;
+ IF (SELECT count(*) FROM plataforma.nucleo_errores
+      WHERE codigo=ANY(ARRAY['D07_CI_ORDER_IDENTITY_MISMATCH','D07_CI_ORDER_OCCURRENCE_MISMATCH','D07_CI_ORDER_RECEIPT_INVALID','D07_CI_ORDER_NORMATIVE_INVALID','D07_CI_ORDER_SUBJECT_MISMATCH','D07_CI_ORDER_SOURCE_INVALID','D07_CI_ORDER_ACTIONS_MISSING','D07_CI_ORDER_ACTION_INVALID','D07_CI_ORDER_INVALID','D07_RECOVERY_PORT_UNAVAILABLE','D07_ADMITTED_RECOVERY_UNVERIFIED','D07_REPAIR_BUDGET_EXHAUSTED','D07_REPAIR_NOT_REVALIDATED','D07_CI_REVALIDATION_REPAIR_REQUIRED','D07_CI_RETURN_UNVERIFIED','D07_CI_DIAGNOSTICS_REQUIRED','D07_EKB_LOOKUP_FAILED','D07_EKB_APPLICABILITY_REQUIRED','D07_EKB_PROOF_REQUIRED','D07_EKB_CAUSE_CONFLICT','D07_EKB_WRITER_REJECTED','D07_EKB_READBACK_FAILED','D07_EKB_DUPLICATE','D07_EKB_TRAIN_REQUIRED'])
+        AND puerta='MODULO.D07' AND length(btrim(accion))>=10)<>24
+ THEN RAISE EXCEPTION 'D07_EKB_READBACK_FAILED' USING HINT='Reconcile existing error catalog metadata.'; END IF;
+
  FOR item IN SELECT jsonb_build_object(
    'codigo',replace(pattern,'_','-'),'patron',pattern,'categoria','TRANSPORT','titulo',title,
    'descripcion',description,'causa_raiz',cause,'prevencion',prevention,'validacion',validation,
