@@ -240,21 +240,43 @@ def test_recovery_persistence(fixture, old_id):
     preflight = chain.seal({"schema":"SALY_P5_NATIVE_LOGO_PREFLIGHT_V1", "handoff_sha256":handoff["sha256"],
                            "logo_sha256":logo_sha,"asset_verified":False,"test_fixture":True,
                            "attachment_attested":False,"dispatch_attested":False,"effect_authority":False})
-    image = png(1080, 1350)
-    with patch.object(executor, "native_logo_preflight", return_value=preflight):
-        qa = executor.native_image_qa_request(handoff, b"", image)
+    def observed(qa):
         qp = qa["payload"]
-        answer = {"schema":"SALY_P5_NATIVE_IMAGE_QA_RESPONSE_V1","request_sha256":qa["sha256"],
+        result = {"schema":"SALY_P5_NATIVE_IMAGE_QA_RESPONSE_V1","request_sha256":qa["sha256"],
                   "image_sha256":qp["image_sha256"],"observed_texts":qp["expected_texts"],"unexpected_texts":[],
                   "criteria":{k:{"status":"PASS","observation":"Observación sintética de prueba.",
                                 "region":"Área de prueba completa.","cause":None,"confidence":None,
                                 "correction":None,"evidence_refs":[qp["image_sha256"]]} for k in QUESTIONS}}
-        answer["criteria"]["REFERENCE_FIDELITY"]["evidence_refs"].append(logo_sha)
+        result["criteria"]["REFERENCE_FIDELITY"]["evidence_refs"].append(logo_sha)
+        return result
+
+    def mock_preflight(packet, _):
+        return chain.seal(dict(preflight["payload"],handoff_sha256=packet["sha256"]))
+
+    with patch.object(executor, "native_logo_preflight", side_effect=mock_preflight):
+        wrong = png(1080, 1080)
+        qa = executor.native_image_qa_request(handoff, b"", wrong)
+        answer = observed(qa)
+        first, rc = executor.record_native_image_qa(xid,b"",wrong,qa,answer,edge)
+        row = get_state(xid)
+        check("v2_native_qa_correction_return",rc==0 and row["status"]=="IN_PROGRESS"
+              and row["checkpoint_payload"]["next_stage"]=="IMAGE_CORRECTION_REQUIRED",first)
+        handoff = executor.native_image_request(row)
+        check("v2_native_qa_correction_budget_and_prompt",handoff["payload"]["image_attempt"]==2
+              and handoff["payload"]["image_prompt"]==cp["image_prompt"]
+              and handoff["payload"]["previous_qa_sha256"]==first["qa_sha256"])
+        qa = executor.native_image_qa_request(handoff,b"",wrong)
+        refusal, rc = executor.record_native_image_qa(xid,b"",wrong,qa,observed(qa),edge)
+        check("v2_native_qa_same_image_rejected",rc==1 and refusal.get("code")=="P5_NATIVE_IMAGE_DUPLICATE"
+              and get_state(xid)==row,refusal)
+        image = png(1080,1350)
+        qa = executor.native_image_qa_request(handoff,b"",image)
+        answer = observed(qa)
         expected = executor.native_image_qa_accept(handoff,b"",image,qa,answer)
         forged = deepcopy(expected)
         forged["payload"]["operation_closed"] = True
         bad = edge({"action":executor.STEP_ACTION,"request":{"execution_id":xid,
-                    "expected_checkpoint_seq":row["checkpoint_seq"],"stage":"IMAGE_GENERATION",
+                    "expected_checkpoint_seq":row["checkpoint_seq"],"stage":"IMAGE_CORRECTION_REQUIRED",
                     "attempt":None,"outcome":"ACCEPTED","response":{"handoff":handoff,"qa_request":qa,"qa_receipt":forged},
                     "error_code":None,"next":{"stage":"EVIDENCE_READBACK","request":forged}}})
         check("v2_native_qa_false_closure_rejected",bad[0]==409 and get_state(xid)==row,bad)
@@ -262,12 +284,37 @@ def test_recovery_persistence(fixture, old_id):
         after = get_state(xid)
         check("v2_native_qa_same_checkpoint_persisted",rc==0 and after["checkpoint_seq"]==row["checkpoint_seq"]+1
               and after["checkpoint_payload"]["image_qa"]["qa_receipt"]==expected
-              and after["checkpoint_payload"]["state"]==cp["state"],receipt)
+              and after["checkpoint_payload"]["state"]==cp["state"]
+              and len(after["checkpoint_payload"]["image_qa_history"])==2
+              and after["checkpoint_payload"]["image_qa_history"][0]["qa_receipt"]["sha256"]==first["qa_sha256"],receipt)
         check("v2_native_qa_no_premature_completion",after["status"]=="IN_PROGRESS"
               and after["checkpoint_payload"]["next_stage"]=="EVIDENCE_READBACK"
               and not expected["payload"]["operation_closed"])
         refused, rc = executor.record_native_image_qa(xid,b"",image,qa,answer,edge)
         check("v2_native_qa_duplicate_refused",rc==1 and get_state(xid)==after,refused)
+    # Third failure must be terminal and retain all three image receipts.
+    xid = new_run("777000115")
+    for key, stage in chain.STAGE_NAMES.items():
+        send(xid, stage, fixture["answers"][key])
+    for attempt in fixture["attempts"]:
+        send(xid,"ART_BLUEPRINT",attempt["art_response"])
+        send(xid,"SPECIALIZED_REVIEW",attempt["review_response"])
+    with patch.object(executor, "native_logo_preflight", side_effect=mock_preflight):
+        for attempt in range(1,4):
+            row = get_state(xid)
+            handoff = executor.native_image_request(row)
+            wrong = png(1080, 1080+attempt)
+            qa = executor.native_image_qa_request(handoff,b"",wrong)
+            receipt, rc = executor.record_native_image_qa(xid,b"",wrong,qa,observed(qa),edge)
+            check("v2_native_qa_failure_"+str(attempt),rc==0 and
+                  receipt["run_status"]==("BLOCKED" if attempt==3 else "IN_PROGRESS"),receipt)
+        after = get_state(xid)
+        check("v2_native_qa_exhaustion_retains_history",after["status"]=="BLOCKED"
+              and after["checkpoint_payload"]["next_stage"] is None
+              and len(after["checkpoint_payload"]["image_qa_history"])==3
+              and after["checkpoint_payload"]["terminal_reason"]=="P5_NATIVE_IMAGE_BUDGET_EXHAUSTED")
+        refusal, rc = executor.record_native_image_qa(xid,b"",wrong,qa,observed(qa),edge)
+        check("v2_native_qa_exhausted_no_restart",rc==1 and get_state(xid)==after,refusal)
     check("v1_history_unchanged", old_before == one(f"SELECT to_jsonb(e)::text FROM public.lf_operation_execution e WHERE execution_id='{old_id}'"))
     CALLER["run_id"] = "777000111"
 

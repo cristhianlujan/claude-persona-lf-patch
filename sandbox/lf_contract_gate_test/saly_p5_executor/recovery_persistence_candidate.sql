@@ -139,6 +139,9 @@ DECLARE
   v_qa_receipt jsonb;
   v_qa jsonb;
   v_pending text;
+  v_image_history jsonb;
+  v_image_attempt int;
+  v_prior_qa jsonb;
 BEGIN
   IF NOT private.lf_saly_p5_caller_ok_v1(p_caller) THEN
     RAISE EXCEPTION 'SALY_P5_CALLER_INVALID' USING errcode='22023';
@@ -150,16 +153,27 @@ BEGIN
   END IF;
   -- Candidate only: store actual-byte QA evidence in the same checkpoint.
   -- No canonical new step is declared or claimed, and no closure is possible.
-  IF v_stage='IMAGE_GENERATION' THEN
+  IF v_stage IN ('IMAGE_GENERATION','IMAGE_CORRECTION_REQUIRED') THEN
     SELECT * INTO v_row FROM public.lf_operation_execution
     WHERE execution_id=p_request->>'execution_id' AND operation_code='EJECUCION_P5_SALY'
     FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'SALY_P5_EXECUTION_NOT_FOUND' USING errcode='P0002'; END IF;
     v_cp := v_row.checkpoint_payload;
+    v_image_history := coalesce(v_cp->'image_qa_history','[]'::jsonb);
+    IF jsonb_typeof(v_image_history) IS DISTINCT FROM 'array' THEN
+      RAISE EXCEPTION 'SALY_P5_NATIVE_QA_HISTORY_INVALID' USING errcode='22023';
+    END IF;
+    v_image_attempt := jsonb_array_length(v_image_history)+1;
+    v_prior_qa := CASE WHEN v_image_attempt=1 THEN 'null'::jsonb ELSE v_image_history->(-1)->'qa_receipt' END;
     IF v_row.status IS DISTINCT FROM 'IN_PROGRESS'
        OR v_cp#>>'{state,schema}' IS DISTINCT FROM 'SALY_P5_RUN_STATE_V2_CANDIDATE'
-       OR v_cp->>'next_stage' IS DISTINCT FROM 'IMAGE_GENERATION'
-       OR v_cp ? 'image_qa'
+       OR v_cp->>'next_stage' IS DISTINCT FROM v_stage
+       OR v_image_attempt>3
+       OR (v_stage='IMAGE_GENERATION' AND (v_image_attempt<>1 OR v_cp ? 'image_qa'))
+       OR (v_stage='IMAGE_CORRECTION_REQUIRED' AND (v_image_attempt<2
+          OR v_image_history->(-1) IS DISTINCT FROM v_cp->'image_qa'
+          OR v_prior_qa IS DISTINCT FROM v_cp->'next_request'
+          OR v_prior_qa#>>'{payload,state}' IS DISTINCT FROM 'CORRECT'))
        OR jsonb_typeof(p_request->'expected_checkpoint_seq') IS DISTINCT FROM 'number'
        OR v_row.checkpoint_seq IS DISTINCT FROM (p_request->>'expected_checkpoint_seq')::bigint
        OR p_request->'attempt' IS DISTINCT FROM 'null'::jsonb
@@ -177,6 +191,10 @@ BEGIN
        OR v_handoff#>>'{payload,schema}' IS DISTINCT FROM 'SALY_P5_NATIVE_IMAGE_HANDOFF_V1'
        OR v_handoff#>>'{payload,execution_id}' IS DISTINCT FROM v_row.execution_id
        OR v_handoff#>'{payload,checkpoint_seq}' IS DISTINCT FROM to_jsonb(v_row.checkpoint_seq)
+       OR v_handoff#>'{payload,image_attempt}' IS DISTINCT FROM to_jsonb(v_image_attempt)
+       OR v_handoff#>'{payload,max_image_attempts}' IS DISTINCT FROM '3'::jsonb
+       OR v_handoff#>'{payload,previous_qa_receipt}' IS DISTINCT FROM v_prior_qa
+       OR v_handoff#>>'{payload,previous_qa_sha256}' IS DISTINCT FROM v_prior_qa->>'sha256'
        OR v_handoff#>'{payload,image_prompt}' IS DISTINCT FROM v_cp->'image_prompt'
        OR v_handoff#>'{payload,logo_attachment}' IS DISTINCT FROM v_cp#>'{image_prompt,payload,logo_attachment}'
        OR v_handoff#>'{payload,dispatch_attested}' IS DISTINCT FROM 'false'::jsonb
@@ -207,25 +225,41 @@ BEGIN
        OR jsonb_typeof(v_qa->'unresolved') IS DISTINCT FROM 'array' THEN
       RAISE EXCEPTION 'SALY_P5_NATIVE_QA_EVIDENCE_INVALID' USING errcode='22023';
     END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(v_image_history) h
+               WHERE h#>>'{qa_receipt,payload,image_sha256}'=v_qa->>'image_sha256') THEN
+      RAISE EXCEPTION 'SALY_P5_NATIVE_IMAGE_DUPLICATE' USING errcode='22023';
+    END IF;
+    v_status := 'IN_PROGRESS';
     IF v_qa->>'state'='REVIEW_ACCEPTED_CANDIDATE'
        AND v_qa->'unresolved'='[]'::jsonb
        AND v_qa#>'{technical,payload,dimensions_match}'='true'::jsonb THEN
       v_pending := 'EVIDENCE_READBACK';
     ELSIF v_qa->>'state'='CORRECT' AND jsonb_array_length(v_qa->'unresolved')>0 THEN
-      v_pending := 'IMAGE_CORRECTION_REQUIRED';
+      IF v_image_attempt=3 THEN
+        v_pending := NULL;
+        v_status := 'BLOCKED';
+      ELSE
+        v_pending := 'IMAGE_CORRECTION_REQUIRED';
+      END IF;
     ELSE
       RAISE EXCEPTION 'SALY_P5_NATIVE_QA_VERDICT_INVALID' USING errcode='22023';
     END IF;
     IF v_next->>'stage' IS DISTINCT FROM v_pending OR v_next->'request' IS DISTINCT FROM v_qa_receipt THEN
       RAISE EXCEPTION 'SALY_P5_NATIVE_QA_NEXT_INVALID' USING errcode='22023';
     END IF;
-    v_new_cp := v_cp || jsonb_build_object('image_qa',v_resp,'next_stage',v_pending,
-      'next_request',v_qa_receipt,'last_error',NULL);
+    v_new_cp := v_cp || jsonb_build_object('image_qa',v_resp,
+      'image_qa_history',v_image_history||jsonb_build_array(v_resp),'next_stage',v_pending,
+      'next_request',CASE WHEN v_status='BLOCKED' THEN NULL ELSE v_qa_receipt END,'last_error',NULL);
+    IF v_status='BLOCKED' THEN
+      v_new_cp := v_new_cp || jsonb_build_object('terminal_reason','P5_NATIVE_IMAGE_BUDGET_EXHAUSTED');
+    END IF;
     UPDATE public.lf_operation_execution SET checkpoint_seq=v_row.checkpoint_seq+1,
-      checkpoint_payload=v_new_cp, updated_by_execution_id=v_row.execution_id
+      checkpoint_payload=v_new_cp,status=v_status,
+      completed_at=CASE WHEN v_status='BLOCKED' THEN now() ELSE completed_at END,
+      updated_by_execution_id=v_row.execution_id
     WHERE execution_id=v_row.execution_id;
     RETURN jsonb_build_object('outcome','OK','execution_id',v_row.execution_id,
-      'recorded','ACCEPTED','stage',v_stage,'status','IN_PROGRESS',
+      'recorded','ACCEPTED','stage',v_stage,'status',v_status,
       'checkpoint_seq',v_row.checkpoint_seq+1,'next_stage',v_pending,'last_error',NULL);
   END IF;
   v_map := private.lf_saly_p5_stage_v1(v_stage);

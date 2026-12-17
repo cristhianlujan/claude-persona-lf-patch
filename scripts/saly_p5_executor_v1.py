@@ -163,12 +163,23 @@ def step(req, call):
 def native_image_request(readback):
     """Prepare an exact same-chat handoff, not a model call or dispatch attestation."""
     chain.require(readback.get("status") == "IN_PROGRESS", "P5_NATIVE_RUN_NOT_ACTIVE")
+    from saly_creative_cognition_v44 import MAX_ATTEMPTS
     cp = readback["checkpoint_payload"]
-    chain.require(cp["next_stage"] == "IMAGE_GENERATION", "P5_NATIVE_STAGE_REQUIRED")
+    stage = cp["next_stage"]
+    chain.require(stage in ("IMAGE_GENERATION", "IMAGE_CORRECTION_REQUIRED"), "P5_NATIVE_STAGE_REQUIRED")
     chain.require(cp["state"]["schema"] == chain.RECOVERY_STATE, "P5_NATIVE_RECOVERY_STATE_REQUIRED")
+    history = cp.get("image_qa_history", [])
+    chain.require(isinstance(history, list) and len(history) < MAX_ATTEMPTS, "P5_NATIVE_IMAGE_BUDGET_EXHAUSTED")
+    prior = None
+    if stage == "IMAGE_CORRECTION_REQUIRED":
+        chain.require(bool(history) and history[-1] == cp.get("image_qa"), "P5_NATIVE_CORRECTION_HISTORY")
+        prior = history[-1]["qa_receipt"]
+        chain.require(prior == chain.seal(prior["payload"]) and prior == cp["next_request"]
+                      and prior["payload"]["state"] == "CORRECT", "P5_NATIVE_CORRECTION_REQUIRED")
+    else:
+        chain.require(not history and cp["next_request"] == cp["image_prompt"], "P5_NATIVE_PROMPT_DRIFT")
     replayed = chain.replay(cp["state"])
-    chain.require(replayed["stage"] == "IMAGE_PROMPT" and
-                  replayed["result"] == cp["image_prompt"] == cp["next_request"],
+    chain.require(replayed["stage"] == "IMAGE_PROMPT" and replayed["result"] == cp["image_prompt"],
                   "P5_NATIVE_PROMPT_DRIFT")
     sealed = replayed["result"]
     p = sealed["payload"]
@@ -185,6 +196,9 @@ def native_image_request(readback):
     return chain.seal({"schema": "SALY_P5_NATIVE_IMAGE_HANDOFF_V1",
                        "execution_id": readback["execution_id"], "checkpoint_seq": readback["checkpoint_seq"],
                        "consumer": "CURRENT_ACTIVE_NATIVE_CHAT", "target": p["target"],
+                       "image_attempt": len(history) + 1, "max_image_attempts": MAX_ATTEMPTS,
+                       "previous_qa_sha256": prior["sha256"] if prior else None,
+                       "previous_qa_receipt": prior,
                        "image_prompt": sealed, "prompt_text_sha256": hashlib.sha256(p["prompt"].encode("utf-8")).hexdigest(),
                        "logo_attachment": deepcopy(logo), "dimensions": [1080, 1350],
                        "next_action": "VERIFY_LOGO_BYTES_AND_CONSUME_EXACT_PROMPT",
@@ -284,11 +298,18 @@ def record_native_image_qa(execution_id, logo_bytes, image_bytes, request, respo
         receipt = native_image_qa_accept(handoff, logo_bytes, image_bytes, request, response)
     except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         return _blocked("SALY_P5_NATIVE_QA", str(exc)), 1
-    pending = "IMAGE_CORRECTION_REQUIRED" if receipt["payload"]["state"] == "CORRECT" else "EVIDENCE_READBACK"
+    old_cp = current["checkpoint_payload"]
+    history = old_cp.get("image_qa_history", [])
+    if any(row["qa_receipt"]["payload"]["image_sha256"] == receipt["payload"]["image_sha256"] for row in history):
+        return _blocked("SALY_P5_NATIVE_QA", "P5_NATIVE_IMAGE_DUPLICATE"), 1
+    exhausted = (receipt["payload"]["state"] == "CORRECT"
+                 and handoff["payload"]["image_attempt"] == handoff["payload"]["max_image_attempts"])
+    pending = (None if exhausted else "IMAGE_CORRECTION_REQUIRED") if receipt["payload"]["state"] == "CORRECT" else "EVIDENCE_READBACK"
+    expected_status = "BLOCKED" if exhausted else "IN_PROGRESS"
     evidence = {"handoff": handoff, "qa_request": request, "qa_receipt": receipt}
     code, reply = call({"action": STEP_ACTION, "request": {
         "execution_id": execution_id, "expected_checkpoint_seq": current["checkpoint_seq"],
-        "stage": "IMAGE_GENERATION", "attempt": None, "outcome": "ACCEPTED",
+        "stage": old_cp["next_stage"], "attempt": None, "outcome": "ACCEPTED",
         "response": evidence, "error_code": None,
         "next": {"stage": pending, "request": receipt}}})
     if not _ok(code, reply):
@@ -297,15 +318,17 @@ def record_native_image_qa(execution_id, logo_bytes, image_bytes, request, respo
     if fault:
         return {"phase": "SALY_P5_NATIVE_QA", "status": "READBACK_MISMATCH", "write_performed": True}, 1
     cp = after["checkpoint_payload"]
-    consistent = (after["status"] == "IN_PROGRESS" and after["checkpoint_seq"] == current["checkpoint_seq"] + 1
+    consistent = (after["status"] == expected_status and after["checkpoint_seq"] == current["checkpoint_seq"] + 1
                   and cp["state"] == current["checkpoint_payload"]["state"]
                   and cp["image_prompt"] == current["checkpoint_payload"]["image_prompt"]
-                  and cp["image_qa"] == evidence and cp["next_stage"] == pending
-                  and cp["next_request"] == receipt)
+                  and cp["image_qa"] == evidence and cp["image_qa_history"] == history + [evidence]
+                  and cp["next_stage"] == pending and cp["next_request"] == (None if exhausted else receipt)
+                  and (not exhausted or cp.get("terminal_reason") == "P5_NATIVE_IMAGE_BUDGET_EXHAUSTED"))
     return {"phase": "SALY_P5_NATIVE_QA", "status": "RECORDED" if consistent else "READBACK_MISMATCH",
             "execution_id": execution_id, "checkpoint_seq": after["checkpoint_seq"],
             "next_stage": cp["next_stage"], "image_sha256": receipt["payload"]["image_sha256"],
-            "qa_sha256": receipt["sha256"], "operation_closed": False, "write_performed": True}, 0 if consistent else 1
+            "qa_sha256": receipt["sha256"], "run_status": after["status"],
+            "operation_closed": False, "write_performed": True}, 0 if consistent else 1
 
 
 def execute(req, call):
