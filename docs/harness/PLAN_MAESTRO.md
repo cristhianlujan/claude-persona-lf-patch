@@ -3,7 +3,7 @@
 **Fuente única de verdad** para continuar la construcción desde cualquier chat (Claude o GPT) sin reinterpretar. Este documento manda sobre conversaciones, handoffs y notas sueltas. Si algo de aquí contradice un chat, gana este documento; si está desactualizado, se corrige en un PR antes de seguir.
 
 - Última actualización: 2026-12-16 23:20 Lima (UTC−5).
-- Estado vivo (qué está en curso hoy): Issue fijado **"Plan maestro Harness"** en este repo.
+- Estado vivo (qué está en curso hoy): Issue **#6045 "Plan maestro Harness"** (fijado).
 - Repo: `cristhianlujan/claude-persona-lf-patch`. Supabase: proyecto `mhwmirqcgxxukpctffuv`.
 - Anexos en este repo:
   - Diseño de reglas como datos: [arquitectura/reglas_como_datos_v1.md](arquitectura/reglas_como_datos_v1.md)
@@ -164,7 +164,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | R04 | Revisión por paso v2 (Merkle, coexiste con la v1), `creator_step_invalidated_v1` y `lf_creator_pinned_context_v2` | #6040 | APROBADO | R03 | Train después de #6038 |
 | R09 | Recibo SUBSCRIPTION_OBSERVED y `lf_skill_subscription_metrics_v1` | #6042 | EN REVISIÓN | R06 | Sincronizar y mostrar R09_BRIDGE_REGRESSION_PASS; luego el OK del dueño |
 | DOC | Documentación de consumo: reglas_como_datos y creator_flexible | #6043, #6044 | APROBADO por el dueño | — | Respuestas completas en los ejemplos; luego el Train |
-| PM | Este plan maestro | (este PR) | EN REVISIÓN | — | Traspaso sin cambio funcional |
+| PM | Este plan maestro (estado vivo en el Issue #6045) | #6046 | EN REVISIÓN | — | Traspaso sin cambio funcional |
 | P2c | Las 3 reglas ENF_CI_* propuestas, juzgadas y promovidas por Issue (sombra de 14 días) | Issues | PENDIENTE | P2b, P2j | Orden §9.1 |
 | R05 | Reglas CREATOR_STEP en MODULO.CREATOR (acíclico, juez obligatorio, retirar solo con sucesor) | ruta de reglas | PENDIENTE | P2j, R03 | Orden §9.2 |
 | R07 | Motor de creación genérico con recetas (R07a, R07b, R07c) | — | PENDIENTE | P2j, R06, R08 | Orden §9.3 |
