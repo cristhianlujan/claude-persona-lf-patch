@@ -95,6 +95,31 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID"):
                 self.check()
 
+    def test_p5a_agent_resolution_issue_transport(self):
+        import contextlib
+        import io
+        data={"schema_version":"LF_HARNESS_LIFECYCLE_REQUEST_V1","op":"agent_resolve",
+              "execution_id":"EXEC-P5A","lane":"lane:variant","owner":"owner:variant"}
+        self.event["issue"]["body"]=json.dumps(data)
+        req=self.check()
+        self.assertEqual(req["payload"],{k:v for k,v in data.items() if k!="schema_version"})
+        with patch.dict(os.environ,self.env,clear=True):
+            mod=runpy.run_path(str(SCRIPT),run_name="agent_resolve_test")
+            def edge(url,body,headers):
+                self.assertEqual(body,{"action":"harness_lifecycle_v1",**req["payload"]})
+                return 200,{"outcome":"RESOLVED","op":"agent_resolve","effect_authority":False,
+                    "result":{"schema_version":"LF_HARNESS_AGENT_RESOLUTION_V1","outcome":"RESOLVED",
+                    "execution_id":data["execution_id"],"lane":data["lane"],"effect_authority":False,
+                    "component":{"component_code":"fixture"},"validation_report":{"verdict":"PASS"}}}
+            with (patch.dict(mod["main"].__globals__,{"call_json":edge,"oidc":lambda:"fixture-token"}),
+                  patch.object(Path,"cwd",return_value=Path(self.tmp.name)),contextlib.redirect_stdout(io.StringIO())):
+                self.assertEqual(mod["main"](req),0)
+                self.assertTrue(json.loads((Path(self.tmp.name)/"profile-native-continuation.json").read_text())["verified"])
+        for extra in ({"p_caller":{}},{"activation_id":1},{"lane":"!bad"},{"owner":"?"}):
+            self.event["issue"]["body"]=json.dumps({**data,**extra})
+            with self.assertRaisesRegex(ValueError,"PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID"):
+                self.check()
+
     def test_p3b_ci_tick_parser_only_run_id(self):
         data={"schema_version":"LF_HARNESS_LIFECYCLE_REQUEST_V1","op":"transition_decide",
               "execution_id":"EXEC-P3B","step_id":"intake","event":"ENTER","ci_run_id":"9001"}
