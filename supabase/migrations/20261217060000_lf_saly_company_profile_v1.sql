@@ -174,6 +174,7 @@ BEGIN
   ('POSICIONAMIENTO',1,'SOURCED','SALY conecta disponibilidad salarial, claridad y progreso personal.','SALY_BRANDBOOK_v1.md §1',NULL),
   ('POSICIONAMIENTO',2,'SOURCED','Confianza inteligente para tu progreso.','SALY_BRANDBOOK_v1.md, Dirección',NULL),
   ('POSICIONAMIENTO',3,'CONFIRMED','Filosofía: SALY se adapta a las necesidades de la empresa y de sus trabajadores.','Dictado del propietario, 17/12/2026',NULL),
+  ('POSICIONAMIENTO',4,'CONFIRMED','Intención del propietario: que las comisiones de SALY sean siempre las más bajas del mercado.','Dictado del propietario, 17/12/2026',NULL),
   ('TONO',1,'SOURCED','Claro, humano, concreto.','SALY_BRANDBOOK_v1.md §1',NULL),
   ('AFIRMACIONES_PROHIBIDAS',1,'SOURCED','No prometer beneficios financieros sin sustento contractual y medición.','SALY_BRANDBOOK_v1.md §1',NULL),
   ('AFIRMACIONES_PROHIBIDAS',2,'SOURCED','«Sin impactar tu flujo de caja» requiere validar el modelo de fondeo y las condiciones del cliente antes de publicarse.','SALY_BRANDBOOK_v1.md §6 Deck',NULL),
@@ -182,7 +183,9 @@ BEGIN
   ('AFIRMACIONES_PROHIBIDAS',5,'CONFIRMED','No mencionar en piezas públicas el cerca de 10% anual que gana la empresa con SALY Financiamiento: es información de venta B2B que se entrega aparte, de forma exclusiva a la empresa.','Dictado del propietario, 17/12/2026',NULL),
   ('AFIRMACIONES_PROHIBIDAS',6,'CONFIRMED','No usar en piezas públicas los nombres internos del sistema: STEPS, INSTANT ni One-Shot (semanal, mensual o monto fijo). Usar solo el nombre comercial de cada modalidad.','Dictado del propietario, 17/12/2026',NULL),
   ('AFIRMACIONES_PROHIBIDAS',7,'SOURCED','No mostrar montos de comisión en piezas mientras la tabla completa de comisiones esté pendiente.','Regla provisional: tabla de comisiones pendiente, 17/12/2026',NULL),
-  ('AFIRMACIONES_PERMITIDAS',1,'PENDING',NULL,NULL,'¿Qué afirmaciones sobre SALY están aprobadas para publicar?')
+  ('AFIRMACIONES_PROHIBIDAS',8,'CONFIRMED','No decir «sin intereses»: SALY cobra comisión.','Dictado del propietario, 17/12/2026',NULL),
+  ('AFIRMACIONES_PROHIBIDAS',9,'SOURCED','No publicar «la comisión más baja del mercado» hasta tener una comparación con la competencia que lo respalde.','Regla provisional: intención sin comparación de respaldo, 17/12/2026',NULL),
+  ('AFIRMACIONES_PERMITIDAS',1,'PENDING',NULL,NULL,'¿Se puede decir «sin trámites»? ¿Qué otras afirmaciones sobre SALY están aprobadas para publicar?'),
  ) x(f,o,s,t,src,q);
  UPDATE saly.company_profiles SET state='SEALED' WHERE id=v_id;
 END $seed$;
@@ -193,7 +196,7 @@ BEGIN
  v:=saly.company_profile_v1('SALY-001');
  IF v->>'version_label'<>'v1' OR jsonb_array_length(v->'pending')<>2
  OR (SELECT count(*) FROM jsonb_object_keys(v->'fields'))<>7
- OR (SELECT count(*) FROM saly.company_profile_fields)<>45
+ OR (SELECT count(*) FROM saly.company_profile_fields)<>48
  OR (SELECT count(*) FROM saly.company_profiles)<>1
  THEN RAISE EXCEPTION 'SALY_COMPANY_PROFILE_SEED_DRIFT'; END IF;
  IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
