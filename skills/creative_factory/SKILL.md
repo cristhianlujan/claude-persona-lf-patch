@@ -65,13 +65,13 @@ Un pedido a la vez. Una imagen por pedido. No continuar con otro pedido sin orde
 
 ## Piezas SALY P5 desde un pedido en texto (generador nativo del chat)
 
-Cuando el dueño pide una pieza SALY en texto (por ejemplo «Crea una pieza para… Usando SALY P5»), no hay `order_id`: se usa el ejecutable `scripts/saly_p5_run_v1.py`.
+Cuando el dueño pide una pieza SALY en texto (por ejemplo «Crea una pieza para… Usando SALY P5»), no hay `order_id`: se usa exclusivamente el ejecutor propio `scripts/saly_p5_executor_v1.py`, operación `EJECUCION_P5_SALY`. Reutiliza el transporte Issue/OIDC/Edge del Harness, no la lógica ni las ejecuciones de EJECUCION_PERFIL_LF. No usar el ejecutable local de #6057 ni generar directamente una imagen.
 
-1. `python3 scripts/saly_p5_run_v1.py start "<pedido literal>" --state run.json`. Devuelve el primer paso (COPY) con su request.
-2. Responder cada paso en el chat como el rol que pide el request y pasarlo con `answer --state run.json --response respuesta.json`. El orden es COPY, LANGUAGE_REVIEW, STRATEGY, ART_EXPLORATION_V3, ART_SELECTION_V3, ART_BLUEPRINT y SPECIALIZED_REVIEW (hasta 3 intentos). Cada respuesta pasa por el control de su etapa; si falla, no se guarda y se corrige.
-3. Con el juez en PASS, el ejecutable entrega IMAGE_PROMPT: un solo prompt ya verificado (textos literales, 1080 × 1350 px, sin nombres internos ni términos prohibidos por la ficha).
-4. Generar la imagen con el generador de imágenes nativo del chat usando ese prompt, con el logo oficial (asset 9) adjunto. No cambiar ni agregar textos al prompt.
-5. Revisar la imagen contra los textos del prompt antes de entregarla. Esta imagen no se registra en `saly.creative_renders_v1`; si hace falta registrarla, va por el canal de esta skill.
+1. Comprobar que el ejecutor y sus RPC estén publicados por el Merge Train. Abrir un único Issue con etiqueta `lf-profile-resume-governed` y cuerpo JSON crudo exacto: `{"schema_version":"LF_SALY_P5_RUN_REQUEST_V1","request_text":"<pedido literal>"}`. El texto admite hasta 180 caracteres; si no cumple el contrato, no truncarlo ni reformularlo silenciosamente.
+2. Leer el recibo del workflow correspondiente al Issue y el estado de esa ejecución `EXEC-SALY-P5-...` mediante SELECT autorizado de `lf_operation_execution`, filtrando por `operation_code='EJECUCION_P5_SALY'` y el ID exacto. Verificar `IN_PROGRESS`, `checkpoint_seq`, `checkpoint_payload.next_stage` y el request de la etapa. No reutilizar una corrida histórica por coincidencia de texto.
+3. GPT responde nativamente al request exacto de cada etapa en el chat, como el rol indicado. Enviar un Issue por respuesta con la misma etiqueta y cuerpo JSON crudo `{"schema_version":"LF_SALY_P5_STEP_REQUEST_V1","execution_id":"<ID exacto>","stage":"<next_stage>","response":{...}}`. El orden es COPY, LANGUAGE_REVIEW, STRATEGY, ART_EXPLORATION_V3, ART_SELECTION_V3, ART_BLUEPRINT, SPECIALIZED_REVIEW (máximo tres evaluaciones). Leer el resultado del workflow y hacer readback del mismo ID y checkpoint antes de avanzar; si REJECTED, corregir la etapa sin abrir otra corrida. No inventar PASS ni respuestas, ni reiniciar el presupuesto del juez.
+4. Solo con la cadena completada y el IMAGE_PROMPT almacenado en `checkpoint_payload.image_prompt`, consumir el prompt validado y adjuntar el logo oficial (asset 9) al generador nativo del chat. No sustituir, cambiar ni agregar textos al prompt. Si el prompt exacto o el logo no se pueden consumir, reportar el bloqueo, sin render alternativo.
+5. Revisar la imagen realmente generada contra los textos, identidad y composición del prompt antes de entregarla. El cierre de la cadena cognitiva no acredita por sí mismo la generación ni el QA visual. Esta imagen no se registra en `saly.creative_renders_v1`; si hace falta registrarla, va por el canal de esta skill.
 
 ## Criterios de diseño (obligatorios)
 
