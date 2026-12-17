@@ -80,13 +80,13 @@ BEGIN
     OR v.result#>>'{validation_report,verdict}' IS DISTINCT FROM 'PASS' THEN RAISE EXCEPTION 'P5A_VARIANT %',v.result; END IF;
   ELSE
    IF v.result->>'outcome' IS DISTINCT FROM 'FAIL' OR v.result->'component' IS DISTINCT FROM 'null'::jsonb
-    OR coalesce(v.result->>'action','')='' OR v.result->>'code' IS DISTINCT FROM CASE v.name
+    OR coalesce(v.result->>'action','')='' OR v.result->>'code' IS DISTINCT FROM (CASE v.name
       WHEN 'foreign_lane' THEN 'GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH'
       WHEN 'foreign_owner' THEN 'GOVERNANCE_APPROVAL_AGENT_OWNER_MISMATCH'
       WHEN 'foreign_both' THEN 'GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH'
       WHEN 'foreign_caller' THEN 'GOVERNANCE_APPROVAL_AGENT_CALLER_MISMATCH'
       WHEN 'ambiguous' THEN 'DEPENDENCIES_AGENT_COMPONENT_AMBIGUOUS'
-      ELSE 'DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE' END
+      ELSE 'DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE' END)
     THEN RAISE EXCEPTION 'P5A_REJECTION % %',v.name,v.result; END IF;
   END IF;
   rep:=CASE WHEN v.name='bad_descriptor' THEN v.result ELSE v.result->'validation_report' END;
