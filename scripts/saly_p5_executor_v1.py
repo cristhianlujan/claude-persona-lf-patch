@@ -196,7 +196,7 @@ def native_logo_preflight(handoff, logo_bytes):
     p = handoff["payload"]
     chain.require(handoff == chain.seal(p) and p["schema"] == "SALY_P5_NATIVE_IMAGE_HANDOFF_V1",
                   "P5_NATIVE_HANDOFF_DRIFT")
-    chain.require(isinstance(logo_bytes, bytes) and logo_bytes.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+    chain.require(isinstance(logo_bytes, bytes) and logo_bytes.startswith(b"\x89PNG\r\n\x1a\n"),
                   "P5_NATIVE_LOGO_PNG_REQUIRED")
     digest = hashlib.sha256(logo_bytes).hexdigest()
     chain.require(digest == p["logo_attachment"]["sha256"], "P5_NATIVE_LOGO_DIGEST_MISMATCH")
@@ -204,6 +204,74 @@ def native_logo_preflight(handoff, logo_bytes):
                        "logo_sha256": digest, "size_bytes": len(logo_bytes),
                        "asset_verified": True, "attachment_attested": False,
                        "dispatch_attested": False, "effect_authority": False})
+
+
+def native_image_qa_request(handoff, logo_bytes, image_bytes):
+    """Prepare the existing judge's criteria for actual bytes, not a renderer receipt."""
+    from saly_creative_cognition_v44 import png_dimensions, QUESTIONS
+    logo_receipt = native_logo_preflight(handoff, logo_bytes)
+    p = handoff["payload"]
+    chain.require(p["image_prompt"] == chain.seal(p["image_prompt"]["payload"]),
+                  "P5_NATIVE_PROMPT_SEAL")
+    chain.require(isinstance(image_bytes, bytes) and 0 < len(image_bytes) <= 25 * 1024 * 1024,
+                  "P5_NATIVE_IMAGE_BYTES_REQUIRED")
+    try:
+        dimensions = png_dimensions(image_bytes)
+    except (OSError, ValueError, SyntaxError) as exc:
+        raise ValueError("P5_NATIVE_IMAGE_PNG_INVALID") from exc
+    image_sha = hashlib.sha256(image_bytes).hexdigest()
+    chain.require(image_sha != logo_receipt["payload"]["logo_sha256"], "P5_NATIVE_IMAGE_IS_LOGO")
+    prompt = p["image_prompt"]["payload"]
+    tech = chain.seal({"schema": "SALY_P5_NATIVE_IMAGE_TECHNICAL_V1", "image_sha256": image_sha,
+                       "size_bytes": len(image_bytes), "dimensions": dimensions,
+                       "dimensions_match": dimensions == p["dimensions"],
+                       "logo_preflight_sha256": logo_receipt["sha256"],
+                       "dispatch_attested": False, "pixel_logo_fidelity_attested": False,
+                       "ocr_executed": False, "effect_authority": False})
+    return chain.seal({"schema": "SALY_P5_NATIVE_IMAGE_QA_REQUEST_V1",
+                       "role": "NATIVE_VISUAL_JUDGE", "handoff_sha256": handoff["sha256"],
+                       "execution_id": p["execution_id"], "checkpoint_seq": p["checkpoint_seq"],
+                       "image_sha256": image_sha, "technical": tech,
+                       "image_prompt": deepcopy(p["image_prompt"]),
+                       "references": [{"sha256": p["logo_attachment"]["sha256"], "kind": "OFFICIAL_LOGO"}],
+                       "questions": deepcopy(QUESTIONS), "expected_texts": deepcopy(prompt["texts"]),
+                       "instruction": "Inspecciona el PNG real y el logo de referencia. Evalúa los criterios existentes; "
+                                      "transcribe los textos visibles y registra cualquier literal extra o ausente. "
+                                      "No afirmes que el generador recibió el prompt exacto o el logo solo por la imagen. "
+                                      "Si no puedes inspeccionar un criterio, usa UNVERIFIED. No autorices publicación.",
+                       "response_fields": ["schema", "request_sha256", "image_sha256", "criteria",
+                                           "observed_texts", "unexpected_texts"],
+                       "effect_authority": False})
+
+
+def native_image_qa_accept(handoff, logo_bytes, image_bytes, request, response):
+    """Recompute byte evidence, reuse the visual judge validator; never certify dispatch."""
+    from saly_creative_cognition_v44 import validate_visual_findings, exact
+    chain.require(request == native_image_qa_request(handoff, logo_bytes, image_bytes),
+                  "P5_NATIVE_QA_REQUEST_DRIFT")
+    p = request["payload"]
+    exact(response, p["response_fields"], "P5_NATIVE_QA_RESPONSE_FIELDS")
+    chain.require(response["schema"] == "SALY_P5_NATIVE_IMAGE_QA_RESPONSE_V1"
+                  and response["request_sha256"] == request["sha256"]
+                  and response["image_sha256"] == p["image_sha256"], "P5_NATIVE_QA_BINDING")
+    defects = validate_visual_findings(response["criteria"], p["image_sha256"],
+                                      p["technical"]["sha256"], p["references"])
+    for key in ("observed_texts", "unexpected_texts"):
+        chain.require(isinstance(response[key], list) and all(isinstance(x, str) and x.strip()
+                      for x in response[key]), "P5_NATIVE_QA_TEXT_FIELDS")
+    if sorted(response["observed_texts"]) != sorted(p["expected_texts"]) or response["unexpected_texts"]:
+        defects.append("COPY_LITERAL_MISMATCH")
+    if not p["technical"]["payload"]["dimensions_match"]:
+        defects.append("IMAGE_DIMENSIONS_MISMATCH")
+    return chain.seal({"schema": "SALY_P5_NATIVE_IMAGE_QA_RECEIPT_V1",
+                       "state": "CORRECT" if defects else "REVIEW_ACCEPTED_CANDIDATE",
+                       "execution_id": p["execution_id"], "checkpoint_seq": p["checkpoint_seq"],
+                       "handoff_sha256": p["handoff_sha256"], "request_sha256": request["sha256"],
+                       "image_sha256": p["image_sha256"], "technical": deepcopy(p["technical"]),
+                       "review": deepcopy(response), "unresolved": sorted(set(defects)),
+                       "next_action": "CORRECT_IMAGE" if defects else "VERIFY_NATIVE_DISPATCH_AND_PERSISTENCE",
+                       "dispatch_attested": False, "independent_judge_attested": False,
+                       "operation_closed": False, "effect_authority": False})
 
 
 def execute(req, call):

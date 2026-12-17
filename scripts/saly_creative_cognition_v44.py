@@ -191,25 +191,19 @@ def render_candidate(spec, references, prepared, out_png, out_receipt, previous_
     receipt = json.loads(Path(out_receipt).read_text())
     return bind_render(prepared,png,receipt)
 
-def assess(prepared, candidate, png, receipt, review, previous=None):
-    """Semantic observations from the authorized judge; deterministic validation only."""
-    p = unseal(prepared); c = unseal(candidate); ctx = p["context"]
-    require(bind_render(prepared,png,receipt)==candidate, "COGNITION_CANDIDATE_CHANGED")
-    exact(review, ("schema","candidate_sha256","candidate_envelope_sha256","criteria","comparison"),
-          "COGNITION_REVIEW_SCHEMA")
-    require(review["schema"]==VERSION and review["candidate_sha256"]==c["candidate_sha256"]
-            and review["candidate_envelope_sha256"]==candidate["sha256"], "COGNITION_REVIEW_BINDING")
-    exact(review["criteria"], QUESTIONS, "COGNITION_REVIEW_COVERAGE")
+def validate_visual_findings(criteria, candidate_sha256, receipt_sha256, references):
+    """Shared visual finding validator; no inference or publication authority."""
+    exact(criteria, QUESTIONS, "COGNITION_REVIEW_COVERAGE")
     defects = []
-    for dimension, finding in review["criteria"].items():
+    for dimension, finding in criteria.items():
         exact(finding, ("status","observation","region","cause","confidence","correction","evidence_refs"),
               "COGNITION_FINDING_SCHEMA")
         require(finding["status"] in ("PASS","DEFECT","UNVERIFIED") and note(finding["observation"])
                 and note(finding["region"]) and isinstance(finding["evidence_refs"],list)
                 and all(hash_ok(x) for x in finding["evidence_refs"])
                 and len(set(finding["evidence_refs"]))==len(finding["evidence_refs"])
-                and c["candidate_sha256"] in finding["evidence_refs"]
-                and set(finding["evidence_refs"]) <= {c["candidate_sha256"],c["receipt_sha256"],*[r["sha256"] for r in ctx["references"]]},
+                and candidate_sha256 in finding["evidence_refs"]
+                and set(finding["evidence_refs"]) <= {candidate_sha256,receipt_sha256,*[r["sha256"] for r in references]},
                 "COGNITION_FINDING_EVIDENCE")
         if finding["status"] != "PASS":
             require(finding["cause"] in ("DESIGN","RENDER","TRANSPORT","REFERENCE","CONTRACT","UNKNOWN")
@@ -221,10 +215,22 @@ def assess(prepared, candidate, png, receipt, review, previous=None):
         else:
             require(finding["cause"] is None and finding["confidence"] is None and finding["correction"] is None,
                     "COGNITION_PASS_HAS_DEFECT")
-    ref = review["criteria"]["REFERENCE_FIDELITY"]
+    ref = criteria["REFERENCE_FIDELITY"]
     if ref["status"]=="PASS":
-        require(any(r["sha256"] in ref["evidence_refs"] and r["sha256"]!=c["candidate_sha256"] for r in ctx["references"]),
+        require(any(r["sha256"] in ref["evidence_refs"] and r["sha256"]!=candidate_sha256 for r in references),
                 "COGNITION_REFERENCE_UNVERIFIED")
+    return defects
+
+
+def assess(prepared, candidate, png, receipt, review, previous=None):
+    """Semantic observations from the authorized judge; deterministic validation only."""
+    p = unseal(prepared); c = unseal(candidate); ctx = p["context"]
+    require(bind_render(prepared,png,receipt)==candidate, "COGNITION_CANDIDATE_CHANGED")
+    exact(review, ("schema","candidate_sha256","candidate_envelope_sha256","criteria","comparison"),
+          "COGNITION_REVIEW_SCHEMA")
+    require(review["schema"]==VERSION and review["candidate_sha256"]==c["candidate_sha256"]
+            and review["candidate_envelope_sha256"]==candidate["sha256"], "COGNITION_REVIEW_BINDING")
+    defects = validate_visual_findings(review["criteria"], c["candidate_sha256"], c["receipt_sha256"], ctx["references"])
     if previous is None:
         require(c["attempt"]==1 and review["comparison"] is None,"COGNITION_COMPARISON_REQUIRED")
     else:

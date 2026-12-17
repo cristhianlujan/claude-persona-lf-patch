@@ -195,11 +195,62 @@ class P5RunTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "P5_NATIVE_LOGO_PNG_REQUIRED"):
             executor.native_logo_preflight(handoff, b"not a png")
         with self.assertRaisesRegex(ValueError, "P5_NATIVE_LOGO_DIGEST_MISMATCH"):
-            executor.native_logo_preflight(handoff, b"\\x89PNG\\r\\n\\x1a\\nwrong")
+            executor.native_logo_preflight(handoff, b"\x89PNG\r\n\x1a\nwrong")
         tampered = copy.deepcopy(handoff)
         tampered["payload"]["logo_attachment"]["sha256"] = "0" * 64
         with self.assertRaisesRegex(ValueError, "P5_NATIVE_HANDOFF_DRIFT"):
             executor.native_logo_preflight(tampered, b"")
+
+    def test_candidate_native_image_qa_bytes_and_judge_binding(self):
+        # Synthetic PNGs and observations test mechanics only, never native attestation.
+        import hashlib
+        import struct
+        import zlib
+        import saly_p5_executor_v1 as executor
+        from saly_creative_cognition_v44 import QUESTIONS
+        def png(w, h):
+            def chunk(kind, data):
+                return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+            raw = (b"\x00" + b"\xff\xff\xff" * w) * h
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+        # The test locator is deliberately synthetic. The approved production logo is not in Git.
+        logo = png(2, 2)
+        image = png(1080, 1350)
+        prompt = copy.deepcopy(run.replay(state())["result"]["payload"])
+        prompt["logo_attachment"]["sha256"] = hashlib.sha256(logo).hexdigest()
+        handoff = seal({"schema": "SALY_P5_NATIVE_IMAGE_HANDOFF_V1", "execution_id": "EXEC-SALY-P5-1-123456789abc",
+                        "checkpoint_seq": 10, "image_prompt": seal(prompt),
+                        "logo_attachment": prompt["logo_attachment"], "dimensions": [1080, 1350]})
+        req = executor.native_image_qa_request(handoff, logo, image)
+        p = req["payload"]
+        self.assertTrue(p["technical"]["payload"]["dimensions_match"])
+        self.assertEqual(p["image_sha256"], hashlib.sha256(image).hexdigest())
+        self.assertFalse(p["technical"]["payload"]["ocr_executed"])
+        response = {"schema": "SALY_P5_NATIVE_IMAGE_QA_RESPONSE_V1", "request_sha256": req["sha256"],
+                    "image_sha256": p["image_sha256"], "observed_texts": p["expected_texts"],
+                    "unexpected_texts": [], "criteria": {
+                        k: {"status": "PASS", "observation": "Observación sintética de prueba.",
+                            "region": "Área de prueba completa.", "cause": None, "confidence": None,
+                            "correction": None, "evidence_refs": [p["image_sha256"]]} for k in QUESTIONS}}
+        response["criteria"]["REFERENCE_FIDELITY"]["evidence_refs"].append(hashlib.sha256(logo).hexdigest())
+        result = executor.native_image_qa_accept(handoff, logo, image, req, response)["payload"]
+        self.assertEqual(result["state"], "REVIEW_ACCEPTED_CANDIDATE")
+        self.assertFalse(result["operation_closed"])
+        self.assertFalse(result["dispatch_attested"])
+        wrong = copy.deepcopy(response)
+        wrong["observed_texts"] = []
+        self.assertIn("COPY_LITERAL_MISMATCH", executor.native_image_qa_accept(handoff, logo, image, req, wrong)["payload"]["unresolved"])
+        wrong = copy.deepcopy(response)
+        wrong["criteria"]["COMPOSITION"].update(status="DEFECT", cause="DESIGN", confidence="HYPOTHESIS",
+                                                correction="Corregir la composición de prueba.")
+        self.assertEqual(executor.native_image_qa_accept(handoff, logo, image, req, wrong)["payload"]["state"], "CORRECT")
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_QA_REQUEST_DRIFT"):
+            executor.native_image_qa_accept(handoff, logo, png(1080, 1080), req, response)
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_IMAGE_PNG_INVALID"):
+            executor.native_image_qa_request(handoff, logo, b"not an image")
+        wrong_size = executor.native_image_qa_request(handoff, logo, png(1080, 1080))
+        self.assertFalse(wrong_size["payload"]["technical"]["payload"]["dimensions_match"])
 
     def test_candidate_positive_fixture_preserves_prompt(self):
         old = state()
