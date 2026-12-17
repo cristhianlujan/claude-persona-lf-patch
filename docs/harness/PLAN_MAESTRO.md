@@ -170,6 +170,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | R07 | Motor de creación genérico con recetas (R07a, R07b, R07c) | — | PENDIENTE | P2j, R06, R08 | Orden §9.3 |
 | P3 | D06 consume el paquete de su nodo (heredado de ETAPA.ADMISION); E5: un resultado no clasificado se trata como ESPERAR | — | PENDIENTE | P2c y que D06 no tenga corridas ni CLAIM de la revisión anterior | Orden §9.4 |
 | P4 | Validación en vivo: D06 corre por paso los mismos validadores de PASE, según el nodo | — | PENDIENTE | P3 | Orden §9.4 |
+| P5 | **Trabajo de agentes externos como ejecución del Harness** (aprobado por el dueño 2026-12-16 23:15 Lima): cualquier agente (GPT, Claude, Codex u otro) y cualquier operación corre como ejecución con carril declarado; D06 la despacha y continúa, D07 la repara; sin "continuar" humano | — | PENDIENTE (prioridad alta) | P3, P4 | Orden §9.5 |
 | D07h | Migrar `terminal_readback` de D07 al helper `validation_report` | — | PENDIENTE | D07 sin corridas | Su propio PR |
 | CUT | Corte de `lf_operation_revision_sha256` de v1 a v2 | — | PENDIENTE (decide el dueño, por dato) | R04 | Proponer con evidencia |
 | M1/M2 | Mejora 1 (medición honesta por intento) y mejora 2 (cápsula de políticas desde el manifest) | — | PENDIENTE | — | Ver `estado_del_arte_2026_brechas` |
@@ -232,6 +233,13 @@ Todos aplican además el checklist de la §8.
   - Los mismos validadores de PASE corren por paso, según el nodo.
   - Ante una falla, devuelven todos los FAIL con su acción.
   - Hay una sola fuente: no se duplica la lógica de CI.
+- **P5**
+  - Es genérico: ningún literal de agente ni de operación. El agente se declara como dato (carril `lf_execution_owner_declare_v1`, tipo de agente en un registro existente) y la operación es cualquiera con contrato.
+  - El agente externo recibe su siguiente paso por una ruta autorizada (Issue a OIDC o Edge) y entrega su resultado con un recibo G05. No hay un prompt manual en el medio.
+  - D06 detecta una ejecución sin avance (lease vencido, CI pendiente o resultado no clasificado) y la re-despacha o espera según las reglas del Núcleo, sin cerrar el turno.
+  - D07 repara la falla acotada y escala al dueño solo lo que exige su decisión, con código y acción.
+  - El presupuesto, los reintentos y la profundidad son datos del Núcleo.
+  - Prueba E2E: un frente de construcción real (por ejemplo, la siguiente pieza R) avanza de un paso al siguiente sin que nadie escriba "continuar". Se mide cuántos pasos avanzaron solos sobre el total.
 - **DOC**
   - Sigue la plantilla tipo API: encabezado; por función, firma, estado, parámetros, respuesta, errores con su acción, permisos y ciclo de vida, y ejemplos de OK y de error con la respuesta completa.
 
@@ -311,6 +319,15 @@ Todas empiezan con `[AAAA-MM-DD HH:MM Lima]` y con: "Lee docs/harness/PLAN_MAEST
 > P4: D06 corre por paso los mismos validadores que PASE, seleccionados por nodo, acumulando todos los FAIL con su acción. No dupliques la lógica de CI: la fuente es una sola.
 >
 > Cada uno en su PR, con pruebas de no regresión. Actualiza el plan maestro.
+
+**9.5 Chat Reglas: P5, agentes externos como ejecución del Harness** (después de P4)
+> Diseña e implementa, en PR separados, la ruta genérica para que el trabajo de cualquier agente externo (GPT, Claude, Codex u otro) sobre cualquier operación corra como ejecución del Harness:
+> 1. Inventario de lo que ya existe: carriles (`private.lf_execution_lane_v1`, `lf_execution_owner_declare_v1`), cola de despacho (`lf_harness_dispatch_tick_v1`), claim/lease, continuación nativa y la ruta Issue a OIDC. Reutiliza; no crees tablas sin probar que lo existente no alcanza.
+> 2. El contrato del agente externo: cómo recibe el siguiente paso (paquete de contexto acotado) y cómo entrega el resultado (recibo G05), por una ruta autorizada.
+> 3. D06 aplica las reglas del Núcleo para continuar, esperar o re-despachar sin cerrar el turno, y D07 repara.
+> 4. Prueba E2E con un frente real, sin "continuar" humano.
+>
+> Cumple los criterios P5 de la §7. Actualiza el plan maestro. Responde con SHA, PR y checks.
 
 ## 10. Datos operativos útiles
 
