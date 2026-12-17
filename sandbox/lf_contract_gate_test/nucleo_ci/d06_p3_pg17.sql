@@ -77,10 +77,10 @@ BEGIN
  -- Additional rules effective in MODULO.D06, isolated after the P2b cases.
  -- Control 19 requires TRANSVERSAL at AMBITO/GLOBAL; use ETAPA.ADMISION/HEREDA,
  -- exactly as the published P2b route, rather than bypassing the proposal gate.
- -- They match mutually exclusive CI ages of terminal success. Both use the
+ -- They match terminal success below and at/above the existing CI age parameter. Both use the
  -- existing fact catalog and G05 projector; no change to the official rules.
  FOR case0 IN SELECT value FROM jsonb_array_elements(
-  '[{"name":"block","effect":"BLOQUEAR","age":1},{"name":"permit","effect":"PERMITIR","age":2}]'::jsonb) LOOP
+  '[{"name":"block","effect":"BLOQUEAR","op":"<","offset":-1,"other":0},{"name":"permit","effect":"PERMITIR","op":">=","offset":0,"other":-1}]'::jsonb) LOOP
   name0:=case0->>'name';
   payload:=(requests->0->'payload')||jsonb_build_object(
    'codigo','ZZT_P3_'||upper(name0),'clave','zzt_p3_'||name0,
@@ -89,11 +89,11 @@ BEGIN
    'titulo','Prueba aislada del efecto '||name0,
    'descripcion','Fixture aislado de proyección de efectos en PG17. No constituye regla oficial.',
    'condicion',jsonb_build_object('op','y','izq',jsonb_build_object('op','=','izq',jsonb_build_object('hecho','ci_observation_state'),'der',jsonb_build_object('lit','TERMINAL_PASS')),
-      'der',jsonb_build_object('op','=','izq',jsonb_build_object('hecho','ci_run_age_seconds'),'der',jsonb_build_object('lit',case0->'age'))),
+      'der',jsonb_build_object('op',case0->>'op','izq',jsonb_build_object('hecho','ci_run_age_seconds'),'der',jsonb_build_object('param','NUCLEO.CI_STALL_AFTER_SECONDS'))),
    'pruebas',jsonb_build_array(
-     jsonb_build_object('casuistica','SE_CUMPLE','entrada',jsonb_build_object('ci_observation_state','TERMINAL_PASS','ci_run_age_seconds',case0->'age'),'esperado',true),
-     jsonb_build_object('casuistica','NO_SE_CUMPLE','entrada',jsonb_build_object('ci_observation_state','TERMINAL_PASS','ci_run_age_seconds',3),'esperado',false),
-     jsonb_build_object('casuistica','NO_SE_CUMPLE','entrada',jsonb_build_object('ci_observation_state','NONTERMINAL','ci_run_age_seconds',case0->'age'),'esperado',false)),
+     jsonb_build_object('casuistica','SE_CUMPLE','entrada',jsonb_build_object('ci_observation_state','TERMINAL_PASS','ci_run_age_seconds',jsonb_build_object('param','NUCLEO.CI_STALL_AFTER_SECONDS','mas',case0->'offset')),'esperado',true),
+     jsonb_build_object('casuistica','NO_SE_CUMPLE','entrada',jsonb_build_object('ci_observation_state','TERMINAL_PASS','ci_run_age_seconds',jsonb_build_object('param','NUCLEO.CI_STALL_AFTER_SECONDS','mas',case0->'other')),'esperado',false),
+     jsonb_build_object('casuistica','NO_SE_CUMPLE','entrada',jsonb_build_object('ci_observation_state','NONTERMINAL','ci_run_age_seconds',jsonb_build_object('param','NUCLEO.CI_STALL_AFTER_SECONDS','mas',case0->'offset')),'esperado',false)),
    'aplicabilidad',jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','binding_state','BOUND','groups',jsonb_build_array(
     jsonb_build_object('condition_path','[]'::jsonb,'fact_resolver_refs',jsonb_build_object('ci_observation_state','CALLER_EVIDENCE/ci-run-observation/v1/ci_observation_state','ci_run_age_seconds','CALLER_EVIDENCE/ci-run-observation/v1/ci_run_age_seconds'),
     'moments',jsonb_build_array(jsonb_build_object('context',context0,'disposition','APPLICABLE_DUE'))))));
@@ -114,11 +114,11 @@ BEGIN
  SELECT max(exigible_desde) INTO at_case FROM plataforma.nucleo_regla_versiones
   WHERE regla IN ('ZZT_P3_BLOCK','ZZT_P3_PERMIT') AND estado='PUBLICADA';
  FOR case0 IN SELECT value FROM jsonb_array_elements(
-  '[{"name":"block","effect":"BLOQUEAR","age":1},{"name":"permit","effect":"PERMITIR","age":2}]'::jsonb) LOOP
+  '[{"name":"block","effect":"BLOQUEAR","op":"<","offset":-1,"other":0},{"name":"permit","effect":"PERMITIR","op":">=","offset":0,"other":-1}]'::jsonb) LOOP
   name0:=case0->>'name';
   BEGIN
    got:=private.lf_d06_package_enforcement_v1(context0,obs0||jsonb_build_object('status','completed','conclusion','success','observed_at',
-    to_char(('2026-12-01 00:00:00+00'::timestamptz+(case0->>'age')::int*interval '1 second') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')),
+    to_char(('2026-12-01 00:00:00+00'::timestamptz+(threshold0+(case0->>'offset')::int)*interval '1 second') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"')),
     subject0,at_case,at_case+interval '1 minute');
    ok:=got->>'decision'=case0->>'effect' AND got->'effect_authority'='false'::jsonb
     AND got->'legacy_gate_preserved'='true'::jsonb AND got->'terminal_response_allowed'='false'::jsonb
