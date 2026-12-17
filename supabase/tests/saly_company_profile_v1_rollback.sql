@@ -5,10 +5,10 @@ BEGIN;
 DO $t$
 DECLARE v jsonb; v_id bigint; v_lf bigint; ok boolean;
 BEGIN
- -- 1. Seeded SALY v1 reads back with 7 stated fields and 5 questions.
+ -- 1. Seeded SALY v1 reads back with all 8 fields stated and 1 open question.
  v:=saly.company_profile_v1('SALY-001');
  IF v->>'schema'<>'SALY_COMPANY_PROFILE_V1' OR v->>'version_label'<>'v1'
- OR jsonb_array_length(v->'pending')<>2 OR NOT (v->'fields' ? 'PRODUCTO') OR v->'fields' ? 'AFIRMACIONES_PERMITIDAS'
+ OR jsonb_array_length(v->'pending')<>1 OR NOT (v->'fields' ? 'PRODUCTO') OR v#>>'{fields,AFIRMACIONES_PERMITIDAS,0,status}'<>'CONFIRMED'
  OR v#>>'{fields,PRODUCTO,0,source}'<>'Dictado del propietario, 17/12/2026'
  OR v#>>'{fields,QUE_ES,0,source}'<>'saly.proyecto.objetivo'
  THEN RAISE EXCEPTION 'T1_SEED_READBACK'; END IF;
@@ -54,16 +54,16 @@ BEGIN
  SELECT id,'v2','prueba v2' FROM saly.proyecto WHERE codigo='SALY-001' RETURNING id INTO v_id;
  INSERT INTO saly.company_profile_fields(profile_id,field,ordinal,status,statement,source,pending_question)
  SELECT v_id,field,ordinal,
-        CASE WHEN field='AFIRMACIONES_PERMITIDAS' THEN 'CONFIRMED' ELSE status END,
-        CASE WHEN field='AFIRMACIONES_PERMITIDAS' THEN 'Dato de prueba confirmado.' ELSE statement END,
-        CASE WHEN field='AFIRMACIONES_PERMITIDAS' THEN 'PROPIETARIO (prueba)' ELSE source END,
-        CASE WHEN field='AFIRMACIONES_PERMITIDAS' THEN NULL ELSE pending_question END
+        CASE WHEN status='PENDING' THEN 'CONFIRMED' ELSE status END,
+        CASE WHEN status='PENDING' THEN 'Dato de prueba confirmado.' ELSE statement END,
+        CASE WHEN status='PENDING' THEN 'PROPIETARIO (prueba)' ELSE source END,
+        CASE WHEN status='PENDING' THEN NULL ELSE pending_question END
  FROM saly.company_profile_fields f JOIN saly.company_profiles p ON p.id=f.profile_id
  WHERE p.version_label='v1' AND p.project_id=(SELECT id FROM saly.proyecto WHERE codigo='SALY-001');
  UPDATE saly.company_profiles SET state='SEALED' WHERE id=v_id;
  v:=saly.company_profile_v1('SALY-001');
- IF v->>'version_label'<>'v2' OR jsonb_array_length(v->'pending')<>1
- OR v#>>'{fields,AFIRMACIONES_PERMITIDAS,0,status}'<>'CONFIRMED'
+ IF v->>'version_label'<>'v2' OR jsonb_array_length(v->'pending')<>0
+ OR v#>>'{fields,PRODUCTO,-1,statement}'<>'Dato de prueba confirmado.'
  OR saly.company_profile_v1('SALY-001','v1')->>'version_label'<>'v1'
  THEN RAISE EXCEPTION 'T6_LATEST_VERSION'; END IF;
 

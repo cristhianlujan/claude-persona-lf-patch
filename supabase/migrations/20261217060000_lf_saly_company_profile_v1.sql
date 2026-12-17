@@ -184,8 +184,8 @@ BEGIN
   ('AFIRMACIONES_PROHIBIDAS',6,'CONFIRMED','No usar en piezas públicas los nombres internos del sistema: STEPS, INSTANT ni One-Shot (semanal, mensual o monto fijo). Usar solo el nombre comercial de cada modalidad.','Dictado del propietario, 17/12/2026',NULL),
   ('AFIRMACIONES_PROHIBIDAS',7,'SOURCED','No mostrar montos de comisión en piezas mientras la tabla completa de comisiones esté pendiente.','Regla provisional: tabla de comisiones pendiente, 17/12/2026',NULL),
   ('AFIRMACIONES_PROHIBIDAS',8,'CONFIRMED','No decir «sin intereses»: SALY cobra comisión.','Dictado del propietario, 17/12/2026',NULL),
-  ('AFIRMACIONES_PROHIBIDAS',9,'SOURCED','No publicar «la comisión más baja del mercado» hasta tener una comparación con la competencia que lo respalde.','Regla provisional: intención sin comparación de respaldo, 17/12/2026',NULL),
-  ('AFIRMACIONES_PERMITIDAS',1,'PENDING',NULL,NULL,'¿Se puede decir «sin trámites»? ¿Qué otras afirmaciones sobre SALY están aprobadas para publicar?'),
+  ('AFIRMACIONES_PROHIBIDAS',9,'CONFIRMED','No decir «sin trámites»: primero la empresa tiene que firmar el convenio con SALY.','Dictado del propietario, 17/12/2026',NULL),
+  ('AFIRMACIONES_PERMITIDAS',1,'CONFIRMED','«La comisión más baja del mercado»: aprobada por el propietario para piezas. La comparación con la competencia que la respalda está a su cargo.','Dictado del propietario, 17/12/2026',NULL)
  ) x(f,o,s,t,src,q);
  UPDATE saly.company_profiles SET state='SEALED' WHERE id=v_id;
 END $seed$;
@@ -194,8 +194,8 @@ DO $postflight$
 DECLARE v jsonb;
 BEGIN
  v:=saly.company_profile_v1('SALY-001');
- IF v->>'version_label'<>'v1' OR jsonb_array_length(v->'pending')<>2
- OR (SELECT count(*) FROM jsonb_object_keys(v->'fields'))<>7
+ IF v->>'version_label'<>'v1' OR jsonb_array_length(v->'pending')<>1
+ OR (SELECT count(*) FROM jsonb_object_keys(v->'fields'))<>8
  OR (SELECT count(*) FROM saly.company_profile_fields)<>48
  OR (SELECT count(*) FROM saly.company_profiles)<>1
  THEN RAISE EXCEPTION 'SALY_COMPANY_PROFILE_SEED_DRIFT'; END IF;

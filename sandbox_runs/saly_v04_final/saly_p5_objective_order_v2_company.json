@@ -22,6 +22,13 @@
   "company_name": "Saly",
   "effect_authority": false,
   "fields": {
+   "AFIRMACIONES_PERMITIDAS": [
+    {
+     "source": "Dictado del propietario, 17/12/2026",
+     "statement": "«La comisión más baja del mercado»: aprobada por el propietario para piezas. La comparación con la competencia que la respalda está a su cargo.",
+     "status": "CONFIRMED"
+    }
+   ],
    "AFIRMACIONES_PROHIBIDAS": [
     {
      "source": "SALY_BRANDBOOK_v1.md §1",
@@ -57,6 +64,16 @@
      "source": "Regla provisional: tabla de comisiones pendiente, 17/12/2026",
      "statement": "No mostrar montos de comisión en piezas mientras la tabla completa de comisiones esté pendiente.",
      "status": "SOURCED"
+    },
+    {
+     "source": "Dictado del propietario, 17/12/2026",
+     "statement": "No decir «sin intereses»: SALY cobra comisión.",
+     "status": "CONFIRMED"
+    },
+    {
+     "source": "Dictado del propietario, 17/12/2026",
+     "statement": "No decir «sin trámites»: primero la empresa tiene que firmar el convenio con SALY.",
+     "status": "CONFIRMED"
     }
    ],
    "POSICIONAMIENTO": [
@@ -73,6 +90,11 @@
     {
      "source": "Dictado del propietario, 17/12/2026",
      "statement": "Filosofía: SALY se adapta a las necesidades de la empresa y de sus trabajadores.",
+     "status": "CONFIRMED"
+    },
+    {
+     "source": "Dictado del propietario, 17/12/2026",
+     "statement": "Intención del propietario: que las comisiones de SALY sean siempre las más bajas del mercado.",
      "status": "CONFIRMED"
     }
    ],
@@ -253,10 +275,6 @@
    ]
   },
   "pending": [
-   {
-    "field": "AFIRMACIONES_PERMITIDAS",
-    "question": "¿Qué afirmaciones sobre SALY están aprobadas para publicar?"
-   },
    {
     "field": "PRODUCTO",
     "question": "¿Cuál es la tabla completa de comisiones y su tope: S/ 1.500 o S/ 2.000?"
