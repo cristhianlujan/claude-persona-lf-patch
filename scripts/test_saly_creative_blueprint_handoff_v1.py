@@ -1107,7 +1107,7 @@ class BlueprintTest(unittest.TestCase):
         source=json.loads((ROOT/order).read_bytes())
         profile=validate_profile(source["company_profile"])
         self.assertEqual((profile["project_code"],profile["version_label"]),("SALY-001","v1"))
-        self.assertEqual([x["field"] for x in profile["pending"]],["AFIRMACIONES_PERMITIDAS","PRODUCTO"])
+        self.assertEqual([x["field"] for x in profile["pending"]],["AFIRMACIONES_PERMITIDAS"]+["PRODUCTO"]*4)
         bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
         receiver=SimpleNamespace(repo="owner/repo",head="a"*40)
         task={"source_sha256":{f"github://{receiver.repo}@{receiver.head}/{p}":sha256((ROOT/p).read_bytes()).hexdigest() for p in (order,identity_path)}}
@@ -1164,7 +1164,7 @@ class BlueprintTest(unittest.TestCase):
         bad["request_sha256"]=plain["sha256"]
         with self.assertRaisesRegex(ValueError,"COPY_CLAIMS"): accept_copy(plain,bad)
         # A profile with a field neither stated nor asked, or a pending row with text, is refused.
-        broken=copy.deepcopy(source); broken["company_profile"]["pending"]=broken["company_profile"]["pending"][:1]
+        broken=copy.deepcopy(source); broken["company_profile"]["pending"]=[x for x in broken["company_profile"]["pending"] if x["field"]!="AFIRMACIONES_PERMITIDAS"]
         with self.assertRaisesRegex(ValueError,"COMPANY_PROFILE_FIELD_MISSING"): bridge["copy_chain_request"](broken,{k:v for k,v in idn.items() if k!="company"})
         broken=copy.deepcopy(source); broken["company_profile"]["pending"][0]["statement"]="Hasta S/ 500"
         with self.assertRaisesRegex(ValueError,"COMPANY_PROFILE_PENDING"): bridge["copy_chain_request"](broken,{k:v for k,v in idn.items() if k!="company"})

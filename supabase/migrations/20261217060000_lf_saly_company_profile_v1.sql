@@ -1,7 +1,7 @@
 -- SALY / LF company profile v1: the company description the creative chain reads
 -- (copy, strategy and art direction), kept beside the design system in schema saly.
 -- Scope: two new private tables, one read function, and the SALY v1 seed.
--- Seed texts are copied from saly.proyecto.objetivo and SALY_BRANDBOOK_v1.md;
+-- Seed texts come from saly.proyecto.objetivo, SALY_BRANDBOOK_v1.md and the owner's dictation;
 -- what no source states is stored as PENDING with a question for the owner.
 -- Route only: ACT-0001 -> ACTUALIZACION_DB_LF -> LF Migration Merge Train exact-head.
 BEGIN;
@@ -128,27 +128,53 @@ REVOKE ALL ON SEQUENCE saly.company_profiles_id_seq FROM PUBLIC,anon,authenticat
 REVOKE ALL ON FUNCTION saly.company_profile_field_guard_v1(),saly.company_profile_guard_v1(),
  saly.company_profile_v1(text,text) FROM PUBLIC,anon,authenticated;
 
--- SALY v1 seed. Each SOURCED text is copied from the source it names.
+-- SALY v1 seed. SOURCED texts are copied from the source they name; CONFIRMED texts come
+-- from the owner's dictation of 17/12/2026; PENDING rows hold the questions still open.
 DO $seed$
 DECLARE v_id bigint;
 BEGIN
  INSERT INTO saly.company_profiles(project_id,version_label,provenance)
- SELECT id,'v1','Semilla v1 desde saly.proyecto.objetivo y SALY_BRANDBOOK_v1.md (base v0.4.6); los campos PENDING esperan confirmación del propietario.'
+ SELECT id,'v1','Semilla v1: saly.proyecto.objetivo, SALY_BRANDBOOK_v1.md (base v0.4.6) y dictado del propietario del 17/12/2026; los campos PENDING esperan su confirmación.'
  FROM saly.proyecto WHERE codigo='SALY-001' RETURNING id INTO v_id;
  INSERT INTO saly.company_profile_fields(profile_id,field,ordinal,status,statement,source,pending_question)
  SELECT v_id,f,o,s,t,src,q FROM (VALUES
   ('QUE_ES',1,'SOURCED',(SELECT objetivo FROM saly.proyecto WHERE codigo='SALY-001'),'saly.proyecto.objetivo',NULL),
-  ('POSICIONAMIENTO',1,'SOURCED','SALY conecta disponibilidad salarial, claridad y progreso personal.','SALY_BRANDBOOK_v1.md §1',NULL),
-  ('POSICIONAMIENTO',2,'SOURCED','Confianza inteligente para tu progreso.','SALY_BRANDBOOK_v1.md, Dirección',NULL),
+  ('QUE_ES',2,'CONFIRMED','SALY es una empresa que inicialmente ofrece el adelanto de sueldo a trabajadores de empresas (B2B), previo convenio firmado con su empleador.','Dictado del propietario, 17/12/2026',NULL),
+  ('QUE_ES',3,'CONFIRMED','Es financiamiento de emergencia: pequeños adelantos de sueldo para afrontar una situación del día a día, no para compras grandes como una casa o un auto.','Dictado del propietario, 17/12/2026',NULL),
+  ('QUE_ES',4,'CONFIRMED','Pone la tecnología a disposición del trabajador para que atienda su necesidad desde su celular.','Dictado del propietario, 17/12/2026',NULL),
+  ('QUE_ES',5,'CONFIRMED','Todos sus productos van bajo el paraguas del descuento por planilla.','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',1,'CONFIRMED','Adelanto de sueldo: día trabajado, día que se puede cobrar. El disponible se acumula cada día y el trabajador puede retirar en cualquier momento, según su disponibilidad.','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',2,'CONFIRMED','El adelanto se adapta a cada empresa: diario, una vez al día, semanal, quincenal, mensual o carga única del saldo (one shot), en la que desde el día 1 dispone de todo lo que la empresa le asignó. Hoy son cerca de 40 combinaciones.','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',3,'CONFIRMED','SALY Rewards: programa de recompensas que premia la buena conducta financiera medida en el uso de la plataforma, no el uso frecuente, con concursos semanales o mensuales. Busca enseñar usando.','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',4,'CONFIRMED','SALY Plus: programa con varios beneficios, entre ellos sorteos semanales y mensuales exclusivos y la opción de adelantar 3 días consecutivos (hoy, mañana y pasado mañana).','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',5,'CONFIRMED','Recomendaciones y alertas tempranas: antes de retirar, la plataforma avisa cuando un monto un poco mayor cambia el tramo de comisión y recomienda el monto conveniente. La decisión es del usuario.','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',6,'CONFIRMED','SALY Financiamiento, para la empresa: la empresa puede financiar los adelantos de sus trabajadores y gana un porcentaje por ese préstamo.','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',7,'CONFIRMED','Más adelante: préstamos personales, también por descuento por planilla.','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',8,'PENDING',NULL,NULL,'¿El cerca de 10% que gana la empresa con SALY Financiamiento es anual, como el 0,5% anual del banco, y se puede mencionar en piezas?'),
+  ('PRODUCTO',9,'PENDING',NULL,NULL,'¿El nombre oficial del modelo one shot es «carga única del saldo» u otro?'),
+  ('PRODUCTO',10,'PENDING',NULL,NULL,'¿Los tramos de comisión que mencionaste (S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51) están vigentes y se pueden mostrar en piezas?'),
+  ('PRODUCTO',11,'PENDING',NULL,NULL,'¿Cuáles de estos productos están disponibles hoy y cuáles vienen después (Rewards, Plus, alertas, SALY Financiamiento, cursos)?'),
   ('PUBLICOS',1,'SOURCED','Trabajadores.','SALY_BRANDBOOK_v1.md §1',NULL),
   ('PUBLICOS',2,'SOURCED','Finanzas y RR. HH.','SALY_BRANDBOOK_v1.md §1',NULL),
+  ('PUBLICOS',3,'CONFIRMED','Trabajadores de las empresas que firman convenio con SALY.','Dictado del propietario, 17/12/2026',NULL),
+  ('PUBLICOS',4,'CONFIRMED','Empresas empleadoras (B2B), que firman el convenio y pueden financiar los adelantos.','Dictado del propietario, 17/12/2026',NULL),
+  ('PUBLICOS',5,'CONFIRMED','Una comunidad de personas con la misma necesidad aunque trabajen en empresas distintas: no llegan a fin de mes y tienen que cubrir alguna emergencia del día a día.','Dictado del propietario, 17/12/2026',NULL),
+  ('PUBLICOS',6,'CONFIRMED','Algunos prefieren pedir en la plataforma porque les da roche pedirle 50 soles al banco, y lo ven como un beneficio para ellos.','Dictado del propietario, 17/12/2026',NULL),
+  ('PUBLICOS',7,'CONFIRMED','Contexto de TuSueldoYa, la empresa anterior del propietario, no es una afirmación para piezas de SALY: había clientes de 18 a 60 años; la edad dependía de cada empresa y había más jóvenes porque el mayor cliente era un call center; no hubo gran segmentación por edad.','Dictado del propietario, 17/12/2026',NULL),
+  ('PUBLICOS',8,'CONFIRMED','Contexto de TuSueldoYa, no para piezas: todos necesitaban dinero y el uso era constante, de lunes a domingo y a cualquier hora; no hubo un patrón de viernes o sábado en la noche, así que la idea de que piden para irse de fiesta no se vio en los datos.','Dictado del propietario, 17/12/2026',NULL),
   ('PROPUESTA_DE_VALOR',1,'SOURCED','Para trabajadores: autonomía sin fricción.','SALY_BRANDBOOK_v1.md §1',NULL),
   ('PROPUESTA_DE_VALOR',2,'SOURCED','Para Finanzas y RR. HH.: visibilidad, integración y trazabilidad.','SALY_BRANDBOOK_v1.md §1',NULL),
+  ('PROPUESTA_DE_VALOR',3,'CONFIRMED','Para el trabajador: acceso desde su celular a una parte del sueldo ya trabajado para una necesidad del día a día.','Dictado del propietario, 17/12/2026',NULL),
+  ('PROPUESTA_DE_VALOR',4,'CONFIRMED','Educación financiera práctica: enseñar usando, con premios a la buena conducta y recomendaciones en el momento de decidir cuánto retirar.','Dictado del propietario, 17/12/2026',NULL),
+  ('PROPUESTA_DE_VALOR',5,'CONFIRMED','Para la empresa: elegir cómo se entrega el disponible y, con SALY Financiamiento, obtener un ingreso adicional al financiar los adelantos.','Dictado del propietario, 17/12/2026',NULL),
+  ('POSICIONAMIENTO',1,'SOURCED','SALY conecta disponibilidad salarial, claridad y progreso personal.','SALY_BRANDBOOK_v1.md §1',NULL),
+  ('POSICIONAMIENTO',2,'SOURCED','Confianza inteligente para tu progreso.','SALY_BRANDBOOK_v1.md, Dirección',NULL),
+  ('POSICIONAMIENTO',3,'CONFIRMED','Filosofía: SALY se adapta a las necesidades de la empresa y de sus trabajadores.','Dictado del propietario, 17/12/2026',NULL),
   ('TONO',1,'SOURCED','Claro, humano, concreto.','SALY_BRANDBOOK_v1.md §1',NULL),
   ('AFIRMACIONES_PROHIBIDAS',1,'SOURCED','No prometer beneficios financieros sin sustento contractual y medición.','SALY_BRANDBOOK_v1.md §1',NULL),
   ('AFIRMACIONES_PROHIBIDAS',2,'SOURCED','«Sin impactar tu flujo de caja» requiere validar el modelo de fondeo y las condiciones del cliente antes de publicarse.','SALY_BRANDBOOK_v1.md §6 Deck',NULL),
   ('AFIRMACIONES_PROHIBIDAS',3,'SOURCED','Las cifras 100%, -48% y S/0 son datos de demostración hasta tener sustento comercial.','SALY_BRANDBOOK_v1.md §6 Web B2B',NULL),
-  ('PRODUCTO',1,'PENDING',NULL,NULL,'¿Qué condiciones del adelanto se pueden comunicar: monto máximo, plazo, costo o comisión y requisitos?'),
+  ('AFIRMACIONES_PROHIBIDAS',4,'CONFIRMED','No presentar SALY Rewards como un premio por usar más: premia la buena conducta financiera.','Dictado del propietario, 17/12/2026',NULL),
   ('AFIRMACIONES_PERMITIDAS',1,'PENDING',NULL,NULL,'¿Qué afirmaciones sobre SALY están aprobadas para publicar?')
  ) x(f,o,s,t,src,q);
  UPDATE saly.company_profiles SET state='SEALED' WHERE id=v_id;
@@ -158,9 +184,9 @@ DO $postflight$
 DECLARE v jsonb;
 BEGIN
  v:=saly.company_profile_v1('SALY-001');
- IF v->>'version_label'<>'v1' OR jsonb_array_length(v->'pending')<>2
- OR (SELECT count(*) FROM jsonb_object_keys(v->'fields'))<>6
- OR (SELECT count(*) FROM saly.company_profile_fields)<>13
+ IF v->>'version_label'<>'v1' OR jsonb_array_length(v->'pending')<>5
+ OR (SELECT count(*) FROM jsonb_object_keys(v->'fields'))<>7
+ OR (SELECT count(*) FROM saly.company_profile_fields)<>38
  OR (SELECT count(*) FROM saly.company_profiles)<>1
  THEN RAISE EXCEPTION 'SALY_COMPANY_PROFILE_SEED_DRIFT'; END IF;
  IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
