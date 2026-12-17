@@ -24,7 +24,18 @@ import saly_p5_executor_v1 as executor  # noqa: E402
 
 DB = os.environ.get("SALY_P5_TEST_DB", "saly_p5_executor_test")
 SUBSTRATE = ROOT / "supabase/tests/saly_p5_executor_substrate_pg17.sql"
-MIGRATION = ROOT / "supabase/migrations/20261217170000_lf_saly_p5_executor_v1.sql"
+# The Merge Train may retimestamp a migration at publication. Resolve the unique
+# canonical filename by its operation suffix; fail closed on missing/duplicate source.
+def _migration_source():
+    matches = sorted((ROOT / "supabase/migrations").glob("*_lf_saly_p5_executor_v1.sql"))
+    matches = [p for p in matches if p.name.split("_", 1)[0].isdigit()
+               and len(p.name.split("_", 1)[0]) == 14 and p.is_file()]
+    if len(matches) != 1:
+        raise RuntimeError("SALY_P5_MIGRATION_SOURCE_NOT_UNIQUE:" + str(len(matches)))
+    return matches[0]
+
+
+MIGRATION = _migration_source()
 FIXTURE = ROOT / "sandbox_runs/saly_v04_final/saly_p5_run_v1_convenio_state.json"
 CALLER = {"method": "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",
           "scope": "PROFILE_NATIVE_CONTINUATION_ONLY",
