@@ -698,6 +698,71 @@ export async function run(pgliteDist, fixturePath) {
       assert.equal(await value("SELECT count(*)::int value FROM private.lf_component_activations_v1 WHERE component_type='SKILL'"),0);
       console.log('R02_PG17_PASS l09_operation_step_successor');
     }
+
+    // R03: real read-only graph on the R02 catalogue resolver; no source updates in migration.
+    const r03Files=(await readdir(migrationsDir)).filter(f=>/^\d{14}_lf_creator_flexible_r03_v1\.sql$/.test(f));
+    if (r03Files.length) {
+      assert.equal(r03Files.length,1);
+      const sourceRows=()=>value("SELECT jsonb_agg(to_jsonb(s) ORDER BY operation_code,step_id) value FROM public.lf_operation_step_contracts s");
+      const original=await sourceRows();
+      await db.exec(await readFile(new URL(r03Files[0],migrationsDir),'utf8'));
+      assert.deepEqual(await sourceRows(),original);
+      assert.equal(await value("SELECT has_function_privilege('service_role','private.creator_plan_v1(text)','EXECUTE') value"),false);
+      const plan=(op)=>value("SELECT private.creator_plan_v1($1) value",[op]);
+      const add=(op,id,stable,order,inputs,status='ACTIVE_ENFORCEMENT')=>query(
+        "INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,purpose,input_required,output_payload,resolver_ref,mini_judge_code,next_if_pass,status) VALUES($1,$2,$3,$4,'R03_FIXTURE','fixture',$5::jsonb,'[]','fixture_resolver',$6,'UNCHANGED',$7)",
+        [op,id,stable,order,JSON.stringify(inputs),'J_'+id,status]);
+      const op='R03_FIXTURE_A',other='R03_FIXTURE_B';
+      await add(op,'start',90,10,['request']);
+      await add(op,'middle',10,20,{source:'legacy'});
+      await add(op,'end',30,30,[{key:'result',from_step:90,major:1}]);
+      await add(other,'unrelated',700,10,[]);
+      await query("INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_id,step_order,judge_code,status) VALUES($1,'end',30,'BOUND_JUDGE','ACTIVE_ENFORCEMENT')",[op]);
+      const beforePlan=await sourceRows(),p=await plan(op);
+      assert.equal(p.ready,true,JSON.stringify(p));
+      assert.equal(p.effect_authority,false);
+      assert.deepEqual(p.steps.map(s=>s.step_order),[90,10,30]);
+      assert.deepEqual(p.edges.map(e=>[e.producer,e.consumer,e.mode]),[[90,10,'LEGACY_ALL_PREVIOUS'],[90,30,'EXPLICIT']]);
+      assert.deepEqual(p.steps[0].inputs,[{key:'request',from_step:null,major:null}]);
+      assert.deepEqual(p.steps[1].inputs,[{key:'source',from_step:90,major:1}]);
+      assert.deepEqual(p.steps[2].judges,['BOUND_JUDGE']);
+      assert.equal(p.steps[2].mini_judge_code,'J_end');
+      assert.deepEqual(await sourceRows(),beforePlan);
+      assert.equal((await plan(other)).steps.length,1);
+      console.log('R03_PG17_PASS legacy_explicit_order_and_judges');
+      // Mixed explicit and legacy entries remain conservative for legacy only.
+      await add(op,'mixed',40,40,['generic',{key:'precise',from_step:10,major:1}]);
+      const mixed=await plan(op);
+      assert.equal(mixed.ready,true);
+      assert.equal(mixed.edges.filter(e=>e.consumer===40).length,4);
+      console.log('R03_PG17_PASS mixed_legacy_and_explicit');
+      await add(op,'inactive',50,50,[],'CANDIDATO');
+      await add(op,'bad',60,60,[{key:'missing',from_step:700,major:1},{key:'inactive',from_step:50,major:1},{key:'major',from_step:90,major:2},{key:'invalid',from_step:90}]);
+      await query("UPDATE public.lf_operation_step_contracts SET input_required=$1::jsonb WHERE operation_code=$2 AND step_id='start'",
+        [JSON.stringify([{key:'cycle',from_step:30,major:1}]),op]);
+      const bad=await plan(op),codes=new Set(bad.validation_report.failures.map(f=>f.code));
+      assert.equal(bad.ready,false);
+      for(const code of ['LF_CREATOR_PRODUCER_NOT_FOUND','LF_CREATOR_PRODUCER_INACTIVE','LF_CREATOR_PRODUCER_MAJOR_INCOMPATIBLE','LF_CREATOR_INPUT_SHAPE_INVALID','LF_CREATOR_PRODUCER_ORDER_INVALID','LF_CREATOR_GRAPH_CYCLE']) assert.ok(codes.has(code),code);
+      assert.ok(bad.validation_report.failures.every(f=>f.action&&f.domain&&f.detail));
+      assert.equal(bad.validation_report.domains_not_run.length,0);
+      assert.equal(bad.validation_report.failures.filter(f=>f.code==='LF_CREATOR_GRAPH_CYCLE').length,2);
+      assert.ok(!bad.steps.some(s=>s.step_order===50));
+      console.log('R03_PG17_PASS all_failures_cycle_inactive_missing_major_order');
+      const absent=await plan('R03_DOES_NOT_EXIST');
+      assert.equal(absent.ready,false);
+      assert.equal(absent.validation_report.failures[0].code,'LF_CREATOR_OPERATION_NO_ACTIVE_STEPS');
+      await add(other,'duplicate_order',800,10,[]);
+      assert.equal((await plan(other)).validation_report.domains.execution_order,'FAIL');
+      console.log('R03_PG17_PASS absent_and_ambiguous_order');
+      // A larger chain: no arbitrary maximum step count; bounded distinct reachability.
+      const large='R03_FIXTURE_SCALE';
+      await query("INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,input_required,status) SELECT $1,'step_'||i,i,i,CASE WHEN i=1 THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object('key','x','from_step',i-1,'major',1)) END,'ACTIVE_ENFORCEMENT' FROM generate_series(1,120) i",[large]);
+      const scale=await plan(large);
+      assert.equal(scale.ready,true,JSON.stringify(scale.validation_report));
+      assert.equal(scale.steps.length,120);
+      assert.equal(scale.edges.length,119);
+      console.log('R03_PG17_PASS scale_120_steps');
+    }
     console.log("LF_COMPONENT_QUALIFICATION_CASES_V1=" + JSON.stringify(componentEvidence));
     return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
   } finally {
