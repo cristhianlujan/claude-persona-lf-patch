@@ -185,14 +185,17 @@ def qualify_owner_dispatch(root,query):
     old=json.loads(query("""SELECT jsonb_build_object('execution_id',r.execution_id,'subject',r.decision_material#>'{d06_ci,expected_subject}','stage',r.stage)
       FROM private.lf_execution_transition_receipts_v1 r WHERE r.step_id='repair_external' AND r.decision='REPAIR'
       AND r.decision_material ? 'd06_ci' ORDER BY r.seq LIMIT 1;"""))
-    eid="fixture-owner-"+uuid.uuid4().hex
-    query("""UPDATE private.lf_harness_dispatch_v1 SET status='SUPERSEDED',closed_at=clock_timestamp() WHERE status IN ('QUEUED','CLAIMED');
-      INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,idempotency_key,request_sha256,created_by_execution_id)
-      SELECT :'eid',operation_code,target_type,target_code,target_repo,target_path,'IN_PROGRESS',manifest,:'eid',request_sha256,:'eid'
-      FROM public.lf_operation_execution WHERE execution_id=:'old';
-      SELECT public.lf_execution_admit_v1(:'eid',(SELECT manifest->'observed_facts' FROM public.lf_operation_execution WHERE execution_id=:'eid'));
-      INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
-      VALUES(:'eid','OWNER_LANE','GPT_NATIVE',private.lf_sha256_jsonb_v1('{"lane":"GPT_NATIVE","owner":"fixture-owner"}'::jsonb),'{"owner":"fixture-owner"}',:'stage');""",eid=eid,old=old["execution_id"],stage=old["stage"])
+    def new_fixture():
+        eid="fixture-owner-"+uuid.uuid4().hex
+        query("""UPDATE private.lf_harness_dispatch_v1 SET status='SUPERSEDED',closed_at=clock_timestamp() WHERE status IN ('QUEUED','CLAIMED');
+          INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,idempotency_key,request_sha256,created_by_execution_id)
+          SELECT :'eid',operation_code,target_type,target_code,target_repo,target_path,'IN_PROGRESS',manifest,:'eid',request_sha256,:'eid'
+          FROM public.lf_operation_execution WHERE execution_id=:'old';
+          SELECT public.lf_execution_admit_v1(:'eid',(SELECT manifest->'observed_facts' FROM public.lf_operation_execution WHERE execution_id=:'eid'));
+          INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+          VALUES(:'eid','OWNER_LANE','GPT_NATIVE',private.lf_sha256_jsonb_v1('{"lane":"GPT_NATIVE","owner":"fixture-owner"}'::jsonb),'{"owner":"fixture-owner"}',:'stage');""",eid=eid,old=old["execution_id"],stage=old["stage"])
+        return eid
+    eid=new_fixture()
     subject=old["subject"]
     def transition(event=None,subject0=None,proof=None,success=False):
         subject0=subject0 or subject
@@ -232,3 +235,30 @@ def qualify_owner_dispatch(root,query):
     assert after["d06_ci"]["expected_subject"]["head_sha"]==new_head and after["d06_ci"]["source_verified"],after
     assert query("SELECT status FROM private.lf_harness_dispatch_v1 WHERE dispatch_id=:'id'::bigint;",id=order["carrier"]["dispatch_id"]).strip()=="DONE"
     print("D07_OWNER_SUCCESSOR_PG17 simulated_push=1 verified_green=1 same_occurrence=1 budget_preserved=1",flush=True)
+
+    # An independently verified failed successor consumes the previous attempt;
+    # a limit of one, tightened only in this disposable clone, forbids a second.
+    query("UPDATE plataforma.config_global SET config_value='1' WHERE scope='NUCLEO' AND config_key='D07_REPAIR_MAX_ATTEMPTS';")
+    eid=new_fixture(); first=transition(); event=first["occurrence"]["event_id"]
+    assert first["d07_recovery"]["budget"]=={"max_attempts":1,"attempts_used":1,"remaining":0},first
+    claimed=json.loads(query("SELECT public.lf_harness_dispatch_claim_v1('GPT_NATIVE','fixture-owner');"))
+    assert claimed["execution_id"]==eid,claimed
+    exhausted=successor(first,"9003",new_head,False)
+    assert exhausted["decision"]=="BLOCK" and exhausted["d06_ci"]["decision"]=="BLOQUEAR",exhausted
+    assert exhausted["d07_recovery"]["code"]=="TIMEOUT_RETRY_D07_REPAIR_BUDGET_EXHAUSTED",exhausted
+    assert exhausted["d07_recovery"]["budget"]["attempts_used"]==1,exhausted
+    def check_canonical(result):
+        persisted=json.loads(query("""SELECT jsonb_build_object('decision',decision,'valid',receipt_sha256=private.lf_sha256_jsonb_v1(decision_material),
+          'package',decision_material#>>'{d06_ci,package_digest}') FROM private.lf_execution_transition_receipts_v1
+          WHERE execution_id=:'eid' AND receipt_sha256=:'sha';""",eid=eid,sha=result["receipt_sha256"]))
+        assert persisted=={"decision":"BLOCK","valid":True,"package":result["d06_ci"]["package_digest"]},persisted
+    check_canonical(exhausted)
+    print("D07_OWNER_BUDGET_PG17 BLOCK=canonical attempts=1 no_reset=1",flush=True)
+    query("UPDATE private.lf_harness_deadline_policy_v1 SET max_idle=interval '1 millisecond' WHERE policy_code='HARNESS_DEFAULT';")
+    eid=new_fixture(); first=transition(); assert first["d07_recovery"]["state"]=="DISPATCHED",first
+    query("SELECT pg_sleep(0.02); SELECT public.lf_harness_dispatch_enqueue_v1(50);")
+    elapsed=json.loads(query("""SELECT decision_material||jsonb_build_object('receipt_sha256',receipt_sha256)
+       FROM private.lf_execution_transition_receipts_v1 WHERE execution_id=:'eid' ORDER BY seq DESC LIMIT 1;""",eid=eid))
+    assert elapsed["decision"]=="BLOCK" and elapsed["d07_recovery"]["code"]=="TIMEOUT_RETRY_D07_TRANSPORT_EXHAUSTED",elapsed
+    check_canonical(elapsed)
+    print("D07_OWNER_DEADLINE_PG17 BLOCK=canonical scheduled_sweep=1",flush=True)

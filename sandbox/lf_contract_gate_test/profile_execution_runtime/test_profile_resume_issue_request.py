@@ -272,6 +272,10 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             "result":{**result,"d07_recovery":owner_order},"recovery_handoff":owner_order}),now=lambda:initial)
         self.assertEqual((code,reply["next_action"]),(200,"CLAIM_EXISTING_OWNER_LANE_REPAIR"))
         self.assertFalse(reply["terminal_response_allowed"])
+        canonical={**result,"decision":"BLOCK","d06_ci":{**ci,"decision":"BLOQUEAR","transition_decision":"BLOCK"},"d07_recovery":{**owner_order,"state":"BLOCKED"}}
+        code,reply=ticks(req,{},send=lambda p,h:(200,{"outcome":"OK","effect_authority":False,"result":canonical}),now=lambda:initial)
+        self.assertEqual((code,reply["result"]["decision"]),(200,"BLOCK"))
+        self.assertEqual(reply["result"]["d07_recovery"]["state"],"BLOCKED")
         # A serialized object or mismatched binding cannot become the runtime port.
         for extra in ({"admitted_recovery":{}},{"recovery_handoff":{**handoff,"event_id":"other"}}):
             code,reply=ticks(req,{},send=lambda p,h:(200,{"outcome":"OK","effect_authority":False,

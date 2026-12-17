@@ -28,7 +28,7 @@ BEGIN
  ('API_DATA_CONTRACT_D07_CI_ORDER_INVALID','MODULO.D07','Proyección de la orden normativa rechazada','Releer el recibo exacto y todos los FAIL antes de reparar.'),
  ('DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE','MODULO.D07','Port competente de recuperación no acreditado','Recuperar adaptador del mismo carrier y su presupuesto; no fabricar autoridad.'),
  ('GOVERNANCE_APPROVAL_D07_ADMITTED_RECOVERY_UNVERIFIED','MODULO.D07','Admisión o readback de reparación no acreditados','Releer admisión, pin y evidencia del incidente sin reiniciar presupuesto.'),
- ('TIMEOUT_RETRY_D07_REPAIR_BUDGET_EXHAUSTED','MODULO.D07','Presupuesto de reparación agotado','Consumir disposición gobernada de bloqueo y conservar el ledger; no reintentar.'),
+ ('TIMEOUT_RETRY_D07_REPAIR_BUDGET_EXHAUSTED','MODULO.D07','Presupuesto de reparación agotado','Escalar al dueño del carril con diagnóstico y recibos adjuntos; conservar el presupuesto; no reintentar.'),
  ('FRESHNESS_INVALIDATION_D07_REPAIR_NOT_REVALIDATED','MODULO.D07','Reparación sin revalidación terminal acreditada','Recuperar checkpoint del motor y su siguiente acción autorizada.'),
  ('TIMEOUT_RETRY_D07_CI_REVALIDATION_REPAIR_REQUIRED','MODULO.D07','CI vuelve a exigir reparación después de revalidar','Reconciliar recibo y sucesión autorizada; no repetir sobre pin anterior.'),
  ('FRESHNESS_INVALIDATION_D07_CI_RETURN_UNVERIFIED','MODULO.D07','Retorno de CI sin éxito independiente acreditado','Releer nueva transición y evidencia G05 TERMINAL_PASS del sujeto exacto.'),
@@ -150,7 +150,8 @@ BEGIN
  END IF;
  -- A verified new favorable recorder receipt can release this exact queue
  -- item. A local repair or foreign run cannot establish that conclusion.
- IF prior_state='DISPATCHED' AND p_ci->>'transition_decision' NOT IN ('REPAIR','WAIT','BLOCK') THEN
+ IF prior_state IN ('DISPATCHED','DEFERRED') AND p_at>=deadline0 THEN code0:='TIMEOUT_RETRY_D07_TRANSPORT_EXHAUSTED'; END IF;
+ IF code0 IS NULL AND prior_state='DISPATCHED' AND p_ci->>'transition_decision' NOT IN ('REPAIR','WAIT','BLOCK') THEN
   IF p_ci->'source_verified'='true'::jsonb AND p_ci->'g05_verified'='true'::jsonb
    AND p_ci#>>'{package_evaluation,observation_projection,facts,ci_observation_state}'='TERMINAL_PASS'
    AND p_ci#>'{successor,from}'=previous_order#>'{source,expected_subject}'
@@ -246,7 +247,14 @@ BEGIN
  IF code0 IS NULL THEN
   -- The queue's existing single-open invariant is the reservation fence.
   SELECT * INTO d FROM private.lf_harness_dispatch_v1 q WHERE q.execution_id=p_execution_id AND q.status IN ('QUEUED','CLAIMED') FOR UPDATE;
-  lease_live:=e.lease_owner IS NOT NULL AND e.lease_expires_at>p_at;
+  lease_live:=coalesce(e.lease_owner IS NOT NULL AND e.lease_expires_at>p_at,false);
+  IF prior_state='DISPATCHED' AND d.status='CLAIMED' AND NOT lease_live
+   AND p_ci#>'{successor,from}'=previous_order#>'{source,expected_subject}'
+   AND d.dispatch_id=(previous_order#>>'{carrier,dispatch_id}')::bigint
+   AND d.claimed_by=previous_order#>>'{carrier,owner}' THEN
+   UPDATE private.lf_harness_dispatch_v1 SET status='DONE',closed_at=p_at WHERE dispatch_id=d.dispatch_id;
+   d:=NULL;
+  END IF;
   IF d.dispatch_id IS NULL AND NOT lease_live THEN
    INSERT INTO private.lf_harness_dispatch_v1(execution_id,operation_code,cursor_step,lane,classification)
     VALUES(p_execution_id,e.operation_code,p_step_id,lane0,'RESUME_SAME_EXECUTION')
