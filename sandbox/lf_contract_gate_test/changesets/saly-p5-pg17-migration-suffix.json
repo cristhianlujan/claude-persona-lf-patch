@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-p5-pg17-migration-suffix",
+  "paths": {
+    "sandbox/lf_contract_gate_test/saly_p5_executor/run_saly_p5_executor_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-p5-pg17-migration-suffix.json": "CHANGESET_MANIFEST"
+  }
+}

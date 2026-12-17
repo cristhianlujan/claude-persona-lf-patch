@@ -24,7 +24,7 @@ import saly_p5_executor_v1 as executor  # noqa: E402
 
 DB = os.environ.get("SALY_P5_TEST_DB", "saly_p5_executor_test")
 SUBSTRATE = ROOT / "supabase/tests/saly_p5_executor_substrate_pg17.sql"
-MIGRATION = ROOT / "supabase/migrations/20261217170000_lf_saly_p5_executor_v1.sql"
+MIGRATION, = (ROOT / "supabase/migrations").glob("*_lf_saly_p5_executor_v1.sql")
 FIXTURE = ROOT / "sandbox_runs/saly_v04_final/saly_p5_run_v1_convenio_state.json"
 CALLER = {"method": "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",
           "scope": "PROFILE_NATIVE_CONTINUATION_ONLY",

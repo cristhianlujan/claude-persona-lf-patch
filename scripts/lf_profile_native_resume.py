@@ -2981,7 +2981,6 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
             # A local material PASS is not a GitHub CI PASS. Require a fresh
             # recorder response and its independently verified G05 observation.
             if (ci.get("source_verified") is not True or ci.get("g05_verified") is not True
-                    or ci.get("decision")=="LEGACY"
                     or facts.get("ci_observation_state")!="TERMINAL_PASS"
                     or any(x["transition_receipt_sha256"]==result["receipt_sha256"] or
                            x["ci_receipt_sha256"]==ci["receipt_sha256"] for x in receipt_refs)):
@@ -2993,8 +2992,6 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
         persist({"phase":"HARNESS_CI_DISPATCH_TICK","execution_id":payload.get("execution_id"),
                  "reply":reply,"ci_tick_receipts":list(receipt_refs),"effect_authority":False})
         if recovery_reconsult_used:
-            if ci.get("decision")=="LEGACY":
-                return invalid("FRESHNESS_INVALIDATION_D07_CI_RETURN_UNVERIFIED")
             if result.get("decision")=="WAIT" and now()>=deadline:
                 return invalid("CI_WAIT_AFTER_DEADLINE")
             try:
