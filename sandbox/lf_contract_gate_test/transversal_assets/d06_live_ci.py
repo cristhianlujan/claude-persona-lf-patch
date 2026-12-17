@@ -44,6 +44,7 @@ class ActionsObservation:
         self.subject=None
         self.latest=None
         self.refs=[]
+        self.fault=None
         self.root=f"repos/{receiver.repo}/actions"
         path=descriptor["workflow_ref"]
         require(re.fullmatch(r"\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml",path) is not None
@@ -65,11 +66,15 @@ class ActionsObservation:
             return dict(self.subject)
         r=self.receiver
         q=urlencode({"event":"pull_request","head_sha":r.head,"per_page":100})
-        rows=paged(r,f"{self.root}/workflows/{self.workflow_id}/runs?{q}","workflow_runs")
-        matches=[x for x in rows if self.matches(x)]
         partial={"repository":r.repo,"pr":r.pr_number,"head_sha":r.head,
                  "workflow_ref":self.descriptor["workflow_ref"],"check_name":self.descriptor["check_name"],
                  "run_id":None,"run_attempt":None}
+        try:
+            rows=paged(r,f"{self.root}/workflows/{self.workflow_id}/runs?{q}","workflow_runs")
+            matches=[x for x in rows if self.matches(x)]
+        except (RuntimeError,OSError,ValueError,KeyError,TypeError) as exc:
+            self.fault=type(exc).__name__+":"+str(exc)[:240]
+            return partial
         if len(matches)==1:
             x=matches[0]
             require(type(x.get("id")) is int and type(x.get("run_attempt")) is int,
@@ -84,11 +89,19 @@ class ActionsObservation:
             return None
         r=self.receiver
         run_path=f"{self.root}/runs/{subject['run_id']}/attempts/{subject['run_attempt']}"
-        run=r.gh(run_path)
         self.refs=["https://api.github.com/"+run_path]
+        try:
+            run=r.gh(run_path)
+        except (RuntimeError,OSError,ValueError,KeyError,TypeError) as exc:
+            self.fault=type(exc).__name__+":"+str(exc)[:240]
+            return None
         if not self.matches(run) or str(run.get("id"))!=subject["run_id"] or run.get("run_attempt")!=subject["run_attempt"]:
             return None
-        jobs=paged(r,run_path+"/jobs?per_page=100","jobs")
+        try:
+            jobs=paged(r,run_path+"/jobs?per_page=100","jobs")
+        except (RuntimeError,OSError,ValueError,KeyError,TypeError) as exc:
+            self.fault=type(exc).__name__+":"+str(exc)[:240]
+            return None
         matches=[x for x in jobs if x.get("name")==subject["check_name"]]
         if len(matches)!=1:
             return None
@@ -102,6 +115,7 @@ class ActionsObservation:
         # No reconstruction of validation_report from a job conclusion. Until
         # an exact original report is available through the declared artifact
         # route, a terminal failure is UNDETERMINED, not PASE_REJECTED.
+        self.fault=None
         self.latest={**subject,"evidence_schema_version":"ci-run-observation/v1",
                      "status":status,"conclusion":job.get("conclusion") if status=="completed" else None,
                      "created_at":run.get("created_at"),"observed_at":datetime.now(timezone.utc).isoformat(),
@@ -181,7 +195,7 @@ def consume_live_ci(receiver,eid,init,wait_policy):
             require(receipt.get("schema_version")=="LF_D06_PACKAGE_ENFORCEMENT_CANDIDATE_V1",
                     "D06_CI_RECEIPT_NOT_RECORDABLE")
             payload={"execution_id":eid,"head_sha":receiver.head,"provider_observation":adapter.latest,
-                     "source_refs":adapter.refs,"receipt":receipt,"effect_authority":False}
+                     "source_refs":adapter.refs,"source_fault":adapter.fault,"receipt":receipt,"effect_authority":False}
             refs.append(record_pin(receiver,eid,revision,payload))
             print("D06_LIVE_CI_READBACK="+compact({"receipt":receipt,"recorder":refs[-1],
                                                   "source_refs":adapter.refs}),flush=True)

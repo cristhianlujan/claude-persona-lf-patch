@@ -2,7 +2,7 @@
 
 ## 0. Encabezado
 
-**Pieza:** D06 / carril del Harness. **Documento:** v0.1 candidato. **Fecha:** 2026-12-16 Lima. **PR:** #6026, P3 sobre v0.4.0; candidato v0.5.0.
+**Pieza:** D06 / carril del Harness. **Documento:** v0.2 candidato. **Fecha:** 2026-12-16 Lima. **PR:** #6026, P3 sobre v0.4.0; candidato v0.5.1.
 
 **Consumidores:** propietario del mandato (autoriza alcance); transportista autenticado (reserva y entrega contexto); agente propietario del carril (consume el siguiente contrato); D06 (aplica reglas); D07 (repara según contrato y presupuesto); G05/PASE (validación); registrador canónico (recibo y cursor). No se concede autoridad por el nombre del agente.
 
@@ -231,7 +231,7 @@ Ejemplo ejecutable en la sesión PG17 de P3: `SELECT private.lf_d06_package_enfo
 | Permisos | sandbox aislado / Edge OIDC; no escrituras directas a ledger |
 | Efectos | persistencia canónica de evaluación, recibo y cursor por su autoridad; no efecto del negocio |
 
-Transición: ejecución y paso exactos (text), evento (text ADMIT/ENTER/PRODUCE/RESUME/RETRY/COMPLETE según contrato), ocurrencia, facts y refs (jsonb objetos). Edge prepara autoridad y request hash; no admitir hecho solo por URI. G05 `private.fn_lf_typed_evidence_payload_valid_v3(p_schema_version text,p_payload jsonb)` valida el esquema registrado antes de lo cognitivo (confirmar firma en catálogo); no concede autenticidad. En la ruta sandbox, la respuesta se publica por el protocolo `LF_NATIVE_DISPATCH_RESPONSE_V1` con binding inalterado, request_comment_id, material JSON y digest; el carrier comprueba identidad y consume. Para cualquier esquema de trabajo se usa el G05 exacto del contrato, no un supuesto esquema universal de P5.
+Transición: ejecución y paso exactos (text), evento (text ADMIT/ENTER/PRODUCE/RESUME/RETRY/COMPLETE según contrato), ocurrencia, facts y refs (jsonb objetos). Edge prepara autoridad y request hash; no admitir hecho solo por URI. G05 `private.fn_lf_typed_evidence_payload_valid_v3(p_schema text,p_payload jsonb) RETURNS boolean` valida el esquema registrado antes de lo cognitivo; no concede autenticidad. En la ruta sandbox, la respuesta se publica por el protocolo `LF_NATIVE_DISPATCH_RESPONSE_V1` con binding inalterado, request_comment_id, material JSON y digest; el carrier comprueba identidad y consume. Para cualquier esquema de trabajo se usa el G05 exacto del contrato, no un supuesto esquema universal de P5.
 
 | Código | Cuándo | Acción |
 |---|---|---|
@@ -382,6 +382,44 @@ Readback terminal real:
 ```
 Ejemplo de error/estado de fuente: `{"schema_version":"LF_EXECUTION_CONTINUATION_V1","execution_id":"<id inexistente>","decision":"NOT_FOUND"}`.
 
+
+### 1.7 Integración candidata en vivo (transportista nativo autorizado)
+
+| Campo | Contenido |
+|---|---|
+| Tipo | Funciones Python internas del carrier existente; no RPC público ni nuevo workflow |
+| Firma exacta | `consume_live_ci(receiver,eid,init,wait_policy) -> dict`; `ActionsObservation.expected() -> dict`; `ActionsObservation.observe(subject) -> dict o None`; `record_pin(receiver,eid,revision,payload) -> dict` |
+| Estado | CANDIDATO #6026 v0.5.1; no activado en producción |
+| Versión y ciclo | v1 candidato; un sujeto por ejecución, descubrimiento mientras no haya corrida, run/intento fijados una vez resueltos; reconsulta acotada |
+| Permisos | GET de Actions con el token existente del job nativo (actions:read); escritura solo en PG17 aislado, autoridad ya admitida; sin credenciales nuevas ni grants |
+| Efectos | Añade recibo al ledger de pines ARTIFACT de la misma ejecución; el recorder leased conserva sus referencias; no consume contrato ni concede efecto por sí solo |
+
+| Parámetro | Tipo | Obligatorio | Descripción | Valores válidos |
+|---|---|---|---|---|
+| receiver | objeto | sí | port autenticado actual, incluye repo, PR, HEAD, branch y run | carrier nativo existente |
+| eid | text | sí | ID exacto admitido | IN_PROGRESS, mismo run |
+| init | dict | sí | snapshot/pines devueltos por admisión | revisión verificada |
+| wait_policy | dict | sí | presupuesto del carrier | window, windows, ttl, wait_limit, hard_limit |
+| subject | dict | sí | identidad independiente de la observación | repositorio, PR, head, workflow, check, run/intento |
+| revision | text | sí | pin OPERATION_REVISION | sha256 |
+| payload | dict | sí | recibo y observación originales | ejecución, HEAD, source_refs, source_fault, receipt, effect_authority=false |
+
+**Respuesta:** consume_live_ci retorna receipt (object obligatorio, recibo P3 completo) y records (array obligatorio de referencias verificadas). expected retorna subject (objeto de siete campos §1.4); run_id/run_attempt son null hasta resolver un único run. observe retorna el esquema G05 o null; nunca recibe un PASS declarado por el solicitante. record_pin retorna key (string), sha256 (string), receipt_sha256 (string), package_digest (string), decision (string), effect_authority (boolean false), todos obligatorios. Se verifica con SELECT independiente y después de `lf_harness_record_step_leased_v1` en evidence_payload.d06_ci_receipts.
+
+| Código | Cuándo | Acción |
+|---|---|---|
+| D06_CI_PAGINATION_INCOMPLETE | listado no completo | recuperar las páginas de la misma consulta |
+| D06_CI_WORKFLOW_UNRESOLVED | workflow no coincide | resolver el descriptor con el contrato |
+| D06_CI_CONTEXT_UNVERIFIED | pin o contexto ajeno | recuperar admisión y revisión |
+| D06_CI_CANONICAL_RECEIPT_MISMATCH | digest no coincide | releer paquete/recibo; no consumir |
+| D06_CI_RECEIPT_NOT_RECORDED | recorder no acredita persistencia | recuperar por el mismo ledger |
+| D06_CI_LEASED_RECORDER_READBACK_MISMATCH | referencia no persistida en el paso | recuperar recibo exacto; no cerrar |
+| D06_CI_CONTINUATION_REQUIRED | ESPERAR/CORREGIR/BLOQUEAR | conservar acción y reporte, no cerrar; D07 según autorización |
+
+**Ejemplo de lectura real histórica:** run PASE 49977632513 de #6026, HEAD ab94af8078c9983c6a40bef2ad42925c795c9d4a, intento 1. La consulta GET `repos/cristhianlujan/claude-persona-lf-patch/actions/runs/49977632513/attempts/1/jobs?per_page=100` devuelve job PASE, run_id 49977632513, head_sha exacto, status completed, conclusion success. Este es un ejemplo de origen, no una observación vigente ni un recibo v0.5.1. El candidato imprime `D06_LIVE_CI_READBACK` con el recibo completo y su pin; el run exacto del nuevo SHA acredita la respuesta efectiva. Error: si el job es de otro SHA, observe retorna null, G05 lo proyecta UNDETERMINED y la regla aplicable devuelve ESPERAR con su acción. No fabricar ejemplo de ejecución oficial.
+
+**Compatibilidad:** con el paquete CI vacío, LEGACY delega al gate y al recorder anteriores sin cambiar el resultado. PERMITIR tampoco omite el gate; BLOQUEAR no lo invoca. Los fixtures BLOQUEAR/PERMITIR se publican solo dentro del ROLLBACK en PG17; control 19 exige TRANSVERSAL en AMBITO/GLOBAL, por lo que se anclan a ETAPA.ADMISION/HEREDA y se verifica su efectividad en MODULO.D06. No se cambia ese control para crear una regla local oficial.
+
 ## 2. Esquemas compartidos
 
 - `ci-run-observation/v1`: G05 publicado #6037. Campos: evidence_schema_version (string), repository (string), pr (integer positivo), head_sha (40 hex), run_id (string numérico), run_attempt (integer), workflow_ref/check_name/status (string), conclusion (null o string terminal), created_at/observed_at (timestamp), validation_report (null o reporte FAIL completo). G05 valida antes de proyectar estado/edad. No es autoridad de hecho.
@@ -401,10 +439,11 @@ Ejemplo de error/estado de fuente: `{"schema_version":"LF_EXECUTION_CONTINUATION
 
 ## 4. Límites y pendientes
 
-El carrier real anterior acreditó dos contratos GPT Native con entrega autenticada en Issue y cierre local PG17, no autenticidad de proveedor ni ejecución autónoma de host. Claude Native queda en pausa para la prueba del dueño. P3 aislado no instala la unión al transportista vivo: falta calificar el binding autorizado de observación/recorder en la ruta oficial y la publicación. P2c todavía debe publicar por su ruta (fixtures de P3 no son reglas oficiales). P4/P5 implementan validación en vivo y el despacho de cualquier agente/operación, respectivamente. Hoy el carril nativo tiene los modos que admite el contrato publicado, no una API universal de agentes arbitrarios. No agregar grants, tablas ni scheduler en P3. Ningún ejemplo de un run histórico autoriza reejecutarlo.
+El carrier real anterior acreditó dos contratos GPT Native con entrega autenticada en Issue y cierre local PG17, no autenticidad de proveedor ni ejecución autónoma de host. Claude Native queda en pausa para la prueba del dueño. P3 v0.5.1 une el transportista nativo existente con GET autenticado de Actions, el lector Núcleo/G05 del PG17 y el recorder de ejecución ya existente. Es candidato aislado, no despliegue de Edge/producción. El rechazo vivo sin validation_report original queda UNDETERMINED; no se fabrica el informe. P2c debe publicar las reglas por su propia ruta y P4/P5 conservan sus alcances. P2c todavía debe publicar por su ruta (fixtures de P3 no son reglas oficiales). P4/P5 implementan validación en vivo y el despacho de cualquier agente/operación, respectivamente. Hoy el carril nativo tiene los modos que admite el contrato publicado, no una API universal de agentes arbitrarios. No agregar grants, tablas ni scheduler en P3. Ningún ejemplo de un run histórico autoriza reejecutarlo.
 
 ## 5. Historial
 
 | Versión | PR | Cambio |
 |---|---|---|
 | 0.1 | #6026 | Referencia candidata del carril y P3; conserva v0.4.0 como evidencia histórica |
+| 0.2 | #6026 | P3 v0.5.1, lectura real de CI, registro en carrier existente y casos adicionales |

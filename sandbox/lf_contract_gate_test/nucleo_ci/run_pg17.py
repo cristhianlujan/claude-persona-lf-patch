@@ -773,7 +773,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
     if git("rev-parse", "HEAD").strip() != args.head:
         raise RuntimeError("NUCLEO_CI_HEAD_MISMATCH")
     relevant = changed_core(args.base, args.head)
-    if not relevant and not args.force_fail:
+    if not relevant and not args.force_fail and live_ci is None:
         print("NUCLEO_CI_NOT_APPLICABLE")
         return
     print("NUCLEO_CI_APPLICABLE " + ",".join(relevant), flush=True)

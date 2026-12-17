@@ -9,7 +9,7 @@ DECLARE pkg jsonb; item jsonb; detail0 jsonb; facts0 jsonb; projection jsonb; ev
  selected0 jsonb:='[]'; shadow0 jsonb:='[]'; active0 jsonb:='[]'; failures0 jsonb:='[]';
  used0 text[]; code0 text; action0 text; effect0 text; temporal0 text; result0 text;
  decision0 text:='LEGACY'; core jsonb; n int:=0; unknown0 boolean:=false;
- has_block boolean:=false; has_correct boolean:=false; has_wait boolean:=false; has_permit boolean:=false;
+ resolver_bound boolean; has_block boolean:=false; has_correct boolean:=false; has_wait boolean:=false; has_permit boolean:=false;
 BEGIN
  IF jsonb_typeof(p_contexto) IS DISTINCT FROM 'object' OR p_at IS NULL OR p_wait_until IS NULL THEN
    failures0:=failures0||jsonb_build_array(jsonb_build_object('domain','package','code','D06_CONTEXT_UNCLASSIFIED',
@@ -49,8 +49,17 @@ BEGIN
          WHEN item->>'applicability'='SELECTED' AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(item#>'{disposition,groups}','[]')) g
              WHERE g->>'disposition' IS DISTINCT FROM 'NOT_DUE') THEN 'NOT_APPLICABLE'
          ELSE 'UNCLASSIFIED' END;
+       -- Never substitute caller evidence for a differently bound producer.
+       -- The published applicability metadata, not a rule-code allowlist,
+       -- binds this typed source. Unknown bindings are E5 for due rules.
+       SELECT coalesce(bool_and(EXISTS(
+         SELECT 1 FROM jsonb_array_elements(coalesce(detail0#>'{applicability,groups}','[]')) g
+          WHERE (g->'fact_resolver_refs')->>f='CALLER_EVIDENCE/ci-run-observation/v1/'||f)),false)
+       INTO resolver_bound FROM unnest(used0) f;
        evaluated:=NULL;
-       IF temporal0 IN ('SHADOW','DUE') AND NOT EXISTS(SELECT 1 FROM unnest(used0) f WHERE NOT facts0 ? f) THEN
+       IF temporal0 IN ('SHADOW','DUE') AND resolver_bound
+          AND projection->>'source_kind'='CALLER_EVIDENCE'
+          AND NOT EXISTS(SELECT 1 FROM unnest(used0) f WHERE NOT (facts0 ? f)) THEN
          -- Whole condition, exact current package references; no local AST evaluation.
          evaluated:=plataforma.nucleo_evaluacion_historica_v1(item->>'rule_code',(item->>'revision')::int,
              item->>'digest',item->'parameter_refs',facts0);
