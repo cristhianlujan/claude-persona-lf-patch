@@ -115,7 +115,7 @@ def chain_request(source, strategy_req, identity):
                  "effect_authority": False})
 
 
-def copy_chain_request(source, identity):
+def copy_chain_request(source, identity, *, flexible_copy=False):
     base = {"schema_version", "scope", "commercial_order", "logo_asset", "effect_authority"}
     require(set(source) in (base, base | {"company_profile"})
             and source["effect_authority"] is False and isinstance(source["logo_asset"], dict),
@@ -126,7 +126,7 @@ def copy_chain_request(source, identity):
         company = company_context(source["company_profile"], source="PINNED_EXPORT_OFFLINE")
         identity = {**identity, "company": company}
     return seal({"schema": COPY_CHAIN_REQUEST, "stages": list(COPY_CHAIN_STAGES),
-                 "copy_request": copy_packet(source["commercial_order"], [1080, 1350], company),
+                 "copy_request": copy_packet(source["commercial_order"], [1080, 1350], company, flexible=flexible_copy),
                  "identity": identity, "effect_authority": False})
 
 

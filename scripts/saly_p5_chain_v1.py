@@ -37,6 +37,7 @@ IDENTITY_PATH = "sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json"
 BRIDGE_PATH = "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"
 STATE = "SALY_P5_RUN_STATE_V1"
 RECOVERY_STATE = "SALY_P5_RUN_STATE_V2_CANDIDATE"
+FLEX_COPY_STATE = "SALY_P5_RUN_STATE_V3_FLEX_COPY_CANDIDATE"
 COPY_REVIEW_MAX_ATTEMPTS = 3
 PROMPT = "SALY_P5_IMAGE_PROMPT_V1"
 # The request is the only input; the copy step picks the audience from the request and the profile.
@@ -80,7 +81,8 @@ def chain_packet(state):
     require(_read(ORDER_PATH)[1] == state["sources"]["order_sha256"], "P5_ORDER_SOURCE_CHANGED")
     order = order_from_request(state["request"])
     identity = identity_context(raw, sha, logo_asset=order["logo_asset"])
-    return _bridge()["copy_chain_request"](order, identity)
+    builder = _bridge()["copy_chain_request"]
+    return builder(order, identity, flexible_copy=True) if state["schema"] == FLEX_COPY_STATE else builder(order, identity)
 
 
 def _copy_correction_packet(cr, history):
@@ -136,8 +138,8 @@ def _terminal(reason, evidence):
 
 def replay(state):
     """Re-validate every stored answer in order; return the next pending stage."""
-    require(state.get("schema") in (STATE, RECOVERY_STATE), "P5_STATE_SCHEMA")
-    recovery = state["schema"] == RECOVERY_STATE
+    require(state.get("schema") in (STATE, RECOVERY_STATE, FLEX_COPY_STATE), "P5_STATE_SCHEMA")
+    recovery = state["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE)
     packet = chain_packet(state)
     p = packet["payload"]
     identity = p["identity"]
@@ -194,7 +196,8 @@ def replay(state):
         if state_name == "BLUEPRINT_REVIEW_PASS":
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_PASS")
             bound = bind_reviewed_identity(art, strategy, identity, cycle)
-            return {"stage": "IMAGE_PROMPT", "result": image_prompt(bound)}
+            prompt = image_prompt(bound, flexible_copy=True) if state["schema"] == FLEX_COPY_STATE else image_prompt(bound)
+            return {"stage": "IMAGE_PROMPT", "result": prompt}
         if recovery and state_name == "BLUEPRINT_REVIEW_EXHAUSTED":
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_EXHAUSTED")
             return _terminal("BLUEPRINT_REVIEW_EXHAUSTED", cycle)
@@ -232,7 +235,7 @@ def _name(spec):
     return SLOT_NAMES[spec["copy_keys"][0]]
 
 
-def image_prompt(bound):
+def image_prompt(bound, *, flexible_copy=False):
     """Approved, identity-bound plan -> one prompt for GPT's native image generator."""
     p = bound["payload"]
     require(bound == seal(p) and p["state"] == "IDENTITY_BOUND_RESOURCES_PENDING"
@@ -288,9 +291,10 @@ def image_prompt(bound):
     ]
     prompt = "\n".join(lines)
     leaked = [i for i in specs if i != "logo" and re.search(r"\b" + re.escape(i) + r"\b", prompt)]
+    selected = [r["quote"] for r in plan["requirements"] if r["id"] in SLOT_LIMITS]
     checks = {
         "texts_literal": all(f"«{t}»" in prompt for t in texts),
-        "texts_count": len(texts) == len(SLOT_LIMITS),
+        "texts_count": (sorted(texts) == sorted(selected) if flexible_copy else len(texts) == len(SLOT_LIMITS)),
         "dimensions": "1080 × 1350 px" in prompt,
         "logo_not_redrawn": "sin redibujarlo" in prompt,
         "forbidden_terms": [f for f in FORBIDDEN if re.search(f, prompt, re.I)],
@@ -306,12 +310,12 @@ def image_prompt(bound):
                  "bound_sha256": bound["sha256"], "render_executed": False, "effect_authority": False})
 
 
-def start(text, *, recovery=False):
+def start(text, *, recovery=False, flexible_copy=False):
     # Opt-in candidate only; the deployed V1 executor and historical states are unchanged.
-    state = {"schema": RECOVERY_STATE if recovery else STATE, "request": text,
+    state = {"schema": FLEX_COPY_STATE if flexible_copy else RECOVERY_STATE if recovery else STATE, "request": text,
              "sources": {"order_sha256": _read(ORDER_PATH)[1], "identity_sha256": _read(IDENTITY_PATH)[1]},
              "answers": {}, "attempts": []}
-    if recovery:
+    if recovery or flexible_copy:
         state.update(copy_history=[], copy_correction=None)
     chain_packet(state)
     return state
@@ -323,7 +327,7 @@ def answer(state, response):
     trial = deepcopy(state)
     stage = pending["stage"]
     require(stage not in ("IMAGE_PROMPT", "BLOCKED"), "P5_RUN_FINISHED")
-    recovery = trial["schema"] == RECOVERY_STATE
+    recovery = trial["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE)
     if recovery and stage == "COPY" and trial["copy_history"]:
         require(isinstance(response, dict) and "copy_response" in response, "P5_COPY_CORRECTION_FIELDS")
         trial["copy_correction"] = deepcopy(response)

@@ -477,7 +477,7 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
 
 
 def run_native_chat_session(text, *, consume_stage, generate_image=None,
-                            judge_image=None, logo_bytes=None, stop_before_image=False):
+                            judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=False):
     """Compose in the owning chat using the canonical chain, without a DB carrier.
 
     The returned bytes are for the host to deliver; READY_FOR_CHAT_DELIVERY
@@ -502,7 +502,7 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                 "operation_closed": False, "effect_authority": False, **extra}
 
     try:
-        state = chain.start(text, recovery=True)
+        state = chain.start(text, recovery=True, flexible_copy=True) if flexible_copy else chain.start(text, recovery=True)
         for _ in range(40):
             pending = chain.replay(state)
             stage = pending["stage"]

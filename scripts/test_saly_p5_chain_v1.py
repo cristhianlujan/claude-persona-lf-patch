@@ -479,14 +479,9 @@ class P5RunTest(unittest.TestCase):
                 self.assertEqual(len(out["image_qa_history"]),len(judged))
                 self.assertEqual(len([r for r in out["trace"] if r["stage"]=="IMAGE_GENERATION"]),len(seen))
 
-    def test_l07_chat_authored_responses_to_prompt(self):
-        """Fresh GPT responses to the reviewed contracts; no prior fixture or image invocation.
-
-        The CI binds each answer to the actual canonical request, so this demonstrates
-        acceptance of chat-authored content, not a live host callback or dispatch receipt.
-        """
-        import saly_p5_executor_v1 as executor
-        authored = json.loads(r'''{
+    def l07_authored_fixture(self):
+        """Stored chat-authored inputs; fixture, not live cognition."""
+        return json.loads(r'''{
   "COPY": {
     "schema": "SALY_CREATIVE_COPY_RESPONSE_V1",
     "angles": [
@@ -2147,6 +2142,10 @@ class P5RunTest(unittest.TestCase):
     }
   }
 }''')
+
+    def test_l07_chat_authored_responses_to_prompt(self):
+        import saly_p5_executor_v1 as executor
+        authored = self.l07_authored_fixture()
         visited = []
         def consume(pending):
             stage = pending["stage"]
@@ -2214,6 +2213,134 @@ class P5RunTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "P5_PROMPT_NEEDS_APPROVED_PLAN"):
             run.image_prompt(seal(failed))
 
+
+
+    def test_flex_copy_cognitive_return_and_reduced_prompt(self):
+        """Reduced content and actual chain controls; fixtures, not semantic accreditation."""
+        import saly_p5_executor_v1 as executor
+        from saly_copywriter_v1 import SLOT_LIMITS, FLEX_COPY_RESPONSE
+        from saly_language_review_v1 import FLEX_REVIEW_RESPONSE
+        authored = self.l07_authored_fixture()
+        original = copy.deepcopy(authored["COPY"])
+        removed = {"label", "kicker", "badge"}
+        reduced = {k: v for k, v in original["copy"].items() if k not in removed}
+        def write_copy(cr, texts):
+            a = copy.deepcopy(original)
+            a.update(schema=FLEX_COPY_RESPONSE, request_sha256=cr["sha256"], copy=texts,
+                     slot_decisions={k: {"decision": "INCLUDE" if k in texts else "OMIT",
+                        "reason": "Fixture: comunica función necesaria." if k in texts else "Fixture: apoyo redundante."}
+                        for k in SLOT_LIMITS})
+            return a
+        def read_copy(lr, rejected=False):
+            texts = lr["payload"]["copy"]
+            bad = removed & set(texts) if rejected else set()
+            return {"schema": FLEX_REVIEW_RESPONSE, "request_sha256": lr["sha256"],
+                    "reading": "Se entiende adelanto de sueldo ya trabajado, antes del pago.",
+                    "copy": copy.deepcopy(texts), "pending": [],
+                    "verdict": "RETURN_TO_COPY" if rejected else "APPROVED",
+                    "issues": [{"slot": k, "original": texts[k], "problem": "Repite el titular, canal o propósito.",
+                                "kind": "REDUNDANCY", "revised": ""} for k in sorted(bad)],
+                    "reading_assessment": {"first_read": "Beneficio y acción.", "key_message": "Sueldo ganado antes del pago.",
+                                           "mobile_effort": "HIGH" if rejected else "LOW",
+                                           "conditions_preserved": True, "conditions_evidence": "Helper: convenio y disponibilidad.",
+                                           "slots": {k: {"decision": "REDUNDANT" if k in bad else "KEEP",
+                                                        "contribution": "Fixture: función del rol " + k,
+                                                        "reason": "Fixture: repetición innecesaria." if k in bad else "Fixture: información distinta."}
+                                                     for k in texts}}}
+        s = run.start(REQUEST, flexible_copy=True)
+        first = run.replay(s)
+        self.assertEqual(s["schema"], run.FLEX_COPY_STATE)
+        self.assertIn("slot_decisions", first["request"]["payload"]["response_fields"])
+        denied = write_copy(first["request"], {k:v for k,v in reduced.items() if k != "helper"})
+        with self.assertRaisesRegex(ValueError, "COPY_SLOTS"):
+            run.answer(s, denied)
+        step = run.answer(s, write_copy(first["request"], original["copy"]))
+        self.assertEqual(step["stage"], "LANGUAGE_REVIEW")
+        rejection = read_copy(step["request"], True)
+        forged = copy.deepcopy(rejection); forged.update(verdict="APPROVED", issues=[])
+        with self.assertRaisesRegex(ValueError, "LANGUAGE_REVIEW_COGNITIVE_RETURN_REQUIRED"):
+            run.answer(s, forged)
+        returned = run.answer(s, rejection)
+        self.assertEqual(returned["stage"], "COPY")
+        self.assertEqual(len(s["copy_history"]), 1)
+        self.assertEqual(returned["request"]["payload"]["review_response"], rejection)
+        cr = returned["request"]["payload"]["original_copy_request"]
+        corrected = write_copy(cr, reduced)
+        correction = {"schema": "SALY_P5_COPY_CORRECTION_RESPONSE_V1",
+                      "request_sha256": returned["request"]["sha256"], "copy_response": corrected}
+        self.assertEqual(run.answer(s, correction)["stage"], "LANGUAGE_REVIEW")
+        step = run.replay(s)
+        approved = read_copy(step["request"])
+        missing = copy.deepcopy(approved); del missing["reading_assessment"]["slots"]["helper"]
+        with self.assertRaisesRegex(ValueError, "LANGUAGE_REVIEW_READING_ASSESSMENT"):
+            run.answer(s, missing)
+        qualifier = copy.deepcopy(approved)
+        qualifier["reading_assessment"]["conditions_preserved"] = False
+        with self.assertRaisesRegex(ValueError, "LANGUAGE_REVIEW_CONDITIONS_RETURN_REQUIRED"):
+            run.answer(s, qualifier)
+        self.assertEqual(run.answer(s, approved)["stage"], "STRATEGY")
+        self.assertEqual(set(run.replay(s)["request"]["payload"]["brief"]) - {"objective", "audience"}, set(reduced))
+        # Project the previous visual fixture to the reduced roles. Semantics remain fixture-only.
+        art = authored["ART_BLUEPRINT"]
+        art["layers"] = [r for r in art["layers"] if r["id"] not in removed]
+        art["reading_order"] = [k for k in art["reading_order"] if k not in removed]
+        for v in art["atlas_application"].values():
+            v["layers"] = [k for k in v["layers"] if k not in removed]
+        for row in art["anti_pattern_review"]:
+            row["layers"] = [k for k in row["layers"] if k not in removed] or ["headline"]
+            if row["signal_id"] == "VIDEO-03":
+                row["decision"] = "Se omiten categoría y antetítulo; titular abierto sin contenedores."
+        review = authored["SPECIALIZED_REVIEW"]
+        for code, facets in review["criteria"].items():
+            for row in facets:
+                row["layer_ids"] = [k for k in row["layer_ids"] if k not in removed]
+                if code == "VIS-D01.03":
+                    row["evidence"] = "Se retiran categoría, antetítulo y badge; cuerpo y titular cumplen funciones distintas."
+                    row["action"] = "No reintroducir apoyos redundantes."
+        strategy = authored["STRATEGY"]
+        strategy["message_priority"] = [k for k in strategy["message_priority"] if k not in removed]
+        strategy["guardrails"][-1] = "Conservar los literales elegidos y las condiciones materiales."
+        for stage in ("STRATEGY", "ART_EXPLORATION_V3", "ART_SELECTION_V3", "ART_BLUEPRINT", "SPECIALIZED_REVIEW"):
+            step = run.replay(s)
+            self.assertEqual(step["stage"], stage)
+            a = authored[stage]; a["request_sha256"] = step["request"]["sha256"]
+            run.answer(s, a)
+        result = run.replay(s)
+        self.assertEqual(result["stage"], "IMAGE_PROMPT")
+        self.assertEqual(sorted(result["result"]["payload"]["texts"]), sorted(reduced.values()))
+        self.assertTrue(result["result"]["payload"]["checks"]["texts_count"])
+        for key in removed:
+            self.assertNotIn(original["copy"][key], result["result"]["payload"]["texts"])
+        # Verify chat candidate actually selects the new contract and calls the unchanged consumers.
+        def consume(pending):
+            stage = pending["stage"]
+            request = pending["request"]
+            if stage == "COPY":
+                return write_copy(request, reduced)
+            if stage == "LANGUAGE_REVIEW":
+                return read_copy(request)
+            response = copy.deepcopy(authored[stage])
+            response["request_sha256"] = request["sha256"]
+            return response
+        out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume,
+                         stop_before_image=True, flexible_copy=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"))
+        self.assertEqual(out["state"]["schema"], run.FLEX_COPY_STATE)
+        self.assertEqual(sorted(out["image_prompt"]["payload"]["texts"]), sorted(reduced.values()))
+        self.assertEqual(out["image_qa_history"], [])
+        # Three essential roles are permitted as an alternative; no forced eight slots.
+        small = {k: reduced[k] for k in ("headline", "cta", "helper")}
+        compact = run.start(REQUEST, flexible_copy=True)
+        self.assertEqual(run.answer(compact, write_copy(run.replay(compact)["request"], small))["stage"], "LANGUAGE_REVIEW")
+        # Exact duplicate evidence cannot be approved or hidden by a mobile-effort assertion.
+        repeated = dict(reduced, badge=reduced["body"][:30])
+        repeated["badge"] = repeated["cta"]
+        duplicate = run.start(REQUEST, flexible_copy=True)
+        step = run.answer(duplicate, write_copy(run.replay(duplicate)["request"], repeated))
+        self.assertTrue(any(f["code"] == "DUPLICATE_LITERAL" for f in step["request"]["payload"]["findings"]))
+        with self.assertRaisesRegex(ValueError, "LANGUAGE_REVIEW_COGNITIVE_RETURN_REQUIRED"):
+            run.answer(duplicate, read_copy(step["request"]))
+        print("SALY_FLEX_COPY_READBACK=8_TO_5; RETURN_TO_COPY; 5/5_SEALED; CHAT_V3; 3_ROLES; DUPLICATE_BLOCK")
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,7 +3,7 @@ name: creative-factory
 description: Distingue las piezas publicitarias SALY P5 generadas por GPT Native en el mismo chat de los pedidos de pantalla SALY/LF con order_id y renderer gobernado. Usar al generar, regenerar o revisar una pieza o pantalla de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.8 (candidato, 17/12/2026)
+# Fábrica Digital SALY/LF — skill v1.9 (candidato, 17/12/2026)
 
 Esta fuente describe el candidato de integración; no declara vigencia productiva. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican a esta propuesta.
 
@@ -82,13 +82,15 @@ Resolución por capacidad, 17/12/2026: el registro de selección contiene diez d
 
 | Etapa | Rol | Fuente | Entrada | Salida |
 |---|---|---|---|---|
-| COPY | `NATIVE_GPT_COPYWRITER` | `scripts/saly_copywriter_v1.py::copy_packet / accept_copy` | Objetivo literal, público de ficha, ficha de empresa sellada, formato 1080 × 1350 | `SALY_CREATIVE_COPY_RESPONSE_V1`: dos ángulos, elección, promesa, objeciones, ocho textos, fuentes de afirmaciones, pendientes |
-| LANGUAGE_REVIEW | `NATIVE_GPT_UX_WRITER` | `scripts/saly_language_review_v1.py::language_review_packet / accept_language_review` | Copy aceptado, promesa, misma ficha y hallazgos mecánicos | `SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1`: lectura del trabajador, hallazgos, copy revisado, veredicto y pendientes |
+| COPY | `NATIVE_GPT_COPYWRITER` | `scripts/saly_copywriter_v1.py::copy_packet / accept_copy` | Objetivo literal, público de ficha, ficha de empresa sellada, formato 1080 × 1350 | `SALY_CREATIVE_COPY_RESPONSE_V2`: dos ángulos, elección, promesa, objeciones, textos seleccionados, decisión por rol, fuentes de afirmaciones, pendientes |
+| LANGUAGE_REVIEW | `NATIVE_GPT_UX_WRITER` | `scripts/saly_language_review_v1.py::language_review_packet / accept_language_review` | Copy aceptado, promesa, misma ficha y hallazgos mecánicos | `SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V2`: lectura del conjunto en móvil, aporte de cada bloque, condiciones preservadas, hallazgos, veredicto y pendientes |
 
-El orquestador es el GPT de la conversación vigente. Carga el contrato de la etapa y produce su respuesta nativa, no una respuesta de fixture. En cada etapa consume la instrucción y entrada del paquete, entrega la respuesta al control correspondiente y continúa con la siguiente etapa aceptada sin solicitar microaprobaciones. Mantiene una sola solicitud y una sola cadena de contexto. La librería canónica `scripts/saly_p5_chain_v1.py` ofrece `start(text,recovery=True)`, `replay(state)` y `answer(state,response)`; usar sus paquetes, sellos y validadores cuando el host pueda ejecutarlos. El enlace técnico ya existente es COPY → LANGUAGE_REVIEW → STRATEGY. No inventar un hash, un PASS determinista, una evaluación independiente ni un perfil registrado.
+El orquestador es el GPT de la conversación vigente. Carga el contrato de la etapa y produce su respuesta nativa, no una respuesta de fixture. En cada etapa consume la instrucción y entrada del paquete, entrega la respuesta al control correspondiente y continúa con la siguiente etapa aceptada sin solicitar microaprobaciones. Mantiene una sola solicitud y una sola cadena de contexto. La librería canónica `scripts/saly_p5_chain_v1.py` ofrece `start(text,recovery=True,flexible_copy=True)`, `replay(state)` y `answer(state,response)`; usar sus paquetes, sellos y validadores cuando el host pueda ejecutarlos. El enlace técnico ya existente es COPY → LANGUAGE_REVIEW → STRATEGY. No inventar un hash, un PASS determinista, una evaluación independiente ni un perfil registrado.
 
-- `APPROVED` conserva exactamente el copy; `REVISED` entrega los ocho textos corregidos con la explicación de cada cambio. El estratega recibe solamente el brief revisado.
-- `RETURN_TO_COPY` devuelve los hallazgos y la respuesta anterior al Copywriter mediante el contrato de corrección de la cadena V2. Máximo tres evaluaciones de lenguaje en el candidato. Si se agota, BLOCKED; no reiniciar ni avanzar.
+- `APPROVED` conserva exactamente el copy; `REVISED` entrega los textos seleccionados corregidos con la explicación de cada cambio. El estratega recibe solamente el brief revisado.
+- `RETURN_TO_COPY` devuelve los hallazgos y la respuesta anterior al Copywriter mediante el contrato de corrección ya existente, con el estado candidato V3 de copy flexible. Máximo tres evaluaciones de lenguaje en el candidato. Si se agota, BLOCKED; no reiniciar ni avanzar.
+- **Corrección desde el origen:** el catálogo de roles no obliga a ocuparlos todos. El titular, acción y condición material del adelanto siguen siendo obligatorios; categorías, antetítulos, énfasis, apoyos y otros roles se justifican por aporte único. El revisor analiza cada bloque, el conjunto a escala móvil y la conservación de las condiciones. Si detecta redundancia, carga excesiva, duplicado literal o condición omitida, no permite APPROVED/REVISED: devuelve al copywriter. No imponer una cuota de textos. En revisión especializada usar los criterios existentes VIS-D01.03, VIS-D04.02, VIS-D04.03 y VIS-D05.01; no compensar una redundancia detectada por el hecho de que tenga formato secundario.
+- Compatibilidad: los contratos V1 de copy y lenguaje y los estados P5 V1/V2 conservan el comportamiento anterior y sus pines; V3 de copy flexible se selecciona explícitamente para sesiones candidatas del chat, no en la ruta de pantalla ni en el checkpoint gobernado.
 - Mantener la misma ficha y el objetivo literal. No añadir montos, promesas de aprobación/disponibilidad inmediata, nombres internos ni afirmaciones prohibidas. Copywriter y revisor no deciden composición ni imagen.
 - Si no hay ejecución disponible de los validadores, la prueba cognitiva en el chat se reporta como tal, sin atribuirle PASS canónico. Una evaluación por rol del mismo GPT no es independencia entre modelos.
 
@@ -98,12 +100,12 @@ Mantener una sola identidad, objetivo y copy revisado. Los roles se resuelven po
 
 | Etapa | Responsable y contrato existente | Entrada → salida |
 |---|---|---|
-| STRATEGY | `NATIVE_GPT_CREATIVE_STRATEGIST`, `saly_visual_director_v44.py::strategy_packet / accept_strategy` | Brief revisado + ficha → hipótesis de audiencia, dos enfoques, selección, prioridad de los ocho textos, guardrails |
+| STRATEGY | `NATIVE_GPT_CREATIVE_STRATEGIST`, `saly_visual_director_v44.py::strategy_packet / accept_strategy` | Brief revisado + ficha → hipótesis de audiencia, dos enfoques, selección, prioridad de los textos seleccionados, guardrails |
 | ART_EXPLORATION_V3 | `NATIVE_GPT_ART_DIRECTOR`, `saly_creative_blueprint_handoff_v1.py::request_art_exploration / accept_art_exploration` | Estrategia + identidad + conocimiento creativo + guías anti-IA y publicidad → dos territorios visuales realmente distintos y fundamento por fuente |
 | ART_SELECTION_V3 | Mismo director, `request_art_selection / accept_art_selection` | Dos territorios fijos → comparación de mensaje, audiencia, diferenciación y composición, un ganador, razones y mitigaciones |
 | ART_BLUEPRINT | Mismo director, `request_blueprint / accept_blueprint` | Concepto seleccionado + estrategia + identidad + guías → escena, estilo, fondo, tipografía, jerarquía, impacto, capas, textos literales y CTA |
 | SPECIALIZED_REVIEW | `NATIVE_GPT_VISUAL_JUDGE`, `review_blueprint_cycle` + adaptador `specialist_judges_v1/visual_communication/adapter.py` | Blueprint exacto y contexto; sin autojustificación del autor → 30 criterios con aplicabilidad, evidencia y correcciones |
-| IMAGE_PROMPT | Constructor determinista `saly_p5_chain_v1.py::image_prompt` | Blueprint aprobado y ligado a identidad → prompt sellado, ocho literales, asset 9, formato y controles |
+| IMAGE_PROMPT | Constructor determinista `saly_p5_chain_v1.py::image_prompt` | Blueprint aprobado y ligado a identidad → prompt sellado, solo los literales aprobados, asset 9, formato y controles |
 | IMAGE_GENERATION | GPT Native del mismo chat | Prompt + logo oficial real + hallazgos del intento previo si aplica → PNG original |
 | IMAGE_QA | `NATIVE_VISUAL_JUDGE`, `saly_creative_cognition_v44.py::QUESTIONS / validate_visual_findings` y `saly_p5_executor_v1.py::native_image_qa_request / native_image_qa_accept` | PNG final normalizado, referencia de logo, prompt y QA técnico → 12 criterios, transcripción, hallazgos y recibo ligado al hash de imagen |
 
@@ -116,7 +118,7 @@ Mantener una sola identidad, objetivo y copy revisado. Los roles se resuelven po
 
 ### L02.6 — Orquestación de sesión y entrega
 
-El ejecutor candidato dispone de `scripts/saly_p5_executor_v1.py::run_native_chat_session`, sin argumento de transporte ni base de datos. Reutiliza `chain.start/replay/answer`, valida el rol esperado, encadena resultados aceptados, conserva trazas y presupuestos y prepara el handoff desde el prompt canónico. El host vincula `consume_stage`, `generate_image` y `judge_image` a consumidores reales del chat; no afirmar que esos callbacks están vinculados solo porque existe la interfaz. `stop_before_image=True` permite verificar toda la cadena hasta el prompt sin generar imágenes. Una sesión `CHAT-SALY-P5-...` no es un `EXEC-SALY-P5-...` de Supabase.
+El ejecutor candidato dispone de `scripts/saly_p5_executor_v1.py::run_native_chat_session` (usar `flexible_copy=True` para el nuevo candidato de publicidad), sin argumento de transporte ni base de datos. Reutiliza `chain.start/replay/answer`, valida el rol esperado, encadena resultados aceptados, conserva trazas y presupuestos y prepara el handoff desde el prompt canónico. El host vincula `consume_stage`, `generate_image` y `judge_image` a consumidores reales del chat; no afirmar que esos callbacks están vinculados solo porque existe la interfaz. `stop_before_image=True` permite verificar toda la cadena hasta el prompt sin generar imágenes. Una sesión `CHAT-SALY-P5-...` no es un `EXEC-SALY-P5-...` de Supabase.
 
 El adaptador anterior `run_native_chat` con carrier persistente queda separado; no es requisito de una prueba o entrega nativa. El componente RECORD compartido queda como candidato de trazabilidad, no intermediario de la generación. No escribir en producción ni usar Issues como fallback.
 
