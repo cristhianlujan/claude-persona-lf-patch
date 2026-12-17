@@ -1,0 +1,10 @@
+{
+  "solution_ref": "saly-p5-run-v1",
+  "paths": {
+    "scripts/saly_p5_run_v1.py": "RUNTIME_TESTING",
+    "scripts/test_saly_p5_run_v1.py": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/saly_p5_run_v1_convenio_state.json": "RUNTIME_TESTING",
+    "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/changesets/saly-p5-run-v1.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -1,0 +1,161 @@
+"""Tests for the SALY P5 runner: one text request -> existing chain -> one checked image prompt.
+
+The stored run answers were written by Claude in each stage role for this test, not by GPT
+(see "authorship" in the state file). The controls that check them are the real ones.
+"""
+import copy
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import saly_p5_run_v1 as run  # noqa: E402
+from saly_creative_blueprint_handoff_v1 import seal  # noqa: E402
+
+STATE = ROOT / "sandbox_runs/saly_v04_final/saly_p5_run_v1_convenio_state.json"
+REQUEST = ("Crea una pieza para trabajadores de empresas con convenio: que sepan que pueden pedir "
+           "parte de su sueldo ya trabajado antes del día de pago, desde la app SALY.")
+
+
+def state():
+    return json.loads(STATE.read_text(encoding="utf-8"))
+
+
+def cut(s, answers=None, attempts=None):
+    s = copy.deepcopy(s)
+    if answers is not None:
+        s["answers"] = {k: v for k, v in s["answers"].items() if k in answers}
+    if attempts is not None:
+        s["attempts"] = attempts
+    return s
+
+
+class P5RunTest(unittest.TestCase):
+    def test_request_is_the_only_input(self):
+        order = run.order_from_request(REQUEST)
+        self.assertEqual(order["commercial_order"]["objective"], REQUEST)
+        self.assertEqual(order["schema_version"], "SALY_OBJECTIVE_CHAIN_ORDER_V2")
+        self.assertIn("company_profile", order)
+        with self.assertRaisesRegex(ValueError, "P5_REQUEST_TEXT"):
+            run.order_from_request("x" * 181)
+        step = run.replay(run.start(REQUEST))
+        self.assertEqual(step["stage"], "COPY")
+        self.assertEqual(step["request"]["payload"]["order"]["objective"], REQUEST)
+        self.assertIn("company", step["request"]["payload"])
+
+    def test_stages_in_order(self):
+        s = state()
+        self.assertEqual(s["request"], REQUEST)
+        seen = [run.replay(cut(s, answers=run.ANSWER_KEYS[:i], attempts=[]))["stage"] for i in range(6)]
+        self.assertEqual(seen, ["COPY", "LANGUAGE_REVIEW", "STRATEGY", "ART_EXPLORATION_V3",
+                                "ART_SELECTION_V3", "ART_BLUEPRINT"])
+        first = [{"art_response": s["attempts"][0]["art_response"]}]
+        self.assertEqual(run.replay(cut(s, attempts=first))["stage"], "SPECIALIZED_REVIEW")
+        back = run.replay(cut(s, attempts=s["attempts"][:1]))
+        self.assertEqual((back["stage"], back["attempt"]), ("ART_BLUEPRINT", 2))
+        self.assertIn("text_density", back["request"]["payload"]["judge_findings"])
+
+    def test_full_run_gives_checked_prompt(self):
+        step = run.replay(state())
+        self.assertEqual(step["stage"], "IMAGE_PROMPT")
+        r = step["result"]
+        self.assertEqual(r, seal(r["payload"]))
+        p = r["payload"]
+        self.assertEqual(p["target"], "GPT_NATIVE_IMAGE_GENERATOR")
+        reviewed = state()["answers"]["language_review_response"]["copy"]
+        self.assertEqual(sorted(p["texts"]), sorted(reviewed.values()))
+        for t in reviewed.values():
+            self.assertIn(f"«{t}»", p["prompt"])
+        self.assertEqual(p["checks"]["forbidden_terms"], [])
+        self.assertEqual(p["checks"]["internal_names"], [])
+        self.assertIn("1080 × 1350 px", p["prompt"])
+        self.assertIn("84 px", p["prompt"])  # judge's correction reached the prompt
+        self.assertEqual(p["logo_attachment"]["asset_id"], 9)
+        self.assertFalse(p["render_executed"])
+        print("SALY_P5_RUN_PROMPT_CHARS=" + str(p["checks"]["chars"]))
+
+    def test_failing_answer_is_not_stored(self):
+        s = cut(state(), answers=[], attempts=[])
+        before = copy.deepcopy(s)
+        good = state()["answers"]["copy_response"]
+        bad = copy.deepcopy(good)
+        bad["copy"]["badge"] = "-48% en costos"
+        with self.assertRaisesRegex(ValueError, "COPY_UNSUPPORTED_FIGURE"):
+            run.answer(s, bad)
+        self.assertEqual(s, before)
+        bad = copy.deepcopy(good)
+        bad["request_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "COPY_RESPONSE_BINDING"):
+            run.answer(s, bad)
+        self.assertEqual(run.answer(s, good)["stage"], "LANGUAGE_REVIEW")
+        self.assertEqual(s["answers"], {"copy_response": good})
+
+    def test_no_answer_after_finish(self):
+        s = state()
+        with self.assertRaisesRegex(ValueError, "P5_RUN_FINISHED"):
+            run.answer(s, {})
+
+    def test_language_review_return_stops(self):
+        s = cut(state(), answers=run.ANSWER_KEYS[:1], attempts=[])
+        lr = run.replay(s)["request"]
+        c = lr["payload"]["copy"]
+        ret = {"schema": "SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1", "request_sha256": lr["sha256"],
+               "reading": "No se entiende.", "verdict": "RETURN_TO_COPY", "copy": dict(c), "pending": [],
+               "issues": [{"slot": "headline", "original": c["headline"], "problem": "Ángulo equivocado.",
+                           "kind": "CLARITY", "revised": c["headline"]}]}
+        with self.assertRaisesRegex(ValueError, "LANGUAGE_REVIEW_RETURNED_TO_COPY"):
+            run.answer(s, ret)
+
+    def test_pinned_sources_and_harness_path(self):
+        s = state()
+        s["sources"]["identity_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "P5_IDENTITY_SOURCE_CHANGED"):
+            run.replay(s)
+        s = state()
+        s["sources"]["order_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "P5_ORDER_SOURCE_CHANGED"):
+            run.replay(s)
+        # The blueprint request equals the one the harness bridge builds from the same answers.
+        s = state()
+        packet = run.chain_packet(s)
+        bp = run._bridge()["chain_blueprint"](packet, {k: s["answers"][k] for k in run.ANSWER_KEYS})
+        self.assertEqual(run.replay(cut(s, attempts=[]))["request"], bp)
+
+    def test_prompt_requires_pass_and_rejects_leaks(self):
+        s = state()
+        # Rebuild the bound plan the replay used.
+        captured = {}
+        original = run.image_prompt
+        try:
+            run.image_prompt = lambda bound: captured.setdefault("bound", bound)
+            run.replay(s)
+        finally:
+            run.image_prompt = original
+        bound = captured["bound"]
+        self.assertEqual(run.image_prompt(bound)["payload"]["checks"]["texts_literal"], True)
+        leak = copy.deepcopy(bound["payload"])
+        for c in leak["plan"]["components"]:
+            if c["name"] == "action":
+                c["copy"] = ["Sin intereses"]
+        with self.assertRaisesRegex(ValueError, "P5_PROMPT_CHECK"):
+            run.image_prompt(seal(leak))
+        failed = copy.deepcopy(bound["payload"])
+        failed["preventive_review_cycle"]["payload"]["state"] = "RETURN_TO_ART_DIRECTION"
+        with self.assertRaisesRegex(ValueError, "P5_PROMPT_NEEDS_APPROVED_PLAN"):
+            run.image_prompt(seal(failed))
+
+    def test_cli_start(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = subprocess.run([sys.executable, str(ROOT / "scripts/saly_p5_run_v1.py"), "start", REQUEST,
+                                  "--state", str(Path(d) / "run.json")], capture_output=True, text=True, check=True)
+            self.assertEqual(json.loads(out.stdout)["stage"], "COPY")
+            saved = json.loads((Path(d) / "run.json").read_text(encoding="utf-8"))
+            self.assertEqual((saved["request"], saved["answers"]), (REQUEST, {}))
+
+
+if __name__ == "__main__":
+    unittest.main()
