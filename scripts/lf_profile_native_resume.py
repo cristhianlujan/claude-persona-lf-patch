@@ -18,6 +18,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import saly_p5_executor_v1  # noqa: E402
+
 EDGE_URL = os.environ["LF_PROFILE_EDGE_URL"].rstrip("/")
 AUDIENCE = "lf-profiles-governance-caller-v1"
 # Issues opened from Claude Code sessions get this exact footer appended by the platform.
@@ -299,6 +302,10 @@ def governed_request():
     if not isinstance(raw, str) or len(raw) > 60000:
         raise ValueError("PROFILE_GOVERNED_ISSUE_REQUEST_BODY_INVALID")
     data = parse_issue_body(raw)
+    # SALY P5 reuses this same Issue/OIDC/Edge lane. Strict parse only; the
+    # stage control and the readback live in scripts/saly_p5_executor_v1.py.
+    if saly_p5_executor_v1.is_p5(data):
+        return saly_p5_executor_v1.parse_request(data)
     # The selected profile may BEGIN through this EXISTING governed workflow.
     # Router never dispatches this. Carry only validated context, never a
     # Supabase service_role secret or any credential in the issue payload.
@@ -2971,7 +2978,8 @@ def main(request=None, parent_handoff=None):
                                         "PROFILE_DIRECT_GATE2_CONTRACT_INVALID",
                                         "CREATOR_COMPONENT_READBACK_",
                                         "CREATOR_CONTEXT_READ_",
-                                        "PROFILE_NATIVE_BEGIN_"))):
+                                        "PROFILE_NATIVE_BEGIN_",
+                                        "SALY_P5_"))):
                 raise
             receipt = {"phase": "PROFILE_TRANSPORT_PREFLIGHT", "status": "BLOCKED",
                        "code": code, "execution_id": None, "write_performed": False,
@@ -2982,6 +2990,13 @@ def main(request=None, parent_handoff=None):
             return 1
     token = oidc()
     headers = {"authorization": f"Bearer {token}"}
+    if isinstance(request, dict) and request.get("kind") in ("SALY_P5_RUN", "SALY_P5_STEP"):
+        receipt, exit_code = saly_p5_executor_v1.execute(
+            request, lambda payload: call_json(EDGE_URL, payload, headers))
+        (Path.cwd() / "profile-native-continuation.json").write_text(
+            json.dumps(receipt, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+        print(json.dumps(receipt, ensure_ascii=False, sort_keys=True))
+        return exit_code
     if isinstance(request, dict) and request.get("kind") == "NUCLEO_RULE":
         code, reply = call_json(EDGE_URL, {"action":"nucleo_rule_governed_v1","request":request["payload"]}, headers)
         response = reply if isinstance(reply,dict) else {}

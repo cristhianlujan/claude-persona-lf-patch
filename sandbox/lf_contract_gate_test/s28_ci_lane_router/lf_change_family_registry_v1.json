@@ -286,6 +286,7 @@
       ".github/workflows/profile-driven-screen-generation.yml",
       ".github/workflows/saly-creative-order-create-pg17.yml",
       ".github/workflows/saly-creative-render.yml",
+      ".github/workflows/saly-p5-executor-pg17.yml",
       ".github/workflows/saly-pte-resguardos-pg17.yml",
       ".github/workflows/saly-v44-evidence-candidate.yml",
       ".github/workflows/saly-ventas-vinculos-pg17.yml",
