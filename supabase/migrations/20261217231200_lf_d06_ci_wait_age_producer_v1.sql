@@ -352,7 +352,7 @@ DECLARE source_verified boolean; pkg jsonb; effective0 text; decision0 text; fai
  streak0 integer; delay0 integer; raw_failures jsonb; trusted_applied jsonb; wait_fact jsonb;
 BEGIN
  source_verified:=coalesce(p_source->'verified'='true'::jsonb,false);
- wait_fact:=p_source->'wait_fact';
+ wait_fact:=CASE WHEN p_source#>>'{wait_fact,run_id}'=p_source->>'run_id' THEN p_source->'wait_fact' END;
  pkg:=private.lf_d06_package_enforcement_v2(p_context,
    CASE WHEN source_verified THEN p_source->'observation' END,
    CASE WHEN source_verified THEN p_source->'expected_subject' END,p_at,p_until,wait_fact);

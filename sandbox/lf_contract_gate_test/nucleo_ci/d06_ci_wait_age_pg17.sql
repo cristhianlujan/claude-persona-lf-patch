@@ -30,11 +30,12 @@ BEGIN
  meta:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','binding_state','BOUND','groups',
   jsonb_build_array(jsonb_build_object('condition_path','[]'::jsonb,'fact_resolver_refs',refs,
     'moments',jsonb_build_array(jsonb_build_object('context',ctx,'disposition','APPLICABLE_DUE')))));
- -- Candidate issues themselves: only isolated prior version/hash, due date and
- -- producer binding differ from raw proposals. No real judgment or promotion.
+ -- The D07 regression already published the v1 fixture; use its legal CAMBIO
+ -- path to exercise the exact successor condition. Production #6077 remains
+ -- REVISION of an unpublished candidate. No real judgment or promotion.
  FOR req IN SELECT value FROM jsonb_array_elements(reqs) LOOP
    req:=req||jsonb_build_object('plazo_dias',0,'aplicabilidad',meta);
-   IF req->>'tipo'='REVISION' THEN req:=req||jsonb_build_object('version_anterior',prior.version,'hash_anterior',prior.hash); END IF;
+   IF req->>'tipo'='REVISION' THEN req:=(req-ARRAY['version_anterior','hash_anterior','motivo_revision'])||jsonb_build_object('tipo','CAMBIO'); END IF;
    r:=plataforma.nucleo_regla_proponer_v1(req,true);
    IF r->>'resultado' IS DISTINCT FROM 'CANDIDATA' THEN RAISE EXCEPTION 'P2C_FIXTURE_PROPOSE %',r; END IF;
    ev:=plataforma.nucleo_regla_evaluar_v1(req->>'codigo',false);
@@ -99,6 +100,7 @@ BEGIN
    'missing',private.lf_d06_ci_wait_fact_v1(eid,step0,'99999')#>'{resolved,ci_wait_age_seconds}'='null',
    'forged',private.lf_fact_producer_apply_v1(jsonb_build_object('execution_id',eid,'step_id',step0,'run_id',run0,'ci_wait_age_seconds',1),
       'ci_wait_age_seconds',(SELECT implementation FROM private.lf_component_revisions_v1 WHERE revision_sha256=rev)) IS NULL);
+ age0:=private.lf_d06_ci_wait_fact_v1(eid,step0,'9001');
  obs_base:=subject0||jsonb_build_object('evidence_schema_version','ci-run-observation/v1','status','in_progress','conclusion',NULL,'validation_report',NULL,
    'observed_at',to_char(date_trunc('second',now0) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'));
  FOR a IN SELECT unnest(ARRAY[threshold0-1,threshold0,threshold0+1]) LOOP
