@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-creator-flexible-r04",
+  "paths": {
+    "supabase/migrations/20261217011500_lf_creator_flexible_r04_v1.sql": "MIGRATION",
+    "supabase/tests/lf_evaluator_independent_revision_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-creator-flexible-r04.json": "CHANGESET_MANIFEST"
+  }
+}

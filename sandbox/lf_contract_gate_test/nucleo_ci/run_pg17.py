@@ -2380,6 +2380,31 @@ def run_creator_flexible_r03():
     report.raise_if_failed()
     print("R03_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
 
+# R04 extends the same exact registry and historical Creator PG17 carrier.
+def run_creator_flexible_r04():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r04_v1\.sql", path) for path in changed):
+        return
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("v1_and_in_progress_unchanged", "leaf_only", "root_descendants_only", "historical_revision_stable", "no_fabricated_pin_fail_closed")
+    report = common["ValidationReport"](("carrier", *expected), name="creator-flexible-r04")
+    with tempfile.TemporaryDirectory(prefix="lf-r04-merkle-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
+                          str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json")], check=False)
+    print(result.stdout + result.stderr, flush=True)
+    report.check("carrier", result.returncode == 0 and "PASS PG17" in result.stdout,
+                 "R04_PG17_CARRIER_FAILED", {"action": "Correct the causal PG17 regression"})
+    lines = result.stdout.splitlines()
+    for case in expected:
+        report.check(case, lines.count("R04_PG17_PASS " + case) == 1,
+                     "R04_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact case"})
+    report.raise_if_failed()
+    print("R04_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true no_cutover=true", flush=True)
+
 # R06 runs its independent live-policy snapshot carrier (no live writes).
 def run_creator_flexible_r06():
     import sys
@@ -2443,3 +2468,4 @@ if __name__ == "__main__":
         run_creator_flexible_r02()
         run_creator_flexible_r03()
         run_creator_flexible_r06()
+        run_creator_flexible_r04()
