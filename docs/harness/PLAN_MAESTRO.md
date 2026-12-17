@@ -2,7 +2,7 @@
 
 **Fuente única de verdad** para continuar la construcción desde cualquier chat (Claude o GPT) sin reinterpretar. Este documento manda sobre conversaciones, handoffs y notas sueltas. Si algo de aquí contradice un chat, gana este documento; si está desactualizado, se corrige en un PR antes de seguir.
 
-- Última actualización: 2026-12-16 23:20 Lima (UTC−5).
+- Última actualización: 2026-12-16 23:55 Lima (UTC−5).
 - Estado vivo (qué está en curso hoy): Issue **#6045 "Plan maestro Harness"** (fijado).
 - Repo: `cristhianlujan/claude-persona-lf-patch`. Supabase: proyecto `mhwmirqcgxxukpctffuv`.
 - Anexos en este repo:
@@ -162,11 +162,11 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | R03 | `lf_creator_step_graph_v1` y `creator_plan_v1` (grafo y plan) | #6035 | PUBLICADO | R02 | — |
 | R06 | Suscripción de skills por criterio y `skill_resolve_v1` | #6036 | PUBLICADO | R02 | — |
 | P2b | Esquema G05 ci-run-observation/v1, parámetro NUCLEO.CI_STALL_AFTER_SECONDS=1800 y payloads de ENF_CI_PENDING, ENF_CI_STALLED y ENF_CI_REJECTED | #6037 | PUBLICADO (2026-12-16) | P2a | Proponer, juzgar y promover las 3 reglas por Issue (fila P2c) |
-| P2j | Operación juzgar, con el juez distinto de `origen.proponente` | #6041 | APROBADO, en sincronización con main | P2b | Sincronizar conservando TODAS las ramas de `fn_lf_typed_evidence_payload_valid_v3`, luego el Train |
-| R08 | `capability_resolve_v1`, habilidades @major y plantilla del nodo PERFIL.* | #6038 | APROBADO | R02 | Train después de #6041 |
-| R04 | Revisión por paso v2 (Merkle, coexiste con la v1), `creator_step_invalidated_v1` y `lf_creator_pinned_context_v2` | #6040 | APROBADO | R03 | Train después de #6038 |
-| DOC | Documentación de consumo: reglas_como_datos y creator_flexible | #6043, #6044 | APROBADO por el dueño | — | Respuestas completas en los ejemplos; luego el Train |
-| PM | Este plan maestro (estado vivo en el Issue #6045) | #6046 | EN REVISIÓN | — | Traspaso sin cambio funcional |
+| P2j | Operación juzgar, con el juez distinto de `origen.proponente` | #6041 | PUBLICADO (2026-12-16, migración 20261217042000) | P2b | — |
+| R08 | `capability_resolve_v1`, habilidades @major y plantilla del nodo PERFIL.* | #6038 | PUBLICADO (2026-12-16) | R02 | — |
+| R04 | Revisión por paso v2 (Merkle, coexiste con la v1), `creator_step_invalidated_v1` y `lf_creator_pinned_context_v2` | #6040 | PUBLICADO (2026-12-16) | R03 | — |
+| DOC | Documentación de consumo: reglas_como_datos y creator_flexible | #6043, #6044 | PUBLICADO (2026-12-16) | — | Completar las respuestas de ejemplo en el PR de cada pieza siguiente |
+| PM | Este plan maestro (estado vivo en el Issue #6045) | #6046 | PUBLICADO (2026-12-16) | — | — |
 | P2c | Las 3 reglas ENF_CI_* propuestas, juzgadas y promovidas por Issue (sombra de 14 días) | Issues | PENDIENTE | P2b, P2j | Orden §9.1 |
 | P3 | D06 consume el paquete de su nodo (heredado de ETAPA.ADMISION); E5: un resultado no clasificado se trata como ESPERAR | — | PENDIENTE (prioridad 1) | P2c; se construye SOBRE el candidato D06 v0.4.0 de #6026 (frente enforcement), no en paralelo | Orden §9.4 |
 | P4 | Validación en vivo: D06 corre por paso los mismos validadores de PASE, según el nodo | — | PENDIENTE (prioridad 2) | P3 | Orden §9.4 |
