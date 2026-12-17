@@ -11,14 +11,14 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql, live_validation=None):
+def qualify(container, root, psql, live_validation=None, agent_migration=None):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd,live_validation)
+    run_local_bridge(root,cmd,live_validation,agent_migration)
 
 
-def run_local_bridge(root,cmd,live_validation=None):
+def run_local_bridge(root,cmd,live_validation=None,agent_migration=None):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -32,12 +32,33 @@ def run_local_bridge(root,cmd,live_validation=None):
     if live_validation is not None:
         import runpy
         module = runpy.run_path(str(native.parents[1] / "nucleo_ci/d06_live_pg17.py"))
-        module["qualify"](root, query, live_validation, replay_inputs)
+        p4_before=module["qualify"](root, query, live_validation, replay_inputs)
         # Restore the original provider context used to publish the CI rules.
         # Keep the P4 transition installed for all D07 owner regressions.
         p3b = (native.parents[1] / "nucleo_ci/d06_p3b_transition_pg17.sql").read_text()
+        if agent_migration is not None:
+            # Real before/after replay on two disposable clones of the same P4 baseline.
+            db_index=cmd.index("-d")+1
+            baseline_cmd=cmd.copy()
+            baseline_cmd[db_index]="p5_before_"+uuid.uuid4().hex
+            admin=cmd.copy()
+            admin[db_index]="template1"
+            subprocess.run(admin,input="CREATE DATABASE "+baseline_cmd[db_index]+" TEMPLATE "+cmd[db_index]+";",text=True,check=True,timeout=60)
+            def baseline_query(q,**kwargs):
+                argv=baseline_cmd.copy()
+                for k,v in kwargs.items():
+                    argv.extend(["-v",k+"="+str(v)])
+                return subprocess.run(argv,input=q,text=True,stdout=subprocess.PIPE,check=True,timeout=60).stdout
+            baseline_query(p3b[:p3b.index("CREATE TEMP TABLE")])
+            before=qualify_owner_dispatch(root,baseline_query)
+            p5=runpy.run_path(str(native.parents[1] / "nucleo_ci/p5_agent_pg17.py"))
+            p5["qualify"](root,query,agent_migration,p4_before)
         query(p3b[:p3b.index("CREATE TEMP TABLE")])
-    qualify_owner_dispatch(root,query)
+    after=qualify_owner_dispatch(root,query)
+    if agent_migration is not None:
+        if before != after:
+            raise RuntimeError("P5A_DISPATCH_CLAIM_DRIFT "+json.dumps({"before":before,"after":after}))
+        print("P5A_DISPATCH_CLAIM_PARITY "+json.dumps({"before":before,"after":after}),flush=True)
 
 
 def ddl(native):
@@ -275,3 +296,8 @@ def qualify_owner_dispatch(root,query):
     assert elapsed["decision"]=="BLOCK" and elapsed["d07_recovery"]["code"]=="TIMEOUT_RETRY_D07_TRANSPORT_EXHAUSTED",elapsed
     check_canonical(elapsed)
     print("D07_OWNER_DEADLINE_PG17 BLOCK=canonical scheduled_sweep=1",flush=True)
+    return {"decision":before["decision"],"order_state":order["state"],"budget":order["budget"],
+            "foreign_claim":other["outcome"],"owner_claim":claim["outcome"],"claim_keys":sorted(claim),
+            "successor_decision":after["decision"],"successor_state":after["d07_recovery"]["state"],
+            "budget_terminal":exhausted["decision"],"budget_code":exhausted["d07_recovery"]["code"],
+            "deadline_terminal":elapsed["decision"],"deadline_code":elapsed["d07_recovery"]["code"]}

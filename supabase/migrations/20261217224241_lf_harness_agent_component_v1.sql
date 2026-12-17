@@ -332,7 +332,7 @@ BEGIN
  IF e.execution_id IS NULL OR e.status IS DISTINCT FROM 'IN_PROGRESS'
     OR (private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION')).seq IS NULL THEN
   r:=private.lf_agent_report_add_v1(r,'execution','GOVERNANCE_APPROVAL_AGENT_EXECUTION_UNATTESTED');
- END IF;
+ ELSE r:=jsonb_set(r,ARRAY['domains','execution'],'"PASS"',true); END IF;
  IF p_caller->>'method' IS DISTINCT FROM 'GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
     OR coalesce(p_caller->>'repository','')='' OR p_caller->>'repository' IS DISTINCT FROM e.manifest->>'caller_repository'
     OR coalesce(p_caller->>'workflow_ref','')='' OR p_caller->>'workflow_ref' IS DISTINCT FROM e.manifest->>'caller_workflow_ref'
@@ -340,14 +340,14 @@ BEGIN
     OR coalesce(p_caller->>'workflow_sha','') !~ '^[0-9a-f]{40}$'
     OR coalesce(p_caller->>'run_id','') !~ '^[0-9]{1,30}$' THEN
   r:=private.lf_agent_report_add_v1(r,'caller','GOVERNANCE_APPROVAL_AGENT_CALLER_MISMATCH');
- END IF;
+ ELSE r:=jsonb_set(r,ARRAY['domains','caller'],'"PASS"',true); END IF;
  bound:=pin.seq IS NOT NULL AND pin.pin_sha256=private.lf_sha256_jsonb_v1(jsonb_build_object('lane',pin.pin_key,'owner',pin.pin_payload->>'owner'));
  IF bound IS NOT TRUE OR pin.pin_key IS DISTINCT FROM p_lane OR coalesce(p_lane,'')='' THEN
   r:=private.lf_agent_report_add_v1(r,'lane','GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH');
- END IF;
+ ELSE r:=jsonb_set(r,ARRAY['domains','lane'],'"PASS"',true); END IF;
  IF bound IS NOT TRUE OR pin.pin_payload->>'owner' IS DISTINCT FROM p_owner OR coalesce(p_owner,'') !~ '^[A-Za-z0-9:._#-]{3,160}$' THEN
   r:=private.lf_agent_report_add_v1(r,'owner','GOVERNANCE_APPROVAL_AGENT_OWNER_MISMATCH');
- END IF;
+ ELSE r:=jsonb_set(r,ARRAY['domains','owner'],'"PASS"',true); END IF;
  -- Do not disclose component material on invalid caller or binding.
  IF r->>'verdict'='PASS' THEN
   r:=r||jsonb_build_object('domains','{"execution":"PASS","caller":"PASS","lane":"PASS","owner":"PASS"}'::jsonb);
@@ -375,6 +375,7 @@ BEGIN
   IF count0<>1 THEN
     r:=private.lf_agent_report_add_v1(r,'component',CASE WHEN count0=0 THEN 'DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE' ELSE 'DEPENDENCIES_AGENT_COMPONENT_AMBIGUOUS' END);
   ELSE r:=jsonb_set(r,ARRAY['domains','component'],'"PASS"'::jsonb,true); END IF;
+ ELSE r:=jsonb_set(r,ARRAY['domains_not_run'],'["component"]',true);
  END IF;
  RETURN jsonb_build_object('schema_version','LF_HARNESS_AGENT_RESOLUTION_V1','outcome',CASE WHEN r->>'verdict'='PASS' THEN 'RESOLVED' ELSE 'FAIL' END,
   'execution_id',p_execution_id,'lane',p_lane,'component',CASE WHEN r->>'verdict'='PASS' THEN result0 END,

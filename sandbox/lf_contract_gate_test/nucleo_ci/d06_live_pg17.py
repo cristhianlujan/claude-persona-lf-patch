@@ -94,3 +94,4 @@ def qualify(root, query, migration, replay_inputs):
     print("D06_P4_PG17 " + json.dumps(result, ensure_ascii=False), flush=True)
     report.raise_if_failed()
     print("D06_P4_PG17_PASS", flush=True)
+    return result
