@@ -253,6 +253,67 @@ def enable_exclusive_stage(receiver, program):
     return {**program, "_spec": {**program["_spec"], "exclusive_stage_run": str(receiver.run)}}
 
 
+ORIGIN_RECOVERY_PREFIX = "LF_NATIVE_EXCLUSIVE_STAGE_RECOVERY_V1\n"
+
+
+def origin_recovery_rows(receiver, origin_id):
+    out=[]
+    for c in receiver.comments():
+        body=c.get("body") or ""
+        if c.get("user",{}).get("login")!=BOT or not body.startswith(ORIGIN_RECOVERY_PREFIX):
+            continue
+        material=json.loads(body[len(ORIGIN_RECOVERY_PREFIX):])
+        if material.get("origin_comment_id")==origin_id:
+            require(type(c.get("id")) is int,"PROGRAM_EXCLUSIVE_ORIGIN_RECOVERY_UNVERIFIED")
+            out.append(c)
+    return sorted(out,key=lambda c:c["id"])
+
+
+def check_origin_recovery_available(receiver, origin_id):
+    require(not origin_recovery_rows(receiver,origin_id),"PROGRAM_EXCLUSIVE_ORIGIN_RECOVERY_ALREADY_USED")
+
+
+def claim_origin_recovery(receiver, program, proof):
+    """Append one authenticated continuation of the existing reservation.
+    Never release the original ownership key; ordinary admissions remain refused.
+    """
+    code="PROGRAM_EXCLUSIVE_ORIGIN_RECOVERY_UNVERIFIED"
+    require(program["entry_stage"] is True and not program["predecessors"]
+            and proof.get("rollback_before_evaluate") is True
+            and proof.get("attempts_used")==0 and proof.get("effect_authority") is False,code)
+    spec=program["_spec"]
+    verified=verify_predecessors(receiver,spec,load_plan(receiver,spec),program["_identity"])
+    require(verified==program["predecessors"],code)
+    material=admission_material(receiver,program["_identity"],spec,verified)
+    slot=material["exclusive_stage_key"]
+    owner=_owners(_admissions(receiver)).get(slot)
+    require(owner is not None and owner["id"]==proof["origin_comment_id"],code)
+    old=json.loads(owner["body"][len(ADMISSION_PREFIX):])
+    require(old=={**material,"consumer":{**material["consumer"],"run_id":proof["source_run_id"]}}
+            and int(proof["source_run_id"])<int(receiver.run),code)
+    for key in ("source_head_sha","archive_digest","terminal_log_sha256"):
+        require(isinstance(proof.get(key),str),code)
+    require(COMMIT.fullmatch(proof["source_head_sha"]) and
+            re.fullmatch(r"sha256:[0-9a-f]{64}",proof["archive_digest"])
+            and HEX64.fullmatch(proof["terminal_log_sha256"])
+            and type(proof.get("artifact_id")) is int,code)
+    body=ORIGIN_RECOVERY_PREFIX+compact({**proof,"reservation":material,
+        "state":"ORIGIN_RESERVATION_RECOVERED_NOT_COMPLETE"})
+    rows=origin_recovery_rows(receiver,owner["id"])
+    if not rows:
+        try:
+            receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments",
+                        "--method","POST","-f","body="+body)
+        except (RuntimeError,subprocess.TimeoutExpired):
+            pass
+    rows=origin_recovery_rows(receiver,owner["id"])
+    require(bool(rows) and rows[0]["body"]==body
+            and sum(c["body"]==body for c in rows)==1,
+            "PROGRAM_EXCLUSIVE_ORIGIN_RECOVERY_ALREADY_USED")
+    require(_owners(_admissions(receiver)).get(slot,{}).get("id")==owner["id"],code)
+    return {**program,"admission_comment_id":owner["id"],"origin_recovery_comment_id":rows[0]["id"]}
+
+
 def read_predecessor_admission(receiver, identity, spec, verified):
     """Read the existing native publisher's exclusive reservation, never POST.
 
