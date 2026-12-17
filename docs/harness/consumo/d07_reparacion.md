@@ -178,3 +178,28 @@ El campo `ekb` del resultado contiene consulta, hash, hallazgos y vínculo al er
 | FileNotFoundError en 154319413227 | Migración SALY P5 ausente | Fuera de alcance | Ninguna | Sin cargo D07 | Rojo en a6d70b94 | Ninguno | Sin orden aplicable |
 
 La prueba local del escritor `public.lf_write_pipeline_ekb_v1(text,jsonb,text)` usó su fuente SQL en PG17 desechable. Rechazó la operación sin PRE_EKB_GATE. Con contratos de prueba, la consulta por código y fuente evitó repetir la misma entrega de cada semilla y recuperó ambas con frecuencia 1. La promoción requiere el hijo autorizado ACT-0057 y readback oficial. El flujo operativo sigue en CANDIDATE_ONLY. El adaptador CI, el catálogo EKB del carrier y el enlace del recorder al padre siguen pendientes de calificación.
+
+## 7. Calificación con reglas exigibles y escritura EKB
+
+Esta sección actualiza los checkpoints de las secciones anteriores. La ejecución nativa normal con cero reglas seleccionadas devuelve LEGACY. Para comprobar la rama exigible, PASE usa `d07_return_pg17.qualify(container, root, psql)` desde el ensayo P3b. El clon de PG17 se destruye junto con el contenedor. El catálogo de admisión nativa se aísla del catálogo del Núcleo. Se usa la admisión real de la prueba BUILD_CANDIDATE. No se crea un padre para conseguir una decisión.
+
+El helper P3b publica ENF_CI_PENDING, ENF_CI_STALLED y ENF_CI_REJECTED con plazo cero exclusivamente en el clon. En P2c, cada propuesta usa `LF_NUCLEO_RULE_REQUEST_V1`, `op=proponer`, `origen.proponente=GPT`, `ETAPA.ADMISION`, `HEREDA` y `plazo_dias=14`. La ruta Issue/OIDC usa `lf_nucleo_rule_governed_v1`. Solo una publicación autorizada inicia el plazo.
+
+| Contrato | Decisión D06 | Acción | Resultado | Recibo del ensayo PG17 | Siguiente contrato |
+|---|---|---|---|---|---|
+| ENTER, repair_external | REPAIR, CORREGIR | Entregar el fallo de la declaración SQL a D07 | ENF_CI_REJECTED exigible | 406656f7809d1c34df35d67008f12cbbd7ba83c95cdf10c0aa8cd975ef8d0625 | Revalidar el archivo corregido |
+| Ocurrencia 5c300af4-b1ce-4e36-9173-1a9232ac5ba7 | ALLOW_WITH_UNDETERMINED | Reconsulta automática por el mismo tick | REUSED, SAME_EXECUTION, oferta original conservada | d9fd273ee2c7b44b06d95ec4a7bd44390815718ddecef18161a83371f2422e0f | Continúa el cursor admitido |
+
+| Error | Causa | Consulta EKB | Reparación | Presupuesto | Revalidación | Aprendizaje | Retorno a D06 |
+|---|---|---|---|---|---|---|---|
+| TESTING_OBLIGATIONS_CI_JOB_FAILED | Falta required_component en el archivo de prueba | NO_MATCH por código y familia | SQLAdapter existente escribe el campo y relee el archivo | 1 de 3, luego 2 de 3 en la regresión de no progreso | PASS del gate SQL, pin 2089fdb8840ad01383c1a4f79528d9ad3be6f896089d18908fde294bfe460682 | PROPOSE_GOVERNED_LEARNING | Segunda transición con el mismo event_id |
+
+Los IDs del ejemplo son efímeros. Cada ensayo emite `D07_PG17_RETURN` con los tres recibos. El proveedor CI es una entrada de prueba derivada del gate SQL. Un job de GitHub ya terminado no cambia de conclusión. Este ensayo valida la reconsulta del mismo sujeto y no autoriza sustitución de run o intento.
+
+### Escritura interna
+
+`persistD07Learning(config, fetchFn, resolve)` utiliza el cliente RPC existente del Edge. Solo se invoca desde servidor. El resolvedor del pipeline entrega la identidad de ejecución autorizada, el digest del pin releído, su contenido y la propuesta aprobada. Ni el Issue ni sus hechos pueden aportar estos argumentos. La preparación del Learning Engine no es una aprobación. La operación pública de transición conserva sus permisos. El despliegue y la conexión a un resolvedor operativo de pines quedan fuera de la calificación local.
+
+`writeD07Learning(rpc, {resolve, read})` verifica reparación terminal, cambio de artefacto, registro de consulta EKB y propuesta. Consulta código y patrón, añade el identificador de ocurrencia a la evidencia, usa `public.lf_write_pipeline_ekb_v1(p_operation_code, p_error, p_execution_id)` con ESCRITURA_BASE_CONOCIMIENTO_LF y exige una segunda lectura. Devuelve RECORDED con event_id o ALREADY_RECORDED al releer la misma entrega. Rechaza prueba incompleta, conflicto causal, error de lectura, rechazo del escritor y falta de readback. El dueño de la ejecución debe serializar entregas concurrentes de la misma ocurrencia.
+
+La única migración de semillas valida identidad y autoridad del Train, conserva los patrones originales y normaliza sus códigos con guiones. Toma el bloqueo transaccional del escritor y rechaza conflictos de causa o patrón. El ensayo ejecuta la fuente del escritor, prueba el rechazo sin PRE_EKB_GATE, aplica dos veces la migración y exige dos eventos, frecuencia uno y recuperación por ambos patrones. `D07_EKB_PG17` registra el resultado. El readback de producción sigue pendiente del Train.

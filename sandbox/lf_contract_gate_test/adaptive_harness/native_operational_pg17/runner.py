@@ -1970,6 +1970,8 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
       "run_id":receiver.run,"observed_facts":observed,"native_parent_binding":binding}
     if mandate is not None:
         manifest["direct_mandate"]=mandate
+        if "pr_number" in mandate:
+            manifest["pr_number"]=mandate["pr_number"]
     program_binding=admitted_program_binding(program)
     if program_binding is not None:
         require(mandate is None or program_binding["consumer_mandate_sha256"]==mandate["mandate_sha256"],

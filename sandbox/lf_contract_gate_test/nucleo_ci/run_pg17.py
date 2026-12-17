@@ -2393,6 +2393,8 @@ END $normative_promote$;
             if tick.returncode or "Ran 5 tests" not in tick.stderr or "OK" not in tick.stderr:
                 raise RuntimeError("D06_P3B_DISPATCH_TICKS_FAILED: Correct bounded tick transport and rerun.")
             print("D06_P3B_DISPATCH_TICKS_PASS 5/5", flush=True)
+            bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
+            bridge["qualify"](name,ROOT,psql)
         # The authenticated native carrier can consume the exact same replay
         # without the synthetic P3 publications. The ordinary PASE path below
         # still runs every candidate and legacy test.

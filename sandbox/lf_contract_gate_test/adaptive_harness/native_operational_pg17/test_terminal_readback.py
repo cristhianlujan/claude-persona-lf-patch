@@ -1141,7 +1141,8 @@ class ExitGate(unittest.TestCase):
         # changes a committed file, actual registry, or productive database.
         self.verify_external_recovery_pg17(carrier, psql, template, root)
 
-    def verify_external_recovery_pg17(self, carrier, psql, template, root):
+    def verify_external_recovery_pg17(self, carrier, psql, template, root, ci_transition=None):
+        import os
         import hashlib
         import json
         import subprocess
@@ -1157,7 +1158,7 @@ class ExitGate(unittest.TestCase):
             del sys.path[:2]
         carrier.head_current=lambda: subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()==carrier.head
         carrier.branch="isolated-recovery-test"
-        carrier.pr_number=uuid.uuid4().int
+        carrier.pr_number=37 if ci_transition else uuid.uuid4().int
         carrier.issue=uuid.uuid4().int
         logical=str(Path(__file__).resolve().relative_to(root))
         scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
@@ -1243,8 +1244,70 @@ class ExitGate(unittest.TestCase):
             first=SQLAdapter(Path(tmp)/"declaration.json",dict(case,origin="PASE"),True)
             incident,_=first.execute_gate()
             self.assertIsNotNone(incident)
-            result=m["receive_external_incident"](incident,admitted={"receiver":carrier,"execution_id":eid,
-                "init":init,"consumer":consumer,"adapter":first})
+            if ci_transition:
+                from unittest.mock import patch
+                runner=root/"scripts/lf_profile_native_resume.py"
+                with patch.dict(os.environ,{"LF_PROFILE_EDGE_URL":"http://127.0.0.1:1"}):
+                    ticks=runpy.run_path(str(runner))["harness_ci_dispatch_ticks"]
+                material=incident["observations"]
+                def derive(order):
+                    bound=m["recovery_incident"](mandate=incident["mandate"],origin=incident["origin"],
+                        literal=incident["literal"],artifact_sha256=incident["artifact_sha256"],
+                        evidence_ref=incident["evidence_ref"],observations={
+                        **material,**subject,"job_id":42,"conclusion":"failure","d06_repair_order":order,
+                        "error_code":case["literal"],"root_cause_family":"R2_NO_VE"})
+                    original,exit_code=first.observed[bound["artifact_sha256"]]
+                    self.assertEqual(original,incident)
+                    self.assertNotEqual(exit_code,0)
+                    first.observed[bound["artifact_sha256"]]=(bound,exit_code)
+                    return bound
+                first.ci_incident=derive
+                subject={"pr":carrier.pr_number,"head_sha":carrier.head,"repository":carrier.repo,
+                         "run_id":"9001","run_attempt":1,"workflow_ref":".github/workflows/pase.yml","check_name":"PASE"}
+                transitions=[]
+                def send(request,headers):
+                    self.assertLess(len(transitions),2)
+                    failure,run=first.execute_gate()
+                    observation=dict(subject,evidence_schema_version="ci-run-observation/v1",
+                        status="completed",conclusion="failure" if failure else "success",
+                        validation_report=None)
+                    if failure:
+                        self.assertEqual(failure,incident)
+                        observation["validation_report"]={"verdict":"FAIL","failure_count":1,"domains_not_run":[],
+                           "failures":[{"domain":"github_actions","code":"TESTING_OBLIGATIONS_CI_JOB_FAILED",
+                           "action":"Correct the failed declaration","job_name":"declaration","job_id":42,"conclusion":"failure"}]}
+                    else:
+                        self.assertEqual(first.applied,1)
+                        self.assertEqual(len(first.continued),1)
+                        self.assertEqual(first.records[0]["revalidation"]["outcome"],"PASS")
+                    reply=ci_transition(request,subject,observation)
+                    transitions.append(reply)
+                    return 200,{"result":reply,"outcome":"OK","effect_authority":False}
+                status,reply=ticks({"execution_id":eid,"step_id":step["step_id"],"event":"ENTER",
+                    "ci_run_id":subject["run_id"]},{},send=send,refresh=lambda:{},
+                    admitted_recovery={"receiver":carrier,"execution_id":eid,"init":init,"consumer":consumer,"adapter":first})
+                self.assertEqual(status,200,str(reply)[:750])
+                self.assertEqual([x["decision"] for x in transitions],["REPAIR","ALLOW_WITH_UNDETERMINED"])
+                self.assertEqual(transitions[0]["d06_ci"]["decision"],"CORREGIR")
+                self.assertEqual(transitions[0]["occurrence"],transitions[1]["occurrence"])
+                self.assertEqual(transitions[1]["occurrence_binding"]["phase"],"REUSED")
+                self.assertNotEqual(transitions[0]["receipt_sha256"],transitions[1]["receipt_sha256"])
+                rb,=reply["d07_readbacks"]
+                self.assertEqual(rb["state"],"REVALIDATED")
+                self.assertEqual(rb["budget_readback"]["attempts_used"],1)
+                self.assertEqual(rb["ekb"]["status"],"NO_MATCH")
+                self.assertEqual(transitions[0]["d06_ci"]["applied"][0]["rule_code"],"ENF_CI_REJECTED")
+                continuation=carrier.sql("SELECT public.lf_execution_continuation_decide_v1(:'eid');",eid,"")
+                self.assertEqual((continuation["execution_id"],continuation["decision"]),(eid,"SAME_EXECUTION"))
+                self.assertEqual(carrier.sql("SELECT private.lf_native_sandbox_offer_v1(:'eid');",eid,""),init["offer"])
+                self.assertEqual(rb["order"]["transition_receipt_sha256"],transitions[0]["receipt_sha256"])
+                print("D07_PG17_RETURN",json.dumps({"before":transitions[0]["receipt_sha256"],
+                    "repair":rb["receipt_ref"],"after":transitions[1]["receipt_sha256"],
+                    "event_id":rb["order"]["event_id"],"attempts_used":1}),flush=True)
+                result=first.records[0]
+            else:
+                result=m["receive_external_incident"](incident,admitted={"receiver":carrier,"execution_id":eid,
+                    "init":init,"consumer":consumer,"adapter":first})
             self.assertEqual(result["state"],"REVALIDATED")
             self.assertEqual(count(),1)
             self.assertEqual(first.applied,1)
@@ -1266,7 +1329,8 @@ class ExitGate(unittest.TestCase):
             self.assertEqual(proof["attempts_used"],2)
             self.assertIn("external:child",proof["last_failures"])
             print("LF_EXTERNAL_RECOVERY_PG17 admitted=true material_repair=true revalidation=PASS budget=1,2 no_progress=true learning_candidate=true",flush=True)
-        self.verify_governed_migration_recovery_pg17(carrier,psql,template,root,consumer)
+        if not ci_transition:
+            self.verify_governed_migration_recovery_pg17(carrier,psql,template,root,consumer)
 
     def verify_governed_migration_recovery_pg17(self,carrier,psql,template,root,consumer):
         import hashlib

@@ -1,0 +1,159 @@
+"""Disposable PG17 integration of the published P3b recorder and native D07 test.
+
+Use a clone of the already replayed Núcleo, never a linked database. The
+native projection has its own catalog snapshot. Isolate it from the real
+plataforma rules. Replace the narrow Train substrate with the full native
+schema and preserve the transition FK against the actual admitted execution.
+No synthetic parent, public grant or long-lived state.
+"""
+import json
+import subprocess
+import uuid
+
+
+def qualify(container, root, psql):
+    database="d07_"+uuid.uuid4().hex
+    psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
+    cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
+    run_local_bridge(root,cmd)
+
+
+def run_local_bridge(root,cmd):
+    native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
+    def query(q,**kwargs):
+        args=cmd.copy()
+        for key,value in kwargs.items():
+            args.extend(["-v",key+"="+str(value)])
+        return subprocess.run(args,input=q,text=True,stdout=subprocess.PIPE,check=True,timeout=60).stdout
+    query(ddl(native))
+    query("ALTER TABLE private.lf_execution_transition_receipts_v1 DROP CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey, ADD CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey FOREIGN KEY (execution_id) REFERENCES public.lf_operation_execution(execution_id);")
+    run_bridge(native,root,cmd,query)
+    qualify_learning(root,cmd,query)
+
+
+def ddl(native):
+    schema=(native/'schema.sql').read_text()
+    before="""CREATE SCHEMA displaced; CREATE SCHEMA native_catalog; CREATE SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+ALTER FUNCTION public.lf_operation_revision_sha256_v1(text) SET SCHEMA displaced;
+ALTER TABLE private.lf_lifecycle_stages_v1 SET SCHEMA displaced;
+ALTER TABLE public.lf_operation_execution SET SCHEMA displaced;
+ALTER TABLE public.lf_operation_execution_steps SET SCHEMA displaced;
+ALTER TABLE public.lf_operation_steps SET SCHEMA displaced;
+ALTER TABLE public.lf_operation_step_contracts SET SCHEMA displaced;
+ALTER TABLE public.lf_operation_step_judge_bindings SET SCHEMA displaced;
+"""
+    parts=[schema[schema.index('SET search_path='):]]+[(native/(p+'.sql')).read_text() for p in ('lifecycle','recorder','catalog','operational')]
+    return before+'\n'.join(parts).replace('"plataforma".','"native_catalog".').replace('plataforma.','native_catalog.')
+
+
+def run_bridge(native,root,cmd,query):
+    import runpy,sys
+    from types import SimpleNamespace
+    mig=root/'supabase/migrations'
+    here=native.parents[1]/'nucleo_ci'
+    stage=(native/'d03_stage_context_readback_fixture.sql').read_text()
+    p3b=(here/'d06_p3b_transition_pg17.sql').read_text()
+    direct,=mig.glob('*_lf_normative_direct_consumption_v1.sql')
+    query('SET check_function_bodies=off;\n'+'\n'.join(line for line in stage.splitlines()
+        if line.startswith(('CREATE TABLE private.lf_component_revisions_v1','CREATE TABLE private.lf_event_type_contracts_v2')))+
+        stage[stage.index('CREATE OR REPLACE FUNCTION private.lf_operation_revision_material_ref_v1'):stage.index('CREATE OR REPLACE FUNCTION plataforma.nucleo_contexto_consumo_v1')]+
+        direct.read_text()+p3b[:p3b.index('CREATE TEMP TABLE')])
+    assets=native.parents[1]/'transversal_assets'
+    sys.path[:0]=[str(assets/'sandbox_construction'),str(assets/'capability_selector')]
+    try:
+        make=runpy.run_path(str(assets/'sandbox_construction/native_evaluation_consumer.py'))['_continuation']
+        test=runpy.run_path(str(native/'test_terminal_readback.py'))['ExitGate']()
+    finally:
+        del sys.path[:2]
+    head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+    def sql(q,eid="",cursor="",**params):
+        return json.loads(query(q,eid=eid,cursor=cursor,head=head,event_sha=head,**params))
+    carrier=SimpleNamespace(sql=sql,head=head,repo='fixture/repo',event_sha=head,run='9001')
+    def transition(request,subject,observation):
+        eid=request["execution_id"]
+        if "event_id" not in request:
+            requests=[json.loads((here/'r_p2b'/('ci_'+kind+'.json')).read_text()) for kind in ('pending','stalled','rejected')]
+            context=p3b[p3b.index("context0 jsonb:="):p3b.index(" subject0 jsonb:=")]
+            query("SET lf.eid=:'eid'; SET lf.requests=:'requests';"+p3b[p3b.index("CREATE FUNCTION pg_temp.p3b_fixture_publish"):p3b.index("DO $baseline$")]+
+                "DO $setup$ DECLARE "+context+
+                """req jsonb; BEGIN
+                context0:=context0||jsonb_build_object('operation_code',(SELECT operation_code FROM public.lf_operation_execution WHERE execution_id=current_setting('lf.eid')));
+                FOR req IN SELECT value FROM jsonb_array_elements(current_setting('lf.requests')::jsonb) LOOP
+                  PERFORM pg_temp.p3b_fixture_publish(req->'payload',context0,0);
+                END LOOP; END $setup$;""",eid=eid,requests=json.dumps(requests))
+        result=sql("""WITH stamp AS (SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') t)
+          SELECT public.lf_execution_transition_decide_v1(:'eid',:'cursor','ENTER',
+            jsonb_strip_nulls(jsonb_build_object('authority_receipt_ref','github-oidc://fixture/repo/actions/runs/9001',
+                'request_sha256',private.lf_sha256_jsonb_v1(:'request'::jsonb),'event_id',(:'request'::jsonb)->>'event_id')),
+            jsonb_build_object('d06_ci_server',jsonb_build_object('state','VERIFIED','verified',true,'source','SERVER_GITHUB_PUBLIC',
+             'run_id','9001','observation',(:'obs'::jsonb)||jsonb_build_object('created_at',t,'observed_at',t),
+             'expected_subject',:'subject'::jsonb,'report_source','GITHUB_ACTIONS_JOBS_AND_STEPS'))) FROM stamp;""",
+             eid,request['step_id'],request=json.dumps(request),obs=json.dumps(observation),subject=json.dumps(subject))
+        persisted=sql("""SELECT jsonb_build_object('decision',decision,'sha',receipt_sha256)
+          FROM private.lf_execution_transition_receipts_v1
+          WHERE execution_id=:'eid' AND step_id=:'cursor'
+          AND receipt_sha256=private.lf_sha256_jsonb_v1(decision_material)
+          ORDER BY seq DESC LIMIT 1;""",eid,request["step_id"])
+        test.assertEqual(persisted,{"decision":result["decision"],"sha":result["receipt_sha256"]})
+        return result
+    def template(payload):
+        return make("CONTINUE_CANONICAL_NEXT_CONTRACT","instruction","acceptance",policy=payload,authorized_events=())
+    test.verify_external_recovery_pg17(carrier,cmd,template,root,ci_transition=transition)
+
+
+def qualify_learning(root,cmd,query):
+    """Replay exact Train data twice and read back using the D07 consumer."""
+    import runpy
+    mig=root/'supabase/migrations'
+    migration,=mig.glob('*_lf_d07_ci_learning_v1.sql')
+    source,=mig.glob('*_lf_pipeline_ekb_writer_event_origin_governance_v1.sql')
+    writer=source.read_text()
+    start=writer.index('create or replace function public.lf_write_pipeline_ekb_v1(')
+    end=writer.index('revoke all on function public.lf_write_pipeline_ekb_v1',start)
+    # Existing disposable substrate and Train authority check from run_pg17.
+    query("""
+        CREATE SCHEMA IF NOT EXISTS transversal;
+        CREATE TABLE transversal.error_knowledge (LIKE public.lf_error_knowledge INCLUDING DEFAULTS);
+        ALTER TABLE transversal.error_knowledge ALTER COLUMN id SET DEFAULT gen_random_uuid();
+        ALTER TABLE transversal.error_knowledge ADD UNIQUE(codigo);
+        ALTER TABLE public.lf_error_knowledge SET SCHEMA displaced;
+        CREATE VIEW public.lf_error_knowledge AS SELECT * FROM transversal.error_knowledge;
+        ALTER TABLE private.lf_event_type_contracts_v2 ADD COLUMN contract_mode text,
+          ADD COLUMN allowed_evidence_schemas text[];
+        INSERT INTO private.lf_event_type_contracts_v2(event_type,active,contract_mode,allowed_evidence_schemas)
+          VALUES('REMEDIACION_GOBERNANZA',true,'OPERATIONAL',ARRAY['operational-event/v2']);
+        INSERT INTO public.lf_operation_registry(operation_code,version,status,source_repo,source_paths,applies_to_asset_type,lifecycle_state_code)
+          SELECT op,'v1','ACTIVE','cristhianlujan/claude-persona-lf-patch',jsonb_build_array('supabase/migrations/'||:'code'||'.sql'),'OTHER','OP_ACTIVE'
+          FROM unnest(ARRAY['ACTUALIZACION_DB_LF','ESCRITURA_BASE_CONOCIMIENTO_LF']) op;
+        INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+          VALUES('EXEC-DB-TRAIN-PR1-'||left(:'code',14)||'-R1','ACTUALIZACION_DB_LF','MIGRATION',:'code',
+            'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
+            '{"producer":"lf-migration-merge-train","pr":"1","train_run_id":"1","fixture_only":true}');
+        """+writer[start:end],code=migration.stem)
+    body=migration.read_text()
+    denied=subprocess.run(cmd,input=body,capture_output=True,text=True,timeout=30)
+    if not denied.returncode or 'not governed by active PRE_EKB_GATE' not in denied.stderr:
+        raise RuntimeError("D07_EKB_NEGATIVE_FAILED "+denied.stderr[:400])
+    query("""INSERT INTO public.lf_operation_contracts
+        (operation_code,contract_code,contract_path,status,required_before_write)
+        VALUES('ESCRITURA_BASE_CONOCIMIENTO_LF','CONTRACT-PRE-EKB-GATE-LF-v0.1',
+         'fixture://pre-ekb','ACTIVE_ENFORCEMENT','{"pre_ekb_gate_required":true}');""")
+    query(body)
+    query(body)
+    class Reader:
+        def sql(self,statement,eid,step,**params):
+            return json.loads(query(statement,**params))
+    helper=root/'sandbox/lf_contract_gate_test/transversal_assets/d07_ci_repair_order.py'
+    lookup=runpy.run_path(str(helper))['lookup_ci_knowledge']
+    codes=['ARTIFACT_CARRIER_SCOPE_UNATTESTED','NATIVE_SOURCE_WORKTREE_MISMATCH']
+    for code in codes:
+        hits=lookup(Reader(),migration.stem,'readback',[code],'R5_EROSION_PROCESO')['results']
+        if sorted(x['basis'] for x in hits)!=['CODE','FAMILY'] or not any(
+            x['basis']=='CODE' and x['code']==code.replace('_','-') for x in hits):
+            raise RuntimeError('D07_EKB_RECURRENCE_NOT_FOUND '+code)
+    if query("""SELECT count(*) FROM public.lf_error_knowledge k JOIN public.lf_eventos e
+        ON e.entidad_codigo=k.codigo AND e.entidad_tipo='LF_PIPELINE_EKB'
+        WHERE k.frecuencia=1 AND e.payload->>'classification'='NEW_ERROR';""").strip()!='2':
+        raise RuntimeError('D07_EKB_DUPLICATE_DELIVERY')
+    print('D07_EKB_PG17 seeds=2 events=2 replay=deduplicated recurrence=2/2 missing_gate=rejected',flush=True)

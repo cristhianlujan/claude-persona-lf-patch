@@ -135,3 +135,55 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
     p_execution_id: exec, p_step_id: step, p_event: event, p_occurrence: occurrence, p_facts: server?{...facts,d06_ci_server:server}:facts, p_evidence_refs: refs,
   });
 }
+
+// Internal pipeline dependency only. Never accept the pin, approved content or
+// writer identity from an Issue, lifecycle facts or a caller-provided verdict.
+// The existing pipeline resolves its own authorized execution and occurrence.
+export async function writeD07Learning(
+  rpc: Rpc,
+  authority: {
+    resolve: () => Promise<{ executionId: string; receipt: string; pin: Payload; approved: Payload }>;
+    read: (code: string, pattern: string) => Promise<Payload[]>;
+  },
+): Promise<Payload> {
+  const {executionId, receipt, pin, approved} = await authority.resolve();
+  const record = obj(pin.record);
+  const verification = obj(record?.revalidation);
+  const learning = obj(record?.learning);
+  const digest = (v: unknown) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
+  const code = approved.codigo, pattern = approved.patron;
+  if (!EXEC_RE.test(executionId) || !digest(receipt) || !digest(pin.reservation_sha256) ||
+      record?.state !== "REVALIDATED" || !digest(record.ekb_sha256) || !digest(record.error_sha256) ||
+      !digest(record.artifact_sha256) || !digest(verification?.artifact_sha256) ||
+      verification?.artifact_sha256 === record.artifact_sha256 ||
+      verification?.terminal !== true || verification.verified !== true || verification.outcome !== "PASS" ||
+      learning?.phase !== "PROPOSE_GOVERNED_LEARNING" || !digest(learning.contract_sha256) ||
+      typeof code !== "string" || !/^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$/.test(code) ||
+      typeof pattern !== "string" || !pattern.trim() ||
+      typeof approved.causa_raiz !== "string" || !approved.causa_raiz.trim() ||
+      typeof approved.evidencia !== "string" || !approved.evidencia.trim() ||
+      approved.source_ref !== verification.evidence_ref || typeof approved.source_ref !== "string" ||
+      !REF_RE.test(approved.source_ref)) throw new Error("D07_EKB_PROOF_REQUIRED");
+
+  const marker = "[D07:" + receipt + "]";
+  const matches = (row: Payload) => row.codigo === code && row.patron === pattern &&
+    row.causa_raiz === approved.causa_raiz && row.prevencion === approved.prevencion &&
+    row.validacion === approved.validacion && ["ACTIVO","ACTIVE"].includes(String(row.estado).toUpperCase());
+  const contains = (row: Payload) => typeof row.evidencia === "string" && row.evidencia.split("\n").includes(marker);
+  const prior = await authority.read(code, pattern);
+  if (prior.length > 1 || (prior.length === 1 && !matches(prior[0]))) throw new Error("D07_EKB_CAUSE_CONFLICT");
+  if (prior.length && contains(prior[0])) return {status:"ALREADY_RECORDED", code, receipt};
+  const writer = await rpc("lf_write_pipeline_ekb_v1", {
+    p_operation_code:"ESCRITURA_BASE_CONOCIMIENTO_LF", p_execution_id:executionId,
+    p_error:{...approved, evidencia:approved.evidencia+"\n"+marker},
+  });
+  if (writer.error || writer.result?.writer !== "public.lf_write_pipeline_ekb_v1" ||
+      !writer.result.event_id || writer.result.error_code !== code ||
+      writer.result.classification !== (prior.length ? "RECURRENCE" : "NEW_ERROR") ||
+      obj(writer.result.readback)?.source_ref !== approved.source_ref) throw new Error("D07_EKB_WRITER_REJECTED");
+  const rows = await authority.read(code, pattern);
+  if (rows.length !== 1 || !matches(rows[0]) || !contains(rows[0]) ||
+      rows[0].source_ref !== approved.source_ref || rows[0].frecuencia !== writer.result.frequency_after)
+    throw new Error("D07_EKB_READBACK_FAILED");
+  return {status:"RECORDED",code,receipt,event_id:writer.result.event_id};
+}
