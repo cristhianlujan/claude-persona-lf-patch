@@ -398,7 +398,7 @@ def governed_request():
         helper = runpy.run_path(str(Path(__file__).resolve().parents[1] / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
         report = helper["ValidationReport"](["envelope", "operation", "rule", "version", "hash", "payload"], name="nucleo_rule_issue")
         report.check("envelope", set(data) == {"schema_version","op","regla","expected_version","expected_hash","payload"}, "NUCLEO_REQUEST_SCHEMA_INVALID", "Corregir campos del Issue.")
-        report.check("operation", data.get("op") in ("proponer","promover","deprecar"), "NUCLEO_REQUEST_OP_INVALID", "Usar la puerta autorizada.")
+        report.check("operation", data.get("op") in ("proponer","promover","deprecar","juzgar"), "NUCLEO_REQUEST_OP_INVALID", "Usar la puerta autorizada.")
         report.check("rule", isinstance(data.get("regla"),str) and bool(re.fullmatch(r"[A-Z][A-Z0-9_-]{1,159}",data["regla"])), "NUCLEO_REQUEST_RULE_INVALID", "Indicar código de regla.")
         version = data.get("expected_version")
         report.check("version", type(version) is int and 0 <= version <= 999999999, "NUCLEO_REQUEST_VERSION_INVALID", "Indicar revisión vigente.")

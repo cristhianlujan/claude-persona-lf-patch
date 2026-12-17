@@ -1,0 +1,12 @@
+{
+  "solution_ref": "lf-rules-as-data-p2a",
+  "paths": {
+    "supabase/migrations/20261217042000_lf_nucleo_rule_governed_judgement_v1.sql": "MIGRATION",
+    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
+    "supabase/tests/lf_nucleo_rule_governed_judgement_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/r_p2a/README.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-rules-as-data-p2a.json": "CHANGESET_MANIFEST"
+  }
+}

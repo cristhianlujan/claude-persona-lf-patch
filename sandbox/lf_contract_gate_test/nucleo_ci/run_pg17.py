@@ -410,7 +410,8 @@ def r_p2_signed_fixture():
             return preimage.decode()+"."+b64(signature)
         tokens = {"valid":sign(claims),"other":sign({**claims,"run_id":"999000002"}),
                   "wrong_owner":sign({**claims,"run_id":"999000003","actor_id":"1"}),
-                  "expired":sign({**claims,"run_id":"999000004","exp":now-1})}
+                  "expired":sign({**claims,"run_id":"999000004","exp":now-1}),
+                  **{"extra"+str(i):sign({**claims,"run_id":str(999000004+i)}) for i in range(1,4)}}
     sql = ("INSERT INTO private.lf_pg01_oidc_jwks_v1(kid,kty,n,e,issuer,source_ref) VALUES "
            "('R_P2_ISOLATED_FIXTURE','RSA',decode("+sql_literal(modulus)+",'hex'),decode('010001','hex'),"
            "'https://token.actions.githubusercontent.com','pg17://ephemeral-test-key');\n")
@@ -830,6 +831,9 @@ def main(*,admitted_recovery=None):
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
             if re.fullmatch(r"\d{14}_lf_component_fact_producer_d03_consume_v1\.sql", path.name):
                 replay_fact_producer_d03_registry(path)
+                continue
+            if re.fullmatch(r"\d{14}_lf_creator_flexible_r08_v1\.sql", path.name):
+                run_creator_flexible_r08(path)
                 continue
             if path.name.endswith("_lf_normative_direct_consumption_v1.sql"):
                 psql(name, "CREATE SCHEMA IF NOT EXISTS private;")
@@ -1694,6 +1698,40 @@ INSERT INTO transversal.decision_log VALUES
                 print(r_p2_result.stdout + r_p2_result.stderr, flush=True)
                 if r_p2_result.returncode or "R_P2_PG17_PASS 12/12" not in r_p2_result.stderr:
                     raise RuntimeError("R_P2_PG17_FAILED")
+            if path.name.endswith("_lf_nucleo_ci_observation_v1.sql"):
+                # Hydrate the existing timestamp parser only if the isolated
+                # catalog lacks it. Replay its exact prior source, not a
+                # rewritten candidate validator or a substitute parser.
+                if psql(name, "SELECT to_regprocedure('private.fn_lf_try_timestamptz(text)') IS NULL;").stdout.strip() == "t":
+                    dependency = (ROOT / "sandbox/lf_contract_gate_test/PR93_V7_RUNTIME_BASE.sql").read_text(encoding="utf-8")
+                    first = "create or replace function private.fn_lf_try_timestamptz(p_value text)"
+                    if dependency.count(first) != 1:
+                        raise RuntimeError("R_P2B_TIMESTAMP_DEPENDENCY_SOURCE_UNRESOLVED")
+                    a = dependency.index(first)
+                    b = dependency.index("$function$;", a) + len("$function$;")
+                    psql(name, dependency[a:b])
+                    print("R_P2B_TIMESTAMP_DEPENDENCY_HYDRATED exact prior source", flush=True)
+                requests = [json.loads((HERE / "r_p2b" / file).read_text(encoding="utf-8"))
+                            for file in ("ci_pending.json", "ci_stalled.json", "ci_rejected.json")]
+                source = (ROOT / "supabase/tests/lf_nucleo_ci_observation_pg17.sql").read_text(encoding="utf-8")
+                probe = psql(name, source.replace("BEGIN;", "BEGIN;\nSET LOCAL lf.r_p2b_requests = "
+                             + sql_literal(json.dumps(requests, ensure_ascii=False)) + ";", 1), check=False)
+                print(probe.stdout + probe.stderr, flush=True)
+                common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+                report = common["ValidationReport"](("pg17", "coverage"), name="nucleo-ci-observation")
+                report.check("pg17", probe.returncode == 0, "R_P2B_PG17_FAILED", {"action": "Correct the reported PG17 failure and rerun exact source"})
+                report.check("coverage", "R_P2B_PG17_PASS 36/36" in probe.stderr, "R_P2B_CASES_INCOMPLETE",
+                             {"action": "Execute every exact CI observation and proposal case"})
+                report.raise_if_failed()
+            if path.name.endswith("_lf_nucleo_rule_governed_judgement_v1.sql"):
+                source = (ROOT / "supabase/tests/lf_nucleo_rule_governed_judgement_pg17.sql").read_text(encoding="utf-8")
+                probe = psql(name, source.replace("BEGIN;", "BEGIN;\n"+r_p2_signed_fixture(),1), check=False)
+                print(probe.stdout+probe.stderr, flush=True)
+                common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+                report = common["ValidationReport"](("pg17","coverage"), name="nucleo-judgement")
+                report.check("pg17", probe.returncode == 0, "R_P2A_PG17_FAILED", {"action":"Correct causal PG17 failure and rerun exact source"})
+                report.check("coverage","R_P2A_PG17_PASS 7/7" in probe.stderr,"R_P2A_CASES_INCOMPLETE",{"action":"Execute all judgement cases"})
+                report.raise_if_failed()
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)
                 if (replay.stderr.count("MN2_FINAL_PUBLISHED ") != 2
@@ -2342,9 +2380,92 @@ def run_creator_flexible_r03():
     report.raise_if_failed()
     print("R03_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
 
+# R04 extends the same exact registry and historical Creator PG17 carrier.
+def run_creator_flexible_r04():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r04_v1\.sql", path) for path in changed):
+        return
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("v1_and_in_progress_unchanged", "leaf_only", "root_descendants_only", "historical_revision_stable", "no_fabricated_pin_fail_closed")
+    report = common["ValidationReport"](("carrier", *expected), name="creator-flexible-r04")
+    with tempfile.TemporaryDirectory(prefix="lf-r04-merkle-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
+                          str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json")], check=False)
+    print(result.stdout + result.stderr, flush=True)
+    report.check("carrier", result.returncode == 0 and "PASS PG17" in result.stdout,
+                 "R04_PG17_CARRIER_FAILED", {"action": "Correct the causal PG17 regression"})
+    lines = result.stdout.splitlines()
+    for case in expected:
+        report.check(case, lines.count("R04_PG17_PASS " + case) == 1,
+                     "R04_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact case"})
+    report.raise_if_failed()
+    print("R04_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true no_cutover=true", flush=True)
+
+# R06 runs its independent live-policy snapshot carrier (no live writes).
+def run_creator_flexible_r06():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    migrations = [path for path in changed if re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r06_v1\.sql", path)]
+    if not migrations:
+        return
+    sources = list(MIG.glob("*_lf_creator_flexible_r06_v1.sql"))
+    if len(migrations) != 1 or len(sources) != 1 or sources[0] != ROOT / migrations[0]:
+        raise RuntimeError("R06_REPLAY_SOURCE_NOT_UNIQUE")
+    print("R06_REPLAY_SOURCE " + migrations[0], flush=True)
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("equivalence_10_profiles", "late_binding", "precedence_and_exclusion", "fail_closed_and_reference_integrity", "read_only_acl")
+    report = common["ValidationReport"](("carrier", *expected, "equivalence_marker", "late_binding_marker"), name="creator-flexible-r06")
+    with tempfile.TemporaryDirectory(prefix="lf-r06-skills-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_creator_flexible_r06_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist")], check=False)
+    print(result.stdout + result.stderr, flush=True)
+    report.check("carrier", result.returncode == 0, "R06_PG17_CARRIER_FAILED", {"action": "Correct the exact causal regression"})
+    lines = result.stdout.splitlines()
+    for case in expected:
+        report.check(case, sum(line.startswith("R06_PG17_PASS " + case) for line in lines) == 1,
+                     "R06_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact case"})
+    report.check("equivalence_marker", sum(line.startswith("R06_EQUIVALENCE_PASS 10/10 ") for line in lines) == 1,
+                 "R06_EQUIVALENCE_MARKER_MISSING", {"action": "Accredit the exact ten-profile comparison"})
+    report.check("late_binding_marker", lines.count("R06_LATE_BINDING_PASS") == 1,
+                 "R06_LATE_BINDING_MARKER_MISSING", {"action": "Accredit late binding without profile changes"})
+    report.raise_if_failed()
+    print("R06_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
+
+# R08 uses exact Núcleo inheritance functions with isolated capability rows.
+def run_creator_flexible_r08(path):
+    # Registry dependencies belong to the independent exact-source PG17 carrier.
+    sources = list(MIG.glob("*_lf_creator_flexible_r08_v1.sql"))
+    if sources != [path]:
+        raise RuntimeError("R08_REPLAY_SOURCE_NOT_UNIQUE")
+    source_sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("native_promoted_minor_no_profile_change", "major_coexistence_subscription", "exact_existing_binding", "all_reference_failures", "nucleus_inheritance_and_no_effect")
+    report = common["ValidationReport"](("carrier", *expected), name="creator-flexible-r08")
+    with tempfile.TemporaryDirectory(prefix="lf-r08-capability-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_creator_flexible_r08_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist")], check=False)
+    print(result.stdout + result.stderr, flush=True)
+    report.check("carrier", result.returncode == 0, "R08_PG17_CARRIER_FAILED", {"action": "Correct the causal PG17 regression"})
+    lines = result.stdout.splitlines()
+    for case in expected:
+        report.check(case, lines.count("R08_PG17_PASS " + case) == 1,
+                     "R08_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact case"})
+    report.raise_if_failed()
+    if hashlib.sha256(path.read_bytes()).hexdigest() != source_sha:
+        raise RuntimeError("R08_REPLAY_SOURCE_DRIFT")
+    print("R08_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true; native_lineage_not_L09 sha256=" + source_sha, flush=True)
+
 if __name__ == "__main__":
     from pase_recovery import runtime
     with runtime() as admitted_recovery:
         main(admitted_recovery=admitted_recovery)
         run_creator_flexible_r02()
         run_creator_flexible_r03()
+        run_creator_flexible_r06()
+        run_creator_flexible_r04()
