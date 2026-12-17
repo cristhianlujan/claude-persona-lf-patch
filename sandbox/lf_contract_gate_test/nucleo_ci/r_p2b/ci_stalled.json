@@ -1,0 +1,117 @@
+{
+  "schema_version": "LF_NUCLEO_RULE_REQUEST_V1",
+  "op": "proponer",
+  "regla": "ENF_CI_STALLED",
+  "expected_version": 0,
+  "expected_hash": null,
+  "payload": {
+    "codigo": "ENF_CI_STALLED",
+    "clave": "enf_ci_stalled",
+    "tipo": "NUEVA",
+    "familia": "TIMEOUT_RETRY",
+    "naturaleza": "CONDUCTA",
+    "clase": "TRANSVERSAL",
+    "alcance": "ETAPA.ADMISION",
+    "modo": "HEREDA",
+    "titulo": "Recuperación de CI no terminal fuera de plazo",
+    "descripcion": "Cuando una corrida exacta y no terminal alcance o supere el parámetro vigente de antigüedad, diagnosticar el atasco y recuperar la corrida por la ruta D07 autorizada sin declarar cierre ni aprobación. Publicación candidata en sombra durante 14 días (exigible_desde futura). Consumir CALLER_EVIDENCE ci-run-observation/v1, con sujeto exacto recuperado del contexto gobernado. Aplicación HEREDA en ETAPA.ADMISION; alcanza MODULO.D06 y demás descendientes de admisión. No enviar antes del merge autorizado y readback.",
+    "condicion": {
+      "op": "y",
+      "izq": {
+        "op": "=",
+        "izq": {
+          "hecho": "ci_observation_state"
+        },
+        "der": {
+          "lit": "NONTERMINAL"
+        }
+      },
+      "der": {
+        "op": ">=",
+        "izq": {
+          "hecho": "ci_run_age_seconds"
+        },
+        "der": {
+          "param": "NUCLEO.CI_STALL_AFTER_SECONDS"
+        }
+      }
+    },
+    "efecto": "CORREGIR",
+    "codigo_resultado": "TIMEOUT_RETRY_CI_STALLED",
+    "autoridad": "POL-LF-NATIVE-CONTINUATION",
+    "dueno": "LF_GOVERNANCE",
+    "impacto": "REVISAR",
+    "origen": {
+      "tipo": "CHAT",
+      "ref": "Mandato R-P2, 2026-12-16 19:27 Lima; ruta publicada PR#6033",
+      "solicitante": "Cristhian Lujan",
+      "proponente": "GPT"
+    },
+    "pruebas": [
+      {
+        "casuistica": "BAJO_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "NONTERMINAL",
+          "ci_run_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": -1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "EN_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "NONTERMINAL",
+          "ci_run_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 0
+          }
+        },
+        "esperado": true
+      },
+      {
+        "casuistica": "SOBRE_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "NONTERMINAL",
+          "ci_run_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 1
+          }
+        },
+        "esperado": true
+      },
+      {
+        "casuistica": "NO_SE_CUMPLE",
+        "entrada": {
+          "ci_observation_state": "UNDETERMINED",
+          "ci_run_age_seconds": null
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "NO_SE_CUMPLE",
+        "entrada": {
+          "ci_observation_state": "TERMINAL_PASS",
+          "ci_run_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "NO_SE_CUMPLE",
+        "entrada": {
+          "ci_observation_state": "PASE_REJECTED",
+          "ci_run_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 1
+          }
+        },
+        "esperado": false
+      }
+    ],
+    "plazo_dias": 14
+  }
+}
