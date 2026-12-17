@@ -246,7 +246,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             return 200,{"outcome":"OK","effect_authority":False,"result":result,"recovery_handoff":handoff}
         def sleep(n):clock[0]+=dt.timedelta(seconds=n)
         code,reply=ticks(req,{},send=send,now=lambda:clock[0],sleep=sleep,refresh=lambda:{},persist=records.append)
-        self.assertEqual((code,reply["decision"],reply["canonical_block_attested"]),(409,"BLOCK",False))
+        self.assertEqual((code,reply.get("decision"),reply["canonical_block_attested"]),(409,None,False))
         self.assertEqual(reply["code"],"DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE")
         self.assertFalse(reply["terminal_response_allowed"])
         self.assertEqual(clock[0].isoformat(),deadline)
@@ -290,7 +290,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         with patch.object(ticks.__globals__["runpy"],"run_path",side_effect=fake_engine):
             code,reply=ticks(req,{},send=lambda p,h:(200,{"outcome":"OK","effect_authority":False,"result":result}),
                              admitted_recovery=object(),now=lambda:initial)
-        self.assertEqual((code,reply["code"],reply["decision"]),(409,"TIMEOUT_RETRY_D07_REPAIR_BUDGET_EXHAUSTED","BLOCK"))
+        self.assertEqual((code,reply["code"],reply.get("decision")),(409,"TIMEOUT_RETRY_D07_REPAIR_BUDGET_EXHAUSTED",None))
         self.assertFalse(reply["canonical_block_attested"])
         self.assertEqual(reply["d07_readbacks"][0]["budget"]["remaining"],0)
         legacy={**result,"decision":"ALLOW_WITH_UNDETERMINED","d06_ci":{**ci,"decision":"LEGACY"}}

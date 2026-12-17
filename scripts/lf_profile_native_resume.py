@@ -2913,9 +2913,8 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                  "ci_tick_receipts":list(receipt_refs),"d07_readbacks":list(repair_readbacks),
                  "deadline":deadline.isoformat() if deadline is not None else None}
         if deadline is not None and now() >= deadline:
-            # A local protective block is not a canonical D06 BLOQUEAR receipt.
-            value.update(decision="BLOCK", decision_authority="TRANSPORT_ONLY",
-                         canonical_block_attested=False)
+            # A transport failure is a recovery checkpoint, never a decision.
+            value.update(canonical_block_attested=False)
         if detail is not None:
             value["detail"] = detail
         persist({"phase":"HARNESS_CI_RECOVERY_CHECKPOINT","execution_id":request.get("execution_id"),
@@ -3010,7 +3009,6 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                     "effect_authority":False,"terminal_response_allowed":False,
                     "next_action":"RECOVER_AUTHORIZED_CONTINUATION","repair_order":order,
                     "ci_tick_receipts":receipt_refs,"d07_readbacks":repair_readbacks,
-                    "decision":"BLOCK","decision_authority":"TRANSPORT_ONLY",
                     "canonical_block_attested":False,
                     "execution_id":request.get("execution_id"),"event_id":(order or {}).get("event_id"),
                     "deadline":(order or {}).get("deadline")}
