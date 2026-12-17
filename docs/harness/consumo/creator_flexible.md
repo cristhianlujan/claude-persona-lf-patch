@@ -5,7 +5,7 @@
 | Campo | Valor |
 |---|---|
 | Pieza | Creator flexible R02/R03/R04/R06/R08/R09 |
-| Versión del documento | 2.0 (candidata documental) |
+| Versión del documento | 2.1 (candidata documental) |
 | Fecha | 2026-12-16 Lima |
 | PR de documentación | [#6044](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6044) |
 | PR de origen | #6034, #6035, #6036, #6038, #6040, #6042 (detalle abajo) |
@@ -34,7 +34,7 @@ El consumidor SQL interno usa la identidad PostgreSQL autorizada por la ruta exi
 
 ### Convenciones y ejemplos
 
-Errores de dominio: code, action, domain y detail cuando exista, dentro de validation_report (§2.1). SQLSTATE 42501 es error de transporte/autorización, no un validation_report. Ante FAIL o NOT_RUN aplicable, corregir y volver a evaluar; no consumir listas vacías como aceptación. Determinismo antes del juicio. Idempotencia de lectura: mismo snapshot, misma proyección; no significa cache ni pin. Escrituras únicamente por ruta gobernada, con identidad/recibo/CAS aplicable. Los ejemplos JSON son **proyecciones de campos**, no respuestas completas; el esquema de respuesta especifica todos los campos. Los casos PG17 remiten al test exacto y etapa de fixture de la migración; no usar identidades ficticias de fixture en producción. Los ejemplos pendientes no se afirman como ejecutados en producción. Donde la prueba existente no invoca la función o caso negativo directamente, se marca explícitamente la brecha de acreditación; no fabricar resultados. Los códigos agrupados son códigos individuales, no un código combinado.
+Errores de dominio: code, action, domain y detail cuando exista, dentro de validation_report (§2.1). SQLSTATE 42501 es error de transporte/autorización, no un validation_report. Ante FAIL o NOT_RUN aplicable, corregir y volver a evaluar; no consumir listas vacías como aceptación. Determinismo antes del juicio. Idempotencia de lectura: mismo snapshot, misma proyección; no significa cache ni pin. Escrituras únicamente por ruta gobernada, con identidad/recibo/CAS aplicable. Los ejemplos JSON de §1 conservan **todos los campos de primer nivel** (salvo respuesta escalar). El literal de documentación "..." señala material no reproducido en el log, no un valor del API; puede recortar una lista, objeto o valor no capturado. Se distinguen campos acreditados por aserciones PG17 y estructura/valores derivados de la fuente exacta. Los logs históricos no imprimen los objetos completos: estos ejemplos no son transcripciones literales de PG17. Falta capturar los JSON íntegros en un carrier aislado autorizado; no se inventan timestamps, hashes o dominios desconocidos. Los casos PG17 remiten al test exacto y etapa de fixture de la migración; no usar identidades ficticias de fixture en producción. Los ejemplos pendientes no se afirman como ejecutados en producción. Donde la prueba existente no invoca la función o caso negativo directamente, se marca explícitamente la brecha de acreditación; no fabricar resultados. Los códigos agrupados son códigos individuales, no un código combinado.
 
 ### Estado comprobado de las piezas
 
@@ -47,7 +47,7 @@ Errores de dominio: code, action, domain y detail cuando exista, dentro de valid
 | R04: Merkle y pins | Candidato, no merge | [#6040](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6040), [SQL a1ace951](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/a1ace951136cc23b0aa5286ff88cf0b4ea2bb629/supabase/migrations/20261217011500_lf_creator_flexible_r04_v1.sql) |
 | R09: recibos y métrica | Candidato, no merge; depende de R06 | [#6042](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6042), [SQL a9f0271f](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/a9f0271fa469fadce4cb647a2b261d64245bfb62/supabase/migrations/20261217020000_lf_creator_flexible_r09_v1.sql); [PASE 5/5, R09_BRIDGE_REGRESSION_PASS](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49960915578/job/153995678020) |
 
-R02/R03/R06 constan además en el catálogo de funciones observado de Supabase; el merge de un candidato no sustituye el readback de su materialización. R09 debe reconciliar su base con main: R06 ya está mergeado; el PASS indicado corresponde al SHA fijado, no acredita el siguiente HEAD ni el merge gate. No se anuncian capacidades pendientes como activas.
+R02/R03/R06 constan además en el catálogo de funciones observado de Supabase; el merge de un candidato no sustituye el readback de su materialización. R06 ya está PUBLICADO y las firmas/ACL están verificadas en Supabase. R09 sincronizado con main en 0ffc15c8cb327982bb99a7298ead1e71ea872a8d (0 commits detrás); la evidencia de a9f0271f es histórica. El PASE de la nueva revisión se verifica por su propio run 49967401440; no confundir el PASS previo con el nuevo HEAD. No se anuncian capacidades pendientes como activas.
 
 
 
@@ -102,17 +102,139 @@ Las nueve funciones son las interfaces de lectura de la pieza. No se presume que
 ```sql
 SELECT private.creator_plan_v1('R03_FIXTURE_A');
 ```
-**Respuesta (proyección de campos comprobados o indicada como pendiente):**
+**Respuesta (estructura de primer nivel completa, con recortes marcados):**
 ```json
-{"ready":true,"effect_authority":false}
+{
+  "operation_code": "R03_FIXTURE_A",
+  "steps": [
+    {
+      "step_order": 90,
+      "step_id": "start",
+      "execution_order": 10,
+      "interface_major": 1,
+      "mini_judge_code": "J_start",
+      "judges": [],
+      "input_required": [
+        "request"
+      ],
+      "inputs": [
+        {
+          "key": "request",
+          "from_step": null,
+          "major": null
+        }
+      ]
+    },
+    {
+      "step_order": 10,
+      "step_id": "middle",
+      "execution_order": 20,
+      "interface_major": 1,
+      "mini_judge_code": "J_middle",
+      "judges": [],
+      "input_required": {
+        "source": "legacy"
+      },
+      "inputs": [
+        {
+          "key": "source",
+          "from_step": 90,
+          "major": 1
+        }
+      ]
+    },
+    {
+      "step_order": 30,
+      "step_id": "end",
+      "execution_order": 30,
+      "interface_major": 1,
+      "mini_judge_code": "J_end",
+      "judges": [
+        "BOUND_JUDGE"
+      ],
+      "input_required": [
+        {
+          "key": "result",
+          "from_step": 90,
+          "major": 1
+        }
+      ],
+      "inputs": [
+        {
+          "key": "result",
+          "from_step": 90,
+          "major": 1
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "consumer": 10,
+      "producer": 90,
+      "key": "source",
+      "major": 1,
+      "mode": "LEGACY_ALL_PREVIOUS"
+    },
+    {
+      "consumer": 30,
+      "producer": 90,
+      "key": "result",
+      "major": 1,
+      "mode": "EXPLICIT"
+    }
+  ],
+  "validation_report": {
+    "verdict": "PASS",
+    "domains": "...",
+    "failures": [],
+    "failure_count": 0,
+    "domains_not_run": []
+  },
+  "schema_version": "LF_CREATOR_PLAN_V1",
+  "ready": true,
+  "effect_authority": false
+}
 ```
 **Error — llamada:**
 ```sql
 SELECT private.creator_plan_v1('R03_DOES_NOT_EXIST');
 ```
-**Respuesta (proyección; no omitir otros FAIL en uso real):**
+**Respuesta (estructura de primer nivel completa; no omitir otros FAIL en uso real):**
 ```json
-{"ready":false,"validation_report":{"failures":[{"code":"LF_CREATOR_OPERATION_NO_ACTIVE_STEPS"}]}}
+{
+  "operation_code": "R03_DOES_NOT_EXIST",
+  "steps": [],
+  "edges": [],
+  "validation_report": {
+    "verdict": "FAIL",
+    "domains": {
+      "operation": "FAIL",
+      "step_identity": "PASS",
+      "execution_order": "PASS",
+      "input_shape": "PASS",
+      "producer": "PASS",
+      "producer_order": "PASS",
+      "major": "PASS",
+      "cycle": "PASS"
+    },
+    "failures": [
+      {
+        "domain": "operation",
+        "code": "LF_CREATOR_OPERATION_NO_ACTIVE_STEPS",
+        "action": "Resolve an operation with active step contracts",
+        "detail": {
+          "operation_code": "R03_DOES_NOT_EXIST"
+        }
+      }
+    ],
+    "failure_count": 1,
+    "domains_not_run": []
+  },
+  "schema_version": "LF_CREATOR_PLAN_V1",
+  "ready": false,
+  "effect_authority": false
+}
 ```
 
 ### 1.2. private.lf_creator_step_graph_v1
@@ -160,17 +282,133 @@ SELECT private.creator_plan_v1('R03_DOES_NOT_EXIST');
 ```sql
 SELECT private.lf_creator_step_graph_v1('R03_FIXTURE_A');
 ```
-**Respuesta (proyección de campos comprobados o indicada como pendiente):**
+**Respuesta (estructura de primer nivel completa, con recortes marcados):**
 ```json
-{"steps":[{"step_order":90},{"step_order":10},{"step_order":30}],"edges":[{"producer":90,"consumer":10,"mode":"LEGACY_ALL_PREVIOUS"},{"producer":90,"consumer":30,"mode":"EXPLICIT"}]}
+{
+  "operation_code": "R03_FIXTURE_A",
+  "steps": [
+    {
+      "step_order": 90,
+      "step_id": "start",
+      "execution_order": 10,
+      "interface_major": 1,
+      "mini_judge_code": "J_start",
+      "judges": [],
+      "input_required": [
+        "request"
+      ],
+      "inputs": [
+        {
+          "key": "request",
+          "from_step": null,
+          "major": null
+        }
+      ]
+    },
+    {
+      "step_order": 10,
+      "step_id": "middle",
+      "execution_order": 20,
+      "interface_major": 1,
+      "mini_judge_code": "J_middle",
+      "judges": [],
+      "input_required": {
+        "source": "legacy"
+      },
+      "inputs": [
+        {
+          "key": "source",
+          "from_step": 90,
+          "major": 1
+        }
+      ]
+    },
+    {
+      "step_order": 30,
+      "step_id": "end",
+      "execution_order": 30,
+      "interface_major": 1,
+      "mini_judge_code": "J_end",
+      "judges": [
+        "BOUND_JUDGE"
+      ],
+      "input_required": [
+        {
+          "key": "result",
+          "from_step": 90,
+          "major": 1
+        }
+      ],
+      "inputs": [
+        {
+          "key": "result",
+          "from_step": 90,
+          "major": 1
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "consumer": 10,
+      "producer": 90,
+      "key": "source",
+      "major": 1,
+      "mode": "LEGACY_ALL_PREVIOUS"
+    },
+    {
+      "consumer": 30,
+      "producer": 90,
+      "key": "result",
+      "major": 1,
+      "mode": "EXPLICIT"
+    }
+  ],
+  "validation_report": {
+    "verdict": "PASS",
+    "domains": "...",
+    "failures": [],
+    "failure_count": 0,
+    "domains_not_run": []
+  }
+}
 ```
 **Error — llamada:**
 ```sql
 SELECT private.lf_creator_step_graph_v1('R03_DOES_NOT_EXIST');
 ```
-**Respuesta (proyección; no omitir otros FAIL en uso real):**
+**Respuesta (estructura de primer nivel completa; no omitir otros FAIL en uso real):**
 ```json
-{"validation_report":{"failures":[{"code":"LF_CREATOR_OPERATION_NO_ACTIVE_STEPS"}]}}
+{
+  "operation_code": "R03_DOES_NOT_EXIST",
+  "steps": [],
+  "edges": [],
+  "validation_report": {
+    "verdict": "FAIL",
+    "domains": {
+      "operation": "FAIL",
+      "step_identity": "PASS",
+      "execution_order": "PASS",
+      "input_shape": "PASS",
+      "producer": "PASS",
+      "producer_order": "PASS",
+      "major": "PASS",
+      "cycle": "PASS"
+    },
+    "failures": [
+      {
+        "domain": "operation",
+        "code": "LF_CREATOR_OPERATION_NO_ACTIVE_STEPS",
+        "action": "Resolve an operation with active step contracts",
+        "detail": {
+          "operation_code": "R03_DOES_NOT_EXIST"
+        }
+      }
+    ],
+    "failure_count": 1,
+    "domains_not_run": []
+  }
+}
 ```
 
 ### 1.3. private.creator_step_invalidated_v1
@@ -226,17 +464,64 @@ SELECT private.lf_creator_step_graph_v1('R03_DOES_NOT_EXIST');
 ```sql
 SELECT private.creator_step_invalidated_v1('r04-in-progress');
 ```
-**Respuesta (proyección de campos comprobados o indicada como pendiente):**
+**Respuesta (estructura de primer nivel completa, con recortes marcados):**
 ```json
-{"invalidated_steps":[{"step_order":40,"step_id":"leaf","reason":"DIRECT"}],"validation_report":{"verdict":"PASS"}}
+{
+  "execution_id": "r04-in-progress",
+  "operation_code": "R04_FIXTURE",
+  "effect_authority": false,
+  "pinned_revision_sha256_v2": "...",
+  "current_revision_sha256_v2": "...",
+  "non_step_changed": "...",
+  "invalidated_steps": [
+    {
+      "step_order": 40,
+      "step_id": "leaf",
+      "reason": "DIRECT"
+    }
+  ],
+  "validation_report": {
+    "verdict": "PASS",
+    "domains": {
+      "pinned": "PASS",
+      "current": "PASS"
+    },
+    "failures": [],
+    "failure_count": 0,
+    "domains_not_run": []
+  }
+}
 ```
 **Error — llamada:**
 ```sql
 SELECT private.creator_step_invalidated_v1('R04_NO_EXECUTION');
 ```
-**Respuesta (proyección; no omitir otros FAIL en uso real):**
+**Respuesta (estructura de primer nivel completa; no omitir otros FAIL en uso real):**
 ```json
-{"invalidated_steps":[],"validation_report":{"verdict":"FAIL"}}
+{
+  "execution_id": "R04_NO_EXECUTION",
+  "operation_code": null,
+  "effect_authority": false,
+  "pinned_revision_sha256_v2": null,
+  "current_revision_sha256_v2": null,
+  "non_step_changed": "...",
+  "invalidated_steps": [],
+  "validation_report": {
+    "verdict": "FAIL",
+    "domains": "...",
+    "failures": [
+      {
+        "domain": "...",
+        "code": "LF_MERKLE_EXECUTION_NOT_FOUND",
+        "action": "...",
+        "detail": "..."
+      },
+      "..."
+    ],
+    "failure_count": "...",
+    "domains_not_run": "..."
+  }
+}
 ```
 
 ### 1.4. public.lf_operation_revision_sha256_v2
@@ -283,7 +568,7 @@ SELECT private.creator_step_invalidated_v1('R04_NO_EXECUTION');
 ```sql
 SELECT public.lf_operation_revision_sha256_v2('R04_FIXTURE') = (private.lf_operation_revision_projection_v2('R04_FIXTURE')->>'revision_sha256_v2') AS coincide;
 ```
-**Respuesta (proyección de campos comprobados o indicada como pendiente):**
+**Respuesta (estructura de primer nivel completa, con recortes marcados):**
 ```json
 true
 ```
@@ -291,7 +576,7 @@ true
 ```sql
 SELECT public.lf_operation_revision_sha256_v2('R03_DOES_NOT_EXIST');
 ```
-**Respuesta (proyección; no omitir otros FAIL en uso real):**
+**Respuesta (estructura de primer nivel completa; no omitir otros FAIL en uso real):**
 ```json
 null
 ```
@@ -351,17 +636,78 @@ El ejemplo negativo es derivado de la implementación (no aserción directa de e
 ```sql
 SELECT public.lf_creator_pinned_context_v2('r04-in-progress');
 ```
-**Respuesta (proyección de campos comprobados o indicada como pendiente):**
+**Respuesta (estructura de primer nivel completa, con recortes marcados):**
 ```json
-{"schema_version":"LF_CREATOR_PINNED_CONTEXT_V2","effect_authority":false,"validation_report":{"verdict":"PASS"}}
+{
+  "schema_version": "LF_CREATOR_PINNED_CONTEXT_V2",
+  "legacy_context": "...",
+  "legacy_context_accepted": "...",
+  "step_pins": "...",
+  "pinned_revision_sha256_v2": "...",
+  "invalidation": "...",
+  "validation_report": {
+    "verdict": "PASS",
+    "domains": "...",
+    "failures": [],
+    "failure_count": 0,
+    "domains_not_run": []
+  },
+  "effect_authority": false
+}
 ```
 **Error — llamada:**
 ```sql
 SELECT public.lf_creator_pinned_context_v2('R04_NO_EXECUTION');
 ```
-**Respuesta (proyección; no omitir otros FAIL en uso real):**
+**Respuesta (estructura de primer nivel completa; no omitir otros FAIL en uso real):**
 ```json
-{"step_pins":{},"validation_report":{"verdict":"FAIL"}}
+{
+  "schema_version": "LF_CREATOR_PINNED_CONTEXT_V2",
+  "legacy_context": "...",
+  "legacy_context_accepted": "...",
+  "step_pins": {},
+  "pinned_revision_sha256_v2": null,
+  "invalidation": {
+    "execution_id": "R04_NO_EXECUTION",
+    "operation_code": null,
+    "effect_authority": false,
+    "pinned_revision_sha256_v2": null,
+    "current_revision_sha256_v2": null,
+    "non_step_changed": "...",
+    "invalidated_steps": [],
+    "validation_report": {
+      "verdict": "FAIL",
+      "domains": "...",
+      "failures": [
+        {
+          "domain": "...",
+          "code": "LF_MERKLE_EXECUTION_NOT_FOUND",
+          "action": "...",
+          "detail": "..."
+        },
+        "..."
+      ],
+      "failure_count": "...",
+      "domains_not_run": "..."
+    }
+  },
+  "validation_report": {
+    "verdict": "FAIL",
+    "domains": "...",
+    "failures": [
+      {
+        "domain": "...",
+        "code": "LF_MERKLE_EXECUTION_NOT_FOUND",
+        "action": "...",
+        "detail": "..."
+      },
+      "..."
+    ],
+    "failure_count": "...",
+    "domains_not_run": "..."
+  },
+  "effect_authority": false
+}
 ```
 
 Comprobar además legacy_context_accepted e invalidation.validation_report; no asumir PASS del wrapper como aceptación de v1.
@@ -409,17 +755,105 @@ Comprobar además legacy_context_accepted e invalidation.validation_report; no a
 ```sql
 SELECT private.skill_resolve_v1('ACT-0051','PRODUCTO');
 ```
-**Respuesta (proyección de campos comprobados o indicada como pendiente):**
+**Respuesta (estructura de primer nivel completa, con recortes marcados):**
 ```json
-{"skills":[{"skill_code":"R06_MATCH","reason":"SUBSCRIPTION"}]}
+{
+  "profile_code": "ACT-0051",
+  "channel": "PRODUCTO",
+  "effect_authority": false,
+  "skills": [
+    {
+      "skill_code": "R06_MATCH",
+      "reason": "SUBSCRIPTION",
+      "policy_skill_code": "*",
+      "selection_mode": "SEMANTIC_OPTIONAL",
+      "required_operation": "EJECUCION_PERFIL_LF",
+      "allowed_effects": [
+        "READ_ONLY"
+      ],
+      "owner_decision_required": false,
+      "applicability_contract": {
+        "subscription": {
+          "channels": [
+            "PRODUCTO"
+          ],
+          "allowed_effects": [
+            "READ_ONLY"
+          ],
+          "domains": [
+            "R06"
+          ],
+          "tags": [
+            "approved"
+          ]
+        }
+      },
+      "enabled": true,
+      "catalog_status": "READY",
+      "effect": "READ_ONLY",
+      "catalog_operation": "EJECUCION_PERFIL_LF",
+      "handler_fn": "lf_skill_h_fixture",
+      "input_required": [],
+      "descriptor_status": "CURRENT",
+      "descriptor": {
+        "schema_version": "LF_SKILL_SELECTION_DESCRIPTOR_V1",
+        "domain": "R06",
+        "tags": [
+          "approved"
+        ],
+        "selection_evidence": [
+          {
+            "kind": "fixture"
+          }
+        ]
+      },
+      "source_revision": "rev1",
+      "source_ref": "fixture"
+    },
+    "..."
+  ],
+  "validation_report": {
+    "verdict": "PASS",
+    "domains": "...",
+    "failures": [],
+    "failure_count": 0,
+    "domains_not_run": []
+  }
+}
 ```
 **Error — llamada:**
 ```sql
 SELECT private.skill_resolve_v1('ACT-0051','PRODUCTO');
 ```
-**Respuesta (proyección; no omitir otros FAIL en uso real):**
+**Respuesta (estructura de primer nivel completa; no omitir otros FAIL en uso real):**
 ```json
-{"skills":[],"validation_report":{"verdict":"FAIL","failures":[{"code":"SKILL_SUBSCRIPTION_CRITERION_INVALID"},{"code":"SKILL_POLICY_CATALOG_SOURCE_INVALID"}]}}
+{
+  "profile_code": "ACT-0051",
+  "channel": "PRODUCTO",
+  "effect_authority": false,
+  "skills": [],
+  "validation_report": {
+    "verdict": "FAIL",
+    "domains": "...",
+    "failures": [
+      {
+        "domain": "...",
+        "code": "SKILL_SUBSCRIPTION_CRITERION_INVALID",
+        "action": "...",
+        "detail": "..."
+      },
+      {
+        "domain": "...",
+        "code": "SKILL_POLICY_CATALOG_SOURCE_INVALID",
+        "action": "...",
+        "detail": "..."
+      },
+      "..."
+    ],
+    "failure_count": "...",
+    "domains_not_run": "..."
+  }
+}
 ```
 
 El ejemplo OK muestra solo el elemento comprobado; puede haber otras skills. La sobrecarga sin contexto delega con {}; negocio exige handoff real. No es una selección semántica ni invocación.
@@ -472,17 +906,60 @@ El ejemplo OK muestra solo el elemento comprobado; puede haber otras skills. La 
 ```sql
 SELECT private.capability_resolve_v1('{"profile_code":"X","capabilities":["R08_CAP@1"]}'::jsonb);
 ```
-**Respuesta (proyección de campos comprobados o indicada como pendiente):**
+**Respuesta (estructura de primer nivel completa, con recortes marcados):**
 ```json
-{"capabilities":[{"version":"1.1.0"}]}
+{
+  "schema_version": "LF_CAPABILITY_PROFILE_RESOLUTION_V1",
+  "profile_code": "X",
+  "effect_authority": false,
+  "l09_capability_type_registered": false,
+  "capabilities": [
+    {
+      "reference": "R08_CAP@1",
+      "capability_code": "R08_CAP",
+      "major": 1,
+      "version": "1.1.0",
+      "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "resolution": "PROMOTED_VERSION_LINEAGE"
+    }
+  ],
+  "validation_report": {
+    "verdict": "PASS",
+    "domains": "...",
+    "failures": [],
+    "failure_count": 0,
+    "domains_not_run": []
+  }
+}
 ```
 **Error — llamada:**
 ```sql
 SELECT private.capability_resolve_v1('{"profile_code":"X","capabilities":["R08_CAP@2"],"execution_id":"EXEC-X"}'::jsonb);
 ```
-**Respuesta (proyección; no omitir otros FAIL en uso real):**
+**Respuesta (estructura de primer nivel completa; no omitir otros FAIL en uso real):**
 ```json
-{"capabilities":[],"validation_report":{"verdict":"FAIL","failures":[{"code":"LF_CAPABILITY_PIN_NOT_RESOLVED"}]}}
+{
+  "schema_version": "LF_CAPABILITY_PROFILE_RESOLUTION_V1",
+  "profile_code": "X",
+  "effect_authority": false,
+  "l09_capability_type_registered": false,
+  "capabilities": [],
+  "validation_report": {
+    "verdict": "FAIL",
+    "domains": "...",
+    "failures": [
+      {
+        "domain": "...",
+        "code": "LF_CAPABILITY_PIN_NOT_RESOLVED",
+        "action": "...",
+        "detail": "..."
+      },
+      "..."
+    ],
+    "failure_count": "...",
+    "domains_not_run": "..."
+  }
+}
 ```
 
 ### 1.8. private.lf_creator_profile_node_template_v1
@@ -526,24 +1003,62 @@ SELECT private.capability_resolve_v1('{"profile_code":"X","capabilities":["R08_C
 ```sql
 SELECT private.lf_creator_profile_node_template_v1('X','ETAPA.R08');
 ```
-**Respuesta (proyección de campos comprobados o indicada como pendiente):**
+**Respuesta (estructura de primer nivel completa, con recortes marcados):**
 ```json
-{"inheritance":"HEREDA","validation_report":{"verdict":"PASS"}}
+{
+  "schema_version": "LF_PROFILE_NODE_TEMPLATE_V1",
+  "effect_authority": false,
+  "node": {
+    "codigo": "PERFIL.X",
+    "padre": "ETAPA.R08",
+    "nivel": "MODULO",
+    "pantalla_id": null,
+    "nota": "Profile scope inheritance; no copied rules"
+  },
+  "inheritance": "HEREDA",
+  "validation_report": {
+    "verdict": "PASS",
+    "domains": {
+      "identity": "PASS",
+      "scope": "PASS",
+      "existing_node": "PASS"
+    },
+    "failures": [],
+    "failure_count": 0,
+    "domains_not_run": []
+  }
+}
 ```
 **Error — llamada:**
 ```sql
 SELECT private.lf_creator_profile_node_template_v1('X','MISSING');
 ```
-**Respuesta (proyección; no omitir otros FAIL en uso real):**
+**Respuesta (estructura de primer nivel completa; no omitir otros FAIL en uso real):**
 ```json
-{"validation_report":{"domains":{"scope":"FAIL"}}}
+{
+  "schema_version": "LF_PROFILE_NODE_TEMPLATE_V1",
+  "effect_authority": false,
+  "node": null,
+  "inheritance": "HEREDA",
+  "validation_report": {
+    "verdict": "FAIL",
+    "domains": {
+      "identity": "PASS",
+      "scope": "FAIL",
+      "existing_node": "..."
+    },
+    "failures": "...",
+    "failure_count": "...",
+    "domains_not_run": []
+  }
+}
 ```
 
 ### 1.9. private.lf_skill_subscription_metrics_v1
 
 - **Tipo:** función SQL, STABLE, no SECURITY DEFINER.
 - **Firma exacta:** `private.lf_skill_subscription_metrics_v1(p_profile_code text,p_channel text,p_ctx jsonb DEFAULT '{}'::jsonb) RETURNS jsonb`
-- **Estado:** PENDIENTE [#6042](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6042), a9f0271f; no merge.
+- **Estado:** PENDIENTE [#6042](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6042), 0ffc15c8c; no merge. Base main sincronizada.
 - **Versión y ciclo de vida:** v1 candidata; R06 requerido; no sucesor/retiro.
 - **Permisos:** EXECUTE postgres y service_role (R06 confirmado por pg_proc; R09 según SQL candidato). PUBLIC, anon, authenticated revocados; no RPC cliente. Rol de servicio solo en backend autorizado; no entregar credencial al agente.
 - **Efectos e idempotencia:** solo lectura, sin escrituras; misma entrada y snapshot producen misma proyección; no concede efectos. 
@@ -587,17 +1102,80 @@ SELECT private.lf_creator_profile_node_template_v1('X','MISSING');
 ```sql
 SELECT private.lf_skill_subscription_metrics_v1('P_TEST','TEST');
 ```
-**Respuesta (proyección de campos comprobados o indicada como pendiente):**
+**Respuesta (estructura de primer nivel completa, con recortes marcados):**
 ```json
-{"visible_count":2,"subscription_count":1,"effect_authority":false}
+{
+  "profile_code": "P_TEST",
+  "channel": "TEST",
+  "status": "READY",
+  "visible_count": 2,
+  "subscription_count": 1,
+  "skills": [
+    {
+      "skill_code": "EXPLICIT_A",
+      "reason": "EXPLICIT",
+      "descriptor_revision": "rev1",
+      "first_seen_at": null,
+      "first_descriptor_revision": null
+    },
+    {
+      "skill_code": "MATCH_A",
+      "reason": "SUBSCRIPTION",
+      "descriptor_revision": "rev1",
+      "first_seen_at": "...",
+      "first_descriptor_revision": "rev1"
+    }
+  ],
+  "historical_subscriptions": [
+    {
+      "skill_code": "MATCH_A",
+      "first_seen_at": "...",
+      "descriptor_revision": "rev1",
+      "descriptor_version": "LF_SKILL_SELECTION_DESCRIPTOR_V1",
+      "currently_subscribed": true
+    }
+  ],
+  "validation_report": {
+    "verdict": "PASS",
+    "domains": "...",
+    "failures": [],
+    "failure_count": 0,
+    "domains_not_run": []
+  },
+  "effect_authority": false
+}
 ```
 **Error — llamada:**
 ```sql
 SELECT private.lf_skill_subscription_metrics_v1('R03_DOES_NOT_EXIST','TEST');
 ```
-**Respuesta (proyección; no omitir otros FAIL en uso real):**
+**Respuesta (estructura de primer nivel completa; no omitir otros FAIL en uso real):**
 ```json
-{"status":"BLOCKED","visible_count":null,"subscription_count":null,"skills":[],"historical_subscriptions":[],"validation_report":{"verdict":"FAIL","failures":[{"code":"SKILL_PROFILE_AUTHORITY_INVALID"}]}}
+{
+  "profile_code": "R03_DOES_NOT_EXIST",
+  "channel": "TEST",
+  "status": "BLOCKED",
+  "visible_count": null,
+  "subscription_count": null,
+  "skills": [],
+  "historical_subscriptions": [],
+  "validation_report": {
+    "verdict": "FAIL",
+    "domains": "...",
+    "failures": [
+      {
+        "domain": "...",
+        "code": "SKILL_PROFILE_AUTHORITY_INVALID",
+        "action": "...",
+        "detail": "..."
+      },
+      "..."
+    ],
+    "failure_count": "...",
+    "domains_not_run": "..."
+  },
+  "effect_authority": false
+}
 ```
 
 Ejemplo negativo derivado del SQL, no aserción directa del lector métrico; pendiente de prueba específica. El test negativo R09 ejercitó recorder, no métrica. first_seen_at es observación, no fecha de alta; null si no se observó.
@@ -917,7 +1495,7 @@ Cada flujo es una secuencia para el ejecutor/Creator, no una lista de acciones m
 Criterio de cierre: interfaces documentadas y trazadas al SHA publicado, procedimiento ejecutable por contrato vigente o explícitamente bloqueado, reportes completos, evidencia terminal y readback. Una carencia de escritor/consumidor no se resuelve con pasos manuales ni con un texto que simule que la integración ya existe.
 
 
-**Brechas de ejemplos:** R04 hash negativo y wrapper pinned_context OK/error, R09 métrica negativa no están afirmados como ejecutados directamente en PG17; se documenta respuesta derivada y prueba pendiente. R03 y R06 se acreditan por tests existentes y ACL de catálogo; no se ejecutaron llamadas con privilegios elevados en producción. La referencia no queda habilitada para aprobación definitiva si el punto 9 exige esas pruebas directas adicionales. No modificar tests en este PR documental.
+**Brechas de ejemplos:** Los logs existentes contienen marcadores y aserciones, no el JSON completo de las llamadas; los ejemplos estructurales de §1 no son capturas literales. Capturar las respuestas completas desde los mismos fixtures, sin modificar las piezas oficiales ni otorgar acceso productivo; después sustituir los recortes no observados por salidas reales.  R04 hash negativo y wrapper pinned_context OK/error, R09 métrica negativa no están afirmados como ejecutados directamente en PG17; se documenta respuesta derivada y prueba pendiente. R03 y R06 se acreditan por tests existentes y ACL de catálogo; no se ejecutaron llamadas con privilegios elevados en producción. La referencia no queda habilitada para aprobación definitiva si el punto 9 exige esas pruebas directas adicionales. No modificar tests en este PR documental.
 
 ## 5. Historial de cambios
 
@@ -925,3 +1503,4 @@ Criterio de cierre: interfaces documentadas y trazadas al SHA publicado, procedi
 |---|---|---|
 | 1.0 | #6044, 835747bb | Contrato de consumo, siete secciones originales. |
 | 2.0 | #6044 | Referencia API 0–5, nueve firmas, ACL, parámetros, campos, errores, ejemplos con evidencia, R06 publicado. |
+| 2.1 | #6044 | Todos los campos de primer nivel en ejemplos §1, recortes explícitos; publicación R06 y sincronización R09. Pendiente captura literal PG17. |
