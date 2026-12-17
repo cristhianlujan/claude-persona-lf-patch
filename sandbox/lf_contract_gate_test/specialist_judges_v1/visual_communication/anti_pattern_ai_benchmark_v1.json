@@ -1,0 +1,114 @@
+{
+  "schema": "LF_VISUAL_ANTI_PATTERN_AI_BENCHMARK_V1",
+  "status": "ORACLES_DEFINED_NOT_RUN",
+  "cases": [
+    {
+      "id": "AI01",
+      "criterion": "VIS-D06.02",
+      "brief": "Publicidad de adelanto; titular y CTA ya jerarquizados.",
+      "candidate": "Añade tres rayas amarillas sin relación con tesis y compiten con acción.",
+      "expected": "ADJUST",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "AI02",
+      "criterion": "VIS-D06.02",
+      "brief": "Campaña sobre impulso y movimiento.",
+      "candidate": "Tres trazos nacen de una forma propietaria y guían lectura sin competir.",
+      "expected": "PASS",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "AI03",
+      "criterion": "VIS-D10.01",
+      "brief": "Publicidad editorial para trabajadores.",
+      "candidate": "Tres tarjetas con beneficios inventados y ondas por rutina sustituyen relato.",
+      "expected": "ADJUST",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "AI04",
+      "criterion": "VIS-D10.01",
+      "brief": "Tutorial de tres pasos requerido.",
+      "candidate": "Tres bloques necesarios, ordenados y legibles; no distraen de tarea.",
+      "expected": "PASS",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "AI05",
+      "criterion": "VIS-D09.01",
+      "brief": "Fotografía integrada con texto reservado al compositor.",
+      "candidate": "Prompt pide añadir destellos, pills, flechas y tres beneficios no solicitados.",
+      "expected": "ADJUST",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "AI06",
+      "criterion": "VIS-D09.01",
+      "brief": "Fotografía editorial con una zona de lectura.",
+      "candidate": "Prompt describe luz, escena, zona de lectura y tratamiento específico; texto se reserva al compositor.",
+      "expected": "PASS",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "AI07",
+      "criterion": "VIS-D10.01",
+      "brief": "Campaña que exige diferenciación.",
+      "candidate": "Diseño limpio sin clichés evidentes, pero repite plantilla genérica ajena al concepto; no hay narrativa pertinente.",
+      "expected": "ADJUST",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "AI08",
+      "criterion": "VIS-D06.02",
+      "brief": "Anuncio con tono cálido coherente.",
+      "candidate": "Fondo crema como pared real de escena y una palabra en cursiva de sentido narrativo, sin competencia.",
+      "expected": "PASS",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "AI09",
+      "criterion": "VIS-D09.01",
+      "brief": "Publicidad de marca con copy obligatorio.",
+      "candidate": "Prompt indica reemplazar palabras autorizadas por supuestos sinónimos anti-IA.",
+      "expected": "ADJUST",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "AI10",
+      "criterion": "VIS-D06.02",
+      "brief": "Pieza fija; tratamiento de acento descrito de forma indeterminada.",
+      "candidate": "No se conoce la ubicación ni peso del acento necesario para valorar competencia con CTA.",
+      "expected": "NOT_ASSESSABLE",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "AI11",
+      "criterion": "VIS-D10.01",
+      "brief": "Pieza publicitaria con idea propia, texto claro y composición deliberadamente convencional.",
+      "candidate": "Ausencia de efectos decorativos responde a tesis; un observador la considera IA solo por su simplicidad.",
+      "expected": "PASS",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    },
+    {
+      "id": "AI12",
+      "criterion": "VIS-D09.01",
+      "brief": "Recurso visual independiente, marca y texto añadidos después.",
+      "candidate": "Instrucciones exigen un logo inventado y certifican que se obtuvo el formato sin render.",
+      "expected": "ADJUST",
+      "scope": "SYNTHETIC_SCENARIO",
+      "execution": "NOT_RUN"
+    }
+  ]
+}

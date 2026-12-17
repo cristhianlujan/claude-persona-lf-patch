@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the actual LF/SALY migrations and 17 autopruebas in a disposable PG17 container."""
 import argparse
+import base64
 import hashlib
 import json
 import pathlib
@@ -384,6 +385,38 @@ def replay_governed_migration(container,path,migration_sql,*,admitted=None,
 
 def sql_literal(value):
     return "'" + value.replace("'", "''") + "'"
+
+def r_p2_signed_fixture():
+    """Ephemeral local RSA key; never a GitHub credential or a production pin."""
+    def b64(value):
+        return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+    with tempfile.TemporaryDirectory(prefix="lf-r-p2-") as tmp:
+        key = str(pathlib.Path(tmp) / "fixture.pem")
+        subprocess.run(["openssl","genpkey","-algorithm","RSA","-pkeyopt","rsa_keygen_bits:2048","-out",key],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        modulus = subprocess.check_output(["openssl","rsa","-in",key,"-noout","-modulus"], text=True).strip().split("=",1)[1]
+        now = int(time.time())
+        claims = {"iss":"https://token.actions.githubusercontent.com",
+                  "aud":"lf-profiles-governance-caller-v1",
+                  "repository":"cristhianlujan/claude-persona-lf-patch","repository_id":"1244397752",
+                  "repository_owner_id":"259964988","actor_id":"259964988","ref":"refs/heads/main",
+                  "workflow_ref":"cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",
+                  "event_name":"issues","environment":"lf-edge-deploy","workflow_sha":"a"*40,
+                  "run_id":"999000001","run_attempt":"1","iat":now,"nbf":now-1,"exp":now+180}
+        def sign(material):
+            preimage = (b64(json.dumps({"alg":"RS256","kid":"R_P2_ISOLATED_FIXTURE"},separators=(",",":")).encode())+"."+
+                        b64(json.dumps(material,separators=(",",":")).encode())).encode()
+            signature = subprocess.run(["openssl","dgst","-sha256","-sign",key],input=preimage,capture_output=True,check=True,timeout=10).stdout
+            return preimage.decode()+"."+b64(signature)
+        tokens = {"valid":sign(claims),"other":sign({**claims,"run_id":"999000002"}),
+                  "wrong_owner":sign({**claims,"run_id":"999000003","actor_id":"1"}),
+                  "expired":sign({**claims,"run_id":"999000004","exp":now-1}),
+                  **{"extra"+str(i):sign({**claims,"run_id":str(999000004+i)}) for i in range(1,4)}}
+    sql = ("INSERT INTO private.lf_pg01_oidc_jwks_v1(kid,kty,n,e,issuer,source_ref) VALUES "
+           "('R_P2_ISOLATED_FIXTURE','RSA',decode("+sql_literal(modulus)+",'hex'),decode('010001','hex'),"
+           "'https://token.actions.githubusercontent.com','pg17://ephemeral-test-key');\n")
+    return sql+"\n".join("SET LOCAL lf.r_p2_"+k+" = "+sql_literal(v)+";" for k,v in tokens.items())+"\n"
+
 
 def suite_sql(mutate=False):
     out = ["BEGIN;", "DO $parity$\nBEGIN\n IF EXISTS(SELECT * FROM lf_ops.reglas EXCEPT ALL SELECT * FROM lf_ops.v_reglas_compat_v1 WHERE id IS NOT NULL) OR\n    EXISTS(SELECT * FROM lf_ops.v_reglas_compat_v1 WHERE id IS NOT NULL EXCEPT ALL SELECT * FROM lf_ops.reglas)\n THEN RAISE EXCEPTION 'AM_COEX_LEGACY_PARITY_FAILED'; END IF;\n IF EXISTS(SELECT codigo FROM lf_ops.v_reglas_compat_v1 GROUP BY codigo HAVING count(*)>1)\n THEN RAISE EXCEPTION 'AM_COEX_DUPLICATE_CODE'; END IF;\n RAISE NOTICE 'AM_COEX_LEGACY_PARITY_OK';\nEND $parity$;\n"]
@@ -1618,6 +1651,9 @@ INSERT INTO transversal.decision_log VALUES
                     psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
                          "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
                          + ",".join(sql_literal(x) for x in values) + ");")
+            r_p2 = path.name.endswith("_lf_nucleo_rules_as_data_oidc_v1.sql")
+            if r_p2:
+                psql(name, (ROOT / "supabase/tests/lf_nucleo_rules_oidc_dependencies_pg17.sql").read_text(encoding="utf-8"))
             r_p1 = path.name.endswith("_lf_nucleo_rules_as_data_p1_v1.sql")
             r_p1b = path.name.endswith("_lf_nucleo_rules_as_data_p1b_v1.sql")
             if r_p1 or r_p1b:
@@ -1649,6 +1685,50 @@ INSERT INTO transversal.decision_log VALUES
                 if (r_p1b_result.returncode or "R_P1B_PG17_PASS 29/29" not in r_p1b_result.stderr
                         or psql(name, r_p1_snapshot).stdout.strip() != r_p1_before):
                     raise RuntimeError("R_P1B_PG17_OR_HISTORY_FAILED")
+            if r_p2:
+                parser = run_cmd(["python3","-m","unittest","discover","-s",str(HERE.parent / "profile_execution_runtime"),"-p","test_profile_resume_issue_request.py"],check=False)
+                print(parser.stdout+parser.stderr,flush=True)
+                if parser.returncode:
+                    raise RuntimeError("R_P2_ISSUE_PARSER_FAILED")
+                source = (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text(encoding="utf-8")
+                r_p2_result = psql(name, source.replace("BEGIN;", "BEGIN;\n"+r_p2_signed_fixture(),1), check=False)
+                print(r_p2_result.stdout + r_p2_result.stderr, flush=True)
+                if r_p2_result.returncode or "R_P2_PG17_PASS 12/12" not in r_p2_result.stderr:
+                    raise RuntimeError("R_P2_PG17_FAILED")
+            if path.name.endswith("_lf_nucleo_ci_observation_v1.sql"):
+                # Hydrate the existing timestamp parser only if the isolated
+                # catalog lacks it. Replay its exact prior source, not a
+                # rewritten candidate validator or a substitute parser.
+                if psql(name, "SELECT to_regprocedure('private.fn_lf_try_timestamptz(text)') IS NULL;").stdout.strip() == "t":
+                    dependency = (ROOT / "sandbox/lf_contract_gate_test/PR93_V7_RUNTIME_BASE.sql").read_text(encoding="utf-8")
+                    first = "create or replace function private.fn_lf_try_timestamptz(p_value text)"
+                    if dependency.count(first) != 1:
+                        raise RuntimeError("R_P2B_TIMESTAMP_DEPENDENCY_SOURCE_UNRESOLVED")
+                    a = dependency.index(first)
+                    b = dependency.index("$function$;", a) + len("$function$;")
+                    psql(name, dependency[a:b])
+                    print("R_P2B_TIMESTAMP_DEPENDENCY_HYDRATED exact prior source", flush=True)
+                requests = [json.loads((HERE / "r_p2b" / file).read_text(encoding="utf-8"))
+                            for file in ("ci_pending.json", "ci_stalled.json", "ci_rejected.json")]
+                source = (ROOT / "supabase/tests/lf_nucleo_ci_observation_pg17.sql").read_text(encoding="utf-8")
+                probe = psql(name, source.replace("BEGIN;", "BEGIN;\nSET LOCAL lf.r_p2b_requests = "
+                             + sql_literal(json.dumps(requests, ensure_ascii=False)) + ";", 1), check=False)
+                print(probe.stdout + probe.stderr, flush=True)
+                common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+                report = common["ValidationReport"](("pg17", "coverage"), name="nucleo-ci-observation")
+                report.check("pg17", probe.returncode == 0, "R_P2B_PG17_FAILED", {"action": "Correct the reported PG17 failure and rerun exact source"})
+                report.check("coverage", "R_P2B_PG17_PASS 36/36" in probe.stderr, "R_P2B_CASES_INCOMPLETE",
+                             {"action": "Execute every exact CI observation and proposal case"})
+                report.raise_if_failed()
+            if path.name.endswith("_lf_nucleo_rule_governed_judgement_v1.sql"):
+                source = (ROOT / "supabase/tests/lf_nucleo_rule_governed_judgement_pg17.sql").read_text(encoding="utf-8")
+                probe = psql(name, source.replace("BEGIN;", "BEGIN;\n"+r_p2_signed_fixture(),1), check=False)
+                print(probe.stdout+probe.stderr, flush=True)
+                common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+                report = common["ValidationReport"](("pg17","coverage"), name="nucleo-judgement")
+                report.check("pg17", probe.returncode == 0, "R_P2A_PG17_FAILED", {"action":"Correct causal PG17 failure and rerun exact source"})
+                report.check("coverage","R_P2A_PG17_PASS 7/7" in probe.stderr,"R_P2A_CASES_INCOMPLETE",{"action":"Execute all judgement cases"})
+                report.raise_if_failed()
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)
                 if (replay.stderr.count("MN2_FINAL_PUBLISHED ") != 2
@@ -2229,7 +2309,110 @@ END $normative_promote$;
     finally:
         run_cmd(["docker", "rm", "-f", name], check=False)
 
+
+# R02 uses the existing isolated component carrier, not the Núcleo-only
+# replay fixture. Additive: no modification of other fronts or their checks.
+def run_creator_flexible_r02():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r02_v1\.sql", path) for path in changed):
+        return
+    sources = list(MIG.glob("*_lf_creator_flexible_r02_v1.sql"))
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("registration_no_activation", "static_resolvers", "unknown_type_and_all_failures",
+                "missing_resolvers_fail_closed", "l09_operation_step_successor")
+    report = common["ValidationReport"](("source", "carrier", *expected), name="creator-flexible-r02")
+    report.check("source", len(sources) == 1, "R02_SOURCE_NOT_UNIQUE", {"action": "Resolve the single exact R02 migration"})
+    if len(sources) == 1:
+        with tempfile.TemporaryDirectory(prefix="lf-r02-registry-pg17-") as tmp:
+            run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+            result = run_cmd(["node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"),
+                str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
+                str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json")], check=False)
+        print(result.stdout + result.stderr, flush=True)
+        report.check("carrier", result.returncode == 0 and "PASS PG17" in result.stdout,
+                     "R02_PG17_CARRIER_FAILED", {"action": "Correct the first causal PG17 failure and rerun"})
+        lines = result.stdout.splitlines()
+        for case in expected:
+            report.check(case, lines.count("R02_PG17_PASS " + case) == 1,
+                         "R02_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact missing case"})
+    else:
+        for domain in ("carrier", *expected):
+            report.check(domain, False, "R02_SOURCE_UNAVAILABLE", {"action": "Restore the exact migration and rerun"})
+    report.raise_if_failed()
+    print("R02_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
+
+# R03 graph qualification, using the established component registry carrier.
+def run_creator_flexible_r03():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r03_v1\.sql", path) for path in changed):
+        return
+    sources = list(MIG.glob("*_lf_creator_flexible_r03_v1.sql"))
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("legacy_explicit_order_and_judges", "mixed_legacy_and_explicit",
+                "all_failures_cycle_inactive_missing_major_order", "absent_and_ambiguous_order", "scale_120_steps")
+    report = common["ValidationReport"](("source", "carrier", *expected), name="creator-flexible-r03")
+    report.check("source", len(sources) == 1, "R03_SOURCE_NOT_UNIQUE", {"action": "Resolve the single exact R03 migration"})
+    if len(sources) == 1:
+        with tempfile.TemporaryDirectory(prefix="lf-r03-graph-pg17-") as tmp:
+            run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+            result = run_cmd(["node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"),
+                str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
+                str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json")], check=False)
+        print(result.stdout + result.stderr, flush=True)
+        report.check("carrier", result.returncode == 0 and "PASS PG17" in result.stdout,
+                     "R03_PG17_CARRIER_FAILED", {"action": "Correct causal PG17 failure and rerun"})
+        lines = result.stdout.splitlines()
+        for case in expected:
+            report.check(case, lines.count("R03_PG17_PASS " + case) == 1,
+                         "R03_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact missing case"})
+    else:
+        for domain in ("carrier", *expected):
+            report.check(domain, False, "R03_SOURCE_UNAVAILABLE", {"action": "Restore exact migration and rerun"})
+    report.raise_if_failed()
+    print("R03_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
+
+# R06 runs its independent live-policy snapshot carrier (no live writes).
+def run_creator_flexible_r06():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    migrations = [path for path in changed if re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r06_v1\.sql", path)]
+    if not migrations:
+        return
+    sources = list(MIG.glob("*_lf_creator_flexible_r06_v1.sql"))
+    if len(migrations) != 1 or len(sources) != 1 or sources[0] != ROOT / migrations[0]:
+        raise RuntimeError("R06_REPLAY_SOURCE_NOT_UNIQUE")
+    print("R06_REPLAY_SOURCE " + migrations[0], flush=True)
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("equivalence_10_profiles", "late_binding", "precedence_and_exclusion", "fail_closed_and_reference_integrity", "read_only_acl")
+    report = common["ValidationReport"](("carrier", *expected, "equivalence_marker", "late_binding_marker"), name="creator-flexible-r06")
+    with tempfile.TemporaryDirectory(prefix="lf-r06-skills-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_creator_flexible_r06_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist")], check=False)
+    print(result.stdout + result.stderr, flush=True)
+    report.check("carrier", result.returncode == 0, "R06_PG17_CARRIER_FAILED", {"action": "Correct the exact causal regression"})
+    lines = result.stdout.splitlines()
+    for case in expected:
+        report.check(case, sum(line.startswith("R06_PG17_PASS " + case) for line in lines) == 1,
+                     "R06_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact case"})
+    report.check("equivalence_marker", sum(line.startswith("R06_EQUIVALENCE_PASS 10/10 ") for line in lines) == 1,
+                 "R06_EQUIVALENCE_MARKER_MISSING", {"action": "Accredit the exact ten-profile comparison"})
+    report.check("late_binding_marker", lines.count("R06_LATE_BINDING_PASS") == 1,
+                 "R06_LATE_BINDING_MARKER_MISSING", {"action": "Accredit late binding without profile changes"})
+    report.raise_if_failed()
+    print("R06_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
+
 if __name__ == "__main__":
     from pase_recovery import runtime
     with runtime() as admitted_recovery:
         main(admitted_recovery=admitted_recovery)
+        run_creator_flexible_r02()
+        run_creator_flexible_r03()
+        run_creator_flexible_r06()

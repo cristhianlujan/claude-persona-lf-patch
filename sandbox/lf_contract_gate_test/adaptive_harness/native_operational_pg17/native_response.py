@@ -150,7 +150,7 @@ def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=Fa
             "effect_authority":False, **({"receipt":receipt} if include_receipt else {})}
 
 
-def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor,program_binding,mandate):
+def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor,program_binding,mandate,*,include_receipt=False):
     """Verify original archive, exact authenticated delivery and persisted program.
     Never rewrite the producing mandate or transfer its judgments.
     """
@@ -202,7 +202,8 @@ def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor
          and published.get("stage_closed")==source.get("closes_stage")
          and (source["stage_id"]==program_binding["stage_id"] or published.get("stage_closed") is True))
     return {**verified,"program_transfer":{"target_mandate":mandate,
-        "program_binding":program_binding,"predecessor":predecessor,"effect_authority":False}}
+        "program_binding":program_binding,"predecessor":predecessor,"effect_authority":False},
+        **({"receipt":receipt} if include_receipt else {})}
 
 
 

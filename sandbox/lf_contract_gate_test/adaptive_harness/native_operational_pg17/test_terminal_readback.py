@@ -728,6 +728,32 @@ class ExitGate(unittest.TestCase):
                                       template, {}, scope)["modular_configuration"]
         self.assertEqual(before["snapshot"], source)
 
+        # Exact database boundary: a long Unicode continuation must be
+        # losslessly referenced, while the full contract remains readable.
+        long_instruction="Continuidad íntegra áéí — "*1100
+        compact_steps=[{**steps[0],"kind":"EVALUATE","evidence_refs":["fixture://source"]}]
+        long_template=lambda payload:{**template(payload),"instruction":long_instruction}
+        compact_eid="POLICY-PROBE-COMPACT"
+        compact_init=m["admit_operation"](carrier,compact_eid,"OP_POLICY_PROBE_COMPACT",
+            compact_steps,long_template,{},scope)
+        offer=compact_init["offer"]
+        claimed=sql("""SELECT public.lf_native_sandbox_claim_v1(:'eid',:'did'::bigint,
+            :'offer','native:fixture','github://sandbox/policy-probe/issues/comments/123',240);""",
+            compact_eid,did=offer["offer"]["dispatch_id"],offer=offer["offer_sha256"])
+        self.assertEqual(claimed["contract"]["instruction"],long_instruction+" TAREA REGISTRADA: "+steps[0]["purpose"])
+        stored=sql("""SELECT jsonb_build_object('bytes',octet_length(pin_payload::text),
+           'ref',pin_payload#>'{contract,instruction_ref}',
+           'inline',pin_payload#>'{contract,instruction}',
+           'recovered',private.lf_native_sandbox_contract_readback_v1(:'eid',:'did'::bigint))
+           FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid' AND pin_key='native-contract:'||:'did';""",
+           compact_eid,did=offer["offer"]["dispatch_id"])
+        self.assertLessEqual(stored["bytes"],24000)
+        self.assertIsNone(stored["inline"])
+        self.assertIsInstance(stored["ref"],dict)
+        self.assertEqual(stored["recovered"],claimed["contract"])
+        self.assertIsNone(sql("SELECT coalesce(private.lf_native_sandbox_contract_readback_v1(:'eid',-1),'null'::jsonb);",compact_eid))
+        print("LF_NATIVE_COMPACT_PIN_PG17_BYTES="+str(stored["bytes"]),flush=True)
+
         # Reuse the canonical staged-program verifier from main. GitHub event
         # metadata is a fixture; the admission and operation revision are real PG17.
         import base64
@@ -2773,7 +2799,6 @@ class RecoveryLedgerPG17(unittest.TestCase):
         self.assertEqual(final_proof["prior_archive_digest"],artifact_meta["digest"])
         self.assertFalse(final_proof["historical_approvals_transfer"])
         print("LF_D07_PG17_DIRECT_MANDATE_CONTINUITY=1,2,2; ARCHIVE_DIGEST_VERIFIED",flush=True)
-
 
 class D06InstallationCandidateDiscovery(unittest.TestCase):
     """Read the actual candidate; structural regression only, not qualification."""

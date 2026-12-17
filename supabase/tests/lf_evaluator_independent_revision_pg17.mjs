@@ -615,6 +615,154 @@ export async function run(pgliteDist, fixturePath) {
         cases:baseCases.map(test_code=>({test_code,status:'PASS',observed:{asserted_case:test_code}}))
       }));
     }
+
+    // R02: same isolated PG17 carrier, real registry/qualification/L09 triggers.
+    // Source rows and Train receipts below are disposable fixtures, not accreditation.
+    const r02Files=(await readdir(migrationsDir)).filter(f=>/^\d{14}_lf_creator_flexible_r02_v1\.sql$/.test(f));
+    if (r02Files.length) {
+      assert.equal(r02Files.length,1);
+      const inventory=()=>value("SELECT jsonb_build_object('types',(SELECT jsonb_agg(to_jsonb(t) ORDER BY component_type) FROM private.lf_component_types_v1 t),'revisions',(SELECT jsonb_agg(to_jsonb(r) ORDER BY component_type,component_code,revision_sha256) FROM private.lf_component_revisions_v1 r),'activations',(SELECT jsonb_agg(to_jsonb(a) ORDER BY activation_id) FROM private.lf_component_activations_v1 a)) value");
+      const before=await inventory();
+      const stepCode='R02_FIXTURE_OPERATION/30',skillCode='R02_FIXTURE_SKILL';
+      await db.exec(`
+        CREATE TABLE public.lf_skill_catalog_v1(skill_code text PRIMARY KEY,required_operation text,effect text,input_required text[],child_caller jsonb,handler_fn text,opener_fn text,runtime_slug text);
+        CREATE TABLE public.lf_skill_selection_registry_v1(skill_code text PRIMARY KEY,descriptor jsonb,source_kind text,descriptor_status text,source_ref text,source_revision text);
+        INSERT INTO public.lf_skill_catalog_v1 VALUES ('R02_FIXTURE_SKILL','R02_FIXTURE_OPERATION','READ_ONLY',ARRAY['input'],NULL,'fixture_handler',NULL,NULL);
+        INSERT INTO public.lf_skill_selection_registry_v1 VALUES ('R02_FIXTURE_SKILL','{"description":"fixture","selection_evidence":[]}'::jsonb,'GITHUB_SKILL','CURRENT','fixture://skill','gitblob:0000000000000000000000000000000000000000');
+        INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,purpose,input_required,resolver_ref,output_payload,pass_condition,block_condition,status)
+        VALUES('R02_FIXTURE_OPERATION','stable_step',30,10,'R02_FIXTURE_CONTRACT','fixture','[]','R02_FIXTURE_RESOLVER_A','[]','{}','{}','ACTIVE_ENFORCEMENT');
+      `);
+      await db.exec(await readFile(new URL(r02Files[0],migrationsDir),'utf8'));
+      const after=await inventory();
+      assert.deepEqual(after.types.filter(t=>!['OPERATION_STEP','SKILL'].includes(t.component_type)),before.types);
+      assert.deepEqual(after.revisions,before.revisions);
+      assert.deepEqual(after.activations,before.activations);
+      assert.equal(after.types.length,before.types.length+2);
+      console.log('R02_PG17_PASS registration_no_activation');
+      const material=(type,code)=>value("SELECT private.lf_creator_component_source_v1($1,$2) value",[type,code]);
+      const binding=(type)=>value("SELECT private.lf_creator_component_binding_report_v1($1) value",[type]);
+      const report=(type,code,contract,implementation)=>value("SELECT private.lf_creator_component_validation_report_v1($1,$2,$3::jsonb,$4::jsonb) value",[type,code,JSON.stringify(contract),JSON.stringify(implementation)]);
+      const step=await material('OPERATION_STEP',stepCode),skill=await material('SKILL',skillCode);
+      assert.equal(step.contract.step_order,30);
+      assert.equal(step.contract.operation_code,'R02_FIXTURE_OPERATION');
+      assert.equal(skill.contract.effect,'READ_ONLY');
+      for(const [type,code,m] of [['OPERATION_STEP',stepCode,step],['SKILL',skillCode,skill]]){
+        assert.equal((await binding(type)).verdict,'PASS');
+        assert.equal((await report(type,code,m.contract,m.implementation)).verdict,'PASS');
+        assert.deepEqual(await value("SELECT private.lf_component_contract_v1($1,$2) value",[type,code]),m.contract);
+      }
+      console.log('R02_PG17_PASS static_resolvers');
+      assert.equal(await value("SELECT private.lf_component_type_bound_v1('R02_UNKNOWN') value"),null);
+      await assert.rejects(query("INSERT INTO private.lf_component_revisions_v1(component_type,component_code,contract,implementation) VALUES('R02_UNKNOWN','R02_FIXTURE','{}','{}')"),/LF_COMPONENT_TYPE_UNKNOWN/);
+      const failures=await report('OPERATION_STEP','R02_MISSING',[],[]);
+      assert.equal(failures.verdict,'FAIL');
+      assert.ok(failures.failure_count>=5);
+      assert.ok(failures.failures.every(f=>f.code&&f.action));
+      console.log('R02_PG17_PASS unknown_type_and_all_failures');
+      await db.exec('BEGIN; DROP FUNCTION private.lf_skill_component_scope_v1(text); DROP FUNCTION private.lf_skill_component_apply_v1(jsonb,text,jsonb);');
+      try {
+        const missing=await binding('SKILL');
+        assert.equal(missing.verdict,'FAIL');
+        assert.deepEqual(missing.failures.map(f=>f.code).sort(),['LF_COMPONENT_PIN_ADAPTER_UNBOUND','LF_COMPONENT_SCOPE_RESOLVER_UNBOUND']);
+        await assert.rejects(value("SELECT private.lf_component_type_bound_v1('SKILL') value"),/LF_CREATOR_COMPONENT_BINDING_INVALID/);
+      } finally { await db.exec('ROLLBACK;'); }
+      assert.equal((await binding('SKILL')).verdict,'PASS');
+      console.log('R02_PG17_PASS missing_resolvers_fail_closed');
+      const stepSuite='fixture-r02-operation-step';
+      await suite(stepSuite,'OPERATION_STEP',stepCode);
+      await query("INSERT INTO lf_test_suite_cases VALUES ($1,'positive',1,'CANDIDATO','{\"qualification_role\":\"POSITIVE\"}'),($1,'negative',2,'CANDIDATO','{\"qualification_role\":\"NEGATIVE\"}')",[stepSuite]);
+      const propose=async(type,code)=>{
+        const m=await material(type,code);
+        return (await query("INSERT INTO private.lf_component_revisions_v1(component_type,component_code,contract,implementation) VALUES($1,$2,$3::jsonb,$4::jsonb) RETURNING revision_sha256,contract_sha256",[type,code,JSON.stringify(m.contract),JSON.stringify(m.implementation)]))[0];
+      };
+      const publish=async(rev,prev=null)=>{
+        const proof=await packageProof(rev.revision_sha256,rev.contract_sha256,[],prev,stepSuite,stepCode);
+        const qual=await value("SELECT private.lf_component_qualify_v1('OPERATION_STEP',$1,$2,ARRAY[$3::uuid],$4) value",[stepCode,rev.revision_sha256,proof,await train('QUALIFY',rev.revision_sha256,{type:'operation_step'})]);
+        return value("SELECT private.lf_component_activate_v1('OPERATION_STEP',$1,$2,$3,$4) value",[stepCode,rev.revision_sha256,qual,await train('ACTIVATE',rev.revision_sha256,{type:'operation_step'})]);
+      };
+      const resolveStep=(id)=>value("SELECT private.lf_component_resolve_pins_v1('OPERATION_STEP','{}'::jsonb,jsonb_build_object($1::text,$2::bigint)) value",[stepCode,id]);
+      const a=await propose('OPERATION_STEP',stepCode),old=await publish(a);
+      await propose('SKILL',skillCode); // proposed only; no skill activation
+      assert.equal((await resolveStep(old)).component_material.OPERATION_STEP[stepCode].resolver_ref,'R02_FIXTURE_RESOLVER_A');
+      await query("UPDATE public.lf_operation_step_contracts SET execution_order=90,resolver_ref='R02_FIXTURE_RESOLVER_B' WHERE operation_code=$1 AND step_order=30",['R02_FIXTURE_OPERATION']);
+      const b=await propose('OPERATION_STEP',stepCode);
+      assert.equal(a.contract_sha256,b.contract_sha256);
+      assert.notEqual(a.revision_sha256,b.revision_sha256);
+      const bad=await publish(b);
+      await assert.rejects(query("INSERT INTO private.lf_component_succession_v1 VALUES($1,$2,'COMPATIBLE')",[old,bad]),/LF_COMPONENT_SUCCESSION_UNDETERMINED/);
+      assert.equal((await resolveStep(old)).component_material.OPERATION_STEP[stepCode].resolver_ref,'R02_FIXTURE_RESOLVER_A');
+      const good=await publish(b,a.revision_sha256);
+      await query("INSERT INTO private.lf_component_succession_v1 VALUES($1,$2,'COMPATIBLE')",[old,good]);
+      assert.equal(await value("SELECT private.lf_component_successor_activation_v1($1) value",[old]),good);
+      assert.equal((await resolveStep(old)).component_material.OPERATION_STEP[stepCode].resolver_ref,'R02_FIXTURE_RESOLVER_B');
+      assert.equal(await value("SELECT count(*)::int value FROM private.lf_component_activations_v1 WHERE component_type='SKILL'"),0);
+      console.log('R02_PG17_PASS l09_operation_step_successor');
+    }
+
+    // R03: real read-only graph on the R02 catalogue resolver; no source updates in migration.
+    const r03Files=(await readdir(migrationsDir)).filter(f=>/^\d{14}_lf_creator_flexible_r03_v1\.sql$/.test(f));
+    if (r03Files.length) {
+      assert.equal(r03Files.length,1);
+      const sourceRows=()=>value("SELECT jsonb_agg(to_jsonb(s) ORDER BY operation_code,step_id) value FROM public.lf_operation_step_contracts s");
+      const original=await sourceRows();
+      await db.exec(await readFile(new URL(r03Files[0],migrationsDir),'utf8'));
+      assert.deepEqual(await sourceRows(),original);
+      assert.equal(await value("SELECT has_function_privilege('service_role','private.creator_plan_v1(text)','EXECUTE') value"),false);
+      const plan=(op)=>value("SELECT private.creator_plan_v1($1) value",[op]);
+      const add=(op,id,stable,order,inputs,status='ACTIVE_ENFORCEMENT')=>query(
+        "INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,purpose,input_required,output_payload,resolver_ref,mini_judge_code,next_if_pass,status) VALUES($1,$2,$3,$4,'R03_FIXTURE','fixture',$5::jsonb,'[]','fixture_resolver',$6,'UNCHANGED',$7)",
+        [op,id,stable,order,JSON.stringify(inputs),'J_'+id,status]);
+      const op='R03_FIXTURE_A',other='R03_FIXTURE_B';
+      await add(op,'start',90,10,['request']);
+      await add(op,'middle',10,20,{source:'legacy'});
+      await add(op,'end',30,30,[{key:'result',from_step:90,major:1}]);
+      await add(other,'unrelated',700,10,[]);
+      await query("INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_id,step_order,judge_code,status) VALUES($1,'end',30,'BOUND_JUDGE','ACTIVE_ENFORCEMENT')",[op]);
+      const beforePlan=await sourceRows(),p=await plan(op);
+      assert.equal(p.ready,true,JSON.stringify(p));
+      assert.equal(p.effect_authority,false);
+      assert.deepEqual(p.steps.map(s=>s.step_order),[90,10,30]);
+      assert.deepEqual(p.edges.map(e=>[e.producer,e.consumer,e.mode]),[[90,10,'LEGACY_ALL_PREVIOUS'],[90,30,'EXPLICIT']]);
+      assert.deepEqual(p.steps[0].inputs,[{key:'request',from_step:null,major:null}]);
+      assert.deepEqual(p.steps[1].inputs,[{key:'source',from_step:90,major:1}]);
+      assert.deepEqual(p.steps[2].judges,['BOUND_JUDGE']);
+      assert.equal(p.steps[2].mini_judge_code,'J_end');
+      assert.deepEqual(await sourceRows(),beforePlan);
+      assert.equal((await plan(other)).steps.length,1);
+      console.log('R03_PG17_PASS legacy_explicit_order_and_judges');
+      // Mixed explicit and legacy entries remain conservative for legacy only.
+      await add(op,'mixed',40,40,['generic',{key:'precise',from_step:10,major:1}]);
+      const mixed=await plan(op);
+      assert.equal(mixed.ready,true);
+      assert.equal(mixed.edges.filter(e=>e.consumer===40).length,4);
+      console.log('R03_PG17_PASS mixed_legacy_and_explicit');
+      await add(op,'inactive',50,50,[],'CANDIDATO');
+      await add(op,'bad',60,60,[{key:'missing',from_step:700,major:1},{key:'inactive',from_step:50,major:1},{key:'major',from_step:90,major:2},{key:'invalid',from_step:90}]);
+      await query("UPDATE public.lf_operation_step_contracts SET input_required=$1::jsonb WHERE operation_code=$2 AND step_id='start'",
+        [JSON.stringify([{key:'cycle',from_step:30,major:1}]),op]);
+      const bad=await plan(op),codes=new Set(bad.validation_report.failures.map(f=>f.code));
+      assert.equal(bad.ready,false);
+      for(const code of ['LF_CREATOR_PRODUCER_NOT_FOUND','LF_CREATOR_PRODUCER_INACTIVE','LF_CREATOR_PRODUCER_MAJOR_INCOMPATIBLE','LF_CREATOR_INPUT_SHAPE_INVALID','LF_CREATOR_PRODUCER_ORDER_INVALID','LF_CREATOR_GRAPH_CYCLE']) assert.ok(codes.has(code),code);
+      assert.ok(bad.validation_report.failures.every(f=>f.action&&f.domain&&f.detail));
+      assert.equal(bad.validation_report.domains_not_run.length,0);
+      assert.equal(bad.validation_report.failures.filter(f=>f.code==='LF_CREATOR_GRAPH_CYCLE').length,2);
+      assert.ok(!bad.steps.some(s=>s.step_order===50));
+      console.log('R03_PG17_PASS all_failures_cycle_inactive_missing_major_order');
+      const absent=await plan('R03_DOES_NOT_EXIST');
+      assert.equal(absent.ready,false);
+      assert.equal(absent.validation_report.failures[0].code,'LF_CREATOR_OPERATION_NO_ACTIVE_STEPS');
+      await add(other,'duplicate_order',800,10,[]);
+      assert.equal((await plan(other)).validation_report.domains.execution_order,'FAIL');
+      console.log('R03_PG17_PASS absent_and_ambiguous_order');
+      // A larger chain: no arbitrary maximum step count; bounded distinct reachability.
+      const large='R03_FIXTURE_SCALE';
+      await query("INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,input_required,status) SELECT $1,'step_'||i,i,i,CASE WHEN i=1 THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object('key','x','from_step',i-1,'major',1)) END,'ACTIVE_ENFORCEMENT' FROM generate_series(1,120) i",[large]);
+      const scale=await plan(large);
+      assert.equal(scale.ready,true,JSON.stringify(scale.validation_report));
+      assert.equal(scale.steps.length,120);
+      assert.equal(scale.edges.length,119);
+      console.log('R03_PG17_PASS scale_120_steps');
+    }
     console.log("LF_COMPONENT_QUALIFICATION_CASES_V1=" + JSON.stringify(componentEvidence));
     return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
   } finally {

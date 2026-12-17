@@ -180,12 +180,16 @@ def verify_private_candidate(spec):
             and colors['rewards_bg'] == '#FDF6E2', 'PRIVATE_CANDIDATE_GOVERNANCE_MISMATCH')
     from supabase_manifest_resolver import composition
     selected = composition(manifest)
+    from supabase_manifest_resolver import operational_ui
+    ui = operational_ui(manifest)
     binding = {'asset_scope': PRIVATE_CANDIDATE_SCOPE, 'inventory_sha256': spec['inventory_sha256'],
                'manifest_file_sha256': spec['manifest_sha256'], 'logo_sha256': OFFICIAL_HASH,
                'photo_sha256': new['sha256'], 'historical_photo_sha256': PHOTO_HASH,
                'photo_official': False, 'effect_authority': False, 'db_resolution_attested': False}
     if selected is not None:
         binding["composition"] = selected
+    if ui is not None:
+        binding["operational_ui"] = ui
     return binding, colors
 
 
@@ -399,14 +403,45 @@ body{{width:1600px;height:900px}} .canvas{{padding:34px 44px}} .grid{{display:gr
 </div></div></body></html>'''
 
 
-def render_html(name: str, html: str, size: tuple[int, int], out_path: Path, *, resolution=None, synthetic=False, private_candidate=None) -> dict:
+
+def capture_artboard(html, size, routes, audit_js):
+    """P5 offline browser capture for a complete blueprint (no template bypass)."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=os.environ.get('SALY_CHROMIUM_PATH','/usr/bin/chromium'), args=['--no-sandbox','--disable-gpu'])
+        try:
+            page = browser.new_page(viewport={'width':size[0],'height':size[1]}, device_scale_factor=1)
+            def local(route):
+                value = routes.get(route.request.url)
+                if value is None:
+                    route.abort()
+                else:
+                    route.fulfill(content_type=value[0], body=value[1], headers={'access-control-allow-origin':'*'})
+            page.route('**/*', local)
+            page.set_content(html, wait_until='load')
+            page.evaluate('document.fonts.ready')
+            page.locator('img').evaluate_all('(imgs)=>Promise.all(imgs.map(i=>i.decode()))')
+            audit = page.evaluate(audit_js)
+            png = page.screenshot(animations='disabled')
+            return png, audit
+        finally:
+            browser.close()
+
+
+def render_html(name: str, html: str, size: tuple[int, int], out_path: Path, *, resolution=None, synthetic=False, private_candidate=None, creative_brief=None) -> dict:
     binding = None
+    ui = None
+    if creative_brief is not None and (private_candidate is None or name != "social"):
+        raise ValueError("CREATIVE_BRIEF_PRIVATE_SOCIAL_ONLY")
     if private_candidate is not None:
         if resolution is not None or synthetic:
             raise ValueError('PRIVATE_CANDIDATE_MIXED_SCOPE_FORBIDDEN')
         binding, colors = verify_private_candidate(private_candidate)
-        if html != manifest_html(name, colors, binding.get("composition")):
+        ui = binding.get("operational_ui")
+        if html != manifest_html(name, colors, binding.get("composition"), binding.get("operational_ui"), creative_brief=creative_brief):
             raise ValueError('PRIVATE_CANDIDATE_TEMPLATE_MISMATCH')
+    if resolution is not None:
+        from supabase_manifest_resolver import operational_ui
+        ui = operational_ui(resolution["manifest"])
     html_path = HTML_OUT[name]
     html_path.write_text(html, encoding='utf-8')
     with sync_playwright() as p:
@@ -416,8 +451,8 @@ def render_html(name: str, html: str, size: tuple[int, int], out_path: Path, *, 
         page.set_content(html, wait_until='load')
         page.evaluate('document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()')
         page.locator('img').evaluate_all('(imgs)=>Promise.all(imgs.map(i=>i.decode ? i.decode().catch(()=>null) : Promise.resolve(null)))')
-        audit = page.evaluate(AUDIT_JS)
-        overflow_ok = page.evaluate('document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth')
+        audit = page.evaluate(audit_script(name, ui))
+        overflow_ok = page.evaluate(overflow_script(name, ui))
         page.screenshot(path=str(out_path))
         browser.close()
     receipt = {
@@ -443,6 +478,8 @@ def render_html(name: str, html: str, size: tuple[int, int], out_path: Path, *, 
             raise ValueError('PRIVATE_CANDIDATE_BINDING_CHANGED')
         receipt.update(asset_scope=PRIVATE_CANDIDATE_SCOPE, policy=PRIVATE_CANDIDATE_POLICY,
                        private_candidate_binding=binding, photo_official=False, effect_authority=False)
+    if creative_brief is not None:
+        receipt['creative_brief_sha256'] = social_brief_digest(creative_brief)
     RECEIPTS[name].write_text(json.dumps(receipt, ensure_ascii=False, indent=2), encoding='utf-8')
     return receipt
 
@@ -465,7 +502,9 @@ def render_resolved(name, resolution, *, synthetic=False):
     selected = composition(resolution["manifest"])
     if selected is not None and resolution["mode"] != "EXPLORE":
         raise ValueError("SALY_COMPOSITION_CANDIDATE_ONLY")
-    return render_html(name,manifest_html(name,colors,selected),CHANNELS[name],OUTPUTS[name],resolution=resolution,synthetic=synthetic)
+    from supabase_manifest_resolver import operational_ui
+    ui = operational_ui(resolution["manifest"])
+    return render_html(name,manifest_html(name,colors,selected,ui),CHANNELS[name],OUTPUTS[name],resolution=resolution,synthetic=synthetic)
 
 
 
@@ -488,30 +527,190 @@ def apply_composition(name, html, colors, selected):
     return stripped.replace('</style><body>', '</style>'+style+'<body>', 1)
 
 
-def manifest_html(name, colors, selected=None):
+
+def audit_script(name, ui):
+    if ui is None or name not in ("mobile", "web"):
+        return AUDIT_JS
+    return AUDIT_JS.replace('(r.bottom > window.innerHeight + 1) || ', '').replace('(r.top < -1) || ', '')
+
+
+def overflow_script(name, ui):
+    if ui is not None and name in ("mobile", "web"):
+        return 'document.documentElement.scrollWidth <= window.innerWidth'
+    return 'document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth'
+
+
+def apply_operational_ui(name, html, colors, ui):
+    # Non-effect successor; no change to prior templates.
+    import re
+    # Normalize computed typography and component radius to existing DTCG leaves.
+    html = re.sub(r'font-weight:\s*(?:800|850|900)(?![0-9])', 'font-weight:'+str(ui['font_weight_max']), html)
+    html = re.sub(r'(border-radius|--radius|--radiusMd|--radiusSm):\s*(?:16|20|26)px', lambda m: m[1]+':'+str(ui['card_radius_px'])+'px', html)
+    html = re.sub(r'border-radius:\s*999px', 'border-radius:9999px', html)
+    if name not in ('mobile','web'):
+        return html
+    def one(a,b):
+        nonlocal html
+        if html.count(a)!=1:
+            raise ValueError('SALY_UI_TEMPLATE_DRIFT')
+        html=html.replace(a,b,1)
+    one('<meta charset="utf-8">','<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">')
+    # Demo-only navigation: real keyboard-operable fragment links, no transactions.
+    if name=='mobile':
+        one('<section class="greeting">','<section class="greeting" id="inicio" tabindex="-1">')
+        one('<section class="ecosystem">','<section class="ecosystem" id="explorar" tabindex="-1">')
+        one('<a class="cta" href="#">Solicitar adelanto</a>','<a class="cta" href="#demo-advance">Solicitar adelanto</a>')
+        one('<strong class="link">Cómo se calcula ›</strong>','<a class="link" href="#demo-calc">Cómo se calcula ›</a>')
+        one('<span aria-label="Notificaciones">','<a class="icon-link" href="#demo-notifications" aria-label="Notificaciones">')
+        one('</svg></span></header>','</svg></a></header>')
+        nav_pattern=r'<div class="navItem( active| )?">(.*?)<span>(Inicio|Historial|Explorar|Perfil)</span></div>'
+        ids={'Inicio':'inicio','Historial':'historial','Explorar':'explorar','Perfil':'perfil'}
+        def nav(m):
+            return '<a class="navItem'+(' active' if m[1]==' active' else '')+'" href="#'+ids[m[3]]+'">'+m[2]+'<span>'+m[3]+'</span></a>'
+        html,n=re.subn(nav_pattern,nav,html,flags=re.S)
+        if n!=4:raise ValueError('SALY_UI_NAV_DRIFT')
+        panels=[('demo-advance','Adelanto — demostración','No se realiza ninguna solicitud ni desembolso.'),('demo-calc','Cálculo — demostración','El importe mostrado es ilustrativo; no hay cálculo conectado.'),('demo-notifications','Notificaciones — demostración','Sin conexión a notificaciones reales.'),('historial','Historial — demostración','No se consultan movimientos reales.'),('perfil','Perfil — demostración','No se consultan ni modifican datos personales.')]
+        content=''.join(f'<section class="demo-panel" id="{i}" tabindex="-1"><h2>{t}</h2><p>{d}</p><a href="#inicio">Volver al inicio</a></section>' for i,t,d in panels)
+        one('<nav class="nav">','<nav class="nav" aria-label="Navegación principal">')
+        nav_state = "<script>(()=>{const links=[...document.querySelectorAll('.nav a')];const update=()=>{const target=location.hash||'#inicio';for(const link of links){const current=link.getAttribute('href')===target;link.classList.toggle('active',current);if(current)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current')}};addEventListener('hashchange',update);update()})();</script>"
+        one('</nav></div></body>','</nav><aside class="demo-panels" aria-label="Destinos de demostración">'+content+'</aside></div>'+nav_state+'</body>')
+        css='''
+        body{width:100%;height:auto;min-height:100dvh}.canvas{height:auto;min-height:100dvh;overflow:visible;padding:16px 18px;gap:16px;max-width:540px;margin:auto}.head .logo{width:142px;margin-left:0}.head{gap:8px}.icon-link{display:grid;place-items:center;width:44px;height:44px;flex:none;color:var(--ink)}.greeting{overflow:visible}.greeting svg{right:0;top:0;max-width:40%}.amount{font-size:clamp(34px,11vw,46px)}.summary{grid-template-columns:repeat(3,minmax(0,1fr))}.summary .link{display:flex;align-items:center;min-height:44px;overflow-wrap:anywhere}.ecoCard{min-width:0}.ecoCard p{font-size:12px}.nav{position:relative;height:auto;min-height:68px;left:auto;right:auto;bottom:auto;margin:0 -18px}.navItem{min-height:56px;text-decoration:none}.demo-panels{display:grid;gap:12px}.demo-panel{display:none;padding:16px;border:1px solid var(--line);border-radius:14px;gap:8px;scroll-margin-top:16px}.demo-panel:target{display:grid}.demo-panel h2{font-size:18px}.demo-panel a{min-height:44px;display:flex;align-items:center;color:var(--cta)}.demo-panels:not(:has(.demo-panel:target)){display:none}.notice{margin-top:0}.greeting p,.summary strong,.ecoCard h3{overflow-wrap:anywhere}
+        @media(max-width:360px){.summary{grid-template-columns:1fr;gap:8px}.summary div+div{border-left:0;border-top:1px solid var(--line);padding-top:8px}.ecoGrid{grid-template-columns:1fr}.ecoCard{min-height:0}.navItem{font-size:12px}.canvas{padding-inline:16px}.nav{margin-inline:-16px}}
+        '''
+    else:
+        one('<div class="h1 watch-text">Liquidez laboral','<h1 class="h1 watch-text">Liquidez laboral')
+        one('para tu equipo.</div>','para tu equipo.</h1>')
+        one('<a class="cta" href="#">Solicitar demo</a>','<a class="cta" href="#demo-contact">Solicitar demo</a>')
+        one('</div></div></body>','</div></div><section id="demo-contact" class="demo-contact" tabindex="-1"><h2>Solicitud de demo — vista de prueba</h2><p>No se envía información ni se contacta a ninguna empresa.</p><a href="#">Volver al inicio</a></section></body>')
+        css='''
+        body{width:100%;height:auto;min-height:100dvh}.canvas{height:auto;min-height:100dvh;overflow:visible;padding:clamp(16px,3vw,42px);max-width:1600px;margin:auto}.shell{height:auto;grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr)}.left,.right,.flows,.metricRow{min-width:0}.left{grid-template-rows:auto auto auto auto}.head{flex-wrap:wrap}.tagRow{min-width:0}.tag{height:auto;min-height:34px;white-space:normal;padding-block:5px}.hero .h1{font-size:clamp(30px,3.5vw,50px);overflow-wrap:anywhere}.metricRow{grid-template-columns:repeat(3,minmax(0,1fr))}.metric .value{overflow-wrap:anywhere}.flows{grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr)}.right{grid-template-rows:minmax(350px,1fr) auto}.photo-stage.tallStage{min-height:0;height:auto}.photo-stage .person{height:90%;max-width:92%}.footerCard{flex-wrap:wrap}.footerCard .cta{flex:none}.demo-contact{display:none;padding:24px;max-width:900px;margin:auto}.demo-contact:target{display:grid;gap:12px}.demo-contact a{display:flex;align-items:center;min-height:44px;color:var(--cta)}
+        @media(max-width:900px){.shell{grid-template-columns:1fr}.right{grid-template-rows:auto auto}.photo-stage.tallStage{width:100%;height:auto;aspect-ratio:3/2;max-height:520px}.hero .h1{font-size:clamp(30px,5vw,44px)}}
+        @media(max-width:580px){.metricRow,.flows{grid-template-columns:1fr}.hero .body{font-size:16px}.footerCard{display:grid}.footerCard .cta{width:100%}.photo-stage.tallStage{aspect-ratio:2/3;max-height:440px}.head .logo{width:128px}.tagRow{gap:6px}.tag{font-size:12px}.metric{padding:14px}}
+        '''
+    css += ':where(a,button):focus-visible{outline:'+str(ui['focus_ring_px'])+'px solid '+colors['ink']+';outline-offset:2px} [tabindex="-1"]:focus{outline:3px solid '+colors['ink']+';outline-offset:2px} a{scroll-margin:8px} .cta{min-height:'+str(ui['min_target_px'])+'px}'
+    one('<body>','<style id="saly-operational-ui">'+css+'</style><body>')
+    return html
+
+
+def social_brief(brief):
+    """Candidate-only plain-text input, supplied by creative direction, not generated here."""
+    import re
+    limits = {'objective': 180, 'audience': 120, 'label': 35, 'kicker': 35,
+              'headline': 58, 'emphasis': 32, 'body': 150, 'badge': 32,
+              'cta': 24, 'helper': 110}
+    if not isinstance(brief, dict) or set(brief) not in (set(limits), set(limits) | {'direction'}):
+        raise ValueError('SOCIAL_BRIEF_FIELDS_INVALID')
+    for key, limit in limits.items():
+        value = brief[key]
+        if not isinstance(value, str) or not value.strip() or value != value.strip() or len(value) > limit or re.search(r'[\x00-\x1f\x7f<>]', value):
+            raise ValueError('SOCIAL_BRIEF_TEXT_INVALID:'+key)
+    result = dict(brief)
+    if 'direction' in result:
+        result['direction'] = social_direction(result['direction'])
+    return result
+
+
+def social_direction_capabilities():
+    return {'layout': ['split', 'headline_first'], 'photo_side': ['left', 'right'],
+            'photo_share': [42, 58], 'headline_px': [52, 84], 'gap_px': [16, 44], 'photo_height_pct': [84, 100]}
+
+
+def social_direction(direction):
+    """Bounded design decisions, not arbitrary CSS; candidate only."""
+    caps = social_direction_capabilities()
+    if not isinstance(direction, dict) or set(direction) != set(caps):
+        raise ValueError('SOCIAL_DIRECTION_FIELDS_INVALID')
+    if direction['layout'] not in caps['layout'] or direction['photo_side'] not in caps['photo_side']:
+        raise ValueError('SOCIAL_DIRECTION_LAYOUT_INVALID')
+    for key in ('photo_share', 'headline_px', 'gap_px', 'photo_height_pct'):
+        low, high = caps[key]
+        if type(direction[key]) is not int or not low <= direction[key] <= high:
+            raise ValueError('SOCIAL_DIRECTION_RANGE_INVALID:'+key)
+    return dict(direction)
+
+
+def apply_social_direction(html, direction):
+    d = social_direction(direction)
+    photo = 1 if d['photo_side'] == 'left' else 2
+    copy = 3 - photo
+    widths = [100-d['photo_share'], d['photo_share']]
+    if photo == 1:
+        widths.reverse()
+    css = (f'.wrap{{gap:32px}}.hero{{grid-template-columns:minmax(0,{widths[0]}fr) minmax(0,{widths[1]}fr);gap:{d["gap_px"]}px}}'
+           f'.copyCol{{min-width:0;gap:{d["gap_px"]}px;padding-right:0}}.copyCol .h1{{font-size:{d["headline_px"]}px;overflow-wrap:anywhere}}'
+           f'.photoCol{{grid-column:{photo};min-width:0;align-content:stretch}}.photoCol .photo-stage{{height:100%;aspect-ratio:auto;align-self:stretch}}'
+           f'.photo-stage .person{{height:{d["photo_height_pct"]}%;max-width:100%}}'
+           '.copyCol .body{font-size:28px}.copyCol .helper{font-size:18px}.copyCol .cta{min-height:60px;font-size:20px;width:max-content!important;max-width:100%}')
+    if d['layout'] == 'split':
+        css += f'.copyCol{{grid-column:{copy};grid-row:1;align-content:center}}.photoCol{{grid-row:1}}'
+    else:
+        css += ('.hero{grid-template-rows:auto auto auto auto auto minmax(0,1fr);align-content:start}.copyCol{display:contents}'
+                '.copyCol .kicker{grid-column:1/-1;grid-row:1}.copyCol .h1{grid-column:1/-1;grid-row:2;max-width:100%;line-height:1.06}'
+                f'.copyCol .body{{grid-column:{copy};grid-row:3;align-self:start}}.copyCol .badgeRow{{grid-column:{copy};grid-row:4;align-self:start}}'
+                f'.copyCol .cta{{grid-column:{copy};grid-row:5;align-self:start}}.copyCol .helper{{grid-column:{copy};grid-row:6;align-self:start}}'
+                '.photoCol{grid-row:3/7}')
+    if html.count('</head>'):
+        raise ValueError('SOCIAL_DIRECTION_TEMPLATE_DRIFT')
+    if html.count('<body>') != 1:
+        raise ValueError('SOCIAL_DIRECTION_TEMPLATE_DRIFT')
+    return html.replace('<body>', '<style id="social-creative-direction">'+css+'</style><body>', 1)
+
+
+def apply_social_brief(html, brief):
+    from html import escape
+    b = social_brief(brief)
+    slots = {'Pieza comercial 4:5': 'label', 'Comercial / Social': 'kicker',
+             'Tu sueldo trabajado, disponible para ': 'headline', 'avanzar hoy.': 'emphasis',
+             'Liquidez clara y trazabilidad visible para tomar decisiones con confianza, sin fricción y con una experiencia cercana.': 'body',
+             'Comisión S/ 0.00': 'badge', 'Conoce SALY': 'cta',
+             'Disponible para trabajadores con planilla conectada.': 'helper'}
+    # Resolve all original slots in one pass: a new literal cannot become a second replacement.
+    import re
+    for literal in slots:
+        if html.count(literal) != 1:
+            raise ValueError('SOCIAL_BRIEF_TEMPLATE_DRIFT')
+    return re.sub('|'.join(re.escape(k) for k in slots),
+                  lambda m: escape(b[slots[m[0]]]) + (' ' if slots[m[0]] == 'headline' else ''), html)
+
+
+def social_brief_digest(brief):
+    return sha256(json.dumps(social_brief(brief), ensure_ascii=False, sort_keys=True,
+                             separators=(',', ':')).encode('utf-8')).hexdigest()
+
+
+def manifest_html(name, colors, selected=None, ui=None, *, creative_brief=None):
     import re
     mapping={v.upper():colors[k] for k,v in PALETTE.items()}
     mapping.update({"#E8F8ED":colors["plus_bg"],"#00A846":colors["plus_fg"]})
     html={"mobile":lambda:html_mobile(LOGO_URL),"web":lambda:html_web(LOGO_URL,PHOTO_URL),"slide":lambda:html_slide(LOGO_URL,PHOTO_URL),"social":lambda:html_social(LOGO_URL,PHOTO_URL)}[name]()
     html = re.sub(r"#[0-9a-fA-F]{6}(?![0-9a-fA-F])",lambda m:mapping.get(m[0].upper(),m[0]),html)
-    return apply_composition(name, html, colors, selected)
+    html = apply_composition(name, html, colors, selected)
+    html = apply_operational_ui(name, html, colors, ui) if ui is not None else html
+    if creative_brief is not None:
+        if name != "social":
+            raise ValueError("CREATIVE_BRIEF_CHANNEL_UNSUPPORTED")
+        html = apply_social_brief(html, creative_brief)
+        if 'direction' in creative_brief:
+            html = apply_social_direction(html, creative_brief['direction'])
+    return html
 
 
 def render_private_candidate(spec):
     binding, colors = verify_private_candidate(spec)
     P.mkdir(parents=True, exist_ok=True)
-    receipts = {name: render_html(name, manifest_html(name, colors, binding.get("composition")), CHANNELS[name], OUTPUTS[name],
+    receipts = {name: render_html(name, manifest_html(name, colors, binding.get("composition"), binding.get("operational_ui")), CHANNELS[name], OUTPUTS[name],
                                   private_candidate=spec) for name in CHANNELS}
     (P / 'render_manifest.json').write_text(json.dumps({'policy': PRIVATE_CANDIDATE_POLICY,
         'private_candidate_binding': binding, 'channels': receipts}, ensure_ascii=False, indent=2), encoding='utf-8')
-    make_contact_sheet([OUTPUTS[name] for name in CHANNELS], CONTACT)
+    make_contact_sheet([OUTPUTS[name] for name in CHANNELS], CONTACT, version='v0.4.8' if binding.get('operational_ui') else None)
     return receipts
 
-def make_contact_sheet(paths, out):
+def make_contact_sheet(paths, out, *, version=None):
     sheet=Image.new('RGB',(1800,1540),'#F6F8FA');d=ImageDraw.Draw(sheet)
     f=font('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',32)
     small=font('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',22)
-    d.text((38,25),'SALY · v0.4.6 | Dirección maestra',font=f,fill='#0F1E2E')
+    d.text((38,25),f'SALY · {version} | Candidato de componentes' if version else 'SALY · v0.4.6 | Dirección maestra',font=f,fill='#0F1E2E')
     d.text((38,70),'App real + comunicación · renders HTML/CSS/SVG',font=small,fill='#475569')
     boxes=[(32,130,385,1375),(440,130,1328,650),(440,830,1328,650),(32,870,385,610)]
     # mobile and social share left column, no overlaps; landscape channels on right
