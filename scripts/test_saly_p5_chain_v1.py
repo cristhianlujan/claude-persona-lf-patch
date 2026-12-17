@@ -322,6 +322,144 @@ class P5RunTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertEqual(blocked["code"], "P5_CHAT_CONSUMER_UNAVAILABLE")
 
+    def test_native_chat_session_copy_budget_blocks_downstream(self):
+        import saly_p5_executor_v1 as executor
+        fixture = state()
+        visits = []
+        def consume(pending):
+            stage = pending["stage"]
+            visits.append(stage)
+            req = pending["request"]
+            p = req["payload"]
+            if stage == "COPY":
+                copy_response = copy.deepcopy(fixture["answers"]["copy_response"])
+                if len(visits) == 1:
+                    copy_response["request_sha256"] = req["sha256"]
+                    return copy_response
+                copy_response["copy"]["headline"] = "Adelanta parte de tu sueldo" if len(visits) == 3 else "Accede a parte de tu sueldo"
+                copy_response["request_sha256"] = p["original_copy_request"]["sha256"]
+                return {"schema":"SALY_P5_COPY_CORRECTION_RESPONSE_V1",
+                        "request_sha256":req["sha256"],"copy_response":copy_response}
+            self.assertEqual(stage, "LANGUAGE_REVIEW")
+            c = p["copy"]
+            return {"schema":"SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1","request_sha256":req["sha256"],
+                    "reading":"La promesa necesita claridad.","verdict":"RETURN_TO_COPY","copy":dict(c),
+                    "pending":[],"issues":[{"slot":"headline","original":c["headline"],
+                        "problem":"Ángulo equivocado.","kind":"CLARITY","revised":c["headline"]}]}
+        out, rc = executor.run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True)
+        self.assertEqual(rc,1,out.get("code"))
+        self.assertEqual(visits,["COPY","LANGUAGE_REVIEW"]*3)
+        self.assertEqual(out["terminal"]["payload"]["reason"],"COPY_REVIEW_EXHAUSTED")
+        self.assertEqual(len(out["state"]["copy_history"]),3)
+        self.assertFalse(out["operation_closed"])
+
+    def test_native_chat_session_art_budget_blocks_prompt(self):
+        import saly_p5_executor_v1 as executor
+        fixture = state()
+        n = 0
+        def consume(pending):
+            nonlocal n
+            stage = pending["stage"]
+            if stage == "ART_BLUEPRINT":
+                n += 1
+                return copy.deepcopy(fixture["attempts"][0 if n == 1 else 1]["art_response"])
+            if stage == "SPECIALIZED_REVIEW":
+                response=copy.deepcopy(fixture["attempts"][0 if n == 1 else 1]["review_response"])
+                response["request_sha256"]=pending["request"]["sha256"]
+                response["criteria"]["VIS-D01.01"][0].update(status="ADJUST",
+                    evidence="Defecto material de prueba en titular y acción.",
+                    action="Corregir jerarquía del titular; conservar el copy.")
+                return response
+            return copy.deepcopy(fixture["answers"][{v:k for k,v in run.STAGE_NAMES.items()}[stage]])
+        out,rc=executor.run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True)
+        self.assertEqual(rc,1,out.get("code"))
+        self.assertEqual(n,3)
+        self.assertEqual(out["terminal"]["payload"]["reason"],"BLUEPRINT_REVIEW_EXHAUSTED")
+        self.assertNotIn("image_prompt",out)
+        self.assertEqual(len(out["state"]["attempts"]),3)
+        self.assertFalse(out["operation_closed"])
+
+    def test_native_chat_session_image_recovery_and_exhaustion(self):
+        # Synthetic PNG bytes and test-only observations; NO image tool call.
+        import hashlib
+        import struct
+        import zlib
+        from unittest.mock import patch
+        import saly_p5_executor_v1 as executor
+        from saly_creative_cognition_v44 import QUESTIONS
+        fixture=state()
+        def png(v):
+            def chunk(k,d):
+                return struct.pack(">I",len(d))+k+d+struct.pack(">I",zlib.crc32(k+d))
+            w,h=1080,1350
+            raw=(b"\x00"+bytes([v,v,v])*w)*h
+            return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(raw))+chunk(b"IEND",b"")
+        images=[png(v) for v in (220,230,240)]
+        # Official logo isn't in Git; the logo validator is separately tested above.
+        # Mock ONLY the private asset preflight, not chain, QA, hashes or budgets.
+        def logo_preflight(handoff, _logo):
+            return seal({"logo_sha256":handoff["payload"]["logo_attachment"]["sha256"]})
+        for mode in ("recover","exhaust","duplicate","unverified"):
+            with self.subTest(mode=mode):
+                n=0
+                seen=[]
+                judged=[]
+                def consume(pending):
+                    nonlocal n
+                    stage=pending["stage"]
+                    if stage=="ART_BLUEPRINT":
+                        n+=1
+                        return copy.deepcopy(fixture["attempts"][n-1]["art_response"])
+                    if stage=="SPECIALIZED_REVIEW":
+                        return copy.deepcopy(fixture["attempts"][n-1]["review_response"])
+                    return copy.deepcopy(fixture["answers"][{v:k for k,v in run.STAGE_NAMES.items()}[stage]])
+                def generate(handoff,_logo):
+                    p=handoff["payload"]
+                    seen.append(copy.deepcopy(p))
+                    self.assertEqual(p["context_scope"],"CHAT_ONLY_NON_EFFECT")
+                    self.assertEqual(p["image_attempt"],len(seen))
+                    if len(seen)>1:
+                        self.assertEqual(p["previous_qa_receipt"]["payload"]["state"],"CORRECT")
+                        self.assertEqual(p["previous_qa_receipt"]["sha256"],p["previous_qa_sha256"])
+                        self.assertEqual(p["image_prompt"],seen[0]["image_prompt"])
+                        self.assertEqual(p["execution_id"],seen[0]["execution_id"])
+                    return images[0 if mode=="duplicate" else len(seen)-1]
+                def judge(req,image,_logo):
+                    p=req["payload"]
+                    judged.append(p["image_sha256"])
+                    self.assertEqual(hashlib.sha256(image).hexdigest(),p["image_sha256"])
+                    response={"schema":"SALY_P5_NATIVE_IMAGE_QA_RESPONSE_V1","request_sha256":req["sha256"],
+                        "image_sha256":p["image_sha256"],"observed_texts":p["expected_texts"],
+                        "unexpected_texts":[],"criteria":{k:{"status":"PASS","observation":"Observación sintética.",
+                        "region":"Prueba completa.","cause":None,"confidence":None,"correction":None,
+                        "evidence_refs":[p["image_sha256"]]} for k in QUESTIONS}}
+                    response["criteria"]["REFERENCE_FIDELITY"]["evidence_refs"].append(p["references"][0]["sha256"])
+                    if mode!="recover" or len(seen)==1:
+                        response["criteria"]["COMPOSITION"].update(status="UNVERIFIED" if mode=="unverified" else "DEFECT",
+                            cause="DESIGN",confidence="HYPOTHESIS",correction="Corregir composición de prueba.")
+                    return response
+                with patch.object(executor,"native_logo_preflight",side_effect=logo_preflight):
+                    out,rc=executor.run_native_chat_session(REQUEST,consume_stage=consume,
+                        generate_image=generate,judge_image=judge,logo_bytes=b"synthetic")
+                self.assertFalse(out["operation_closed"])
+                self.assertFalse(out["dispatch_attested"])
+                self.assertFalse(out["storage_written"])
+                if mode=="recover":
+                    self.assertEqual(rc,0,out.get("code"))
+                    self.assertEqual(out["status"],"READY_FOR_CHAT_DELIVERY")
+                    self.assertEqual(out["final_image_bytes"],images[1])
+                    self.assertEqual(len(seen),2)
+                    self.assertFalse(out["delivery_attested"])
+                else:
+                    self.assertEqual(rc,1,out.get("code"))
+                    self.assertEqual(out["status"],"BLOCKED")
+                    self.assertNotIn("final_image_bytes",out)
+                    self.assertEqual(out["code"],"P5_NATIVE_IMAGE_DUPLICATE" if mode=="duplicate" else "P5_NATIVE_IMAGE_BUDGET_EXHAUSTED")
+                    self.assertEqual(len(seen),2 if mode=="duplicate" else 3)
+                    self.assertEqual(len(judged),1 if mode=="duplicate" else 3)
+                self.assertEqual(len(out["image_qa_history"]),len(judged))
+                self.assertEqual(len([r for r in out["trace"] if r["stage"]=="IMAGE_GENERATION"]),len(seen))
+
     def test_candidate_positive_fixture_preserves_prompt(self):
         old = state()
         candidate = copy.deepcopy(old)

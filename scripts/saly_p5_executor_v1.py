@@ -452,12 +452,13 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             role = NATIVE_CHAT_ROLES.get(stage)
             chain.require(role is not None and request["payload"]["role"] == role,
                           "P5_CHAT_STAGE_ROLE_DRIFT")
+            event = {"stage": stage, "role": role, "request_sha256": request["sha256"],
+                     "state": "CONSUMER_REQUESTED"}
+            trace.append(event)
             response = consume_stage(deepcopy(pending))
+            event["response_sha256"] = chain.seal(response)["sha256"]
             nxt = chain.answer(state, response)
-            trace.append({"stage": stage, "role": role,
-                          "request_sha256": request["sha256"],
-                          "response_sha256": chain.seal(response)["sha256"],
-                          "next_stage": nxt["stage"]})
+            event.update(state="RESPONSE_ACCEPTED", next_stage=nxt["stage"])
         else:
             return result("BLOCKED", code="P5_CHAT_COGNITIVE_LIMIT"), 1
         if stop_before_image:
@@ -467,24 +468,29 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
         for attempt in range(1, MAX_ATTEMPTS + 1):
             handoff = _native_handoff(prompt, sid, len(trace) + 1, attempt, prior, chat_only=True)
             native_logo_preflight(handoff, logo_bytes)
+            event = {"stage": "IMAGE_GENERATION", "role": "GPT_NATIVE_IMAGE_GENERATOR",
+                     "handoff_sha256": handoff["sha256"], "attempt": attempt,
+                     "state": "CONSUMER_REQUESTED", "dispatch_attested": False}
+            trace.append(event)
             source_bytes = generate_image(deepcopy(handoff), logo_bytes)
+            if isinstance(source_bytes, bytes):
+                event.update(state="BYTES_RETURNED", source_sha256=hashlib.sha256(source_bytes).hexdigest())
             request = native_image_qa_request(handoff, logo_bytes, source_bytes)
             final_bytes, normalization = native_image_normalize(source_bytes, handoff["payload"]["dimensions"])
             chain.require(request["payload"]["technical"]["payload"]["normalization"] == chain.seal(normalization),
                           "P5_NATIVE_NORMALIZATION_DRIFT")
-            response = judge_image(deepcopy(request), final_bytes, logo_bytes)
-            receipt = native_image_qa_accept(handoff, logo_bytes, source_bytes, request, response)
             hashes = {normalization["source_sha256"], normalization["final_sha256"]}
             chain.require(not any(hashes.intersection({row["qa_receipt"]["payload"]["image_sha256"],
                           row["qa_receipt"]["payload"]["technical"]["payload"]["source_image_sha256"]})
                           for row in history), "P5_NATIVE_IMAGE_DUPLICATE")
+            event.update(state="BYTES_VALIDATED", final_sha256=normalization["final_sha256"])
+            qa_event = {"stage": "IMAGE_QA", "role": "NATIVE_VISUAL_JUDGE", "attempt": attempt,
+                        "request_sha256": request["sha256"], "state": "CONSUMER_REQUESTED"}
+            trace.append(qa_event)
+            response = judge_image(deepcopy(request), final_bytes, logo_bytes)
+            receipt = native_image_qa_accept(handoff, logo_bytes, source_bytes, request, response)
             history.append({"handoff": handoff, "qa_request": request, "qa_receipt": receipt})
-            trace.append({"stage": "IMAGE_GENERATION", "role": "GPT_NATIVE_IMAGE_GENERATOR",
-                          "handoff_sha256": handoff["sha256"], "attempt": attempt,
-                          "source_sha256": normalization["source_sha256"]})
-            trace.append({"stage": "IMAGE_QA", "role": "NATIVE_VISUAL_JUDGE",
-                          "attempt": attempt, "qa_sha256": receipt["sha256"],
-                          "state": receipt["payload"]["state"]})
+            qa_event.update(qa_sha256=receipt["sha256"], state=receipt["payload"]["state"])
             if receipt["payload"]["state"] == "REVIEW_ACCEPTED_CANDIDATE":
                 return result("READY_FOR_CHAT_DELIVERY", image_prompt=prompt, image_qa=receipt,
                               final_image_bytes=final_bytes,
