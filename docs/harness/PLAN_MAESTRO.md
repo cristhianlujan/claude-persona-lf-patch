@@ -168,7 +168,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | DOC | Documentación de consumo: reglas_como_datos y creator_flexible | #6043, #6044 | PUBLICADO (2026-12-16) | — | Completar las respuestas de ejemplo en el PR de cada pieza siguiente |
 | PM | Este plan maestro (estado vivo en el Issue #6045) | #6046 | PUBLICADO (2026-12-16) | — | — |
 | P2c | Las 3 reglas ENF_CI_* propuestas, juzgadas y promovidas por Issue (sombra de 14 días) | Issues | PENDIENTE | P2b, P2j | Orden §9.1 |
-| P3 | D06 consume el paquete de su nodo (heredado de ETAPA.ADMISION); E5: un resultado no clasificado se trata como ESPERAR | — | PENDIENTE (prioridad 1) | P2c; se construye SOBRE el candidato D06 v0.4.0 de #6026 (frente enforcement), no en paralelo | Orden §9.4 |
+| P3 | D06 consume el paquete de MODULO.D06 (heredado de ETAPA.ADMISION); sombra, efectos, E5, G05 y recibo | #6051 / Issue #6050 | EN REVISIÓN; separado de #6026, no publicado | P2b, P2j publicados; P2c solo para activación de reglas | Revalidar 12/12 y checks del HEAD propio; PR sucesor para migración y conexión Edge/recorder oficial; OK del dueño antes de Train |
 | P4 | Validación en vivo: D06 corre por paso los mismos validadores de PASE, según el nodo | — | PENDIENTE (prioridad 2) | P3 | Orden §9.4 |
 | P5 | **Trabajo de agentes externos como ejecución del Harness** (aprobado por el dueño 2026-12-16 23:15 Lima): cualquier agente (GPT, Claude, Codex u otro) y cualquier operación corre como ejecución con carril declarado; D06 la despacha y continúa, D07 la repara; sin "continuar" humano | — | PENDIENTE (prioridad 3) | P3, P4 | Orden §9.5 |
 | DOCX | **Documentación centralizada:** un solo árbol `docs/harness/` con `INDEX.md` generado desde el registro de componentes y el Núcleo (nunca a mano); cada componente o regla guarda en sus datos la ruta y la versión de su guía; validador determinista (sombra → exigible) que marca los huecos con su acción; migración de los documentos sueltos de /mnt/project-files al árbol | — | PENDIENTE (en paralelo, no compite con P3–P5) | P2a | Orden §9.6 |
@@ -333,7 +333,7 @@ Todas empiezan con `[AAAA-MM-DD HH:MM Lima]` y con: "Lee docs/harness/PLAN_MAEST
 >
 > Actualiza el plan maestro. Responde con el SHA, el PR y los checks.
 
-**9.4 Chat Reglas o chat Enforcement: P3 y P4** (prioridad 1 y 2; coordinar con el candidato D06 v0.4.0 de #6026)
+**9.4 Chat Reglas o chat Enforcement: P3 y P4** (prioridad 1 y 2; P3 separado de #6026 por orden del revisor)
 > P3: D06 consume el paquete vigente de MODULO.D06 (que hereda de ETAPA.ADMISION) en lugar de literales. Un resultado no clasificado se trata como ESPERAR acotado más un reporte. El recibo guarda el hash del paquete. CI_PENDING pasa a exigible según su fecha.
 >
 > P4: D06 corre por paso los mismos validadores que PASE, seleccionados por nodo, acumulando todos los FAIL con su acción. No dupliques la lógica de CI: la fuente es una sola.

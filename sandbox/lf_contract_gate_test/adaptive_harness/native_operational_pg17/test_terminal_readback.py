@@ -2800,4 +2800,27 @@ class RecoveryLedgerPG17(unittest.TestCase):
         self.assertFalse(final_proof["historical_approvals_transfer"])
         print("LF_D07_PG17_DIRECT_MANDATE_CONTINUITY=1,2,2; ARCHIVE_DIGEST_VERIFIED",flush=True)
 
+class D06P3IndependentCandidate(unittest.TestCase):
+    def test_descriptor_is_independent_of_installation(self):
+        assets = Path(__file__).resolve().parents[2] / "transversal_assets"
+        descriptor = json.loads((assets / "d06_p3_contract_candidate_v1.json").read_text())
+        self.assertEqual(descriptor["node"], "MODULO.D06")
+        self.assertEqual(descriptor["inherits"], "ETAPA.ADMISION")
+        self.assertEqual(descriptor["status"], "CANDIDATE_NOT_ACTIVATED")
+        self.assertFalse(descriptor["live_ci"]["production_write"])
+        self.assertNotIn("d06_installation_contract_candidate_v1.json",
+                         (assets / "d06_live_ci.py").read_text())
+        self.assertTrue((assets / "d06_package_enforcement_v1.sql").is_file())
+
+    def test_invalid_receipt_accumulates_all_domains(self):
+        assets = Path(__file__).resolve().parents[2] / "transversal_assets"
+        validate = runpy.run_path(str(assets / "d06_package_enforcement.py"))["validate_receipt"]
+        report = validate({}, {"head_sha": "test"})
+        self.assertFalse(report.passed)
+        self.assertEqual({x["domain"] for x in report.failures},
+                         {"identity", "package", "decision", "authority"})
+        self.assertTrue(all(x.get("detail", {}).get("action") or x.get("action")
+                            or "action" in str(x) for x in report.failures))
+
+
 if __name__=="__main__": unittest.main()
