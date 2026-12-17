@@ -1694,6 +1694,19 @@ INSERT INTO transversal.decision_log VALUES
                 print(r_p2_result.stdout + r_p2_result.stderr, flush=True)
                 if r_p2_result.returncode or "R_P2_PG17_PASS 12/12" not in r_p2_result.stderr:
                     raise RuntimeError("R_P2_PG17_FAILED")
+            if path.name.endswith("_lf_nucleo_ci_observation_v1.sql"):
+                requests = [json.loads((HERE / "r_p2b" / file).read_text(encoding="utf-8"))
+                            for file in ("ci_pending.json", "ci_stalled.json", "ci_rejected.json")]
+                source = (ROOT / "supabase/tests/lf_nucleo_ci_observation_pg17.sql").read_text(encoding="utf-8")
+                probe = psql(name, source.replace("BEGIN;", "BEGIN;\nSET LOCAL lf.r_p2b_requests = "
+                             + sql_literal(json.dumps(requests, ensure_ascii=False)) + ";", 1), check=False)
+                print(probe.stdout + probe.stderr, flush=True)
+                common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+                report = common["ValidationReport"](("pg17", "coverage"), name="nucleo-ci-observation")
+                report.check("pg17", probe.returncode == 0, "R_P2B_PG17_FAILED", {"action": "Correct the reported PG17 failure and rerun exact source"})
+                report.check("coverage", "R_P2B_PG17_PASS 29/29" in probe.stderr, "R_P2B_CASES_INCOMPLETE",
+                             {"action": "Execute every exact CI observation and proposal case"})
+                report.raise_if_failed()
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)
                 if (replay.stderr.count("MN2_FINAL_PUBLISHED ") != 2
@@ -2274,7 +2287,43 @@ END $normative_promote$;
     finally:
         run_cmd(["docker", "rm", "-f", name], check=False)
 
+
+# R02 uses the existing isolated component carrier, not the Núcleo-only
+# replay fixture. Additive: no modification of other fronts or their checks.
+def run_creator_flexible_r02():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r02_v1\.sql", path) for path in changed):
+        return
+    sources = list(MIG.glob("*_lf_creator_flexible_r02_v1.sql"))
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("registration_no_activation", "static_resolvers", "unknown_type_and_all_failures",
+                "missing_resolvers_fail_closed", "l09_operation_step_successor")
+    report = common["ValidationReport"](("source", "carrier", *expected), name="creator-flexible-r02")
+    report.check("source", len(sources) == 1, "R02_SOURCE_NOT_UNIQUE", {"action": "Resolve the single exact R02 migration"})
+    if len(sources) == 1:
+        with tempfile.TemporaryDirectory(prefix="lf-r02-registry-pg17-") as tmp:
+            run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+            result = run_cmd(["node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"),
+                str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
+                str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json")], check=False)
+        print(result.stdout + result.stderr, flush=True)
+        report.check("carrier", result.returncode == 0 and "PASS PG17" in result.stdout,
+                     "R02_PG17_CARRIER_FAILED", {"action": "Correct the first causal PG17 failure and rerun"})
+        lines = result.stdout.splitlines()
+        for case in expected:
+            report.check(case, lines.count("R02_PG17_PASS " + case) == 1,
+                         "R02_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact missing case"})
+    else:
+        for domain in ("carrier", *expected):
+            report.check(domain, False, "R02_SOURCE_UNAVAILABLE", {"action": "Restore the exact migration and rerun"})
+    report.raise_if_failed()
+    print("R02_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
+
 if __name__ == "__main__":
     from pase_recovery import runtime
     with runtime() as admitted_recovery:
         main(admitted_recovery=admitted_recovery)
+        run_creator_flexible_r02()

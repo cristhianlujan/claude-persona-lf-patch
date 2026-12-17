@@ -14,7 +14,7 @@
     "alcance": "MODULO.D06",
     "modo": "HEREDA",
     "titulo": "Espera de CI o de evidencia vigente",
-    "descripcion": "Mientras la corrida exacta no sea terminal y su antigüedad esté por debajo del parámetro del Núcleo, esperar y consultar la misma corrida. Si la observación no es acreditable, conservar ESPERAR; ausencia o recibo obsoleto no constituye PASS. Regla candidata de sombra; no enviar hasta resolver los bloqueos de admisión.",
+    "descripcion": "Mientras la corrida exacta no sea terminal y su antigüedad esté por debajo del parámetro del Núcleo, esperar y consultar la misma corrida. Si la observación no es acreditable, conservar ESPERAR; ausencia o recibo obsoleto no constituye PASS. Publicación candidata en sombra durante 14 días (exigible_desde futura). Consumir CALLER_EVIDENCE ci-run-observation/v1, con sujeto exacto recuperado del contexto gobernado. No enviar hasta acreditar admisión del nodo y habilitación de consumo.",
     "condicion": {
       "op": "o",
       "izq": {
@@ -122,6 +122,7 @@
         },
         "esperado": false
       }
-    ]
+    ],
+    "plazo_dias": 14
   }
 }
