@@ -67,7 +67,7 @@ BEGIN
        IF temporal0='NOT_APPLICABLE' OR result0='NO_MATCH' THEN CONTINUE; END IF;
        IF temporal0<>'DUE' OR result0<>'MATCH' OR effect0 IS NULL
           OR effect0 NOT IN ('ESPERAR','CORREGIR','BLOQUEAR','PERMITIR')
-          OR nullif(code0,'') IS NULL OR nullif(action0,'') IS NULL THEN
+          OR (effect0<>'PERMITIR' AND (nullif(code0,'') IS NULL OR nullif(action0,'') IS NULL)) THEN
          unknown0:=true;
          failures0:=failures0||jsonb_build_array(jsonb_build_object('domain','rule','code',coalesce(code0,'D06_RESULT_UNCLASSIFIED'),
            'action',coalesce(action0,'Recover rule applicability, effect and catalog action from Núcleo.'),
@@ -85,8 +85,9 @@ BEGIN
  -- Effects only, not operation/agent-specific branches. Retain all findings.
  -- Unknown never authorizes closing or overriding a stronger protective effect.
  IF has_block THEN decision0:='BLOQUEAR';
+ ELSIF unknown0 OR jsonb_array_length(failures0)>0 THEN decision0:='ESPERAR';
  ELSIF has_correct THEN decision0:='CORREGIR';
- ELSIF has_wait OR unknown0 OR jsonb_array_length(failures0)>0 THEN decision0:='ESPERAR';
+ ELSIF has_wait THEN decision0:='ESPERAR';
  ELSIF has_permit THEN decision0:='PERMITIR'; END IF;
  core:=jsonb_build_object('schema_version','LF_D06_PACKAGE_ENFORCEMENT_CANDIDATE_V1','node_ref','MODULO.D06',
    'package_digest',pkg->>'digest','observation_projection',projection,'selected_rules',selected0,'shadow',shadow0,'applied',active0,
