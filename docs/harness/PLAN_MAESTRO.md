@@ -171,6 +171,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | P3 | D06 consume el paquete de su nodo (heredado de ETAPA.ADMISION); E5: un resultado no clasificado se trata como ESPERAR | — | PENDIENTE (prioridad 1) | P2c; se construye SOBRE el candidato D06 v0.4.0 de #6026 (frente enforcement), no en paralelo | Orden §9.4 |
 | P4 | Validación en vivo: D06 corre por paso los mismos validadores de PASE, según el nodo | — | PENDIENTE (prioridad 2) | P3 | Orden §9.4 |
 | P5 | **Trabajo de agentes externos como ejecución del Harness** (aprobado por el dueño 2026-12-16 23:15 Lima): cualquier agente (GPT, Claude, Codex u otro) y cualquier operación corre como ejecución con carril declarado; D06 la despacha y continúa, D07 la repara; sin "continuar" humano | — | PENDIENTE (prioridad 3) | P3, P4 | Orden §9.5 |
+| DOCX | **Documentación centralizada:** un solo árbol `docs/harness/` con `INDEX.md` generado desde el registro de componentes y el Núcleo (nunca a mano); cada componente o regla guarda en sus datos la ruta y la versión de su guía; validador determinista (sombra → exigible) que marca los huecos con su acción; migración de los documentos sueltos de /mnt/project-files al árbol | — | PENDIENTE (en paralelo, no compite con P3–P5) | P2a | Orden §9.6 |
 | R09 | Recibo SUBSCRIPTION_OBSERVED y `lf_skill_subscription_metrics_v1` | #6042 | EN REVISIÓN (después de P5) | R06 | Sincronizar y mostrar R09_BRIDGE_REGRESSION_PASS; luego el OK del dueño |
 | R05 | Reglas CREATOR_STEP en MODULO.CREATOR (acíclico, juez obligatorio, retirar solo con sucesor) | ruta de reglas | PENDIENTE | P2j, R03 | Orden §9.2 |
 | R07 | Motor de creación genérico con recetas (R07a, R07b, R07c) | — | PENDIENTE | P2j, R06, R08 | Orden §9.3 |
@@ -252,6 +253,13 @@ Todos aplican además el checklist de la §8.
   - cómo se retira.
 
   Cada paso lleva su función o ruta, sus parámetros, su respuesta, sus errores con su acción y un ejemplo real. Sin esta guía, el PR no se aprueba.
+- **DOCX**
+  - Hay una sola ubicación: todo vive bajo `docs/harness/` (`arquitectura/`, `consumo/`, `PLAN_MAESTRO.md`, `INDEX.md`).
+  - La ruta y la versión de la guía se guardan en los campos jsonb que ya existen: el descriptor o metadata de la revisión en `lf_component_*` y la ficha de la versión en el Núcleo. No se agregan columnas.
+  - Un generador determinista produce `INDEX.md` desde el registro de componentes y el Núcleo, con estas columnas: pieza, tipo, versión, estado de ciclo de vida, guía y versión de la guía. Correrlo dos veces da el mismo resultado.
+  - El validador lista como hueco cada componente o regla activa sin guía, con una guía de versión anterior o con un índice desactualizado. Reporta todos los FAIL juntos y cada uno con su acción ("crear docs/harness/consumo/<pieza>.md con la plantilla", "regenerar el índice con <comando>").
+  - El validador nace en sombra (reporta sin bloquear) y pasa a exigible por la ruta de reglas.
+  - Los documentos sueltos de /mnt/project-files/adaptive-harness/ se migran al árbol o quedan marcados como históricos.
 - **DOC**
   - Sigue la plantilla tipo API: encabezado; por función, firma, estado, parámetros, respuesta, errores con su acción, permisos y ciclo de vida, y ejemplos de OK y de error con la respuesta completa.
 
@@ -340,6 +348,18 @@ Todas empiezan con `[AAAA-MM-DD HH:MM Lima]` y con: "Lee docs/harness/PLAN_MAEST
 > 4. Prueba E2E con un frente real, sin "continuar" humano.
 >
 > Cumple los criterios P5 de la §7. Actualiza el plan maestro. Responde con SHA, PR y checks.
+
+**9.6 Chat Reglas o un chat de documentación: DOCX**
+> Construye la documentación centralizada según los criterios DOCX de la §7.
+>
+> Partes:
+> 1. Convención de árbol y plantilla, ya presentes en `docs/harness/`.
+> 2. Registrar `doc_path` y `doc_version` en los jsonb existentes del registro de componentes y del Núcleo. No agregues columnas. Haz el backfill de lo que ya tiene guía.
+> 3. Script generador de `docs/harness/INDEX.md`, determinista.
+> 4. Validador en sombra, con todos los FAIL y su acción, conectado a la regla del Núcleo (sombra 14 días). Sin un workflow nuevo: usa el carrier existente.
+> 5. Migra al árbol los documentos útiles de la carpeta del proyecto.
+>
+> Cumple el checklist de 10 puntos. Actualiza el plan maestro. Responde con SHA, PR y checks.
 
 ## 10. Datos operativos útiles
 
