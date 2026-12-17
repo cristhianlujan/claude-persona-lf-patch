@@ -2374,6 +2374,41 @@ def run_creator_flexible_r06():
     report.raise_if_failed()
     print("R06_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
 
+# R09 observes subscriptions on the existing governed selection paths.
+def run_creator_flexible_r09():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    changed = git("diff", "--name-only", base, head).splitlines()
+    migrations = [p for p in changed if re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r09_v1\.sql", p)]
+    if not migrations:
+        return
+    sources = list(MIG.glob("*_lf_creator_flexible_r09_v1.sql"))
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("first_observation", "reselection_idempotent", "retired_history", "metrics_and_all_failures", "bridge_regression")
+    report = common["ValidationReport"](("source", "carrier", *expected, "bridge_marker"), name="creator-flexible-r09")
+    unique = len(migrations) == 1 and len(sources) == 1 and sources[0] == ROOT / migrations[0]
+    report.check("source", unique, "R09_SOURCE_NOT_UNIQUE", {"action": "Resolve the single exact R09 migration"})
+    if unique:
+        with tempfile.TemporaryDirectory(prefix="lf-r09-receipts-pg17-") as tmp:
+            run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+            result = run_cmd(["node", str(ROOT / "supabase/tests/lf_creator_flexible_r09_pg17.mjs"),
+                str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist")], check=False)
+        print(result.stdout + result.stderr, flush=True)
+        report.check("carrier", result.returncode == 0, "R09_PG17_CARRIER_FAILED", {"action": "Correct the exact causal failure and rerun"})
+        lines = result.stdout.splitlines()
+        for case in expected:
+            report.check(case, lines.count("R09_PG17_PASS " + case) == 1,
+                         "R09_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the missing exact case"})
+        report.check("bridge_marker", lines.count("R09_BRIDGE_REGRESSION_PASS") == 1,
+                     "R09_BRIDGE_REGRESSION_MARKER_MISSING", {"action": "Compare the entire actual bridge output before and after R09"})
+    else:
+        for domain in ("carrier", *expected, "bridge_marker"):
+            report.check(domain, False, "R09_SOURCE_UNAVAILABLE", {"action": "Restore the exact migration and rerun"})
+    report.raise_if_failed()
+    print("R09_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
+
+
 if __name__ == "__main__":
     from pase_recovery import runtime
     with runtime() as admitted_recovery:
@@ -2381,3 +2416,4 @@ if __name__ == "__main__":
         run_creator_flexible_r02()
         run_creator_flexible_r03()
         run_creator_flexible_r06()
+        run_creator_flexible_r09()
