@@ -201,7 +201,7 @@ BEGIN
     IF v_state->'answers' IS NULL OR (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(v_state->'answers') k) IS DISTINCT FROM ARRAY['copy_response']
        OR v_n<>0 OR jsonb_array_length(v_state->'copy_history')>=3
        OR v_next->>'stage' IS DISTINCT FROM
-          CASE WHEN jsonb_array_length(v_state->'copy_history')=2 THEN 'BLOCKED' ELSE 'COPY' END THEN
+          (CASE WHEN jsonb_array_length(v_state->'copy_history')=2 THEN 'BLOCKED' ELSE 'COPY' END) THEN
       RAISE EXCEPTION 'SALY_P5_COPY_RETURN_INVALID' USING errcode='22023';
     END IF;
     v_new_state := v_state || jsonb_build_object('copy_history', (v_state->'copy_history')||
