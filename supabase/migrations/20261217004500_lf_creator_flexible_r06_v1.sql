@@ -52,7 +52,7 @@ UPDATE public.lf_skill_selector_policy_v1 p
  WHERE NOT (p.applicability_contract ?| ARRAY['selection_business','selection_businesses','selection_scope']);
 
 CREATE FUNCTION private.lf_skill_subscription_valid_v1(p jsonb) RETURNS boolean
-LANGUAGE sql IMMUTABLE SET search_path=pg_catalog AS $fn$
+LANGUAGE sql STABLE SET search_path=pg_catalog,public AS $fn$
  SELECT coalesce(jsonb_typeof(p)='object' AND p ?& ARRAY['channels','allowed_effects','domains','tags']
    AND (p-ARRAY['channels','allowed_effects','domains','tags'])='{}'::jsonb
    AND NOT EXISTS(SELECT 1 FROM unnest(ARRAY['channels','allowed_effects','domains','tags']) k
@@ -61,8 +61,8 @@ LANGUAGE sql IMMUTABLE SET search_path=pg_catalog AS $fn$
          SELECT 1 FROM jsonb_array_elements(p->k) x
           WHERE jsonb_typeof(x)<>'string' OR nullif(btrim(x#>>'{}'),'') IS NULL)
           ELSE true END)
-   AND p->'channels' <@ '["PRODUCTO","PROGRAMACION","OPERACIONES"]'::jsonb
-   AND p->'allowed_effects' <@ '["READ_ONLY","PROPOSE_ONLY","WRITE_GOVERNED"]'::jsonb,false)
+   AND (p->'channels') <@ coalesce((SELECT jsonb_agg(DISTINCT ch) FROM public.lf_profile_selector_policy_v1 psp CROSS JOIN LATERAL unnest(psp.channels) ch),'[]'::jsonb)
+   AND (p->'allowed_effects') <@ '["READ_ONLY","PROPOSE_ONLY","WRITE_GOVERNED"]'::jsonb,false)
 $fn$;
 
 -- Internal context-bearing overload verifies the existing parent binding;
@@ -98,10 +98,13 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,public,private AS $fn$
  AND sp.applicability_contract ?| ARRAY['selection_business','selection_businesses']))
  OR EXISTS(SELECT 1 FROM parent b WHERE
  ((p.applicability_contract ? 'selection_business') AND NOT(p.applicability_contract ? 'selection_businesses')
- AND p.applicability_contract->>'selection_business' IN ('LF','SALY') AND b.business=p.applicability_contract->>'selection_business')
+ AND EXISTS(SELECT 1 FROM public.lf_router_business_catalog_v1 bc WHERE bc.status='ENABLED' AND bc.business_code=b.business)
+ AND b.business=p.applicability_contract->>'selection_business')
  OR (NOT(p.applicability_contract ? 'selection_business')
- AND p.applicability_contract->'selection_businesses' IN ('["LF","SALY"]'::jsonb,'["SALY","LF"]'::jsonb)
- AND b.business IN ('LF','SALY'))))
+ AND jsonb_typeof(p.applicability_contract->'selection_businesses')='array'
+ AND (p.applicability_contract->'selection_businesses') ? b.business
+ AND (p.applicability_contract->'selection_businesses') <@ coalesce((SELECT jsonb_agg(bc.business_code) FROM public.lf_router_business_catalog_v1 bc WHERE bc.status='ENABLED'),'[]'::jsonb)
+ AND EXISTS(SELECT 1 FROM public.lf_router_business_catalog_v1 bc WHERE bc.status='ENABLED' AND bc.business_code=b.business))))
  ), matched AS (
  SELECT c.skill_code,p.selection_mode,p.required_operation,p.allowed_effects,p.owner_decision_required,
  p.applicability_contract,p.enabled,'SUBSCRIPTION'::text reason,p.skill_code policy_skill_code,
@@ -112,11 +115,11 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,public,private AS $fn$
  AND c.required_operation=p.required_operation
  JOIN public.lf_skill_selection_registry_v1 d ON d.skill_code=c.skill_code
  WHERE p.pattern AND private.lf_skill_subscription_valid_v1(p.criterion)
- AND p_channel=ANY(p.channels) AND p.criterion->'channels' ? p_channel
- AND c.effect=ANY(p.allowed_effects) AND p.criterion->'allowed_effects' ? c.effect
- AND p.criterion->'domains' ? (d.descriptor->>'domain')
+ AND p_channel=ANY(p.channels) AND (p.criterion->'channels') ? p_channel
+ AND c.effect=ANY(p.allowed_effects) AND (p.criterion->'allowed_effects') ? c.effect
+ AND (p.criterion->'domains') ? (d.descriptor->>'domain')
  AND jsonb_typeof(d.descriptor->'tags')='array'
- AND d.descriptor->'tags' @> p.criterion->'tags'
+ AND (d.descriptor->'tags') @> (p.criterion->'tags')
  AND c.status='READY' AND d.descriptor_status='CURRENT'
  AND NOT EXISTS(SELECT 1 FROM policy ex WHERE NOT ex.pattern AND ex.skill_code=c.skill_code)
  -- No wildcard can weaken the existing business-scoped policy boundary.
@@ -175,7 +178,7 @@ DECLARE v_required jsonb:='[]'::jsonb;v_candidates jsonb:='[]'::jsonb;
  r record;n integer;k text;v_resolution jsonb;
 BEGIN
  IF nullif(btrim(coalesce(p_profile_code,'')),'') IS NULL
- OR p_channel NOT IN ('PRODUCTO','PROGRAMACION','OPERACIONES')
+ OR NOT EXISTS(SELECT 1 FROM public.lf_profile_selector_policy_v1 p WHERE p_channel=ANY(p.channels))
  THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_PROFILE_CHANNEL_INVALID'); END IF;
  IF NOT EXISTS(SELECT 1 FROM public.lf_profile_selection_registry_v1 d
   JOIN public.lf_profile_selector_policy_v1 p USING(profile_code)

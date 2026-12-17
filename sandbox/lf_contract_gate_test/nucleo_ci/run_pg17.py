@@ -2320,7 +2320,7 @@ def run_creator_flexible_r06():
         return
     common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
     expected = ("equivalence_10_profiles", "late_binding", "precedence_and_exclusion", "fail_closed_and_reference_integrity", "read_only_acl")
-    report = common["ValidationReport"](("carrier", *expected), name="creator-flexible-r06")
+    report = common["ValidationReport"](("carrier", *expected, "equivalence_marker", "late_binding_marker"), name="creator-flexible-r06")
     with tempfile.TemporaryDirectory(prefix="lf-r06-skills-pg17-") as tmp:
         run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
         result = run_cmd(["node", str(ROOT / "supabase/tests/lf_creator_flexible_r06_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist")], check=False)
@@ -2330,6 +2330,10 @@ def run_creator_flexible_r06():
     for case in expected:
         report.check(case, sum(line.startswith("R06_PG17_PASS " + case) for line in lines) == 1,
                      "R06_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the exact case"})
+    report.check("equivalence_marker", sum(line.startswith("R06_EQUIVALENCE_PASS 10/10 ") for line in lines) == 1,
+                 "R06_EQUIVALENCE_MARKER_MISSING", {"action": "Accredit the exact ten-profile comparison"})
+    report.check("late_binding_marker", lines.count("R06_LATE_BINDING_PASS") == 1,
+                 "R06_LATE_BINDING_MARKER_MISSING", {"action": "Accredit late binding without profile changes"})
     report.raise_if_failed()
     print("R06_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
 

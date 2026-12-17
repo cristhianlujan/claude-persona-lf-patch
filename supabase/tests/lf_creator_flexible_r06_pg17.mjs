@@ -11,6 +11,7 @@ try {
  assert.match(await v("select current_setting('server_version') value"),/^17\./);
  await db.exec(`
  CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role; CREATE SCHEMA private;
+ CREATE TABLE public.lf_router_business_catalog_v1(business_code text primary key,status text);
  CREATE TABLE public.lf_profile_selector_policy_v1(profile_code text primary key,channels text[]);
  CREATE TABLE public.lf_profile_selection_registry_v1(profile_code text primary key,descriptor_status text);
  CREATE TABLE public.lf_skill_catalog_v1(skill_code text primary key,description text,required_operation text,handler_fn text,effect text,input_required text[],status text,opener_fn text,child_caller jsonb,runtime_slug text);
@@ -18,12 +19,12 @@ try {
  CREATE TABLE public.lf_skill_selector_policy_v1(profile_code text,skill_code text references public.lf_skill_catalog_v1,channels text[],required_operation text,allowed_effects text[],selection_mode text,enabled boolean,applicability_contract jsonb,policy_evidence_ref text,owner_decision_required boolean,primary key(profile_code,skill_code,required_operation));
  CREATE TABLE public.lf_operation_execution(execution_id text primary key,operation_code text,status text,target_code text,manifest jsonb);
  `);
- for(const [table,items] of [['lf_profile_selector_policy_v1',f.profiles],['lf_profile_selection_registry_v1',f.profiles],['lf_skill_catalog_v1',f.catalog],['lf_skill_selection_registry_v1',f.descriptors],['lf_skill_selector_policy_v1',f.policies]])
+ for(const [table,items] of [['lf_router_business_catalog_v1',f.businesses],['lf_profile_selector_policy_v1',f.profiles],['lf_profile_selection_registry_v1',f.profiles],['lf_skill_catalog_v1',f.catalog],['lf_skill_selection_registry_v1',f.descriptors],['lf_skill_selector_policy_v1',f.policies]])
    await q('INSERT INTO public.'+table+' SELECT * FROM jsonb_populate_recordset(NULL::public.'+table+',$1::jsonb)',[JSON.stringify(items)]);
  await db.exec(f.original_prepare);
  const inputs=Object.fromEntries([...new Set(f.catalog.flatMap(c=>c.input_required))].map(k=>[k,'fixture']));
  const cases=[];
- for(const p of f.profiles)for(const channel of p.channels)for(const business of [null,'LF','SALY']){
+ for(const p of f.profiles)for(const channel of p.channels)for(const business of [null,...f.businesses.filter(b=>b.status==='ENABLED').map(b=>b.business_code)]){
    const id='R06_'+cases.length, ctx={profile_code:p.profile_code,channel,step:'40',request_text:'R06 fixture',input:{...inputs,execution_id:id}};
    if(business)await q("INSERT INTO public.lf_operation_execution VALUES($1,'EJECUCION_PERFIL_LF','IN_PROGRESS',$2,$3)",[id,p.profile_code,JSON.stringify({router_profile_handoff:{business,channel,literal_request:ctx.request_text}})]);
    cases.push({p:p.profile_code,channel,business,ctx});
@@ -44,6 +45,7 @@ try {
  assert.equal(f.profiles.length,10);
  assert.deepEqual(changes,[],'R06 equivalence: exact profile/channel/business/skill differences');
  console.log('R06_PG17_PASS equivalence_10_profiles contexts='+cases.length);
+ console.log('R06_EQUIVALENCE_PASS 10/10 contexts='+cases.length);
  const profile=f.profiles[0].profile_code,channel=f.profiles[0].channels[0],op='EJECUCION_PERFIL_LF';
  const criterion={subscription:{channels:[channel],allowed_effects:['READ_ONLY'],domains:['R06'],tags:['approved']}};
  const policy=async(code,enabled,contract=criterion,owner=false)=>q("INSERT INTO public.lf_skill_selector_policy_v1 VALUES($1,$2,ARRAY[$3],$4,ARRAY['READ_ONLY'],'SEMANTIC_OPTIONAL',$5,$6::jsonb,'fixture',$7)",[profile,code,channel,op,enabled,JSON.stringify(contract),owner]);
@@ -62,6 +64,7 @@ try {
  const prepared=await read(cases.find(c=>c.p===profile&&c.channel===channel&&!c.business));
  assert.ok(sets(prepared).includes('R06_MATCH'));
  console.log('R06_PG17_PASS late_binding');
+ console.log('R06_LATE_BINDING_PASS');
  await policy('R06_MATCH',false,{});
  assert.ok(!(await visible()).some(s=>s.skill_code==='R06_MATCH'));
  await q("UPDATE public.lf_skill_selector_policy_v1 SET enabled=true WHERE skill_code='R06_MATCH'");
