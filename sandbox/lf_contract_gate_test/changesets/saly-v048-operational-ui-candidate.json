@@ -23,6 +23,8 @@
     "sandbox_runs/saly_v04_final/social_blueprint_staged_creation_probe_v1.json": "RUNTIME_TESTING",
     "sandbox_runs/saly_v04_final/social_blueprint_staged_creation_probe_v2.json": "RUNTIME_TESTING",
     "sandbox_runs/saly_v04_final/social_blueprint_skills_creation_probe_v3.json": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/saly_p5_chain_order_v1.json": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/saly_p5_objective_order_v2.json": "RUNTIME_TESTING",
     "sandbox_runs/saly_v04_final/social_cta_treatment_local_evidence_v1.json": "RUNTIME_TESTING",
     "sandbox/creative_factory/art_direction_preflight_v1.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py": "RUNTIME_TESTING",
@@ -52,8 +54,13 @@
     "scripts/saly_creative_blueprint_handoff_v1.py": "RUNTIME_TESTING",
     "scripts/saly_creative_cognition_v44.py": "RUNTIME_TESTING",
     "scripts/saly_review_bundle_v1.py": "RUNTIME_TESTING",
+    "scripts/saly_copywriter_v1.py": "RUNTIME_TESTING",
     "scripts/saly_visual_director_v44.py": "RUNTIME_TESTING",
     "scripts/test_saly_creative_blueprint_handoff_v1.py": "RUNTIME_TESTING",
-    "tests/pg17/run_saly_p5_candidate_rollback.py": "RUNTIME_TESTING"
+    "tests/pg17/run_saly_p5_candidate_rollback.py": "RUNTIME_TESTING",
+    "supabase/migrations/20261217060000_lf_saly_company_profile_v1.sql": "MIGRATION",
+    "supabase/tests/saly_company_profile_v1_rollback.sql": "RUNTIME_TESTING",
+    "scripts/saly_company_profile_v1.py": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/saly_p5_objective_order_v2_company.json": "RUNTIME_TESTING"
   }
 }

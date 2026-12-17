@@ -35,6 +35,7 @@ FIELD_DOMAIN = {
     "criteria": "review", "projected_criteria": "review", "judge_findings": "review",
     "findings": "review", "preserve": "review", "correction_request": "review",
     "cycle": "evidence", "history": "evidence", "receipts": "evidence",
+    "chain": "strategy",
 }
 
 
@@ -61,9 +62,9 @@ def _json_tree(value, depth=0):
 
 def _validate_original(artifact):
     _json_tree(artifact)
-    require(type(artifact) is dict and set(artifact) == {
-        "schema", "program_sha256", "request_sha256", "cycle", "effect_authority"
-    } and artifact["schema"] == "SALY_NATIVE_REVIEW_CARRIER_V1"
+    base = {"schema", "program_sha256", "request_sha256", "cycle", "effect_authority"}
+    require(type(artifact) is dict and set(artifact) in (base, base | {"chain"})
+        and artifact["schema"] == "SALY_NATIVE_REVIEW_CARRIER_V1"
         and artifact["effect_authority"] is False and _hash(artifact["program_sha256"])
         and _hash(artifact["request_sha256"]), "SALY_BUNDLE_ORIGINAL_SCHEMA")
     cycle = artifact["cycle"]
