@@ -419,9 +419,15 @@ def governed_request():
                 raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID")
             return {"kind":"HARNESS_LIFECYCLE","payload":{k:v for k,v in data.items() if k!="schema_version"}}
         allowed = {"schema_version", "op", "execution_id", "step_id", "event", "lane", "owner",
-                   "facts", "evidence_refs", "event_id"}
+                   "facts", "evidence_refs", "event_id", "ci_run_id"}
         if set(data) - allowed or data.get("op") not in (
                 "dispatch_status", "dispatch_claim", "owner_declare", "stage_context", "transition_decide"):
+            raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID")
+        if ("ci_run_id" in data and (data.get("op") != "transition_decide"
+                or type(data["ci_run_id"]) not in (str, int)
+                or not re.fullmatch(r"[1-9][0-9]{0,14}", str(data["ci_run_id"])))) or (
+                isinstance(data.get("facts"),dict) and set(data["facts"]) &
+                {"ci_run_observation","d06_ci_server","ci_run_id","verified","source_verified","expected_subject"}):
             raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID")
         if len(json.dumps(data)) > 30000:
             raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_TOO_LARGE")
@@ -2868,6 +2874,89 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
     return action_required("CANONICAL_NEXT_CONTRACT_REQUIRED")
 
 
+def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=None, refresh=None, persist=None):
+    """Existing dispatch invocation consumes all bounded WAIT ticks.
+    No new workflow, no manual Issue, no change to effect authority.
+    The SQL receipt owns the deadline and the next tick; the runner never
+    extends it or substitutes a local clock for a canonical decision.
+    """
+    send = send or (lambda p,h: call_json(EDGE_URL,p,h))
+    now = now or (lambda: dt.datetime.now(dt.timezone.utc))
+    sleep = sleep or time.sleep
+    refresh = refresh or (lambda: {"authorization": f"Bearer {oidc()}"})
+    persist = persist or (lambda _r: None)
+    request = dict(payload)
+    deadline = None
+    bound_run = str(request["ci_run_id"]) if request.get("ci_run_id") is not None else None
+    receipt_refs = []
+    previous_tick = None
+    while True:
+        try:
+            code, reply = send(request, headers)
+        except (TimeoutError, urllib.error.URLError) as exc:
+            # A dead Edge/DB is not a successful GitHub-reader recovery.
+            return 502, {"outcome":"BLOCKED","code":"CI_TRANSITION_TRANSPORT_UNAVAILABLE",
+                "error_type":type(exc).__name__,"effect_authority":False,
+                "next_action":"RECOVER_AUTHORIZED_CONTINUATION","ci_tick_receipts":receipt_refs}
+        result = reply.get("result") if isinstance(reply,dict) else None
+        ci = result.get("d06_ci") if isinstance(result,dict) else None
+        if not isinstance(ci,dict):
+            # Legacy requests are unchanged. Losing a previously bound CI
+            # receipt cannot be mistaken for a legacy transition.
+            if receipt_refs:
+                return 409, {"outcome":"BLOCKED","code":"CI_TICK_RECEIPT_MISSING",
+                    "effect_authority":False,"next_action":"RECOVER_AUTHORIZED_CONTINUATION",
+                    "ci_tick_receipts":receipt_refs}
+            return code, reply
+        def invalid(reason):
+            return 409, {"outcome":"BLOCKED","code":reason,"effect_authority":False,
+                "next_action":"RECOVER_AUTHORIZED_CONTINUATION","ci_tick_receipts":receipt_refs}
+        if (code!=200 or reply.get("outcome")!="OK" or reply.get("effect_authority") is not False
+                or ci.get("effect_authority") is not False or ci.get("terminal_response_allowed") is not False
+                or ci.get("legacy_gate_preserved") is not True
+                or not re.fullmatch(r"[0-9a-f]{64}",str(result.get("receipt_sha256") or ""))
+                or not re.fullmatch(r"[0-9a-f]{64}",str(ci.get("receipt_sha256") or ""))):
+            return invalid("CI_TICK_RECEIPT_INVALID")
+        current_run = str(ci.get("requested_run_id") or "")
+        if not re.fullmatch(r"[1-9][0-9]{0,14}",current_run) or (bound_run is not None and current_run!=bound_run):
+            return invalid("CI_TICK_SUBJECT_CHANGED")
+        bound_run=current_run
+        receipt_refs.append({"transition_receipt_sha256":result["receipt_sha256"],
+                             "ci_receipt_sha256":ci["receipt_sha256"],"decision":result.get("decision"),
+                             "run_id":current_run,"deadline":ci.get("deadline")})
+        persist({"phase":"HARNESS_CI_DISPATCH_TICK","execution_id":payload.get("execution_id"),
+                 "reply":reply,"ci_tick_receipts":list(receipt_refs),"effect_authority":False})
+        if result.get("decision")!="WAIT":
+            return code, {**reply,"ci_tick_receipts":receipt_refs}
+        wait=ci.get("wait")
+        try:
+            if not isinstance(wait,dict) or wait.get("retry_allowed") is not True or wait.get("next_action")!="RECONSULT_SAME_SUBJECT" or not wait.get("timeout_action"):
+                return invalid("CI_WAIT_WITHOUT_EXIT")
+            until=dt.datetime.fromisoformat(wait["until"].replace("Z","+00:00"))
+            tick=dt.datetime.fromisoformat(wait["next_tick_at"].replace("Z","+00:00"))
+            if until.tzinfo is None or tick.tzinfo is None or tick>until:
+                return invalid("CI_WAIT_DEADLINE_INVALID")
+            if deadline is not None and until>deadline:
+                return invalid("CI_WAIT_BUDGET_EXTENDED")
+            deadline=until
+            current=now()
+            # After the scheduled deadline tick the server must return REPAIR
+            # (or a protective/terminal CI outcome), not another WAIT.
+            if previous_tick is not None and previous_tick>=deadline and current>=deadline:
+                return invalid("CI_WAIT_AFTER_DEADLINE")
+            if current<tick:
+                sleep((tick-current).total_seconds())
+            previous_tick=tick
+        except (KeyError,TypeError,ValueError,AttributeError):
+            return invalid("CI_WAIT_DEADLINE_INVALID")
+        # Reuse the exact occurrence if the canonical recorder prepared it.
+        occurrence=result.get("occurrence")
+        if isinstance(occurrence,dict) and isinstance(occurrence.get("event_id"),str):
+            request["event_id"]=occurrence["event_id"]
+        request["ci_run_id"]=bound_run
+        headers=refresh()
+
+
 def main(request=None, parent_handoff=None):
     # Internal re-entry is restricted to a verified child terminal receipt
     # below. External requests still enter through the existing strict parser.
@@ -2908,7 +2997,13 @@ def main(request=None, parent_handoff=None):
         return 0 if valid else 1
     if isinstance(request, dict) and request.get("kind") == "HARNESS_LIFECYCLE":
         payload = {"action": "harness_lifecycle_v1", **request["payload"]}
-        code, reply = call_json(EDGE_URL, payload, headers)
+        if payload.get("op") == "transition_decide":
+            def persist_ci_tick(value):
+                (Path.cwd() / "profile-native-continuation.json").write_text(
+                    json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+            code, reply = harness_ci_dispatch_ticks(payload,headers,persist=persist_ci_tick)
+        else:
+            code, reply = call_json(EDGE_URL, payload, headers)
         result = reply if isinstance(reply, dict) else {}
         valid = code == 200 and result.get("outcome") == "OK" and result.get("effect_authority") is False
         if payload.get("op") == "artifact_ref":

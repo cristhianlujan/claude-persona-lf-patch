@@ -1980,8 +1980,8 @@ export async function handleProfileContinuation(
   if(action===PROFILE_CREATOR_STEP_BATCH_ACTION)return await recordSkillChildSteps(null,body,config,fetchFn,callerIdentity);
   // Harness lifecycle transport: same OIDC route; Supabase decides, the OIDC run is the authority reference.
   if(action===HARNESS_LIFECYCLE_ACTION)return await handleHarnessLifecycle(body,(n,a)=>rpc(config,fetchFn,n,a),callerIdentity,respond,{
-    gh:(path)=>githubActionsJson(fetchFn,GITHUB_API+"/repos/"+config.repository+path,undefined,"GITHUB_PUBLIC_READBACK"),
-    backup:config.githubInstallationToken?installationActionsReader(fetchFn,config.repository,config.githubInstallationToken):undefined,
+    gh:(path)=>githubActionsJson(fetchFn,GITHUB_API+"/repos/"+config.repository+path,undefined,"GITHUB_PUBLIC_READBACK",5000),
+    backup:installationActionsReader(fetchFn,config.repository,config.githubInstallationToken??""),
   });
   const allowGovernedRepair = action === PROFILE_SOURCE_BIND_ACTION || action === PROFILE_CONTINUE_ACTION;
   const { execution: e, error } = await authorizedExecution(config, fetchFn, executionId, allowGovernedRepair);
