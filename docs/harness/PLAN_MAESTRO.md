@@ -150,6 +150,8 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · PENDIENTE.
 
+**Prioridad del dueño (2026-12-16 23:15 Lima):** terminar de publicar lo aprobado (#6041, #6038, #6040, #6043/#6044) → P2c → **P3 → P4 → P5** (enforcement y ejecución de agentes sin "continuar"; ahorra tokens y deja ver si el sistema construye bien) → R09 → R05 → R07. Lo que sigue en la tabla está en ese orden.
+
 | Orden | Pieza | PR | Estado | Depende de | Siguiente acción |
 |---|---|---|---|---|---|
 | P1 | E1 a E3: efectos ESPERAR y CORREGIR, códigos por familia, nodos MODULO.* | #6031 | PUBLICADO | — | — |
@@ -162,15 +164,15 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | P2j | Operación juzgar, con el juez distinto de `origen.proponente` | #6041 | APROBADO, en sincronización con main | P2b | Sincronizar conservando TODAS las ramas de `fn_lf_typed_evidence_payload_valid_v3`, luego el Train |
 | R08 | `capability_resolve_v1`, habilidades @major y plantilla del nodo PERFIL.* | #6038 | APROBADO | R02 | Train después de #6041 |
 | R04 | Revisión por paso v2 (Merkle, coexiste con la v1), `creator_step_invalidated_v1` y `lf_creator_pinned_context_v2` | #6040 | APROBADO | R03 | Train después de #6038 |
-| R09 | Recibo SUBSCRIPTION_OBSERVED y `lf_skill_subscription_metrics_v1` | #6042 | EN REVISIÓN | R06 | Sincronizar y mostrar R09_BRIDGE_REGRESSION_PASS; luego el OK del dueño |
 | DOC | Documentación de consumo: reglas_como_datos y creator_flexible | #6043, #6044 | APROBADO por el dueño | — | Respuestas completas en los ejemplos; luego el Train |
 | PM | Este plan maestro (estado vivo en el Issue #6045) | #6046 | EN REVISIÓN | — | Traspaso sin cambio funcional |
 | P2c | Las 3 reglas ENF_CI_* propuestas, juzgadas y promovidas por Issue (sombra de 14 días) | Issues | PENDIENTE | P2b, P2j | Orden §9.1 |
+| P3 | D06 consume el paquete de su nodo (heredado de ETAPA.ADMISION); E5: un resultado no clasificado se trata como ESPERAR | — | PENDIENTE (prioridad 1) | P2c; se construye SOBRE el candidato D06 v0.4.0 de #6026 (frente enforcement), no en paralelo | Orden §9.4 |
+| P4 | Validación en vivo: D06 corre por paso los mismos validadores de PASE, según el nodo | — | PENDIENTE (prioridad 2) | P3 | Orden §9.4 |
+| P5 | **Trabajo de agentes externos como ejecución del Harness** (aprobado por el dueño 2026-12-16 23:15 Lima): cualquier agente (GPT, Claude, Codex u otro) y cualquier operación corre como ejecución con carril declarado; D06 la despacha y continúa, D07 la repara; sin "continuar" humano | — | PENDIENTE (prioridad 3) | P3, P4 | Orden §9.5 |
+| R09 | Recibo SUBSCRIPTION_OBSERVED y `lf_skill_subscription_metrics_v1` | #6042 | EN REVISIÓN (después de P5) | R06 | Sincronizar y mostrar R09_BRIDGE_REGRESSION_PASS; luego el OK del dueño |
 | R05 | Reglas CREATOR_STEP en MODULO.CREATOR (acíclico, juez obligatorio, retirar solo con sucesor) | ruta de reglas | PENDIENTE | P2j, R03 | Orden §9.2 |
 | R07 | Motor de creación genérico con recetas (R07a, R07b, R07c) | — | PENDIENTE | P2j, R06, R08 | Orden §9.3 |
-| P3 | D06 consume el paquete de su nodo (heredado de ETAPA.ADMISION); E5: un resultado no clasificado se trata como ESPERAR | — | PENDIENTE | P2c y que D06 no tenga corridas ni CLAIM de la revisión anterior | Orden §9.4 |
-| P4 | Validación en vivo: D06 corre por paso los mismos validadores de PASE, según el nodo | — | PENDIENTE | P3 | Orden §9.4 |
-| P5 | **Trabajo de agentes externos como ejecución del Harness** (aprobado por el dueño 2026-12-16 23:15 Lima): cualquier agente (GPT, Claude, Codex u otro) y cualquier operación corre como ejecución con carril declarado; D06 la despacha y continúa, D07 la repara; sin "continuar" humano | — | PENDIENTE (prioridad alta) | P3, P4 | Orden §9.5 |
 | D07h | Migrar `terminal_readback` de D07 al helper `validation_report` | — | PENDIENTE | D07 sin corridas | Su propio PR |
 | CUT | Corte de `lf_operation_revision_sha256` de v1 a v2 | — | PENDIENTE (decide el dueño, por dato) | R04 | Proponer con evidencia |
 | M1/M2 | Mejora 1 (medición honesta por intento) y mejora 2 (cápsula de políticas desde el manifest) | — | PENDIENTE | — | Ver `estado_del_arte_2026_brechas` |
@@ -313,7 +315,7 @@ Todas empiezan con `[AAAA-MM-DD HH:MM Lima]` y con: "Lee docs/harness/PLAN_MAEST
 >
 > Actualiza el plan maestro. Responde con el SHA, el PR y los checks.
 
-**9.4 Chat Reglas: P3 y P4** (solo cuando D06 no tenga corridas en curso)
+**9.4 Chat Reglas o chat Enforcement: P3 y P4** (prioridad 1 y 2; coordinar con el candidato D06 v0.4.0 de #6026)
 > P3: D06 consume el paquete vigente de MODULO.D06 (que hereda de ETAPA.ADMISION) en lugar de literales. Un resultado no clasificado se trata como ESPERAR acotado más un reporte. El recibo guarda el hash del paquete. CI_PENDING pasa a exigible según su fecha.
 >
 > P4: D06 corre por paso los mismos validadores que PASE, seleccionados por nodo, acumulando todos los FAIL con su acción. No dupliques la lógica de CI: la fuente es una sola.
