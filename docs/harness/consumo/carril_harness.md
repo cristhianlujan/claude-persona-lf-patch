@@ -650,7 +650,7 @@ Ejemplo de error/estado de fuente: `{"schema_version":"LF_EXECUTION_CONTINUATION
 | TIMEOUT_RETRY_CI_WAIT_EXPIRED | venció plazo del carrier | D07 recuperar continuación; relanzar por ruta autorizada si corresponde |
 | TIMEOUT_RETRY_CI_STALLED | antigüedad exigible alcanzada | D07 diagnosticar atasco y relanzar corrida autorizada |
 | TIMEOUT_RETRY_CI_OBSERVATION_INVALID | G05 o sujeto no coincidente | reconciliar identidad, no consumir evidencia ajena |
-| CI_JOB_FAILED / CI_STEP_FAILED | fallo observado en Actions | corregir job/paso exacto y revalidar |
+| TESTING_OBLIGATIONS_CI_JOB_FAILED / TESTING_OBLIGATIONS_CI_STEP_FAILED | fallo observado en Actions | corregir job/paso exacto y revalidar |
 | CI_CALLER_OBSERVATION_FORBIDDEN | material declarado por caller | enviar solo ci_run_id |
 | D06_P3B_PREDECESSOR_DRIFT / D06_P3B_TRAIN_AUTHORITY_REQUIRED | deriva/ausencia autoridad | reconciliar definición o recuperar ejecución Train autorizada |
 

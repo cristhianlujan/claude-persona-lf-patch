@@ -53,12 +53,12 @@ function failureReport(jobs:any[],run:any):Payload|null {
   const failures:Payload[]=[];
   for(const j of jobs){
     if(j.status!=="completed"||benign.has(j.conclusion))continue;
-    failures.push({domain:"github_actions",code:"CI_JOB_FAILED",action:"Diagnosticar y corregir el job exacto por D07.",job_id:j.id,job_name:j.name,conclusion:j.conclusion});
+    failures.push({domain:"github_actions",code:"TESTING_OBLIGATIONS_CI_JOB_FAILED",action:"Diagnosticar y corregir el job exacto por D07.",job_id:j.id,job_name:j.name,conclusion:j.conclusion});
     if(!Array.isArray(j.steps))throw new Error("CI_FAILED_JOB_STEPS_UNAVAILABLE");
     for(const step of j.steps){
       if(step?.status==="completed"&&!benign.has(step.conclusion)){
         if(!integer(step.number)||typeof step.name!=="string"||!conclusions.has(step.conclusion))reject("CI_FAILED_STEP_INVALID");
-        failures.push({domain:"github_actions",code:"CI_STEP_FAILED",action:"Corregir el paso fallido y revalidar el mismo alcance.",job_id:j.id,step_number:step.number,step_name:step.name,conclusion:step.conclusion});
+        failures.push({domain:"github_actions",code:"TESTING_OBLIGATIONS_CI_STEP_FAILED",action:"Corregir el paso fallido y revalidar el mismo alcance.",job_id:j.id,step_number:step.number,step_name:step.name,conclusion:step.conclusion});
       }
     }
   }

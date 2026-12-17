@@ -155,8 +155,8 @@ INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion) VALUES
  ('TIMEOUT_RETRY_CI_READER_EXHAUSTED','MODULO.D06','Venció el presupuesto de lectura CI','D07: recuperar la lectura del mismo sujeto con el lector servidor y el respaldo autenticado; revalidar sin ampliar el presupuesto.'),
  ('TIMEOUT_RETRY_CI_OBSERVATION_INVALID','MODULO.D06','Observación o identidad CI no verificable','D07: reconciliar repositorio, PR, HEAD, corrida, intento, workflow y check; no consumir evidencia ajena.'),
  ('TIMEOUT_RETRY_CI_WAIT_EXPIRED','MODULO.D06','Venció el plazo de espera del carrier','D07: recuperar la continuación del mismo carrier y reevaluar la corrida; relanzar la corrida solo por la ruta autorizada si corresponde.'),
- ('CI_JOB_FAILED','MODULO.D06','Job de Actions fallido','Diagnosticar y corregir el job exacto por D07.'),
- ('CI_STEP_FAILED','MODULO.D06','Paso de Actions fallido','Corregir el paso fallido y revalidar el mismo alcance.');
+ ('TESTING_OBLIGATIONS_CI_JOB_FAILED','MODULO.D06','Job de Actions fallido','Diagnosticar y corregir el job exacto por D07.'),
+ ('TESTING_OBLIGATIONS_CI_STEP_FAILED','MODULO.D06','Paso de Actions fallido','Corregir el paso fallido y revalidar el mismo alcance.');
 UPDATE plataforma.nucleo_errores SET accion='D07: diagnosticar el atasco y relanzar la corrida por la ruta autorizada; conservar HEAD y alcance.'
  WHERE codigo='TIMEOUT_RETRY_CI_STALLED';
 
