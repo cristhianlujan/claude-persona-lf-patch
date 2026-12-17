@@ -137,3 +137,5 @@ Criterios EKB autorizados (comentario 7804853146): consultar código/patrón/fam
 
 ### Continuación del mandato nativo
 Run 50049439948: cuatro preadmisiones históricas verificadas, admisión y CLAIM emitido, sin respuesta dentro de ventana; archivo de recuperación 17116456524, sin intentos de reparación cargados. Se solicita sucesión exacta del mismo mandato por nuevo HEAD, con lectura del archivo anterior y nuevo CLAIM; no reutilizar oferta vencida. Sin publicación ni cambio de alcance.
+
+Run 50053149716: CLAIM aceptado, EVALUATE emitido y no consumido dentro de ventana. Archivo de recuperación 17117856579 disponible. Se solicita sucesión del mismo mandato con readback del presupuesto acumulado, nuevo CLAIM y EVALUATE, sin reutilizar contratos vencidos ni transferir juicio. No publicar.
