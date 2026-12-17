@@ -3,7 +3,7 @@ name: creative-factory
 description: Genera la imagen (PNG) de un pedido gráfico SALY o LF autorizado, por el canal directo de render, en menos de 2 minutos y sin PR. Usar cuando se pida generar, regenerar o revisar la imagen de un pedido de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.6 (17/12/2026)
+# Fábrica Digital SALY/LF — skill v1.7 (candidato, 17/12/2026)
 
 Esta es la única instrucción vigente. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican.
 
@@ -65,13 +65,13 @@ Un pedido a la vez. Una imagen por pedido. No continuar con otro pedido sin orde
 
 ## Piezas SALY P5 desde un pedido en texto (generador nativo del chat)
 
-Cuando el dueño pide una pieza SALY en texto (por ejemplo «Crea una pieza para… Usando SALY P5»), no hay `order_id`: se usa exclusivamente el ejecutor propio `scripts/saly_p5_executor_v1.py`, operación `EJECUCION_P5_SALY`. Reutiliza el transporte Issue/OIDC/Edge del Harness, no la lógica ni las ejecuciones de EJECUCION_PERFIL_LF. No usar el ejecutable local de #6057 ni generar directamente una imagen.
+Mandato del dueño: un pedido, una ejecución en el chat activo. **No usar Issues, el workflow del perfil, Router creativo, CLI local ni PR por pieza.** GitHub se reserva para construir/verificar/publicar el código; no transporta las respuestas de P5. No cambiar el canal de las pantallas V4.
 
-1. Comprobar que el ejecutor y sus RPC estén publicados por el Merge Train. Abrir un único Issue con etiqueta `lf-profile-resume-governed` y cuerpo JSON crudo exacto: `{"schema_version":"LF_SALY_P5_RUN_REQUEST_V1","request_text":"<pedido literal>"}`. El texto admite hasta 180 caracteres; si no cumple el contrato, no truncarlo ni reformularlo silenciosamente.
-2. Leer el recibo del workflow correspondiente al Issue y el estado de esa ejecución `EXEC-SALY-P5-...` mediante SELECT autorizado de `lf_operation_execution`, filtrando por `operation_code='EJECUCION_P5_SALY'` y el ID exacto. Verificar `IN_PROGRESS`, `checkpoint_seq`, `checkpoint_payload.next_stage` y el request de la etapa. No reutilizar una corrida histórica por coincidencia de texto.
-3. GPT responde nativamente al request exacto de cada etapa en el chat, como el rol indicado. Enviar un Issue por respuesta con la misma etiqueta y cuerpo JSON crudo `{"schema_version":"LF_SALY_P5_STEP_REQUEST_V1","execution_id":"<ID exacto>","stage":"<next_stage>","response":{...}}`. El orden es COPY, LANGUAGE_REVIEW, STRATEGY, ART_EXPLORATION_V3, ART_SELECTION_V3, ART_BLUEPRINT, SPECIALIZED_REVIEW (máximo tres evaluaciones). Leer el resultado del workflow y hacer readback del mismo ID y checkpoint antes de avanzar; si REJECTED, corregir la etapa sin abrir otra corrida. No inventar PASS ni respuestas, ni reiniciar el presupuesto del juez.
-4. Solo con la cadena completada y el IMAGE_PROMPT almacenado en `checkpoint_payload.image_prompt`, consumir el prompt validado y adjuntar el logo oficial (asset 9) al generador nativo del chat. No sustituir, cambiar ni agregar textos al prompt. Si el prompt exacto o el logo no se pueden consumir, reportar el bloqueo, sin render alternativo.
-5. Revisar la imagen realmente generada contra los textos, identidad y composición del prompt antes de entregarla. El cierre de la cadena cognitiva no acredita por sí mismo la generación ni el QA visual. Esta imagen no se registra en `saly.creative_renders_v1`; si hace falta registrarla, va por el canal de esta skill.
+1. Invocar `scripts/saly_p5_executor_v1.py::run_native_chat` mediante un carrier directo autorizado, que provea `call` (checkpoint), `consume_stage` (roles nativos), `generate_image` (generador nativo del chat), `judge_image` (juez visual sobre los bytes reales) y los bytes del logo oficial asset 9. No inventar estos callbacks ni una identidad OIDC.
+2. El ejecutor crea una sola corrida V2. Entrega y valida COPY, LANGUAGE_REVIEW, STRATEGY, ART_EXPLORATION_V3, ART_SELECTION_V3, ART_BLUEPRINT y SPECIALIZED_REVIEW en el mismo contexto. Conserva el checkpoint y los presupuestos; no abre nuevas corridas por corrección.
+3. El prompt sellado y el logo verificado llegan al generador nativo. Se mantiene formato SOCIAL 1080 × 1350. Cada imagen real se valida y se juzga; las correcciones conservan el prompt y los hallazgos, máximo tres imágenes.
+4. Un QA conforme solo habilita EVIDENCE_READBACK. No declarar COMPLETED sin evidencia real de invocación, artefacto recuperable y readback terminal gobernado. No sustituir por un renderer de pantallas.
+5. Estado de esta versión: candidato de código y PG17 aislado. Si el host no ofrece el carrier directo autorizado o el generador no puede consumir el prompt y logo, bloquear sin recurrir a Issues. No presentar simulación como pieza acreditada.
 
 ## Criterios de diseño (obligatorios)
 

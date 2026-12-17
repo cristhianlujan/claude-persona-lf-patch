@@ -302,10 +302,9 @@ def governed_request():
     if not isinstance(raw, str) or len(raw) > 60000:
         raise ValueError("PROFILE_GOVERNED_ISSUE_REQUEST_BODY_INVALID")
     data = parse_issue_body(raw)
-    # SALY P5 reuses this same Issue/OIDC/Edge lane. Strict parse only; the
-    # stage control and the readback live in scripts/saly_p5_executor_v1.py.
+    # SALY P5 is not an operation of the profile Issue transport.
     if saly_p5_executor_v1.is_p5(data):
-        return saly_p5_executor_v1.parse_request(data)
+        raise ValueError("SALY_P5_ISSUE_TRANSPORT_RETIRED")
     # The selected profile may BEGIN through this EXISTING governed workflow.
     # Router never dispatches this. Carry only validated context, never a
     # Supabase service_role secret or any credential in the issue payload.
@@ -2988,15 +2987,16 @@ def main(request=None, parent_handoff=None):
                 json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8")
             print(json.dumps(receipt, sort_keys=True))
             return 1
-    token = oidc()
-    headers = {"authorization": f"Bearer {token}"}
     if isinstance(request, dict) and request.get("kind") in ("SALY_P5_RUN", "SALY_P5_STEP"):
-        receipt, exit_code = saly_p5_executor_v1.execute(
-            request, lambda payload: call_json(EDGE_URL, payload, headers))
+        receipt = {"phase":"PROFILE_TRANSPORT_PREFLIGHT","status":"BLOCKED",
+                   "code":"SALY_P5_ISSUE_TRANSPORT_RETIRED","execution_id":None,
+                   "write_performed":False,"profile_completed":False}
         (Path.cwd() / "profile-native-continuation.json").write_text(
             json.dumps(receipt, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
         print(json.dumps(receipt, ensure_ascii=False, sort_keys=True))
-        return exit_code
+        return 1
+    token = oidc()
+    headers = {"authorization": f"Bearer {token}"}
     if isinstance(request, dict) and request.get("kind") == "NUCLEO_RULE":
         code, reply = call_json(EDGE_URL, {"action":"nucleo_rule_governed_v1","request":request["payload"]}, headers)
         response = reply if isinstance(reply,dict) else {}

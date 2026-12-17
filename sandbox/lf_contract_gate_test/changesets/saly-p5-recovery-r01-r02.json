@@ -8,6 +8,10 @@
     "sandbox/lf_contract_gate_test/saly_p5_executor/run_saly_p5_executor_pg17.py": "RUNTIME_TESTING",
     "scripts/saly_p5_executor_v1.py": "SERVICE_RUNTIME",
     "sandbox/lf_contract_gate_test/saly_p5_executor/recovery_persistence_candidate.sql": "RUNTIME_TESTING",
-    "scripts/saly_creative_cognition_v44.py": "SERVICE_RUNTIME"
+    "scripts/saly_creative_cognition_v44.py": "SERVICE_RUNTIME",
+    "scripts/lf_profile_native_resume.py": "SERVICE_RUNTIME",
+    "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME",
+    "supabase/functions/lf-profiles-governance-caller-v1/caller.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/caller_test.ts": "SUPABASE_FUNCTION"
   }
 }

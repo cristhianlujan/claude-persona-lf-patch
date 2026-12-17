@@ -1,19 +1,9 @@
-"""Governed SALY P5 executor: the profile executor's lane, for P5.
+"""SALY P5 executor: one active native-chat session, no Issue transport.
 
-GPT answers each stage natively in its own chat and files one GitHub Issue per answer.
-The existing governed workflow (lf-edge-deploy-credential-readback.yml, Issue label
-lf-profile-resume-governed) runs scripts/lf_profile_native_resume.py, which hands P5
-requests here. This module validates the answer with that stage's own control
-(scripts/saly_p5_chain_v1.py) and records it through the OIDC Edge
-lf-profiles-governance-caller-v1, which calls the service_role RPCs in Supabase.
-It never runs a model, never renders and never writes anything but the P5 run.
-
-Issue bodies (raw JSON, nothing else):
-  {"schema_version": "LF_SALY_P5_RUN_REQUEST_V1", "request_text": "<pedido>"}
-  {"schema_version": "LF_SALY_P5_STEP_REQUEST_V1", "execution_id": "EXEC-SALY-P5-...",
-   "stage": "<next_stage>", "response": {...}}
-GPT reads the next stage, its request packet, the last error and the final prompt from
-lf_operation_execution.checkpoint_payload with read-only SQL.
+The host supplies a qualified direct checkpoint carrier and the native consumers.
+This library orchestrates, validates and reads back; it never claims to be the
+native model, generates an Issue or treats an unqualified carrier as authority.
+The V1 envelopes remain for historical regression; new chat runs use recovery V2.
 """
 import hashlib
 import json
@@ -33,7 +23,7 @@ STEP_ACTION = "saly_p5_step_record_v1"
 STAGES = ("COPY", "LANGUAGE_REVIEW", "STRATEGY", "ART_EXPLORATION_V3", "ART_SELECTION_V3",
           "ART_BLUEPRINT", "SPECIALIZED_REVIEW")
 EXECUTION_ID = re.compile(r"EXEC-SALY-P5-[0-9]{1,20}-[0-9a-f]{12}")
-MAX_ISSUE_BYTES = 60000
+MAX_REQUEST_BYTES = 60000
 
 
 def is_p5(data):
@@ -41,26 +31,26 @@ def is_p5(data):
 
 
 def parse_request(data):
-    """Strict Issue parser. Raises ValueError('SALY_P5_...') on any deviation."""
+    """Strict direct envelope parser. Raises ValueError('SALY_P5_...') on any deviation."""
     if not is_p5(data):
-        raise ValueError("SALY_P5_ISSUE_SCHEMA_UNKNOWN")
-    if len(json.dumps(data, ensure_ascii=False).encode("utf-8")) > MAX_ISSUE_BYTES:
-        raise ValueError("SALY_P5_ISSUE_TOO_LARGE")
+        raise ValueError("SALY_P5_REQUEST_SCHEMA_UNKNOWN")
+    if len(json.dumps(data, ensure_ascii=False).encode("utf-8")) > MAX_REQUEST_BYTES:
+        raise ValueError("SALY_P5_REQUEST_TOO_LARGE")
     if data["schema_version"] == RUN_SCHEMA:
         if set(data) != {"schema_version", "request_text"}:
-            raise ValueError("SALY_P5_RUN_ISSUE_FIELDS_INVALID")
+            raise ValueError("SALY_P5_RUN_REQUEST_FIELDS_INVALID")
         text = data["request_text"]
         if not isinstance(text, str) or not text or text != text.strip() or len(text) > 180:
-            raise ValueError("SALY_P5_RUN_ISSUE_TEXT_INVALID")
+            raise ValueError("SALY_P5_RUN_REQUEST_TEXT_INVALID")
         return {"kind": "SALY_P5_RUN", "request_text": text}
     if set(data) != {"schema_version", "execution_id", "stage", "response"}:
-        raise ValueError("SALY_P5_STEP_ISSUE_FIELDS_INVALID")
+        raise ValueError("SALY_P5_STEP_REQUEST_FIELDS_INVALID")
     if not isinstance(data["execution_id"], str) or not EXECUTION_ID.fullmatch(data["execution_id"]):
-        raise ValueError("SALY_P5_STEP_ISSUE_EXECUTION_ID_INVALID")
+        raise ValueError("SALY_P5_STEP_REQUEST_EXECUTION_ID_INVALID")
     if data["stage"] not in STAGES:
-        raise ValueError("SALY_P5_STEP_ISSUE_STAGE_INVALID")
+        raise ValueError("SALY_P5_STEP_REQUEST_STAGE_INVALID")
     if not isinstance(data["response"], dict) or not data["response"]:
-        raise ValueError("SALY_P5_STEP_ISSUE_RESPONSE_INVALID")
+        raise ValueError("SALY_P5_STEP_REQUEST_RESPONSE_INVALID")
     return {"kind": "SALY_P5_STEP", "execution_id": data["execution_id"], "stage": data["stage"],
             "response": data["response"]}
 
@@ -85,7 +75,7 @@ def _blocked(phase, code, **extra):
 
 
 def begin(text, call, *, recovery=False):
-    # Recovery is opt-in for a qualified carrier; the current Issue route stays V1.
+    # Recovery is opt-in for a qualified direct carrier; V1 is historical.
     state = chain.start(text, recovery=recovery)
     step = chain.replay(state)
     if step["stage"] != "COPY":
@@ -331,8 +321,61 @@ def record_native_image_qa(execution_id, logo_bytes, image_bytes, request, respo
             "operation_closed": False, "write_performed": True}, 0 if consistent else 1
 
 
+def run_native_chat(text, *, call, consume_stage, generate_image, judge_image, logo_bytes):
+    """One owner request, one execution, direct callbacks in the active chat.
+
+    The host must bind an authorized direct carrier and real native consumers;
+    this candidate does not supply authentication or attest provider dispatch.
+    No GitHub Issue, local CLI or profile-runner fallback is permitted.
+    """
+    if not all(callable(x) for x in (call, consume_stage, generate_image, judge_image)):
+        return _blocked("SALY_P5_NATIVE_CHAT", "SALY_P5_DIRECT_CARRIER_OR_CONSUMER_UNAVAILABLE"), 1
+    receipt, rc = begin(text, call, recovery=True)
+    if rc != 0:
+        return receipt, rc
+    xid = receipt["execution_id"]
+    # Bound the orchestration independently of the persisted judge budgets.
+    for _ in range(40):
+        current, fault = read_state(xid, call)
+        if fault:
+            return _blocked("SALY_P5_NATIVE_CHAT", "SALY_P5_DIRECT_READBACK_FAILED", execution_id=xid), 1
+        cp = current["checkpoint_payload"]
+        stage = cp["next_stage"]
+        if current["status"] == "BLOCKED":
+            return {"phase":"SALY_P5_NATIVE_CHAT","status":"BLOCKED","execution_id":xid,
+                    "checkpoint_seq":current["checkpoint_seq"],"terminal_result":cp.get("terminal_result"),
+                    "terminal_reason":cp.get("terminal_reason"),"operation_closed":False}, 1
+        if current["status"] != "IN_PROGRESS" or cp["state"]["schema"] != chain.RECOVERY_STATE:
+            return _blocked("SALY_P5_NATIVE_CHAT","SALY_P5_DIRECT_STATE_INVALID",execution_id=xid), 1
+        if stage == "EVIDENCE_READBACK":
+            return {"phase":"SALY_P5_NATIVE_CHAT","status":"EVIDENCE_READBACK_REQUIRED",
+                    "execution_id":xid,"checkpoint_seq":current["checkpoint_seq"],
+                    "image_qa":cp["image_qa"],"operation_closed":False}, 0
+        try:
+            if stage in STAGES:
+                pending = chain.replay(cp["state"])
+                chain.require(pending["stage"] == stage and pending["request"] == cp["next_request"],
+                              "SALY_P5_DIRECT_STAGE_DRIFT")
+                response = consume_stage(deepcopy(pending))
+                receipt, rc = step({"execution_id":xid,"stage":stage,"response":response},call)
+            elif stage in ("IMAGE_GENERATION","IMAGE_CORRECTION_REQUIRED"):
+                handoff = native_image_request(current)
+                native_logo_preflight(handoff, logo_bytes)
+                image_bytes = generate_image(deepcopy(handoff), logo_bytes)
+                qa = native_image_qa_request(handoff, logo_bytes, image_bytes)
+                response = judge_image(deepcopy(qa), image_bytes, logo_bytes)
+                receipt, rc = record_native_image_qa(xid,logo_bytes,image_bytes,qa,response,call)
+            else:
+                return _blocked("SALY_P5_NATIVE_CHAT","SALY_P5_DIRECT_STAGE_UNSUPPORTED",execution_id=xid), 1
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+            return _blocked("SALY_P5_NATIVE_CHAT",str(exc),execution_id=xid), 1
+        if rc != 0:
+            return receipt, rc
+    return _blocked("SALY_P5_NATIVE_CHAT","SALY_P5_DIRECT_ORCHESTRATION_LIMIT",execution_id=xid), 1
+
+
 def execute(req, call):
-    """req from parse_request; call(payload) -> (http_status, json_reply) through the OIDC Edge."""
+    """Historical V1 regression via an injected direct callback, not an Issue."""
     if req["kind"] == "SALY_P5_RUN":
         return begin(req["request_text"], call)
     return step(req, call)
