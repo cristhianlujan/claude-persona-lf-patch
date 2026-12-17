@@ -3,7 +3,7 @@ name: creative-factory
 description: Genera la imagen (PNG) de un pedido gráfico SALY o LF autorizado, por el canal directo de render, en menos de 2 minutos y sin PR. Usar cuando se pida generar, regenerar o revisar la imagen de un pedido de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.5 (30/11/2026)
+# Fábrica Digital SALY/LF — skill v1.6 (17/12/2026)
 
 Esta es la única instrucción vigente. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican.
 
@@ -60,8 +60,18 @@ Un pedido a la vez. Una imagen por pedido. No continuar con otro pedido sin orde
 
 - Registrar una imagen con SHA, referencia o QA escritos a mano o en una migración. La única evidencia válida es la que calcula la Edge desde los bytes (`EDGE_COMPUTED_FROM_BYTES`). Ver EKB `SALY-CREATIVE-CLOSURE-WITHOUT-MATERIAL-ARTIFACT-20261130-001`.
 - Abrir un PR por cada imagen o por cada paso operativo.
-- Usar el generador de imágenes del chat como sustituto del canal.
+- Usar el generador de imágenes del chat como sustituto del canal para un pedido con `order_id`. La única excepción son las piezas SALY P5 de la sección siguiente.
 - Declarar una imagen terminada sin el registro en `saly.creative_renders_v1` y sin el QA del paso 4.
+
+## Piezas SALY P5 desde un pedido en texto (generador nativo del chat)
+
+Cuando el dueño pide una pieza SALY en texto (por ejemplo «Crea una pieza para… Usando SALY P5»), no hay `order_id`: se usa el ejecutable `scripts/saly_p5_run_v1.py`.
+
+1. `python3 scripts/saly_p5_run_v1.py start "<pedido literal>" --state run.json`. Devuelve el primer paso (COPY) con su request.
+2. Responder cada paso en el chat como el rol que pide el request y pasarlo con `answer --state run.json --response respuesta.json`. El orden es COPY, LANGUAGE_REVIEW, STRATEGY, ART_EXPLORATION_V3, ART_SELECTION_V3, ART_BLUEPRINT y SPECIALIZED_REVIEW (hasta 3 intentos). Cada respuesta pasa por el control de su etapa; si falla, no se guarda y se corrige.
+3. Con el juez en PASS, el ejecutable entrega IMAGE_PROMPT: un solo prompt ya verificado (textos literales, 1080 × 1350 px, sin nombres internos ni términos prohibidos por la ficha).
+4. Generar la imagen con el generador de imágenes nativo del chat usando ese prompt, con el logo oficial (asset 9) adjunto. No cambiar ni agregar textos al prompt.
+5. Revisar la imagen contra los textos del prompt antes de entregarla. Esta imagen no se registra en `saly.creative_renders_v1`; si hace falta registrarla, va por el canal de esta skill.
 
 ## Criterios de diseño (obligatorios)
 
