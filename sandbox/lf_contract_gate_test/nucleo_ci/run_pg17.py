@@ -1720,6 +1720,33 @@ INSERT INTO transversal.decision_log VALUES
                 report.check("coverage", "R_P2B_PG17_PASS 36/36" in probe.stderr, "R_P2B_CASES_INCOMPLETE",
                              {"action": "Execute every exact CI observation and proposal case"})
                 report.raise_if_failed()
+                # P3: actual Núcleo package and P2b payloads; fixture rollback only.
+                p3_source = HERE.parent / "transversal_assets/d06_package_enforcement_v1.sql"
+                p3_tests = HERE / "d06_p3_pg17.sql"
+                if p3_source.is_file() and p3_tests.is_file():
+                    p3_names = ("legacy_empty", "shadow", "no_run", "queued", "running",
+                                "stalled", "rejected", "success", "unclassified", "wait_expired")
+                    p3_snapshot = "SELECT jsonb_agg(to_jsonb(v) ORDER BY regla,version) FROM plataforma.nucleo_regla_versiones v;"
+                    p3_before = psql(name, p3_snapshot).stdout.strip()
+                    p3_sql = ("BEGIN;\nSET LOCAL lf.r_p2b_requests = " +
+                              sql_literal(json.dumps(requests, ensure_ascii=False)) + ";\n" +
+                              p3_source.read_text(encoding="utf-8") + "\n" +
+                              p3_tests.read_text(encoding="utf-8") + "\nROLLBACK;")
+                    p3 = psql(name, p3_sql, check=False)
+                    print(p3.stdout + p3.stderr, flush=True)
+                    p3_report = common["ValidationReport"](("execution", "rollback", *p3_names), name="d06-p3-pg17")
+                    p3_report.check("execution", p3.returncode == 0, "D06_P3_PG17_FAILED",
+                                    {"action": "Correct exact fixture or consumer failure and rerun PG17."})
+                    p3_rows = [json.loads(line.split("D06_P3_CASE ", 1)[1])
+                               for line in p3.stderr.splitlines() if "NOTICE:  D06_P3_CASE " in line]
+                    for case in p3_names:
+                        matches = [row for row in p3_rows if row["name"] == case]
+                        p3_report.check(case, len(matches) == 1 and matches[0].get("ok") is True,
+                                        "D06_P3_CASE_FAILED", {"action": "Inspect exact rule and receipt readback.", "cases": matches})
+                    p3_report.check("rollback", psql(name, p3_snapshot).stdout.strip() == p3_before,
+                                    "D06_P3_FIXTURE_RESIDUE", {"action": "Remove fixture-only changes through rollback."})
+                    print("D06_P3_PG17_CASES " + str(sum(row.get("ok") is True for row in p3_rows)) + "/" + str(len(p3_names)), flush=True)
+                    p3_report.raise_if_failed()
             if path.name.endswith("_lf_nucleo_rule_governed_judgement_v1.sql"):
                 source = (ROOT / "supabase/tests/lf_nucleo_rule_governed_judgement_pg17.sql").read_text(encoding="utf-8")
                 probe = psql(name, source.replace("BEGIN;", "BEGIN;\n"+r_p2_signed_fixture(),1), check=False)
