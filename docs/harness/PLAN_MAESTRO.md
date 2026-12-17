@@ -169,7 +169,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | R04 | Revisión por paso v2 (Merkle, coexiste con la v1), `creator_step_invalidated_v1` y `lf_creator_pinned_context_v2` | #6040 | PUBLICADO (2026-12-16) | R03 | — |
 | DOC | Documentación de consumo: reglas_como_datos y creator_flexible | #6043, #6044 | PUBLICADO (2026-12-16) | — | Completar las respuestas de ejemplo en el PR de cada pieza siguiente |
 | PM | Este plan maestro (estado vivo en el Issue #6045) | #6046 | PUBLICADO (2026-12-16) | — | — |
-| P2c | Las 3 reglas ENF_CI_* propuestas, juzgadas y promovidas por Issue (sombra de 14 días) | Issues | PENDIENTE | P2b, P2j | Orden §9.1 |
+| P2c | Administración de ENF_CI_* por Issue | #6067, #6068, #6069 | EN REVISIÓN | P2b, P2j | Tres CANDIDATA v1. Recibos 23032–23034. Falta juicio independiente para cada paquete. [Detalle](consumo/reglas_como_datos.md#p2c) |
 | P3 | D06 consume paquete MODULO.D06, sombra, efectos, E5, G05 y recibo | #6051 / Issue #6050 | PUBLICADO (candidato aislado; merge 32cac37b) | P2b, P2j publicados | P3b instala transición oficial; P2c para reglas |
 | P3b | Transición oficial y recorder; CI leída por servidor y G05, ticks automáticos, salida CORREGIR con plazo | #6055 / Issue #6054 | PUBLICADO (merge 85cfaed3, Train R50026237142; Edge 50026535754) | #6051 publicado | P2c separado |
 | D07c | D06 → D07: primero D07c.3 enlace normativo y readback; después D07c.1 localización/investigación (#5955/#5998) y D07c.2 continuidad/PASE (#5998/#6001/#6002/#6023) | #6058 / Issue #6056 | EN REVISIÓN — CORREGIR, reparación y retorno PG17; checkpoint de transporte y catálogo de errores candidatos; dos semillas por Train | P3b | PG17/PASE 50135178053 (`d1ed5f81`), 44/45 checks a la espera del receptor nativo (EVALUATE: corregir referencia no registrada): orden y claim del dueño, sucesión simulada HEAD/run, verde con presupuesto conservado, agotamiento y plazo con BLOCK canónico acreditados; el fallback de transporte solo conserva checkpoint. Pendientes readback persistente post-Train y conexión del aprendizaje operativo; no publicar. P2c preparado aparte, sombra de 14 días. [Guía](consumo/d07_reparacion.md). |
@@ -299,9 +299,9 @@ Todas empiezan con `[AAAA-MM-DD HH:MM Lima]` y con: "Lee docs/harness/PLAN_MAEST
 
 **9.1 Chat Reglas: P2c, reglas de CI en sombra**
 > #6037 y #6041 están publicados. Ejecuta el procedimiento de `sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/`:
-> 1. Abre los 3 Issues de propuesta (ENF_CI_PENDING, ENF_CI_STALLED y ENF_CI_REJECTED) con la etiqueta lf-profile-resume-governed, desde la cuenta del dueño.
-> 2. Deja listos los 3 payloads de juicio, con un juez distinto de GPT.
-> 3. Después del juicio, deja listos los de promover.
+> 1. Recupera #6067, #6068 y #6069 y comprueba los recibos G05 de propuesta contra el estado vigente. No repitas las propuestas ni las reetiquetes.
+> 2. Recupera los juicios existentes o solicita a CLAUDE los pendientes sobre cada package_sha256 con la rúbrica activa. Verifica JUICIO_REGISTRADO y el juicio persistido.
+> 3. Solo con PASS vigente y autorización vigente del dueño, promueve por Issue y verifica fechas, plazo de 14 días y evidencia de sombra de D06 sin efectos anticipados.
 >
 > Devuelve el readback de cada paso: recibo G05, publicada_desde y exigible_desde (+14 días). Actualiza docs/harness/consumo/reglas_como_datos.md y la §6 del plan maestro. Responde con los números de Issue y el readback.
 

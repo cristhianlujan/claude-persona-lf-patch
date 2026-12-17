@@ -3,7 +3,7 @@
 ## 0. Encabezado
 
 **Pieza:** Núcleo normativo / reglas como datos (PDP y PEP).  
-**Documento:** v2.1 · 2026-12-16, Lima · PR de documentación [#6043](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6043).  
+**Documento:** v2.2 · 2026-12-17, Lima. El corte P2c actualiza el estado de las referencias históricas del 16 de diciembre.
 **Origen publicado:** #5698 merge 52e816f4 (paquete), #6031 merge 7b0761ef, #6032 merge 7e1a552e, #6033 merge 406f80f9.  
 **Control de auditoría 9:** plantilla obligatoria. Cada PR siguiente que modifique esta pieza actualiza esta referencia, estados y evidencia en su mismo diff. No aprobar sin documentación de consumo.
 
@@ -12,9 +12,24 @@
 | [#6031](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6031) P1 | PUBLICADA. Migración 20261216230000: efectos ESPERAR/CORREGIR, catálogo de errores con acción, nodos PEP. |
 | [#6032](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6032) P1b | PUBLICADA. Migración 20261216232000: control de código de resultado, contradicción y reporte íntegro. |
 | [#6033](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6033) P2 | PUBLICADA. Migración 20261216234500: administración por Issue/OIDC, G05 y auditoría. Instalación no equivale a acreditación live de cada operación. |
-| [#6037](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6037) P2b | **PENDIENTE DE PUBLICACIÓN**, candidato `f5269857d2ff4676bb68aa6682053c9fe41ee0f1`, migración 20261217004500. Observación CI, catálogo y tres payloads; instalarlos no publica las reglas. |
-| [#6041](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6041) P2a | **PENDIENTE DE PUBLICACIÓN**, candidato `e0db8c70e21596f1e7c63b83e3125cf37a7780ed`, migración 20261217014500. Operación juzgar; después de #6037, sincronizar y probar preservación completa de G05. |
-| P3 | DISEÑO ACEPTADO, no construido ni activo. Corte solo al drenar ejecuciones, CLAIM y leases de revisión anterior. |
+| [#6037](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6037) P2b | PUBLICADA. Migración 20261217004500, observación CI, catálogo y tres propuestas. |
+| [#6041](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6041) P2j | PUBLICADA. Migración 20261217042000, juicio independiente. |
+| P3 / P3b | Publicados #6051 y #6055. Falta acreditar el consumo de estas tres versiones en sombra. |
+
+<a id="p2c"></a>
+### P2c · Corte del 17 de diciembre de 2026
+
+Las tres reglas son CANDIDATA v1 con proponente GPT, impacto REVISAR y plazo de 14 días. En las tres, `publicada_desde` y `exigible_desde` son NULL. El plazo aún no corre. ETAPA.ADMISION aplica por HEREDA a MODULO.D06. La herencia identifica el alcance y queda pendiente el recibo de consumo sin efectos.
+
+| Regla | Propuesta | Evento G05 y run OIDC (intento 1) | package_sha256 |
+|---|---|---|---|
+| ENF_CI_PENDING | [#6067](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6067) | [23032](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50146674340) | `ba8570be7c413453c5a777d4b5d7e7b54460978f55f09707ca0f2a1cc7e9ce7c` |
+| ENF_CI_STALLED | [#6068](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6068) | [23033](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50146947415) | `92841e99a6d81eea993006a8accb9297830b6f81a1c15de8ef6a196ae3223b63` |
+| ENF_CI_REJECTED | [#6069](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6069) | [23034](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50147172950) | `5b31615ef8bbdd63beada51c86c8467a1cf25fda2530c3652016556c2277859e` |
+
+Los tres recibos coinciden con lf_eventos. Las 16 pruebas registradas reproducen los resultados esperados. Con NUCLEO.CI_STALL_AFTER_SECONDS en 1800, PENDING espera ante UNDETERMINED o NONTERMINAL por debajo del umbral. STALLED pide corregir por D07 desde el umbral para NONTERMINAL. REJECTED pide corregir según el informe del rechazo terminal de PASE. TERMINAL_PASS no activa ninguna.
+
+No repetir propuestas. Antes de juzgar, releer estado, paquete, rúbrica y juicios. Al corte hay cero juicios. CLAUDE debe emitir cada evaluación independiente sobre el hash de paquete. Seguir §3.1 solo con juicio vigente, decisión aplicable y autorización del dueño para promover. Verificar por versión las fechas separadas por 14 días y la observación de D06 sin aplicar efectos.
 
 
 
@@ -1336,6 +1351,7 @@ Tras promoción inmediata exigir publicada, plazo_ok y en_sombra verdaderos, ETA
 | v1.0 | #6043 / 9ea4a9e2 | Ocho secciones, catálogo y receta CI, primera documentación. |
 | v2.0 | #6043 / este commit | Plantilla API 0–5; firmas/ACL, parámetros, respuesta, errores por interfaz, ejemplos y evidencia PG17/readback; corrección de hash de deprecación. |
 | v2.1 | #6043 / este commit | Respuestas reales recuperadas de logs, sin proyección de campos superiores; capturas no disponibles marcadas pendientes con receta de recuperación. |
+| v2.2 | P2c · #6067–6069 | Propuestas y recibos cotejados con Actions y Núcleo. |
 | Siguiente | #6037 / #6041 / P3 | Actualizar esta referencia con estado efectivo, compatibilidad G05, ejemplos reales y recibos acreditados en cada PR; no anticipar publicación. |
 
 Fuentes: [P1](../../../supabase/migrations/20261216230000_lf_nucleo_rules_as_data_p1_v1.sql), [P1b](../../../supabase/migrations/20261216232000_lf_nucleo_rules_as_data_p1b_v1.sql), [P2](../../../supabase/migrations/20261216234500_lf_nucleo_rules_as_data_oidc_v1.sql), [MN2](../../../supabase/migrations/20261210121000_lf_nucleo_plataforma_aplicabilidad_autonoma_v1.sql), [MN2 tests](../../../sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql), [estándar](../../lf_construction_standard_v1.md).
