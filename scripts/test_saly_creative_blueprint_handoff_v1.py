@@ -1023,7 +1023,7 @@ class BlueprintTest(unittest.TestCase):
             packet=fn(receiver,task,{"request_path":order,"identity_path":identity_path})
         p=packet["payload"]
         self.assertEqual(p["schema"],"SALY_OBJECTIVE_CHAIN_REQUEST_V2")
-        self.assertEqual(p["stages"],["COPY","STRATEGY","ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT","SPECIALIZED_REVIEW"])
+        self.assertEqual(p["stages"],["COPY","LANGUAGE_REVIEW","STRATEGY","ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT","SPECIALIZED_REVIEW"])
         cr=p["copy_request"]; idn=p["identity"]; trace=[cr["payload"]["schema"]]
         self.assertEqual(cr["payload"]["order"],source["commercial_order"])
         self.assertEqual({k:v["max_chars"] for k,v in cr["payload"]["slots"].items()},SLOT_LIMITS)
@@ -1041,15 +1041,24 @@ class BlueprintTest(unittest.TestCase):
             "pending":["Costo del adelanto: el pedido no lo da y no se menciona."]}
         written=accept_copy(cr,copy_response)
         self.assertEqual(written["brief"],{**source["commercial_order"],**copy_response["copy"]})
-        # Strategy receives the texts native GPT just wrote, not texts from a file.
-        sr=strategy_packet(written["brief"],[1080,1350]); trace.append(sr["payload"]["schema"])
+        # Native GPT reads the texts as the worker would; nothing to correct here.
+        from saly_language_review_v1 import language_review_packet, accept_language_review
+        lr=language_review_packet(cr,written); trace.append(lr["payload"]["schema"])
+        self.assertEqual(lr["payload"]["findings"],[])
+        review_response={"schema":"SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1","request_sha256":lr["sha256"],
+            "reading":"Un trabajador entiende que puede pedir una parte de lo ya trabajado para un gasto antes de cobrar.",
+            "issues":[],"verdict":"APPROVED","copy":dict(copy_response["copy"]),"pending":[]}
+        reviewed=accept_language_review(lr,review_response)
+        self.assertEqual(reviewed["brief"],written["brief"])
+        # Strategy receives the reviewed texts native GPT just wrote, not texts from a file.
+        sr=strategy_packet(reviewed["brief"],[1080,1350]); trace.append(sr["payload"]["schema"])
         strategy_response={**v3["strategy_response_unbound"],"request_sha256":sr["sha256"]}
         strategy=accept_strategy(sr,strategy_response)
         er=request_art_exploration(strategy,idn,skills=True); trace.append(er["payload"]["schema"])
         exploration_response={**v3["exploration_response_unbound"],"request_sha256":er["sha256"]}
         sel=request_art_selection(strategy,idn,accept_art_exploration(er,exploration_response)); trace.append(sel["payload"]["schema"])
         selection_response={**v3["selection_response_unbound"],"request_sha256":sel["sha256"]}
-        chain={"copy_response":copy_response,"strategy_response":strategy_response,
+        chain={"copy_response":copy_response,"language_review_response":review_response,"strategy_response":strategy_response,
                "exploration_response":exploration_response,"selection_response":selection_response}
         blueprint=bridge["chain_blueprint"](packet,chain); trace.append(blueprint["payload"]["schema"])
         self.assertEqual(blueprint["payload"]["strategy"]["brief"],written["brief"])
@@ -1067,13 +1076,19 @@ class BlueprintTest(unittest.TestCase):
         self.assertEqual(r2["blueprint_request_sha256"],blueprint["sha256"])
         restored=unpack(json.loads(canonical(pack(two))))
         self.assertEqual(restored,two)
-        # The copy stage cannot be skipped or answered against another request.
-        with self.assertRaisesRegex(ValueError,"SALY_CHAIN_STAGES_REQUIRED"):
-            bridge["chain_blueprint"](packet,{k:v for k,v in chain.items() if k!="copy_response"})
+        # The copy and language-review stages cannot be skipped or answered against another request.
+        for skipped in ("copy_response","language_review_response"):
+            with self.assertRaisesRegex(ValueError,"SALY_CHAIN_STAGES_REQUIRED"):
+                bridge["chain_blueprint"](packet,{k:v for k,v in chain.items() if k!=skipped})
         wrong=copy.deepcopy(chain); wrong["copy_response"]["request_sha256"]="0"*64
         with self.assertRaisesRegex(ValueError,"COPY_RESPONSE_BINDING"): bridge["chain_blueprint"](packet,wrong)
-        # Changing a written text changes the strategy request, so the old strategy answer no longer binds.
+        # Changing a written text changes the review request, so the old review answer no longer binds.
         wrong=copy.deepcopy(chain); wrong["copy_response"]["copy"]["kicker"]="Otra frase"
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_RESPONSE_BINDING"): bridge["chain_blueprint"](packet,wrong)
+        # Changing the reviewed copy changes the strategy request, so the old strategy answer no longer binds.
+        wrong=copy.deepcopy(chain); wrong["language_review_response"]["copy"]["kicker"]="Otra frase"
+        wrong["language_review_response"].update(verdict="REVISED",issues=[{"slot":"kicker","original":"Antes de tu pago",
+            "problem":"Prueba de cambio.","kind":"CLARITY","revised":"Otra frase"}])
         with self.assertRaisesRegex(ValueError,"STRATEGY_RESPONSE_BINDING"): bridge["chain_blueprint"](packet,wrong)
         # Mechanical claim guards: promises and figures the order does not support are refused.
         for slot,text,code in (("helper","Aprobación garantizada para todos.","COPY_RISKY_CLAIM"),
@@ -1086,8 +1101,9 @@ class BlueprintTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"COPY_CLAIM_SOURCE_MISSING"): accept_copy(cr,bad)
         with self.assertRaisesRegex(ValueError,"SALY_COPY_CHAIN_ORDER_FIELDS"):
             bridge["copy_chain_request"]({**source,"brief":{}},idn)
-        self.assertEqual(trace,["SALY_CREATIVE_COPY_REQUEST_V1","SALY_CREATIVE_STRATEGY_REQUEST_V1",
-            "SALY_ART_EXPLORATION_REQUEST_V3","SALY_ART_SELECTION_REQUEST_V3","SALY_ART_BLUEPRINT_REQUEST_V2",trace[5]])
+        self.assertEqual(trace,["SALY_CREATIVE_COPY_REQUEST_V1","SALY_CREATIVE_LANGUAGE_REVIEW_REQUEST_V1",
+            "SALY_CREATIVE_STRATEGY_REQUEST_V1","SALY_ART_EXPLORATION_REQUEST_V3","SALY_ART_SELECTION_REQUEST_V3",
+            "SALY_ART_BLUEPRINT_REQUEST_V2",trace[6]])
         print("SALY_P5_COPY_CHAIN_TRACE="+json.dumps({"stages":trace,"states":[r1["state"],r2["state"]],
             "copy":copy_response["copy"],"request_sha256":packet["sha256"],
             "blueprint_request_sha256":blueprint["sha256"]},ensure_ascii=False))
@@ -1132,6 +1148,13 @@ class BlueprintTest(unittest.TestCase):
                       {"claim":"SALY es una fintech de adelantos de sueldo","source":"company"}],
             "pending":["Condiciones del adelanto: la ficha las tiene pendientes y no se mencionan."]}
         written=accept_copy(cr,copy_response)
+        from saly_language_review_v1 import language_review_packet, accept_language_review
+        lr=language_review_packet(cr,written)
+        self.assertEqual(lr["payload"]["company"],company)
+        review_response={"schema":"SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1","request_sha256":lr["sha256"],
+            "reading":"Se entiende como una parte del sueldo ya trabajado para un gasto antes de cobrar.",
+            "issues":[],"verdict":"APPROVED","copy":dict(copy_response["copy"]),"pending":[]}
+        accept_language_review(lr,review_response)
         sr=strategy_packet(written["brief"],[1080,1350],idn["company"])
         self.assertEqual(sr["payload"]["company"],company)
         self.assertNotEqual(sr["sha256"],strategy_packet(written["brief"],[1080,1350])["sha256"])
@@ -1142,7 +1165,7 @@ class BlueprintTest(unittest.TestCase):
         exploration_response={**v3["exploration_response_unbound"],"request_sha256":er["sha256"]}
         sel=request_art_selection(strategy,idn,accept_art_exploration(er,exploration_response))
         selection_response={**v3["selection_response_unbound"],"request_sha256":sel["sha256"]}
-        chain={"copy_response":copy_response,"strategy_response":strategy_response,
+        chain={"copy_response":copy_response,"language_review_response":review_response,"strategy_response":strategy_response,
                "exploration_response":exploration_response,"selection_response":selection_response}
         blueprint=bridge["chain_blueprint"](packet,chain)
         self.assertEqual(blueprint["payload"]["identity"]["company"],company)
@@ -1179,6 +1202,81 @@ class BlueprintTest(unittest.TestCase):
         print("SALY_P5_COMPANY_CHAIN_TRACE="+json.dumps({"profile_sha256":company["profile_sha256"],
             "states":[r1["state"],r2["state"]],"request_sha256":packet["sha256"],
             "blueprint_request_sha256":blueprint["sha256"]},ensure_ascii=False))
+
+    def test_language_review_reads_copy_as_the_worker(self):
+        # Texts Cristhian pasted on 17/12 (titular, complemento, CTA, condición); kicker and badge come
+        # from the concept he pasted, the label is the product. The review answers are fixtures written
+        # in the reviewer role for the test, not GPT output; the mechanical readings are code.
+        from saly_copywriter_v1 import copy_packet, accept_copy
+        from saly_company_profile_v1 import company_context
+        from saly_language_review_v1 import language_review_packet, accept_language_review, findings
+        source=json.loads((ROOT/"sandbox_runs/saly_v04_final/saly_p5_objective_order_v2_company.json").read_bytes())
+        company=company_context(source["company_profile"],source="PINNED_EXPORT_OFFLINE")
+        order={"objective":"Comunicar que los trabajadores de empresas con convenio pueden acceder a parte de su sueldo ya trabajado antes del día de pago.",
+               "audience":"Trabajadores de empresas con convenio con SALY."}
+        before={"label":"Adelanto de sueldo","kicker":"Tu esfuerzo de hoy","headline":"Tu sueldo,",
+            "emphasis":"antes del día de pago.","body":"Accede a parte de lo que ya trabajaste.",
+            "badge":"Disponible hoy","cta":"Solicítalo en la app SALY",
+            "helper":"Disponible para trabajadores de empresas con convenio."}
+        cr=copy_packet(order,[1080,1350],company)
+        response={"schema":"SALY_CREATIVE_COPY_RESPONSE_V1","request_sha256":cr["sha256"],
+            "angles":["Tu esfuerzo de hoy, disponible hoy","Antes del día de pago"],"selected":"Tu esfuerzo de hoy, disponible hoy",
+            "rationale":"Concepto pegado por el propietario.","promise":"Accede a parte de lo que ya trabajaste antes del día de pago.",
+            "objections":["¿Es un préstamo?"],"copy":before,
+            "claims":[{"claim":"Trabajadores de empresas con convenio","source":"objective"}],"pending":[]}
+        # His CTA has 25 characters; the slot takes 24, so the copy step already refuses it.
+        with self.assertRaisesRegex(ValueError,"COPY_SLOT_TEXT:cta"): accept_copy(cr,response)
+        before["cta"]="Pídelo en la app SALY"
+        written=accept_copy(cr,response)
+        lr=language_review_packet(cr,written)
+        self.assertEqual([(f["slot"],f["code"]) for f in lr["payload"]["findings"]],
+                         [("body","AMBIGUOUS_A_PARTE"),("headline","WHOLE_SALARY_PROMISE")])
+        def answer(verdict,issues,texts):
+            return {"schema":"SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1","request_sha256":lr["sha256"],
+                    "reading":"Un trabajador lo lee rápido en su celular.","issues":issues,"verdict":verdict,
+                    "copy":texts,"pending":[]}
+        def issue(slot,kind,problem,revised):
+            return {"slot":slot,"original":before[slot],"problem":problem,"kind":kind,"revised":revised}
+        after={**before,"headline":"Una parte de tu sueldo,","body":"Accede a una parte de lo que ya trabajaste.",
+               "badge":"Sueldo ya trabajado"}
+        good=[issue("headline","OVERPROMISE","«Tu sueldo, antes del día de pago» se lee como el sueldo completo; SALY adelanta una parte de lo ya trabajado.",after["headline"]),
+              issue("body","AMBIGUITY","«a parte de» se oye como «aparte», como si fuera algo adicional al sueldo.",after["body"]),
+              issue("badge","OVERPROMISE","«Disponible hoy» se lee como dinero seguro hoy; la ficha dice que se retira según la disponibilidad.",after["badge"])]
+        # Approving, or fixing only one reading, leaves a mechanical reading unanswered.
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_FINDING_IGNORED:AMBIGUOUS_A_PARTE"):
+            accept_language_review(lr,answer("APPROVED",[],before))
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_FINDING_IGNORED:AMBIGUOUS_A_PARTE"):
+            accept_language_review(lr,answer("REVISED",[good[0]],{**before,"headline":after["headline"]}))
+        # A correction that keeps the problem, or a change without its reason, is refused.
+        still=issue("body","AMBIGUITY","Se cambia el orden.","Accede aparte a lo que ya trabajaste.")
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_FINDING_LEFT:AMBIGUOUS_A_PARTE"):
+            accept_language_review(lr,answer("REVISED",[good[0],still],{**after,"badge":before["badge"],"body":still["revised"]}))
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_UNEXPLAINED_CHANGE"):
+            accept_language_review(lr,answer("REVISED",good[:2],after))
+        # Words the profile rules out of public pieces cannot come in through the review.
+        for slot,text,code in (("helper","Sin intereses, para trabajadores con convenio.","PROHIBITED:sin intereses"),
+                               ("label","Modalidad STEPS","INTERNAL_NAME:STEPS"),
+                               ("badge","Sin trámites","PROHIBITED:sin trámites")):
+            bad={**after,slot:text}; extra=[i for i in good if i["slot"]!=slot]+[issue(slot,"CLARITY","Prueba.",text)]
+            with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_FINDING_LEFT:"+code):
+                accept_language_review(lr,answer("REVISED",extra,bad))
+        bad={**after,"badge":"Hasta S/ 500"}
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_UNSUPPORTED_FIGURE"):
+            accept_language_review(lr,answer("REVISED",good[:2]+[issue("badge","CLARITY","Prueba.","Hasta S/ 500")],bad))
+        # Sending it back to the copy step stops the chain; a tampered request is refused.
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_RETURNED_TO_COPY"):
+            accept_language_review(lr,answer("RETURN_TO_COPY",[issue(s_,"OVERPROMISE","Ángulo a revisar.",before[s_]) for s_ in ("headline","body")],before))
+        forged=copy.deepcopy(lr); forged["payload"]["findings"]=[]
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_PACKET_CHANGED"):
+            accept_language_review(forged,answer("APPROVED",[],before))
+        reviewed=accept_language_review(lr,answer("REVISED",good,after))
+        self.assertEqual(reviewed["verdict"],"REVISED")
+        self.assertEqual(reviewed["brief"],{**order,**after})
+        self.assertEqual(findings(after,[]),[])
+        self.assertNotEqual(strategy_packet(reviewed["brief"],[1080,1350],company)["sha256"],
+                            strategy_packet(written["brief"],[1080,1350],company)["sha256"])
+        print("SALY_LANGUAGE_REVIEW_TRACE="+json.dumps({"findings":[f["code"] for f in lr["payload"]["findings"]],
+            "changes":[{"slot":i["slot"],"before":i["original"],"after":i["revised"]} for i in good]},ensure_ascii=False))
 
     def test_company_profile_verified_once_per_fingerprint(self):
         # The run reads the profile once; later stages compare against the verified copy and

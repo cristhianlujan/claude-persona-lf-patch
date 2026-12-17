@@ -21,6 +21,7 @@ from saly_creative_blueprint_handoff_v1 import (
 )
 from saly_visual_director_v44 import strategy_packet, accept_strategy
 from saly_copywriter_v1 import copy_packet, accept_copy
+from saly_language_review_v1 import language_review_packet, accept_language_review
 from saly_company_profile_v1 import company_context
 
 BASE = "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/"
@@ -34,10 +35,11 @@ CHAIN_ORDER = "SALY_OBJECTIVE_CHAIN_ORDER_V1"
 CHAIN_REQUEST = "SALY_OBJECTIVE_CHAIN_REQUEST_V1"
 CHAIN_STAGES = ("STRATEGY", "ART_EXPLORATION_V3", "ART_SELECTION_V3",
                 "ART_BLUEPRINT", "SPECIALIZED_REVIEW")
-# Objective-only order: native GPT writes the texts first, then the same chain follows.
+# Objective-only order: native GPT writes the texts first, reviews their language as the
+# worker would read them, then the same chain follows.
 COPY_CHAIN_ORDER = "SALY_OBJECTIVE_CHAIN_ORDER_V2"
 COPY_CHAIN_REQUEST = "SALY_OBJECTIVE_CHAIN_REQUEST_V2"
-COPY_CHAIN_STAGES = ("COPY",) + CHAIN_STAGES
+COPY_CHAIN_STAGES = ("COPY", "LANGUAGE_REVIEW") + CHAIN_STAGES
 
 
 def require(ok, code):
@@ -138,13 +140,17 @@ def chain_blueprint(packet, chain):
     p = packet["payload"]
     stages = {"strategy_response", "exploration_response", "selection_response"}
     copy_first = p["schema"] == COPY_CHAIN_REQUEST
-    require(isinstance(chain, dict) and set(chain) == (stages | {"copy_response"} if copy_first else stages),
+    require(isinstance(chain, dict)
+            and set(chain) == (stages | {"copy_response", "language_review_response"} if copy_first else stages),
             "SALY_CHAIN_STAGES_REQUIRED")
     identity = p["identity"]
     if copy_first:
-        # The strategy request is derived from the texts native GPT just wrote.
+        # Native GPT reviews the language of the texts it just wrote; the strategy request is
+        # derived from the reviewed texts.
         written = accept_copy(p["copy_request"], chain["copy_response"])
-        strategy_request = strategy_packet(written["brief"], [1080, 1350], identity.get("company"))
+        reviewed = accept_language_review(language_review_packet(p["copy_request"], written),
+                                          chain["language_review_response"])
+        strategy_request = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"))
     else:
         strategy_request = p["strategy_request"]
     strategy = accept_strategy(strategy_request, chain["strategy_response"])
