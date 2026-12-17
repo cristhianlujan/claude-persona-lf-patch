@@ -2,7 +2,7 @@
 
 **Fuente única de verdad** para continuar la construcción desde cualquier chat (Claude o GPT) sin reinterpretar. Este documento manda sobre conversaciones, handoffs y notas sueltas. Si algo de aquí contradice un chat, gana este documento; si está desactualizado, se corrige en un PR antes de seguir.
 
-- Última actualización: 2026-12-16 23:55 Lima (UTC−5).
+- Última actualización: 2026-12-17 02:20 Lima (UTC−5).
 - Estado vivo (qué está en curso hoy): Issue **#6045 "Plan maestro Harness"** (fijado).
 - Repo: `cristhianlujan/claude-persona-lf-patch`. Supabase: proyecto `mhwmirqcgxxukpctffuv`.
 - Anexos en este repo:
@@ -153,6 +153,8 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 
 **Prioridad del dueño (2026-12-16 23:15 Lima):** terminar de publicar lo aprobado (#6041, #6038, #6040, #6043/#6044) → P2c → **P3 → P4 → P5** (enforcement y ejecución de agentes sin "continuar"; ahorra tokens y deja ver si el sistema construye bien) → R09 → R05 → R07. Lo que sigue en la tabla está en ese orden.
 
+**Regla del dueño (2026-12-17 02:17 Lima):** desde que P3b esté publicado, el resto del plan se construye bajo el enforcement. Cada pieza corre como ejecución del Harness: D06 despacha y continúa, y D07 repara. Cada PR trae su verificación de que el enforcement funcionó (recibos de D06 y D07 de esa construcción). D07 avanza de la mano con D06 (fila D07c).
+
 | Orden | Pieza | PR | Estado | Depende de | Siguiente acción |
 |---|---|---|---|---|---|
 | P1 | E1 a E3: efectos ESPERAR y CORREGIR, códigos por familia, nodos MODULO.* | #6031 | PUBLICADO | — | — |
@@ -169,6 +171,8 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | PM | Este plan maestro (estado vivo en el Issue #6045) | #6046 | PUBLICADO (2026-12-16) | — | — |
 | P2c | Las 3 reglas ENF_CI_* propuestas, juzgadas y promovidas por Issue (sombra de 14 días) | Issues | PENDIENTE | P2b, P2j | Orden §9.1 |
 | P3 | D06 consume el paquete de MODULO.D06 (heredado de ETAPA.ADMISION); sombra, efectos, E5, G05 y recibo | #6051 / Issue #6050 | EN REVISIÓN; separado de #6026, no publicado | P2b, P2j publicados; P2c solo para activación de reglas | Revalidar 12/12 y checks del HEAD propio; PR sucesor para migración y conexión Edge/recorder oficial; OK del dueño antes de Train |
+| P3b | Activación productiva de P3: migración `*_lf_d06_package_enforcement_v1` y la transición oficial `lf_execution_transition_decide_v1`, que consume la observación de CI autenticada, interpreta los efectos y registra el recibo; sin reglas publicadas, el comportamiento es idéntico | — | EN CONSTRUCCIÓN (GPT) | #6051 | Tras el Train, readback en vivo con una corrida real de D06 |
+| D07c | **D07 de la mano con D06:** integrar los candidatos ya calificados (#5955 localización exacta, #5998 investigación causal, #6001/#6002 continuidad del sucesor, #6023 recuperación desde PASE) reconciliados con main, y que D07 consuma la acción CORREGIR del Núcleo como orden de reparación acotada, con recibo y readback | #5955, #5998, #6001, #6002, #6023 | PENDIENTE (prioridad, junto a P3b) | P3b | Reconciliar con main y calificar en un PR por pieza |
 | P4 | Validación en vivo: D06 corre por paso los mismos validadores de PASE, según el nodo | — | PENDIENTE (prioridad 2) | P3 | Orden §9.4 |
 | P5 | **Trabajo de agentes externos como ejecución del Harness** (aprobado por el dueño 2026-12-16 23:15 Lima): cualquier agente (GPT, Claude, Codex u otro) y cualquier operación corre como ejecución con carril declarado; D06 la despacha y continúa, D07 la repara; sin "continuar" humano | — | PENDIENTE (prioridad 3) | P3, P4 | Orden §9.5 |
 | DOCX | **Documentación centralizada:** un solo árbol `docs/harness/` con `INDEX.md` generado desde el registro de componentes y el Núcleo (nunca a mano); cada componente o regla guarda en sus datos la ruta y la versión de su guía; validador determinista (sombra → exigible) que marca los huecos con su acción; migración de los documentos sueltos de /mnt/project-files al árbol | — | PENDIENTE (en paralelo, no compite con P3–P5) | P2a | Orden §9.6 |
