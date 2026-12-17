@@ -479,6 +479,1697 @@ class P5RunTest(unittest.TestCase):
                 self.assertEqual(len(out["image_qa_history"]),len(judged))
                 self.assertEqual(len([r for r in out["trace"] if r["stage"]=="IMAGE_GENERATION"]),len(seen))
 
+    def test_l07_chat_authored_responses_to_prompt(self):
+        """Fresh GPT responses to the reviewed contracts; no prior fixture or image invocation.
+
+        The CI binds each answer to the actual canonical request, so this demonstrates
+        acceptance of chat-authored content, not a live host callback or dispatch receipt.
+        """
+        import saly_p5_executor_v1 as executor
+        authored = json.loads(r'''{
+  "COPY": {
+    "schema": "SALY_CREATIVE_COPY_RESPONSE_V1",
+    "angles": [
+      "Autonomía sobre el salario ganado",
+      "Información del beneficio de empresa"
+    ],
+    "selected": "Autonomía sobre el salario ganado",
+    "rationale": "El primer enfoque explica el origen del dinero y el momento de acceso; el segundo por sí solo no distingue el adelanto de otros beneficios laborales.",
+    "promise": "Solicitar una parte del sueldo ya trabajado antes de la fecha de pago desde la aplicación, según disponibilidad.",
+    "objections": [
+      "¿Es todo mi sueldo?",
+      "¿Puedo solicitarlo antes del día de pago?",
+      "¿Mi empresa debe tener convenio?"
+    ],
+    "copy": {
+      "label": "Adelanto de sueldo",
+      "kicker": "Tu beneficio laboral",
+      "headline": "Adelanta parte del sueldo",
+      "emphasis": "que ya trabajaste.",
+      "body": "Desde la app SALY, solicita tu adelanto antes del día de pago.",
+      "badge": "Desde tu celular",
+      "cta": "Conoce SALY",
+      "helper": "Para trabajadores de empresas con convenio. Sujeto a disponibilidad."
+    },
+    "claims": [
+      {
+        "claim": "Parte del sueldo que ya trabajó, antes de la fecha de pago, mediante la app SALY.",
+        "source": "objective"
+      },
+      {
+        "claim": "Para empleados de empresas con convenio, según disponibilidad.",
+        "source": "company"
+      }
+    ],
+    "pending": [
+      "Tabla completa de comisiones y tope no confirmados; no comunicarlos."
+    ]
+  },
+  "LANGUAGE_REVIEW": {
+    "schema": "SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1",
+    "reading": "Si mi empleador tiene convenio, puedo pedir desde el celular una parte de lo que ya trabajé antes de que llegue el día de pago, según mi disponible.",
+    "issues": [],
+    "verdict": "APPROVED",
+    "copy": {
+      "label": "Adelanto de sueldo",
+      "kicker": "Tu beneficio laboral",
+      "headline": "Adelanta parte del sueldo",
+      "emphasis": "que ya trabajaste.",
+      "body": "Desde la app SALY, solicita tu adelanto antes del día de pago.",
+      "badge": "Desde tu celular",
+      "cta": "Conoce SALY",
+      "helper": "Para trabajadores de empresas con convenio. Sujeto a disponibilidad."
+    },
+    "pending": [
+      "La condición de disponibilidad debe permanecer visible. La pieza es candidata, no anuncio publicado."
+    ]
+  },
+  "STRATEGY": {
+    "schema": "SALY_CREATIVE_STRATEGY_RESPONSE_V1",
+    "audience_hypothesis": "Trabajador con convenio que conoce el día de pago pero todavía no sabe que puede solicitar parte del salario ganado; lectura rápida en celular.",
+    "alternatives": [
+      "Decisión cotidiana con autonomía",
+      "Explicación corporativa del beneficio"
+    ],
+    "selected": "Decisión cotidiana con autonomía",
+    "central_idea": "Lo que ya trabajaste puede ayudarte a atender una necesidad cotidiana antes del pago.",
+    "rationale": "El mensaje de acceso al salario ganado reduce la confusión con recibir el sueldo completo; el beneficio de empresa queda como contexto.",
+    "message_priority": [
+      "headline",
+      "emphasis",
+      "body",
+      "cta",
+      "helper",
+      "label",
+      "kicker",
+      "badge"
+    ],
+    "success_signal": "El trabajador identifica qué parte del sueldo puede solicitar, por qué canal y bajo qué condición general.",
+    "guardrails": [
+      "No añadir cifras ni garantías de acceso inmediato.",
+      "No convertir el adelanto en un premio por usar más.",
+      "Conservar los ocho literales y la condición de convenio y disponibilidad."
+    ]
+  },
+  "ART_EXPLORATION_V3": {
+    "schema": "SALY_ART_EXPLORATION_RESPONSE_V3",
+    "territories": [
+      {
+        "name": "La compra del día",
+        "concept": "Una compra de fruta al regresar del trabajo hace visible una decisión cotidiana, sin presentar el adelanto como rescate.",
+        "approach": "Fotografía documental en franja central entre dos áreas de lectura blancas.",
+        "benefit": "El gasto ordinario se entiende mediante una acción reconocible y el titular informa la alternativa.",
+        "risk": "La fruta puede dominar cromáticamente y acercar el anuncio al género retail.",
+        "counterfactual": "Si se mostrara efectivo o una billetera vacía, el mensaje parecería una urgencia de crédito.",
+        "narrative": "Un trabajador adulto escoge una manzana en un puesto de barrio con una actitud tranquila.",
+        "visual_structure": "Logo y titular arriba; escena central a sangre; explicación y acción abajo en columnas.",
+        "focal_element": "Mano del trabajador eligiendo una manzana.",
+        "knowledge_basis": {
+          "SALY_ATLAS": "APLICA: V13 y V14 describen sujeto y encuadre; V04 ordena tres franjas.",
+          "SALY_INTEGRAL_METHOD": "APLICA: la idea parte del acceso al salario ganado, no de una decoración financiera.",
+          "SALY_APPLICABILITY": "APLICA: se decide pertinencia de movimiento, iconos y materialidad antes de maquetar.",
+          "FACTORY_ART_METHOD": "APLICA: comparo columnas de lectura con fotografía central y conservo el marco editorial.",
+          "FACTORY_DIRECTOR": "APLICA: distribuyo identidad, relato y acción con funciones distintas.",
+          "FACTORY_COGNITION": "APLICA: la lectura rápida debe identificar parte del sueldo y condición de convenio."
+        },
+        "atlas_dimensions": [
+          "V01",
+          "V02",
+          "V03",
+          "V04",
+          "V05",
+          "V07",
+          "V08",
+          "V10",
+          "V13",
+          "V14",
+          "V15",
+          "V18",
+          "V19"
+        ],
+        "advertising_basis": {
+          "VISUAL_INTEGRATION": "La fotografía ocupa la misma anchura de la composición y comparte alineación con las franjas de lectura.",
+          "SPATIAL_DEPTH": "Manzana y mano delante; rostro y mercado en segundo y tercer plano.",
+          "SELECTIVE_FOCUS": "Mantener la mano y el rostro legibles, reduciendo detalle detrás.",
+          "GRAPHIC_NARRATIVE": "La compra es la metáfora visual; no necesita adornos que distraigan.",
+          "ADVERTISING_CTA": "Una única invitación verde al pie junto al cuerpo, sin fingir una pantalla."
+        }
+      },
+      {
+        "name": "El calendario en casa",
+        "concept": "Una composición editorial con una página de calendario sin números legibles y una bolsa de compra sugiere el intervalo antes del cobro.",
+        "approach": "Bodegón cenital de objetos sobre mesa clara con una columna tipográfica lateral.",
+        "benefit": "Enfatiza el momento de pago de manera simbólica sin depender de un retrato.",
+        "risk": "El calendario puede inducir fechas concretas o perder la dimensión humana.",
+        "counterfactual": "Un calendario con fecha resaltada convertiría la información en una promesa temporal no autorizada.",
+        "narrative": "Los objetos de una jornada doméstica reúnen una compra y un calendario como recordatorio del ciclo de pago.",
+        "visual_structure": "Escena cenital parcial junto a una columna lateral de mensajes y franja inferior de acción.",
+        "focal_element": "Relación entre la bolsa de compra y la página de calendario.",
+        "knowledge_basis": {
+          "SALY_ATLAS": "APLICA: V11 orienta materialidad de papel y V12 textura de mesa.",
+          "SALY_INTEGRAL_METHOD": "APLICA: el relato parte de una relación temporal entre gasto y fecha de pago.",
+          "SALY_APPLICABILITY": "APLICA: se descartan dimensiones de retrato, interacción y profundidad atmosférica.",
+          "FACTORY_ART_METHOD": "APLICA: la composición lateral compara un bodegón con el texto en una retícula asimétrica.",
+          "FACTORY_DIRECTOR": "APLICA: el contraste entre papel y tipografía organiza una metáfora temporal.",
+          "FACTORY_COGNITION": "NO APLICA: no se dispone de evidencia de comprensión de esta metáfora antes de producirla."
+        },
+        "atlas_dimensions": [
+          "V01",
+          "V02",
+          "V03",
+          "V04",
+          "V05",
+          "V11",
+          "V12",
+          "V15",
+          "V18"
+        ],
+        "advertising_basis": {
+          "VISUAL_INTEGRATION": "Superficie clara común a los objetos y a la columna tipográfica.",
+          "SPATIAL_DEPTH": "Vista cenital plana, sombras suaves marcan los bordes del papel.",
+          "SELECTIVE_FOCUS": "Lectura de objetos por tamaño y contraste, sin desenfoque óptico.",
+          "GRAPHIC_NARRATIVE": "El calendario y bolsa constituyen una relación simbólica, no un icono de tiempo.",
+          "ADVERTISING_CTA": "Cierre tipográfico separado en franja horizontal al pie."
+        }
+      }
+    ]
+  },
+  "ART_SELECTION_V3": {
+    "schema": "SALY_ART_SELECTION_RESPONSE_V3",
+    "comparison": {
+      "message_fit": {
+        "preferred": "La compra del día",
+        "evidence": "La compra representa una necesidad ordinaria y no exige deducir una fecha concreta de un calendario."
+      },
+      "audience_connection": {
+        "preferred": "La compra del día",
+        "evidence": "La persona que elige una fruta conecta el beneficio con una acción humana; el bodegón es más abstracto."
+      },
+      "visual_differentiation": {
+        "preferred": "TIE",
+        "evidence": "Ambos se apartan de un mockup de app; uno mediante retrato documental, otro mediante un objeto simbólico."
+      },
+      "composition_potential": {
+        "preferred": "La compra del día",
+        "evidence": "Las tres franjas conservan anchura completa para titular y condición; la columna lateral del bodegón restringe la longitud del texto."
+      }
+    },
+    "selected": "La compra del día",
+    "selection_reason": "La persona y la decisión cotidiana sostienen el sentido de autonomía; la separación de texto y foto ayuda a leer el mensaje en móvil.",
+    "rejection_reasons": {
+      "El calendario en casa": "La metáfora temporal puede introducir una fecha no autorizada y el bodegón pierde la presencia del trabajador."
+    },
+    "anti_pattern_check": [
+      {
+        "signal_id": "VIDEO-03",
+        "risk": "Multiplicar antetítulos dentro de cápsulas podría fragmentar la lectura.",
+        "treatment": "Presentar categoría y antetítulo en tipografía abierta."
+      },
+      {
+        "signal_id": "VIDEO-07",
+        "risk": "La zona inferior podría parecer dos tarjetas de interfaz.",
+        "treatment": "Separar las columnas mediante alineación y espacio blanco."
+      },
+      {
+        "signal_id": "VIDEO-17",
+        "risk": "El puesto puede mostrar precios legibles sin respaldo.",
+        "treatment": "Encuadrar manos y fruta; mantener carteles y precios fuera de campo."
+      }
+    ]
+  },
+  "ART_BLUEPRINT": {
+    "schema": "SALY_ART_BLUEPRINT_RESPONSE_V2",
+    "concept": "Una compra de fruta al regresar del trabajo hace visible una decisión cotidiana, sin presentar el adelanto como rescate.",
+    "exploration": [
+      "La compra del día",
+      "El calendario en casa"
+    ],
+    "rationale": "Se conserva el relato humano y la estructura de la pieza ya mostrada como referencia, sin proponer cambios estéticos en una nueva imagen.",
+    "direction": {
+      "scene": "Trabajador adulto elige una manzana roja en un puesto de frutas de barrio, con gesto cotidiano y sereno.",
+      "style": "Fotografía documental de luz natural lateral, colores moderados y piel con textura natural.",
+      "background": "Plano blanco para el texto y fotografía central a sangre; separación limpia de las zonas.",
+      "typography": "Inter de peso fuerte en titular de dos líneas, pesos medios y regulares en apoyos, lectura izquierda.",
+      "hierarchy": "Titular primero, foto después, explicación y acción al pie; condición visible en una franja inferior.",
+      "visual_impact": "La mano y la manzana roja concentran el interés humano; la acción verde permanece como foco comercial."
+    },
+    "backdrop_role": "white",
+    "layers": [
+      {
+        "id": "scene",
+        "kind": "generated",
+        "box": [
+          0,
+          444,
+          1080,
+          616
+        ],
+        "instruction": "Franja fotográfica central a sangre, separada de las zonas de texto.",
+        "copy_keys": [],
+        "color_roles": [],
+        "font_weight": null,
+        "text_layout": null,
+        "resource": "Retrato documental horizontal de un trabajador peruano adulto con polo azul marino liso que elige una manzana roja en un puesto de frutas de barrio. El hombre aparece a la izquierda, mira el fruto con expresión serena; la mano y la manzana roja quedan en el primer plano. Cajas de fruta y racimos de plátanos a la derecha contextualizan una compra diaria. Fotografía de luz natural lateral con sombras suaves, color moderado y piel con textura natural. El fondo de la calle pierde detalle mediante profundidad de campo moderada; las manos, el fruto y el rostro conservan definición suficiente. Encuadre medio a la altura del torso, perspectiva plausible y anatomía natural. Fotografía central a sangre, borde superior e inferior recto, sin precios legibles, marca ajena, efectivo ni interfaces. La escena queda completamente libre de texto añadido."
+      },
+      {
+        "id": "logo",
+        "kind": "logo",
+        "box": [
+          72,
+          30,
+          240,
+          90
+        ],
+        "instruction": "Firma con el logo oficial recuperado, sin reinterpretarlo.",
+        "copy_keys": [],
+        "color_roles": [],
+        "font_weight": null,
+        "text_layout": null,
+        "resource": "OFFICIAL_LOGO"
+      },
+      {
+        "id": "label",
+        "kind": "text",
+        "box": [
+          590,
+          51,
+          418,
+          45
+        ],
+        "instruction": "Categoría informativa al margen derecho, sin cápsula.",
+        "copy_keys": [
+          "label"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 500,
+        "text_layout": {
+          "size_px": 30,
+          "line_height_px": 36,
+          "tracking_px": 0,
+          "align": "right",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null
+      },
+      {
+        "id": "kicker",
+        "kind": "text",
+        "box": [
+          56,
+          163,
+          968,
+          50
+        ],
+        "instruction": "Antetítulo abierto y alineado a la izquierda.",
+        "copy_keys": [
+          "kicker"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 500,
+        "text_layout": {
+          "size_px": 36,
+          "line_height_px": 44,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null
+      },
+      {
+        "id": "headline",
+        "kind": "text",
+        "box": [
+          56,
+          236,
+          968,
+          90
+        ],
+        "instruction": "Primera línea del titular de dos líneas, con peso fuerte y lectura izquierda.",
+        "copy_keys": [
+          "headline"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 700,
+        "text_layout": {
+          "size_px": 72,
+          "line_height_px": 84,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null
+      },
+      {
+        "id": "emphasis",
+        "kind": "text",
+        "box": [
+          56,
+          326,
+          968,
+          98
+        ],
+        "instruction": "Segunda línea de la misma idea, manteniendo escala y peso fuerte.",
+        "copy_keys": [
+          "emphasis"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 700,
+        "text_layout": {
+          "size_px": 76,
+          "line_height_px": 88,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null
+      },
+      {
+        "id": "body",
+        "kind": "text",
+        "box": [
+          70,
+          1090,
+          450,
+          150
+        ],
+        "instruction": "Explicación en columna izquierda del pie sobre blanco, con interlineado amplio.",
+        "copy_keys": [
+          "body"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 400,
+        "text_layout": {
+          "size_px": 32,
+          "line_height_px": 40,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "top",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "badge",
+        "kind": "text",
+        "box": [
+          600,
+          1090,
+          416,
+          46
+        ],
+        "instruction": "Apoyo de canal en una línea, centrado sobre la acción.",
+        "copy_keys": [
+          "badge"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 500,
+        "text_layout": {
+          "size_px": 30,
+          "line_height_px": 38,
+          "tracking_px": 0,
+          "align": "center",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null
+      },
+      {
+        "id": "action",
+        "kind": "cta",
+        "box": [
+          600,
+          1150,
+          416,
+          88
+        ],
+        "instruction": "Una superficie verde sólida, foco comercial a la derecha.",
+        "copy_keys": [
+          "cta"
+        ],
+        "color_roles": [
+          "cta",
+          "on_cta"
+        ],
+        "font_weight": 600,
+        "text_layout": {
+          "size_px": 38,
+          "line_height_px": 46,
+          "tracking_px": 0,
+          "align": "center",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null,
+        "cta_treatment": {
+          "mode": "FILLED",
+          "radius_px": 12,
+          "padding_x_px": 24,
+          "stroke_px": 0
+        }
+      },
+      {
+        "id": "helper",
+        "kind": "text",
+        "box": [
+          70,
+          1260,
+          940,
+          62
+        ],
+        "instruction": "Condición visible en una franja inferior, con ancho completo para lectura.",
+        "copy_keys": [
+          "helper"
+        ],
+        "color_roles": [
+          "secondary"
+        ],
+        "font_weight": 400,
+        "text_layout": {
+          "size_px": 24,
+          "line_height_px": 30,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "top",
+          "wrap": true
+        },
+        "resource": null
+      }
+    ],
+    "self_critique": "El titular de una línea necesita comprobar su ancho real al renderizar; la fruta puede saturar el área central. El plan reserva espacio y modera color, pero no acredita píxeles. No se solicita otra imagen.",
+    "artistic_vision": {
+      "territories": [
+        {
+          "name": "La compra del día",
+          "approach": "Fotografía documental en franja central entre dos áreas de lectura blancas.",
+          "benefit": "El gasto ordinario se entiende mediante una acción reconocible y el titular informa la alternativa.",
+          "risk": "La fruta puede dominar cromáticamente y acercar el anuncio al género retail.",
+          "counterfactual": "Si se mostrara efectivo o una billetera vacía, el mensaje parecería una urgencia de crédito."
+        },
+        {
+          "name": "El calendario en casa",
+          "approach": "Bodegón cenital de objetos sobre mesa clara con una columna tipográfica lateral.",
+          "benefit": "Enfatiza el momento de pago de manera simbólica sin depender de un retrato.",
+          "risk": "El calendario puede inducir fechas concretas o perder la dimensión humana.",
+          "counterfactual": "Un calendario con fecha resaltada convertiría la información en una promesa temporal no autorizada."
+        }
+      ],
+      "selected": "La compra del día",
+      "dimension_rationale": {
+        "scene": "La compra muestra una acción corriente sin dramatizar la necesidad.",
+        "style": "El registro documental evita una escena aspiracional desconectada del beneficio.",
+        "background": "Las dos zonas blancas reservan el contraste del copy fuera de la foto.",
+        "typography": "Dos líneas dominantes expresan una única promesa y los apoyos se subordinan.",
+        "hierarchy": "La acción se encuentra después de comprender el producto y su condición.",
+        "visual_impact": "El gesto humano genera interés y el verde localiza la invitación."
+      },
+      "source_use": {
+        "SALY_ATLAS": "APLICA: decisiones V01–V20 registradas con las capas que materializan cada pertinente.",
+        "SALY_INTEGRAL_METHOD": "APLICA: la tesis de autonomía se materializa en un acto de compra y texto informativo.",
+        "SALY_APPLICABILITY": "APLICA: quedan fuera animación, pictogramas, superficies reflectantes y ornamento sin función.",
+        "FACTORY_ART_METHOD": "APLICA: tres franjas definen una retícula con dos columnas inferiores.",
+        "FACTORY_DIRECTOR": "APLICA: la foto es relato, el encabezado expresa promesa y la zona baja cierra con acción.",
+        "FACTORY_COGNITION": "APLICA: el recorrido prioriza la comprensión y condición antes de concluir."
+      },
+      "limitations": [
+        "No se produjo imagen para esta corrida; comprobar legibilidad raster, color real y fidelidad del logo después."
+      ]
+    },
+    "reading_order": [
+      "headline",
+      "emphasis",
+      "scene",
+      "body",
+      "action",
+      "helper",
+      "label",
+      "kicker",
+      "badge",
+      "logo"
+    ],
+    "direction_bindings": {
+      "scene": [
+        {
+          "layer": "scene",
+          "field": "resource",
+          "source_excerpt": "elige una manzana roja en un puesto de frutas de barrio",
+          "layer_excerpt": "elige una manzana roja en un puesto de frutas de barrio"
+        }
+      ],
+      "style": [
+        {
+          "layer": "scene",
+          "field": "resource",
+          "source_excerpt": "luz natural lateral, colores moderados y piel con textura natural",
+          "layer_excerpt": "luz natural lateral con sombras suaves, color moderado y piel con textura natural"
+        }
+      ],
+      "background": [
+        {
+          "layer": "scene",
+          "field": "instruction",
+          "source_excerpt": "fotografía central a sangre",
+          "layer_excerpt": "Franja fotográfica central a sangre"
+        }
+      ],
+      "typography": [
+        {
+          "layer": "headline",
+          "field": "instruction",
+          "source_excerpt": "peso fuerte en titular de dos líneas",
+          "layer_excerpt": "titular de dos líneas, con peso fuerte y lectura izquierda"
+        }
+      ],
+      "hierarchy": [
+        {
+          "layer": "helper",
+          "field": "instruction",
+          "source_excerpt": "condición visible en una franja inferior",
+          "layer_excerpt": "Condición visible en una franja inferior"
+        }
+      ],
+      "visual_impact": [
+        {
+          "layer": "scene",
+          "field": "resource",
+          "source_excerpt": "La mano y la manzana roja concentran el interés humano",
+          "layer_excerpt": "la mano y la manzana roja quedan en el primer plano"
+        }
+      ]
+    },
+    "atlas_application": {
+      "V01": {
+        "status": "APLICA",
+        "decision": "La acción de elegir fruta relaciona la autonomía salarial con una compra ordinaria.",
+        "layers": [
+          "scene",
+          "headline"
+        ]
+      },
+      "V02": {
+        "status": "APLICA",
+        "decision": "La tinta oscura domina las letras y el verde de marca identifica la invitación.",
+        "layers": [
+          "headline",
+          "action"
+        ]
+      },
+      "V03": {
+        "status": "APLICA",
+        "decision": "Las áreas blancas mantienen contraste previsto sin texto sobre detalle fotográfico.",
+        "layers": [
+          "body",
+          "helper",
+          "headline"
+        ]
+      },
+      "V04": {
+        "status": "APLICA",
+        "decision": "Tres zonas horizontales y dos columnas en el pie organizan la retícula.",
+        "layers": [
+          "scene",
+          "body",
+          "action"
+        ]
+      },
+      "V05": {
+        "status": "APLICA",
+        "decision": "El enunciado usa mayor escala que la categoría, explicación y condición.",
+        "layers": [
+          "headline",
+          "emphasis",
+          "label",
+          "helper"
+        ]
+      },
+      "V06": {
+        "status": "NO_APLICA",
+        "decision": "No se añade un motivo propietario decorativo fuera de la firma oficial.",
+        "layers": []
+      },
+      "V07": {
+        "status": "APLICA",
+        "decision": "El borde recto de la foto define transición hacia los campos de lectura.",
+        "layers": [
+          "scene",
+          "body"
+        ]
+      },
+      "V08": {
+        "status": "APLICA",
+        "decision": "La iluminación lateral suave modela el rostro y evita dramatización.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "V09": {
+        "status": "NO_APLICA",
+        "decision": "No se proyectan sombras gráficas de cajas; la iluminación corresponde al entorno real.",
+        "layers": []
+      },
+      "V10": {
+        "status": "APLICA",
+        "decision": "Fruto y mano próximos, calle distante con menos detalle; perspectiva de torso.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "V11": {
+        "status": "NO_APLICA",
+        "decision": "No existe un dispositivo de marca o material de producto que demande reflejos controlados.",
+        "layers": []
+      },
+      "V12": {
+        "status": "NO_APLICA",
+        "decision": "No se agregan superficies de textura sintética ni gradientes de fondo editorial.",
+        "layers": []
+      },
+      "V13": {
+        "status": "APLICA",
+        "decision": "Trabajador adulto con ropa lisa, concentrado en una elección y sin posar a cámara.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "V14": {
+        "status": "APLICA",
+        "decision": "Plano medio horizontal dentro de franja central, con suficiente espacio para manos.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "V15": {
+        "status": "APLICA",
+        "decision": "Inter diferencia en peso la idea central y sus explicaciones.",
+        "layers": [
+          "headline",
+          "emphasis",
+          "body",
+          "kicker"
+        ]
+      },
+      "V16": {
+        "status": "NO_APLICA",
+        "decision": "No se necesitan pictogramas para explicar una acción ya enunciada.",
+        "layers": []
+      },
+      "V17": {
+        "status": "NO_APLICA",
+        "decision": "El soporte social estático no tiene animación ni estados interactivos.",
+        "layers": []
+      },
+      "V18": {
+        "status": "APLICA",
+        "decision": "Formato 4:5 y zona inferior legible dentro de límites de lienzo.",
+        "layers": [
+          "action",
+          "helper"
+        ]
+      },
+      "V19": {
+        "status": "APLICA",
+        "decision": "La foto preserva detalle de piel y color natural con postproducción contenida.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "V20": {
+        "status": "NO_APLICA",
+        "decision": "La imagen de esta corrida no se ha producido; el aprendizaje raster corresponde a revisión posterior.",
+        "layers": []
+      }
+    },
+    "advertising_facets": {
+      "VISUAL_INTEGRATION": {
+        "status": "APLICA",
+        "decision": "Franja central del mismo ancho que los dos planos blancos.",
+        "layers": [
+          "scene",
+          "headline",
+          "body"
+        ]
+      },
+      "SPATIAL_DEPTH": {
+        "status": "APLICA",
+        "decision": "Mano y fruto delante, rostro y calle en planos sucesivos.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "SELECTIVE_FOCUS": {
+        "status": "APLICA",
+        "decision": "Detalle útil del gesto y fondo de calle de menor nitidez.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "GRAPHIC_NARRATIVE": {
+        "status": "NO_APLICA",
+        "decision": "El gesto de compra ya comunica la tesis sin otro motivo gráfico.",
+        "layers": []
+      },
+      "ADVERTISING_CTA": {
+        "status": "APLICA",
+        "decision": "Una invitación verde vinculada a la explicación en el pie.",
+        "layers": [
+          "action",
+          "body"
+        ]
+      }
+    },
+    "anti_pattern_review": [
+      {
+        "signal_id": "VIDEO-03",
+        "decision": "Categoría y antetítulo tipográficos sin contenedores.",
+        "layers": [
+          "label",
+          "kicker"
+        ]
+      },
+      {
+        "signal_id": "VIDEO-07",
+        "decision": "El cuerpo y acción usan espacio y alineación, no módulos de formulario.",
+        "layers": [
+          "body",
+          "action"
+        ]
+      },
+      {
+        "signal_id": "VIDEO-17",
+        "decision": "Escena sin carteles de precios legibles ni dinero.",
+        "layers": [
+          "scene"
+        ]
+      }
+    ]
+  },
+  "SPECIALIZED_REVIEW": {
+    "schema": "SALY_BLUEPRINT_SPECIALIZED_REVIEW_RESPONSE_V2",
+    "criteria": {
+      "VIS-D01.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "emphasis",
+            "action"
+          ],
+          "source_refs": [
+            "brief"
+          ],
+          "evidence": "El titular delimita parte del sueldo ganado y existe una sola invitación «Conoce SALY».",
+          "action": "Conservar la invitación única."
+        },
+        {
+          "id": "ADVERTISING_CTA",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "action",
+            "body"
+          ],
+          "source_refs": [
+            "brief",
+            "canvas"
+          ],
+          "evidence": "El CTA informativo de 416 por 88 se separa de la explicación y conserva el literal, relleno oficial y contraste previsto.",
+          "action": "Comprobar la acción única en la imagen."
+        }
+      ],
+      "VIS-D01.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "brief"
+          ],
+          "evidence": "La explicación mantiene el momento antes de pago, la app y la condición de convenio y disponibilidad.",
+          "action": "No retirar la condición."
+        }
+      ],
+      "VIS-D01.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "label",
+            "kicker",
+            "badge",
+            "body"
+          ],
+          "source_refs": [
+            "brief"
+          ],
+          "evidence": "Categoría y beneficio laboral introducen el producto; el badge repite canal del cuerpo, pero es una línea secundaria asociada a la acción y no una segunda promesa.",
+          "action": "Evitar agregar otros apoyos equivalentes."
+        }
+      ],
+      "VIS-D02.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "helper"
+          ],
+          "source_refs": [
+            "concept",
+            "brief"
+          ],
+          "evidence": "La compra ordinaria no implica aprobación inmediata, deuda gratuita ni un salario completo.",
+          "action": "Preservar el gesto tranquilo y la condición."
+        }
+      ],
+      "VIS-D02.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "body"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "La acción de elegir fruta conecta la disponibilidad salarial con una necesidad cotidiana sin representar un desembolso.",
+          "action": "No añadir dinero ni pantallas."
+        }
+      ],
+      "VIS-D02.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "brief"
+          ],
+          "evidence": "El lenguaje es directo para trabajadores y no presupone una situación desesperada.",
+          "action": "Mantener el registro cercano."
+        }
+      ],
+      "VIS-D03.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "emphasis",
+            "scene",
+            "action"
+          ],
+          "source_refs": [
+            "message_priority"
+          ],
+          "evidence": "Escalas de 72 y 76 px dominan el texto; una foto y la acción completan la lectura.",
+          "action": "Comprobar recorrido visual tras producción."
+        }
+      ],
+      "VIS-D03.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "body",
+            "action",
+            "helper"
+          ],
+          "source_refs": [
+            "canvas"
+          ],
+          "evidence": "La geometría reserva franjas separadas de 444 px y 616 px y una zona baja; las cajas del cuerpo y acción no se solapan.",
+          "action": "Mantener la separación entre lectura y fotografía."
+        },
+        {
+          "id": "VISUAL_INTEGRATION",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "body"
+          ],
+          "source_refs": [
+            "canvas"
+          ],
+          "evidence": "La foto ocupa la anchura total y las franjas de lectura enmarcan el mismo relato; no hay texto sobre zona de detalle.",
+          "action": "Inspeccionar la continuidad perceptual real."
+        }
+      ],
+      "VIS-D03.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "scene",
+            "body",
+            "action"
+          ],
+          "source_refs": [
+            "canvas"
+          ],
+          "evidence": "La escena central compensa el bloque de encabezado; el pie asimétrico contrapone explicación y acción.",
+          "action": "Verificar proporción real al producir."
+        }
+      ],
+      "VIS-D04.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "action",
+            "headline"
+          ],
+          "source_refs": [
+            "identity"
+          ],
+          "evidence": "Se prevé tinta sobre blanco y verde reservado a la acción; el recurso pide color moderado de fruta.",
+          "action": "Comprobar saturación efectiva en la imagen."
+        }
+      ],
+      "VIS-D04.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "label",
+            "kicker",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Un único recurso fotográfico, un CTA y texto abierto reducen la competencia de señales.",
+          "action": "No sumar tarjetas ni elementos decorativos."
+        }
+      ],
+      "VIS-D04.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "body",
+            "action",
+            "helper"
+          ],
+          "source_refs": [
+            "medium"
+          ],
+          "evidence": "Una promesa y un canal de solicitud se distinguen del texto de elegibilidad.",
+          "action": "Mantener el orden previsto en pantalla pequeña."
+        }
+      ],
+      "VIS-D05.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "emphasis",
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "brief",
+            "canvas"
+          ],
+          "evidence": "El titular se reparte en dos cajas anchas; el cuerpo y la condición tienen wrap habilitado y alturas de 150 y 62 px.",
+          "action": "Confirmar ajuste real de todos los literales."
+        }
+      ],
+      "VIS-D05.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "emphasis",
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Los tamaños de titular, cuerpo y condición se distinguen; los pesos 700 y 400 crean jerarquía.",
+          "action": "Preservar la diferenciación tipográfica."
+        }
+      ],
+      "VIS-D05.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "identity",
+            "canvas"
+          ],
+          "evidence": "Las áreas de texto son blancas y no dependen de contraste con fruta; 24 px de condición satisface el piso del candidato. El ajuste exacto depende de fuente renderizada.",
+          "action": "Inspeccionar recorte y legibilidad a escala de uso."
+        },
+        {
+          "id": "SELECTIVE_FOCUS",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Se solicita detalle del gesto y rostro, con fondo menos definido; el titular tiene su propio plano blanco.",
+          "action": "Evaluar foco y lectura en el PNG."
+        }
+      ],
+      "VIS-D06.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "action"
+          ],
+          "source_refs": [
+            "medium"
+          ],
+          "evidence": "Fotografía central y enunciado editorial construyen anuncio, no interfaz de solicitud.",
+          "action": "Conservar una sola invitación sin controles de app."
+        }
+      ],
+      "VIS-D06.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "label",
+            "kicker",
+            "body",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Cada capa comunica contexto, relato, explicación o invitación; no hay formas ornamentales separadas.",
+          "action": "Mantener texto abierto y agrupación espacial."
+        },
+        {
+          "id": "ANTI_PATTERN_AI",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "label",
+            "kicker",
+            "body",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Los textos abiertos y las dos columnas evitan encapsulación rutinaria; la acción única sí tiene función.",
+          "action": "No convertir el pie en tarjetas."
+        },
+        {
+          "id": "GRAPHIC_NARRATIVE",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene"
+          ],
+          "source_refs": [
+            "concept"
+          ],
+          "evidence": "La relación mano-fruta es el recurso narrativo; otro acento gráfico no aporta al mensaje.",
+          "action": "No agregar motivos ornamentales."
+        }
+      ],
+      "VIS-D06.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "El interés del fruto y el verde comercial ocupan áreas diferentes; no se solicita un tercer acento gráfico.",
+          "action": "Verificar que el verde siga reconocible."
+        }
+      ],
+      "VIS-D07.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline"
+          ],
+          "source_refs": [
+            "concept",
+            "direction"
+          ],
+          "evidence": "El retrato documental y la tipografía plana comparten la tesis de elección cotidiana, con profundidad propuesta en la foto.",
+          "action": "Conservar naturalidad de perspectiva y luz."
+        },
+        {
+          "id": "SPATIAL_DEPTH",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "El fruto, rostro y calle se organizan en distancias sucesivas sin requerir elementos 3D.",
+          "action": "Comprobar anatomía y luz tras producción."
+        }
+      ],
+      "VIS-D07.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene"
+          ],
+          "source_refs": [
+            "concept",
+            "brief"
+          ],
+          "evidence": "La instrucción describe una compra barrial plausible, sin atribuir la imagen a una empresa real ni declarar que ya existe.",
+          "action": "Confirmar autenticidad visual cuando haya imagen."
+        }
+      ],
+      "VIS-D07.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "action"
+          ],
+          "source_refs": [
+            "medium"
+          ],
+          "evidence": "La expresión fotográfica sostiene el contexto, y los dos planos de lectura no añaden una complejidad innecesaria.",
+          "action": "No exigir efectos adicionales por moda."
+        }
+      ],
+      "VIS-D08.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "logo",
+            "action",
+            "headline"
+          ],
+          "source_refs": [
+            "identity"
+          ],
+          "evidence": "La capa de logo exige el activo oficial; los roles de color y pesos proceden de la identidad. No se certifican píxeles aún.",
+          "action": "Verificar los bytes y la fidelidad visual del logo."
+        }
+      ],
+      "VIS-D08.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "logo",
+            "action",
+            "body"
+          ],
+          "source_refs": [
+            "identity"
+          ],
+          "evidence": "Firma y CTA emplean identidad por función, sin cubrir todos los apoyos de verde.",
+          "action": "Mantener uso localizado de color."
+        }
+      ],
+      "VIS-D08.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "logo"
+          ],
+          "source_refs": [
+            "identity",
+            "direction"
+          ],
+          "evidence": "La identidad y copy son vinculantes; fotografía documental es una decisión contextual y no una norma de todos los anuncios.",
+          "action": "No convertir esta distribución en regla universal."
+        }
+      ],
+      "VIS-D09.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "label",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "La escena especifica gesto, luz y encuadre; los textos tienen posición y tratamiento positivos.",
+          "action": "Conservar instrucciones concretas."
+        },
+        {
+          "id": "ANTI_PATTERN_AI",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "El recurso pide gesto y luz concretos y excluye precios legibles; no se añaden números ni promesas.",
+          "action": "Preservar esa instrucción de contenido."
+        }
+      ],
+      "VIS-D09.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "logo",
+            "headline",
+            "body"
+          ],
+          "source_refs": [
+            "canvas"
+          ],
+          "evidence": "El recurso no solicita texto y las capas propias contienen los literales; la fotografía no invade las cajas bloqueadas.",
+          "action": "Verificar que el generador no duplique los textos."
+        }
+      ],
+      "VIS-D09.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "logo",
+            "helper"
+          ],
+          "source_refs": [
+            "identity",
+            "direction"
+          ],
+          "evidence": "Hay plan de foto, recurso de logo y cajas de texto; la imagen no se ha generado ni se garantiza su fidelidad.",
+          "action": "Separar resultado de plan de QA real."
+        }
+      ],
+      "VIS-D10.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline"
+          ],
+          "source_refs": [
+            "concept",
+            "medium"
+          ],
+          "evidence": "La decisión cotidiana hace específico el mensaje; no usa plantilla de dashboard ni requiere un efecto raro.",
+          "action": "Conservar pertinencia antes que ornamentación."
+        },
+        {
+          "id": "ANTI_PATTERN_AI",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline"
+          ],
+          "source_refs": [
+            "concept"
+          ],
+          "evidence": "El objeto de la compra responde al objetivo, no a una colección de adornos genéricos.",
+          "action": "Conservar el motivo cotidiano."
+        }
+      ],
+      "VIS-D10.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene"
+          ],
+          "source_refs": [
+            "exploration",
+            "concept"
+          ],
+          "evidence": "El plan elegido desarrolla el retrato; la otra alternativa suministrada describe bodegón lateral con calendario y bolsa. No son solo cambios de color.",
+          "action": "Preservar la selección ya fijada."
+        }
+      ],
+      "VIS-D10.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "action"
+          ],
+          "source_refs": [
+            "concept",
+            "medium"
+          ],
+          "evidence": "La franja de foto y la superficie de acción son decisiones legítimas en un anuncio informativo.",
+          "action": "No imponer otro estilo sin defecto material."
+        }
+      ]
+    }
+  }
+}''')
+        visited = []
+        def consume(pending):
+            stage = pending["stage"]
+            self.assertNotIn(stage, visited, "A new correction requires a new cognitive answer")
+            visited.append(stage)
+            reply = copy.deepcopy(authored[stage])
+            reply["request_sha256"] = pending["request"]["sha256"]
+            return reply
+        def forbidden(*args):
+            self.fail("Owner froze image generation")
+        out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume,
+            generate_image=forbidden, judge_image=forbidden, stop_before_image=True)
+        self.assertEqual(rc, 0, (out.get("code"), out.get("terminal"), visited))
+        self.assertEqual(visited, list(executor.NATIVE_CHAT_ROLES))
+        self.assertEqual(out["status"], "IMAGE_PROMPT_READY")
+        self.assertEqual(out["state"]["answers"]["copy_response"]["copy"], authored["COPY"]["copy"])
+        self.assertFalse(out["dispatch_attested"])
+        self.assertFalse(out["operation_closed"])
+        self.assertEqual(sorted(out["image_prompt"]["payload"]["texts"]), sorted(authored["COPY"]["copy"].values()))
+        print("SALY_L07_CHAT_AUTHORED_VALIDATOR_READBACK=" + json.dumps({
+            "visited": visited, "trace": out["trace"], "prompt_sha256": out["image_prompt"]["sha256"],
+            "dispatch_attested": False, "images_generated": 0}, ensure_ascii=False, sort_keys=True))
+
     def test_candidate_positive_fixture_preserves_prompt(self):
         old = state()
         candidate = copy.deepcopy(old)
