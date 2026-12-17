@@ -2,7 +2,7 @@
 
 ## 0. Encabezado
 
-**Pieza:** D06 / carril del Harness. **Documento:** v0.3 candidato. **Fecha:** 2026-12-17 Lima. **PR:** P3 independiente (`draft/lf-d06-p3-package-enforcement`); origen técnico #6026, candidato v0.5.1.
+**Pieza:** D06 / carril del Harness. **Documento:** v0.5 candidato. **Fecha:** 2026-12-17 Lima. **PR:** #6066, sucesor de P3b #6055 y #6058. Antecedente P3 independiente (`draft/lf-d06-p3-package-enforcement`); origen técnico #6026, candidato v0.5.1.
 
 **Consumidores:** propietario del mandato (autoriza alcance); transportista autenticado (reserva y entrega contexto); agente propietario del carril (consume el siguiente contrato); D06 (aplica reglas); D07 (repara según contrato y presupuesto); G05/PASE (validación); registrador canónico (recibo y cursor). No se concede autoridad por el nombre del agente.
 
@@ -660,6 +660,132 @@ Ejemplo de error/estado de fuente: `{"schema_version":"LF_EXECUTION_CONTINUATION
 
 **Readback tras Train autorizado:** verificar migración `20261217073517`, funciones y ACL, despliegue Edge mediante ruta exacta existente, política CONDITIONAL intacta, lectura de corrida real exacta, G05, ticks automáticos y recibo íntegro, más negativo de HEAD distinto y respaldo real si procede. No ejecutar efectos ni promover reglas sin autorización.
 
+### 1.9 P4 — Validación determinista por paso (#6066, Issue #6065)
+
+**Versión y alcance.** Lote 2 candidato sobre el merge de #6058 (`20922a86`). La migración `20261217213147_lf_d06_live_validation_v1.sql` registra el tipo VALIDATOR y tres revisiones. Calificación, activación por Train, publicación de reglas y readback siguen pendientes de sus autoridades. Las pruebas de esta sección usan PostgreSQL 17 aislado. El registro de una revisión por sí solo no la hace exigible.
+
+#### 1.9.1 Selección interna
+
+`private.lf_d06_validation_plan_v1(p_execution_id text, p_step_id text, p_event text) → jsonb` · Invocación interna de D06, sin permiso RPC directo. Los tres argumentos identifican la ejecución, paso y evento registrados. El contexto de `public.lf_execution_stage_context_v1` y el catálogo `private.lf_lifecycle_stages_v1` determinan etapa y base normativa.
+
+| Campo de respuesta | Interpretación |
+|---|---|
+| `state`, `basis`, `node`, `at_utc` | PLANNED con CURRENT o PINNED. CURRENT puede usar el módulo hijo directo que declara el contrato en `output_payload.nucleo_nodo`. PINNED conserva el nodo y la fecha del manifiesto de admisión. |
+| `package_digest`, `pin_digest`, `context_sha256`, `digest` | Paquete releído, referencia histórica si aplica, contexto y SHA-256 del plan sin `digest`. Se comparan regla, versión, hash y parámetros con el pin antes de evaluar. |
+| `DUE`, `SHADOW`, `NOT_APPLICABLE` | Grupos por regla y ruta de condición, con nodo de origen, efecto, código, hecho, referencia y componente resuelto. El Núcleo decide herencia y momento. Un componente nulo se conserva para informar el fallo. |
+| `schema`, `registry_sha256` | Esquema permitido por el evento del paso. Con varios esquemas, el paso declara `output_payload.evidence_schema_version`. Con uno solo se usa ese. El llamante no elige el esquema. |
+
+**Sin reglas y plan inválido (R1).** La selección comprueba los hechos de las condiciones publicadas del paquete contra `nucleo_hechos` y el registro VALIDATOR. Si falta el contrato de paso, todavía se consulta la etapa para detectar reglas heredadas. Una etapa sin nodo mapeado no aporta reglas. PINNED conserva la selección de admisión.
+
+| Caso observado en PG17 con `uncontracted` y `ENTER` | Resultado |
+|---|---|
+| Sin reglas P4 | El plan devuelve `PLANNED`, `reason = NO_VALIDATOR_RULES`, tres listas vacías y digest. El ejecutor devuelve `SKIPPED`, `PRESERVE` y `validation_report = null`. D06 conserva `ALLOW_WITH_UNDETERMINED` y el formato previo del recibo. |
+| Solo sombra | El fallo queda en `shadow_report`. Se conserva la decisión anterior. |
+| Con G05 exigible y sin contrato activo | El plan devuelve `INVALID`. El reporte devuelve `FAIL` en el dominio `plan` con `TESTING_OBLIGATIONS_LIVE_PLAN` y la acción «Releer el contexto y el paquete exacto del nodo sin sustituir el pin.» D06 devuelve `BLOCK`. |
+
+**Alta de una variante.** Declarar un hecho booleano de `plataforma.nucleo_hechos` y su vocabulario. La ficha de la regla vincula cada hecho controlado en `aplicabilidad.groups[].fact_resolver_refs` a `VALIDATOR/<hecho>/<revision_sha256>`. Recuperar el SHA de `private.lf_component_revisions_v1` para esa clave e interfaz `LF_DETERMINISTIC_VALIDATOR_V1`. Calificar y activar la revisión por L09. Proponer y evaluar la regla con su productor, revisor, código de resultado y acción de `plataforma.nucleo_errores`. Comprobar sombra antes de exigirla. Para retirar, deprecar o suceder por la ruta de la regla y conservar revisiones y recibos históricos. Una revocación invalida el resolutor. El adaptador comprueba tipo, interfaz, activación, firma estática y huella de definición. Las implementaciones nuevas requieren código revisado. Cambiar la aplicabilidad de una implementación existente solo requiere datos gobernados.
+
+#### 1.9.2 Validar y decidir
+
+`public.lf_execution_transition_decide_v1(p_execution_id text, p_step_id text, p_event text, p_occurrence jsonb = '{}', p_facts jsonb = '{}', p_evidence_refs jsonb = '{}') → jsonb`. Usar el transporte autenticado y la preparación/reutilización de §1.8. Enviar la evidencia en `facts.evidence_payload`. El servidor construye la ocurrencia y la observación CI. Se conservan los límites de 4096 bytes de ocurrencia y 16000 por objeto de hechos y referencias. Validar la forma no acredita autoría ni concede efectos.
+
+Ejemplo mínimo de los argumentos del ensayo negativo en la DB desechable, mediante el adaptador de prueba `private.p4_call` que aporta el transporte de prueba.
+
+```sql
+SELECT private.p4_call('local','{}'::jsonb);
+```
+
+`private.lf_d06_validation_run_v1(p_execution_id text, p_step_id text, p_event text, p_payload jsonb, p_structural jsonb) → jsonb` recibe de D06 el payload y el resultado real de la guarda estructural. PASE invoca esta misma función en PG17. Se ejecutan G05 (`live_evidence_valid`), la guarda de transición (`live_transition_valid`) y la coincidencia del pin (`live_step_pin_valid`) según la ficha. Cada grupo emite su resultado por separado. El plan, los hashes de entrada y guarda, la decisión y ambos reportes quedan en `decision_material.live_validation`. Verificar `private.lf_sha256_jsonb_v1(decision_material) = receipt_sha256` en el recorder existente. Sin grupos ejecutables o en admisiones históricas sin instantánea se mantiene el contrato anterior sin acreditar un PASS de P4.
+
+| Resultado | Acción del consumidor |
+|---|---|
+| `PRESERVE` | Conservar la decisión existente. Leer `shadow_report` por separado. Un fallo de sombra carece de efecto. |
+| `CORREGIR` → `REPAIR` | Aplicar todas las acciones a la misma ocurrencia y revalidar antes de lo cognitivo. Conservar cualquier BLOCK anterior. |
+| `BLOQUEAR` → `BLOCK` | Resolver el bloqueo y recuperar el mismo contrato. La falta de validador, una excepción o un plan inválido impiden avanzar. |
+| `ESPERAR` de CI → `WAIT` | Solo por P3b con `until`, `next_tick_at` y `RECONSULT_SAME_SUBJECT`. Al vencer, corregir o respetar el BLOCK canónico de D07. P4 no abre otra espera. |
+
+Las acciones están en `failures[].action` y `detail.action`. Para los códigos `TESTING_OBLIGATIONS_LIVE_*`, SHAPE pide corregir el payload, TRANSITION resolver los códigos estructurales, PIN reconciliar la admisión, PLAN releer el paquete exacto, UNAVAILABLE recuperar hecho, esquema, interfaz y revisión y ERROR reparar el dominio. Los dominios incompletos figuran además en `domains_not_run`. Con FAIL exigible se omite el consumo posterior de la ocurrencia reutilizada y el adaptador Python `run_layers` deja el contador cognitivo en cero. Se conserva la orden CI de D07 con su presupuesto. Un fallo de forma por sí solo no emite una orden CI.
+
+#### 1.9.3 Respuestas y recibos observados
+
+Ejecución local PG17.12, `ZZT-P4`, evento `ENTER`. Proyección literal de `live_validation.validation_report` del paso `local` con el payload de [ci_rejected.json](../../../sandbox/lf_contract_gate_test/nucleo_ci/r_p2b/ci_rejected.json) completo, válido para el esquema `LF_NUCLEO_RULE_REQUEST_V1`. Se conservó `ALLOW_WITH_UNDETERMINED`.
+
+```json
+{
+  "name": "d06-live-due",
+  "domains": {
+    "P4_LOCAL/[]": "PASS",
+    "P4_SHAPE/[]": "PASS"
+  },
+  "verdict": "PASS",
+  "failures": [],
+  "failure_count": 0,
+  "schema_version": "lf-validation-report/v1",
+  "domains_not_run": []
+}
+```
+
+Con `{}` en el mismo paso se obtuvo `REPAIR`. En el paso `guarded` con ese payload se conservó `BLOCK` y se obtuvieron ambos fallos en una llamada.
+
+```json
+{
+  "name": "d06-live-due",
+  "domains": {
+    "P4_LOCAL/[]": "FAIL",
+    "P4_SHAPE/[]": "FAIL"
+  },
+  "verdict": "FAIL",
+  "failures": [
+    {
+      "code": "TESTING_OBLIGATIONS_LIVE_TRANSITION",
+      "action": "Resolver los códigos de la guarda estructural y revalidar el mismo paso.",
+      "detail": {
+        "action": "Resolver los códigos de la guarda estructural y revalidar el mismo paso."
+      },
+      "domain": "P4_LOCAL/[]"
+    },
+    {
+      "code": "TESTING_OBLIGATIONS_LIVE_SHAPE",
+      "action": "Corregir el payload según el esquema G05 del paso y revalidar.",
+      "detail": {
+        "action": "Corregir el payload según el esquema G05 del paso y revalidar."
+      },
+      "domain": "P4_SHAPE/[]"
+    }
+  ],
+  "failure_count": 2,
+  "schema_version": "lf-validation-report/v1",
+  "domains_not_run": []
+}
+```
+
+D06 registró los recibos `105ce0c7dad72279cdc73b687fbb14ab5df82052b32580dd2645563eb503668d` y `ead7cbce25fa406f10d1de653028e9ee2468bbfb893320618e21e3f89e7868e3` del paso `local` antes del rollback. El ensayo de retorno D07 del mismo recorrido PG17 produjo el siguiente registro.
+
+```json
+{
+  "before": "a0969786f6630a0c5c38fbbd9b5d1d9c39fdffd9955acd349e2f8adb3552e907",
+  "repair": "pg17://fixture-3b89043c1e5e4bed8238fc76a7fe7c67/receipt/774127394691506ef601a27a047d1986fe616b9c81fa5e6a6b231516e251da96",
+  "after": "5489f9133d93c26a4330a9dab1f8161b1d61ad31b98e7a562343badd02875863",
+  "event_id": "lf-harness://transition/0b037ab9-80f2-45ba-b15a-12d487086b96",
+  "attempts_used": 1
+}
+```
+
+El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. Las pruebas se ejecutan desde `nucleo_ci/run_pg17.py` con [el escenario P4](../../../sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/d06_live_validation_pg17.sql). El coste crece con el paquete y los grupos seleccionados. Se ensayaron cuatro reglas añadidas y dos fallos simultáneos. No se acredita capacidad de carga superior. La evidencia se conserva en el recorder y en los logs del ensayo, sin tabla adicional. Consultar el [Issue de esta construcción](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6065) para el despacho autenticado del HEAD y [#6045](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045) para su estado. Los ejemplos de PG17 no prueban una reparación real del PR.
+
+#### 1.9.4 Inventario del lote 1
+
+| Fuente existente | Responsabilidad | Reutilización en P4 |
+|---|---|---|
+| `.github/workflows/pase.yml:46–215`; `s28_ci_lane_router/emit_ci_execution_plan_v2.py`; `lf_ci_control_impact_registry_v2.json` | Plan y controles CI por paths/material/dependencias; partición de enforcement/observación | No son reglas por nodo. Mantener preflight y juicio de PR; no ejecutar un workflow dentro de SQL. |
+| `pase.yml:216–340`; `nucleo_ci/run_pg17.py:2350–2414` | E2E, discovery, legacy guard, PG17, pruebas de transición, retorno y presupuesto D07 | PG17 llama las mismas funciones instalables. Las pruebas/fixtures y git/HEAD siguen en CI; no son validadores de cada payload. |
+| `transversal_assets/validation_report/validation_report.py:44–155` (#6011) | `ValidationReport`, `run_layers`, `raise_if_failed`; todos los dominios, primero determinista | Usar en PASE y adaptador Python del carrier; no reescribir el cálculo del veredicto. `detail.action` es hoy el lugar que usa PG17 para la acción; normalizar en la frontera de contrato, no perderla. |
+| `private.lf_typed_evidence_schema_registry_v3`; `private.fn_lf_typed_evidence_payload_valid_v3(p_schema text,p_payload jsonb)` | G05 comparte esquema y validador; la forma no acredita autoridad | Invocar la misma función interna mediante consumidor autorizado, sin otra implementación de schemas ni acceso directo del caller. |
+| `public.lf_execution_step_transition_check_v1`, `public.lf_execution_stage_context_v1` | Guardas de transición y contexto/pines | Conservar, no reemplazar ni relajar. |
+| `plataforma.nucleo_consumo_paquete_v1(p_nodo text,p_fecha timestamptz,p_contexto jsonb)`; `nucleo_consumo_paquete_releer_v1`; `nucleo_evaluacion_historica_v1` | Herencia, aplicabilidad, vigencia y reproducibilidad de reglas | Resolver el paquete según nodo del contrato y el pin vigente, no por lista de operaciones. |
+| `public.lf_execution_transition_decide_v1` (migración #6055, líneas 328–510); `harness_lifecycle.ts::handleHarnessLifecycle` | Transición oficial, G05 de CI, ocurrencia y recibo de decisión | Entrada de P4 tras recuperar contexto, antes de un despacho/juicio cognitivo. Verificar también el paso de consumo nativo; hook de transición solo no acredita todos los pasos. |
+| `runner.py::admitted_external_recovery`; `scripts/lf_profile_native_resume.py::harness_ci_dispatch_ticks`; #6058 | Recuperación acotada, sucesión y retorno | Reutilizar la ruta real y su presupuesto; no falsear un port disponible. La ruta D07c.3 entrega una orden CI, no una orden genérica de validación en vivo ya instalada. |
+
 ## 2. Esquemas compartidos
 
 - `ci-run-observation/v1`: G05 publicado #6037. Campos: evidence_schema_version (string), repository (string), pr (integer positivo), head_sha (40 hex), run_id (string numérico), run_attempt (integer), workflow_ref/check_name/status (string), conclusion (null o string terminal), created_at/observed_at (timestamp), validation_report (null o reporte FAIL completo). G05 valida antes de proyectar estado/edad. No es autoridad de hecho. Para observación válida y sujeto exacto, `observation_projection.g05.verified=true` y `subject_verified=true`; una forma válida con sujeto ajeno da `verified=true`, `subject_verified=false`. El rechazo por forma inválida no se transforma en PASS.
@@ -672,7 +798,7 @@ Ejemplo de error/estado de fuente: `{"schema_version":"LF_EXECUTION_CONTINUATION
 1. Resolver la entrada competente por mandato exacto y reservar una ejecución; recuperar la misma si existe (§1.1).
 2. Admitir y declarar la sesión/carril a través de su ruta autorizada (§1.2); verificar los pines, no pedir nueva aprobación por paso.
 3. Consumir oferta y CLAIM de la cola existente (§1.3), sin saltar lease/fence ni copiar IDs de ejemplos.
-4. Antes de decidir por CI, obtener observación autenticada del mismo sujeto y consumir el paquete (§1.4). Sombra registra. ESPERAR reconsulta automáticamente; E5 conserva reporte y, agotado el límite, P3b devuelve CORREGIR con acción D07 y recibo, sin cierre. CORREGIR devuelve la acción a D07 dentro de alcance y presupuesto. BLOQUEAR conserva causa; PERMITIR/LEGACY no saltan gate.
+4. Ejecutar la validación del paso por §1.9 antes de lo cognitivo. Antes de decidir por CI, obtener observación autenticada del mismo sujeto y consumir el paquete (§1.4). Sombra registra. ESPERAR reconsulta automáticamente; E5 conserva reporte y, agotado el límite, P3b devuelve CORREGIR con acción D07 y recibo, sin cierre. CORREGIR devuelve la acción a D07 dentro de alcance y presupuesto. BLOQUEAR conserva causa; PERMITIR/LEGACY no saltan gate.
 5. Ejecutar contrato habilitado, entregar el resultado por la ruta de su esquema G05, registrar y verificar CONSUMED (§1.5). Si hay FAIL, D07 recupera únicamente el trabajo afectado y revalida; si procede otro contrato, volver automáticamente a §1.3.
 6. Leer estado/cursor y ledger; si cursor nulo, despachos abiertos 0 y lease liberado, verificar cierre local y obligación padre (§1.6). Retirar el trabajo sin borrar histórico ni modificar pines.
 7. Si el receptor nativo vence sin respuesta, no inventar CLAIM/EVALUATE ni reabrir un despacho cerrado. El carrier deja `NATIVE_RESPONSE_TIMEOUT_NONTERMINAL`, `terminal_response_allowed=false`, y `next_action=RECONCILE_LIVE_BINDING_OR_REENTER_AUTHORIZED_NATIVE_CARRIER`. La reentrada por la ruta vigente recupera la identidad y el presupuesto; un nuevo run exige nueva admisión y no hereda el juicio. Evidencia histórica: #6026 run 49983417967, solicitud 7796193897 y cuerpo canónico 7796194303, sin respuesta de propietario. El mismo método de espera está en main y v0.4.0; main prueba silencio y deadline. No confundir `LEGACY` con cierre ni el timeout de transporte con una decisión de regla.
@@ -690,6 +816,8 @@ El carrier real anterior acreditó dos contratos GPT Native con entrega autentic
 | 0.2 | #6026 | P3 v0.5.1, lectura real de CI, registro en carrier existente y casos adicionales |
 | 0.3 | #6026 | G05 explícito, binding de sujeto, ejemplos PG17 completos y recuperación de timeout; pendiente readback exacto del recorder |
 | 0.4 | #6055 | P3b: lector servidor, respaldo autenticado existente, G05, ticks y salida CORREGIR con plazo |
+| 0.5-borrador | Issue #6065 | P4: inventario y diseño, sin cambio operativo |
+| 0.5 | #6066 | P4 lote 2, validación por nodo, decisión oficial y PG17 aislado |
 
 ### Reconciliación de configuración nativa de cero uso (solo sandbox)
 
