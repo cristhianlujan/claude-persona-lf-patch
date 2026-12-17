@@ -209,3 +209,46 @@ La única migración de semillas valida identidad y autoridad del Train, conserv
 La reconsulta de una ocurrencia ya registrada conserva el deadline y hace como máximo una recuperación adicional del transporte autenticado, dentro de ese plazo. Si la lectura vuelve a fallar, `HARNESS_CI_RECOVERY_CHECKPOINT` conserva orden, ocurrencia, recibos, readbacks D07 y acción; un timeout inicial sin ocurrencia no se reintenta a ciegas. Tras REVALIDATED, un retorno favorable exige un recibo nuevo, G05 y TERMINAL_PASS del sujeto exacto. El código FRESHNESS_INVALIDATION_D07_CI_RETURN_UNVERIFIED conserva la evidencia y deriva la reconciliación del carrier. El catálogo de códigos se prepara en la misma migración de semillas, no instala reglas ENF_CI_* ni modifica la guardia de fuente.
 
 La prueba de transporte usa el tick existente con dependencia caída y reconsulta en el plazo fijado; no representa activación del port OIDC ni sucesión entre intentos de GitHub. Estos dos puntos y el escritor de aprendizaje conectado al pipeline siguen como fronteras no acreditadas.
+
+## 9. Referencia API: frontera OIDC, ciclo de vida y disposiciones
+
+**Revisión del documento:** v0.2 candidata · 2026-12-17 · PR #6058. D06 produce el recibo, Edge valida la identidad OIDC, el runner propietario consume la orden y D07 conserva su autoridad de admisión. Todas las fechas usan ISO-8601 con offset; los ejemplos PG17 son aislados. No se modifica el recibo SQL ni la guarda de fuente.
+
+| Interfaz | Firma / entrada | Salida / efectos | Permisos y ciclo |
+|---|---|---|---|
+| Transición | `public.lf_execution_transition_decide_v1(text,text,text,jsonb,jsonb,jsonb) RETURNS jsonb`; ejecución, cursor, evento, ocurrencia, hechos, referencias | Recibo D06 con decisión, d06_ci, hash y ocurrencia. Escribe recorder existente; reconsulta misma ocurrencia | service_role mediante OIDC; v1 publicado #6055 |
+| Plan existente | `public.lf_harness_recovery_plan_v1(p_execution_id text) RETURNS jsonb` | PLAN/estado, cursor, guía de fallo del intento registrado. Solo lectura; no reserva presupuesto ni concede reparación | service_role; vigente. `failure_guidance.repair_authorized=false` |
+| Transporte | `handleHarnessLifecycle(body,rpc,identity,respond,ci?)` | HTTP 200 conserva result íntegro; solo CORREGIR añade recovery_handoff. No envía objetos de runtime ni material crudo | OIDC autenticado; candidato #6058, no nueva acción |
+| Consumidor | `harness_ci_dispatch_ticks(payload,headers,*,send,now,sleep,refresh,persist,admitted_recovery)` | Reconsulta exacta; devuelve (HTTP, respuesta); conserva recibos en checkpoint. No escribe decisión normativa | runner propietario; dependencias opcionales inyectadas únicamente por host, no por Issue |
+| Recuperación | `consume_d06_ci_repair_order(admitted,request,transition,order)` → `admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior_child=None)` | Estado, presupuesto y EKB; REVALIDATED requiere pin, artefacto y revalidación. Reserva/recibo en ledger y pines existentes | Solo BUILD_CANDIDATE admitido PG17/no-effect. No equivale a service_role/OIDC |
+| Aprendizaje | `public.lf_write_pipeline_ekb_v1(p_operation_code text,p_error jsonb,p_execution_id text)` | Evento y readback EKB existente, deduplicación por ocurrencia | service_role + ejecución gobernada PRE_EKB_GATE; semillas por Train |
+
+### Respuesta de transporte y parámetros
+
+Entrada existente: `{"action":"harness_lifecycle_v1","op":"transition_decide","execution_id":"EXEC-D07","step_id":"intake","event":"ENTER","ci_run_id":"9001"}`. Los parámetros obligatorios de transición son execution_id/step_id/event; event_id se obtiene del recorder, ci_run_id es identificador opaco; facts y evidence_refs son opcionales y nunca pueden declarar admitted_recovery, recovery_handoff ni observación CI autenticada. Los ejemplos de la §4 y §7 son los recibos reales aislados de la transición y del retorno. `recovery_handoff` es una extensión de transporte, no un recibo ni un esquema G05 nuevo. Su ejemplo completo de campo (fixture Deno):
+
+```json
+{"state":"NOT_ADMITTED","code":"DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE","action":"Recover the competent same-carrier port and authoritative accumulated budget; do not transfer admission.","execution_id":"EXEC-D07","step_id":"intake","event_id":"lf-harness://transition/d07","run_id":"9001","transition_receipt_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ci_receipt_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","deadline":"2026-12-17T18:00:00Z","plan_state":"SAME_CURSOR_READ_ONLY","budget":null,"ekb_state":"CURRENT_STEP_GUIDANCE_ONLY","effect_authority":false}
+```
+
+| Campos | Tipo / obligatoriedad | Semántica |
+|---|---|---|
+| state, code, action | string, obligatorios | NOT_ADMITTED y acción de recuperación de autoridad, nunca PASS |
+| execution_id, step_id, event_id, run_id | string, obligatorios | Identidad exacta del recorder; no sustituir el run |
+| transition_receipt_sha256, ci_receipt_sha256 | hash hexadecimal, obligatorios | Enlace al result inalterado |
+| deadline | timestamp ISO, obligatorio | Plazo fijado por D06, no se extiende |
+| plan_state | enum, obligatorio | SAME_CURSOR_READ_ONLY, NOT_ELIGIBLE o UNAVAILABLE |
+| budget | null, obligatorio | No acreditado por el plan: no equivale a cero ni presupuesto nuevo |
+| ekb_state | enum, obligatorio | CURRENT_STEP_GUIDANCE_ONLY o NOT_ATTESTED; no equivale a consulta del incidente por código/familia |
+| effect_authority | false, obligatorio | Ninguna autoridad transferida |
+
+Errores: GOVERNANCE_APPROVAL_D07_ADMITTED_RECOVERY_UNVERIFIED rechaza JSON de admisión o enlace discordante; DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE conserva la orden y exige el port competente; TIMEOUT_RETRY_D07_REPAIR_BUDGET_EXHAUSTED conserva el readback de presupuesto y detiene el intento; CI_TRANSITION_TRANSPORT_UNAVAILABLE conserva recibos y acción. En los bloqueos del runner se declara decision=BLOCK, decision_authority=TRANSPORT_ONLY y canonical_block_attested=false cuando corresponde; no es una transición BLOQUEAR persistida. En LEGACY no se agrega handoff ni consulta de plan.
+
+### Procedimiento y ciclo de vida (punto 5)
+
+1. D06 usa la revisión vigente del Núcleo, G05 antes de evaluar; el paquete vacío conserva LEGACY.
+2. Con orden CORREGIR el Edge devuelve el recibo y el estado de admisión verificable; el plan de recuperación existente no reemplaza la reserva del motor. El runner relee el mismo evento una vez al plazo si el port no está admitido; conserva el presupuesto desconocido y bloquea el transporte sin simular cierre canónico.
+3. Un port real ya admitido consulta EKB por código/familia, reserva en el ledger y ejecuta bajo sus límites. Revalidación y pin preceden el retorno a D06. Aprendizaje se prepara y el escritor autorizado persiste tras juicio/readback. No se confunde propuesta con aprobación.
+4. El candidato permanece `dec:espera` hasta acreditar port productivo compatible y disposición canónica del presupuesto, sucesión run/attempt y conexión del escritor. P2c (sombra 14 días) es independiente; las semillas y activación requieren Train autorizado. Compatibilidad: no se cambia el result de transición ni la ruta legacy; la revisión anterior sigue vigente. Retiro de un candidato no activo consiste en no promocionarlo; sucesión/retirada de una revisión activa requiere el registro de componentes y reconciliación de consumidores L09, que no están acreditados en este PR.
+
+Historial: v0.1 #6058: orden, PG17, semillas y retorno aislados. v0.2 #6058: frontera explícita y reconsulta acotada sin transferencia de autoridad. La falta de un actuator compatible y una disposición normativa BLOQUEAR sigue siendo un bloqueo de implementación, no un readback futuro.

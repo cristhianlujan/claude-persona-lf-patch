@@ -2342,3 +2342,48 @@ Deno.test("D07 rejects missing server proof before any EKB write",async()=>{
  eq(stopped,"GOVERNANCE_APPROVAL_D07_EKB_PROOF_REQUIRED");
  eq(calls,0);
 });
+
+Deno.test("D07 OIDC exact receipt exposes read-only handoff, never fake admission; LEGACY unchanged",async()=>{
+ const digest="a".repeat(64), deadline="2026-12-17T18:00:00Z";
+ const req={op:"transition_decide",execution_id:"EXEC-D07",step_id:"intake",event:"ENTER",ci_run_id:"9001"};
+ const identity={repository:ciSubject.repository,run_id:"77",workflow_sha:ciSubject.head_sha};
+ const occurrence={event_id:"lf-harness://transition/d07"};
+ const repair={next_action:"D07_CORRECT_SAME_CARRIER",effect_authority:false};
+ const result={decision:"REPAIR",execution_id:req.execution_id,step_id:req.step_id,event:req.event,
+   occurrence,receipt_sha256:digest,effect_authority:false,d06_ci:{decision:"CORREGIR",
+     repair,receipt_sha256:digest,requested_run_id:"9001",deadline,effect_authority:false,
+     legacy_gate_preserved:true,legacy_decision:"ALLOW_WITH_UNDETERMINED"}};
+ let legacy=false,unavailable=false;
+ const calls:string[]=[];
+ const rpc=async(name:string,args:Record<string,unknown>)=>{
+   calls.push(name);
+   if(name==="lf_d06_ci_context_v1")return {result:{state:"NOT_APPLICABLE"}};
+   if(name==="lf_harness_recovery_plan_v1"){
+     eq(args,{p_execution_id:req.execution_id});
+     if(unavailable)throw Error("private data must not escape");
+     return {result:{schema_version:"LF_HARNESS_RECOVERY_PLAN_V1",execution_id:req.execution_id,
+       cursor:req.step_id,status:"PLANNED",recovery_action:"CONTINUE_SAME_EXECUTION",effect_authority:false,
+       failure_guidance:{schema_version:"LF_HARNESS_FAILURE_GUIDANCE_V1",execution_id:req.execution_id,
+       step_id:req.step_id,effect_authority:false,repair_authorized:false,raw:"PRIVATE_FIXTURE"}}};
+   }
+   return {result:legacy?{...result,decision:"ALLOW_WITH_UNDETERMINED",d06_ci:{decision:"LEGACY"}}:result};
+ };
+ const respond=(b:Record<string,unknown>,s=200)=>new Response(JSON.stringify(b),{status:s});
+ const invoke=()=>handleHarnessLifecycle(req,rpc,identity,respond,{gh:async()=>{throw Error("unused")}});
+ let response=await (await invoke()).json();
+ eq(response.result,result);eq(response.admitted_recovery,undefined);
+ eq(response.recovery_handoff,{state:"NOT_ADMITTED",code:"DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE",
+   action:"Recover the competent same-carrier port and authoritative accumulated budget; do not transfer admission.",
+   execution_id:req.execution_id,step_id:req.step_id,event_id:occurrence.event_id,run_id:"9001",
+   transition_receipt_sha256:digest,ci_receipt_sha256:digest,deadline,plan_state:"SAME_CURSOR_READ_ONLY",
+   budget:null,ekb_state:"CURRENT_STEP_GUIDANCE_ONLY",effect_authority:false});
+ if(JSON.stringify(response).includes("PRIVATE_FIXTURE"))throw Error("raw plan leaked");
+ unavailable=true;response=await (await invoke()).json();
+ eq(response.recovery_handoff.plan_state,"UNAVAILABLE");eq(response.recovery_handoff.budget,null);
+ const count=calls.length;legacy=true;response=await (await invoke()).json();
+ eq(response,{outcome:"OK",op:"transition_decide",result:{...result,decision:"ALLOW_WITH_UNDETERMINED",
+   d06_ci:{decision:"LEGACY"}},effect_authority:false});
+ eq(calls.slice(count),["lf_d06_ci_context_v1","lf_execution_transition_decide_v1"]);
+ const forged=await handleHarnessLifecycle({...req,facts:{admitted_recovery:{}}},rpc,identity,respond);
+ eq(forged.status,400);
+});

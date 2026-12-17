@@ -95,8 +95,8 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
   if (typeof body.event_id === "string" && REF_RE.test(body.event_id)) occurrence.event_id = body.event_id;
   // The only accepted caller CI input is an opaque run identifier. Never
   // forward claimed observations or reserved server trust material.
-  if (["ci_run_observation","d06_ci_server","ci_run_id","source_verified","verified","expected_subject"].some(k=>Object.hasOwn(facts,k))
-      || ["ci_run_observation","d06_ci_server","expected_subject","source_verified","verified"].some(k=>Object.hasOwn(body,k)))
+  if (["ci_run_observation","d06_ci_server","ci_run_id","source_verified","verified","expected_subject","admitted_recovery","recovery_handoff"].some(k=>Object.hasOwn(facts,k))
+      || ["ci_run_observation","d06_ci_server","expected_subject","source_verified","verified","admitted_recovery","recovery_handoff"].some(k=>Object.hasOwn(body,k)))
     return bad("CI_CALLER_OBSERVATION_FORBIDDEN");
   const runId=body.ci_run_id==null?null:String(body.ci_run_id);
   if(runId!==null&&!/^[1-9][0-9]{0,14}$/.test(runId))return bad("CI_RUN_ID_INVALID");
@@ -131,9 +131,49 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
   if(server&&new TextEncoder().encode(JSON.stringify({...facts,d06_ci_server:server})).length>14000){
     server={state:"REJECTED",verified:false,code:"CI_REPORT_OVERSIZE",run_id:server.run_id,source_refs:server.source_refs??[]};
   }
-  return await call("lf_execution_transition_decide_v1", {
+  const decided = await rpc("lf_execution_transition_decide_v1", {
     p_execution_id: exec, p_step_id: step, p_event: event, p_occurrence: occurrence, p_facts: server?{...facts,d06_ci_server:server}:facts, p_evidence_refs: refs,
   });
+  if (decided.error) return decided.error;
+  const result = decided.result ?? null;
+  const envelope: Payload = {outcome:"OK",op,result,effect_authority:false};
+  const ciResult = obj(result?.d06_ci), repair = obj(ciResult?.repair), occ = obj(result?.occurrence);
+  const digest = (x:unknown) => typeof x==="string" && /^[0-9a-f]{64}$/.test(x);
+  // The production plan is read-only. Never serialize it as an admitted PG17
+  // actuator or invent a budget/claim. The exact D06 receipt stays unchanged.
+  if (result?.decision==="REPAIR" && ciResult?.decision==="CORREGIR" &&
+      repair?.next_action==="D07_CORRECT_SAME_CARRIER" &&
+      result.execution_id===exec && result.step_id===step && result.event===event &&
+      result.effect_authority===false && ciResult.effect_authority===false &&
+      repair.effect_authority===false && ciResult.legacy_gate_preserved===true &&
+      ciResult.legacy_decision!=="BLOCK" && digest(result.receipt_sha256) &&
+      digest(ciResult.receipt_sha256) && typeof occ?.event_id==="string" &&
+      typeof ciResult.deadline==="string" && Number.isFinite(Date.parse(ciResult.deadline))) {
+    let planState="UNAVAILABLE", ekbState="NOT_ATTESTED";
+    try {
+      const read=await rpc("lf_harness_recovery_plan_v1",{p_execution_id:exec});
+      const plan=read.result, guide=obj(plan?.failure_guidance);
+      if (!read.error && plan?.schema_version==="LF_HARNESS_RECOVERY_PLAN_V1" &&
+          plan.execution_id===exec && plan.effect_authority===false) {
+        planState=plan.status==="PLANNED" && plan.cursor===step &&
+          plan.recovery_action==="CONTINUE_SAME_EXECUTION" ? "SAME_CURSOR_READ_ONLY" : "NOT_ELIGIBLE";
+        if (planState==="SAME_CURSOR_READ_ONLY" &&
+            guide?.schema_version==="LF_HARNESS_FAILURE_GUIDANCE_V1" &&
+            guide.execution_id===exec && guide.step_id===step &&
+            guide.effect_authority===false && guide.repair_authorized===false)
+          ekbState="CURRENT_STEP_GUIDANCE_ONLY";
+      }
+    } catch { /* The normative receipt is still available. Do not claim admission. */ }
+    envelope.recovery_handoff={
+      state:"NOT_ADMITTED",code:"DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE",
+      action:"Recover the competent same-carrier port and authoritative accumulated budget; do not transfer admission.",
+      execution_id:exec,step_id:step,event_id:occ.event_id,run_id:ciResult.requested_run_id,
+      transition_receipt_sha256:result.receipt_sha256,ci_receipt_sha256:ciResult.receipt_sha256,
+      deadline:ciResult.deadline,plan_state:planState,budget:null,ekb_state:ekbState,
+      effect_authority:false,
+    };
+  }
+  return respond(envelope);
 }
 
 // Internal pipeline dependency only. Never accept the pin, approved content or

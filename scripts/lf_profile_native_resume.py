@@ -434,7 +434,7 @@ def governed_request():
                 or type(data["ci_run_id"]) not in (str, int)
                 or not re.fullmatch(r"[1-9][0-9]{0,14}", str(data["ci_run_id"])))) or (
                 isinstance(data.get("facts"),dict) and set(data["facts"]) &
-                {"ci_run_observation","d06_ci_server","ci_run_id","verified","source_verified","expected_subject"}):
+                {"ci_run_observation","d06_ci_server","ci_run_id","verified","source_verified","expected_subject","admitted_recovery","recovery_handoff"}):
             raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID")
         if len(json.dumps(data)) > 30000:
             raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_TOO_LARGE")
@@ -2902,6 +2902,7 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
     repaired_subject = None
     last_order = None
     transport_retry_used = False
+    recovery_reconsult_used = False
 
     def checkpoint(reason, action, status=409, detail=None):
         value = {"outcome":"BLOCKED","code":reason,"action":action,
@@ -2911,6 +2912,10 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                  "event_id":request.get("event_id"),"repair_order":last_order,
                  "ci_tick_receipts":list(receipt_refs),"d07_readbacks":list(repair_readbacks),
                  "deadline":deadline.isoformat() if deadline is not None else None}
+        if deadline is not None and now() >= deadline:
+            # A local protective block is not a canonical D06 BLOQUEAR receipt.
+            value.update(decision="BLOCK", decision_authority="TRANSPORT_ONLY",
+                         canonical_block_attested=False)
         if detail is not None:
             value["detail"] = detail
         persist({"phase":"HARNESS_CI_RECOVERY_CHECKPOINT","execution_id":request.get("execution_id"),
@@ -2960,18 +2965,23 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
         current_run = str(ci.get("requested_run_id") or "")
         if not re.fullmatch(r"[1-9][0-9]{0,14}",current_run) or (bound_run is not None and current_run!=bound_run):
             return invalid("CI_TICK_SUBJECT_CHANGED")
-        if repair_readbacks and (ci.get("expected_subject")!=repaired_subject
+        expected_reconsult_subject=(last_order or {}).get("source",{}).get("expected_subject")
+        if (repair_readbacks or recovery_reconsult_used) and (
+                (repair_readbacks and ci.get("expected_subject")!=repaired_subject)
+                or (recovery_reconsult_used and expected_reconsult_subject is not None
+                    and ci.get("expected_subject")!=expected_reconsult_subject)
                 or result.get("execution_id")!=request["execution_id"]
                 or result.get("step_id")!=request["step_id"] or result.get("event")!=request["event"]
                 or not isinstance(result.get("occurrence"),dict)
                 or result["occurrence"].get("event_id")!=request["event_id"]):
             return invalid("CI_TICK_SUBJECT_CHANGED")
-        if repair_readbacks and result.get("decision") not in ("REPAIR","WAIT","BLOCK"):
+        if (repair_readbacks or recovery_reconsult_used) and result.get("decision") not in ("REPAIR","WAIT","BLOCK"):
             observation = (ci.get("package_evaluation") or {}).get("observation_projection") or {}
             facts = observation.get("facts") or {}
             # A local material PASS is not a GitHub CI PASS. Require a fresh
             # recorder response and its independently verified G05 observation.
             if (ci.get("source_verified") is not True or ci.get("g05_verified") is not True
+                    or ci.get("decision")=="LEGACY"
                     or facts.get("ci_observation_state")!="TERMINAL_PASS"
                     or any(x["transition_receipt_sha256"]==result["receipt_sha256"] or
                            x["ci_receipt_sha256"]==ci["receipt_sha256"] for x in receipt_refs)):
@@ -2982,6 +2992,17 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                              "run_id":current_run,"deadline":ci.get("deadline")})
         persist({"phase":"HARNESS_CI_DISPATCH_TICK","execution_id":payload.get("execution_id"),
                  "reply":reply,"ci_tick_receipts":list(receipt_refs),"effect_authority":False})
+        if recovery_reconsult_used:
+            if ci.get("decision")=="LEGACY":
+                return invalid("FRESHNESS_INVALIDATION_D07_CI_RETURN_UNVERIFIED")
+            if result.get("decision")=="WAIT" and now()>=deadline:
+                return invalid("CI_WAIT_AFTER_DEADLINE")
+            try:
+                next_deadline=dt.datetime.fromisoformat(ci["deadline"].replace("Z","+00:00"))
+                if next_deadline.tzinfo is None or next_deadline>deadline:
+                    return invalid("CI_WAIT_BUDGET_EXTENDED")
+            except (KeyError,TypeError,ValueError,AttributeError):
+                return invalid("CI_WAIT_DEADLINE_INVALID")
         if result.get("decision")=="REPAIR" and ci.get("decision")!="LEGACY":
             # Trusted runtime dependency only. Never derive a recovery port,
             # budget, or actuator from the Issue body or CI response.
@@ -2991,7 +3012,11 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                 value={"outcome":"BLOCKED","code":reason,"action":action,
                     "effect_authority":False,"terminal_response_allowed":False,
                     "next_action":"RECOVER_AUTHORIZED_CONTINUATION","repair_order":order,
-                    "ci_tick_receipts":receipt_refs,"d07_readbacks":repair_readbacks}
+                    "ci_tick_receipts":receipt_refs,"d07_readbacks":repair_readbacks,
+                    "decision":"BLOCK","decision_authority":"TRANSPORT_ONLY",
+                    "canonical_block_attested":False,
+                    "execution_id":request.get("execution_id"),"event_id":(order or {}).get("event_id"),
+                    "deadline":(order or {}).get("deadline")}
                 if detail is not None:value["detail"]=detail
                 persist({"phase":"HARNESS_D07_REPAIR_HANDOFF","execution_id":request.get("execution_id"),
                          "reply":value,"effect_authority":False})
@@ -3002,7 +3027,49 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
             except RuntimeError as exc:
                 return blocked("API_DATA_CONTRACT_D07_CI_ORDER_INVALID","Recover the exact normative receipt.",
                                detail={"failures":getattr(exc,"failures",[])})
+            # OIDC JSON is evidence, never a Python runtime dependency.
+            # Only the already admitted host may supply receiver/init/adapter.
+            if "admitted_recovery" in reply:
+                return blocked("GOVERNANCE_APPROVAL_D07_ADMITTED_RECOVERY_UNVERIFIED",
+                    "Reject serialized recovery authority; recover the trusted runtime port.",order)
+            handoff=reply.get("recovery_handoff")
+            if handoff is not None:
+                expected={k:order[k] for k in ("execution_id","step_id","event_id","run_id",
+                          "transition_receipt_sha256","ci_receipt_sha256","deadline")}
+                if (not isinstance(handoff,dict) or any(handoff.get(k)!=v for k,v in expected.items())
+                    or handoff.get("state")!="NOT_ADMITTED" or handoff.get("effect_authority") is not False
+                    or handoff.get("code")!="DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE"
+                    or handoff.get("budget") is not None
+                    or handoff.get("plan_state") not in ("UNAVAILABLE","SAME_CURSOR_READ_ONLY","NOT_ELIGIBLE")
+                    or handoff.get("ekb_state") not in ("NOT_ATTESTED","CURRENT_STEP_GUIDANCE_ONLY")):
+                    return blocked("GOVERNANCE_APPROVAL_D07_ADMITTED_RECOVERY_UNVERIFIED",
+                        "Reconcile the server handoff with the exact normative receipt.",order)
             if admitted_recovery is None:
+                # Reconsult the same occurrence once at the fixed deadline.
+                # Older Edge responses retain their original fail-closed behavior.
+                if handoff is not None and not recovery_reconsult_used:
+                    try:
+                        fixed=dt.datetime.fromisoformat(order["deadline"].replace("Z","+00:00"))
+                        if fixed.tzinfo is None or (deadline is not None and fixed>deadline):
+                            return invalid("CI_WAIT_DEADLINE_INVALID")
+                        deadline=fixed
+                    except (KeyError,TypeError,ValueError,AttributeError):
+                        return invalid("CI_WAIT_DEADLINE_INVALID")
+                    if now()<deadline:
+                        recovery_reconsult_used=True
+                        request["event_id"]=order["event_id"]
+                        request["ci_run_id"]=bound_run
+                        persist({"phase":"HARNESS_D07_RECOVERY_RECONSULT","execution_id":request["execution_id"],
+                                 "event_id":request["event_id"],"deadline":deadline.isoformat(),
+                                 "repair_order":order,"ci_tick_receipts":list(receipt_refs),"effect_authority":False})
+                        sleep(max(0,(deadline-now()).total_seconds()))
+                        try:
+                            headers=refresh()
+                        except (RuntimeError,OSError,ValueError) as exc:
+                            return checkpoint("CI_TRANSITION_TRANSPORT_UNAVAILABLE",
+                                "Recover authenticated transport for the same recorded occurrence.",502,
+                                {"error_type":type(exc).__name__})
+                        continue
                 return blocked("DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE",
                     "Recover the existing admitted D07 carrier and its authoritative budget; "
                     "do not infer repair from an OIDC transition receipt.",order)
