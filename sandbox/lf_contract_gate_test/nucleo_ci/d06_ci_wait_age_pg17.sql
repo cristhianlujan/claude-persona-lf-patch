@@ -18,7 +18,7 @@ DECLARE reqs jsonb:=current_setting('lf.p2c_requests')::jsonb;
  subject0 jsonb:='{"repository":"fixture/repo","pr":37,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","run_id":"9001","run_attempt":1,"workflow_ref":".github/workflows/pase.yml","check_name":"PASE"}';
  obs jsonb; obs_base jsonb; state0 text; effect0 text; code0 text; applied jsonb; outcome jsonb:='{}';
  threshold0 int:=plataforma.nucleo_param_valor_v1('NUCLEO.CI_STALL_AFTER_SECONDS')::integer;
- limit0 timestamptz:=now0+interval '1 hour'; count0 int; key0 text; ok0 boolean;
+ limit0 timestamptz:=now0+interval '1 hour'; count0 int; key0 text; ok0 boolean; observations jsonb:='[]';
 BEGIN
  SELECT * INTO STRICT prior FROM plataforma.nucleo_regla_versiones
  WHERE regla='ENF_CI_PENDING' AND estado='PUBLICADA' AND vigente_hasta IS NULL;
@@ -56,7 +56,7 @@ BEGIN
  FOR a IN SELECT unnest(ARRAY[threshold0-1,threshold0,threshold0+1]) LOOP
    run0:=(10000+a)::text;
    occ:=old.occurrence||jsonb_build_object('execution_id',eid,'step_id',step0,'event_id','lf-harness://transition/p2c-'||run0);
-   ci:=(old.decision_material->'d06_ci'-'receipt_sha256')||jsonb_build_object('requested_run_id',run0);
+   ci:=((old.decision_material->'d06_ci')-'receipt_sha256'::text)||jsonb_build_object('requested_run_id',run0);
    ci:=ci||jsonb_build_object('receipt_sha256',private.lf_sha256_jsonb_v1(ci));
    core:=old.decision_material||jsonb_build_object('execution_id',eid,'step_id',step0,'occurrence',occ,'d06_ci',ci);
    INSERT INTO private.lf_execution_transition_receipts_v1(execution_id,step_id,stage,event,decision,codes,stage_context_state,
@@ -78,6 +78,7 @@ BEGIN
     AND nullif(applied->0->>'action','') IS NOT NULL AND r->'effect_authority'='false'
     AND (CASE WHEN a<threshold0 THEN r#>>'{wait,next_action}'='RECONSULT_SAME_SUBJECT' AND r#>>'{wait,timeout_action}' IS NOT NULL
               ELSE r#>>'{repair,next_action}'='D07_CORRECT_SAME_CARRIER' AND r->'wait'='null' END);
+   observations:=observations||jsonb_build_array(jsonb_build_object('case',key0,'age',age0,'decision',r->>'decision','applied',applied,'wait',r->'wait','repair',r->'repair','receipt_sha256',r->>'receipt_sha256'));
    outcome:=outcome||jsonb_build_object(key0,coalesce(ok0,false),
       'anchor_verified',coalesce(age0->>'anchor_receipt_sha256'=private.lf_sha256_jsonb_v1(core),false));
    IF a<threshold0 THEN
@@ -111,6 +112,7 @@ BEGIN
    key0:=CASE WHEN a<threshold0 THEN 'nonterminal_below' WHEN a=threshold0 THEN 'nonterminal_at' ELSE 'nonterminal_above' END;
    code0:=CASE WHEN a<threshold0 THEN 'ENF_CI_PENDING' ELSE 'ENF_CI_STALLED' END;
    applied:=r->'applied';
+   observations:=observations||jsonb_build_array(jsonb_build_object('case',key0,'age',a,'decision',r->>'decision','applied',applied,'receipt_sha256',r->>'receipt_sha256'));
    outcome:=outcome||jsonb_build_object(key0,coalesce(jsonb_array_length(applied)=1 AND applied->0->>'rule_code'=code0,false));
  END LOOP;
  obs:=obs||'{"status":"completed","conclusion":"success"}';
@@ -121,6 +123,6 @@ BEGIN
  outcome:=outcome||jsonb_build_object('rejected',jsonb_array_length(r->'applied')=1 AND r#>>'{applied,0,rule_code}'='ENF_CI_REJECTED',
  'no_effect',r->'effect_authority'='false' AND r->'terminal_response_allowed'='false',
  'no_overlap',NOT EXISTS(SELECT FROM jsonb_each(outcome) WHERE key IN ('age_below','age_at','age_above','nonterminal_below','nonterminal_at','nonterminal_above','terminal_pass') AND value IS DISTINCT FROM 'true'::jsonb));
- INSERT INTO p2c_results VALUES(outcome);
+ INSERT INTO p2c_results VALUES(outcome||jsonb_build_object('observations',observations));
 END $tests$;
 SELECT value FROM p2c_results;
