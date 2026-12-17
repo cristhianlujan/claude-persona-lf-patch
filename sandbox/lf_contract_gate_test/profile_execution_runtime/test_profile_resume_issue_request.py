@@ -59,6 +59,13 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.assertGreaterEqual(len(ctx.exception.failures),3)
         self.assertIn("NUCLEO_REQUEST_SCHEMA_INVALID",{x["code"] for x in ctx.exception.failures})
 
+    def test_nucleo_judgement_issue_transport(self):
+        data = {"schema_version":"LF_NUCLEO_RULE_REQUEST_V1","op":"juzgar",
+                "regla":"R_P2A_PROBE","expected_version":1,"expected_hash":"a"*64,
+                "payload":{"regla":"R_P2A_PROBE","hash_evaluado":"a"*64,"juez":"CLAUDE"}}
+        self.event["issue"]["body"] = json.dumps(data)
+        self.assertEqual(self.check(), {"kind":"NUCLEO_RULE","payload":data})
+
     def test_harness_artifact_ref_public_transport(self):
         import contextlib
         import io
