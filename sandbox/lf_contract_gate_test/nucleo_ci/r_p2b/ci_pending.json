@@ -1,0 +1,129 @@
+{
+  "schema_version": "LF_NUCLEO_RULE_REQUEST_V1",
+  "op": "proponer",
+  "regla": "ENF_CI_PENDING",
+  "expected_version": 0,
+  "expected_hash": null,
+  "payload": {
+    "codigo": "ENF_CI_PENDING",
+    "clave": "enf_ci_pending",
+    "tipo": "NUEVA",
+    "familia": "TIMEOUT_RETRY",
+    "naturaleza": "CONDUCTA",
+    "clase": "TRANSVERSAL",
+    "alcance": "ETAPA.ADMISION",
+    "modo": "HEREDA",
+    "titulo": "Espera de CI o de evidencia vigente",
+    "descripcion": "Mientras la corrida exacta no sea terminal y su antigüedad esté por debajo del parámetro del Núcleo, esperar y consultar la misma corrida. Si la observación no es acreditable, conservar ESPERAR; ausencia o recibo obsoleto no constituye PASS. Publicación candidata en sombra durante 14 días (exigible_desde futura). Consumir CALLER_EVIDENCE ci-run-observation/v1, con sujeto exacto recuperado del contexto gobernado. Aplicación HEREDA en ETAPA.ADMISION; alcanza MODULO.D06 y demás descendientes de admisión. No enviar antes del merge autorizado y readback.",
+    "condicion": {
+      "op": "o",
+      "izq": {
+        "op": "=",
+        "izq": {
+          "hecho": "ci_observation_state"
+        },
+        "der": {
+          "lit": "UNDETERMINED"
+        }
+      },
+      "der": {
+        "op": "y",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "ci_observation_state"
+          },
+          "der": {
+            "lit": "NONTERMINAL"
+          }
+        },
+        "der": {
+          "op": "<",
+          "izq": {
+            "hecho": "ci_run_age_seconds"
+          },
+          "der": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS"
+          }
+        }
+      }
+    },
+    "efecto": "ESPERAR",
+    "codigo_resultado": "TIMEOUT_RETRY_CI_PENDING",
+    "autoridad": "POL-LF-NATIVE-CONTINUATION",
+    "dueno": "LF_GOVERNANCE",
+    "impacto": "REVISAR",
+    "origen": {
+      "tipo": "CHAT",
+      "ref": "Mandato R-P2, 2026-12-16 19:27 Lima; ruta publicada PR#6033",
+      "solicitante": "Cristhian Lujan",
+      "proponente": "GPT"
+    },
+    "pruebas": [
+      {
+        "casuistica": "BAJO_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "NONTERMINAL",
+          "ci_run_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": -1
+          }
+        },
+        "esperado": true
+      },
+      {
+        "casuistica": "EN_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "NONTERMINAL",
+          "ci_run_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 0
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "SOBRE_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "NONTERMINAL",
+          "ci_run_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "SE_CUMPLE",
+        "entrada": {
+          "ci_observation_state": "UNDETERMINED",
+          "ci_run_age_seconds": null
+        },
+        "esperado": true
+      },
+      {
+        "casuistica": "NO_SE_CUMPLE",
+        "entrada": {
+          "ci_observation_state": "TERMINAL_PASS",
+          "ci_run_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 0
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "NO_SE_CUMPLE",
+        "entrada": {
+          "ci_observation_state": "PASE_REJECTED",
+          "ci_run_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 0
+          }
+        },
+        "esperado": false
+      }
+    ],
+    "plazo_dias": 14
+  }
+}

@@ -410,7 +410,8 @@ def r_p2_signed_fixture():
             return preimage.decode()+"."+b64(signature)
         tokens = {"valid":sign(claims),"other":sign({**claims,"run_id":"999000002"}),
                   "wrong_owner":sign({**claims,"run_id":"999000003","actor_id":"1"}),
-                  "expired":sign({**claims,"run_id":"999000004","exp":now-1})}
+                  "expired":sign({**claims,"run_id":"999000004","exp":now-1}),
+                  **{"extra"+str(i):sign({**claims,"run_id":str(999000004+i)}) for i in range(1,4)}}
     sql = ("INSERT INTO private.lf_pg01_oidc_jwks_v1(kid,kty,n,e,issuer,source_ref) VALUES "
            "('R_P2_ISOLATED_FIXTURE','RSA',decode("+sql_literal(modulus)+",'hex'),decode('010001','hex'),"
            "'https://token.actions.githubusercontent.com','pg17://ephemeral-test-key');\n")
@@ -1697,6 +1698,40 @@ INSERT INTO transversal.decision_log VALUES
                 print(r_p2_result.stdout + r_p2_result.stderr, flush=True)
                 if r_p2_result.returncode or "R_P2_PG17_PASS 12/12" not in r_p2_result.stderr:
                     raise RuntimeError("R_P2_PG17_FAILED")
+            if path.name.endswith("_lf_nucleo_ci_observation_v1.sql"):
+                # Hydrate the existing timestamp parser only if the isolated
+                # catalog lacks it. Replay its exact prior source, not a
+                # rewritten candidate validator or a substitute parser.
+                if psql(name, "SELECT to_regprocedure('private.fn_lf_try_timestamptz(text)') IS NULL;").stdout.strip() == "t":
+                    dependency = (ROOT / "sandbox/lf_contract_gate_test/PR93_V7_RUNTIME_BASE.sql").read_text(encoding="utf-8")
+                    first = "create or replace function private.fn_lf_try_timestamptz(p_value text)"
+                    if dependency.count(first) != 1:
+                        raise RuntimeError("R_P2B_TIMESTAMP_DEPENDENCY_SOURCE_UNRESOLVED")
+                    a = dependency.index(first)
+                    b = dependency.index("$function$;", a) + len("$function$;")
+                    psql(name, dependency[a:b])
+                    print("R_P2B_TIMESTAMP_DEPENDENCY_HYDRATED exact prior source", flush=True)
+                requests = [json.loads((HERE / "r_p2b" / file).read_text(encoding="utf-8"))
+                            for file in ("ci_pending.json", "ci_stalled.json", "ci_rejected.json")]
+                source = (ROOT / "supabase/tests/lf_nucleo_ci_observation_pg17.sql").read_text(encoding="utf-8")
+                probe = psql(name, source.replace("BEGIN;", "BEGIN;\nSET LOCAL lf.r_p2b_requests = "
+                             + sql_literal(json.dumps(requests, ensure_ascii=False)) + ";", 1), check=False)
+                print(probe.stdout + probe.stderr, flush=True)
+                common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+                report = common["ValidationReport"](("pg17", "coverage"), name="nucleo-ci-observation")
+                report.check("pg17", probe.returncode == 0, "R_P2B_PG17_FAILED", {"action": "Correct the reported PG17 failure and rerun exact source"})
+                report.check("coverage", "R_P2B_PG17_PASS 36/36" in probe.stderr, "R_P2B_CASES_INCOMPLETE",
+                             {"action": "Execute every exact CI observation and proposal case"})
+                report.raise_if_failed()
+            if path.name.endswith("_lf_nucleo_rule_governed_judgement_v1.sql"):
+                source = (ROOT / "supabase/tests/lf_nucleo_rule_governed_judgement_pg17.sql").read_text(encoding="utf-8")
+                probe = psql(name, source.replace("BEGIN;", "BEGIN;\n"+r_p2_signed_fixture(),1), check=False)
+                print(probe.stdout+probe.stderr, flush=True)
+                common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+                report = common["ValidationReport"](("pg17","coverage"), name="nucleo-judgement")
+                report.check("pg17", probe.returncode == 0, "R_P2A_PG17_FAILED", {"action":"Correct causal PG17 failure and rerun exact source"})
+                report.check("coverage","R_P2A_PG17_PASS 7/7" in probe.stderr,"R_P2A_CASES_INCOMPLETE",{"action":"Execute all judgement cases"})
+                report.raise_if_failed()
             if mn2_final_focal:
                 print(replay.stdout + replay.stderr, flush=True)
                 if (replay.stderr.count("MN2_FINAL_PUBLISHED ") != 2
