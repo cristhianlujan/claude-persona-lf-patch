@@ -155,7 +155,7 @@ BEGIN
   ('PRODUCTO',10,'CONFIRMED','Nombres internos del sistema, no comerciales. Modalidades técnicas de asignación del disponible: STEPS, asignación escalonada por fechas o eventos, e INSTANT, asignación única e inmediata del disponible. El nombre técnico INSTANT aparece en la homologación del Motor de Disponible del 1 de diciembre de 2026.','Mensaje del propietario, 17/12/2026',NULL),
   ('PRODUCTO',11,'CONFIRMED','Nombres internos del sistema, no comerciales. One-Shot tiene tres casos: One-Shot semanal, One-Shot mensual y One-Shot monto fijo.','Mensaje del propietario, 17/12/2026',NULL),
   ('PRODUCTO',12,'CONFIRMED','Nombre comercial de la modalidad STEPS: «Día trabajado, día que puedes cobrar».','Dictado del propietario, 17/12/2026',NULL),
-  ('PRODUCTO',13,'CONFIRMED','Nombre comercial de la modalidad One-Shot (INSTANT): «Tu disponible al toque».','Dictado del propietario, 17/12/2026',NULL),
+  ('PRODUCTO',13,'CONFIRMED','Nombre comercial de la modalidad One-Shot (INSTANT): «Desde el día uno, ya lo tienes».','Dictado del propietario, 17/12/2026',NULL),
   ('PRODUCTO',14,'CONFIRMED','Las comisiones tienen todo un rango de tramos, para montos hasta S/ 1.500 o S/ 2.000 (tope por confirmar). S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51 son solo parte de esa tabla.','Dictado del propietario, 17/12/2026',NULL),
   ('PRODUCTO',15,'PENDING',NULL,NULL,'¿Cuál es la tabla completa de comisiones y su tope: S/ 1.500 o S/ 2.000?'),
   ('PUBLICOS',1,'SOURCED','Trabajadores.','SALY_BRANDBOOK_v1.md §1',NULL),
