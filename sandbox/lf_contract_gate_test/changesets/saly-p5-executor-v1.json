@@ -1,0 +1,20 @@
+{
+  "solution_ref": "saly-p5-executor-v1",
+  "paths": {
+    ".github/workflows/saly-p5-executor-pg17.yml": "WORKFLOW",
+    "scripts/saly_p5_chain_v1.py": "SERVICE_RUNTIME",
+    "scripts/test_saly_p5_chain_v1.py": "RUNTIME_TESTING",
+    "scripts/saly_p5_executor_v1.py": "SERVICE_RUNTIME",
+    "scripts/lf_profile_native_resume.py": "SERVICE_RUNTIME",
+    "sandbox_runs/saly_v04_final/saly_p5_run_v1_convenio_state.json": "RUNTIME_TESTING",
+    "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME",
+    "supabase/migrations/20261217170000_lf_saly_p5_executor_v1.sql": "MIGRATION",
+    "supabase/tests/saly_p5_executor_substrate_pg17.sql": "RUNTIME_TESTING",
+    "supabase/functions/lf-profiles-governance-caller-v1/caller.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/caller_test.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/saly_p5_executor.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/saly_p5_executor_test.ts": "SUPABASE_FUNCTION",
+    "sandbox/lf_contract_gate_test/saly_p5_executor/run_saly_p5_executor_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-p5-executor-v1.json": "CHANGESET_MANIFEST"
+  }
+}

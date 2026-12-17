@@ -255,6 +255,10 @@ function harness(options: HarnessOptions = {}) {
           next_step: "profile_resolve",
         }), { status: 200 });
       }
+      if (url.endsWith("/rest/v1/rpc/lf_saly_p5_state_v1")) {
+        return new Response(JSON.stringify({ outcome: "OK", execution_id: body?.p_execution_id, status: "IN_PROGRESS",
+          checkpoint_seq: 1, checkpoint_payload: { next_stage: "COPY" } }), { status: 200 });
+      }
       if (url.endsWith("/functions/v1/run-creacion-perfil-lf")) {
         return new Response(JSON.stringify({ outcome: "INITIALIZED" }), { status: 200 });
       }
@@ -997,4 +1001,34 @@ Deno.test("CP2: LF-AUD-UI-05: a malformed HTTP 409 is still a transport fault",a
   });
   assert(response.status!==200,"Non-blocked 409 must not be READY");
   assert(payload.outcome!=="TERMINAL");
+});
+
+
+Deno.test("SALY P5: same native-continuation OIDC reaches the P5 RPC with service_role kept in Edge", async () => {
+  const h = harness({ claims: { ...NATIVE_CONTINUATION_CLAIMS, event_name: "issues" } });
+  const xid = "EXEC-SALY-P5-9021-020b8e712ef5";
+  const { response, payload } = await invoke(h, { action: "saly_p5_state_v1", execution_id: xid });
+  assertEquals(response.status, 200);
+  assertEquals(payload.execution_id, xid);
+  assertEquals(h.calls.length, 1);
+  assert(h.calls[0].url.endsWith("/rest/v1/rpc/lf_saly_p5_state_v1"));
+  const headers = h.calls[0].init?.headers as Record<string, string>;
+  assertEquals(headers.apikey, "service-role-test-key");
+  assertEquals(h.calls[0].body, { p_execution_id: xid, p_caller: {
+    method: "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1", scope: "PROFILE_NATIVE_CONTINUATION_ONLY",
+    repository: REPO, workflow_ref: NATIVE_CONTINUATION_CLAIMS.workflow_ref, run_id: "9021", workflow_sha: SHA } });
+});
+
+Deno.test("SALY P5: other OIDC identities and bad envelopes never reach the RPC", async () => {
+  for (const claims of [DISPATCH_CLAIMS, LEGACY_CLAIMS]) {
+    const h = harness({ claims });
+    const { response } = await invoke(h, { action: "saly_p5_state_v1", execution_id: "EXEC-SALY-P5-9021-020b8e712ef5" });
+    assertEquals(response.status, 403);
+    assertEquals(h.calls.length, 0);
+  }
+  const h = harness({ claims: NATIVE_CONTINUATION_CLAIMS });
+  const { response, payload } = await invoke(h, { action: "saly_p5_step_record_v1", request: {}, extra: 1 });
+  assertEquals(response.status, 400);
+  assertEquals(payload.code, "SALY_P5_EDGE_ENVELOPE_INVALID");
+  assertEquals(h.calls.length, 0);
 });
