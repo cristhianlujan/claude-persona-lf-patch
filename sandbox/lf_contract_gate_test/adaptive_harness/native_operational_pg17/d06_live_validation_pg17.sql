@@ -28,19 +28,23 @@ INSERT INTO private.lf_event_type_contracts_v2(event_type,active,contract_versio
 INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,
  purpose,blocking_code,mini_judge_code,output_payload)
  SELECT 'P4_FIXTURE',s,n,n,'P4_STEP','PG17','STOP','FIXTURE',
-   CASE WHEN s IN ('local','guarded') THEN '{}' ELSE '{"nucleo_nodo":"MODULO.D06"}' END::jsonb
- FROM unnest(ARRAY['stage','local','guarded','pinned']) WITH ORDINALITY x(s,n);
+   CASE WHEN s='no_schema' THEN '{"evidence_schema_version":"UNDECLARED"}'
+        WHEN s IN ('local','guarded') THEN '{}' ELSE '{"nucleo_nodo":"MODULO.D06"}' END::jsonb
+ FROM unnest(ARRAY['stage','local','guarded','pinned','no_schema']) WITH ORDINALITY x(s,n);
 CREATE OR REPLACE FUNCTION private.lf_step_stage_v1(p_operation_code text,p_step_id text) RETURNS text
-LANGUAGE sql STABLE AS $$ SELECT CASE WHEN p_step_id='pinned' THEN 'E4' ELSE 'E1' END $$;
-CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(p_execution_id text,p_step_id text,p_event text DEFAULT NULL)
+LANGUAGE sql STABLE AS $$ SELECT CASE WHEN p_step_id='unmapped' THEN NULL WHEN p_step_id='pinned' THEN 'E4' ELSE 'E1' END $$;
+ALTER FUNCTION public.lf_execution_stage_context_v1(text,text,text) RENAME TO p4_original_context;
+CREATE FUNCTION public.lf_execution_stage_context_v1(p_execution_id text,p_step_id text,p_event text DEFAULT NULL)
 RETURNS jsonb LANGUAGE sql STABLE AS $$
- SELECT jsonb_build_object('state','PRESENT','execution_id',p_execution_id,'operation_code','P4_FIXTURE','domain','PLATAFORMA',
+ SELECT CASE WHEN p_execution_id<>'ZZT-P4' THEN public.p4_original_context(p_execution_id,p_step_id,p_event)
+ WHEN p_step_id='missing_context' THEN '{"state":"UNDETERMINED"}'::jsonb
+ ELSE jsonb_build_object('state','PRESENT','execution_id',p_execution_id,'operation_code','P4_FIXTURE','domain','PLATAFORMA',
  'operation_revision_sha256',repeat('a',64),
  'stage',jsonb_build_object('contract_sha256',repeat('b',64),'contract_code','P4_STEP',
    'step_id',p_step_id,'lifecycle_stage',private.lf_step_stage_v1('P4_FIXTURE',p_step_id)),
  'event',jsonb_build_object('state','PRESENT','contract_ref','fixture/p4','event_code','P4_EVENT',
     'contract_sha256',repeat('c',64),'contract_version',1),
- 'harness',jsonb_build_object('lifecycle_contract_state','DECLARED','step_contract_pin_match',true))
+ 'harness',jsonb_build_object('lifecycle_contract_state','DECLARED','step_contract_pin_match',true)) END
 $$;
 CREATE FUNCTION private.p4_call(step0 text,payload jsonb) RETURNS jsonb LANGUAGE sql AS $$
  SELECT public.lf_execution_transition_decide_v1('ZZT-P4',step0,'ENTER',
@@ -61,7 +65,7 @@ BEGIN
  ('ZZT-P4','RULE_PACKAGE','GLOBAL',private.lf_sha256_jsonb_v1(rules0),
  jsonb_build_object('at',now(),'normative_reference_snapshot',s,'normative_reference_snapshot_sha256',private.lf_sha256_jsonb_v1(s)),'E1');
 END $pin$;
-CREATE TABLE private.p4_before AS SELECT step,private.p4_call(step,'{}') AS receipt FROM unnest(ARRAY['local','pinned']) step;
+CREATE TABLE private.p4_before AS SELECT step,private.p4_call(step,'{}') AS receipt FROM unnest(ARRAY['local','pinned','uncontracted','no_schema']) step;
 -- APPLY P4 HERE
 SET LOCAL lf.p4_request=:'request';
 -- Only isolated qualifications. Exercise the real pin validity check and
@@ -116,11 +120,40 @@ BEGIN
  SELECT receipt INTO old0 FROM private.p4_before WHERE step='local';
  a:=private.p4_call('local','{}');
  outcome:=jsonb_build_object('legacy',(a-ARRAY['occurrence','receipt_sha256'])=(old0-ARRAY['occurrence','receipt_sha256']));
+ -- R1: same uncontracted step and transport, only the rule set changes.
+ SELECT receipt INTO STRICT old0 FROM private.p4_before WHERE step='uncontracted';
+ b:=private.p4_call('uncontracted','{}');
+ p:=private.lf_d06_validation_plan_v1('ZZT-P4','uncontracted','ENTER');
+ actual:=private.lf_d06_validation_run_v1('ZZT-P4','uncontracted','ENTER','{}','{}');
+ c:=private.p4_call('no_schema','{}');
+ outcome:=outcome||jsonb_build_object('without_contract_before',old0->>'decision','without_contract_after',b->>'decision',
+   'no_schema',NOT c ? 'live_validation' AND c->>'decision'=(SELECT receipt->>'decision' FROM private.p4_before WHERE step='no_schema'),
+   'skipped',actual @> '{"state":"SKIPPED","reason":"NO_VALIDATOR_RULES","decision":"PRESERVE","validation_report":null}',
+   'missing_context',private.lf_d06_validation_plan_v1('ZZT-P4','missing_context','ENTER')->>'reason'='NO_VALIDATOR_RULES',
+   'no_rules',p @> '{"state":"PLANNED","reason":"NO_VALIDATOR_RULES"}' AND
+    p->'DUE'='[]'::jsonb AND p->'SHADOW'='[]'::jsonb AND p->'NOT_APPLICABLE'='[]'::jsonb
+    AND p->>'digest'=private.lf_sha256_jsonb_v1(p-'digest') AND NOT b ? 'live_validation'
+    AND b->>'decision'='ALLOW_WITH_UNDETERMINED'
+    AND (b-ARRAY['occurrence','receipt_sha256'])=(old0-ARRAY['occurrence','receipt_sha256']),
+   'unmapped',private.lf_d06_validation_plan_v1('ZZT-P4','unmapped','ENTER')->>'reason'='NO_VALIDATOR_RULES');
  PERFORM pg_temp.publish_p4('P4_SHADOW','ETAPA.ADMISION','live_evidence_valid','TESTING_OBLIGATIONS_LIVE_SHAPE',14,true);
  b:=private.p4_call('stage','{}');
  outcome:=outcome||jsonb_build_object('shadow',b->>'decision'=a->>'decision' AND b#>>'{live_validation,shadow_report,verdict}'='FAIL'
     AND b#>>'{live_validation,validation_report,verdict}'='PASS');
+ b:=private.p4_call('uncontracted','{}');
+ outcome:=outcome||jsonb_build_object('shadow_without_contract',b->>'decision'=old0->>'decision'
+    AND b#>>'{live_validation,shadow_report,verdict}'='FAIL');
  PERFORM pg_temp.publish_p4('P4_SHAPE','GLOBAL','live_evidence_valid','TESTING_OBLIGATIONS_LIVE_SHAPE',0,true);
+ b:=private.p4_call('uncontracted','{}');
+ report0:=b#>'{live_validation,validation_report}';
+ outcome:=outcome||jsonb_build_object('invalid_report',report0,'invalid_decision',b->>'decision',
+   'schema_required',private.p4_call('no_schema','{}')#>>'{live_validation,validation_report,failures,0,code}'='TESTING_OBLIGATIONS_LIVE_PLAN',
+   'context_required',private.lf_d06_validation_plan_v1('ZZT-P4','missing_context','ENTER')->>'state'='INVALID',
+   'invalid_plan',b->>'decision'='BLOCK' AND b#>>'{live_validation,plan,state}'='INVALID'
+    AND report0->>'verdict'='FAIL' AND report0->>'failure_count'='1'
+    AND report0#>>'{failures,0,domain}'='plan' AND report0#>>'{failures,0,code}'='TESTING_OBLIGATIONS_LIVE_PLAN'
+    AND report0#>>'{failures,0,action}'=(SELECT accion FROM plataforma.nucleo_errores
+      WHERE codigo='TESTING_OBLIGATIONS_LIVE_PLAN' AND length(accion)>0));
  PERFORM pg_temp.publish_p4('P4_LOCAL','ETAPA.ADMISION','live_transition_valid','TESTING_OBLIGATIONS_LIVE_TRANSITION',0,true);
  PERFORM pg_temp.publish_p4('P4_LATER','ETAPA.ADMISION','live_step_pin_valid','TESTING_OBLIGATIONS_LIVE_PIN',0,false);
  SELECT receipt INTO old0 FROM private.p4_before WHERE step='pinned';

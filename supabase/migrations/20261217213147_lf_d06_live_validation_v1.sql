@@ -298,66 +298,79 @@ DECLARE ctx jsonb; st private.lf_lifecycle_stages_v1; node0 text; module0 text; 
  at0 timestamptz:=statement_timestamp(); pin0 jsonb; pkg jsonb; moment jsonb; item jsonb;
  v record; g jsonb; groups0 jsonb; pair record; resolved jsonb; refs jsonb; disposition0 text;
  mode0 text; entry jsonb; plan0 jsonb; sets jsonb:='{"DUE":[],"SHADOW":[],"NOT_APPLICABLE":[]}';
+ op0 text; step0 jsonb; step_count bigint; rules0 jsonb; verified boolean; no_rules boolean:=true;
 BEGIN
- ctx:=public.lf_execution_stage_context_v1(p_execution_id,p_step_id,p_event);
- SELECT * INTO STRICT st FROM private.lf_lifecycle_stages_v1
- WHERE stage=private.lf_step_stage_v1(ctx->>'operation_code',p_step_id);
+ -- Discovery cannot require the very contract that a selected rule may need.
+ SELECT operation_code INTO op0 FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ SELECT * INTO st FROM private.lf_lifecycle_stages_v1 WHERE stage=private.lf_step_stage_v1(op0,p_step_id);
  node0:=st.nucleo_nodo;
- IF ctx#>>'{harness,step_contract_pin_match}'='false' THEN RAISE EXCEPTION 'STEP_PIN_DRIFT'; END IF;
- IF ctx->>'state' IS DISTINCT FROM 'PRESENT' OR ctx#>>'{stage,lifecycle_stage}' IS DISTINCT FROM st.stage
- OR ctx#>>'{stage,step_id}' IS DISTINCT FROM p_step_id OR ctx->>'execution_id' IS DISTINCT FROM p_execution_id
- OR ctx#>>'{event,state}' IS DISTINCT FROM 'PRESENT' OR ctx#>>'{harness,lifecycle_contract_state}' IS DISTINCT FROM 'DECLARED' THEN
-   RETURN jsonb_build_object('state','UNRESOLVED','effect_authority',false);
- END IF;
- moment:=jsonb_build_object('operation_code',ctx->>'operation_code','operation_revision_sha256',ctx->'operation_revision_sha256',
+ ctx:=public.lf_execution_stage_context_v1(p_execution_id,p_step_id,p_event);
+ moment:=jsonb_build_object('operation_code',op0,'operation_revision_sha256',ctx->'operation_revision_sha256',
    'lifecycle_stage',st.stage,'event_contract_ref',ctx#>'{event,contract_ref}',
    'event_contract_sha256',ctx#>'{event,contract_sha256}','event_contract_version',ctx#>'{event,contract_version}',
    'effect_scope',CASE WHEN st.effect_stage THEN 'EFFECT' ELSE 'NO_EFFECT' END,'domain',ctx->'domain',
    'harness_action',p_event,'occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1');
- -- Only the registered step/event can narrow a stage or choose among its schemas.
- SELECT c.output_payload->>'nucleo_nodo',CASE WHEN (c.output_payload ? 'evidence_schema_version') THEN
-   CASE WHEN (c.output_payload->>'evidence_schema_version')=ANY(e.allowed_evidence_schemas)
-     THEN c.output_payload->>'evidence_schema_version' END ELSE
-   CASE WHEN cardinality(e.allowed_evidence_schemas)=1 THEN e.allowed_evidence_schemas[1] END END
- INTO STRICT module0,schema0 FROM public.lf_operation_step_contracts c
- LEFT JOIN private.lf_event_type_contracts_v2 e ON e.event_type=ctx#>>'{event,event_code}' AND e.active
-   AND e.contract_sha256=ctx#>>'{event,contract_sha256}' AND e.contract_version::text=ctx#>>'{event,contract_version}'
- WHERE c.operation_code=ctx->>'operation_code' AND c.step_id=p_step_id
- AND c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT') AND c.contract_code=ctx#>>'{stage,contract_code}';
+ -- An optional module only narrows CURRENT. An absent step leaves inherited
+ -- rules visible. No mapped stage means no node from which to select a rule.
+ SELECT c.output_payload,count(*) OVER () INTO step0,step_count FROM public.lf_operation_step_contracts c
+ WHERE c.operation_code=op0 AND c.step_id=p_step_id AND c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT')
+ AND c.contract_code=ctx#>>'{stage,contract_code}';
  IF st.normative_basis='PINNED' THEN
    pin0:=private.lf_harness_normative_reference_readback_v1(p_execution_id,st.stage);
-   IF pin0->>'state' IS DISTINCT FROM 'PINNED_REFERENCES_RESOLVED' THEN
-     RETURN jsonb_build_object('state','PIN_UNRESOLVED','reason',pin0->>'reason','effect_authority',false);
+   IF pin0->>'state'='PINNED_REFERENCES_RESOLVED' THEN
+     at0:=(pin0#>>'{manifest,at_utc}')::timestamptz;
+   ELSE
+     -- Inspect only the admitted references for membership. An unverifiable
+     -- snapshot cannot authorize evaluation or a switch to CURRENT.
+     rules0:=(private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL')).pin_payload
+       #>ARRAY['normative_reference_snapshot','scopes',st.stage,'manifest','rules'];
+     at0:=NULL;
    END IF;
-   IF ctx#>>'{harness,step_contract_pin_match}' IS DISTINCT FROM 'true'
-   OR (private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION')).pin_sha256
-      IS DISTINCT FROM ctx->>'operation_revision_sha256' THEN RAISE EXCEPTION 'OPERATION_PIN_DRIFT'; END IF;
-   at0:=(pin0#>>'{manifest,at_utc}')::timestamptz;
- ELSIF st.normative_basis='CURRENT' AND module0 IS NOT NULL THEN
-   SELECT codigo INTO STRICT node0 FROM plataforma.nucleo_nodos
-    WHERE codigo=module0 AND padre=st.nucleo_nodo AND codigo LIKE 'MODULO.%';
+ ELSIF st.normative_basis='CURRENT' THEN
+   IF step_count=1 THEN module0:=step0->>'nucleo_nodo'; END IF;
+   IF EXISTS(SELECT FROM plataforma.nucleo_nodos WHERE codigo=module0 AND padre=node0 AND codigo LIKE 'MODULO.%')
+   THEN node0:=module0; END IF;
  END IF;
- IF NOT EXISTS(SELECT FROM plataforma.nucleo_nodos WHERE codigo=node0) THEN RAISE EXCEPTION 'NODE_UNKNOWN'; END IF;
- pkg:=plataforma.nucleo_consumo_paquete_v1(node0,at0,moment);
- IF pkg->>'status' IS DISTINCT FROM 'COMPOSED' OR pkg#>>'{manifest,node_ref}' IS DISTINCT FROM node0
- OR pkg->>'digest' IS DISTINCT FROM private.lf_sha256_jsonb_v1(pkg->'manifest')
- OR plataforma.nucleo_consumo_paquete_releer_v1(pkg->'manifest',pkg->>'digest')->>'status' IS DISTINCT FROM 'REPLAYABLE_REFERENCES'
- THEN RAISE EXCEPTION 'PACKAGE_UNVERIFIED'; END IF;
- IF pin0 IS NOT NULL AND (SELECT jsonb_agg(r-ARRAY['applicability','disposition'] ORDER BY r->>'rule_code')
-    FROM jsonb_array_elements(pin0#>'{manifest,rules}') r) IS DISTINCT FROM
-   (SELECT jsonb_agg(r-ARRAY['applicability','disposition'] ORDER BY r->>'rule_code')
-    FROM jsonb_array_elements(pkg#>'{manifest,rules}') r) THEN RAISE EXCEPTION 'PIN_DRIFT'; END IF;
- FOR item IN SELECT DISTINCT value FROM jsonb_array_elements(pkg#>'{manifest,rules}') ORDER BY value LOOP
-   SELECT condicion,ficha,efecto INTO STRICT v FROM plataforma.nucleo_regla_versiones
-    WHERE regla=item->>'rule_code' AND version=(item->>'revision')::int AND estado='PUBLICADA';
+ IF at0 IS NOT NULL AND EXISTS(SELECT FROM plataforma.nucleo_nodos WHERE codigo=node0) THEN
+   pkg:=plataforma.nucleo_consumo_paquete_v1(node0,at0,moment);
+   rules0:=pkg#>'{manifest,rules}';
+   IF pkg->>'status' IS DISTINCT FROM 'COMPOSED' THEN
+     -- The same selector used by the composer can still identify obligations
+     -- when a parameter or historical reference prevents materialization.
+     SELECT jsonb_agg(jsonb_build_object('rule_code',a.regla,'revision',a.version,'disposition',a.detalle))
+       INTO rules0 FROM plataforma.nucleo_aplicabilidad_current_v1(node0,at0,moment) a;
+   END IF;
+   IF pin0 IS NOT NULL THEN
+     -- Membership is fixed at admission, even when recomposition lost a rule.
+     -- Only the matching revision can supply the current moment's disposition.
+     SELECT jsonb_agg(coalesce(cur.ref,admitted.ref)) INTO rules0
+     FROM jsonb_array_elements(pin0#>'{manifest,rules}') admitted(ref)
+     LEFT JOIN jsonb_array_elements(rules0) cur(ref)
+       ON cur.ref->>'rule_code'=admitted.ref->>'rule_code' AND cur.ref->'revision'=admitted.ref->'revision';
+   END IF;
+ END IF;
+ -- Match the condition's actual facts, never a caller or resolver prefix.
+ FOR v IN
+   SELECT DISTINCT r.ref,x.condicion,x.ficha,x.efecto FROM jsonb_array_elements(rules0) r(ref)
+   JOIN plataforma.nucleo_regla_versiones x ON x.regla=r.ref->>'rule_code'
+     AND x.version::text=r.ref->>'revision' AND x.estado='PUBLICADA'
+   WHERE EXISTS(SELECT FROM jsonb_path_query(x.condicion,'$.**.hecho') f(fact)
+     JOIN plataforma.nucleo_hechos h ON h.codigo=f.fact#>>'{}'
+     JOIN private.lf_component_revisions_v1 c ON c.component_code=h.codigo AND c.component_type='VALIDATOR')
+   ORDER BY r.ref
+ LOOP
+   no_rules:=false;
+   item:=v.ref;
    groups0:=item->'disposition';
    IF item#>>'{disposition,reason}'='BEFORE_ENFORCEABLE_AT' THEN
      groups0:=plataforma.nucleo_aplicabilidad_grupos_v1(v.condicion,v.ficha->'aplicabilidad',moment);
    END IF;
-   FOR g IN SELECT value FROM jsonb_array_elements(v.ficha#>'{aplicabilidad,groups}') LOOP
-     IF NOT EXISTS(SELECT FROM jsonb_each_text(g->'fact_resolver_refs') b
-       WHERE b.value LIKE 'VALIDATOR/%' OR EXISTS(SELECT FROM private.lf_component_revisions_v1 c
-         WHERE c.component_type='VALIDATOR' AND c.component_code=b.key))
+   FOR g IN SELECT value FROM jsonb_array_elements(CASE
+     WHEN jsonb_typeof(v.ficha#>'{aplicabilidad,groups}')='array' AND v.ficha#>'{aplicabilidad,groups}'<>'[]'::jsonb
+     THEN v.ficha#>'{aplicabilidad,groups}' ELSE '[{"condition_path":[]}]'::jsonb END) LOOP
+     IF NOT EXISTS(SELECT FROM jsonb_path_query(v.condicion#>ARRAY(SELECT jsonb_array_elements_text(g->'condition_path')),
+         '$.**.hecho') f(fact) JOIN private.lf_component_revisions_v1 c
+         ON c.component_type='VALIDATOR' AND c.component_code=f.fact#>>'{}')
      THEN CONTINUE; END IF;
      SELECT x->>'disposition' INTO disposition0 FROM jsonb_array_elements(groups0->'groups') x
       WHERE x->'condition_path'=g->'condition_path';
@@ -376,11 +389,47 @@ BEGIN
      sets:=jsonb_set(sets,ARRAY[mode0],(sets->mode0)||jsonb_build_array(entry));
    END LOOP;
  END LOOP;
+ -- Contract, schema and replay checks are requirements of executable groups
+ -- only. Missing evidence in a shadow must never become a required failure.
+ IF sets->'DUE'<>'[]'::jsonb OR sets->'SHADOW'<>'[]'::jsonb THEN
+   SELECT CASE WHEN step0 ? 'evidence_schema_version' THEN
+     CASE WHEN (step0->>'evidence_schema_version')=ANY(e.allowed_evidence_schemas)
+       THEN step0->>'evidence_schema_version' END
+     WHEN cardinality(e.allowed_evidence_schemas)=1 THEN e.allowed_evidence_schemas[1] END
+   INTO schema0 FROM private.lf_event_type_contracts_v2 e
+   WHERE e.event_type=ctx#>>'{event,event_code}' AND e.active AND e.contract_sha256=ctx#>>'{event,contract_sha256}'
+     AND e.contract_version::text=ctx#>>'{event,contract_version}';
+   verified:=step_count=1 AND (module0 IS NULL OR module0=node0)
+     AND ctx->>'state'='PRESENT' AND ctx->>'execution_id'=p_execution_id AND ctx->>'operation_code'=op0
+     AND ctx#>>'{stage,lifecycle_stage}'=st.stage AND ctx#>>'{stage,step_id}'=p_step_id
+     AND ctx#>>'{event,state}'='PRESENT' AND ctx#>>'{harness,lifecycle_contract_state}'='DECLARED'
+     AND ctx#>>'{harness,step_contract_pin_match}' IS DISTINCT FROM 'false'
+     AND pkg->>'status'='COMPOSED' AND pkg#>>'{manifest,node_ref}'=node0
+     AND pkg->>'digest'=private.lf_sha256_jsonb_v1(pkg->'manifest')
+     AND plataforma.nucleo_consumo_paquete_releer_v1(pkg->'manifest',pkg->>'digest')->>'status'='REPLAYABLE_REFERENCES';
+   IF pin0 IS NOT NULL THEN
+     verified:=verified AND pin0->>'state'='PINNED_REFERENCES_RESOLVED'
+       AND ctx#>>'{harness,step_contract_pin_match}'='true'
+       AND (private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION')).pin_sha256=ctx->>'operation_revision_sha256'
+       AND (SELECT jsonb_agg(r-ARRAY['applicability','disposition'] ORDER BY r->>'rule_code')
+         FROM jsonb_array_elements(pin0#>'{manifest,rules}') r) IS NOT DISTINCT FROM
+        (SELECT jsonb_agg(r-ARRAY['applicability','disposition'] ORDER BY r->>'rule_code')
+         FROM jsonb_array_elements(pkg#>'{manifest,rules}') r);
+   END IF;
+   IF sets->'DUE'<>'[]'::jsonb AND (verified IS NOT TRUE OR
+      EXISTS(SELECT FROM jsonb_array_elements(sets->'DUE') d WHERE d->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE') OR
+      (schema0 IS NULL AND jsonb_path_exists(sets,'$.DUE[*].validators[*] ? (@.fact == "live_evidence_valid")')))
+   THEN RAISE EXCEPTION 'DUE_PLAN_UNVERIFIED'; END IF;
+ END IF;
  plan0:=sets||jsonb_build_object('state','PLANNED','basis',st.normative_basis,'node',node0,
    'execution_id',p_execution_id,'step_id',p_step_id,'event',p_event,'context_sha256',private.lf_sha256_jsonb_v1(ctx),
    'package_digest',pkg->>'digest','at_utc',pkg#>>'{manifest,at_utc}','pin_digest',pin0->>'digest',
    'schema',schema0,'registry_sha256',(SELECT registry_sha256 FROM private.lf_typed_evidence_schema_registry_v3
      WHERE schema_version=schema0 AND active),'effect_authority',false);
+ IF no_rules THEN plan0:=plan0||'{"reason":"NO_VALIDATOR_RULES"}'::jsonb;
+ ELSIF verified IS NOT TRUE AND sets->'SHADOW'<>'[]'::jsonb THEN
+   plan0:=plan0||'{"reason":"SHADOW_PLAN_UNVERIFIED"}'::jsonb;
+ END IF;
  RETURN plan0||jsonb_build_object('digest',private.lf_sha256_jsonb_v1(plan0));
 EXCEPTION WHEN OTHERS THEN
  RETURN jsonb_build_object('state','INVALID','code','TESTING_OBLIGATIONS_LIVE_PLAN','effect_authority',false);
@@ -400,15 +449,12 @@ DECLARE plan0 jsonb; ctx jsonb; mode0 text; entry jsonb; validator jsonb; fact t
  invalid constant text:='TESTING_OBLIGATIONS_LIVE_PLAN';
 BEGIN
  plan0:=private.lf_d06_validation_plan_v1(p_execution_id,p_step_id,p_event);
- -- Historical admissions without a snapshot have only the original consumer.
- -- Never fall forward to CURRENT and never issue a validation PASS for them.
- IF plan0->>'state'='UNRESOLVED' OR (plan0->>'state'='PIN_UNRESOLVED' AND
-     plan0->>'reason'='PINNED_NORMATIVE_REFERENCE_SNAPSHOT_MISSING') THEN RETURN NULL; END IF;
  IF plan0->>'state' IS DISTINCT FROM 'PLANNED'
  OR plan0->>'digest' IS DISTINCT FROM private.lf_sha256_jsonb_v1(plan0-'digest') THEN
    plan0:=plan0||'{"DUE":[{"domain":"plan"}],"SHADOW":[]}'::jsonb;
  ELSIF plan0->'DUE'='[]'::jsonb AND plan0->'SHADOW'='[]'::jsonb THEN
-   RETURN NULL;
+   RETURN jsonb_build_object('state','SKIPPED','reason',coalesce(plan0->>'reason','NOT_APPLICABLE'),
+     'plan',plan0,'decision','PRESERVE','validation_report',NULL,'effect_authority',false);
  END IF;
  ctx:=public.lf_execution_stage_context_v1(p_execution_id,p_step_id,p_event);
  FOREACH mode0 IN ARRAY ARRAY['DUE','SHADOW'] LOOP
@@ -416,10 +462,10 @@ BEGIN
    FOR entry IN SELECT value FROM jsonb_array_elements(plan0->mode0) LOOP
      domain0:=entry->>'domain'; code0:=NULL; facts0:='{}'; rule0:=entry->'rule';
      BEGIN
-       IF entry->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE'
+       IF plan0->>'reason'='SHADOW_PLAN_UNVERIFIED' OR entry->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE'
        OR coalesce(jsonb_array_length(entry->'validators'),0)=0
        OR plan0->>'context_sha256' IS DISTINCT FROM private.lf_sha256_jsonb_v1(ctx) THEN code0:=invalid; END IF;
-       FOR validator IN SELECT value FROM jsonb_array_elements(entry->'validators') LOOP
+       FOR validator IN SELECT value FROM jsonb_array_elements(entry->'validators') WHERE code0 IS NULL LOOP
          fact:=validator->>'fact'; ok:=NULL;
          BEGIN
            IF validator#>>'{component,implementation,interface}'='LF_DETERMINISTIC_VALIDATOR_V1'
@@ -710,7 +756,7 @@ BEGIN
     'receipt_ids',ids,'evidence_material_sha256',CASE WHEN material IS NOT NULL THEN consumer->>'evidence_material_sha256' END,
     'evidence_registered',false,'caller_facts_used',false),
   'normative_evidence_material',material,'effect_authority',false);
- IF live0 IS NOT NULL THEN core:=core||jsonb_build_object('live_validation',live0); END IF;
+ IF live0 IS NOT NULL AND live0->>'state' IS DISTINCT FROM 'SKIPPED' THEN core:=core||jsonb_build_object('live_validation',live0); END IF;
  IF ci0 IS NOT NULL THEN core:=core||jsonb_build_object('d06_ci',ci0); END IF;
  IF d07 IS NOT NULL THEN core:=core||jsonb_build_object('d07_recovery',d07); END IF;
  rsha:=private.lf_sha256_jsonb_v1(core);

@@ -27,12 +27,12 @@ def run_local_bridge(root,cmd,live_validation=None):
         return subprocess.run(args,input=q,text=True,stdout=subprocess.PIPE,check=True,timeout=60).stdout
     query(ddl(native))
     query("ALTER TABLE private.lf_execution_transition_receipts_v1 DROP CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey, ADD CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey FOREIGN KEY (execution_id) REFERENCES public.lf_operation_execution(execution_id);")
-    run_bridge(native,root,cmd,query)
+    replay_inputs=run_bridge(native,root,cmd,query)
     qualify_learning(root,cmd,query)
     if live_validation is not None:
         import runpy
         module = runpy.run_path(str(native.parents[1] / "nucleo_ci/d06_live_pg17.py"))
-        module["qualify"](root, query, live_validation)
+        module["qualify"](root, query, live_validation, replay_inputs)
         # Restore the original provider context used to publish the CI rules.
         # Keep the P4 transition installed for all D07 owner regressions.
         p3b = (native.parents[1] / "nucleo_ci/d06_p3b_transition_pg17.sql").read_text()
@@ -89,6 +89,7 @@ def run_bridge(native,root,cmd,query):
     def sql(q,eid="",cursor="",**params):
         return json.loads(query(q,eid=eid,cursor=cursor,head=head,event_sha=head,**params))
     carrier=SimpleNamespace(sql=sql,head=head,repo='fixture/repo',event_sha=head,run='9001')
+    replay_inputs={}
     def transition(request,subject,observation):
         eid=request["execution_id"]
         if "event_id" not in request:
@@ -101,13 +102,15 @@ def run_bridge(native,root,cmd,query):
                 FOR req IN SELECT value FROM jsonb_array_elements(current_setting('lf.requests')::jsonb) LOOP
                   PERFORM pg_temp.p3b_fixture_publish(req->'payload',context0,0);
                 END LOOP; END $setup$;""",eid=eid,requests=json.dumps(requests))
-        result=sql("""WITH stamp AS (SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') t)
-          SELECT public.lf_execution_transition_decide_v1(:'eid',:'cursor','ENTER',
+        inputs,result=sql("""WITH stamp AS (SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') t)
+          , inputs AS MATERIALIZED (SELECT
             jsonb_strip_nulls(jsonb_build_object('authority_receipt_ref','github-oidc://fixture/repo/actions/runs/9001',
-                'request_sha256',private.lf_sha256_jsonb_v1(:'request'::jsonb),'event_id',(:'request'::jsonb)->>'event_id')),
+                'request_sha256',private.lf_sha256_jsonb_v1(:'request'::jsonb),'event_id',(:'request'::jsonb)->>'event_id')) AS binding,
             jsonb_build_object('d06_ci_server',jsonb_build_object('state','VERIFIED','verified',true,'source','SERVER_GITHUB_PUBLIC',
              'run_id','9001','observation',(:'obs'::jsonb)||jsonb_build_object('created_at',t,'observed_at',t),
-             'expected_subject',:'subject'::jsonb,'report_source','GITHUB_ACTIONS_JOBS_AND_STEPS'))) FROM stamp;""",
+             'expected_subject',:'subject'::jsonb,'report_source','GITHUB_ACTIONS_JOBS_AND_STEPS')) AS facts FROM stamp)
+          SELECT jsonb_build_array(to_jsonb(i),public.lf_execution_transition_decide_v1(
+            :'eid',:'cursor','ENTER',i.binding,i.facts)) FROM inputs i;""",
              eid,request['step_id'],request=json.dumps(request),obs=json.dumps(observation),subject=json.dumps(subject))
         persisted=sql("""SELECT jsonb_build_object('decision',decision,'sha',receipt_sha256)
           FROM private.lf_execution_transition_receipts_v1
@@ -115,10 +118,12 @@ def run_bridge(native,root,cmd,query):
           AND receipt_sha256=private.lf_sha256_jsonb_v1(decision_material)
           ORDER BY seq DESC LIMIT 1;""",eid,request["step_id"])
         test.assertEqual(persisted,{"decision":result["decision"],"sha":result["receipt_sha256"]})
+        replay_inputs[result['receipt_sha256']]=inputs
         return result
     def template(payload):
         return make("CONTINUE_CANONICAL_NEXT_CONTRACT","instruction","acceptance",policy=payload,authorized_events=())
     test.verify_external_recovery_pg17(carrier,cmd,template,root,ci_transition=transition)
+    return replay_inputs
 
 
 def qualify_learning(root,cmd,query):

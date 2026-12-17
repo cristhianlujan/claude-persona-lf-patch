@@ -675,6 +675,14 @@ Ejemplo de error/estado de fuente: `{"schema_version":"LF_EXECUTION_CONTINUATION
 | `DUE`, `SHADOW`, `NOT_APPLICABLE` | Grupos por regla y ruta de condición, con nodo de origen, efecto, código, hecho, referencia y componente resuelto. El Núcleo decide herencia y momento. Un componente nulo se conserva para informar el fallo. |
 | `schema`, `registry_sha256` | Esquema permitido por el evento del paso. Con varios esquemas, el paso declara `output_payload.evidence_schema_version`. Con uno solo se usa ese. El llamante no elige el esquema. |
 
+**Sin reglas y plan inválido (R1).** La selección comprueba los hechos de las condiciones publicadas del paquete contra `nucleo_hechos` y el registro VALIDATOR. Si falta el contrato de paso, todavía se consulta la etapa para detectar reglas heredadas. Una etapa sin nodo mapeado no aporta reglas. PINNED conserva la selección de admisión.
+
+| Caso observado en PG17 con `uncontracted` y `ENTER` | Resultado |
+|---|---|
+| Sin reglas P4 | El plan devuelve `PLANNED`, `reason = NO_VALIDATOR_RULES`, tres listas vacías y digest. El ejecutor devuelve `SKIPPED`, `PRESERVE` y `validation_report = null`. D06 conserva `ALLOW_WITH_UNDETERMINED` y el formato previo del recibo. |
+| Solo sombra | El fallo queda en `shadow_report`. Se conserva la decisión anterior. |
+| Con G05 exigible y sin contrato activo | El plan devuelve `INVALID`. El reporte devuelve `FAIL` en el dominio `plan` con `TESTING_OBLIGATIONS_LIVE_PLAN` y la acción «Releer el contexto y el paquete exacto del nodo sin sustituir el pin.» D06 devuelve `BLOCK`. |
+
 **Alta de una variante.** Declarar un hecho booleano de `plataforma.nucleo_hechos` y su vocabulario. La ficha de la regla vincula cada hecho controlado en `aplicabilidad.groups[].fact_resolver_refs` a `VALIDATOR/<hecho>/<revision_sha256>`. Recuperar el SHA de `private.lf_component_revisions_v1` para esa clave e interfaz `LF_DETERMINISTIC_VALIDATOR_V1`. Calificar y activar la revisión por L09. Proponer y evaluar la regla con su productor, revisor, código de resultado y acción de `plataforma.nucleo_errores`. Comprobar sombra antes de exigirla. Para retirar, deprecar o suceder por la ruta de la regla y conservar revisiones y recibos históricos. Una revocación invalida el resolutor. El adaptador comprueba tipo, interfaz, activación, firma estática y huella de definición. Las implementaciones nuevas requieren código revisado. Cambiar la aplicabilidad de una implementación existente solo requiere datos gobernados.
 
 #### 1.9.2 Validar y decidir
