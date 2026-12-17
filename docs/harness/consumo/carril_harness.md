@@ -2,7 +2,7 @@
 
 ## 0. Encabezado
 
-**Pieza:** D06 / carril del Harness. **Documento:** v0.2 candidato. **Fecha:** 2026-12-16 Lima. **PR:** #6026, P3 sobre v0.4.0; candidato v0.5.1.
+**Pieza:** D06 / carril del Harness. **Documento:** v0.3 candidato. **Fecha:** 2026-12-17 Lima. **PR:** #6026, P3 sobre v0.4.0; candidato v0.5.1.
 
 **Consumidores:** propietario del mandato (autoriza alcance); transportista autenticado (reserva y entrega contexto); agente propietario del carril (consume el siguiente contrato); D06 (aplica reglas); D07 (repara según contrato y presupuesto); G05/PASE (validación); registrador canónico (recibo y cursor). No se concede autoridad por el nombre del agente.
 
@@ -207,7 +207,7 @@ Ejemplo de error de fuente: `{"outcome":"BLOCKED","code":"DISPATCH_OWNER_INVALID
 | p_at | timestamptz | sí | reloj de la ocurrencia del carrier | actual; futuro solo fixture |
 | p_wait_until | timestamptz | sí | límite autorizado preexistente | no sustituye presupuesto de reparación |
 
-`COMPOSED` retorna `manifest,digest,context_authority_verified,effect_authority`; el consumidor retorna `schema_version,node_ref,package_digest,expected_subject,context,observed_at,observation_sha256,observation_projection,selected_rules,shadow,applied,decision,legacy_gate_preserved,terminal_response_allowed,effect_authority,validation_report,wait,receipt_sha256`. El resultado es determinista, no juicio cognitivo. La vigencia proviene del paquete; NOT_DUE antes de exigibilidad registra sombra. No seleccionar por código de regla. Condiciones y parámetros se evalúan con el Núcleo sobre referencias exactas del paquete. `LEGACY` y `PERMITIR` pasan al gate previo, no autorizan efecto; `ESPERAR` reconsulta el mismo sujeto hasta el límite, sin cerrar; `CORREGIR` devuelve código/acción y reporte completo al recuperador autorizado; `BLOQUEAR` conserva el bloqueo. E5 devuelve espera acotada con todos los FAIL, no PASS.
+`COMPOSED` retorna `manifest,digest,context_authority_verified,effect_authority`; el consumidor retorna `schema_version,node_ref,package_digest,expected_subject,context,observed_at,observation_sha256,observation_projection,selected_rules,shadow,applied,decision,legacy_gate_preserved,terminal_response_allowed,effect_authority,validation_report,wait,receipt_sha256`. Antes de evaluar, el consumidor invoca `private.fn_lf_typed_evidence_payload_valid_v3(p_schema text,p_payload jsonb) RETURNS boolean` con `p_schema='ci-run-observation/v1'` y `p_payload=p_observation`. Ambos parámetros son obligatorios para evidencia presente. La respuesta booleana queda en `observation_projection.g05.verified`; `subject_verified` acredita la correspondencia de los siete campos con el sujeto gobernado. Los dos son booleanos obligatorios cuando existe contexto válido; `schema_version` es el esquema aplicado. Un payload ausente, inválido o ajeno solo permite la proyección conservadora UNDETERMINED, nunca una afirmación no verificada. `fact_authority_verified=false` se conserva: G05 no acredita FACT_PRODUCER, ni concede autoridad de efecto. `validation_report=null` es válido para CI no terminal o éxito; el rechazo PASE requiere el reporte original íntegro. El resultado es determinista, no juicio cognitivo. La vigencia proviene del paquete; NOT_DUE antes de exigibilidad registra sombra. No seleccionar por código de regla. Condiciones y parámetros se evalúan con el Núcleo sobre referencias exactas del paquete. `LEGACY` y `PERMITIR` pasan al gate previo, no autorizan efecto; `ESPERAR` reconsulta el mismo sujeto hasta el límite, sin cerrar; `CORREGIR` devuelve código/acción y reporte completo al recuperador autorizado; `BLOQUEAR` conserva el bloqueo. E5 devuelve espera acotada con todos los FAIL, no PASS.
 
 | Código | Cuándo | Acción |
 |---|---|---|
@@ -218,7 +218,191 @@ Ejemplo de error de fuente: `{"outcome":"BLOCKED","code":"DISPATCH_OWNER_INVALID
 | D06_RESULT_UNCLASSIFIED | resultado sin clasificación | ESPERAR acotado; recuperar regla/acción y reportar |
 | CI_SUBJECT_MISMATCH | observación ajena | recuperar sujeto exacto, no inferir PASS |
 
-Ejemplo ejecutable en la sesión PG17 de P3: `SELECT private.lf_d06_package_enforcement_v1(contexto, observacion, sujeto, transaction_timestamp(), limite);` con los valores del caso de `nucleo_ci/d06_p3_pg17.sql`. El log `D06_P3_CASE` contendrá la respuesta completa y hash. Mientras no exista ejecución terminal de ese commit, no se presenta una respuesta inventada como real. Los ejemplos reales de continuidad pre-P3 están en §§1.3 y 1.5. P3 usa el port `poll_current(observe,consume,record,expected_subject,legacy,deadline,interval)` con callbacks autorizados; no acepta un transportista que se autoconceda permisos.
+Ejemplo ejecutable en la sesión PG17 de P3: `SELECT private.lf_d06_package_enforcement_v1(contexto, observacion, sujeto, transaction_timestamp(), limite);` con los valores del caso de `nucleo_ci/d06_p3_pg17.sql`. El log `D06_P3_CASE` contendrá la respuesta completa y hash. Los ejemplos siguientes son respuestas completas **históricas** del HEAD `7cde8a60d3e85e8a13d32c46d15411f710600bde`, job PASE `154069701134`, corrida `49983417971`; no contienen todavía el nuevo subobjeto G05. No son evidencia del nuevo HEAD ni de activación oficial.
+
+**BLOQUEAR (fixture PG17):**
+```json
+{
+  "wait": null,
+  "shadow": [],
+  "applied": [
+    {
+      "code": "TIMEOUT_RETRY_P3_BLOCK",
+      "action": "Resolver la condición de prueba y consultar el gate previo.",
+      "digest": "698a4519733e3e8e81e2ed1a04d1c8c7a599c521feeef47b87a5c6b08ee33202",
+      "effect": "BLOQUEAR",
+      "result": "MATCH",
+      "revision": 1,
+      "rule_code": "ZZT_P3_BLOCK",
+      "applicability": "DUE"
+    }
+  ],
+  "context": {
+    "effect_scope": "NO_EFFECT",
+    "operation_code": "P3_FIXTURE",
+    "lifecycle_stage": "E1",
+    "event_contract_ref": "fixture/ci-observation",
+    "operation_revision_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "decision": "BLOQUEAR",
+  "node_ref": "MODULO.D06",
+  "observed_at": "2026-12-31T05:26:28.892859+00:00",
+  "package_digest": "a1add3c8d8f0e9b998a5f77013c921da70fc3aeee05ece4e9f11d906897979a8",
+  "receipt_sha256": "d0c8eab1651cec6cd61ca233fdab8bf49d21bb06b4762a97f37937e4f5690e2c",
+  "schema_version": "LF_D06_PACKAGE_ENFORCEMENT_CANDIDATE_V1",
+  "selected_rules": [
+    {
+      "code": "TIMEOUT_RETRY_P3_BLOCK",
+      "action": "Resolver la condición de prueba y consultar el gate previo.",
+      "digest": "698a4519733e3e8e81e2ed1a04d1c8c7a599c521feeef47b87a5c6b08ee33202",
+      "effect": "BLOQUEAR",
+      "result": "MATCH",
+      "revision": 1,
+      "rule_code": "ZZT_P3_BLOCK",
+      "applicability": "DUE"
+    }
+  ],
+  "effect_authority": false,
+  "expected_subject": {
+    "pr": 37,
+    "run_id": "9001",
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "check_name": "PASE",
+    "repository": "fixture/any-repo",
+    "run_attempt": 1,
+    "workflow_ref": ".github/workflows/pase.yml"
+  },
+  "validation_report": {
+    "verdict": "PASS",
+    "failures": [],
+    "failure_count": 0
+  },
+  "observation_sha256": "f0227b3b67dc366b9e8336427c8af8f1819dc382a7f188d78b884ee47ea6fd40",
+  "legacy_gate_preserved": true,
+  "observation_projection": {
+    "facts": {
+      "ci_run_age_seconds": 1799,
+      "ci_observation_state": "TERMINAL_PASS"
+    },
+    "reason": "CI_TERMINAL_SUCCESS",
+    "source_kind": "CALLER_EVIDENCE",
+    "effect_authority": false,
+    "validation_report": null,
+    "fact_authority_verified": false
+  },
+  "terminal_response_allowed": false
+}
+```
+
+**E5 (fixture PG17, resultado sin clasificación):**
+```json
+{
+  "wait": {
+    "until": "2026-12-31T05:27:28.892859+00:00",
+    "next_action": "RECONSULT_SAME_SUBJECT",
+    "retry_allowed": true
+  },
+  "shadow": [],
+  "applied": [],
+  "context": {
+    "effect_scope": "NO_EFFECT",
+    "operation_code": "P3_FIXTURE",
+    "lifecycle_stage": "E1",
+    "event_contract_ref": "fixture/unclassified",
+    "operation_revision_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "decision": "ESPERAR",
+  "node_ref": "MODULO.D06",
+  "observed_at": "2026-12-31T05:26:28.892859+00:00",
+  "package_digest": "b7f6bc0a96abc493b3f098acab5b770c86f925e28d4e67e5a3eebb8265fe92e2",
+  "receipt_sha256": "cc63c1d81db7cf5b8a12073b65ec8cb119cd75e016dcb44352cd07e75b66659c",
+  "schema_version": "LF_D06_PACKAGE_ENFORCEMENT_CANDIDATE_V1",
+  "selected_rules": [
+    {
+      "code": "TIMEOUT_RETRY_CI_PENDING",
+      "action": "Consultar la misma corrida exacta o recuperar evidencia vigente; mantener ESPERAR y no cerrar el turno.",
+      "digest": "507751f5900c38edc5a6e682d97c0dbbbde15c9f4c22cb173a458fcd6ffbc9bf",
+      "effect": "ESPERAR",
+      "result": "UNCLASSIFIED",
+      "revision": 1,
+      "rule_code": "ENF_CI_PENDING",
+      "applicability": "UNCLASSIFIED"
+    },
+    {
+      "code": "TESTING_OBLIGATIONS_CI_REJECTED",
+      "action": "Aplicar todas las correcciones del validation_report de PASE y volver a empujar, sin repetir el juicio del PR ni cerrar el turno.",
+      "digest": "0293d644577a6634122f24b2c8ec8190ff905e517250841c9e125466a6ecedc6",
+      "effect": "CORREGIR",
+      "result": "UNCLASSIFIED",
+      "revision": 1,
+      "rule_code": "ENF_CI_REJECTED",
+      "applicability": "UNCLASSIFIED"
+    },
+    {
+      "code": "TIMEOUT_RETRY_CI_STALLED",
+      "action": "Diagnosticar y recuperar la corrida mediante D07 autorizado; conservar el mismo alcance.",
+      "digest": "543e18e5ffbd8053f8c5883e1220b7821760b9721bca7c20c5d4dcca13e2acd7",
+      "effect": "CORREGIR",
+      "result": "UNCLASSIFIED",
+      "revision": 1,
+      "rule_code": "ENF_CI_STALLED",
+      "applicability": "UNCLASSIFIED"
+    }
+  ],
+  "effect_authority": false,
+  "expected_subject": {
+    "pr": 37,
+    "run_id": "9001",
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "check_name": "PASE",
+    "repository": "fixture/any-repo",
+    "run_attempt": 1,
+    "workflow_ref": ".github/workflows/pase.yml"
+  },
+  "validation_report": {
+    "verdict": "FAIL",
+    "failures": [
+      {
+        "code": "TIMEOUT_RETRY_CI_PENDING",
+        "action": "Consultar la misma corrida exacta o recuperar evidencia vigente; mantener ESPERAR y no cerrar el turno.",
+        "domain": "rule",
+        "result": "UNCLASSIFIED",
+        "rule_code": "ENF_CI_PENDING"
+      },
+      {
+        "code": "TESTING_OBLIGATIONS_CI_REJECTED",
+        "action": "Aplicar todas las correcciones del validation_report de PASE y volver a empujar, sin repetir el juicio del PR ni cerrar el turno.",
+        "domain": "rule",
+        "result": "UNCLASSIFIED",
+        "rule_code": "ENF_CI_REJECTED"
+      },
+      {
+        "code": "TIMEOUT_RETRY_CI_STALLED",
+        "action": "Diagnosticar y recuperar la corrida mediante D07 autorizado; conservar el mismo alcance.",
+        "domain": "rule",
+        "result": "UNCLASSIFIED",
+        "rule_code": "ENF_CI_STALLED"
+      }
+    ],
+    "failure_count": 3
+  },
+  "observation_sha256": "e7eacce3639d7e93f09651fbcfa5bb4df8c75dc213b93ea83674a69a5bb2e5a4",
+  "legacy_gate_preserved": true,
+  "observation_projection": {
+    "facts": {
+      "ci_run_age_seconds": 1,
+      "ci_observation_state": "NONTERMINAL"
+    },
+    "reason": "CI_NONTERMINAL",
+    "source_kind": "CALLER_EVIDENCE",
+    "effect_authority": false,
+    "validation_report": null,
+    "fact_authority_verified": false
+  },
+  "terminal_response_allowed": false
+}
+```
+ Los ejemplos reales de continuidad pre-P3 están en §§1.3 y 1.5. P3 usa el port `poll_current(observe,consume,record,expected_subject,legacy,deadline,interval)` con callbacks autorizados; no acepta un transportista que se autoconceda permisos.
 
 ### 1.5 Entregar resultado: G05 y recorder canónico
 
@@ -422,7 +606,7 @@ Ejemplo de error/estado de fuente: `{"schema_version":"LF_EXECUTION_CONTINUATION
 
 ## 2. Esquemas compartidos
 
-- `ci-run-observation/v1`: G05 publicado #6037. Campos: evidence_schema_version (string), repository (string), pr (integer positivo), head_sha (40 hex), run_id (string numérico), run_attempt (integer), workflow_ref/check_name/status (string), conclusion (null o string terminal), created_at/observed_at (timestamp), validation_report (null o reporte FAIL completo). G05 valida antes de proyectar estado/edad. No es autoridad de hecho.
+- `ci-run-observation/v1`: G05 publicado #6037. Campos: evidence_schema_version (string), repository (string), pr (integer positivo), head_sha (40 hex), run_id (string numérico), run_attempt (integer), workflow_ref/check_name/status (string), conclusion (null o string terminal), created_at/observed_at (timestamp), validation_report (null o reporte FAIL completo). G05 valida antes de proyectar estado/edad. No es autoridad de hecho. Para observación válida y sujeto exacto, `observation_projection.g05.verified=true` y `subject_verified=true`; una forma válida con sujeto ajeno da `verified=true`, `subject_verified=false`. El rechazo por forma inválida no se transforma en PASS.
 - `LF_D06_PACKAGE_ENFORCEMENT_CANDIDATE_V1`: §1.4; hash canónico de la respuesta sin receipt_sha256, binding al sujeto, paquete exacto, efectos aplicados y sombra, autoridad falsa.
 - `LF_NATIVE_DISPATCH_RESPONSE_V1`: binding exacto, request_comment_id, material, material_sha256. Ejemplo real §1.5; conservar el esquema tipado específico de cada contrato y las fronteras de autoridad.
 - `lf-validation-report/v1`: verdict, domains, failures (domain/code/action o detail), failure_count, domains_not_run; todos los fallos, determinista primero.
@@ -435,7 +619,8 @@ Ejemplo de error/estado de fuente: `{"schema_version":"LF_EXECUTION_CONTINUATION
 4. Antes de decidir por CI, obtener observación autenticada del mismo sujeto y consumir el paquete (§1.4). Sombra registra. ESPERAR reconsulta; E5 conserva reporte y, agotado el límite, recupera la continuación sin cierre. CORREGIR devuelve la acción a D07 dentro de alcance y presupuesto. BLOQUEAR conserva causa; PERMITIR/LEGACY no saltan gate.
 5. Ejecutar contrato habilitado, entregar el resultado por la ruta de su esquema G05, registrar y verificar CONSUMED (§1.5). Si hay FAIL, D07 recupera únicamente el trabajo afectado y revalida; si procede otro contrato, volver automáticamente a §1.3.
 6. Leer estado/cursor y ledger; si cursor nulo, despachos abiertos 0 y lease liberado, verificar cierre local y obligación padre (§1.6). Retirar el trabajo sin borrar histórico ni modificar pines.
-7. Para incorporar cualquier agente no soportado por el carril actual, seguir P5: tipo/carril como dato, adaptador autorizado que recibe y entrega el contrato, evidencia G05 y prueba E2E sin "continuar". No sustituir el adaptador faltante por un paso manual ni afirmar que ya existe.
+7. Si el receptor nativo vence sin respuesta, no inventar CLAIM/EVALUATE ni reabrir un despacho cerrado. El carrier deja `NATIVE_RESPONSE_TIMEOUT_NONTERMINAL`, `terminal_response_allowed=false`, y `next_action=RECONCILE_LIVE_BINDING_OR_REENTER_AUTHORIZED_NATIVE_CARRIER`. La reentrada por la ruta vigente recupera la identidad y el presupuesto; un nuevo run exige nueva admisión y no hereda el juicio. Evidencia histórica: #6026 run 49983417967, solicitud 7796193897 y cuerpo canónico 7796194303, sin respuesta de propietario. El mismo método de espera está en main y v0.4.0; main prueba silencio y deadline. No confundir `LEGACY` con cierre ni el timeout de transporte con una decisión de regla.
+8. Para incorporar cualquier agente no soportado por el carril actual, seguir P5: tipo/carril como dato, adaptador autorizado que recibe y entrega el contrato, evidencia G05 y prueba E2E sin "continuar". No sustituir el adaptador faltante por un paso manual ni afirmar que ya existe.
 
 ## 4. Límites y pendientes
 
@@ -447,3 +632,4 @@ El carrier real anterior acreditó dos contratos GPT Native con entrega autentic
 |---|---|---|
 | 0.1 | #6026 | Referencia candidata del carril y P3; conserva v0.4.0 como evidencia histórica |
 | 0.2 | #6026 | P3 v0.5.1, lectura real de CI, registro en carrier existente y casos adicionales |
+| 0.3 | #6026 | G05 explícito, binding de sujeto, ejemplos PG17 completos y recuperación de timeout; pendiente readback exacto del recorder |
