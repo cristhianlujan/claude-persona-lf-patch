@@ -2348,8 +2348,13 @@ def run_creator_flexible_r06():
     base = sys.argv[sys.argv.index("--base") + 1]
     head = sys.argv[sys.argv.index("--head") + 1]
     changed = git("diff", "--name-only", base, head).splitlines()
-    if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r06_v1\.sql", path) for path in changed):
+    migrations = [path for path in changed if re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r06_v1\.sql", path)]
+    if not migrations:
         return
+    sources = list(MIG.glob("*_lf_creator_flexible_r06_v1.sql"))
+    if len(migrations) != 1 or len(sources) != 1 or sources[0] != ROOT / migrations[0]:
+        raise RuntimeError("R06_REPLAY_SOURCE_NOT_UNIQUE")
+    print("R06_REPLAY_SOURCE " + migrations[0], flush=True)
     common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
     expected = ("equivalence_10_profiles", "late_binding", "precedence_and_exclusion", "fail_closed_and_reference_integrity", "read_only_acl")
     report = common["ValidationReport"](("carrier", *expected, "equivalence_marker", "late_binding_marker"), name="creator-flexible-r06")
