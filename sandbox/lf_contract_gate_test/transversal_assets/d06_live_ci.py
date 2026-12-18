@@ -153,7 +153,22 @@ def record_pin(receiver,eid,revision,payload):
             "package_digest":payload["receipt"]["package_digest"],"decision":payload["receipt"]["decision"],
             "effect_authority":False}
 
-def consume_live_ci(receiver,eid,init,wait_policy):
+def read_bootstrap_catalog(container,psql,proofs,lookup):
+    """Read the existing replay database, never the dispatcher's credentials."""
+    class Reader:
+        def sql(self,query,eid,step,**params):
+            require(not eid and not step and set(params)<= {"diagnostics"},
+                    "NATIVE_SQL_PARAMETER_INVALID")
+            if params:
+                # Pass only hex to the psql script, including for unusual family names.
+                encoded=params["diagnostics"].encode("utf-8").hex()
+                query=query.replace(":'diagnostics'",f"convert_from(decode('{encoded}','hex'),'UTF8')")
+            return json.loads(psql(container,query).stdout)
+    codes=sorted({proof["error_code"] for proof in proofs.values() if proof["error_code"]})
+    return {code:lookup(Reader(),code) for code in codes}
+
+
+def consume_live_ci(receiver,eid,init,wait_policy,*,bootstrap_lookup=None):
     descriptor=json.loads((HERE/"d06_p3_contract_candidate_v1.json").read_text())["live_ci"]
     event=json.loads(Path(__import__("os").environ["GITHUB_EVENT_PATH"]).read_text())
     base=event["pull_request"]["base"]["sha"]
@@ -173,7 +188,7 @@ def consume_live_ci(receiver,eid,init,wait_policy):
     source=(HERE/"d06_package_enforcement_v1.sql").read_text()
     poll=runpy.run_path(str(HERE/"d06_package_enforcement.py"))["poll_current"]
     refs=[]
-    def live(name,psql):
+    def live(name,psql,*,catalog_db=None):
         # Real replay without fixture publications. The same source executes
         # here and in the ordinary PASE tests; all effects remain isolated.
         if psql(name,"SELECT to_regprocedure('private.lf_d06_package_enforcement_v1(jsonb,jsonb,jsonb,timestamptz,timestamptz)') IS NULL;").stdout.strip()=="t":
@@ -200,9 +215,16 @@ def consume_live_ci(receiver,eid,init,wait_policy):
             refs.append(record_pin(receiver,eid,revision,payload))
             print("D06_LIVE_CI_READBACK="+compact({"receipt":receipt,"recorder":refs[-1],
                                                   "source_refs":adapter.refs}),flush=True)
+        knowledge={}
+        if bootstrap_lookup is not None:
+            require(bool(catalog_db),"DEPENDENCIES_D07_EKB_LOOKUP_FAILED")
+            def catalog(container,query):
+                return psql(container,query,database=catalog_db)
+            knowledge=read_bootstrap_catalog(name,catalog,receiver._bootstrap_refs,bootstrap_lookup)
         result=poll(observe=adapter.observe,consume=consume,record=record,
                     expected_subject=adapter.expected,legacy=lambda r:r,deadline=deadline,interval=5)
-        return {"receipt":result,"records":refs}
+        return {"receipt":result,"records":refs,**({"bootstrap_ekb":knowledge} if knowledge else {})}
+    live.needs_catalog=bootstrap_lookup is not None
     sys.path.insert(0,str(HERE.parent/"nucleo_ci"))
     try:
         replayer=runpy.run_path(str(HERE.parent/"nucleo_ci/run_pg17.py"),run_name="d06_live_nucleo")

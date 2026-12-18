@@ -309,7 +309,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         # Budget exhaustion only from the admitted runtime; no fabricated D06 receipt.
         real_runpy=ticks.__globals__["runpy"].run_path
         def fake_engine(path,*a,**kw):
-            if str(path).endswith("native_operational_pg17/runner.py"):
+            if Path(path).as_posix().endswith("native_operational_pg17/runner.py"):
                 return {"consume_d06_ci_repair_order":lambda *args:{"state":"BUDGET_EXHAUSTED","budget":{"remaining":0},"effect_authority":False}}
             return real_runpy(path,*a,**kw)
         with patch.object(ticks.__globals__["runpy"],"run_path",side_effect=fake_engine):

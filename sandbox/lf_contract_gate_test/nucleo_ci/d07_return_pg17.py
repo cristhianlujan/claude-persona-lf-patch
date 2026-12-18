@@ -15,10 +15,17 @@ def qualify(container, root, psql, live_validation=None, wait_age=None, agent_mi
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
+    # Keep the independent P4 replay population and seed cardinality unchanged.
+    second="d07_numeric_"+uuid.uuid4().hex
+    psql(container,"CREATE DATABASE "+second+" TEMPLATE postgres;",database="template1")
+    alternate=cmd.copy()
+    alternate[alternate.index("-d")+1]=second
+    run_local_bridge(root,alternate,numeric=True)
     run_local_bridge(root,cmd,live_validation,wait_age,agent_migration)
+    return database
 
 
-def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None):
+def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None,*,numeric=False):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -27,7 +34,9 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         return subprocess.run(args,input=q,text=True,stdout=subprocess.PIPE,check=True,timeout=60).stdout
     query(ddl(native))
     query("ALTER TABLE private.lf_execution_transition_receipts_v1 DROP CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey, ADD CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey FOREIGN KEY (execution_id) REFERENCES public.lf_operation_execution(execution_id);")
-    replay_inputs=run_bridge(native,root,cmd,query)
+    replay_inputs=run_bridge(native,root,cmd,query,numeric)
+    if numeric:
+        return
     qualify_learning(root,cmd,query)
     if live_validation is not None:
         import runpy
@@ -91,7 +100,7 @@ ALTER TABLE public.lf_operation_step_judge_bindings SET SCHEMA displaced;
     return before+'\n'.join(parts).replace('"plataforma".','"native_catalog".').replace('plataforma.','native_catalog.')
 
 
-def run_bridge(native,root,cmd,query):
+def run_bridge(native,root,cmd,query,numeric):
     import runpy,sys
     from types import SimpleNamespace
     mig=root/'supabase/migrations'
@@ -147,13 +156,86 @@ def run_bridge(native,root,cmd,query):
         return result
     def template(payload):
         return make("CONTINUE_CANONICAL_NEXT_CONTRACT","instruction","acceptance",policy=payload,authorized_events=())
-    test.verify_external_recovery_pg17(carrier,cmd,template,root,ci_transition=transition)
+    prepare_writer(root,cmd,query)
+    test.verify_external_recovery_pg17(carrier,cmd,template,root,ci_transition=transition,
+                                       learning_pipeline=fixture_pipeline(root,query,carrier),numeric=numeric)
     return replay_inputs
 
 
-def qualify_learning(root,cmd,query):
-    """Replay exact Train data twice and read back using the D07 consumer."""
+def fixture_pipeline(root,query,carrier):
+    """Exercise the real writer on this disposable clone only. No product approval."""
     import runpy
+    lookup=runpy.run_path(str(root/"sandbox/lf_contract_gate_test/transversal_assets/d07_ci_repair_order.py"))["lookup_ci_knowledge"]
+    def deliver(eid,step,digest):
+        # Re-read the two immutable pins and the exact recorder occurrence.
+        proof=carrier.sql("""SELECT coalesce((SELECT jsonb_build_object(
+            'result',p.pin_payload->'record','incident',a.pin_payload->'incident')
+          FROM private.lf_execution_pins_v1 p JOIN private.lf_execution_pins_v1 a
+            ON a.execution_id=p.execution_id AND a.pin_key='native-external-repair:'||split_part(p.pin_key,':',2)
+           AND a.pin_sha256=p.pin_payload->>'reservation_sha256'
+           AND a.pin_sha256=private.lf_canonical_sha256_v1(a.pin_payload)
+          JOIN private.lf_execution_transition_receipts_v1 r ON r.execution_id=p.execution_id
+           AND r.step_id=:'cursor' AND r.decision='REPAIR'
+           AND r.receipt_sha256=p.pin_payload#>>'{record,transition_receipt_sha256}'
+           AND r.receipt_sha256=private.lf_sha256_jsonb_v1(r.decision_material)
+          WHERE p.execution_id=:'eid' AND p.pin_key LIKE 'native-external-result:%'
+           AND p.pin_sha256=:'digest' AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+           AND p.pin_payload#>>'{record,error_sha256}'=a.pin_payload#>>'{incident,error_sha256}'
+           AND p.pin_payload#>>'{record,artifact_sha256}'=a.pin_payload#>>'{incident,artifact_sha256}'
+           AND p.pin_payload->'effect_authority'='false'::jsonb),'{}'::jsonb);""",eid,step,digest=digest)
+        record=proof.get("result",{})
+        observed=proof.get("incident",{}).get("observations",{})
+        validation=record.get("revalidation",{})
+        if (record.get("state")!="REVALIDATED" or not record.get("ekb_sha256")
+                or record.get("learning",{}).get("phase")!="PROPOSE_GOVERNED_LEARNING"
+                or validation.get("outcome")!="PASS" or validation.get("terminal") is not True
+                or validation.get("verified") is not True or not validation.get("artifact_sha256")
+                or validation.get("artifact_sha256")==record.get("artifact_sha256")
+                or tuple(observed.get(k) for k in ("error_code","field","expected","actual","root_cause_family")) not in (
+                    ("FIXTURE_DECLARATION_INCOMPLETE","required_component","ready",None,"R2_NO_VE"),
+                    ("FIXTURE_INVALID_INTEGER","port","443","invalid","R5_EROSION_PROCESO"))):
+            raise RuntimeError("GOVERNANCE_APPROVAL_D07_EKB_PROOF_REQUIRED")
+        pattern=observed["error_code"]
+        code=pattern.replace("_","-")
+        # This mapping is exclusively the PG17 fixture's independent acceptance.
+        item=dict(codigo=code,patron=pattern,categoria="TESTING",titulo=pattern,
+            descripcion="The isolated SQL gate rejected "+observed["field"],
+            causa_raiz="Invalid integer syntax" if observed["actual"] else "Missing required field",
+            prevencion="Supply a valid "+observed["field"]+" before validation.",
+            validacion="Check "+observed["field"]+" against "+observed["expected"]+" in PostgreSQL.",
+            severidad="Medium",lifecycle_phase="IMPLEMENTATION",consumer_role=["GPT_NATIVE"],
+            root_cause_family=observed["root_cause_family"],detectability="LOUD_EARLY",
+            source_context=json.dumps({"field":observed["field"],"value":observed["expected"]}),
+            source_ref=validation["evidence_ref"],
+            evidencia="[D07:"+digest+"]")
+        # Serialize by the writer's own lock key. A replay must read the original event.
+        raw=query("""BEGIN;
+          SELECT pg_advisory_xact_lock(hashtextextended('lf-pipeline-ekb:'||:'code',0));
+          SELECT CASE WHEN EXISTS(SELECT 1 FROM public.lf_error_knowledge
+              WHERE codigo=:'code' OR patron=:'pattern') THEN '{}'::jsonb
+            ELSE public.lf_write_pipeline_ekb_v1('ESCRITURA_BASE_CONOCIMIENTO_LF',:'item'::jsonb,:'eid') END;
+          COMMIT;""",eid=eid,code=code,pattern=pattern,item=json.dumps(item))
+        written=json.loads(raw)
+        event=carrier.sql("""SELECT coalesce((SELECT e.id FROM public.lf_error_knowledge k
+          JOIN public.lf_eventos e ON e.entidad_codigo=k.codigo AND e.entidad_tipo='LF_PIPELINE_EKB'
+          WHERE k.codigo=:'code' AND k.patron=:'pattern' AND k.frecuencia=1
+            AND k.causa_raiz=:'cause' AND k.evidencia=:'marker' AND k.source_ref=:'ref'
+            AND e.created_by_execution_id=:'eid' AND e.payload->>'classification'='NEW_ERROR'),0);""",
+            eid,step,code=code,pattern=pattern,cause=item["causa_raiz"],marker=item["evidencia"],ref=item["source_ref"])
+        if not event or (written and (written.get("event_id")!=event
+                or written.get("writer")!="public.lf_write_pipeline_ekb_v1"
+                or written.get("classification")!="NEW_ERROR")):
+            raise RuntimeError("API_DATA_CONTRACT_D07_EKB_READBACK_FAILED")
+        hits=lookup(carrier,eid,step,[pattern],item["root_cause_family"])["results"]
+        if not any(h["code"]==code and h["basis"]=="CODE" and h["source_ref"]==item["source_ref"] for h in hits):
+            raise RuntimeError("D07_EKB_RECURRENCE_NOT_FOUND")
+        return {"status":"RECORDED" if written else "ALREADY_RECORDED","receipt":digest,
+                "event_id":event,"execution_id":eid,"query_sha256":record["query_sha256"],"effect_authority":False}
+    return deliver
+
+
+def prepare_writer(root,cmd,query):
+    """Install the original writer in the disposable clone and verify its negative gate."""
     mig=root/'supabase/migrations'
     migration,=mig.glob('*_lf_d07_ci_learning_v1.sql')
     source,=mig.glob('*_lf_pipeline_ekb_writer_event_origin_governance_v1.sql')
@@ -192,6 +274,12 @@ def qualify_learning(root,cmd,query):
         (operation_code,contract_code,contract_path,status,required_before_write)
         VALUES('ESCRITURA_BASE_CONOCIMIENTO_LF','CONTRACT-PRE-EKB-GATE-LF-v0.1',
          'fixture://pre-ekb','ACTIVE_ENFORCEMENT','{"pre_ekb_gate_required":true}');""")
+
+
+def qualify_learning(root,cmd,query):
+    import runpy
+    migration,=(root/"supabase/migrations").glob("*_lf_d07_ci_learning_v1.sql")
+    body=migration.read_text()
     query(body)
     query(body)
     if query("""SELECT count(*) FROM plataforma.nucleo_errores
@@ -213,7 +301,7 @@ def qualify_learning(root,cmd,query):
             raise RuntimeError('D07_EKB_RECURRENCE_NOT_FOUND '+code)
     if query("""SELECT count(*) FROM public.lf_error_knowledge k JOIN public.lf_eventos e
         ON e.entidad_codigo=k.codigo AND e.entidad_tipo='LF_PIPELINE_EKB'
-        WHERE k.frecuencia=1 AND e.payload->>'classification'='NEW_ERROR';""").strip()!='2':
+        WHERE k.frecuencia=1 AND e.payload->>'classification'='NEW_ERROR';""").strip()!='3':
         raise RuntimeError('D07_EKB_DUPLICATE_DELIVERY')
     print('D07_EKB_PG17 seeds=2 events=2 replay=deduplicated recurrence=2/2 missing_gate=rejected',flush=True)
 

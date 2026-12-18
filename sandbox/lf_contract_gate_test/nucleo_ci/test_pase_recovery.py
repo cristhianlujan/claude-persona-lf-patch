@@ -64,7 +64,7 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
                         "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch"):
             self.assertFalse(check(trace,lambda path:read(path)+(" " if path==changed else ""),run,job,7))
 
-        # Exercise the actual absent-archive path. Only I/O and the D07 observer are isolated.
+        # Exercise the actual absent-archive path. Only historical I/O is isolated. Run the D07 observer.
         receiver=SimpleNamespace(repo="fixture/repo",branch="test",head="b"*40,run="13",pr_number=7)
         run.update(created_at="2026-01-01",pull_requests=[{"number":7}],head_repository={"full_name":receiver.repo})
         def gh(path,*args):
@@ -85,13 +85,13 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
             return SimpleNamespace(returncode=0,stdout=read(args[2].split(":",1)[1]))
         prior={"archive_digest":"sha256:"+"1"*64,"proof":{"attempts_used":2}}
         history=m["previous_recovery_receipt"]
-        seen=[]
         with patch.object(subprocess,"run",side_effect=git), patch.dict(history.__globals__,{
-                "observe_bootstrap_failure":lambda *args:seen.append(args[1]["id"]),
                 "terminal_actions_job_log":lambda *args:trace.encode()}):
             self.assertIs(history(receiver,{},initial=prior),prior)
             self.assertEqual(prior["proof"]["attempts_used"],2)
-            self.assertEqual(seen,[12])
+            self.assertEqual(receiver._bootstrap_refs[(12,1,23)]["error_code"],
+                             "NATIVE_ISSUE_EVENT_BINDING_INVALID")
+            self.assertEqual(len(receiver._bootstrap_refs),1)
             with patch.dict(history.__globals__,{"terminal_actions_job_log":lambda *args:None}):
                 with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
                     history(receiver,{},initial=prior)

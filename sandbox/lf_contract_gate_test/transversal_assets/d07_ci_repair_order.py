@@ -93,7 +93,7 @@ def lookup_ci_knowledge(receiver, execution_id, step_id, codes, family):
         rows = receiver.sql("""
           WITH q AS (SELECT :'diagnostics'::jsonb AS d), matches AS (
             SELECT k.codigo, k.source_ref, k.patron, k.causa_raiz, k.prevencion, k.validacion,
-                   k.root_cause_family, k.estado,
+                   k.root_cause_family, k.estado, k.source_context,
                    CASE WHEN (d->'codes') ? k.codigo OR (d->'codes') ? replace(k.codigo,'-','_')
                         THEN 'CODE' WHEN (d->'codes') ? k.patron THEN 'PATTERN'
                         ELSE 'FAMILY' END AS basis
@@ -117,3 +117,43 @@ def lookup_ci_knowledge(receiver, execution_id, step_id, codes, family):
         raise RuntimeError("DEPENDENCIES_D07_EKB_LOOKUP_FAILED")
     return {"query": query, "query_sha256": hashlib.sha256(encoded.encode()).hexdigest(),
             "status": "MATCHES" if rows else "NO_MATCH", "results": rows, "effect_authority": False}
+
+
+def reviewed_solution(receiver, execution_id, step_id, observation, hit):
+    """Read a data-only suggestion, never a path, command, executable or grant."""
+    import json
+    if hit["basis"] not in ("CODE","PATTERN") or not text(observation.get("error_code")):
+        return None
+    # Recheck the exact projection against concurrent edits. The writer event
+    # binds the current row, version, source and originating execution.
+    row = receiver.sql("""
+      WITH m AS (SELECT k.codigo,k.source_ref,k.patron,k.causa_raiz,k.prevencion,k.validacion,
+        k.root_cause_family,k.estado,k.source_context,:'basis'::text AS basis,e.id AS event_id
+        FROM public.lf_error_knowledge k JOIN public.lf_eventos e
+          ON e.entidad_codigo=k.codigo AND e.entidad_tipo='LF_PIPELINE_EKB'
+          AND e.payload->>'producer'='LF_PIPELINE_EKB_WRITER_V1'
+          AND e.payload->>'operation_code'='ESCRITURA_BASE_CONOCIMIENTO_LF'
+          AND e.payload->>'ekb_id'=k.id::text AND e.payload->>'source_ref'=k.source_ref
+          AND e.payload->>'frequency_after'=k.frecuencia::text
+          AND e.payload->>'execution_id'=e.created_by_execution_id
+        WHERE k.codigo=:'code' AND k.source_ref=:'ref' AND upper(k.estado) IN ('ACTIVO','ACTIVE')
+          AND k.root_cause_family=:'family' AND k.patron=:'pattern'
+          AND k.evidencia ~ '(?n)^\\[D07:[a-f0-9]{64}\\]$'
+          AND octet_length(k.source_context)<=4096)
+      SELECT coalesce((SELECT jsonb_build_object('data',source_context,'event_id',event_id)
+        FROM m WHERE private.lf_sha256_jsonb_v1(to_jsonb(m)-'event_id')=:'digest'),'{}'::jsonb);
+    """,execution_id,step_id,basis=hit["basis"],code=hit["code"],ref=hit["source_ref"],
+         family=observation["root_cause_family"],pattern=observation["error_code"],digest=hit["knowledge_sha256"])
+    if not row or type(row.get("event_id")) is not int or row["event_id"]<=0:
+        return None
+    try:
+        delta=json.loads(row["data"])
+    except (TypeError,ValueError,RecursionError):
+        return None
+    if (not isinstance(delta,dict) or set(delta)!={"field","value"}
+            or not text(delta["field"]) or not text(delta["value"])
+            or delta["field"]!=observation.get("field")
+            or delta["value"]!=observation.get("expected")
+            or "actual" not in observation or observation["actual"]==delta["value"]):
+        return None
+    return dict(delta,event_id=row["event_id"],knowledge_sha256=hit["knowledge_sha256"])
