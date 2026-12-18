@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-p2c-ci-wait-age-qualification-v1",
+  "paths": {
+    "supabase/migrations/20261218021300_lf_component_qualify_fact_producer_f695016693ff9806baeb8f7b50f0573591da6407a351e6e5776c2d47e9237c7d.sql": "MIGRATION",
+    "supabase/tests/lf_ci_wait_age_qualification_pg17.mjs": "RUNTIME_TESTING",
+    "supabase/tests/lf_evaluator_independent_revision_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-p2c-ci-wait-age-qualification-v1.json": "CHANGESET_MANIFEST"
+  }
+}
