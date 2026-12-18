@@ -511,6 +511,12 @@ def replay_paths(relevant):
         for suffix in ("_lf_d06_package_enforcement_v1.sql","_lf_d07_ci_learning_v1.sql","_lf_d06_live_validation_v1.sql"):
             source, = MIG.glob("*" + suffix)
             paths[source.name]=source
+    terminal_claim_replay = any(path.endswith(("_lf_harness_dispatch_terminal_reconciliation_v1.sql", "/c2a_claim_pg17.py")) for path in relevant)
+    if terminal_claim_replay:
+        for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d07_ci_learning_v1.sql",
+                       "_lf_d06_live_validation_v1.sql", "_lf_harness_dispatch_terminal_reconciliation_v1.sql"):
+            source, = MIG.glob("*" + suffix)
+            paths[source.name] = source
     wait_age_replay = any(path.endswith(("_lf_d06_ci_wait_age_producer_v1.sql", "/d06_ci_wait_age_pg17.py", "/d06_ci_wait_age_pg17.sql", "/r_p2c_wait_age.json")) for path in relevant)
     if wait_age_replay:
         for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d06_live_validation_v1.sql", "_lf_d06_ci_wait_age_producer_v1.sql"):
@@ -893,6 +899,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         wait_age = next((p for p in replay if p.name.endswith('_lf_d06_ci_wait_age_producer_v1.sql')), None)
         agent_migration = next((p for p in replay if p.name.endswith("_lf_harness_agent_component_v1.sql")), None)
         exact_claim = next((p for p in replay if p.name.endswith("_lf_d07_dispatch_claim_exact_v1.sql")), None)
+        terminal_claim = next((p for p in replay if p.name.endswith("_lf_harness_dispatch_terminal_reconciliation_v1.sql")), None)
         # When this PR qualifies the autonomous publication, preserve the exact
         # preimage for the established MN2 campaign, then replay the actual
         # migration (rollback and commit) before the final LF/SALY regression.
@@ -1745,7 +1752,7 @@ INSERT INTO transversal.decision_log VALUES
                     'applications',(SELECT jsonb_agg(to_jsonb(a) ORDER BY regla,nodo) FROM plataforma.nucleo_aplicaciones a),
                     'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM plataforma.nucleo_reglas r));"""
                 r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
-            if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim):
+            if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, terminal_claim):
                 # Executed below after #6058 on the full native clone.
                 continue
             if path in additional_learning:
@@ -1757,7 +1764,7 @@ INSERT INTO transversal.decision_log VALUES
                 # with the original writer, gate-negative and idempotence readback.
                 # Do not replace the writer or omit migration execution.
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim)
+                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,terminal_claim=terminal_claim)
                 d07_learning_replayed = True
                 print("D07_LEARNING_MIGRATION_REPLAY_PASS exact_source=true isolated_clone=true",flush=True)
                 continue
@@ -2446,7 +2453,7 @@ END $normative_promote$;
             print("D06_P3B_DISPATCH_TICKS_PASS 5/5", flush=True)
             if not d07_learning_replayed:
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim)
+                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,terminal_claim=terminal_claim)
         # The authenticated native carrier can consume the exact same replay
         # without the synthetic P3 publications. The ordinary PASE path below
         # still runs every candidate and legacy test.
