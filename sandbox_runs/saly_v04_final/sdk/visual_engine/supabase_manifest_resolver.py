@@ -52,7 +52,9 @@ def resolve(conn, *, mode, channel, audience, device, target, version_id=None, c
         raise ValueError("P5_ANCHOR_MISMATCH")
     selected = composition(manifest)
     operational_ui(manifest)
-    advertising_direction(manifest)
+    advertising = advertising_direction(manifest)
+    if advertising is not None and channel != advertising["channel"]:
+        raise ValueError("SALY_ADVERTISING_CHANNEL_MISMATCH")
     if selected is not None and mode in ("PRODUCTION", "ACTIVE"):
         raise ValueError("SALY_COMPOSITION_CANDIDATE_ONLY")
     return {"standard_version_id":vid,"manifest_sha256":digest,"manifest":manifest,"mode":"EXPLORE" if mode in ("EXPLORE","CANDIDATE","DRAFT") else "ACTIVE","context_id":context_id,"channel":channel,"effect_authority":False}

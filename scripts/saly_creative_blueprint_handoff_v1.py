@@ -755,7 +755,13 @@ def accept_blueprint(packet, response, strategy, identity):
         artifact.update(effective_request=deepcopy(packet), artistic_vision=deepcopy(vision),
                         admitted_sources=admitted, source_use_status="AUTHOR_REPORTED_NOT_INDEPENDENTLY_VERIFIED",
                         native_resource_requests=[seal({"layer": l["id"], "box": l["box"],
-                            "prompt": l["resource"], "placement_instruction": l["instruction"],
+                            "prompt": l["resource"] + (("\nDirección artística de la pieza: " +
+                                identity["art_direction"]["direction"]["composition"] + " " +
+                                identity["art_direction"]["direction"]["photography"] + " " +
+                                identity["art_direction"]["direction"]["color"] +
+                                " Aplicar solo los elementos pertinentes al encargo de esta capa y al tratamiento ya seleccionado; conservar el literal y dejar al compositor el logo y CTA.")
+                                if "art_direction" in identity else ""),
+                            "placement_instruction": l["instruction"],
                             **({"art_direction": deepcopy(identity["art_direction"])} if "art_direction" in identity else {}),
                             "status": "PREPARED_NOT_SENT", "effect_authority": False})
                             for l in layers if l["kind"] == "generated"])

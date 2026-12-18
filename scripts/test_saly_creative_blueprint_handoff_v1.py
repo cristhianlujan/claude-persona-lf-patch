@@ -463,13 +463,16 @@ class BlueprintTest(unittest.TestCase):
         action["cta_treatment"] = {"mode":"ACCENT_FILLED","radius_px":35,"padding_x_px":10,"stroke_px":0}
         action["color_roles"] = ["lime","ink"]
         artifact = accept_blueprint(packet, response, strategy, identity)
-        self.assertEqual(artifact["payload"]["native_resource_requests"][0]["payload"]["art_direction"], direction)
+        resource = artifact["payload"]["native_resource_requests"][0]["payload"]
+        self.assertEqual(resource["art_direction"], direction)
+        self.assertIn(direction["direction"]["composition"], resource["prompt"])
         cycle = review_blueprint_cycle(artifact, strategy, identity, [],
             self.advertising_response(artifact, []), specialized=True)
         self.assertEqual(cycle["payload"]["state"], "BLUEPRINT_REVIEW_PASS")
         self.assertEqual(cycle["payload"]["review_request"]["payload"]["identity"]["art_direction"], direction)
         bound = bind_reviewed_identity(artifact, strategy, identity, cycle)
         self.assertEqual(bound["payload"]["identity_source"]["art_direction"], direction)
+        self.assertEqual(verify_reviewed_render_binding(bound), bound)
         colors = bound["payload"]["bindings"][-1]["colors"]
         self.assertEqual(colors, {"lime":"#B8F227","ink":"#0F1E2E"})
         _, foreground, style = appearance(action["cta_treatment"], action["box"], action["text_layout"],
