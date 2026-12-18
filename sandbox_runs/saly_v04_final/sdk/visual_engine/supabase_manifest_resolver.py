@@ -52,6 +52,7 @@ def resolve(conn, *, mode, channel, audience, device, target, version_id=None, c
         raise ValueError("P5_ANCHOR_MISMATCH")
     selected = composition(manifest)
     operational_ui(manifest)
+    advertising_direction(manifest)
     if selected is not None and mode in ("PRODUCTION", "ACTIVE"):
         raise ValueError("SALY_COMPOSITION_CANDIDATE_ONLY")
     return {"standard_version_id":vid,"manifest_sha256":digest,"manifest":manifest,"mode":"EXPLORE" if mode in ("EXPLORE","CANDIDATE","DRAFT") else "ACTIVE","context_id":context_id,"channel":channel,"effect_authority":False}
@@ -62,9 +63,14 @@ def receipt_binding(resolution):
             "version_refs":[{"standard_version_id":resolution["standard_version_id"],"manifest_sha256":resolution["manifest_sha256"],"context_id":resolution["context_id"]}],
             "state":"CANDIDATE","qa_status":"NOT_RUN"}
 
-def palette(resolution):
+def palette(resolution, *, advertising=False):
     import re
     paths={"white":"core.canvas","tech":"core.surface","line":"core.border","ink":"core.ink","secondary":"core.secondary","brand":"core.anchor","cta":"core.cta","coral":"campaign.coral_humano","lime":"campaign.lima_electrico","rewards_bg":"ecosystem.saly_rewards.surface","rewards_fg":"ecosystem.saly_rewards.icon","benefits_bg":"ecosystem.beneficios.surface","benefits_fg":"ecosystem.beneficios.icon","plus_bg":"ecosystem.saly_plus.surface","plus_fg":"ecosystem.saly_plus.icon"}
+    if advertising:
+        direction = advertising_direction(resolution["manifest"])
+        if direction is None:
+            raise ValueError("SALY_ADVERTISING_DIRECTION_REQUIRED")
+        paths = direction["palette_roles"]
     result={}
     for key,path in paths.items():
         node=resolution["manifest"]["color"]
@@ -115,4 +121,38 @@ def operational_ui(manifest):
         raise ValueError("SALY_UI_CONTRACT_INVALID")
     if sorted(x["$value"] for x in manifest["font"]["weight"].values()) != [400,500,600,700] or manifest["radius"]["14"]["$value"] != {"value":14,"unit":"px"}:
         raise ValueError("SALY_UI_TOKEN_DRIFT")
+    return value
+
+
+def advertising_direction(manifest):
+    """Read the opt-in advertising candidate, preserving the existing UI identity."""
+    value = manifest["$extensions"].get("saly.advertising")
+    if value is None:
+        return None
+    if operational_ui(manifest) is None:
+        raise ValueError("SALY_ADVERTISING_PARENT_REQUIRED")
+    expected_fields = {"schema", "version", "parent", "scope", "effect_authority",
+                       "channel", "direction", "palette_roles", "backdrop_roles", "cta_accent_roles"}
+    if (not isinstance(value, dict) or set(value) != expected_fields
+            or value["schema"] != "saly.advertising_direction.v1"
+            or value["version"] != "0.4.9" or value["parent"] != "0.4.8"
+            or value["scope"] != "CANDIDATE_NON_EFFECT" or value["effect_authority"] is not False
+            or value["channel"] != "SOCIAL"):
+        raise ValueError("SALY_ADVERTISING_SCOPE_INVALID")
+    direction = value["direction"]
+    if (not isinstance(direction, dict) or set(direction) !=
+            {"code", "version", "state", "composition", "photography", "color", "cta", "freedom"}
+            or not isinstance(direction["code"], str) or not direction["code"].strip()
+            or type(direction["version"]) is not int or direction["version"] < 1
+            or direction["state"] != "CANDIDATE"
+            or any(not isinstance(direction[k], str) or not direction[k].strip()
+                   for k in ("composition", "photography", "color", "cta", "freedom"))):
+        raise ValueError("SALY_ADVERTISING_DIRECTION_INVALID")
+    expected = {"white":"core.canvas","tech":"core.surface","line":"core.border","ink":"core.ink","secondary":"core.secondary","brand":"core.anchor","cta":"core.cta","on_cta":"core.on_cta","lime":"campaign.lima_electrico","rewards_bg":"ecosystem.saly_rewards.surface","rewards_fg":"ecosystem.saly_rewards.icon","rewards_border":"ecosystem.saly_rewards.border","benefits_bg":"ecosystem.beneficios.surface","benefits_fg":"ecosystem.beneficios.icon","plus_bg":"ecosystem.saly_plus.surface","plus_fg":"ecosystem.saly_plus.icon","info_bg":"ecosystem.info.surface","info_fg":"ecosystem.info.icon"}
+    if value["palette_roles"] != expected or value["cta_accent_roles"] != ["lime", "ink"]:
+        raise ValueError("SALY_ADVERTISING_PALETTE_ROLES")
+    if (not isinstance(value["backdrop_roles"], list) or not value["backdrop_roles"]
+            or not set(value["backdrop_roles"]) <= set(expected)
+            or len(set(value["backdrop_roles"])) != len(value["backdrop_roles"])):
+        raise ValueError("SALY_ADVERTISING_BACKDROP_ROLES")
     return value
