@@ -107,6 +107,89 @@ class NativePreAdmissionProof(unittest.TestCase):
     def test_exact_native_pre_admission_historical_lookup_failure(self):
         self.assertTrue(self.check(self.source,self.trace(prior=True)))
 
+    def test_authenticated_compare_reaches_classifier(self):
+        import os
+        import subprocess
+        from functools import lru_cache
+        @lru_cache(None)
+        def load(path):
+            return subprocess.check_output(["git","show","HEAD:"+path],env=m["historical_git_env"](),
+                cwd=Path(__file__).resolve().parents[4]).decode("utf-8")
+        locations=m["historical_transport_lines"](load)
+        def line(fn):
+            return next(i for i,(scope,stmt) in locations.items() if
+                (scope,stmt)=={"<module>":((),"sys.exit(main())"),
+                "main":(("main",),'return adapter["run"](receiver,native_dispatch=receiver)'),
+                "gh":(("GitHubIssueDispatchReceiver","gh"),'raise RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:"+(code.group(1) if code else "COMMAND_FAILED"))'),
+                "head_current":(("GitHubIssueDispatchReceiver","head_current"),'p = self.gh(f"repos/{self.repo}/pulls/{self.pr_number}")')}[fn])
+        check=lambda src,log:self.check(src,log,load)
+        # Model the previous version's direct GET, using source-derived lines.
+        old='compare=receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")'
+        self.source=self.source.replace("\n        compare=read_ancestry(receiver,old)\n","\n        "+old+"\n")
+
+        script='/fixture/scripts/lf_profile_native_resume.py'
+        trace=("Traceback (most recent call last):\n"
+               f'File "{script}", line {line("<module>")}, in <module>\n    sys.exit(main())\n'
+               f'File "{script}", line {line("main")}, in main\n    return adapter["run"](receiver,native_dispatch=receiver)\n'
+               +self.frame("run","return _run(receiver,native_dispatch)")
+               +self.frame("_run","prior=previous_recovery_receipt(receiver,mandate)")
+               +self.frame("previous_recovery_receipt",old)
+               +f'File "{script}", line {line("gh")}, in gh\n'
+               '    raise RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:"+(code.group(1) if code else "COMMAND_FAILED"))\n'
+               'RuntimeError: NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:500\n'
+               '##[error]Process completed with exit code 1.\n')
+        self.assertTrue(check(self.source,trace))
+        self.assertFalse(self.check(self.source,trace))
+        for fn in ("<module>","main","gh"):
+            altered=trace.replace(f"line {line(fn)}, in {fn}",f"line 8888, in {fn}")
+            self.assertNotEqual(altered,trace)
+            self.assertFalse(check(self.source,altered))
+        for bad_path in ("scripts/lf_profile_native_resume.py","native_resume_candidate.patch",
+                         "saly-creative-order-create-pg17.yml"):
+            self.assertFalse(self.check(self.source,trace,lambda p:None if p.endswith(bad_path) else load(p)))
+        for invalid in (trace.replace(":500",":403"),trace.replace(old,"receiver.post(body)"),
+                        "NATIVE_PG17_CLAIMED={}\n"+trace,trace.replace("in gh","in send"),
+                        trace.replace("in _run","in consume_operation"),trace+trace):
+            self.assertFalse(check(self.source,invalid))
+        # Exercise the real verifier -> observer boundary with committed inputs.
+        # Supply the historical runner and job log as inputs, keeping the verifier intact.
+        import io
+        from contextlib import redirect_stdout
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        root=Path(__file__).resolve().parents[4]
+        head=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True,env=m["historical_git_env"]()).strip()
+        with patch.dict(os.environ,{"GIT_CONFIG_COUNT":"1","GH_TOKEN":"fixture"}):
+            self.assertFalse({"GIT_CONFIG_COUNT","GH_TOKEN"}.intersection(m["historical_git_env"]()))
+        common=dict(head_sha=head,run_attempt=1,status="completed",conclusion="failure")
+        run=dict(common,id=12,event="pull_request",pull_requests=[{"number":7}],
+                 head_repository={"full_name":"fixture/repo"},
+                 path=next(k for k,v in m["RECOVERY_WORKFLOWS"].items() if v=="native"))
+        job=dict(common,id=23,run_id=12,name="LF Harness isolated active native issue receiver",
+                 steps=[dict(name="Actual main and active issue polling with real local dispatch claim",
+                             conclusion="failure")])
+        receiver=SimpleNamespace(repo="fixture/repo",pr_number=7)
+        verify=m["verified_native_bootstrap_failure"]
+        real_run=subprocess.run
+        def historical_read(args,**kwargs):
+            if args==["git","show",head+":"+self.path.removeprefix("/fixture/")]:
+                return subprocess.CompletedProcess(args,0,self.source)
+            return real_run(args,**kwargs)
+        for data,expected in ((trace,True),(trace.replace(old,"receiver.post(body)"),False),
+                              (trace.replace(":500",":403"),False),("NATIVE_PG17_CLAIMED={}\n"+trace,False)):
+            with redirect_stdout(io.StringIO()) as output,patch.object(subprocess,"run",historical_read),patch.dict(verify.__globals__,{
+                    "terminal_actions_job_log":lambda *_:data.encode()}):
+                self.assertIs(verify(receiver,run,job),expected)
+            if not expected:
+                self.assertEqual(output.getvalue(),"")
+                continue
+            row=json.loads(output.getvalue().splitlines()[0].split("=",1)[1])
+            self.assertEqual(row["state"],"NEEDS_MORE_EVIDENCE")
+            obs=row["incident"]["observations"]
+            self.assertEqual(obs["error_code"],"NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:500")
+            self.assertEqual((obs["http_status"],obs["operation"]),(500,"GET compare"))
+            self.assertFalse(obs["repair_attested"] or obs["effect_authority"] or obs["attempts_charged"])
+
     def chained_trace(self):
         cause=("Traceback (most recent call last):\n"
                +self.frame("previous_recovery_receipt",'prior=helper["read_recovery_archive"](downloaded.stdout,found[0],run,mandate)')

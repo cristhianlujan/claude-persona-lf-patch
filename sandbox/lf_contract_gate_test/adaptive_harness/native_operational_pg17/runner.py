@@ -2598,7 +2598,62 @@ def verified_pase_bootstrap_failure(receiver,run,job):
           "admission_started":False,"attempts_charged":False}),flush=True)
     return True
 
-def native_setup_failure_before_admission(source,log):
+def historical_git_env():
+    """Local object reads and patch verification need neither network credentials nor injected config."""
+    return {key:os.environ[key] for key in ("PATH","SYSTEMROOT","TEMP","TMP","HOME","USERPROFILE")
+            if key in os.environ}
+
+
+def historical_transport_lines(load_source):
+    """Rebuild only the historical receiver script. Do not execute its code."""
+    import ast
+    import tempfile
+    if load_source is None:
+        return {}
+    script="scripts/lf_profile_native_resume.py"
+    patch="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch"
+    workflow=load_source(".github/workflows/saly-creative-order-create-pg17.yml")
+    original=load_source(script)
+    delta=load_source(patch)
+    if not (workflow and original and delta):
+        return {}
+    commands=[line.strip() for line in workflow.splitlines()]
+    apply="git apply "+patch
+    if (commands.count(apply)!=1 or commands.index(apply)==0
+            or commands[commands.index(apply)-1]!="git apply --check "+patch
+            or [l for l in delta.splitlines() if l.startswith("diff --git ")]!=[f"diff --git a/{script} b/{script}"]):
+        return {}
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            target=Path(folder)/script
+            target.parent.mkdir()
+            target.write_bytes(original.encode("utf-8"))
+            result=subprocess.run(["git","apply","--no-index","--include="+script,"-"],
+                cwd=folder,input=delta.encode("utf-8"),capture_output=True,timeout=30,check=False,
+                env=historical_git_env())
+            if result.returncode or target.is_symlink() or not target.is_file():
+                return {}
+            materialized=target.read_text(encoding="utf-8")
+        if materialized==original:
+            return {}
+        tree=ast.parse(materialized)
+        lines=materialized.splitlines()
+        # Bind each statement to its actual lexical owner, including module scope.
+        locations={}
+        def visit(node,scope):
+            if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):
+                scope=scope+(node.name,)
+            if isinstance(node,ast.stmt) and node.lineno==node.end_lineno:
+                locations[node.lineno]=(scope,lines[node.lineno-1].strip())
+            for child in ast.iter_child_nodes(node):
+                visit(child,scope)
+        visit(tree,())
+        return locations
+    except (OSError,subprocess.SubprocessError,SyntaxError,UnicodeError):
+        return {}
+
+
+def native_setup_failure_before_admission(source,log,load_source=None):
     """Prove the old native runner failed before either parent or child admission."""
     import ast
     try:
@@ -2701,6 +2756,60 @@ def native_setup_failure_before_admission(source,log):
         normalized=re.sub(r'(?m)^\S+Z[ \t]+','',log)
         if "Traceback (most recent call last):" in normalized:
             final_stack=normalized.rsplit("Traceback (most recent call last):",1)[-1]
+            # Only the pinned ancestry GET before admission may explain a missing
+            # archive. Neither a generic HTTP error nor a failed mutation qualifies.
+            transport=re.search(r'(?m)^RuntimeError: NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:(500|502|503|504)[ \t]*\n##\[error\]Process completed with exit code 1\.[ \t]*$',final_stack)
+            if transport:
+                if normalized.count("Traceback (most recent call last):")!=1 or any(
+                        marker in log for marker in ("NATIVE_OPERATIONAL_PUBLISHED=",
+                            "LF_NATIVE_PROGRAM_STAGE_ADMITTED=","LF_NATIVE_DISPATCH_REQUEST_V1")):
+                    return False
+                prior=frame("_run","prior=previous_recovery_receipt(receiver,mandate)")
+                if not prior or prior>=min(admissions):
+                    return False
+                original='compare=receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")'
+                expected=[("run","return _run(receiver,native_dispatch)"),
+                          ("_run","prior=previous_recovery_receipt(receiver,mandate)")]
+                if frame("previous_recovery_receipt",original):
+                    expected.append(("previous_recovery_receipt",original))
+                else:
+                    nested=[node for node in funcs["read_ancestry"].body
+                            if isinstance(node,ast.FunctionDef) and node.name=="compare_get"]
+                    if len(nested)!=1:
+                        return False
+                    funcs["compare_get"]=nested[0]
+                    call='bounded_native_read(receiver,deadline,compare_get,"NATIVE_ANCESTRY_READ")'
+                    expected.extend([("previous_recovery_receipt","compare=read_ancestry(receiver,old)"),
+                        ("read_ancestry",("return " if frame("read_ancestry","return "+call) else "result=")+call)])
+                    if frame("bounded_native_read",'require_current(receiver,"NATIVE_HEAD_CHANGED")'):
+                        expected.extend([("bounded_native_read",'require_current(receiver,"NATIVE_HEAD_CHANGED")'),
+                                         ("require_current","if receiver.head_current():")])
+                    else:
+                        expected.extend([("bounded_native_read","return read()"),
+                            ("compare_get",'return receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")')])
+                stack=final_stack[:transport.start()]
+                rows=[x.strip() for x in stack.splitlines()
+                      if x.strip() and not re.fullmatch(r'[~^]+',x.strip())]
+                script="scripts/lf_profile_native_resume.py"
+                path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
+                sequence=[(script,"<module>","sys.exit(main())"),
+                          (script,"main",'return adapter["run"](receiver,native_dispatch=receiver)')]
+                sequence.extend((path,fn,stmt) for fn,stmt in expected)
+                if expected[-1][0]=="require_current":
+                    sequence.append((script,"head_current",'p = self.gh(f"repos/{self.repo}/pulls/{self.pr_number}")'))
+                sequence.append((script,"gh",'raise RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:"+(code.group(1) if code else "COMMAND_FAILED"))'))
+                if len(rows)!=2*len(sequence):
+                    return False
+                locations=historical_transport_lines(load_source)
+                scopes={"<module>":(),"main":("main",),"gh":("GitHubIssueDispatchReceiver","gh"),
+                        "head_current":("GitHubIssueDispatchReceiver","head_current")}
+                for i,(file,fn,stmt) in enumerate(sequence):
+                    match=re.fullmatch(r'File "[^"]+/'+re.escape(file)+r'", line ([1-9]\d*), in '+re.escape(fn),rows[2*i])
+                    if not match or rows[2*i+1]!=stmt or (file==path and frame(fn,stmt)!=int(match[1])):
+                        return False
+                    if file==script and locations.get(int(match[1]))!=(scopes[fn],stmt):
+                        return False
+                return not re.search(r'(?m)^(?:RuntimeError:|##\[error\])',final_stack[transport.end():])
             terminal=re.search(r'(?m)^RuntimeError: NATIVE_HEAD_CHANGED[ \t]*$',final_stack)
             if terminal is not None:
                 records=list(re.finditer(
@@ -2918,7 +3027,7 @@ def verified_native_bootstrap_failure(receiver,run,job):
     root=Path(__file__).resolve().parents[4]
     path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
     source=subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
-                          capture_output=True,text=True,timeout=30,check=False)
+                          capture_output=True,encoding="utf-8",timeout=30,check=False,env=historical_git_env())
     if source.returncode!=0:
         return False
     logs=terminal_actions_job_log(receiver,job)
@@ -2928,9 +3037,9 @@ def verified_native_bootstrap_failure(receiver,run,job):
     decoded = logs.decode("utf-8","replace")
     def historical_source(path):
         fetched = subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
-                                 capture_output=True,text=True,timeout=30,check=False)
+                                 capture_output=True,encoding="utf-8",timeout=30,check=False,env=historical_git_env())
         return fetched.stdout if fetched.returncode==0 else None
-    if not (native_setup_failure_before_admission(source.stdout,decoded)
+    if not (native_setup_failure_before_admission(source.stdout,decoded,historical_source)
             or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)
             or native_tracking_bootstrap_failure(decoded,historical_source,run,job,receiver.pr_number)):
         return False

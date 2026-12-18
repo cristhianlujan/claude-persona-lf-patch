@@ -150,6 +150,8 @@ Para una orden oficial, el adaptador de confianza debe derivar `observations` co
 
 ### MA02 · Clasificación de evidencia previa a la admisión
 
+Para un fallo HTTP durante la lectura de ascendencia, `verified_native_bootstrap_failure` usa el verificador histórico de #6085. Reconstruye en un directorio temporal el script con su parche de transporte y contrasta los marcos, funciones y líneas del intento original. No ejecuta el código histórico. Un estado 500 sin esa prueba, una mutación o un CLAIM contradictorio no habilitan la clasificación de preadmisión. No se incorporan reintentos, cambios de cursor ni activaciones.
+
 Los verificadores del historial fijan el sujeto y el SHA-256 de los bytes antes de interpretar la traza. Para un job vinculado, `observe_bootstrap_failure(receiver, run, job, logs, expected)` recibe la tupla de `bootstrap_subject` y valida repositorio, PR, HEAD, run, intento, job y digest. La ausencia de archivo no prueba la etapa. La primera evidencia de cada run e intento queda fijada en memoria durante la lectura. Un cambio de sujeto o una señal de admisión contradictoria producen `ARTIFACT_CARRIER_SCOPE_UNATTESTED`. Recuperar los datos originales del mismo job.
 
 `LF_RECOVERY_INCIDENT.incident.observations` conserva el código terminal íntegro, etapa, dominio observado, calidad y acción sugerida. Una excepción anterior no sustituye una terminal desconocida. Una traza ambigua o incompleta produce `INSUFFICIENT` sin código. Un error de transporte conserva el estado HTTP cuando consta en el literal. Si el marco identifica GET compare, se informa la operación y la línea. No se infieren el SHA comparado ni la causa interna del proveedor.
