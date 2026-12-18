@@ -1,0 +1,425 @@
+
+-- P5b: opt-in receiver, immutable handoff, existing queue and lease. No effect authority.
+-- Numeric defaults are candidate Núcleo data, not caller choices.
+INSERT INTO plataforma.config_global(scope,config_key,config_value,value_type,value_status,description)
+VALUES ('NUCLEO','P5_CONTEXT_MAX_BYTES','16000','INTEGER','REAL','Maximum UTF8 bytes in a public contract projection'),
+ ('NUCLEO','P5_RESULT_MAX_BYTES','12000','INTEGER','REAL','Maximum UTF8 bytes in G05 material'),
+ ('NUCLEO','P5_MAX_REFERENCES','16','INTEGER','REAL','Maximum contract input references'),
+ ('NUCLEO','P5_LEASE_SECONDS','120','INTEGER','REAL','Receiver lease duration in seconds')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion) VALUES
+('P5_RECEIVER_AUTH','MODULO.D06','Receiver identity or owner pin differs','Recover the exact OIDC execution and owner binding.'),
+('P5_RECEIVER_ACTIVE','MODULO.D06','Existing carrier cannot be replaced','Continue the existing carrier; do not transfer an active lease or claim.'),
+('P5_CONTRACT_UNAVAILABLE','MODULO.D06','Step contract or qualified recorder unavailable','Recover pinned contract, compatible recorder, schema and no-effect scope.'),
+('P5_POLICY_UNAVAILABLE','MODULO.D06','Receiver limits unavailable or incompatible','Recover valid Núcleo parameter revisions; do not truncate material.'),
+('P5_CONTEXT_OVERSIZE','MODULO.D06','Required package exceeds limits','Resolve required public references by digest before offering; do not truncate.'),
+('P5_QUEUE_UNAVAILABLE','MODULO.D06','No eligible dispatch available','Reconcile same execution with the existing dispatch tick; do not start another execution.'),
+('P5_PACKET_MISMATCH','MODULO.D06','Returned binding or packet digest differs','Read the immutable claim package and return the same binding.'),
+('P5_RESULT_DIGEST','MODULO.D06','Material digest differs','Recompute the canonical digest from the exact material.'),
+('P5_FENCE_STALE','MODULO.D06','Claim, owner, cursor or fence no longer current','Read consumed receipt or recover the next claim through the existing tick.'),
+('P5_G05_INVALID','MODULO.D06','Material violates the pinned G05 schema','Correct all reported material shape failures before returning.'),
+('P5_D06_REFUSED','MODULO.D06','D06 did not permit consumption','Follow the exact persisted D06 decision and action; do not invoke the registrar.'),
+('P5_RECORDER_REFUSED','MODULO.D06','Competent recorder did not return a clean result','Read recorder refusal and correct through the existing D07 route.'),
+('P5_READBACK_REQUIRED','MODULO.D06','Consumption cannot be proved from the ledger','Reconcile the exact recorder row and receipt; never assume consumption.'),
+('P5_D07_PENDING','MODULO.D07','Repair or CI observation owns this step','Use the existing D07 order and verified CI successor; do not duplicate the product.')
+ON CONFLICT DO NOTHING;
+
+CREATE FUNCTION private.lf_p5_fail_v1(p_code text) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ SELECT jsonb_build_object('outcome','FAIL','code',p_code,'action',accion,'effect_authority',false)
+ FROM plataforma.nucleo_errores WHERE codigo=p_code
+$$;
+
+CREATE FUNCTION private.lf_p5_caller_v1(e public.lf_operation_execution,p_caller jsonb) RETURNS boolean
+LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ SELECT coalesce(p_caller->>'method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
+ AND p_caller->>'method'=e.manifest->>'governed_caller_method'
+ AND p_caller->>'repository'=e.manifest->>'caller_repository' AND coalesce(p_caller->>'repository','')<>''
+ AND p_caller->>'workflow_ref'=e.manifest->>'caller_workflow_ref' AND coalesce(p_caller->>'workflow_ref','')<>''
+ AND p_caller->>'workflow_sha' ~ '^[0-9a-f]{40}$' AND p_caller->>'run_id' ~ '^[0-9]{1,30}$',false)
+$$;
+
+CREATE FUNCTION private.lf_p5_enrolled_v1(p_execution_id text) RETURNS boolean
+LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ SELECT coalesce((p.pin_payload->>'receiver_contract'='LF_HARNESS_AGENT_RECEIVER_V1'
+ AND p.pin_sha256=private.lf_sha256_jsonb_v1(jsonb_build_object('lane',p.pin_key,'owner',p.pin_payload->>'owner'))),false)
+ FROM private.lf_execution_pin_current_v1(p_execution_id,'OWNER_LANE') p
+$$;
+
+CREATE FUNCTION public.lf_harness_agent_bind_v1(p_execution_id text,p_lane text,p_owner text,p_caller jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE e public.lf_operation_execution; p private.lf_execution_pins_v1; r jsonb;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
+ IF e.execution_id IS NULL OR NOT private.lf_p5_caller_v1(e,p_caller)
+ OR p_owner IS NULL OR p_owner !~ '^[A-Za-z0-9:._#-]{3,160}$' OR p_lane IS NULL OR p_lane !~ '^[A-Za-z0-9_:@./-]{1,160}$'
+ THEN RETURN private.lf_p5_fail_v1('P5_RECEIVER_AUTH'); END IF;
+ p:=private.lf_execution_pin_current_v1(p_execution_id,'OWNER_LANE');
+ IF private.lf_p5_enrolled_v1(p_execution_id) THEN
+  r:=public.lf_harness_agent_resolve_v1(p_execution_id,p_lane,p_owner,p_caller);
+  RETURN CASE WHEN r->>'outcome'='RESOLVED' THEN jsonb_build_object('outcome','BOUND','idempotent',true,'effect_authority',false) ELSE r END;
+ END IF;
+ -- Do not convert a legacy owner, preselected native manifest, or in-flight dispatch.
+ PERFORM 1 FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_execution_id AND status IN ('QUEUED','CLAIMED') FOR UPDATE;
+ IF p.seq IS NOT NULL OR e.status<>'IN_PROGRESS' OR e.lease_owner IS NOT NULL
+ OR private.lf_execution_lane_v1(p_execution_id)<>'NATIVE_OWNER_UNDECLARED'
+ OR EXISTS(SELECT FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_execution_id AND status='CLAIMED')
+ THEN RETURN private.lf_p5_fail_v1('P5_RECEIVER_ACTIVE'); END IF;
+ BEGIN
+  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+  VALUES(p_execution_id,'OWNER_LANE',p_lane,private.lf_sha256_jsonb_v1(jsonb_build_object('lane',p_lane,'owner',p_owner)),
+   jsonb_build_object('owner',p_owner,'receiver_contract','LF_HARNESS_AGENT_RECEIVER_V1'),'E1');
+  r:=public.lf_harness_agent_resolve_v1(p_execution_id,p_lane,p_owner,p_caller);
+  IF r->>'outcome' IS DISTINCT FROM 'RESOLVED' OR r#>'{component,descriptor,resume_supported}' IS DISTINCT FROM 'true'::jsonb
+   OR NOT coalesce((r#>'{component,descriptor,formats,request}') ? 'LF_HARNESS_AGENT_PACKET_V1',false)
+   OR NOT coalesce((r#>'{component,descriptor,formats,result}') ? 'LF_HARNESS_AGENT_RESULT_V1',false)
+  THEN RAISE EXCEPTION USING ERRCODE='P5001',MESSAGE='P5 binding refused'; END IF;
+  UPDATE private.lf_harness_dispatch_v1 SET lane=p_lane WHERE execution_id=p_execution_id AND status='QUEUED';
+ EXCEPTION WHEN SQLSTATE 'P5001' THEN
+  RETURN CASE WHEN r->>'outcome'='FAIL' THEN r ELSE private.lf_p5_fail_v1('P5_CONTRACT_UNAVAILABLE') END;
+ END;
+ RETURN jsonb_build_object('outcome','BOUND','idempotent',false,'effect_authority',false);
+END $$;
+CREATE OR REPLACE FUNCTION private.lf_execution_lane_v1(p_execution_id text)
+ RETURNS text
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+ SELECT CASE
+  WHEN private.lf_p5_enrolled_v1(e.execution_id) THEN (private.lf_execution_pin_current_v1(e.execution_id,'OWNER_LANE')).pin_key
+  WHEN e.manifest->>'executor_mode' IN ('GPT_NATIVE','CLAUDE_NATIVE') THEN e.manifest->>'executor_mode'
+  WHEN e.manifest->>'execution_mode' IN ('GPT_NATIVE','CLAUDE_NATIVE') THEN e.manifest->>'execution_mode'
+  WHEN (private.lf_execution_pin_current_v1(e.execution_id,'OWNER_LANE')).pin_key IN ('GPT_NATIVE','CLAUDE_NATIVE')
+   THEN (private.lf_execution_pin_current_v1(e.execution_id,'OWNER_LANE')).pin_key
+  WHEN e.operation_code='ACTUALIZACION_DB_LF' AND e.manifest->>'producer'='lf-migration-merge-train' THEN 'TRAIN'
+  ELSE 'NATIVE_OWNER_UNDECLARED' END
+ FROM public.lf_operation_execution e WHERE e.execution_id=p_execution_id $function$
+;
+CREATE OR REPLACE FUNCTION private.lf_p5_dispatch_claim_v1(p_lane text, p_owner text, p_execution_id text, p_external boolean)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+DECLARE d private.lf_harness_dispatch_v1; plan jsonb; order0 jsonb; out0 jsonb;
+BEGIN
+ IF p_owner IS NULL OR p_owner !~ '^[A-Za-z0-9:._#-]{3,160}$' THEN RETURN jsonb_build_object('outcome','BLOCKED','code','DISPATCH_OWNER_INVALID'); END IF;
+ SELECT q.* INTO d FROM private.lf_harness_dispatch_v1 q
+ WHERE q.status='QUEUED' AND (p_lane IS NULL OR q.lane=p_lane)
+ AND ((p_external AND q.execution_id=p_execution_id AND private.lf_p5_enrolled_v1(q.execution_id))
+   OR (NOT p_external AND NOT private.lf_p5_enrolled_v1(q.execution_id)))
+ AND coalesce(private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,state}','')<>'BLOCKED'
+ AND (coalesce(private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,state}','')<>'DISPATCHED'
+   OR (private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,carrier,owner}'=p_owner
+      AND private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,carrier,lane}'=q.lane
+      AND private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,carrier,dispatch_id}'=q.dispatch_id::text
+      AND (private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,deadline}')::timestamptz>clock_timestamp()))
+ ORDER BY q.dispatch_id LIMIT 1 FOR UPDATE OF q SKIP LOCKED;
+ IF NOT FOUND THEN RETURN jsonb_build_object('outcome','EMPTY'); END IF;
+ -- A queued item may predate the new guard. Recheck before claiming.
+ IF public.lf_execution_continuation_decide_v1(d.execution_id)->>'code'='HISTORICAL_ADMISSION_EVIDENCE_REQUIRED' THEN
+  UPDATE private.lf_harness_dispatch_v1 SET status='SUPERSEDED',closed_at=clock_timestamp() WHERE dispatch_id=d.dispatch_id;
+  RETURN jsonb_build_object('outcome','BLOCKED','code','HISTORICAL_ADMISSION_EVIDENCE_REQUIRED','execution_id',d.execution_id);
+ END IF;
+ UPDATE private.lf_harness_dispatch_v1 SET status='CLAIMED',claimed_by=p_owner,claimed_at=clock_timestamp() WHERE dispatch_id=d.dispatch_id;
+ IF to_regprocedure('public.lf_harness_recovery_plan_v1(text)') IS NOT NULL THEN
+  BEGIN plan := public.lf_harness_recovery_plan_v1(d.execution_id); EXCEPTION WHEN OTHERS THEN plan := jsonb_build_object('status','UNAVAILABLE'); END;
+ END IF;
+ order0:=private.lf_d07_ci_latest_v1(d.execution_id,d.cursor_step);
+ out0:=jsonb_build_object('outcome','CLAIMED','dispatch_id',d.dispatch_id,'execution_id',d.execution_id,'operation_code',d.operation_code,
+  'cursor_step',d.cursor_step,'lane',d.lane,'continuation',public.lf_execution_continuation_decide_v1(d.execution_id),
+  'stage_context',CASE WHEN d.cursor_step IS NOT NULL THEN public.lf_execution_stage_context_v1(d.execution_id,d.cursor_step,'RESUME') END,
+  'recovery_plan',plan,
+  'resume',jsonb_build_object('execution_id',d.execution_id,'step_id',d.cursor_step,'event','RESUME','same_execution',true,
+   'decide_with','lf_execution_transition_decide_v1','approvals_transferred',false));
+ IF order0#>>'{order,state}'='DISPATCHED' AND order0#>>'{order,carrier,dispatch_id}'=d.dispatch_id::text THEN
+   out0:=out0||jsonb_build_object('repair_order',order0->'order','repair_order_receipt_sha256',order0->>'receipt_sha256',
+     'resume',jsonb_build_object('execution_id',d.execution_id,'step_id',d.cursor_step,'event',order0#>>'{order,carrier,event}',
+       'event_id',order0#>>'{order,carrier,event_id}','same_execution',true,'decide_with','lf_execution_transition_decide_v1',
+       'ci_run_id',order0#>>'{order,source,expected_subject,run_id}','next_action','REPAIR_PUSH_AND_RECONSULT_VERIFIED_SUCCESSOR','approvals_transferred',false));
+ END IF;
+ RETURN out0;
+END $function$
+;
+CREATE OR REPLACE FUNCTION public.lf_harness_dispatch_claim_v1(p_lane text,p_owner text) RETURNS jsonb
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
+ SELECT private.lf_p5_dispatch_claim_v1(p_lane,p_owner,NULL,false)
+$$;
+
+CREATE FUNCTION private.lf_p5_limits_v1() RETURNS jsonb
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $$
+DECLARE r jsonb; n integer;
+BEGIN
+ SELECT jsonb_object_agg(config_key,jsonb_build_object('value',config_value::integer,
+  'valid_from',valid_from,'sha256',private.lf_sha256_jsonb_v1(to_jsonb(c)))),count(*)
+ INTO r,n FROM plataforma.config_global c WHERE scope='NUCLEO' AND value_status='REAL'
+ AND value_type='INTEGER' AND valid_from<=statement_timestamp()
+ AND config_key IN ('P5_CONTEXT_MAX_BYTES','P5_RESULT_MAX_BYTES','P5_MAX_REFERENCES','P5_LEASE_SECONDS');
+ IF n<>4 OR (r#>>'{P5_CONTEXT_MAX_BYTES,value}')::int NOT BETWEEN 1 AND 24000
+ OR (r#>>'{P5_RESULT_MAX_BYTES,value}')::int NOT BETWEEN 1 AND 14000
+ OR (r#>>'{P5_MAX_REFERENCES,value}')::int NOT BETWEEN 1 AND 100
+ OR (r#>>'{P5_LEASE_SECONDS,value}')::int NOT BETWEEN 5 AND 3600 THEN RETURN NULL; END IF;
+ RETURN r;
+EXCEPTION WHEN OTHERS THEN RETURN NULL;
+END $$;
+
+-- Static adapter selected from the checked producer signature, never from an agent or operation code.
+-- Only the existing leased registrar is supported until another has a qualified adapter.
+CREATE FUNCTION private.lf_p5_recorder_supported_v1(b jsonb) RETURNS boolean
+LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+ SELECT coalesce(b->>'state'='DECLARATION_VERIFIED'
+ AND regexp_replace(b->>'producer_ref','^public\.','')='lf_record_creacion_perfil_step_v1(text,text,text,jsonb,text)'
+ AND regexp_replace(b->>'recorder_core_ref','^public\.','')='lf_record_operation_step_core_v1(text,text,text,jsonb,text,text,text,text,text,text,jsonb,boolean,text)'
+ AND to_regprocedure('public.lf_creator_record_step_leased_v1(text,text,text,jsonb,text,text,bigint)') IS NOT NULL,false)
+$$;
+
+CREATE FUNCTION private.lf_p5_projection_v1(p_execution_id text,p_step text,p_component jsonb) RETURNS jsonb
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $$
+DECLARE e public.lf_operation_execution; ctx jsonb; st private.lf_lifecycle_stages_v1;
+ c public.lf_operation_step_contracts; reg private.lf_typed_evidence_schema_registry_v3; schema0 text;
+ lim jsonb; b jsonb; pin private.lf_execution_pins_v1; plan0 jsonb;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ ctx:=public.lf_execution_stage_context_v1(p_execution_id,p_step,'PRODUCE');
+ b:=ctx#>'{harness,producer_binding}';
+ SELECT * INTO st FROM private.lf_lifecycle_stages_v1 WHERE stage=private.lf_step_stage_v1(e.operation_code,p_step);
+ IF st.effect_stage IS DISTINCT FROM false OR ctx->>'state' IS DISTINCT FROM 'PRESENT'
+ OR ctx#>'{harness,step_contract_pin_match}' IS DISTINCT FROM 'true'::jsonb
+ OR NOT private.lf_p5_recorder_supported_v1(b)
+ OR coalesce(b->'normative_outputs','[]'::jsonb) NOT IN ('null'::jsonb,'[]'::jsonb)
+ THEN RETURN private.lf_p5_fail_v1('P5_CONTRACT_UNAVAILABLE'); END IF;
+ SELECT * INTO STRICT c FROM public.lf_operation_step_contracts WHERE operation_code=e.operation_code
+ AND step_id=p_step AND contract_code=ctx#>>'{stage,contract_code}' AND status IN ('ACTIVE','ACTIVE_ENFORCEMENT');
+ SELECT CASE WHEN c.output_payload ? 'evidence_schema_version'
+ THEN CASE WHEN c.output_payload->>'evidence_schema_version'=ANY(v.allowed_evidence_schemas) THEN c.output_payload->>'evidence_schema_version' END
+ WHEN cardinality(v.allowed_evidence_schemas)=1 THEN v.allowed_evidence_schemas[1] END INTO STRICT schema0
+ FROM private.lf_event_type_contracts_v2 v WHERE v.event_type=ctx#>>'{event,event_code}' AND v.active
+ AND v.contract_sha256=ctx#>>'{event,contract_sha256}' AND v.contract_version::text=ctx#>>'{event,contract_version}';
+ SELECT * INTO STRICT reg FROM private.lf_typed_evidence_schema_registry_v3 WHERE schema_version=schema0 AND active;
+ IF coalesce(reg.registry_sha256,'') !~ '^[0-9a-f]{64}$' THEN RETURN private.lf_p5_fail_v1('P5_CONTRACT_UNAVAILABLE'); END IF;
+ lim:=private.lf_p5_limits_v1();
+ IF lim IS NULL THEN RETURN private.lf_p5_fail_v1('P5_POLICY_UNAVAILABLE'); END IF;
+ -- Only public contract metadata, never manifest, previous material, recovery secrets, or SQL.
+ -- A dependency whose material is not in the packet remains an explicit required reference.
+ IF (SELECT count(*) FROM jsonb_path_query(coalesce(c.input_required,'[]'::jsonb),'$.** ? (@.type() == "string")'))
+ > (lim#>>'{P5_MAX_REFERENCES,value}')::int THEN RETURN private.lf_p5_fail_v1('P5_CONTEXT_OVERSIZE'); END IF;
+ pin:=private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL');
+ plan0:=private.lf_d06_validation_plan_v1(p_execution_id,p_step,'PRODUCE');
+ IF pin.seq IS NULL OR plan0->>'state' IS DISTINCT FROM 'PLANNED' THEN RETURN private.lf_p5_fail_v1('P5_CONTRACT_UNAVAILABLE'); END IF;
+ RETURN jsonb_build_object('outcome','PROJECTED','contract',jsonb_build_object('operation_revision_sha256',ctx->>'operation_revision_sha256',
+ 'step_contract_sha256',ctx#>>'{stage,contract_sha256}','event_contract_sha256',ctx#>>'{event,contract_sha256}',
+ 'context_sha256',private.lf_sha256_jsonb_v1(ctx),'rule_pin_sha256',pin.pin_sha256,'rule_package_sha256',plan0->>'package_digest',
+ 'purpose',c.purpose,'inputs_required',c.input_required,'required_evidence_keys',c.required_evidence_keys,
+ 'pass_condition',c.pass_condition,'fail_condition',c.fail_condition,'block_condition',c.block_condition,
+ 'evidence_schema_version',schema0,'registry_sha256',reg.registry_sha256,'schema_required_keys',reg.required_keys,
+ 'producer_binding_sha256',private.lf_sha256_jsonb_v1(b),'stage',st.stage),
+ 'component',p_component,'limits',lim,'effect_authority',false);
+EXCEPTION WHEN no_data_found OR too_many_rows THEN RETURN private.lf_p5_fail_v1('P5_CONTRACT_UNAVAILABLE');
+END $$;
+
+CREATE FUNCTION public.lf_harness_agent_claim_v1(p_execution_id text,p_lane text,p_owner text,p_caller jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE e public.lf_operation_execution; d private.lf_harness_dispatch_v1; p private.lf_execution_pins_v1;
+ r jsonb; proj jsonb; packet jsonb; held jsonb; lease_owner0 text; until0 timestamptz; step0 text; dispatch_ttl interval;
+ order0 jsonb; gate0 jsonb; prior jsonb;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
+ r:=public.lf_harness_agent_resolve_v1(p_execution_id,p_lane,p_owner,p_caller);
+ IF r->>'outcome' IS DISTINCT FROM 'RESOLVED' THEN RETURN r; END IF;
+ IF NOT private.lf_p5_enrolled_v1(p_execution_id) THEN RETURN private.lf_p5_fail_v1('P5_RECEIVER_AUTH'); END IF;
+ IF public.lf_execution_continuation_decide_v1(p_execution_id)->>'decision' IS DISTINCT FROM 'SAME_EXECUTION'
+ THEN RETURN private.lf_p5_fail_v1('P5_CONTRACT_UNAVAILABLE'); END IF;
+ step0:=private.lf_execution_cursor_v1(p_execution_id)->>'next_step';
+ IF step0 IS NULL THEN RETURN private.lf_p5_fail_v1('P5_QUEUE_UNAVAILABLE'); END IF;
+ -- Do not offer product again while an existing CI or repair decision owns it.
+ order0:=private.lf_d07_ci_latest_v1(p_execution_id,step0);
+ SELECT decision_material INTO prior FROM private.lf_execution_transition_receipts_v1
+ WHERE execution_id=p_execution_id AND step_id=step0 AND receipt_sha256=private.lf_sha256_jsonb_v1(decision_material)
+ ORDER BY seq DESC LIMIT 1;
+ IF coalesce(order0#>>'{order,state}','') IN ('DISPATCHED','DEFERRED','BLOCKED') OR prior->>'decision' IN ('WAIT','BLOCK','REPAIR')
+ THEN RETURN private.lf_p5_fail_v1('P5_D07_PENDING'); END IF;
+ SELECT c.claim_ttl INTO dispatch_ttl FROM private.lf_harness_dispatch_config_v1 c WHERE config_id=1 AND enabled;
+ IF dispatch_ttl IS NULL OR dispatch_ttl<=interval '0' THEN RETURN private.lf_p5_fail_v1('P5_POLICY_UNAVAILABLE'); END IF;
+ SELECT * INTO d FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_execution_id AND status='CLAIMED'
+ ORDER BY dispatch_id DESC LIMIT 1 FOR UPDATE;
+ IF d.dispatch_id IS NOT NULL THEN
+  p:=private.lf_execution_pin_current_v1(p_execution_id,'ARTIFACT','p5b:claim:'||d.dispatch_id);
+  IF p.seq IS NOT NULL AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+   AND d.cursor_step=step0 AND d.claimed_by=p_owner AND d.lane=p_lane
+   AND p.pin_payload#>>'{binding,claim_run_id}'=p_caller->>'run_id'
+   AND p.pin_payload#>>'{binding,lease_owner}'=e.lease_owner AND p.pin_payload#>>'{binding,lease_fence}'=e.lease_fence::text
+   AND p.pin_payload->'component'=r->'component' AND e.lease_expires_at>clock_timestamp()
+  THEN RETURN jsonb_build_object('outcome','CLAIMED','packet',p.pin_payload,'packet_sha256',p.pin_sha256,'replay',true,'effect_authority',false); END IF;
+  until0:=greatest(e.lease_expires_at,d.claimed_at+dispatch_ttl);
+  IF until0>clock_timestamp() THEN RETURN jsonb_build_object('outcome','WAIT','code','P5_CLAIM_HELD',
+   'action','Reconsult the same dispatch at lease/claim expiry; reconcile receipt before retry.',
+   'deadline',until0,'effect_authority',false); END IF;
+  -- Only the published tick supersedes an expired claim.
+  RETURN private.lf_p5_fail_v1('P5_QUEUE_UNAVAILABLE');
+ END IF;
+ IF e.lease_expires_at>clock_timestamp() THEN RETURN jsonb_build_object('outcome','WAIT','code','P5_LEASE_HELD',
+  'deadline',e.lease_expires_at,'action','Reconsult exact execution at lease expiry.','effect_authority',false); END IF;
+ proj:=private.lf_p5_projection_v1(p_execution_id,step0,r->'component');
+ IF proj->>'outcome'<>'PROJECTED' THEN RETURN proj; END IF;
+ gate0:=public.lf_execution_step_transition_check_v1(p_execution_id,step0,'RESUME','{}');
+ IF gate0->>'decision' NOT IN ('ALLOW','ALLOW_WITH_UNDETERMINED','ALLOW_NORMATIVE_NODE_UNDECLARED')
+ THEN RETURN private.lf_p5_fail_v1('P5_D06_REFUSED')||jsonb_build_object('structural',gate0); END IF;
+ BEGIN
+  held:=private.lf_p5_dispatch_claim_v1(p_lane,p_owner,p_execution_id,true);
+  IF held->>'outcome'<>'CLAIMED' OR held->>'cursor_step' IS DISTINCT FROM step0 OR held ? 'repair_order'
+   THEN RAISE EXCEPTION USING ERRCODE='P5002',MESSAGE='P5 dispatch refused'; END IF;
+  lease_owner0:='p5b:'||private.lf_canonical_sha256_v1(jsonb_build_object('execution_id',p_execution_id,'owner',p_owner,'caller',p_caller));
+  r:=public.fn_lf_operation_acquire_lease_v1(p_execution_id,lease_owner0,(proj#>>'{limits,P5_LEASE_SECONDS,value}')::int,p_execution_id);
+  IF r->>'result'<>'LEASE_ACQUIRED' THEN RAISE EXCEPTION USING ERRCODE='P5002',MESSAGE='P5 lease refused'; END IF;
+  packet:=(proj-'outcome')||jsonb_build_object('schema_version','LF_HARNESS_AGENT_PACKET_V1','binding',jsonb_build_object(
+    'execution_id',p_execution_id,'step_id',step0,'lane',p_lane,'owner',p_owner,'dispatch_id',held->'dispatch_id',
+    'claim_run_id',p_caller->>'run_id','lease_owner',lease_owner0,'lease_fence',r->'lease_fence','lease_expires_at',r->'lease_expires_at',
+    'claim_sha256',private.lf_canonical_sha256_v1(held),'event','PRODUCE'),'effect_authority',false);
+  IF octet_length(packet::text)>(proj#>>'{limits,P5_CONTEXT_MAX_BYTES,value}')::int
+  THEN RAISE EXCEPTION USING ERRCODE='P5003',MESSAGE='P5 context oversize'; END IF;
+  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+  VALUES(p_execution_id,'ARTIFACT','p5b:claim:'||(held->>'dispatch_id'),private.lf_canonical_sha256_v1(packet),packet,proj#>>'{contract,stage}')
+  RETURNING * INTO p;
+ EXCEPTION WHEN SQLSTATE 'P5002' THEN RETURN private.lf_p5_fail_v1('P5_QUEUE_UNAVAILABLE');
+ WHEN SQLSTATE 'P5003' THEN RETURN private.lf_p5_fail_v1('P5_CONTEXT_OVERSIZE');
+ END;
+ RETURN jsonb_build_object('outcome','CLAIMED','packet',p.pin_payload,'packet_sha256',p.pin_sha256,'replay',false,'effect_authority',false);
+END $$;
+CREATE OR REPLACE FUNCTION public.lf_execution_owner_declare_v1(p_execution_id text, p_lane text, p_owner text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+DECLARE e public.lf_operation_execution%ROWTYPE; cur text;
+BEGIN
+ IF p_lane IS NULL OR p_lane NOT IN ('GPT_NATIVE','CLAUDE_NATIVE') THEN RETURN jsonb_build_object('outcome','BLOCKED','code','OWNER_LANE_INVALID'); END IF;
+ IF p_owner IS NULL OR p_owner !~ '^[A-Za-z0-9:._#-]{3,160}$' THEN RETURN jsonb_build_object('outcome','BLOCKED','code','OWNER_INVALID'); END IF;
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
+ IF NOT FOUND THEN RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_FOUND'); END IF;
+ IF e.status<>'IN_PROGRESS' THEN RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_IN_PROGRESS'); END IF;
+ IF (private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION')).seq IS NULL THEN
+  RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_ADMITTED'); END IF;
+ IF private.lf_p5_enrolled_v1(p_execution_id) THEN RETURN jsonb_build_object('outcome','BLOCKED','code','P5_RECEIVER_ACTIVE','action','Use the enrolled receiver binding; no owner transfer.'); END IF;
+ cur := private.lf_execution_lane_v1(p_execution_id);
+ IF cur=p_lane THEN RETURN jsonb_build_object('outcome','DECLARED','lane',cur,'idempotent',true); END IF;
+ IF cur IN ('GPT_NATIVE','CLAUDE_NATIVE','TRAIN') THEN
+  RETURN jsonb_build_object('outcome','BLOCKED','code','OWNER_ALREADY_DECLARED','lane',cur); END IF;
+ INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+ VALUES (p_execution_id,'OWNER_LANE',p_lane,private.lf_sha256_jsonb_v1(jsonb_build_object('lane',p_lane,'owner',p_owner)),
+  jsonb_build_object('owner',p_owner),'E1');
+ UPDATE private.lf_harness_dispatch_v1 SET lane=p_lane WHERE execution_id=p_execution_id AND status='QUEUED';
+ RETURN jsonb_build_object('outcome','DECLARED','lane',p_lane,'idempotent',false);
+END $function$
+;
+CREATE OR REPLACE FUNCTION private.fn_lf_harness_lease_guard_v1()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'private'
+AS $function$
+DECLARE ex record;
+BEGIN
+ SELECT operation_code, lease_owner, lease_fence, lease_expires_at INTO ex FROM public.lf_operation_execution WHERE execution_id = NEW.execution_id;
+ IF (ex.operation_code = 'CREACION_PERFIL_LF' OR private.lf_p5_enrolled_v1(NEW.execution_id)) AND ex.lease_owner IS NOT NULL AND ex.lease_expires_at > clock_timestamp()
+  AND coalesce(current_setting('lf.harness_lease', true), '') IS DISTINCT FROM ex.lease_owner || '#' || ex.lease_fence THEN
+  RAISE EXCEPTION 'LF_HARNESS_LEASE_HELD:%:%', NEW.execution_id, NEW.step_id USING ERRCODE = '55P03';
+ END IF;
+ RETURN NEW;
+END $function$
+;
+CREATE OR REPLACE FUNCTION public.lf_execution_pin_produce_v1(p_execution_id text, p_kind text, p_key text, p_sha256 text, p_stage text, p_payload jsonb DEFAULT '{}'::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+DECLARE e public.lf_operation_execution%ROWTYPE; cur private.lf_execution_pins_v1; pkg jsonb; chk jsonb; m jsonb; binding_count bigint; rev text; step_hash text; raw text;
+BEGIN
+ IF p_kind='ARTIFACT' AND p_key LIKE 'p5b:%' THEN RETURN jsonb_build_object('outcome','BLOCKED','code','P5_PACKET_MISMATCH','action','Use the authorized receiver; reserved immutable pins cannot be written by generic pin produce.'); END IF;
+ IF p_kind NOT IN ('CANDIDATE','ARTIFACT','VALIDATION_RECEIPT','EVALUATION_RECEIPT','PUBLICATION','ACTIVATION','RETIREMENT','RULE_PACKAGE')
+ THEN RETURN jsonb_build_object('outcome','BLOCKED','code','PIN_KIND_NOT_PRODUCIBLE'); END IF;
+ IF p_sha256 IS NULL OR p_sha256 !~ '^[0-9a-f]{64}$' OR p_key IS NULL OR length(p_key)>200 THEN
+  RETURN jsonb_build_object('outcome','BLOCKED','code','PIN_INPUT_INVALID'); END IF;
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
+ IF NOT FOUND THEN RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_FOUND'); END IF;
+ IF (private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION')).seq IS NULL THEN
+  RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_ADMITTED'); END IF;
+ IF NOT EXISTS (SELECT 1 FROM private.lf_lifecycle_stages_v1 s WHERE s.stage=p_stage AND e.status=ANY(s.allowed_status)) THEN
+  RETURN jsonb_build_object('outcome','BLOCKED','code','PIN_STAGE_NOT_ALLOWED'); END IF;
+ -- Typed artifacts use the existing immutable ledger; the operation contract
+ -- declares acceptable types and schema identities, not consumer-specific code.
+ IF p_kind='ARTIFACT' AND (p_key LIKE 'typed:%' OR p_payload->>'schema_version'='LF_HARNESS_TYPED_ARTIFACT_V1') THEN
+  m:=p_payload->'material';
+  IF p_key !~ '^typed:[A-Za-z0-9_.:-]{1,194}$'
+   OR p_payload->>'schema_version' IS DISTINCT FROM 'LF_HARNESS_TYPED_ARTIFACT_V1'
+   OR jsonb_typeof(m) IS DISTINCT FROM 'object'
+   OR (p_payload-ARRAY['schema_version','material','lease_owner','lease_fence']) <> '{}'::jsonb
+   OR (m-ARRAY['execution_id','operation_revision_sha256','step_id','step_contract_sha256','contract_code','contract_sha256','artifact_type','schema_ref','schema_sha256','content_utf8','content_sha256']) <> '{}'::jsonb
+   OR NOT (m ?& ARRAY['execution_id','operation_revision_sha256','step_id','step_contract_sha256','contract_code','contract_sha256','artifact_type','schema_ref','schema_sha256','content_utf8','content_sha256'])
+   OR m->>'execution_id' IS DISTINCT FROM p_execution_id
+   OR coalesce(m->>'schema_sha256','') !~ '^[0-9a-f]{64}$'
+   OR coalesce(m->>'contract_sha256','') !~ '^[0-9a-f]{64}$'
+   OR nullif(btrim(m->>'artifact_type'),'') IS NULL OR nullif(btrim(m->>'schema_ref'),'') IS NULL
+   OR jsonb_typeof(m->'content_utf8') IS DISTINCT FROM 'string'
+   OR p_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(m)
+   THEN RETURN jsonb_build_object('outcome','BLOCKED','code','TYPED_ARTIFACT_ENVELOPE_INVALID'); END IF;
+  raw:=m->>'content_utf8';
+  IF m->>'content_sha256' IS DISTINCT FROM encode(sha256(convert_to(raw,'UTF8')),'hex')
+   OR octet_length(raw)>16000 THEN RETURN jsonb_build_object('outcome','BLOCKED','code','TYPED_ARTIFACT_CONTENT_INVALID'); END IF;
+  IF e.status<>'IN_PROGRESS' OR e.lease_owner IS NULL OR e.lease_expires_at IS NULL OR e.lease_expires_at<=clock_timestamp()
+   OR p_payload->>'lease_owner' IS DISTINCT FROM e.lease_owner OR coalesce(p_payload->>'lease_fence','') !~ '^[1-9][0-9]*$'
+   OR p_payload->>'lease_fence' IS DISTINCT FROM e.lease_fence::text
+   THEN RETURN jsonb_build_object('outcome','BLOCKED','code','TYPED_ARTIFACT_LEASE_REQUIRED'); END IF;
+  rev:=(private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION')).pin_sha256;
+  step_hash:=(private.lf_execution_pin_current_v1(p_execution_id,'STEP_CONTRACT_SET')).pin_payload->'steps'->>(m->>'step_id');
+  IF m->>'operation_revision_sha256' IS DISTINCT FROM rev OR rev IS DISTINCT FROM public.lf_operation_revision_sha256_v1(e.operation_code)
+   OR step_hash IS NULL OR m->>'step_contract_sha256' IS DISTINCT FROM step_hash
+   OR step_hash IS DISTINCT FROM private.lf_step_contract_set_v1(e.operation_code)->>(m->>'step_id')
+   OR p_stage IS DISTINCT FROM private.lf_step_stage_v1(e.operation_code,m->>'step_id')
+   THEN RETURN jsonb_build_object('outcome','BLOCKED','code','TYPED_ARTIFACT_CONTEXT_MISMATCH'); END IF;
+  SELECT count(*) INTO binding_count FROM public.lf_operation_contracts c
+   CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.allowed->'artifact_pins')='array' THEN c.allowed->'artifact_pins' ELSE '[]'::jsonb END) d
+   WHERE c.operation_code=e.operation_code AND c.contract_code=m->>'contract_code' AND c.contract_sha=m->>'contract_sha256'
+    AND c.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO') AND d.value=jsonb_build_object('step_id',m->>'step_id','artifact_type',m->>'artifact_type','schema_ref',m->>'schema_ref','schema_sha256',m->>'schema_sha256');
+  IF binding_count<>1 THEN RETURN jsonb_build_object('outcome','BLOCKED','code','TYPED_ARTIFACT_CONTRACT_UNDECLARED'); END IF;
+  cur:=private.lf_execution_pin_current_v1(p_execution_id,'ARTIFACT',p_key);
+  p_payload:=jsonb_build_object('schema_version','LF_HARNESS_TYPED_ARTIFACT_V1','material',m);
+  IF cur.seq IS NOT NULL THEN
+   IF cur.pin_sha256=p_sha256 AND cur.pin_payload=p_payload AND cur.stage=p_stage THEN
+    RETURN jsonb_build_object('outcome','PINNED','idempotent',true,'kind',p_kind,'key',p_key,'sha256',p_sha256,'seq',cur.seq,'effect_authority',false);
+   END IF;
+   RETURN jsonb_build_object('outcome','BLOCKED','code','TYPED_ARTIFACT_IMMUTABLE_CONFLICT');
+  END IF;
+  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+   VALUES(p_execution_id,p_kind,p_key,p_sha256,p_payload,p_stage) RETURNING * INTO cur;
+  RETURN jsonb_build_object('outcome','PINNED','idempotent',false,'kind',p_kind,'key',p_key,'sha256',p_sha256,'seq',cur.seq,'effect_authority',false);
+ END IF;
+ -- A rule package is re-pinned only to the current package (never to an arbitrary hash), with evidence of the drift.
+ IF p_kind='RULE_PACKAGE' THEN
+  pkg := private.lf_rule_package_v1(clock_timestamp());
+  IF p_key<>'GLOBAL' OR p_sha256<>(pkg->>'hash') THEN RETURN jsonb_build_object('outcome','BLOCKED','code','RULE_PACKAGE_REPIN_NOT_CURRENT'); END IF;
+  p_payload := jsonb_build_object('at',pkg->>'at','repin',true,'previous',(private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL')).pin_sha256);
+ END IF;
+ cur := private.lf_execution_pin_current_v1(p_execution_id,p_kind,p_key);
+ IF cur.seq IS NOT NULL AND cur.pin_sha256=p_sha256 THEN
+  RETURN jsonb_build_object('outcome','PINNED','idempotent',true,'kind',p_kind,'key',p_key,'sha256',p_sha256,'seq',cur.seq); END IF;
+ -- Receipts bind to the current candidate: a receipt for another candidate is refused.
+ IF p_kind IN ('VALIDATION_RECEIPT','EVALUATION_RECEIPT') AND (p_payload->>'candidate_sha256') IS DISTINCT FROM
+    (private.lf_execution_pin_current_v1(p_execution_id,'CANDIDATE')).pin_sha256 THEN
+  RETURN jsonb_build_object('outcome','BLOCKED','code','RECEIPT_CANDIDATE_MISMATCH'); END IF;
+ INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+ VALUES (p_execution_id,p_kind,p_key,p_sha256,coalesce(p_payload,'{}'::jsonb),p_stage) RETURNING * INTO cur;
+ RETURN jsonb_build_object('outcome','PINNED','idempotent',false,'kind',p_kind,'key',p_key,'sha256',p_sha256,'seq',cur.seq,
+  'supersedes',CASE WHEN p_kind IN ('CANDIDATE','ARTIFACT') THEN true ELSE false END);
+EXCEPTION WHEN check_violation THEN RETURN jsonb_build_object('outcome','BLOCKED','code','PIN_PAYLOAD_INVALID');
+END $function$
+;
+REVOKE ALL ON FUNCTION private.lf_p5_fail_v1(text),private.lf_p5_caller_v1(public.lf_operation_execution,jsonb),
+ private.lf_p5_enrolled_v1(text),private.lf_p5_dispatch_claim_v1(text,text,text,boolean),
+ private.lf_p5_limits_v1(),private.lf_p5_recorder_supported_v1(jsonb),private.lf_p5_projection_v1(text,text,jsonb)
+ FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.lf_harness_agent_bind_v1(text,text,text,jsonb), public.lf_harness_agent_claim_v1(text,text,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.lf_harness_agent_bind_v1(text,text,text,jsonb), public.lf_harness_agent_claim_v1(text,text,text,jsonb) TO service_role;
