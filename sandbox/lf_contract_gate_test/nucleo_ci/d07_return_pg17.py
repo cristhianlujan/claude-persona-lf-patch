@@ -11,11 +11,11 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None):
+def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, recorder_shadow=None):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration)
+    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow)
 
 
 def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None):
@@ -33,6 +33,8 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         import runpy
         module = runpy.run_path(str(native.parents[1] / "nucleo_ci/d06_live_pg17.py"))
         p4_before=module["qualify"](root, query, live_validation, replay_inputs)
+        if recorder_shadow is not None:
+            runpy.run_path(str(native.parents[1] / "nucleo_ci/d06_recorder_shadow_pg17.py"))["qualify"](root,query,recorder_shadow)
         # Restore the original provider context used to publish the CI rules.
         # Keep the P4 transition installed for all D07 owner regressions.
         p3b = (native.parents[1] / "nucleo_ci/d06_p3b_transition_pg17.sql").read_text()
@@ -54,6 +56,8 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
             p5=runpy.run_path(str(native.parents[1] / "nucleo_ci/p5_agent_pg17.py"))
             p5["qualify"](root,query,agent_migration,p4_before)
         query(p3b[:p3b.index("CREATE TEMP TABLE")])
+    if recorder_shadow is not None and live_validation is None:
+        raise RuntimeError("D06_A1_P4_PREDECESSOR_REQUIRED")
     if wait_age is not None:
         if live_validation is None:
             raise RuntimeError('P2C_P4_PREDECESSOR_REQUIRED')
