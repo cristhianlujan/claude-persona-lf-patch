@@ -1,7 +1,7 @@
 import {CP2_PREFLIGHT_ACTION, CP2_EXECUTE_ACTION, Cp2Fault, executeCp2} from "./cp2_edge_bridge.ts";
 import { PROFILE_CONTINUATION_ACTIONS, handleProfileContinuation } from "./profile_continuation.ts";
 import { NUCLEO_RULE_ACTION, handleNucleoRule } from "./nucleo_rule.ts";
-import { SALY_P5_ACTIONS, handleSalyP5 } from "./saly_p5_executor.ts";
+import { SALY_P5_ACTIONS } from "./saly_p5_executor.ts";
 import {validateLfIgTransport,IG_RPC_REQUIRED,IG_RUNTIME_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
 export const OIDC_ISSUER = "https://token.actions.githubusercontent.com";
 export const OIDC_AUDIENCE = "lf-profiles-governance-caller-v1";
@@ -895,16 +895,8 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
         },json);
       }
       if (isSalyP5Action) {
-        // Same OIDC identity and workflow as the profile executor; service_role stays in Edge.
-        return await handleSalyP5(action, body, caller, async (fn, args) => {
-          const response = await deps.fetchFn(config.supabaseUrl + "/rest/v1/rpc/" + fn, {
-            method: "POST",
-            headers: { apikey: config.serviceRoleKey, authorization: "Bearer " + config.serviceRoleKey, "content-type": "application/json" },
-            body: JSON.stringify(args), signal: AbortSignal.timeout(config.defaultTimeoutMs) });
-          let parsed: unknown = null;
-          try { parsed = await response.json(); } catch { parsed = null; }
-          return { status: response.status, body: parsed };
-        }, json);
+        // P5 must not traverse the legacy profile workflow transport.
+        return json({ outcome: "BLOCKED", code: "SALY_P5_ISSUE_TRANSPORT_RETIRED" }, 410);
       }
       if (isNativeContinuationAction) {
         return await handleProfileContinuation(

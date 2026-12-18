@@ -115,7 +115,7 @@ def chain_request(source, strategy_req, identity):
                  "effect_authority": False})
 
 
-def copy_chain_request(source, identity):
+def copy_chain_request(source, identity, *, flexible_copy=False, prior_families=None):
     base = {"schema_version", "scope", "commercial_order", "logo_asset", "effect_authority"}
     require(set(source) in (base, base | {"company_profile"})
             and source["effect_authority"] is False and isinstance(source["logo_asset"], dict),
@@ -126,8 +126,9 @@ def copy_chain_request(source, identity):
         company = company_context(source["company_profile"], source="PINNED_EXPORT_OFFLINE")
         identity = {**identity, "company": company}
     return seal({"schema": COPY_CHAIN_REQUEST, "stages": list(COPY_CHAIN_STAGES),
-                 "copy_request": copy_packet(source["commercial_order"], [1080, 1350], company),
-                 "identity": identity, "effect_authority": False})
+                 "copy_request": copy_packet(source["commercial_order"], [1080, 1350], company, flexible=flexible_copy),
+                 "identity": identity, "effect_authority": False,
+                 **({"prior_families": list(prior_families)} if prior_families is not None else {})})
 
 
 def is_chain(packet):
@@ -150,11 +151,11 @@ def chain_blueprint(packet, chain):
         written = accept_copy(p["copy_request"], chain["copy_response"])
         reviewed = accept_language_review(language_review_packet(p["copy_request"], written),
                                           chain["language_review_response"])
-        strategy_request = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"))
+        strategy_request = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"))
     else:
         strategy_request = p["strategy_request"]
     strategy = accept_strategy(strategy_request, chain["strategy_response"])
-    er = request_art_exploration(strategy, identity, skills=True)
+    er = request_art_exploration(strategy, identity, skills=True, prior_families=p.get("prior_families"))
     exploration = accept_art_exploration(er, chain["exploration_response"])
     sr = request_art_selection(strategy, identity, exploration)
     decision = accept_art_selection(sr, chain["selection_response"])
