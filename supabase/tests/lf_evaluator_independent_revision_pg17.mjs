@@ -133,9 +133,9 @@ export async function run(pgliteDist, fixturePath) {
     await query(`INSERT INTO lf_operation_step_judge_bindings (operation_code,step_order,step_id,judge_code,clean_result_value,status)
       VALUES ('ACTUALIZACION_DB_LF',5,'preflight','FIXTURE_PREFLIGHT','STEP_CLEAN_PASS','ACTIVE_ENFORCEMENT')`);
     let trainSeq = 0;
-    const train = async (action, revision, { router = 'valid', repository = repo, type = 'evaluator' } = {}) => {
+    const train = async (action, revision, { router = 'valid', repository = repo, type = 'evaluator', targetVersion = null } = {}) => {
       trainSeq += 1;
-      const version = `2026120900${String(trainSeq).padStart(4, '0')}`;
+      const version = targetVersion ?? `2026120900${String(trainSeq).padStart(4, '0')}`;
       const target = `${version}_lf_component_${action.toLowerCase()}_${type}_${revision}`;
       const path = `supabase/migrations/${target}.sql`;
       const id = `EXEC-DB-TRAIN-PR${7000 + trainSeq}-${version}-R${9000 + trainSeq}`;
@@ -840,6 +840,15 @@ export async function run(pgliteDist, fixturePath) {
       assert.equal(await value("SELECT has_function_privilege('service_role','public.lf_creator_pinned_context_v2(text)','EXECUTE') value"),false);
       console.log('R04_PG17_PASS no_fabricated_pin_fail_closed');
     }
+    const {runWaitAgeQualification}=await import("./lf_ci_wait_age_qualification_pg17.mjs");
+    await runWaitAgeQualification({db,query,value,train,migrationsDir});
+    // The component carrier must fail if the nested activation replay was skipped.
+    assert.equal(await value(`SELECT count(*)::int value
+      FROM private.lf_component_activations_v1 a
+      JOIN public.lf_operation_execution e ON e.execution_id=a.promotion_execution_id
+      WHERE a.component_type='FACT_PRODUCER' AND a.component_code='ci_wait_age_seconds'
+        AND a.consumer_scope='MODULO.D06' AND private.lf_component_activation_current_v1(a.activation_id)
+        AND e.manifest#>>'{lf_component_activation_readback_v1,activation_id}'=a.activation_id::text`),1);
     console.log("LF_COMPONENT_QUALIFICATION_CASES_V1=" + JSON.stringify(componentEvidence));
     return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
   } finally {

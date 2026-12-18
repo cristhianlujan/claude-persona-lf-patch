@@ -34,6 +34,7 @@ from saly_language_review_v1 import language_review_packet, accept_language_revi
 
 ORDER_PATH = "sandbox_runs/saly_v04_final/saly_p5_objective_order_v2_company.json"
 IDENTITY_PATH = "sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json"
+AD_IDENTITY_PATH = "sandbox_runs/saly_v04_final/saly_design_tokens_v049.w3c.json"
 BRIDGE_PATH = "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"
 STATE = "SALY_P5_RUN_STATE_V1"
 RECOVERY_STATE = "SALY_P5_RUN_STATE_V2_CANDIDATE"
@@ -78,6 +79,8 @@ def order_from_request(text):
 def chain_packet(state):
     """Same packet the harness builds from an order file (bridge.copy_chain_request)."""
     raw, sha = _read(IDENTITY_PATH)
+    if state["schema"] == COMPOSITION_STATE and sha != state["sources"]["identity_sha256"]:
+        raw, sha = _read(AD_IDENTITY_PATH)
     require(sha == state["sources"]["identity_sha256"], "P5_IDENTITY_SOURCE_CHANGED")
     require(_read(ORDER_PATH)[1] == state["sources"]["order_sha256"], "P5_ORDER_SOURCE_CHANGED")
     order = order_from_request(state["request"])
@@ -170,7 +173,7 @@ def replay(state):
         return {"stage": "LANGUAGE_REVIEW", "request": lr}
     reviewed = accept_language_review(lr, a["language_review_response"])
     require(a["language_review_response"]["verdict"] != "RETURN_TO_COPY", "P5_RETURNED_TO_COPY")
-    sr = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"))
+    sr = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"))
     if "strategy_response" not in a:
         return {"stage": "STRATEGY", "request": sr}
     strategy = accept_strategy(sr, a["strategy_response"])
@@ -229,7 +232,7 @@ SLOT_NAMES = {"label": "Categoría", "kicker": "Antetítulo", "headline": "Prime
               "cta": "Botón de acción", "helper": "Condición"}
 ALIGN = {"left": "alineado a la izquierda", "right": "alineado a la derecha", "center": "centrado"}
 CTA_MODES = {"FILLED": "botón de color sólido", "OUTLINE": "botón con contorno y sin relleno",
-             "STRIP": "franja de color", "EDITORIAL": "texto de acción sin caja"}
+             "STRIP": "franja de color", "EDITORIAL": "texto de acción sin caja", "ACCENT_FILLED":"superficie de acción lima"}
 
 
 def _name(spec):
@@ -265,9 +268,12 @@ def image_prompt(bound, *, flexible_copy=False):
         "Foco visual: " + direction["visual_impact"],
         "Elementos, del fondo hacia adelante, con medidas desde la esquina superior izquierda:",
     ]
-    if composition and "advertising_palette" in p["identity_source"]:
+    if composition and ("advertising_palette" in p["identity_source"] or "art_direction" in p["identity_source"]):
         lines[1]="Formato vertical 4:5, exactamente 1080 × 1350 px. Base cromática "+_hex(p["backdrop_color"])+", puede quedar integrada o cubierta por la escena."
         lines.insert(2,"Color: aplica los roles cromáticos del diseño según su función, conserva la identidad SALY, el contraste del logo y de la acción. No impongas cuotas ni un número fijo de colores.")
+    if composition and "art_direction" in p["identity_source"]:
+        ad=p["identity_source"]["art_direction"]["direction"]
+        lines.extend(["Dirección publicitaria: "+ad[k] for k in ("composition","photography","color","freedom")])
     if composition:
         lines.insert(1, "Construye un anuncio, no una diapositiva ni una interfaz. Integra los recursos visuales previstos, el texto y la acción como una composición con un foco claro. "
                      "Respeta el contraste, el espacio negativo y la lectura móvil; usa franjas, tarjetas o botones solo si cumplen una función comunicativa.")
@@ -293,8 +299,9 @@ def image_prompt(bound, *, flexible_copy=False):
             if "cta_treatment" in s or s["kind"] == "cta":
                 t = s.get("cta_treatment", {"mode": "FILLED", "radius_px": None})
                 c = b["colors"]
-                look = (CTA_MODES.get(t.get("mode"), "botón") + f" {_hex(c.get('cta'))}"
-                        + (f" con texto {_hex(c['on_cta'])}" if "on_cta" in c else "")
+                accent = t.get("mode") == "ACCENT_FILLED"
+                look = (CTA_MODES.get(t.get("mode"), "botón") + f" {_hex(c['lime'] if accent else c.get('cta'))}"
+                        + (f" con texto {_hex(c['ink'])}" if accent else f" con texto {_hex(c['on_cta'])}" if "on_cta" in c else "")
                         + (f" y esquinas redondeadas de {t['radius_px']} px" if t.get("radius_px") else ""))
             else:
                 look = "color " + ", ".join(_hex(v) for v in b["colors"].values())
@@ -334,7 +341,7 @@ def image_prompt(bound, *, flexible_copy=False):
 def start(text, *, recovery=False, flexible_copy=False, prior_families=None):
     # Opt-in candidate only; the deployed V1 executor and historical states are unchanged.
     state = {"schema": COMPOSITION_STATE if prior_families is not None else FLEX_COPY_STATE if flexible_copy else RECOVERY_STATE if recovery else STATE, "request": text,
-             "sources": {"order_sha256": _read(ORDER_PATH)[1], "identity_sha256": _read(IDENTITY_PATH)[1]},
+             "sources": {"order_sha256": _read(ORDER_PATH)[1], "identity_sha256": _read(AD_IDENTITY_PATH if prior_families is not None else IDENTITY_PATH)[1]},
              "answers": {}, "attempts": []}
     if prior_families is not None:
         state["prior_families"]=deepcopy(prior_families)

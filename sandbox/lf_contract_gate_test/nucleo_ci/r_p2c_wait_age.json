@@ -1,0 +1,375 @@
+[
+  {
+    "modo": "HEREDA",
+    "tipo": "REVISION",
+    "clase": "TRANSVERSAL",
+    "clave": "enf_ci_pending",
+    "dueno": "LF_GOVERNANCE",
+    "codigo": "ENF_CI_PENDING",
+    "efecto": "ESPERAR",
+    "origen": {
+      "tipo": "CHAT",
+      "ref": "Orden dueño P2c 2026-12-17 17:20 Lima; juicio #6074 DEVOLVER; PR #6071",
+      "solicitante": "Cristhian Lujan",
+      "proponente": "GPT"
+    },
+    "titulo": "Espera CI acotada por edad de observación o espera",
+    "alcance": "ETAPA.ADMISION",
+    "familia": "TIMEOUT_RETRY",
+    "impacto": "REVISAR",
+    "autoridad": "POL-LF-NATIVE-CONTINUATION",
+    "condicion": {
+      "op": "y",
+      "izq": {
+        "op": "o",
+        "izq": {
+          "op": "=",
+          "izq": {
+            "hecho": "ci_observation_state"
+          },
+          "der": {
+            "lit": "NONTERMINAL"
+          }
+        },
+        "der": {
+          "op": "=",
+          "izq": {
+            "hecho": "ci_observation_state"
+          },
+          "der": {
+            "lit": "UNDETERMINED"
+          }
+        }
+      },
+      "der": {
+        "op": "<",
+        "izq": {
+          "hecho": "ci_wait_age_seconds"
+        },
+        "der": {
+          "param": "NUCLEO.CI_STALL_AFTER_SECONDS"
+        }
+      }
+    },
+    "naturaleza": "CONDUCTA",
+    "plazo_dias": 14,
+    "descripcion": "NONTERMINAL o UNDETERMINED: esperar solo mientras ci_wait_age_seconds sea inferior a NUCLEO.CI_STALL_AFTER_SECONDS. El hecho derivado conserva ci_run_age_seconds en NONTERMINAL y en UNDETERMINED usa el reloj servidor y el inicio persistido del mismo episodio de espera, nunca una edad inferida de una observación ajena o nula. Reconsultar lector servidor o broker autenticado en el próximo tick, con checkpoint y plazo existente; al alcanzar umbral, ENF_CI_STALLED o ENF_CI_UNDETERMINED_EXPIRED deriva CORREGIR. Si falta ancla válida, no emitir PASS: salida acotada D06 existente y reparación, sin reset. ETAPA.ADMISION/HEREDA; sombra 14 días. Candidatura condicionada a registrar y acreditar productor del hecho, no declarar exigibilidad sin ello.",
+    "codigo_resultado": "TIMEOUT_RETRY_CI_PENDING",
+    "version_anterior": 1,
+    "hash_anterior": "ad0f9491301ed8507b9a1ff37da4f4834cb97901dc4e0261017ccda45fb0eac9",
+    "motivo_revision": "Juicio DEVOLVER #6074: el caso UNDETERMINED no tenía umbral ni salida automática; se acota con el hecho de edad del episodio gobernado.",
+    "pruebas": [
+      {
+        "casuistica": "BAJO_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "NONTERMINAL",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": -1
+          }
+        },
+        "esperado": true
+      },
+      {
+        "casuistica": "EN_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "NONTERMINAL",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 0
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "SOBRE_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "NONTERMINAL",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "BAJO_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "UNDETERMINED",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": -1
+          }
+        },
+        "esperado": true
+      },
+      {
+        "casuistica": "EN_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "UNDETERMINED",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 0
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "SOBRE_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "UNDETERMINED",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "BAJO_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "TERMINAL_PASS",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": -1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "EN_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "TERMINAL_PASS",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 0
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "SOBRE_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "TERMINAL_PASS",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "BAJO_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "PASE_REJECTED",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": -1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "EN_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "PASE_REJECTED",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 0
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "SOBRE_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "PASE_REJECTED",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 1
+          }
+        },
+        "esperado": false
+      }
+    ]
+  },
+  {
+    "codigo": "ENF_CI_UNDETERMINED_EXPIRED",
+    "clave": "enf_ci_undetermined_expired",
+    "tipo": "NUEVA",
+    "familia": "TIMEOUT_RETRY",
+    "naturaleza": "CONDUCTA",
+    "clase": "TRANSVERSAL",
+    "alcance": "ETAPA.ADMISION",
+    "modo": "HEREDA",
+    "titulo": "Recuperación de lectura CI indeterminada al vencer el umbral",
+    "descripcion": "Cuando ci_observation_state=UNDETERMINED y ci_wait_age_seconds alcance o supere NUCLEO.CI_STALL_AFTER_SECONDS, CORREGIR: recuperar la lectura del CI por el lector servidor o el broker autenticado, para el mismo sujeto; no declarar PASS, no reiniciar presupuesto. Revalidar evidencia y retornar D06. Hecho derivado del inicio persistido y reloj servidor, no de una observación ajena o nula. Si falta ancla, salida acotada D06 existente; nunca esperar indefinidamente. Sombra 14 días; productor del hecho debe acreditarse antes de exigir.",
+    "condicion": {
+      "op": "y",
+      "izq": {
+        "op": "=",
+        "izq": {
+          "hecho": "ci_observation_state"
+        },
+        "der": {
+          "lit": "UNDETERMINED"
+        }
+      },
+      "der": {
+        "op": ">=",
+        "izq": {
+          "hecho": "ci_wait_age_seconds"
+        },
+        "der": {
+          "param": "NUCLEO.CI_STALL_AFTER_SECONDS"
+        }
+      }
+    },
+    "efecto": "CORREGIR",
+    "codigo_resultado": "TIMEOUT_RETRY_CI_READER_EXHAUSTED",
+    "autoridad": "POL-LF-NATIVE-CONTINUATION",
+    "dueno": "LF_GOVERNANCE",
+    "impacto": "REVISAR",
+    "origen": {
+      "tipo": "CHAT",
+      "ref": "Orden dueño P2c 2026-12-17 17:20 Lima; juicio #6074 DEVOLVER; PR #6071",
+      "solicitante": "Cristhian Lujan",
+      "proponente": "GPT"
+    },
+    "pruebas": [
+      {
+        "casuistica": "BAJO_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "NONTERMINAL",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": -1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "EN_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "NONTERMINAL",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 0
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "SOBRE_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "NONTERMINAL",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "BAJO_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "UNDETERMINED",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": -1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "EN_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "UNDETERMINED",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 0
+          }
+        },
+        "esperado": true
+      },
+      {
+        "casuistica": "SOBRE_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "UNDETERMINED",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 1
+          }
+        },
+        "esperado": true
+      },
+      {
+        "casuistica": "BAJO_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "TERMINAL_PASS",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": -1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "EN_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "TERMINAL_PASS",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 0
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "SOBRE_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "TERMINAL_PASS",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "BAJO_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "PASE_REJECTED",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": -1
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "EN_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "PASE_REJECTED",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 0
+          }
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "SOBRE_EL_LIMITE",
+        "entrada": {
+          "ci_observation_state": "PASE_REJECTED",
+          "ci_wait_age_seconds": {
+            "param": "NUCLEO.CI_STALL_AFTER_SECONDS",
+            "mas": 1
+          }
+        },
+        "esperado": false
+      }
+    ],
+    "plazo_dias": 14
+  }
+]

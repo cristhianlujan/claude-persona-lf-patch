@@ -2236,7 +2236,7 @@ class P5RunTest(unittest.TestCase):
             t["composition_intent"]={"family":f,"text_image_relation":"La acción cotidiana aporta contexto al acceso del salario.",
                 "first_read":"Beneficio de salario ganado.","focal_strategy":"El gesto humano y el texto se complementan." if f=="EDITORIAL" else "Tipografía de alto contraste como único foco."}
         art=a["ART_BLUEPRINT"]
-        art["backdrop_role"]="lime"
+        art["backdrop_role"]="brand"
         art["layers"]=[r for r in art["layers"] if r["id"] not in removed]
         art["reading_order"]=[k for k in art["reading_order"] if k not in removed]
         for v in art["atlas_application"].values(): v["layers"]=[k for k in v["layers"] if k not in removed]
@@ -2261,10 +2261,13 @@ class P5RunTest(unittest.TestCase):
             "evidence":"Fixture contractual de "+k+"; no inspección humana.","action":"Conservar propuesta para prueba."} for k in COMPOSITION_REVIEW}
         s=run.start(REQUEST,prior_families=["BANDS","EDITORIAL"])
         identity=run.chain_packet(s)["payload"]["identity"]
-        self.assertEqual({k:identity["colors"][k] for k in ("lime","info_bg","info_fg","rewards_line")},
-                         {"lime":"#B8F227","info_bg":"#EFF8FF","info_fg":"#0284C7","rewards_line":"#F5E4B3"})
+        self.assertEqual({k:identity["colors"][k] for k in ("lime","info_bg","info_fg","rewards_border")},
+                         {"lime":"#B8F227","info_bg":"#EFF8FF","info_fg":"#0284C7","rewards_border":"#F5E4B3"})
         self.assertNotIn("coral",identity["colors"])
-        self.assertNotIn("dark_surface_max",identity["constraints"])
+        self.assertEqual(identity["manifest_revision"],"0.4.9")
+        self.assertEqual(identity["art_direction"]["backdrop_roles"],["white","tech","brand","plus_bg"])
+        self.assertNotIn("advertising_palette",identity)
+        self.assertEqual(identity["manifest_file_sha256"],run._read(run.AD_IDENTITY_PATH)[1])
         old=run.chain_packet(run.start(REQUEST,flexible_copy=True))["payload"]["identity"]
         self.assertEqual(old["colors"]["coral"],"#F26B52")
         self.assertEqual(old["constraints"]["dark_surface_max"],0)
@@ -2281,9 +2284,12 @@ class P5RunTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"BLUEPRINT_BACKDROP"): run.answer(copy.deepcopy(s),bad)
                 bad=copy.deepcopy(r); bad["layers"][0]["color_roles"]=["unregistered"]
                 with self.assertRaisesRegex(ValueError,"BLUEPRINT_COLOR_ROLE"): run.answer(copy.deepcopy(s),bad)
-                for role in ("ink","brand","rewards_bg","benefits_bg","info_bg","plus_bg"):
+                for role in ("white","tech","brand","plus_bg"):
                     candidate=copy.deepcopy(r); candidate["backdrop_role"]=role
                     self.assertEqual(run.answer(copy.deepcopy(s),candidate)["stage"],"SPECIALIZED_REVIEW")
+                for role in ("ink","lime","rewards_bg","benefits_bg","info_bg"):
+                    candidate=copy.deepcopy(r); candidate["backdrop_role"]=role
+                    with self.assertRaisesRegex(ValueError,"BLUEPRINT_BACKDROP"): run.answer(copy.deepcopy(s),candidate)
                 bad=copy.deepcopy(r); del bad["composition_plan"]["overlays"]["headline"]
                 with self.assertRaisesRegex(ValueError,"ART_COMPOSITION_OVERLAY_COVERAGE"): run.answer(s,bad)
                 bad=copy.deepcopy(r); bad["composition_plan"]["family"]="BANDS"
@@ -2303,7 +2309,8 @@ class P5RunTest(unittest.TestCase):
         out=run.answer(s,r); self.assertEqual(out["stage"],"IMAGE_PROMPT")
         payload=out["result"]["payload"]
         self.assertNotIn("No pongas texto encima",payload["prompt"])
-        self.assertIn("Base cromática #B8F227",payload["prompt"])
+        self.assertIn("Base cromática #00C853",payload["prompt"])
+        self.assertIn("Formas orgánicas amplias",payload["prompt"])
         self.assertIn("#7C3AED",payload["prompt"])
         self.assertIn("#EFF8FF",payload["prompt"])
         self.assertIn("texto sobre la fotografía es opcional",payload["prompt"])
@@ -2320,7 +2327,16 @@ class P5RunTest(unittest.TestCase):
         self.assertEqual(out["state"]["prior_families"],[])
         self.assertFalse(out["image_prompt"]["payload"]["composition_check"]["repeated_family"])
         self.assertEqual(out["image_qa_history"],[])
-        print("SALY_COMPOSITION_V4_READBACK",payload["composition_check"])
+        accent=copy.deepcopy(a)
+        cta=next(l for l in accent["ART_BLUEPRINT"]["layers"] if l["kind"]=="cta")
+        cta["color_roles"]=["lime","ink"]
+        cta["cta_treatment"]={"mode":"ACCENT_FILLED","radius_px":12,"padding_x_px":12,"stroke_px":0}
+        def consume_accent(pending):
+            r=copy.deepcopy(accent[pending["stage"]]);r["request_sha256"]=pending["request"]["sha256"];return r
+        out,rc=run_native_chat_session(REQUEST,consume_stage=consume_accent,stop_before_image=True)
+        self.assertEqual((rc,out["status"]),(0,"IMAGE_PROMPT_READY"),out.get("code"))
+        self.assertIn("#B8F227 con texto #0F1E2E",out["image_prompt"]["payload"]["prompt"])
+        print("SALY_COMPOSITION_V4_DS049_READBACK",payload["composition_check"],"CTA_ACCENT_FILLED; 4_BACKDROPS; 5_REJECTED")
 
     def test_negative_advertising_copy_examples(self):
         """Negative commercial examples, anchored to the actual text; no artistic quota."""

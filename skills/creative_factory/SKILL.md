@@ -3,7 +3,7 @@ name: creative-factory
 description: Distingue las piezas publicitarias SALY P5 generadas por GPT Native en el mismo chat de los pedidos de pantalla SALY/LF con order_id y renderer gobernado. Usar al generar, regenerar o revisar una pieza o pantalla de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.13 (candidato, 17/12/2026)
+# Fábrica Digital SALY/LF — skill v1.14 (candidato, 17/12/2026)
 
 Esta fuente describe el candidato de integración; no declara vigencia productiva. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican a esta propuesta.
 
@@ -126,7 +126,13 @@ Fuentes metodológicas: Pieters y Wedel (2004), [captura y transferencia de aten
 - El prompt materializa tratamiento aprobado y CTA editorial, sólido, contorno o franja. No prescribe un botón ni una foto si no aportan. El QA de la imagen final vuelve a comprobar estas dimensiones usando los criterios actuales y los bytes reales. Si falta la observación, UNVERIFIED.
 - No hay persistencia histórica automática en esta ruta; solo `prior_families` del host, con alcance declarado. Revisiones V1–V3, pantallas y checkpoint gobernado no cambian. Para evaluar una pieza nueva, no reciclar respuestas de una pieza anterior; el fixture solo prueba estructura. No publicar.
 
-#### Paleta publicitaria P5 (V4 candidato, alcance SOCIAL)
+#### Homologación P5 con Design System v0.4.9 (V4 candidato, SOCIAL)
+
+Las sesiones nuevas V4 consumen el manifiesto canónico `saly_design_tokens_v049.w3c.json` (registro visual.standard_versions ID 12, CANDIDATE; contexto EXPLORE ID 11 DRAFT, sin activación). Su identidad, dirección de arte, roles cromáticos, fondos y CTA se vinculan por hash desde estrategia hasta prompt; no reconstruir una paleta paralela. Política exacta: 17 colores únicos; fondos base white, tech, brand, plus_bg; lima/navy ACCENT_FILLED además del CTA oficial verde/blanco. Otros tonos son recursos cromáticos y no fondos base aprobados por v0.4.9. Escenas conservan tonos naturales y las curvas orgánicas se adaptan a cada concepto. Texto sobre fotografía es opcional con contraste y copy aprobado. La fuente v0.4.9 preserva las condiciones de acceso, logo, copy flexible y evaluación cognitiva; no cambia pantallas. No se autoriza efecto ni publicación.
+
+La libertad previa de fondos es una decisión histórica de V4 con v0.4.8, no una autorización para alterar v0.4.9; cambiarla requiere sucesión del estándar por ruta gobernada. Se conserva el replay V4 histórico por hash, y V1–V3 siguen en v0.4.8.
+
+#### Paleta publicitaria histórica P5 (V4 con v0.4.8; no vigente para sesiones nuevas)
 
 - Identidad: verde marca #00C853, acción #008200 (texto blanco #FFFFFF sobre acción sólida); lima eléctrico #B8F227 como acento preferente general/adelantos; navy #0F1E2E para contraste, confianza y fondos institucionales; blanco y tecnológico #F6F8FA como neutros disponibles.
 - Secundarios contextuales (no obligatorios): Plus #00A846 / #E8F8ED; Rewards #F59E0B / #FDF6E2 (borde #F5E4B3); Beneficios #7C3AED / #F5EDFF; Información #0284C7 / #EFF8FF. Usar según mensaje, no asignar colores por cuotas.
@@ -152,7 +158,7 @@ En revisión flexible se vincula cada condición material (elegibilidad y dispon
 | Conservadas (duras) | Alcance |
 |---|---|
 | Logo asset 9 oficial, recuperar bytes y verificar SHA; no recrear ni deformar | Identidad |
-| Tokens de marca #00C853, acción #008200 y texto sobre acción sólida #FFFFFF; Inter y pesos admitidos; fondos según paleta publicitaria en V4 (white/tech solo histórico) | Identidad, no obliga a pintar franjas |
+| Tokens de marca #00C853, acción #008200 y texto sobre acción sólida #FFFFFF; Inter y pesos admitidos; fondos según manifiesto de identidad: v0.4.9 white/tech/brand/plus_bg; V1–V3 white/tech; V4 v0.4.8 histórico por hash | Identidad, no obliga a pintar franjas |
 | Formato SOCIAL 1080 × 1350, cajas dentro de lienzo; caja tipográfica >=24 px; verificar a escala móvil real | Técnico; el piso no garantiza legibilidad |
 | Una oferta principal, un CTA explícito, condición de convenio/disponibilidad; los demás roles solo si aportan | Copy de adelanto |
 | Límites actuales por rol: categoría 35, antetítulo 35, titular 58, énfasis 32, cuerpo 150, distintivo 32, CTA 24, condición 110 caracteres; pedido 180 y audiencia 120 | Compatibilidad, no cuota obligatoria |

@@ -83,7 +83,7 @@ DECLARE requests jsonb:=current_setting('lf.r_p2b_requests')::jsonb;
  subject0 jsonb:='{"repository":"fixture/repo","pr":37,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","run_id":"9001","run_attempt":1,"workflow_ref":".github/workflows/pase.yml","check_name":"PASE"}';
  obs jsonb; good jsonb; req jsonb; r jsonb; row0 jsonb; payload jsonb; case0 jsonb; name0 text; step0 text; ok boolean; msg text;
  threshold0 numeric:=plataforma.nucleo_param_valor_v1('NUCLEO.CI_STALL_AFTER_SECONDS')::numeric;
- report0 jsonb:='{"verdict":"FAIL","failures":[{"domain":"G05","code":"SHAPE_FAIL","action":"Correct shape"},{"domain":"PG17","code":"TEST_FAIL","action":"Correct test"}],"failure_count":2,"domains_not_run":[]}';
+ report0 jsonb:='{"verdict":"FAIL","failures":[{"domain":"G05","code":"SHAPE_FAIL","action":"Correct shape"},{"domain":"PG17","code":"TEST_FAIL","action":"Correct test"},{"domain":"github_actions","code":"TESTING_OBLIGATIONS_CI_JOB_FAILED","action":"Diagnosticar y corregir el job exacto por D07.","job_id":42,"job_name":"fixture-ci","conclusion":"failure"}],"failure_count":3,"domains_not_run":[]}';
 BEGIN
  obs:=subject0||jsonb_build_object('evidence_schema_version','ci-run-observation/v1','status','in_progress','conclusion',NULL,
  'created_at',to_char((date_trunc('second',clock_timestamp())-interval '1 second') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),

@@ -435,6 +435,64 @@ class BlueprintTest(unittest.TestCase):
         layer["color_roles"]=roles if roles is not None else (["cta","on_cta"] if mode in ("FILLED","STRIP") else ["cta"])
         return accept_blueprint(req,response,self.strategy,self.identity)
 
+    def test_v049_advertising_direction_end_to_end(self):
+        from cta_treatment import appearance
+        _, response = self.enriched_fixture()
+        raw = (ROOT / "sandbox_runs/saly_v04_final/saly_design_tokens_v049.w3c.json").read_bytes()
+        identity = identity_context(raw, sha256(raw).hexdigest())
+        direction = identity["art_direction"]
+        self.assertEqual(len(set(identity["colors"].values())), 17)
+        self.assertNotIn("coral", identity["colors"])
+        self.assertEqual(identity["colors"]["lime"], "#B8F227")
+        self.assertEqual(identity["colors"]["ink"], "#0F1E2E")
+        # Campaign data must be present before the strategist can approve its response.
+        request = strategy_packet(self.strategy["brief"], [1080,1350], art_direction=direction)
+        result = copy.deepcopy(self.strategy["strategy"])
+        result["request_sha256"] = request["sha256"]
+        strategy = accept_strategy(request, result)
+        self.assertEqual(strategy["art_direction"], direction)
+        with self.assertRaisesRegex(ValueError, "ART_DIRECTION_BINDING_DRIFT"):
+            request_blueprint(self.strategy, identity, enriched=True, anti_ai=True, advertising=True)
+        self.identity, self.strategy = identity, strategy
+        packet = request_blueprint(strategy, identity, enriched=True, anti_ai=True,
+                                   advertising=True, flexible_cta=True)
+        self.assertEqual(packet["payload"]["identity"]["art_direction"], direction)
+        response["request_sha256"] = packet["sha256"]
+        response["backdrop_role"] = "brand"
+        action = next(layer for layer in response["layers"] if layer["kind"] == "cta")
+        action["cta_treatment"] = {"mode":"ACCENT_FILLED","radius_px":35,"padding_x_px":10,"stroke_px":0}
+        action["color_roles"] = ["lime","ink"]
+        artifact = accept_blueprint(packet, response, strategy, identity)
+        resource = artifact["payload"]["native_resource_requests"][0]["payload"]
+        self.assertEqual(resource["art_direction"], direction)
+        self.assertIn(direction["direction"]["composition"], resource["prompt"])
+        cycle = review_blueprint_cycle(artifact, strategy, identity, [],
+            self.advertising_response(artifact, []), specialized=True)
+        self.assertEqual(cycle["payload"]["state"], "BLUEPRINT_REVIEW_PASS")
+        self.assertEqual(cycle["payload"]["review_request"]["payload"]["identity"]["art_direction"], direction)
+        bound = bind_reviewed_identity(artifact, strategy, identity, cycle)
+        self.assertEqual(bound["payload"]["identity_source"]["art_direction"], direction)
+        self.assertEqual(verify_reviewed_render_binding(bound), bound)
+        colors = bound["payload"]["bindings"][-1]["colors"]
+        self.assertEqual(colors, {"lime":"#B8F227","ink":"#0F1E2E"})
+        _, foreground, style = appearance(action["cta_treatment"], action["box"], action["text_layout"],
+                                          colors, identity["colors"], allow_accent=True)
+        self.assertEqual(foreground, "#0F1E2E")
+        self.assertEqual(style["background"], "rgb(184, 242, 39)")
+        with self.assertRaisesRegex(ValueError, "CTA_TREATMENT_MODE"):
+            appearance(action["cta_treatment"], action["box"], action["text_layout"], colors, identity["colors"])
+        self.assertFalse(bound["payload"]["effect_authority"])
+
+    def test_v049_predecessor_remains_compatible(self):
+        from supabase_manifest_resolver import palette
+        manifest = json.loads(self.raw)
+        original = palette({"manifest": manifest})
+        self.assertIn("coral", original)
+        self.assertNotIn("art_direction", self.identity)
+        candidate = json.loads((ROOT / "sandbox_runs/saly_v04_final/saly_design_tokens_v049.w3c.json").read_bytes())
+        self.assertEqual(palette({"manifest": candidate}), original)
+        self.assertEqual(candidate["color"], manifest["color"])
+
     def test_flexible_cta_modes_bound_to_judged_blueprint(self):
         for mode in ("FILLED","STRIP","OUTLINE","EDITORIAL"):
             with self.subTest(mode=mode):

@@ -13,6 +13,47 @@ ProgramAdmission=_program_tests["ProgramAdmission"]
 ProgramRunnerBinding=_program_tests["RunnerBinding"]
 checkpoint=m["failure_checkpoint"]
 
+class CIRecoveryBoundary(unittest.TestCase):
+    def test_pre_admission_observation(self):
+        from types import SimpleNamespace
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import hashlib
+        receiver=SimpleNamespace(repo="fixture/repo")
+        run=dict(id=42,head_sha="a"*40,status="completed",run_attempt=1)
+        job=dict(id=7,run_id=42,head_sha=run["head_sha"],status="completed",conclusion="failure")
+        log=b"RuntimeError: NATIVE_SOURCE_WORKTREE_MISMATCH\n"
+        with redirect_stdout(StringIO()) as out:
+            result=m["observe_bootstrap_failure"](receiver,run,job,log)
+        self.assertEqual(json.loads(out.getvalue().split("=",1)[1]),result)
+        self.assertEqual(result["incident"]["artifact_sha256"],hashlib.sha256(log).hexdigest())
+        self.assertEqual(result["incident"]["literal"],"NATIVE_SOURCE_WORKTREE_MISMATCH")
+        self.assertEqual(result["state"],"NEEDS_MORE_EVIDENCE")
+        self.assertNotIn("budget",result)
+        self.assertFalse(result["authority_verified"])
+        for change in (dict(run_id=43),dict(head_sha="b"*40),dict(run_attempt=2),dict(status="queued")):
+            with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                m["observe_bootstrap_failure"](receiver,run,{**job,**change},log)
+
+    def test_knowledge_readback(self):
+        from types import SimpleNamespace
+        helper=Path(__file__).resolve().parents[2]/"transversal_assets/d07_ci_repair_order.py"
+        lookup=runpy.run_path(str(helper))["lookup_ci_knowledge"]
+        def read(rows):
+            def sql(query,eid,step,**params):
+                if isinstance(rows,Exception):
+                    raise rows
+                self.assertEqual(json.loads(params["diagnostics"])["codes"],["ERR"])
+                return rows
+            return lookup(SimpleNamespace(sql=sql),"exec","step",["ERR","ERR"],"R2_NO_VE")
+        self.assertEqual(read([])["status"],"NO_MATCH")
+        for invalid in (None,{},[{}],RuntimeError("unavailable")):
+            with self.assertRaisesRegex(RuntimeError,"DEPENDENCIES_D07_EKB_LOOKUP_FAILED"):
+                read(invalid)
+        with self.assertRaisesRegex(ValueError,"API_DATA_CONTRACT_D07_CI_DIAGNOSTICS_REQUIRED"):
+            lookup(None,"exec","step",["ERR"],None)
+
+
 class NativePreAdmissionProof(unittest.TestCase):
     def setUp(self):
         import ast
@@ -37,6 +78,28 @@ class NativePreAdmissionProof(unittest.TestCase):
         return (prefix+self.frame("_run",'require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")')
                 +self.frame("require_current","raise RuntimeError(code)")
                 +"RuntimeError: NATIVE_OPERATION_CONFIG_INVALID\n")
+
+    def test_exact_worktree_mismatch_is_pre_admission(self):
+        trace=("Traceback (most recent call last):\n"
+               +self.frame("run","return _run(receiver,native_dispatch)")
+               +self.frame("_run","prepare_steps(receiver,root,steps)")
+               +self.frame("prepare_steps",'require(p.read_bytes()==committed,"NATIVE_SOURCE_WORKTREE_MISMATCH")')
+               +self.frame("require","raise RuntimeError(code)")
+               +"RuntimeError: NATIVE_SOURCE_WORKTREE_MISMATCH\n")
+        timestamped="\n".join("2000-01-01T00:00:00.0000000Z "+x for x in trace.splitlines())
+        self.assertTrue(self.check(self.source,timestamped))
+        self.assertTrue(self.check(self.source,trace))
+        for marker in ("NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=",
+                       "NATIVE_PG17_CONSUMED=", "NATIVE_CLAIM_TRANSPORT=",
+                       "LF_RECOVERY_INCIDENT=", "NATIVE_OPERATIONAL_PUBLISHED=",
+                       "LF_NATIVE_PROGRAM_STAGE_ADMITTED="):
+            self.assertFalse(self.check(self.source,trace+marker+"{}"))
+        self.assertFalse(self.check(self.source,trace.replace(
+            "p.read_bytes()==committed","p.read_bytes()!=committed")))
+        self.assertFalse(self.check(self.source,trace.replace(
+            "in prepare_steps","in foreign")))
+        self.assertFalse(self.check(self.source,"RuntimeError: NATIVE_SOURCE_WORKTREE_MISMATCH"))
+        self.assertFalse(self.check(self.source,trace+"RuntimeError: OTHER_FAILURE\n"))
 
     def test_exact_native_pre_admission_head_failure(self):
         self.assertTrue(self.check(self.source,self.trace()))
@@ -121,6 +184,84 @@ class NativePreAdmissionProof(unittest.TestCase):
         self.assertTrue(self.check(self.source,log))
         self.assertFalse(self.check(self.source,log+"NATIVE_PG17_ADMISSION_OPEN={}"))
         self.assertFalse(self.check(self.source,log.replace("in verify_program_recovery","in foreign")))
+
+    def test_transport_requires_exact_pre_admission_compare(self):
+        import os
+        import subprocess
+        from functools import lru_cache
+        @lru_cache(None)
+        def load(path):
+            # On Windows a restored os.environ can contain empty values that
+            # the inherited process environment drops after patch.dict.
+            return subprocess.check_output(["git","show","HEAD:"+path],env=os.environ.copy(),
+                cwd=Path(__file__).resolve().parents[4]).decode("utf-8")
+        locations=m["historical_transport_lines"](load)
+        def line(fn):
+            return next(i for i,(scope,stmt) in locations.items() if
+                (scope,stmt)=={"<module>":((),"sys.exit(main())"),
+                "main":(("main",),'return adapter["run"](receiver,native_dispatch=receiver)'),
+                "gh":(("GitHubIssueDispatchReceiver","gh"),'raise RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:"+(code.group(1) if code else "COMMAND_FAILED"))'),
+                "head_current":(("GitHubIssueDispatchReceiver","head_current"),'p = self.gh(f"repos/{self.repo}/pulls/{self.pr_number}")')}[fn])
+        check=lambda src,log:self.check(src,log,load)
+        # Model the previous version's direct GET, using source-derived lines.
+        current=self.source
+        old='compare=receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")'
+        self.source=self.source.replace("\n        compare=read_ancestry(receiver,old)\n","\n        "+old+"\n")
+        script='/fixture/scripts/lf_profile_native_resume.py'
+        trace=("Traceback (most recent call last):\n"
+               f'File "{script}", line {line("<module>")}, in <module>\n    sys.exit(main())\n'
+               f'File "{script}", line {line("main")}, in main\n    return adapter["run"](receiver,native_dispatch=receiver)\n'
+               +self.frame("run","return _run(receiver,native_dispatch)")
+               +self.frame("_run","prior=previous_recovery_receipt(receiver,mandate)")
+               +self.frame("previous_recovery_receipt",old)
+               +f'File "{script}", line {line("gh")}, in gh\n'
+               '    raise RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:"+(code.group(1) if code else "COMMAND_FAILED"))\n'
+               'RuntimeError: NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:500\n'
+               '##[error]Process completed with exit code 1.\n')
+        self.assertTrue(check(self.source,trace))
+        self.assertFalse(self.check(self.source,trace))
+        for fn in ("<module>","main","gh"):
+            altered=trace.replace(f"line {line(fn)}, in {fn}",f"line 8888, in {fn}")
+            self.assertNotEqual(altered,trace)
+            self.assertFalse(check(self.source,altered))
+        for bad_path in ("scripts/lf_profile_native_resume.py","native_resume_candidate.patch",
+                         "saly-creative-order-create-pg17.yml"):
+            self.assertFalse(self.check(self.source,trace,lambda p:None if p.endswith(bad_path) else load(p)))
+        for invalid in (trace.replace(":500",":403"),trace.replace(old,"receiver.post(body)"),
+                        "NATIVE_PG17_CLAIMED={}\n"+trace,trace.replace("in gh","in send"),
+                        trace.replace("in _run","in consume_operation"),trace+trace):
+            self.assertFalse(check(self.source,invalid))
+
+        # The checkpoint alone cannot account for a missing archive. The
+        # successor must still prove the complete exhausted GET stack.
+        import ast
+        direct=self.frame("previous_recovery_receipt",old)
+        self.source=current
+        self.funcs["compare_get"]=next(n for n in self.funcs["read_ancestry"].body
+                                       if isinstance(n,ast.FunctionDef) and n.name=="compare_get")
+        frames=(self.frame("previous_recovery_receipt","compare=read_ancestry(receiver,old)")
+                +self.frame("read_ancestry",'result=bounded_native_read(receiver,deadline,compare_get,"NATIVE_ANCESTRY_READ")')
+                +self.frame("bounded_native_read","return read()")
+                +self.frame("compare_get",'return receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")'))
+        mark="LF_NATIVE_PRE_ADMISSION_CHECKPOINT={}\n"
+        exhausted=mark+trace.replace(direct,frames)
+        self.assertTrue(check(current,exhausted))
+        guard=exhausted.replace(self.frame("bounded_native_read","return read()")
+                +self.frame("compare_get",'return receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")'),
+                self.frame("bounded_native_read",'require_current(receiver,"NATIVE_HEAD_CHANGED")')
+                +self.frame("require_current","if receiver.head_current():")
+                +f'File "{script}", line {line("head_current")}, in head_current\n'
+                +'    p = self.gh(f"repos/{self.repo}/pulls/{self.pr_number}")\n')
+        self.assertNotEqual(guard,exhausted)
+        self.assertTrue(check(current,guard))
+        for invalid in (guard.replace(f'line {line("head_current")},','line 8888,'),
+                        guard.replace(":500",":429"),guard.replace(":500",":403"),
+                        guard.replace("in head_current","in compare_get"),"NATIVE_PG17_CLAIMED={}\n"+guard):
+            self.assertFalse(check(current,invalid))
+        for invalid in (mark,exhausted.replace("in compare_get","in head_current"),
+                        exhausted.replace("return read()","return write()"),
+                        "NATIVE_PG17_CONSUMED={}\n"+exhausted):
+            self.assertFalse(check(current,invalid))
 
     def test_missing_archive_is_not_proof(self):
         self.assertFalse(self.check(self.source,"missing receipt"))
@@ -366,6 +507,222 @@ class BoundedNativeResponseWindows(unittest.TestCase):
             self.scenario(phase="EVALUATE",renewal_fails=True)
         self.assertEqual(self.clock.now,0)
         self.assertEqual(self.renew.call_count,1)
+
+
+class NativeAncestryRead(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import Mock,patch
+        self.read=m["read_ancestry"]
+        self.receiver=Mock(repo="owner/repo",head="a"*40,run="21",pr_number=17)
+        self.clock=Mock()
+        self.clock.monotonic.return_value=0
+        patcher=patch.dict(self.read.__globals__,{"time":self.clock})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.old="b"*40
+        self.error=RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:500")
+
+    def test_same_get_recovers(self):
+        from unittest.mock import call
+        ok={"status":"ahead","behind_by":0,"merge_base_commit":{"sha":self.old}}
+        self.receiver.gh.side_effect=[self.error,ok]
+        self.assertEqual(self.read(self.receiver,self.old),ok)
+        self.assertEqual(self.receiver.gh.call_args_list,
+            [call(f"repos/owner/repo/compare/{self.old}...{self.receiver.head}")]*2)
+        self.clock.sleep.assert_called_once_with(1)
+        self.receiver.sql.assert_not_called()
+
+    def test_persistent_failure_is_terminal_for_this_read(self):
+        from unittest.mock import call
+        self.receiver.gh.side_effect=self.error
+        checkpoint=self.stopped(RuntimeError,"TRANSPORT_FAILED:500",3)
+        self.assertEqual(checkpoint["reason"],str(self.error))
+        self.assertEqual(checkpoint["wait_readback"]["failure_kind"],"TRANSPORT_FAILURE")
+        self.assertEqual(self.receiver.gh.call_count,3)
+        self.assertEqual(self.clock.sleep.call_args_list,[call(1),call(2)])
+
+    def stopped(self,error,pattern,count):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        out=StringIO()
+        with redirect_stdout(out), self.assertRaisesRegex(error,pattern):
+            self.read(self.receiver,self.old)
+        lines=[l for l in out.getvalue().splitlines() if l.startswith("LF_NATIVE_PRE_ADMISSION_CHECKPOINT=")]
+        self.assertEqual(len(lines),1)
+        checkpoint=json.loads(lines[0].split("=",1)[1])
+        gate=checkpoint["exit_gate"]
+        wait=checkpoint["wait_readback"]
+        self.assertEqual(checkpoint["state"],"NATIVE_OPERATION_NOT_COMPLETED")
+        self.assertIsNone(checkpoint["execution_id"])
+        self.assertFalse(checkpoint["effect_authority"])
+        self.assertFalse(gate["durable_resume_attested"])
+        self.assertFalse(gate["terminal_response_allowed"])
+        self.assertIsNone(gate["canonical_readback"])
+        self.assertNotIn("decision",checkpoint)
+        self.assertEqual(wait["next_action"],"RECONCILE_LIVE_BINDING_OR_REENTER_AUTHORIZED_NATIVE_CARRIER")
+        self.assertEqual(wait["attempts"],count)
+        self.assertEqual(self.receiver.gh.call_count,count)
+        self.assertEqual(wait["repair_attempts_charged"],0)
+        self.assertIsNone(wait["remaining_repair_budget"])
+        self.assertFalse(wait["automatic_retry"])
+        self.assertEqual(wait["binding"]["base_sha"],self.old)
+        self.assertEqual(wait["method"],"GET")
+        self.assertIn("deadline_monotonic",wait)
+        self.receiver.sql.assert_not_called()
+        return checkpoint
+
+    def test_server_errors_recover_with_same_read(self):
+        ok={"status":"ahead","behind_by":0,"merge_base_commit":{"sha":self.old}}
+        for status in (500,502,503,504):
+            with self.subTest(status=status):
+                self.receiver.reset_mock()
+                self.receiver.gh.side_effect=[RuntimeError(f"NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:{status}"),ok]
+                self.assertEqual(self.read(self.receiver,self.old),ok)
+                self.assertEqual(self.receiver.gh.call_count,2)
+                self.receiver.head_current.assert_called_once_with()
+                self.assertEqual(*self.receiver.gh.call_args_list)
+
+    def test_non_transient_and_rate_limit_never_replayed(self):
+        for status in (400,401,403,404,408,422,429,501,"COMMAND_FAILED"):
+            with self.subTest(status=status):
+                self.receiver.reset_mock()
+                self.receiver.gh.side_effect=RuntimeError(f"NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:{status}")
+                self.stopped(RuntimeError,f"TRANSPORT_FAILED:{status}",1)
+                self.clock.sleep.assert_not_called()
+
+    def test_failed_guard_is_not_a_second_compare(self):
+        self.receiver.gh.side_effect=self.error
+        self.receiver.head_current.side_effect=RuntimeError(str(self.error))
+        wait=self.stopped(RuntimeError,"TRANSPORT_FAILED:500",1)["wait_readback"]
+        self.assertEqual(wait["failed_operation"],"head_current")
+        self.assertEqual(wait["path"],"repos/owner/repo/pulls/17")
+        self.assertEqual(wait["planned_path"],f"repos/owner/repo/compare/{self.old}...{self.receiver.head}")
+        self.receiver.head_current.assert_called_once_with()
+        self.clock.sleep.assert_called_once_with(1)
+
+    def test_invalid_json_reports_the_actual_read(self):
+        for guard in (False,True):
+            with self.subTest(guard=guard):
+                self.receiver.reset_mock()
+                error=json.JSONDecodeError("invalid","",0)
+                self.receiver.gh.side_effect=self.error if guard else error
+                self.receiver.head_current.side_effect=error
+                wait=self.stopped(json.JSONDecodeError,"invalid",1)["wait_readback"]
+                self.assertEqual(wait["response_error"],"JSONDecodeError")
+                self.assertEqual(wait["failure_kind"],"INVALID_RESPONSE")
+                self.assertEqual(wait["failed_operation"],"head_current" if guard else "compare")
+                self.assertEqual(wait["path"],"repos/owner/repo/pulls/17" if guard else wait["planned_path"])
+
+    def test_invalid_comparison_shape_stops_before_archive(self):
+        for bad in (None,[],{},{"status":"ahead","merge_base_commit":None}):
+            self.receiver.reset_mock()
+            self.receiver.gh.return_value=bad
+            self.stopped(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED",1)
+
+    def test_partial_success_after_transient_is_checkpointed_once(self):
+        self.receiver.gh.side_effect=[self.error,{"status":"ahead"}]
+        cp=self.stopped(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED",2)
+        self.assertEqual(cp["wait_readback"]["failure_kind"],"INVALID_RESPONSE")
+        self.assertEqual({f["domain"] for f in cp["validation_report"]["failures"]},
+                         {"behind_by","merge_base_commit","merge_base_commit.sha"})
+        self.clock.sleep.assert_called_once_with(1)
+
+    def test_identity_change_during_successful_get_preserves_original_pin(self):
+        head=self.receiver.head
+        def changed(path):
+            self.receiver.head="f"*40
+            return {"status":"ahead","behind_by":0,"merge_base_commit":{"sha":self.old}}
+        self.receiver.gh.side_effect=changed
+        cp=self.stopped(RuntimeError,"NATIVE_HEAD_CHANGED",1)
+        self.assertEqual(cp["head_sha"],head)
+        self.assertEqual(cp["wait_readback"]["failure_kind"],"IDENTITY")
+        self.assertEqual(cp["wait_readback"]["binding"]["head_sha"],head)
+        self.clock.sleep.assert_not_called()
+
+    def test_exact_json_contract_collects_every_invalid_field(self):
+        ok={"status":"ahead","behind_by":0,"merge_base_commit":{"sha":self.old}}
+        cases=[(k,{name:v for name,v in ok.items() if name!=k}) for k in ok]
+        for field,values in (
+                ("status",[None,False,1,[],{},"","AHEAD","unknown","identical"]),
+                ("behind_by",[None,False,True,0.0,"0",-1,1,[],{}]),
+                ("merge_base_commit",[None,False,1,[],self.old,{}])):
+            cases.extend((field,{**ok,field:value}) for value in values)
+        for sha in (None,True,0,[],{},"","b"*39,"b"*41,"z"*40,"c"*40,self.old.upper()):
+            cases.append(("merge_base_commit.sha",{**ok,"merge_base_commit":{"sha":sha}}))
+        for field,bad in cases:
+            with self.subTest(field=field,bad=bad):
+                self.receiver.reset_mock()
+                self.receiver.gh.return_value=bad
+                cp=self.stopped(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED",1)
+                self.assertEqual(cp["wait_readback"]["failure_kind"],"INVALID_RESPONSE")
+                report=cp["validation_report"]
+                self.assertEqual(report["verdict"],"FAIL")
+                self.assertEqual(report["domains_not_run"],[])
+                self.assertTrue(any(field in f["domain"] for f in report["failures"]))
+                self.clock.sleep.assert_not_called()
+
+    def test_divergent_history_is_not_invalid_transport(self):
+        for status,sha in (("diverged","c"*40),("behind",self.receiver.head)):
+            with self.subTest(status=status):
+                self.receiver.reset_mock()
+                self.receiver.gh.return_value={"status":status,"behind_by":2,"merge_base_commit":{"sha":sha}}
+                cp=self.stopped(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED",1)
+                self.assertEqual(cp["wait_readback"]["failure_kind"],"DIVERGENT_ANCESTRY")
+                self.assertEqual(cp["validation_report"]["failures"][0]["detail"]["status"],status)
+                self.clock.sleep.assert_not_called()
+
+    def test_valid_comparisons_preserve_extra_fields(self):
+        for status,head in (("ahead","a"*40),("identical",self.old)):
+            with self.subTest(status=status):
+                self.receiver.head=head
+                ok={"status":status,"behind_by":0,"merge_base_commit":{"sha":self.old,"url":"fixture"},"files":[]}
+                self.receiver.gh.return_value=ok
+                self.assertIs(self.read(self.receiver,self.old),ok)
+
+    def test_timeout_or_missing_client_no_blind_replay(self):
+        import subprocess
+        for failure in (subprocess.TimeoutExpired("gh",30),FileNotFoundError("gh")):
+            with self.subTest(error=type(failure).__name__):
+                self.receiver.reset_mock()
+                self.receiver.gh.side_effect=failure
+                self.assertEqual(self.stopped(type(failure),"",1)["reason"],type(failure).__name__)
+                self.clock.sleep.assert_not_called()
+
+    def test_late_success_cannot_extend_window(self):
+        self.clock.monotonic.side_effect=[0,0,31,31]
+        self.receiver.gh.return_value={"status":"ahead","behind_by":0,"merge_base_commit":{"sha":self.old}}
+        checkpoint=self.stopped(RuntimeError,"NATIVE_RESPONSE_TIMEOUT_NONTERMINAL",1)
+        self.assertEqual(checkpoint["wait_readback"]["deadline_monotonic"],30)
+
+    def test_expired_carrier_no_request(self):
+        import os
+        from unittest.mock import patch
+        with patch.dict(os.environ,{"LF_NATIVE_CARRIER_DEADLINE_MONOTONIC":"45"}):
+            checkpoint=self.stopped(RuntimeError,"NATIVE_RESPONSE_TIMEOUT_NONTERMINAL",0)
+        self.assertEqual(checkpoint["wait_readback"]["window_ms"],0)
+
+    def test_identity_drift_stops_before_second_get(self):
+        self.receiver.gh.side_effect=self.error
+        self.clock.sleep.side_effect=lambda _:setattr(self.receiver,"pr_number",18)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_HEAD_CHANGED"):
+            self.read(self.receiver,self.old)
+        self.assertEqual(self.receiver.gh.call_count,1)
+
+    def test_unavailable_dependency_is_not_an_archive(self):
+        self.receiver.gh.side_effect=RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:COMMAND_FAILED")
+        with self.assertRaisesRegex(RuntimeError,"COMMAND_FAILED"):
+            self.read(self.receiver,self.old)
+        self.clock.sleep.assert_not_called()
+
+    def test_carrier_deadline_reserves_settlement(self):
+        from unittest.mock import patch
+        import os
+        with patch.dict(os.environ,{"LF_NATIVE_CARRIER_DEADLINE_MONOTONIC":"46"}):
+            self.receiver.gh.side_effect=self.error
+            with self.assertRaisesRegex(RuntimeError,"TRANSPORT_FAILED:500"):
+                self.read(self.receiver,self.old)
+        self.receiver.gh.assert_called_once()
+        self.clock.sleep.assert_not_called()
 
 
 class TransientNativeCommentRead(unittest.TestCase):
@@ -1078,7 +1435,8 @@ class ExitGate(unittest.TestCase):
         # changes a committed file, actual registry, or productive database.
         self.verify_external_recovery_pg17(carrier, psql, template, root)
 
-    def verify_external_recovery_pg17(self, carrier, psql, template, root):
+    def verify_external_recovery_pg17(self, carrier, psql, template, root, ci_transition=None):
+        import os
         import hashlib
         import json
         import subprocess
@@ -1094,7 +1452,7 @@ class ExitGate(unittest.TestCase):
             del sys.path[:2]
         carrier.head_current=lambda: subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()==carrier.head
         carrier.branch="isolated-recovery-test"
-        carrier.pr_number=uuid.uuid4().int
+        carrier.pr_number=37 if ci_transition else uuid.uuid4().int
         carrier.issue=uuid.uuid4().int
         logical=str(Path(__file__).resolve().relative_to(root))
         scope="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
@@ -1180,8 +1538,70 @@ class ExitGate(unittest.TestCase):
             first=SQLAdapter(Path(tmp)/"declaration.json",dict(case,origin="PASE"),True)
             incident,_=first.execute_gate()
             self.assertIsNotNone(incident)
-            result=m["receive_external_incident"](incident,admitted={"receiver":carrier,"execution_id":eid,
-                "init":init,"consumer":consumer,"adapter":first})
+            if ci_transition:
+                from unittest.mock import patch
+                runner=root/"scripts/lf_profile_native_resume.py"
+                with patch.dict(os.environ,{"LF_PROFILE_EDGE_URL":"http://127.0.0.1:1"}):
+                    ticks=runpy.run_path(str(runner))["harness_ci_dispatch_ticks"]
+                material=incident["observations"]
+                def derive(order):
+                    bound=m["recovery_incident"](mandate=incident["mandate"],origin=incident["origin"],
+                        literal=incident["literal"],artifact_sha256=incident["artifact_sha256"],
+                        evidence_ref=incident["evidence_ref"],observations={
+                        **material,**subject,"job_id":42,"conclusion":"failure","d06_repair_order":order,
+                        "error_code":case["literal"],"root_cause_family":"R2_NO_VE"})
+                    original,exit_code=first.observed[bound["artifact_sha256"]]
+                    self.assertEqual(original,incident)
+                    self.assertNotEqual(exit_code,0)
+                    first.observed[bound["artifact_sha256"]]=(bound,exit_code)
+                    return bound
+                first.ci_incident=derive
+                subject={"pr":carrier.pr_number,"head_sha":carrier.head,"repository":carrier.repo,
+                         "run_id":"9001","run_attempt":1,"workflow_ref":".github/workflows/pase.yml","check_name":"PASE"}
+                transitions=[]
+                def send(request,headers):
+                    self.assertLess(len(transitions),2)
+                    failure,run=first.execute_gate()
+                    observation=dict(subject,evidence_schema_version="ci-run-observation/v1",
+                        status="completed",conclusion="failure" if failure else "success",
+                        validation_report=None)
+                    if failure:
+                        self.assertEqual(failure,incident)
+                        observation["validation_report"]={"verdict":"FAIL","failure_count":1,"domains_not_run":[],
+                           "failures":[{"domain":"github_actions","code":"TESTING_OBLIGATIONS_CI_JOB_FAILED",
+                           "action":"Correct the failed declaration","job_name":"declaration","job_id":42,"conclusion":"failure"}]}
+                    else:
+                        self.assertEqual(first.applied,1)
+                        self.assertEqual(len(first.continued),1)
+                        self.assertEqual(first.records[0]["revalidation"]["outcome"],"PASS")
+                    reply=ci_transition(request,subject,observation)
+                    transitions.append(reply)
+                    return 200,{"result":reply,"outcome":"OK","effect_authority":False}
+                status,reply=ticks({"execution_id":eid,"step_id":step["step_id"],"event":"ENTER",
+                    "ci_run_id":subject["run_id"]},{},send=send,refresh=lambda:{},
+                    admitted_recovery={"receiver":carrier,"execution_id":eid,"init":init,"consumer":consumer,"adapter":first})
+                self.assertEqual(status,200,str(reply)[:750])
+                self.assertEqual([x["decision"] for x in transitions],["REPAIR","ALLOW_WITH_UNDETERMINED"])
+                self.assertEqual(transitions[0]["d06_ci"]["decision"],"CORREGIR")
+                self.assertEqual(transitions[0]["occurrence"],transitions[1]["occurrence"])
+                self.assertEqual(transitions[1]["occurrence_binding"]["phase"],"REUSED")
+                self.assertNotEqual(transitions[0]["receipt_sha256"],transitions[1]["receipt_sha256"])
+                rb,=reply["d07_readbacks"]
+                self.assertEqual(rb["state"],"REVALIDATED")
+                self.assertEqual(rb["budget_readback"]["attempts_used"],1)
+                self.assertEqual(rb["ekb"]["status"],"NO_MATCH")
+                self.assertEqual(transitions[0]["d06_ci"]["applied"][0]["rule_code"],"ENF_CI_REJECTED")
+                continuation=carrier.sql("SELECT public.lf_execution_continuation_decide_v1(:'eid');",eid,"")
+                self.assertEqual((continuation["execution_id"],continuation["decision"]),(eid,"SAME_EXECUTION"))
+                self.assertEqual(carrier.sql("SELECT private.lf_native_sandbox_offer_v1(:'eid');",eid,""),init["offer"])
+                self.assertEqual(rb["order"]["transition_receipt_sha256"],transitions[0]["receipt_sha256"])
+                print("D07_PG17_RETURN",json.dumps({"before":transitions[0]["receipt_sha256"],
+                    "repair":rb["receipt_ref"],"after":transitions[1]["receipt_sha256"],
+                    "event_id":rb["order"]["event_id"],"attempts_used":1}),flush=True)
+                result=first.records[0]
+            else:
+                result=m["receive_external_incident"](incident,admitted={"receiver":carrier,"execution_id":eid,
+                    "init":init,"consumer":consumer,"adapter":first})
             self.assertEqual(result["state"],"REVALIDATED")
             self.assertEqual(count(),1)
             self.assertEqual(first.applied,1)
@@ -1203,7 +1623,8 @@ class ExitGate(unittest.TestCase):
             self.assertEqual(proof["attempts_used"],2)
             self.assertIn("external:child",proof["last_failures"])
             print("LF_EXTERNAL_RECOVERY_PG17 admitted=true material_repair=true revalidation=PASS budget=1,2 no_progress=true learning_candidate=true",flush=True)
-        self.verify_governed_migration_recovery_pg17(carrier,psql,template,root,consumer)
+        if not ci_transition:
+            self.verify_governed_migration_recovery_pg17(carrier,psql,template,root,consumer)
 
     def verify_governed_migration_recovery_pg17(self,carrier,psql,template,root,consumer):
         import hashlib
@@ -2066,6 +2487,11 @@ class PostMergeReconciliation(unittest.TestCase):
         r=self.receiver()
         orig=r.gh
         r.gh=lambda path: {"status":"diverged","behind_by":1} if "/compare/" in path else orig(path)
+        self.assertIsNone(m["merged_disposition"](r))
+    def test_boolean_behind_count_cannot_attest_merge(self):
+        r=self.receiver()
+        original=r.gh
+        r.gh=lambda path: {**original(path),"behind_by":False} if "/compare/" in path else original(path)
         self.assertIsNone(m["merged_disposition"](r))
     def test_late_dispatch_returns_zero_without_attesting_completion(self):
         import json

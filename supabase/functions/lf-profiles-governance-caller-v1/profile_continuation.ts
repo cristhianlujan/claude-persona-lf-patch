@@ -5,7 +5,7 @@ import {readRecoveryView,creatorRecoveryView,staleRevisionRecovery} from "../run
 import {typedRefusal,typedRejection} from "../run-creacion-perfil-lf/harness_typed.ts";
 import {parseContextRead,readContext,readContextIndex} from "../run-creacion-perfil-lf/harness_context.ts";
 import {consumeComponentReadback} from "../run-creacion-perfil-lf/harness_component.ts";
-import {HARNESS_LIFECYCLE_ACTION,handleHarnessLifecycle} from "./harness_lifecycle.ts";
+import {HARNESS_LIFECYCLE_ACTION,handleHarnessLifecycle,writeD07Learning} from "./harness_lifecycle.ts";
 import {githubActionsJson,installationActionsReader} from "../_shared/lf_github_actions_reader.ts";
 import {acquireCreatorLease,creatorLeaseOwner,durableView,leasedRecorderArgs,LEASED_RECORDER_RPC,releaseCreatorLease,type CreatorLease} from "../run-creacion-perfil-lf/harness_durable.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
@@ -1966,6 +1966,30 @@ async function recordSkillChildSteps(
    ...recovery,
    ...(nextContext?{next_step_context_index:nextContext}:{}),
    no_file_write:true,profile_completed:false,child_completed:creationClosed});
+}
+
+// Server-side continuation only. No Issue operation may supply the resolver.
+// The owner of the verified D07 pin supplies the approved learning material.
+export async function persistD07Learning(
+  config: Config, fetchFn: Fetcher, resolve: Parameters<typeof writeD07Learning>[1]["resolve"],
+): Promise<Payload> {
+  return await writeD07Learning((name, args) => rpc(config, fetchFn, name, args), {
+    resolve,
+    read: async (code, pattern) => {
+      const url = new URL(config.supabaseUrl + "/rest/v1/lf_error_knowledge");
+      url.searchParams.set("select", "codigo,patron,causa_raiz,prevencion,validacion,estado,source_ref,frecuencia,evidencia");
+      const quoted = pattern.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+      url.searchParams.set("or", `(codigo.eq.${code},patron.eq."${quoted}")`);
+      url.searchParams.set("limit", "2");
+      const response = await fetchFn(url, {
+        headers: {apikey: config.serviceRoleKey, authorization: `Bearer ${config.serviceRoleKey}`},
+        signal: AbortSignal.timeout(15000),
+      });
+      const rows = await parseResponse(response);
+      if (!response.ok || !Array.isArray(rows)) throw new Error("DEPENDENCIES_D07_EKB_LOOKUP_FAILED");
+      return rows;
+    },
+  });
 }
 
 export async function handleProfileContinuation(
