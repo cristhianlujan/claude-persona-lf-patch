@@ -11,14 +11,14 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql, live_validation=None, agent_migration=None):
+def qualify(container, root, psql, live_validation=None, agent_migration=None, receiver_migration=None):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd,live_validation,agent_migration)
+    run_local_bridge(root,cmd,live_validation,agent_migration,receiver_migration)
 
 
-def run_local_bridge(root,cmd,live_validation=None,agent_migration=None):
+def run_local_bridge(root,cmd,live_validation=None,agent_migration=None,receiver_migration=None):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -53,12 +53,27 @@ def run_local_bridge(root,cmd,live_validation=None,agent_migration=None):
             before=qualify_owner_dispatch(root,baseline_query)
             p5=runpy.run_path(str(native.parents[1] / "nucleo_ci/p5_agent_pg17.py"))
             p5["qualify"](root,query,agent_migration,p4_before)
+            if receiver_migration is not None:
+                # Same P5a state plus exact P5b migration. Fixture-only
+                # recorder adapter and race run in a separate clone.
+                query(receiver_migration.read_text())
+                receiver_cmd=cmd.copy()
+                receiver_cmd[db_index]="p5b_"+uuid.uuid4().hex
+                subprocess.run(admin,input="CREATE DATABASE "+receiver_cmd[db_index]+" TEMPLATE "+cmd[db_index]+";",text=True,check=True,timeout=60)
+                def receiver_query(q,**kwargs):
+                    argv=receiver_cmd.copy()
+                    for k,v in kwargs.items():
+                        argv.extend(["-v",k+"="+str(v)])
+                    return subprocess.run(argv,input=q,text=True,stdout=subprocess.PIPE,check=True,timeout=60).stdout
+                receiver=runpy.run_path(str(native.parents[1] / "nucleo_ci/p5_receiver_pg17.py"))
+                receiver["qualify"](root,receiver_query)
+
         query(p3b[:p3b.index("CREATE TEMP TABLE")])
     after=qualify_owner_dispatch(root,query)
     if agent_migration is not None:
         if before != after:
             raise RuntimeError("P5A_DISPATCH_CLAIM_DRIFT "+json.dumps({"before":before,"after":after}))
-        print("P5A_DISPATCH_CLAIM_PARITY "+json.dumps({"before":before,"after":after}),flush=True)
+        print(("P5B_DISPATCH_CLAIM_PARITY" if receiver_migration is not None else "P5A_DISPATCH_CLAIM_PARITY")+" "+json.dumps({"before":before,"after":after}),flush=True)
 
 
 def ddl(native):

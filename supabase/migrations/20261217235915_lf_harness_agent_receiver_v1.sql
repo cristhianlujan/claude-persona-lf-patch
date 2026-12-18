@@ -10,6 +10,8 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion) VALUES
 ('P5_RECEIVER_AUTH','MODULO.D06','Receiver identity or owner pin differs','Recover the exact OIDC execution and owner binding.'),
+('P5_CLAIM_HELD','MODULO.D06','A receiver already owns a claim','Reconsult the same dispatch at the persisted claim deadline.'),
+('P5_LEASE_HELD','MODULO.D06','Lease is held by a live receiver','Reconsult at persisted lease expiry.'),
 ('P5_RECEIVER_ACTIVE','MODULO.D06','Existing carrier cannot be replaced','Continue the existing carrier; do not transfer an active lease or claim.'),
 ('P5_CONTRACT_UNAVAILABLE','MODULO.D06','Step contract or qualified recorder unavailable','Recover pinned contract, compatible recorder, schema and no-effect scope.'),
 ('P5_POLICY_UNAVAILABLE','MODULO.D06','Receiver limits unavailable or incompatible','Recover valid Núcleo parameter revisions; do not truncate material.'),
@@ -229,6 +231,10 @@ BEGIN
  r:=public.lf_harness_agent_resolve_v1(p_execution_id,p_lane,p_owner,p_caller);
  IF r->>'outcome' IS DISTINCT FROM 'RESOLVED' THEN RETURN r; END IF;
  IF NOT private.lf_p5_enrolled_v1(p_execution_id) THEN RETURN private.lf_p5_fail_v1('P5_RECEIVER_AUTH'); END IF;
+ IF r#>'{component,descriptor,resume_supported}' IS DISTINCT FROM 'true'::jsonb
+ OR NOT coalesce((r#>'{component,descriptor,formats,request}') ? 'LF_HARNESS_AGENT_PACKET_V1',false)
+ OR NOT coalesce((r#>'{component,descriptor,formats,result}') ? 'LF_HARNESS_AGENT_RESULT_V1',false)
+ THEN RETURN private.lf_p5_fail_v1('P5_CONTRACT_UNAVAILABLE'); END IF;
  IF public.lf_execution_continuation_decide_v1(p_execution_id)->>'decision' IS DISTINCT FROM 'SAME_EXECUTION'
  THEN RETURN private.lf_p5_fail_v1('P5_CONTRACT_UNAVAILABLE'); END IF;
  step0:=private.lf_execution_cursor_v1(p_execution_id)->>'next_step';
@@ -238,6 +244,12 @@ BEGIN
  SELECT decision_material INTO prior FROM private.lf_execution_transition_receipts_v1
  WHERE execution_id=p_execution_id AND step_id=step0 AND receipt_sha256=private.lf_sha256_jsonb_v1(decision_material)
  ORDER BY seq DESC LIMIT 1;
+ IF order0#>>'{order,state}'='DEFERRED' AND (order0#>>'{order,deadline}')::timestamptz>clock_timestamp()
+ THEN RETURN jsonb_build_object('outcome','WAIT','code','P5_D07_PENDING','deadline',order0#>>'{order,deadline}',
+ 'action','Reconsult the exact deferred repair order by its persisted deadline.','effect_authority',false); END IF;
+ IF prior->>'decision'='WAIT' AND (prior#>>'{d06_ci,deadline}')::timestamptz>clock_timestamp()
+ THEN RETURN jsonb_build_object('outcome','WAIT','code','P5_D07_PENDING','deadline',prior#>>'{d06_ci,deadline}',
+ 'action','Reconsult the same CI subject through the published D06 server reader.','effect_authority',false); END IF;
  IF coalesce(order0#>>'{order,state}','') IN ('DISPATCHED','DEFERRED','BLOCKED') OR prior->>'decision' IN ('WAIT','BLOCK','REPAIR')
  THEN RETURN private.lf_p5_fail_v1('P5_D07_PENDING'); END IF;
  SELECT c.claim_ttl INTO dispatch_ttl FROM private.lf_harness_dispatch_config_v1 c WHERE config_id=1 AND enabled;
@@ -482,12 +494,12 @@ BEGIN
  r:=public.lf_harness_agent_resolve_v1(p_execution_id,p_lane,p_owner,p_caller);
  projection:=private.lf_p5_projection_v1(p_execution_id,step0,r->'component');
  IF r->>'outcome'<>'RESOLVED' OR projection->>'outcome' IS DISTINCT FROM 'PROJECTED'
- OR projection->'contract' IS DISTINCT FROM p.pin_payload->'contract'
+ OR (projection->'contract'-'rule_package_sha256') IS DISTINCT FROM (p.pin_payload->'contract'-'rule_package_sha256')
  OR projection->'limits' IS DISTINCT FROM p.pin_payload->'limits'
  OR r->'component' IS DISTINCT FROM p.pin_payload->'component'
  THEN rep:=private.lf_agent_report_add_v1(rep,'contract','P5_CONTRACT_UNAVAILABLE');
  ELSE rep:=jsonb_set(rep,'{domains,contract}','"PASS"',true); END IF;
- IF CASE WHEN jsonb_typeof(material)='object' AND octet_length(material::text)<=(p.pin_payload#>>'{limits,P5_RESULT_MAX_BYTES,value}')::int THEN private.fn_lf_typed_evidence_payload_valid_v3(p.pin_payload#>>'{contract,evidence_schema_version}',material) ELSE false END IS NOT TRUE
+ IF (CASE WHEN jsonb_typeof(material)='object' AND octet_length(material::text)<=(p.pin_payload#>>'{limits,P5_RESULT_MAX_BYTES,value}')::int THEN private.fn_lf_typed_evidence_payload_valid_v3(p.pin_payload#>>'{contract,evidence_schema_version}',material) ELSE false END) IS NOT TRUE
  THEN rep:=private.lf_agent_report_add_v1(rep,'g05','P5_G05_INVALID');
  ELSE rep:=jsonb_set(rep,'{domains,g05}','"PASS"',true); END IF;
  -- All independent deterministic failures precede any operation registrar or semantic judgment.

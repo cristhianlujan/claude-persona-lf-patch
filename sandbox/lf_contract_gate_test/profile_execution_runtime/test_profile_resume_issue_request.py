@@ -120,6 +120,15 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID"):
                 self.check()
 
+    def test_p5b_receiver_issue_transport(self):
+        base={"schema_version":"LF_HARNESS_LIFECYCLE_REQUEST_V1","execution_id":"EXEC-P5B","lane":"fixture:lane","owner":"fixture:owner"}
+        for op in ("agent_bind","agent_claim","agent_result"):
+            data={**base,"op":op,**({"agent_result":{"binding":{},"material":{}}} if op=="agent_result" else {})}
+            self.event["issue"]["body"]=json.dumps(data)
+            self.assertEqual(self.check()["payload"],{k:v for k,v in data.items() if k!="schema_version"})
+            self.event["issue"]["body"]=json.dumps({**data,"p_caller":{}})
+            with self.assertRaisesRegex(ValueError,"PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID"):
+                self.check()
     def test_p3b_ci_tick_parser_only_run_id(self):
         data={"schema_version":"LF_HARNESS_LIFECYCLE_REQUEST_V1","op":"transition_decide",
               "execution_id":"EXEC-P3B","step_id":"intake","event":"ENTER","ci_run_id":"9001"}
