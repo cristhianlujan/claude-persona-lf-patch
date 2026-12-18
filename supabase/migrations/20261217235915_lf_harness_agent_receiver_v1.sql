@@ -15,9 +15,28 @@ END $authority$;
 
 
 DO $preflight$
+DECLARE drift jsonb;
 BEGIN
+ -- Exact production predecessors, read from pg_proc.prosrc (2026-12-18 UTC).
+ -- Collect every drift/missing function before any candidate write.
+ WITH expected(signature,expected_sha256) AS (VALUES
+   ('private.fn_lf_harness_lease_guard_v1()','af28f192e1d9db924c46f412d511f20f50eaeb86568e482beb70ddee68697dad'),
+   ('private.lf_execution_lane_v1(text)','6ef0a73a39eb58c4b8e384564cadf76aab09b23a1919cb28f3566bc75fdb1e1f'),
+   ('public.lf_execution_owner_declare_v1(text,text,text)','9f9ac66a4ca9aebadbab9ebf96c9309d9ce1469c4b414e074aa4c332e979731d'),
+   ('public.lf_execution_pin_produce_v1(text,text,text,text,text,jsonb)','d7b39ff8318802ae086bcc3afe7e29d766993621beb471df7a2c2121c97eb2d0'),
+   ('public.lf_harness_dispatch_claim_v1(text,text)','94395e004672b016b31982d3127f1817594dcc82c847dddf5f41eb02008a0580')
+ ), observed AS (
+  SELECT e.*,encode(sha256(convert_to(p.prosrc,'UTF8')),'hex') AS observed_sha256
+  FROM expected e LEFT JOIN pg_proc p ON p.oid=to_regprocedure(e.signature)
+ )
+ SELECT jsonb_agg(to_jsonb(o) ORDER BY signature) INTO drift
+ FROM observed o WHERE observed_sha256 IS DISTINCT FROM expected_sha256;
+ IF drift IS NOT NULL THEN
+  RAISE EXCEPTION 'P5B_PREDECESSOR_DRIFT' USING
+   DETAIL=drift::text,
+   HINT='Recover all five exact published definitions and reconcile each diff against pg_get_functiondef; requalify P5b before retrying. Do not overwrite drifted predecessors.';
+ END IF;
  IF to_regprocedure('public.lf_harness_agent_resolve_v1(text,text,text,jsonb)') IS NULL
- OR to_regprocedure('public.lf_harness_dispatch_claim_v1(text,text)') IS NULL
  OR to_regprocedure('public.fn_lf_operation_acquire_lease_v1(text,text,integer,text)') IS NULL
  OR to_regprocedure('private.lf_d06_validation_run_v1(text,text,text,jsonb,jsonb)') IS NULL
  OR to_regclass('private.lf_harness_dispatch_config_v1') IS NULL
@@ -93,6 +112,12 @@ BEGIN
  OR private.lf_execution_lane_v1(p_execution_id)<>'NATIVE_OWNER_UNDECLARED'
  OR EXISTS(SELECT FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_execution_id AND status='CLAIMED')
  THEN RETURN private.lf_p5_fail_v1('IDEMPOTENCY_CONCURRENCY_P5_RECEIVER_ACTIVE'); END IF;
+ -- Legacy may already use this namespace. Never adopt a pre-existing claim/receipt:
+ -- both bind and generic pin production serialize on the execution row.
+ IF EXISTS(SELECT FROM private.lf_execution_pins_v1 WHERE execution_id=p_execution_id
+   AND pin_kind='ARTIFACT' AND pin_key LIKE 'p5b:%')
+ THEN RETURN private.lf_p5_fail_v1('IDEMPOTENCY_CONCURRENCY_P5_RECEIVER_ACTIVE')||
+   jsonb_build_object('action','Preserve legacy artifact pins and continue the legacy carrier; enroll only a fresh compatible execution.'); END IF;
  BEGIN
   INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
   VALUES(p_execution_id,'OWNER_LANE',p_lane,private.lf_sha256_jsonb_v1(jsonb_build_object('lane',p_lane,'owner',p_owner)),
@@ -375,13 +400,15 @@ CREATE OR REPLACE FUNCTION public.lf_execution_pin_produce_v1(p_execution_id tex
 AS $function$
 DECLARE e public.lf_operation_execution%ROWTYPE; cur private.lf_execution_pins_v1; pkg jsonb; chk jsonb; m jsonb; binding_count bigint; rev text; step_hash text; raw text;
 BEGIN
- IF p_kind='ARTIFACT' AND p_key LIKE 'p5b:%' THEN RETURN jsonb_build_object('outcome','BLOCKED','code','API_DATA_CONTRACT_P5_PACKET_MISMATCH','action','Use the authorized receiver; reserved immutable pins cannot be written by generic pin produce.'); END IF;
  IF p_kind NOT IN ('CANDIDATE','ARTIFACT','VALIDATION_RECEIPT','EVALUATION_RECEIPT','PUBLICATION','ACTIVATION','RETIREMENT','RULE_PACKAGE')
  THEN RETURN jsonb_build_object('outcome','BLOCKED','code','PIN_KIND_NOT_PRODUCIBLE'); END IF;
  IF p_sha256 IS NULL OR p_sha256 !~ '^[0-9a-f]{64}$' OR p_key IS NULL OR length(p_key)>200 THEN
   RETURN jsonb_build_object('outcome','BLOCKED','code','PIN_INPUT_INVALID'); END IF;
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
  IF NOT FOUND THEN RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_FOUND'); END IF;
+ -- Restrict only enrolled executions, under the same execution lock as bind.
+ IF p_kind='ARTIFACT' AND p_key LIKE 'p5b:%' AND private.lf_p5_enrolled_v1(p_execution_id)
+ THEN RETURN jsonb_build_object('outcome','BLOCKED','code','API_DATA_CONTRACT_P5_PACKET_MISMATCH','action','Use the authorized receiver; reserved immutable pins cannot be written by generic pin produce.'); END IF;
  IF (private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION')).seq IS NULL THEN
   RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_ADMITTED'); END IF;
  IF NOT EXISTS (SELECT 1 FROM private.lf_lifecycle_stages_v1 s WHERE s.stage=p_stage AND e.status=ANY(s.allowed_status)) THEN
