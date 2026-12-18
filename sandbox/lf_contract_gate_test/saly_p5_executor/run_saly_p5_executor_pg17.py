@@ -252,8 +252,9 @@ def main():
     for stage, response in order:
         response = deepcopy(response)
         pending = chain.replay(candidate)
-        require_stage = pending["request"]["sha256"]
-        response["request_sha256"] = require_stage
+        # A corrected blueprint still answers the original request in its correction envelope.
+        request = pending["request"]["payload"].get("original_art_request", pending["request"])
+        response["request_sha256"] = request["sha256"]
         chain.answer(candidate, response)
         r, c = send(stage, response)
         seen.append(f"{stage}->{r.get('next_stage')}")
