@@ -384,6 +384,31 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.assertEqual((code,got["code"]),(409,"DEPENDENCIES_D07_DISPATCH_EXACT_READBACK_UNAVAILABLE"))
         code,got=run((200,envelope),initial+dt.timedelta(seconds=60))
         self.assertEqual((code,got["code"],len(calls)),(409,"TIMEOUT_RETRY_D07_DISPATCH_EXACT_DEADLINE_EXPIRED",1))
+        # One exact reconsult on loss of claim readback; no new claim identity,
+        # deadline, or budget. Exhaustion remains a nonterminal checkpoint.
+        for recovers in (True,False):
+            attempts=[]; saved=[]; clock=[initial]
+            def uncertain(p,h):
+                if p.get("op")!="dispatch_claim_exact":
+                    return 200,reply
+                attempts.append(dict(p))
+                if len(attempts)==1 or not recovers:
+                    raise TimeoutError("transport fixture")
+                return 200,envelope
+            def sleep(seconds):
+                clock[0]+=dt.timedelta(seconds=seconds)
+            code,got=ticks(req,{},send=uncertain,now=lambda:clock[0],sleep=sleep,refresh=lambda:{},
+                           persist=saved.append,admitted_recovery=ns["NativeOwnerRepairPort"](uncertain))
+            self.assertEqual(len(attempts),2); self.assertEqual(attempts[0],attempts[1])
+            self.assertEqual(clock[0],initial+dt.timedelta(seconds=1))
+            self.assertTrue(any(x["phase"]=="HARNESS_D07_EXACT_CLAIM_RECONSULT" for x in saved))
+            self.assertEqual(code,200 if recovers else 409)
+            if recovers:
+                self.assertEqual(got["d07_readbacks"][0]["budget"],handoff["budget"])
+            else:
+                self.assertEqual(got["repair_order"],handoff)
+                self.assertFalse(got["terminal_response_allowed"])
+                self.assertFalse(got["canonical_block_attested"])
         # Real owner action is external; only its independently verified run
         # returns to the same event. This is transport qualification, not GitHub CI.
         resumed={k:v for k,v in reentry.items() if k!="schema_version"}
