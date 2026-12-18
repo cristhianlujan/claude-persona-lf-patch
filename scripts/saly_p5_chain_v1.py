@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """SALY P5 chain library: one text request walks the existing chain, then becomes one image prompt.
 
-Used by the governed P5 executor (scripts/saly_p5_executor_v1.py), which runs in GitHub
-Actions on the profile executor's Issue/OIDC/Edge lane and keeps the run in Supabase.
-This module has no CLI, database or network. The company profile and the logo come from
+Used by the native chat-session executor and the separate optional governed
+checkpoint adapter (scripts/saly_p5_executor_v1.py). No Issue/OIDC/Edge lane
+is required by the chat-only session. This module has no CLI, database or network. The company profile and the logo come from
 the pinned order file and the identity from the pinned design tokens (read only). Every
 stage answer is validated by the existing accept_* function of that stage; nothing here
 replaces or relaxes a control. A failing answer is not stored.
@@ -34,8 +34,13 @@ from saly_language_review_v1 import language_review_packet, accept_language_revi
 
 ORDER_PATH = "sandbox_runs/saly_v04_final/saly_p5_objective_order_v2_company.json"
 IDENTITY_PATH = "sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json"
+AD_IDENTITY_PATH = "sandbox_runs/saly_v04_final/saly_design_tokens_v049.w3c.json"
 BRIDGE_PATH = "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"
 STATE = "SALY_P5_RUN_STATE_V1"
+RECOVERY_STATE = "SALY_P5_RUN_STATE_V2_CANDIDATE"
+FLEX_COPY_STATE = "SALY_P5_RUN_STATE_V3_FLEX_COPY_CANDIDATE"
+COMPOSITION_STATE = "SALY_P5_RUN_STATE_V4_COMPOSITION_CANDIDATE"
+COPY_REVIEW_MAX_ATTEMPTS = 3
 PROMPT = "SALY_P5_IMAGE_PROMPT_V1"
 # The request is the only input; the copy step picks the audience from the request and the profile.
 AUDIENCE_FROM_REQUEST = "La que indica el pedido; elígela entre los públicos de la ficha de empresa."
@@ -74,34 +79,105 @@ def order_from_request(text):
 def chain_packet(state):
     """Same packet the harness builds from an order file (bridge.copy_chain_request)."""
     raw, sha = _read(IDENTITY_PATH)
+    if state["schema"] == COMPOSITION_STATE and sha != state["sources"]["identity_sha256"]:
+        raw, sha = _read(AD_IDENTITY_PATH)
     require(sha == state["sources"]["identity_sha256"], "P5_IDENTITY_SOURCE_CHANGED")
     require(_read(ORDER_PATH)[1] == state["sources"]["order_sha256"], "P5_ORDER_SOURCE_CHANGED")
     order = order_from_request(state["request"])
-    identity = identity_context(raw, sha, logo_asset=order["logo_asset"])
-    return _bridge()["copy_chain_request"](order, identity)
+    identity = identity_context(raw, sha, logo_asset=order["logo_asset"], advertising_palette=state["schema"] == COMPOSITION_STATE)
+    builder = _bridge()["copy_chain_request"]
+    if state["schema"] == COMPOSITION_STATE:
+        from saly_creative_blueprint_handoff_v1 import composition_policy
+        policy=composition_policy(state["prior_families"])
+        return builder(order, identity, flexible_copy=True, prior_families=policy["prior_families"])
+    return builder(order, identity, flexible_copy=True) if state["schema"] == FLEX_COPY_STATE else builder(order, identity)
+
+
+def _copy_correction_packet(cr, history):
+    if not history:
+        return None
+    last = history[-1]
+    return seal({"schema": "SALY_P5_COPY_CORRECTION_REQUEST_V1",
+                 "role": "NATIVE_GPT_COPYWRITER",
+                 "instruction": "Corrige los hallazgos del juez. Conserva el encargo y la ficha. "
+                                "Devuelve el copy completo bajo el contrato original, dentro de la respuesta de corrección.",
+                 "original_copy_request": cr, "previous_copy": last["copy_response"],
+                 "review_response": last["language_review_response"],
+                 "history_sha256": hashlib.sha256(canonical(history)).hexdigest(),
+                 "attempt": len(history) + 1, "max_attempts": COPY_REVIEW_MAX_ATTEMPTS,
+                 "response_fields": ["schema", "request_sha256", "copy_response"],
+                 "effect_authority": False})
+
+
+def _check_copy_correction(cr, history, wrapper, response):
+    if not history:
+        require(wrapper is None, "P5_COPY_UNEXPECTED_CORRECTION")
+        return accept_copy(cr, response)
+    correction = _copy_correction_packet(cr, history)
+    require(isinstance(wrapper, dict) and set(wrapper) == {"schema", "request_sha256", "copy_response"}
+            and wrapper["schema"] == "SALY_P5_COPY_CORRECTION_RESPONSE_V1"
+            and wrapper["request_sha256"] == correction["sha256"]
+            and wrapper["copy_response"] == response, "P5_COPY_CORRECTION_BINDING")
+    require(response["copy"] != history[-1]["copy_response"]["copy"], "P5_COPY_CORRECTION_NO_PROGRESS")
+    return accept_copy(cr, response)
+
+
+def _copy_history(state, cr):
+    history = state.get("copy_history")
+    require(isinstance(history, list) and len(history) <= COPY_REVIEW_MAX_ATTEMPTS,
+            "P5_COPY_HISTORY_LIMIT")
+    prior = []
+    for row in history:
+        require(isinstance(row, dict) and set(row) == {"copy_response", "language_review_response", "correction"},
+                "P5_COPY_HISTORY_FIELDS")
+        written = _check_copy_correction(cr, prior, row["correction"], row["copy_response"])
+        lr = language_review_packet(cr, written)
+        review = accept_language_review(lr, row["language_review_response"], allow_return=True)
+        require(review["state"] == "LANGUAGE_REVIEW_RETURNED_TO_COPY", "P5_COPY_HISTORY_NOT_RETURN")
+        prior.append(row)
+    return history
+
+
+def _terminal(reason, evidence):
+    return {"stage": "BLOCKED", "result": seal({"schema": "SALY_P5_RECOVERY_TERMINAL_V1",
+            "state": "BLOCKED", "reason": reason, "evidence": deepcopy(evidence),
+            "render_executed": False, "effect_authority": False})}
 
 
 def replay(state):
     """Re-validate every stored answer in order; return the next pending stage."""
-    require(state.get("schema") == STATE, "P5_STATE_SCHEMA")
+    require(state.get("schema") in (STATE, RECOVERY_STATE, FLEX_COPY_STATE, COMPOSITION_STATE), "P5_STATE_SCHEMA")
+    recovery = state["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE, COMPOSITION_STATE)
     packet = chain_packet(state)
     p = packet["payload"]
     identity = p["identity"]
     a = state["answers"]
     cr = p["copy_request"]
-    if "copy_response" not in a:
-        return {"stage": "COPY", "request": cr}
-    written = accept_copy(cr, a["copy_response"])
+    if recovery:
+        copy_history = _copy_history(state, cr)
+        if len(copy_history) == COPY_REVIEW_MAX_ATTEMPTS:
+            require(not a and not state["attempts"] and state.get("copy_correction") is None,
+                    "P5_COPY_AFTER_EXHAUSTED")
+            return _terminal("COPY_REVIEW_EXHAUSTED", copy_history)
+        if "copy_response" not in a:
+            require(not a and not state["attempts"] and state.get("copy_correction") is None,
+                    "P5_COPY_DOWNSTREAM_WITHOUT_COPY")
+            return {"stage": "COPY", "request": _copy_correction_packet(cr, copy_history) or cr}
+        written = _check_copy_correction(cr, copy_history, state.get("copy_correction"), a["copy_response"])
+    else:
+        if "copy_response" not in a:
+            return {"stage": "COPY", "request": cr}
+        written = accept_copy(cr, a["copy_response"])
     lr = language_review_packet(cr, written)
     if "language_review_response" not in a:
         return {"stage": "LANGUAGE_REVIEW", "request": lr}
     reviewed = accept_language_review(lr, a["language_review_response"])
     require(a["language_review_response"]["verdict"] != "RETURN_TO_COPY", "P5_RETURNED_TO_COPY")
-    sr = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"))
+    sr = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"))
     if "strategy_response" not in a:
         return {"stage": "STRATEGY", "request": sr}
     strategy = accept_strategy(sr, a["strategy_response"])
-    er = request_art_exploration(strategy, identity, skills=True)
+    er = request_art_exploration(strategy, identity, skills=True, prior_families=p.get("prior_families"))
     if "exploration_response" not in a:
         return {"stage": "ART_EXPLORATION_V3", "request": er}
     exploration = accept_art_exploration(er, a["exploration_response"])
@@ -128,7 +204,11 @@ def replay(state):
         if state_name == "BLUEPRINT_REVIEW_PASS":
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_PASS")
             bound = bind_reviewed_identity(art, strategy, identity, cycle)
-            return {"stage": "IMAGE_PROMPT", "result": image_prompt(bound)}
+            prompt = image_prompt(bound, flexible_copy=True) if state["schema"] in (FLEX_COPY_STATE, COMPOSITION_STATE) else image_prompt(bound)
+            return {"stage": "IMAGE_PROMPT", "result": prompt}
+        if recovery and state_name == "BLUEPRINT_REVIEW_EXHAUSTED":
+            require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_EXHAUSTED")
+            return _terminal("BLUEPRINT_REVIEW_EXHAUSTED", cycle)
         require(state_name == "RETURN_TO_ART_DIRECTION", "P5_REVIEW_EXHAUSTED")
         history = cycle["payload"]["history"]
     if not state["attempts"]:
@@ -152,7 +232,7 @@ SLOT_NAMES = {"label": "Categoría", "kicker": "Antetítulo", "headline": "Prime
               "cta": "Botón de acción", "helper": "Condición"}
 ALIGN = {"left": "alineado a la izquierda", "right": "alineado a la derecha", "center": "centrado"}
 CTA_MODES = {"FILLED": "botón de color sólido", "OUTLINE": "botón con contorno y sin relleno",
-             "STRIP": "franja de color", "EDITORIAL": "texto de acción sin caja"}
+             "STRIP": "franja de color", "EDITORIAL": "texto de acción sin caja", "ACCENT_FILLED":"superficie de acción lima"}
 
 
 def _name(spec):
@@ -163,7 +243,7 @@ def _name(spec):
     return SLOT_NAMES[spec["copy_keys"][0]]
 
 
-def image_prompt(bound):
+def image_prompt(bound, *, flexible_copy=False):
     """Approved, identity-bound plan -> one prompt for GPT's native image generator."""
     p = bound["payload"]
     require(bound == seal(p) and p["state"] == "IDENTITY_BOUND_RESOURCES_PENDING"
@@ -177,6 +257,7 @@ def image_prompt(bound):
     order = bp.get("stack_order") or [s["id"] for s in bp["layer_specs"]]
     reading = bp.get("reading_order") or order
     direction = {k: v["instruction"] for k, v in plan["direction"].items()}
+    composition=p.get("composition")
     lines = [
         "Crea una pieza publicitaria estática para redes sociales de la marca SALY.",
         "Formato vertical 4:5, exactamente 1080 × 1350 px. Fondo " + _hex(p["backdrop_color"]) + ".",
@@ -187,12 +268,25 @@ def image_prompt(bound):
         "Foco visual: " + direction["visual_impact"],
         "Elementos, del fondo hacia adelante, con medidas desde la esquina superior izquierda:",
     ]
+    if composition and ("advertising_palette" in p["identity_source"] or "art_direction" in p["identity_source"]):
+        lines[1]="Formato vertical 4:5, exactamente 1080 × 1350 px. Base cromática "+_hex(p["backdrop_color"])+", puede quedar integrada o cubierta por la escena."
+        lines.insert(2,"Color: aplica los roles cromáticos del diseño según su función, conserva la identidad SALY, el contraste del logo y de la acción. No impongas cuotas ni un número fijo de colores.")
+    if composition and "art_direction" in p["identity_source"]:
+        ad=p["identity_source"]["art_direction"]["direction"]
+        lines.extend(["Dirección publicitaria: "+ad[k] for k in ("composition","photography","color","freedom")])
+    if composition:
+        lines.insert(1, "Construye un anuncio, no una diapositiva ni una interfaz. Integra los recursos visuales previstos, el texto y la acción como una composición con un foco claro. "
+                     "Respeta el contraste, el espacio negativo y la lectura móvil; usa franjas, tarjetas o botones solo si cumplen una función comunicativa.")
+        lines.insert(7, "Lectura inicial: "+composition["plan"]["first_read"]+" Relación visual y verbal: "+composition["plan"]["text_image_relation"])
     texts = []
     for lid in order:
         s, b = specs[lid], bindings[lid]
-        head = f"- {_name(s)} ({_where(s['box'])}): "
+        name = "Acción" if composition and s["kind"] == "cta" else _name(s)
+        head = f"- {name} ({_where(s['box'])}): "
         if s["kind"] == "generated":
-            lines.append(head + s["resource"] + " " + s["instruction"])
+            colors = ", ".join(_hex(v) for v in b["colors"].values())
+            lines.append(head + s["resource"] + " " + s["instruction"]
+                         + (" Colores de diseño previstos: "+colors+"; conserva los tonos naturales de la escena." if composition and colors else ""))
         elif s["kind"] == "logo":
             lines.append(head + "usa la imagen del logo oficial de SALY adjunta tal cual, sin redibujarlo, "
                          "deformarlo ni cambiarle colores. " + s["instruction"])
@@ -205,23 +299,29 @@ def image_prompt(bound):
             if "cta_treatment" in s or s["kind"] == "cta":
                 t = s.get("cta_treatment", {"mode": "FILLED", "radius_px": None})
                 c = b["colors"]
-                look = (CTA_MODES.get(t.get("mode"), "botón") + f" {_hex(c.get('cta'))}"
-                        + (f" con texto {_hex(c['on_cta'])}" if "on_cta" in c else "")
+                accent = t.get("mode") == "ACCENT_FILLED"
+                look = (CTA_MODES.get(t.get("mode"), "botón") + f" {_hex(c['lime'] if accent else c.get('cta'))}"
+                        + (f" con texto {_hex(c['ink'])}" if accent else f" con texto {_hex(c['on_cta'])}" if "on_cta" in c else "")
                         + (f" y esquinas redondeadas de {t['radius_px']} px" if t.get("radius_px") else ""))
             else:
                 look = "color " + ", ".join(_hex(v) for v in b["colors"].values())
             lines.append(head + f"texto exacto «{literal}». {look[0].upper() + look[1:]}; {fmt}. " + s["instruction"])
+        if composition and lid in composition["plan"]["overlays"]:
+            overlay=composition["plan"]["overlays"][lid]
+            lines.append("  Tratamiento de integración: "+overlay["contrast_plan"]+" "+overlay["focal_clearance"])
     lines += [
-        "Orden de lectura: " + ", ".join(_name(specs[i]).lower() for i in reading) + ".",
+        "Orden de lectura: " + ", ".join("acción" if composition and specs[i]["kind"]=="cta" else _name(specs[i]).lower() for i in reading) + ".",
         "Escribe cada texto exactamente como está entre comillas, con sus tildes y signos, una sola vez.",
         "No agregues ningún otro texto, cifra, monto, porcentaje, fecha, sello, marca, ícono, "
-        "pantalla de celular ni interfaz. No redibujes el logo. No pongas texto encima de la fotografía.",
+        "pantalla de celular ni interfaz. No redibujes el logo." +
+        (" El texto sobre la fotografía es opcional; si se integra, usa solo las zonas y tratamientos de contraste previstos. No añadas copy para rellenar ni ocultes el foco o condiciones." if composition else " No pongas texto encima de la fotografía."),
     ]
     prompt = "\n".join(lines)
     leaked = [i for i in specs if i != "logo" and re.search(r"\b" + re.escape(i) + r"\b", prompt)]
+    selected = [r["quote"] for r in plan["requirements"] if r["id"] in SLOT_LIMITS]
     checks = {
         "texts_literal": all(f"«{t}»" in prompt for t in texts),
-        "texts_count": len(texts) == len(SLOT_LIMITS),
+        "texts_count": (sorted(texts) == sorted(selected) if flexible_copy else len(texts) == len(SLOT_LIMITS)),
         "dimensions": "1080 × 1350 px" in prompt,
         "logo_not_redrawn": "sin redibujarlo" in prompt,
         "forbidden_terms": [f for f in FORBIDDEN if re.search(f, prompt, re.I)],
@@ -234,13 +334,19 @@ def image_prompt(bound):
     logo = next(i for i, s in specs.items() if s["kind"] == "logo")
     return seal({"schema": PROMPT, "target": "GPT_NATIVE_IMAGE_GENERATOR", "prompt": prompt,
                  "texts": texts, "logo_attachment": bindings[logo].get("resource_locator"), "checks": checks,
+                 **({"composition_check": deepcopy(composition["check"])} if composition else {}),
                  "bound_sha256": bound["sha256"], "render_executed": False, "effect_authority": False})
 
 
-def start(text):
-    state = {"schema": STATE, "request": text,
-             "sources": {"order_sha256": _read(ORDER_PATH)[1], "identity_sha256": _read(IDENTITY_PATH)[1]},
+def start(text, *, recovery=False, flexible_copy=False, prior_families=None):
+    # Opt-in candidate only; the deployed V1 executor and historical states are unchanged.
+    state = {"schema": COMPOSITION_STATE if prior_families is not None else FLEX_COPY_STATE if flexible_copy else RECOVERY_STATE if recovery else STATE, "request": text,
+             "sources": {"order_sha256": _read(ORDER_PATH)[1], "identity_sha256": _read(AD_IDENTITY_PATH if prior_families is not None else IDENTITY_PATH)[1]},
              "answers": {}, "attempts": []}
+    if prior_families is not None:
+        state["prior_families"]=deepcopy(prior_families)
+    if recovery or flexible_copy or prior_families is not None:
+        state.update(copy_history=[], copy_correction=None)
     chain_packet(state)
     return state
 
@@ -250,8 +356,23 @@ def answer(state, response):
     pending = replay(state)
     trial = deepcopy(state)
     stage = pending["stage"]
-    require(stage != "IMAGE_PROMPT", "P5_RUN_FINISHED")
-    if stage == "ART_BLUEPRINT":
+    require(stage not in ("IMAGE_PROMPT", "BLOCKED"), "P5_RUN_FINISHED")
+    recovery = trial["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE, COMPOSITION_STATE)
+    if recovery and stage == "COPY" and trial["copy_history"]:
+        require(isinstance(response, dict) and "copy_response" in response, "P5_COPY_CORRECTION_FIELDS")
+        trial["copy_correction"] = deepcopy(response)
+        trial["answers"]["copy_response"] = deepcopy(response["copy_response"])
+    elif recovery and stage == "LANGUAGE_REVIEW" and isinstance(response, dict) and response.get("verdict") == "RETURN_TO_COPY":
+        result = accept_language_review(pending["request"], response, allow_return=True)
+        require(result["state"] == "LANGUAGE_REVIEW_RETURNED_TO_COPY", "P5_COPY_RETURN_REQUIRED")
+        require(set(trial["answers"]) == {"copy_response"} and not trial["attempts"],
+                "P5_COPY_RETURN_DOWNSTREAM_DRIFT")
+        trial["copy_history"].append({"copy_response": deepcopy(trial["answers"]["copy_response"]),
+                                     "language_review_response": deepcopy(response),
+                                     "correction": deepcopy(trial["copy_correction"])})
+        trial["answers"] = {}
+        trial["copy_correction"] = None
+    elif stage == "ART_BLUEPRINT":
         trial["attempts"].append({"art_response": response})
         require(len(trial["attempts"]) <= BLUEPRINT_REVIEW_MAX_ATTEMPTS, "P5_ATTEMPT_LIMIT")
     elif stage == "SPECIALIZED_REVIEW":

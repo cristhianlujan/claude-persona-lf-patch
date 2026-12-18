@@ -108,6 +108,2073 @@ class P5RunTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "LANGUAGE_REVIEW_RETURNED_TO_COPY"):
             run.answer(s, ret)
 
+    def test_candidate_copy_return_and_correction(self):
+        legacy = state()
+        s = run.start(REQUEST, recovery=True)
+        good = legacy["answers"]["copy_response"]
+        run.answer(s, good)
+        lr = run.replay(s)["request"]
+        c = lr["payload"]["copy"]
+        ret = {"schema": "SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1", "request_sha256": lr["sha256"],
+               "reading": "El ángulo necesita claridad.", "verdict": "RETURN_TO_COPY", "copy": dict(c),
+               "pending": [], "issues": [{"slot": "headline", "original": c["headline"],
+               "problem": "Ángulo equivocado.", "kind": "CLARITY", "revised": c["headline"]}]}
+        back = run.answer(s, ret)
+        self.assertEqual(back["stage"], "COPY")
+        self.assertEqual(len(s["copy_history"]), 1)
+        self.assertEqual(s["copy_history"][0]["language_review_response"], ret)
+        self.assertEqual(back["request"]["payload"]["review_response"], ret)
+        wrap = {"schema": "SALY_P5_COPY_CORRECTION_RESPONSE_V1",
+                "request_sha256": back["request"]["sha256"], "copy_response": copy.deepcopy(good)}
+        before = copy.deepcopy(s)
+        with self.assertRaisesRegex(ValueError, "P5_COPY_CORRECTION_NO_PROGRESS"):
+            run.answer(s, wrap)
+        self.assertEqual(s, before)
+        wrap["copy_response"]["copy"]["headline"] = "Adelanta parte de tu sueldo"
+        wrong = copy.deepcopy(wrap)
+        wrong["request_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "P5_COPY_CORRECTION_BINDING"):
+            run.answer(s, wrong)
+        self.assertEqual(s, before)
+        next_review = run.answer(s, wrap)
+        self.assertEqual(next_review["stage"], "LANGUAGE_REVIEW")
+        self.assertEqual(next_review["request"]["payload"]["copy"]["headline"], "Adelanta parte de tu sueldo")
+        self.assertEqual(len(s["copy_history"]), 1)
+
+    def test_candidate_third_art_failure_retains_terminal(self):
+        fixture = state()
+        s = cut(fixture, attempts=[])
+        s.update(schema=run.RECOVERY_STATE, copy_history=[], copy_correction=None)
+        # Deterministic regression using fixture judgments, not a native creative run.
+        for attempt in range(1, 4):
+            pending = run.replay(s)
+            self.assertEqual((pending["stage"], pending["attempt"]), ("ART_BLUEPRINT", attempt))
+            art = copy.deepcopy(fixture["attempts"][0 if attempt == 1 else 1]["art_response"])
+            judge = run.answer(s, art)
+            self.assertEqual((judge["stage"], judge["attempt"]), ("SPECIALIZED_REVIEW", attempt))
+            review = copy.deepcopy(fixture["attempts"][0 if attempt == 1 else 1]["review_response"])
+            review["request_sha256"] = judge["request"]["sha256"]
+            facet = review["criteria"]["VIS-D01.01"][0]
+            facet.update(status="ADJUST", evidence="Defecto material de prueba en titular y acción.",
+                         action="Corregir jerarquía del titular; conservar el copy.")
+            nxt = run.answer(s, review)
+            if attempt < 3:
+                self.assertEqual(nxt["stage"], "ART_BLUEPRINT")
+        self.assertEqual(nxt["stage"], "BLOCKED")
+        self.assertEqual(nxt["result"]["payload"]["reason"], "BLUEPRINT_REVIEW_EXHAUSTED")
+        self.assertEqual(len(nxt["result"]["payload"]["evidence"]["payload"]["receipts"]), 3)
+        self.assertEqual(run.replay(s), nxt)
+        with self.assertRaisesRegex(ValueError, "P5_RUN_FINISHED"):
+            run.answer(s, {})
+
+    def test_candidate_native_handoff_requires_exact_replay(self):
+        import saly_p5_executor_v1 as executor
+        s = state()
+        s.update(schema=run.RECOVERY_STATE, copy_history=[], copy_correction=None)
+        prompt = run.replay(s)["result"]
+        readback = {"execution_id": "EXEC-SALY-P5-1-123456789abc", "checkpoint_seq": 10,
+                    "status": "IN_PROGRESS", "checkpoint_payload": {
+                        "state": s, "next_stage": "IMAGE_GENERATION",
+                        "image_prompt": prompt, "next_request": prompt}}
+        handoff = executor.native_image_request(readback)
+        self.assertEqual(handoff, seal(handoff["payload"]))
+        p = handoff["payload"]
+        self.assertEqual(p["image_prompt"], prompt)
+        self.assertEqual(p["logo_attachment"], prompt["payload"]["logo_attachment"])
+        self.assertEqual(p["consumer"], "CURRENT_ACTIVE_NATIVE_CHAT")
+        self.assertFalse(p["dispatch_attested"])
+        self.assertFalse(p["render_executed"])
+        changed = copy.deepcopy(readback)
+        changed["checkpoint_payload"]["image_prompt"] = seal(dict(prompt["payload"], prompt="Texto sustituido"))
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_PROMPT_DRIFT"):
+            executor.native_image_request(changed)
+        changed = copy.deepcopy(readback)
+        changed["checkpoint_payload"]["next_stage"] = "LANGUAGE_REVIEW"
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_STAGE_REQUIRED"):
+            executor.native_image_request(changed)
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_LOGO_PNG_REQUIRED"):
+            executor.native_logo_preflight(handoff, b"not a png")
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_LOGO_DIGEST_MISMATCH"):
+            executor.native_logo_preflight(handoff, b"\x89PNG\r\n\x1a\nwrong")
+        tampered = copy.deepcopy(handoff)
+        tampered["payload"]["logo_attachment"]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_HANDOFF_DRIFT"):
+            executor.native_logo_preflight(tampered, b"")
+
+    def test_candidate_native_image_qa_bytes_and_judge_binding(self):
+        # Synthetic PNGs and observations test mechanics only, never native attestation.
+        import hashlib
+        import struct
+        import zlib
+        import saly_p5_executor_v1 as executor
+        from saly_creative_cognition_v44 import QUESTIONS
+        def png(w, h):
+            def chunk(kind, data):
+                return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+            raw = (b"\x00" + b"\xff\xff\xff" * w) * h
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+        # The test locator is deliberately synthetic. The approved production logo is not in Git.
+        logo = png(2, 2)
+        image = png(1080, 1350)
+        prompt = copy.deepcopy(run.replay(state())["result"]["payload"])
+        prompt["logo_attachment"]["sha256"] = hashlib.sha256(logo).hexdigest()
+        handoff = seal({"schema": "SALY_P5_NATIVE_IMAGE_HANDOFF_V1", "execution_id": "EXEC-SALY-P5-1-123456789abc",
+                        "checkpoint_seq": 10, "image_prompt": seal(prompt),
+                        "logo_attachment": prompt["logo_attachment"], "dimensions": [1080, 1350]})
+        req = executor.native_image_qa_request(handoff, logo, image)
+        p = req["payload"]
+        self.assertTrue(p["technical"]["payload"]["dimensions_match"])
+        self.assertEqual(p["image_sha256"], hashlib.sha256(image).hexdigest())
+        self.assertFalse(p["technical"]["payload"]["ocr_executed"])
+        response = {"schema": "SALY_P5_NATIVE_IMAGE_QA_RESPONSE_V1", "request_sha256": req["sha256"],
+                    "image_sha256": p["image_sha256"], "observed_texts": p["expected_texts"],
+                    "unexpected_texts": [], "criteria": {
+                        k: {"status": "PASS", "observation": "Observación sintética de prueba.",
+                            "region": "Área de prueba completa.", "cause": None, "confidence": None,
+                            "correction": None, "evidence_refs": [p["image_sha256"]]} for k in QUESTIONS}}
+        response["criteria"]["REFERENCE_FIDELITY"]["evidence_refs"].append(hashlib.sha256(logo).hexdigest())
+        result = executor.native_image_qa_accept(handoff, logo, image, req, response)["payload"]
+        self.assertEqual(result["state"], "REVIEW_ACCEPTED_CANDIDATE")
+        self.assertFalse(result["operation_closed"])
+        self.assertFalse(result["dispatch_attested"])
+        wrong = copy.deepcopy(response)
+        wrong["observed_texts"] = []
+        self.assertIn("COPY_LITERAL_MISMATCH", executor.native_image_qa_accept(handoff, logo, image, req, wrong)["payload"]["unresolved"])
+        wrong = copy.deepcopy(response)
+        wrong["criteria"]["COMPOSITION"].update(status="DEFECT", cause="DESIGN", confidence="HYPOTHESIS",
+                                                correction="Corregir la composición de prueba.")
+        self.assertEqual(executor.native_image_qa_accept(handoff, logo, image, req, wrong)["payload"]["state"], "CORRECT")
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_QA_REQUEST_DRIFT"):
+            executor.native_image_qa_accept(handoff, logo, png(1080, 1080), req, response)
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_IMAGE_PNG_INVALID"):
+            executor.native_image_qa_request(handoff, logo, b"not an image")
+        from saly_creative_cognition_v44 import native_image_normalize, native_png_dimensions
+        original = png(1122, 1402)
+        original_sha = hashlib.sha256(original).hexdigest()
+        normalized, lineage = native_image_normalize(original, [1080, 1350])
+        self.assertEqual(native_png_dimensions(normalized), [1080, 1350])
+        self.assertEqual(lineage["source_sha256"], original_sha)
+        self.assertEqual(lineage["crop_source_px"], ["2/5", "0"])
+        self.assertEqual(lineage["final_sha256"], hashlib.sha256(normalized).hexdigest())
+        self.assertEqual(lineage["method"], "PROPORTIONAL_LANCZOS_CENTER_CROP")
+        self.assertEqual(hashlib.sha256(original).hexdigest(), original_sha)
+        normalized_request = executor.native_image_qa_request(handoff, logo, original)
+        self.assertEqual(normalized_request["payload"]["image_sha256"], lineage["final_sha256"])
+        self.assertEqual(normalized_request["payload"]["technical"]["payload"]["normalization"], seal(lineage))
+        self.assertTrue(normalized_request["payload"]["technical"]["payload"]["dimensions_match"])
+        adjusted = copy.deepcopy(response)
+        adjusted.update(request_sha256=normalized_request["sha256"], image_sha256=lineage["final_sha256"])
+        for finding in adjusted["criteria"].values():
+            finding["evidence_refs"] = [lineage["final_sha256"] if ref == p["image_sha256"] else ref
+                                       for ref in finding["evidence_refs"]]
+        self.assertEqual(executor.native_image_qa_accept(handoff,logo,original,normalized_request,adjusted)["payload"]["state"],
+                         "REVIEW_ACCEPTED_CANDIDATE")
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_QA_REQUEST_DRIFT"):
+            executor.native_image_qa_accept(handoff,logo,normalized,normalized_request,adjusted)
+        self.assertEqual(native_image_normalize(image,[1080,1350])[0], image)
+        self.assertEqual(native_image_normalize(png(864,1080),[1080,1350])[1]["method"], "NOT_ELIGIBLE")
+        wrong_size = executor.native_image_qa_request(handoff, logo, png(1080, 1080))
+        self.assertFalse(wrong_size["payload"]["technical"]["payload"]["dimensions_match"])
+        bad_crc = bytearray(image)
+        bad_crc[-1] ^= 1
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_IMAGE_PNG_INVALID"):
+            executor.native_image_qa_request(handoff, logo, bytes(bad_crc))
+        with self.assertRaisesRegex(ValueError, "P5_NATIVE_IMAGE_PNG_INVALID"):
+            executor.native_image_qa_request(handoff, logo, image[:-12])
+
+    def test_native_chat_session_all_roles_without_external_transport(self):
+        import saly_p5_executor_v1 as executor
+        fixture = state()
+        order = []
+        attempts = iter(fixture["attempts"])
+        current = None
+
+        def consume(pending):
+            nonlocal current
+            stage = pending["stage"]
+            order.append(stage)
+            self.assertEqual(pending["request"]["payload"]["role"], executor.NATIVE_CHAT_ROLES[stage])
+            if stage == "ART_BLUEPRINT":
+                current = next(attempts)
+                return copy.deepcopy(current["art_response"])
+            if stage == "SPECIALIZED_REVIEW":
+                return copy.deepcopy(current["review_response"])
+            return copy.deepcopy(fixture["answers"][{v: k for k, v in run.STAGE_NAMES.items()}[stage]])
+
+        def never(*args):
+            self.fail("The no-image preflight must not invoke a generator or judge")
+        out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume, flexible_copy=False, generate_image=never,
+                                                    judge_image=never, stop_before_image=True)
+        self.assertEqual(rc, 0, out.get("code"))
+        self.assertEqual(out["status"], "IMAGE_PROMPT_READY")
+        self.assertEqual(order, ["COPY","LANGUAGE_REVIEW","STRATEGY","ART_EXPLORATION_V3",
+                                 "ART_SELECTION_V3","ART_BLUEPRINT","SPECIALIZED_REVIEW",
+                                 "ART_BLUEPRINT","SPECIALIZED_REVIEW"])
+        self.assertEqual(out["image_prompt"], run.replay(fixture)["result"])
+        self.assertTrue(out["session_id"].startswith("CHAT-SALY-P5-"))
+        self.assertFalse(out["operation_closed"])
+        self.assertFalse(out["storage_written"])
+        self.assertFalse(out["dispatch_attested"])
+        self.assertEqual(out["trace"][-1]["stage"], "IMAGE_PROMPT")
+        self.assertEqual(len(out["trace"]), 10)
+        blocked, rc = executor.run_native_chat_session(REQUEST, consume_stage=None, stop_before_image=True)
+        self.assertEqual(rc, 1)
+        self.assertEqual(blocked["code"], "P5_CHAT_CONSUMER_UNAVAILABLE")
+
+    def test_native_chat_session_copy_budget_blocks_downstream(self):
+        import saly_p5_executor_v1 as executor
+        fixture = state()
+        visits = []
+        def consume(pending):
+            stage = pending["stage"]
+            visits.append(stage)
+            req = pending["request"]
+            p = req["payload"]
+            if stage == "COPY":
+                copy_response = copy.deepcopy(fixture["answers"]["copy_response"])
+                if len(visits) == 1:
+                    copy_response["request_sha256"] = req["sha256"]
+                    return copy_response
+                copy_response["copy"]["headline"] = "Adelanta parte de tu sueldo" if len(visits) == 3 else "Accede a parte de tu sueldo"
+                copy_response["request_sha256"] = p["original_copy_request"]["sha256"]
+                return {"schema":"SALY_P5_COPY_CORRECTION_RESPONSE_V1",
+                        "request_sha256":req["sha256"],"copy_response":copy_response}
+            self.assertEqual(stage, "LANGUAGE_REVIEW")
+            c = p["copy"]
+            return {"schema":"SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1","request_sha256":req["sha256"],
+                    "reading":"La promesa necesita claridad.","verdict":"RETURN_TO_COPY","copy":dict(c),
+                    "pending":[],"issues":[{"slot":"headline","original":c["headline"],
+                        "problem":"Ángulo equivocado.","kind":"CLARITY","revised":c["headline"]}]}
+        out, rc = executor.run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True,flexible_copy=False)
+        self.assertEqual(rc,1,out.get("code"))
+        self.assertEqual(visits,["COPY","LANGUAGE_REVIEW"]*3)
+        self.assertEqual(out["terminal"]["payload"]["reason"],"COPY_REVIEW_EXHAUSTED")
+        self.assertEqual(len(out["state"]["copy_history"]),3)
+        self.assertFalse(out["operation_closed"])
+
+    def test_native_chat_session_art_budget_blocks_prompt(self):
+        import saly_p5_executor_v1 as executor
+        fixture = state()
+        n = 0
+        def consume(pending):
+            nonlocal n
+            stage = pending["stage"]
+            if stage == "ART_BLUEPRINT":
+                n += 1
+                return copy.deepcopy(fixture["attempts"][0 if n == 1 else 1]["art_response"])
+            if stage == "SPECIALIZED_REVIEW":
+                response=copy.deepcopy(fixture["attempts"][0 if n == 1 else 1]["review_response"])
+                response["request_sha256"]=pending["request"]["sha256"]
+                response["criteria"]["VIS-D01.01"][0].update(status="ADJUST",
+                    evidence="Defecto material de prueba en titular y acción.",
+                    action="Corregir jerarquía del titular; conservar el copy.")
+                return response
+            return copy.deepcopy(fixture["answers"][{v:k for k,v in run.STAGE_NAMES.items()}[stage]])
+        out,rc=executor.run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True,flexible_copy=False)
+        self.assertEqual(rc,1,out.get("code"))
+        self.assertEqual(n,3)
+        self.assertEqual(out["terminal"]["payload"]["reason"],"BLUEPRINT_REVIEW_EXHAUSTED")
+        self.assertNotIn("image_prompt",out)
+        self.assertEqual(len(out["state"]["attempts"]),3)
+        self.assertFalse(out["operation_closed"])
+
+    def test_native_chat_session_image_recovery_and_exhaustion(self):
+        # Synthetic PNG bytes and test-only observations; NO image tool call.
+        import hashlib
+        import struct
+        import zlib
+        from unittest.mock import patch
+        import saly_p5_executor_v1 as executor
+        from saly_creative_cognition_v44 import QUESTIONS
+        fixture=state()
+        def png(v):
+            def chunk(k,d):
+                return struct.pack(">I",len(d))+k+d+struct.pack(">I",zlib.crc32(k+d))
+            w,h=1080,1350
+            raw=(b"\x00"+bytes([v,v,v])*w)*h
+            return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(raw))+chunk(b"IEND",b"")
+        images=[png(v) for v in (220,230,240)]
+        # Official logo isn't in Git; the logo validator is separately tested above.
+        # Mock ONLY the private asset preflight, not chain, QA, hashes or budgets.
+        def logo_preflight(handoff, _logo):
+            return seal({"logo_sha256":handoff["payload"]["logo_attachment"]["sha256"]})
+        for mode in ("recover","exhaust","duplicate","unverified"):
+            with self.subTest(mode=mode):
+                n=0
+                seen=[]
+                judged=[]
+                def consume(pending):
+                    nonlocal n
+                    stage=pending["stage"]
+                    if stage=="ART_BLUEPRINT":
+                        n+=1
+                        return copy.deepcopy(fixture["attempts"][n-1]["art_response"])
+                    if stage=="SPECIALIZED_REVIEW":
+                        return copy.deepcopy(fixture["attempts"][n-1]["review_response"])
+                    return copy.deepcopy(fixture["answers"][{v:k for k,v in run.STAGE_NAMES.items()}[stage]])
+                def generate(handoff,_logo):
+                    p=handoff["payload"]
+                    seen.append(copy.deepcopy(p))
+                    self.assertEqual(p["context_scope"],"CHAT_ONLY_NON_EFFECT")
+                    self.assertEqual(p["image_attempt"],len(seen))
+                    if len(seen)>1:
+                        self.assertEqual(p["previous_qa_receipt"]["payload"]["state"],"CORRECT")
+                        self.assertEqual(p["previous_qa_receipt"]["sha256"],p["previous_qa_sha256"])
+                        self.assertEqual(p["image_prompt"],seen[0]["image_prompt"])
+                        self.assertEqual(p["execution_id"],seen[0]["execution_id"])
+                    return images[0 if mode=="duplicate" else len(seen)-1]
+                def judge(req,image,_logo):
+                    p=req["payload"]
+                    judged.append(p["image_sha256"])
+                    self.assertEqual(hashlib.sha256(image).hexdigest(),p["image_sha256"])
+                    response={"schema":"SALY_P5_NATIVE_IMAGE_QA_RESPONSE_V1","request_sha256":req["sha256"],
+                        "image_sha256":p["image_sha256"],"observed_texts":p["expected_texts"],
+                        "unexpected_texts":[],"criteria":{k:{"status":"PASS","observation":"Observación sintética.",
+                        "region":"Prueba completa.","cause":None,"confidence":None,"correction":None,
+                        "evidence_refs":[p["image_sha256"]]} for k in QUESTIONS}}
+                    response["criteria"]["REFERENCE_FIDELITY"]["evidence_refs"].append(p["references"][0]["sha256"])
+                    if mode!="recover" or len(seen)==1:
+                        response["criteria"]["COMPOSITION"].update(status="UNVERIFIED" if mode=="unverified" else "DEFECT",
+                            cause="DESIGN",confidence="HYPOTHESIS",correction="Corregir composición de prueba.")
+                    return response
+                with patch.object(executor,"native_logo_preflight",side_effect=logo_preflight):
+                    out,rc=executor.run_native_chat_session(REQUEST,consume_stage=consume,
+                        generate_image=generate,judge_image=judge,logo_bytes=b"synthetic",flexible_copy=False)
+                self.assertFalse(out["operation_closed"])
+                self.assertFalse(out["dispatch_attested"])
+                self.assertFalse(out["storage_written"])
+                if mode=="recover":
+                    self.assertEqual(rc,0,out.get("code"))
+                    self.assertEqual(out["status"],"READY_FOR_CHAT_DELIVERY")
+                    self.assertEqual(out["final_image_bytes"],images[1])
+                    self.assertEqual(len(seen),2)
+                    self.assertFalse(out["delivery_attested"])
+                    delivery=out["delivery_receipt"]
+                    self.assertEqual(delivery,seal(delivery["payload"]))
+                    d=delivery["payload"]
+                    self.assertEqual(d["session_id"],out["session_id"])
+                    self.assertEqual(d["attempts"],2)
+                    self.assertEqual(d["final_sha256"],hashlib.sha256(images[1]).hexdigest())
+                    self.assertEqual(d["qa_sha256"],out["image_qa"]["sha256"])
+                    self.assertEqual(d["trace_sha256"],seal(out["trace"])["sha256"])
+                    self.assertFalse(d["delivery_attested"])
+                    self.assertFalse(d["storage_written"])
+                    self.assertEqual(out["source_image_bytes"],images[1])
+                    with self.assertRaisesRegex(ValueError,"P5_CHAT_DELIVERY_BYTES_DRIFT"):
+                        executor.prepare_chat_delivery(out["session_id"],out["state"],out["trace"],
+                            out["image_qa_history"],images[1],images[0])
+                    bad_history=copy.deepcopy(out["image_qa_history"])
+                    bad_history[0]["qa_receipt"]["payload"]["state"]="REVIEW_ACCEPTED_CANDIDATE"
+                    with self.assertRaisesRegex(ValueError,"P5_CHAT_DELIVERY_SEAL_DRIFT"):
+                        executor.prepare_chat_delivery(out["session_id"],out["state"],out["trace"],
+                            bad_history,images[1],images[1])
+                else:
+                    self.assertEqual(rc,1,out.get("code"))
+                    self.assertEqual(out["status"],"BLOCKED")
+                    self.assertNotIn("final_image_bytes",out)
+                    self.assertEqual(out["code"],"P5_NATIVE_IMAGE_DUPLICATE" if mode=="duplicate" else "P5_NATIVE_IMAGE_BUDGET_EXHAUSTED")
+                    self.assertEqual(len(seen),2 if mode=="duplicate" else 3)
+                    self.assertEqual(len(judged),1 if mode=="duplicate" else 3)
+                self.assertEqual(len(out["image_qa_history"]),len(judged))
+                self.assertEqual(len([r for r in out["trace"] if r["stage"]=="IMAGE_GENERATION"]),len(seen))
+
+    def l07_authored_fixture(self):
+        """Stored chat-authored inputs; fixture, not live cognition."""
+        return json.loads(r'''{
+  "COPY": {
+    "schema": "SALY_CREATIVE_COPY_RESPONSE_V1",
+    "angles": [
+      "Autonomía sobre el salario ganado",
+      "Información del beneficio de empresa"
+    ],
+    "selected": "Autonomía sobre el salario ganado",
+    "rationale": "El primer enfoque explica el origen del dinero y el momento de acceso; el segundo por sí solo no distingue el adelanto de otros beneficios laborales.",
+    "promise": "Solicitar una parte del sueldo ya trabajado antes de la fecha de pago desde la aplicación, según disponibilidad.",
+    "objections": [
+      "¿Es todo mi sueldo?",
+      "¿Puedo solicitarlo antes del día de pago?",
+      "¿Mi empresa debe tener convenio?"
+    ],
+    "copy": {
+      "label": "Adelanto de sueldo",
+      "kicker": "Tu beneficio laboral",
+      "headline": "Adelanta parte del sueldo",
+      "emphasis": "que ya trabajaste.",
+      "body": "Desde la app SALY, solicita tu adelanto antes del día de pago.",
+      "badge": "Desde tu celular",
+      "cta": "Conoce SALY",
+      "helper": "Para trabajadores de empresas con convenio. Sujeto a disponibilidad."
+    },
+    "claims": [
+      {
+        "claim": "Parte del sueldo que ya trabajó, antes de la fecha de pago, mediante la app SALY.",
+        "source": "objective"
+      },
+      {
+        "claim": "Para empleados de empresas con convenio, según disponibilidad.",
+        "source": "company"
+      }
+    ],
+    "pending": [
+      "Tabla completa de comisiones y tope no confirmados; no comunicarlos."
+    ]
+  },
+  "LANGUAGE_REVIEW": {
+    "schema": "SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1",
+    "reading": "Si mi empleador tiene convenio, puedo pedir desde el celular una parte de lo que ya trabajé antes de que llegue el día de pago, según mi disponible.",
+    "issues": [],
+    "verdict": "APPROVED",
+    "copy": {
+      "label": "Adelanto de sueldo",
+      "kicker": "Tu beneficio laboral",
+      "headline": "Adelanta parte del sueldo",
+      "emphasis": "que ya trabajaste.",
+      "body": "Desde la app SALY, solicita tu adelanto antes del día de pago.",
+      "badge": "Desde tu celular",
+      "cta": "Conoce SALY",
+      "helper": "Para trabajadores de empresas con convenio. Sujeto a disponibilidad."
+    },
+    "pending": [
+      "La condición de disponibilidad debe permanecer visible. La pieza es candidata, no anuncio publicado."
+    ]
+  },
+  "STRATEGY": {
+    "schema": "SALY_CREATIVE_STRATEGY_RESPONSE_V1",
+    "audience_hypothesis": "Trabajador con convenio que conoce el día de pago pero todavía no sabe que puede solicitar parte del salario ganado; lectura rápida en celular.",
+    "alternatives": [
+      "Decisión cotidiana con autonomía",
+      "Explicación corporativa del beneficio"
+    ],
+    "selected": "Decisión cotidiana con autonomía",
+    "central_idea": "Lo que ya trabajaste puede ayudarte a atender una necesidad cotidiana antes del pago.",
+    "rationale": "El mensaje de acceso al salario ganado reduce la confusión con recibir el sueldo completo; el beneficio de empresa queda como contexto.",
+    "message_priority": [
+      "headline",
+      "emphasis",
+      "body",
+      "cta",
+      "helper",
+      "label",
+      "kicker",
+      "badge"
+    ],
+    "success_signal": "El trabajador identifica qué parte del sueldo puede solicitar, por qué canal y bajo qué condición general.",
+    "guardrails": [
+      "No añadir cifras ni garantías de acceso inmediato.",
+      "No convertir el adelanto en un premio por usar más.",
+      "Conservar los ocho literales y la condición de convenio y disponibilidad."
+    ]
+  },
+  "ART_EXPLORATION_V3": {
+    "schema": "SALY_ART_EXPLORATION_RESPONSE_V3",
+    "territories": [
+      {
+        "name": "La compra del día",
+        "concept": "Una compra de fruta al regresar del trabajo hace visible una decisión cotidiana, sin presentar el adelanto como rescate.",
+        "approach": "Fotografía documental en franja central entre dos áreas de lectura blancas.",
+        "benefit": "El gasto ordinario se entiende mediante una acción reconocible y el titular informa la alternativa.",
+        "risk": "La fruta puede dominar cromáticamente y acercar el anuncio al género retail.",
+        "counterfactual": "Si se mostrara efectivo o una billetera vacía, el mensaje parecería una urgencia de crédito.",
+        "narrative": "Un trabajador adulto escoge una manzana en un puesto de barrio con una actitud tranquila.",
+        "visual_structure": "Logo y titular arriba; escena central a sangre; explicación y acción abajo en columnas.",
+        "focal_element": "Mano del trabajador eligiendo una manzana.",
+        "knowledge_basis": {
+          "SALY_ATLAS": "APLICA: V13 y V14 describen sujeto y encuadre; V04 ordena tres franjas.",
+          "SALY_INTEGRAL_METHOD": "APLICA: la idea parte del acceso al salario ganado, no de una decoración financiera.",
+          "SALY_APPLICABILITY": "APLICA: se decide pertinencia de movimiento, iconos y materialidad antes de maquetar.",
+          "FACTORY_ART_METHOD": "APLICA: comparo columnas de lectura con fotografía central y conservo el marco editorial.",
+          "FACTORY_DIRECTOR": "APLICA: distribuyo identidad, relato y acción con funciones distintas.",
+          "FACTORY_COGNITION": "APLICA: la lectura rápida debe identificar parte del sueldo y condición de convenio."
+        },
+        "atlas_dimensions": [
+          "V01",
+          "V02",
+          "V03",
+          "V04",
+          "V05",
+          "V07",
+          "V08",
+          "V10",
+          "V13",
+          "V14",
+          "V15",
+          "V18",
+          "V19"
+        ],
+        "advertising_basis": {
+          "VISUAL_INTEGRATION": "La fotografía ocupa la misma anchura de la composición y comparte alineación con las franjas de lectura.",
+          "SPATIAL_DEPTH": "Manzana y mano delante; rostro y mercado en segundo y tercer plano.",
+          "SELECTIVE_FOCUS": "Mantener la mano y el rostro legibles, reduciendo detalle detrás.",
+          "GRAPHIC_NARRATIVE": "La compra es la metáfora visual; no necesita adornos que distraigan.",
+          "ADVERTISING_CTA": "Una única invitación verde al pie junto al cuerpo, sin fingir una pantalla."
+        }
+      },
+      {
+        "name": "El calendario en casa",
+        "concept": "Una composición editorial con una página de calendario sin números legibles y una bolsa de compra sugiere el intervalo antes del cobro.",
+        "approach": "Bodegón cenital de objetos sobre mesa clara con una columna tipográfica lateral.",
+        "benefit": "Enfatiza el momento de pago de manera simbólica sin depender de un retrato.",
+        "risk": "El calendario puede inducir fechas concretas o perder la dimensión humana.",
+        "counterfactual": "Un calendario con fecha resaltada convertiría la información en una promesa temporal no autorizada.",
+        "narrative": "Los objetos de una jornada doméstica reúnen una compra y un calendario como recordatorio del ciclo de pago.",
+        "visual_structure": "Escena cenital parcial junto a una columna lateral de mensajes y franja inferior de acción.",
+        "focal_element": "Relación entre la bolsa de compra y la página de calendario.",
+        "knowledge_basis": {
+          "SALY_ATLAS": "APLICA: V11 orienta materialidad de papel y V12 textura de mesa.",
+          "SALY_INTEGRAL_METHOD": "APLICA: el relato parte de una relación temporal entre gasto y fecha de pago.",
+          "SALY_APPLICABILITY": "APLICA: se descartan dimensiones de retrato, interacción y profundidad atmosférica.",
+          "FACTORY_ART_METHOD": "APLICA: la composición lateral compara un bodegón con el texto en una retícula asimétrica.",
+          "FACTORY_DIRECTOR": "APLICA: el contraste entre papel y tipografía organiza una metáfora temporal.",
+          "FACTORY_COGNITION": "NO APLICA: no se dispone de evidencia de comprensión de esta metáfora antes de producirla."
+        },
+        "atlas_dimensions": [
+          "V01",
+          "V02",
+          "V03",
+          "V04",
+          "V05",
+          "V11",
+          "V12",
+          "V15",
+          "V18"
+        ],
+        "advertising_basis": {
+          "VISUAL_INTEGRATION": "Superficie clara común a los objetos y a la columna tipográfica.",
+          "SPATIAL_DEPTH": "Vista cenital plana, sombras suaves marcan los bordes del papel.",
+          "SELECTIVE_FOCUS": "Lectura de objetos por tamaño y contraste, sin desenfoque óptico.",
+          "GRAPHIC_NARRATIVE": "El calendario y bolsa constituyen una relación simbólica, no un icono de tiempo.",
+          "ADVERTISING_CTA": "Cierre tipográfico separado en franja horizontal al pie."
+        }
+      }
+    ]
+  },
+  "ART_SELECTION_V3": {
+    "schema": "SALY_ART_SELECTION_RESPONSE_V3",
+    "comparison": {
+      "message_fit": {
+        "preferred": "La compra del día",
+        "evidence": "La compra representa una necesidad ordinaria y no exige deducir una fecha concreta de un calendario."
+      },
+      "audience_connection": {
+        "preferred": "La compra del día",
+        "evidence": "La persona que elige una fruta conecta el beneficio con una acción humana; el bodegón es más abstracto."
+      },
+      "visual_differentiation": {
+        "preferred": "TIE",
+        "evidence": "Ambos se apartan de un mockup de app; uno mediante retrato documental, otro mediante un objeto simbólico."
+      },
+      "composition_potential": {
+        "preferred": "La compra del día",
+        "evidence": "Las tres franjas conservan anchura completa para titular y condición; la columna lateral del bodegón restringe la longitud del texto."
+      }
+    },
+    "selected": "La compra del día",
+    "selection_reason": "La persona y la decisión cotidiana sostienen el sentido de autonomía; la separación de texto y foto ayuda a leer el mensaje en móvil.",
+    "rejection_reasons": {
+      "El calendario en casa": "La metáfora temporal puede introducir una fecha no autorizada y el bodegón pierde la presencia del trabajador."
+    },
+    "anti_pattern_check": [
+      {
+        "signal_id": "VIDEO-03",
+        "risk": "Multiplicar antetítulos dentro de cápsulas podría fragmentar la lectura.",
+        "treatment": "Presentar categoría y antetítulo en tipografía abierta."
+      },
+      {
+        "signal_id": "VIDEO-07",
+        "risk": "La zona inferior podría parecer dos tarjetas de interfaz.",
+        "treatment": "Separar las columnas mediante alineación y espacio blanco."
+      },
+      {
+        "signal_id": "VIDEO-17",
+        "risk": "El puesto puede mostrar precios legibles sin respaldo.",
+        "treatment": "Encuadrar manos y fruta; mantener carteles y precios fuera de campo."
+      }
+    ]
+  },
+  "ART_BLUEPRINT": {
+    "schema": "SALY_ART_BLUEPRINT_RESPONSE_V2",
+    "concept": "Una compra de fruta al regresar del trabajo hace visible una decisión cotidiana, sin presentar el adelanto como rescate.",
+    "exploration": [
+      "La compra del día",
+      "El calendario en casa"
+    ],
+    "rationale": "Se conserva el relato humano y la estructura de la pieza ya mostrada como referencia, sin proponer cambios estéticos en una nueva imagen.",
+    "direction": {
+      "scene": "Trabajador adulto elige una manzana roja en un puesto de frutas de barrio, con gesto cotidiano y sereno.",
+      "style": "Fotografía documental de luz natural lateral, colores moderados y piel con textura natural.",
+      "background": "Plano blanco para el texto y fotografía central a sangre; separación limpia de las zonas.",
+      "typography": "Inter de peso fuerte en titular de dos líneas, pesos medios y regulares en apoyos, lectura izquierda.",
+      "hierarchy": "Titular primero, foto después, explicación y acción al pie; condición visible en una franja inferior.",
+      "visual_impact": "La mano y la manzana roja concentran el interés humano; la acción verde permanece como foco comercial."
+    },
+    "backdrop_role": "white",
+    "layers": [
+      {
+        "id": "scene",
+        "kind": "generated",
+        "box": [
+          0,
+          444,
+          1080,
+          616
+        ],
+        "instruction": "Franja fotográfica central a sangre, separada de las zonas de texto.",
+        "copy_keys": [],
+        "color_roles": [],
+        "font_weight": null,
+        "text_layout": null,
+        "resource": "Retrato documental horizontal de un trabajador peruano adulto con polo azul marino liso que elige una manzana roja en un puesto de frutas de barrio. El hombre aparece a la izquierda, mira el fruto con expresión serena; la mano y la manzana roja quedan en el primer plano. Cajas de fruta y racimos de plátanos a la derecha contextualizan una compra diaria. Fotografía de luz natural lateral con sombras suaves, color moderado y piel con textura natural. El fondo de la calle pierde detalle mediante profundidad de campo moderada; las manos, el fruto y el rostro conservan definición suficiente. Encuadre medio a la altura del torso, perspectiva plausible y anatomía natural. Fotografía central a sangre, borde superior e inferior recto, sin precios legibles, marca ajena, efectivo ni interfaces. La escena queda completamente libre de texto añadido."
+      },
+      {
+        "id": "logo",
+        "kind": "logo",
+        "box": [
+          72,
+          30,
+          240,
+          90
+        ],
+        "instruction": "Firma con el logo oficial recuperado, sin reinterpretarlo.",
+        "copy_keys": [],
+        "color_roles": [],
+        "font_weight": null,
+        "text_layout": null,
+        "resource": "OFFICIAL_LOGO"
+      },
+      {
+        "id": "label",
+        "kind": "text",
+        "box": [
+          590,
+          51,
+          418,
+          45
+        ],
+        "instruction": "Categoría informativa al margen derecho, sin cápsula.",
+        "copy_keys": [
+          "label"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 500,
+        "text_layout": {
+          "size_px": 30,
+          "line_height_px": 36,
+          "tracking_px": 0,
+          "align": "right",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null
+      },
+      {
+        "id": "kicker",
+        "kind": "text",
+        "box": [
+          56,
+          163,
+          968,
+          50
+        ],
+        "instruction": "Antetítulo abierto y alineado a la izquierda.",
+        "copy_keys": [
+          "kicker"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 500,
+        "text_layout": {
+          "size_px": 36,
+          "line_height_px": 44,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null
+      },
+      {
+        "id": "headline",
+        "kind": "text",
+        "box": [
+          56,
+          236,
+          968,
+          90
+        ],
+        "instruction": "Primera línea del titular de dos líneas, con peso fuerte y lectura izquierda.",
+        "copy_keys": [
+          "headline"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 700,
+        "text_layout": {
+          "size_px": 72,
+          "line_height_px": 84,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null
+      },
+      {
+        "id": "emphasis",
+        "kind": "text",
+        "box": [
+          56,
+          326,
+          968,
+          98
+        ],
+        "instruction": "Segunda línea de la misma idea, manteniendo escala y peso fuerte.",
+        "copy_keys": [
+          "emphasis"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 700,
+        "text_layout": {
+          "size_px": 76,
+          "line_height_px": 88,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null
+      },
+      {
+        "id": "body",
+        "kind": "text",
+        "box": [
+          70,
+          1090,
+          450,
+          150
+        ],
+        "instruction": "Explicación en columna izquierda del pie sobre blanco, con interlineado amplio.",
+        "copy_keys": [
+          "body"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 400,
+        "text_layout": {
+          "size_px": 32,
+          "line_height_px": 40,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "top",
+          "wrap": true
+        },
+        "resource": null
+      },
+      {
+        "id": "badge",
+        "kind": "text",
+        "box": [
+          600,
+          1090,
+          416,
+          46
+        ],
+        "instruction": "Apoyo de canal en una línea, centrado sobre la acción.",
+        "copy_keys": [
+          "badge"
+        ],
+        "color_roles": [
+          "ink"
+        ],
+        "font_weight": 500,
+        "text_layout": {
+          "size_px": 30,
+          "line_height_px": 38,
+          "tracking_px": 0,
+          "align": "center",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null
+      },
+      {
+        "id": "action",
+        "kind": "cta",
+        "box": [
+          600,
+          1150,
+          416,
+          88
+        ],
+        "instruction": "Una superficie verde sólida, foco comercial a la derecha.",
+        "copy_keys": [
+          "cta"
+        ],
+        "color_roles": [
+          "cta",
+          "on_cta"
+        ],
+        "font_weight": 600,
+        "text_layout": {
+          "size_px": 38,
+          "line_height_px": 46,
+          "tracking_px": 0,
+          "align": "center",
+          "vertical_align": "center",
+          "wrap": false
+        },
+        "resource": null,
+        "cta_treatment": {
+          "mode": "FILLED",
+          "radius_px": 12,
+          "padding_x_px": 24,
+          "stroke_px": 0
+        }
+      },
+      {
+        "id": "helper",
+        "kind": "text",
+        "box": [
+          70,
+          1260,
+          940,
+          62
+        ],
+        "instruction": "Condición visible en una franja inferior, con ancho completo para lectura.",
+        "copy_keys": [
+          "helper"
+        ],
+        "color_roles": [
+          "secondary"
+        ],
+        "font_weight": 400,
+        "text_layout": {
+          "size_px": 24,
+          "line_height_px": 30,
+          "tracking_px": 0,
+          "align": "left",
+          "vertical_align": "top",
+          "wrap": true
+        },
+        "resource": null
+      }
+    ],
+    "self_critique": "El titular de una línea necesita comprobar su ancho real al renderizar; la fruta puede saturar el área central. El plan reserva espacio y modera color, pero no acredita píxeles. No se solicita otra imagen.",
+    "artistic_vision": {
+      "territories": [
+        {
+          "name": "La compra del día",
+          "approach": "Fotografía documental en franja central entre dos áreas de lectura blancas.",
+          "benefit": "El gasto ordinario se entiende mediante una acción reconocible y el titular informa la alternativa.",
+          "risk": "La fruta puede dominar cromáticamente y acercar el anuncio al género retail.",
+          "counterfactual": "Si se mostrara efectivo o una billetera vacía, el mensaje parecería una urgencia de crédito."
+        },
+        {
+          "name": "El calendario en casa",
+          "approach": "Bodegón cenital de objetos sobre mesa clara con una columna tipográfica lateral.",
+          "benefit": "Enfatiza el momento de pago de manera simbólica sin depender de un retrato.",
+          "risk": "El calendario puede inducir fechas concretas o perder la dimensión humana.",
+          "counterfactual": "Un calendario con fecha resaltada convertiría la información en una promesa temporal no autorizada."
+        }
+      ],
+      "selected": "La compra del día",
+      "dimension_rationale": {
+        "scene": "La compra muestra una acción corriente sin dramatizar la necesidad.",
+        "style": "El registro documental evita una escena aspiracional desconectada del beneficio.",
+        "background": "Las dos zonas blancas reservan el contraste del copy fuera de la foto.",
+        "typography": "Dos líneas dominantes expresan una única promesa y los apoyos se subordinan.",
+        "hierarchy": "La acción se encuentra después de comprender el producto y su condición.",
+        "visual_impact": "El gesto humano genera interés y el verde localiza la invitación."
+      },
+      "source_use": {
+        "SALY_ATLAS": "APLICA: decisiones V01–V20 registradas con las capas que materializan cada pertinente.",
+        "SALY_INTEGRAL_METHOD": "APLICA: la tesis de autonomía se materializa en un acto de compra y texto informativo.",
+        "SALY_APPLICABILITY": "APLICA: quedan fuera animación, pictogramas, superficies reflectantes y ornamento sin función.",
+        "FACTORY_ART_METHOD": "APLICA: tres franjas definen una retícula con dos columnas inferiores.",
+        "FACTORY_DIRECTOR": "APLICA: la foto es relato, el encabezado expresa promesa y la zona baja cierra con acción.",
+        "FACTORY_COGNITION": "APLICA: el recorrido prioriza la comprensión y condición antes de concluir."
+      },
+      "limitations": [
+        "No se produjo imagen para esta corrida; comprobar legibilidad raster, color real y fidelidad del logo después."
+      ]
+    },
+    "reading_order": [
+      "headline",
+      "emphasis",
+      "scene",
+      "body",
+      "action",
+      "helper",
+      "label",
+      "kicker",
+      "badge",
+      "logo"
+    ],
+    "direction_bindings": {
+      "scene": [
+        {
+          "layer": "scene",
+          "field": "resource",
+          "source_excerpt": "elige una manzana roja en un puesto de frutas de barrio",
+          "layer_excerpt": "elige una manzana roja en un puesto de frutas de barrio"
+        }
+      ],
+      "style": [
+        {
+          "layer": "scene",
+          "field": "resource",
+          "source_excerpt": "luz natural lateral, colores moderados y piel con textura natural",
+          "layer_excerpt": "luz natural lateral con sombras suaves, color moderado y piel con textura natural"
+        }
+      ],
+      "background": [
+        {
+          "layer": "scene",
+          "field": "instruction",
+          "source_excerpt": "fotografía central a sangre",
+          "layer_excerpt": "Franja fotográfica central a sangre"
+        }
+      ],
+      "typography": [
+        {
+          "layer": "headline",
+          "field": "instruction",
+          "source_excerpt": "peso fuerte en titular de dos líneas",
+          "layer_excerpt": "titular de dos líneas, con peso fuerte y lectura izquierda"
+        }
+      ],
+      "hierarchy": [
+        {
+          "layer": "helper",
+          "field": "instruction",
+          "source_excerpt": "condición visible en una franja inferior",
+          "layer_excerpt": "Condición visible en una franja inferior"
+        }
+      ],
+      "visual_impact": [
+        {
+          "layer": "scene",
+          "field": "resource",
+          "source_excerpt": "La mano y la manzana roja concentran el interés humano",
+          "layer_excerpt": "la mano y la manzana roja quedan en el primer plano"
+        }
+      ]
+    },
+    "atlas_application": {
+      "V01": {
+        "status": "APLICA",
+        "decision": "La acción de elegir fruta relaciona la autonomía salarial con una compra ordinaria.",
+        "layers": [
+          "scene",
+          "headline"
+        ]
+      },
+      "V02": {
+        "status": "APLICA",
+        "decision": "La tinta oscura domina las letras y el verde de marca identifica la invitación.",
+        "layers": [
+          "headline",
+          "action"
+        ]
+      },
+      "V03": {
+        "status": "APLICA",
+        "decision": "Las áreas blancas mantienen contraste previsto sin texto sobre detalle fotográfico.",
+        "layers": [
+          "body",
+          "helper",
+          "headline"
+        ]
+      },
+      "V04": {
+        "status": "APLICA",
+        "decision": "Tres zonas horizontales y dos columnas en el pie organizan la retícula.",
+        "layers": [
+          "scene",
+          "body",
+          "action"
+        ]
+      },
+      "V05": {
+        "status": "APLICA",
+        "decision": "El enunciado usa mayor escala que la categoría, explicación y condición.",
+        "layers": [
+          "headline",
+          "emphasis",
+          "label",
+          "helper"
+        ]
+      },
+      "V06": {
+        "status": "NO_APLICA",
+        "decision": "No se añade un motivo propietario decorativo fuera de la firma oficial.",
+        "layers": []
+      },
+      "V07": {
+        "status": "APLICA",
+        "decision": "El borde recto de la foto define transición hacia los campos de lectura.",
+        "layers": [
+          "scene",
+          "body"
+        ]
+      },
+      "V08": {
+        "status": "APLICA",
+        "decision": "La iluminación lateral suave modela el rostro y evita dramatización.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "V09": {
+        "status": "NO_APLICA",
+        "decision": "No se proyectan sombras gráficas de cajas; la iluminación corresponde al entorno real.",
+        "layers": []
+      },
+      "V10": {
+        "status": "APLICA",
+        "decision": "Fruto y mano próximos, calle distante con menos detalle; perspectiva de torso.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "V11": {
+        "status": "NO_APLICA",
+        "decision": "No existe un dispositivo de marca o material de producto que demande reflejos controlados.",
+        "layers": []
+      },
+      "V12": {
+        "status": "NO_APLICA",
+        "decision": "No se agregan superficies de textura sintética ni gradientes de fondo editorial.",
+        "layers": []
+      },
+      "V13": {
+        "status": "APLICA",
+        "decision": "Trabajador adulto con ropa lisa, concentrado en una elección y sin posar a cámara.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "V14": {
+        "status": "APLICA",
+        "decision": "Plano medio horizontal dentro de franja central, con suficiente espacio para manos.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "V15": {
+        "status": "APLICA",
+        "decision": "Inter diferencia en peso la idea central y sus explicaciones.",
+        "layers": [
+          "headline",
+          "emphasis",
+          "body",
+          "kicker"
+        ]
+      },
+      "V16": {
+        "status": "NO_APLICA",
+        "decision": "No se necesitan pictogramas para explicar una acción ya enunciada.",
+        "layers": []
+      },
+      "V17": {
+        "status": "NO_APLICA",
+        "decision": "El soporte social estático no tiene animación ni estados interactivos.",
+        "layers": []
+      },
+      "V18": {
+        "status": "APLICA",
+        "decision": "Formato 4:5 y zona inferior legible dentro de límites de lienzo.",
+        "layers": [
+          "action",
+          "helper"
+        ]
+      },
+      "V19": {
+        "status": "APLICA",
+        "decision": "La foto preserva detalle de piel y color natural con postproducción contenida.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "V20": {
+        "status": "NO_APLICA",
+        "decision": "La imagen de esta corrida no se ha producido; el aprendizaje raster corresponde a revisión posterior.",
+        "layers": []
+      }
+    },
+    "advertising_facets": {
+      "VISUAL_INTEGRATION": {
+        "status": "APLICA",
+        "decision": "Franja central del mismo ancho que los dos planos blancos.",
+        "layers": [
+          "scene",
+          "headline",
+          "body"
+        ]
+      },
+      "SPATIAL_DEPTH": {
+        "status": "APLICA",
+        "decision": "Mano y fruto delante, rostro y calle en planos sucesivos.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "SELECTIVE_FOCUS": {
+        "status": "APLICA",
+        "decision": "Detalle útil del gesto y fondo de calle de menor nitidez.",
+        "layers": [
+          "scene"
+        ]
+      },
+      "GRAPHIC_NARRATIVE": {
+        "status": "NO_APLICA",
+        "decision": "El gesto de compra ya comunica la tesis sin otro motivo gráfico.",
+        "layers": []
+      },
+      "ADVERTISING_CTA": {
+        "status": "APLICA",
+        "decision": "Una invitación verde vinculada a la explicación en el pie.",
+        "layers": [
+          "action",
+          "body"
+        ]
+      }
+    },
+    "anti_pattern_review": [
+      {
+        "signal_id": "VIDEO-03",
+        "decision": "Categoría y antetítulo tipográficos sin contenedores.",
+        "layers": [
+          "label",
+          "kicker"
+        ]
+      },
+      {
+        "signal_id": "VIDEO-07",
+        "decision": "El cuerpo y acción usan espacio y alineación, no módulos de formulario.",
+        "layers": [
+          "body",
+          "action"
+        ]
+      },
+      {
+        "signal_id": "VIDEO-17",
+        "decision": "Escena sin carteles de precios legibles ni dinero.",
+        "layers": [
+          "scene"
+        ]
+      }
+    ]
+  },
+  "SPECIALIZED_REVIEW": {
+    "schema": "SALY_BLUEPRINT_SPECIALIZED_REVIEW_RESPONSE_V2",
+    "criteria": {
+      "VIS-D01.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "emphasis",
+            "action"
+          ],
+          "source_refs": [
+            "brief"
+          ],
+          "evidence": "El titular delimita parte del sueldo ganado y existe una sola invitación «Conoce SALY».",
+          "action": "Conservar la invitación única."
+        },
+        {
+          "id": "ADVERTISING_CTA",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "action",
+            "body"
+          ],
+          "source_refs": [
+            "brief",
+            "canvas"
+          ],
+          "evidence": "El CTA informativo de 416 por 88 se separa de la explicación y conserva el literal, relleno oficial y contraste previsto.",
+          "action": "Comprobar la acción única en la imagen."
+        }
+      ],
+      "VIS-D01.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "brief"
+          ],
+          "evidence": "La explicación mantiene el momento antes de pago, la app y la condición de convenio y disponibilidad.",
+          "action": "No retirar la condición."
+        }
+      ],
+      "VIS-D01.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "label",
+            "kicker",
+            "badge",
+            "body"
+          ],
+          "source_refs": [
+            "brief"
+          ],
+          "evidence": "Categoría y beneficio laboral introducen el producto; el badge repite canal del cuerpo, pero es una línea secundaria asociada a la acción y no una segunda promesa.",
+          "action": "Evitar agregar otros apoyos equivalentes."
+        }
+      ],
+      "VIS-D02.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "helper"
+          ],
+          "source_refs": [
+            "concept",
+            "brief"
+          ],
+          "evidence": "La compra ordinaria no implica aprobación inmediata, deuda gratuita ni un salario completo.",
+          "action": "Preservar el gesto tranquilo y la condición."
+        }
+      ],
+      "VIS-D02.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "body"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "La acción de elegir fruta conecta la disponibilidad salarial con una necesidad cotidiana sin representar un desembolso.",
+          "action": "No añadir dinero ni pantallas."
+        }
+      ],
+      "VIS-D02.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "brief"
+          ],
+          "evidence": "El lenguaje es directo para trabajadores y no presupone una situación desesperada.",
+          "action": "Mantener el registro cercano."
+        }
+      ],
+      "VIS-D03.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "emphasis",
+            "scene",
+            "action"
+          ],
+          "source_refs": [
+            "message_priority"
+          ],
+          "evidence": "Escalas de 72 y 76 px dominan el texto; una foto y la acción completan la lectura.",
+          "action": "Comprobar recorrido visual tras producción."
+        }
+      ],
+      "VIS-D03.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "body",
+            "action",
+            "helper"
+          ],
+          "source_refs": [
+            "canvas"
+          ],
+          "evidence": "La geometría reserva franjas separadas de 444 px y 616 px y una zona baja; las cajas del cuerpo y acción no se solapan.",
+          "action": "Mantener la separación entre lectura y fotografía."
+        },
+        {
+          "id": "VISUAL_INTEGRATION",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "body"
+          ],
+          "source_refs": [
+            "canvas"
+          ],
+          "evidence": "La foto ocupa la anchura total y las franjas de lectura enmarcan el mismo relato; no hay texto sobre zona de detalle.",
+          "action": "Inspeccionar la continuidad perceptual real."
+        }
+      ],
+      "VIS-D03.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "scene",
+            "body",
+            "action"
+          ],
+          "source_refs": [
+            "canvas"
+          ],
+          "evidence": "La escena central compensa el bloque de encabezado; el pie asimétrico contrapone explicación y acción.",
+          "action": "Verificar proporción real al producir."
+        }
+      ],
+      "VIS-D04.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "action",
+            "headline"
+          ],
+          "source_refs": [
+            "identity"
+          ],
+          "evidence": "Se prevé tinta sobre blanco y verde reservado a la acción; el recurso pide color moderado de fruta.",
+          "action": "Comprobar saturación efectiva en la imagen."
+        }
+      ],
+      "VIS-D04.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "label",
+            "kicker",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Un único recurso fotográfico, un CTA y texto abierto reducen la competencia de señales.",
+          "action": "No sumar tarjetas ni elementos decorativos."
+        }
+      ],
+      "VIS-D04.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "body",
+            "action",
+            "helper"
+          ],
+          "source_refs": [
+            "medium"
+          ],
+          "evidence": "Una promesa y un canal de solicitud se distinguen del texto de elegibilidad.",
+          "action": "Mantener el orden previsto en pantalla pequeña."
+        }
+      ],
+      "VIS-D05.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "emphasis",
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "brief",
+            "canvas"
+          ],
+          "evidence": "El titular se reparte en dos cajas anchas; el cuerpo y la condición tienen wrap habilitado y alturas de 150 y 62 px.",
+          "action": "Confirmar ajuste real de todos los literales."
+        }
+      ],
+      "VIS-D05.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "emphasis",
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Los tamaños de titular, cuerpo y condición se distinguen; los pesos 700 y 400 crean jerarquía.",
+          "action": "Preservar la diferenciación tipográfica."
+        }
+      ],
+      "VIS-D05.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "headline",
+            "body",
+            "helper"
+          ],
+          "source_refs": [
+            "identity",
+            "canvas"
+          ],
+          "evidence": "Las áreas de texto son blancas y no dependen de contraste con fruta; 24 px de condición satisface el piso del candidato. El ajuste exacto depende de fuente renderizada.",
+          "action": "Inspeccionar recorte y legibilidad a escala de uso."
+        },
+        {
+          "id": "SELECTIVE_FOCUS",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Se solicita detalle del gesto y rostro, con fondo menos definido; el titular tiene su propio plano blanco.",
+          "action": "Evaluar foco y lectura en el PNG."
+        }
+      ],
+      "VIS-D06.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "action"
+          ],
+          "source_refs": [
+            "medium"
+          ],
+          "evidence": "Fotografía central y enunciado editorial construyen anuncio, no interfaz de solicitud.",
+          "action": "Conservar una sola invitación sin controles de app."
+        }
+      ],
+      "VIS-D06.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "label",
+            "kicker",
+            "body",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Cada capa comunica contexto, relato, explicación o invitación; no hay formas ornamentales separadas.",
+          "action": "Mantener texto abierto y agrupación espacial."
+        },
+        {
+          "id": "ANTI_PATTERN_AI",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "label",
+            "kicker",
+            "body",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "Los textos abiertos y las dos columnas evitan encapsulación rutinaria; la acción única sí tiene función.",
+          "action": "No convertir el pie en tarjetas."
+        },
+        {
+          "id": "GRAPHIC_NARRATIVE",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene"
+          ],
+          "source_refs": [
+            "concept"
+          ],
+          "evidence": "La relación mano-fruta es el recurso narrativo; otro acento gráfico no aporta al mensaje.",
+          "action": "No agregar motivos ornamentales."
+        }
+      ],
+      "VIS-D06.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "El interés del fruto y el verde comercial ocupan áreas diferentes; no se solicita un tercer acento gráfico.",
+          "action": "Verificar que el verde siga reconocible."
+        }
+      ],
+      "VIS-D07.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline"
+          ],
+          "source_refs": [
+            "concept",
+            "direction"
+          ],
+          "evidence": "El retrato documental y la tipografía plana comparten la tesis de elección cotidiana, con profundidad propuesta en la foto.",
+          "action": "Conservar naturalidad de perspectiva y luz."
+        },
+        {
+          "id": "SPATIAL_DEPTH",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "El fruto, rostro y calle se organizan en distancias sucesivas sin requerir elementos 3D.",
+          "action": "Comprobar anatomía y luz tras producción."
+        }
+      ],
+      "VIS-D07.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene"
+          ],
+          "source_refs": [
+            "concept",
+            "brief"
+          ],
+          "evidence": "La instrucción describe una compra barrial plausible, sin atribuir la imagen a una empresa real ni declarar que ya existe.",
+          "action": "Confirmar autenticidad visual cuando haya imagen."
+        }
+      ],
+      "VIS-D07.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "action"
+          ],
+          "source_refs": [
+            "medium"
+          ],
+          "evidence": "La expresión fotográfica sostiene el contexto, y los dos planos de lectura no añaden una complejidad innecesaria.",
+          "action": "No exigir efectos adicionales por moda."
+        }
+      ],
+      "VIS-D08.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "logo",
+            "action",
+            "headline"
+          ],
+          "source_refs": [
+            "identity"
+          ],
+          "evidence": "La capa de logo exige el activo oficial; los roles de color y pesos proceden de la identidad. No se certifican píxeles aún.",
+          "action": "Verificar los bytes y la fidelidad visual del logo."
+        }
+      ],
+      "VIS-D08.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "logo",
+            "action",
+            "body"
+          ],
+          "source_refs": [
+            "identity"
+          ],
+          "evidence": "Firma y CTA emplean identidad por función, sin cubrir todos los apoyos de verde.",
+          "action": "Mantener uso localizado de color."
+        }
+      ],
+      "VIS-D08.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "logo"
+          ],
+          "source_refs": [
+            "identity",
+            "direction"
+          ],
+          "evidence": "La identidad y copy son vinculantes; fotografía documental es una decisión contextual y no una norma de todos los anuncios.",
+          "action": "No convertir esta distribución en regla universal."
+        }
+      ],
+      "VIS-D09.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline",
+            "label",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "La escena especifica gesto, luz y encuadre; los textos tienen posición y tratamiento positivos.",
+          "action": "Conservar instrucciones concretas."
+        },
+        {
+          "id": "ANTI_PATTERN_AI",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "action"
+          ],
+          "source_refs": [
+            "direction"
+          ],
+          "evidence": "El recurso pide gesto y luz concretos y excluye precios legibles; no se añaden números ni promesas.",
+          "action": "Preservar esa instrucción de contenido."
+        }
+      ],
+      "VIS-D09.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "logo",
+            "headline",
+            "body"
+          ],
+          "source_refs": [
+            "canvas"
+          ],
+          "evidence": "El recurso no solicita texto y las capas propias contienen los literales; la fotografía no invade las cajas bloqueadas.",
+          "action": "Verificar que el generador no duplique los textos."
+        }
+      ],
+      "VIS-D09.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "logo",
+            "helper"
+          ],
+          "source_refs": [
+            "identity",
+            "direction"
+          ],
+          "evidence": "Hay plan de foto, recurso de logo y cajas de texto; la imagen no se ha generado ni se garantiza su fidelidad.",
+          "action": "Separar resultado de plan de QA real."
+        }
+      ],
+      "VIS-D10.01": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline"
+          ],
+          "source_refs": [
+            "concept",
+            "medium"
+          ],
+          "evidence": "La decisión cotidiana hace específico el mensaje; no usa plantilla de dashboard ni requiere un efecto raro.",
+          "action": "Conservar pertinencia antes que ornamentación."
+        },
+        {
+          "id": "ANTI_PATTERN_AI",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "Guía especializada pertinente a la decisión de arte.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "headline"
+          ],
+          "source_refs": [
+            "concept"
+          ],
+          "evidence": "El objeto de la compra responde al objetivo, no a una colección de adornos genéricos.",
+          "action": "Conservar el motivo cotidiano."
+        }
+      ],
+      "VIS-D10.02": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene"
+          ],
+          "source_refs": [
+            "exploration",
+            "concept"
+          ],
+          "evidence": "El plan elegido desarrolla el retrato; la otra alternativa suministrada describe bodegón lateral con calendario y bolsa. No son solo cambios de color.",
+          "action": "Preservar la selección ya fijada."
+        }
+      ],
+      "VIS-D10.03": [
+        {
+          "id": "CURRENT",
+          "applicability": "APLICA",
+          "phase": "BLUEPRINT",
+          "reason": "La función del criterio aplica al plan estático de publicidad.",
+          "trigger": "Relación entre el brief y el blueprint",
+          "evidence_required": [
+            "Instrucciones y geometría del plan"
+          ],
+          "status": "PASS",
+          "layer_ids": [
+            "scene",
+            "action"
+          ],
+          "source_refs": [
+            "concept",
+            "medium"
+          ],
+          "evidence": "La franja de foto y la superficie de acción son decisiones legítimas en un anuncio informativo.",
+          "action": "No imponer otro estilo sin defecto material."
+        }
+      ]
+    }
+  }
+}''')
+
+    def test_l07_chat_authored_responses_to_prompt(self):
+        import saly_p5_executor_v1 as executor
+        authored = self.l07_authored_fixture()
+        visited = []
+        def consume(pending):
+            stage = pending["stage"]
+            self.assertNotIn(stage, visited, "A new correction requires a new cognitive answer")
+            visited.append(stage)
+            reply = copy.deepcopy(authored[stage])
+            reply["request_sha256"] = pending["request"]["sha256"]
+            return reply
+        def forbidden(*args):
+            self.fail("Owner froze image generation")
+        out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume,
+            generate_image=forbidden, judge_image=forbidden, stop_before_image=True, flexible_copy=False)
+        self.assertEqual(rc, 0, (out.get("code"), out.get("terminal"), visited))
+        self.assertEqual(visited, list(executor.NATIVE_CHAT_ROLES))
+        self.assertEqual(out["status"], "IMAGE_PROMPT_READY")
+        self.assertEqual(out["state"]["answers"]["copy_response"]["copy"], authored["COPY"]["copy"])
+        self.assertFalse(out["dispatch_attested"])
+        self.assertFalse(out["operation_closed"])
+        self.assertEqual(sorted(out["image_prompt"]["payload"]["texts"]), sorted(authored["COPY"]["copy"].values()))
+        print("SALY_L07_CHAT_AUTHORED_VALIDATOR_READBACK=" + json.dumps({
+            "visited": visited, "trace": out["trace"], "prompt_sha256": out["image_prompt"]["sha256"],
+            "dispatch_attested": False, "images_generated": 0}, ensure_ascii=False, sort_keys=True))
+
+    def test_candidate_positive_fixture_preserves_prompt(self):
+        old = state()
+        candidate = copy.deepcopy(old)
+        candidate.update(schema=run.RECOVERY_STATE, copy_history=[], copy_correction=None)
+        self.assertEqual(run.replay(old), run.replay(candidate))
+
     def test_pinned_sources_and_harness_path(self):
         s = state()
         s["sources"]["identity_sha256"] = "0" * 64
@@ -146,6 +2213,424 @@ class P5RunTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "P5_PROMPT_NEEDS_APPROVED_PLAN"):
             run.image_prompt(seal(failed))
 
+
+
+    def test_integrated_composition_candidate(self):
+        """Real stage controls on synthetic answers; no independent cognitive result."""
+        from saly_copywriter_v1 import SLOT_LIMITS, FLEX_COPY_RESPONSE
+        from saly_language_review_v1 import FLEX_REVIEW_RESPONSE
+        from saly_creative_blueprint_handoff_v1 import COMPOSITION_REVIEW, observed_composition_family
+        from saly_p5_executor_v1 import run_native_chat_session
+        a=self.l07_authored_fixture()
+        removed={"label","kicker","badge"}
+        a["COPY"]["copy"]={k:v for k,v in a["COPY"]["copy"].items() if k not in removed}
+        a["COPY"].update(schema=FLEX_COPY_RESPONSE,slot_decisions={k:{"decision":"OMIT" if k in removed else "INCLUDE","reason":"Caso contractual de aporte específico por rol."} for k in SLOT_LIMITS})
+        texts=a["COPY"]["copy"]
+        a["LANGUAGE_REVIEW"]={"schema":FLEX_REVIEW_RESPONSE,"reading":"Adelanto del sueldo ganado antes del pago.",
+            "copy":copy.deepcopy(texts),"pending":[],"verdict":"APPROVED","issues":[],
+            "reading_assessment":{"first_read":"Salario ganado antes del pago.","key_message":"Adelanto vía app.","mobile_effort":"LOW","conditions_preserved":True,
+                "conditions_evidence":{"eligibility":{"slot":"helper","quote":"Para trabajadores de empresas con convenio."},"availability":{"slot":"helper","quote":"Sujeto a disponibilidad."}},"slots":{k:{"decision":"KEEP","contribution":"Función contractual de "+k,"reason":"Evidencia sintética del caso."} for k in texts}}}
+        a["STRATEGY"]["message_priority"]=[k for k in a["STRATEGY"]["message_priority"] if k not in removed]
+        a["STRATEGY"]["guardrails"][-1]="Conservar los literales elegidos y condiciones."
+        for t,f in zip(a["ART_EXPLORATION_V3"]["territories"],["EDITORIAL","TYPE_LED"]):
+            t["composition_intent"]={"family":f,"text_image_relation":"La acción cotidiana aporta contexto al acceso del salario.",
+                "first_read":"Beneficio de salario ganado.","focal_strategy":"El gesto humano y el texto se complementan." if f=="EDITORIAL" else "Tipografía de alto contraste como único foco."}
+        art=a["ART_BLUEPRINT"]
+        art["backdrop_role"]="brand"
+        art["layers"]=[r for r in art["layers"] if r["id"] not in removed]
+        art["reading_order"]=[k for k in art["reading_order"] if k not in removed]
+        for v in art["atlas_application"].values(): v["layers"]=[k for k in v["layers"] if k not in removed]
+        for row in art["anti_pattern_review"]:
+            row["layers"]=[k for k in row["layers"] if k not in removed] or ["headline"]
+        for row in art["layers"]:
+            if row["kind"]=="generated":
+                row["box"]=[0,0,1080,1060]
+                row["color_roles"]=["brand","lime","benefits_fg","info_bg"]
+            if row["kind"]=="cta":
+                row["cta_treatment"]={"mode":"EDITORIAL","radius_px":0,"padding_x_px":0,"stroke_px":0}
+                row["color_roles"]=["cta"]
+                row["instruction"]="Acción editorial sin caja, verde oficial sobre blanco."
+        art["composition_plan"]={"family":"EDITORIAL","first_read":"El salario ganado puede adelantarse.",
+            "text_image_relation":"La escena de compra cotidiana representa la utilidad del salario ganado.",
+            "overlays":{k:{"scene_layers":["scene"],"contrast_plan":"Área superior naturalmente clara y de baja textura; utilizar tinta oscura.",
+                          "focal_clearance":"Reservar la zona alta, rostro y mano fuera de la tipografía."} for k in ("headline","emphasis","logo")}}
+        self.assertEqual(observed_composition_family(art["layers"]),"EDITORIAL")
+        for code,facets in a["SPECIALIZED_REVIEW"]["criteria"].items():
+            for row in facets: row["layer_ids"]=[k for k in row["layer_ids"] if k not in removed]
+        a["SPECIALIZED_REVIEW"]["composition_review"]={k:{"status":"PASS","layer_ids":["headline","scene"],
+            "evidence":"Fixture contractual de "+k+"; no inspección humana.","action":"Conservar propuesta para prueba."} for k in COMPOSITION_REVIEW}
+        s=run.start(REQUEST,prior_families=["BANDS","EDITORIAL"])
+        identity=run.chain_packet(s)["payload"]["identity"]
+        self.assertEqual({k:identity["colors"][k] for k in ("lime","info_bg","info_fg","rewards_border")},
+                         {"lime":"#B8F227","info_bg":"#EFF8FF","info_fg":"#0284C7","rewards_border":"#F5E4B3"})
+        self.assertNotIn("coral",identity["colors"])
+        self.assertEqual(identity["manifest_revision"],"0.4.9")
+        self.assertEqual(identity["art_direction"]["backdrop_roles"],["white","tech","brand","plus_bg"])
+        self.assertNotIn("advertising_palette",identity)
+        self.assertEqual(identity["manifest_file_sha256"],run._read(run.AD_IDENTITY_PATH)[1])
+        old=run.chain_packet(run.start(REQUEST,flexible_copy=True))["payload"]["identity"]
+        self.assertEqual(old["colors"]["coral"],"#F26B52")
+        self.assertEqual(old["constraints"]["dark_surface_max"],0)
+        self.assertNotIn("advertising_palette",old)
+        for stage in ("COPY","LANGUAGE_REVIEW","STRATEGY","ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT"):
+            pending=run.replay(s); self.assertEqual(pending["stage"],stage)
+            r=copy.deepcopy(a[stage]); r["request_sha256"]=pending["request"]["sha256"]
+            if stage=="ART_EXPLORATION_V3":
+                bad=copy.deepcopy(r); bad["territories"][1]["composition_intent"]["family"]="EDITORIAL"
+                with self.assertRaisesRegex(ValueError,"ART_COMPOSITION_ALTERNATIVES_SAME_FAMILY"): run.answer(s,bad)
+            if stage=="ART_BLUEPRINT":
+                self.assertIn("texto sobre fotografía es opcional",pending["request"]["payload"]["instruction"])
+                bad=copy.deepcopy(r); bad["backdrop_role"]="coral"
+                with self.assertRaisesRegex(ValueError,"BLUEPRINT_BACKDROP"): run.answer(copy.deepcopy(s),bad)
+                bad=copy.deepcopy(r); bad["layers"][0]["color_roles"]=["unregistered"]
+                with self.assertRaisesRegex(ValueError,"BLUEPRINT_COLOR_ROLE"): run.answer(copy.deepcopy(s),bad)
+                for role in ("white","tech","brand","plus_bg"):
+                    candidate=copy.deepcopy(r); candidate["backdrop_role"]=role
+                    self.assertEqual(run.answer(copy.deepcopy(s),candidate)["stage"],"SPECIALIZED_REVIEW")
+                for role in ("ink","lime","rewards_bg","benefits_bg","info_bg"):
+                    candidate=copy.deepcopy(r); candidate["backdrop_role"]=role
+                    with self.assertRaisesRegex(ValueError,"BLUEPRINT_BACKDROP"): run.answer(copy.deepcopy(s),candidate)
+                bad=copy.deepcopy(r); del bad["composition_plan"]["overlays"]["headline"]
+                with self.assertRaisesRegex(ValueError,"ART_COMPOSITION_OVERLAY_COVERAGE"): run.answer(s,bad)
+                bad=copy.deepcopy(r); bad["composition_plan"]["family"]="BANDS"
+                with self.assertRaisesRegex(ValueError,"ART_COMPOSITION_FAMILY_DRIFT"): run.answer(s,bad)
+                bad=copy.deepcopy(r); bad["layers"].append(bad["layers"].pop(0))
+                with self.assertRaisesRegex(ValueError,"ART_GENERATED_OCCLUDES_LOCKED_CONTENT"): run.answer(s,bad)
+            run.answer(s,r)
+        q=run.replay(s); self.assertEqual(q["stage"],"SPECIALIZED_REVIEW")
+        self.assertTrue(q["request"]["payload"]["composition_check"]["repeated_family"])
+        r=copy.deepcopy(a["SPECIALIZED_REVIEW"]);r["request_sha256"]=q["request"]["sha256"]
+        bad=copy.deepcopy(r); del bad["composition_review"]["first_read"]
+        with self.assertRaisesRegex(ValueError,"ART_COMPOSITION_REVIEW_COVERAGE"): run.answer(s,bad)
+        bad=copy.deepcopy(r);bad["composition_review"]["slide_pattern"]["status"]="ADJUST"
+        returned=copy.deepcopy(s); step=run.answer(returned,bad)
+        self.assertEqual(step["stage"],"ART_BLUEPRINT")
+        self.assertIn("visual_language",step["request"]["payload"]["judge_findings"])
+        out=run.answer(s,r); self.assertEqual(out["stage"],"IMAGE_PROMPT")
+        payload=out["result"]["payload"]
+        self.assertNotIn("No pongas texto encima",payload["prompt"])
+        self.assertIn("Base cromática #00C853",payload["prompt"])
+        self.assertIn("Formas orgánicas amplias",payload["prompt"])
+        self.assertIn("#7C3AED",payload["prompt"])
+        self.assertIn("#EFF8FF",payload["prompt"])
+        self.assertIn("texto sobre la fotografía es opcional",payload["prompt"])
+        self.assertIn("Tratamiento de integración",payload["prompt"])
+        self.assertIn("texto de acción sin caja",payload["prompt"].lower())
+        self.assertEqual(sorted(payload["texts"]),sorted(texts.values()))
+        self.assertTrue(payload["composition_check"]["repeated_family"])
+        # New native session uses the integrated V4 route by default, without invented history.
+        def consume(pending):
+            r=copy.deepcopy(a[pending["stage"]]);r["request_sha256"]=pending["request"]["sha256"];return r
+        out,rc=run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True)
+        self.assertEqual((rc,out["status"]),(0,"IMAGE_PROMPT_READY"))
+        self.assertEqual(out["state"]["schema"],run.COMPOSITION_STATE)
+        self.assertEqual(out["state"]["prior_families"],[])
+        self.assertFalse(out["image_prompt"]["payload"]["composition_check"]["repeated_family"])
+        self.assertEqual(out["image_qa_history"],[])
+        accent=copy.deepcopy(a)
+        cta=next(l for l in accent["ART_BLUEPRINT"]["layers"] if l["kind"]=="cta")
+        cta["color_roles"]=["lime","ink"]
+        cta["cta_treatment"]={"mode":"ACCENT_FILLED","radius_px":12,"padding_x_px":12,"stroke_px":0}
+        def consume_accent(pending):
+            r=copy.deepcopy(accent[pending["stage"]]);r["request_sha256"]=pending["request"]["sha256"];return r
+        out,rc=run_native_chat_session(REQUEST,consume_stage=consume_accent,stop_before_image=True)
+        self.assertEqual((rc,out["status"]),(0,"IMAGE_PROMPT_READY"),out.get("code"))
+        self.assertIn("#B8F227 con texto #0F1E2E",out["image_prompt"]["payload"]["prompt"])
+        # V4 native chat integration: tests use synthetic bytes/findings, not an ad or
+        # independent model. The canonical requests remain unchanged.
+        import hashlib, struct, zlib
+        from unittest.mock import patch
+        import saly_p5_executor_v1 as executor
+        from saly_creative_cognition_v44 import QUESTIONS
+        def png(v):
+            def chunk(k,d):
+                return struct.pack(">I",len(d))+k+d+struct.pack(">I",zlib.crc32(k+d))
+            w,h=1080,1350
+            return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress((b"\x00"+bytes([v,v,v])*w)*h))+chunk(b"IEND",b"")
+        imgs=[png(220),png(230)]
+        for mode in ("design","render","unknown","unchanged"):
+            with self.subTest(mode=mode):
+                seen=[]; guidance=[]; generated=[]
+                def consume_v4(pending):
+                    g=pending["cognitive_context"]
+                    self.assertEqual(g,seal(g["payload"]))
+                    self.assertEqual(g["payload"]["request_sha256"],pending["request"]["sha256"])
+                    stage=pending["stage"]; seen.append(stage); guidance.append(g)
+                    selected=accent if generated and mode=="design" else a
+                    r=copy.deepcopy(selected[stage]);r["request_sha256"]=pending["request"]["sha256"]
+                    return r
+                def gen(h,_):
+                    generated.append(h)
+                    return imgs[len(generated)-1]
+                def judge(q,_,__):
+                    x=q["payload"]
+                    criteria={k:dict(status="PASS",observation="Observación sintética contractual.",
+                       region="Área de prueba contractual.",cause=None,confidence=None,correction=None,
+                       evidence_refs=[x["image_sha256"]]) for k in QUESTIONS}
+                    criteria["REFERENCE_FIDELITY"]["evidence_refs"].append(x["references"][0]["sha256"])
+                    if len(generated)==1:
+                        criteria["COMPOSITION"].update(status="UNVERIFIED" if mode=="unknown" else "DEFECT",
+                           cause="UNKNOWN" if mode=="unknown" else "RENDER" if mode=="render" else "DESIGN",
+                           confidence="UNKNOWN" if mode=="unknown" else "CONFIRMED",
+                           correction="Corregir la causa del hallazgo sintético.")
+                    return dict(schema="SALY_P5_NATIVE_IMAGE_QA_RESPONSE_V1",request_sha256=q["sha256"],image_sha256=x["image_sha256"],
+                       criteria=criteria,observed_texts=x["expected_texts"],unexpected_texts=[])
+                def logo(h,_):
+                    return seal({"logo_sha256":h["payload"]["logo_attachment"]["sha256"]})
+                with patch.object(executor,"native_logo_preflight",side_effect=logo):
+                    out,rc=executor.run_native_chat_session(REQUEST,consume_stage=consume_v4,generate_image=gen,
+                       judge_image=judge,logo_bytes=b"synthetic")
+                self.assertEqual(seen.count("COPY"),1)
+                self.assertEqual(seen.count("LANGUAGE_REVIEW"),1)
+                self.assertEqual(seen.count("STRATEGY"),1)
+                if mode=="unknown":
+                    self.assertEqual((rc,out["code"],len(generated)),(1,"P5_CHAT_RECOVERY_DIAGNOSIS_REQUIRED",1))
+                elif mode=="unchanged":
+                    self.assertEqual((rc,out["code"],len(generated)),(1,"P5_CHAT_ART_REPLAN_UNCHANGED",1))
+                else:
+                    self.assertEqual((rc,out["status"]),(0,"READY_FOR_CHAT_DELIVERY"),out.get("code"))
+                    self.assertEqual(len(generated),2)
+                    h0,h1=[h["payload"] for h in generated]
+                    self.assertEqual(h0["execution_id"],h1["execution_id"])
+                    self.assertEqual(h1["image_attempt"],2)
+                    self.assertEqual(h1["previous_qa_receipt"],out["image_qa_history"][0]["qa_receipt"])
+                    self.assertEqual(h0["image_prompt"]!=h1["image_prompt"],mode=="design")
+                    self.assertEqual(seen.count("ART_EXPLORATION_V3"),2 if mode=="design" else 1)
+                    self.assertEqual(out["delivery_receipt"]["payload"]["attempts"],2)
+                    self.assertFalse(out["delivery_attested"])
+                    if mode=="design":
+                        self.assertTrue(any(g["payload"]["previous_image_qa"] for g in guidance))
+                        bad=copy.deepcopy(out["image_qa_history"]);bad[0]["creative_state"]=bad[1]["creative_state"]
+                        with self.assertRaisesRegex(ValueError,"P5_CHAT_DELIVERY_HISTORY_DRIFT"):
+                            executor.prepare_chat_delivery(out["session_id"],out["state"],out["trace"],bad,imgs[1],imgs[1])
+        print("SALY_CHAT_V4_COGNITIVE_RECOVERY: DESIGN/RENDER/UNKNOWN/UNCHANGED")
+        print("SALY_COMPOSITION_V4_DS049_READBACK",payload["composition_check"],"CTA_ACCENT_FILLED; 4_BACKDROPS; 5_REJECTED")
+
+    def test_negative_advertising_copy_examples(self):
+        """Negative commercial examples, anchored to the actual text; no artistic quota."""
+        from saly_language_review_v1 import review_packet, accept_language_review, FLEX_REVIEW_RESPONSE
+        from saly_copywriter_v1 import FLEX_COPY_RESPONSE, SLOT_LIMITS
+        original=self.l07_authored_fixture()["COPY"]
+        state=run.start(REQUEST,flexible_copy=True)
+        cr=run.replay(state)["request"]
+        def written(texts):
+            r=copy.deepcopy(original)
+            r.update(schema=FLEX_COPY_RESPONSE,request_sha256=cr["sha256"],copy=texts,
+                slot_decisions={k:{"decision":"INCLUDE" if k in texts else "OMIT","reason":"Caso negativo o control positivo."} for k in SLOT_LIMITS})
+            return r
+        def assessment(packet, evidence, effort="LOW"):
+            texts=packet["payload"]["copy"]
+            return {"schema":FLEX_REVIEW_RESPONSE,"request_sha256":packet["sha256"],"reading":"Lectura contractual.",
+                    "copy":copy.deepcopy(texts),"pending":[],"verdict":"APPROVED","issues":[],
+                    "reading_assessment":{"first_read":"Adelanto","key_message":"Acceso al salario trabajado.",
+                        "mobile_effort":effort,"conditions_preserved":True,"conditions_evidence":evidence,
+                        "slots":{k:{"decision":"KEEP","contribution":"Información","reason":"Caso de prueba."} for k in texts}}}
+        def ev(e,a,slot="helper"):
+            return {"eligibility":{"slot":slot,"quote":e},"availability":{"slot":slot,"quote":a}}
+        core={"headline":"Adelanta parte del sueldo","cta":"Conoce SALY"}
+        good="Para trabajadores de empresas con convenio. Sujeto a disponibilidad."
+        valid=ev("Para trabajadores de empresas con convenio.","Sujeto a disponibilidad.")
+        cases=[
+            ("sin ambas condiciones",{"helper":"Para trabajadores."},ev("Para trabajadores.","Para trabajadores."),"CONDITION_EVIDENCE_INSUFFICIENT"),
+            ("sin disponibilidad",{"helper":"Para trabajadores de empresas con convenio."},ev("Para trabajadores de empresas con convenio.","Para trabajadores de empresas con convenio."),"CONDITION_EVIDENCE_INSUFFICIENT"),
+            ("sin convenio",{"helper":"Sujeto a disponibilidad."},ev("Sujeto a disponibilidad.","Sujeto a disponibilidad."),"CONDITION_EVIDENCE_INSUFFICIENT"),
+            ("convenio negado",{"helper":"Sin convenio. Sujeto a disponibilidad."},ev("convenio","Sujeto a disponibilidad."),"CONDITION_EVIDENCE_CONTRADICTION"),
+            ("disponibilidad negada",{"helper":"Empresas con convenio. Sin importar tu saldo."},ev("Empresas con convenio.","tu saldo."),"CONDITION_EVIDENCE_CONTRADICTION"),
+            ("disponibilidad cosmética",{"helper":"Empresas con convenio. SALY disponible."},ev("Empresas con convenio.","SALY disponible."),"CONDITION_EVIDENCE_INSUFFICIENT"),
+            ("cita inventada",{"helper":"Para trabajadores."},valid,"CONDITION_EVIDENCE_UNBOUND"),
+            ("cita ausente",{"helper":good},{"eligibility":None,"availability":valid["availability"]},"CONDITION_MISSING"),
+            ("sueldo íntegro",{"headline":"Tu sueldo antes del pago","helper":good},valid,"FINDING_IGNORED:WHOLE_SALARY_PROMISE"),
+            ("literal ambiguo",{"headline":"Accede a parte de tu sueldo","helper":good},valid,"FINDING_IGNORED:AMBIGUOUS_A_PARTE"),
+            ("duplicación literal",{"helper":good,"body":"Conoce SALY"},valid,"COGNITIVE_RETURN_REQUIRED"),
+        ]
+        for name,changes,evidence,code in cases:
+            with self.subTest(name=name):
+                texts={**core,**changes}
+                packet=review_packet(cr["payload"]["order"],texts,original["promise"],cr["payload"].get("company"),flexible=True)
+                with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_"+code):
+                    accept_language_review(packet,assessment(packet,evidence))
+        # An explicit high reading effort or excessive text cannot be approved,
+        # even when claims and conditions are sound.
+        packet=review_packet(cr["payload"]["order"],{**core,"helper":good},original["promise"],cr["payload"].get("company"),flexible=True)
+        high=assessment(packet,valid,effort="HIGH")
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_COGNITIVE_RETURN_REQUIRED"):
+            accept_language_review(packet,high)
+        excess=assessment(packet,valid)
+        excess["reading_assessment"]["slots"]["headline"]["decision"]="EXCESSIVE"
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_COGNITIVE_RETURN_REQUIRED"):
+            accept_language_review(packet,excess)
+        # Unsupported promise is rejected by the copy stage before UX review.
+        bad={**core,"headline":"Dinero garantizado al instante","helper":good}
+        with self.assertRaisesRegex(ValueError,"COPY_RISKY_CLAIM"):
+            run.answer(copy.deepcopy(state),written(bad))
+        # Real rejection reproducer must not reach STRATEGY.
+        pending=run.answer(state,written({**core,"helper":"Para trabajadores."}))
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_CONDITION_EVIDENCE_INSUFFICIENT"):
+            run.answer(state,assessment(pending["request"],ev("Para trabajadores.","Para trabajadores.")))
+        self.assertEqual(run.replay(state)["stage"],"LANGUAGE_REVIEW")
+        returned=assessment(pending["request"],{"eligibility":None,"availability":None})
+        returned["verdict"]="RETURN_TO_COPY"
+        returned["reading_assessment"]["conditions_preserved"]=False
+        returned["issues"]=[{"slot":"helper","original":"Para trabajadores.","problem":"Faltan condiciones de convenio y disponibilidad.","kind":"CLARITY","revised":""}]
+        self.assertEqual(run.answer(state,returned)["stage"],"COPY")
+        self.assertEqual(len(state["copy_history"]),1)
+        # A short piece and an alternative wording remain accepted. Evidence can
+        # be drawn from distinct roles; no fixed phrase is required.
+        positives=[
+            ({**core,"helper":good},valid),
+            ({**core,"helper":"Si tu empresa está afiliada.","body":"Solicita según tu saldo disponible."},
+             {"eligibility":{"slot":"helper","quote":"Si tu empresa está afiliada."},"availability":{"slot":"body","quote":"Solicita según tu saldo disponible."}})
+        ]
+        for texts,evidence in positives:
+            packet=review_packet(cr["payload"]["order"],texts,original["promise"],cr["payload"].get("company"),flexible=True)
+            self.assertEqual(accept_language_review(packet,assessment(packet,evidence))["next_stage"],"STRATEGY")
+        from saly_p5_executor_v1 import run_native_chat_session
+        visits=[]
+        def consume_negative(pending):
+            visits.append(pending["stage"])
+            q=pending["request"]
+            if pending["stage"]=="COPY":
+                self.assertEqual(q["payload"]["schema"],"SALY_CREATIVE_COPY_REQUEST_V2")
+                r=written({**core,"helper":"Para trabajadores."})
+                r["request_sha256"]=q["sha256"]
+                return r
+            self.assertEqual(pending["stage"],"LANGUAGE_REVIEW")
+            self.assertIn("Ejemplos negativos de evaluación",q["payload"]["instruction"])
+            return assessment(q,ev("Para trabajadores.","Para trabajadores."))
+        out,rc=run_native_chat_session(REQUEST,consume_stage=consume_negative,stop_before_image=True)
+        self.assertEqual((rc,out["status"]),(1,"BLOCKED"))
+        self.assertEqual(out["state"]["schema"],run.COMPOSITION_STATE)
+        self.assertEqual(visits,["COPY","LANGUAGE_REVIEW"])
+        self.assertNotIn("image_prompt",out)
+        self.assertIn("LANGUAGE_REVIEW_CONDITION_EVIDENCE_INSUFFICIENT",out["code"])
+        print("SALY_COPY_NEGATIVE_READBACK=13_NEGATIVE_REVIEW; 1_UNSUPPORTED_CLAIM; 1_CHAIN_BLOCK; 2_POSITIVE")
+
+    def test_flex_copy_cognitive_return_and_reduced_prompt(self):
+        """Reduced content and actual chain controls; fixtures, not semantic accreditation."""
+        import saly_p5_executor_v1 as executor
+        from saly_copywriter_v1 import SLOT_LIMITS, FLEX_COPY_RESPONSE
+        from saly_language_review_v1 import FLEX_REVIEW_RESPONSE
+        authored = self.l07_authored_fixture()
+        original = copy.deepcopy(authored["COPY"])
+        removed = {"label", "kicker", "badge"}
+        reduced = {k: v for k, v in original["copy"].items() if k not in removed}
+        def write_copy(cr, texts):
+            a = copy.deepcopy(original)
+            a.update(schema=FLEX_COPY_RESPONSE, request_sha256=cr["sha256"], copy=texts,
+                     slot_decisions={k: {"decision": "INCLUDE" if k in texts else "OMIT",
+                        "reason": "Fixture: comunica función necesaria." if k in texts else "Fixture: apoyo redundante."}
+                        for k in SLOT_LIMITS})
+            return a
+        def read_copy(lr, rejected=False):
+            texts = lr["payload"]["copy"]
+            bad = removed & set(texts) if rejected else set()
+            return {"schema": FLEX_REVIEW_RESPONSE, "request_sha256": lr["sha256"],
+                    "reading": "Se entiende adelanto de sueldo ya trabajado, antes del pago.",
+                    "copy": copy.deepcopy(texts), "pending": [],
+                    "verdict": "RETURN_TO_COPY" if rejected else "APPROVED",
+                    "issues": [{"slot": k, "original": texts[k], "problem": "Repite el titular, canal o propósito.",
+                                "kind": "REDUNDANCY", "revised": ""} for k in sorted(bad)],
+                    "reading_assessment": {"first_read": "Beneficio y acción.", "key_message": "Sueldo ganado antes del pago.",
+                                           "mobile_effort": "HIGH" if rejected else "LOW",
+                                           "conditions_preserved": True, "conditions_evidence": {"eligibility":{"slot":"helper","quote":"Para trabajadores de empresas con convenio."},"availability":{"slot":"helper","quote":"Sujeto a disponibilidad."}},
+                                           "slots": {k: {"decision": "REDUNDANT" if k in bad else "KEEP",
+                                                        "contribution": "Fixture: función del rol " + k,
+                                                        "reason": "Fixture: repetición innecesaria." if k in bad else "Fixture: información distinta."}
+                                                     for k in texts}}}
+        s = run.start(REQUEST, flexible_copy=True)
+        first = run.replay(s)
+        self.assertEqual(s["schema"], run.FLEX_COPY_STATE)
+        self.assertIn("slot_decisions", first["request"]["payload"]["response_fields"])
+        denied = write_copy(first["request"], {k:v for k,v in reduced.items() if k != "helper"})
+        with self.assertRaisesRegex(ValueError, "COPY_SLOTS"):
+            run.answer(s, denied)
+        step = run.answer(s, write_copy(first["request"], original["copy"]))
+        self.assertEqual(step["stage"], "LANGUAGE_REVIEW")
+        rejection = read_copy(step["request"], True)
+        forged = copy.deepcopy(rejection); forged.update(verdict="APPROVED", issues=[])
+        with self.assertRaisesRegex(ValueError, "LANGUAGE_REVIEW_COGNITIVE_RETURN_REQUIRED"):
+            run.answer(s, forged)
+        returned = run.answer(s, rejection)
+        self.assertEqual(returned["stage"], "COPY")
+        self.assertEqual(len(s["copy_history"]), 1)
+        self.assertEqual(returned["request"]["payload"]["review_response"], rejection)
+        cr = returned["request"]["payload"]["original_copy_request"]
+        corrected = write_copy(cr, reduced)
+        correction = {"schema": "SALY_P5_COPY_CORRECTION_RESPONSE_V1",
+                      "request_sha256": returned["request"]["sha256"], "copy_response": corrected}
+        self.assertEqual(run.answer(s, correction)["stage"], "LANGUAGE_REVIEW")
+        step = run.replay(s)
+        approved = read_copy(step["request"])
+        missing = copy.deepcopy(approved); del missing["reading_assessment"]["slots"]["helper"]
+        with self.assertRaisesRegex(ValueError, "LANGUAGE_REVIEW_READING_ASSESSMENT"):
+            run.answer(s, missing)
+        qualifier = copy.deepcopy(approved)
+        qualifier["reading_assessment"]["conditions_preserved"] = False
+        with self.assertRaisesRegex(ValueError, "LANGUAGE_REVIEW_CONDITIONS_RETURN_REQUIRED"):
+            run.answer(s, qualifier)
+        self.assertEqual(run.answer(s, approved)["stage"], "STRATEGY")
+        self.assertEqual(set(run.replay(s)["request"]["payload"]["brief"]) - {"objective", "audience"}, set(reduced))
+        # Project the previous visual fixture to the reduced roles. Semantics remain fixture-only.
+        art = authored["ART_BLUEPRINT"]
+        art["layers"] = [r for r in art["layers"] if r["id"] not in removed]
+        art["reading_order"] = [k for k in art["reading_order"] if k not in removed]
+        for v in art["atlas_application"].values():
+            v["layers"] = [k for k in v["layers"] if k not in removed]
+        for row in art["anti_pattern_review"]:
+            row["layers"] = [k for k in row["layers"] if k not in removed] or ["headline"]
+            if row["signal_id"] == "VIDEO-03":
+                row["decision"] = "Se omiten categoría y antetítulo; titular abierto sin contenedores."
+        review = authored["SPECIALIZED_REVIEW"]
+        for code, facets in review["criteria"].items():
+            for row in facets:
+                row["layer_ids"] = [k for k in row["layer_ids"] if k not in removed]
+                if code == "VIS-D01.03":
+                    row["evidence"] = "Se retiran categoría, antetítulo y badge; cuerpo y titular cumplen funciones distintas."
+                    row["action"] = "No reintroducir apoyos redundantes."
+        strategy = authored["STRATEGY"]
+        strategy["message_priority"] = [k for k in strategy["message_priority"] if k not in removed]
+        strategy["guardrails"][-1] = "Conservar los literales elegidos y las condiciones materiales."
+        for stage in ("STRATEGY", "ART_EXPLORATION_V3", "ART_SELECTION_V3", "ART_BLUEPRINT", "SPECIALIZED_REVIEW"):
+            step = run.replay(s)
+            self.assertEqual(step["stage"], stage)
+            a = authored[stage]; a["request_sha256"] = step["request"]["sha256"]
+            run.answer(s, a)
+        result = run.replay(s)
+        self.assertEqual(result["stage"], "IMAGE_PROMPT")
+        self.assertEqual(sorted(result["result"]["payload"]["texts"]), sorted(reduced.values()))
+        self.assertTrue(result["result"]["payload"]["checks"]["texts_count"])
+        for key in removed:
+            self.assertNotIn(original["copy"][key], result["result"]["payload"]["texts"])
+        # Verify chat candidate actually selects the new contract and calls the unchanged consumers.
+        def consume(pending):
+            stage = pending["stage"]
+            request = pending["request"]
+            if stage == "COPY":
+                return write_copy(request, reduced)
+            if stage == "LANGUAGE_REVIEW":
+                return read_copy(request)
+            response = copy.deepcopy(authored[stage])
+            response["request_sha256"] = request["sha256"]
+            return response
+        out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume,
+                         stop_before_image=True, flexible_copy=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"))
+        self.assertEqual(out["state"]["schema"], run.FLEX_COPY_STATE)
+        self.assertEqual(sorted(out["image_prompt"]["payload"]["texts"]), sorted(reduced.values()))
+        self.assertEqual(out["image_qa_history"], [])
+        # Three essential roles are permitted as an alternative; no forced eight slots.
+        small = {k: reduced[k] for k in ("headline", "cta", "helper")}
+        compact = run.start(REQUEST, flexible_copy=True)
+        self.assertEqual(run.answer(compact, write_copy(run.replay(compact)["request"], small))["stage"], "LANGUAGE_REVIEW")
+        # Exact duplicate evidence cannot be approved or hidden by a mobile-effort assertion.
+        repeated = dict(reduced, badge=reduced["body"][:30])
+        repeated["badge"] = repeated["cta"]
+        duplicate = run.start(REQUEST, flexible_copy=True)
+        step = run.answer(duplicate, write_copy(run.replay(duplicate)["request"], repeated))
+        self.assertTrue(any(f["code"] == "DUPLICATE_LITERAL" for f in step["request"]["payload"]["findings"]))
+        with self.assertRaisesRegex(ValueError, "LANGUAGE_REVIEW_COGNITIVE_RETURN_REQUIRED"):
+            run.answer(duplicate, read_copy(step["request"]))
+        print("SALY_FLEX_COPY_READBACK=8_TO_5; RETURN_TO_COPY; 5/5_SEALED; CHAT_V3; 3_ROLES; DUPLICATE_BLOCK")
 
 if __name__ == "__main__":
     unittest.main()
