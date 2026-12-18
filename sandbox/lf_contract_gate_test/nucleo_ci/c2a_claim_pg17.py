@@ -87,7 +87,7 @@ def qualify(root, cmd, query, migration, owner_dispatch):
       ON public.lf_operation_execution FOR EACH ROW EXECUTE FUNCTION public.lf_operation_policy_snapshot_guard_v1();""")
 
     query("""INSERT INTO public.lf_operation_registry(operation_code,version,status,source_repo,source_paths,applies_to_asset_type,lifecycle_state_code)
-      SELECT DISTINCT t.operation_code,'v1','ACTIVE','fixture/repo','[]','OTHER','OP_ACTIVE'
+      SELECT DISTINCT t.operation_code,'v1','ACTIVE','fixture/repo','[]'::jsonb,'OTHER','OP_ACTIVE'
       FROM ("""+TARGETS_SQL+""") t(id,eid,operation_code,cause,lane,step)
       WHERE NOT EXISTS(SELECT 1 FROM public.lf_operation_registry r WHERE r.operation_code=t.operation_code);
       INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status,started_at,updated_at,manifest)
