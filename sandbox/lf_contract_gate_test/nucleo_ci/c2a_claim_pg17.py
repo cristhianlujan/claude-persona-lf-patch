@@ -145,6 +145,9 @@ def qualify(root, cmd, query, migration, owner_dispatch):
     assert query("""SELECT count(*) FROM public.lf_error_knowledge k JOIN public.lf_eventos e ON e.entidad_codigo=k.codigo
          WHERE k.codigo=:'code' AND k.frecuencia=1 AND e.payload->>'classification'='NEW_ERROR'
            AND e.payload->>'producer'='LF_PIPELINE_EKB_WRITER_V1';""",code=EKB).strip()=="1"
+    assert query("""SELECT count(*) FROM public.lf_error_knowledge k JOIN public.lf_eventos e ON e.entidad_codigo=k.codigo
+         WHERE k.codigo=\'HARNESS-PG17-JSONB-FIXTURE-CAST-001\' AND k.frecuencia=1 AND e.payload->>\'classification\'=\'NEW_ERROR\'
+           AND e.payload->>\'producer\'=\'LF_PIPELINE_EKB_WRITER_V1\';""").strip()=="1"
 
     after_ordinary=ordinary(query)
     assert before_ordinary==after_ordinary,(before_ordinary,after_ordinary)
@@ -158,5 +161,5 @@ def qualify(root, cmd, query, migration, owner_dispatch):
     assert result[1]["status"]=="SUPERSEDED" and result[1]["claimed_by"] is None and result[1]["closed_at"],result
     assert result[2]["outcome"]=="EMPTY",result
 
-    print("C2A_DISPATCH_PG17 before_bug=CLAIMED after=BLOCKED/SUPERSEDED ordinary_exact_parity=1 orphan=8865 retired=8/8 live_lease_negative=1 unrelated_preserved=1 ekb=1 fixture_only=true",flush=True)
+    print("C2A_DISPATCH_PG17 before_bug=CLAIMED after=BLOCKED/SUPERSEDED ordinary_exact_parity=1 orphan=8865 retired=8/8 live_lease_negative=1 unrelated_preserved=1 ekb=2 fixture_only=true",flush=True)
     return before

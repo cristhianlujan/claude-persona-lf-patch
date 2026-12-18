@@ -92,6 +92,29 @@ DECLARE tr text; r record; e0 public.lf_operation_execution%ROWTYPE;
   "source_ref": "supabase://private/lf_harness_dispatch_v1/8865",
   "evidencia": "tick 1195 (18/12 19:00Z), 144/144 cron, 0 nuevos despachos; fila 8865 QUEUED con EXEC-BOOTSTRAP-HARNESS_SANDBOX_AUDIT_LF-R49200595075 COMPLETED; escalations 1–8, 7 DISPATCH_UNCLAIMED y 1 ADMISSION_EVIDENCE_MISSING, sin OWNER_LANE ni lease vivo, inactivas >24h."
 }$lesson$::jsonb;
+ lesson_fixture jsonb := $fixture${
+  "consumer_role": [
+    "GPT_NATIVE",
+    "CLAUDE_NATIVE"
+  ],
+  "lote_origen": "HARNESS-FRENTE-C",
+  "root_cause_family": "R5_EROSION_PROCESO",
+  "categoria": "HARNESS",
+  "severidad": "High",
+  "lifecycle_phase": "IMPLEMENTATION",
+  "detectability": "LOUD_EARLY",
+  "pr": "#6109",
+  "codigo": "HARNESS-PG17-JSONB-FIXTURE-CAST-001",
+  "patron": "PG17_SOURCE_PATHS_TYPE_MISMATCH",
+  "titulo": "Tipar explícitamente los literales JSONB en INSERT SELECT de fixtures",
+  "descripcion": "PASE run 50375632592 falló en PG17: source_paths es jsonb pero la expresión SELECT era text.",
+  "causa_raiz": "El literal '[]' en SELECT DISTINCT se resolvió como text antes de la asignación a la columna JSONB.",
+  "prevencion": "Usar '[]'::jsonb o jsonb_build_array() en INSERT SELECT y calificar con el PostgreSQL real existente.",
+  "validacion": "El cambio bab711da introduce '[]'::jsonb. PASE 50376099928 pasó, C2A_DISPATCH_PG17 y paridad D07 antes/después acreditados.",
+  "source_context": "C2a PR #6109, fallo real en fixture de escalaciones, no en productor ni producción.",
+  "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50375632592/job/155413695857",
+  "evidencia": "ERROR: column source_paths is of type jsonb but expression is of type text. Corrida correctiva https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50376099928, job 155415334408, success."
+}$fixture$::jsonb;
 BEGIN
  SELECT execution_id INTO STRICT tr FROM public.lf_operation_execution e
  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
@@ -160,6 +183,7 @@ BEGIN
  END LOOP;
 
  -- EKB learning through the existing gate/writer; the transaction cannot certify an unapplied repair.
+ FOREACH lesson IN ARRAY ARRAY[lesson,lesson_fixture] LOOP
  result0:=public.lf_write_pipeline_ekb_v1('ESCRITURA_BASE_CONOCIMIENTO_LF',lesson,tr);
  IF result0->>'classification' IS DISTINCT FROM 'NEW_ERROR'
     OR result0#>>'{readback,codigo}' IS DISTINCT FROM lesson->>'codigo'
@@ -169,5 +193,6 @@ BEGIN
       AND ev.payload->>'classification'='NEW_ERROR' AND ev.payload->>'acceptance_declared'='false') THEN
    RAISE EXCEPTION 'C2A_EKB_READBACK_FAILED' USING HINT='Recover the governed EKB writer receipt and exact occurrence.';
  END IF;
+ END LOOP;
 END $reconcile$;
 COMMIT;

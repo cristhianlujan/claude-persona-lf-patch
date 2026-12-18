@@ -324,6 +324,105 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.assertEqual(code,200)
         self.assertEqual({k:v for k,v in reply.items() if k!="ci_tick_receipts"},original)
 
+    def test_d07_operational_exact_claim_and_successor_reentry(self):
+        import datetime as dt
+        with patch.dict(os.environ,self.env,clear=True):
+            ns=runpy.run_path(str(SCRIPT),run_name="ci_exact_owner_test")
+        ticks=ns["harness_ci_dispatch_ticks"]
+        initial=dt.datetime(2026,12,18,18,0,0,tzinfo=dt.timezone.utc)
+        deadline=(initial+dt.timedelta(seconds=60)).isoformat()
+        event="lf-harness://transition/fixture"
+        req={"action":"harness_lifecycle_v1","op":"transition_decide","execution_id":"EXEC-P3B",
+             "step_id":"intake","event":"ENTER","ci_run_id":"9001"}
+        actions=[{"code":"TESTING_OBLIGATIONS_CI_JOB_FAILED","action":"Correct declared source"}]
+        subject={"repository":"fixture/repo","head_sha":"1"*40,"run_id":"9001","run_attempt":1}
+        ci={"schema_version":"LF_D06_TRANSITION_CI_V1","decision":"CORREGIR","transition_decision":"REPAIR",
+            "legacy_decision":"ALLOW_WITH_UNDETERMINED","legacy_gate_preserved":True,"receipt_sha256":"a"*64,
+            "package_digest":"c"*64,"requested_run_id":"9001","source_verified":True,"g05_verified":True,
+            "expected_subject":subject,"server_source":"SERVER_GITHUB_PUBLIC","source_refs":["github://fixture/repo/actions/runs/9001"],"read_failures":[],
+            "deadline":deadline,"terminal_response_allowed":False,"effect_authority":False,
+            "repair":{"next_action":"D07_CORRECT_SAME_CARRIER","effect_authority":False,"actions":actions}}
+        base={"execution_id":req["execution_id"],"step_id":req["step_id"],"event":"ENTER",
+              "decision":"REPAIR","receipt_sha256":"b"*64,"d06_ci":ci,"occurrence":{"event_id":event},"effect_authority":False}
+        handoff={"schema_version":"LF_D07_OWNER_REPAIR_ORDER_V1","state":"DISPATCHED","effect_authority":False,
+          "carrier":{"execution_id":req["execution_id"],"step_id":req["step_id"],"event_id":event,"event":"ENTER",
+                     "owner":"fixture-owner","lane":"GPT_NATIVE","dispatch_id":7},
+          "source":{"expected_subject":subject},"deadline":deadline,
+          "last_ci_receipt_sha256":"a"*64,"package_digest":"c"*64,
+          "budget":{"attempts_used":1,"max_attempts":3,"remaining":2},"ekb":{"status":"NO_MATCH"},"actions":actions}
+        result={**base,"d07_recovery":handoff}
+        reply={"outcome":"OK","effect_authority":False,"result":result,"recovery_handoff":handoff}
+        claim={"schema_version":"LF_D07_EXACT_CLAIM_V1","outcome":"CLAIMED","execution_id":req["execution_id"],
+          "cursor_step":req["step_id"],"dispatch_id":7,"owner":"fixture-owner","lane":"GPT_NATIVE",
+          "repair_order":handoff,"repair_order_receipt_sha256":"b"*64,"allowed_paths":["src/fixture.py"],"effect_authority":False,
+          "resume":{"execution_id":req["execution_id"],"step_id":req["step_id"],"event_id":event,"event":"ENTER",
+                    "ci_run_id":"9001","same_execution":True,"approvals_transferred":False,
+                    "decide_with":"lf_execution_transition_decide_v1"}}
+        envelope={"outcome":"OK","op":"dispatch_claim_exact","result":claim,"effect_authority":False}
+        calls=[]; records=[]
+        def run(claim_reply, now=initial):
+            calls.clear();records.clear()
+            def send(p,h):
+                calls.append(p)
+                return claim_reply if p.get("op")=="dispatch_claim_exact" else (200,reply)
+            return ticks(req,{},send=send,now=lambda:now,persist=records.append,
+                         admitted_recovery=ns["NativeOwnerRepairPort"](send))
+        code,got=run((200,envelope))
+        self.assertEqual((code,got["next_action"]),(200,"REPAIR_PUSH_AND_RECONSULT_VERIFIED_SUCCESSOR"))
+        self.assertEqual(calls[1],{"action":"harness_lifecycle_v1","op":"dispatch_claim_exact","execution_id":"EXEC-P3B",
+            "dispatch_id":7,"lane":"GPT_NATIVE","owner":"fixture-owner","order_receipt_sha256":"b"*64})
+        self.assertFalse(got["terminal_response_allowed"])
+        self.assertEqual(got["d07_readbacks"][0]["budget"],handoff["budget"])
+        reentry=got["owning_chat_continuation"]["request"]
+        self.assertEqual(reentry["event_id"],event)
+        self.assertNotIn("ci_run_id",reentry)
+        self.assertEqual(got["owning_chat_continuation"]["allowed_paths"],["src/fixture.py"])
+        self.assertEqual(records[-1]["phase"],"HARNESS_D07_OWNER_REPAIR_CLAIMED")
+        code,got=run((409,{"outcome":"BLOCKED","code":"IDEMPOTENCY_CONCURRENCY_D07_DISPATCH_EXACT_LEASE_LIVE","action":"Recover lease"}))
+        self.assertEqual((code,got["code"]),(409,"IDEMPOTENCY_CONCURRENCY_D07_DISPATCH_EXACT_LEASE_LIVE"))
+        code,got=run((200,{**envelope,"result":{**claim,"dispatch_id":8}}))
+        self.assertEqual((code,got["code"]),(409,"DEPENDENCIES_D07_DISPATCH_EXACT_READBACK_UNAVAILABLE"))
+        code,got=run((200,envelope),initial+dt.timedelta(seconds=60))
+        self.assertEqual((code,got["code"],len(calls)),(409,"TIMEOUT_RETRY_D07_DISPATCH_EXACT_DEADLINE_EXPIRED",1))
+        # One exact reconsult on loss of claim readback; no new claim identity,
+        # deadline, or budget. Exhaustion remains a nonterminal checkpoint.
+        for recovers in (True,False):
+            attempts=[]; saved=[]; clock=[initial]
+            def uncertain(p,h):
+                if p.get("op")!="dispatch_claim_exact":
+                    return 200,reply
+                attempts.append(dict(p))
+                if len(attempts)==1 or not recovers:
+                    raise TimeoutError("transport fixture")
+                return 200,envelope
+            def sleep(seconds):
+                clock[0]+=dt.timedelta(seconds=seconds)
+            code,got=ticks(req,{},send=uncertain,now=lambda:clock[0],sleep=sleep,refresh=lambda:{},
+                           persist=saved.append,admitted_recovery=ns["NativeOwnerRepairPort"](uncertain))
+            self.assertEqual(len(attempts),2); self.assertEqual(attempts[0],attempts[1])
+            self.assertEqual(clock[0],initial+dt.timedelta(seconds=1))
+            self.assertTrue(any(x["phase"]=="HARNESS_D07_EXACT_CLAIM_RECONSULT" for x in saved))
+            self.assertEqual(code,200 if recovers else 409)
+            if recovers:
+                self.assertEqual(got["d07_readbacks"][0]["budget"],handoff["budget"])
+            else:
+                self.assertEqual(got["repair_order"],handoff)
+                self.assertFalse(got["terminal_response_allowed"])
+                self.assertFalse(got["canonical_block_attested"])
+        # Real owner action is external; only its independently verified run
+        # returns to the same event. This is transport qualification, not GitHub CI.
+        resumed={k:v for k,v in reentry.items() if k!="schema_version"}
+        resumed.update(action="harness_lifecycle_v1",ci_run_id="9002")
+        green={**base,"decision":"ALLOW","receipt_sha256":"e"*64,"d07_recovery":{**handoff,"state":"CI_REVALIDATED"},
+               "d06_ci":{**ci,"decision":"PERMITIR","receipt_sha256":"d"*64,"requested_run_id":"9002",
+                  "expected_subject":{**subject,"run_id":"9002","head_sha":"2"*40},
+                  "package_evaluation":{"observation_projection":{"facts":{"ci_observation_state":"TERMINAL_PASS"}}}}}
+        for verified in (True,False):
+            green["d06_ci"]["source_verified"]=verified
+            code,got=ticks(resumed,{},send=lambda p,h:(200,{"outcome":"OK","effect_authority":False,"result":green}),
+                           now=lambda:initial,admitted_recovery=ns["NativeOwnerRepairPort"]())
+            self.assertEqual(code,200 if verified else 409)
+
     def test_p3b_ci_tick_d07_order_accumulates_failures(self):
         base=SCRIPT.parents[1]/"sandbox/lf_contract_gate_test/transversal_assets"
         project=runpy.run_path(str(base/"d07_ci_repair_order.py"))["project_ci_repair_order"]

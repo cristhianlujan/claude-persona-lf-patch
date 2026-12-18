@@ -2411,3 +2411,27 @@ Deno.test("D07 successor requires exact claimed order scope and new PR HEAD",asy
  const verified=await verifyRepairSuccessor(spec,gh,undefined,ciNow);eq(verified.state,"VERIFIED");eq((verified.successor_proof as any).head_sha,head);
  path="other.py";const denied=await verifyRepairSuccessor(spec,gh,undefined,ciNow);eq(denied.state,"REJECTED");eq(denied.code,"CI_REPAIR_SUCCESSOR_SCOPE_INVALID");
 });
+
+Deno.test("D07 exact claim is OIDC-bound; never falls through to general claim",async()=>{
+ const respond=(b:Record<string,unknown>,s=200)=>new Response(JSON.stringify(b),{status:s});
+ const unauthenticated={repository:"o/r",run_id:"77",workflow_sha:"a"};
+ const caller={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:"o/r",
+  workflow_ref:"o/r/.github/workflows/native.yml@refs/heads/main",workflow_sha:"a".repeat(40),run_id:"77"};
+ const body={action:"harness_lifecycle_v1",op:"dispatch_claim_exact",execution_id:"EXEC-X",dispatch_id:7,
+  lane:"GPT_NATIVE",owner:"gpt:s1",order_receipt_sha256:"b".repeat(64)};
+ const x={schema_version:"LF_D07_EXACT_CLAIM_V1",outcome:"CLAIMED",effect_authority:false,execution_id:"EXEC-X",
+  dispatch_id:7,lane:"GPT_NATIVE",owner:"gpt:s1",repair_order_receipt_sha256:body.order_receipt_sha256,allowed_paths:["src/fixture.py"],repair_order:{effect_authority:false}};
+ const calls:unknown[]=[];
+ const rpc=async(name:string,args:Record<string,unknown>)=>{calls.push({name,args});return {result:x};};
+ let r=await handleHarnessLifecycle(body,rpc,caller,respond);
+ eq(r.status,200);eq(calls,[{name:"lf_harness_dispatch_claim_exact_v1",args:{p_execution_id:"EXEC-X",p_dispatch_id:7,
+  p_lane:"GPT_NATIVE",p_owner:"gpt:s1",p_order_receipt_sha256:body.order_receipt_sha256,p_repository:"o/r"}}]);
+ r=await handleHarnessLifecycle(body,rpc,unauthenticated,respond);eq(r.status,403);
+ r=await handleHarnessLifecycle({...body,dispatch_id:0},rpc,caller,respond);eq(r.status,400);
+ r=await handleHarnessLifecycle({...body,admitted_recovery:{}},rpc,caller,respond);eq(r.status,400);
+ eq(calls.length,1);
+ r=await handleHarnessLifecycle(body,async()=>({result:{...x,dispatch_id:8}}),caller,respond);eq(r.status,409);
+ r=await handleHarnessLifecycle(body,async()=>({result:{outcome:"BLOCKED",effect_authority:false,
+  code:"IDEMPOTENCY_CONCURRENCY_D07_DISPATCH_EXACT_LEASE_LIVE",action:"Recover lease"}}),caller,respond);eq(r.status,409);
+ eq((await r.json()).code,"IDEMPOTENCY_CONCURRENCY_D07_DISPATCH_EXACT_LEASE_LIVE");
+});
