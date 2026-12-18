@@ -88,18 +88,18 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
     if(Object.keys(body).some(k=>!allowed.includes(k)) || !EXEC_RE.test(exec) ||
        !/^[A-Za-z0-9_:@./-]{1,160}$/.test(lane) || !OWNER_RE.test(owner) ||
        (op==="agent_result" && (!resultBody || new TextEncoder().encode(JSON.stringify(resultBody)).length>24000)))
-      return fail("P5_PACKET_MISMATCH","Send only the bounded receiver envelope and exact binding.",400);
+      return fail("API_DATA_CONTRACT_P5_PACKET_MISMATCH","Send only the bounded receiver envelope and exact binding.",400);
     if(identity.method!=="GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1" ||
        !identity.workflow_ref || !/^[0-9a-f]{40}$/.test(identity.workflow_sha??"") ||
        !/^[0-9]{1,30}$/.test(identity.run_id))
-      return fail("P5_RECEIVER_AUTH","Recover the verified OIDC identity.",403);
+      return fail("GOVERNANCE_APPROVAL_P5_RECEIVER_AUTH","Recover the verified OIDC identity.",403);
     try {
       const args:Payload={p_execution_id:exec,p_lane:lane,p_owner:owner,p_caller:{method:identity.method,
        repository:identity.repository,workflow_ref:identity.workflow_ref,workflow_sha:identity.workflow_sha,run_id:identity.run_id}};
       if(op==="agent_result")args.p_result=resultBody;
       const name=op==="agent_bind"?"lf_harness_agent_bind_v1":op==="agent_claim"?"lf_harness_agent_claim_v1":"lf_harness_agent_result_v1";
       const got=await rpc(name,args),x=got.result;
-      const unavailable=()=>fail("P5_READBACK_REQUIRED","Recover the exact SQL receipt; do not assume claim or consumption.",409);
+      const unavailable=()=>fail("AUDIT_P5_READBACK_REQUIRED","Recover the exact SQL receipt; do not assume claim or consumption.",409);
       if(got.error || !x || x.effect_authority!==false)return unavailable();
       const digest=(v:unknown)=>typeof v==="string" && /^[0-9a-f]{64}$/.test(v);
       if(x.outcome==="FAIL" && typeof x.code==="string" && typeof x.action==="string")
@@ -124,7 +124,7 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
          digest(x.recorder_row_sha256) && digest(x.transition_receipt_sha256))
         return respond({outcome:"CONSUMED",op,result:x,effect_authority:false});
       return unavailable();
-    } catch { return fail("P5_READBACK_REQUIRED","Recover exact SQL receipt; never retry an uncertain effect.",409); }
+    } catch { return fail("AUDIT_P5_READBACK_REQUIRED","Recover exact SQL receipt; never retry an uncertain effect.",409); }
   }
   if (op === "agent_resolve") {
     // P5a: read-only resolver; legacy owner_declare/dispatch_claim unchanged.

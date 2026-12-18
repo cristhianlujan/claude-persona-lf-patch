@@ -3256,7 +3256,7 @@ def main(request=None, parent_handoff=None):
             rejected=(code==409 and outcome=="FAIL" and isinstance(x,dict) and x.get("effect_authority") is False
                       and bool(x.get("code")) and bool(x.get("action")))
             if not valid and not rejected:
-                result={"outcome":"FAIL","code":"P5_READBACK_REQUIRED","action":"Recover exact SQL receipt.","effect_authority":False}
+                result={"outcome":"FAIL","code":"AUDIT_P5_READBACK_REQUIRED","action":"Recover exact SQL receipt.","effect_authority":False}
         if payload.get("op") == "agent_resolve":
             x = result.get("result")
             valid = (code == 200 and result.get("outcome") == "RESOLVED" and result.get("op") == "agent_resolve"

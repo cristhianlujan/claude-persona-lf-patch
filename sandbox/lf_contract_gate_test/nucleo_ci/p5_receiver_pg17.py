@@ -71,7 +71,7 @@ def qualify(root, query):
     stale=result(committed,material)
     query("UPDATE public.lf_operation_execution SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE execution_id=:'eid';",eid=before)
     reject=ret(before,stale)
-    chk("late_fence",reject.get("outcome")=="FAIL" and any(x.get("code")=="P5_FENCE_STALE" for x in reject.get("validation_report",{}).get("failures",[]))
+    chk("late_fence",reject.get("outcome")=="FAIL" and any(x.get("code")=="FRESHNESS_INVALIDATION_P5_FENCE_STALE" for x in reject.get("validation_report",{}).get("failures",[]))
         and row_count(before)==0,reject)
     print("P5B_FENCE "+json.dumps(reject),flush=True)
     report.raise_if_failed()

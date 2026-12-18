@@ -56,6 +56,14 @@ def run_local_bridge(root,cmd,live_validation=None,agent_migration=None,receiver
             if receiver_migration is not None:
                 # Same P5a state plus exact P5b migration. Fixture-only
                 # recorder adapter and race run in a separate clone.
+                schedule,=receiver_migration.parent.glob("*_lf_harness_lifecycle_dispatch_schedule_v1.sql")
+                material=schedule.read_text()
+                if query("SELECT to_regclass('private.lf_harness_dispatch_config_v1') IS NULL;").strip()=="t":
+                    query(material[material.index("CREATE TABLE private.lf_harness_dispatch_config_v1"):material.index("CREATE FUNCTION private.lf_harness_dispatch_tick_v1")])
+                query("""INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+                  VALUES('EXEC-DB-TRAIN-PR1-'||left(:'code',14)||'-R1','ACTUALIZACION_DB_LF','MIGRATION',:'code',
+                  'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
+                  '{"producer":"lf-migration-merge-train","pr":"1","train_run_id":"1","fixture_only":true}');""",code=receiver_migration.stem)
                 query(receiver_migration.read_text())
                 receiver_cmd=cmd.copy()
                 receiver_cmd[db_index]="p5b_"+uuid.uuid4().hex
