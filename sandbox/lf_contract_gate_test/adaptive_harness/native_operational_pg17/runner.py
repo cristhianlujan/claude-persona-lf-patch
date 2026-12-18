@@ -2739,12 +2739,25 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
     start = "Traceback (most recent call last):"
     if lines.count(start) != 1 or sum("##[error]" in line for line in lines) != 1:
         return False
+    # The P5b transport adds an opt-in route without changing bootstrap.
+    # Keep both independently source-pinned revisions; unknown hashes fail closed.
+    transport_path = "scripts/lf_profile_native_resume.py"
+    reviewed_transports = {
+        "cedc50b6bc6857f8619f1b62a869f11b07b146929755719f46050b19fc666fe4": (2175, 2220),
+        "961e89ffe1dfc52e78b84561c669dece3187338a517d845d3a5f84853f33d0dd": (2186, 2231),
+    }
+    transport_source = load_source(transport_path)
+    if not transport_source:
+        return False
+    frames = reviewed_transports.get(hashlib.sha256(transport_source.encode("utf-8")).hexdigest())
+    if frames is None:
+        return False
     pos = lines.index(start)
     if lines[pos:pos+8] != [
             start, 'File "<stdin>", line 3, in <module>',
-            'File "scripts/lf_profile_native_resume.py", line 2175, in from_environment',
+            f'File "{transport_path}", line {frames[0]}, in from_environment',
             'return cls()',
-            'File "scripts/lf_profile_native_resume.py", line 2220, in __init__',
+            f'File "{transport_path}", line {frames[1]}, in __init__',
             'raise ValueError("NATIVE_ISSUE_EVENT_BINDING_INVALID") from None',
             'ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID',
             '##[error]Process completed with exit code 1.']:
@@ -2756,8 +2769,6 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
     pins = {
         ".github/workflows/saly-creative-order-create-pg17.yml":
             "fc49641005e8875218ad5f7b0a9e79a20a0c6d00a7b7d3fb447dc4915fa1cbd1",
-        "scripts/lf_profile_native_resume.py":
-            "cedc50b6bc6857f8619f1b62a869f11b07b146929755719f46050b19fc666fe4",
         "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch":
             "55129fda659b74776b4f612ffa872d1fc6fa35db548aca94186a271d0d26d8a9",
     }
