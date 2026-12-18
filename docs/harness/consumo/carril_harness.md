@@ -786,6 +786,105 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 | `public.lf_execution_transition_decide_v1` (migración #6055, líneas 328–510); `harness_lifecycle.ts::handleHarnessLifecycle` | Transición oficial, G05 de CI, ocurrencia y recibo de decisión | Entrada de P4 tras recuperar contexto, antes de un despacho/juicio cognitivo. Verificar también el paso de consumo nativo; hook de transición solo no acredita todos los pasos. |
 | `runner.py::admitted_external_recovery`; `scripts/lf_profile_native_resume.py::harness_ci_dispatch_ticks`; #6058 | Recuperación acotada, sucesión y retorno | Reutilizar la ruta real y su presupuesto; no falsear un port disponible. La ruta D07c.3 entrega una orden CI, no una orden genérica de validación en vivo ya instalada. |
 
+### 1.10 P5 — Agente externo como componente (P5a; diseño #6070, seguimiento #6079)
+
+**Estado y límite:** candidato sobre P4 publicado (#6066, Train R50174060858 COMPLETED). Una migración `20261217224241_lf_harness_agent_component_v1.sql`, sin tablas nuevas, sin activaciones de producción. P5a no modifica owner/claim, dispatch/tick, lease, receptores ni continuaciones vigentes. La habilitación de nuevos carriles, la entrega del siguiente paso y el recibo G05 de resultado corresponden a P5b–d.
+
+#### 1.10.1 Declarar y calificar
+
+Usar la ruta gobernada de `private.lf_component_*`: proponer revisión AGENT, calificar la interfaz y activar mediante L09. No escribir las tablas directamente. `component_code` es identificador de datos; no se agrega ninguna rama por agente o por operación. La interfaz mayor 1 queda ligada a la huella exacta del contrato y de la revisión. Un cambio de descriptor es una nueva revisión, no una mutación de la activación.
+
+| Dato de `implementation` | Contrato |
+|---|---|
+| `schema_version` | `LF_HARNESS_AGENT_DESCRIPTOR_V1` |
+| `agent_type` | Identificador declarado, token no vacío |
+| `interface_major` | 1 (versión de interfaz que acepta el consumidor P5a) |
+| `formats.request`, `formats.result` | Listas de identificadores únicos no vacíos |
+| `compatible_lanes` | Lista única de carriles declarados por datos |
+| `receiver_ref` | Referencia tipada al receptor autorizado, nunca secreto ni URL arbitraria de callback |
+| `resume_supported` | Booleano, capacidad declarada de reanudación |
+
+El verificador de descriptor devuelve un `validation_report` con todos los dominios FAIL y acción desde `plataforma.nucleo_errores`. El trigger de revisión rechaza una forma o contrato inválido; L09 verifica calificación, revisión exacta, pin y vigencia. Declarar no autoriza efectos ni un nuevo lease.
+
+#### 1.10.2 Resolver por ejecución, carril y dueño
+
+`public.lf_harness_agent_resolve_v1(p_execution_id text, p_lane text, p_owner text, p_caller jsonb) → jsonb`; RPC **solo** service_role, por Edge autenticado. Ruta Issue → OIDC → `harness_lifecycle_v1`; cuerpo Issue:
+
+```json
+{"schema_version":"LF_HARNESS_LIFECYCLE_REQUEST_V1","op":"agent_resolve","execution_id":"<execution_id>","lane":"<lane>","owner":"<owner>"}
+```
+
+No enviar `p_caller`, calificación, componente ni autorización. Edge construye la identidad a partir de OIDC (método, repositorio, workflow_ref, SHA, run_id). SQL verifica ejecución activa, pin OPERATION_REVISION y pin OWNER_LANE vigente (hash del par carril/dueño); valida la identidad contra el manifiesto y resuelve exclusivamente una activación vigente calificada compatible. Se exige una sola coincidencia. No retorna material de componente a una solicitud ajena. Respuesta Edge HTTP 200 para RESOLVED; 409 para FAIL de resolución, 400/403 para entrada o ruta inválida. `effect_authority=false` siempre.
+
+| Campo SQL / `result` de Edge | Interpretación |
+|---|---|
+| `schema_version` | LF_HARNESS_AGENT_RESOLUTION_V1 |
+| `outcome`, `execution_id`, `lane` | RESOLVED o FAIL, identidad exacta |
+| `component` | Tipo, código, activation_id, revisión, contrato y descriptor si resuelto; null si FAIL |
+| `code`, `action`, `validation_report` | FAIL con todos los dominios observados; componente no evaluado si falla la autoridad. PASS y códigos null si resuelto. |
+| `effect_authority` | false; no concede autoridad, no escribe recibo, no cambia presupuesto |
+
+| Código de resolución | Acción |
+|---|---|
+| GOVERNANCE_APPROVAL_AGENT_EXECUTION_UNATTESTED | Recuperar ejecución y pin de admisión exactos. |
+| GOVERNANCE_APPROVAL_AGENT_CALLER_MISMATCH | Usar el carrier OIDC del manifiesto. |
+| GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH | Recuperar OWNER_LANE vigente y verificar su hash. |
+| GOVERNANCE_APPROVAL_AGENT_OWNER_MISMATCH | Recuperar el dueño exacto; no trasladar el claim. |
+| DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE | Registrar/calificar compatible por L09 y revalidar el mismo carril. |
+| DEPENDENCIES_AGENT_COMPONENT_AMBIGUOUS | Resolver ámbitos y activaciones gobernadas; no elegir arbitrariamente. |
+
+**Readback real de la campaña PG17.** [PASE R50178374463, job 154744470879](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50178374463/job/154744470879), HEAD `d28ab0f7`, terminal SUCCESS. Postgres 17 aislado; calificadores y activaciones de fixture, no producción. El marcador `P5A_PG17_RESPONSES` contiene los JSON completos; resultados:
+
+| Caso | Resultado | Componente/código | FAIL |
+|---|---|---|---:|
+| `revoked` | FAIL | `DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE` | 1 |
+| `ambiguous` | FAIL | `DEPENDENCIES_AGENT_COMPONENT_AMBIGUOUS` | 1 |
+| `variant_a` | RESOLVED | fixture-agent-a | 0 |
+| `variant_b` | RESOLVED | fixture-agent-b | 0 |
+| `unqualified` | FAIL | `DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE` | 1 |
+| `foreign_both` | FAIL | `GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH` | 2 |
+| `foreign_lane` | FAIL | `GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH` | 1 |
+| `foreign_owner` | FAIL | `GOVERNANCE_APPROVAL_AGENT_OWNER_MISMATCH` | 1 |
+| `foreign_caller` | FAIL | `GOVERNANCE_APPROVAL_AGENT_CALLER_MISMATCH` | 1 |
+| `bad_descriptor` | FAIL | API_DATA_CONTRACT_AGENT_DESCRIPTOR_INVALID | 9 |
+
+Respuestas SQL reales (sin transformar campos dentro de los objetos):
+
+**variant_a**
+
+```json
+{"code":null,"lane":"fixture:lane-a","action":null,"outcome":"RESOLVED","component":{"descriptor":{"formats":{"result":["fixture-result-a"],"request":["fixture-request-a"]},"agent_type":"fixture-type-a","receiver_ref":"fixture:receiver-a","schema_version":"LF_HARNESS_AGENT_DESCRIPTOR_V1","interface_major":1,"compatible_lanes":["fixture:lane-a"],"resume_supported":true},"activation_id":4,"component_code":"fixture-agent-a","component_type":"AGENT","contract_sha256":"2877884467077027433ee36d32371842eb5d604e59e6e4b0d6e175186bd703fa","revision_sha256":"a3c044a3f423ae57d0a0cfd153b4d1d365e50969d090d20a0e90d06ca1c1bd3d"},"execution_id":"ZZT-P5-a","schema_version":"LF_HARNESS_AGENT_RESOLUTION_V1","effect_authority":false,"validation_report":{"domains":{"lane":"PASS","owner":"PASS","caller":"PASS","component":"PASS","execution":"PASS"},"verdict":"PASS","failures":[],"failure_count":0,"domains_not_run":[]}}
+```
+
+**variant_b**
+
+```json
+{"code":null,"lane":"fixture:lane-b","action":null,"outcome":"RESOLVED","component":{"descriptor":{"formats":{"result":["fixture-result-b"],"request":["fixture-request-b"]},"agent_type":"fixture-type-b","receiver_ref":"fixture:receiver-b","schema_version":"LF_HARNESS_AGENT_DESCRIPTOR_V1","interface_major":1,"compatible_lanes":["fixture:lane-b"],"resume_supported":false},"activation_id":5,"component_code":"fixture-agent-b","component_type":"AGENT","contract_sha256":"cd900c164b4dbbf55f433d8263f99218a63803086bfe169503e411bfae986cf9","revision_sha256":"fd647f87eff3f0b1d17c18faec74e645c0cadeded563e1f9929f106bc0300b2d"},"execution_id":"ZZT-P5-b","schema_version":"LF_HARNESS_AGENT_RESOLUTION_V1","effect_authority":false,"validation_report":{"domains":{"lane":"PASS","owner":"PASS","caller":"PASS","component":"PASS","execution":"PASS"},"verdict":"PASS","failures":[],"failure_count":0,"domains_not_run":[]}}
+```
+
+**foreign_lane**
+
+```json
+{"code":"GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH","lane":"fixture:lane-b","action":"Recuperar el carril OWNER_LANE vigente y verificar su hash.","outcome":"FAIL","component":null,"execution_id":"ZZT-P5-a","schema_version":"LF_HARNESS_AGENT_RESOLUTION_V1","effect_authority":false,"validation_report":{"domains":{"lane":"FAIL","owner":"PASS","caller":"PASS","execution":"PASS"},"verdict":"FAIL","failures":[{"code":"GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH","action":"Recuperar el carril OWNER_LANE vigente y verificar su hash.","detail":{"domain":"lane"},"domain":"lane"}],"failure_count":1,"domains_not_run":["component"]}}
+```
+
+**foreign_owner**
+
+```json
+{"code":"GOVERNANCE_APPROVAL_AGENT_OWNER_MISMATCH","lane":"fixture:lane-a","action":"Recuperar el dueño exacto; no adquirir otro claim ni transferir autoridad.","outcome":"FAIL","component":null,"execution_id":"ZZT-P5-a","schema_version":"LF_HARNESS_AGENT_RESOLUTION_V1","effect_authority":false,"validation_report":{"domains":{"lane":"PASS","owner":"FAIL","caller":"PASS","execution":"PASS"},"verdict":"FAIL","failures":[{"code":"GOVERNANCE_APPROVAL_AGENT_OWNER_MISMATCH","action":"Recuperar el dueño exacto; no adquirir otro claim ni transferir autoridad.","detail":{"domain":"owner"},"domain":"owner"}],"failure_count":1,"domains_not_run":["component"]}}
+```
+
+**foreign_both**
+
+```json
+{"code":"GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH","lane":"fixture:lane-b","action":"Recuperar el carril OWNER_LANE vigente y verificar su hash.","outcome":"FAIL","component":null,"execution_id":"ZZT-P5-a","schema_version":"LF_HARNESS_AGENT_RESOLUTION_V1","effect_authority":false,"validation_report":{"domains":{"lane":"FAIL","owner":"FAIL","caller":"PASS","execution":"PASS"},"verdict":"FAIL","failures":[{"code":"GOVERNANCE_APPROVAL_AGENT_LANE_MISMATCH","action":"Recuperar el carril OWNER_LANE vigente y verificar su hash.","detail":{"domain":"lane"},"domain":"lane"},{"code":"GOVERNANCE_APPROVAL_AGENT_OWNER_MISMATCH","action":"Recuperar el dueño exacto; no adquirir otro claim ni transferir autoridad.","detail":{"domain":"owner"},"domain":"owner"}],"failure_count":2,"domains_not_run":["component"]}}
+```
+
+**Paridad y orden de capas comprobados:** `P5A_PG17_P4_PARITY` devolvió 23 casos P4 y cinco funciones legadas idénticas por SHA; `P5A_AGENT_PG17_PASS` verificó que los dos PASS alcanzaron el callback cognitivo y cada FAIL lo omitió. `P5A_DISPATCH_CLAIM_PARITY`: antes=después de #6058/#6066, REPAIR, DISPATCHED, intento 1/3, claim ajeno EMPTY, claim dueño CLAIMED, retorno ALLOW_WITH_UNDETERMINED / CI_REVALIDATED, BLOCK canónico por presupuesto y por plazo con sus códigos. El test Edge/Issue y su mirror sandbox pasaron. Receptor [R50178374295](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50178374295), [salida #6079](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6079#issuecomment-7823965477): D06 LEGACY, PASE TERMINAL_PASS, paquete `76b43bff8e396e78de60d44651a31a1edcea83d503a9dc6dce19ee5c66279ed3`, recibo `19fef36f8198347c4bbbd3e72efa4498732de8fe11f112686c33d03f27039302`; recorder leído. EVALUATE CONSUMED 1/1, recibo `1aa96bd1e8fef138aa416cb9a514813384e6a209f163eab6b8019866baf74929`, cursor nulo, lease cerrado, reparación D07 consumida 0 (no se emitió orden en esta corrida verde). La primera corrida ab23e11c falló antes del claim por G05 local; se corrigieron dos causas independientes en d28ab0f7, sin atribuirles un recibo D07 que no emitió el receptor. D07 canónico verificado por replay aislado, no como reparación productiva de este PR. No se afirma actividad de agentes en producción.
+
+**Siguiente lote:** P5b usa el mismo OWNER_LANE y registro al despachar el siguiente paso por el receptor autorizado. P5c consume el resultado G05 y la política del Núcleo; P5d acredita el E2E A/T (pasos autónomos/total), no se declara en P5a.
+
+
 ## 2. Esquemas compartidos
 
 - `ci-run-observation/v1`: G05 publicado #6037. Campos: evidence_schema_version (string), repository (string), pr (integer positivo), head_sha (40 hex), run_id (string numérico), run_attempt (integer), workflow_ref/check_name/status (string), conclusion (null o string terminal), created_at/observed_at (timestamp), validation_report (null o reporte FAIL completo). G05 valida antes de proyectar estado/edad. No es autoridad de hecho. Para observación válida y sujeto exacto, `observation_projection.g05.verified=true` y `subject_verified=true`; una forma válida con sujeto ajeno da `verified=true`, `subject_verified=false`. El rechazo por forma inválida no se transforma en PASS.

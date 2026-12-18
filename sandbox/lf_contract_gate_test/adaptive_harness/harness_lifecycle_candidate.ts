@@ -8,7 +8,7 @@ type Identity = { method?: string; repository?: string; run_id?: string; workflo
 type Respond = (body: Payload, status?: number) => Response;
 
 export const HARNESS_LIFECYCLE_ACTION = "harness_lifecycle_v1";
-const OPS = ["dispatch_status", "dispatch_claim", "owner_declare", "stage_context", "transition_decide", "artifact_ref"] as const;
+const OPS = ["dispatch_status", "dispatch_claim", "owner_declare", "stage_context", "transition_decide", "artifact_ref", "agent_resolve"] as const;
 const NATIVE_LANES = new Set(["GPT_NATIVE", "CLAUDE_NATIVE"]);
 const EVENTS = new Set(["ADMIT", "ENTER", "PRODUCE", "RESUME", "RETRY", "COMPLETE"]);
 const OWNER_RE = /^[A-Za-z0-9:._#-]{3,160}$/;
@@ -60,7 +60,7 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
   const op = typeof body.op === "string" ? body.op : "";
   const bad = (code: string, status = 400) => respond({ outcome: "BLOCKED", code, op }, status);
   if (!(OPS as readonly string[]).includes(op)) return bad("HARNESS_LIFECYCLE_OP_UNSUPPORTED");
-  if (!identity?.repository || !identity?.run_id) return bad("HARNESS_LIFECYCLE_OIDC_IDENTITY_REQUIRED", 403);
+  if (!identity?.repository || !identity?.run_id) return op === "agent_resolve" ? respond({outcome:"FAIL",op,code:"GOVERNANCE_APPROVAL_AGENT_CALLER_MISMATCH",action:"Recover verified OIDC identity.",effect_authority:false},403) : bad("HARNESS_LIFECYCLE_OIDC_IDENTITY_REQUIRED", 403);
   const exec = typeof body.execution_id === "string" ? body.execution_id : "";
   const step = typeof body.step_id === "string" ? body.step_id : "";
   const call = async (name: string, args: Payload) => {
@@ -77,6 +77,33 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
     if (op === "dispatch_claim") return await call("lf_harness_dispatch_claim_v1", { p_lane: lane, p_owner: owner });
     if (!EXEC_RE.test(exec)) return bad("HARNESS_LIFECYCLE_EXECUTION_ID_INVALID");
     return await call("lf_execution_owner_declare_v1", { p_execution_id: exec, p_lane: lane, p_owner: owner });
+  }
+  if (op === "agent_resolve") {
+    // P5a: read-only resolver; legacy owner_declare/dispatch_claim unchanged.
+    // Identity comes only from the verified transport. No caller descriptor, activation, or identity.
+    const fail=(code:string,action:string,status:number)=>respond({outcome:"FAIL",op,code,action,effect_authority:false},status);
+    const lane=typeof body.lane==="string"?body.lane:"";
+    const owner=typeof body.owner==="string"?body.owner:"";
+    if (Object.keys(body).some(k=>!["action","op","execution_id","lane","owner"].includes(k)) ||
+        !EXEC_RE.test(exec) || !/^[A-Za-z0-9_:@./-]{1,160}$/.test(lane) || !OWNER_RE.test(owner))
+      return fail("API_DATA_CONTRACT_AGENT_REQUEST_INVALID","Send only the exact execution, lane and owner.",400);
+    if (identity.method!=="GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1" ||
+        !identity.workflow_ref || !/^[0-9a-f]{40}$/.test(identity.workflow_sha??"") ||
+        !/^[0-9]{1,30}$/.test(identity.run_id))
+      return fail("GOVERNANCE_APPROVAL_AGENT_CALLER_MISMATCH","Recover the verified OIDC carrier identity.",403);
+    try {
+      const got=await rpc("lf_harness_agent_resolve_v1",{p_execution_id:exec,p_lane:lane,p_owner:owner,
+        p_caller:{method:identity.method,repository:identity.repository,workflow_ref:identity.workflow_ref,
+          workflow_sha:identity.workflow_sha,run_id:identity.run_id}});
+      const result=got.result;
+      if(got.error || !result || result.schema_version!=="LF_HARNESS_AGENT_RESOLUTION_V1" ||
+        result.execution_id!==exec || result.lane!==lane || result.effect_authority!==false ||
+        !["RESOLVED","FAIL"].includes(String(result.outcome)) ||
+        (result.outcome==="FAIL" && (result.component!==null || typeof result.code!=="string" || typeof result.action!=="string")) ||
+        (result.outcome==="RESOLVED" && (!obj(result.component)||obj(result.validation_report)?.verdict!=="PASS")))
+        return fail("DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE","Recover the exact resolver readback; do not dispatch.",409);
+      return respond({outcome:result.outcome,op,result,effect_authority:false},result.outcome==="RESOLVED"?200:409);
+    } catch { return fail("DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE","Recover the exact resolver readback; do not dispatch.",409); }
   }
   if (!EXEC_RE.test(exec)) return bad("HARNESS_LIFECYCLE_EXECUTION_ID_INVALID");
   if (op === "artifact_ref") {
