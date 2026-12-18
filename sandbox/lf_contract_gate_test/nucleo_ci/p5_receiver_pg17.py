@@ -27,6 +27,15 @@ def qualify(root, query):
         return int(query("SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id=:'eid';",eid=eid))
     eid="ZZT-P5B-RACE"
     setup(eid)
+    reserved=read("SELECT public.lf_execution_pin_produce_v1(:'eid','ARTIFACT','p5b:claim:999',repeat('d',64),'E1','{}');",eid=eid)
+    chk("enrolled_reserved_pin",reserved.get("code")=="API_DATA_CONTRACT_P5_PACKET_MISMATCH" and reserved.get("action"),reserved)
+    collision="ZZT-P5B-R2-COLLISION"
+    read("SELECT private.p5b_setup(:'eid',false);",eid=collision)
+    legacy=read("SELECT public.lf_execution_pin_produce_v1(:'eid','ARTIFACT','p5b:consumed:999',repeat('d',64),'E1','{}');",eid=collision)
+    refusal=read("SELECT public.lf_harness_agent_bind_v1(:'eid','fixture:p5b','fixture:owner',private.p5b_caller('9001'));",eid=collision)
+    chk("legacy_namespace_collision",legacy.get("outcome")=="PINNED" and refusal.get("outcome")=="FAIL"
+        and refusal.get("code")=="IDEMPOTENCY_CONCURRENCY_P5_RECEIVER_ACTIVE" and refusal.get("action")
+        and query("SELECT count(*) FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid' AND pin_kind='OWNER_LANE';",eid=collision).strip()=="0",refusal)
     old=read("SELECT public.lf_harness_dispatch_claim_v1('fixture:p5b','fixture:foreign');")
     chk("legacy_isolation",old["outcome"]=="EMPTY",old)
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:

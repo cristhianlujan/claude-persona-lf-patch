@@ -65,7 +65,7 @@ LANGUAGE sql STABLE AS $$
  'normative_outputs','[]'::jsonb))) END
 $$;
 
-CREATE FUNCTION private.p5b_setup(eid text) RETURNS jsonb LANGUAGE plpgsql AS $$
+CREATE FUNCTION private.p5b_setup(eid text, enroll boolean DEFAULT true) RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE r jsonb;
 BEGIN
  INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status,manifest)
@@ -76,6 +76,7 @@ BEGIN
  (eid,'STEP_CONTRACT_SET','P4_FIXTURE',private.lf_sha256_jsonb_v1(private.lf_step_contract_set_v1('P4_FIXTURE')),
  jsonb_build_object('steps',private.lf_step_contract_set_v1('P4_FIXTURE')),'E1'),
  (eid,'RULE_PACKAGE','GLOBAL',repeat('d',64),jsonb_build_object('at',clock_timestamp()),'E1');
+ IF NOT enroll THEN RETURN jsonb_build_object('outcome','FIXTURE_READY'); END IF;
  r:=public.lf_harness_agent_bind_v1(eid,'fixture:p5b','fixture:owner',private.p5b_caller('9001'));
  IF r->>'outcome' IS DISTINCT FROM 'BOUND' THEN RAISE EXCEPTION 'P5B_BIND %',r; END IF;
  INSERT INTO private.lf_harness_dispatch_v1(execution_id,operation_code,cursor_step,lane,classification)
