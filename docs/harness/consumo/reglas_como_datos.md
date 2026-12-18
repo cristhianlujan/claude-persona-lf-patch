@@ -1341,14 +1341,27 @@ Tras promoción inmediata exigir publicada, plazo_ok y en_sombra verdaderos, ETA
 Fuentes: [P1](../../../supabase/migrations/20261216230000_lf_nucleo_rules_as_data_p1_v1.sql), [P1b](../../../supabase/migrations/20261216232000_lf_nucleo_rules_as_data_p1b_v1.sql), [P2](../../../supabase/migrations/20261216234500_lf_nucleo_rules_as_data_oidc_v1.sql), [MN2](../../../supabase/migrations/20261210121000_lf_nucleo_plataforma_aplicabilidad_autonoma_v1.sql), [MN2 tests](../../../sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql), [estándar](../../lf_construction_standard_v1.md).
 
  
-## 6. P2c — productor de edad de espera CI (candidato sin activar)
+## 6. P2c — productor de edad de espera CI (calificado, activación candidata)
 
 **Alcance:** P4 publicado (`1201d459`); no modifica STALLED v1 / REJECTED v1
 ni sus versiones, juicios, sombra, plazos o códigos. #6075/#6076 promovidas
 (eventos 23038/23039, exigibles 31/12/2026 a las 22:18:21.615408Z y 22:19:26.680696Z).
 PENDING v1 devuelto por Claude (#6074). #6077/#6078 se despachan únicamente
-después del readback de la activación acreditada. Este PR registra vocabulario,
-revisión e interfaz, no calificación, activación ni publicación de reglas.
+después del readback de la activación acreditada. #6081 registró el productor y #6084 lo calificó. La activación requiere otro Train.
+
+### Activación y consulta
+
+Solo el Train ACTIVATE puede invocar `private.lf_fact_producer_activate_v1(p_code text,p_revision text,p_qualification uuid,p_train text) RETURNS bigint`. Usa `ci_wait_age_seconds`, revisión `f695016693ff9806baeb8f7b50f0573591da6407a351e6e5776c2d47e9237c7d`, recibo `b26bf9fc-eff1-43ee-929d-7a7bc7a43038` y ejecución actual del Train. La suite `296e1bf0-a85a-49df-a707-f622ac9896b5` tiene 18 PASS en #6084. El identificador devuelto queda vinculado exclusivamente a MODULO.D06. Verificar el estado COMPLETED y `manifest.lf_component_activation_readback_v1` junto con la fila y el pin vigentes antes de despachar reglas. El recibo incluye la revisión, hashes de contrato y definición, calificación, Train de origen, suite, alcance, ID y sonda sin ancla. Las pruebas aisladas no habilitan el consumo.
+
+El consumidor interno llama a `private.lf_d06_ci_wait_fact_v1(p_execution_id text,p_step_id text,p_run_id text) RETURNS jsonb`. Ejemplo reproducible de PG17 con el sujeto del ensayo y paso ajeno, una vez activo el pin:
+
+```sql
+SELECT private.lf_d06_ci_wait_fact_v1('ZZT-P4','different-step','9001')
+       #> '{resolved,ci_wait_age_seconds}';
+-- null JSON. Sin activación, la función completa devuelve NULL SQL.
+```
+
+Ante una excepción se revierte la transacción. Para `P2C_ACTIVATION_AUTHORITY_REQUIRED` comprobar el destino del Train. Para `P2C_ACTIVATION_SOURCE_DRIFT` cotejar contrato y función. Para `P2C_ACTIVATION_PROOF_MISMATCH` verificar la suite y #6084. Para `P2C_ACTIVATION_ALREADY_PRESENT` leer la activación existente y seguir sucesión. Para `P2C_ACTIVATION_READBACK_FAILED` revisar alcance, pin y sonda. Para `P2C_ACTIVATION_RECEIPT_CONFLICT` conciliar el manifiesto antes de reintentar.
 
 | API privada | Firma / contrato |
 |---|---|
