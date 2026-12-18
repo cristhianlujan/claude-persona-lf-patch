@@ -491,7 +491,8 @@ def replay_paths(relevant):
     # D07c.3 projection regression consumes the exact published P3b
     # transition. Replay the source even when only the test/consumer changes.
     if any(path.endswith(("/d06_p3b_transition_pg17.sql", "_lf_d06_live_validation_v1.sql",
-                          "/d06_live_pg17.py", "/d06_live_validation_pg17.sql")) for path in relevant):
+                          "/d06_live_pg17.py", "/d06_live_validation_pg17.sql",
+                          "_lf_front_a2_ekb_verified_findings_v1.sql")) for path in relevant):
         sources=list(MIG.glob("*_lf_d06_package_enforcement_v1.sql"))
         if len(sources)!=1:
             raise RuntimeError("D07_CI_ORDER_PREDECESSOR_NOT_UNIQUE: recover exact P3b source.")
@@ -499,6 +500,12 @@ def replay_paths(relevant):
     if any(path.endswith(("/d06_live_pg17.py", "/d06_live_validation_pg17.sql")) for path in relevant):
         source, = MIG.glob("*_lf_d06_live_validation_v1.sql")
         paths[source.name] = source
+    recorder_shadow_replay = any(path.endswith(("_lf_d06_recorder_shadow_v1.sql", "/d06_recorder_shadow_pg17.py", "/d06_recorder_shadow_pg17.sql")) for path in relevant)
+    if recorder_shadow_replay:
+        for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d07_ci_learning_v1.sql",
+                       "_lf_d06_live_validation_v1.sql", "_lf_d06_recorder_shadow_v1.sql"):
+            source, = MIG.glob("*" + suffix)
+            paths[source.name] = source
     exact_claim_replay = any(path.endswith("_lf_d07_dispatch_claim_exact_v1.sql") for path in relevant)
     if exact_claim_replay:
         for suffix in ("_lf_d06_package_enforcement_v1.sql","_lf_d07_ci_learning_v1.sql","_lf_d06_live_validation_v1.sql"):
@@ -880,7 +887,9 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             psql(name, dpig03_fixture.read_text())
         replayed_names = [p.name for p in replay]
         d07_learning_replayed = False
+        additional_learning = tuple(p for p in replay if p.name.endswith("_lf_front_a2_ekb_verified_findings_v1.sql"))
         live_validation = next((p for p in replay if p.name.endswith("_lf_d06_live_validation_v1.sql")), None)
+        recorder_shadow = next((p for p in replay if p.name.endswith("_lf_d06_recorder_shadow_v1.sql")), None)
         wait_age = next((p for p in replay if p.name.endswith('_lf_d06_ci_wait_age_producer_v1.sql')), None)
         agent_migration = next((p for p in replay if p.name.endswith("_lf_harness_agent_component_v1.sql")), None)
         exact_claim = next((p for p in replay if p.name.endswith("_lf_d07_dispatch_claim_exact_v1.sql")), None)
@@ -1736,8 +1745,11 @@ INSERT INTO transversal.decision_log VALUES
                     'applications',(SELECT jsonb_agg(to_jsonb(a) ORDER BY regla,nodo) FROM plataforma.nucleo_aplicaciones a),
                     'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM plataforma.nucleo_reglas r));"""
                 r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
-            if path in (live_validation, wait_age, agent_migration, exact_claim):
+            if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim):
                 # Executed below after #6058 on the full native clone.
+                continue
+            if path in additional_learning:
+                # Replay exact data with the actual writer on the full native clone.
                 continue
             if path.name.endswith("_lf_d07_ci_learning_v1.sql"):
                 # The reduced Núcleo DB has no full pipeline EKB writer substrate.
@@ -1745,7 +1757,7 @@ INSERT INTO transversal.decision_log VALUES
                 # with the original writer, gate-negative and idempotence readback.
                 # Do not replace the writer or omit migration execution.
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,exact_claim)
+                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim)
                 d07_learning_replayed = True
                 print("D07_LEARNING_MIGRATION_REPLAY_PASS exact_source=true isolated_clone=true",flush=True)
                 continue
@@ -2434,7 +2446,7 @@ END $normative_promote$;
             print("D06_P3B_DISPATCH_TICKS_PASS 5/5", flush=True)
             if not d07_learning_replayed:
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,exact_claim)
+                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim)
         # The authenticated native carrier can consume the exact same replay
         # without the synthetic P3 publications. The ordinary PASE path below
         # still runs every candidate and legacy test.
