@@ -150,7 +150,7 @@ def chain_blueprint(packet, chain):
         written = accept_copy(p["copy_request"], chain["copy_response"])
         reviewed = accept_language_review(language_review_packet(p["copy_request"], written),
                                           chain["language_review_response"])
-        strategy_request = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"))
+        strategy_request = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"))
     else:
         strategy_request = p["strategy_request"]
     strategy = accept_strategy(strategy_request, chain["strategy_response"])

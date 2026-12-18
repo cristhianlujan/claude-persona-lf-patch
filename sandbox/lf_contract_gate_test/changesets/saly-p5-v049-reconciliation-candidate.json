@@ -1,0 +1,15 @@
+{
+  "solution_ref": "saly-p5-v049-reconciliation-candidate",
+  "paths": {
+    "scripts/saly_creative_blueprint_handoff_v1.py": "RUNTIME_TESTING",
+    "scripts/saly_p5_chain_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py": "RUNTIME_TESTING",
+    "scripts/saly_p5_executor_v1.py": "RUNTIME_TESTING",
+    "supabase/functions/lf-profiles-governance-caller-v1/saly_p5_executor.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/saly_p5_executor_test.ts": "SUPABASE_FUNCTION",
+    "supabase/migrations/20261218160000_lf_saly_p5_identity_reconciliation_v049_v1.sql": "MIGRATION",
+    "scripts/test_saly_p5_chain_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/saly_p5_executor/run_saly_p5_executor_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-p5-v049-reconciliation-candidate.json": "CHANGESET_MANIFEST"
+  }
+}

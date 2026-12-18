@@ -27,6 +27,7 @@ import saly_p5_chain_v1 as chain  # noqa: E402
 
 RUN_SCHEMA = "LF_SALY_P5_RUN_REQUEST_V1"
 STEP_SCHEMA = "LF_SALY_P5_STEP_REQUEST_V1"
+CONTEXT_ACTION = "saly_p5_context_v1"
 BEGIN_ACTION = "saly_p5_begin_v1"
 STATE_ACTION = "saly_p5_state_v1"
 STEP_ACTION = "saly_p5_step_record_v1"
@@ -85,7 +86,11 @@ def _blocked(phase, code, **extra):
 
 
 def begin(text, call):
-    state = chain.start(text)
+    context_code, context_reply = call({"action": CONTEXT_ACTION})
+    if not _ok(context_code, context_reply) or not isinstance(context_reply.get("snapshot"), dict):
+        return _blocked("SALY_P5_BEGIN", "SALY_P5_IDENTITY_CONTEXT_NOT_READ",
+                        http_status=context_code, reply=context_reply), 1
+    state = chain.start(text, context_reply["snapshot"])
     step = chain.replay(state)
     if step["stage"] != "COPY":
         return _blocked("SALY_P5_BEGIN", "SALY_P5_FIRST_STAGE_NOT_COPY"), 1

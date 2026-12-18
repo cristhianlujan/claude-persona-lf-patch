@@ -26,6 +26,7 @@ DB = os.environ.get("SALY_P5_TEST_DB", "saly_p5_executor_test")
 SUBSTRATE = ROOT / "supabase/tests/saly_p5_executor_substrate_pg17.sql"
 MIGRATION, = (ROOT / "supabase/migrations").glob("*_lf_saly_p5_executor_v1.sql")
 FIXTURE = ROOT / "sandbox_runs/saly_v04_final/saly_p5_run_v1_convenio_state.json"
+RECONCILIATION, = (ROOT / "supabase/migrations").glob("*_lf_saly_p5_identity_reconciliation_v049_v1.sql")
 CALLER = {"method": "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",
           "scope": "PROFILE_NATIVE_CONTINUATION_ONLY",
           "repository": "cristhianlujan/claude-persona-lf-patch",
@@ -63,6 +64,8 @@ def rpc(fn, *args):
 def edge(payload):
     """Local stand-in for the Edge: same envelopes and RPC names as saly_p5_executor.ts."""
     action = payload.get("action")
+    if action == executor.CONTEXT_ACTION and set(payload) == {"action"}:
+        return rpc("lf_saly_p5_context_v1", lit(CALLER))
     if action == executor.BEGIN_ACTION and set(payload) == {"action", "request"}:
         return rpc("lf_saly_p5_begin_v1", lit(payload["request"]), lit(CALLER))
     if action == executor.STATE_ACTION and set(payload) == {"action", "execution_id"}:
@@ -134,6 +137,36 @@ def one(sql):
     return psql(sql).stdout.strip()
 
 
+def seed_identity_catalog():
+    catalog = ROOT / "tests/pg17"
+    psql("BEGIN;\n" + (catalog / "p5_catalog_tables.sql").read_text() +
+         "\n" + (catalog / "p5_catalog_guards.sql").read_text() + """
+        INSERT INTO saly.proyecto(codigo,nombre,fase,estado) VALUES('SALY-001','Synthetic SALY','TEST','TEST');
+        INSERT INTO saly.identity_elements(project_id,code,family,value_type,name,status)
+        SELECT p.id,x.code,'COLOR','COLOR',x.code,'ACTIVE' FROM saly.proyecto p CROSS JOIN
+        (VALUES ('color.brand.primary'),('color.action.primary.bg')) x(code);
+        INSERT INTO saly.identity_versions(element_id,version_number,value_json,approval_status,valid_from,approval_reference)
+        SELECT id,1,jsonb_build_object('value',CASE code WHEN 'color.brand.primary' THEN '#00C853' ELSE '#008200' END),
+          'APPROVED',now()-interval '1 day','SYNTHETIC_TEST_ONLY' FROM saly.identity_elements;
+        INSERT INTO visual.standards(brand_code,standard_code,kind) VALUES('SALY','SALY_P4_MASTER_V046','BRAND');
+        COMMIT;
+    """)
+    for version in ("0.4.8","0.4.9"):
+        name = "saly_design_tokens_v" + version.replace(".","") + ".w3c.json"
+        manifest = json.loads((ROOT / "sandbox_runs/saly_v04_final" / name).read_text())
+        psql(f"""INSERT INTO visual.standard_versions(standard_id,brand_code,kind,version,parent_version_id,manifest_json,state)
+           SELECT s.id,'SALY','BRAND','{version}',(SELECT v.id FROM visual.standard_versions v WHERE v.version='0.4.8'),
+                  {lit(manifest)},'CANDIDATE' FROM visual.standards s WHERE s.standard_code='SALY_P4_MASTER_V046';""")
+    psql("""INSERT INTO saly.creative_context_sets(project_id,code,version_label,mode,state,provenance)
+        SELECT p.id,'SALY_P4_CANDIDATE_CTX',v.version,'EXPLORE','DRAFT',
+          jsonb_build_object('standard_version_id',v.id,'manifest_sha256',v.manifest_sha256,
+                            'scope','PUBLIC_SOURCE_SANDBOX_NON_EFFECT')::text
+        FROM saly.proyecto p CROSS JOIN visual.standard_versions v;
+        INSERT INTO saly.creative_context_tokens(context_set_id,identity_version_id,role,value_sha256)
+        SELECT c.id,v.id,'OFFICIAL',encode(extensions.digest(v.value_json::text,'sha256'),'hex')
+        FROM saly.creative_context_sets c CROSS JOIN saly.identity_versions v;""")
+
+
 def main():
     psql(f"DROP DATABASE IF EXISTS {DB};", db="postgres")
     psql(f"CREATE DATABASE {DB};", db="postgres")
@@ -163,8 +196,22 @@ def main():
                   + body + "\nROLLBACK;", ok=False)
     check("declaration_drift_detected", "SALY_P5_DECLARATION_DRIFT" in tamper.stderr, tamper.stderr.strip()[:120])
 
+    seed_identity_catalog()
+    psql(RECONCILIATION.read_text(encoding="utf-8"))
+    context_status, context_reply = rpc("lf_saly_p5_context_v1", lit(CALLER))
+    check("database_identity_snapshot_049", context_status == 200 and context_reply["snapshot"]["version"] == "0.4.9")
+    snapshot = context_reply["snapshot"]
     fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
     text = fixture["request"]
+    candidate = chain.start(text, snapshot)
+    check("legacy_048_replay_preserved", chain.replay(fixture)["stage"] == "IMAGE_PROMPT")
+    forged = deepcopy(candidate)
+    forged["sources"]["identity_snapshot"]["context_id"] += 1000
+    denied = rpc("lf_saly_p5_begin_v1", lit({"request_text":text,"state":forged,
+        "next":{"stage":"COPY","request":chain.replay(candidate)["request"]}}), lit(CALLER))
+    check("forged_DB_context_rejected", denied[0] == 409 and denied[1]["code"] == "SALY_P5_IDENTITY_SOURCE_DRIFT", denied)
+    check("legacy_new_begin_rejected", rpc("lf_saly_p5_begin_v1", lit({"request_text":text,"state":chain.start(text),
+        "next":{"stage":"COPY","request":chain.replay(candidate)["request"]}}), lit(CALLER))[0] == 409)
     bad_caller = dict(CALLER, scope="INPUT_GOVERNANCE_RECURATION_ONLY")
     r = psql(f"SET ROLE service_role; SELECT public.lf_saly_p5_begin_v1('{{}}'::jsonb, {lit(bad_caller)});", ok=False)
     check("wrong_oidc_scope_refused", "SALY_P5_CALLER_INVALID" in r.stderr)
@@ -203,6 +250,11 @@ def main():
         order += [("ART_BLUEPRINT", attempt["art_response"]), ("SPECIALIZED_REVIEW", attempt["review_response"])]
     seen = []
     for stage, response in order:
+        response = deepcopy(response)
+        pending = chain.replay(candidate)
+        require_stage = pending["request"]["sha256"]
+        response["request_sha256"] = require_stage
+        chain.answer(candidate, response)
         r, c = send(stage, response)
         seen.append(f"{stage}->{r.get('next_stage')}")
         check(f"accepted_{stage}_{len(seen)}", c == 0 and r["outcome"] == "ACCEPTED" and r["status"] == "RECORDED", r)
@@ -212,11 +264,13 @@ def main():
                                      "ART_BLUEPRINT->SPECIALIZED_REVIEW", "SPECIALIZED_REVIEW->None"], seen)
 
     row = json.loads(one(f"SELECT jsonb_build_object('status',status,'completed',completed_at IS NOT NULL,'seq',checkpoint_seq,'cp',checkpoint_payload)::text FROM public.lf_operation_execution WHERE execution_id='{xid}'"))
-    expected = chain.replay(fixture)["result"]
+    expected = chain.replay(candidate)["result"]
     check("run_completed", row["status"] == "COMPLETED" and row["completed"], row["status"])
     check("stored_prompt_is_the_checked_prompt", row["cp"]["image_prompt"] == expected)
-    check("stored_state_equals_fixture_answers", row["cp"]["state"]["answers"] == fixture["answers"]
-          and row["cp"]["state"]["attempts"] == fixture["attempts"])
+    check("stored_prompt_identity_bound", expected["payload"]["identity_binding"]["manifest_sha256"] == snapshot["manifest_sha256"]
+          and expected["payload"]["identity_binding"]["context_id"] == snapshot["context_id"])
+    check("stored_state_equals_fixture_answers", row["cp"]["state"] == candidate
+          and row["cp"]["state"]["sources"]["identity_snapshot"] == snapshot)
     steps = json.loads(one(f"SELECT jsonb_agg(jsonb_build_array(step_order,step_id,status,jsonb_array_length(coalesce(evidence_payload->'attempts','[]'))) ORDER BY step_order)::text FROM public.lf_operation_execution_steps WHERE execution_id='{xid}'"))
     check("step_rows", steps == [[0, "init", "STEP_ACCEPTED", 0], [10, "copy", "STEP_ACCEPTED", 2],
                                  [20, "language_review", "STEP_ACCEPTED", 1], [30, "strategy", "STEP_ACCEPTED", 1],

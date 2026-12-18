@@ -4,7 +4,8 @@
 Used by the governed P5 executor (scripts/saly_p5_executor_v1.py), which runs in GitHub
 Actions on the profile executor's Issue/OIDC/Edge lane and keeps the run in Supabase.
 This module has no CLI, database or network. The company profile and the logo come from
-the pinned order file and the identity from the pinned design tokens (read only). Every
+the pinned order file. New governed runs use a database identity snapshot; historical
+V1 replays keep the original 0.4.8 file pin. Every
 stage answer is validated by the existing accept_* function of that stage; nothing here
 replaces or relaxes a control. A failing answer is not stored.
 
@@ -27,7 +28,7 @@ from saly_creative_contract_v4 import require, canonical  # noqa: E402
 from saly_creative_blueprint_handoff_v1 import (  # noqa: E402
     identity_context, request_art_exploration, accept_art_exploration, request_art_selection,
     accept_art_selection, request_blueprint, accept_blueprint, review_blueprint_cycle,
-    bind_reviewed_identity, seal, BLUEPRINT_REVIEW_MAX_ATTEMPTS)
+    bind_reviewed_identity, seal, p5_database_identity, verify_reviewed_render_binding, BLUEPRINT_REVIEW_MAX_ATTEMPTS)
 from saly_visual_director_v44 import strategy_packet, accept_strategy  # noqa: E402
 from saly_copywriter_v1 import accept_copy, ORDER_LIMITS, SLOT_LIMITS  # noqa: E402
 from saly_language_review_v1 import language_review_packet, accept_language_review  # noqa: E402
@@ -73,11 +74,20 @@ def order_from_request(text):
 
 def chain_packet(state):
     """Same packet the harness builds from an order file (bridge.copy_chain_request)."""
-    raw, sha = _read(IDENTITY_PATH)
-    require(sha == state["sources"]["identity_sha256"], "P5_IDENTITY_SOURCE_CHANGED")
-    require(_read(ORDER_PATH)[1] == state["sources"]["order_sha256"], "P5_ORDER_SOURCE_CHANGED")
+    sources = state["sources"]
+    require(_read(ORDER_PATH)[1] == sources["order_sha256"], "P5_ORDER_SOURCE_CHANGED")
     order = order_from_request(state["request"])
-    identity = identity_context(raw, sha, logo_asset=order["logo_asset"])
+    if "identity_snapshot" in sources:
+        snapshot = sources["identity_snapshot"]
+        require(snapshot.get("manifest_sha256") == sources["identity_sha256"]
+                and hashlib.sha256(canonical(snapshot)).hexdigest() == sources.get("identity_snapshot_sha256"),
+                "P5_IDENTITY_SNAPSHOT_CHANGED")
+        identity = p5_database_identity(snapshot, logo_asset=order["logo_asset"])
+    else:
+        # Historical and offline V1 states keep their immutable 0.4.8 file pin.
+        raw, sha = _read(IDENTITY_PATH)
+        require(sha == sources["identity_sha256"], "P5_IDENTITY_SOURCE_CHANGED")
+        identity = identity_context(raw, sha, logo_asset=order["logo_asset"])
     return _bridge()["copy_chain_request"](order, identity)
 
 
@@ -97,7 +107,7 @@ def replay(state):
         return {"stage": "LANGUAGE_REVIEW", "request": lr}
     reviewed = accept_language_review(lr, a["language_review_response"])
     require(a["language_review_response"]["verdict"] != "RETURN_TO_COPY", "P5_RETURNED_TO_COPY")
-    sr = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"))
+    sr = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"))
     if "strategy_response" not in a:
         return {"stage": "STRATEGY", "request": sr}
     strategy = accept_strategy(sr, a["strategy_response"])
@@ -152,7 +162,8 @@ SLOT_NAMES = {"label": "Categoría", "kicker": "Antetítulo", "headline": "Prime
               "cta": "Botón de acción", "helper": "Condición"}
 ALIGN = {"left": "alineado a la izquierda", "right": "alineado a la derecha", "center": "centrado"}
 CTA_MODES = {"FILLED": "botón de color sólido", "OUTLINE": "botón con contorno y sin relleno",
-             "STRIP": "franja de color", "EDITORIAL": "texto de acción sin caja"}
+             "STRIP": "franja de color", "EDITORIAL": "texto de acción sin caja",
+             "ACCENT_FILLED": "botón de color sólido"}
 
 
 def _name(spec):
@@ -163,12 +174,30 @@ def _name(spec):
     return SLOT_NAMES[spec["copy_keys"][0]]
 
 
+def cta_prompt_look(treatment, colors):
+    mode = treatment.get("mode")
+    if mode == "ACCENT_FILLED":
+        require(set(colors) == {"lime", "ink"} and colors["lime"] == "#B8F227"
+                and colors["ink"] == "#0F1E2E", "P5_CTA_ACCENT_ROLES")
+        background, foreground = colors["lime"], colors["ink"]
+    else:
+        require("cta" in colors and colors["cta"] == "#008200", "P5_CTA_COLOR")
+        background, foreground = colors["cta"], colors.get("on_cta")
+    return (CTA_MODES.get(mode, "botón") + f" {_hex(background)}"
+            + (f" con texto {_hex(foreground)}" if foreground is not None else "")
+            + (f" y esquinas redondeadas de {treatment['radius_px']} px" if treatment.get("radius_px") else ""))
+
+
 def image_prompt(bound):
     """Approved, identity-bound plan -> one prompt for GPT's native image generator."""
     p = bound["payload"]
     require(bound == seal(p) and p["state"] == "IDENTITY_BOUND_RESOURCES_PENDING"
             and p["preventive_review_cycle"]["payload"]["state"] == "BLUEPRINT_REVIEW_PASS",
             "P5_PROMPT_NEEDS_APPROVED_PLAN")
+    identity = p["identity_source"]
+    new_direction = identity.get("art_direction", {}).get("p05_restrictions")
+    if new_direction is not None:
+        verify_reviewed_render_binding(bound)
     plan = p["plan"]
     bp = plan["blueprint"]
     specs = {s["id"]: s for s in bp["layer_specs"]}
@@ -187,6 +216,8 @@ def image_prompt(bound):
         "Foco visual: " + direction["visual_impact"],
         "Elementos, del fondo hacia adelante, con medidas desde la esquina superior izquierda:",
     ]
+    if new_direction is not None:
+        lines.insert(2, "Criterios de identidad: " + new_direction["instruction"])
     texts = []
     for lid in order:
         s, b = specs[lid], bindings[lid]
@@ -205,9 +236,7 @@ def image_prompt(bound):
             if "cta_treatment" in s or s["kind"] == "cta":
                 t = s.get("cta_treatment", {"mode": "FILLED", "radius_px": None})
                 c = b["colors"]
-                look = (CTA_MODES.get(t.get("mode"), "botón") + f" {_hex(c.get('cta'))}"
-                        + (f" con texto {_hex(c['on_cta'])}" if "on_cta" in c else "")
-                        + (f" y esquinas redondeadas de {t['radius_px']} px" if t.get("radius_px") else ""))
+                look = cta_prompt_look(t, c)
             else:
                 look = "color " + ", ".join(_hex(v) for v in b["colors"].values())
             lines.append(head + f"texto exacto «{literal}». {look[0].upper() + look[1:]}; {fmt}. " + s["instruction"])
@@ -234,13 +263,21 @@ def image_prompt(bound):
     logo = next(i for i, s in specs.items() if s["kind"] == "logo")
     return seal({"schema": PROMPT, "target": "GPT_NATIVE_IMAGE_GENERATOR", "prompt": prompt,
                  "texts": texts, "logo_attachment": bindings[logo].get("resource_locator"), "checks": checks,
-                 "bound_sha256": bound["sha256"], "render_executed": False, "effect_authority": False})
+                 "bound_sha256": bound["sha256"], "render_executed": False, "effect_authority": False,
+                 **({"identity_binding": {k: identity[k] for k in (
+                     "standard_version_id", "context_id", "manifest_sha256", "manifest_revision", "snapshot_sha256")}}
+                    if new_direction is not None else {})})
 
 
-def start(text):
-    state = {"schema": STATE, "request": text,
-             "sources": {"order_sha256": _read(ORDER_PATH)[1], "identity_sha256": _read(IDENTITY_PATH)[1]},
-             "answers": {}, "attempts": []}
+def start(text, identity_snapshot=None):
+    sources = {"order_sha256": _read(ORDER_PATH)[1]}
+    if identity_snapshot is None:
+        sources["identity_sha256"] = _read(IDENTITY_PATH)[1]
+    else:
+        sources.update(identity_sha256=identity_snapshot["manifest_sha256"],
+                       identity_snapshot=deepcopy(identity_snapshot),
+                       identity_snapshot_sha256=hashlib.sha256(canonical(identity_snapshot)).hexdigest())
+    state = {"schema": STATE, "request": text, "sources": sources, "answers": {}, "attempts": []}
     chain_packet(state)
     return state
 
