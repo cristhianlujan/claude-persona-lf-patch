@@ -3,7 +3,7 @@
 ## 0. Encabezado
 
 **Pieza:** Núcleo normativo / reglas como datos (PDP y PEP).  
-**Documento:** v2.3 · 2026-12-17, Lima. P2c: juicios registrados, dos promociones en sombra y corrección de espera indeterminada preparada.
+**Documento:** v2.4 · 2026-12-18, Lima. P2c: productor activo, dos promociones en sombra y dos candidatas con recibos G05 pendientes de juicio independiente.
 **Origen publicado:** #5698 merge 52e816f4 (paquete), #6031 merge 7b0761ef, #6032 merge 7e1a552e, #6033 merge 406f80f9.  
 **Control de auditoría 9:** plantilla obligatoria. Cada PR siguiente que modifique esta pieza actualiza esta referencia, estados y evidencia en su mismo diff. No aprobar sin documentación de consumo.
 
@@ -43,7 +43,7 @@ Mandato del dueño: promover únicamente STALLED y REJECTED tras PASS, corregir 
 | ENF_CI_REJECTED v1 | [#6073](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6073) | 23036 / 95 | JUICIO_REGISTRADO · PASS |
 | ENF_CI_PENDING v1 | [#6074](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6074) | 23037 / 96 | JUICIO_REGISTRADO · DEVOLVER |
 
-Los juicios son CLAUDE, INDEPENDIENTE, revisor_es_productor=false, sobre los package_sha256 del primer corte; PENDING v1 se mantiene candidata, sin aprobación. CAL_ACCIONABLE y COH_EFECTO=0 por UNDETERMINED sin plazo. Los dos PASS se promovieron con payload vacío; no se necesitó decisión MANUAL. Los recibos G05 se cotejaron con los eventos y los hashes persistidos.
+Los juicios son CLAUDE, INDEPENDIENTE, revisor_es_productor=false, sobre los package_sha256 del primer corte; PENDING v1 permanecía candidata al corte, sin aprobación; la revisión v2 del 18/12 la deja DESCARTADA, preservando su juicio. CAL_ACCIONABLE y COH_EFECTO=0 por UNDETERMINED sin plazo. Los dos PASS se promovieron con payload vacío; no se necesitó decisión MANUAL. Los recibos G05 se cotejaron con los eventos y los hashes persistidos.
 
 | Regla/versión | Issue / run | Disposición / evento | publicada_desde UTC | exigible_desde UTC | plazo_ok / en_sombra |
 |---|---|---|---|---|---|
@@ -148,11 +148,11 @@ Readback: PUBLICADA, ETAPA.ADMISION/HEREDA, ambas fechas exactas +14 días; no s
 }
 ```
 
-#### Reparación de PENDING: bloqueo de productor acreditado, no falsa propuesta
+#### Reparación de PENDING: diagnóstico histórico y preparación (17/12)
 
-- En catálogo vivo solo existen `ci_observation_state` y `ci_run_age_seconds` para CI. `private.lf_ci_run_observation_facts_v1` (#6037, `supabase/migrations/20261217035505_lf_nucleo_ci_observation_v1.sql`) deja age0 NULL para evidencia ausente, inválida, sujeto distinto y terminal sin veredicto PASE. No sustituirlo por 0, ni fingir que `UNDETERMINED AND ci_run_age_seconds >= umbral` funciona.
+- Al corte histórico, en catálogo vivo solo existían `ci_observation_state` y `ci_run_age_seconds` para CI. `private.lf_ci_run_observation_facts_v1` (#6037, `supabase/migrations/20261217035505_lf_nucleo_ci_observation_v1.sql`) deja age0 NULL para evidencia ausente, inválida, sujeto distinto y terminal sin veredicto PASE. No sustituirlo por 0, ni fingir que `UNDETERMINED AND ci_run_age_seconds >= umbral` funciona.
 - P3b (#6055) ya tiene deadline acotado, backoff y salida D07 por `lf_d06_transition_ci_v1`: no ampliar la espera del carrier. El origen disponible para una edad de espera verificable es `private.lf_execution_transition_receipts_v1.recorded_at`, identidad/ocurrencia/run exactos, verificación de receipt_sha256 y reloj del servidor. Un primer tick debe persistir ancla; ticks/reintentos del mismo episodio conservan ancla, no reinician por lectura fallida. Una observación extranjera no puede fijar el reloj. Si falta ancla no se declara PASS; se conserva la salida acotada ya instalada.
-- Declaración candidata, **no aplicada**, sin nuevas tablas, mismo vocabulario/parametrización. La puerta #6033/#6041 ofrece solo proponer/juzgar/promover/deprecar; no hay operación de registro de hechos por Issue. El control 4 de `nucleo_regla_proponer_v1` rechaza hechos fuera del vocabulario. Aplicar solo por ACTUALIZACION_DB_LF → migración clasificada → PASE/PG17 → Train, coordinada con #6066 (P4 sustituye la transición D06); no escritura directa. No basta registrar el catálogo: acreditar el productor y su compatibilidad antes de juicio/promoción.
+- Declaración candidata al 17/12, **entonces no aplicada**; publicada después por #6081, calificada por #6084 y activada por #6085 (ver §6), sin nuevas tablas, mismo vocabulario/parametrización. La puerta #6033/#6041 ofrece solo proponer/juzgar/promover/deprecar; no hay operación de registro de hechos por Issue. El control 4 de `nucleo_regla_proponer_v1` rechaza hechos fuera del vocabulario. Aplicar solo por ACTUALIZACION_DB_LF → migración clasificada → PASE/PG17 → Train, coordinada con #6066 (P4 sustituye la transición D06); no escritura directa. No basta registrar el catálogo: acreditar el productor y su compatibilidad antes de juicio/promoción.
 ```sql
 -- Propuesta de datos, NO ejecutar directamente.
 INSERT INTO plataforma.nucleo_hechos(codigo,tipo_dato,unidad,descripcion)
@@ -164,7 +164,7 @@ VALUES ('TIMEOUT_RETRY','ci_wait_age_seconds','CURADO');
 ```
 - Revisión compatible de productor/resolución: no cambiar semántica de ci_run_age_seconds ni versiones STALLED/REJECTED; ci_wait_age_seconds=ci_run_age_seconds para NONTERMINAL; para UNDETERMINED, elapsed desde ancla persistida del mismo episodio. Sin valor válido → ruta fail-closed con deadline/acción D07 existente, nunca permiso. El plan P4 ya modifica public.lf_execution_transition_decide_v1; no modificar su rama. Calificar la extensión del productor sobre la revisión que resulte del frente P4, con pruebas SQL de evidencia ausente, intento distinto, primer tick y continuidad, frontera -1/0/+1, regresión no terminal y PASE exacto, sin reset ni nueva autoridad. Antes de promover ambas reglas, exigir recibos G05 de propuesta, juicio independiente real, y readback del hecho/productor.
 
-| Issue preparado | Regla y pin | Efecto / condición | Estado |
+| Issue preparado al 17/12 | Regla y pin | Efecto / condición | Estado histórico (estado vivo en §6) |
 |---|---|---|---|
 | [#6077](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6077) | ENF_CI_PENDING REVISION v2; expected_version=1, expected_hash=package de #6067, hash_anterior=version de #6067 | ESPERAR si NONTERMINAL o UNDETERMINED y ci_wait_age_seconds < parámetro | CUERPO RAW PREPARADO, no etiquetado, no CANDIDATA |
 | [#6078](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6078) | ENF_CI_UNDETERMINED_EXPIRED NUEVA, expected_version=0, expected_hash=null | CORREGIR si UNDETERMINED y ci_wait_age_seconds >= parámetro | CUERPO RAW PREPARADO, no etiquetado, no CANDIDATA |
@@ -1491,5 +1491,64 @@ Tras promoción inmediata exigir publicada, plazo_ok y en_sombra verdaderos, ETA
 | v2.1 | #6043 / este commit | Respuestas reales recuperadas de logs, sin proyección de campos superiores; capturas no disponibles marcadas pendientes con receta de recuperación. |
 | v2.2 | P2c · #6067–6069 | Propuestas y recibos cotejados con Actions y Núcleo. |
 | v2.3 | #6071 · #6072–#6078 | Juicios, dos promociones AUTO con fechas/recibos íntegros; dos cuerpos de propuesta preparados, bloqueo real de hecho/productor. |
+| v2.4 | #6085 / #6077–#6078 | ACTIVATE publicado y leído; dos candidatas nuevas con recibos G05; juicios/promociones pendientes. |
 
 Fuentes: [P1](../../../supabase/migrations/20261216230000_lf_nucleo_rules_as_data_p1_v1.sql), [P1b](../../../supabase/migrations/20261216232000_lf_nucleo_rules_as_data_p1b_v1.sql), [P2](../../../supabase/migrations/20261216234500_lf_nucleo_rules_as_data_oidc_v1.sql), [MN2](../../../supabase/migrations/20261210121000_lf_nucleo_plataforma_aplicabilidad_autonoma_v1.sql), [MN2 tests](../../../sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql), [estándar](../../lf_construction_standard_v1.md).
+
+ 
+## 6. P2c — productor de edad de espera CI (activo)
+
+**Alcance:** P4 publicado (`1201d459`); no modifica STALLED v1 / REJECTED v1
+ni sus versiones, juicios, sombra, plazos o códigos. #6075/#6076 promovidas
+(eventos 23038/23039, exigibles 31/12/2026 a las 22:18:21.615408Z y 22:19:26.680696Z).
+PENDING v1 devuelto por Claude (#6074), DESCARTADA por sucesión del 18/12. #6081 registró el productor, #6084 lo calificó y #6085 lo activó. #6077/#6078 despachadas solo después del readback de la activación. Ambas CANDIDATA, ni publicadas ni exigibles.
+
+### Activación y consulta
+
+Solo el Train ACTIVATE puede invocar `private.lf_fact_producer_activate_v1(p_code text,p_revision text,p_qualification uuid,p_train text) RETURNS bigint`. Usa `ci_wait_age_seconds`, revisión `f695016693ff9806baeb8f7b50f0573591da6407a351e6e5776c2d47e9237c7d`, recibo `b26bf9fc-eff1-43ee-929d-7a7bc7a43038` y ejecución actual del Train. La suite `296e1bf0-a85a-49df-a707-f622ac9896b5` tiene 18 PASS en #6084. El identificador devuelto queda vinculado exclusivamente a MODULO.D06. Verificar el estado COMPLETED y `manifest.lf_component_activation_readback_v1` junto con la fila y el pin vigentes antes de despachar reglas. El recibo incluye la revisión, hashes de contrato y definición, calificación, Train de origen, suite, alcance, ID y sonda sin ancla. Las pruebas aisladas no habilitan el consumo.
+
+El consumidor interno llama a `private.lf_d06_ci_wait_fact_v1(p_execution_id text,p_step_id text,p_run_id text) RETURNS jsonb`. Ejemplo reproducible de PG17 con el sujeto del ensayo y paso ajeno, una vez activo el pin:
+
+```sql
+SELECT private.lf_d06_ci_wait_fact_v1('ZZT-P4','different-step','9001')
+       #> '{resolved,ci_wait_age_seconds}';
+-- null JSON. Sin activación, la función completa devuelve NULL SQL.
+```
+
+Ante una excepción se revierte la transacción. Para `P2C_ACTIVATION_AUTHORITY_REQUIRED` comprobar el destino del Train. Para `P2C_ACTIVATION_SOURCE_DRIFT` cotejar contrato y función. Para `P2C_ACTIVATION_PROOF_MISMATCH` verificar la suite y #6084. Para `P2C_ACTIVATION_ALREADY_PRESENT` leer la activación existente y seguir sucesión. Para `P2C_ACTIVATION_READBACK_FAILED` revisar alcance, pin y sonda. Para `P2C_ACTIVATION_RECEIPT_CONFLICT` conciliar el manifiesto antes de reintentar.
+
+| API privada | Firma / contrato |
+|---|---|
+| Productor | `private.lf_ci_wait_age_seconds_v1(p_execution_id text,p_step_id text,p_run_id text) RETURNS jsonb` |
+| Resolución | `private.lf_d06_ci_wait_fact_v1(text,text,text) RETURNS jsonb` |
+| Interfaz modular | `FACT_PRODUCER/ci_wait_age_seconds/<revision_sha256>`, major 1, scope MODULO.D06, READ_ONLY_NO_EFFECT |
+| Consumo | `private.lf_d06_ci_observation_readback_v1(text,text,jsonb)` recupera identidad; `private.lf_d06_transition_ci_v1(jsonb,jsonb,timestamptz,timestamptz,text)` conserva presupuesto y recibe el hecho por el servidor; `private.lf_d06_package_enforcement_v2(jsonb,jsonb,jsonb,timestamptz,timestamptz,jsonb)` evalúa referencias exactas con G05 antes del Núcleo. No hay nuevo endpoint ni ALLOW por este hecho. |
+
+**Entrada:** los tres IDs son obligatorios, el run debe ser numérico positivo. El readback existente recupera el run del contexto de D06, nunca una edad del caller. El productor solo lee la primera fila canónica de transición CI del mismo execution/step/run; compara los hashes de la decisión y del recibo CI interno, el execution y el step de la ocurrencia. Calcula floor(segundos entre recorded_at y statement_timestamp()); el reloj no es parámetro. No sustituye el plazo menor del carrier ni modifica el presupuesto D07. El primer tick sin recibo o material corrupto/ajeno devuelve desconocido, no cero/PASS; la salida anterior acotada sigue disponible.
+
+**Respuesta:** `schema_version=LF_CI_WAIT_AGE_V1`, `resolved.ci_wait_age_seconds` (number|null), `execution_id`, `step_id`, `run_id`, `anchor_receipt_sha256` (sha256|null), `started_at` (timestamp|null), `observed_at` (reloj servidor), `effect_authority=false`. La resolución activa agrega `resolver_ref`, `activation_id`; sin activación válida devuelve SQL NULL. El consumidor conserva la edad G05 exacta de la corrida NONTERMINAL y el valor de observación terminal para evaluar NO_MATCH; para UNDETERMINED usa exclusivamente el hecho acreditado del recibo. No se acepta un valor suministrado externamente. El receipt D06 incorpora material del productor solo al evaluar una regla que lo refiere, de modo que reglas anteriores no adquieren otro origen.
+
+| Resultado esperado, regla ligada por datos | Salida |
+|---|---|
+| UNDETERMINED, edad < parámetro | ESPERAR, siguiente tick mismo sujeto, menor de plazo existente y umbral |
+| UNDETERMINED, edad >= parámetro | CORREGIR, TIMEOUT_RETRY_CI_READER_EXHAUSTED: recuperar lector servidor/broker, revalidar, no declarar PASS |
+| NONTERMINAL | PENDING debajo del límite; STALLED desde el límite (edad original) |
+| PASE_REJECTED | REJECTED, no solape |
+| Falta ancla o resolución | Mantener E5 / salida previa con plazo; recuperar recibo exacto y revalidar, no reiniciar espera |
+
+**Acreditación separada:** (1) registrar esta migración por Train; (2) obtener revisión y contrato exactos y evidencia PG17 terminal normalizada, con casos positivos/negativos; (3) migración única `lf_component_qualify_fact_producer_<revision>` usando `lf_component_qualify_v1`; (4) migración única `lf_component_activate_fact_producer_<revision>` con recibo exacto de QUALIFY y `lf_fact_producer_activate_v1`; cada paso tiene Train propio. No se fabrican recibos. (5) Readback activo y revisión; añadir a #6077/#6078 la referencia exacta de FACT_PRODUCER y binding de aplicabilidad, G05, OIDC y juicio independiente. No publicar un PR en espera; preservar la sombra de 14 días y la recuperación automática.
+
+**Ensayo:** `nucleo_ci/d06_ci_wait_age_pg17.py` y SQL adyacente, sobre clon real de P3b/D07c.3/P4. El clon D07 ya publicó PENDING v1 sintética: ensaya su CAMBIO a v2, no la identidad REVISION de #6077 (su v1 real seguía candidata al corte del ensayo). La prueba de activación PG17 usa únicamente catálogo/recibos sintéticos de fixture; conserva igualdad de decisiones anteriores, simula edad de recibo 1799/1800/1801, no reinicio, rechazo de caller/otro sujeto, ausencia y plazo menor. La salida JSON y los identificadores de revisión son evidencia del ensayo, no registro productivo.
+
+### Readback gobernado y recibos de propuesta — 18/12/2026
+
+#6085 merge `71de783a833814a6e3fe4675f22a82eb53919665`, [Train R50350924914](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50350924914) COMPLETED, migración `20261218173611_lf_component_activate_fact_producer_f695016693ff9806baeb8f7b50f0573591da6407a351e6e5776c2d47e9237c7d.sql`. Readback RO de la fila ACTIVATE y del manifiesto de ejecución: `LF_P2C_ACTIVATION_READBACK_V1` PASS, activation_id=3, activation_current=true, MODULO.D06, revisión y calificación exactas de §6; sonda sin ancla `resolved.ci_wait_age_seconds=null`, effect_authority=false, no un PASS de CI. El PG17 19/19 es anterior al Train; no equivale a enforcement efectivo.
+
+| Issue / regla | Recibo G05 / run OIDC (intento 1) | version | package_sha256 |
+|---|---|---|---|
+| #6077 ENF_CI_PENDING | 23052 / [50352217684](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50352217684) SUCCESS | 2 | `b47be5ceade340607d849ed0f8bbebd068f629940c4866b9e7389f301e13292f` |
+| #6078 ENF_CI_UNDETERMINED_EXPIRED | 23053 / [50352221280](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50352221280) SUCCESS | 1 | `bb105534be933e8f1b36755e1e4324c9cc358c73bb4f3c770c16821604ab30c9` |
+
+Ambas respuestas de job exacto `http_status=200, phase=NUCLEO_RULE, verified=true, reply.outcome=OK, replayed=false, disposition=CANDIDATA`. `validation_report` de 24/24 dominios PASS, 0 bloqueantes y 1 aviso no bloqueante por textos categóricos NONTERMINAL/UNDETERMINED (verificado vocabulario y 12 pruebas declarativas por regla). No confundir package_sha256 con version_sha256. Readback físico: ETAPA.ADMISION/HEREDA, plazo_dias=14, fechas publicada_desde y exigible_desde NULL. PENDING v1 DESCARTADA (no promovida); STALLED/REJECTED inalteradas, publicadas 17/12 y exigibles 31/12 a las fechas del corte anterior. Las acciones vigentes de TIMEOUT_RETRY_CI_PENDING y TIMEOUT_RETRY_CI_READER_EXHAUSTED se leyeron en nucleo_errores; las fichas acotan la espera al parámetro y al plazo existente.
+
+Siguiente contrato: juicio independiente CLAUDE para los dos paquetes, por Issue/OIDC, luego promover solo PASS con autorización del dueño. Exigir las dos nuevas fechas exactas +14 días y en_sombra=true; la publicación normativa no prueba por sí sola la conexión del registrador real D06. No repetir #6077/#6078 ni publicar #6071 antes de su readback terminal. P5b #6083 permanece en borrador por orden del dueño 18/12 12:40 Lima, no se modifica.

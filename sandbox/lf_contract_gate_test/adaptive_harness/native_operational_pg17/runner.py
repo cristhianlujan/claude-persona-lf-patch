@@ -40,9 +40,7 @@ def merged_disposition(receiver):
         if old==new:
             return True
         comparison=receiver.gh(f"repos/{receiver.repo}/compare/{old}...{new}")
-        return (comparison.get("status") in ("ahead","identical")
-                and comparison.get("behind_by")==0
-                and (comparison.get("merge_base_commit") or {}).get("sha")==old)
+        return ancestry_report(comparison,old,new).passed
     if not ancestor(receiver.head,head["sha"]) or not ancestor(merged,"main"):
         return None
     return {"state":"SUPERSEDED_BY_MERGE","pr_number":receiver.pr_number,
@@ -1330,22 +1328,30 @@ def collect_claim_responses(receiver, public, posted, owner, canonical, canonica
 
 
 def poll_native_comments(receiver, deadline):
-    """Retry only transient, read-only polling failures; never replay a POST."""
+    return bounded_native_read(receiver,deadline,receiver.comments,"NATIVE_COMMENT_READ",guard_first=True)
+
+
+def bounded_native_read(receiver,deadline,read,label,*,guard_first=False):
+    """Only for idempotent GETs. Never replay a dispatch or reserve a repair."""
     delays=(1,2)
     for attempt in range(len(delays)+1):
         if time.monotonic()>=deadline:
             raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
-        require_current(receiver,"NATIVE_HEAD_CHANGED")
+        if guard_first or attempt:
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            if attempt and time.monotonic()>=deadline:
+                raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
         try:
-            return receiver.comments()
+            return read()
         except RuntimeError as exc:
             if str(exc) not in {
+                "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:500",
                 "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:502",
                 "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503",
                 "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:504",
             } or attempt>=len(delays) or time.monotonic()+delays[attempt]>=deadline:
                 raise
-            print("NATIVE_COMMENT_READ_TRANSIENT_RETRY="+compact({
+            print(label+"_TRANSIENT_RETRY="+compact({
                 "code":str(exc),"retry":attempt+1,"effect_authority":False}),flush=True)
             time.sleep(delays[attempt])
 
@@ -1855,11 +1861,12 @@ def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate, pr
 def failure_checkpoint(receiver,eid,history,offer,reason):
     # The DB is disposable: an observed cursor is evidence, not a promise of resumability.
     readback=None
-    try:
-        readback=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
-          'offer',private.lf_native_sandbox_offer_v1(:'eid'));""",eid,"")
-    except Exception:
-        pass
+    if eid is not None:
+        try:
+            readback=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
+              'offer',private.lf_native_sandbox_offer_v1(:'eid'));""",eid,"")
+        except Exception:
+            pass
     return {"state":"NATIVE_OPERATION_NOT_COMPLETED","execution_id":eid,"history":history,
             "reason":reason,"head_sha":receiver.head,"run_id":receiver.run,"effect_authority":False,
             "exit_gate":{"state":"NONTERMINAL_OR_UNVERIFIED","reason":reason,
@@ -2465,7 +2472,56 @@ def verified_pase_bootstrap_failure(receiver,run,job):
           "admission_started":False,"attempts_charged":False}),flush=True)
     return True
 
-def native_setup_failure_before_admission(source,log):
+def historical_transport_lines(load_source):
+    """Rebuild only the historical receiver script. Do not execute its code."""
+    import ast
+    import tempfile
+    if load_source is None:
+        return {}
+    script="scripts/lf_profile_native_resume.py"
+    patch="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch"
+    workflow=load_source(".github/workflows/saly-creative-order-create-pg17.yml")
+    original=load_source(script)
+    delta=load_source(patch)
+    if not (workflow and original and delta):
+        return {}
+    commands=[line.strip() for line in workflow.splitlines()]
+    apply="git apply "+patch
+    if (commands.count(apply)!=1 or commands.index(apply)==0
+            or commands[commands.index(apply)-1]!="git apply --check "+patch
+            or [l for l in delta.splitlines() if l.startswith("diff --git ")]!=[f"diff --git a/{script} b/{script}"]):
+        return {}
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            target=Path(folder)/script
+            target.parent.mkdir()
+            target.write_bytes(original.encode("utf-8"))
+            result=subprocess.run(["git","apply","--no-index","--include="+script,"-"],
+                cwd=folder,input=delta.encode("utf-8"),capture_output=True,timeout=30,check=False,
+                env=os.environ.copy())
+            if result.returncode or target.is_symlink() or not target.is_file():
+                return {}
+            materialized=target.read_text(encoding="utf-8")
+        if materialized==original:
+            return {}
+        tree=ast.parse(materialized)
+        lines=materialized.splitlines()
+        # Bind each statement to its actual lexical owner, including module scope.
+        locations={}
+        def visit(node,scope):
+            if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):
+                scope=scope+(node.name,)
+            if isinstance(node,ast.stmt) and node.lineno==node.end_lineno:
+                locations[node.lineno]=(scope,lines[node.lineno-1].strip())
+            for child in ast.iter_child_nodes(node):
+                visit(child,scope)
+        visit(tree,())
+        return locations
+    except (OSError,subprocess.SubprocessError,SyntaxError,UnicodeError):
+        return {}
+
+
+def native_setup_failure_before_admission(source,log,load_source=None):
     """Prove the old native runner failed before either parent or child admission."""
     import ast
     try:
@@ -2568,6 +2624,60 @@ def native_setup_failure_before_admission(source,log):
         normalized=re.sub(r'(?m)^\S+Z[ \t]+','',log)
         if "Traceback (most recent call last):" in normalized:
             final_stack=normalized.rsplit("Traceback (most recent call last):",1)[-1]
+            # Only the pinned ancestry GET before admission may explain a missing
+            # archive. Neither a generic HTTP error nor a failed mutation qualifies.
+            transport=re.search(r'(?m)^RuntimeError: NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:(500|502|503|504)[ \t]*\n##\[error\]Process completed with exit code 1\.[ \t]*$',final_stack)
+            if transport:
+                if normalized.count("Traceback (most recent call last):")!=1 or any(
+                        marker in log for marker in ("NATIVE_OPERATIONAL_PUBLISHED=",
+                            "LF_NATIVE_PROGRAM_STAGE_ADMITTED=","LF_NATIVE_DISPATCH_REQUEST_V1")):
+                    return False
+                prior=frame("_run","prior=previous_recovery_receipt(receiver,mandate)")
+                if not prior or prior>=min(admissions):
+                    return False
+                original='compare=receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")'
+                expected=[("run","return _run(receiver,native_dispatch)"),
+                          ("_run","prior=previous_recovery_receipt(receiver,mandate)")]
+                if frame("previous_recovery_receipt",original):
+                    expected.append(("previous_recovery_receipt",original))
+                else:
+                    nested=[node for node in funcs["read_ancestry"].body
+                            if isinstance(node,ast.FunctionDef) and node.name=="compare_get"]
+                    if len(nested)!=1:
+                        return False
+                    funcs["compare_get"]=nested[0]
+                    call='bounded_native_read(receiver,deadline,compare_get,"NATIVE_ANCESTRY_READ")'
+                    expected.extend([("previous_recovery_receipt","compare=read_ancestry(receiver,old)"),
+                        ("read_ancestry",("return " if frame("read_ancestry","return "+call) else "result=")+call)])
+                    if frame("bounded_native_read",'require_current(receiver,"NATIVE_HEAD_CHANGED")'):
+                        expected.extend([("bounded_native_read",'require_current(receiver,"NATIVE_HEAD_CHANGED")'),
+                                         ("require_current","if receiver.head_current():")])
+                    else:
+                        expected.extend([("bounded_native_read","return read()"),
+                            ("compare_get",'return receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")')])
+                stack=final_stack[:transport.start()]
+                rows=[x.strip() for x in stack.splitlines()
+                      if x.strip() and not re.fullmatch(r'[~^]+',x.strip())]
+                script="scripts/lf_profile_native_resume.py"
+                path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
+                sequence=[(script,"<module>","sys.exit(main())"),
+                          (script,"main",'return adapter["run"](receiver,native_dispatch=receiver)')]
+                sequence.extend((path,fn,stmt) for fn,stmt in expected)
+                if expected[-1][0]=="require_current":
+                    sequence.append((script,"head_current",'p = self.gh(f"repos/{self.repo}/pulls/{self.pr_number}")'))
+                sequence.append((script,"gh",'raise RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:"+(code.group(1) if code else "COMMAND_FAILED"))'))
+                if len(rows)!=2*len(sequence):
+                    return False
+                locations=historical_transport_lines(load_source)
+                scopes={"<module>":(),"main":("main",),"gh":("GitHubIssueDispatchReceiver","gh"),
+                        "head_current":("GitHubIssueDispatchReceiver","head_current")}
+                for i,(file,fn,stmt) in enumerate(sequence):
+                    match=re.fullmatch(r'File "[^"]+/'+re.escape(file)+r'", line ([1-9]\d*), in '+re.escape(fn),rows[2*i])
+                    if not match or rows[2*i+1]!=stmt or (file==path and frame(fn,stmt)!=int(match[1])):
+                        return False
+                    if file==script and locations.get(int(match[1]))!=(scopes[fn],stmt):
+                        return False
+                return not re.search(r'(?m)^(?:RuntimeError:|##\[error\])',final_stack[transport.end():])
             terminal=re.search(r'(?m)^RuntimeError: NATIVE_HEAD_CHANGED[ \t]*$',final_stack)
             if terminal is not None:
                 records=list(re.finditer(
@@ -2713,6 +2823,61 @@ def native_specialized_dependency_failure_before_admission(source, log, load_sou
         return False
 
 
+def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
+    """Recognize only the reviewed tracking subprocess, before runner startup.
+
+    Called only for an absent archive after PR, ancestry and job validation.
+    The workflow applies a patch before importing the receiver. Pin all three
+    inputs together: new revisions require independent review of their frames.
+    """
+    if (run.get("event") != "pull_request" or recovery_channel(run) != "native"
+            or run.get("status") != "completed" or run.get("conclusion") != "failure"
+            or job.get("status") != "completed" or job.get("conclusion") != "failure"
+            or run.get("run_attempt") != 1 or job.get("run_attempt") != 1
+            or job.get("run_id") != run.get("id") or job.get("head_sha") != run.get("head_sha")
+            or job.get("name") != "LF Harness isolated active native issue receiver"
+            or type(pr_number) is not int or pr_number <= 0
+            or not re.fullmatch("[0-9a-f]{40}", run.get("head_sha") or "")):
+        return False
+    if any(marker in log for marker in (
+            "NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=", "NATIVE_PG17_CONSUMED=",
+            "NATIVE_CLAIM_TRANSPORT=", "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=",
+            "LF_RECOVERY_INCIDENT=", "NATIVE_PG17_PARENT_TERMINAL=",
+            "LF_NATIVE_PROGRAM_STAGE_ADMITTED=", "NATIVE_OPERATIONAL_PUBLISHED=")):
+        return False
+    lines = [line.strip() for line in re.sub(r"(?m)^\S+Z[ \t]+", "", log).splitlines()]
+    start = "Traceback (most recent call last):"
+    if lines.count(start) != 1 or sum("##[error]" in line for line in lines) != 1:
+        return False
+    pos = lines.index(start)
+    if lines[pos:pos+8] != [
+            start, 'File "<stdin>", line 3, in <module>',
+            'File "scripts/lf_profile_native_resume.py", line 2175, in from_environment',
+            'return cls()',
+            'File "scripts/lf_profile_native_resume.py", line 2220, in __init__',
+            'raise ValueError("NATIVE_ISSUE_EVENT_BINDING_INVALID") from None',
+            'ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID',
+            '##[error]Process completed with exit code 1.']:
+        return False
+    for key, expected in (("HEAD_SHA:", run["head_sha"]), ("ACTIVE_PR:", str(pr_number)),
+                          ("LF_COST_MODE:", "ZERO_COST_ONLY"), ("TRACKING_ISSUE:", "")):
+        if [line[len(key):].strip() for line in lines[:pos] if line.startswith(key)] != [expected]:
+            return False
+    pins = {
+        ".github/workflows/saly-creative-order-create-pg17.yml":
+            "fc49641005e8875218ad5f7b0a9e79a20a0c6d00a7b7d3fb447dc4915fa1cbd1",
+        "scripts/lf_profile_native_resume.py":
+            "cedc50b6bc6857f8619f1b62a869f11b07b146929755719f46050b19fc666fe4",
+        "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch":
+            "55129fda659b74776b4f612ffa872d1fc6fa35db548aca94186a271d0d26d8a9",
+    }
+    for path, digest in pins.items():
+        source = load_source(path)
+        if not source or hashlib.sha256(source.encode("utf-8")).hexdigest() != digest:
+            return False
+    return True
+
+
 def verified_native_bootstrap_failure(receiver,run,job):
     """Use positive pre-admission proof, never infer from missing logs."""
     if native_cancelled_before_runner_assignment(run,job):
@@ -2730,7 +2895,7 @@ def verified_native_bootstrap_failure(receiver,run,job):
     root=Path(__file__).resolve().parents[4]
     path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
     source=subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
-                          capture_output=True,text=True,timeout=30,check=False)
+                          capture_output=True,encoding="utf-8",timeout=30,check=False)
     if source.returncode!=0:
         return False
     logs=terminal_actions_job_log(receiver,job)
@@ -2739,10 +2904,11 @@ def verified_native_bootstrap_failure(receiver,run,job):
     decoded = logs.decode("utf-8","replace")
     def historical_source(path):
         fetched = subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
-                                 capture_output=True,text=True,timeout=30,check=False)
+                                 capture_output=True,encoding="utf-8",timeout=30,check=False)
         return fetched.stdout if fetched.returncode==0 else None
-    if not (native_setup_failure_before_admission(source.stdout,decoded)
-            or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)):
+    if not (native_setup_failure_before_admission(source.stdout,decoded,historical_source)
+            or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)
+            or native_tracking_bootstrap_failure(decoded,historical_source,run,job,receiver.pr_number)):
         return False
     observe_bootstrap_failure(receiver,run,job,logs)
     print("LF_NATIVE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
@@ -2897,6 +3063,110 @@ def prior_runs_of_current_pr(runs,pr_created_at,current_run):
             and isinstance(r.get("created_at"),str) and r["created_at"]>=pr_created_at]
 
 
+def ancestry_report(result,old,head):
+    """Validate the consumed compare fields before interpreting ancestry."""
+    helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
+    report=runpy.run_path(str(helper))["ValidationReport"](name="native-ancestry")
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    def check(field,ok,expected):
+        return report.check(field,ok,code,{"expected":expected,"action":"Reconcile the pinned GitHub comparison."})
+    data=result if check("response",type(result) is dict,"object") else {}
+    status=data.get("status")
+    behind=data.get("behind_by")
+    base=data.get("merge_base_commit")
+    sha=base.get("sha") if check("merge_base_commit",type(base) is dict,"object") else None
+    valid_status=check("status",type(status) is str and status in ("ahead","identical","behind","diverged"),
+                       "ahead, identical, behind or diverged")
+    valid_count=check("behind_by",type(behind) is int and behind>=0,"nonnegative JSON integer")
+    valid_sha=check("merge_base_commit.sha",type(sha) is str and re.fullmatch(r"[0-9a-f]{40}",sha),
+                    "full lowercase commit SHA")
+    if valid_status:
+        positive=status in ("ahead","identical")
+        if valid_count:
+            check("status/behind_by",(behind==0)==positive,"zero only for ahead or identical")
+        if valid_sha:
+            check("status/merge_base_commit.sha",(sha==old)==positive,"base SHA only for ahead or identical")
+        # Merge reconciliation can also compare a SHA with a symbolic ref.
+        if type(head) is str and re.fullmatch(r"[0-9a-f]{40}",head):
+            check("status/head",(head==old)==(status=="identical"),"identical iff both pins match")
+            if valid_sha and not positive:
+                check("status/head_base",(sha==head)==(status=="behind"),"HEAD is the base only when behind")
+    if report.passed and status in ("behind","diverged"):
+        report.check("ancestry",False,code,{"status":status,"action":"Reconcile divergent history without transferring authority."})
+    return report
+
+
+def read_ancestry(receiver,old):
+    identity=(receiver.repo,receiver.pr_number,receiver.head,receiver.run)
+    attempts=0
+    validation=None
+    def compare_get():
+        nonlocal attempts
+        require(identity==(receiver.repo,receiver.pr_number,receiver.head,receiver.run),"NATIVE_HEAD_CHANGED")
+        attempts+=1
+        return receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")
+    started=time.monotonic()
+    deadline=started+30
+    limit=native_wait_policy()["wait_limit"]
+    if limit is not None:
+        deadline=min(deadline,limit)
+    try:
+        result=bounded_native_read(receiver,deadline,compare_get,"NATIVE_ANCESTRY_READ")
+        require(time.monotonic()<deadline,"NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
+        require(identity==(receiver.repo,receiver.pr_number,receiver.head,receiver.run),"NATIVE_HEAD_CHANGED")
+        validation=ancestry_report(result,old,identity[2])
+        validation.raise_if_failed()
+        return result
+    except (RuntimeError,subprocess.TimeoutExpired,OSError,ValueError,AttributeError,TypeError) as exc:
+        if str(exc)=="SUPERSEDED_BY_MERGE":
+            raise
+        reason=str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__
+        # No admission, SQL cursor or archive yet. Keep the checkpoint in the
+        # terminal job log read by verified_native_bootstrap_failure. Never
+        # publish an unadmitted receipt as a recovery archive.
+        repo,pr,head,run=identity
+        planned=f"repos/{repo}/compare/{old}...{head}"
+        # Attribute the exception to the actual frame, never to a GET that
+        # was merely scheduled. Do not log raw responses or exception locals.
+        operation,failed="compare",planned
+        tb=exc.__traceback__
+        while tb:
+            if tb.tb_frame.f_code is getattr(require_current,"__code__",None):
+                operation,failed="head_current",f"repos/{repo}/pulls/{pr}"
+            if tb.tb_frame.f_code is getattr(merged_disposition,"__code__",None):
+                operation,failed="merged_disposition",None
+            tb=tb.tb_next
+        if reason=="NATIVE_RESPONSE_TIMEOUT_NONTERMINAL":
+            operation,failed="deadline",None
+        elif reason=="NATIVE_HEAD_CHANGED" or not attempts:
+            operation,failed="identity",None
+        checkpoint=failure_checkpoint(receiver,None,[],None,reason)
+        checkpoint.update(head_sha=head,run_id=run)
+        gate=checkpoint["exit_gate"]
+        gate["next_action"]="RECONCILE_LIVE_BINDING_OR_REENTER_AUTHORIZED_NATIVE_CARRIER"
+        if validation is not None and not validation.passed:
+            checkpoint["validation_report"]=validation.result()
+            kind="DIVERGENT_ANCESTRY" if validation.failures[0]["domain"]=="ancestry" else "INVALID_RESPONSE"
+        elif isinstance(exc,(ValueError,AttributeError,TypeError)):
+            kind="INVALID_RESPONSE"
+        elif operation in ("identity","deadline"):
+            kind=operation.upper()
+        else:
+            kind="TRANSPORT_FAILURE"
+        checkpoint["wait_readback"]={
+            "failure_kind":kind,
+            "binding":{"repository":repo,"pr_number":pr,"head_sha":head,"run_id":run,"base_sha":old},
+            "method":"GET","planned_path":planned,"path":failed,"failed_operation":operation,
+            "response_error":type(exc).__name__ if isinstance(exc,ValueError) else None,
+            "attempts":attempts,"elapsed_ms":round((time.monotonic()-started)*1000),
+            "deadline_monotonic":deadline,"carrier_wait_limit":limit,
+            "window_ms":max(0,round((deadline-started)*1000)),"automatic_retry":False,
+            "repair_attempts_charged":0,"remaining_repair_budget":None,
+            "next_action":gate["next_action"],"effect_authority":False,"terminal_response_allowed":False}
+        print("LF_NATIVE_PRE_ADMISSION_CHECKPOINT="+compact(checkpoint),flush=True)
+        raise
+
+
 def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correction=None,config_correction=None):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
@@ -2967,9 +3237,9 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
                 and selected[0].get("head_sha")==run.get("head_sha")
                 and selected[0].get("run_id")==run["id"],code)
         old=run["head_sha"]
-        compare=receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")
-        require(compare.get("status") in ("ahead","identical") and compare.get("behind_by")==0
-                and compare.get("merge_base_commit",{}).get("sha")==old,code)
+        # Keep this historical frame stable. read_ancestry now validates the
+        # full contract inside its checkpoint boundary before returning.
+        compare=read_ancestry(receiver,old)
         artifacts=all_rows(f"{root}/runs/{run['id']}/artifacts?per_page=100","artifacts")
         found=[a for a in artifacts if a.get("name")=="lf-native-issue-receiver-receipt"]
         if not found:

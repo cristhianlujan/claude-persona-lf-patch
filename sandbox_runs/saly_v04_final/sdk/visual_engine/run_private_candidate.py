@@ -107,7 +107,23 @@ def main():
             sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'scripts'))
             from saly_visual_director_v44 import strategy_packet, accept_strategy
             from renderer import social_brief
-            packet = strategy_packet(social_brief(brief), CHANNELS['social'])
+            # Resolve the candidate before strategy so the exact same direction
+            # accompanies strategy, art direction, identity binding and rendering.
+            identity = None
+            from saly_creative_blueprint_handoff_v1 import identity_context, resolve_identity
+            if db_identity:
+                import psycopg
+                dsn = os.environ.get('SALY_READONLY_DSN')
+                if not dsn:
+                    raise ValueError('SALY_READONLY_DSN_REQUIRED')
+                with psycopg.connect(dsn) as conn:
+                    conn.read_only = True
+                    identity = resolve_identity(conn, version_id=args.standard_version_id,
+                                                context_id=args.context_id, expected_sha=args.standard_manifest_sha256)
+            elif 'saly.advertising' in json.loads(args.manifest.read_bytes())['$extensions']:
+                identity = identity_context(args.manifest.read_bytes(), args.manifest_sha256)
+            packet = strategy_packet(social_brief(brief), CHANNELS['social'],
+                                     art_direction=identity.get('art_direction') if identity else None)
             result = packet if args.strategy_response is None else accept_strategy(
                 packet, json.loads(args.strategy_response.read_text(encoding='utf-8')))
             if args.art_only:
@@ -122,16 +138,7 @@ def main():
                 else:
                     from saly_creative_blueprint_handoff_v1 import identity_context, resolve_identity, request_blueprint, accept_blueprint, bind_identity_snapshot
                     strategy = result
-                    if db_identity:
-                        import psycopg
-                        dsn = os.environ.get('SALY_READONLY_DSN')
-                        if not dsn:
-                            raise ValueError('SALY_READONLY_DSN_REQUIRED')
-                        with psycopg.connect(dsn) as conn:
-                            conn.read_only = True
-                            identity = resolve_identity(conn, version_id=args.standard_version_id,
-                                                        context_id=args.context_id, expected_sha=args.standard_manifest_sha256)
-                    else:
+                    if identity is None:
                         identity = identity_context(args.manifest.read_bytes(), args.manifest_sha256)
                     decision = None
                     if args.skills_route:

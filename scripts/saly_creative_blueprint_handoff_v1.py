@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "sandbox/creative_factory"))
 sys.path.insert(0, str(ROOT / "sandbox_runs/saly_v04_final/sdk/visual_engine"))
 from art_direction_preflight_v1 import preflight
-from supabase_manifest_resolver import resolve, palette, composition, operational_ui
+from supabase_manifest_resolver import resolve, palette, composition, operational_ui, advertising_direction
 from cta_treatment import contract as cta_contract, validate as validate_cta
 
 STAGES = (
@@ -47,7 +47,8 @@ def fields(x, keys, code):
 def _identity_values(m):
     comp = composition(m)
     ui = operational_ui(m)
-    p = palette({"manifest": m})
+    advertising = advertising_direction(m)
+    p = palette({"manifest": m}, advertising=advertising is not None)
     gov = m["$extensions"]["saly.governance"]
     require(gov["logo_sha256"] == LOGO_SHA and gov["dark_surface_max"] == 0
             and p["brand"] == "#00C853" and p["cta"] == "#008200", "BLUEPRINT_IDENTITY_DRIFT")
@@ -55,11 +56,15 @@ def _identity_values(m):
     require(p["on_cta"] == "#FFFFFF", "BLUEPRINT_CTA_TEXT")
     weights = sorted(x["$value"] for x in m["font"]["weight"].values())
     require(weights == [400, 500, 600, 700], "BLUEPRINT_FONT_WEIGHTS")
-    return {"colors": p, "font_family": m["font"]["family"]["$value"],
+    result = {"colors": p, "font_family": m["font"]["family"]["$value"],
             "font_weights": weights, "logo_sha256": LOGO_SHA,
             "constraints": {"dark_surface_max": 0, "campaign_secondary_max": gov["campaign_secondary_max"]},
             "manifest_revision": ui["version"] if ui else comp["version"] if comp else "BASE",
             "effect_authority": False}
+    if advertising is not None:
+        result["art_direction"] = deepcopy(advertising)
+        result["manifest_revision"] = advertising["version"]
+    return result
 
 
 def verified_logo_locator(record, expected_sha):
@@ -155,8 +160,9 @@ def _near_same(a,b):
 
 def request_art_concept(strategy, identity):
     require(strategy.get("state") == "STRATEGY_RESPONSE_ACCEPTED"
-            and accept_strategy(strategy_packet(strategy["brief"], [1080,1350], strategy.get("company")),strategy["strategy"]) == strategy,
+            and accept_strategy(strategy_packet(strategy["brief"], [1080,1350], strategy.get("company"), strategy.get("art_direction")),strategy["strategy"]) == strategy,
             "ART_CONCEPT_STRATEGY_REQUIRED")
+    require(strategy.get("art_direction") == identity.get("art_direction"), "ART_DIRECTION_BINDING_DRIFT")
     require(identity.get("scope") in ("CANDIDATE_MANIFEST_ONLY","RESOLVED_EXPLORATORY")
             and identity.get("effect_authority") is False,"ART_CONCEPT_IDENTITY_SCOPE")
     return seal({"schema":"SALY_ART_CONCEPT_REQUEST_V1","role":"NATIVE_GPT_ART_DIRECTOR",
@@ -562,7 +568,9 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
     require(isinstance(strategy, dict) and strategy.get("state") == "STRATEGY_RESPONSE_ACCEPTED", "BLUEPRINT_STRATEGY_REQUIRED")
     brief = strategy["brief"]
     require("direction" not in brief, "BLUEPRINT_PREDETERMINED_LAYOUT")
-    require(accept_strategy(strategy_packet(brief, [1080, 1350], strategy.get("company")), strategy["strategy"]) == strategy, "BLUEPRINT_STRATEGY_DRIFT")
+    require(accept_strategy(strategy_packet(brief, [1080, 1350], strategy.get("company"), strategy.get("art_direction")), strategy["strategy"]) == strategy, "BLUEPRINT_STRATEGY_DRIFT")
+    require(strategy.get("art_direction") == identity.get("art_direction"), "ART_DIRECTION_BINDING_DRIFT")
+    require(identity.get("art_direction") is None or advertising, "ART_DIRECTION_ADVERTISING_REQUIRED")
     require(identity.get("scope") in ("CANDIDATE_MANIFEST_ONLY", "RESOLVED_EXPLORATORY") and identity.get("effect_authority") is False, "BLUEPRINT_IDENTITY_SCOPE")
     payload = {"schema": "SALY_ART_BLUEPRINT_REQUEST_V1", "role": "NATIVE_GPT_ART_DIRECTOR",
                  "instruction": ART, "strategy": strategy, "identity": identity, "canvas": [1080, 1350],
@@ -590,7 +598,7 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
         payload["advertising_direction"] = {"sha256": sha256(raw).hexdigest(), "guidance": guide}
         payload["instruction"] += "\n" + guide["director_instruction"]
     if flexible_cta:
-        payload["cta_treatment_contract"] = cta_contract()
+        payload["cta_treatment_contract"] = cta_contract(allow_accent=identity.get("art_direction") is not None)
         payload["instruction"] += "\n" + payload["cta_treatment_contract"]["instruction"] + "\nEn la capa kind=cta añade cta_treatment con exactamente los campos del contrato; no lo añadas en otras capas."
     if concept_decision is not None:
         require(enriched,"ART_CONCEPT_ENRICHED_REQUIRED")
@@ -644,7 +652,8 @@ def accept_blueprint(packet, response, strategy, identity):
         admitted = [{**deepcopy(by_id[k]), "reported_use": v} for k,v in sorted(use.items())]
         if "concept_decision" in p:
             verify_concept_blueprint(p["concept_decision"],response)
-    require(response["backdrop_role"] in ("white", "tech"), "BLUEPRINT_BACKDROP")
+    backdrop_roles = identity.get("art_direction", {}).get("backdrop_roles", ("white", "tech"))
+    require(response["backdrop_role"] in backdrop_roles, "BLUEPRINT_BACKDROP")
     brief = strategy["brief"]
     copy_keys = set(brief) - {"objective", "audience"}
     staged="producer_projection_contract" in p
@@ -688,7 +697,7 @@ def accept_blueprint(packet, response, strategy, identity):
             if kind == "cta":
                 require(keys == ["cta"], "BLUEPRINT_CTA_IDENTITY")
                 if flex:
-                    validate_cta(layer["cta_treatment"], box, typography, layer["color_roles"])
+                    validate_cta(layer["cta_treatment"], box, typography, layer["color_roles"], allow_accent=identity.get("art_direction") is not None)
                 else:
                     require(set(layer["color_roles"]) == {"cta", "on_cta"}, "BLUEPRINT_CTA_IDENTITY")
                 cta_count += 1
@@ -746,7 +755,14 @@ def accept_blueprint(packet, response, strategy, identity):
         artifact.update(effective_request=deepcopy(packet), artistic_vision=deepcopy(vision),
                         admitted_sources=admitted, source_use_status="AUTHOR_REPORTED_NOT_INDEPENDENTLY_VERIFIED",
                         native_resource_requests=[seal({"layer": l["id"], "box": l["box"],
-                            "prompt": l["resource"], "placement_instruction": l["instruction"],
+                            "prompt": l["resource"] + (("\nDirección artística de la pieza: " +
+                                identity["art_direction"]["direction"]["composition"] + " " +
+                                identity["art_direction"]["direction"]["photography"] + " " +
+                                identity["art_direction"]["direction"]["color"] +
+                                " Aplicar solo los elementos pertinentes al encargo de esta capa y al tratamiento ya seleccionado; conservar el literal y dejar al compositor el logo y CTA.")
+                                if "art_direction" in identity else ""),
+                            "placement_instruction": l["instruction"],
+                            **({"art_direction": deepcopy(identity["art_direction"])} if "art_direction" in identity else {}),
                             "status": "PREPARED_NOT_SENT", "effect_authority": False})
                             for l in layers if l["kind"] == "generated"])
     return seal(artifact)
@@ -782,6 +798,8 @@ def request_blueprint_review(artifact, *, attempt_context=None, specialized=Fals
                  "response_fields": ["schema", "request_sha256", "criteria"],
                  "criterion_fields": ["status", "layer_ids", "evidence", "action"],
                  "effect_authority": False}
+    if "art_direction" in p["identity"]:
+        payload["instruction"] += "\nEvalúa la coherencia del tratamiento elegido con la dirección artística recibida; verifica libertad de composición y uso cromático sin exigir geometrías repetidas."
     if attempt_context is not None:
         payload["attempt_context"] = deepcopy(attempt_context)
     if specialized:
