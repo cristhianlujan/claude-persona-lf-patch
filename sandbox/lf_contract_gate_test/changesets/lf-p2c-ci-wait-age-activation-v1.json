@@ -1,6 +1,8 @@
 {
   "solution_ref": "lf-p2c-ci-wait-age-activation-v1",
   "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_terminal_readback.py": "RUNTIME_TESTING",
     "supabase/migrations/20261218031500_lf_component_activate_fact_producer_f695016693ff9806baeb8f7b50f0573591da6407a351e6e5776c2d47e9237c7d.sql": "MIGRATION",
     "supabase/tests/lf_ci_wait_age_qualification_pg17.mjs": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/d06_ci_wait_age_pg17.sql": "RUNTIME_TESTING",
