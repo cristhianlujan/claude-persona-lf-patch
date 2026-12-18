@@ -18,6 +18,7 @@
     "supabase/functions/lf-saly-creative-render-gateway-v1/record_bytes_v1.ts": "SUPABASE_FUNCTION",
     "supabase/functions/lf-saly-creative-render-gateway-v1/record_bytes_v1_test.ts": "SUPABASE_FUNCTION",
     "scripts/saly_copywriter_v1.py": "SERVICE_RUNTIME",
-    "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py": "SERVICE_RUNTIME"
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_creative_blueprint_handoff_v1.py": "SERVICE_RUNTIME"
   }
 }
