@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-v049-migration-test-retimestamp-fix",
+  "paths": {
+    "tests/pg17/run_saly_p5_candidate_rollback.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-v049-migration-test-retimestamp-fix.json": "CHANGESET_MANIFEST"
+  }
+}

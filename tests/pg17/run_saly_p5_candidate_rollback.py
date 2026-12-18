@@ -97,7 +97,9 @@ def main():
                 cur.execute("SELECT manifest_sha256,manifest_json,state FROM visual.standard_versions WHERE id=%s",(vid,))
                 require(cur.fetchone()==(digest,manifest,"CANDIDATE"),"SALY_PARENT_MUTATED")
                 # Execute the exact successor migration body in the disposable transaction.
-                migration_path = ROOT / "supabase/migrations/20261218135000_lf_saly_creative_p4_advertising_direction_candidate_v1.sql"
+                migration_paths = list((ROOT / "supabase/migrations").glob("*_lf_saly_creative_p4_advertising_direction_candidate_v1.sql"))
+                require(len(migration_paths) == 1, "SALY_ADVERTISING_MIGRATION_SOURCE_AMBIGUOUS")
+                migration_path = migration_paths[0]
                 migration_source = migration_path.read_text(encoding="utf-8")
                 require(migration_source.startswith("BEGIN;") and migration_source.rstrip().endswith("COMMIT;"),
                         "SALY_ADVERTISING_MIGRATION_ENVELOPE")
