@@ -31,6 +31,27 @@ BEGIN
  meta:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','binding_state','BOUND','groups',
   jsonb_build_array(jsonb_build_object('condition_path','[]'::jsonb,'fact_resolver_refs',refs,
     'moments',jsonb_build_array(jsonb_build_object('context',ctx,'disposition','APPLICABLE_DUE')))));
+ -- Compare the same installed rules before the proposed successors depend on the new fact.
+ age0:=private.lf_d06_ci_wait_fact_v1(eid,step0,'9001');
+ obs_base:=subject0||jsonb_build_object('evidence_schema_version','ci-run-observation/v1','status','in_progress','conclusion',NULL,'validation_report',NULL,
+   'observed_at',to_char(date_trunc('second',now0) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'));
+ FOR a IN SELECT unnest(ARRAY[threshold0,threshold0+1,threshold0+2]) LOOP
+   obs:=obs_base||jsonb_build_object('created_at',to_char((date_trunc('second',now0)-make_interval(secs=>a)) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'));
+   code0:='ENF_CI_STALLED';
+   IF a=threshold0+2 THEN
+     code0:='ENF_CI_REJECTED';
+     obs:=obs||'{"status":"completed"}';
+     obs:=obs||'{"conclusion":"failure","validation_report":{"verdict":"FAIL","failure_count":1,"domains_not_run":[],"failures":[{"domain":"github_actions","code":"TESTING_OBLIGATIONS_CI_JOB_FAILED","action":"Correct exact job","job_name":"fixture","job_id":42,"conclusion":"failure"}]}}';
+   END IF;
+   src:=jsonb_build_object('verified',true,'state','VERIFIED','source','SERVER_GITHUB_PUBLIC','run_id','9001','g05_verified',true,
+      'observation',obs,'expected_subject',subject0,'deadline',limit0,'stall_after_seconds',threshold0,'wait_fact',age0);
+   legacy_result:=private.lf_d06_transition_ci_v1(ctx,src-'wait_fact',now0,limit0,'ALLOW_WITH_UNDETERMINED');
+   r:=private.lf_d06_transition_ci_v1(ctx,src,now0,limit0,'ALLOW_WITH_UNDETERMINED');
+   parity_ok:=parity_ok AND (legacy_result->'applied')=(r->'applied') AND legacy_result->>'decision'=r->>'decision'
+       AND jsonb_array_length(r->'applied')=1 AND r#>>'{applied,0,rule_code}'=code0;
+   observations:=observations||jsonb_build_array(jsonb_build_object('case',code0,'age',a,'before',legacy_result->'applied','after',r->'applied'));
+ END LOOP;
+ outcome:=outcome||jsonb_build_object('legacy_parity',parity_ok);
  -- The D07 regression already published the v1 fixture; use its legal CAMBIO
  -- path to exercise the exact successor condition. Production #6077 remains
  -- REVISION of an unpublished candidate. No real judgment or promotion.
@@ -110,10 +131,6 @@ BEGIN
    src:=jsonb_build_object('verified',true,'state','VERIFIED','source','SERVER_GITHUB_PUBLIC','run_id','9001','g05_verified',true,
       'observation',obs,'expected_subject',subject0,'deadline',limit0,'stall_after_seconds',threshold0,'wait_fact',age0);
    r:=private.lf_d06_transition_ci_v1(ctx,src,now0,limit0,'ALLOW_WITH_UNDETERMINED');
-   IF a>=threshold0 THEN
-     legacy_result:=private.lf_d06_transition_ci_v1(ctx,src-'wait_fact',now0,limit0,'ALLOW_WITH_UNDETERMINED');
-     parity_ok:=parity_ok AND (legacy_result->'applied')=(r->'applied') AND legacy_result->>'decision'=r->>'decision';
-   END IF;
    key0:=CASE WHEN a<threshold0 THEN 'nonterminal_below' WHEN a=threshold0 THEN 'nonterminal_at' ELSE 'nonterminal_above' END;
    code0:=CASE WHEN a<threshold0 THEN 'ENF_CI_PENDING' ELSE 'ENF_CI_STALLED' END;
    applied:=r->'applied';
@@ -125,9 +142,7 @@ BEGIN
  outcome:=outcome||jsonb_build_object('terminal_pass',r->>'decision'='LEGACY' AND jsonb_array_length(r->'applied')=0);
  obs:=obs||'{"conclusion":"failure","validation_report":{"verdict":"FAIL","failure_count":1,"domains_not_run":[],"failures":[{"domain":"github_actions","code":"TESTING_OBLIGATIONS_CI_JOB_FAILED","action":"Correct exact job","job_name":"fixture","job_id":42,"conclusion":"failure"}]}}';
  r:=private.lf_d06_transition_ci_v1(ctx,src||jsonb_build_object('observation',obs),now0,limit0,'ALLOW_WITH_UNDETERMINED');
- legacy_result:=private.lf_d06_transition_ci_v1(ctx,(src-'wait_fact')||jsonb_build_object('observation',obs),now0,limit0,'ALLOW_WITH_UNDETERMINED');
- outcome:=outcome||jsonb_build_object('legacy_parity',parity_ok AND (legacy_result->'applied')=(r->'applied')
-   AND legacy_result->>'decision'=r->>'decision','rejected',jsonb_array_length(r->'applied')=1 AND r#>>'{applied,0,rule_code}'='ENF_CI_REJECTED',
+ outcome:=outcome||jsonb_build_object('rejected',jsonb_array_length(r->'applied')=1 AND r#>>'{applied,0,rule_code}'='ENF_CI_REJECTED',
  'no_effect',r->'effect_authority'='false' AND r->'terminal_response_allowed'='false',
  'no_overlap',NOT EXISTS(SELECT FROM jsonb_each(outcome) WHERE key IN ('age_below','age_at','age_above','nonterminal_below','nonterminal_at','nonterminal_above','terminal_pass') AND value IS DISTINCT FROM 'true'::jsonb));
  INSERT INTO p2c_results VALUES(outcome||jsonb_build_object('observations',observations));

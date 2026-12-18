@@ -137,6 +137,8 @@ ALTER TABLE public.lf_test_suite_runs ALTER COLUMN suite_run_id SET DEFAULT gen_
   assert.deepEqual(checks.filter(c=>!c.ok),[]);
   console.log('P2C_WAIT_AGE_QUALIFY_PG17_PASS '+checks.length+'/'+checks.length+' fixture_only=true');
 
+  // Match the published D06 receipt row type in this disposable legacy registry.
+  await db.exec('ALTER TABLE private.lf_execution_transition_receipts_v1 ADD COLUMN IF NOT EXISTS recorded_at timestamptz, ADD COLUMN IF NOT EXISTS decision_material jsonb');
   // Bind only the four production receipt identifiers to the isolated QUALIFY above.
   const activationSuffix='_lf_component_activate_fact_producer_'+revision+'.sql';
   const activationFile=entries.find(n=>n.endsWith(activationSuffix));
