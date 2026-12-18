@@ -415,6 +415,17 @@ def governed_request():
         report.raise_if_failed()
         return {"kind":"NUCLEO_RULE","payload":data}
     if isinstance(data, dict) and data.get("schema_version") == "LF_HARNESS_LIFECYCLE_REQUEST_V1":
+        if data.get("op") in ("agent_bind", "agent_claim", "agent_result"):
+            keys = {"schema_version","op","execution_id","lane","owner"}
+            if data["op"] == "agent_result":
+                keys.add("agent_result")
+            if (set(data) != keys or any(not isinstance(data.get(k), str) or not re.fullmatch(p, data[k]) for k,p in (
+                        ("execution_id",r"[A-Za-z0-9:._-]{3,200}"), ("lane",r"[A-Za-z0-9_:@./-]{1,160}"),
+                        ("owner",r"[A-Za-z0-9:._#-]{3,160}")))
+                    or len(json.dumps(data,ensure_ascii=False).encode("utf-8"))>30000
+                    or (data["op"]=="agent_result" and not isinstance(data.get("agent_result"),dict))):
+                raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID")
+            return {"kind":"HARNESS_LIFECYCLE","payload":{k:v for k,v in data.items() if k!="schema_version"}}
         if data.get("op") == "agent_resolve":
             if (set(data) != {"schema_version","op","execution_id","lane","owner"}
                     or any(not isinstance(data.get(k), str) or not re.fullmatch(p, data[k]) for k,p in (
@@ -3224,6 +3235,28 @@ def main(request=None, parent_handoff=None):
             code, reply = call_json(EDGE_URL, payload, headers)
         result = reply if isinstance(reply, dict) else {}
         valid = code == 200 and result.get("outcome") == "OK" and result.get("effect_authority") is False
+        if payload.get("op") in ("agent_bind","agent_claim","agent_result"):
+            x=result.get("result")
+            op=payload["op"]
+            outcome=result.get("outcome")
+            valid=(code==200 and result.get("op")==op and result.get("effect_authority") is False
+                   and isinstance(x,dict) and x.get("effect_authority") is False and x.get("outcome")==outcome)
+            valid=valid and ((op=="agent_bind" and outcome=="BOUND" and type(x.get("idempotent")) is bool)
+                 or (op=="agent_claim" and outcome=="CLAIMED" and isinstance(x.get("packet"),dict)
+                     and x["packet"].get("binding",{}).get("execution_id")==payload["execution_id"]
+                     and x["packet"].get("binding",{}).get("owner")==payload["owner"]
+                     and x["packet"].get("binding",{}).get("lane")==payload["lane"]
+                     and bool(re.fullmatch(r"[0-9a-f]{64}",str(x.get("packet_sha256")))))
+                 or (op=="agent_result" and outcome=="CONSUMED" and x.get("execution_id")==payload["execution_id"]
+                     and x.get("packet_sha256")==payload["agent_result"].get("packet_sha256")
+                     and x.get("material_sha256")==payload["agent_result"].get("material_sha256")
+                     and all(bool(re.fullmatch(r"[0-9a-f]{64}",str(x.get(k)))) for k in
+                             ("receipt_sha256","recorder_row_sha256","transition_receipt_sha256")))
+                 or (outcome=="WAIT" and isinstance(x.get("deadline"),str) and bool(x.get("action"))))
+            rejected=(code==409 and outcome=="FAIL" and isinstance(x,dict) and x.get("effect_authority") is False
+                      and bool(x.get("code")) and bool(x.get("action")))
+            if not valid and not rejected:
+                result={"outcome":"FAIL","code":"P5_READBACK_REQUIRED","action":"Recover exact SQL receipt.","effect_authority":False}
         if payload.get("op") == "agent_resolve":
             x = result.get("result")
             valid = (code == 200 and result.get("outcome") == "RESOLVED" and result.get("op") == "agent_resolve"
