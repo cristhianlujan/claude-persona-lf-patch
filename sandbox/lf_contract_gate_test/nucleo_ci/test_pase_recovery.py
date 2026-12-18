@@ -29,6 +29,13 @@ class PaseRecovery(unittest.TestCase):
                  name="LF Harness isolated active native issue receiver",
                  steps=[dict(name="Actual main and active issue polling with real local dispatch claim",
                              conclusion="failure")])
+        # Pin the independently reviewed P5b source, not a mutable line lookup.
+        # The test retains all negative trace and provenance mutations.
+        transport=(p.ROOT/"scripts/lf_profile_native_resume.py").read_text(encoding="utf-8")
+        frames={
+            "cedc50b6bc6857f8619f1b62a869f11b07b146929755719f46050b19fc666fe4": (2175,2220),
+            "961e89ffe1dfc52e78b84561c669dece3187338a517d845d3a5f84853f33d0dd": (2186,2231),
+        }[hashlib.sha256(transport.encode("utf-8")).hexdigest()]
         trace=f"""LF_COST_MODE: ZERO_COST_ONLY
 TRACKING_ISSUE:
 ACTIVE_PR: 7
@@ -36,9 +43,9 @@ HEAD_SHA: {head}
 ##[endgroup]
 Traceback (most recent call last):
   File "<stdin>", line 3, in <module>
-  File "scripts/lf_profile_native_resume.py", line 2175, in from_environment
+  File "scripts/lf_profile_native_resume.py", line {frames[0]}, in from_environment
     return cls()
-  File "scripts/lf_profile_native_resume.py", line 2220, in __init__
+  File "scripts/lf_profile_native_resume.py", line {frames[1]}, in __init__
     raise ValueError("NATIVE_ISSUE_EVENT_BINDING_INVALID") from None
 ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
 ##[error]Process completed with exit code 1.
@@ -46,7 +53,8 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
         read=lambda path:(p.ROOT/path).read_text(encoding="utf-8")
         check=m["native_tracking_bootstrap_failure"]
         self.assertTrue(check(trace,read,run,job,7))
-        for bad in ("",trace+trace,trace.replace("2175","2176"),trace.replace("HEAD_SHA","OTHER"),
+        for bad in ("",trace+trace,trace.replace(f"line {frames[0]},",f"line {frames[0]+1},"),
+                    trace.replace(f"line {frames[1]},",f"line {frames[1]+1},"),trace.replace("HEAD_SHA","OTHER"),
                     trace.replace("TRACKING_ISSUE:","TRACKING_ISSUE: 4"),
                     trace.replace("return cls()","return other()"),trace.replace("exit code 1","exit code 0"),
                     trace.replace("ValueError:","RuntimeError:"),trace.split("##[error]")[0]):

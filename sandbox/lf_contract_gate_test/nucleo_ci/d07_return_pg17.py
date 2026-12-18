@@ -11,14 +11,14 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None):
+def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, receiver_migration=None):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration)
+    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,receiver_migration)
 
 
-def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None):
+def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None,receiver_migration=None):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -53,6 +53,38 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
             before=qualify_owner_dispatch(root,baseline_query)
             p5=runpy.run_path(str(native.parents[1] / "nucleo_ci/p5_agent_pg17.py"))
             p5["qualify"](root,query,agent_migration,p4_before)
+            if receiver_migration is not None:
+                # Same P5a state plus exact P5b migration. Fixture-only
+                # recorder adapter and race run in a separate clone.
+                schedule,=receiver_migration.parent.glob("*_lf_harness_lifecycle_dispatch_schedule_v1.sql")
+                material=schedule.read_text()
+                if query("SELECT to_regclass('private.lf_harness_dispatch_config_v1') IS NULL;").strip()=="t":
+                    query(material[material.index("CREATE TABLE private.lf_harness_dispatch_config_v1"):material.index("CREATE FUNCTION private.lf_harness_dispatch_tick_v1")])
+                query("""INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+                  VALUES('EXEC-DB-TRAIN-PR1-'||left(:'code',14)||'-R1','ACTUALIZACION_DB_LF','MIGRATION',:'code',
+                  'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
+                  '{"producer":"lf-migration-merge-train","pr":"1","train_run_id":"1","fixture_only":true}');""",code=receiver_migration.stem)
+                r2=(native.parents[1] / "nucleo_ci/p5_predecessor_pg17.sql").read_text()
+                predecessor_fixture, legacy_sql=r2.split("-- LEGACY REPLAY",1)
+                query(predecessor_fixture)
+                qualify_r2_drift(query,receiver_migration.read_text())
+                r2_before=qualify_r2_legacy(query,legacy_sql)
+                query(receiver_migration.read_text())
+                r2_after=qualify_r2_legacy(query,legacy_sql)
+                if r2_before!=r2_after:
+                    raise RuntimeError("P5B_CORE_LEGACY_DRIFT "+json.dumps({"before":r2_before,"after":r2_after}))
+                print("P5B_CORE_LEGACY_PARITY "+json.dumps({"before":r2_before,"after":r2_after}),flush=True)
+                receiver_cmd=cmd.copy()
+                receiver_cmd[db_index]="p5b_"+uuid.uuid4().hex
+                subprocess.run(admin,input="CREATE DATABASE "+receiver_cmd[db_index]+" TEMPLATE "+cmd[db_index]+";",text=True,check=True,timeout=60)
+                def receiver_query(q,**kwargs):
+                    argv=receiver_cmd.copy()
+                    for k,v in kwargs.items():
+                        argv.extend(["-v",k+"="+str(v)])
+                    return subprocess.run(argv,input=q,text=True,stdout=subprocess.PIPE,check=True,timeout=60).stdout
+                receiver=runpy.run_path(str(native.parents[1] / "nucleo_ci/p5_receiver_pg17.py"))
+                receiver["qualify"](root,receiver_query)
+
         query(p3b[:p3b.index("CREATE TEMP TABLE")])
     if wait_age is not None:
         if live_validation is None:
@@ -62,7 +94,69 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
     if agent_migration is not None:
         if before != after:
             raise RuntimeError("P5A_DISPATCH_CLAIM_DRIFT "+json.dumps({"before":before,"after":after}))
-        print("P5A_DISPATCH_CLAIM_PARITY "+json.dumps({"before":before,"after":after}),flush=True)
+        print(("P5B_DISPATCH_CLAIM_PARITY" if receiver_migration is not None else "P5A_DISPATCH_CLAIM_PARITY")+" "+json.dumps({"before":before,"after":after}),flush=True)
+
+
+def qualify_r2_legacy(query, sql):
+    result=json.loads(query(sql))
+    expected={
+        "initial_lane":"NATIVE_OWNER_UNDECLARED","declared_lane":"GPT_NATIVE",
+        "owner":{"outcome":"DECLARED","idempotent":False,"lane":"GPT_NATIVE"},
+        "owner_replay":{"outcome":"DECLARED","idempotent":True,"lane":"GPT_NATIVE"},
+        "owner_other":{"outcome":"BLOCKED","code":"OWNER_ALREADY_DECLARED","lane":"GPT_NATIVE"},
+        "owner_pin":{"owner":"fixture-owner"},"owner_is_legacy":True,
+        "typed_readback":True,"legacy_pin_count":8,
+        "noncreator_guard":"legacy-update","creator_bad_fence":"55P03",
+        "creator_bad_fence_code":"LF_HARNESS_LEASE_HELD","creator_bad_update":"55P03","creator_good_fence":"creator-update"
+    }
+    for key in ("artifact","legacy_prefix","candidate","receipt_ok","typed_ok"):
+        assert result[key]["outcome"]=="PINNED" and result[key]["idempotent"] is False,(key,result)
+    for key in ("artifact_replay","typed_replay"):
+        assert result[key]["outcome"]=="PINNED" and result[key]["idempotent"] is True,(key,result)
+    assert result["receipt_wrong"]["code"]=="RECEIPT_CANDIDATE_MISMATCH",result
+    assert result["typed_bad_lease"]["code"]=="TYPED_ARTIFACT_LEASE_REQUIRED",result
+    errors={key:{"expected":value,"observed":result.get(key)} for key,value in expected.items() if result.get(key)!=value}
+    if errors:
+        raise RuntimeError("P5B_CORE_LEGACY_ORACLE "+json.dumps(errors))
+    return result
+
+
+def qualify_r2_drift(query, migration):
+    # Use the exact preflight block, not a separate implementation. A comment
+    # leaves behavior unchanged while changing prosrc for every predecessor.
+    guard=migration[migration.index("DO $preflight$"):migration.index("END $preflight$;")+len("END $preflight$;")]
+    query(guard)  # positive against the actual replay and production snapshot
+    signatures=[
+        "private.fn_lf_harness_lease_guard_v1()","private.lf_execution_lane_v1(text)",
+        "public.lf_execution_owner_declare_v1(text,text,text)",
+        "public.lf_execution_pin_produce_v1(text,text,text,text,text,jsonb)",
+        "public.lf_harness_dispatch_claim_v1(text,text)"
+    ]
+    sql="""BEGIN;
+CREATE TEMP TABLE p5b_drift_report(material jsonb);
+DO $mutate$ DECLARE sig text; BEGIN
+ FOREACH sig IN ARRAY ARRAY["""+",".join("'"+sig+"'" for sig in signatures)+"""] LOOP
+  EXECUTE replace(pg_get_functiondef(to_regprocedure(sig)),'AS $function$','AS $function$'||chr(10)||'-- R2 drift probe');
+ END LOOP;
+END $mutate$;
+DO $probe$ DECLARE msg text; detail0 text; hint0 text; BEGIN
+ BEGIN
+  EXECUTE $guard$"""+guard+"""$guard$;
+  RAISE EXCEPTION 'DRIFT_UNDETECTED';
+ EXCEPTION WHEN raise_exception THEN
+  GET STACKED DIAGNOSTICS msg=MESSAGE_TEXT,detail0=PG_EXCEPTION_DETAIL,hint0=PG_EXCEPTION_HINT;
+  INSERT INTO p5b_drift_report VALUES(jsonb_build_object('code',msg,'detail',detail0,'action',hint0));
+ END;
+END $probe$;
+SELECT material FROM p5b_drift_report;
+ROLLBACK;"""
+    observed=json.loads(query(sql))
+    assert observed["code"]=="P5B_PREDECESSOR_DRIFT" and observed["action"],observed
+    failures=json.loads(observed["detail"])
+    assert sorted(x["signature"] for x in failures)==sorted(signatures) and all(
+        x["observed_sha256"]!=x["expected_sha256"] for x in failures),observed
+    query(guard)  # mutations rolled back; exact source is still present
+    print("P5B_PREDECESSOR_DRIFT_PG17 "+json.dumps({"code":observed["code"],"action":observed["action"],"failures":failures}),flush=True)
 
 
 def ddl(native):
