@@ -5,6 +5,7 @@
     "supabase/tests/lf_ci_wait_age_qualification_pg17.mjs": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/d06_ci_wait_age_pg17.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/d06_ci_wait_age_pg17.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-p2c-ci-wait-age-activation-v1.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-p2c-ci-wait-age-activation-v1.json": "CHANGESET_MANIFEST",
+    "supabase/tests/lf_evaluator_independent_revision_pg17.mjs": "RUNTIME_TESTING"
   }
 }
