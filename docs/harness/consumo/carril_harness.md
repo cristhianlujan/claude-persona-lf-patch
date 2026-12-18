@@ -905,6 +905,13 @@ Respuestas SQL reales (sin transformar campos dentro de los objetos):
 
 **Evidencia:** primer PASE R50189666740 FAIL por NUCLEO_ERROR_CODIGO_INVALIDO después de P4/P5a verdes; corregida familia de códigos y replay del reloj existente. Nuevo PASE del HEAD exacto pendiente. No se presentan ejemplos como respuestas reales antes de obtener los logs terminales. La prueba aislada de retorno usa el registrador común real con un adaptador de fixture y el contexto P4 de fixture; no constituye una calificación del registrador productivo ni autonomía del host. Recibos D06/D07 de esta construcción se adjuntarán tras readback. 
 
+**Readback PG17 parcial R50190278622 (HEAD `eebf85f5`):** dos receptores en carrera; proyección real del resultado:
+```json
+{"outcome":"CLAIMED","packet_sha256":"5c59bac1271960c95792029f1a77d5f63862f3336fd8161dae241b2a63e94bb2","binding":{"execution_id":"ZZT-P5B-RACE","step_id":"agent_step","dispatch_id":2,"lease_fence":1,"lease_expires_at":"2026-12-18T00:16:59.957905+00:00"},"effect_authority":false}
+{"code":"IDEMPOTENCY_CONCURRENCY_P5_CLAIM_HELD","action":"Reconsult the same dispatch at lease/claim expiry; reconcile receipt before retry.","outcome":"WAIT","deadline":"2026-12-18T02:14:59.956173+00:00","effect_authority":false}
+```
+El retorno falló por `operator is not unique: unknown - unknown` al restar la propiedad JSONB del paquete; corrección explícita de agrupación/tipo, nueva corrida pendiente. No acredita CONSUMED.
+
 ## 2. Esquemas compartidos
 
 - `ci-run-observation/v1`: G05 publicado #6037. Campos: evidence_schema_version (string), repository (string), pr (integer positivo), head_sha (40 hex), run_id (string numérico), run_attempt (integer), workflow_ref/check_name/status (string), conclusion (null o string terminal), created_at/observed_at (timestamp), validation_report (null o reporte FAIL completo). G05 valida antes de proyectar estado/edad. No es autoridad de hecho. Para observación válida y sujeto exacto, `observation_projection.g05.verified=true` y `subject_verified=true`; una forma válida con sujeto ajeno da `verified=true`, `subject_verified=false`. El rechazo por forma inválida no se transforma en PASS.

@@ -520,7 +520,7 @@ BEGIN
  r:=public.lf_harness_agent_resolve_v1(p_execution_id,p_lane,p_owner,p_caller);
  projection:=private.lf_p5_projection_v1(p_execution_id,step0,r->'component');
  IF r->>'outcome'<>'RESOLVED' OR projection->>'outcome' IS DISTINCT FROM 'PROJECTED'
- OR (projection->'contract'-'rule_package_sha256') IS DISTINCT FROM (p.pin_payload->'contract'-'rule_package_sha256')
+ OR ((projection->'contract')-'rule_package_sha256'::text) IS DISTINCT FROM ((p.pin_payload->'contract')-'rule_package_sha256'::text)
  OR projection->'limits' IS DISTINCT FROM p.pin_payload->'limits'
  OR r->'component' IS DISTINCT FROM p.pin_payload->'component'
  THEN rep:=private.lf_agent_report_add_v1(rep,'contract','DEPENDENCIES_P5_CONTRACT_UNAVAILABLE');
