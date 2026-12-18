@@ -18,7 +18,7 @@ def qualify(container, root, psql, live_validation=None, wait_age=None, agent_mi
     run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow)
 
 
-def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None):
+def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None,recorder_shadow=None):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
