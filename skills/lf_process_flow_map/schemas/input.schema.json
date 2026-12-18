@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "business",
+    "module_code",
+    "entity_type",
+    "source_refs",
+    "screens",
+    "transitions"
+  ],
+  "properties": {
+    "business": {
+      "const": "LF"
+    },
+    "module_code": {
+      "type": "string",
+      "minLength": 1
+    },
+    "entity_type": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_refs": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": [
+          "ref",
+          "sha256"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    },
+    "screens": {
+      "type": "array",
+      "minItems": 1
+    },
+    "transitions": {
+      "type": "array",
+      "minItems": 1
+    },
+    "mutate": {
+      "const": false
+    }
+  }
+}

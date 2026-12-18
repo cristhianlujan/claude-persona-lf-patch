@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "status",
+    "no_write",
+    "production_verified",
+    "source_refs",
+    "screens",
+    "transitions",
+    "findings"
+  ],
+  "properties": {
+    "status": {
+      "enum": [
+        "MAP_READY",
+        "MAP_READY_WITH_FINDINGS",
+        "NEEDS_SOURCE_CONTEXT",
+        "BLOCKED_SCOPE",
+        "RETURN_TO_WORKER"
+      ]
+    },
+    "no_write": {
+      "const": true
+    },
+    "production_verified": {
+      "const": false
+    },
+    "source_refs": {
+      "type": "array"
+    },
+    "screens": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "screen_code",
+          "definition_status",
+          "allowed_profiles",
+          "responsible_owner",
+          "source_ref"
+        ]
+      }
+    },
+    "transitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "transition_code",
+          "from_state_code",
+          "to_state_code",
+          "action_code",
+          "required_permission_code",
+          "requires_comment",
+          "requires_idempotency_key",
+          "audit_required",
+          "status",
+          "source_ref"
+        ]
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
