@@ -378,12 +378,12 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.assertNotIn("ci_run_id",reentry)
         self.assertEqual(got["owning_chat_continuation"]["allowed_paths"],["src/fixture.py"])
         self.assertEqual(records[-1]["phase"],"HARNESS_D07_OWNER_REPAIR_CLAIMED")
-        code,got=run((409,{"outcome":"BLOCKED","code":"DISPATCH_EXACT_LEASE_LIVE","action":"Recover lease"}))
-        self.assertEqual((code,got["code"]),(409,"DISPATCH_EXACT_LEASE_LIVE"))
+        code,got=run((409,{"outcome":"BLOCKED","code":"IDEMPOTENCY_CONCURRENCY_D07_DISPATCH_EXACT_LEASE_LIVE","action":"Recover lease"}))
+        self.assertEqual((code,got["code"]),(409,"IDEMPOTENCY_CONCURRENCY_D07_DISPATCH_EXACT_LEASE_LIVE"))
         code,got=run((200,{**envelope,"result":{**claim,"dispatch_id":8}}))
-        self.assertEqual((code,got["code"]),(409,"DISPATCH_EXACT_READBACK_UNAVAILABLE"))
+        self.assertEqual((code,got["code"]),(409,"DEPENDENCIES_D07_DISPATCH_EXACT_READBACK_UNAVAILABLE"))
         code,got=run((200,envelope),initial+dt.timedelta(seconds=60))
-        self.assertEqual((code,got["code"],len(calls)),(409,"DISPATCH_EXACT_DEADLINE_EXPIRED",1))
+        self.assertEqual((code,got["code"],len(calls)),(409,"TIMEOUT_RETRY_D07_DISPATCH_EXACT_DEADLINE_EXPIRED",1))
         # Real owner action is external; only its independently verified run
         # returns to the same event. This is transport qualification, not GitHub CI.
         resumed={k:v for k,v in reentry.items() if k!="schema_version"}

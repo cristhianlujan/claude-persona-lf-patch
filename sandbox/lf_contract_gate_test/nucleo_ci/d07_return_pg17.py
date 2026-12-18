@@ -238,7 +238,7 @@ def qualify_owner_dispatch(root,query,exact_claim=None):
         query(exact_claim.read_text())
         assert query("SELECT prosrc FROM pg_proc WHERE oid='public.lf_harness_dispatch_claim_v1(text,text)'::regprocedure;")==old_def
         assert query("SELECT has_function_privilege('anon','public.lf_harness_dispatch_claim_exact_v1(text,bigint,text,text,text,text)','EXECUTE');").strip()=="f"
-        assert query("SELECT count(*) FROM plataforma.nucleo_errores WHERE puerta='MODULO.D07' AND codigo LIKE 'DISPATCH_EXACT_%';").strip()=="21"
+        assert query("SELECT count(*) FROM plataforma.nucleo_errores WHERE puerta='MODULO.D07' AND codigo LIKE '%_D07_DISPATCH_EXACT_%';").strip()=="21"
         assert query("SELECT has_function_privilege('service_role','public.lf_harness_dispatch_claim_exact_v1(text,bigint,text,text,text,text)','EXECUTE');").strip()=="t"
     eid=new_fixture()
     subject=old["subject"]
@@ -272,16 +272,16 @@ def qualify_owner_dispatch(root,query,exact_claim=None):
             r=exact(before,**kwargs)
             assert r["outcome"]=="BLOCKED" and r["code"]==expected and r["action"] and r["effect_authority"] is False,r
             assert query("SELECT status FROM private.lf_harness_dispatch_v1 WHERE dispatch_id=:'id'::bigint;",id=did).strip()=="QUEUED"
-        reject("DISPATCH_EXACT_EXECUTION_NOT_FOUND",eid="nonexistent-execution")
-        reject("DISPATCH_EXACT_NOT_FOUND",dispatch=did+1000000)
-        reject("DISPATCH_EXACT_LANE_OWNER_MISMATCH",lane="CLAUDE_NATIVE")
-        reject("DISPATCH_EXACT_LANE_OWNER_MISMATCH",owner="foreign-owner")
-        reject("DISPATCH_EXACT_ORDER_MISMATCH",sha="0"*64)
-        reject("DISPATCH_EXACT_ORDER_MISMATCH",repo="foreign/repo")
+        reject("DEPENDENCIES_D07_DISPATCH_EXACT_EXECUTION_NOT_FOUND",eid="nonexistent-execution")
+        reject("DEPENDENCIES_D07_DISPATCH_EXACT_NOT_FOUND",dispatch=did+1000000)
+        reject("GOVERNANCE_APPROVAL_D07_DISPATCH_EXACT_LANE_OWNER_MISMATCH",lane="CLAUDE_NATIVE")
+        reject("GOVERNANCE_APPROVAL_D07_DISPATCH_EXACT_LANE_OWNER_MISMATCH",owner="foreign-owner")
+        reject("SOURCE_AUTHORITY_PROVENANCE_D07_DISPATCH_EXACT_ORDER_MISMATCH",sha="0"*64)
+        reject("SOURCE_AUTHORITY_PROVENANCE_D07_DISPATCH_EXACT_ORDER_MISMATCH",repo="foreign/repo")
         bad=exact(before,eid="!",dispatch=-1,lane="TRAIN",owner="!",sha="bad")
-        assert bad["code"]=="DISPATCH_EXACT_INPUT_INVALID" and len(bad["failures"])==5,bad
+        assert bad["code"]=="API_DATA_CONTRACT_D07_DISPATCH_EXACT_INPUT_INVALID" and len(bad["failures"])==5,bad
         query("UPDATE public.lf_operation_execution SET lease_owner='other',lease_expires_at=clock_timestamp()+interval '1 minute' WHERE execution_id=:'eid';",eid=eid)
-        reject("DISPATCH_EXACT_LEASE_LIVE")
+        reject("IDEMPOTENCY_CONCURRENCY_D07_DISPATCH_EXACT_LEASE_LIVE")
         query("UPDATE public.lf_operation_execution SET lease_owner=NULL,lease_expires_at=NULL WHERE execution_id=:'eid';",eid=eid)
         unrelated=query("""INSERT INTO private.lf_harness_dispatch_v1(execution_id,operation_code,cursor_step,lane,classification)
            SELECT execution_id,operation_code,'repair_external','GPT_NATIVE','RESUME_SAME_EXECUTION'
@@ -334,7 +334,7 @@ def qualify_owner_dispatch(root,query,exact_claim=None):
     query("SELECT pg_sleep(0.02);")
     if exact_claim is not None:
         expired=exact(first)
-        assert expired["code"]=="DISPATCH_EXACT_DEADLINE_EXPIRED",expired
+        assert expired["code"]=="TIMEOUT_RETRY_D07_DISPATCH_EXACT_DEADLINE_EXPIRED",expired
     query("SELECT public.lf_harness_dispatch_enqueue_v1(50);")
     elapsed=json.loads(query("""SELECT decision_material||jsonb_build_object('receipt_sha256',receipt_sha256)
        FROM private.lf_execution_transition_receipts_v1 WHERE execution_id=:'eid' ORDER BY seq DESC LIMIT 1;""",eid=eid))

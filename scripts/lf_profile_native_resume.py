@@ -2908,7 +2908,7 @@ class NativeOwnerRepairPort:
         status, envelope = self.send(payload,headers)
         x = envelope.get("result") if isinstance(envelope,dict) else None
         if status != 200 or not isinstance(envelope,dict) or envelope.get("outcome")!="OK":
-            return {"state":"NOT_CLAIMED","code":(envelope or {}).get("code","DISPATCH_EXACT_READBACK_UNAVAILABLE"),
+            return {"state":"NOT_CLAIMED","code":(envelope or {}).get("code","DEPENDENCIES_D07_DISPATCH_EXACT_READBACK_UNAVAILABLE"),
                     "action":(envelope or {}).get("action","Reconsult the same recorded order before its deadline."),
                     "effect_authority":False}
         if (envelope.get("op")!="dispatch_claim_exact" or envelope.get("effect_authority") is not False
@@ -2919,13 +2919,13 @@ class NativeOwnerRepairPort:
                 ("dispatch_id","dispatch_id"),("lane","lane"),("owner","owner")))
             or not isinstance(x.get("resume"),dict) or not isinstance(x.get("allowed_paths"),list)
             or not x["allowed_paths"] or any(not isinstance(p,str) or not p for p in x["allowed_paths"])):
-            raise RuntimeError("DISPATCH_EXACT_READBACK_INVALID")
+            raise RuntimeError("API_DATA_CONTRACT_D07_DISPATCH_EXACT_READBACK_INVALID")
         resume=x["resume"]
         if (any(resume.get(k)!=c[k] for k in ("execution_id","step_id","event_id","event")) or
             resume.get("same_execution") is not True or resume.get("approvals_transferred") is not False or
             resume.get("ci_run_id")!=str(handoff["source"]["expected_subject"]["run_id"]) or
             resume.get("decide_with")!="lf_execution_transition_decide_v1"):
-            raise RuntimeError("DISPATCH_EXACT_RESUME_INVALID")
+            raise RuntimeError("API_DATA_CONTRACT_D07_DISPATCH_EXACT_RESUME_INVALID")
         # Preserve original facts/references; the owner supplies ONLY the opaque
         # successor run identifier. No caller-supplied CI evidence or authority.
         reenter={k:v for k,v in request.items() if k not in ("action","ci_run_id","event_id")}
@@ -3114,7 +3114,7 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                     try:
                         repair_deadline=dt.datetime.fromisoformat(handoff["deadline"].replace("Z","+00:00"))
                         if repair_deadline.tzinfo is None or now()>=repair_deadline:
-                            return blocked("DISPATCH_EXACT_DEADLINE_EXPIRED",
+                            return blocked("TIMEOUT_RETRY_D07_DISPATCH_EXACT_DEADLINE_EXPIRED",
                                 "Reconsult the same recorded occurrence or existing canonical expiry sweep.",handoff)
                         # At most one transport reconsult after an uncertain
                         # exact claim; the SQL readback is idempotent and the
@@ -3123,11 +3123,11 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                             try:
                                 rb=admitted_recovery.claim(request,result,handoff,headers)
                             except (TimeoutError, urllib.error.URLError, OSError) as exc:
-                                rb={"state":"NOT_CLAIMED","code":"DISPATCH_EXACT_READBACK_UNAVAILABLE",
+                                rb={"state":"NOT_CLAIMED","code":"DEPENDENCIES_D07_DISPATCH_EXACT_READBACK_UNAVAILABLE",
                                     "action":"Reconsult the exact recorded order; no alternate claim.",
                                     "error_type":type(exc).__name__}
                             if rb["state"]=="CLAIMED" or rb.get("code") not in (
-                                    "DISPATCH_EXACT_BUSY","DISPATCH_EXACT_READBACK_UNAVAILABLE") or claim_attempt!=0:
+                                    "IDEMPOTENCY_CONCURRENCY_D07_DISPATCH_EXACT_BUSY","DEPENDENCIES_D07_DISPATCH_EXACT_READBACK_UNAVAILABLE") or claim_attempt!=0:
                                 break
                             if now()+dt.timedelta(seconds=1)>=repair_deadline:
                                 break
@@ -3136,7 +3136,7 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                             sleep(1)
                             headers=refresh()
                     except (RuntimeError, KeyError, TypeError, ValueError, AttributeError, OSError, urllib.error.URLError) as exc:
-                        return blocked("DISPATCH_EXACT_READBACK_UNAVAILABLE",
+                        return blocked("DEPENDENCIES_D07_DISPATCH_EXACT_READBACK_UNAVAILABLE",
                             "Reconsult the exact recorded order before its deadline; no alternate claim.",handoff,
                             {"error_type":type(exc).__name__})
                     if rb["state"]!="CLAIMED":
