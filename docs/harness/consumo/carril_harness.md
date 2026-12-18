@@ -959,3 +959,23 @@ En `wait_readback.failure_kind`, `INVALID_RESPONSE` indica JSON inválido, estru
 - **Salida:** la tabla append-only `private.lf_execution_transition_receipts_v1` conserva el recibo firmado por digest, el contexto y `recorder_observation` (modo SHADOW, applied=false y hash del payload), incluida la evaluación P4 omitida o realizada. El resultado de la transición no concede autoridad ni se aplica al registro legado. Replays idempotentes no crean un segundo intento. Una dependencia fallida queda diagnosticada, no como PASS; si no puede persistirse un recibo, la advertencia D06_A1_SHADOW_RECEIPT_UNAVAILABLE identifica el intento y la acción de reconciliación.
 - **Readback:** correlacionar `execution_id`, `step_id`, evento y hash del payload, comprobar `receipt_sha256 = private.lf_sha256_jsonb_v1(decision_material)` y `effect_authority=false`; un recibo SHADOW con norma no evaluada acredita observación, no aplicación del paquete. Comparar los resultados y filas anteriores y posteriores. No reconstruir pins históricos del Frente 2.
 - **Estado:** candidato; no publicación/activación sin decisión del dueño. A2 conecta el puerto operativo; A3 prueba exclusivamente el cierre pendiente con la identidad y presupuesto originales y la ruta autorizada.
+
+
+### 1.12 C2a — Reconciliar despachos de ejecuciones no activas (candidato)
+
+| Campo | Contrato |
+|---|---|
+| Firma | `public.lf_harness_dispatch_claim_v1(p_lane text,p_owner text) RETURNS jsonb` (misma interfaz y ACL) |
+| Transporte | Issue `lf-profile-resume-governed` → OIDC → Edge, `harness_lifecycle_v1`, `op=dispatch_claim`. No nuevo canal. |
+| Entrada | Carril y propietario conforme al contrato publicado. El claim exacto A2 es una API separada; no cambia. |
+| Resultado | Para una fila QUEUED cuya ejecución no está IN_PROGRESS: bloquear con código/acción, marcar solo la fila SUPERSEDED y persistir closed_at; no otorgar claim ni lease, no cambiar la ejecución. Las ramas owner inválido, EMPTY, evidencia de admisión, D07 (owner/lane/dispatch/deadline) y CLAIMED se conservan. |
+| Ciclo de vida | Candidato hasta auditoría y Train; bloqueo de fila de ejecución y cola con SKIP LOCKED. Otra llamada reconsulta la cola, no reabre el sujeto cerrado. |
+
+Ejemplo contractual (PG17, no producción):
+```json
+{"outcome":"BLOCKED","code":"FRESHNESS_INVALIDATION_DISPATCH_EXECUTION_NOT_IN_PROGRESS","action":"Reconciliar estado y cursor por el ciclo de vida vigente; no reclamar el despacho cerrado.","execution_id":"c2a-terminal","dispatch_id":990002,"execution_status":"COMPLETED","dispatch_status":"SUPERSEDED"}
+```
+
+**Reconciliación puntual autorizada (18/12 14:39 Lima):** despacho 8865: ejecución COMPLETED desde 14/12; cerrar el QUEUED sin reclamar. Escalaciones 1–8: 7 DISPATCH_UNCLAIMED y 1 ADMISSION_EVIDENCE_MISSING, todas sin lease vivo ni OWNER_LANE, último paso/actualización >24 h y sin despacho abierto. Retirar, no declarar PASS: `public.lf_execution_mark_abandoned_v1(p_execution_id text,p_reason text) → {"execution_id":"…","abandoned":true}` por el Train competente, guardando `resolved_at/resolved_by/resolution_evidence` en la escalación existente. Si progreso, estado, owner, lease o escalación cambian, no retirar; reconciliar con evidencia actual. No se toca el cohort de 87 deprecadas. El recibo de resolución conserva causa, autoridad Train, estado previo y resultado real del RPC. La EKB se escribe por `public.lf_write_pipeline_ekb_v1` en esa transacción, no antes de verificar las filas.
+
+**Readback:** `private.lf_harness_dispatch_v1` #8865 SUPERSEDED/closed_at sin claimant, ejecución original COMPLETED sin cambio; 8 escalaciones con recibo de abandono y ejecuciones ABANDONED, sin borrar historial; 1 evento EKB NEW_ERROR. Pruebas PG17 en `nucleo_ci/c2a_claim_pg17.py`: reproduce claim previo incorrecto, caso corregido, paridad de claim ordinario y D07, lease vivo negativo sin residuos, evidencia ajena intacta. No instala receptor de convocatoria ni promete despertar un chat. La publicación y el readback productivo quedan pendientes de auditoría/Train.
