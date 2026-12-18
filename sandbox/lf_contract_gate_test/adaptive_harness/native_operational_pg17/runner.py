@@ -2489,7 +2489,8 @@ def bootstrap_return(receiver,eid,d06_ci):
             "D06_CI_RECEIPT_READBACK_MISMATCH")
     return {"execution_id":eid,"pr":receiver.pr_number,"run_id":receiver.run,
             "head_sha":receiver.head,"observations":[proofs[k] for k in sorted(proofs)],
-            "recorder":last,"effect_authority":False,"repair_attested":False,
+            "recorder":last,"replay_ekb":d06_ci.get("bootstrap_ekb",{}),
+            "effect_authority":False,"repair_attested":False,
             "terminal_response_allowed":False}
 
 
@@ -3510,7 +3511,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         ci_module=init["modular_configuration"]["snapshot"]["policy_payload"]["modules"].get("ci")
         candidate=Path(__file__).resolve().parents[2]/"transversal_assets/d06_live_ci.py"
         if candidate.is_file() and isinstance(ci_module,dict) and ci_module.get("activation")!="DISABLED":
-            d06_ci=runpy.run_path(str(candidate))["consume_live_ci"](receiver,eid,init,native_wait_policy())
+            extra={"bootstrap_lookup":bootstrap_knowledge} if getattr(receiver,"_bootstrap_refs",None) else {}
+            d06_ci=runpy.run_path(str(candidate))["consume_live_ci"](receiver,eid,init,native_wait_policy(),**extra)
             observed=bootstrap_return(receiver,eid,d06_ci)
             if observed:
                 print("LF_D07_BOOTSTRAP_D06_READBACK="+compact(observed),flush=True)

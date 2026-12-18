@@ -76,6 +76,26 @@ class CIRecoveryBoundary(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
                     m["observe_bootstrap_failure"](r,run,job,log+b"changed")
 
+    def test_bootstrap_replay_catalog(self):
+        from types import SimpleNamespace
+        import re
+        live=runpy.run_path(str(Path(__file__).resolve().parents[2]/"transversal_assets/d06_live_ci.py"))
+        queries=[]
+        def read(name,query):
+            self.assertEqual(name,"local")
+            if "config_global" in query:
+                return SimpleNamespace(stdout=json.dumps("family's name"))
+            self.assertNotIn("family's name",query)
+            data=re.search("decode[(]'([a-f0-9]+)'",query).group(1)
+            queries.append(json.loads(bytes.fromhex(data)))
+            return SimpleNamespace(stdout="[]")
+        proofs={1:{"error_code":"NEW"},2:{"error_code":"NEW"},3:{"error_code":None}}
+        result=live["read_bootstrap_catalog"]("local",read,proofs,m["bootstrap_knowledge"])
+        self.assertEqual(result["NEW"]["status"],"NO_MATCH")
+        self.assertEqual(len(queries),1)
+        self.assertEqual(queries[0]["family"],"family's name")
+        self.assertEqual(queries[0]["codes"],["NEW"])
+
     def test_knowledge_readback(self):
         from types import SimpleNamespace
         helper=Path(__file__).resolve().parents[2]/"transversal_assets/d07_ci_repair_order.py"
