@@ -77,13 +77,54 @@ def verified_logo_locator(record, expected_sha):
     return {**deepcopy(record),"uri":"https://drive.google.com/file/d/"+record["file_id"]+"/view",
             "retrieval":"AUTHENTICATED_DRIVE_FILE_BYTES","bytes_verified":False}
 
-def identity_context(raw, expected_sha, *, logo_asset=None):
+def _advertising_identity(identity, manifest):
+    """Owner-approved P5 candidate projection, not a change to shared identity."""
+    colors=identity["colors"]
+    # Reuse the validated palette; the two information tokens and Rewards border
+    # are not yet projected by the common resolver.
+    import re
+    for role, group, token in (("info_bg","info","surface"),("info_fg","info","icon"),
+                               ("rewards_line","saly_rewards","border")):
+        node=manifest["color"]["ecosystem"][group][token]
+        v=node["$value"]
+        require(node["$type"]=="color" and v["colorSpace"]=="srgb"
+                and re.fullmatch(r"#[0-9A-Fa-f]{6}",v["hex"]) is not None
+                and v.get("alpha",1)==1 and len(v["components"])==3
+                and all(abs(float(x)-int(v["hex"][i:i+2],16)/255)<=0.000001
+                        for x,i in zip(v["components"],(1,3,5))), "P5_AD_COLOR_TOKEN")
+        colors[role]=v["hex"].upper()
+    # Coral remains in the shared manifest; it is not part of this approved ad palette.
+    colors.pop("coral")
+    identity["constraints"]={"scope":"P5_SOCIAL_ADVERTISING_CANDIDATE",
+                             "solid_cta_roles":["cta","on_cta"],"contrast_required":True}
+    identity["advertising_palette"]={
+        "schema":"SALY_AD_PALETTE_V1",
+        "backdrop_roles":sorted(colors),
+        "guidance": {
+            "brand":"Identidad transversal, verde SALY; no obliga a cubrir un porcentaje.",
+            "lime":"Acento preferido en publicidad general y adelantos; también fondo si favorece el concepto.",
+            "ink":"Institucional, confianza, contraste o fondo oscuro con lectura y logo protegidos.",
+            "white/tech/line/secondary":"Neutros de apoyo, espacio y contraste, sin fondo obligatorio.",
+            "cta/on_cta":"Acción oficial y texto blanco sobre acción sólida; mantener contrato CTA.",
+            "plus_fg/plus_bg":"SALY Plus: valor adicional; verde y superficie suave.",
+            "rewards_fg/rewards_bg/rewards_line":"Rewards: reconocimiento y recompensas; dorado y crema.",
+            "benefits_fg/benefits_bg":"Beneficios: ventajas y experiencias; violeta y lavanda.",
+            "info_fg/info_bg":"Información: educación u orientación; azul y celeste."
+        },
+        "instruction":"Elige colores según concepto, servicio, jerarquía y contraste; son roles orientativos, no combinaciones obligatorias. No hay límite de dos colores, cuotas porcentuales, máximo de acentos ni fondo blanco/tecnológico obligatorio. Los colores naturales de una escena no se limitan a tokens. Mantén reconocible SALY y legibles texto, CTA y logo; garantiza contraste local, especialmente sobre fondos oscuros. No impongas un color secundario si no aporta.",
+        "effect_authority":False}
+    return identity
+
+
+def identity_context(raw, expected_sha, *, logo_asset=None, advertising_palette=False):
     """Explicit offline regression: a pinned file is not database identity."""
     require(isinstance(raw, bytes) and sha256(raw).hexdigest() == expected_sha, "BLUEPRINT_MANIFEST_HASH")
     m = json.loads(raw)
     require(operational_ui(m) is not None and composition(m) is not None, "BLUEPRINT_MANIFEST_VERSION")
     result={"scope": "CANDIDATE_MANIFEST_ONLY", "source": "PINNED_FILE_OFFLINE",
             "manifest_file_sha256": expected_sha, **_identity_values(m)}
+    if advertising_palette:
+        result=_advertising_identity(result,m)
     if logo_asset is not None:
         result["logo_locator"]=verified_logo_locator(logo_asset,result["logo_sha256"])
     return result
@@ -448,9 +489,11 @@ def request_art_exploration(strategy,identity,*,skills=False,prior_families=None
         require(skills, "ART_COMPOSITION_SKILLS_REQUIRED")
         payload["composition_policy"] = composition_policy(prior_families)
         payload["territory_fields"] += ["composition_intent"]
+        if "advertising_palette" in identity:
+            payload["instruction"] += "\n"+identity["advertising_palette"]["instruction"]
         payload["instruction"] += ("\nPublicidad, no maqueta de interfaz. Compara dos familias compositivas distintas (descriptores, no plantillas). "
             "Explica la relación semántica entre texto e imagen, qué se entiende de un vistazo y cómo diriges la mirada. "
-            "Contrasta antecedentes declarados; no repitas franjas por defecto. Explora texto sobre espacios fotográficos tranquilos con contraste y una acción editorial si conviene. "
+            "Contrasta antecedentes declarados; no repitas franjas por defecto. Considera texto sobre espacios fotográficos tranquilos o fuera de la fotografía, según la idea, y una acción editorial si conviene. "
             "No inventes métricas de atención, resultados de personas ni nuevas promesas.")
     return seal(payload)
 
@@ -698,6 +741,10 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
         if policy is not None:
             payload["composition_policy"]=deepcopy(policy)
             payload["response_fields"] += ["composition_plan"]
+            if "advertising_palette" in identity:
+                payload["instruction"] += "\n"+identity["advertising_palette"]["instruction"]+(
+                    " Elige backdrop_role de identity.advertising_palette.backdrop_roles. "
+                    "El texto sobre fotografía es opcional; no añadas copy para rellenar zonas.")
             payload["instruction"] += ("\nComposición publicitaria: construye la familia elegida conforme a sus rasgos observables. No fijes una rejilla de título, fotografía y pie por costumbre. "
                  "En composition_plan declara family, first_read, text_image_relation y overlays: por cada capa de texto, CTA o logo que cruce una escena, "
                  "declara scene_layers (IDs ordenados), contrast_plan y focal_clearance concretos. No cubras texto con la escena. Reserva espacio negativo natural o soporte tonal legible; "
@@ -735,7 +782,8 @@ def accept_blueprint(packet, response, strategy, identity):
         admitted = [{**deepcopy(by_id[k]), "reported_use": v} for k,v in sorted(use.items())]
         if "concept_decision" in p:
             verify_concept_blueprint(p["concept_decision"],response)
-    require(response["backdrop_role"] in ("white", "tech"), "BLUEPRINT_BACKDROP")
+    backdrops=identity.get("advertising_palette",{}).get("backdrop_roles",("white","tech")) if "composition_policy" in p else ("white","tech")
+    require(response["backdrop_role"] in backdrops, "BLUEPRINT_BACKDROP")
     brief = strategy["brief"]
     copy_keys = set(brief) - {"objective", "audience"}
     staged="producer_projection_contract" in p
@@ -890,6 +938,10 @@ def request_blueprint_review(artifact, *, attempt_context=None, specialized=Fals
         require("anti_pattern_ai" not in p.get("effective_request", {}).get("payload", {}), "ANTI_AI_SPECIALIZED_REVIEW_REQUIRED")
     if "composition_check" in p:
         require(specialized,"ART_COMPOSITION_SPECIALIZED_REVIEW_REQUIRED")
+        if "advertising_palette" in p["identity"]:
+            payload["instruction"] += ("\nJuzga el color según identidad.advertising_palette: propósito semántico, "
+                "reconocimiento de SALY, contraste de texto/acción/logo y competencia focal. "
+                "No penalices cantidad de colores, proporciones o fondo oscuro por sí mismos; tampoco exijas lima ni secundarios por cuota.")
         payload["composition_check"]=deepcopy(p["composition_check"])
         payload["composition_plan"]=deepcopy(p["art_response"]["composition_plan"])
         payload["composition_questions"]={"first_read":"¿Qué entiende un trabajador sin contexto de un vistazo? ¿Identifica oferta, acción y elegibilidad?",

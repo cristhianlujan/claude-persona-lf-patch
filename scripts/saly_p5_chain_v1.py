@@ -81,7 +81,7 @@ def chain_packet(state):
     require(sha == state["sources"]["identity_sha256"], "P5_IDENTITY_SOURCE_CHANGED")
     require(_read(ORDER_PATH)[1] == state["sources"]["order_sha256"], "P5_ORDER_SOURCE_CHANGED")
     order = order_from_request(state["request"])
-    identity = identity_context(raw, sha, logo_asset=order["logo_asset"])
+    identity = identity_context(raw, sha, logo_asset=order["logo_asset"], advertising_palette=state["schema"] == COMPOSITION_STATE)
     builder = _bridge()["copy_chain_request"]
     if state["schema"] == COMPOSITION_STATE:
         from saly_creative_blueprint_handoff_v1 import composition_policy
@@ -265,6 +265,9 @@ def image_prompt(bound, *, flexible_copy=False):
         "Foco visual: " + direction["visual_impact"],
         "Elementos, del fondo hacia adelante, con medidas desde la esquina superior izquierda:",
     ]
+    if composition and "advertising_palette" in p["identity_source"]:
+        lines[1]="Formato vertical 4:5, exactamente 1080 × 1350 px. Base cromática "+_hex(p["backdrop_color"])+", puede quedar integrada o cubierta por la escena."
+        lines.insert(2,"Color: aplica los roles cromáticos del diseño según su función, conserva la identidad SALY, el contraste del logo y de la acción. No impongas cuotas ni un número fijo de colores.")
     if composition:
         lines.insert(1, "Construye un anuncio, no una diapositiva ni una interfaz. Integra los recursos visuales previstos, el texto y la acción como una composición con un foco claro. "
                      "Respeta el contraste, el espacio negativo y la lectura móvil; usa franjas, tarjetas o botones solo si cumplen una función comunicativa.")
@@ -275,7 +278,9 @@ def image_prompt(bound, *, flexible_copy=False):
         name = "Acción" if composition and s["kind"] == "cta" else _name(s)
         head = f"- {name} ({_where(s['box'])}): "
         if s["kind"] == "generated":
-            lines.append(head + s["resource"] + " " + s["instruction"])
+            colors = ", ".join(_hex(v) for v in b["colors"].values())
+            lines.append(head + s["resource"] + " " + s["instruction"]
+                         + (" Colores de diseño previstos: "+colors+"; conserva los tonos naturales de la escena." if composition and colors else ""))
         elif s["kind"] == "logo":
             lines.append(head + "usa la imagen del logo oficial de SALY adjunta tal cual, sin redibujarlo, "
                          "deformarlo ni cambiarle colores. " + s["instruction"])
@@ -302,7 +307,7 @@ def image_prompt(bound, *, flexible_copy=False):
         "Escribe cada texto exactamente como está entre comillas, con sus tildes y signos, una sola vez.",
         "No agregues ningún otro texto, cifra, monto, porcentaje, fecha, sello, marca, ícono, "
         "pantalla de celular ni interfaz. No redibujes el logo." +
-        (" El texto puede integrarse sobre la fotografía solo en las zonas y con los tratamientos de contraste previstos; no ocultes el foco ni condiciones." if composition else " No pongas texto encima de la fotografía."),
+        (" El texto sobre la fotografía es opcional; si se integra, usa solo las zonas y tratamientos de contraste previstos. No añadas copy para rellenar ni ocultes el foco o condiciones." if composition else " No pongas texto encima de la fotografía."),
     ]
     prompt = "\n".join(lines)
     leaked = [i for i in specs if i != "logo" and re.search(r"\b" + re.escape(i) + r"\b", prompt)]

@@ -3,7 +3,7 @@ name: creative-factory
 description: Distingue las piezas publicitarias SALY P5 generadas por GPT Native en el mismo chat de los pedidos de pantalla SALY/LF con order_id y renderer gobernado. Usar al generar, regenerar o revisar una pieza o pantalla de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.10 (candidato, 17/12/2026)
+# Fábrica Digital SALY/LF — skill v1.11 (candidato, 17/12/2026)
 
 Esta fuente describe el candidato de integración; no declara vigencia productiva. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican a esta propuesta.
 
@@ -126,12 +126,20 @@ Fuentes metodológicas: Pieters y Wedel (2004), [captura y transferencia de aten
 - El prompt materializa tratamiento aprobado y CTA editorial, sólido, contorno o franja. No prescribe un botón ni una foto si no aportan. El QA de la imagen final vuelve a comprobar estas dimensiones usando los criterios actuales y los bytes reales. Si falta la observación, UNVERIFIED.
 - No hay persistencia histórica automática en esta ruta; solo `prior_families` del host, con alcance declarado. Revisiones V1–V3, pantallas y checkpoint gobernado no cambian. Para evaluar una pieza nueva, no reciclar respuestas de una pieza anterior; el fixture solo prueba estructura. No publicar.
 
+#### Paleta publicitaria P5 (V4 candidato, alcance SOCIAL)
+
+- Identidad: verde marca #00C853, acción #008200 (texto blanco #FFFFFF sobre acción sólida); lima eléctrico #B8F227 como acento preferente general/adelantos; navy #0F1E2E para contraste, confianza y fondos institucionales; blanco y tecnológico #F6F8FA como neutros disponibles.
+- Secundarios contextuales (no obligatorios): Plus #00A846 / #E8F8ED; Rewards #F59E0B / #FDF6E2 (borde #F5E4B3); Beneficios #7C3AED / #F5EDFF; Información #0284C7 / #EFF8FF. Usar según mensaje, no asignar colores por cuotas.
+- Los fondos pueden usar cualquier rol cromático admitido por la proyección publicitaria: incluido verde, lima, navy y secundarios, siempre sujetos a legibilidad, contraste y protección del logo. No limitar colores naturales fotográficos. Sin cuotas 80/15/5, máximo de dos colores, máximo de acentos o fondo blanco/tech obligatorio. Coral no se selecciona para publicidad general; se conserva en el manifiesto compartido y rutas históricas.
+- El texto sobre fotografía es opcional, no un objetivo ni razón para añadir copy. Mantener los literales aprobados, sin forzar una composición.
+- Proyección de tokens del manifiesto fijado v0.4.8, solamente para sesiones publicitarias V4; no modifica el manifiesto, pantallas, revisiones V1–V3 ni autoridad de publicación.
+
 #### Inventario de restricciones P5
 
 | Conservadas (duras) | Alcance |
 |---|---|
 | Logo asset 9 oficial, recuperar bytes y verificar SHA; no recrear ni deformar | Identidad |
-| Tokens de marca #00C853, acción #008200 y texto sobre acción sólida #FFFFFF; Inter y pesos admitidos; fondo base white/tech | Identidad, no obliga a pintar franjas |
+| Tokens de marca #00C853, acción #008200 y texto sobre acción sólida #FFFFFF; Inter y pesos admitidos; fondos según paleta publicitaria en V4 (white/tech solo histórico) | Identidad, no obliga a pintar franjas |
 | Formato SOCIAL 1080 × 1350, cajas dentro de lienzo; caja tipográfica >=24 px; verificar a escala móvil real | Técnico; el piso no garantiza legibilidad |
 | Una oferta principal, un CTA explícito, condición de convenio/disponibilidad; los demás roles solo si aportan | Copy de adelanto |
 | Límites actuales por rol: categoría 35, antetítulo 35, titular 58, énfasis 32, cuerpo 150, distintivo 32, CTA 24, condición 110 caracteres; pedido 180 y audiencia 120 | Compatibilidad, no cuota obligatoria |
