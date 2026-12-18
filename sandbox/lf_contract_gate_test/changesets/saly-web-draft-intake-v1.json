@@ -1,0 +1,8 @@
+{
+  "solution_ref": "saly-web-draft-intake-v1",
+  "paths": {
+    "supabase/tests/saly_creative_web_draft_intake_v1_pg17.sh": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-web-draft-intake-v1.json": "CHANGESET_MANIFEST",
+    "scripts/test_saly_creative_art_direction_v43.py": "RUNTIME_TESTING"
+  }
+}
