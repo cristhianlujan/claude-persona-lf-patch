@@ -80,7 +80,7 @@ Deno.test("D07 exact claim is OIDC-bound; never falls through to general claim",
  const body={action:"harness_lifecycle_v1",op:"dispatch_claim_exact",execution_id:"EXEC-X",dispatch_id:7,
   lane:"GPT_NATIVE",owner:"gpt:s1",order_receipt_sha256:"b".repeat(64)};
  const x={schema_version:"LF_D07_EXACT_CLAIM_V1",outcome:"CLAIMED",effect_authority:false,execution_id:"EXEC-X",
-  dispatch_id:7,lane:"GPT_NATIVE",owner:"gpt:s1",repair_order_receipt_sha256:body.order_receipt_sha256,repair_order:{effect_authority:false}};
+  dispatch_id:7,lane:"GPT_NATIVE",owner:"gpt:s1",repair_order_receipt_sha256:body.order_receipt_sha256,allowed_paths:["src/fixture.py"],repair_order:{effect_authority:false}};
  const calls:unknown[]=[];
  const rpc=async(name:string,args:Record<string,unknown>)=>{calls.push({name,args});return {result:x};};
  let r=await handleHarnessLifecycle(body,rpc,caller,respond);

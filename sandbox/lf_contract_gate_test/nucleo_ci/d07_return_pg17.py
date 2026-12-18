@@ -238,6 +238,7 @@ def qualify_owner_dispatch(root,query,exact_claim=None):
         query(exact_claim.read_text())
         assert query("SELECT prosrc FROM pg_proc WHERE oid='public.lf_harness_dispatch_claim_v1(text,text)'::regprocedure;")==old_def
         assert query("SELECT has_function_privilege('anon','public.lf_harness_dispatch_claim_exact_v1(text,bigint,text,text,text,text)','EXECUTE');").strip()=="f"
+        assert query("SELECT count(*) FROM plataforma.nucleo_errores WHERE puerta='MODULO.D07' AND codigo LIKE 'DISPATCH_EXACT_%';").strip()=="21"
         assert query("SELECT has_function_privilege('service_role','public.lf_harness_dispatch_claim_exact_v1(text,bigint,text,text,text,text)','EXECUTE');").strip()=="t"
     eid=new_fixture()
     subject=old["subject"]
@@ -286,7 +287,7 @@ def qualify_owner_dispatch(root,query,exact_claim=None):
            SELECT execution_id,operation_code,'repair_external','GPT_NATIVE','RESUME_SAME_EXECUTION'
            FROM public.lf_operation_execution WHERE execution_id=:'old' RETURNING dispatch_id;""",old=old["execution_id"]).strip()
         claim=exact(before)
-        assert claim==exact(before),claim
+        assert claim==exact(before) and claim["allowed_paths"],claim
         assert query("SELECT status FROM private.lf_harness_dispatch_v1 WHERE dispatch_id=:'id'::bigint;",id=unrelated).strip()=="QUEUED"
         print("D07_EXACT_CLAIM_PG17 legacy_unchanged=1 grants=2 negatives=8 exact=1 idempotent=1 unrelated_preserved=1",flush=True)
     assert claim["outcome"]=="CLAIMED" and claim["repair_order"]==order and claim["repair_order_receipt_sha256"]==before["receipt_sha256"],claim

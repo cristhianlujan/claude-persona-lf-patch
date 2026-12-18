@@ -2917,7 +2917,8 @@ class NativeOwnerRepairPort:
             or x.get("repair_order_receipt_sha256")!=result["receipt_sha256"]
             or any(x.get(k)!=c[v] for k,v in (("execution_id","execution_id"),("cursor_step","step_id"),
                 ("dispatch_id","dispatch_id"),("lane","lane"),("owner","owner")))
-            or not isinstance(x.get("resume"),dict)):
+            or not isinstance(x.get("resume"),dict) or not isinstance(x.get("allowed_paths"),list)
+            or not x["allowed_paths"] or any(not isinstance(p,str) or not p for p in x["allowed_paths"])):
             raise RuntimeError("DISPATCH_EXACT_READBACK_INVALID")
         resume=x["resume"]
         if (any(resume.get(k)!=c[k] for k in ("execution_id","step_id","event_id","event")) or
@@ -2932,7 +2933,7 @@ class NativeOwnerRepairPort:
         return {"state":"CLAIMED","claim":x,"budget":handoff["budget"],"deadline":handoff["deadline"],
                 "owner_continuation":{"owner":c["owner"],"lane":c["lane"],"execution_id":c["execution_id"],
                     "next_action":"REPAIR_PUSH_AND_RECONSULT_VERIFIED_SUCCESSOR",
-                    "source":handoff["source"],"actions":handoff["actions"],"ekb":handoff["ekb"],
+                    "source":handoff["source"],"allowed_paths":x["allowed_paths"],"actions":handoff["actions"],"ekb":handoff["ekb"],
                     "request":reenter,"required_input":"ci_run_id (new run for actual authorized correction)",
                     "route":"lf-profile-resume-governed","timeout_action":"RECONSULT_SAME_OCCURRENCE_OR_EXISTING_SWEEP",
                     "terminal_response_allowed":False,"effect_authority":False},

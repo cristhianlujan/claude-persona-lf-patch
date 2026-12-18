@@ -101,7 +101,8 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
         return respond({outcome:"BLOCKED",op,result:x,code:x.code,action:x.action,effect_authority:false},409);
       if (x.outcome!=="CLAIMED" || x.schema_version!=="LF_D07_EXACT_CLAIM_V1" || x.execution_id!==exec ||
           x.dispatch_id!==body.dispatch_id || x.lane!==lane || x.owner!==owner ||
-          x.repair_order_receipt_sha256!==receipt || obj(x.repair_order)?.effect_authority!==false)
+          x.repair_order_receipt_sha256!==receipt || obj(x.repair_order)?.effect_authority!==false || !Array.isArray(x.allowed_paths) ||
+          !x.allowed_paths.length || x.allowed_paths.some(p=>typeof p!=="string" || !p.trim()))
         return fail("DISPATCH_EXACT_READBACK_INVALID","Reconcile the exact queue readback; no alternate claim.",409);
       return respond({outcome:"OK",op,result:x,effect_authority:false});
     } catch { return fail("DISPATCH_EXACT_READBACK_UNAVAILABLE","Reconsult the same recorded order before its deadline.",409); }

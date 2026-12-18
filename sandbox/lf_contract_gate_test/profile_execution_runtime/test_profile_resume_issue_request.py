@@ -354,7 +354,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         reply={"outcome":"OK","effect_authority":False,"result":result,"recovery_handoff":handoff}
         claim={"schema_version":"LF_D07_EXACT_CLAIM_V1","outcome":"CLAIMED","execution_id":req["execution_id"],
           "cursor_step":req["step_id"],"dispatch_id":7,"owner":"fixture-owner","lane":"GPT_NATIVE",
-          "repair_order":handoff,"repair_order_receipt_sha256":"b"*64,"effect_authority":False,
+          "repair_order":handoff,"repair_order_receipt_sha256":"b"*64,"allowed_paths":["src/fixture.py"],"effect_authority":False,
           "resume":{"execution_id":req["execution_id"],"step_id":req["step_id"],"event_id":event,"event":"ENTER",
                     "ci_run_id":"9001","same_execution":True,"approvals_transferred":False,
                     "decide_with":"lf_execution_transition_decide_v1"}}
@@ -376,6 +376,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         reentry=got["owning_chat_continuation"]["request"]
         self.assertEqual(reentry["event_id"],event)
         self.assertNotIn("ci_run_id",reentry)
+        self.assertEqual(got["owning_chat_continuation"]["allowed_paths"],["src/fixture.py"])
         self.assertEqual(records[-1]["phase"],"HARNESS_D07_OWNER_REPAIR_CLAIMED")
         code,got=run((409,{"outcome":"BLOCKED","code":"DISPATCH_EXACT_LEASE_LIVE","action":"Recover lease"}))
         self.assertEqual((code,got["code"]),(409,"DISPATCH_EXACT_LEASE_LIVE"))
