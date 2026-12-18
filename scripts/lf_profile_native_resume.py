@@ -2888,6 +2888,57 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
     return action_required("CANONICAL_NEXT_CONTRACT_REQUIRED")
 
 
+class NativeOwnerRepairPort:
+    """Operational D07 port on the existing authenticated Issue/Edge lane.
+
+    The admitted owner, not this transport, corrects the authorized source.
+    The successor is submitted through the same transition request with the
+    exact event_id; Edge independently verifies ancestry, paths and CI/G05.
+    No model, effect lease, new execution or budget is created here.
+    """
+    def __init__(self, send=None):
+        self.send = send or (lambda payload, headers: call_json(EDGE_URL, payload, headers))
+
+    def claim(self, request, result, handoff, headers):
+        c = handoff["carrier"]
+        payload = {"action":"harness_lifecycle_v1","op":"dispatch_claim_exact",
+                   "execution_id":request["execution_id"],"dispatch_id":c["dispatch_id"],
+                   "lane":c["lane"],"owner":c["owner"],
+                   "order_receipt_sha256":result["receipt_sha256"]}
+        status, envelope = self.send(payload,headers)
+        x = envelope.get("result") if isinstance(envelope,dict) else None
+        if status != 200 or not isinstance(envelope,dict) or envelope.get("outcome")!="OK":
+            return {"state":"NOT_CLAIMED","code":(envelope or {}).get("code","DISPATCH_EXACT_READBACK_UNAVAILABLE"),
+                    "action":(envelope or {}).get("action","Reconsult the same recorded order before its deadline."),
+                    "effect_authority":False}
+        if (envelope.get("op")!="dispatch_claim_exact" or envelope.get("effect_authority") is not False
+            or not isinstance(x,dict) or x.get("schema_version")!="LF_D07_EXACT_CLAIM_V1" or x.get("outcome")!="CLAIMED"
+            or x.get("effect_authority") is not False or x.get("repair_order")!=handoff
+            or x.get("repair_order_receipt_sha256")!=result["receipt_sha256"]
+            or any(x.get(k)!=c[v] for k,v in (("execution_id","execution_id"),("cursor_step","step_id"),
+                ("dispatch_id","dispatch_id"),("lane","lane"),("owner","owner")))
+            or not isinstance(x.get("resume"),dict)):
+            raise RuntimeError("DISPATCH_EXACT_READBACK_INVALID")
+        resume=x["resume"]
+        if (any(resume.get(k)!=c[k] for k in ("execution_id","step_id","event_id","event")) or
+            resume.get("same_execution") is not True or resume.get("approvals_transferred") is not False or
+            resume.get("ci_run_id")!=str(handoff["source"]["expected_subject"]["run_id"]) or
+            resume.get("decide_with")!="lf_execution_transition_decide_v1"):
+            raise RuntimeError("DISPATCH_EXACT_RESUME_INVALID")
+        # Preserve original facts/references; the owner supplies ONLY the opaque
+        # successor run identifier. No caller-supplied CI evidence or authority.
+        reenter={k:v for k,v in request.items() if k not in ("action","ci_run_id","event_id")}
+        reenter.update(schema_version="LF_HARNESS_LIFECYCLE_REQUEST_V1",event_id=c["event_id"])
+        return {"state":"CLAIMED","claim":x,"budget":handoff["budget"],"deadline":handoff["deadline"],
+                "owner_continuation":{"owner":c["owner"],"lane":c["lane"],"execution_id":c["execution_id"],
+                    "next_action":"REPAIR_PUSH_AND_RECONSULT_VERIFIED_SUCCESSOR",
+                    "source":handoff["source"],"actions":handoff["actions"],"ekb":handoff["ekb"],
+                    "request":reenter,"required_input":"ci_run_id (new run for actual authorized correction)",
+                    "route":"lf-profile-resume-governed","timeout_action":"RECONSULT_SAME_OCCURRENCE_OR_EXISTING_SWEEP",
+                    "terminal_response_allowed":False,"effect_authority":False},
+                "effect_authority":False}
+
+
 def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=None, refresh=None, persist=None,
                               admitted_recovery=None):
     """Existing dispatch invocation consumes all bounded WAIT ticks.
@@ -3017,7 +3068,7 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                     "next_action":"RECOVER_AUTHORIZED_CONTINUATION","repair_order":order,
                     "ci_tick_receipts":receipt_refs,"d07_readbacks":repair_readbacks,
                     "canonical_block_attested":False,
-                    "execution_id":request.get("execution_id"),"event_id":(order or {}).get("event_id"),
+                    "execution_id":request.get("execution_id"),"event_id":(order or {}).get("event_id") or ((order or {}).get("carrier") or {}).get("event_id"),
                     "deadline":(order or {}).get("deadline")}
                 if detail is not None:value["detail"]=detail
                 persist({"phase":"HARNESS_D07_REPAIR_HANDOFF","execution_id":request.get("execution_id"),
@@ -3058,6 +3109,48 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                 persist({"phase":"HARNESS_D07_OWNER_REPAIR_DISPATCHED","execution_id":request["execution_id"],
                          "order":handoff,"ci_tick_receipts":list(receipt_refs),"effect_authority":False,
                          "terminal_response_allowed":False})
+                if isinstance(admitted_recovery,NativeOwnerRepairPort):
+                    try:
+                        repair_deadline=dt.datetime.fromisoformat(handoff["deadline"].replace("Z","+00:00"))
+                        if repair_deadline.tzinfo is None or now()>=repair_deadline:
+                            return blocked("DISPATCH_EXACT_DEADLINE_EXPIRED",
+                                "Reconsult the same recorded occurrence or existing canonical expiry sweep.",handoff)
+                        # At most one transport reconsult after an uncertain
+                        # exact claim; the SQL readback is idempotent and the
+                        # canonical repair budget is not charged again.
+                        for claim_attempt in range(2):
+                            try:
+                                rb=admitted_recovery.claim(request,result,handoff,headers)
+                            except (TimeoutError, urllib.error.URLError, OSError) as exc:
+                                rb={"state":"NOT_CLAIMED","code":"DISPATCH_EXACT_READBACK_UNAVAILABLE",
+                                    "action":"Reconsult the exact recorded order; no alternate claim.",
+                                    "error_type":type(exc).__name__}
+                            if rb["state"]=="CLAIMED" or rb.get("code") not in (
+                                    "DISPATCH_EXACT_BUSY","DISPATCH_EXACT_READBACK_UNAVAILABLE") or claim_attempt!=0:
+                                break
+                            if now()+dt.timedelta(seconds=1)>=repair_deadline:
+                                break
+                            persist({"phase":"HARNESS_D07_EXACT_CLAIM_RECONSULT","execution_id":request["execution_id"],
+                                "repair_order":handoff,"readback":rb,"effect_authority":False})
+                            sleep(1)
+                            headers=refresh()
+                    except (RuntimeError, KeyError, TypeError, ValueError, AttributeError, OSError, urllib.error.URLError) as exc:
+                        return blocked("DISPATCH_EXACT_READBACK_UNAVAILABLE",
+                            "Reconsult the exact recorded order before its deadline; no alternate claim.",handoff,
+                            {"error_type":type(exc).__name__})
+                    if rb["state"]!="CLAIMED":
+                        return blocked(rb["code"],rb["action"],handoff)
+                    repair_readbacks.append(rb)
+                    persist({"phase":"HARNESS_D07_OWNER_REPAIR_CLAIMED","execution_id":request["execution_id"],
+                        "readback":rb,"ci_tick_receipts":list(receipt_refs),"effect_authority":False,
+                        "terminal_response_allowed":False})
+                    # The owning native chat performs the material correction.
+                    # Durable claim and the existing deadline sweep survive this
+                    # transport invocation. The next exact OIDC re-entry runs
+                    # the existing verified-successor code, never a local PASS.
+                    return code,{**reply,"ci_tick_receipts":receipt_refs,"d07_readbacks":repair_readbacks,
+                        "owning_chat_continuation":rb["owner_continuation"],"terminal_response_allowed":False,
+                        "next_action":"REPAIR_PUSH_AND_RECONSULT_VERIFIED_SUCCESSOR"}
                 return code,{**reply,"ci_tick_receipts":receipt_refs,"terminal_response_allowed":False,
                              "next_action":"CLAIM_EXISTING_OWNER_LANE_REPAIR"}
             if handoff is not None:
@@ -3071,7 +3164,7 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                     or handoff.get("ekb_state") not in ("NOT_ATTESTED","CURRENT_STEP_GUIDANCE_ONLY")):
                     return blocked("GOVERNANCE_APPROVAL_D07_ADMITTED_RECOVERY_UNVERIFIED",
                         "Reconcile the server handoff with the exact normative receipt.",order)
-            if admitted_recovery is None:
+            if admitted_recovery is None or isinstance(admitted_recovery,NativeOwnerRepairPort):
                 # Reconsult the same occurrence once at the fixed deadline.
                 # Older Edge responses retain their original fail-closed behavior.
                 if handoff is not None and not recovery_reconsult_used:
@@ -3136,6 +3229,21 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
             headers=refresh()
             continue
         if result.get("decision")!="WAIT":
+            # A later governed re-entry after D07 must be backed by the
+            # recorder's fresh successor and unchanged occurrence, not a
+            # transport-local success assertion.
+            recovery=result.get("d07_recovery")
+            if isinstance(recovery,dict) and recovery.get("state")=="CI_REVALIDATED":
+                occurrence=result.get("occurrence") or {}
+                facts=((ci.get("package_evaluation") or {}).get("observation_projection") or {}).get("facts") or {}
+                if (not request.get("event_id") or occurrence.get("event_id")!=request["event_id"] or
+                    result.get("execution_id")!=request["execution_id"] or result.get("step_id")!=request["step_id"] or
+                    result.get("event")!=request["event"] or ci.get("source_verified") is not True or
+                    ci.get("g05_verified") is not True or facts.get("ci_observation_state")!="TERMINAL_PASS" or
+                    result.get("decision") not in ("ALLOW","ALLOW_WITH_UNDETERMINED")):
+                    return invalid("FRESHNESS_INVALIDATION_D07_CI_RETURN_UNVERIFIED")
+                persist({"phase":"HARNESS_D07_OWNER_CI_REVALIDATED","execution_id":request["execution_id"],
+                    "reply":reply,"ci_tick_receipts":list(receipt_refs),"effect_authority":False})
             return code, {**reply,"ci_tick_receipts":receipt_refs,
                           **({"d07_readbacks":repair_readbacks} if repair_readbacks else {})}
         wait=ci.get("wait")
@@ -3219,7 +3327,8 @@ def main(request=None, parent_handoff=None):
             def persist_ci_tick(value):
                 (Path.cwd() / "profile-native-continuation.json").write_text(
                     json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
-            code, reply = harness_ci_dispatch_ticks(payload,headers,persist=persist_ci_tick)
+            code, reply = harness_ci_dispatch_ticks(payload,headers,persist=persist_ci_tick,
+                admitted_recovery=NativeOwnerRepairPort())
         else:
             code, reply = call_json(EDGE_URL, payload, headers)
         result = reply if isinstance(reply, dict) else {}

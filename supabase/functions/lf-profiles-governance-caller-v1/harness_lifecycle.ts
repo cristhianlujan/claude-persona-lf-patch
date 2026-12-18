@@ -9,7 +9,7 @@ type Identity = { method?: string; repository?: string; run_id?: string; workflo
 type Respond = (body: Payload, status?: number) => Response;
 
 export const HARNESS_LIFECYCLE_ACTION = "harness_lifecycle_v1";
-const OPS = ["dispatch_status", "dispatch_claim", "owner_declare", "stage_context", "transition_decide", "artifact_ref", "agent_resolve"] as const;
+const OPS = ["dispatch_status", "dispatch_claim", "dispatch_claim_exact", "owner_declare", "stage_context", "transition_decide", "artifact_ref", "agent_resolve"] as const;
 const NATIVE_LANES = new Set(["GPT_NATIVE", "CLAUDE_NATIVE"]);
 const EVENTS = new Set(["ADMIT", "ENTER", "PRODUCE", "RESUME", "RETRY", "COMPLETE"]);
 const OWNER_RE = /^[A-Za-z0-9:._#-]{3,160}$/;
@@ -80,6 +80,32 @@ export async function handleHarnessLifecycle(body: Payload, rpc: Rpc, identity: 
     return respond({ outcome: "OK", op, result: r.result ?? null, effect_authority: false });
   };
   if (op === "dispatch_status") return await call("lf_harness_dispatch_status_v1", {});
+  if (op === "dispatch_claim_exact") {
+    const fail=(code:string,action:string,status=400)=>respond({outcome:"BLOCKED",op,code,action,effect_authority:false},status);
+    const exactKeys=["action","op","execution_id","dispatch_id","lane","owner","order_receipt_sha256"];
+    const lane=String(body.lane??""), owner=String(body.owner??""), receipt=String(body.order_receipt_sha256??"");
+    if (Object.keys(body).some(k=>!exactKeys.includes(k)) || !EXEC_RE.test(exec) ||
+        typeof body.lane!=="string" || !NATIVE_LANES.has(lane) || typeof body.owner!=="string" || !OWNER_RE.test(owner) ||
+        typeof body.dispatch_id!=="number" || !Number.isSafeInteger(body.dispatch_id) || body.dispatch_id<1 ||
+        typeof body.order_receipt_sha256!=="string" || !/^[a-f0-9]{64}$/.test(receipt))
+      return fail("DISPATCH_EXACT_INPUT_INVALID","Recover the exact sealed owner order and receipt.");
+    if (identity.method!=="GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1" ||
+        !identity.workflow_ref || !/^[0-9a-f]{40}$/.test(identity.workflow_sha??"") || !/^[0-9]{1,30}$/.test(identity.run_id))
+      return fail("DISPATCH_EXACT_OIDC_REQUIRED","Recover the authenticated native carrier.",403);
+    try {
+      const got=await rpc("lf_harness_dispatch_claim_exact_v1",{p_execution_id:exec,p_dispatch_id:body.dispatch_id,
+        p_lane:lane,p_owner:owner,p_order_receipt_sha256:receipt,p_repository:identity.repository});
+      const x=got.result;
+      if (got.error || !x || x.effect_authority!==false) return fail("DISPATCH_EXACT_READBACK_UNAVAILABLE","Reconsult the same recorded order before its deadline.",409);
+      if (x.outcome==="BLOCKED" && typeof x.code==="string" && typeof x.action==="string")
+        return respond({outcome:"BLOCKED",op,result:x,code:x.code,action:x.action,effect_authority:false},409);
+      if (x.outcome!=="CLAIMED" || x.schema_version!=="LF_D07_EXACT_CLAIM_V1" || x.execution_id!==exec ||
+          x.dispatch_id!==body.dispatch_id || x.lane!==lane || x.owner!==owner ||
+          x.repair_order_receipt_sha256!==receipt || obj(x.repair_order)?.effect_authority!==false)
+        return fail("DISPATCH_EXACT_READBACK_INVALID","Reconcile the exact queue readback; no alternate claim.",409);
+      return respond({outcome:"OK",op,result:x,effect_authority:false});
+    } catch { return fail("DISPATCH_EXACT_READBACK_UNAVAILABLE","Reconsult the same recorded order before its deadline.",409); }
+  }
   if (op === "dispatch_claim" || op === "owner_declare") {
     const lane = typeof body.lane === "string" ? body.lane : "";
     const owner = typeof body.owner === "string" ? body.owner : "";

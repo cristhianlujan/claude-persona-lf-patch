@@ -11,14 +11,14 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None):
+def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, exact_claim=None):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration)
+    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,exact_claim)
 
 
-def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None):
+def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None,exact_claim=None):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -58,7 +58,7 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         if live_validation is None:
             raise RuntimeError('P2C_P4_PREDECESSOR_REQUIRED')
         runpy.run_path(str(native.parents[1] / 'nucleo_ci/d06_ci_wait_age_pg17.py'))['qualify'](root, query, wait_age, replay_inputs)
-    after=qualify_owner_dispatch(root,query)
+    after=qualify_owner_dispatch(root,query,exact_claim)
     if agent_migration is not None:
         if before != after:
             raise RuntimeError("P5A_DISPATCH_CLAIM_DRIFT "+json.dumps({"before":before,"after":after}))
@@ -218,7 +218,7 @@ def qualify_learning(root,cmd,query):
     print('D07_EKB_PG17 seeds=2 events=2 replay=deduplicated recurrence=2/2 missing_gate=rejected',flush=True)
 
 
-def qualify_owner_dispatch(root,query):
+def qualify_owner_dispatch(root,query,exact_claim=None):
     """Replay the real recorder and queue in the isolated clone."""
     old=json.loads(query("""SELECT jsonb_build_object('execution_id',r.execution_id,'subject',r.decision_material#>'{d06_ci,expected_subject}','stage',r.stage)
       FROM private.lf_execution_transition_receipts_v1 r WHERE r.step_id='repair_external' AND r.decision='REPAIR'
@@ -233,6 +233,12 @@ def qualify_owner_dispatch(root,query):
           INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
           VALUES(:'eid','OWNER_LANE','GPT_NATIVE',private.lf_sha256_jsonb_v1('{"lane":"GPT_NATIVE","owner":"fixture-owner"}'::jsonb),'{"owner":"fixture-owner"}',:'stage');""",eid=eid,old=old["execution_id"],stage=old["stage"])
         return eid
+    if exact_claim is not None:
+        old_def=query("SELECT prosrc FROM pg_proc WHERE oid='public.lf_harness_dispatch_claim_v1(text,text)'::regprocedure;")
+        query(exact_claim.read_text())
+        assert query("SELECT prosrc FROM pg_proc WHERE oid='public.lf_harness_dispatch_claim_v1(text,text)'::regprocedure;")==old_def
+        assert query("SELECT has_function_privilege('anon','public.lf_harness_dispatch_claim_exact_v1(text,bigint,text,text,text,text)','EXECUTE');").strip()=="f"
+        assert query("SELECT has_function_privilege('service_role','public.lf_harness_dispatch_claim_exact_v1(text,bigint,text,text,text,text)','EXECUTE');").strip()=="t"
     eid=new_fixture()
     subject=old["subject"]
     def transition(event=None,subject0=None,proof=None,success=False):
@@ -252,7 +258,37 @@ def qualify_owner_dispatch(root,query):
     event=before["occurrence"]["event_id"]
     other=json.loads(query("SELECT public.lf_harness_dispatch_claim_v1('GPT_NATIVE','foreign-owner');"))
     assert other["outcome"]=="EMPTY",other
-    claim=json.loads(query("SELECT public.lf_harness_dispatch_claim_v1('GPT_NATIVE','fixture-owner');"))
+    def exact(result, **overrides):
+        c=result["d07_recovery"]["carrier"]
+        params={"eid":c["execution_id"],"dispatch":c["dispatch_id"],"lane":c["lane"],
+                "owner":c["owner"],"sha":result["receipt_sha256"],"repo":result["d07_recovery"]["source"]["expected_subject"]["repository"],**overrides}
+        return json.loads(query("SELECT public.lf_harness_dispatch_claim_exact_v1(:'eid',:'dispatch'::bigint,:'lane', :'owner',:'sha',:'repo');",**params))
+    if exact_claim is None:
+        claim=json.loads(query("SELECT public.lf_harness_dispatch_claim_v1('GPT_NATIVE','fixture-owner');"))
+    else:
+        did=order["carrier"]["dispatch_id"]
+        def reject(expected,**kwargs):
+            r=exact(before,**kwargs)
+            assert r["outcome"]=="BLOCKED" and r["code"]==expected and r["action"] and r["effect_authority"] is False,r
+            assert query("SELECT status FROM private.lf_harness_dispatch_v1 WHERE dispatch_id=:'id'::bigint;",id=did).strip()=="QUEUED"
+        reject("DISPATCH_EXACT_EXECUTION_NOT_FOUND",eid="nonexistent-execution")
+        reject("DISPATCH_EXACT_NOT_FOUND",dispatch=did+1000000)
+        reject("DISPATCH_EXACT_LANE_OWNER_MISMATCH",lane="CLAUDE_NATIVE")
+        reject("DISPATCH_EXACT_LANE_OWNER_MISMATCH",owner="foreign-owner")
+        reject("DISPATCH_EXACT_ORDER_MISMATCH",sha="0"*64)
+        reject("DISPATCH_EXACT_ORDER_MISMATCH",repo="foreign/repo")
+        bad=exact(before,eid="!",dispatch=-1,lane="TRAIN",owner="!",sha="bad")
+        assert bad["code"]=="DISPATCH_EXACT_INPUT_INVALID" and len(bad["failures"])==5,bad
+        query("UPDATE public.lf_operation_execution SET lease_owner='other',lease_expires_at=clock_timestamp()+interval '1 minute' WHERE execution_id=:'eid';",eid=eid)
+        reject("DISPATCH_EXACT_LEASE_LIVE")
+        query("UPDATE public.lf_operation_execution SET lease_owner=NULL,lease_expires_at=NULL WHERE execution_id=:'eid';",eid=eid)
+        unrelated=query("""INSERT INTO private.lf_harness_dispatch_v1(execution_id,operation_code,cursor_step,lane,classification)
+           SELECT execution_id,operation_code,'repair_external','GPT_NATIVE','RESUME_SAME_EXECUTION'
+           FROM public.lf_operation_execution WHERE execution_id=:'old' RETURNING dispatch_id;""",old=old["execution_id"]).strip()
+        claim=exact(before)
+        assert claim==exact(before),claim
+        assert query("SELECT status FROM private.lf_harness_dispatch_v1 WHERE dispatch_id=:'id'::bigint;",id=unrelated).strip()=="QUEUED"
+        print("D07_EXACT_CLAIM_PG17 legacy_unchanged=1 grants=2 negatives=8 exact=1 idempotent=1 unrelated_preserved=1",flush=True)
     assert claim["outcome"]=="CLAIMED" and claim["repair_order"]==order and claim["repair_order_receipt_sha256"]==before["receipt_sha256"],claim
     repeated=transition(event); assert repeated["d07_recovery"]["budget"]==order["budget"],repeated
     assert repeated["d07_recovery"]["carrier"]==order["carrier"],repeated
@@ -279,7 +315,7 @@ def qualify_owner_dispatch(root,query):
     query("UPDATE plataforma.config_global SET config_value='1' WHERE scope='NUCLEO' AND config_key='D07_REPAIR_MAX_ATTEMPTS';")
     eid=new_fixture(); first=transition(); event=first["occurrence"]["event_id"]
     assert first["d07_recovery"]["budget"]=={"max_attempts":1,"attempts_used":1,"remaining":0},first
-    claimed=json.loads(query("SELECT public.lf_harness_dispatch_claim_v1('GPT_NATIVE','fixture-owner');"))
+    claimed=exact(first) if exact_claim is not None else json.loads(query("SELECT public.lf_harness_dispatch_claim_v1('GPT_NATIVE','fixture-owner');"))
     assert claimed["execution_id"]==eid,claimed
     exhausted=successor(first,"9003",new_head,False)
     assert exhausted["decision"]=="BLOCK" and exhausted["d06_ci"]["decision"]=="BLOQUEAR",exhausted
@@ -294,7 +330,11 @@ def qualify_owner_dispatch(root,query):
     print("D07_OWNER_BUDGET_PG17 BLOCK=canonical attempts=1 no_reset=1",flush=True)
     query("UPDATE private.lf_harness_deadline_policy_v1 SET max_idle=interval '1 millisecond' WHERE policy_code='HARNESS_DEFAULT';")
     eid=new_fixture(); first=transition(); assert first["d07_recovery"]["state"]=="DISPATCHED",first
-    query("SELECT pg_sleep(0.02); SELECT public.lf_harness_dispatch_enqueue_v1(50);")
+    query("SELECT pg_sleep(0.02);")
+    if exact_claim is not None:
+        expired=exact(first)
+        assert expired["code"]=="DISPATCH_EXACT_DEADLINE_EXPIRED",expired
+    query("SELECT public.lf_harness_dispatch_enqueue_v1(50);")
     elapsed=json.loads(query("""SELECT decision_material||jsonb_build_object('receipt_sha256',receipt_sha256)
        FROM private.lf_execution_transition_receipts_v1 WHERE execution_id=:'eid' ORDER BY seq DESC LIMIT 1;""",eid=eid))
     assert elapsed["decision"]=="BLOCK" and elapsed["d07_recovery"]["code"]=="TIMEOUT_RETRY_D07_TRANSPORT_EXHAUSTED",elapsed
