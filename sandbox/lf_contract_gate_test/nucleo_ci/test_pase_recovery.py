@@ -20,6 +20,83 @@ import run_pg17 as replay
 m=p.m
 
 class PaseRecovery(unittest.TestCase):
+    def test_tracking_subprocess_pre_admission(self):
+        # Disposable metadata; source is read from the reviewed checkout.
+        head="a"*40
+        run=dict(id=12,run_attempt=1,head_sha=head,event="pull_request",status="completed",
+                 path=".github/workflows/saly-creative-order-create-pg17.yml",conclusion="failure")
+        job=dict(id=23,run_id=12,head_sha=head,run_attempt=1,status="completed",conclusion="failure",
+                 name="LF Harness isolated active native issue receiver",
+                 steps=[dict(name="Actual main and active issue polling with real local dispatch claim",
+                             conclusion="failure")])
+        trace=f"""LF_COST_MODE: ZERO_COST_ONLY
+TRACKING_ISSUE:
+ACTIVE_PR: 7
+HEAD_SHA: {head}
+##[endgroup]
+Traceback (most recent call last):
+  File "<stdin>", line 3, in <module>
+  File "scripts/lf_profile_native_resume.py", line 2175, in from_environment
+    return cls()
+  File "scripts/lf_profile_native_resume.py", line 2220, in __init__
+    raise ValueError("NATIVE_ISSUE_EVENT_BINDING_INVALID") from None
+ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
+##[error]Process completed with exit code 1.
+"""
+        read=lambda path:(p.ROOT/path).read_text(encoding="utf-8")
+        check=m["native_tracking_bootstrap_failure"]
+        self.assertTrue(check(trace,read,run,job,7))
+        for bad in ("",trace+trace,trace.replace("2175","2176"),trace.replace("HEAD_SHA","OTHER"),
+                    trace.replace("TRACKING_ISSUE:","TRACKING_ISSUE: 4"),
+                    trace.replace("return cls()","return other()"),trace.replace("exit code 1","exit code 0"),
+                    trace.replace("ValueError:","RuntimeError:"),trace.split("##[error]")[0]):
+            self.assertFalse(check(bad,read,run,job,7))
+        for marker in ("NATIVE_PG17_ADMISSION_OPEN","NATIVE_PG17_CLAIMED","NATIVE_PG17_CONSUMED",
+                       "LF_RECOVERY_INCIDENT","LF_NATIVE_PROGRAM_STAGE_ADMITTED","NATIVE_OPERATIONAL_PUBLISHED"):
+            self.assertFalse(check(trace+marker+"={}\n",read,run,job,7))
+        for changes in (dict(head_sha="b"*40),dict(run_attempt=2),dict(run_id=42),
+                        dict(status="in_progress"),dict(conclusion="cancelled"),dict(name="other")):
+            self.assertFalse(check(trace,read,run,{**job,**changes},7))
+        self.assertFalse(check(trace,read,run,job,8))
+        self.assertFalse(check(trace,read,dict(run,event="push"),job,7))
+        self.assertFalse(check(trace,lambda path:None,run,job,7))
+        for changed in (run["path"],"scripts/lf_profile_native_resume.py",
+                        "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch"):
+            self.assertFalse(check(trace,lambda path:read(path)+(" " if path==changed else ""),run,job,7))
+
+        # Exercise the actual absent-archive path. Only I/O and the D07 observer are isolated.
+        receiver=SimpleNamespace(repo="fixture/repo",branch="test",head="b"*40,run="13",pr_number=7)
+        run.update(created_at="2026-01-01",pull_requests=[{"number":7}],head_repository={"full_name":receiver.repo})
+        def gh(path,*args):
+            if path.endswith("/runs/13"):
+                return dict(run,id=13,head_sha=receiver.head,head_branch=receiver.branch)
+            if path.endswith("/pulls/7"):
+                return dict(number=7,created_at="2025-01-01")
+            if "/compare/" in path:
+                return dict(status="ahead",behind_by=0,merge_base_commit={"sha":head})
+            for key,segment,rows in (("workflow_runs","runs?",[run]),("jobs","jobs?",[job]),("artifacts","artifacts?",[])):
+                if segment in path:
+                    return [{key:rows,"total_count":len(rows)}]
+            raise AssertionError(path)
+        receiver.gh=gh
+        def git(args,**kwargs):
+            self.assertEqual(args[:2],["git","show"])
+            self.assertTrue(args[2].startswith(head+":"))
+            return SimpleNamespace(returncode=0,stdout=read(args[2].split(":",1)[1]))
+        prior={"archive_digest":"sha256:"+"1"*64,"proof":{"attempts_used":2}}
+        history=m["previous_recovery_receipt"]
+        seen=[]
+        with patch.object(subprocess,"run",side_effect=git), patch.dict(history.__globals__,{
+                "observe_bootstrap_failure":lambda *args:seen.append(args[1]["id"]),
+                "terminal_actions_job_log":lambda *args:trace.encode()}):
+            self.assertIs(history(receiver,{},initial=prior),prior)
+            self.assertEqual(prior["proof"]["attempts_used"],2)
+            self.assertEqual(seen,[12])
+            with patch.dict(history.__globals__,{"terminal_actions_job_log":lambda *args:None}):
+                with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                    history(receiver,{},initial=prior)
+        print("LF_TRACKING_BOOTSTRAP_PASS prior_attempts=2 archive_preserved=true")
+
     def carrier(self,root,run,head,mandate):
         name="lf-recovery-probe-"+uuid.uuid4().hex
         subprocess.run(["docker","run","-d","--network","none","--name",name,
