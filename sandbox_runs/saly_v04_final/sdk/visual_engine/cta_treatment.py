@@ -8,8 +8,8 @@ def require(ok, code):
         raise ValueError(code)
 
 
-def contract():
-    return {
+def contract(*, allow_accent=False):
+    result = {
         "schema": "SALY_SOCIAL_CTA_TREATMENT_V1",
         "modes": list(MODES), "fields": list(FIELDS),
         "placement": "cta layer only; other layers retain original fields",
@@ -19,12 +19,17 @@ def contract():
         "instruction": "This explicit current contract supersedes only the older fixed CTA renderer limitation. Choose a treatment for the communication, not a mandatory visual pattern. Preserve one literal CTA and approved color roles; no CSS or invented token. Use existing typography and box for alignment and scale. Transparent styles need planned legible light background. Other arbitrary graphic treatments are not yet supported.",
         "effect_authority": False,
     }
+    if allow_accent:
+        result["modes"].append("ACCENT_FILLED")
+        result["identity"]["ACCENT_FILLED"] = ["lime", "ink"]
+        result["instruction"] += " La dirección publicitaria candidata permite ACCENT_FILLED con lima y texto navy."
+    return result
 
 
-def validate(spec, box, typography, roles):
+def validate(spec, box, typography, roles, *, allow_accent=False):
     require(isinstance(spec, dict) and set(spec) == set(FIELDS), "CTA_TREATMENT_FIELDS")
     mode = spec["mode"]
-    require(mode in MODES, "CTA_TREATMENT_MODE")
+    require(mode in contract(allow_accent=allow_accent)["modes"], "CTA_TREATMENT_MODE")
     radius, pad, stroke = (spec[k] for k in FIELDS[1:])
     require(all(type(v) is int and v >= 0 for v in (radius, pad, stroke)), "CTA_TREATMENT_GEOMETRY")
     w, h = box[2:]
@@ -34,7 +39,7 @@ def validate(spec, box, typography, roles):
             "CTA_TREATMENT_STROKE")
     require(mode not in ("STRIP", "EDITORIAL") or radius == 0, "CTA_TREATMENT_RADIUS")
     require(mode != "EDITORIAL" or pad == 0, "CTA_TREATMENT_PADDING")
-    expected = contract()["identity"][mode]
+    expected = contract(allow_accent=allow_accent)["identity"][mode]
     require(isinstance(roles, list) and sorted(roles) == sorted(expected), "CTA_TREATMENT_IDENTITY")
     return mode
 
@@ -43,14 +48,17 @@ def rgb(hex_color):
     return "rgb(%d, %d, %d)" % tuple(int(hex_color[i:i+2], 16) for i in (1, 3, 5))
 
 
-def appearance(spec, box, typography, colors, identity_colors):
-    mode = validate(spec, box, typography, list(colors))
+def appearance(spec, box, typography, colors, identity_colors, *, allow_accent=False):
+    mode = validate(spec, box, typography, list(colors), allow_accent=allow_accent)
     require(all(identity_colors.get(k) == v for k, v in colors.items()), "CTA_TREATMENT_COLOR_DRIFT")
     require(identity_colors["cta"] == "#008200" and identity_colors["on_cta"] == "#FFFFFF", "CTA_TREATMENT_BRAND")
-    green = colors["cta"]
-    filled = mode in ("FILLED", "STRIP")
+    accent = mode == "ACCENT_FILLED"
+    if accent:
+        require(colors == {"lime": "#B8F227", "ink": "#0F1E2E"}, "CTA_TREATMENT_ACCENT_IDENTITY")
+    green = colors["lime" if accent else "cta"]
+    filled = mode in ("FILLED", "STRIP", "ACCENT_FILLED")
     bg = green if filled else "transparent"
-    fg = colors["on_cta"] if filled else green
+    fg = colors["ink" if accent else "on_cta"] if filled else green
     radius, pad, stroke = (spec[k] for k in FIELDS[1:])
     css = f";background:{bg};border-radius:{radius}px;padding:0 {pad}px;border:{stroke}px solid {green}"
     expected = {"background": rgb(green) if filled else "rgba(0, 0, 0, 0)",

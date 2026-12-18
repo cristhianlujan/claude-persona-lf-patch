@@ -96,25 +96,47 @@ def main():
                 require({k:v for k,v in new_manifest["$extensions"].items() if k!="saly.composition"}==manifest["$extensions"] and all(new_manifest[k]==v for k,v in manifest.items() if k!="$extensions"),"SALY_PARENT_TOKEN_DRIFT")
                 cur.execute("SELECT manifest_sha256,manifest_json,state FROM visual.standard_versions WHERE id=%s",(vid,))
                 require(cur.fetchone()==(digest,manifest,"CANDIDATE"),"SALY_PARENT_MUTATED")
-                # Third revision is a disposable fixture only; no migration or live registration.
-                ui_manifest=json.loads((SDK.parent.parent/"saly_design_tokens_v048.w3c.json").read_text())
+                # Execute the exact successor migration body in the disposable transaction.
+                migration_path = ROOT / "supabase/migrations/20261218135000_lf_saly_creative_p4_advertising_direction_candidate_v1.sql"
+                migration_source = migration_path.read_text(encoding="utf-8")
+                require(migration_source.startswith("BEGIN;") and migration_source.rstrip().endswith("COMMIT;"),
+                        "SALY_ADVERTISING_MIGRATION_ENVELOPE")
+                cur.execute(migration_source[len("BEGIN;"):migration_source.rfind("COMMIT;")])
+                def successor(version):
+                    cur.execute("""SELECT v.id,v.manifest_json,v.manifest_sha256,v.parent_version_id,c.id,c.provenance::jsonb
+                      FROM visual.standard_versions v JOIN saly.creative_context_sets c ON c.project_id=%s
+                      AND c.code='SALY_P4_CANDIDATE_CTX' AND c.version_label=v.version
+                      WHERE v.standard_id=%s AND v.version=%s AND v.state='CANDIDATE' AND c.state='DRAFT'""",
+                      (pid,sid,version))
+                    row = cur.fetchone()
+                    require(row is not None, "SALY_ADVERTISING_SUCCESSOR_MISSING:"+version)
+                    return row
+                ui_vid,ui_manifest,ui_digest,ui_parent,ui_ctx,ui_provenance=successor("0.4.8")
+                art_vid,art_manifest,art_digest,art_parent,art_ctx,art_provenance=successor("0.4.9")
+                require(ui_manifest==json.loads((SDK.parent.parent/"saly_design_tokens_v048.w3c.json").read_text())
+                        and ui_parent==new_vid and ui_provenance["manifest_sha256"]==ui_digest,
+                        "SALY_UI_SOURCE_OR_PARENT_DRIFT")
+                require(art_manifest==json.loads((SDK.parent.parent/"saly_design_tokens_v049.w3c.json").read_text())
+                        and art_parent==ui_vid and art_provenance["manifest_sha256"]==art_digest,
+                        "SALY_ADVERTISING_SOURCE_OR_PARENT_DRIFT")
                 ui_contract=operational_ui(ui_manifest)
                 require(ui_contract is not None,"SALY_UI_CONTRACT_REQUIRED")
-                require({k:v for k,v in ui_manifest.items() if k!="$extensions"}=={k:v for k,v in new_manifest.items() if k!="$extensions"} and {k:v for k,v in ui_manifest["$extensions"].items() if k!="saly.operational_ui"}==new_manifest["$extensions"],"SALY_UI_PARENT_DRIFT")
-                cur.execute("INSERT INTO visual.standard_versions(standard_id,brand_code,kind,version,parent_version_id,manifest_json,state) VALUES (%s,'SALY','BRAND',%s,%s,%s,'CANDIDATE') RETURNING id",(sid,ui_contract["version"],new_vid,Jsonb(ui_manifest)))
-                ui_vid=cur.fetchone()[0]
-                cur.execute("SELECT manifest_sha256,encode(extensions.digest(manifest_json::text,'sha256'),'hex'),parent_version_id FROM visual.standard_versions WHERE id=%s",(ui_vid,))
-                ui_digest,ui_expected,ui_parent=cur.fetchone()
-                require(ui_digest==ui_expected and ui_digest!=new_digest and ui_parent==new_vid,"SALY_UI_HASH_OR_PARENT_DRIFT")
-                cur.execute("INSERT INTO saly.creative_context_sets(project_id,code,version_label,mode,state,provenance) VALUES (%s,'SALY_P4_CANDIDATE_CTX',%s,'EXPLORE','DRAFT',%s) RETURNING id",(pid,ui_contract["version"],json.dumps({"standard_version_id":ui_vid,"manifest_sha256":ui_digest,"scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT"})))
-                ui_ctx=cur.fetchone()[0]
-                cur.execute("INSERT INTO saly.creative_context_tokens(context_set_id,identity_version_id,role,value_sha256) SELECT %s,identity_version_id,role,value_sha256 FROM saly.creative_context_tokens WHERE context_set_id=%s AND role='OFFICIAL'",(ui_ctx,new_ctx))
-                require(cur.rowcount==2,"SALY_UI_ANCHOR_COUNT_DRIFT")
-                for bid,bcid,bhash,bversion in ((new_vid,new_ctx,new_digest,"0.4.7"),(ui_vid,ui_ctx,ui_digest,"0.4.8")):
+                for bid,bcid,bhash,bversion in ((new_vid,new_ctx,new_digest,"0.4.7"),
+                        (ui_vid,ui_ctx,ui_digest,"0.4.8"),(art_vid,art_ctx,art_digest,"0.4.9")):
                     identity=resolve_identity(conn,version_id=bid,context_id=bcid,expected_sha=bhash)
                     require(identity["source"]=="SUPABASE_RESOLVER" and identity["manifest_revision"]==bversion
                             and identity["colors"]["cta"]=="#008200","SALY_BLUEPRINT_DB_IDENTITY_DRIFT")
-                print("SALY_BLUEPRINT_DB_IDENTITY PASS: candidate parent and successor resolved from PG17")
+                require(len(set(identity["colors"].values()))==17 and "coral" not in identity["colors"]
+                        and identity["art_direction"]["direction"]["state"]=="CANDIDATE",
+                        "SALY_ADVERTISING_DB_DIRECTION_DRIFT")
+                try:
+                    resolve(conn,mode="CANDIDATE",channel="MOBILE",audience="ALL",device="ARTBOARD",target="PNG",
+                            version_id=art_vid,context_id=art_ctx)
+                except ValueError as exc:
+                    require(str(exc)=="SALY_ADVERTISING_CHANNEL_MISMATCH","SALY_ADVERTISING_CHANNEL_WRONG_ERROR")
+                else:
+                    raise RuntimeError("SALY_ADVERTISING_CHANNEL_LEAK")
+                print("SALY_BLUEPRINT_DB_IDENTITY PASS: candidate v0.4.7, v0.4.8 and v0.4.9 resolved from PG17")
                 import copy
                 ui_negatives=[]
                 for key,value in (("effect_authority",True),("navigation","REAL"),("parent","0.4.6"),("min_width_css_px",375),("font_weight_max",850)):
