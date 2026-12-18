@@ -64,7 +64,16 @@ def run_local_bridge(root,cmd,live_validation=None,agent_migration=None,receiver
                   VALUES('EXEC-DB-TRAIN-PR1-'||left(:'code',14)||'-R1','ACTUALIZACION_DB_LF','MIGRATION',:'code',
                   'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
                   '{"producer":"lf-migration-merge-train","pr":"1","train_run_id":"1","fixture_only":true}');""",code=receiver_migration.stem)
+                r2=(native.parents[1] / "nucleo_ci/p5_predecessor_pg17.sql").read_text()
+                predecessor_fixture, legacy_sql=r2.split("-- LEGACY REPLAY",1)
+                query(predecessor_fixture)
+                r2_before=qualify_r2_legacy(query,legacy_sql)
+                qualify_r2_drift(query,receiver_migration.read_text())
                 query(receiver_migration.read_text())
+                r2_after=qualify_r2_legacy(query,legacy_sql)
+                if r2_before!=r2_after:
+                    raise RuntimeError("P5B_CORE_LEGACY_DRIFT "+json.dumps({"before":r2_before,"after":r2_after}))
+                print("P5B_CORE_LEGACY_PARITY "+json.dumps({"before":r2_before,"after":r2_after}),flush=True)
                 receiver_cmd=cmd.copy()
                 receiver_cmd[db_index]="p5b_"+uuid.uuid4().hex
                 subprocess.run(admin,input="CREATE DATABASE "+receiver_cmd[db_index]+" TEMPLATE "+cmd[db_index]+";",text=True,check=True,timeout=60)
@@ -82,6 +91,68 @@ def run_local_bridge(root,cmd,live_validation=None,agent_migration=None,receiver
         if before != after:
             raise RuntimeError("P5A_DISPATCH_CLAIM_DRIFT "+json.dumps({"before":before,"after":after}))
         print(("P5B_DISPATCH_CLAIM_PARITY" if receiver_migration is not None else "P5A_DISPATCH_CLAIM_PARITY")+" "+json.dumps({"before":before,"after":after}),flush=True)
+
+
+def qualify_r2_legacy(query, sql):
+    result=json.loads(query(sql))
+    expected={
+        "initial_lane":"NATIVE_OWNER_UNDECLARED","declared_lane":"GPT_NATIVE",
+        "owner":{"outcome":"DECLARED","idempotent":False,"lane":"GPT_NATIVE"},
+        "owner_replay":{"outcome":"DECLARED","idempotent":True,"lane":"GPT_NATIVE"},
+        "owner_other":{"outcome":"BLOCKED","code":"OWNER_ALREADY_DECLARED","lane":"GPT_NATIVE"},
+        "owner_pin":{"owner":"fixture-owner"},"owner_is_legacy":True,
+        "typed_readback":True,"legacy_pin_count":8,
+        "noncreator_guard":"legacy-update","creator_bad_fence":"55P03",
+        "creator_bad_fence_code":"LF_HARNESS_LEASE_HELD","creator_bad_update":"55P03","creator_good_fence":"creator-update"
+    }
+    for key in ("artifact","legacy_prefix","candidate","receipt_ok","typed_ok"):
+        assert result[key]["outcome"]=="PINNED" and result[key]["idempotent"] is False,(key,result)
+    for key in ("artifact_replay","typed_replay"):
+        assert result[key]["outcome"]=="PINNED" and result[key]["idempotent"] is True,(key,result)
+    assert result["receipt_wrong"]["code"]=="RECEIPT_CANDIDATE_MISMATCH",result
+    assert result["typed_bad_lease"]["code"]=="TYPED_ARTIFACT_LEASE_REQUIRED",result
+    errors={key:{"expected":value,"observed":result.get(key)} for key,value in expected.items() if result.get(key)!=value}
+    if errors:
+        raise RuntimeError("P5B_CORE_LEGACY_ORACLE "+json.dumps(errors))
+    return result
+
+
+def qualify_r2_drift(query, migration):
+    # Use the exact preflight block, not a separate implementation. A comment
+    # leaves behavior unchanged while changing prosrc for every predecessor.
+    guard=migration[migration.index("DO $preflight$"):migration.index("END $preflight$;")+len("END $preflight$;")]
+    query(guard)  # positive against the actual replay and production snapshot
+    signatures=[
+        "private.fn_lf_harness_lease_guard_v1()","private.lf_execution_lane_v1(text)",
+        "public.lf_execution_owner_declare_v1(text,text,text)",
+        "public.lf_execution_pin_produce_v1(text,text,text,text,text,jsonb)",
+        "public.lf_harness_dispatch_claim_v1(text,text)"
+    ]
+    sql="""BEGIN;
+CREATE TEMP TABLE p5b_drift_report(material jsonb);
+DO $mutate$ DECLARE sig text; BEGIN
+ FOREACH sig IN ARRAY ARRAY["""+",".join("'"+sig+"'" for sig in signatures)+"""] LOOP
+  EXECUTE replace(pg_get_functiondef(to_regprocedure(sig)),'AS $function$','AS $function$'||chr(10)||'-- R2 drift probe');
+ END LOOP;
+END $mutate$;
+DO $probe$ DECLARE msg text; detail0 text; hint0 text; BEGIN
+ BEGIN
+  EXECUTE $guard$"""+guard+"""$guard$;
+  RAISE EXCEPTION 'DRIFT_UNDETECTED';
+ EXCEPTION WHEN raise_exception THEN
+  GET STACKED DIAGNOSTICS msg=MESSAGE_TEXT,detail0=PG_EXCEPTION_DETAIL,hint0=PG_EXCEPTION_HINT;
+  INSERT INTO p5b_drift_report VALUES(jsonb_build_object('code',msg,'detail',detail0,'action',hint0));
+ END;
+END $probe$;
+SELECT material FROM p5b_drift_report;
+ROLLBACK;"""
+    observed=json.loads(query(sql))
+    assert observed["code"]=="P5B_PREDECESSOR_DRIFT" and observed["action"],observed
+    failures=json.loads(observed["detail"])
+    assert sorted(x["signature"] for x in failures)==sorted(signatures) and all(
+        x["observed_sha256"]!=x["expected_sha256"] for x in failures),observed
+    query(guard)  # mutations rolled back; exact source is still present
+    print("P5B_PREDECESSOR_DRIFT_PG17 "+json.dumps({"code":observed["code"],"action":observed["action"],"failures":failures}),flush=True)
 
 
 def ddl(native):
