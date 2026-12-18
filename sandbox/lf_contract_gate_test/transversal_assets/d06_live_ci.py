@@ -188,7 +188,7 @@ def consume_live_ci(receiver,eid,init,wait_policy,*,bootstrap_lookup=None):
     source=(HERE/"d06_package_enforcement_v1.sql").read_text()
     poll=runpy.run_path(str(HERE/"d06_package_enforcement.py"))["poll_current"]
     refs=[]
-    def live(name,psql):
+    def live(name,psql,*,catalog_db=None):
         # Real replay without fixture publications. The same source executes
         # here and in the ordinary PASE tests; all effects remain isolated.
         if psql(name,"SELECT to_regprocedure('private.lf_d06_package_enforcement_v1(jsonb,jsonb,jsonb,timestamptz,timestamptz)') IS NULL;").stdout.strip()=="t":
@@ -217,10 +217,14 @@ def consume_live_ci(receiver,eid,init,wait_policy,*,bootstrap_lookup=None):
                                                   "source_refs":adapter.refs}),flush=True)
         knowledge={}
         if bootstrap_lookup is not None:
-            knowledge=read_bootstrap_catalog(name,psql,receiver._bootstrap_refs,bootstrap_lookup)
+            require(bool(catalog_db),"DEPENDENCIES_D07_EKB_LOOKUP_FAILED")
+            def catalog(container,query):
+                return psql(container,query,database=catalog_db)
+            knowledge=read_bootstrap_catalog(name,catalog,receiver._bootstrap_refs,bootstrap_lookup)
         result=poll(observe=adapter.observe,consume=consume,record=record,
                     expected_subject=adapter.expected,legacy=lambda r:r,deadline=deadline,interval=5)
         return {"receipt":result,"records":refs,**({"bootstrap_ekb":knowledge} if knowledge else {})}
+    live.needs_catalog=bootstrap_lookup is not None
     sys.path.insert(0,str(HERE.parent/"nucleo_ci"))
     try:
         replayer=runpy.run_path(str(HERE.parent/"nucleo_ci/run_pg17.py"),run_name="d06_live_nucleo")

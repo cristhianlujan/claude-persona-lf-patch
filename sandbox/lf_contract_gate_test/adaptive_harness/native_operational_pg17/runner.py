@@ -1031,6 +1031,8 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                            "effect_authority":False}
                 if knowledge is not None:
                     projected["ekb_sha256"]=evidence["ekb_sha256"]
+                    projected["query_sha256"]=knowledge["query_sha256"]
+                    projected["transition_receipt_sha256"]=order["transition_receipt_sha256"]
                 record["receipt_ref"]="pg17://"+eid+"/receipt/"+pin(
                     "native-external-result:"+key.partition(":")[2],
                     {"reservation_sha256":digest,"record":projected,"effect_authority":False})
@@ -1133,8 +1135,32 @@ def consume_d06_ci_repair_order(admitted,request,transition,order):
                 and receipt.get("record",{}).get("revalidation",{}).get("artifact_sha256")==validation.get("artifact_sha256")
                 and validation.get("verified") is True and validation.get("terminal") is True,
                 "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
+        require(receipt["record"].get("transition_receipt_sha256")==order["transition_receipt_sha256"]
+                and receipt["record"]["error_sha256"]==result["incident"]["error_sha256"]
+                and receipt["record"]["artifact_sha256"]!=validation["artifact_sha256"]
+                and receipt["record"]["learning"]["contract_sha256"]==hashlib.sha256(
+                    compact(result["learning_preparation"]).encode()).hexdigest()
+                and receipt["record"]["learning"]["phase"]=="PROPOSE_GOVERNED_LEARNING",
+                "GOVERNANCE_APPROVAL_D07_EKB_PROOF_REQUIRED")
         rb.update(receipt_ref=ref,receipt=receipt,
                   budget_readback=recovery_attempts_readback(receiver,eid,[],admitted.get("prior_child"),details=True))
+        # Only a trusted in-process pipeline can resolve a reviewed proposal.
+        # No writer, approval or execution identity is taken from CI JSON.
+        pipeline=admitted.get("learning_pipeline")
+        rb["learning"]={"status":"PENDING_APPROVAL","effect_authority":False,
+                        "code":"GOVERNANCE_APPROVAL_D07_EKB_PROOF_REQUIRED",
+                        "action":"Recover the approved learning contract for this result pin."}
+        if pipeline is not None:
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            require(callable(pipeline),"GOVERNANCE_APPROVAL_D07_EKB_PROOF_REQUIRED")
+            delivery=pipeline(eid,order["step_id"],ref[len(prefix):])
+            require(isinstance(delivery,dict) and delivery.get("status") in ("RECORDED","ALREADY_RECORDED")
+                    and delivery.get("receipt")==ref[len(prefix):]
+                    and delivery.get("execution_id")==eid and delivery.get("effect_authority") is False
+                    and type(delivery.get("event_id")) is int and delivery["event_id"]>0
+                    and delivery.get("query_sha256")==rb["ekb"]["query_sha256"],
+                    "API_DATA_CONTRACT_D07_EKB_READBACK_FAILED")
+            rb["learning"]=delivery
     return rb
 
 def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,entry):
@@ -2771,6 +2797,61 @@ def native_specialized_dependency_failure_before_admission(source, log, load_sou
         return False
 
 
+def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
+    """Recognize only the reviewed tracking subprocess, before runner startup.
+
+    Called only for an absent archive after PR, ancestry and job validation.
+    The workflow applies a patch before importing the receiver. Pin all three
+    inputs together: new revisions require independent review of their frames.
+    """
+    if (run.get("event") != "pull_request" or recovery_channel(run) != "native"
+            or run.get("status") != "completed" or run.get("conclusion") != "failure"
+            or job.get("status") != "completed" or job.get("conclusion") != "failure"
+            or run.get("run_attempt") != 1 or job.get("run_attempt") != 1
+            or job.get("run_id") != run.get("id") or job.get("head_sha") != run.get("head_sha")
+            or job.get("name") != "LF Harness isolated active native issue receiver"
+            or type(pr_number) is not int or pr_number <= 0
+            or not re.fullmatch("[0-9a-f]{40}", run.get("head_sha") or "")):
+        return False
+    if any(marker in log for marker in (
+            "NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=", "NATIVE_PG17_CONSUMED=",
+            "NATIVE_CLAIM_TRANSPORT=", "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=",
+            "LF_RECOVERY_INCIDENT=", "NATIVE_PG17_PARENT_TERMINAL=",
+            "LF_NATIVE_PROGRAM_STAGE_ADMITTED=", "NATIVE_OPERATIONAL_PUBLISHED=")):
+        return False
+    lines = [line.strip() for line in re.sub(r"(?m)^\S+Z[ \t]+", "", log).splitlines()]
+    start = "Traceback (most recent call last):"
+    if lines.count(start) != 1 or sum("##[error]" in line for line in lines) != 1:
+        return False
+    pos = lines.index(start)
+    if lines[pos:pos+8] != [
+            start, 'File "<stdin>", line 3, in <module>',
+            'File "scripts/lf_profile_native_resume.py", line 2175, in from_environment',
+            'return cls()',
+            'File "scripts/lf_profile_native_resume.py", line 2220, in __init__',
+            'raise ValueError("NATIVE_ISSUE_EVENT_BINDING_INVALID") from None',
+            'ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID',
+            '##[error]Process completed with exit code 1.']:
+        return False
+    for key, expected in (("HEAD_SHA:", run["head_sha"]), ("ACTIVE_PR:", str(pr_number)),
+                          ("LF_COST_MODE:", "ZERO_COST_ONLY"), ("TRACKING_ISSUE:", "")):
+        if [line[len(key):].strip() for line in lines[:pos] if line.startswith(key)] != [expected]:
+            return False
+    pins = {
+        ".github/workflows/saly-creative-order-create-pg17.yml":
+            "fc49641005e8875218ad5f7b0a9e79a20a0c6d00a7b7d3fb447dc4915fa1cbd1",
+        "scripts/lf_profile_native_resume.py":
+            "cedc50b6bc6857f8619f1b62a869f11b07b146929755719f46050b19fc666fe4",
+        "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch":
+            "55129fda659b74776b4f612ffa872d1fc6fa35db548aca94186a271d0d26d8a9",
+    }
+    for path, digest in pins.items():
+        source = load_source(path)
+        if not source or hashlib.sha256(source.encode("utf-8")).hexdigest() != digest:
+            return False
+    return True
+
+
 def verified_native_bootstrap_failure(receiver,run,job):
     """Use positive pre-admission proof, never infer from missing logs."""
     if native_cancelled_before_runner_assignment(run,job):
@@ -2800,7 +2881,8 @@ def verified_native_bootstrap_failure(receiver,run,job):
                                  capture_output=True,text=True,timeout=30,check=False)
         return fetched.stdout if fetched.returncode==0 else None
     if not (native_setup_failure_before_admission(source.stdout,decoded)
-            or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)):
+            or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)
+            or native_tracking_bootstrap_failure(decoded,historical_source,run,job,receiver.pr_number)):
         return False
     observe_bootstrap_failure(receiver,run,job,logs)
     print("LF_NATIVE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],

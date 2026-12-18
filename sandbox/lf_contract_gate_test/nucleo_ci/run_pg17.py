@@ -854,6 +854,11 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         psql(name, fixture.read_text())
         # SALY legadas existen en producción pero no en la dependencia sintética base.
         # Sólo PG17 aislado: reproducir las 14 fuentes antes de las migraciones gobernadas.
+        if getattr(live_ci,"needs_catalog",False) or any(x.endswith("/d07_return_pg17.py") for x in relevant):
+            relevant=list(relevant)
+            for suffix in ("_lf_d06_package_enforcement_v1.sql","_lf_d07_ci_learning_v1.sql"):
+                source,=MIG.glob("*"+suffix)
+                relevant.append(source.relative_to(ROOT).as_posix())
         replay = replay_paths(relevant)
         if any("_lf_nucleo_saly_14_candidatas_v1.sql" in p.name for p in replay):
             saly_fixture = HERE / "saly_am_14_fixture_pg17.sql"
@@ -1738,7 +1743,7 @@ INSERT INTO transversal.decision_log VALUES
                 # with the original writer, gate-negative and idempotence readback.
                 # Do not replace the writer or omit migration execution.
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration)
+                catalog_db=bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration)
                 d07_learning_replayed = True
                 print("D07_LEARNING_MIGRATION_REPLAY_PASS exact_source=true isolated_clone=true",flush=True)
                 continue
@@ -2427,11 +2432,13 @@ END $normative_promote$;
             print("D06_P3B_DISPATCH_TICKS_PASS 5/5", flush=True)
             if not d07_learning_replayed:
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration)
+                catalog_db=bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration)
         # The authenticated native carrier can consume the exact same replay
         # without the synthetic P3 publications. The ordinary PASE path below
         # still runs every candidate and legacy test.
         if live_ci is not None:
+            if getattr(live_ci,"needs_catalog",False):
+                return live_ci(name,psql,catalog_db=catalog_db)
             return live_ci(name, psql)
         requests = [json.loads((HERE / "r_p2b" / file).read_text(encoding="utf-8"))
                     for file in ("ci_pending.json", "ci_stalled.json", "ci_rejected.json")]

@@ -1202,7 +1202,7 @@ class ExitGate(unittest.TestCase):
         # changes a committed file, actual registry, or productive database.
         self.verify_external_recovery_pg17(carrier, psql, template, root)
 
-    def verify_external_recovery_pg17(self, carrier, psql, template, root, ci_transition=None):
+    def verify_external_recovery_pg17(self, carrier, psql, template, root, ci_transition=None, learning_pipeline=None):
         import os
         import hashlib
         import json
@@ -1346,7 +1346,8 @@ class ExitGate(unittest.TestCase):
                     return 200,{"result":reply,"outcome":"OK","effect_authority":False}
                 status,reply=ticks({"execution_id":eid,"step_id":step["step_id"],"event":"ENTER",
                     "ci_run_id":subject["run_id"]},{},send=send,refresh=lambda:{},
-                    admitted_recovery={"receiver":carrier,"execution_id":eid,"init":init,"consumer":consumer,"adapter":first})
+                    admitted_recovery={"receiver":carrier,"execution_id":eid,"init":init,"consumer":consumer,"adapter":first,
+                                       "learning_pipeline":learning_pipeline})
                 self.assertEqual(status,200,str(reply)[:750])
                 self.assertEqual([x["decision"] for x in transitions],["REPAIR","ALLOW_WITH_UNDETERMINED"])
                 self.assertEqual(transitions[0]["d06_ci"]["decision"],"CORREGIR")
@@ -1357,6 +1358,15 @@ class ExitGate(unittest.TestCase):
                 self.assertEqual(rb["state"],"REVALIDATED")
                 self.assertEqual(rb["budget_readback"]["attempts_used"],1)
                 self.assertEqual(rb["ekb"]["status"],"NO_MATCH")
+                if learning_pipeline:
+                    self.assertEqual(rb["learning"]["status"],"RECORDED")
+                    retry=learning_pipeline(eid,step["step_id"],rb["learning"]["receipt"])
+                    self.assertEqual(retry,{**rb["learning"],"status":"ALREADY_RECORDED"})
+                    self.assertEqual(count(),1)
+                    print("D07_VERIFIED_LEARNING_RETURN="+json.dumps({
+                        "execution_id":eid,"event_id":rb["order"]["event_id"],
+                        "before":transitions[0]["receipt_sha256"],"after":transitions[1]["receipt_sha256"],
+                        "learning":retry,"attempts_used":count(),"fixture_only":True}),flush=True)
                 self.assertEqual(transitions[0]["d06_ci"]["applied"][0]["rule_code"],"ENF_CI_REJECTED")
                 continuation=carrier.sql("SELECT public.lf_execution_continuation_decide_v1(:'eid');",eid,"")
                 self.assertEqual((continuation["execution_id"],continuation["decision"]),(eid,"SAME_EXECUTION"))
