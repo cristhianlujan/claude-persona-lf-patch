@@ -3,7 +3,7 @@
 ## 0. Encabezado
 
 **Pieza:** Núcleo normativo / reglas como datos (PDP y PEP).  
-**Documento:** v2.4 · 2026-12-18, Lima. P2c: productor activo, dos promociones en sombra y dos candidatas con recibos G05 pendientes de juicio independiente.
+**Documento:** v2.5 · 2026-12-18, Lima. P2c cerrado: productor activo y cuatro reglas publicadas en sombra con juicio, recibos y readback de vigencia.
 **Origen publicado:** #5698 merge 52e816f4 (paquete), #6031 merge 7b0761ef, #6032 merge 7e1a552e, #6033 merge 406f80f9.  
 **Control de auditoría 9:** plantilla obligatoria. Cada PR siguiente que modifique esta pieza actualiza esta referencia, estados y evidencia en su mismo diff. No aprobar sin documentación de consumo.
 
@@ -1491,7 +1491,8 @@ Tras promoción inmediata exigir publicada, plazo_ok y en_sombra verdaderos, ETA
 | v2.1 | #6043 / este commit | Respuestas reales recuperadas de logs, sin proyección de campos superiores; capturas no disponibles marcadas pendientes con receta de recuperación. |
 | v2.2 | P2c · #6067–6069 | Propuestas y recibos cotejados con Actions y Núcleo. |
 | v2.3 | #6071 · #6072–#6078 | Juicios, dos promociones AUTO con fechas/recibos íntegros; dos cuerpos de propuesta preparados, bloqueo real de hecho/productor. |
-| v2.4 | #6085 / #6077–#6078 | ACTIVATE publicado y leído; dos candidatas nuevas con recibos G05; juicios/promociones pendientes. |
+| v2.4 | #6085 / #6077–#6078 | ACTIVATE publicado y leído; dos candidatas nuevas con recibos G05; juicios/promociones pendientes al corte. |
+| v2.5 | #6071 / #6104–#6107 | Juicio independiente y promoción AUTO de PENDING v2 / UNDETERMINED_EXPIRED v1, readback +14 días. P2c cerrado. |
 
 Fuentes: [P1](../../../supabase/migrations/20261216230000_lf_nucleo_rules_as_data_p1_v1.sql), [P1b](../../../supabase/migrations/20261216232000_lf_nucleo_rules_as_data_p1b_v1.sql), [P2](../../../supabase/migrations/20261216234500_lf_nucleo_rules_as_data_oidc_v1.sql), [MN2](../../../supabase/migrations/20261210121000_lf_nucleo_plataforma_aplicabilidad_autonoma_v1.sql), [MN2 tests](../../../sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql), [estándar](../../lf_construction_standard_v1.md).
 
@@ -1501,7 +1502,7 @@ Fuentes: [P1](../../../supabase/migrations/20261216230000_lf_nucleo_rules_as_dat
 **Alcance:** P4 publicado (`1201d459`); no modifica STALLED v1 / REJECTED v1
 ni sus versiones, juicios, sombra, plazos o códigos. #6075/#6076 promovidas
 (eventos 23038/23039, exigibles 31/12/2026 a las 22:18:21.615408Z y 22:19:26.680696Z).
-PENDING v1 devuelto por Claude (#6074), DESCARTADA por sucesión del 18/12. #6081 registró el productor, #6084 lo calificó y #6085 lo activó. #6077/#6078 despachadas solo después del readback de la activación. Ambas CANDIDATA, ni publicadas ni exigibles.
+PENDING v1 devuelto por Claude (#6074), DESCARTADA por sucesión del 18/12. #6081 registró el productor, #6084 lo calificó y #6085 lo activó. #6077/#6078 despachadas solo después del readback de la activación. Ambas PUBLICADA tras juicio y promoción; en sombra, aún no exigibles al cierre (ver readback final).
 
 ### Activación y consulta
 
@@ -1540,7 +1541,7 @@ Ante una excepción se revierte la transacción. Para `P2C_ACTIVATION_AUTHORITY_
 
 **Ensayo:** `nucleo_ci/d06_ci_wait_age_pg17.py` y SQL adyacente, sobre clon real de P3b/D07c.3/P4. El clon D07 ya publicó PENDING v1 sintética: ensaya su CAMBIO a v2, no la identidad REVISION de #6077 (su v1 real seguía candidata al corte del ensayo). La prueba de activación PG17 usa únicamente catálogo/recibos sintéticos de fixture; conserva igualdad de decisiones anteriores, simula edad de recibo 1799/1800/1801, no reinicio, rechazo de caller/otro sujeto, ausencia y plazo menor. La salida JSON y los identificadores de revisión son evidencia del ensayo, no registro productivo.
 
-### Readback gobernado y recibos de propuesta — 18/12/2026
+### Readback gobernado y recibos de propuesta — 18/12/2026 (corte previo al juicio)
 
 #6085 merge `71de783a833814a6e3fe4675f22a82eb53919665`, [Train R50350924914](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50350924914) COMPLETED, migración `20261218173611_lf_component_activate_fact_producer_f695016693ff9806baeb8f7b50f0573591da6407a351e6e5776c2d47e9237c7d.sql`. Readback RO de la fila ACTIVATE y del manifiesto de ejecución: `LF_P2C_ACTIVATION_READBACK_V1` PASS, activation_id=3, activation_current=true, MODULO.D06, revisión y calificación exactas de §6; sonda sin ancla `resolved.ci_wait_age_seconds=null`, effect_authority=false, no un PASS de CI. El PG17 19/19 es anterior al Train; no equivale a enforcement efectivo.
 
@@ -1549,6 +1550,115 @@ Ante una excepción se revierte la transacción. Para `P2C_ACTIVATION_AUTHORITY_
 | #6077 ENF_CI_PENDING | 23052 / [50352217684](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50352217684) SUCCESS | 2 | `b47be5ceade340607d849ed0f8bbebd068f629940c4866b9e7389f301e13292f` |
 | #6078 ENF_CI_UNDETERMINED_EXPIRED | 23053 / [50352221280](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50352221280) SUCCESS | 1 | `bb105534be933e8f1b36755e1e4324c9cc358c73bb4f3c770c16821604ab30c9` |
 
-Ambas respuestas de job exacto `http_status=200, phase=NUCLEO_RULE, verified=true, reply.outcome=OK, replayed=false, disposition=CANDIDATA`. `validation_report` de 24/24 dominios PASS, 0 bloqueantes y 1 aviso no bloqueante por textos categóricos NONTERMINAL/UNDETERMINED (verificado vocabulario y 12 pruebas declarativas por regla). No confundir package_sha256 con version_sha256. Readback físico: ETAPA.ADMISION/HEREDA, plazo_dias=14, fechas publicada_desde y exigible_desde NULL. PENDING v1 DESCARTADA (no promovida); STALLED/REJECTED inalteradas, publicadas 17/12 y exigibles 31/12 a las fechas del corte anterior. Las acciones vigentes de TIMEOUT_RETRY_CI_PENDING y TIMEOUT_RETRY_CI_READER_EXHAUSTED se leyeron en nucleo_errores; las fichas acotan la espera al parámetro y al plazo existente.
+Ambas respuestas de job exacto `http_status=200, phase=NUCLEO_RULE, verified=true, reply.outcome=OK, replayed=false, disposition=CANDIDATA`. `validation_report` de 24/24 dominios PASS, 0 bloqueantes y 1 aviso no bloqueante por textos categóricos NONTERMINAL/UNDETERMINED (verificado vocabulario y 12 pruebas declarativas por regla). No confundir package_sha256 con version_sha256. Readback físico al corte de propuesta: ETAPA.ADMISION/HEREDA, plazo_dias=14, fechas publicada_desde y exigible_desde NULL. PENDING v1 DESCARTADA (no promovida); STALLED/REJECTED inalteradas, publicadas 17/12 y exigibles 31/12 a las fechas del corte anterior. Las acciones vigentes de TIMEOUT_RETRY_CI_PENDING y TIMEOUT_RETRY_CI_READER_EXHAUSTED se leyeron en nucleo_errores; las fichas acotan la espera al parámetro y al plazo existente.
 
-Siguiente contrato: juicio independiente CLAUDE para los dos paquetes, por Issue/OIDC, luego promover solo PASS con autorización del dueño. Exigir las dos nuevas fechas exactas +14 días y en_sombra=true; la publicación normativa no prueba por sí sola la conexión del registrador real D06. No repetir #6077/#6078 ni publicar #6071 antes de su readback terminal. P5b #6083 permanece en borrador por orden del dueño 18/12 12:40 Lima, no se modifica.
+El siguiente contrato se consumió por la misma ruta: juicio independiente y promoción solo PASS por orden 18/12 13:27 Lima. P5b #6083 permanece en borrador por orden del dueño 18/12 12:40 Lima, no se modifica.
+
+### Cierre normativo P2c — 18/12/2026 (readback de publicación)
+
+Juicio CLAUDE, INDEPENDIENTE, revisor_es_productor=false, PASS 7/7 por regla: #6104 (evento 23064 / run 50360233592) y #6105 (evento 23065 / run 50360235948). Ambos sobre los package_sha256 exactos del cuadro anterior. Orden dueño 13:27 Lima: promover las dos PASS. Issue/OIDC, sin decisión MANUAL ni escritura directa.
+
+| Regla | Promoción / evento / evaluación | publicada_desde UTC | exigible_desde UTC | plazo_ok / en_sombra |
+|---|---|---|---|---|
+| ENF_CI_PENDING v2 | [#6106](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6106) / 23066 / 96, [R50360823688](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50360823688) SUCCESS, PROMOVIDA_AUTO | 2026-12-18T18:28:57.620487Z | 2027-01-01T18:28:57.620487Z | true / true |
+| ENF_CI_UNDETERMINED_EXPIRED v1 | [#6107](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6107) / 23067 / 97, [R50360827373](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50360827373) SUCCESS, PROMOVIDA_AUTO | 2026-12-18T18:29:23.525486Z | 2027-01-01T18:29:23.525486Z | true / true |
+
+RO: ambas PUBLICADA, plazo_dias=14, ETAPA.ADMISION/HEREDA, version_sha256 idéntico al de propuesta y juicio. Las cuatro reglas P2c están PUBLICADA con fechas +14 días y en_sombra=true al corte; PENDING v1 sigue DESCARTADA sin fechas. STALLED/REJECTED se preservaron (versiones, hashes y fechas originales). Las respuestas reales, completas a primer nivel, de los jobs 155362125960 y 155362371527 cotejan los recibos persistidos:
+
+```json
+{
+  "http_status": 200,
+  "phase": "NUCLEO_RULE",
+  "reply": {
+    "outcome": "OK",
+    "receipt": {
+      "disposition": "PROMOVIDA_AUTO",
+      "evidence_schema_version": "nucleo-rule-governed-receipt/v1",
+      "identity": {
+        "actor_id": "259964988",
+        "repository": "cristhianlujan/claude-persona-lf-patch",
+        "run_attempt": "1",
+        "run_id": "50360823688",
+        "workflow_ref": "cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",
+        "workflow_sha": "f396e69a9d85850a4f69ecb8d46885e1dd5ec145"
+      },
+      "op": "promover",
+      "package_sha256": "b47be5ceade340607d849ed0f8bbebd068f629940c4866b9e7389f301e13292f",
+      "receipt_sha256": "6c04899ed49419e301aa41fb71a6c04adad3902c66b9b89eb65aeaeeae6a344f",
+      "regla": "ENF_CI_PENDING",
+      "request_sha256": "503ea7cc42e9e00d268e7bdf93dbf049a889cf5386e8da3f060992111e1d363e",
+      "version": 2,
+      "version_sha256": "e39193374d9174ee1d9f376636ce6c7e3cf592d186253c5e1b46493859e11670"
+    },
+    "replayed": false,
+    "result": {
+      "componentes": {
+        "calidad": 1,
+        "frescura": 1,
+        "juicio": true,
+        "profundidad": 1,
+        "semantica": 1
+      },
+      "decision": "AUTO",
+      "evaluacion_id": 96,
+      "hash_paquete": "b47be5ceade340607d849ed0f8bbebd068f629940c4866b9e7389f301e13292f",
+      "motivos": [],
+      "nota": 100,
+      "regla": "ENF_CI_PENDING",
+      "resultado": "PROMOVIDA_AUTO",
+      "version": 2
+    }
+  },
+  "verified": true
+}
+```
+
+```json
+{
+  "http_status": 200,
+  "phase": "NUCLEO_RULE",
+  "reply": {
+    "outcome": "OK",
+    "receipt": {
+      "disposition": "PROMOVIDA_AUTO",
+      "evidence_schema_version": "nucleo-rule-governed-receipt/v1",
+      "identity": {
+        "actor_id": "259964988",
+        "repository": "cristhianlujan/claude-persona-lf-patch",
+        "run_attempt": "1",
+        "run_id": "50360827373",
+        "workflow_ref": "cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",
+        "workflow_sha": "f396e69a9d85850a4f69ecb8d46885e1dd5ec145"
+      },
+      "op": "promover",
+      "package_sha256": "bb105534be933e8f1b36755e1e4324c9cc358c73bb4f3c770c16821604ab30c9",
+      "receipt_sha256": "0407be8715d9ff26a189d31b90cabebd5a216e1155fb7ec8a48e591169ea796c",
+      "regla": "ENF_CI_UNDETERMINED_EXPIRED",
+      "request_sha256": "0a147d01de85c67ee820d74b5a5151ef80194f84c18d169520d791494f1421e6",
+      "version": 1,
+      "version_sha256": "0262ae2ef1fac20481ca7e9664c9aa96541b75da6853562c1f53c8b14161452c"
+    },
+    "replayed": false,
+    "result": {
+      "componentes": {
+        "calidad": 1,
+        "frescura": 1,
+        "juicio": true,
+        "profundidad": 1,
+        "semantica": 1
+      },
+      "decision": "AUTO",
+      "evaluacion_id": 97,
+      "hash_paquete": "bb105534be933e8f1b36755e1e4324c9cc358c73bb4f3c770c16821604ab30c9",
+      "motivos": [],
+      "nota": 100,
+      "regla": "ENF_CI_UNDETERMINED_EXPIRED",
+      "resultado": "PROMOVIDA_AUTO",
+      "version": 1
+    }
+  },
+  "verified": true
+}
+```
+
+Cierre de P2c = productor activo, propuesta, juicio y publicación normativa en sombra, no activación exigible anticipada ni prueba de consumo del registrador real D06 (Frente A separado). Al alcanzar exigibilidad, usar el paquete/pin exactos y los controles de transición vigentes, sin alterar ejecuciones fijadas. No modificar #6083; P5b queda en borrador por decisión del dueño. EKB: #6100 preparado, pendiente publicación gobernada, no atribuir registros productivos sin readback.
