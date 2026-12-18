@@ -260,7 +260,8 @@ def native_image_qa_request(handoff, logo_bytes, image_bytes):
                        "instruction": "Inspecciona el PNG final vinculado por image_sha256 y el logo de referencia. Evalúa los criterios existentes; "
                                       "transcribe los textos visibles y registra cualquier literal extra o ausente. "
                                       "No afirmes que el generador recibió el prompt exacto o el logo solo por la imagen. "
-                                      "Si no puedes inspeccionar un criterio, usa UNVERIFIED. No autorices publicación.",
+                                      "Si no puedes inspeccionar un criterio, usa UNVERIFIED. No autorices publicación." +
+                                      (" Comprueba en el PNG la lectura inicial, el significado conjunto de texto e imagen, foco competidor, apariencia de diapositiva, contraste de cruces y condiciones a ancho móvil. Evalúa en los criterios HIERARCHY, COMPOSITION, LEGIBILITY, USABILITY y OPTIMIZATION; no simules mediciones con personas. El historial de familias es solamente declarado." if "composition_check" in prompt else ""),
                        "response_fields": ["schema", "request_sha256", "image_sha256", "criteria",
                                            "observed_texts", "unexpected_texts"],
                        "effect_authority": False})
@@ -477,7 +478,7 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
 
 
 def run_native_chat_session(text, *, consume_stage, generate_image=None,
-                            judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=False):
+                            judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=False, prior_families=None):
     """Compose in the owning chat using the canonical chain, without a DB carrier.
 
     The returned bytes are for the host to deliver; READY_FOR_CHAT_DELIVERY
@@ -502,7 +503,7 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                 "operation_closed": False, "effect_authority": False, **extra}
 
     try:
-        state = chain.start(text, recovery=True, flexible_copy=True) if flexible_copy else chain.start(text, recovery=True)
+        state = chain.start(text, recovery=True, flexible_copy=flexible_copy, prior_families=prior_families)
         for _ in range(40):
             pending = chain.replay(state)
             stage = pending["stage"]

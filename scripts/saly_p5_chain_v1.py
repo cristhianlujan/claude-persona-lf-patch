@@ -38,6 +38,7 @@ BRIDGE_PATH = "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communi
 STATE = "SALY_P5_RUN_STATE_V1"
 RECOVERY_STATE = "SALY_P5_RUN_STATE_V2_CANDIDATE"
 FLEX_COPY_STATE = "SALY_P5_RUN_STATE_V3_FLEX_COPY_CANDIDATE"
+COMPOSITION_STATE = "SALY_P5_RUN_STATE_V4_COMPOSITION_CANDIDATE"
 COPY_REVIEW_MAX_ATTEMPTS = 3
 PROMPT = "SALY_P5_IMAGE_PROMPT_V1"
 # The request is the only input; the copy step picks the audience from the request and the profile.
@@ -82,6 +83,10 @@ def chain_packet(state):
     order = order_from_request(state["request"])
     identity = identity_context(raw, sha, logo_asset=order["logo_asset"])
     builder = _bridge()["copy_chain_request"]
+    if state["schema"] == COMPOSITION_STATE:
+        from saly_creative_blueprint_handoff_v1 import composition_policy
+        policy=composition_policy(state["prior_families"])
+        return builder(order, identity, flexible_copy=True, prior_families=policy["prior_families"])
     return builder(order, identity, flexible_copy=True) if state["schema"] == FLEX_COPY_STATE else builder(order, identity)
 
 
@@ -138,8 +143,8 @@ def _terminal(reason, evidence):
 
 def replay(state):
     """Re-validate every stored answer in order; return the next pending stage."""
-    require(state.get("schema") in (STATE, RECOVERY_STATE, FLEX_COPY_STATE), "P5_STATE_SCHEMA")
-    recovery = state["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE)
+    require(state.get("schema") in (STATE, RECOVERY_STATE, FLEX_COPY_STATE, COMPOSITION_STATE), "P5_STATE_SCHEMA")
+    recovery = state["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE, COMPOSITION_STATE)
     packet = chain_packet(state)
     p = packet["payload"]
     identity = p["identity"]
@@ -169,7 +174,7 @@ def replay(state):
     if "strategy_response" not in a:
         return {"stage": "STRATEGY", "request": sr}
     strategy = accept_strategy(sr, a["strategy_response"])
-    er = request_art_exploration(strategy, identity, skills=True)
+    er = request_art_exploration(strategy, identity, skills=True, prior_families=p.get("prior_families"))
     if "exploration_response" not in a:
         return {"stage": "ART_EXPLORATION_V3", "request": er}
     exploration = accept_art_exploration(er, a["exploration_response"])
@@ -196,7 +201,7 @@ def replay(state):
         if state_name == "BLUEPRINT_REVIEW_PASS":
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_PASS")
             bound = bind_reviewed_identity(art, strategy, identity, cycle)
-            prompt = image_prompt(bound, flexible_copy=True) if state["schema"] == FLEX_COPY_STATE else image_prompt(bound)
+            prompt = image_prompt(bound, flexible_copy=True) if state["schema"] in (FLEX_COPY_STATE, COMPOSITION_STATE) else image_prompt(bound)
             return {"stage": "IMAGE_PROMPT", "result": prompt}
         if recovery and state_name == "BLUEPRINT_REVIEW_EXHAUSTED":
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_EXHAUSTED")
@@ -249,6 +254,7 @@ def image_prompt(bound, *, flexible_copy=False):
     order = bp.get("stack_order") or [s["id"] for s in bp["layer_specs"]]
     reading = bp.get("reading_order") or order
     direction = {k: v["instruction"] for k, v in plan["direction"].items()}
+    composition=p.get("composition")
     lines = [
         "Crea una pieza publicitaria estática para redes sociales de la marca SALY.",
         "Formato vertical 4:5, exactamente 1080 × 1350 px. Fondo " + _hex(p["backdrop_color"]) + ".",
@@ -259,10 +265,15 @@ def image_prompt(bound, *, flexible_copy=False):
         "Foco visual: " + direction["visual_impact"],
         "Elementos, del fondo hacia adelante, con medidas desde la esquina superior izquierda:",
     ]
+    if composition:
+        lines.insert(1, "Construye un anuncio, no una diapositiva ni una interfaz. Integra los recursos visuales previstos, el texto y la acción como una composición con un foco claro. "
+                     "Respeta el contraste, el espacio negativo y la lectura móvil; usa franjas, tarjetas o botones solo si cumplen una función comunicativa.")
+        lines.insert(7, "Lectura inicial: "+composition["plan"]["first_read"]+" Relación visual y verbal: "+composition["plan"]["text_image_relation"])
     texts = []
     for lid in order:
         s, b = specs[lid], bindings[lid]
-        head = f"- {_name(s)} ({_where(s['box'])}): "
+        name = "Acción" if composition and s["kind"] == "cta" else _name(s)
+        head = f"- {name} ({_where(s['box'])}): "
         if s["kind"] == "generated":
             lines.append(head + s["resource"] + " " + s["instruction"])
         elif s["kind"] == "logo":
@@ -283,11 +294,15 @@ def image_prompt(bound, *, flexible_copy=False):
             else:
                 look = "color " + ", ".join(_hex(v) for v in b["colors"].values())
             lines.append(head + f"texto exacto «{literal}». {look[0].upper() + look[1:]}; {fmt}. " + s["instruction"])
+        if composition and lid in composition["plan"]["overlays"]:
+            overlay=composition["plan"]["overlays"][lid]
+            lines.append("  Tratamiento de integración: "+overlay["contrast_plan"]+" "+overlay["focal_clearance"])
     lines += [
-        "Orden de lectura: " + ", ".join(_name(specs[i]).lower() for i in reading) + ".",
+        "Orden de lectura: " + ", ".join("acción" if composition and specs[i]["kind"]=="cta" else _name(specs[i]).lower() for i in reading) + ".",
         "Escribe cada texto exactamente como está entre comillas, con sus tildes y signos, una sola vez.",
         "No agregues ningún otro texto, cifra, monto, porcentaje, fecha, sello, marca, ícono, "
-        "pantalla de celular ni interfaz. No redibujes el logo. No pongas texto encima de la fotografía.",
+        "pantalla de celular ni interfaz. No redibujes el logo." +
+        (" El texto puede integrarse sobre la fotografía solo en las zonas y con los tratamientos de contraste previstos; no ocultes el foco ni condiciones." if composition else " No pongas texto encima de la fotografía."),
     ]
     prompt = "\n".join(lines)
     leaked = [i for i in specs if i != "logo" and re.search(r"\b" + re.escape(i) + r"\b", prompt)]
@@ -307,15 +322,18 @@ def image_prompt(bound, *, flexible_copy=False):
     logo = next(i for i, s in specs.items() if s["kind"] == "logo")
     return seal({"schema": PROMPT, "target": "GPT_NATIVE_IMAGE_GENERATOR", "prompt": prompt,
                  "texts": texts, "logo_attachment": bindings[logo].get("resource_locator"), "checks": checks,
+                 **({"composition_check": deepcopy(composition["check"])} if composition else {}),
                  "bound_sha256": bound["sha256"], "render_executed": False, "effect_authority": False})
 
 
-def start(text, *, recovery=False, flexible_copy=False):
+def start(text, *, recovery=False, flexible_copy=False, prior_families=None):
     # Opt-in candidate only; the deployed V1 executor and historical states are unchanged.
-    state = {"schema": FLEX_COPY_STATE if flexible_copy else RECOVERY_STATE if recovery else STATE, "request": text,
+    state = {"schema": COMPOSITION_STATE if prior_families is not None else FLEX_COPY_STATE if flexible_copy else RECOVERY_STATE if recovery else STATE, "request": text,
              "sources": {"order_sha256": _read(ORDER_PATH)[1], "identity_sha256": _read(IDENTITY_PATH)[1]},
              "answers": {}, "attempts": []}
-    if recovery or flexible_copy:
+    if prior_families is not None:
+        state["prior_families"]=deepcopy(prior_families)
+    if recovery or flexible_copy or prior_families is not None:
         state.update(copy_history=[], copy_correction=None)
     chain_packet(state)
     return state
@@ -327,7 +345,7 @@ def answer(state, response):
     trial = deepcopy(state)
     stage = pending["stage"]
     require(stage not in ("IMAGE_PROMPT", "BLOCKED"), "P5_RUN_FINISHED")
-    recovery = trial["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE)
+    recovery = trial["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE, COMPOSITION_STATE)
     if recovery and stage == "COPY" and trial["copy_history"]:
         require(isinstance(response, dict) and "copy_response" in response, "P5_COPY_CORRECTION_FIELDS")
         trial["copy_correction"] = deepcopy(response)

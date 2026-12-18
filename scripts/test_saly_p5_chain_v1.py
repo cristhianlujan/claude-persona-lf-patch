@@ -2215,6 +2215,88 @@ class P5RunTest(unittest.TestCase):
 
 
 
+    def test_integrated_composition_candidate(self):
+        """Real stage controls on synthetic answers; no independent cognitive result."""
+        from saly_copywriter_v1 import SLOT_LIMITS, FLEX_COPY_RESPONSE
+        from saly_language_review_v1 import FLEX_REVIEW_RESPONSE
+        from saly_creative_blueprint_handoff_v1 import COMPOSITION_REVIEW, observed_composition_family
+        from saly_p5_executor_v1 import run_native_chat_session
+        a=self.l07_authored_fixture()
+        removed={"label","kicker","badge"}
+        a["COPY"]["copy"]={k:v for k,v in a["COPY"]["copy"].items() if k not in removed}
+        a["COPY"].update(schema=FLEX_COPY_RESPONSE,slot_decisions={k:{"decision":"OMIT" if k in removed else "INCLUDE","reason":"Caso contractual de aporte específico por rol."} for k in SLOT_LIMITS})
+        texts=a["COPY"]["copy"]
+        a["LANGUAGE_REVIEW"]={"schema":FLEX_REVIEW_RESPONSE,"reading":"Adelanto del sueldo ganado antes del pago.",
+            "copy":copy.deepcopy(texts),"pending":[],"verdict":"APPROVED","issues":[],
+            "reading_assessment":{"first_read":"Salario ganado antes del pago.","key_message":"Adelanto vía app.","mobile_effort":"LOW","conditions_preserved":True,
+                "conditions_evidence":"Convenio y disponibilidad expresos.","slots":{k:{"decision":"KEEP","contribution":"Función contractual de "+k,"reason":"Evidencia sintética del caso."} for k in texts}}}
+        a["STRATEGY"]["message_priority"]=[k for k in a["STRATEGY"]["message_priority"] if k not in removed]
+        a["STRATEGY"]["guardrails"][-1]="Conservar los literales elegidos y condiciones."
+        for t,f in zip(a["ART_EXPLORATION_V3"]["territories"],["EDITORIAL","TYPE_LED"]):
+            t["composition_intent"]={"family":f,"text_image_relation":"La acción cotidiana aporta contexto al acceso del salario.",
+                "first_read":"Beneficio de salario ganado.","focal_strategy":"El gesto humano y el texto se complementan." if f=="EDITORIAL" else "Tipografía de alto contraste como único foco."}
+        art=a["ART_BLUEPRINT"]
+        art["layers"]=[r for r in art["layers"] if r["id"] not in removed]
+        art["reading_order"]=[k for k in art["reading_order"] if k not in removed]
+        for v in art["atlas_application"].values(): v["layers"]=[k for k in v["layers"] if k not in removed]
+        for row in art["anti_pattern_review"]:
+            row["layers"]=[k for k in row["layers"] if k not in removed] or ["headline"]
+        for row in art["layers"]:
+            if row["kind"]=="generated": row["box"]=[0,0,1080,1060]
+            if row["kind"]=="cta":
+                row["cta_treatment"]={"mode":"EDITORIAL","radius_px":0,"padding_x_px":0,"stroke_px":0}
+                row["color_roles"]=["cta"]
+                row["instruction"]="Acción editorial sin caja, verde oficial sobre blanco."
+        art["composition_plan"]={"family":"EDITORIAL","first_read":"El salario ganado puede adelantarse.",
+            "text_image_relation":"La escena de compra cotidiana representa la utilidad del salario ganado.",
+            "overlays":{k:{"scene_layers":["scene"],"contrast_plan":"Área superior naturalmente clara y de baja textura; utilizar tinta oscura.",
+                          "focal_clearance":"Reservar la zona alta, rostro y mano fuera de la tipografía."} for k in ("headline","emphasis","logo")}}
+        self.assertEqual(observed_composition_family(art["layers"]),"EDITORIAL")
+        for code,facets in a["SPECIALIZED_REVIEW"]["criteria"].items():
+            for row in facets: row["layer_ids"]=[k for k in row["layer_ids"] if k not in removed]
+        a["SPECIALIZED_REVIEW"]["composition_review"]={k:{"status":"PASS","layer_ids":["headline","scene"],
+            "evidence":"Fixture contractual de "+k+"; no inspección humana.","action":"Conservar propuesta para prueba."} for k in COMPOSITION_REVIEW}
+        s=run.start(REQUEST,prior_families=["BANDS","EDITORIAL"])
+        for stage in ("COPY","LANGUAGE_REVIEW","STRATEGY","ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT"):
+            pending=run.replay(s); self.assertEqual(pending["stage"],stage)
+            r=copy.deepcopy(a[stage]); r["request_sha256"]=pending["request"]["sha256"]
+            if stage=="ART_EXPLORATION_V3":
+                bad=copy.deepcopy(r); bad["territories"][1]["composition_intent"]["family"]="EDITORIAL"
+                with self.assertRaisesRegex(ValueError,"ART_COMPOSITION_ALTERNATIVES_SAME_FAMILY"): run.answer(s,bad)
+            if stage=="ART_BLUEPRINT":
+                bad=copy.deepcopy(r); del bad["composition_plan"]["overlays"]["headline"]
+                with self.assertRaisesRegex(ValueError,"ART_COMPOSITION_OVERLAY_COVERAGE"): run.answer(s,bad)
+                bad=copy.deepcopy(r); bad["composition_plan"]["family"]="BANDS"
+                with self.assertRaisesRegex(ValueError,"ART_COMPOSITION_FAMILY_DRIFT"): run.answer(s,bad)
+                bad=copy.deepcopy(r); bad["layers"].append(bad["layers"].pop(0))
+                with self.assertRaisesRegex(ValueError,"ART_GENERATED_OCCLUDES_LOCKED_CONTENT"): run.answer(s,bad)
+            run.answer(s,r)
+        q=run.replay(s); self.assertEqual(q["stage"],"SPECIALIZED_REVIEW")
+        self.assertTrue(q["request"]["payload"]["composition_check"]["repeated_family"])
+        r=copy.deepcopy(a["SPECIALIZED_REVIEW"]);r["request_sha256"]=q["request"]["sha256"]
+        bad=copy.deepcopy(r); del bad["composition_review"]["first_read"]
+        with self.assertRaisesRegex(ValueError,"ART_COMPOSITION_REVIEW_COVERAGE"): run.answer(s,bad)
+        bad=copy.deepcopy(r);bad["composition_review"]["slide_pattern"]["status"]="ADJUST"
+        returned=copy.deepcopy(s); step=run.answer(returned,bad)
+        self.assertEqual(step["stage"],"ART_BLUEPRINT")
+        self.assertIn("visual_language",step["request"]["payload"]["judge_findings"])
+        out=run.answer(s,r); self.assertEqual(out["stage"],"IMAGE_PROMPT")
+        payload=out["result"]["payload"]
+        self.assertNotIn("No pongas texto encima",payload["prompt"])
+        self.assertIn("Tratamiento de integración",payload["prompt"])
+        self.assertIn("texto de acción sin caja",payload["prompt"].lower())
+        self.assertEqual(sorted(payload["texts"]),sorted(texts.values()))
+        self.assertTrue(payload["composition_check"]["repeated_family"])
+        # Native consumer opt-in also accepts history-free new sessions.
+        def consume(pending):
+            r=copy.deepcopy(a[pending["stage"]]);r["request_sha256"]=pending["request"]["sha256"];return r
+        out,rc=run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True,prior_families=["BANDS"])
+        self.assertEqual((rc,out["status"]),(0,"IMAGE_PROMPT_READY"))
+        self.assertEqual(out["state"]["schema"],run.COMPOSITION_STATE)
+        self.assertFalse(out["image_prompt"]["payload"]["composition_check"]["repeated_family"])
+        self.assertEqual(out["image_qa_history"],[])
+        print("SALY_COMPOSITION_V4_READBACK",payload["composition_check"])
+
     def test_flex_copy_cognitive_return_and_reduced_prompt(self):
         """Reduced content and actual chain controls; fixtures, not semantic accreditation."""
         import saly_p5_executor_v1 as executor

@@ -3,7 +3,7 @@ name: creative-factory
 description: Distingue las piezas publicitarias SALY P5 generadas por GPT Native en el mismo chat de los pedidos de pantalla SALY/LF con order_id y renderer gobernado. Usar al generar, regenerar o revisar una pieza o pantalla de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.9 (candidato, 17/12/2026)
+# Fábrica Digital SALY/LF — skill v1.10 (candidato, 17/12/2026)
 
 Esta fuente describe el candidato de integración; no declara vigencia productiva. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican a esta propuesta.
 
@@ -116,9 +116,36 @@ Mantener una sola identidad, objetivo y copy revisado. Los roles se resuelven po
 - Evaluar la imagen final real, no una imagen previa. Reutilizar `native_image_normalize`: solo ajuste proporcional elegible, originales intactos, hashes fuente/final. El juez inspecciona ambas referencias, texto exacto y 12 criterios; si no puede verificar un criterio, UNVERIFIED. Si existe un defecto, `CORRECT` vuelve a generación con el mismo prompt y hallazgos; tres imágenes máximo, no duplicar hashes ni reiniciar.
 - El mismo GPT puede desempeñar roles separados, no se presume independencia entre modelos. No inventar resultados de jueces, mediciones, hashes o procedencia.
 
+### L02.5a — Composición publicitaria cognitiva (V4 candidato)
+
+Fuentes metodológicas: Pieters y Wedel (2004), [captura y transferencia de atención](https://doi.org/10.1509/jmkg.68.2.36.27794); Pieters, Wedel y Batra (2010), [complejidad visual](https://doi.org/10.1509/jmkg.74.5.048); Phillips (2000), [anclaje verbal](https://doi.org/10.1080/00913367.2000.10673600); [NN/g, jerarquía](https://www.nngroup.com/articles/visual-hierarchy-ux-definition/); [Meta, piezas fotográficas](https://www.facebook.com/business/ads/photo-ad-format); [Lyssna, exposición breve](https://help.lyssna.com/en/articles/4952945-five-second-test-sections). Son evidencia metodológica, no mediciones de SALY ni nuevas reglas universales.
+
+- El copy flexible conserva mínimo semántico (oferta, acción, condición). El director compara territorios con **familias distintas**: FULL_BLEED, SPLIT, BANDS, TYPE_LED, EDITORIAL; son descriptores observables, no recetas. Cada uno debe explicar relación texto-imagen, primera lectura y foco. La geometría verifica la familia seleccionada; los antecedentes aportados disparan un aviso de repetición, no una prohibición de estilo. No leer un historial inexistente ni confundir diversidad de familias con diversidad total.
+- Cada cruce real de escena con texto, acción o logo exige identificación exacta, contraste previsto y zona focal libre. Se permite escena detrás de texto y firma; nunca escena que los oculte ni cajas de texto/acción/logo que colisionen. El prompt V4 elimina la prohibición universal de texto sobre la foto, sin cambiar el histórico.
+- El juez existente añade seis verificaciones con evidencias y capas reales: primera lectura, relación texto-imagen, competencia focal, aspecto de diapositiva, legibilidad móvil y repetición. ADJUST o NOT_ASSESSABLE se integran en los lentes actuales y retornan a arte, con presupuesto original, sin sustituir una evaluación negativa por promedios. Se reevalúa la propuesta completa. La lectura simulada por GPT no equivale a eye tracking ni prueba de cinco segundos con usuarios reales.
+- El prompt materializa tratamiento aprobado y CTA editorial, sólido, contorno o franja. No prescribe un botón ni una foto si no aportan. El QA de la imagen final vuelve a comprobar estas dimensiones usando los criterios actuales y los bytes reales. Si falta la observación, UNVERIFIED.
+- No hay persistencia histórica automática en esta ruta; solo `prior_families` del host, con alcance declarado. Revisiones V1–V3, pantallas y checkpoint gobernado no cambian. Para evaluar una pieza nueva, no reciclar respuestas de una pieza anterior; el fixture solo prueba estructura. No publicar.
+
+#### Inventario de restricciones P5
+
+| Conservadas (duras) | Alcance |
+|---|---|
+| Logo asset 9 oficial, recuperar bytes y verificar SHA; no recrear ni deformar | Identidad |
+| Tokens de marca #00C853, acción #008200 y texto sobre acción sólida #FFFFFF; Inter y pesos admitidos; fondo base white/tech | Identidad, no obliga a pintar franjas |
+| Formato SOCIAL 1080 × 1350, cajas dentro de lienzo; caja tipográfica >=24 px; verificar a escala móvil real | Técnico; el piso no garantiza legibilidad |
+| Una oferta principal, un CTA explícito, condición de convenio/disponibilidad; los demás roles solo si aportan | Copy de adelanto |
+| Límites actuales por rol: categoría 35, antetítulo 35, titular 58, énfasis 32, cuerpo 150, distintivo 32, CTA 24, condición 110 caracteres; pedido 180 y audiencia 120 | Compatibilidad, no cuota obligatoria |
+| Literales aprobados exactos, una vez; sin texto, cifras, marcas alternativas, iconos, pantallas o interfaces añadidos; sin garantías, urgencias o claims sin fuente | Contenido |
+| Sin acceso garantizado, promesa de sueldo íntegro, datos demo (100%, -48%, S/0), cargos o comisiones no sustentados, STEPS/INSTANT/One-Shot, sin intereses/sin trámites; no publicar 10% B2B; Rewards por conducta, no frecuencia; flujo de caja solo sustentado | Ficha de empresa y controles de lenguaje |
+| CTA: un literal de acción, color oficial y contraste; cuatro modos permitidos, geometría y roles correspondientes | Contrato CTA vigente |
+| Pintado ordenado, no ocultar texto/CTA/logo ni solapar sus cajas; contraste y zona focal justificados cuando escena cruza esas capas | Integridad visual |
+| Tres evaluaciones por retorno de copy, arte e imagen, no reiniciar; hashes y revisión material obligatorios; sin publicación ni efecto | Operación |
+
+**No son reglas P5:** texto prohibido sobre fotografía (retirado en V4), estructura logo-titular-foto-pie obligatoria, ocho bloques de copy, botón sólido por defecto, CTA anclado al pie, máximo cuatro bloques, huecos <=12%, dos colores semánticos/3 acentos. Estas últimas son controles de pantalla; no extrapolarlos a publicidad. No borrar condiciones materiales ni convertir legibilidad en una cuota arbitraria de palabras.
+
 ### L02.6 — Orquestación de sesión y entrega
 
-El ejecutor candidato dispone de `scripts/saly_p5_executor_v1.py::run_native_chat_session` (usar `flexible_copy=True` para el nuevo candidato de publicidad), sin argumento de transporte ni base de datos. Reutiliza `chain.start/replay/answer`, valida el rol esperado, encadena resultados aceptados, conserva trazas y presupuestos y prepara el handoff desde el prompt canónico. El host vincula `consume_stage`, `generate_image` y `judge_image` a consumidores reales del chat; no afirmar que esos callbacks están vinculados solo porque existe la interfaz. `stop_before_image=True` permite verificar toda la cadena hasta el prompt sin generar imágenes. Una sesión `CHAT-SALY-P5-...` no es un `EXEC-SALY-P5-...` de Supabase.
+El ejecutor candidato dispone de `scripts/saly_p5_executor_v1.py::run_native_chat_session` (usar `prior_families=[]` para activar composición candidata V4 con copy flexible; aportar las familias de recibos previos realmente disponibles, hasta diez; sin historial usar lista vacía. `flexible_copy=True` sin historial explícito conserva el candidato V3), sin argumento de transporte ni base de datos. Reutiliza `chain.start/replay/answer`, valida el rol esperado, encadena resultados aceptados, conserva trazas y presupuestos y prepara el handoff desde el prompt canónico. El host vincula `consume_stage`, `generate_image` y `judge_image` a consumidores reales del chat; no afirmar que esos callbacks están vinculados solo porque existe la interfaz. `stop_before_image=True` permite verificar toda la cadena hasta el prompt sin generar imágenes. Una sesión `CHAT-SALY-P5-...` no es un `EXEC-SALY-P5-...` de Supabase.
 
 El adaptador anterior `run_native_chat` con carrier persistente queda separado; no es requisito de una prueba o entrega nativa. El componente RECORD compartido queda como candidato de trazabilidad, no intermediario de la generación. No escribir en producción ni usar Issues como fallback.
 
@@ -138,7 +165,7 @@ Para el candidato de código, verificar los contratos, recuperaciones y preparac
 
 Estado: candidato no publicado; CI y acreditación nativa integral se reportan separadamente. No generar nuevas piezas durante la revisión del cableado salvo nueva solicitud del dueño.
 
-## Criterios de diseño (obligatorios)
+## Criterios de diseño (obligatorios solo para pantallas V4/V4.3, no para publicidad P5)
 
 El pedido aporta solo el contenido: textos literales, tipo de pantalla y contexto sellado. El diseño sale de estos criterios, no se dicta pantalla por pantalla.
 
