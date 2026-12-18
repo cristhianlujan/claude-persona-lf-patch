@@ -70,6 +70,19 @@ class CIRecoveryBoundary(unittest.TestCase):
                 link=m["bootstrap_return"](r,"exec",ci)
                 self.assertEqual(len(link["observations"]),1)
                 self.assertFalse(link["repair_attested"])
+                self.assertEqual(link["duplicate_observations"],1)
+                bind=dict(execution_id="exec",head_sha=r.head,pr_number=5,run_id=r.run,
+                          lease_fence=1,contract_pin_sha256="5"*64,dispatch_claim_sha256="6"*64)
+                claimed=dict(state="CLAIMED",dispatch_claim={"lease_fence":1},
+                             contract_pin_sha256="5"*64,dispatch_claim_sha256="6"*64,
+                             contract={"task":{"kind":"EVALUATE"}})
+                dispatch=m["bootstrap_handoff"]
+                self.assertEqual(dispatch(link,bind,claimed)["next_action"],"EVALUATE_CURRENT_CONTRACT")
+                claimed["contract"]["task"]={"kind":"BUILD_CANDIDATE","allowed_paths":["a"]}
+                self.assertEqual(dispatch(link,bind,claimed)["next_action"],"BUILD_CANDIDATE")
+                for change in [dict(lease_fence=2),dict(execution_id="other"),dict(head_sha="c"*40)]:
+                    with self.assertRaisesRegex(RuntimeError,"NATIVE_REPAIR_AUTHORITY_UNVERIFIED"):
+                        dispatch(link,{**bind,**change},claimed)
                 ci["records"][0]["receipt_sha256"]="4"*64
                 with self.assertRaisesRegex(RuntimeError,"D06_CI_RECEIPT_READBACK_MISMATCH"):
                     m["bootstrap_return"](r,"exec",ci)
@@ -95,6 +108,32 @@ class CIRecoveryBoundary(unittest.TestCase):
         self.assertEqual(len(queries),1)
         self.assertEqual(queries[0]["family"],"family's name")
         self.assertEqual(queries[0]["codes"],["NEW"])
+
+    def test_m1_observed_only(self):
+        metric=m["recovery_metrics"]
+        self.assertIsNone(metric({})["model_calls"])
+        self.assertIsNone(metric({})["input_tokens"])
+        record={"state":"NO_PROGRESS","applied":{"model_usage":{"calls":1,"input_tokens":16,"output_tokens":False}},
+                "ekb":{"results":[{"basis":"FAMILY"}]}}
+        value=metric(record)
+        self.assertTrue(value["duplicate_failure"])
+        self.assertEqual((value["model_calls"],value["input_tokens"],value["output_tokens"]),(1,16,None))
+        self.assertFalse(value["ekb_reused"])
+
+    def test_solution_is_data_only(self):
+        from types import SimpleNamespace
+        helper=Path(__file__).resolve().parents[2]/"transversal_assets/d07_ci_repair_order.py"
+        select=runpy.run_path(str(helper))["reviewed_solution"]
+        hit=dict(basis="CODE",code="T-X",source_ref="ref",knowledge_sha256="a"*64)
+        obs=dict(error_code="T_X",root_cause_family="X",field="mode",expected="open",actual="closed")
+        def read(data,basis="CODE"):
+            r=SimpleNamespace(sql=lambda *a,**kw:dict(event_id=1,data=json.dumps(data)))
+            return select(r,"e","s",obs,dict(hit,basis=basis))
+        good=dict(field="mode",value="open")
+        self.assertEqual(read(good)["event_id"],1)
+        self.assertIsNone(read(good,"FAMILY"))
+        for invalid in [dict(good,value="closed"),dict(good,path="x"),dict(good,field="x"),{}]:
+            self.assertIsNone(read(invalid))
 
     def test_knowledge_readback(self):
         from types import SimpleNamespace
@@ -1202,7 +1241,7 @@ class ExitGate(unittest.TestCase):
         # changes a committed file, actual registry, or productive database.
         self.verify_external_recovery_pg17(carrier, psql, template, root)
 
-    def verify_external_recovery_pg17(self, carrier, psql, template, root, ci_transition=None, learning_pipeline=None):
+    def verify_external_recovery_pg17(self, carrier, psql, template, root, ci_transition=None, learning_pipeline=None, numeric=False):
         import os
         import hashlib
         import json
@@ -1235,12 +1274,14 @@ class ExitGate(unittest.TestCase):
             return m["recovery_attempts_readback"](carrier,eid,[])
         self.assertEqual(count(),0)
         digest=lambda value:hashlib.sha256(value.encode()).hexdigest()
-        case={"field":"required_component","expected":"ready","literal":"FIXTURE_DECLARATION_INCOMPLETE"}
+        case=({"field":"port","expected":"443","literal":"FIXTURE_INVALID_INTEGER","family":"R5_EROSION_PROCESO"}
+              if numeric else {"field":"required_component","expected":"ready",
+                               "literal":"FIXTURE_DECLARATION_INCOMPLETE","family":"R2_NO_VE"})
         class SQLAdapter:
             def __init__(self,path,descriptor,repair_enabled):
                 self.path=path;self.desc=descriptor;self.repair_enabled=repair_enabled
                 self.observed={};self.records=[];self.continued=[];self.applied=0
-                self.path.write_text("{}",encoding="utf-8")
+                self.path.write_text('{"port":"invalid"}' if self.desc["field"]=="port" else "{}",encoding="utf-8")
             def document(self): return json.loads(self.path.read_text(encoding="utf-8"))
             def execute_gate(self):
                 data=self.path.read_text(encoding="utf-8")
@@ -1256,15 +1297,19 @@ class ExitGate(unittest.TestCase):
                 if observed=="PASS": return None,run
                 if observed!="FAIL": raise RuntimeError("unexpected gate output")
                 # Exact literal is emitted by PostgreSQL, not the adapter.
+                failure_sql=("SELECT (:'doc'::jsonb->>:'field')::integer;" if field=="port" else
+                    "SELECT 1/(CASE WHEN (:'doc'::jsonb->>:'field') IS NOT DISTINCT FROM :'expected' THEN 1 ELSE 0 END);")
                 failed=subprocess.run([*psql,"-v","doc="+data,"-v","field="+field,"-v","expected="+expected],
-                    input="SELECT 1/(CASE WHEN (:'doc'::jsonb->>:'field') IS NOT DISTINCT FROM :'expected' THEN 1 ELSE 0 END);",
+                    input=failure_sql,
                     text=True,capture_output=True,timeout=30)
                 if failed.returncode==0: raise RuntimeError("gate failure not reproduced")
                 observation=m["observed_process_failure"](failed.stderr)
                 inc=m["recovery_incident"](mandate="unadmitted:"+carrier.head,origin=self.desc["origin"],
                     literal=observation["literal"],artifact_sha256=digest(data),
                     evidence_ref="pg17://terminal/"+digest(failed.stderr),
-                    observations={"field":field,"expected":expected,"actual":self.document().get(field)})
+                    observations={"field":field,"expected":expected,"actual":self.document().get(field),
+                        **({"error_code":self.desc["literal"],"root_cause_family":self.desc["family"]}
+                           if self.desc.get("reuse") else {})})
                 self.observed[inc["artifact_sha256"]]=(inc,failed.returncode)
                 return inc,failed
             def verify_incident(self,inc,authority):
@@ -1278,10 +1323,11 @@ class ExitGate(unittest.TestCase):
                         "dependencies":deps[key],"dependencies_complete":True,
                         "evidence_ref":inc["evidence_ref"],"source_ref":logical,
                         "falsifier_ref":inc["evidence_ref"],"root_cause_verified":not deps[key]}
-            def plan(self,inc,graph,authority):
-                document=self.document()
-                if self.repair_enabled: document[self.desc["field"]]=self.desc["expected"]
-                else: document["independent_material_change"]=True
+            def plan(self,inc,graph,authority,*,document=None):
+                if document is None:
+                    document=self.document()
+                    if self.repair_enabled: document[self.desc["field"]]=self.desc["expected"]
+                    else: document["independent_material_change"]=True
                 self.candidate=json.dumps(document,sort_keys=True)
                 return {"authority_verified":True,"mandate":inc["mandate"],"artifact_sha256":inc["artifact_sha256"],
                         "production_write":False,"paid_model_api_calls":0,"frontier":graph["minimum_frontier"],
@@ -1316,7 +1362,7 @@ class ExitGate(unittest.TestCase):
                         literal=incident["literal"],artifact_sha256=incident["artifact_sha256"],
                         evidence_ref=incident["evidence_ref"],observations={
                         **material,**subject,"job_id":42,"conclusion":"failure","d06_repair_order":order,
-                        "error_code":case["literal"],"root_cause_family":"R2_NO_VE"})
+                        "error_code":case["literal"],"root_cause_family":case["family"]})
                     original,exit_code=first.observed[bound["artifact_sha256"]]
                     self.assertEqual(original,incident)
                     self.assertNotEqual(exit_code,0)
@@ -1418,36 +1464,8 @@ class ExitGate(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,"GOVERNANCE_APPROVAL_D07_EKB_PROOF_REQUIRED"):
                     learning_pipeline(fresh,step["step_id"],rb["learning"]["receipt"])
 
-                class FromKnowledge(SQLAdapter):
-                    def plan(adapter,inc,graph,authority):
-                        # The gate is the independent oracle. The actual delta must
-                        # come from the writer's reviewed row, not a local default.
-                        lookup=runpy.run_path(str(assets/"d07_ci_repair_order.py"))["lookup_ci_knowledge"]
-                        hits=lookup(again,fresh,step["step_id"],[adapter.desc["literal"]],"R2_NO_VE")
-                        hit,=[x for x in hits["results"] if x["basis"] in ("CODE","PATTERN")]
-                        value=again.sql("""SELECT k.source_context::jsonb
-                            FROM public.lf_error_knowledge k JOIN public.lf_eventos e
-                              ON e.entidad_codigo=k.codigo AND e.entidad_tipo='LF_PIPELINE_EKB'
-                            WHERE k.codigo=:'code' AND k.patron=:'pattern' AND k.estado='activo'
-                              AND e.created_by_execution_id=:'previous' AND e.id=:'event'::bigint
-                              AND k.source_ref=:'ref' AND k.frecuencia=1 AND k.evidencia=:'marker';""",
-                            fresh,step["step_id"],code=hit["code"],pattern=adapter.desc["literal"],
-                            previous=eid,event=str(rb["learning"]["event_id"]),ref=hit["source_ref"],
-                            marker="[D07:"+rb["learning"]["receipt"]+"]")
-                        self.assertEqual(value,{"field":inc["observations"]["field"],
-                                                "value":inc["observations"]["expected"]})
-                        self.assertIsNone(inc["observations"]["actual"])
-                        document=adapter.document()
-                        document[value["field"]]=value["value"]
-                        adapter.candidate=json.dumps(document,sort_keys=True)
-                        return {"authority_verified":True,"mandate":inc["mandate"],
-                            "authority_ref":authority["revision"],"artifact_sha256":inc["artifact_sha256"],
-                            "changed_paths":[logical],"delta_ref":"sha256:"+digest(adapter.candidate),
-                            "production_write":False,"paid_model_api_calls":0,
-                            "frontier":graph["minimum_frontier"],"knowledge_sha256":hit["knowledge_sha256"]}
-
-                reuse=FromKnowledge(Path(tmp)/"new-declaration.json",dict(case,origin="PASE"),False)
-                reuse.path.write_text('{"preserve":true}',encoding="utf-8")
+                reuse=SQLAdapter(Path(tmp)/"new-declaration.json",dict(case,origin="PASE",reuse=True),False)
+                reuse.path.write_text(json.dumps({**reuse.document(),"preserve":True}),encoding="utf-8")
                 other,_=reuse.execute_gate()
                 self.assertIsNotNone(other)
                 recovered=m["receive_external_incident"](other,admitted={"receiver":again,"execution_id":fresh,
@@ -1455,9 +1473,13 @@ class ExitGate(unittest.TestCase):
                 self.assertEqual(recovered["state"],"REVALIDATED")
                 self.assertEqual(reuse.document(),{"preserve":True,case["field"]:case["expected"]})
                 self.assertEqual(len(reuse.continued),1)
+                self.assertTrue(recovered["m1"]["ekb_verified"])
+                self.assertEqual(recovered["m1"]["ekb_event_id"],rb["learning"]["event_id"])
+                self.assertEqual(recovered["m1"]["attempt"],1)
+                self.assertFalse(rb["m1"]["ekb_reused"])
                 self.assertEqual(m["recovery_attempts_readback"](again,fresh,[]),1)
                 self.assertEqual(count(),2)
-                print("D07_EKB_SECOND_EXECUTION="+json.dumps({"original":eid,"successor":fresh,
+                print("D07_EKB_SECOND_EXECUTION="+json.dumps({"original":eid,"successor":fresh,"family":case["family"],
                     "event_id":rb["learning"]["event_id"],"repair":recovered["receipt_ref"],
                     "knowledge_sha256":recovered["proposal"]["knowledge_sha256"],
                     "revalidation":recovered["revalidation"]["outcome"],"foreign_pin_rejected":True,

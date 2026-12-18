@@ -15,11 +15,17 @@ def qualify(container, root, psql, live_validation=None, wait_age=None, agent_mi
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
+    # Keep the independent P4 replay population and seed cardinality unchanged.
+    second="d07_numeric_"+uuid.uuid4().hex
+    psql(container,"CREATE DATABASE "+second+" TEMPLATE postgres;",database="template1")
+    alternate=cmd.copy()
+    alternate[alternate.index("-d")+1]=second
+    run_local_bridge(root,alternate,numeric=True)
     run_local_bridge(root,cmd,live_validation,wait_age,agent_migration)
     return database
 
 
-def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None):
+def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None,*,numeric=False):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -28,7 +34,9 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         return subprocess.run(args,input=q,text=True,stdout=subprocess.PIPE,check=True,timeout=60).stdout
     query(ddl(native))
     query("ALTER TABLE private.lf_execution_transition_receipts_v1 DROP CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey, ADD CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey FOREIGN KEY (execution_id) REFERENCES public.lf_operation_execution(execution_id);")
-    replay_inputs=run_bridge(native,root,cmd,query)
+    replay_inputs=run_bridge(native,root,cmd,query,numeric)
+    if numeric:
+        return
     qualify_learning(root,cmd,query)
     if live_validation is not None:
         import runpy
@@ -92,7 +100,7 @@ ALTER TABLE public.lf_operation_step_judge_bindings SET SCHEMA displaced;
     return before+'\n'.join(parts).replace('"plataforma".','"native_catalog".').replace('plataforma.','native_catalog.')
 
 
-def run_bridge(native,root,cmd,query):
+def run_bridge(native,root,cmd,query,numeric):
     import runpy,sys
     from types import SimpleNamespace
     mig=root/'supabase/migrations'
@@ -150,7 +158,7 @@ def run_bridge(native,root,cmd,query):
         return make("CONTINUE_CANONICAL_NEXT_CONTRACT","instruction","acceptance",policy=payload,authorized_events=())
     prepare_writer(root,cmd,query)
     test.verify_external_recovery_pg17(carrier,cmd,template,root,ci_transition=transition,
-                                       learning_pipeline=fixture_pipeline(root,query,carrier))
+                                       learning_pipeline=fixture_pipeline(root,query,carrier),numeric=numeric)
     return replay_inputs
 
 
@@ -183,17 +191,18 @@ def fixture_pipeline(root,query,carrier):
                 or validation.get("outcome")!="PASS" or validation.get("terminal") is not True
                 or validation.get("verified") is not True or not validation.get("artifact_sha256")
                 or validation.get("artifact_sha256")==record.get("artifact_sha256")
-                or observed.get("error_code")!="FIXTURE_DECLARATION_INCOMPLETE"
-                or observed.get("field")!="required_component" or observed.get("expected")!="ready"
-                or observed.get("actual") is not None):
+                or tuple(observed.get(k) for k in ("error_code","field","expected","actual","root_cause_family")) not in (
+                    ("FIXTURE_DECLARATION_INCOMPLETE","required_component","ready",None,"R2_NO_VE"),
+                    ("FIXTURE_INVALID_INTEGER","port","443","invalid","R5_EROSION_PROCESO"))):
             raise RuntimeError("GOVERNANCE_APPROVAL_D07_EKB_PROOF_REQUIRED")
         pattern=observed["error_code"]
         code=pattern.replace("_","-")
         # This mapping is exclusively the PG17 fixture's independent acceptance.
-        item=dict(codigo=code,patron=pattern,categoria="TESTING",titulo="Incomplete fixture declaration",
-            descripcion="The isolated SQL gate rejected the missing component.",
-            causa_raiz="The fixture omitted required_component.",prevencion="Supply required_component before validation.",
-            validacion="Read required_component from the repaired artifact and check equality to ready in PostgreSQL.",
+        item=dict(codigo=code,patron=pattern,categoria="TESTING",titulo=pattern,
+            descripcion="The isolated SQL gate rejected "+observed["field"],
+            causa_raiz="Invalid integer syntax" if observed["actual"] else "Missing required field",
+            prevencion="Supply a valid "+observed["field"]+" before validation.",
+            validacion="Check "+observed["field"]+" against "+observed["expected"]+" in PostgreSQL.",
             severidad="Medium",lifecycle_phase="IMPLEMENTATION",consumer_role=["GPT_NATIVE"],
             root_cause_family=observed["root_cause_family"],detectability="LOUD_EARLY",
             source_context=json.dumps({"field":observed["field"],"value":observed["expected"]}),

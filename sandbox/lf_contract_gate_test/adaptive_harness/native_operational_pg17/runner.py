@@ -638,6 +638,30 @@ def record_recovery_checkpoint(port,record):
     port.record(record)
 
 
+def recovery_metrics(record):
+    """Per reservation. Uninstrumented native work is unknown, never free by inference."""
+    reservation=record.get("reservation") or {}
+    applied=record.get("applied") or {}
+    plan=record.get("proposal") or {}
+    knowledge=record.get("ekb") or {}
+    hits=knowledge.get("results")
+    used=bool(applied and any(h.get("knowledge_sha256")==plan.get("knowledge_sha256")
+              and h.get("basis") in ("CODE","PATTERN") and isinstance(h.get("applicability"),dict)
+              and h["applicability"].get("applicable") is True for h in hits or [])
+              and plan.get("knowledge_event_id"))
+    usage=applied.get("model_usage")
+    def observed(key):
+        n=usage.get(key) if isinstance(usage,dict) else None
+        return n if type(n) is int and n>=0 else None
+    return {"reservation":reservation.get("receipt_ref"),"attempt":reservation.get("attempts_used"),
+            "budget_before":record.get("budget"),"duplicate_failure":record.get("state")=="NO_PROGRESS",
+            "paid_model_api_calls":applied.get("paid_model_api_calls"),
+            "model_calls":observed("calls"),"input_tokens":observed("input_tokens"),
+            "output_tokens":observed("output_tokens"),"ekb_hits":len(hits) if hits is not None else None,
+            "ekb_reused":used,"ekb_verified":used and record.get("state")=="REVALIDATED",
+            "ekb_event_id":plan.get("knowledge_event_id") if used else None}
+
+
 def resolve_incident(incident,consumer,port,policy=None):
     """Open entry to the existing D07 budget and no-progress enforcement.
 
@@ -843,31 +867,43 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
     incident,proof=bind_observation(incident)
     order=incident["observations"].get("d06_repair_order")
     def consult(incident):
-        if not order:
-            return None
+        obs=incident["observations"]
+        if not order and not (obs.get("error_code") and obs.get("root_cause_family")):
+            return None,None
         helper=Path(__file__).resolve().parents[2]/"transversal_assets/d07_ci_repair_order.py"
-        lookup=runpy.run_path(str(helper))["lookup_ci_knowledge"]
-        require(scope["cursor"]==order["step_id"],"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
-        codes=[action["code"] for action in order["actions"]]
-        codes.extend(item["code"] for item in order["source"]["read_failures"]
-                     if isinstance(item.get("code"),str) and item["code"].strip())
-        diagnostic=incident["observations"].get("error_code")
-        if diagnostic:
-            codes.append(diagnostic)
-        knowledge=lookup(receiver,eid,scope["cursor"],codes,incident["observations"].get("root_cause_family"))
-        exact=[hit for hit in knowledge["results"] if hit["basis"]!="FAMILY"]
-        if exact:
+        helpers=runpy.run_path(str(helper))
+        codes=[]
+        if order:
+            require(scope["cursor"]==order["step_id"],"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+            codes.extend(action["code"] for action in order["actions"])
+            codes.extend(item["code"] for item in order["source"]["read_failures"]
+                         if isinstance(item.get("code"),str) and item["code"].strip())
+        if obs.get("error_code"):
+            codes.append(obs["error_code"])
+        knowledge=helpers["lookup_ci_knowledge"](receiver,eid,scope["cursor"],codes,obs.get("root_cause_family"))
+        proposals=[]
+        for hit in knowledge["results"]:
+            if hit["basis"]=="FAMILY":
+                continue
+            candidate=helpers["reviewed_solution"](receiver,eid,scope["cursor"],obs,hit)
             judge=getattr(adapter,"evaluate_knowledge",None)
-            require(callable(judge),"GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED")
-            for hit in exact:
+            if callable(judge):
                 decision=judge(incident,dict(hit))
-                require(isinstance(decision,dict) and type(decision.get("applicable")) is bool
-                        and isinstance(decision.get("reason"),str) and decision["reason"].strip(),
-                        "GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED")
-                hit["applicability"]={"applicable":decision["applicable"],"reason":decision["reason"]}
+            else:
+                require(candidate is not None,"GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED")
+                decision={"applicable":True,"reason":"Writer event and current independent field constraint agree"}
+            require(isinstance(decision,dict) and type(decision.get("applicable")) is bool
+                    and isinstance(decision.get("reason"),str) and decision["reason"].strip(),
+                    "GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED")
+            hit["applicability"]={"applicable":decision["applicable"],"reason":decision["reason"]}
+            if candidate and decision["applicable"]:
+                proposals.append(candidate)
+        require(len(proposals)<=1,"API_DATA_CONTRACT_D07_EKB_CAUSE_CONFLICT")
         knowledge["error_sha256"]=incident["error_sha256"]
-        knowledge["transition_receipt_sha256"]=order["transition_receipt_sha256"]
-        return knowledge
+        knowledge["artifact_sha256"]=incident["artifact_sha256"]
+        if order:
+            knowledge["transition_receipt_sha256"]=order["transition_receipt_sha256"]
+        return knowledge,proposals[0] if proposals else None
 
     def pin(key,payload):
         require_current(receiver,"NATIVE_HEAD_CHANGED")
@@ -903,9 +939,10 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             self.active=None
             self.proofs={incident["artifact_sha256"]:proof}
             self.knowledge=None
+            self.solution=None
         def inspect(self,inc,key):
-            if key=="incident" and (not self.knowledge or self.knowledge["error_sha256"]!=inc["error_sha256"]):
-                self.knowledge=consult(inc)
+            if key=="incident" and (not self.knowledge or self.knowledge["error_sha256"]!=inc["error_sha256"] or self.knowledge["artifact_sha256"]!=inc["artifact_sha256"]):
+                self.knowledge,self.solution=consult(inc)
             return adapter.inspect(inc,key)
         @property
         def investigation_limit(self):
@@ -949,7 +986,21 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 self.verify_plan_scope(inc,result.get("proposal"))
             return result
         def plan(self,inc,graph):
-            return self.verify_plan_scope(inc,adapter.plan(inc,graph,scope))
+            if not self.solution:
+                return self.verify_plan_scope(inc,adapter.plan(inc,graph,scope))
+            # Materialize via the same data port as ordinary planning. Recompute
+            # the delta independently before any budget reservation or write.
+            require(callable(getattr(adapter,"document",None)),"DEPENDENCIES_D07_RECOVERY_PORT_UNAVAILABLE")
+            original=adapter.document()
+            field=self.solution["field"]
+            require(isinstance(original,dict) and original.get(field)==inc["observations"]["actual"],
+                    "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+            document={**original,field:self.solution["value"]}
+            expected=hashlib.sha256(json.dumps(document,sort_keys=True).encode()).hexdigest()
+            plan=self.verify_plan_scope(inc,adapter.plan(inc,graph,scope,document=document))
+            require(plan["delta_ref"]=="sha256:"+expected,"NATIVE_REPAIR_NO_MATERIAL_CORRECTION")
+            return dict(plan,knowledge_sha256=self.solution["knowledge_sha256"],
+                        knowledge_event_id=self.solution["event_id"])
         def verify_plan_scope(self,inc,plan):
             require(isinstance(plan,dict) and plan.get("authority_verified") is True
                     and plan.get("authority_ref")==scope["revision"]
@@ -985,6 +1036,11 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             applied=adapter.apply(inc,plan,reservation)
             require(isinstance(applied,dict) and applied.get("changed_paths")==plan["changed_paths"],
                     "NATIVE_CANDIDATE_PATH_SCOPE_INVALID")
+            if plan.get("knowledge_event_id"):
+                require(self.solution and plan["knowledge_event_id"]==self.solution["event_id"]
+                        and plan["knowledge_sha256"]==self.solution["knowledge_sha256"]
+                        and plan["delta_ref"]=="sha256:"+applied["artifact_sha256"],
+                        "NATIVE_REPAIR_NO_MATERIAL_CORRECTION")
             return applied
         def revalidate(self,inc,applied):
             result=adapter.revalidate(inc,applied)
@@ -997,6 +1053,7 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             knowledge=self.knowledge
             if knowledge is not None:
                 record["ekb"]=knowledge
+            record["m1"]=recovery_metrics(record)
             if self.active is not None:
                 key,digest=self.active
                 evidence={"error_sha256":record["incident"]["error_sha256"],
@@ -1009,7 +1066,8 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 ref="pg17://"+eid+"/receipt/"+digest
                 if knowledge is not None:
                     evidence["ekb_sha256"]=hashlib.sha256(compact(knowledge).encode()).hexdigest()
-                    evidence["transition_receipt_sha256"]=order["transition_receipt_sha256"]
+                    if order:
+                        evidence["transition_receipt_sha256"]=order["transition_receipt_sha256"]
                 # Existing Learning Engine candidate surface; no EKB promotion.
                 learning=consumer["prepare_learning"]({"state":"JUDGMENT_CONSISTENT","verdict":"FAIL",
                       "recovery_evidence":evidence},ref)
@@ -1019,7 +1077,7 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 # the append-only pin stores identity, exact digests and refs.
                 material_sha=hashlib.sha256(compact(record).encode()).hexdigest()
                 validation=record.get("revalidation",{})
-                projected={"state":record["state"],"material_sha256":material_sha,
+                projected={"m1":record["m1"],"state":record["state"],"material_sha256":material_sha,
                            "error_sha256":record["incident"]["error_sha256"],
                            "artifact_sha256":record["incident"]["artifact_sha256"],
                            "graph_sha256":hashlib.sha256(compact(record["causal_graph"]).encode()).hexdigest(),
@@ -1032,12 +1090,14 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 if knowledge is not None:
                     projected["ekb_sha256"]=evidence["ekb_sha256"]
                     projected["query_sha256"]=knowledge["query_sha256"]
-                    projected["transition_receipt_sha256"]=order["transition_receipt_sha256"]
+                    if order:
+                        projected["transition_receipt_sha256"]=order["transition_receipt_sha256"]
                 record["receipt_ref"]="pg17://"+eid+"/receipt/"+pin(
                     "native-external-result:"+key.partition(":")[2],
                     {"reservation_sha256":digest,"record":projected,"effect_authority":False})
                 self.active=None
             adapter.record(record)
+            print("LF_D07_M1="+compact(record["m1"]),flush=True)
         def continue_current(self,inc,validation):
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             adapter.continue_current(inc,validation)
@@ -1119,6 +1179,7 @@ def consume_d06_ci_repair_order(admitted,request,transition,order):
     rb={"state":result.get("state"),"order":order,"effect_authority":False,
         "budget":result.get("budget"),"stop_readback":result.get("stop_readback")}
     rb["ekb"]=result.get("ekb")
+    rb["m1"]=result.get("m1")
     if result.get("state")=="REVALIDATED":
         ref=result.get("receipt_ref",""); prefix="pg17://"+eid+"/receipt/"
         require(ref.startswith(prefix) and re.fullmatch(r"[a-f0-9]{64}",ref[len(prefix):]),
@@ -2497,6 +2558,7 @@ def observe_bootstrap_failure(receiver,run,job,logs):
         proof={"error_code":code,"evidence_ref":ref,"log_sha256":digest,
                "head_sha":run["head_sha"],"error_sha256":incident["error_sha256"],
                "ekb_status":record["ekb"]["status"]}
+        receiver._bootstrap_deliveries=getattr(receiver,"_bootstrap_deliveries",0)+1
         require(receiver._bootstrap_refs.setdefault(key,proof)==proof,
                 "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
     return record
@@ -2516,8 +2578,28 @@ def bootstrap_return(receiver,eid,d06_ci):
     return {"execution_id":eid,"pr":receiver.pr_number,"run_id":receiver.run,
             "head_sha":receiver.head,"observations":[proofs[k] for k in sorted(proofs)],
             "recorder":last,"replay_ekb":d06_ci.get("bootstrap_ekb",{}),
+            "duplicate_observations":getattr(receiver,"_bootstrap_deliveries",len(proofs))-len(proofs),
             "effect_authority":False,"repair_attested":False,
             "terminal_response_allowed":False}
+
+
+def bootstrap_handoff(observed,binding,claimed):
+    require(observed["execution_id"]==binding["execution_id"] and observed["head_sha"]==binding["head_sha"]
+            and observed["pr"]==binding["pr_number"] and observed["run_id"]==binding["run_id"]
+            and observed["repair_attested"] is False and observed["effect_authority"] is False
+            and observed["recorder"]["decision"] in ("PERMITIR","LEGACY")
+            and claimed["state"]=="CLAIMED" and claimed["dispatch_claim"]["lease_fence"]==binding["lease_fence"]
+            and claimed["contract_pin_sha256"]==binding["contract_pin_sha256"]
+            and claimed["dispatch_claim_sha256"]==binding["dispatch_claim_sha256"],
+            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    contract=claimed["contract"]["task"]
+    build=contract.get("kind")=="BUILD_CANDIDATE" and contract.get("allowed_paths")
+    return {"observations":observed["observations"],"recorder":observed["recorder"],
+            "readback_sha256":hashlib.sha256(compact(observed).encode()).hexdigest(),
+            "dispatch_claim_sha256":binding["dispatch_claim_sha256"],
+            "duplicate_observations":observed["duplicate_observations"],
+            "next_action":"BUILD_CANDIDATE" if build else "EVALUATE_CURRENT_CONTRACT",
+            "repair_attested":False,"effect_authority":False}
 
 
 def verified_pase_bootstrap_failure(receiver,run,job):
@@ -3587,6 +3669,7 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         if before_dispatch is not None:
             before_dispatch()
         d06_ci=None
+        observed=None
         # Additive P3 candidate binding. The policy and exact admitted operation
         # determine whether CI is applicable; legacy work without the candidate
         # source retains its original gate. No production path is installed.
@@ -3600,7 +3683,7 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 print("LF_D07_BOOTSTRAP_D06_READBACK="+compact(observed),flush=True)
             if d06_ci["receipt"].get("decision") not in ("LEGACY","PERMITIR"):
                 error=RuntimeError("D06_CI_CONTINUATION_REQUIRED:"+compact(d06_ci["receipt"]))
-                error.wait_evidence={"next_action":(d06_ci["receipt"].get("wait") or {}).get("next_action")
+                error.wait_evidence={"bootstrap_return":observed,"next_action":(d06_ci["receipt"].get("wait") or {}).get("next_action")
                     or "RECOVER_AUTHORIZED_CONTINUATION","d06_ci":d06_ci}
                 raise error
         while offer["state"]=="OPEN":
@@ -3626,6 +3709,14 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
             task={"contract":claimed["contract"],"dispatch_claim":claimed["dispatch_claim"],"prior_receipts":list(history),
                   "instruction":"Evalúa realmente los criterios registrados en la sesión activa, usando los archivos exactos y los recibos anteriores. No declares independencia."}
             history.append({"binding":bind,"contract":claimed["contract"],"claim":claimed["dispatch_claim"],"receipt":{"state":"CLAIMED_NOT_CONSUMED"}})
+            if observed:
+                # The verified lease and immutable contract determine the only
+                # legal next action. History neither grants a build nor a PASS.
+                context=bootstrap_handoff(observed,bind,claimed)
+                task["bootstrap_return"]=context
+                task["instruction"]+=" Revalida los antecedentes con el contrato vigente. Usa solo su alcance y el flujo existente de reparación ante un rechazo."
+                history[-1]["bootstrap_return"]=context
+                print("LF_D07_BOOTSTRAP_CLAIM="+compact(context),flush=True)
             reply_format={"verdict":"PASS | FAIL | BLOCKED","findings":[{"criterion":"exact criterion","verdict":"PASS | FAIL | BLOCKED","reason":"actual evidence and conclusion","evidence_ref":"exact registered ref"}]}
             if claimed["contract"]["task"].get("kind")=="BUILD_CANDIDATE":
                 reply_format["candidate_sha"]="exact off-branch single-parent candidate commit; do not move active head"
@@ -3721,6 +3812,14 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
            FROM private.lf_execution_pins_v1 WHERE execution_id=:'eid'
              AND (pin_key LIKE 'native-repair:%' OR pin_key LIKE 'native-repair-consumed:%')));""",eid,"")
         exit_gate=terminal_readback(final,history,steps,eid,offer)
+        if observed:
+            attempts=recovery_attempts_readback(receiver,eid,history,prior_child,details=True)
+            print("LF_D07_BOOTSTRAP_M1="+compact({
+                "execution_id":eid,"head_sha":receiver.head,"run_id":receiver.run,
+                "attempts_used":attempts["attempts_used"],"inherited_attempts_used":attempts["inherited_attempts_used"],
+                "duplicate_observations":observed["duplicate_observations"],"dispatches":len(history),
+                "model_calls":None,"input_tokens":None,"output_tokens":None,"ekb_reused":None,
+                "effect_authority":False,"repair_attested":False}),flush=True)
         snapshot=modular_policy_readback(receiver,eid)
         require(snapshot==init["modular_configuration"],"NATIVE_MODULAR_POLICY_READBACK_CHANGED")
         receipt={"state":"LOCAL_PG17_NATIVE_OPERATION_COMPLETED","execution_id":eid,"history":history,"final":final,"exit_gate":exit_gate,
