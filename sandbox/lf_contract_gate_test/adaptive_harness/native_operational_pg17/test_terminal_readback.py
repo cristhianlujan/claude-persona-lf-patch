@@ -1400,6 +1400,68 @@ class ExitGate(unittest.TestCase):
             self.assertEqual(proof["attempts_used"],2)
             self.assertIn("external:child",proof["last_failures"])
             print("LF_EXTERNAL_RECOVERY_PG17 admitted=true material_repair=true revalidation=PASS budget=1,2 no_progress=true learning_candidate=true",flush=True)
+            if learning_pipeline:
+                # A distinct sandbox mandate must acquire its own admission and budget.
+                # Only the verified knowledge row is reusable, never the first grant.
+                again=copy.copy(carrier)
+                again.run=str(int(carrier.run)+1)
+                again.pr_number+=1
+                again.issue+=1
+                fresh="fixture-"+uuid.uuid4().hex
+                fresh_mandate=m["direct_mandate_identity"](again,config)
+                self.assertNotEqual(fresh_mandate["mandate_sha256"],mandate["mandate_sha256"])
+                opened=m["admit_operation"](again,fresh,"OP_REUSE_"+uuid.uuid4().hex.upper(),
+                    [step],template,{},scope,fresh_mandate)
+                opened.update(direct_mandate=fresh_mandate,local_parent_execution_id=fresh)
+                self.assertEqual(opened["admission"]["outcome"],"ADMITTED")
+                self.assertEqual(m["recovery_attempts_readback"](again,fresh,[]),0)
+                with self.assertRaisesRegex(RuntimeError,"GOVERNANCE_APPROVAL_D07_EKB_PROOF_REQUIRED"):
+                    learning_pipeline(fresh,step["step_id"],rb["learning"]["receipt"])
+
+                class FromKnowledge(SQLAdapter):
+                    def plan(adapter,inc,graph,authority):
+                        # The gate is the independent oracle. The actual delta must
+                        # come from the writer's reviewed row, not a local default.
+                        lookup=runpy.run_path(str(assets/"d07_ci_repair_order.py"))["lookup_ci_knowledge"]
+                        hits=lookup(again,fresh,step["step_id"],[adapter.desc["literal"]],"R2_NO_VE")
+                        hit,=[x for x in hits["results"] if x["basis"] in ("CODE","PATTERN")]
+                        value=again.sql("""SELECT k.source_context::jsonb
+                            FROM public.lf_error_knowledge k JOIN public.lf_eventos e
+                              ON e.entidad_codigo=k.codigo AND e.entidad_tipo='LF_PIPELINE_EKB'
+                            WHERE k.codigo=:'code' AND k.patron=:'pattern' AND k.estado='activo'
+                              AND e.created_by_execution_id=:'previous' AND e.id=:'event'::bigint
+                              AND k.source_ref=:'ref' AND k.frecuencia=1 AND k.evidencia=:'marker';""",
+                            fresh,step["step_id"],code=hit["code"],pattern=adapter.desc["literal"],
+                            previous=eid,event=str(rb["learning"]["event_id"]),ref=hit["source_ref"],
+                            marker="[D07:"+rb["learning"]["receipt"]+"]")
+                        self.assertEqual(value,{"field":inc["observations"]["field"],
+                                                "value":inc["observations"]["expected"]})
+                        self.assertIsNone(inc["observations"]["actual"])
+                        document=adapter.document()
+                        document[value["field"]]=value["value"]
+                        adapter.candidate=json.dumps(document,sort_keys=True)
+                        return {"authority_verified":True,"mandate":inc["mandate"],
+                            "authority_ref":authority["revision"],"artifact_sha256":inc["artifact_sha256"],
+                            "changed_paths":[logical],"delta_ref":"sha256:"+digest(adapter.candidate),
+                            "production_write":False,"paid_model_api_calls":0,
+                            "frontier":graph["minimum_frontier"],"knowledge_sha256":hit["knowledge_sha256"]}
+
+                reuse=FromKnowledge(Path(tmp)/"new-declaration.json",dict(case,origin="PASE"),False)
+                reuse.path.write_text('{"preserve":true}',encoding="utf-8")
+                other,_=reuse.execute_gate()
+                self.assertIsNotNone(other)
+                recovered=m["receive_external_incident"](other,admitted={"receiver":again,"execution_id":fresh,
+                    "init":opened,"consumer":consumer,"adapter":reuse})
+                self.assertEqual(recovered["state"],"REVALIDATED")
+                self.assertEqual(reuse.document(),{"preserve":True,case["field"]:case["expected"]})
+                self.assertEqual(len(reuse.continued),1)
+                self.assertEqual(m["recovery_attempts_readback"](again,fresh,[]),1)
+                self.assertEqual(count(),2)
+                print("D07_EKB_SECOND_EXECUTION="+json.dumps({"original":eid,"successor":fresh,
+                    "event_id":rb["learning"]["event_id"],"repair":recovered["receipt_ref"],
+                    "knowledge_sha256":recovered["proposal"]["knowledge_sha256"],
+                    "revalidation":recovered["revalidation"]["outcome"],"foreign_pin_rejected":True,
+                    "attempts_used":1,"original_attempts_used":count(),"fixture_only":True}),flush=True)
         if not ci_transition:
             self.verify_governed_migration_recovery_pg17(carrier,psql,template,root,consumer)
 

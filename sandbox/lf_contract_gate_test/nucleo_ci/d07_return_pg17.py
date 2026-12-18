@@ -196,7 +196,8 @@ def fixture_pipeline(root,query,carrier):
             validacion="Read required_component from the repaired artifact and check equality to ready in PostgreSQL.",
             severidad="Medium",lifecycle_phase="IMPLEMENTATION",consumer_role=["GPT_NATIVE"],
             root_cause_family=observed["root_cause_family"],detectability="LOUD_EARLY",
-            source_context="Disposable D07 PG17 acceptance",source_ref=validation["evidence_ref"],
+            source_context=json.dumps({"field":observed["field"],"value":observed["expected"]}),
+            source_ref=validation["evidence_ref"],
             evidencia="[D07:"+digest+"]")
         # Serialize by the writer's own lock key. A replay must read the original event.
         raw=query("""BEGIN;
@@ -225,8 +226,7 @@ def fixture_pipeline(root,query,carrier):
 
 
 def prepare_writer(root,cmd,query):
-    """Replay exact Train data twice and read back using the D07 consumer."""
-    import runpy
+    """Install the original writer in the disposable clone and verify its negative gate."""
     mig=root/'supabase/migrations'
     migration,=mig.glob('*_lf_d07_ci_learning_v1.sql')
     source,=mig.glob('*_lf_pipeline_ekb_writer_event_origin_governance_v1.sql')

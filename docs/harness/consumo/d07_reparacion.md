@@ -162,6 +162,8 @@ El adaptador admitido puede inyectar la función interna `learning_pipeline(exec
 
 En el ensayo PG17, `D07_VERIFIED_LEARNING_RETURN` enlaza los dos recibos de la misma ocurrencia, el pin de reparación y el evento EKB. El adaptador del ensayo solo admite el defecto de la declaración de prueba. La escritura usa `public.lf_write_pipeline_ekb_v1` en el clon desechable, con su puerta previa, y una nueva consulta verifica que la frecuencia permanece en uno al repetir la entrega. El catálogo reducido del receptor no contiene esa instalación. Cuando hay antecedentes, la consulta del replay usa el clon completo. El ensayo no autoriza promover sus registros ni transferir el juicio a una incidencia de producción.
 
+En una segunda admisión del ensayo, `D07_EKB_SECOND_EXECUTION` identifica otra ejecución y otro artefacto. El consumidor comprueba el evento y la referencia aprendida y coteja campo y valor con su propio criterio antes de construir el cambio. El oráculo PG17 vuelve a validar el resultado. El pin de la primera ejecución se rechaza como autorización de la segunda. El presupuesto de la primera conserva también el cargo de su prueba negativa. Este formato de `source_context` pertenece solo a la declaración de prueba.
+
 ### Consulta de conocimiento
 
 `lookup_ci_knowledge(receiver, execution_id, step_id, codes, family)` lee la vista `public.lf_error_knowledge` del receptor SQL aislado. Requiere SELECT y acceso a la función de hash del mismo catálogo. Usa parámetros de psql. Para un intento registrado, la guía oficial sigue disponible por `public.lf_harness_recovery_plan_v1(text)` con service_role. La función privada de guía no está expuesta al cliente.
