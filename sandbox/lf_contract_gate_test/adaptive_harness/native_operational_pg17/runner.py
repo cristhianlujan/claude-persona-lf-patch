@@ -2408,21 +2408,151 @@ def terminal_actions_job_log(receiver,job):
         print("LF_PASE_TERMINAL_LOG_TRANSPORT="+type(exc).__name__,flush=True)
         return None
 
-def observe_bootstrap_failure(receiver,run,job,logs):
-    """Hand a proven pre-admission failure to D07 without an admitted port."""
-    require(job.get("run_id")==run["id"] and job.get("head_sha")==run["head_sha"]
-            and run.get("run_attempt")==1 and job.get("run_attempt",1)==1
-            and run.get("status")==job.get("status")=="completed" and job.get("conclusion")=="failure"
-            and logs,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+def bootstrap_terminal(logs):
+    """Extract a literal only from the final exception of the verified step."""
+    lines = re.sub(rb"(?m)^\S+Z[ \t]+", b"", logs).splitlines()
+    header = b"Traceback (most recent call last):"
+    ends = [i for i, line in enumerate(lines) if line.startswith(b"##[error]")]
+    if ends:
+        if len(ends) != 1 or lines[ends[0]] != b"##[error]Process completed with exit code 1.":
+            return None
+        lines = lines[:ends[0]]
+        if header not in lines:
+            return None
+        start = len(lines) - 1 - lines[::-1].index(header)
+        lines = lines[start+1:]
+        if not any(line.strip().startswith(b'File "') for line in lines):
+            return None
+    elif len(lines) != 1:
+        return None
+    # Never scan backwards past an unsupported, ambiguous or truncated exception.
+    exceptions = [line for line in lines if re.match(rb"^[\w.]+(?:Error|Exception):", line)]
+    if len(exceptions) != 1 or lines[-1] != exceptions[0]:
+        return None
+    match = re.fullmatch(rb"(?:RuntimeError|ValueError): ([A-Z][A-Z_0-9]+(?::[1-5][0-9]{2})?)[ \t]*", lines[-1])
+    return match[1].decode("ascii") if match else None
+
+
+def bootstrap_diagnosis(code, logs):
+    """Describe the observed boundary, never infer an upstream root cause."""
+    if not code:
+        return {"quality":"INSUFFICIENT", "domain":"UNKNOWN",
+                "action":"Recover the complete terminal traceback for this exact job."}
+    name, _, status = code.partition(":")
+    tokens = set(name.split("_"))
+    if "TRANSPORT" in tokens:
+        domain, action = "TRANSPORT", "Verify availability of the same authenticated read."
+    elif "ARTIFACT" in tokens or "HISTORY" in tokens:
+        domain, action = "HISTORY", "Verify the historical carrier, scope and ancestry."
+    elif tokens.intersection({"IDENTITY", "BINDING"}):
+        domain, action = "IDENTITY", "Reconcile the event with the original subject."
+    elif "CONTRACT" in tokens:
+        domain, action = "CONTRACT", "Check the pinned contract and original payload."
+    else:
+        domain, action = "UNKNOWN", "Inspect the proven failure against its source revision."
+    where = {}
+    if domain == "TRANSPORT":
+        stack = logs.rsplit(b"Traceback (most recent call last):",1)[-1].split(b"##[error]",1)[0]
+        frame = re.search(rb'runner\.py", line (\d+), in previous_recovery_receipt\r?\n'
+                          rb'(?:\S+Z)?[ \t]+compare=receiver\.gh\(f"repos/\{receiver.repo\}/compare/'
+                          rb'\{old\}\.\.\.\{receiver.head\}"\)',stack)
+        if frame:
+            where = {"operation":"GET compare","function":"previous_recovery_receipt",
+                     "line":int(frame[1])}
+    return {"quality":"TERMINAL_LITERAL", "domain":domain, "action":action, **where,
+            "http_status":int(status) if status and domain == "TRANSPORT" else None}
+
+
+def bootstrap_knowledge(receiver,code):
+    """Consult the carrier's local catalog without asserting an execution or cursor."""
+    if not code or not callable(getattr(receiver,"sql",None)):
+        return {"status":"NOT_ATTESTED","effect_authority":False}
+    helper=Path(__file__).resolve().parents[2]/"transversal_assets/d07_ci_repair_order.py"
+    try:
+        family=receiver.sql("""SELECT to_json(config_value) FROM plataforma.config_global
+            WHERE scope='NUCLEO' AND config_key='D07_CI_ROOT_CAUSE_FAMILY'
+            AND value_status='REAL';""","","")
+        lookup=runpy.run_path(str(helper))["lookup_ci_knowledge"]
+        knowledge=lookup(receiver,"","",[code],family)
+    except (subprocess.SubprocessError,OSError,RuntimeError,ValueError):
+        return {"status":"UNAVAILABLE","code":"DEPENDENCIES_D07_EKB_LOOKUP_FAILED",
+                "action":"Restore the trusted catalog and repeat the query before material repair.",
+                "effect_authority":False}
+    # Avoid publishing hundreds of unrelated references from a family search.
+    hits=knowledge["results"]
+    return {**knowledge,"results":[h for h in hits if h["basis"]!="FAMILY"],
+            "family_basis":"CONFIGURED_QUERY_ONLY",
+            "family_only_count":sum(h["basis"]=="FAMILY" for h in hits),
+            "results_sha256":hashlib.sha256(compact(hits).encode()).hexdigest()}
+
+
+def bootstrap_subject(receiver, run, job, logs):
+    return (receiver.repo, getattr(receiver,"pr_number",None), run["head_sha"], run["id"],
+            run["run_attempt"], job["id"], hashlib.sha256(logs).hexdigest())
+
+
+def observe_bootstrap_failure(receiver,run,job,logs,expected=None):
+    """Consume a positive historical proof only. Never create a repair dispatch."""
+    common = Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
+    report = runpy.run_path(str(common))["ValidationReport"](("identity","source","evidence"),name="bootstrap")
+    def check(domain, valid, action):
+        report.check(domain,valid,"ARTIFACT_CARRIER_SCOPE_UNATTESTED",{"action":action})
+    def positive(value):
+        return type(value) is int and value > 0
+    pr = getattr(receiver,"pr_number",None)
+    check("identity", all(positive(v) for v in (run.get("id"),job.get("id"),job.get("run_id")))
+          and job.get("run_id")==run.get("id") and job.get("head_sha")==run.get("head_sha")
+          and isinstance(run.get("head_sha"),str) and re.fullmatch("[0-9a-f]{40}",run["head_sha"]) is not None
+          and type(run.get("run_attempt")) is int and run["run_attempt"]==1
+          and type(job.get("run_attempt",1)) is int and job.get("run_attempt",1)==1,
+          "Recover the original job, head and first attempt.")
+    check("source",run.get("status")==job.get("status")=="completed" and job.get("conclusion")=="failure",
+          "Read the completed failing step from Actions.")
+    check("evidence",isinstance(logs,bytes) and bool(logs) and not any(marker in logs for marker in
+          (b"NATIVE_PG17_ADMISSION_OPEN=",b"NATIVE_PG17_CLAIMED=",b"NATIVE_PG17_CONSUMED=",
+           b"NATIVE_CLAIM_TRANSPORT=",b"LF_NATIVE_PROGRAM_STAGE_ADMITTED=")),
+          "Reconcile missing or contradictory evidence before classifying.")
+    bound = pr is not None or expected is not None or "event" in run
+    if bound:
+        pulls = run.get("pull_requests")
+        origin = run.get("head_repository")
+        check("source",positive(pr) and run.get("event")=="pull_request"
+              and isinstance(origin,dict) and origin.get("full_name")==receiver.repo
+              and isinstance(pulls,list) and any(isinstance(p,dict) and type(p.get("number")) is int
+                                                 and p["number"]==pr for p in pulls)
+              and job.get("run_attempt")==1 and recovery_channel(run) is not None
+              and recovery_job([job],recovery_channel(run))==[job],
+              "Verify the pinned repository, workflow and PR.")
+        if isinstance(logs,bytes) and recovery_channel(run)=="native":
+            for key,value in (("ACTIVE_PR",pr),("HEAD_SHA",run.get("head_sha"))):
+                fields=re.findall(rb"(?m)^(?:\S+Z)?[ \t]*"+key.encode()+rb":[ \t]*([^\r\n]*)",logs)
+                check("source",not fields or fields==[str(value).encode()],
+                      "Reconcile the original job environment with its Actions metadata.")
+        check("identity",isinstance(expected,tuple) and len(expected)==7
+              and isinstance(logs,bytes) and all(k in run for k in ("head_sha","id","run_attempt"))
+              and "id" in job and compact(expected)==compact(bootstrap_subject(receiver,run,job,logs)),
+              "Re-read the exact verified subject and terminal log digest.")
+    report.raise_if_failed()
+    if bound:
+        # Keep the first authenticated subject immutable across catalog outages.
+        # This cache is local to this receiver and cannot authorize an admission.
+        if not hasattr(receiver,"_bootstrap_subjects"):
+            receiver._bootstrap_subjects={}
+        key=(run["id"],run["run_attempt"])
+        require(receiver._bootstrap_subjects.setdefault(key,expected)==expected,
+                "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
     ref=f"https://github.com/{receiver.repo}/actions/runs/{run['id']}/job/{job['id']}"
     digest=hashlib.sha256(logs).hexdigest()
-    codes=re.findall(rb"RuntimeError: ([A-Z][A-Z_0-9]+)\s*$",logs,re.M)
+    code=bootstrap_terminal(logs) if not bound or b"##[error]" in logs else None
+    diagnostic=bootstrap_diagnosis(code,logs)
     incident=recovery_incident(mandate="unadmitted:"+run["head_sha"],origin="GitHub Actions",
-        literal=codes[-1].decode() if codes else "Pre-admission setup failed",
+        literal=code or "Pre-admission setup failed",
         artifact_sha256=digest,evidence_ref=ref,
-        observations={"run_id":run["id"],"run_attempt":run["run_attempt"],"job_id":job["id"],
+        observations={"error_code":code,"run_id":run["id"],"run_attempt":run["run_attempt"],"job_id":job["id"],
+                      "repository":receiver.repo,"pr_number":pr,"stage":"PRE_ADMISSION",
                       "head_sha":run["head_sha"],"terminal_log_sha256":digest,"conclusion":job["conclusion"],
-                      "admission_started":False,"attempts_charged":False})
+                      "admission_started":False,"attempts_charged":False,"repair_attested":False,
+                      "effect_authority":False,**diagnostic})
 
     class Observer:
         def inspect(self,inc,key):
@@ -2431,6 +2561,8 @@ def observe_bootstrap_failure(receiver,run,job,logs):
         def attempts_readback(self,mandate):
             return {"verified":False,"mandate":mandate,"reason":"Pre-admission observation only"}
         def record(self,record):
+            # Catalog availability is not part of incident identity or its digest.
+            record["ekb"]=bootstrap_knowledge(receiver,code)
             print("LF_RECOVERY_INCIDENT="+compact(record),flush=True)
 
     return receive_external_incident(incident,observer=Observer())
@@ -2456,10 +2588,11 @@ def verified_pase_bootstrap_failure(receiver,run,job):
     if logs is None:
         print("LF_PASE_PRE_ADMISSION_PROOF terminal_log_read_failed=true run_id="+str(run["id"]),flush=True)
         return False
+    subject=bootstrap_subject(receiver,run,job,logs)
     if not pase_setup_failure_before_admission(source.stdout,logs.decode("utf-8","replace"),run["id"]):
         print("LF_PASE_PRE_ADMISSION_PROOF terminal_trace_unverified=true run_id="+str(run["id"]),flush=True)
         return False
-    observe_bootstrap_failure(receiver,run,job,logs)
+    observe_bootstrap_failure(receiver,run,job,logs,subject)
     print("LF_PASE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
           "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
           "admission_started":False,"attempts_charged":False}),flush=True)
@@ -2791,6 +2924,7 @@ def verified_native_bootstrap_failure(receiver,run,job):
     logs=terminal_actions_job_log(receiver,job)
     if logs is None:
         return False
+    subject=bootstrap_subject(receiver,run,job,logs)
     decoded = logs.decode("utf-8","replace")
     def historical_source(path):
         fetched = subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
@@ -2800,7 +2934,7 @@ def verified_native_bootstrap_failure(receiver,run,job):
             or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)
             or native_tracking_bootstrap_failure(decoded,historical_source,run,job,receiver.pr_number)):
         return False
-    observe_bootstrap_failure(receiver,run,job,logs)
+    observe_bootstrap_failure(receiver,run,job,logs,subject)
     print("LF_NATIVE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
           "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
           "admission_started":False,"attempts_charged":False}),flush=True)

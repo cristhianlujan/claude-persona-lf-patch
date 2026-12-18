@@ -148,6 +148,14 @@ Ejemplo real de lectura local del [job 154240505323](https://github.com/cristhia
 
 Para una orden oficial, el adaptador de confianza debe derivar `observations` con `d06_repair_order`, `head_sha`, `run_id`, `run_attempt`, `job_id`, `conclusion`, `error_code` y `root_cause_family`. El motor comprueba el cursor, sujeto y evidencia antes de reservar. Puede volver a vincular una observación del mismo HEAD solo con admisión y verificación terminal. El receptor de historial por sí solo carece de esas facultades.
 
+### MA02 · Clasificación de evidencia previa a la admisión
+
+Los verificadores del historial fijan el sujeto y el SHA-256 de los bytes antes de interpretar la traza. Para un job vinculado, `observe_bootstrap_failure(receiver, run, job, logs, expected)` recibe la tupla de `bootstrap_subject` y valida repositorio, PR, HEAD, run, intento, job y digest. La ausencia de archivo no prueba la etapa. La primera evidencia de cada run e intento queda fijada en memoria durante la lectura. Un cambio de sujeto o una señal de admisión contradictoria producen `ARTIFACT_CARRIER_SCOPE_UNATTESTED`. Recuperar los datos originales del mismo job.
+
+`LF_RECOVERY_INCIDENT.incident.observations` conserva el código terminal íntegro, etapa, dominio observado, calidad y acción sugerida. Una excepción anterior no sustituye una terminal desconocida. Una traza ambigua o incompleta produce `INSUFFICIENT` sin código. Un error de transporte conserva el estado HTTP cuando consta en el literal. Si el marco identifica GET compare, se informa la operación y la línea. No se infieren el SHA comparado ni la causa interna del proveedor.
+
+La consulta de EKB usa la familia configurada solo como filtro, sin adjudicar causa por similitud. `NOT_ATTESTED`, `UNAVAILABLE`, `NO_MATCH` y `MATCHES` diferencian ausencia de lector o código, indisponibilidad, consulta vacía y coincidencias. `family_only_count` separa coincidencias de familia. La consulta queda fuera del hash del incidente. El resultado mantiene `NEEDS_MORE_EVIDENCE`, sin autoridad, reparación, ejecución creada ni cargo. Tras admisión siguen vigentes el informe original, G05 y el recibo de transición. Un timeout de lectura no demuestra un fallo del producto.
+
 ### Consulta de conocimiento
 
 `lookup_ci_knowledge(receiver, execution_id, step_id, codes, family)` lee la vista `public.lf_error_knowledge` del receptor SQL aislado. Requiere SELECT y acceso a la función de hash del mismo catálogo. Usa parámetros de psql. Para un intento registrado, la guía oficial sigue disponible por `public.lf_harness_recovery_plan_v1(text)` con service_role. La función privada de guía no está expuesta al cliente.

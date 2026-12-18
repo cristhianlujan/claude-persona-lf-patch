@@ -3023,4 +3023,156 @@ class D06P3IndependentCandidate(unittest.TestCase):
                             or "action" in str(x) for x in report.failures))
 
 
+class BootstrapClassification(unittest.TestCase):
+    def setUp(self):
+        from types import SimpleNamespace
+        self.receiver = SimpleNamespace(repo="fixture/repo", pr_number=7)
+        fields = dict(head_sha="a"*40, run_attempt=1, status="completed", conclusion="failure")
+        self.run = dict(fields, id=10, event="pull_request", pull_requests=[{"number":7}],
+                        head_repository={"full_name":self.receiver.repo},
+                        path=next(k for k,v in m["RECOVERY_WORKFLOWS"].items() if v=="native"))
+        self.job = dict(fields, id=23, run_id=10, name="LF Harness isolated active native issue receiver")
+        self.log = self.trace("RuntimeError: NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:500")
+        self.expected = m["bootstrap_subject"](self.receiver,self.run,self.job,self.log)
+
+    def trace(self, terminal):
+        return ('Traceback (most recent call last):\n  File "test.py", line 1, in read\n'
+                +terminal+'\n##[error]Process completed with exit code 1.\n').encode()
+
+    def observe(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        with redirect_stdout(StringIO()) as stream:
+            result=m["observe_bootstrap_failure"](self.receiver,self.run,self.job,self.log,self.expected)
+        self.assertEqual(json.loads(stream.getvalue().split("=",1)[1]),result)
+        self.assertFalse(result["authority_verified"])
+        self.assertNotIn("budget",result)
+        self.assertEqual(result["state"],"NEEDS_MORE_EVIDENCE")
+        evidence=result["incident"]["observations"]
+        self.assertFalse(any(evidence[k] for k in ("effect_authority","repair_attested","attempts_charged")))
+        return result
+
+    def test_terminal_only(self):
+        for exc,code,domain in [
+            ("ValueError","NATIVE_ISSUE_EVENT_BINDING_INVALID","IDENTITY"),
+            ("RuntimeError","ARTIFACT_CARRIER_SCOPE_UNATTESTED","HISTORY"),
+            ("RuntimeError","NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:500","TRANSPORT"),
+            ("RuntimeError","PAYLOAD_CONTRACT_INVALID","CONTRACT")]:
+            with self.subTest(code=code):
+                self.run["id"]+=1
+                self.job["run_id"]=self.run["id"]
+                self.log=b"Traceback (most recent call last):\nRuntimeError: OLD\n"+self.trace(exc+": "+code)
+                self.expected=m["bootstrap_subject"](self.receiver,self.run,self.job,self.log)
+                incident=self.observe()["incident"]
+                self.assertEqual(incident["literal"],code)
+                self.assertEqual(incident["observations"]["domain"],domain)
+                self.assertTrue(incident["observations"]["action"])
+                if domain=="TRANSPORT":
+                    self.assertEqual(incident["observations"]["http_status"],500)
+
+    def test_no_fallback_to_stale_code(self):
+        for suffix in ("TimeoutError: expired","KeyError: 'x'","ValueError: NEW","RuntimeError: AB:5000"):
+            self.assertIsNone(m["bootstrap_terminal"](self.trace("RuntimeError: OLD\n"+suffix)))
+        for log in (self.log[:-10], self.log.split(b"##[error]")[0],self.log+self.log,b""):
+            self.assertIsNone(m["bootstrap_terminal"](log))
+
+    def test_foreign_subject_or_tamper(self):
+        for field,value in enumerate(("other/repo",8,"b"*40,11,2,22,"0"*64)):
+            with self.subTest(field=field), self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                expected=list(self.expected)
+                expected[field]=value
+                m["observe_bootstrap_failure"](self.receiver,self.run,self.job,self.log,tuple(expected))
+        for change in ({"id":True},{"run_attempt":True},{"run_attempt":1.0},{"run_id":10.0},
+                       {"name":"foreign"},{"head_sha":"z"*40}):
+            with self.assertRaises(RuntimeError):
+                m["observe_bootstrap_failure"](self.receiver,self.run,dict(self.job,**change),self.log,self.expected)
+        for key,value in (("pull_requests",[{"number":8}]),("event","push"),("head_repository",{"full_name":"fork/repo"})):
+            with self.assertRaises(RuntimeError):
+                m["observe_bootstrap_failure"](self.receiver,dict(self.run,**{key:value}),self.job,self.log,self.expected)
+        for marker in (b"NATIVE_PG17_CLAIMED=",b"NATIVE_PG17_CONSUMED=",b"NATIVE_PG17_ADMISSION_OPEN="):
+            log=marker+b"{}\n"+self.log
+            with self.assertRaises(RuntimeError):
+                m["observe_bootstrap_failure"](self.receiver,self.run,self.job,log,
+                    m["bootstrap_subject"](self.receiver,self.run,self.job,log))
+
+    def test_replay_keeps_first_evidence(self):
+        original=self.observe()
+        for log in (self.log.replace(b":500",b":502"),b"ACTIVE_PR: 8\n"+self.log,
+                    b"HEAD_SHA: "+b"b"*40+b"\n"+self.log):
+            with self.assertRaises(RuntimeError):
+                m["observe_bootstrap_failure"](self.receiver,self.run,self.job,log,
+                    m["bootstrap_subject"](self.receiver,self.run,self.job,log))
+        self.assertEqual(self.observe(),original)
+        self.assertEqual(len(self.receiver._bootstrap_subjects),1)
+
+    def test_catalog_independent_identity(self):
+        def sql(query,*args,**kwargs):
+            if not kwargs:
+                return "FAMILY_A"
+            if rows is None:
+                raise OSError("unavailable")
+            return rows
+        self.receiver.sql=sql
+        incident=None
+        for basis in (None,"","FAMILY","CODE","PATTERN"):
+            rows=None if basis is None else ([dict(code="X",source_ref="fixture",basis=basis,
+                                                   knowledge_sha256="a"*64)] if basis else [])
+            result=self.observe()
+            if incident is None:
+                incident=result["incident"]
+            self.assertEqual(result["incident"],incident)
+            self.assertEqual(result,self.observe())
+            lookup=result["ekb"]
+            self.assertFalse(lookup["effect_authority"])
+            self.assertEqual(lookup["status"],"UNAVAILABLE" if rows is None else "MATCHES" if rows else "NO_MATCH")
+            if basis=="FAMILY":
+                self.assertEqual(lookup["family_only_count"],1)
+                self.assertEqual(lookup["results"],[])
+
+    def test_admitted_report_requires_verified_source(self):
+        assets=Path(__file__).resolve().parents[2]/"transversal_assets"
+        project=runpy.run_path(str(assets/"d07_ci_repair_order.py"))["project_ci_repair_order"]
+        # Exercise the existing receipt projection only, never dispatch this fixture.
+        request=dict(execution_id="fixture",step_id="test",event="ENTER",ci_run_id="33")
+        action=dict(code="TESTING_OBLIGATIONS_CI_JOB_FAILED",action="Correct the declaration",job_id=44)
+        report=dict(verdict="FAIL",failure_count=1,domains_not_run=[],failures=[action])
+        ci=dict(schema_version="LF_D06_TRANSITION_CI_V1",decision="CORREGIR",transition_decision="REPAIR",
+                receipt_sha256="1"*64,package_digest="2"*64,requested_run_id="33",
+                expected_subject=dict(run_id="33",head_sha="a"*40,run_attempt=1,pr=7),
+                server_source="SERVER_GITHUB_PUBLIC",source_verified=True,g05_verified=True,
+                source_refs=["fixture/33/44"],read_failures=[],legacy_gate_preserved=True,
+                effect_authority=False,terminal_response_allowed=False,validation_report=report,
+                repair=dict(next_action="D07_CORRECT_SAME_CARRIER",actions=[action],effect_authority=False))
+        receipt=dict(request,decision="REPAIR",receipt_sha256="3"*64,effect_authority=False,
+                     occurrence=dict(event_id="fixture-1"),d06_ci=ci)
+        projected=project(request,receipt)
+        self.assertEqual(projected["validation_report"],report)
+        self.assertEqual(projected["actions"],[action])
+        self.assertFalse(projected["effect_authority"])
+        with self.assertRaisesRegex(RuntimeError,"ORDER_SOURCE_INVALID"):
+            project(request,dict(receipt,d06_ci=dict(ci,g05_verified=False)))
+
+    def test_admitted_provider_failure_vs_unavailable(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        assets=Path(__file__).resolve().parents[2]/"transversal_assets"
+        live=runpy.run_path(str(assets/"d06_live_ci.py"))
+        r=SimpleNamespace(repo="fixture/repo",head="b"*40,pr_number=7,branch="candidate",gh=Mock())
+        path=".github/workflows/test.yml"
+        r.gh.return_value=dict(path=path,id=12)
+        adapter=live["ActionsObservation"](r,dict(workflow_ref=path,check_name="PASE"),"c"*40)
+        subject=dict(run_id="33",run_attempt=1,check_name="PASE")
+        run=dict(id=33,run_attempt=1,head_sha=r.head,head_branch=r.branch,path=path,event="pull_request",
+                 workflow_id=12,head_repository={"full_name":r.repo},
+                 pull_requests=[dict(number=7,head={"sha":r.head},base={"sha":"c"*40})])
+        job=dict(id=44,head_sha=r.head,run_id=33,name="PASE",status="completed",conclusion="failure")
+        r.gh.side_effect=[run,[dict(total_count=1,jobs=[job])],TimeoutError("fixture")]
+        observed=adapter.observe(subject)
+        self.assertEqual(observed["conclusion"],"failure")
+        self.assertIsNone(observed["validation_report"])
+        self.assertIsNone(adapter.fault)
+        self.assertIsNone(adapter.observe(subject))
+        self.assertIsNone(adapter.latest)
+        self.assertIn("TimeoutError",adapter.fault)
+
 if __name__=="__main__": unittest.main()
