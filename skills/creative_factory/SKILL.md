@@ -3,7 +3,7 @@ name: creative-factory
 description: Distingue las piezas publicitarias SALY P5 generadas por GPT Native en el mismo chat de los pedidos de pantalla SALY/LF con order_id y renderer gobernado. Usar al generar, regenerar o revisar una pieza o pantalla de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.11 (candidato, 17/12/2026)
+# Fábrica Digital SALY/LF — skill v1.12 (candidato, 17/12/2026)
 
 Esta fuente describe el candidato de integración; no declara vigencia productiva. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican a esta propuesta.
 
@@ -133,6 +133,19 @@ Fuentes metodológicas: Pieters y Wedel (2004), [captura y transferencia de aten
 - Los fondos pueden usar cualquier rol cromático admitido por la proyección publicitaria: incluido verde, lima, navy y secundarios, siempre sujetos a legibilidad, contraste y protección del logo. No limitar colores naturales fotográficos. Sin cuotas 80/15/5, máximo de dos colores, máximo de acentos o fondo blanco/tech obligatorio. Coral no se selecciona para publicidad general; se conserva en el manifiesto compartido y rutas históricas.
 - El texto sobre fotografía es opcional, no un objetivo ni razón para añadir copy. Mantener los literales aprobados, sin forzar una composición.
 - Proyección de tokens del manifiesto fijado v0.4.8, solamente para sesiones publicitarias V4; no modifica el manifiesto, pantallas, revisiones V1–V3 ni autoridad de publicación.
+
+#### Ejemplos negativos de copy (pruebas, no textos para publicar)
+
+| Ejemplo malo | Motivo de rechazo |
+|---|---|
+| «Para trabajadores.» como condición única | No acredita empresa en convenio ni disponibilidad. |
+| «Tu sueldo antes del pago» | Puede prometer el sueldo íntegro. |
+| «Accede a parte de tu sueldo» | Ambigüedad de lectura de «aparte». |
+| «Dinero garantizado al instante» | Garantía/plazo sin sustento. |
+| El mismo literal en dos roles | Repetición sin aporte. |
+| Afirmar condiciones presentes sin citas exactas del copy | Evidencia no vinculada; no avanzar a estrategia. |
+
+En revisión flexible se vincula cada condición material (elegibilidad y disponibilidad) a rol y fragmento textual real. Se admiten redacciones equivalentes y distintas ubicaciones. Las señales mecánicas no acreditan por sí solas la comprensión semántica ni sustituyen al revisor. Si falta una condición, retornar a copy y conservar el presupuesto. No trasladar los ejemplos negativos a la pieza ni imponer cantidad fija de textos.
 
 #### Inventario de restricciones P5
 

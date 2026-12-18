@@ -28,13 +28,49 @@ FLEX_KINDS = KINDS + ("REDUNDANCY", "COGNITIVE_LOAD")
 TITLE = ("headline", "emphasis")
 
 REVIEWER = """Eres el revisor de lenguaje de SALY, con mirada de UX writer y de experiencia del cliente. Lee cada texto de la pieza como lo leería el trabajador que la ve por primera vez en su celular, rápido y sin contexto. Busca frases que se puedan entender de dos maneras (por ejemplo «a parte de», que al oído suena a «aparte», algo adicional), promesas más grandes que lo que el producto da (el sueldo completo cuando es una parte del sueldo ya trabajado, dinero seguro o inmediato), palabras técnicas o nombres internos, términos que la ficha prohíbe y cualquier choque con lo que la ficha declara o aprueba. En reading escribe en una frase cómo entendería la pieza ese trabajador. Corrige solo lo necesario, respetando la función y el límite de cada espacio, y en issues explica cada cambio: el espacio, el texto original, el problema dicho como lo leería el trabajador, el tipo y el texto corregido. Cada hallazgo de findings es obligatorio y debe quedar corregido. No agregues afirmaciones, cifras, plazos ni condiciones que el pedido o la ficha no sustenten. Si no hay nada que corregir, devuelve APPROVED con el mismo copy y sin issues; si corriges, REVISED; si la pieza no se puede arreglar sin cambiar el ángulo o la promesa, RETURN_TO_COPY con los issues y el copy sin cambios. No decidas tipografía, colores ni posiciones. Devuelve exclusivamente los campos del contrato de respuesta."""
-FLEX_REVIEWER = """Evalúa el conjunto como una persona que encuentra el anuncio en un celular sin contexto, no como ocho frases aisladas. Comprueba que conserve la promesa, elegibilidad y disponibilidad, la acción y los demás controles de lenguaje ya exigidos. En reading_assessment resume la primera lectura y el mensaje entendido, clasifica mobile_effort como LOW o HIGH, verifica conditions_preserved (booleano) y conditions_evidence (qué condición queda expresa y dónde), y analiza cada rol incluido: contribution (qué aporta que otro elemento no aporte), decision KEEP, REDUNDANT o EXCESSIVE, reason (evidencia concreta del conjunto). Compara el anuncio con la alternativa de quitar cada apoyo: si un rol no cambia comprensión, decisión o información material, clasifícalo REDUNDANT; si fragmenta o exige esfuerzo de lectura desproporcionado, EXCESSIVE. No cuentes bloques como cuota ni trates una frase más corta como prueba de comprensión. Si cualquiera es redundante/excesivo o mobile_effort HIGH, devuelve RETURN_TO_COPY con issues REDUNDANCY/COGNITIVE_LOAD por los roles afectados y copy sin cambios para que el redactor recomponga el conjunto. No apruebes solo porque hay un único titular o CTA. Si solo corriges lenguaje sin cambiar roles, usa REVISED y evalúa la lectura del copy final corregido; quitar/agregar un rol corresponde al copywriter. Si conditions_preserved es false, devuelve RETURN_TO_COPY con issue CLARITY sobre helper. No elimines condiciones materiales. """
+FLEX_REVIEWER = """Evalúa el conjunto como una persona que encuentra el anuncio en un celular sin contexto, no como ocho frases aisladas. Comprueba que conserve la promesa, elegibilidad y disponibilidad, la acción y los demás controles de lenguaje ya exigidos. En reading_assessment resume la primera lectura y el mensaje entendido, clasifica mobile_effort como LOW o HIGH, verifica conditions_preserved (booleano) y conditions_evidence (objeto con eligibility y availability; para cada una cita {slot, quote} literalmente del copy final, o null si no existe), y analiza cada rol incluido: contribution (qué aporta que otro elemento no aporte), decision KEEP, REDUNDANT o EXCESSIVE, reason (evidencia concreta del conjunto). Compara el anuncio con la alternativa de quitar cada apoyo: si un rol no cambia comprensión, decisión o información material, clasifícalo REDUNDANT; si fragmenta o exige esfuerzo de lectura desproporcionado, EXCESSIVE. No cuentes bloques como cuota ni trates una frase más corta como prueba de comprensión. Si cualquiera es redundante/excesivo o mobile_effort HIGH, devuelve RETURN_TO_COPY con issues REDUNDANCY/COGNITIVE_LOAD por los roles afectados y copy sin cambios para que el redactor recomponga el conjunto. No apruebes solo porque hay un único titular o CTA. Si solo corriges lenguaje sin cambiar roles, usa REVISED y evalúa la lectura del copy final corregido; quitar/agregar un rol corresponde al copywriter. Si conditions_preserved es false, devuelve RETURN_TO_COPY con issue CLARITY sobre helper. No elimines condiciones materiales. Ejemplos negativos de evaluación: «Para trabajadores» no acredita convenio ni disponibilidad; «Tu sueldo antes del pago» puede prometer el sueldo íntegro; «Dinero garantizado al instante» introduce promesas no sustentadas; «Desde tu celular» repetido como etiqueta y cuerpo no añade valor. No copies estos ejemplos en la publicidad. La evidencia debe mostrar una condición real, no solo mencionar una palabra; acepta formulaciones equivalentes y no impongas un texto fijo. """
 COMPANY_GUIDE = """Usa la ficha de empresa (company) para comparar: lo que la ficha prohíbe no puede quedar en el copy, los nombres internos no van en piezas públicas y, si la pieza nombra una modalidad, usa su nombre comercial tal como lo da la ficha."""
 
 
 def _fold(text):
     return "".join(c for c in unicodedata.normalize("NFD", text.lower())
                    if unicodedata.category(c) != "Mn")
+
+
+# Evidencia mínima verificable de las condiciones ya exigidas por el contrato
+# publicitario de adelantos. Son señales amplias, no una frase obligatoria ni
+# una validación semántica completa; el revisor sigue evaluando el significado.
+CONDITION_SIGNALS = {
+    "eligibility": (r"\b(convenio|acuerdo|alianza)\b", r"\b(afiliad[ao]s?|asociad[ao]s?|adherid[ao]s?)\b",
+                    r"\bempresa\b.{0,35}\b(participa|trabaja con|es parte de|cuenta con)\b"),
+    "availability": (r"\b(sujet[oa]s? a|segun|depende de|dependiendo de|condicionad[oa] a|limitad[oa] a|hasta|si|cuando|consulta|revisa)\b.{0,55}\b(disponibilidad|disponibles?|saldo|monto|importe|limite|fondos)\b",
+                     r"\b(saldo|monto|importe)\s+(?:ya\s+)?disponible\b"),
+}
+# Detectar contradicciones explícitas, sin confundir "sin prometer" con una
+# negación de la condición. La evaluación del significado sigue siendo nativa.
+CONDITION_CONTRADICTIONS = {
+    "eligibility": r"\b(sin|no necesitas?|no (?:se )?requiere|no hace falta)\b.{0,25}\b(convenio|acuerdo|afiliacion)\b",
+    "availability": r"\b(sin importar|independientemente de|sin depender de)\b.{0,30}\b(disponibilidad|saldo)\b",
+}
+
+
+def validate_condition_evidence(assessment, texts):
+    evidence = assessment["conditions_evidence"]
+    require(isinstance(evidence, dict) and set(evidence) == set(CONDITION_SIGNALS),
+            "LANGUAGE_REVIEW_CONDITION_EVIDENCE_FIELDS")
+    for condition, item in evidence.items():
+        if item is None:
+            require(not assessment["conditions_preserved"], "LANGUAGE_REVIEW_CONDITION_MISSING:" + condition)
+            continue
+        require(isinstance(item, dict) and set(item) == {"slot", "quote"}
+                and isinstance(item["slot"], str) and item["slot"] in texts
+                and _text(item["quote"], 480) and item["quote"] in texts[item["slot"]],
+                "LANGUAGE_REVIEW_CONDITION_EVIDENCE_UNBOUND:" + condition)
+        literal = _fold(item["quote"])
+        require(not re.search(CONDITION_CONTRADICTIONS[condition], _fold(texts[item["slot"]])),
+                "LANGUAGE_REVIEW_CONDITION_EVIDENCE_CONTRADICTION:" + condition)
+        require(any(re.search(pattern, literal) for pattern in CONDITION_SIGNALS[condition]),
+                "LANGUAGE_REVIEW_CONDITION_EVIDENCE_INSUFFICIENT:" + condition)
 
 
 def prohibited_terms(company):
@@ -156,13 +192,14 @@ def accept_language_review(packet, response, *, allow_return=False):
         require(isinstance(assessment, dict) and set(assessment) == {"first_read", "key_message", "mobile_effort", "slots", "conditions_preserved", "conditions_evidence"}
                 and _text(assessment["first_read"], 480) and _text(assessment["key_message"], 480)
                 and assessment["mobile_effort"] in ("LOW", "HIGH")
-                and type(assessment["conditions_preserved"]) is bool and _text(assessment["conditions_evidence"], 480)
+                and type(assessment["conditions_preserved"]) is bool
                 and isinstance(assessment["slots"], dict) and set(assessment["slots"]) == set(before),
                 "LANGUAGE_REVIEW_READING_ASSESSMENT")
         require(all(isinstance(v, dict) and set(v) == {"contribution", "decision", "reason"}
                     and v["decision"] in ("KEEP", "REDUNDANT", "EXCESSIVE")
                     and _text(v["contribution"], 480) and _text(v["reason"], 480)
                     for v in assessment["slots"].values()), "LANGUAGE_REVIEW_READING_SLOTS")
+        validate_condition_evidence(assessment, after)
         flagged = {k for k, v in assessment["slots"].items() if v["decision"] != "KEEP"}
         cognitive_issues = {i["slot"] for i in issues if i["kind"] in ("REDUNDANCY", "COGNITIVE_LOAD")}
         if not assessment["conditions_preserved"]:

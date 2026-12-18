@@ -2229,7 +2229,7 @@ class P5RunTest(unittest.TestCase):
         a["LANGUAGE_REVIEW"]={"schema":FLEX_REVIEW_RESPONSE,"reading":"Adelanto del sueldo ganado antes del pago.",
             "copy":copy.deepcopy(texts),"pending":[],"verdict":"APPROVED","issues":[],
             "reading_assessment":{"first_read":"Salario ganado antes del pago.","key_message":"Adelanto vía app.","mobile_effort":"LOW","conditions_preserved":True,
-                "conditions_evidence":"Convenio y disponibilidad expresos.","slots":{k:{"decision":"KEEP","contribution":"Función contractual de "+k,"reason":"Evidencia sintética del caso."} for k in texts}}}
+                "conditions_evidence":{"eligibility":{"slot":"helper","quote":"Para trabajadores de empresas con convenio."},"availability":{"slot":"helper","quote":"Sujeto a disponibilidad."}},"slots":{k:{"decision":"KEEP","contribution":"Función contractual de "+k,"reason":"Evidencia sintética del caso."} for k in texts}}}
         a["STRATEGY"]["message_priority"]=[k for k in a["STRATEGY"]["message_priority"] if k not in removed]
         a["STRATEGY"]["guardrails"][-1]="Conservar los literales elegidos y condiciones."
         for t,f in zip(a["ART_EXPLORATION_V3"]["territories"],["EDITORIAL","TYPE_LED"]):
@@ -2321,6 +2321,86 @@ class P5RunTest(unittest.TestCase):
         self.assertEqual(out["image_qa_history"],[])
         print("SALY_COMPOSITION_V4_READBACK",payload["composition_check"])
 
+    def test_negative_advertising_copy_examples(self):
+        """Negative commercial examples, anchored to the actual text; no artistic quota."""
+        from saly_language_review_v1 import review_packet, accept_language_review, FLEX_REVIEW_RESPONSE
+        from saly_copywriter_v1 import FLEX_COPY_RESPONSE, SLOT_LIMITS
+        original=self.l07_authored_fixture()["COPY"]
+        state=run.start(REQUEST,flexible_copy=True)
+        cr=run.replay(state)["request"]
+        def written(texts):
+            r=copy.deepcopy(original)
+            r.update(schema=FLEX_COPY_RESPONSE,request_sha256=cr["sha256"],copy=texts,
+                slot_decisions={k:{"decision":"INCLUDE" if k in texts else "OMIT","reason":"Caso negativo o control positivo."} for k in SLOT_LIMITS})
+            return r
+        def assessment(packet, evidence, effort="LOW"):
+            texts=packet["payload"]["copy"]
+            return {"schema":FLEX_REVIEW_RESPONSE,"request_sha256":packet["sha256"],"reading":"Lectura contractual.",
+                    "copy":copy.deepcopy(texts),"pending":[],"verdict":"APPROVED","issues":[],
+                    "reading_assessment":{"first_read":"Adelanto","key_message":"Acceso al salario trabajado.",
+                        "mobile_effort":effort,"conditions_preserved":True,"conditions_evidence":evidence,
+                        "slots":{k:{"decision":"KEEP","contribution":"Información","reason":"Caso de prueba."} for k in texts}}}
+        def ev(e,a,slot="helper"):
+            return {"eligibility":{"slot":slot,"quote":e},"availability":{"slot":slot,"quote":a}}
+        core={"headline":"Adelanta parte del sueldo","cta":"Conoce SALY"}
+        good="Para trabajadores de empresas con convenio. Sujeto a disponibilidad."
+        valid=ev("Para trabajadores de empresas con convenio.","Sujeto a disponibilidad.")
+        cases=[
+            ("sin ambas condiciones",{"helper":"Para trabajadores."},ev("Para trabajadores.","Para trabajadores."),"CONDITION_EVIDENCE_INSUFFICIENT"),
+            ("sin disponibilidad",{"helper":"Para trabajadores de empresas con convenio."},ev("Para trabajadores de empresas con convenio.","Para trabajadores de empresas con convenio."),"CONDITION_EVIDENCE_INSUFFICIENT"),
+            ("sin convenio",{"helper":"Sujeto a disponibilidad."},ev("Sujeto a disponibilidad.","Sujeto a disponibilidad."),"CONDITION_EVIDENCE_INSUFFICIENT"),
+            ("convenio negado",{"helper":"Sin convenio. Sujeto a disponibilidad."},ev("convenio","Sujeto a disponibilidad."),"CONDITION_EVIDENCE_CONTRADICTION"),
+            ("disponibilidad negada",{"helper":"Empresas con convenio. Sin importar tu saldo."},ev("Empresas con convenio.","tu saldo."),"CONDITION_EVIDENCE_CONTRADICTION"),
+            ("disponibilidad cosmética",{"helper":"Empresas con convenio. SALY disponible."},ev("Empresas con convenio.","SALY disponible."),"CONDITION_EVIDENCE_INSUFFICIENT"),
+            ("cita inventada",{"helper":"Para trabajadores."},valid,"CONDITION_EVIDENCE_UNBOUND"),
+            ("cita ausente",{"helper":good},{"eligibility":None,"availability":valid["availability"]},"CONDITION_MISSING"),
+            ("sueldo íntegro",{"headline":"Tu sueldo antes del pago","helper":good},valid,"FINDING_IGNORED:WHOLE_SALARY_PROMISE"),
+            ("literal ambiguo",{"headline":"Accede a parte de tu sueldo","helper":good},valid,"FINDING_IGNORED:AMBIGUOUS_A_PARTE"),
+            ("duplicación literal",{"helper":good,"body":"Conoce SALY"},valid,"COGNITIVE_RETURN_REQUIRED"),
+        ]
+        for name,changes,evidence,code in cases:
+            with self.subTest(name=name):
+                texts={**core,**changes}
+                packet=review_packet(cr["payload"]["order"],texts,original["promise"],cr["payload"].get("company"),flexible=True)
+                with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_"+code):
+                    accept_language_review(packet,assessment(packet,evidence))
+        # An explicit high reading effort or excessive text cannot be approved,
+        # even when claims and conditions are sound.
+        packet=review_packet(cr["payload"]["order"],{**core,"helper":good},original["promise"],cr["payload"].get("company"),flexible=True)
+        high=assessment(packet,valid,effort="HIGH")
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_COGNITIVE_RETURN_REQUIRED"):
+            accept_language_review(packet,high)
+        excess=assessment(packet,valid)
+        excess["reading_assessment"]["slots"]["headline"]["decision"]="EXCESSIVE"
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_COGNITIVE_RETURN_REQUIRED"):
+            accept_language_review(packet,excess)
+        # Unsupported promise is rejected by the copy stage before UX review.
+        bad={**core,"headline":"Dinero garantizado al instante","helper":good}
+        with self.assertRaisesRegex(ValueError,"COPY_RISKY_CLAIM"):
+            run.answer(copy.deepcopy(state),written(bad))
+        # Real rejection reproducer must not reach STRATEGY.
+        pending=run.answer(state,written({**core,"helper":"Para trabajadores."}))
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_CONDITION_EVIDENCE_INSUFFICIENT"):
+            run.answer(state,assessment(pending["request"],ev("Para trabajadores.","Para trabajadores.")))
+        self.assertEqual(run.replay(state)["stage"],"LANGUAGE_REVIEW")
+        returned=assessment(pending["request"],{"eligibility":None,"availability":None})
+        returned["verdict"]="RETURN_TO_COPY"
+        returned["reading_assessment"]["conditions_preserved"]=False
+        returned["issues"]=[{"slot":"helper","original":"Para trabajadores.","problem":"Faltan condiciones de convenio y disponibilidad.","kind":"CLARITY","revised":""}]
+        self.assertEqual(run.answer(state,returned)["stage"],"COPY")
+        self.assertEqual(len(state["copy_history"]),1)
+        # A short piece and an alternative wording remain accepted. Evidence can
+        # be drawn from distinct roles; no fixed phrase is required.
+        positives=[
+            ({**core,"helper":good},valid),
+            ({**core,"helper":"Si tu empresa está afiliada.","body":"Solicita según tu saldo disponible."},
+             {"eligibility":{"slot":"helper","quote":"Si tu empresa está afiliada."},"availability":{"slot":"body","quote":"Solicita según tu saldo disponible."}})
+        ]
+        for texts,evidence in positives:
+            packet=review_packet(cr["payload"]["order"],texts,original["promise"],cr["payload"].get("company"),flexible=True)
+            self.assertEqual(accept_language_review(packet,assessment(packet,evidence))["next_stage"],"STRATEGY")
+        print("SALY_COPY_NEGATIVE_READBACK=13_NEGATIVE_REVIEW; 1_UNSUPPORTED_CLAIM; 1_CHAIN_BLOCK; 2_POSITIVE")
+
     def test_flex_copy_cognitive_return_and_reduced_prompt(self):
         """Reduced content and actual chain controls; fixtures, not semantic accreditation."""
         import saly_p5_executor_v1 as executor
@@ -2348,7 +2428,7 @@ class P5RunTest(unittest.TestCase):
                                 "kind": "REDUNDANCY", "revised": ""} for k in sorted(bad)],
                     "reading_assessment": {"first_read": "Beneficio y acción.", "key_message": "Sueldo ganado antes del pago.",
                                            "mobile_effort": "HIGH" if rejected else "LOW",
-                                           "conditions_preserved": True, "conditions_evidence": "Helper: convenio y disponibilidad.",
+                                           "conditions_preserved": True, "conditions_evidence": {"eligibility":{"slot":"helper","quote":"Para trabajadores de empresas con convenio."},"availability":{"slot":"helper","quote":"Sujeto a disponibilidad."}},
                                            "slots": {k: {"decision": "REDUNDANT" if k in bad else "KEEP",
                                                         "contribution": "Fixture: función del rol " + k,
                                                         "reason": "Fixture: repetición innecesaria." if k in bad else "Fixture: información distinta."}
