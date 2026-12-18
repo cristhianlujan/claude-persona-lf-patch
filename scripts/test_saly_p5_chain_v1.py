@@ -304,7 +304,7 @@ class P5RunTest(unittest.TestCase):
 
         def never(*args):
             self.fail("The no-image preflight must not invoke a generator or judge")
-        out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume, generate_image=never,
+        out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume, flexible_copy=False, generate_image=never,
                                                     judge_image=never, stop_before_image=True)
         self.assertEqual(rc, 0, out.get("code"))
         self.assertEqual(out["status"], "IMAGE_PROMPT_READY")
@@ -346,7 +346,7 @@ class P5RunTest(unittest.TestCase):
                     "reading":"La promesa necesita claridad.","verdict":"RETURN_TO_COPY","copy":dict(c),
                     "pending":[],"issues":[{"slot":"headline","original":c["headline"],
                         "problem":"Ángulo equivocado.","kind":"CLARITY","revised":c["headline"]}]}
-        out, rc = executor.run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True)
+        out, rc = executor.run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True,flexible_copy=False)
         self.assertEqual(rc,1,out.get("code"))
         self.assertEqual(visits,["COPY","LANGUAGE_REVIEW"]*3)
         self.assertEqual(out["terminal"]["payload"]["reason"],"COPY_REVIEW_EXHAUSTED")
@@ -371,7 +371,7 @@ class P5RunTest(unittest.TestCase):
                     action="Corregir jerarquía del titular; conservar el copy.")
                 return response
             return copy.deepcopy(fixture["answers"][{v:k for k,v in run.STAGE_NAMES.items()}[stage]])
-        out,rc=executor.run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True)
+        out,rc=executor.run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True,flexible_copy=False)
         self.assertEqual(rc,1,out.get("code"))
         self.assertEqual(n,3)
         self.assertEqual(out["terminal"]["payload"]["reason"],"BLUEPRINT_REVIEW_EXHAUSTED")
@@ -440,7 +440,7 @@ class P5RunTest(unittest.TestCase):
                     return response
                 with patch.object(executor,"native_logo_preflight",side_effect=logo_preflight):
                     out,rc=executor.run_native_chat_session(REQUEST,consume_stage=consume,
-                        generate_image=generate,judge_image=judge,logo_bytes=b"synthetic")
+                        generate_image=generate,judge_image=judge,logo_bytes=b"synthetic",flexible_copy=False)
                 self.assertFalse(out["operation_closed"])
                 self.assertFalse(out["dispatch_attested"])
                 self.assertFalse(out["storage_written"])
@@ -2157,7 +2157,7 @@ class P5RunTest(unittest.TestCase):
         def forbidden(*args):
             self.fail("Owner froze image generation")
         out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume,
-            generate_image=forbidden, judge_image=forbidden, stop_before_image=True)
+            generate_image=forbidden, judge_image=forbidden, stop_before_image=True, flexible_copy=False)
         self.assertEqual(rc, 0, (out.get("code"), out.get("terminal"), visited))
         self.assertEqual(visited, list(executor.NATIVE_CHAT_ROLES))
         self.assertEqual(out["status"], "IMAGE_PROMPT_READY")
@@ -2311,12 +2311,13 @@ class P5RunTest(unittest.TestCase):
         self.assertIn("texto de acción sin caja",payload["prompt"].lower())
         self.assertEqual(sorted(payload["texts"]),sorted(texts.values()))
         self.assertTrue(payload["composition_check"]["repeated_family"])
-        # Native consumer opt-in also accepts history-free new sessions.
+        # New native session uses the integrated V4 route by default, without invented history.
         def consume(pending):
             r=copy.deepcopy(a[pending["stage"]]);r["request_sha256"]=pending["request"]["sha256"];return r
-        out,rc=run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True,prior_families=["BANDS"])
+        out,rc=run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True)
         self.assertEqual((rc,out["status"]),(0,"IMAGE_PROMPT_READY"))
         self.assertEqual(out["state"]["schema"],run.COMPOSITION_STATE)
+        self.assertEqual(out["state"]["prior_families"],[])
         self.assertFalse(out["image_prompt"]["payload"]["composition_check"]["repeated_family"])
         self.assertEqual(out["image_qa_history"],[])
         print("SALY_COMPOSITION_V4_READBACK",payload["composition_check"])
@@ -2399,6 +2400,25 @@ class P5RunTest(unittest.TestCase):
         for texts,evidence in positives:
             packet=review_packet(cr["payload"]["order"],texts,original["promise"],cr["payload"].get("company"),flexible=True)
             self.assertEqual(accept_language_review(packet,assessment(packet,evidence))["next_stage"],"STRATEGY")
+        from saly_p5_executor_v1 import run_native_chat_session
+        visits=[]
+        def consume_negative(pending):
+            visits.append(pending["stage"])
+            q=pending["request"]
+            if pending["stage"]=="COPY":
+                self.assertEqual(q["payload"]["schema"],"SALY_CREATIVE_COPY_REQUEST_V2")
+                r=written({**core,"helper":"Para trabajadores."})
+                r["request_sha256"]=q["sha256"]
+                return r
+            self.assertEqual(pending["stage"],"LANGUAGE_REVIEW")
+            self.assertIn("Ejemplos negativos de evaluación",q["payload"]["instruction"])
+            return assessment(q,ev("Para trabajadores.","Para trabajadores."))
+        out,rc=run_native_chat_session(REQUEST,consume_stage=consume_negative,stop_before_image=True)
+        self.assertEqual((rc,out["status"]),(1,"BLOCKED"))
+        self.assertEqual(out["state"]["schema"],run.COMPOSITION_STATE)
+        self.assertEqual(visits,["COPY","LANGUAGE_REVIEW"])
+        self.assertNotIn("image_prompt",out)
+        self.assertIn("LANGUAGE_REVIEW_CONDITION_EVIDENCE_INSUFFICIENT",out["code"])
         print("SALY_COPY_NEGATIVE_READBACK=13_NEGATIVE_REVIEW; 1_UNSUPPORTED_CLAIM; 1_CHAIN_BLOCK; 2_POSITIVE")
 
     def test_flex_copy_cognitive_return_and_reduced_prompt(self):

@@ -3,7 +3,7 @@ name: creative-factory
 description: Distingue las piezas publicitarias SALY P5 generadas por GPT Native en el mismo chat de los pedidos de pantalla SALY/LF con order_id y renderer gobernado. Usar al generar, regenerar o revisar una pieza o pantalla de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.12 (candidato, 17/12/2026)
+# Fábrica Digital SALY/LF — skill v1.13 (candidato, 17/12/2026)
 
 Esta fuente describe el candidato de integración; no declara vigencia productiva. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican a esta propuesta.
 
@@ -166,7 +166,7 @@ En revisión flexible se vincula cada condición material (elegibilidad y dispon
 
 ### L02.6 — Orquestación de sesión y entrega
 
-El ejecutor candidato dispone de `scripts/saly_p5_executor_v1.py::run_native_chat_session` (usar `prior_families=[]` para activar composición candidata V4 con copy flexible; aportar las familias de recibos previos realmente disponibles, hasta diez; sin historial usar lista vacía. `flexible_copy=True` sin historial explícito conserva el candidato V3), sin argumento de transporte ni base de datos. Reutiliza `chain.start/replay/answer`, valida el rol esperado, encadena resultados aceptados, conserva trazas y presupuestos y prepara el handoff desde el prompt canónico. El host vincula `consume_stage`, `generate_image` y `judge_image` a consumidores reales del chat; no afirmar que esos callbacks están vinculados solo porque existe la interfaz. `stop_before_image=True` permite verificar toda la cadena hasta el prompt sin generar imágenes. Una sesión `CHAT-SALY-P5-...` no es un `EXEC-SALY-P5-...` de Supabase.
+El ejecutor candidato dispone de `scripts/saly_p5_executor_v1.py::run_native_chat_session` (sesión nueva por defecto V4 con copy flexible e historial declarado vacío, sin flags del usuario; aportar `prior_families` de recibos previos realmente disponibles, hasta diez. `flexible_copy=True` sin historial explícito selecciona V3 y `flexible_copy=False` sin historial se reserva a replay/regresión V2; no usar como salida para eludir un rechazo), sin argumento de transporte ni base de datos. Reutiliza `chain.start/replay/answer`, valida el rol esperado, encadena resultados aceptados, conserva trazas y presupuestos y prepara el handoff desde el prompt canónico. El host vincula `consume_stage`, `generate_image` y `judge_image` a consumidores reales del chat; no afirmar que esos callbacks están vinculados solo porque existe la interfaz. `stop_before_image=True` permite verificar toda la cadena hasta el prompt sin generar imágenes. Una sesión `CHAT-SALY-P5-...` no es un `EXEC-SALY-P5-...` de Supabase.
 
 El adaptador anterior `run_native_chat` con carrier persistente queda separado; no es requisito de una prueba o entrega nativa. El componente RECORD compartido queda como candidato de trazabilidad, no intermediario de la generación. No escribir en producción ni usar Issues como fallback.
 

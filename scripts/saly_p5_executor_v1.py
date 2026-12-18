@@ -478,12 +478,15 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
 
 
 def run_native_chat_session(text, *, consume_stage, generate_image=None,
-                            judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=False, prior_families=None):
+                            judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=None, prior_families=None):
     """Compose in the owning chat using the canonical chain, without a DB carrier.
 
     The returned bytes are for the host to deliver; READY_FOR_CHAT_DELIVERY
     is not proof of a user-visible message or a governed operation closure.
     Callbacks in tests are doubles, never evidence of actual native dispatch.
+    New candidate sessions default to V4 (empty declared history); explicit
+    flexible_copy=False selects the historic V2 recovery for regression/replay.
+    flexible_copy=True selects V3 when no family history was provided.
     """
     import uuid
     from saly_creative_cognition_v44 import MAX_ATTEMPTS, native_image_normalize
@@ -503,7 +506,10 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                 "operation_closed": False, "effect_authority": False, **extra}
 
     try:
-        state = chain.start(text, recovery=True, flexible_copy=flexible_copy, prior_families=prior_families)
+        chain.require(flexible_copy is None or type(flexible_copy) is bool, "P5_CHAT_COPY_MODE")
+        if flexible_copy is None and prior_families is None:
+            prior_families = []
+        state = chain.start(text, recovery=True, flexible_copy=bool(flexible_copy), prior_families=prior_families)
         for _ in range(40):
             pending = chain.replay(state)
             stage = pending["stage"]
