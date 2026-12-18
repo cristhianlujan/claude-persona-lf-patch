@@ -2408,6 +2408,28 @@ def terminal_actions_job_log(receiver,job):
         print("LF_PASE_TERMINAL_LOG_TRANSPORT="+type(exc).__name__,flush=True)
         return None
 
+def bootstrap_knowledge(receiver,code):
+    """Consult the carrier's local catalog without asserting an execution or cursor."""
+    if not code or not callable(getattr(receiver,"sql",None)):
+        return {"status":"NOT_ATTESTED","effect_authority":False}
+    helper=Path(__file__).resolve().parents[2]/"transversal_assets/d07_ci_repair_order.py"
+    try:
+        family=receiver.sql("""SELECT to_json(config_value) FROM plataforma.config_global
+            WHERE scope='NUCLEO' AND config_key='D07_CI_ROOT_CAUSE_FAMILY'
+            AND value_status='REAL';""","","")
+        lookup=runpy.run_path(str(helper))["lookup_ci_knowledge"]
+        knowledge=lookup(receiver,"","",[code],family)
+    except (subprocess.SubprocessError,OSError,RuntimeError,ValueError):
+        return {"status":"UNAVAILABLE","code":"DEPENDENCIES_D07_EKB_LOOKUP_FAILED",
+                "action":"Restore the trusted catalog and repeat the query before material repair.",
+                "effect_authority":False}
+    # Avoid publishing hundreds of unrelated references from a family search.
+    hits=knowledge["results"]
+    return {**knowledge,"results":[h for h in hits if h["basis"]!="FAMILY"],
+            "family_only_count":sum(h["basis"]=="FAMILY" for h in hits),
+            "results_sha256":hashlib.sha256(compact(hits).encode()).hexdigest()}
+
+
 def observe_bootstrap_failure(receiver,run,job,logs):
     """Hand a proven pre-admission failure to D07 without an admitted port."""
     require(job.get("run_id")==run["id"] and job.get("head_sha")==run["head_sha"]
@@ -2416,11 +2438,16 @@ def observe_bootstrap_failure(receiver,run,job,logs):
             and logs,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
     ref=f"https://github.com/{receiver.repo}/actions/runs/{run['id']}/job/{job['id']}"
     digest=hashlib.sha256(logs).hexdigest()
-    codes=re.findall(rb"RuntimeError: ([A-Z][A-Z_0-9]+)\s*$",logs,re.M)
+    # Classification follows the verifier. Never use a diagnostic as proof
+    # of non-admission or read the exception from a previous traceback.
+    tail=logs.rsplit(b"Traceback (most recent call last):",1)[-1]
+    tail=tail.split(b"##[error]Process completed",1)[0]
+    codes=re.findall(rb"(?m)^(?:\S+Z[ \t]+)?(?:RuntimeError|ValueError): ([A-Z][A-Z_0-9]+)[ \t\r]*$",tail)
+    code=codes[0].decode() if len(codes)==1 else None
     incident=recovery_incident(mandate="unadmitted:"+run["head_sha"],origin="GitHub Actions",
-        literal=codes[-1].decode() if codes else "Pre-admission setup failed",
+        literal=code or "Pre-admission setup failed",
         artifact_sha256=digest,evidence_ref=ref,
-        observations={"run_id":run["id"],"run_attempt":run["run_attempt"],"job_id":job["id"],
+        observations={"error_code":code,"run_id":run["id"],"run_attempt":run["run_attempt"],"job_id":job["id"],
                       "head_sha":run["head_sha"],"terminal_log_sha256":digest,"conclusion":job["conclusion"],
                       "admission_started":False,"attempts_charged":False})
 
@@ -2431,9 +2458,39 @@ def observe_bootstrap_failure(receiver,run,job,logs):
         def attempts_readback(self,mandate):
             return {"verified":False,"mandate":mandate,"reason":"Pre-admission observation only"}
         def record(self,record):
+            record["ekb"]=bootstrap_knowledge(receiver,code)
             print("LF_RECOVERY_INCIDENT="+compact(record),flush=True)
 
-    return receive_external_incident(incident,observer=Observer())
+    record=receive_external_incident(incident,observer=Observer())
+    # Retain evidence only on this live receiver. Do not import attempts,
+    # grants, or an execution id from the failed initialization.
+    if getattr(receiver,"run",None) and getattr(receiver,"pr_number",None):
+        if not hasattr(receiver,"_bootstrap_refs"):
+            receiver._bootstrap_refs={}
+        key=(run["id"],run["run_attempt"],job["id"])
+        proof={"error_code":code,"evidence_ref":ref,"log_sha256":digest,
+               "head_sha":run["head_sha"],"error_sha256":incident["error_sha256"],
+               "ekb_status":record["ekb"]["status"]}
+        require(receiver._bootstrap_refs.setdefault(key,proof)==proof,
+                "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+    return record
+
+
+def bootstrap_return(receiver,eid,d06_ci):
+    """Correlate observations only after the existing recorder verifies its pin."""
+    proofs=getattr(receiver,"_bootstrap_refs",{})
+    if not proofs:
+        return None
+    receipt=d06_ci["receipt"]
+    last=d06_ci["records"][-1]
+    require(last["receipt_sha256"]==receipt["receipt_sha256"]
+            and last["package_digest"]==receipt["package_digest"]
+            and last["decision"]==receipt["decision"] and last["effect_authority"] is False,
+            "D06_CI_RECEIPT_READBACK_MISMATCH")
+    return {"execution_id":eid,"pr":receiver.pr_number,"run_id":receiver.run,
+            "head_sha":receiver.head,"observations":[proofs[k] for k in sorted(proofs)],
+            "recorder":last,"effect_authority":False,"repair_attested":False,
+            "terminal_response_allowed":False}
 
 
 def verified_pase_bootstrap_failure(receiver,run,job):
@@ -2988,6 +3045,11 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
                 archives.append(gap)
                 print("LF_NATIVE_TERMINAL_ARCHIVE_GAP="+compact(gap),flush=True)
                 continue
+            print("LF_NATIVE_HISTORY_BLOCKED="+compact({
+                "code":code,"run_id":run["id"],"job_id":selected[0]["id"],
+                "head_sha":old,"run_attempt":run["run_attempt"],"pr":receiver.pr_number,
+                "action":"Recover the authenticated archive or verify the exact terminal pre-admission trace.",
+                "effect_authority":False,"terminal_response_allowed":False}),flush=True)
         require(len(found)==1 and type(found[0].get("id")) is int,code)
         downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
             capture_output=True,check=False,timeout=30)
@@ -3449,6 +3511,9 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         candidate=Path(__file__).resolve().parents[2]/"transversal_assets/d06_live_ci.py"
         if candidate.is_file() and isinstance(ci_module,dict) and ci_module.get("activation")!="DISABLED":
             d06_ci=runpy.run_path(str(candidate))["consume_live_ci"](receiver,eid,init,native_wait_policy())
+            observed=bootstrap_return(receiver,eid,d06_ci)
+            if observed:
+                print("LF_D07_BOOTSTRAP_D06_READBACK="+compact(observed),flush=True)
             if d06_ci["receipt"].get("decision") not in ("LEGACY","PERMITIR"):
                 error=RuntimeError("D06_CI_CONTINUATION_REQUIRED:"+compact(d06_ci["receipt"]))
                 error.wait_evidence={"next_action":(d06_ci["receipt"].get("wait") or {}).get("next_action")

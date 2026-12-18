@@ -148,6 +148,14 @@ Ejemplo real de lectura local del [job 154240505323](https://github.com/cristhia
 
 Para una orden oficial, el adaptador de confianza debe derivar `observations` con `d06_repair_order`, `head_sha`, `run_id`, `run_attempt`, `job_id`, `conclusion`, `error_code` y `root_cause_family`. El motor comprueba el cursor, sujeto y evidencia antes de reservar. Puede volver a vincular una observación del mismo HEAD solo con admisión y verificación terminal. El receptor de historial por sí solo carece de esas facultades.
 
+### Frente 3 · diagnóstico del historial y retorno al receptor
+
+El verificador de cada canal debe acreditar la traza histórica antes de invocar al observador. La prueba del subproceso de seguimiento depende de #6088. Si faltan el ZIP y la prueba, el receptor emite `LF_NATIVE_HISTORY_BLOCKED` con código, PR, revisión, corrida, intento, job y acción. Sigue vigente `ARTIFACT_CARRIER_SCOPE_UNATTESTED`. Recupera el archivo autenticado o la traza terminal exacta, sin crear un presupuesto nuevo.
+
+`observe_bootstrap_failure` extrae un único código de la última traza de RuntimeError o ValueError y conserva el hash del log original. Consulta la familia configurada en el Núcleo y la vista local del receptor mediante `lookup_ci_knowledge`. Ejecución y cursor vacíos indican ausencia de admisión. En `LF_RECOVERY_INCIDENT.ekb`, MATCHES puede contener solo antecedentes de familia. Comprueba `family_only_count` y las referencias exactas de `results`. NO_MATCH indica consulta vacía, NOT_ATTESTED indica falta de código o lector y UNAVAILABLE exige restaurar el catálogo antes de usarlo para una reparación material. El catálogo del ensayo puede diferir del productivo.
+
+El receptor conserva una referencia por corrida, intento y job durante esa invocación. Tras consolidar los archivos, la admisión existente vuelve a evaluar la CI cuando el módulo es aplicable. `LF_D07_BOOTSTRAP_D06_READBACK` relaciona los hashes observados con el último pin leído por D06. Comprueba ejecución, PR, HEAD y `recorder.receipt_sha256` contra `D06_LIVE_CI_READBACK`. LEGACY conserva su significado. La correlación lleva `repair_attested=false`. Para acreditar reparación se necesitan orden, reserva, cambio material, revalidación independiente y recibo del escritor autorizado. Sin esas pruebas no registres éxito.
+
 ### Consulta de conocimiento
 
 `lookup_ci_knowledge(receiver, execution_id, step_id, codes, family)` lee la vista `public.lf_error_knowledge` del receptor SQL aislado. Requiere SELECT y acceso a la función de hash del mismo catálogo. Usa parámetros de psql. Para un intento registrado, la guía oficial sigue disponible por `public.lf_harness_recovery_plan_v1(text)` con service_role. La función privada de guía no está expuesta al cliente.

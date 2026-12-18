@@ -35,6 +35,47 @@ class CIRecoveryBoundary(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
                 m["observe_bootstrap_failure"](receiver,run,{**job,**change},log)
 
+    def test_bootstrap_knowledge_and_return(self):
+        from types import SimpleNamespace
+        from contextlib import redirect_stdout
+        from io import StringIO
+        run=dict(id=42,head_sha="a"*40,status="completed",run_attempt=1)
+        job=dict(id=7,run_id=42,head_sha=run["head_sha"],status="completed",conclusion="failure")
+        log=(b"RuntimeError: EARLIER\nTraceback (most recent call last):\n"
+             b"2026-12-01T00:00:00Z ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID\n"
+             b"2026-12-01T00:00:01Z ##[error]Process completed with exit code 1.\n")
+        hit=dict(code="KNOWN",source_ref="fixture",knowledge_sha256="1"*64,basis="PATTERN")
+        def sql(query,eid,step,**params):
+            self.assertEqual((eid,step),("",""))
+            if "config_global" in query:
+                return "FAMILY"
+            q=json.loads(params["diagnostics"])
+            self.assertEqual(q["codes"],["NATIVE_ISSUE_EVENT_BINDING_INVALID"])
+            self.assertEqual(q["family"],"FAMILY")
+            return rows
+        for rows,status in [([],"NO_MATCH"),([hit,dict(hit,basis="FAMILY")],"MATCHES"),(None,"UNAVAILABLE")]:
+            r=SimpleNamespace(repo="fixture/repo",run="43",head="b"*40,pr_number=5,sql=sql)
+            with self.subTest(status=status),redirect_stdout(StringIO()):
+                for _ in range(2):
+                    result=m["observe_bootstrap_failure"](r,run,job,log)
+                    self.assertEqual(result["ekb"]["status"],status)
+                    self.assertEqual(result["incident"]["literal"],"NATIVE_ISSUE_EVENT_BINDING_INVALID")
+                    self.assertFalse(result["authority_verified"])
+                    self.assertNotIn("budget",result)
+                if rows:
+                    self.assertEqual(result["ekb"]["results"],[hit])
+                    self.assertEqual(result["ekb"]["family_only_count"],1)
+                receipt=dict(receipt_sha256="2"*64,decision="LEGACY",package_digest="3"*64)
+                ci=dict(receipt=receipt,records=[dict(receipt,effect_authority=False)])
+                link=m["bootstrap_return"](r,"exec",ci)
+                self.assertEqual(len(link["observations"]),1)
+                self.assertFalse(link["repair_attested"])
+                ci["records"][0]["receipt_sha256"]="4"*64
+                with self.assertRaisesRegex(RuntimeError,"D06_CI_RECEIPT_READBACK_MISMATCH"):
+                    m["bootstrap_return"](r,"exec",ci)
+                with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                    m["observe_bootstrap_failure"](r,run,job,log+b"changed")
+
     def test_knowledge_readback(self):
         from types import SimpleNamespace
         helper=Path(__file__).resolve().parents[2]/"transversal_assets/d07_ci_repair_order.py"
