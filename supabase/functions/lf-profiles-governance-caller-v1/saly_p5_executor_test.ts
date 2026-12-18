@@ -1,4 +1,4 @@
-import { handleSalyP5, SALY_P5_BEGIN_ACTION, SALY_P5_STATE_ACTION, SALY_P5_STEP_ACTION } from "./saly_p5_executor.ts";
+import { handleSalyP5, SALY_P5_CONTEXT_ACTION, SALY_P5_BEGIN_ACTION, SALY_P5_STATE_ACTION, SALY_P5_STEP_ACTION } from "./saly_p5_executor.ts";
 const respond = (b: Record<string, unknown>, s = 200) => new Response(JSON.stringify(b), { status: s });
 const caller = { method: "GITHUB_ACTIONS_OIDC_PROFILE_NATIVE_CONTINUATION_V1", scope: "PROFILE_NATIVE_CONTINUATION_ONLY",
   repository: "cristhianlujan/claude-persona-lf-patch", run_id: "1", workflow_sha: "b".repeat(40) };
@@ -8,6 +8,7 @@ Deno.test("SALY P5: each action calls its own RPC with the verified caller", asy
   const seen: [string, Record<string, unknown>][] = [];
   const rpc = async (fn: string, args: Record<string, unknown>) => { seen.push([fn, args]); return { status: 200, body: { outcome: "OK" } }; };
   for (const [action, body] of [
+    [SALY_P5_CONTEXT_ACTION, { action: SALY_P5_CONTEXT_ACTION }],
     [SALY_P5_BEGIN_ACTION, { action: SALY_P5_BEGIN_ACTION, request: { request_text: "x" } }],
     [SALY_P5_STATE_ACTION, { action: SALY_P5_STATE_ACTION, execution_id: xid }],
     [SALY_P5_STEP_ACTION, { action: SALY_P5_STEP_ACTION, request: { execution_id: xid } }],
@@ -16,15 +17,16 @@ Deno.test("SALY P5: each action calls its own RPC with the verified caller", asy
     if (r.status !== 200) throw Error("status " + action);
   }
   const names = seen.map((s) => s[0]).join(",");
-  if (names !== "lf_saly_p5_begin_v1,lf_saly_p5_state_v1,lf_saly_p5_step_record_v1") throw Error(names);
+  if (names !== "lf_saly_p5_context_v1,lf_saly_p5_begin_v1,lf_saly_p5_state_v1,lf_saly_p5_step_record_v1") throw Error(names);
   if (seen.some(([, a]) => a.p_caller !== caller)) throw Error("caller");
-  if ((seen[1][1] as Record<string, unknown>).p_execution_id !== xid) throw Error("state args");
+  if ((seen[2][1] as Record<string, unknown>).p_execution_id !== xid) throw Error("state args");
 });
 
 Deno.test("SALY P5: bad envelopes never reach the RPC", async () => {
   let calls = 0;
   const rpc = async () => { calls++; return { status: 200, body: { outcome: "OK" } }; };
   const cases: [string, Record<string, unknown>, Record<string, unknown>][] = [
+    [SALY_P5_CONTEXT_ACTION, { action: SALY_P5_CONTEXT_ACTION, extra: 1 }, caller],
     [SALY_P5_BEGIN_ACTION, { action: SALY_P5_BEGIN_ACTION, request: {}, extra: 1 }, caller],
     [SALY_P5_STEP_ACTION, { action: SALY_P5_STEP_ACTION, request: [] }, caller],
     [SALY_P5_STATE_ACTION, { action: SALY_P5_STATE_ACTION, execution_id: "EXEC-OTHER" }, caller],

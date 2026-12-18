@@ -6,13 +6,15 @@ type P = Record<string, unknown>;
 type Reply = (body: P, status?: number) => Response;
 type Rpc = (fn: string, args: P) => Promise<{ status: number; body: unknown }>;
 
+export const SALY_P5_CONTEXT_ACTION = "saly_p5_context_v1";
 export const SALY_P5_BEGIN_ACTION = "saly_p5_begin_v1";
 export const SALY_P5_STATE_ACTION = "saly_p5_state_v1";
 export const SALY_P5_STEP_ACTION = "saly_p5_step_record_v1";
-export const SALY_P5_ACTIONS = [SALY_P5_BEGIN_ACTION, SALY_P5_STATE_ACTION, SALY_P5_STEP_ACTION] as const;
+export const SALY_P5_ACTIONS = [SALY_P5_CONTEXT_ACTION, SALY_P5_BEGIN_ACTION, SALY_P5_STATE_ACTION, SALY_P5_STEP_ACTION] as const;
 export const SALY_P5_MAX_BYTES = 1048576;
 const EXECUTION_ID = /^EXEC-SALY-P5-[0-9]{1,20}-[0-9a-f]{12}$/;
 const RPC: Record<string, string> = {
+  [SALY_P5_CONTEXT_ACTION]: "lf_saly_p5_context_v1",
   [SALY_P5_BEGIN_ACTION]: "lf_saly_p5_begin_v1",
   [SALY_P5_STATE_ACTION]: "lf_saly_p5_state_v1",
   [SALY_P5_STEP_ACTION]: "lf_saly_p5_step_record_v1",
@@ -26,7 +28,10 @@ export async function handleSalyP5(action: string, body: P, caller: P, rpc: Rpc,
   const fails: string[] = [];
   const keys = Object.keys(body).sort().join(",");
   let args: P = {};
-  if (action === SALY_P5_STATE_ACTION) {
+  if (action === SALY_P5_CONTEXT_ACTION) {
+    if (keys !== "action") fails.push("SALY_P5_EDGE_ENVELOPE_INVALID");
+    args = { p_caller: caller };
+  } else if (action === SALY_P5_STATE_ACTION) {
     if (keys !== "action,execution_id") fails.push("SALY_P5_EDGE_ENVELOPE_INVALID");
     if (typeof body.execution_id !== "string" || !EXECUTION_ID.test(body.execution_id)) fails.push("SALY_P5_EDGE_EXECUTION_ID_INVALID");
     args = { p_execution_id: body.execution_id, p_caller: caller };

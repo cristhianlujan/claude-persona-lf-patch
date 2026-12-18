@@ -4,6 +4,7 @@ No new renderer, model invocation, asset production or quality approval.
 from copy import deepcopy
 from hashlib import sha256
 import json
+import re
 from pathlib import Path
 import sys
 from saly_creative_contract_v4 import canonical, require, LOGO_SHA
@@ -108,6 +109,56 @@ def resolve_identity(conn, *, version_id, context_id, expected_sha):
             "standard_version_id": version_id, "context_id": context_id,
             "manifest_sha256": r["manifest_sha256"], "snapshot_sha256": digest(r["manifest"]),
             **_identity_values(r["manifest"])}
+
+def p5_database_identity(snapshot, *, logo_asset):
+    """Build P5's effective identity from its server-authorized immutable snapshot."""
+    require(isinstance(snapshot, dict) and set(snapshot) ==
+            {"brand", "version", "standard_version_id", "context_id", "manifest_sha256",
+             "manifest", "mode", "channel"}, "P5_DB_IDENTITY_FIELDS")
+    require(snapshot["brand"] == "SALY" and isinstance(snapshot["version"], str)
+            and re.fullmatch(r"[0-9]{1,6}[.][0-9]{1,6}[.][0-9]{1,6}", snapshot["version"])
+            and snapshot["mode"] == "EXPLORE" and snapshot["channel"] == "SOCIAL"
+            and type(snapshot["standard_version_id"]) is int and snapshot["standard_version_id"] > 0
+            and type(snapshot["context_id"]) is int and snapshot["context_id"] > 0
+            and isinstance(snapshot["manifest_sha256"], str)
+            and re.fullmatch(r"[0-9a-f]{64}", snapshot["manifest_sha256"]),
+            "P5_DB_IDENTITY_SCOPE")
+    manifest = snapshot["manifest"]
+    values = _identity_values(manifest)
+    require(values["manifest_revision"] == snapshot["version"]
+            and len(set(values["colors"].values())) == 17
+            and "coral" not in values["colors"], "P5_DB_IDENTITY_PALETTE")
+    direction = deepcopy(values["art_direction"])
+    gov = manifest["$extensions"]["saly.governance"]
+    recipe = manifest["$extensions"]["saly.composition"]["recipes"]["SOCIAL"]
+    require(recipe["arc_policy"] == "NO_LARGE_ARC" and recipe["dimensions"] == [1080, 1350]
+            and gov["campaign_secondary_max"] == 1 and gov["dark_surface_max"] == 0,
+            "P5_RESTRICTIONS_SOURCE_DRIFT")
+    direction["backdrop_roles"] = [role for role in direction["backdrop_roles"]
+                                   if role in ("white", "tech")]
+    require(direction["backdrop_roles"] == ["white", "tech"], "P5_LIGHT_BACKDROP_REQUIRED")
+    direction["p05_restrictions"] = {
+        "source": "SALY_BRANDBOOK_v1.md §§2–8; saly.governance; SOCIAL recipe; P5 image_prompt",
+        "dimensions": [1080, 1350],
+        "dark_surface_max": gov["dark_surface_max"],
+        "composition_target_guidance": gov["composition_target"],
+        "campaign_secondary_max": gov["campaign_secondary_max"],
+        "arc_policy": recipe["arc_policy"],
+        "instruction": "La base de la pieza es clara; integra el verde y las curvas en recursos gráficos "
+                       "según el concepto, sin arco ornamental grande ni plantilla repetida. "
+                       "La guía 80/15/5 orienta el balance visual, sin exigir porcentajes de píxeles. "
+                       "Un solo acento secundario por campaña; evita grandes áreas pastel. "
+                       "Usa el logo oficial intacto, fotografía natural, una llamada a la acción y texto literal. "
+                       "El lima con navy es una alternativa publicitaria candidata que conserva el CTA operativo. "
+                       "No añadir promesas, cifras, marcas ni texto sobre la fotografía."
+    }
+    values["art_direction"] = direction
+    return {"scope": "RESOLVED_EXPLORATORY", "source": "SUPABASE_RESOLVER",
+            "standard_version_id": snapshot["standard_version_id"], "context_id": snapshot["context_id"],
+            "manifest_sha256": snapshot["manifest_sha256"], "snapshot_sha256": digest(manifest),
+            **values, "logo_locator": verified_logo_locator(logo_asset, values["logo_sha256"])}
+
+
 
 
 # Candidate methodology: no new governance gate, fixed aesthetic or provider.
@@ -798,6 +849,8 @@ def request_blueprint_review(artifact, *, attempt_context=None, specialized=Fals
                  "response_fields": ["schema", "request_sha256", "criteria"],
                  "criterion_fields": ["status", "layer_ids", "evidence", "action"],
                  "effect_authority": False}
+    if p["identity"].get("art_direction", {}).get("p05_restrictions"):
+        payload["instruction"] += "\nContrasta la propuesta con restricciones P05: fondo claro, acento secundario elegido, contraste y ausencia de arco ornamental grande; cita evidencia de capas, no inventes cuotas medidas."
     if "art_direction" in p["identity"]:
         payload["instruction"] += "\nEvalúa la coherencia del tratamiento elegido con la dirección artística recibida; verifica libertad de composición y uso cromático sin exigir geometrías repetidas."
     if attempt_context is not None:

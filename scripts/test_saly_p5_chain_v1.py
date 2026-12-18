@@ -76,6 +76,33 @@ class P5RunTest(unittest.TestCase):
         self.assertFalse(p["render_executed"])
         print("SALY_P5_RUN_PROMPT_CHARS=" + str(p["checks"]["chars"]))
 
+    def test_v049_database_snapshot_and_restrictions(self):
+        import hashlib
+        manifest = json.loads((ROOT / "sandbox_runs/saly_v04_final/saly_design_tokens_v049.w3c.json").read_text())
+        snapshot = {"brand":"SALY","version":"0.4.9","standard_version_id":12,"context_id":11,
+                    "manifest_sha256":"a"*64,"manifest":manifest,"mode":"EXPLORE","channel":"SOCIAL"}
+        candidate = run.start("Explica el adelanto", snapshot)
+        identity = run.chain_packet(candidate)["payload"]["identity"]
+        self.assertEqual(identity["manifest_revision"], "0.4.9")
+        future = copy.deepcopy(snapshot)
+        future["version"] = "0.4.10"
+        future["manifest"]["$extensions"]["saly.advertising"].update(version="0.4.10", parent="0.4.9")
+        self.assertEqual(run.chain_packet(run.start("Explica el adelanto", future))["payload"]["identity"]["manifest_revision"], "0.4.10")
+        self.assertEqual(identity["art_direction"]["backdrop_roles"], ["white", "tech"])
+        self.assertEqual(identity["art_direction"]["p05_restrictions"]["campaign_secondary_max"], 1)
+        self.assertEqual(len(set(identity["colors"].values())), 17)
+        self.assertNotIn("coral", identity["colors"])
+        self.assertEqual(run.replay(state())["stage"], "IMAGE_PROMPT")  # immutable legacy replay
+        broken = copy.deepcopy(candidate)
+        broken["sources"]["identity_snapshot"]["context_id"] = 999
+        with self.assertRaisesRegex(ValueError, "P5_IDENTITY_SNAPSHOT_CHANGED"):
+            run.chain_packet(broken)
+        treatment = {"mode":"ACCENT_FILLED","radius_px":30}
+        self.assertIn("#B8F227 con texto #0F1E2E",
+                      run.cta_prompt_look(treatment, {"lime":"#B8F227","ink":"#0F1E2E"}))
+        with self.assertRaisesRegex(ValueError, "P5_CTA_ACCENT_ROLES"):
+            run.cta_prompt_look(treatment, {"lime":"#B8F227","ink":"#FFFFFF"})
+
     def test_failing_answer_is_not_stored(self):
         s = cut(state(), answers=[], attempts=[])
         before = copy.deepcopy(s)
