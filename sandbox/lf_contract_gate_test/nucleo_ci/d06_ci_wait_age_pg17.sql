@@ -16,6 +16,7 @@ DECLARE reqs jsonb:=current_setting('lf.p2c_requests')::jsonb;
  old private.lf_execution_transition_receipts_v1%ROWTYPE; core jsonb; ci jsonb; occ jsonb;
  eid text:='ZZT-P4'; step0 text:='local'; now0 timestamptz:=statement_timestamp();
  subject0 jsonb:='{"repository":"fixture/repo","pr":37,"head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","run_id":"9001","run_attempt":1,"workflow_ref":".github/workflows/pase.yml","check_name":"PASE"}';
+ legacy_result jsonb; parity_ok boolean:=true;
  obs jsonb; obs_base jsonb; state0 text; effect0 text; code0 text; applied jsonb; outcome jsonb:='{}';
  threshold0 int:=plataforma.nucleo_param_valor_v1('NUCLEO.CI_STALL_AFTER_SECONDS')::integer;
  limit0 timestamptz:=now0+interval '1 hour'; count0 int; key0 text; ok0 boolean; observations jsonb:='[]';
@@ -30,6 +31,27 @@ BEGIN
  meta:=jsonb_build_object('schema_version','NUCLEO_APPLICABILITY_V1','binding_state','BOUND','groups',
   jsonb_build_array(jsonb_build_object('condition_path','[]'::jsonb,'fact_resolver_refs',refs,
     'moments',jsonb_build_array(jsonb_build_object('context',ctx,'disposition','APPLICABLE_DUE')))));
+ -- Compare the same installed rules before the proposed successors depend on the new fact.
+ age0:=private.lf_d06_ci_wait_fact_v1(eid,step0,'9001');
+ obs_base:=subject0||jsonb_build_object('evidence_schema_version','ci-run-observation/v1','status','in_progress','conclusion',NULL,'validation_report',NULL,
+   'observed_at',to_char(date_trunc('second',now0) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'));
+ FOR a IN SELECT unnest(ARRAY[threshold0,threshold0+1,threshold0+2]) LOOP
+   obs:=obs_base||jsonb_build_object('created_at',to_char((date_trunc('second',now0)-make_interval(secs=>a)) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'));
+   code0:='ENF_CI_STALLED';
+   IF a=threshold0+2 THEN
+     code0:='ENF_CI_REJECTED';
+     obs:=obs||'{"status":"completed"}';
+     obs:=obs||'{"conclusion":"failure","validation_report":{"verdict":"FAIL","failure_count":1,"domains_not_run":[],"failures":[{"domain":"github_actions","code":"TESTING_OBLIGATIONS_CI_JOB_FAILED","action":"Correct exact job","job_name":"fixture","job_id":42,"conclusion":"failure"}]}}';
+   END IF;
+   src:=jsonb_build_object('verified',true,'state','VERIFIED','source','SERVER_GITHUB_PUBLIC','run_id','9001','g05_verified',true,
+      'observation',obs,'expected_subject',subject0,'deadline',limit0,'stall_after_seconds',threshold0,'wait_fact',age0);
+   legacy_result:=private.lf_d06_transition_ci_v1(ctx,src-'wait_fact',now0,limit0,'ALLOW_WITH_UNDETERMINED');
+   r:=private.lf_d06_transition_ci_v1(ctx,src,now0,limit0,'ALLOW_WITH_UNDETERMINED');
+   parity_ok:=parity_ok AND (legacy_result->'applied')=(r->'applied') AND legacy_result->>'decision'=r->>'decision'
+       AND jsonb_array_length(r->'applied')=1 AND r#>>'{applied,0,rule_code}'=code0;
+   observations:=observations||jsonb_build_array(jsonb_build_object('case',code0,'age',a,'before',legacy_result->'applied','after',r->'applied'));
+ END LOOP;
+ outcome:=outcome||jsonb_build_object('legacy_parity',parity_ok);
  -- The D07 regression already published the v1 fixture; use its legal CAMBIO
  -- path to exercise the exact successor condition. Production #6077 remains
  -- REVISION of an unpublished candidate. No real judgment or promotion.
