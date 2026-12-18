@@ -49,7 +49,7 @@ def qualify(root, query, migration, replay_inputs):
     req = json.loads((here / "nucleo_ci/r_p2c_wait_age.json").read_text())
     rows = json.loads(query("BEGIN;\nSET LOCAL lf.p2c_requests=:'request';\n"+test+"\nROLLBACK;",request=json.dumps(req)))
     for k in ("age_below","age_at","age_above","no_reset","foreign","forged","missing","nonterminal_below","nonterminal_at","nonterminal_above",
-              "terminal_pass","rejected","earlier_deadline","no_effect","no_overlap","anchor_verified"):
+              "legacy_parity","terminal_pass","rejected","earlier_deadline","no_effect","no_overlap","anchor_verified"):
         report.check(k,rows.get(k) is True,"P2C_WAIT_AGE_CASE_FAILED",{"action":"Inspect the server anchor and exact package conditions.","case":k})
     report.check("rollback",query(snapshot)==rules_before and query("""SELECT count(*)=0 FROM private.lf_component_activations_v1
       WHERE component_type='FACT_PRODUCER' AND component_code='ci_wait_age_seconds'""").strip()=="t",
@@ -58,4 +58,4 @@ def qualify(root, query, migration, replay_inputs):
     print("P2C_WAIT_AGE_CASES "+json.dumps(rows,sort_keys=True),flush=True)
     print("P2C_LEGACY_REPLAY "+json.dumps({"cases":len(baseline),"equal":baseline==candidate}),flush=True)
     report.raise_if_failed()
-    print("P2C_WAIT_AGE_PG17_PASS 18/18 fixture_only=true",flush=True)
+    print("P2C_WAIT_AGE_PG17_PASS 19/19 fixture_only=true",flush=True)
