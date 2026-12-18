@@ -11,14 +11,14 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None):
+def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, *, additional_learning=()):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration)
+    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,additional_learning=additional_learning)
 
 
-def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None):
+def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None, *, additional_learning=()):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -29,6 +29,8 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
     query("ALTER TABLE private.lf_execution_transition_receipts_v1 DROP CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey, ADD CONSTRAINT lf_execution_transition_receipts_v1_execution_id_fkey FOREIGN KEY (execution_id) REFERENCES public.lf_operation_execution(execution_id);")
     replay_inputs=run_bridge(native,root,cmd,query)
     qualify_learning(root,cmd,query)
+    for migration in additional_learning:
+        qualify_additional_learning(cmd,query,migration)
     if live_validation is not None:
         import runpy
         module = runpy.run_path(str(native.parents[1] / "nucleo_ci/d06_live_pg17.py"))
@@ -216,6 +218,38 @@ def qualify_learning(root,cmd,query):
         WHERE k.frecuencia=1 AND e.payload->>'classification'='NEW_ERROR';""").strip()!='2':
         raise RuntimeError('D07_EKB_DUPLICATE_DELIVERY')
     print('D07_EKB_PG17 seeds=2 events=2 replay=deduplicated recurrence=2/2 missing_gate=rejected',flush=True)
+
+
+def qualify_additional_learning(cmd,query,migration):
+    """Qualify the exact additional migration with the already installed writer."""
+    body=migration.read_text()
+    denied=subprocess.run(cmd,input=body,capture_output=True,text=True,timeout=30)
+    if not denied.returncode:
+        raise RuntimeError("EKB_ADDITIONAL_UNAUTHORIZED_ACCEPTED")
+    query("""INSERT INTO public.lf_operation_execution
+        (execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+        VALUES('EXEC-DB-TRAIN-PR1-'||left(:'code',14)||'-R1','ACTUALIZACION_DB_LF',
+          'MIGRATION',:'code','cristhianlujan/claude-persona-lf-patch',
+          'supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
+          '{"producer":"lf-migration-merge-train","pr":"1","train_run_id":"1","fixture_only":true}');""",code=migration.stem)
+    query("DELETE FROM public.lf_operation_contracts WHERE operation_code='ESCRITURA_BASE_CONOCIMIENTO_LF' AND contract_code='CONTRACT-PRE-EKB-GATE-LF-v0.1';")
+    denied=subprocess.run(cmd,input=body,capture_output=True,text=True,timeout=30)
+    if not denied.returncode or 'not governed by active PRE_EKB_GATE' not in denied.stderr:
+        raise RuntimeError("EKB_ADDITIONAL_GATE_NEGATIVE_FAILED "+denied.stderr[:400])
+    query("""INSERT INTO public.lf_operation_contracts
+        (operation_code,contract_code,contract_path,status,required_before_write)
+        VALUES('ESCRITURA_BASE_CONOCIMIENTO_LF','CONTRACT-PRE-EKB-GATE-LF-v0.1',
+         'fixture://pre-ekb','ACTIVE_ENFORCEMENT','{"pre_ekb_gate_required":true}');""")
+    query(body)
+    query(body)
+    # Each row and event is also checked by the exact source migration itself.
+    count=query("""SELECT count(*) FROM public.lf_error_knowledge k
+        JOIN public.lf_eventos e ON e.entidad_codigo=k.codigo AND e.entidad_tipo='LF_PIPELINE_EKB'
+        WHERE k.frecuencia=1 AND e.payload->>'classification'='NEW_ERROR'
+        AND k.codigo LIKE 'HARNESS-%';""").strip()
+    if count!='5':
+        raise RuntimeError("EKB_ADDITIONAL_REPLAY_READBACK_FAILED "+count)
+    print("EKB_ADDITIONAL_PG17 records=5 replay=deduplicated missing_train=rejected missing_gate=rejected",flush=True)
 
 
 def qualify_owner_dispatch(root,query):

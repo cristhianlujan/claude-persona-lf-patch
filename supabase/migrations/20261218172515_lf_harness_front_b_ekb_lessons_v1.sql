@@ -1,4 +1,4 @@
--- Front B: four observed errors/practices, no certification of unpublished migrations.
+-- Front B: five observed errors/practices, no certification of unpublished migrations.
 -- Precedent #6092: exact Train authority, public writer and event readback. No DDL.
 BEGIN;
 DO $learning$
@@ -96,6 +96,29 @@ DECLARE
     "source_context": "Verificación de preflight P5b, no prueba de aplicación ni afirmación de orden fuera del Train.",
     "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/6ac9d23155baee8138568ab38e36b41634b7af72/.github/workflows/lf-migration-merge-train.yml#L345-L509",
     "evidencia": "Candidato 20261217235915, ledger max 20261218152218, parity PASS en run 50345575775. Contrato Train: retimestamp si candidato <= floor, sin cambiar SQL y nuevo exact-head."
+  },
+  {
+    "consumer_role": [
+      "GPT_NATIVE",
+      "CLAUDE_NATIVE"
+    ],
+    "lote_origen": "HARNESS-FRENTE-B",
+    "root_cause_family": "R2_NO_VE",
+    "categoria": "GOVERNANCE",
+    "severidad": "High",
+    "lifecycle_phase": "DESIGN",
+    "detectability": "LOUD_EARLY",
+    "pr": "#6071 / #6081 / #6084 / #6085",
+    "codigo": "LF-NUCLEO-CI-UNDETERMINED-UNBOUNDED-WAIT-001",
+    "patron": "PENDING_V1_UNDETERMINED_WITHOUT_AGE_BOUND",
+    "titulo": "No usar edad de corrida nula para acotar una espera de observación indeterminada",
+    "descripcion": "El juicio #6074 DEVOLVER detectó que ENF_CI_PENDING v1 admitía ESPERAR para UNDETERMINED sin límite de edad ni salida automática verificable. El defecto estaba en una candidata; no se afirma que produjera una espera indefinida en producción.",
+    "causa_raiz": "La regla usaba ci_run_age_seconds, que es NULL en observaciones CI UNDETERMINED; la rama indeterminada quedaba sin condición temporal y sin regla complementaria al umbral.",
+    "prevencion": "Registrar el hecho de edad del episodio ci_wait_age_seconds vía FACT_PRODUCER, derivar solo de ancla persistida del mismo execution/step/run y reloj servidor; calificar y activar por separado, conservar plazo menor y presupuesto. Proponer condiciones complementarias por datos (<umbral ESPERAR, >=umbral CORREGIR para UNDETERMINED); ante ancla ausente reconsulta/reparación acotadas, nunca inferir cero o PASS. Contrastar bordes, no solape, acciones y paridad de reglas previas antes de juicio y promoción.",
+    "validacion": "PG17 19/19 candidato ACTIVATE #6085 R50347675648; Train R50350924914 COMPLETED con activation_id 3 y readback PASS MODULO.D06. #6077/#6078 G05 y 24/24 dominios PASS por regla; juicio independiente CLAUDE #6104/#6105 PASS 7/7; promociones #6106/#6107 PROMOVIDA_AUTO, eventos 23066/23067; fechas 2026-12-18 18:28:57.620487Z y 18:29:23.525486Z → 2027-01-01 mismas horas, +14 días, en_sombra=true. STALLED/REJECTED inalteradas, PENDING v1 DESCARTADA. Verificación normativa, no prueba del registrador real D06.",
+    "source_context": "Dictamen #6074, reparación P2c aprobada por dueño y publicada en sombra el 18/12/2026; sin escritura directa.",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6074",
+    "evidencia": "G05 evento 23037 JUICIO_REGISTRADO DEVOLVER v1; hecho productor #6081; QUALIFY b26bf9fc-eff1-43ee-929d-7a7bc7a43038 #6084; ACTIVATE #6085 R50350924914; eventos propuestas 23052/23053, juicios 23064/23065 y promociones 23066/23067, R50360823688/R50360827373 SUCCESS. Readback RO de publicada_desde/exigible_desde y estado PUBLICADA, plazo_ok=true, en_sombra=true."
   }
 ]$lessons$::jsonb;
 BEGIN
@@ -110,10 +133,10 @@ BEGIN
  THEN RAISE EXCEPTION 'GOVERNANCE_APPROVAL_D07_EKB_TRAIN_REQUIRED' USING HINT='Recover the authorized Train execution for this migration.'; END IF;
 
  -- Deterministic preflight before any write: complete packet and unique codes/patterns.
- IF jsonb_array_length(records)<>4 OR
-   (SELECT count(DISTINCT r->>'codigo') FROM jsonb_array_elements(records) r)<>4 OR
-   (SELECT count(DISTINCT r->>'patron') FROM jsonb_array_elements(records) r)<>4
- THEN RAISE EXCEPTION 'API_DATA_CONTRACT_D07_EKB_PROOF_REQUIRED' USING HINT='Reconcile the four verified Front B lessons with the original packet.'; END IF;
+ IF jsonb_array_length(records)<>5 OR
+   (SELECT count(DISTINCT r->>'codigo') FROM jsonb_array_elements(records) r)<>5 OR
+   (SELECT count(DISTINCT r->>'patron') FROM jsonb_array_elements(records) r)<>5
+ THEN RAISE EXCEPTION 'API_DATA_CONTRACT_D07_EKB_PROOF_REQUIRED' USING HINT='Reconcile the five verified Front B lessons with the original packet.'; END IF;
 
  -- Lock in deterministic order and check all duplicate/conflict candidates before recording.
  FOR item IN SELECT r FROM jsonb_array_elements(records) r ORDER BY r->>'codigo'
