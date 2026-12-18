@@ -100,52 +100,7 @@ BEGIN
        (public.lf_saly_p5_context_v1(p_caller)->'snapshot')
        OR v_state#>>'{sources,identity_sha256}' IS DISTINCT FROM
           v_state#>>'{sources,identity_snapshot,manifest_sha256}'
-       OR coalesce(v_state#>>'{sources,identity_snapshot_sha256}','') !~ '^[0-9a-f]{64}
-  -- Same as the SUNAT candidate: the policy view expects no policy for this candidate,
-  -- so the empty set is written explicitly (the insert trigger adds any that apply).
-  SELECT coalesce(jsonb_object_agg(s.policy_role, jsonb_build_object('policy_code',s.policy_code,
-           'policy_version',s.policy_version,'policy_sha',s.policy_sha,'effective_at',s.effective_at)),'{}'::jsonb)
-    INTO v_snap FROM public.v_lf_operation_policy_snapshot s WHERE s.operation_code=op AND s.policy_sha IS NOT NULL;
-
-  INSERT INTO public.lf_operation_execution
-    (execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest,
-     created_by_execution_id,idempotency_key,request_sha256,checkpoint_seq,checkpoint_payload)
-  VALUES (v_id,op,'CREATIVE_PIECE','SALY_P5',p_caller->>'repository','scripts/saly_p5_chain_v1.py','IN_PROGRESS',
-    jsonb_build_object('schema','LF_SALY_P5_RUN_V1','request_text',v_text,
-      'request_text_sha256',encode(sha256(convert_to(v_text,'UTF8')),'hex'),
-      'sources',v_state->'sources','executor_mode','GPT_NATIVE','begin_caller',p_caller,
-      'render_executed',false,'effect_authority',false,
-      'operation_policy_snapshots',v_snap,
-      'operation_policy_snapshot_reconciliation',jsonb_build_object(
-        'mode',CASE WHEN v_snap='{}'::jsonb THEN 'EXPLICIT_ZERO_EXPECTED_POLICY_SET' ELSE 'VIEW_SNAPSHOT' END,
-        'source','public.v_lf_operation_policy_snapshot','expected_count',(SELECT count(*) FROM jsonb_object_keys(v_snap)))),
-    v_id,v_key,v_sha,1,
-    jsonb_build_object('state',v_state,'next_stage','COPY','next_attempt',NULL,
-      'next_request',v_next->'request','last_error',NULL,'image_prompt',NULL))
-  ON CONFLICT (operation_code,idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
-  RETURNING * INTO v_row;
-
-  IF v_row.execution_id IS NULL THEN
-    SELECT * INTO v_row FROM public.lf_operation_execution WHERE operation_code=op AND idempotency_key=v_key;
-    IF v_row.request_sha256 IS DISTINCT FROM v_sha THEN
-      RAISE EXCEPTION 'SALY_P5_BEGIN_REPLAY_MISMATCH' USING errcode='23505';
-    END IF;
-    RETURN jsonb_build_object('outcome','OK','result','REPLAY_EXISTING_EXECUTION','execution_id',v_row.execution_id,
-      'status',v_row.status,'checkpoint_seq',v_row.checkpoint_seq,'next_stage',v_row.checkpoint_payload->>'next_stage');
-  END IF;
-
-  INSERT INTO public.lf_operation_execution_steps
-    (execution_id,step_order,step_id,status,evidence_ref,evidence_payload,notes,created_by_execution_id)
-  VALUES (v_id,0,'init','STEP_ACCEPTED','github-actions-run:'||(p_caller->>'run_id'),
-    jsonb_build_object('stage','INIT','request_text_sha256',v_row.manifest->>'request_text_sha256',
-      'sources',v_state->'sources','caller',p_caller),
-    'Corrida P5 abierta desde un pedido en texto.',v_id);
-
-  RETURN jsonb_build_object('outcome','OK','result','RESERVED_NEW_EXECUTION','execution_id',v_id,
-    'status','IN_PROGRESS','checkpoint_seq',1,'next_stage','COPY');
-END
-$function$
- THEN
+       OR coalesce(v_state#>>'{sources,identity_snapshot_sha256}','') !~ '^[0-9a-f]{64}$' THEN
       RAISE EXCEPTION 'SALY_P5_IDENTITY_SOURCE_DRIFT' USING errcode='22023';
     END IF;
   END IF;
