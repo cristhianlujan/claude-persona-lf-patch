@@ -413,6 +413,56 @@ NATIVE_CHAT_ROLES = {
 }
 
 
+# Candidate chat-only learning. The canonical request, literal copy and DS hash
+# remain unchanged; the native role receives a sealed complementary context.
+CHAT_COGNITIVE_GUIDANCE = {
+    "COPY": "Evalúa distribución semántica y contribución por rol frente a retirar o integrar el apoyo. Un total de palabras alto o bajo no prueba carga cognitiva. No suprimas elegibilidad, disponibilidad ni información material.",
+    "LANGUAGE_REVIEW": "Compara cada bloque con su función, redundancia y secuencia. Distingue longitud verbal de densidad visual aún no observable. Como prueba negativa, titular, complemento y condición pueden aportar información distinta aunque sumen varias líneas: no penalices por total ni certifiques la maqueta.",
+    "STRATEGY": "Compara la primera lectura esperada, significado conjunto de mensaje e imagen y objeción del público; define qué aporta la escena más allá de decorar.",
+    "ART_EXPLORATION_V3": "Contrasta las alternativas por distribución de masa, foco, relación texto-imagen y narrativa, no solo por familia nominal. No repitas una estructura por inercia ni conviertas una composición distinta en obligación.",
+    "ART_SELECTION_V3": "Justifica la selección frente a la alternativa descartada en esos mismos ejes. Declara límites de historial; una estructura sin tarjetas no demuestra creatividad.",
+    "ART_BLUEPRINT": "Compara escala relativa de titular, apoyo, CTA, firma, condición, foto y acentos; explica si el espacio negativo y la forma de marca sirven al concepto. Separa densidad verbal, visual y cromática. Los colores se seleccionan por función en el DS anclado: lima adicional preferente cuando aporta, no obligatorio ni reemplazo de verde oficial; secundarios según servicio. No impongas cuotas. Prueba negativa: una foto continua con logo, columna de texto, CTA y curva puede seguir pareciendo una diapositiva si los pesos compiten.",
+    "SPECIALIZED_REVIEW": "Contrasta el plano contra la intención seleccionada y una alternativa viable. Evalúa primera lectura, contribución de cada bloque, masa de texto, foto, logo, CTA, condición, vacío y gestos de marca como conjunto. No apruebes slide_pattern por ausencia de cajas; no apruebes focal_competition por tamaño tipográfico aislado; ante una debilidad material usa ADJUST y señala capas y acción. Evalúa lectura móvil como previsión, no medición humana. No penalices cantidad de colores ni total de palabras. Usa roles cromáticos del DS, sin exigir lima ni secundarios."
+}
+
+def chat_cognitive_context(pending, previous_qa=None):
+    """Sealed additive instruction, not a new role or altered canonical packet."""
+    stage = pending["stage"]
+    chain.require(stage in CHAT_COGNITIVE_GUIDANCE, "P5_CHAT_COGNITIVE_STAGE")
+    return chain.seal({"schema":"SALY_P5_CHAT_COGNITIVE_CONTEXT_V1",
+        "stage":stage,"request_sha256":pending["request"]["sha256"],
+        "instruction":CHAT_COGNITIVE_GUIDANCE[stage],
+        "previous_image_qa":deepcopy(previous_qa) if stage in
+        ("ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT","SPECIALIZED_REVIEW") else None,
+        "effect_authority":False})
+
+
+def chat_image_recovery_route(receipt):
+    """Use the actual validated findings, never a score or a layout/color quota."""
+    p = receipt["payload"]
+    chain.require(receipt == chain.seal(p) and p["state"] == "CORRECT", "P5_CHAT_RECOVERY_RECEIPT")
+    findings = [v for v in p["review"]["criteria"].values() if v["status"] != "PASS"]
+    if any(v["cause"] == "DESIGN" and v["status"] == "DEFECT" for v in findings):
+        return "RETURN_TO_ART_DIRECTION"
+    if any(v["status"] == "UNVERIFIED" or v["cause"] in ("UNKNOWN","CONTRACT","REFERENCE")
+           for v in findings):
+        return "DIAGNOSIS_REQUIRED"
+    return "CORRECT_RENDER"
+
+
+def chat_return_to_art(state, receipt):
+    """Reopen only art: preserve approved copy, strategy, sources and session budget."""
+    chain.require(state["schema"] == chain.COMPOSITION_STATE and
+        chain.replay(state)["stage"] == "IMAGE_PROMPT" and
+        chat_image_recovery_route(receipt) == "RETURN_TO_ART_DIRECTION", "P5_CHAT_ART_RETURN_REQUIRED")
+    trial=deepcopy(state)
+    for key in ("exploration_response","selection_response"):
+        trial["answers"].pop(key)
+    trial["attempts"]=[]
+    chain.require(chain.replay(trial)["stage"] == "ART_EXPLORATION_V3", "P5_CHAT_ART_RETURN_DRIFT")
+    return trial
+
+
 def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final_bytes):
     """Bind the deliverable to the accepted session and actual bytes, without storage.
     
@@ -427,13 +477,35 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
     chain.require(replayed["stage"] == "IMAGE_PROMPT", "P5_CHAT_DELIVERY_PROMPT_REQUIRED")
     prompt = replayed["result"]
     previous = None
+    previous_prompt = None
+    enhanced_history = any("creative_state" in row for row in history)
+    chain.require(not enhanced_history or all("creative_state" in row for row in history),
+                  "P5_CHAT_DELIVERY_INCOMPLETE_CREATIVE_HISTORY")
     for i, row in enumerate(history, 1):
         h, q, r = (row[k] for k in ("handoff","qa_request","qa_receipt"))
         chain.require(all(x == chain.seal(x["payload"]) for x in (h,q,r)),
                       "P5_CHAT_DELIVERY_SEAL_DRIFT")
         hp, qp, rp = h["payload"],q["payload"],r["payload"]
+        pinned_prompt = prompt
+        if "creative_state" in row:
+            pinned = row["creative_state"]
+            checked = chain.replay(pinned)
+            chain.require(checked["stage"] == "IMAGE_PROMPT" and pinned["schema"] == chain.COMPOSITION_STATE
+                          and all(pinned[k] == state[k] for k in ("request","sources","prior_families","copy_history","copy_correction"))
+                          and all(pinned["answers"][k] == state["answers"][k] for k in chain.ANSWER_KEYS[:3]),
+                          "P5_CHAT_DELIVERY_CREATIVE_STATE_DRIFT")
+            pinned_prompt = checked["result"]
+            chain.require(i != len(history) or pinned == state, "P5_CHAT_DELIVERY_FINAL_PLAN_DRIFT")
+            if previous is not None:
+                route = chat_image_recovery_route(previous)
+                if route == "RETURN_TO_ART_DIRECTION":
+                    chain.require(pinned_prompt["payload"]["prompt"] != previous_prompt["payload"]["prompt"],
+                                  "P5_CHAT_DELIVERY_RECOVERY_ROUTE_DRIFT")
+                else:
+                    chain.require(route == "CORRECT_RENDER" and pinned_prompt == previous_prompt,
+                                  "P5_CHAT_DELIVERY_RECOVERY_ROUTE_DRIFT")
         chain.require(hp["context_scope"] == "CHAT_ONLY_NON_EFFECT" and hp["execution_id"] == session_id
-                      and hp["image_attempt"] == i and hp["image_prompt"] == prompt
+                      and hp["image_attempt"] == i and hp["image_prompt"] == pinned_prompt
                       and hp["previous_qa_receipt"] == previous
                       and hp["previous_qa_sha256"] == (previous["sha256"] if previous else None)
                       and qp["handoff_sha256"] == h["sha256"]
@@ -447,6 +519,7 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
                       and rp["effect_authority"] is False,
                       "P5_CHAT_DELIVERY_HISTORY_DRIFT")
         previous = r
+        previous_prompt = pinned_prompt
     qa = previous
     technical = qa["payload"]["technical"]
     chain.require(technical == chain.seal(technical["payload"]), "P5_CHAT_DELIVERY_TECHNICAL_DRIFT")
@@ -510,29 +583,47 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
         if flexible_copy is None and prior_families is None:
             prior_families = []
         state = chain.start(text, recovery=True, flexible_copy=bool(flexible_copy), prior_families=prior_families)
-        for _ in range(40):
-            pending = chain.replay(state)
-            stage = pending["stage"]
-            if stage == "BLOCKED":
-                return result("BLOCKED", terminal=pending["result"]), 1
-            if stage == "IMAGE_PROMPT":
-                prompt = pending["result"]
-                trace.append({"stage": stage, "role": "DETERMINISTIC_PROMPT_BUILDER",
-                              "result_sha256": prompt["sha256"]})
-                break
-            request = pending["request"]
-            role = NATIVE_CHAT_ROLES.get(stage)
-            chain.require(role is not None and request["payload"]["role"] == role,
-                          "P5_CHAT_STAGE_ROLE_DRIFT")
-            event = {"stage": stage, "role": role, "request_sha256": request["sha256"],
-                     "state": "CONSUMER_REQUESTED"}
-            trace.append(event)
-            response = consume_stage(deepcopy(pending))
-            event["response_sha256"] = chain.seal(response)["sha256"]
-            nxt = chain.answer(state, response)
-            event.update(state="RESPONSE_ACCEPTED", next_stage=nxt["stage"])
-        else:
-            return result("BLOCKED", code="P5_CHAT_COGNITIVE_LIMIT"), 1
+        enhanced = state["schema"] == chain.COMPOSITION_STATE
+        cognitive_used = 0
+        art_used = 0
+
+        def plan(previous_qa=None):
+            nonlocal cognitive_used, art_used
+            while cognitive_used < 40:
+                pending = chain.replay(state)
+                stage = pending["stage"]
+                if stage == "BLOCKED":
+                    return pending
+                if stage == "IMAGE_PROMPT":
+                    trace.append({"stage":stage,"role":"DETERMINISTIC_PROMPT_BUILDER",
+                                  "result_sha256":pending["result"]["sha256"]})
+                    return pending
+                request = pending["request"]
+                role = NATIVE_CHAT_ROLES.get(stage)
+                chain.require(role is not None and request["payload"]["role"] == role,
+                              "P5_CHAT_STAGE_ROLE_DRIFT")
+                if enhanced and stage == "ART_BLUEPRINT":
+                    chain.require(art_used < chain.BLUEPRINT_REVIEW_MAX_ATTEMPTS,"P5_CHAT_ART_BUDGET_EXHAUSTED")
+                    art_used += 1
+                cognitive_used += 1
+                event = {"stage":stage,"role":role,"request_sha256":request["sha256"],
+                         "state":"CONSUMER_REQUESTED"}
+                trace.append(event)
+                consumer_packet=deepcopy(pending)
+                if enhanced:
+                    guidance=chat_cognitive_context(pending,previous_qa)
+                    consumer_packet["cognitive_context"]=guidance
+                    event["cognitive_context_sha256"]=guidance["sha256"]
+                response=consume_stage(consumer_packet)
+                event["response_sha256"]=chain.seal(response)["sha256"]
+                nxt=chain.answer(state,response)
+                event.update(state="RESPONSE_ACCEPTED",next_stage=nxt["stage"])
+            raise ValueError("P5_CHAT_COGNITIVE_LIMIT")
+
+        planned=plan()
+        if planned["stage"] == "BLOCKED":
+            return result("BLOCKED",terminal=planned["result"]),1
+        prompt=planned["result"]
         if stop_before_image:
             return result("IMAGE_PROMPT_READY", image_prompt=prompt), 0
 
@@ -561,7 +652,10 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             trace.append(qa_event)
             response = judge_image(deepcopy(request), final_bytes, logo_bytes)
             receipt = native_image_qa_accept(handoff, logo_bytes, source_bytes, request, response)
-            history.append({"handoff": handoff, "qa_request": request, "qa_receipt": receipt})
+            row={"handoff":handoff,"qa_request":request,"qa_receipt":receipt}
+            if enhanced:
+                row["creative_state"]=deepcopy(state)
+            history.append(row)
             qa_event.update(qa_sha256=receipt["sha256"], state=receipt["payload"]["state"])
             if receipt["payload"]["state"] == "REVIEW_ACCEPTED_CANDIDATE":
                 delivery = prepare_chat_delivery(sid, state, trace, history, source_bytes, final_bytes)
@@ -570,6 +664,21 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                               final_image_sha256=normalization["final_sha256"],
                               delivery_receipt=delivery, delivery_attested=False), 0
             prior = receipt
+            if enhanced and attempt < MAX_ATTEMPTS:
+                route=chat_image_recovery_route(receipt)
+                qa_event["recovery_route"]=route
+                if route == "DIAGNOSIS_REQUIRED":
+                    return result("BLOCKED",code="P5_CHAT_RECOVERY_DIAGNOSIS_REQUIRED"),1
+                if route == "RETURN_TO_ART_DIRECTION":
+                    chain.require(art_used < chain.BLUEPRINT_REVIEW_MAX_ATTEMPTS,"P5_CHAT_ART_BUDGET_EXHAUSTED")
+                    state=chat_return_to_art(state,receipt)
+                    planned=plan(receipt)
+                    if planned["stage"] == "BLOCKED":
+                        return result("BLOCKED",terminal=planned["result"]),1
+                    new_prompt=planned["result"]
+                    chain.require(new_prompt["payload"]["prompt"] != prompt["payload"]["prompt"],
+                                  "P5_CHAT_ART_REPLAN_UNCHANGED")
+                    prompt=new_prompt
         return result("BLOCKED", code="P5_NATIVE_IMAGE_BUDGET_EXHAUSTED"), 1
     except (ValueError, KeyError, TypeError, IndexError, AttributeError, OSError) as exc:
         return result("BLOCKED", code=str(exc)), 1

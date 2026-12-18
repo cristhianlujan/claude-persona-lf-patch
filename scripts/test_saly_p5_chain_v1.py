@@ -2336,6 +2336,74 @@ class P5RunTest(unittest.TestCase):
         out,rc=run_native_chat_session(REQUEST,consume_stage=consume_accent,stop_before_image=True)
         self.assertEqual((rc,out["status"]),(0,"IMAGE_PROMPT_READY"),out.get("code"))
         self.assertIn("#B8F227 con texto #0F1E2E",out["image_prompt"]["payload"]["prompt"])
+        # V4 native chat integration: tests use synthetic bytes/findings, not an ad or
+        # independent model. The canonical requests remain unchanged.
+        import hashlib, struct, zlib
+        from unittest.mock import patch
+        import saly_p5_executor_v1 as executor
+        from saly_creative_cognition_v44 import QUESTIONS
+        def png(v):
+            def chunk(k,d):
+                return struct.pack(">I",len(d))+k+d+struct.pack(">I",zlib.crc32(k+d))
+            w,h=1080,1350
+            return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress((b"\x00"+bytes([v,v,v])*w)*h))+chunk(b"IEND",b"")
+        imgs=[png(220),png(230)]
+        for mode in ("design","render","unknown","unchanged"):
+            with self.subTest(mode=mode):
+                seen=[]; guidance=[]; generated=[]
+                def consume_v4(pending):
+                    g=pending["cognitive_context"]
+                    self.assertEqual(g,seal(g["payload"]))
+                    self.assertEqual(g["payload"]["request_sha256"],pending["request"]["sha256"])
+                    stage=pending["stage"]; seen.append(stage); guidance.append(g)
+                    selected=accent if generated and mode=="design" else a
+                    r=copy.deepcopy(selected[stage]);r["request_sha256"]=pending["request"]["sha256"]
+                    return r
+                def gen(h,_):
+                    generated.append(h)
+                    return imgs[len(generated)-1]
+                def judge(q,_,__):
+                    x=q["payload"]
+                    criteria={k:dict(status="PASS",observation="Observación sintética contractual.",
+                       region="Área de prueba contractual.",cause=None,confidence=None,correction=None,
+                       evidence_refs=[x["image_sha256"]]) for k in QUESTIONS}
+                    criteria["REFERENCE_FIDELITY"]["evidence_refs"].append(x["references"][0]["sha256"])
+                    if len(generated)==1:
+                        criteria["COMPOSITION"].update(status="UNVERIFIED" if mode=="unknown" else "DEFECT",
+                           cause="UNKNOWN" if mode=="unknown" else "RENDER" if mode=="render" else "DESIGN",
+                           confidence="UNKNOWN" if mode=="unknown" else "CONFIRMED",
+                           correction="Corregir la causa del hallazgo sintético.")
+                    return dict(schema="SALY_P5_NATIVE_IMAGE_QA_RESPONSE_V1",request_sha256=q["sha256"],image_sha256=x["image_sha256"],
+                       criteria=criteria,observed_texts=x["expected_texts"],unexpected_texts=[])
+                def logo(h,_):
+                    return seal({"logo_sha256":h["payload"]["logo_attachment"]["sha256"]})
+                with patch.object(executor,"native_logo_preflight",side_effect=logo):
+                    out,rc=executor.run_native_chat_session(REQUEST,consume_stage=consume_v4,generate_image=gen,
+                       judge_image=judge,logo_bytes=b"synthetic")
+                self.assertEqual(seen.count("COPY"),1)
+                self.assertEqual(seen.count("LANGUAGE_REVIEW"),1)
+                self.assertEqual(seen.count("STRATEGY"),1)
+                if mode=="unknown":
+                    self.assertEqual((rc,out["code"],len(generated)),(1,"P5_CHAT_RECOVERY_DIAGNOSIS_REQUIRED",1))
+                elif mode=="unchanged":
+                    self.assertEqual((rc,out["code"],len(generated)),(1,"P5_CHAT_ART_REPLAN_UNCHANGED",1))
+                else:
+                    self.assertEqual((rc,out["status"]),(0,"READY_FOR_CHAT_DELIVERY"),out.get("code"))
+                    self.assertEqual(len(generated),2)
+                    h0,h1=[h["payload"] for h in generated]
+                    self.assertEqual(h0["execution_id"],h1["execution_id"])
+                    self.assertEqual(h1["image_attempt"],2)
+                    self.assertEqual(h1["previous_qa_receipt"],out["image_qa_history"][0]["qa_receipt"])
+                    self.assertEqual(h0["image_prompt"]!=h1["image_prompt"],mode=="design")
+                    self.assertEqual(seen.count("ART_EXPLORATION_V3"),2 if mode=="design" else 1)
+                    self.assertEqual(out["delivery_receipt"]["payload"]["attempts"],2)
+                    self.assertFalse(out["delivery_attested"])
+                    if mode=="design":
+                        self.assertTrue(any(g["payload"]["previous_image_qa"] for g in guidance))
+                        bad=copy.deepcopy(out["image_qa_history"]);bad[0]["creative_state"]=bad[1]["creative_state"]
+                        with self.assertRaisesRegex(ValueError,"P5_CHAT_DELIVERY_HISTORY_DRIFT"):
+                            executor.prepare_chat_delivery(out["session_id"],out["state"],out["trace"],bad,imgs[1],imgs[1])
+        print("SALY_CHAT_V4_COGNITIVE_RECOVERY: DESIGN/RENDER/UNKNOWN/UNCHANGED")
         print("SALY_COMPOSITION_V4_DS049_READBACK",payload["composition_check"],"CTA_ACCENT_FILLED; 4_BACKDROPS; 5_REJECTED")
 
     def test_negative_advertising_copy_examples(self):

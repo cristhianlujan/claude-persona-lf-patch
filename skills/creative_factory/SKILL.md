@@ -132,6 +132,20 @@ Las sesiones nuevas V4 consumen el manifiesto canónico `saly_design_tokens_v049
 
 La libertad previa de fondos es una decisión histórica de V4 con v0.4.8, no una autorización para alterar v0.4.9; cambiarla requiere sucesión del estándar por ruta gobernada. Se conserva el replay V4 histórico por hash, y V1–V3 siguen en v0.4.8.
 
+#### Aprendizaje transversal de la prueba publicitaria V4 (chat candidato)
+
+Aplicar en el consumidor de cada rol nativo el contexto complementario sellado `SALY_P5_CHAT_COGNITIVE_CONTEXT_V1` que entrega el ejecutor junto a la solicitud canónica. Se vincula al hash del request y, cuando se reabre arte, al recibo QA real anterior. No altera el contrato de respuesta, los pines históricos ni el manifiesto. No acredita consumo del modelo por sí solo.
+
+| Habilidad existente | Criterio de comparación y prueba negativa |
+|---|---|
+| Copywriter / UX Writer | Evaluar aporte, distribución semántica, redundancia y secuencia por rol. Malo: descartar copy por su total de palabras aun cuando titular, momento, CTA y condición sean necesarios. Distinguir esfuerzo verbal de densidad visual todavía no observable. |
+| Estrategia / selección | Comparar qué entiende el público, qué comunica la imagen y qué alternativa supera a otra. Malo: elegir dos variantes nominalmente distintas que mantienen la misma distribución de masa y foco, o afirmar diversidad sin historial. |
+| Dirección artística | Contrastar peso relativo de texto, foto, CTA, logo, condición, vacío y gestos de marca. Malo: llenar espacio libre, dar igual protagonismo a todo o imponer una plantilla; no se prohíbe ningún recurso por su nombre. El lima es un acento adicional preferente, no sustituto ni obligación; secundarios según servicio, sin cambiar fondos y tokens vigentes. |
+| Juez preventivo | Comparar plano contra intención y alternativa viable. Malo: aprobar apariencia anti-PPT solo porque no se ven cajas; aprobar foco únicamente por escala tipográfica; confundir legibilidad prevista con prueba humana. Si el defecto es material, ADJUST con capas, evidencia y acción; conservar los controles existentes. |
+| Juez visual posterior | Mantener criterios y recibo existentes sobre los bytes efectivos; diagnosticar DESIGN frente a RENDER/TRANSPORT y no inventar certeza. No convertir porcentaje de PASS en eficacia comercial. |
+
+En el mismo chat V4, si el QA validado devuelve CORRECT con un DEFECT de causa DESIGN, retomar exploración/selección de arte, blueprint y juez preventivo antes de otra generación. Preservar copy, estrategia, fuentes, sesión, recibo y presupuestos globales (hasta tres imágenes, tres blueprints y 40 respuestas cognitivas); no reiniciar, cambiar CTA por cuota ni reiterar un prompt artístico idéntico. Si solo falla el render, conservar el plan y reenviar hallazgos. Si falta diagnóstico verificable (UNKNOWN, CONTRACT, REFERENCE o UNVERIFIED sin defecto DESIGN), bloquear antes de otro render. Registrar cada plan aceptado y sus hashes en el historial para validar el linaje durante la entrega; no confundir entrega candidata con publicación. Rutas V1–V3 y gobernada no se amplían. Las pruebas de transporte y recuperación usan respuestas e imágenes sintéticas; requieren todavía verificación con consumidores reales.
+
 #### Paleta publicitaria histórica P5 (V4 con v0.4.8; no vigente para sesiones nuevas)
 
 - Identidad: verde marca #00C853, acción #008200 (texto blanco #FFFFFF sobre acción sólida); lima eléctrico #B8F227 como acento preferente general/adelantos; navy #0F1E2E para contraste, confianza y fondos institucionales; blanco y tecnológico #F6F8FA como neutros disponibles.
