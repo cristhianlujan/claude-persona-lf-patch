@@ -84,6 +84,10 @@ class P5RunTest(unittest.TestCase):
         candidate = run.start("Explica el adelanto", snapshot)
         identity = run.chain_packet(candidate)["payload"]["identity"]
         self.assertEqual(identity["manifest_revision"], "0.4.9")
+        future = copy.deepcopy(snapshot)
+        future["version"] = "0.4.10"
+        future["manifest"]["$extensions"]["saly.advertising"].update(version="0.4.10", parent="0.4.9")
+        self.assertEqual(run.chain_packet(run.start("Explica el adelanto", future))["payload"]["identity"]["manifest_revision"], "0.4.10")
         self.assertEqual(identity["art_direction"]["backdrop_roles"], ["white", "tech"])
         self.assertEqual(identity["art_direction"]["p05_restrictions"]["campaign_secondary_max"], 1)
         self.assertEqual(len(set(identity["colors"].values())), 17)

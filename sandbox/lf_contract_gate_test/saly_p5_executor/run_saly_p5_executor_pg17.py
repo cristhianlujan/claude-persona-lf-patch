@@ -223,6 +223,24 @@ def main():
     receipt, code = via_issue({"schema_version": executor.RUN_SCHEMA, "request_text": text})
     check("begin_recorded", code == 0 and receipt["status"] == "RECORDED", receipt)
     xid = receipt["execution_id"]
+    # A future registered candidate is picked by a new run, while this run retains 0.4.9.
+    future = deepcopy(snapshot["manifest"])
+    future["$extensions"]["saly.advertising"].update(version="0.4.10", parent="0.4.9")
+    psql(f"""INSERT INTO visual.standard_versions(standard_id,brand_code,kind,version,parent_version_id,manifest_json,state)
+      SELECT standard_id,'SALY','BRAND','0.4.10',id,{lit(future)},'DRAFT' FROM visual.standard_versions WHERE version='0.4.9';
+      INSERT INTO saly.creative_context_sets(project_id,code,version_label,mode,state,provenance)
+      SELECT p.id,'SALY_P4_CANDIDATE_CTX',v.version,'EXPLORE','DRAFT',
+        jsonb_build_object('standard_version_id',v.id,'manifest_sha256',v.manifest_sha256)::text
+      FROM saly.proyecto p CROSS JOIN visual.standard_versions v WHERE v.version='0.4.10';
+      INSERT INTO saly.creative_context_tokens(context_set_id,identity_version_id,role,value_sha256)
+      SELECT c.id,v.id,'OFFICIAL',encode(extensions.digest(v.value_json::text,'sha256'),'hex')
+      FROM saly.creative_context_sets c CROSS JOIN saly.identity_versions v WHERE c.version_label='0.4.10';""")
+    new_caller = dict(CALLER, run_id="777000112")
+    check("unadmitted_draft_is_not_current", rpc("lf_saly_p5_context_v1", lit(new_caller))[1]["snapshot"]["version"] == "0.4.9")
+    psql("UPDATE visual.standard_versions SET state='CANDIDATE' WHERE version='0.4.10';")
+    latest = rpc("lf_saly_p5_context_v1", lit(new_caller))[1]["snapshot"]
+    check("new_run_resolves_latest_numeric_revision", latest["version"] == "0.4.10")
+    check("existing_run_remains_pinned", rpc("lf_saly_p5_context_v1", lit(CALLER))[1]["snapshot"] == snapshot)
     again, _ = via_issue({"schema_version": executor.RUN_SCHEMA, "request_text": text})
     check("begin_same_run_is_replay", again.get("result") == "REPLAY_EXISTING_EXECUTION" and again["execution_id"] == xid, again)
 

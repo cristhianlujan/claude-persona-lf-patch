@@ -115,7 +115,8 @@ def p5_database_identity(snapshot, *, logo_asset):
     require(isinstance(snapshot, dict) and set(snapshot) ==
             {"brand", "version", "standard_version_id", "context_id", "manifest_sha256",
              "manifest", "mode", "channel"}, "P5_DB_IDENTITY_FIELDS")
-    require(snapshot["brand"] == "SALY" and snapshot["version"] == "0.4.9"
+    require(snapshot["brand"] == "SALY" and isinstance(snapshot["version"], str)
+            and re.fullmatch(r"[0-9]{1,6}[.][0-9]{1,6}[.][0-9]{1,6}", snapshot["version"])
             and snapshot["mode"] == "EXPLORE" and snapshot["channel"] == "SOCIAL"
             and type(snapshot["standard_version_id"]) is int and snapshot["standard_version_id"] > 0
             and type(snapshot["context_id"]) is int and snapshot["context_id"] > 0

@@ -3,6 +3,7 @@ No production fallback; no implicit activation; no credential or network setup.
 A resolution is not a generation receipt or authorization to render.
 """
 import json
+import re
 
 def resolve(conn, *, mode, channel, audience, device, target, version_id=None, context_id=None):
     with conn.cursor() as cur:
@@ -137,7 +138,10 @@ def advertising_direction(manifest):
                        "channel", "direction", "palette_roles", "backdrop_roles", "cta_accent_roles"}
     if (not isinstance(value, dict) or set(value) != expected_fields
             or value["schema"] != "saly.advertising_direction.v1"
-            or value["version"] != "0.4.9" or value["parent"] != "0.4.8"
+            or not isinstance(value["version"], str) or not isinstance(value["parent"], str)
+            or not re.fullmatch(r"[0-9]{1,6}[.][0-9]{1,6}[.][0-9]{1,6}", value["version"])
+            or not re.fullmatch(r"[0-9]{1,6}[.][0-9]{1,6}[.][0-9]{1,6}", value["parent"])
+            or tuple(map(int, value["version"].split("."))) <= tuple(map(int, value["parent"].split(".")))
             or value["scope"] != "CANDIDATE_NON_EFFECT" or value["effect_authority"] is not False
             or value["channel"] != "SOCIAL"):
         raise ValueError("SALY_ADVERTISING_SCOPE_INVALID")
