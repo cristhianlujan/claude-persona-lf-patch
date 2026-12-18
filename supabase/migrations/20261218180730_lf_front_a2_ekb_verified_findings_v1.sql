@@ -114,10 +114,10 @@ DECLARE
     "descripcion": "PASE rechazó el fixture histórico después de añadir el puerto A2 porque la fuente completa cambió, aunque el receptor y los frames probados eran idénticos.",
     "causa_raiz": "La guarda histórica fija el SHA del script completo; una extensión legítima posterior al receptor modifica esa huella sin modificar los frames históricos.",
     "prevencion": "Conservar la huella histórica y añadir solo la del sucesor revisado, tras aplicar el parche original y comprobar las líneas exactas. Verificar negativa de fuente alterada; no sustituir la huella anterior ni relajar la guarda.",
-    "validacion": "git apply --check del parche original PASS; SHA parche 55129fda659b74776b4f612ffa872d1fc6fa35db548aca94186a271d0d26d8a9; frames 2175/2220 exactos; huella de script d906ba36324bac05047d84467e6f5558774732f6e6b0e56b3259b79ef44b64dc; PASE terminal del sucesor pendiente al registrar preparación.",
+    "validacion": "git apply --check del parche original PASS; SHA parche 55129fda659b74776b4f612ffa872d1fc6fa35db548aca94186a271d0d26d8a9; frames 2175/2220 exactos; huella de script d906ba36324bac05047d84467e6f5558774732f6e6b0e56b3259b79ef44b64dc; PASE R50356938884 job 155348646379 SUCCESS, LF_TRACKING_BOOTSTRAP_PASS.",
     "source_context": "A2 32a2bae8; corrección bdd96170; compatibilidad ensayada en checkout aislado.",
     "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50356089741/job/155345685225",
-    "evidencia": "test_tracking_subprocess_pre_admission falla línea 48; PG17 exact claim ya PASS. git apply --check y cotejo manual de líneas en fuente A2; se agrega solo SHA exacto y se mantiene histórico cedc50b6."
+    "evidencia": "test_tracking_subprocess_pre_admission falla línea 48; PG17 exact claim ya PASS. git apply --check y cotejo manual de líneas en fuente A2; se agrega solo SHA exacto y se mantiene histórico cedc50b6; PASE R50356938884 terminal SUCCESS."
   }
 ]$frontajson$::jsonb;
 BEGIN
