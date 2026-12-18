@@ -1,4 +1,4 @@
--- A3 new subject: two verified pre-admission transport lessons. Data only.
+-- A3 new subject: three verified transport and PASE lessons. Data only.
 -- Reuse #6108: exact Train authority, public writer and event readback; no DDL.
 BEGIN;
 DO $learning$
@@ -50,6 +50,29 @@ DECLARE
     "source_context": "Caso nuevo A3; scripts/lf_profile_native_resume.py:518; mismo padre e hija.",
     "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50394064791",
     "evidencia": "SKILL_STEP_BATCH_INVALID (#6119) antes de modificar ledger; #6120 registró nueve pasos por la ruta acotada, readback 26/39."
+  },
+  {
+    "consumer_role": [
+      "GPT_NATIVE",
+      "CLAUDE_NATIVE"
+    ],
+    "lote_origen": "HARNESS-FRENTE-A3-NUEVO",
+    "root_cause_family": "R5_EROSION_PROCESO",
+    "categoria": "CI",
+    "severidad": "Medium",
+    "lifecycle_phase": "VALIDATION",
+    "detectability": "LOUD_EARLY",
+    "pr": "#6123",
+    "codigo": "HARNESS-PASE-BASE-MANIFEST-EXACT-HEAD-001",
+    "patron": "BLOCK_CI_CHANGESET_MANIFEST_EXACT_HEAD_READ when current main contains a manifest absent from a pinned candidate head",
+    "titulo": "Sincronizar main antes de PASE preservando exactamente el write plan",
+    "descripcion": "PASE #6123 R50395298352 rechazó la lectura exacta de un manifest SALY publicado después de la base fijada de la skill, aunque el candidato había escrito sus 18 archivos correctos.",
+    "causa_raiz": "La base de PASE ya apuntaba a main 28e99136 pero el candidato mantenía la base c30a3945; la comparación refería un manifest de main ausente del HEAD del candidato.",
+    "prevencion": "Inspeccionar el diff entre la base fijada y main actual, integrar main por merge sin rebase si no existe solapamiento, conservar los blobs aprobados y verificar el delta exacto antes del nuevo PASE.",
+    "validacion": "R50395298352 job155483596275 BLOCK_CI_CHANGESET_MANIFEST_EXACT_HEAD_READ; merge 327c2ef5 preservó 18/18 blobs con diff contra 28e99136; PASE R50395618348 SUCCESS.",
+    "source_context": "A3 caso nuevo, #6123; no cambio al write plan congelado ni a SALY.",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50395298352/job/155483596275",
+    "evidencia": "LF_PLAN_BASE_SHA 28e99136dbfdc906fd6d89cb06013821844ab986; LF_PLAN_HEAD_SHA c09c897c90986180cc5899d44c42c557712479fe; BLOCK_CI_CHANGESET_MANIFEST_EXACT_HEAD_READ:sandbox/lf_contract_gate_test/changesets/saly-p5-recovery-r01-r02.json; PASE de 327c2ef5 SUCCESS."
   }
 ]$lessons$::jsonb;
 BEGIN
@@ -64,10 +87,10 @@ BEGIN
  THEN RAISE EXCEPTION 'GOVERNANCE_APPROVAL_D07_EKB_TRAIN_REQUIRED' USING HINT='Recover the authorized Train execution for this migration.'; END IF;
 
  -- Deterministic preflight before any write: complete packet and unique codes/patterns.
- IF jsonb_array_length(records)<>2 OR
-   (SELECT count(DISTINCT r->>'codigo') FROM jsonb_array_elements(records) r)<>2 OR
-   (SELECT count(DISTINCT r->>'patron') FROM jsonb_array_elements(records) r)<>2
- THEN RAISE EXCEPTION 'API_DATA_CONTRACT_D07_EKB_PROOF_REQUIRED' USING HINT='Reconcile the two verified A3 native transport lessons with the original packet.'; END IF;
+ IF jsonb_array_length(records)<>3 OR
+   (SELECT count(DISTINCT r->>'codigo') FROM jsonb_array_elements(records) r)<>3 OR
+   (SELECT count(DISTINCT r->>'patron') FROM jsonb_array_elements(records) r)<>3
+ THEN RAISE EXCEPTION 'API_DATA_CONTRACT_D07_EKB_PROOF_REQUIRED' USING HINT='Reconcile the three verified A3 native transport and PASE lessons with the original packet.'; END IF;
 
  -- Lock in deterministic order and check all duplicate/conflict candidates before recording.
  FOR item IN SELECT r FROM jsonb_array_elements(records) r ORDER BY r->>'codigo'
