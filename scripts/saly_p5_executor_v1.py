@@ -223,7 +223,15 @@ def native_logo_preflight(handoff, logo_bytes):
                        "dispatch_attested": False, "effect_authority": False})
 
 
-def native_image_qa_request(handoff, logo_bytes, image_bytes):
+def _qa_questions(situations):
+    from saly_creative_cognition_v44 import QUESTIONS
+    if not situations:
+        return deepcopy(QUESTIONS)
+    from saly_creative_situations_v1 import IMAGE_QA_EXTRA
+    return {**deepcopy(QUESTIONS), **IMAGE_QA_EXTRA}
+
+
+def native_image_qa_request(handoff, logo_bytes, image_bytes, situations=False):
     """Prepare the existing judge's criteria for actual bytes, not a renderer receipt."""
     from saly_creative_cognition_v44 import native_image_normalize, QUESTIONS
     logo_receipt = native_logo_preflight(handoff, logo_bytes)
@@ -256,7 +264,7 @@ def native_image_qa_request(handoff, logo_bytes, image_bytes):
                        "image_sha256": image_sha, "technical": tech,
                        "image_prompt": deepcopy(p["image_prompt"]),
                        "references": [{"sha256": p["logo_attachment"]["sha256"], "kind": "OFFICIAL_LOGO"}],
-                       "questions": deepcopy(QUESTIONS), "expected_texts": deepcopy(prompt["texts"]),
+                       "questions": _qa_questions(situations), "expected_texts": deepcopy(prompt["texts"]),
                        "instruction": "Inspecciona el PNG final vinculado por image_sha256 y el logo de referencia. Evalúa los criterios existentes; "
                                       "transcribe los textos visibles y registra cualquier literal extra o ausente. "
                                       "No afirmes que el generador recibió el prompt exacto o el logo solo por la imagen. "
@@ -267,10 +275,10 @@ def native_image_qa_request(handoff, logo_bytes, image_bytes):
                        "effect_authority": False})
 
 
-def native_image_qa_accept(handoff, logo_bytes, image_bytes, request, response):
+def native_image_qa_accept(handoff, logo_bytes, image_bytes, request, response, situations=False):
     """Recompute byte evidence, reuse the visual judge validator; never certify dispatch."""
     from saly_creative_cognition_v44 import validate_visual_findings, exact
-    chain.require(request == native_image_qa_request(handoff, logo_bytes, image_bytes),
+    chain.require(request == native_image_qa_request(handoff, logo_bytes, image_bytes, situations),
                   "P5_NATIVE_QA_REQUEST_DRIFT")
     p = request["payload"]
     exact(response, p["response_fields"], "P5_NATIVE_QA_RESPONSE_FIELDS")
@@ -278,7 +286,7 @@ def native_image_qa_accept(handoff, logo_bytes, image_bytes, request, response):
                   and response["request_sha256"] == request["sha256"]
                   and response["image_sha256"] == p["image_sha256"], "P5_NATIVE_QA_BINDING")
     defects = validate_visual_findings(response["criteria"], p["image_sha256"],
-                                      p["technical"]["sha256"], p["references"])
+                                      p["technical"]["sha256"], p["references"], p["questions"])
     for key in ("observed_texts", "unexpected_texts"):
         chain.require(isinstance(response[key], list) and all(isinstance(x, str) and x.strip()
                       for x in response[key]), "P5_NATIVE_QA_TEXT_FIELDS")
@@ -666,7 +674,7 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             source_bytes = generate_image(deepcopy(handoff), logo_bytes)
             if isinstance(source_bytes, bytes):
                 event.update(state="BYTES_RETURNED", source_sha256=hashlib.sha256(source_bytes).hexdigest())
-            request = native_image_qa_request(handoff, logo_bytes, source_bytes)
+            request = native_image_qa_request(handoff, logo_bytes, source_bytes, situations)
             final_bytes, normalization = native_image_normalize(source_bytes, handoff["payload"]["dimensions"])
             chain.require(request["payload"]["technical"]["payload"]["normalization"] == chain.seal(normalization),
                           "P5_NATIVE_NORMALIZATION_DRIFT")
@@ -679,7 +687,7 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                         "request_sha256": request["sha256"], "state": "CONSUMER_REQUESTED"}
             trace.append(qa_event)
             response = judge_image(deepcopy(request), final_bytes, logo_bytes)
-            receipt = native_image_qa_accept(handoff, logo_bytes, source_bytes, request, response)
+            receipt = native_image_qa_accept(handoff, logo_bytes, source_bytes, request, response, situations)
             row={"handoff":handoff,"qa_request":request,"qa_receipt":receipt}
             if enhanced:
                 row["creative_state"]=deepcopy(state)

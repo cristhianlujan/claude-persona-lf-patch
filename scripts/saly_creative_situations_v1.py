@@ -239,7 +239,8 @@ Si una falla es del texto (titular, cuerpo, acción o condición) y no del plano
 
 
 def compact_context(stage, seal):
-    note = {"ART_BLUEPRINT": BLUEPRINT_COMPACT, "SPECIALIZED_REVIEW": REVIEW_COMPACT}[stage]
+    note = {"ART_BLUEPRINT": BLUEPRINT_COMPACT + "\n" + CTA_AND_LEGAL,
+            "SPECIALIZED_REVIEW": REVIEW_COMPACT + "\n" + CTA_AND_LEGAL}[stage]
     return seal({"schema": "SALY_P5_OUTPUT_COMPACTION_V1", "stage": stage, "instruction": note,
                  "effect_authority": False})
 
@@ -288,3 +289,28 @@ def check_judge_copy_return(ret, review_response, art_response):
     text_layers = {l["id"] for l in art_response["layers"] if l.get("copy_keys")}
     _require(bool(set(facet["layer_ids"]) & text_layers), "SIT_JUDGE_RETURN_NOT_A_TEXT_LAYER")
     return facet
+
+
+# --- CTA and legal (owner, 19/12/2026, run 03: the CTA got lost; the legal looked like the body) ---
+# Brand direction (design tokens v0.4.9): CTA lime with navy text, or action green with white text.
+CTA_BUTTON_MODES = ("FILLED", "ACCENT_FILLED")
+CTA_AND_LEGAL = """La acción va como botón: cta_treatment FILLED (verde acción con texto blanco) o ACCENT_FILLED (lima con texto navy), según la dirección de marca; nunca solo texto (EDITORIAL).
+La condición legal (helper) va más chica que el cuerpo y sin más peso que el cuerpo: es la letra legal, no otro párrafo."""
+
+IMAGE_QA_EXTRA = {
+    "ACTION_VISIBLE": "¿La acción se ve como botón con forma propia y se distingue del resto del texto?",
+    "LEGAL_SECONDARY": "¿La condición legal se lee como letra legal: más chica y con menos peso que el cuerpo, sin competir con él?",
+}
+
+
+def check_cta_and_legal(art_response):
+    """Code check on the plan: CTA is a button; the legal is smaller and not heavier than the body."""
+    layers = {tuple(l.get("copy_keys") or []): l for l in art_response["layers"]}
+    cta = next((l for l in art_response["layers"] if l.get("kind") == "cta"), None)
+    _require(cta is not None, "SIT_CTA_LAYER_REQUIRED")
+    _require((cta.get("cta_treatment") or {}).get("mode") in CTA_BUTTON_MODES, "SIT_CTA_MUST_BE_BUTTON")
+    legal, body = layers.get(("helper",)), layers.get(("body",))
+    if legal is not None and body is not None:
+        _require(legal["text_layout"]["size_px"] < body["text_layout"]["size_px"]
+                 and legal["font_weight"] <= body["font_weight"], "SIT_LEGAL_NOT_SECONDARY")
+    return cta["cta_treatment"]["mode"]

@@ -6,6 +6,7 @@
     "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py": "SERVICE_RUNTIME",
     "sandbox_runs/saly_v04_final/saly_p5_situation_bank_v1.json": "RUNTIME_TESTING",
     "scripts/saly_creative_blueprint_handoff_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_creative_cognition_v44.py": "SERVICE_RUNTIME",
     "scripts/saly_creative_situations_v1.py": "SERVICE_RUNTIME",
     "scripts/saly_p5_chain_v1.py": "SERVICE_RUNTIME",
     "scripts/saly_p5_executor_v1.py": "SERVICE_RUNTIME",

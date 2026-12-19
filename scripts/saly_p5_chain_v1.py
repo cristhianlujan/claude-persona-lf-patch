@@ -276,6 +276,8 @@ def replay(state):
     history, cycle = [], None
     for i, row in enumerate(state["attempts"]):
         art = accept_blueprint(blueprint, row["art_response"], strategy, identity)
+        if chosen is not None:
+            _sit()["check_cta_and_legal"](row["art_response"])
         if "review_response" not in row:
             pending = review_blueprint_cycle(art, strategy, identity, history, specialized=True)
             return {"stage": "SPECIALIZED_REVIEW", "attempt": i + 1,

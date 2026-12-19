@@ -2309,6 +2309,12 @@ class P5RunTest(unittest.TestCase):
             "worker_today": "Llama a un familiar para que le preste algo hasta el pago.",
             "feeling": "Apuro y algo de vergüenza de tener que pedir.",
             "rationale": "Imprevisto del día, monto chico y hay que resolverlo ya."}
+        # The CTA is a button (brand direction) and the legal is smaller and not heavier than the body.
+        for row in art["layers"]:
+            if row["kind"] == "cta":
+                row["cta_treatment"] = {"mode": "FILLED", "radius_px": 44, "padding_x_px": 32, "stroke_px": 0}
+                row["color_roles"] = ["cta", "on_cta"]
+                row["instruction"] = "Botón verde acción con texto blanco, forma propia y clara."
         texts = dict(texts, headline="Se acabó el gas a media olla")
         a["COPY"]["copy"] = copy.deepcopy(texts)
         a["LANGUAGE_REVIEW"]["copy"] = copy.deepcopy(texts)
@@ -2476,6 +2482,56 @@ class P5RunTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("SIT_JUDGE_RETURN_NOT_A_TEXT_LAYER", out.get("code", ""))
         print("SALY_V5_COMPACT_AND_JUDGE_RETURN: PASS; SAME_PROMPT; JUDGE_TO_COPY; SCENE_ONLY_RETURN_REFUSED")
+
+    def test_situation_cta_button_and_legal_secondary(self):
+        """Run 03 (owner): the CTA got lost as plain text and the legal looked like the body."""
+        from saly_p5_executor_v1 import run_native_chat_session, _qa_questions
+        from saly_creative_cognition_v44 import QUESTIONS, validate_visual_findings
+        a, _ = self.situation_fixture()
+        def consume_with(answers):
+            def consume(pending):
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            return consume
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(a), stop_before_image=True, situations=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        self.assertIn("Botón de color sólido", out["image_prompt"]["payload"]["prompt"])
+        # A text-only CTA (what run 03 drew) is refused by code; the plan is asked again with the cause.
+        plain = copy.deepcopy(a)
+        for row in plain["ART_BLUEPRINT"]["layers"]:
+            if row["kind"] == "cta":
+                row["cta_treatment"] = {"mode": "EDITORIAL", "radius_px": 0, "padding_x_px": 0, "stroke_px": 0}
+                row["color_roles"] = ["cta"]
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(plain), stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("SIT_CTA_MUST_BE_BUTTON", out.get("code", ""))
+        self.assertTrue(any(e.get("cause") == "SIT_CTA_MUST_BE_BUTTON" for e in out["trace"]))
+        # The legal of run 03: heavier than the body and almost the same size.
+        heavy = copy.deepcopy(a)
+        for row in heavy["ART_BLUEPRINT"]["layers"]:
+            if row.get("copy_keys") == ["helper"]:
+                row["font_weight"] = 500
+                row["text_layout"].update(size_px=29, line_height_px=36)
+            if row.get("copy_keys") == ["body"]:
+                row["font_weight"] = 400
+                row["text_layout"].update(size_px=34, line_height_px=42)
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(heavy), stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("SIT_LEGAL_NOT_SECONDARY", out.get("code", ""))
+        # The image judge asks about the CTA and the legal on this route only.
+        q = _qa_questions(True)
+        self.assertEqual(set(q) - set(QUESTIONS), {"ACTION_VISIBLE", "LEGAL_SECONDARY"})
+        self.assertEqual(_qa_questions(False), QUESTIONS)
+        sha = "a" * 64
+        ok = {"status": "PASS", "observation": "Visible.", "region": "Zona baja.", "cause": None, "confidence": None,
+              "correction": None, "evidence_refs": [sha]}
+        crit = {k: dict(ok) for k in QUESTIONS}
+        with self.assertRaisesRegex(ValueError, "COGNITION_REVIEW_COVERAGE"):
+            validate_visual_findings(crit, sha, "b" * 64, [], q)
+        # The default route is unchanged: V4 still allows a text-only CTA.
+        v4, _ = self.composition_fixture()
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(v4), stop_before_image=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        print("SALY_V5_CTA_AND_LEGAL: PASS; BUTTON_REQUIRED; LEGAL_SECONDARY; IMAGE_QA_ASKS_BOTH; V4_UNCHANGED")
 
     def test_integrated_composition_candidate(self):
         """Real stage controls on synthetic answers; no independent cognitive result."""
