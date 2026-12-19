@@ -1,0 +1,58 @@
+{
+  "schema": "SALY_P5_SITUATION_BANK_V1",
+  "status": "CANDIDATE_OWNER_VALIDATED_LIST",
+  "validated_by_owner": "2026-12-19",
+  "effect_authority": false,
+  "product_principle": "El adelanto de sueldo es la billetera de emergencia para imprevistos del día a día que no estaban planificados: pasan de la noche a la mañana, son un monto chico y hay que resolverlos ya. Nunca se muestra para gastos planificados ni para pagar cuotas, deudas u otro préstamo.",
+  "quality_scale": [
+    {"level": 1, "code": "SITUACION_CONCRETA", "meaning": "Situación cotidiana concreta: la persona se ve reflejada sin pensar."},
+    {"level": 2, "code": "SITUACION_TRANSVERSAL", "meaning": "Situación genérica que sirve para todos; obliga a pensar un segundo, pero es útil."},
+    {"level": 3, "code": "METAFORA_OBJETO", "meaning": "Metáfora con un objeto de la categoría; menos fuerza."},
+    {"level": 4, "code": "METAFORA_ABSTRACTA", "meaning": "Metáfora abstracta sin situación; se descarta."}
+  ],
+  "situations": [
+    {"id": "SIT-TAXI", "kind": "MOMENTO", "name": "El taxi que no alcanza",
+     "moment": "Va en el taxi y al llegar se da cuenta de que no le alcanza para pagar.",
+     "today": "Llama a alguien: deposítame ahorita.", "source": "Entrevista de campo del dueño (literal)."},
+    {"id": "SIT-GAS", "kind": "MOMENTO", "name": "El balón de gas que se acaba",
+     "moment": "Se acaba el gas justo cuando hay que cocinar.",
+     "today": "Busca plata en ese momento.", "source": "Entrevista de campo del dueño."},
+    {"id": "SIT-COMBI", "kind": "MOMENTO", "name": "El pasaje de la combi",
+     "moment": "No le alcanza para el pasaje de ida o de vuelta.",
+     "today": "Busca plata en ese momento.", "source": "Entrevista de campo del dueño."},
+    {"id": "SIT-MEDICINA", "kind": "MOMENTO", "name": "La medicina de hoy",
+     "moment": "Alguien de la casa se enferma y hay que comprar la medicina hoy.",
+     "today": "Usa lo poco que tiene o pide a un familiar.", "source": "Kantar Worldpanel 2025: 51% de hogares compró medicinas el último mes; IPE 2023."},
+    {"id": "SIT-LLAMADA", "kind": "MOMENTO", "name": "La llamada al familiar",
+     "moment": "Ante el imprevisto, llama a un familiar o amigo para que le deposite.",
+     "today": "Pide prestado a la familia.", "source": "Impronta 2022 (fuente principal en NSE C y D); Findex 2024."},
+    {"id": "TRV-DIA20", "kind": "TRANSVERSAL", "name": "Del 20 en adelante ya no alcanza",
+     "moment": "Los últimos días antes del pago.", "today": "Estira, recorta o pide.", "source": "Ipsos Chile 2025; Omnicom 1000 Peruanos Dicen 2025 (44%)."},
+    {"id": "TRV-SINCOLCHON", "kind": "TRANSVERSAL", "name": "Si pasa algo, no tengo con qué",
+     "moment": "Cualquier imprevisto.", "today": "Depende de otros.", "source": "SBS y CAF 2026 (61%)."},
+    {"id": "TRV-MALABARES", "kind": "TRANSVERSAL", "name": "Hago malabares para llegar a fin de mes",
+     "moment": "Todo el mes.", "today": "Hace malabares.", "source": "Entrevistas Tu Sueldo Ya 2020."},
+    {"id": "TRV-YATRABAJE", "kind": "TRANSVERSAL", "name": "Es plata que ya trabajé",
+     "moment": "Cuando necesita y ya trabajó esos días.", "today": "Espera al pago.", "source": "Financial Health Network 2023; Tu Sueldo Ya 2020."}
+  ],
+  "excluded": [
+    {"name": "Cuota o deuda que vence", "reason": "Pagar una deuda con otro préstamo es doble interés; contradice el principio."},
+    {"name": "Recibos y gastos del mes con fecha conocida", "reason": "Son planificados, no imprevistos."},
+    {"name": "Emergencia grande (pollada, rifa)", "reason": "Monto alto, fuera del producto."}
+  ],
+  "category_cliches": [
+    {"id": "CL-CALENDARIO", "pattern": "calendari", "label": "calendario o día de pago marcado"},
+    {"id": "CL-BILLETERA", "pattern": "billeter", "label": "billetera"},
+    {"id": "CL-ALCANCIA", "pattern": "alcanc[ií]a|chanchito", "label": "alcancía"},
+    {"id": "CL-RELOJ", "pattern": "reloj", "label": "reloj o reloj de arena"},
+    {"id": "CL-DINERO", "pattern": "billetes?\\b|monedas?\\b", "label": "billetes o monedas como protagonistas"},
+    {"id": "CL-APP", "pattern": "pantalla de la app|app en (el )?celular|celular con la app", "label": "el celular con la app como protagonista"},
+    {"id": "CL-FLECHA", "pattern": "flecha|gr[aá]fico", "label": "flechas o gráficos que suben"}
+  ],
+  "brand_guard": [
+    {"id": "BG-CUOTA", "pattern": "\\bcuotas?\\b", "reason": "No se usa para pagar cuotas."},
+    {"id": "BG-DEUDA", "pattern": "\\bdeudas?\\b|\\bdeber\\b", "reason": "No se usa para pagar deudas."},
+    {"id": "BG-PRESTAMO", "pattern": "otro pr[eé]stamo|pagar (un|el|tu) pr[eé]stamo", "reason": "No se paga un préstamo con otro."},
+    {"id": "BG-PLAN", "pattern": "planific|compras? del mes|vacaciones", "reason": "No es para gastos planificados."}
+  ]
+}
