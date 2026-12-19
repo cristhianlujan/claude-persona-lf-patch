@@ -155,3 +155,71 @@ def reference_level(concept, bank):
 def select_by_scale(territories, bank):
     """Selection tie-break by the owner's scale: the lowest level wins; ties keep order."""
     return min(territories, key=lambda t: reference_level(t, bank))
+
+
+# --- Situation first (owner, 19/12/2026): the situation is chosen before the copy -----
+# Strict order: SITUATION -> COPY -> LANGUAGE_REVIEW -> STRATEGY -> ... ; each stage
+# starts only after the previous one is accepted. The copy and its reviewer receive
+# the chosen situation, and the strategy keeps that same situation.
+SITUATION_REQUEST = "SALY_P5_SITUATION_REQUEST_V1"
+SITUATION_RESPONSE = "SALY_P5_SITUATION_RESPONSE_V1"
+SITUATION_FIELDS = ["schema", "request_sha256", "situation_id", "moment", "worker_today", "feeling", "rationale"]
+SITUATION_ROLE = "NATIVE_GPT_CREATIVE_STRATEGIST"
+
+SITUATION_FIRST = """Antes de que se escriba cualquier texto, elige UNA situación del banco (situation_bank) para este pedido. No inventes situaciones.
+Devuelve situation_id, moment (qué acaba de pasarle, en una frase concreta), worker_today (qué hace hoy para resolverlo), feeling (qué siente) y rationale (por qué esta situación sirve al pedido).
+Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados; nunca cuotas, deudas, otro préstamo ni gastos planificados."""
+
+COPY_FROM_SITUATION = """La situación ya fue elegida (situation). El titular nace de ese momento: nombra algo concreto de la situación (lo que pasó o lo que hace la persona), no un imprevisto genérico.
+El cuerpo, la acción y la condición siguen las reglas del contrato del copy."""
+
+REVIEW_WITH_SITUATION = """La situación ya fue elegida (situation). Si el titular no nace de esa situación o la vuelve genérica, devuelve RETURN_TO_COPY con ese hallazgo."""
+
+_STOP = set("para cuando antes despues desde hasta sobre entre donde porque aunque mientras tiene tienes".split())
+
+
+def _stems(text):
+    return {w[:5] for w in re.findall(r"[a-zñ]+", _norm(text)) if len(w) >= 4 and w not in _STOP}
+
+
+def situation_packet(copy_request, bank, seal):
+    p = copy_request["payload"]
+    return seal({"schema": SITUATION_REQUEST, "role": SITUATION_ROLE, "instruction": SITUATION_FIRST,
+                 "order": p["order"], "company": p.get("company"), "situation_bank": bank,
+                 "response_fields": list(SITUATION_FIELDS), "effect_authority": False})
+
+
+def accept_situation(packet, response, bank, seal):
+    p = packet["payload"]
+    _require(packet == seal(p) and p["schema"] == SITUATION_REQUEST and p["situation_bank"] == bank, "SIT_FIRST_PACKET")
+    _require(isinstance(response, dict) and set(response) == set(SITUATION_FIELDS), "SIT_FIRST_FIELDS")
+    _require(response["schema"] == SITUATION_RESPONSE and response["request_sha256"] == packet["sha256"], "SIT_FIRST_BINDING")
+    _require(_note(response["rationale"]), "SIT_FIRST_RATIONALE")
+    return accept_strategy_situation(response, bank)
+
+
+def situation_context(response, bank, stage, seal):
+    """Context handed to COPY, LANGUAGE_REVIEW and STRATEGY next to their own sealed request."""
+    sit = _by_id(bank)[response["situation_id"]]
+    note = {"COPY": COPY_FROM_SITUATION, "LANGUAGE_REVIEW": REVIEW_WITH_SITUATION,
+            "STRATEGY": "Conserva la situación ya elegida (mismo situation_id); precisa momento, idea central y prioridad de textos."}[stage]
+    return seal({"schema": "SALY_P5_SITUATION_CONTEXT_V1", "stage": stage, "instruction": note,
+                 "situation": {k: response[k] for k in ("situation_id", "moment", "worker_today", "feeling")},
+                 "bank_row": deepcopy_row(sit), "effect_authority": False})
+
+
+def deepcopy_row(row):
+    return json.loads(json.dumps(row))
+
+
+def accept_headline_from_situation(headline, response, bank):
+    """Code check: for a MOMENTO situation the headline must name something of that moment."""
+    sit = _by_id(bank)[response["situation_id"]]
+    if sit["kind"] != "MOMENTO":
+        return []
+    source = " ".join([response["moment"], response["worker_today"], sit["moment"], sit["today"], sit["name"]])
+    shared = sorted(_stems(headline) & _stems(source))
+    _require(bool(shared), "SIT_COPY_HEADLINE_NOT_FROM_SITUATION")
+    hits = brand_hits(headline, bank)
+    _require(not hits, "SIT_BRAND_PRINCIPLE:" + ",".join(hits))
+    return shared

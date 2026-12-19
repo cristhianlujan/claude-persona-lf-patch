@@ -159,6 +159,24 @@ def replay(state):
     identity = p["identity"]
     a = state["answers"]
     cr = p["copy_request"]
+    sit_bank = identity.get("situation_bank")
+    sit_extra = {}
+    chosen = None
+    if sit_bank is not None:
+        # Situation first: nothing is written until the situation is chosen and accepted.
+        from saly_creative_situations_v1 import situation_packet, accept_situation, situation_context
+        sp = situation_packet(cr, sit_bank, seal)
+        if state.get("situation_response") is None:
+            require(not a and not state["attempts"] and not state.get("copy_history"), "P5_SITUATION_FIRST")
+            return {"stage": "SITUATION", "request": sp}
+        accept_situation(sp, state["situation_response"], sit_bank, seal)
+        chosen = state["situation_response"]
+
+        def sit_extra(stage):
+            return {"situation_context": situation_context(chosen, sit_bank, stage, seal)}
+    else:
+        def sit_extra(stage):
+            return {}
     if recovery:
         copy_history = _copy_history(state, cr)
         if len(copy_history) == COPY_REVIEW_MAX_ATTEMPTS:
@@ -168,22 +186,27 @@ def replay(state):
         if "copy_response" not in a:
             require(not a and not state["attempts"] and state.get("copy_correction") is None,
                     "P5_COPY_DOWNSTREAM_WITHOUT_COPY")
-            return {"stage": "COPY", "request": _copy_correction_packet(cr, copy_history) or cr}
+            return {"stage": "COPY", "request": _copy_correction_packet(cr, copy_history) or cr, **sit_extra("COPY")}
         written = _check_copy_correction(cr, copy_history, state.get("copy_correction"), a["copy_response"])
     else:
         if "copy_response" not in a:
-            return {"stage": "COPY", "request": cr}
+            return {"stage": "COPY", "request": cr, **sit_extra("COPY")}
         written = accept_copy(cr, a["copy_response"])
+    if chosen is not None:
+        from saly_creative_situations_v1 import accept_headline_from_situation
+        accept_headline_from_situation(a["copy_response"]["copy"]["headline"], chosen, sit_bank)
     lr = language_review_packet(cr, written)
     if "language_review_response" not in a:
-        return {"stage": "LANGUAGE_REVIEW", "request": lr}
+        return {"stage": "LANGUAGE_REVIEW", "request": lr, **sit_extra("LANGUAGE_REVIEW")}
     reviewed = accept_language_review(lr, a["language_review_response"])
     require(a["language_review_response"]["verdict"] != "RETURN_TO_COPY", "P5_RETURNED_TO_COPY")
     sr = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"),
                          identity.get("situation_bank"))
     if "strategy_response" not in a:
-        return {"stage": "STRATEGY", "request": sr}
+        return {"stage": "STRATEGY", "request": sr, **sit_extra("STRATEGY")}
     strategy = accept_strategy(sr, a["strategy_response"])
+    if chosen is not None:
+        require(a["strategy_response"]["situation_id"] == chosen["situation_id"], "P5_STRATEGY_SITUATION_CHANGED")
     er = request_art_exploration(strategy, identity, skills=True, prior_families=p.get("prior_families"),
                                  situations=identity.get("situation_bank"))
     if "exploration_response" not in a:
@@ -369,6 +392,12 @@ def answer(state, response):
     trial = deepcopy(state)
     stage = pending["stage"]
     require(stage not in ("IMAGE_PROMPT", "BLOCKED"), "P5_RUN_FINISHED")
+    if stage == "SITUATION":
+        trial["situation_response"] = deepcopy(response)
+        nxt = replay(trial)
+        state.clear()
+        state.update(trial)
+        return nxt
     recovery = trial["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE, COMPOSITION_STATE)
     if recovery and stage == "COPY" and trial["copy_history"]:
         require(isinstance(response, dict) and "copy_response" in response, "P5_COPY_CORRECTION_FIELDS")

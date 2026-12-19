@@ -2159,7 +2159,7 @@ class P5RunTest(unittest.TestCase):
         out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume,
             generate_image=forbidden, judge_image=forbidden, stop_before_image=True, flexible_copy=False)
         self.assertEqual(rc, 0, (out.get("code"), out.get("terminal"), visited))
-        self.assertEqual(visited, list(executor.NATIVE_CHAT_ROLES))
+        self.assertEqual(visited, [s for s in executor.NATIVE_CHAT_ROLES if s != "SITUATION"])  # SITUATION is only on the opt-in situations route
         self.assertEqual(out["status"], "IMAGE_PROMPT_READY")
         self.assertEqual(out["state"]["answers"]["copy_response"]["copy"], authored["COPY"]["copy"])
         self.assertFalse(out["dispatch_attested"])
@@ -2302,6 +2302,16 @@ class P5RunTest(unittest.TestCase):
         art["artistic_vision"]["selected"] = chosen["name"]
         art["artistic_vision"]["territories"] = [{k: t[k] for k in ("name", "approach", "benefit", "risk", "counterfactual")}
                                                  for t in (t1, t2)]
+        # Situation first: the situation is chosen before the copy, and the headline is born from it.
+        from saly_creative_situations_v1 import SITUATION_RESPONSE
+        a["SITUATION"] = {"schema": SITUATION_RESPONSE, "situation_id": "SIT-GAS",
+            "moment": "Se acabó el balón de gas con la olla ya puesta en la hornilla.",
+            "worker_today": "Llama a un familiar para que le preste algo hasta el pago.",
+            "feeling": "Apuro y algo de vergüenza de tener que pedir.",
+            "rationale": "Imprevisto del día, monto chico y hay que resolverlo ya."}
+        texts = dict(texts, headline="Se acabó el gas a media olla")
+        a["COPY"]["copy"] = copy.deepcopy(texts)
+        a["LANGUAGE_REVIEW"]["copy"] = copy.deepcopy(texts)
         return a, texts
 
     def test_situation_route_v5_candidate(self):
@@ -2316,13 +2326,46 @@ class P5RunTest(unittest.TestCase):
         self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
         self.assertEqual(out["state"]["schema"], run.COMPOSITION_STATE)
         self.assertIn("situation_bank_sha256", out["state"])
+        self.assertEqual([e["stage"] for e in out["trace"]][:4], ["SITUATION", "COPY", "LANGUAGE_REVIEW", "STRATEGY"])
         strategy_req = run.replay({**copy.deepcopy(out["state"]), "answers": {k: v for k, v in out["state"]["answers"].items()
                                    if k in ("copy_response", "language_review_response")}, "attempts": []})
         self.assertEqual(strategy_req["stage"], "STRATEGY")
         self.assertIn("situation_bank", strategy_req["request"]["payload"])
-        # The V4 answers without situations are refused on this route.
+        self.assertEqual(strategy_req["situation_context"]["payload"]["situation"]["situation_id"], "SIT-GAS")
+        # Nothing is written before the situation: the first request is SITUATION, and COPY receives it.
+        first = run.replay(run.start(REQUEST, prior_families=[], situations=True))
+        self.assertEqual(first["stage"], "SITUATION")
+        s1 = run.start(REQUEST, prior_families=[], situations=True)
+        sit = copy.deepcopy(a["SITUATION"]); sit["request_sha256"] = first["request"]["sha256"]
+        nxt = run.answer(s1, sit)
+        self.assertEqual(nxt["stage"], "COPY")
+        self.assertEqual(nxt["situation_context"]["payload"]["situation"]["moment"], a["SITUATION"]["moment"])
+        # A generic headline is refused by code; the session asks COPY again with the cause, then blocks.
+        generic = copy.deepcopy(a); generic["COPY"]["copy"]["headline"] = "Un imprevisto no espera"
+        generic["LANGUAGE_REVIEW"]["copy"]["headline"] = "Un imprevisto no espera"
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(generic), stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("SIT_COPY_HEADLINE_NOT_FROM_SITUATION", out.get("code", ""))
+        rejected = [e for e in out["trace"] if e.get("state") == "RESPONSE_REJECTED"]
+        self.assertEqual([(e["stage"], e["retry"]) for e in rejected], [("COPY", 1), ("COPY", 2), ("COPY", 3)])
+        # Self-correction: the second answer, written after reading the cause, is accepted.
+        seen = []
+        def correcting(pending):
+            src = generic if pending["stage"] == "COPY" and "previous_rejection" not in pending else a
+            seen.append((pending["stage"], pending.get("previous_rejection", {}).get("cause")))
+            r = copy.deepcopy(src[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+        out, rc = run_native_chat_session(REQUEST, consume_stage=correcting, stop_before_image=True, situations=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        self.assertIn(("COPY", "SIT_COPY_HEADLINE_NOT_FROM_SITUATION"), seen)
+        # The strategy cannot change the situation chosen first.
+        moved = copy.deepcopy(a); moved["STRATEGY"]["situation_id"] = "SIT-TAXI"
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(moved), stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("P5_STRATEGY_SITUATION_CHANGED", out.get("code", ""))
+        # V4 strategy answers without situation fields are refused on this route.
         v4, _ = self.composition_fixture()
-        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(v4), stop_before_image=True, situations=True)
+        v4s = copy.deepcopy(a); v4s["STRATEGY"] = v4["STRATEGY"]
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(v4s), stop_before_image=True, situations=True)
         self.assertEqual(rc, 1)
         self.assertIn("STRATEGY_RESPONSE_FIELDS", out.get("code", ""))
         # A V5-like calendar territory is refused even with the situation fields.
@@ -2347,7 +2390,7 @@ class P5RunTest(unittest.TestCase):
         out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(v4), stop_before_image=True)
         self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
         self.assertNotIn("situation_bank_sha256", out["state"])
-        print("SALY_V5_SITUATION_ROUTE: PASS; V4_ANSWERS_REFUSED; CALENDAR_REFUSED; SCALE_ENFORCED; V4_DEFAULT_UNCHANGED")
+        print("SALY_V5_SITUATION_ROUTE: PASS; SITUATION_FIRST; GENERIC_HEADLINE_REFUSED; SELF_CORRECTION; V4_ANSWERS_REFUSED; CALENDAR_REFUSED; SCALE_ENFORCED; V4_DEFAULT_UNCHANGED")
 
     def test_integrated_composition_candidate(self):
         """Real stage controls on synthetic answers; no independent cognitive result."""
