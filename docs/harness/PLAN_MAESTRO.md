@@ -157,7 +157,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 
 | Orden | Pieza | PR | Estado | Depende de | Siguiente acción |
 |---|---|---|---|---|---|
-| D1 · Frente D | [Reglas consolidadas](REGLAS_CONSOLIDADAS.md) | #6127 | EN REVISIÓN | — | Auditoría única de Claude para D1 y el diseño D2. D2 requiere aprobación del dueño antes de migraciones. |
+| D1 · Frente D | [Reglas consolidadas](REGLAS_CONSOLIDADAS.md) | #6127 | EN REVISIÓN | — | Diseño D2 aprobado por el dueño el 18/12 a las 22:07 Lima. Auditoría conjunta con #6128 y datos EKB #6129 antes del Train. |
 | P1 | E1 a E3: efectos ESPERAR y CORREGIR, códigos por familia, nodos MODULO.* | #6031 | PUBLICADO | — | — |
 | P1b | Acción obligatoria en la propuesta y contradicción entre claves | #6032 | PUBLICADO | P1 | — |
 | P2a | E4: ruta gobernada Issue → OIDC → `lf_nucleo_rule_governed_v1` | #6033 | PUBLICADO | P1b | — |
