@@ -66,6 +66,18 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.event["issue"]["body"] = json.dumps(data)
         self.assertEqual(self.check(), {"kind":"NUCLEO_RULE","payload":data})
 
+    def test_recorded_step_repair_claim_uses_exact_issue_binding(self):
+        data={"schema_version":"LF_HARNESS_LIFECYCLE_REQUEST_V1","op":"recorded_step_repair_claim",
+              "execution_id":"EXEC-SKILL-FIXTURE","step_id":"contract_judge","source_receipt_sha256":"a"*64}
+        self.event["issue"]["body"]=json.dumps(data)
+        req=self.check()
+        self.assertEqual(req,{"kind":"HARNESS_LIFECYCLE","payload":{k:v for k,v in data.items() if k!="schema_version"}})
+        for bad in ({**data,"repository":"foreign/repo"},{**data,"source_receipt_sha256":"bad"},
+                    {**data,"step_id":"!"}):
+            self.event["issue"]["body"]=json.dumps(bad)
+            with self.assertRaisesRegex(ValueError,"PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID"):
+                self.check()
+
     def test_harness_artifact_ref_public_transport(self):
         import contextlib
         import io

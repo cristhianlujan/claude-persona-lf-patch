@@ -2435,3 +2435,23 @@ Deno.test("D07 exact claim is OIDC-bound; never falls through to general claim",
   code:"IDEMPOTENCY_CONCURRENCY_D07_DISPATCH_EXACT_LEASE_LIVE",action:"Recover lease"}}),caller,respond);eq(r.status,409);
  eq((await r.json()).code,"IDEMPOTENCY_CONCURRENCY_D07_DISPATCH_EXACT_LEASE_LIVE");
 });
+
+Deno.test("recorded evidence order takes the exact OIDC scope without code or effect authority",async()=>{
+ const respond=(b:Record<string,unknown>,s=200)=>new Response(JSON.stringify(b),{status:s});
+ const id={repository:"fixture/repo",run_id:"77",workflow_sha:"a"};
+ const caller={...id,method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",
+  workflow_ref:"fixture/repo/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main",workflow_sha:"a".repeat(40)};
+ const body={op:"recorded_step_repair_claim",execution_id:"EXEC-A3",step_id:"contract_judge",source_receipt_sha256:"b".repeat(64)};
+ const x={outcome:"CLAIMED",execution_id:body.execution_id,cursor_step:body.step_id,effect_authority:false,
+   allowed_paths:[],repair_order:{source_d06_receipt_sha256:body.source_receipt_sha256,effect_authority:false,carrier:{scope:"RECORDED_EVIDENCE_ONLY"}}};
+ const calls:unknown[]=[];
+ const rpc=async(name:string,args:Record<string,unknown>)=>{calls.push({name,args});return {result:x};};
+ let r=await handleHarnessLifecycle(body,rpc,caller,respond);eq(r.status,200);
+ eq(calls,[{name:"lf_d07_recorded_step_recovery_v1",args:{p_execution_id:body.execution_id,p_step_id:body.step_id,
+   p_source_receipt_sha256:body.source_receipt_sha256,p_repository:caller.repository,p_workflow_ref:caller.workflow_ref}}]);
+ r=await handleHarnessLifecycle({...body,repository:"foreign/repo"},rpc,caller,respond);eq(r.status,400);
+ r=await handleHarnessLifecycle(body,rpc,id,respond);eq(r.status,403);eq(calls.length,1);
+ r=await handleHarnessLifecycle(body,async()=>({result:{...x,allowed_paths:["src/other.py"]}}),caller,respond);eq(r.status,409);
+ r=await handleHarnessLifecycle(body,async()=>({error:new Response("unavailable",{status:503})}),caller,respond);eq(r.status,409);
+ const unavailable=await r.json();eq(unavailable.effect_authority,false);eq(unavailable.code,"DEPENDENCIES_D07_DISPATCH_EXACT_READBACK_UNAVAILABLE");
+});
