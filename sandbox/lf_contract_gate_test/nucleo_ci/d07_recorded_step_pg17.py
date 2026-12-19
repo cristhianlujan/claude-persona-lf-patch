@@ -21,11 +21,11 @@ def qualify(root, query, migration):
     setup=a1[:a1.index("CREATE FUNCTION pg_temp.a1_record")]+"""
     CREATE TABLE IF NOT EXISTS public.lf_skill_invocation_v1(skill_run_id text PRIMARY KEY,parent_execution_id text,
       child_execution_id text,status text,output jsonb);
-    INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_path,target_repo,status,manifest,created_by_execution_id,request_sha256)
+    INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_path,target_repo,status,manifest,created_by_execution_id,idempotency_key,request_sha256)
      VALUES('ZZT-A3-PARENT','P4_FIXTURE','CAPABILITY','A3-PARENT','fixture/a3/parent','fixture/repo','IN_PROGRESS',
-      '{"executor_mode":"GPT_NATIVE","governed_caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","caller_repository":"fixture/repo","caller_workflow_ref":"fixture/repo/.github/workflows/example.yml@refs/heads/main"}','ZZT-A3-PARENT',repeat('f',64)),
+      '{"executor_mode":"GPT_NATIVE","governed_caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","caller_repository":"fixture/repo","caller_workflow_ref":"fixture/repo/.github/workflows/example.yml@refs/heads/main"}','ZZT-A3-PARENT','ZZT-A3-PARENT',repeat('f',64)),
      ('ZZT-A3','P4_FIXTURE','CAPABILITY','A3-CHILD','fixture/a3/child','fixture/repo','IN_PROGRESS',
-      '{"profile_handoff":{"via":"SKILL_INVOKER","source_execution_id":"ZZT-A3-PARENT","skill_run_id":"A3-FIXTURE-RUN"},"runtime_enabled":false,"production_authorized":false,"production_impact":false,"caller_repository":"fixture/repo","caller_workflow_ref":"fixture/repo/.github/workflows/example.yml@refs/heads/main"}','ZZT-A3-PARENT',repeat('f',64));
+      '{"profile_handoff":{"via":"SKILL_INVOKER","source_execution_id":"ZZT-A3-PARENT","skill_run_id":"A3-FIXTURE-RUN"},"runtime_enabled":false,"production_authorized":false,"production_impact":false,"caller_repository":"fixture/repo","caller_workflow_ref":"fixture/repo/.github/workflows/example.yml@refs/heads/main"}','ZZT-A3-PARENT','ZZT-A3',repeat('f',64));
     INSERT INTO public.lf_skill_invocation_v1(skill_run_id,parent_execution_id,child_execution_id,status,output)
      VALUES('A3-FIXTURE-RUN','ZZT-A3-PARENT','ZZT-A3','COMPLETED','{"escribe":false,"target_code":"A3-CHILD","target_path":"fixture/a3/child","operacion_requerida":"P4_FIXTURE"}');
     CREATE FUNCTION pg_temp.a3_record(s text,p jsonb,trusted boolean) RETURNS jsonb LANGUAGE sql AS $$
