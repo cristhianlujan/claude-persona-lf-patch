@@ -39,3 +39,21 @@ Cuatro casos inviables incluso con información perfecta. D gana autoridad, cost
 ## 5. Historial
 
 Primera versión de laboratorio. Siete pruebas locales. Sin cambio de política, asociación de skills ni activación.
+
+## 6. Estrategia E · recuperación y fiabilidad
+
+[Protocolo previo](../../../sandbox/lf_contract_gate_test/transversal_assets/selector_experiment/protocol_e.md) en 9cd73b5fd5c3940ce7468c54e42695ef843be185. [Resultados](../../../sandbox/lf_contract_gate_test/transversal_assets/selector_experiment/result_e.json). Mismo entorno de laboratorio y sin efectos. No se modifican los métodos vigentes.
+
+`recovery(case, pool, history, observe)` recibe el escenario público, conjunto elegible, aciertos e intentos por método dentro del contexto y función de observación de la cobertura obtenida. Devuelve la secuencia elegida sin repetir ni reiniciar presupuesto. Ante conteos inválidos recuperar el historial verificable. `run()` devuelve known (banco previo) y grid (matriz nueva). En grid cada vector indica probabilidad de éxito, puntos esperados, probabilidad de reintento tras primer fallo y probabilidad conjunta de reintento y éxito. Los dos últimos indicadores solo se miden para D y E. Ponderación exacta de resultados binarios independientes, promedios uniformes entre contextos. No son frecuencias observadas.
+
+| Régimen | Éxito D | Éxito E | Puntos D | Puntos E | Contextos con pérdida E frente a D |
+|---|---:|---:|---:|---:|---:|
+| Historial representativo | 72,06 % | 78,06 % | 3,59 | 3,725 | 0/20 |
+| Sin historial | 72,06 % | 72,06 % | 3,59 | 3,59 | 0/20 |
+| Fiabilidad invertida | 72,06 % | 64,81 % | 3,59 | 3,95 | 4/20 |
+
+En el caso CHD-7-7 estable, D intenta investigación directa con probabilidad 0,65. E prueba C por 2 puntos, sigue con H por 3 si C acierta y con investigación por 4 si C falla. Resultado 0,4 × 0,9 + 0,6 × 0,65 = 0,75. La primera expectativa manual de la prueba sumaba una ruta de 9 puntos que excedía los 7 disponibles. Se corrigió la prueba al verificar ambas ramas, sin modificar el planificador ni sus resultados.
+
+En PD-4-7 la inversión de fiabilidad baja E de 90 % a 40 % y sube D de 40 % a 90 %. En el banco anterior E sin historial resuelve 15/20 con 70 puntos y conserva la pérdida crítica cambio-de-ruta frente a A. **Sin promoción.** Se requiere validar vigencia y calibración del historial con datos de uso, coste de planificación y fallos correlacionados antes de evaluar una política de respaldo. La simulación informa sobre decisiones opcionales con cobertura prevista. No demuestra mejora profesional.
+
+Reproducción con Python 3.12 desde la raíz. Ejecutar `python3 -I sandbox/lf_contract_gate_test/transversal_assets/selector_experiment/test_recovery.py` y `python3 -I sandbox/lf_contract_gate_test/transversal_assets/selector_experiment/recovery.py`. La búsqueda exhaustiva de futuros se limita a este laboratorio pequeño.
