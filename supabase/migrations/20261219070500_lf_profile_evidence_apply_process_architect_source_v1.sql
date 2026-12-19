@@ -1,3 +1,34 @@
+-- Reconcile real Train R50457784697 failure (Postgres: record "x" has no field "id").
+-- The outer PL/pgSQL composite x shadows the SQL VALUES alias x; rename only
+-- the alias and its two references. Full existing function definition and ACL retained.
+DO $alias_fix$
+DECLARE d text; old_fragment text:=$old$IF EXISTS(SELECT 1 FROM (VALUES(p_producer,cap),(p_ledger,'EVIDENCE_LEDGER')) x(id,capability)
+      WHERE NOT EXISTS(SELECT 1 FROM private.lf_orchestrator_dispatch_receipts_v1 d
+      JOIN public.lf_capability_binding b ON b.execution_id=d.consumer_execution_id AND b.capability_code=d.capability_code
+      JOIN public.lf_capability_current c ON c.capability_code=b.capability_code AND c.version=b.bound_version AND c.manifest_sha256=b.bound_manifest_sha256
+      WHERE d.consumer_execution_id=x.id AND d.capability_code=x.capability AND d.orchestrator_execution_id=p.manifest->>'orchestrator_execution_id'
+      AND d.plan_digest=p.manifest->>'plan_digest' AND d.dispatch_scope=scope AND d.issued_by_execution_id=d.orchestrator_execution_id
+      AND b.binding_state IN ('BOUND','PINNED')))
+      $old$; new_fragment text:=$new$IF EXISTS(SELECT 1 FROM (VALUES(p_producer,cap),(p_ledger,'EVIDENCE_LEDGER')) dispatch_member(id,capability)
+      WHERE NOT EXISTS(SELECT 1 FROM private.lf_orchestrator_dispatch_receipts_v1 d
+      JOIN public.lf_capability_binding b ON b.execution_id=d.consumer_execution_id AND b.capability_code=d.capability_code
+      JOIN public.lf_capability_current c ON c.capability_code=b.capability_code AND c.version=b.bound_version AND c.manifest_sha256=b.bound_manifest_sha256
+      WHERE d.consumer_execution_id=dispatch_member.id AND d.capability_code=dispatch_member.capability AND d.orchestrator_execution_id=p.manifest->>'orchestrator_execution_id'
+      AND d.plan_digest=p.manifest->>'plan_digest' AND d.dispatch_scope=scope AND d.issued_by_execution_id=d.orchestrator_execution_id
+      AND b.binding_state IN ('BOUND','PINNED')))
+      $new$;
+BEGIN
+ IF (SELECT encode(extensions.digest(convert_to(p.prosrc,'UTF8'),'sha256'),'hex') FROM pg_proc p
+ WHERE p.oid='public.lf_record_independent_review_step_v3(text,text,text,jsonb,text,text)'::regprocedure)
+ IS DISTINCT FROM 'c2a7d52f322df5ed1761c29a6908487354305eef3642fd191eed71e39122efd5' THEN
+ RAISE EXCEPTION 'PROFILE_EVIDENCE_TRANSPORT_PREDECESSOR_DRIFT' USING HINT='Read live pg_get_functiondef and reconcile exact dispatch clause before retry.';
+ END IF;
+ d:=pg_get_functiondef('public.lf_record_independent_review_step_v3(text,text,text,jsonb,text,text)'::regprocedure);
+ IF length(d)-length(replace(d,old_fragment,''))<>length(old_fragment)
+ THEN RAISE EXCEPTION 'PROFILE_EVIDENCE_TRANSPORT_ALIAS_DRIFT' USING HINT='Reconcile the single dispatch clause without changing other branches.'; END IF;
+ EXECUTE replace(d,old_fragment,new_fragment);
+END $alias_fix$;
+
 -- Profile L6 evidence: exact source of the same documentary candidate, no profile registration.
 -- Source PR #6160 / Train R50455842661. 22 Git blobs and local SHA-256 verified.
 -- Existing scoped native evidence transport, reserve/dispatch/bind; closure precedent
@@ -46,4 +77,6 @@ BEGIN
  IF res->>'status' IS DISTINCT FROM 'SUBJECT_RESOLVED' OR res->>'source_receipt_id' IS DISTINCT FROM rid::text THEN RAISE EXCEPTION 'PROFILE_SOURCE_SUBJECT_READBACK_FAILED:%',res; END IF;
  -- Record the prior terminal transport discrepancy using existing governed writer.
  PERFORM public.lf_write_pipeline_ekb_v1('ESCRITURA_BASE_CONOCIMIENTO_LF',$lesson${"consumer_role":["GPT_NATIVE","CLAUDE_NATIVE"],"lote_origen":"HARNESS-FRENTE-A3-PERFIL-PROCESOS","root_cause_family":"R5_EROSION_PROCESO","categoria":"CI","severidad":"Medium","lifecycle_phase":"VALIDATION","detectability":"LOUD_EARLY","pr":"#6163","codigo":"PROFILE-CREATOR-CLOSE-TRANSPORT-READBACK-001","patron":"Close RPC returned core result without execution_status after the canonical status was persisted","titulo":"Reconciliar cierre de perfil con readback antes de repetir","descripcion":"El cierre #6163 retornó HTTP 409 SKILL_CHILD_STEP_NOT_CLEAN pese al registro real del último paso del perfil y cierre documental limpio.","causa_raiz":"La rama Creator del caller Edge exigía execution_status=CONTROLLED_READ_ONLY_PASS en la respuesta del RPC; el recorder actualiza ese estado en la fila pero retorna el resultado core sin el campo execution_status.","prevencion":"Ante rechazo tardío de cierre, consultar la misma ejecución, sus 38 pasos y no_close_gate. Si 38/38 y PASS_CLEAN con CONTROLLED_READ_ONLY_PASS, reconciliar como cierre documental; jamás repetir ni crear otra ejecución. Corregir genéricamente el contrato de retorno sólo si el fallo impide la continuidad.","validacion":"Readback de la ejecución 007: 38/38 STEP_CLEAN_PASS, PASS_CLEAN y CONTROLLED_READ_ONLY_PASS. Formalización sigue separada.","source_context":"Transporte Edge y recorder de CREACION_PERFIL_LF, #6163.","source_ref":"https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50456157354","evidencia":"R50456157354 HTTP 409 SKILL_CHILD_STEP_NOT_CLEAN; readback de EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-007 muestra 38/38, close STEP_CLEAN_PASS, PASS_CLEAN y CONTROLLED_READ_ONLY_PASS. Ninguna repetición del cierre ni activación."}$lesson$::jsonb,tr);
+ PERFORM public.lf_write_pipeline_ekb_v1('ESCRITURA_BASE_CONOCIMIENTO_LF',$recur1${"codigo":"SOURCE-JS-STRING-REPLACE-DOLLAR-SQL-20261128-001","lote_origen":"HARNESS-FRENTE-A3-PERFIL-PROCESOS","pr":"#6164","source_context":"Retimestamp-safe SQL suffix on the exact governed data migration","source_ref":"https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50457562909/job/155689444632","evidencia":"#6164 head b312d352: PASE R50457562909 job155689444632 guard_legacy_readers.py ValueError: unterminated SQL dollar string. Replacement string included $ followed by apostrophe and expanded the SQL tail. Rebuilt from exact c8a8adcd with literal callback; local existing A4 guard returns [] and new head 0e316b90 PASE R50457681365 SUCCESS. Correct action: never use replacement strings for SQL; use literal callback or concatenation and validate the final blob before push."}$recur1$::jsonb,tr);
+ PERFORM public.lf_write_pipeline_ekb_v1('ESCRITURA_BASE_CONOCIMIENTO_LF',$recur2${"codigo":"SQL-013","lote_origen":"HARNESS-FRENTE-A3-PERFIL-PROCESOS","pr":"#6164","source_context":"L6 profile native evidence transport producer and ledger dispatch SQL; outer composite x shadows VALUES alias","source_ref":"https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50457784697/job/155690148988","evidencia":"R50457784697 exact apply rolled back; Supabase postgres_logs 2026-12-19T07:06:21.734Z record \"x\" has no field \"id\". lf_record_independent_review_step_v3 line 94 uses outer x rowtype (lf_operation_execution) and VALUES x(id,capability). Fix: rename SQL alias dispatch_member and its two references, preserve exact other branches and sha256 preimage c2a7d52f322df5ed1761c29a6908487354305eef3642fd191eed71e39122efd5. Same source execution 007; no new validators."}$recur2$::jsonb,tr);
 END $process_source$;
