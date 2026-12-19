@@ -12,7 +12,42 @@ DECLARE
  res jsonb; disp jsonb; binding0 jsonb; receipt0 jsonb; rid uuid; cur_sha text;
 BEGIN
  SELECT e.execution_id INTO STRICT tr FROM public.lf_operation_execution e
- WHERE e.target_code='20261219070500_lf_profile_evidence_apply_process_architect_source_v1' AND e.status='IN_PROGRESS'
+ WHERE e.target_code ~ '^[0-9]{14}_lf_profile_evidence_apply_process_architect_source_v1 AND e.status='IN_PROGRESS'
+ AND private.lf_profile_support_train_v1(e.execution_id,'EVIDENCE');
+ plan0:=encode(extensions.digest(convert_to(env::text,'UTF8'),'sha256'),'hex');
+ orch:='EXEC-PROFILE-SOURCE-ORCH-'||left(plan0,24);
+ prod:='EXEC-PROFILE-SOURCE-PRODUCER-'||left(plan0,24);
+ led:='EXEC-PROFILE-SOURCE-LEDGER-'||left(plan0,24);
+ scope0:=private.lf_profile_evidence_scope_v1(c,prod,'CURRENTNESS_AUTHORITY','PROFILE_CREATION_SOURCE',code0,env->>'subject_sha256',env->>'source_head_sha');
+ res:=public.fn_lf_operation_reserve_execution_v1(orch,'ORQUESTACION_PIPELINE_LF','PERFIL',code0,
+ 'profile-source:orch:'||plan0,plan0,orch,repo0,path0,jsonb_build_object('schema_version','LF_PROFILE_EVIDENCE_DISPATCH_V1','creation_execution_id',c,'plan_digest',plan0,'effect_authority',false));
+ IF res->>'status' IS DISTINCT FROM 'IN_PROGRESS' OR res->>'execution_id' IS DISTINCT FROM orch THEN RAISE EXCEPTION 'PROFILE_SOURCE_ORCHESTRATOR_RESERVE_FAILED:%',res; END IF;
+ FOREACH child IN ARRAY ARRAY[prod,led] LOOP
+   cap:=CASE WHEN child=prod THEN 'CURRENTNESS_AUTHORITY' ELSE 'EVIDENCE_LEDGER' END;
+   res:=public.fn_lf_operation_reserve_execution_v1(child,'ORQUESTACION_PIPELINE_LF','PERFIL',code0,
+   'profile-source:'||cap||':'||plan0,plan0,orch,repo0,path0,
+   jsonb_build_object('orchestrator_execution_id',orch,'producer_execution_id',prod,'plan_digest',plan0,'capability_code',cap,'creation_execution_id',c,'effect_authority',false)
+   || CASE WHEN child=prod THEN jsonb_build_object('profile_evidence',env) ELSE '{}'::jsonb END);
+   IF res->>'status' IS DISTINCT FROM 'IN_PROGRESS' OR res->>'execution_id' IS DISTINCT FROM child THEN RAISE EXCEPTION 'PROFILE_SOURCE_CHILD_RESERVE_FAILED:%',res; END IF;
+   disp:=public.fn_lf_orchestrator_dispatch_receipt_v1(orch,child,cap,plan0,scope0,orch);
+   IF disp->>'ready' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'PROFILE_SOURCE_DISPATCH_FAILED:%',disp; END IF;
+   SELECT cc.manifest_sha256 INTO STRICT cur_sha FROM public.lf_capability_current cc WHERE cc.capability_code=cap;
+   binding0:=public.fn_lf_capability_bind_from_orchestrator_v1(child,cap,cur_sha,plan0,(disp->>'receipt_id')::uuid,child);
+   IF binding0->>'ready' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'PROFILE_SOURCE_BIND_FAILED:%',binding0; END IF;
+ END LOOP;
+ receipt0:=private.lf_profile_evidence_anchor_native_v1(prod,led,tr);
+ rid:=(receipt0->>'receipt_id')::uuid;
+ IF rid IS NULL OR receipt0->>'verification_state' IS DISTINCT FROM 'VERIFIED' THEN RAISE EXCEPTION 'PROFILE_SOURCE_ANCHOR_FAILED:%',receipt0; END IF;
+ -- Terminal status only after the actual verified native evidence return.
+ UPDATE public.lf_operation_execution SET status='COMPLETED',completed_at=clock_timestamp(),
+ checkpoint_payload=jsonb_build_object('profile_evidence_receipt_id',rid,'creation_execution_id',c,'scope',scope0,'effect_authority',false),updated_by_execution_id=execution_id
+ WHERE execution_id IN (prod,led,orch) AND status='IN_PROGRESS';
+ res:=public.lf_profile_qualification_subject_v1(c);
+ IF res->>'status' IS DISTINCT FROM 'SUBJECT_RESOLVED' OR res->>'source_receipt_id' IS DISTINCT FROM rid::text THEN RAISE EXCEPTION 'PROFILE_SOURCE_SUBJECT_READBACK_FAILED:%',res; END IF;
+ -- Record the prior terminal transport discrepancy using existing governed writer.
+ PERFORM public.lf_write_pipeline_ekb_v1('ESCRITURA_BASE_CONOCIMIENTO_LF',$lesson${"consumer_role":["GPT_NATIVE","CLAUDE_NATIVE"],"lote_origen":"HARNESS-FRENTE-A3-PERFIL-PROCESOS","root_cause_family":"R5_EROSION_PROCESO","categoria":"CI","severidad":"Medium","lifecycle_phase":"VALIDATION","detectability":"LOUD_EARLY","pr":"#6163","codigo":"PROFILE-CREATOR-CLOSE-TRANSPORT-READBACK-001","patron":"Close RPC returned core result without execution_status after the canonical status was persisted","titulo":"Reconciliar cierre de perfil con readback antes de repetir","descripcion":"El cierre #6163 retornó HTTP 409 SKILL_CHILD_STEP_NOT_CLEAN pese al registro real del último paso del perfil y cierre documental limpio.","causa_raiz":"La rama Creator del caller Edge exigía execution_status=CONTROLLED_READ_ONLY_PASS en la respuesta del RPC; el recorder actualiza ese estado en la fila pero retorna el resultado core sin el campo execution_status.","prevencion":"Ante rechazo tardío de cierre, consultar la misma ejecución, sus 38 pasos y no_close_gate. Si 38/38 y PASS_CLEAN con CONTROLLED_READ_ONLY_PASS, reconciliar como cierre documental; jamás repetir ni crear otra ejecución. Corregir genéricamente el contrato de retorno sólo si el fallo impide la continuidad.","validacion":"Readback de la ejecución 007: 38/38 STEP_CLEAN_PASS, PASS_CLEAN y CONTROLLED_READ_ONLY_PASS. Formalización sigue separada.","source_context":"Transporte Edge y recorder de CREACION_PERFIL_LF, #6163.","source_ref":"https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50456157354","evidencia":"R50456157354 HTTP 409 SKILL_CHILD_STEP_NOT_CLEAN; readback de EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-007 muestra 38/38, close STEP_CLEAN_PASS, PASS_CLEAN y CONTROLLED_READ_ONLY_PASS. Ninguna repetición del cierre ni activación."}$lesson$::jsonb,tr);
+END $process_source$;
+ AND e.status='IN_PROGRESS'
  AND private.lf_profile_support_train_v1(e.execution_id,'EVIDENCE');
  plan0:=encode(extensions.digest(convert_to(env::text,'UTF8'),'sha256'),'hex');
  orch:='EXEC-PROFILE-SOURCE-ORCH-'||left(plan0,24);
