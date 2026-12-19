@@ -15,6 +15,7 @@
     "adapters/skill_routing.md",
     "checklists/preflight_checklist.md",
     "contracts/main_contract.md",
+    "contracts/runtime_binding.json",
     "evals/eval_matrix.json",
     "examples/bad_output.json",
     "examples/blocked_output.json",
@@ -29,7 +30,9 @@
     "manifest.json",
     "references/decision_matrix.md",
     "references/research_to_rules_matrix.md",
+    "references/upload_batch_readback.json",
     "schemas/output.schema.json",
+    "validators/runtime_output.py",
     "validators/validate_pack.py"
   ]
 }
