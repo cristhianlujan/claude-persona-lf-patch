@@ -1,0 +1,40 @@
+{
+  "skill_code": "LF_PROCESS_FLOW_MAP",
+  "version": "v0.1",
+  "business_scope": "LF",
+  "status": "CANDIDATO",
+  "runtime": "NO_HABILITADO",
+  "effect": "READ_ONLY",
+  "execution_id": "EXEC-SKILL-9C74393523F60453",
+  "source_refs": [
+    {
+      "ref": "supabase://lf_ops.pantallas?module_code=B2B_CARGAS",
+      "sha256": "c5669dfabf5096f197f0e3e5d5a9f11ce4bdc60eb1f80a754ffd18684f0f467b"
+    },
+    {
+      "ref": "supabase://lf_ops.estados_transiciones?entity_type=UPLOAD_BATCH",
+      "sha256": "a4f276f08f1004e4e0eb80ac0041c841f4de4388533e8887e892c187ae6c1582"
+    }
+  ],
+  "files": [
+    "SKILL.md",
+    "README.md",
+    "contracts/main_contract.md",
+    "schemas/input.schema.json",
+    "schemas/output.schema.json",
+    "judges/mini_judge.md",
+    "checklists/preflight_checklist.md",
+    "handoffs/to_control_gap_analysis.md",
+    "adapters/governed_source_resolution.md",
+    "contracts/source_trace.json",
+    "fixtures/happy_path/input.json",
+    "runtime/map.py",
+    "evals/eval_matrix.json",
+    "evals/run.py",
+    "validators/validate_pack.py",
+    "examples/good_output.json",
+    "examples/bad_output.json",
+    "manifest.json"
+  ],
+  "qualification": "PENDING_SERVER_ROUTE"
+}
