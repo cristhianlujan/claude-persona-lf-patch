@@ -64,18 +64,31 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         if live_validation is None:
             raise RuntimeError('P2C_P4_PREDECESSOR_REQUIRED')
         runpy.run_path(str(native.parents[1] / 'nucleo_ci/d06_ci_wait_age_pg17.py'))['qualify'](root, query, wait_age, replay_inputs)
-    # The A2 campaign itself mutates only the disposable budget and deadline.
-    old_config=query("SELECT config_value FROM plataforma.config_global WHERE scope='NUCLEO' AND config_key='D07_REPAIR_MAX_ATTEMPTS';").strip()
-    old_idle=query("SELECT max_idle FROM private.lf_harness_deadline_policy_v1 WHERE policy_code='HARNESS_DEFAULT';").strip()
-    after=qualify_owner_dispatch(root,query,exact_claim)
     if recorded_step is not None:
-        query("UPDATE plataforma.config_global SET config_value=:'c' WHERE scope='NUCLEO' AND config_key='D07_REPAIR_MAX_ATTEMPTS'; UPDATE private.lf_harness_deadline_policy_v1 SET max_idle=:'i'::interval WHERE policy_code='HARNESS_DEFAULT';",c=old_config,i=old_idle)
+        # R50439933305: the A2 campaign mutates Núcleo budget and deadline.
+        # Compare on sibling clones (existing P5a oracle), never restore a
+        # textual multi-row configuration snapshot over the authoritative row.
+        db_index=cmd.index("-d")+1
+        baseline_cmd=cmd.copy()
+        baseline_cmd[db_index]="a3_before_"+uuid.uuid4().hex
+        admin=cmd.copy()
+        admin[db_index]="template1"
+        subprocess.run(admin,input="CREATE DATABASE "+baseline_cmd[db_index]+" TEMPLATE "+cmd[db_index]+";",text=True,check=True,timeout=60)
+        def baseline_query(q,**kwargs):
+            argv=baseline_cmd.copy()
+            for k,v in kwargs.items():
+                argv.extend(["-v",k+"="+str(v)])
+            return subprocess.run(argv,input=q,text=True,stdout=subprocess.PIPE,check=True,timeout=60).stdout
+        after=qualify_owner_dispatch(root,baseline_query,exact_claim)
+        query(exact_claim.read_text())
         import runpy
         runpy.run_path(str(root/"sandbox/lf_contract_gate_test/nucleo_ci/d07_recorded_step_pg17.py"))["qualify"](root,query,recorded_step)
         after_a3=qualify_owner_dispatch(root,query,True)
         if after != after_a3:
             raise RuntimeError("D07_A3_CI_PARITY_DRIFT "+json.dumps({"before":after,"after":after_a3}))
         print("D07_A3_CI_PARITY_PASS exact_owner_before_equals_after=true",flush=True)
+    else:
+        after=qualify_owner_dispatch(root,query,exact_claim)
     if agent_migration is not None:
         if before != after:
             raise RuntimeError("P5A_DISPATCH_CLAIM_DRIFT "+json.dumps({"before":before,"after":after}))
