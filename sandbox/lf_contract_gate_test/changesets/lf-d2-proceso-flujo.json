@@ -6,6 +6,8 @@
     "sandbox/lf_contract_gate_test/nucleo_ci/d2_flujo_pg17.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/d2_corregir.json": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/d2_esperar.json": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-d2-proceso-flujo.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-d2-proceso-flujo.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING"
   }
 }
