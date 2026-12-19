@@ -1,3 +1,4 @@
+import {creatorExactSourceSubject,creatorExactSourceFiles} from "./profile_continuation.ts";
 import {verifyCiRun,type CiSubject} from "./verified_ci_run.ts";
 import {handleHarnessLifecycle,verifyRepairSuccessor} from "./harness_lifecycle.ts";
 import {githubActionsJson,installationActionsReader} from "../_shared/lf_github_actions_reader.ts";
@@ -2460,4 +2461,20 @@ Deno.test("recorded evidence order takes the exact OIDC scope without code or ef
  r=await handleHarnessLifecycle(body,async()=>({result:{...x,allowed_paths:["src/other.py"]}}),caller,respond);eq(r.status,409);
  r=await handleHarnessLifecycle(body,async()=>({error:new Response("unavailable",{status:503})}),caller,respond);eq(r.status,409);
  const unavailable=await r.json();eq(unavailable.effect_authority,false);eq(unavailable.code,"DEPENDENCIES_D07_DISPATCH_EXACT_READBACK_UNAVAILABLE");
+});
+
+Deno.test("exact successor source authority rejects foreign identity, tree, scope and effect",()=>{
+ const child={execution_id:"EXEC-FIXTURE-ALPHA-005",operation_code:"CREACION_PERFIL_LF",target_code:"PERFIL-FIXTURE-ALPHA-LF",target_path:"profiles/alpha",target_repo:repo,manifest:{creator_continuity_binding:{candidate_tree:"a".repeat(40),operation_revision_sha256:"b".repeat(64)},successor_candidate:{tree:"a".repeat(40),branch:"lf/candidate/alpha",commit_sha:"f".repeat(40)}}};
+ const plan=[{path:"profiles/alpha/SKILL.md",blob_sha:"c".repeat(40)}];
+ const subject={execution_id:child.execution_id,operation_code:child.operation_code,target_code:child.target_code,target_path:child.target_path,repository:repo,
+ operation_revision_sha256:"b".repeat(64),candidate:child.manifest.successor_candidate,write_plan_sha256:"d".repeat(64),write_plan:plan,
+ scope:"EXACT_PROFILE_SOURCE_ONLY",publication_route:"LF_MIGRATION_MERGE_TRAIN",runtime_authorized:false,production_authorized:false,promotion_authorized:false,business_effect_authorized:false};
+ const receipt=(x:unknown)=>({schema_version:"LF_CREATOR_SOURCE_PUBLICATION_AUTHORITY_V1",subject_sha256:"e".repeat(64),subject:x});
+ eq(creatorExactSourceSubject(receipt(subject),child),subject);
+ for(const x of [{...subject,execution_id:"EXEC-OTHER"},{...subject,scope:"GLOBAL"},{...subject,runtime_authorized:true},{...subject,candidate:{tree:"f".repeat(40)}},{...subject,publication_route:"DIRECT"}])
+  eq(creatorExactSourceSubject(receipt(x),child),null);
+ eq(creatorExactSourceFiles([{path:plan[0].path,file_sha:plan[0].blob_sha}],plan,"file_sha"),true);
+ eq(creatorExactSourceFiles([{path:plan[0].path,file_sha:"f".repeat(40)}],plan,"file_sha"),false);
+ eq(creatorExactSourceFiles([{path:"profiles/other/SKILL.md",file_sha:plan[0].blob_sha}],plan,"file_sha"),false);
+ eq(creatorExactSourceFiles([],plan,"file_sha"),false);
 });
