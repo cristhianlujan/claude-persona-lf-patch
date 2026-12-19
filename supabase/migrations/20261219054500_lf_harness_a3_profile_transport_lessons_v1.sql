@@ -1,4 +1,4 @@
--- A3: un aprendizaje nuevo y una recurrencia verificada; datos exclusivamente.
+-- A3: dos aprendizajes verificados; recurrencia legacy pendiente de reconciliación; datos exclusivamente.
 -- Reutiliza el writer y autoridad Train de #6124. No DDL ni redefiniciones.
 BEGIN;
 DO $learning$
@@ -40,12 +40,18 @@ DECLARE
     "severidad": "Medium",
     "lifecycle_phase": "VALIDATION",
     "detectability": "LOUD_EARLY",
-    "pr": "#6149",
-    "classification": "RECURRENCE",
-    "codigo": "CI_CHANGESET_COVERAGE_INCOMPLETE",
-    "source_context": "Clasificación del diff de reparación del preflight Creator, conservando los dos blobs funcionales exactos.",
-    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50448415839",
-    "evidencia": "PASE inicial de #6149 R50448415839 falla al clasificar una solución sin changeset manifest. Se agregó únicamente creator-phase4-checkpoint-transport-v1.json que clasifica los dos paths existentes como RUNTIME_TESTING, preservando archivos funcionales, PASE R50448563377 y R50449634113 SUCCESS, merge Train R50449806803 SUCCESS y readback de los blobs bb789c590cf26c2e7b26d2d5d3dfeee7b3276200 y 13b413740078bef1fa47f7f9380cfc54173b599d. No modificar reglas CI para superar la clasificación."
+    "pr": "#6154",
+    "classification": "NEW_ERROR",
+    "codigo": "EKB-LEGACY-UNDERSCORE-CODE-REPLAY-001",
+    "patron": "Existing legacy EKB code contains underscores and is rejected by canonical hyphen-only writer before recurrence lookup",
+    "titulo": "No duplicar causas históricas al registrar recurrencias por el writer canónico",
+    "descripcion": "El Train #6154 se detuvo antes de aplicar al intentar escribir una recurrencia de CI_CHANGESET_COVERAGE_INCOMPLETE. El error 23514 del writer exige código canónico aunque la fila histórica exista. La transacción completa se revirtió.",
+    "causa_raiz": "lf_write_pipeline_ekb_v1 valida codigo con regexp ^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)+$ antes de consultar la fila existente; el identificador legado CI_CHANGESET_COVERAGE_INCOMPLETE contiene underscores. El lote inicial no contrastó gramática del escritor con el identificador previo.",
+    "prevencion": "Antes de ensamblar un lote de recurrencias verificar gramática del writer y referencia canónica existente, sin invocarlo fuera del carrier gobernado. Aislar las lecciones compatibles; no insertar un alias duplicado ni renombrar la clave histórica sin una operación gobernada de reconciliación que preserve trazabilidad. Registrar la recurrencia CI tras resolver el identificador legado.",
+    "validacion": "R50450549141 job155667460745 ERROR 23514; verificado estado BLOCKED del Train, cero filas de schema_migrations para versión 20261219054500 y frecuencia histórica 1 intacta. El lote corregido aísla la recurrencia incompatible; reconciliación legado pendiente, no se afirma resuelta.",
+    "source_context": "Writer gobernado EKB y reintento data-only después de pre-apply STOP.",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50450549141/job/155667460745",
+    "evidencia": "R50450549141 job155667460745 línea de error exacta: pipeline EKB writer requires canonical error codigo (23514). CI_CHANGESET_COVERAGE_INCOMPLETE frecuencia 1; R50448415839 PASE falla por clasificación, #6149 corrige changeset, R50448563377/R50449634113 SUCCESS y Train R50449806803 SUCCESS. Recurrencia observada pero no escrita: normalizar por ruta gobernada preservando registro, historial y frecuencia; no duplicar ni modificar writer sin autorización."
   }
 ]$lessons$::jsonb;
 BEGIN
