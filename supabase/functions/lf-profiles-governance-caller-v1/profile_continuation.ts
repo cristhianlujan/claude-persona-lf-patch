@@ -1146,6 +1146,101 @@ async function readCreatorBindingActor(config: Config, fetchFn: Fetcher, id: unk
  }catch{return null;}
 }
 
+// Independently approved Train source binding, never inherited effect authority.
+export function creatorExactSourceSubject(binding:unknown,child:any):Payload|null {
+ const b=phase4Object(binding)?binding:null,x=b?.subject as Payload|undefined;
+ if(b?.schema_version!=="LF_CREATOR_SOURCE_PUBLICATION_AUTHORITY_V1"||!PHASE4_SHA.test(String(b.subject_sha256??""))||
+   !x||x.execution_id!==child.execution_id||x.operation_code!==child.operation_code||x.target_code!==child.target_code||
+   x.target_path!==child.target_path||x.repository!==child.target_repo||
+   x.operation_revision_sha256!==child.manifest?.creator_continuity_binding?.operation_revision_sha256||
+   x.scope!=="EXACT_PROFILE_SOURCE_ONLY"||x.publication_route!=="LF_MIGRATION_MERGE_TRAIN"||
+   ["runtime_authorized","production_authorized","promotion_authorized","business_effect_authorized"].some(k=>x[k]!==false)||
+   !phase4Object(x.candidate)||x.candidate.tree!==child.manifest?.creator_continuity_binding?.candidate_tree||
+   x.candidate.tree!==child.manifest?.successor_candidate?.tree||x.candidate.branch!==child.manifest?.successor_candidate?.branch||
+   x.candidate.commit_sha!==child.manifest?.successor_candidate?.commit_sha||
+   !PHASE4_SHA.test(String(x.write_plan_sha256??""))||!Array.isArray(x.write_plan)||!x.write_plan.length)return null;
+ return x;
+}
+export function creatorExactSourceFiles(rows:unknown,plan:unknown,shaKey:string):boolean {
+ if(!Array.isArray(rows)||!Array.isArray(plan)||!plan.length||rows.length!==plan.length)return false;
+ const map=new Map(plan.map(x=>[x.path,x.blob_sha]));
+ return map.size===plan.length&&new Set(rows.map(x=>x?.path)).size===rows.length&&
+  rows.every(x=>phase4Object(x)&&typeof x.path==="string"&&SHA40_RE.test(String(x[shaKey]??""))&&map.get(x.path)===x[shaKey]);
+}
+// Reuse the existing immutable Train actor, and the plan already recorded by the operation.
+async function readCreatorExactSourceSubject(child:Execution,config:Config,fetchFn:Fetcher,atGate:boolean):Promise<Payload|null>{
+ const binding=child.manifest?.creator_source_publication_authority as Payload|undefined;
+ const subject=creatorExactSourceSubject(binding,child);
+ if(!subject||!binding)return null;
+ // After the one-time gate, reuse its durable governed receipt instead of asking
+ // the owner or revalidating the Train authorization for every subsequent step.
+ if(!atGate){
+   const rows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["pre_write_execution_binding_gate"]);
+   const gate=rows?.find(x=>x.step_id==="pre_write_execution_binding_gate"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload;
+   return gate?.creator_source_authority_sha256===binding.subject_sha256&&
+     gate?.write_plan_hash===subject.write_plan_sha256?subject:null;
+ }
+ const actor=await readCreatorBindingActor(config,fetchFn,binding.bound_by_execution_id) as any;
+ if(!actor||actor.execution_id!==binding.bound_by_execution_id||actor.status!=="COMPLETED"||
+   actor.operation_code!=="ACTUALIZACION_DB_LF"||actor.target_type!=="MIGRATION"||
+   actor.target_repo!==config.repository||!/^\d{14}_lf_creator_source_publication_authority_v1$/.test(String(actor.target_code??""))||
+   actor.target_path!=="supabase/migrations/"+actor.target_code+".sql"||
+   actor.manifest?.producer!=="lf-migration-merge-train"||
+   actor.execution_id!=="EXEC-DB-TRAIN-PR"+actor.manifest.pr+"-"+actor.target_code.slice(0,14)+"-R"+actor.manifest.train_run_id)return null;
+ const authorization=await creatorScalar(config,fetchFn,"lf_router_downstream_authority_validate_v1",{p_execution_id:actor.execution_id});
+ if(!phase4Object(authorization)||authorization.code!=="ROUTER_DOWNSTREAM_AUTHORITY_VALID")return null;
+ const rows=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["pre_destination_resolution_gate"]);
+ const plan=rows?.find(x=>x.step_id==="pre_destination_resolution_gate"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload?.write_plan;
+ return creatorExactSourceFiles(plan,subject.write_plan,"blob_sha")?subject:null;
+}
+async function creatorSourceTrainReadback(child:Execution,subject:Payload,evidence:Payload,config:Config,fetchFn:Fetcher,step:string):Promise<boolean>{
+ const pr=Number(evidence.pr_number),commit=String(evidence.commit_sha??""),root=child.target_path;
+ if(!Number.isSafeInteger(pr)||pr<1||!SHA40_RE.test(commit)||evidence.repo!==config.repository||evidence.branch!=="main")return false;
+ const base="/repos/"+config.repository;
+ const read=async(path:string)=>{const r=await githubGet(fetchFn,base+path);return r.ok?r.data as any:null;};
+ // On independent readback reuse the already recorded writer receipt, then
+ // the existing per-file GitHub verification below checks every actual blob.
+ if(step==="github_readback"){
+   const prior=await creatorReadRows(config,fetchFn,child.execution_id,"step_id,status,evidence_payload",["github_write"]);
+   const written=prior?.find(x=>x.step_id==="github_write"&&x.status==="STEP_CLEAN_PASS")?.evidence_payload;
+   return written?.pr_number===evidence.pr_number&&written?.commit_sha===commit&&
+     creatorExactSourceFiles(evidence.readback_files,subject.write_plan,"file_sha");
+ }
+ const [p,prior]=await Promise.all([read("/pulls/"+pr),creatorReadRows(config,fetchFn,child.execution_id,
+  "step_id,status,created_at,evidence_payload",["pre_write_execution_binding_gate"])]);
+ const gate=prior?.find(x=>x.step_id==="pre_write_execution_binding_gate"&&x.status==="STEP_CLEAN_PASS");
+ if(!p||p.number!==pr||p.merged!==true||p.merge_commit_sha!==commit||p.base?.ref!=="main"||
+    p.base?.repo?.full_name!==config.repository||!SHA40_RE.test(String(p.head?.sha??""))||
+    !gate||!Number.isFinite(Date.parse(p.merged_at))||!Number.isFinite(Date.parse(gate.created_at))||
+    Date.parse(p.merged_at)<Date.parse(gate.created_at)||!Number.isInteger(p.changed_files)||p.changed_files<1||p.changed_files>100)return false;
+ const [files,st,ref,doc]=await Promise.all([read("/pulls/"+pr+"/files?per_page=100"),
+  read("/commits/"+p.head.sha+"/status"),read("/git/ref/heads/main"),read("/git/commits/"+commit)]);
+ if(!Array.isArray(files)||files.length!==p.changed_files||files.some(x=>typeof x.filename!=="string"||
+  !x.filename.startsWith(root+"/")||(x.previous_filename&&!x.previous_filename.startsWith(root+"/")))||
+  !Array.isArray(st?.statuses)||!st.statuses.some((x:any)=>x.context==="lf-merge-train/verified"&&x.state==="success"&&
+    Number.isFinite(Date.parse(x.created_at))&&Date.parse(x.created_at)<=Date.parse(p.merged_at))||
+  !SHA40_RE.test(String(ref?.object?.sha??""))||doc?.sha!==commit||!SHA40_RE.test(String(doc?.tree?.sha??"")))return false;
+ const current=ref.object.sha;
+ if(current!==commit){const cmp=await read("/compare/"+commit+"..."+current);
+  if(cmp?.status!=="ahead"||cmp?.base_commit?.sha!==commit||cmp?.merge_base_commit?.sha!==commit)return false;}
+ const treeAt=async(commitDoc:any)=>{
+   let sha=commitDoc?.tree?.sha;
+   for(const part of root.split("/")){
+     if(!SHA40_RE.test(String(sha??"")))return null;
+     const tr=await read("/git/trees/"+sha);
+     if(tr?.sha!==sha||tr?.truncated!==false||!Array.isArray(tr.tree))return null;
+     const node=tr.tree.filter((x:any)=>x.path===part&&x.type==="tree");
+     if(node.length!==1)return null;sha=node[0].sha;
+   }
+   return sha;
+ };
+ const frozen=(subject.candidate as Payload).tree;
+ if(await treeAt(doc)!==frozen)return false;
+ if(current!==commit&&await treeAt(await read("/git/commits/"+current))!==frozen)return false;
+ const items=step==="github_write"?evidence.written_files:evidence.readback_files;
+ return creatorExactSourceFiles(items,subject.write_plan,"file_sha");
+}
+
 // Creator-only diagnostic checkpoint. No step, semantic verdict or effect is
 // recorded by this branch. The existing OIDC grant and live cursor gate it.
 const PHASE4_CURSOR_STEPS = new Set(["completeness","compatibility","rubric","sandbox","manifest","rule_trace","partial_scope_guard"]);
@@ -1553,6 +1648,7 @@ async function recordSkillChildSteps(
  let generic:Payload|null=null;
  let successorLifecycle:Payload|null=null;
  let qualifiedNativeSuccessor=false;
+ let exactSource:Payload|null=null;
  const ph=parent?.manifest?.router_profile_handoff as Payload|undefined;
  const absence=child.manifest?.github_target_absence as Payload|undefined;
  const updateAuthority=child.operation_code==="ACTUALIZACION_SKILL_LF"&&
@@ -1686,6 +1782,10 @@ async function recordSkillChildSteps(
  // The generic route checks every transition (including the write gate) against its own pins and the Núcleo.
  if(directCreator&&!generic&&positions.some(pos=>pos>=boundary-1)){
    if(!successorLifecycle)return blocked("CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED",403);
+   if(!successorLifecycle.warning&&child.manifest?.creator_source_publication_authority){
+     exactSource=await readCreatorExactSourceSubject(child,config,fetchFn,positions[0]===boundary-1);
+   }
+   if(!exactSource){
    const requested=String((steps[positions.findIndex(pos=>pos>=boundary-1)] as Payload).step_id);
    let transition:Payload|null=null;
    if(!successorLifecycle.warning){
@@ -1699,6 +1799,7 @@ async function recordSkillChildSteps(
      action:"RESOLVE_AND_VERIFY_COMPETENT_EFFECT_WRITER",execution_id:childId,failed_step:requested,
      steps_recorded:0,write_executed:false,effect_authority:false,authority_granted:false,
      lifecycle:successorLifecycle,transition,legacy_scope:"PREWRITE_EVIDENCE_ONLY"},403);
+   }
  }
  if(!creating&&positions[0]>=boundary)
    return recordSkillPostWriteSteps(parent!,child,steps as Payload[],config,fetchFn);
@@ -1797,15 +1898,32 @@ async function recordSkillChildSteps(
        if(!Array.isArray(evidence.write_plan)||!evidence.write_plan.length||
          evidence.write_plan.some(x=>!x||typeof x!=="object"||!insideRoot((x as Payload).path)))
          return blocked("SKILL_CREATE_STEP_WRITE_PLAN_SCOPE_INVALID",400);
-       const current=await trustedCreationContext(config,fetchFn,child.target_code,child.target_path,identity,generic?"PROFILE":"SKILL");
-       if(current.error||!current.context)return current.error??blocked("SKILL_CHILD_STEP_CONTEXT_UNRESOLVED");
+       if(exactSource){
+         if(!creatorExactSourceFiles(evidence.write_plan,exactSource.write_plan,"blob_sha")||
+            evidence.write_plan_hash!==exactSource.write_plan_sha256||evidence.candidate_hash!==(exactSource.candidate as Payload).tree)
+           return blocked("CREATOR_SOURCE_AUTHORITY_FROZEN_PLAN_MISMATCH");
+         const current=await trustedSuccessorContext(config,fetchFn,{
+           predecessor_execution_id:(child.manifest?.creator_continuity_binding as Payload|undefined)?.predecessor_execution_id,
+           candidate:exactSource.candidate,reason:"Revalidate exact authorized source publication before write"},identity);
+         if(current.error||!current.context)return current.error??blocked("CREATOR_SOURCE_AUTHORITY_BASELINE_UNVERIFIED");
+         if((current.context.main_proof as Payload)?.profile_tree_sha!==exactSource.baseline_tree)
+           return blocked("CREATOR_SOURCE_AUTHORITY_BASELINE_DRIFT");
+         evidence={...evidence,creator_source_authority_sha256:(child.manifest?.creator_source_publication_authority as Payload)?.subject_sha256};
+       }else{
+         const current=await trustedCreationContext(config,fetchFn,child.target_code,child.target_path,identity,generic?"PROFILE":"SKILL");
+         if(current.error||!current.context)return current.error??blocked("SKILL_CHILD_STEP_CONTEXT_UNRESOLVED");
+       }
      }
      if(step.step_id==="github_write"||step.step_id==="github_readback"){
+       if(exactSource&&!await creatorSourceTrainReadback(child,exactSource,evidence,config,fetchFn,String(step.step_id)))
+         return blocked("CREATOR_SOURCE_TRAIN_READBACK_UNVERIFIED");
        const items=step.step_id==="github_write"?evidence.written_files:evidence.readback_files;
        if(evidence.repo!==config.repository||!SHA40_RE.test(String(evidence.commit_sha??""))||
          !Array.isArray(items)||!items.length||items.length>100)
          return blocked("SKILL_CREATE_STEP_GITHUB_RECEIPT_INVALID");
-       for(const row of items){
+       // Exact source write is already attested by the complete merged tree; the
+       // separate readback step checks each file. Avoid two identical inventories.
+       for(const row of exactSource&&step.step_id==="github_write"?[]:items){
          if(!row||typeof row!=="object")return blocked("SKILL_CREATE_STEP_GITHUB_RECEIPT_INVALID");
          const file=row as Payload;
          if(!insideRoot(file.path)||!SHA40_RE.test(String(file.file_sha??"")))
