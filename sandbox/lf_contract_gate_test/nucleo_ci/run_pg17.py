@@ -388,7 +388,7 @@ def replay_governed_migration(container,path,migration_sql,*,admitted=None,
 def sql_literal(value):
     return "'" + value.replace("'", "''") + "'"
 
-def r_p2_signed_fixture():
+def r_p2_signed_fixture(extra_count=3):
     """Ephemeral local RSA key; never a GitHub credential or a production pin."""
     def b64(value):
         return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
@@ -413,7 +413,7 @@ def r_p2_signed_fixture():
         tokens = {"valid":sign(claims),"other":sign({**claims,"run_id":"999000002"}),
                   "wrong_owner":sign({**claims,"run_id":"999000003","actor_id":"1"}),
                   "expired":sign({**claims,"run_id":"999000004","exp":now-1}),
-                  **{"extra"+str(i):sign({**claims,"run_id":str(999000004+i)}) for i in range(1,4)}}
+                  **{"extra"+str(i):sign({**claims,"run_id":str(999000004+i)}) for i in range(1, extra_count+1)}}
     sql = ("INSERT INTO private.lf_pg01_oidc_jwks_v1(kid,kty,n,e,issuer,source_ref) VALUES "
            "('R_P2_ISOLATED_FIXTURE','RSA',decode("+sql_literal(modulus)+",'hex'),decode('010001','hex'),"
            "'https://token.actions.githubusercontent.com','pg17://ephemeral-test-key');\n")
@@ -2530,6 +2530,16 @@ END $normative_promote$;
                             "D06_P3_FIXTURE_RESIDUE", {"action": "Remove fixture-only changes through rollback."})
             print("D06_P3_PG17_CASES " + str(sum(row.get("ok") is True for row in p3_rows)) + "/" + str(len(p3_names)), flush=True)
             p3_report.raise_if_failed()
+        if any(path.endswith(("_lf_nucleo_proceso_flujo_v1.sql", "/d2_flujo_pg17.sql",
+                              "/d2_corregir.json", "/d2_esperar.json")) for path in relevant):
+            requests = [json.loads((HERE / f"d2_{op}.json").read_text(encoding="utf-8"))
+                        for op in ("corregir", "esperar")]
+            sql = ("BEGIN;\n" + r_p2_signed_fixture(extra_count=6)
+                   + "SET LOCAL lf.d2_requests = " + sql_literal(json.dumps(requests)) + ";\n"
+                   + (HERE / "d2_flujo_pg17.sql").read_text(encoding="utf-8") + "\nROLLBACK;")
+            trial = psql(name, sql, check=False)
+            print(trial.stdout + trial.stderr, flush=True)
+            trial.check_returncode()
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)

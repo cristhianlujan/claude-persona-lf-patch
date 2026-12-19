@@ -1,0 +1,111 @@
+{
+  "schema_version": "LF_NUCLEO_RULE_REQUEST_V1",
+  "op": "proponer",
+  "regla": "PRC_VALIDACION_ESPERAR",
+  "expected_version": 0,
+  "expected_hash": null,
+  "payload": {
+    "codigo": "PRC_VALIDACION_ESPERAR",
+    "clave": "prc_validacion_esperar",
+    "tipo": "NUEVA",
+    "clase": "TRANSVERSAL",
+    "modo": "HEREDA",
+    "alcance": "PROCESO.B2B_CARGA",
+    "familia": "TIMEOUT_RETRY",
+    "naturaleza": "CONDUCTA",
+    "dueno": "LF_GOVERNANCE",
+    "autoridad": "DEC-LF-PROCESOS-D2",
+    "impacto": "REVISAR",
+    "plazo_dias": 14,
+    "origen": {
+      "tipo": "CHAT",
+      "ref": "Dirección 2026-12-18 22:07 Lima, #6045 D2",
+      "solicitante": "Cristhian Lujan",
+      "proponente": "GPT"
+    },
+    "titulo": "Reconsultar el paso pendiente dentro del plazo",
+    "descripcion": "Mientras el resultado siga pendiente y quede tiempo, conservar el intento y reconsultar al productor sin reiniciar el plazo.",
+    "condicion": {
+      "op": "y",
+      "izq": {
+        "op": "=",
+        "izq": {
+          "hecho": "step_pending"
+        },
+        "der": {
+          "lit": true
+        }
+      },
+      "der": {
+        "op": "=",
+        "izq": {
+          "hecho": "step_deadline_reached"
+        },
+        "der": {
+          "lit": false
+        }
+      }
+    },
+    "efecto": "ESPERAR",
+    "codigo_resultado": "TIMEOUT_RETRY_STEP_ESPERAR",
+    "aplicabilidad": {
+      "schema_version": "NUCLEO_APPLICABILITY_V1",
+      "groups": [
+        {
+          "condition_path": [],
+          "fact_resolver_refs": {
+            "step_pending": "plataforma.nucleo_flujo_paso_v1#step_pending",
+            "step_deadline_reached": "plataforma.nucleo_flujo_paso_v1#step_deadline_reached"
+          },
+          "moments": [
+            {
+              "context": {
+                "selector_kind": "SHARED_EVENT_CONTRACT",
+                "lifecycle_stage": "DETERMINISTIC_VALIDATION",
+                "event_contract_ref": "LF_PROCESS_STEP_RESULT_V1",
+                "event_contract_sha256": "80ea59b04347df2ab0a88692b3e4ff123101d1a023d4bfef4616d6006b26f55d",
+                "domain": "plataforma",
+                "effect_scope": "PROCESS_STEP"
+              },
+              "disposition": "APPLICABLE_DUE"
+            }
+          ]
+        }
+      ]
+    },
+    "pruebas": [
+      {
+        "casuistica": "SE_CUMPLE",
+        "entrada": {
+          "step_pending": true,
+          "step_deadline_reached": false
+        },
+        "esperado": true
+      },
+      {
+        "casuistica": "NO_SE_CUMPLE",
+        "entrada": {
+          "step_pending": true,
+          "step_deadline_reached": true
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "NO_SE_CUMPLE",
+        "entrada": {
+          "step_pending": false,
+          "step_deadline_reached": false
+        },
+        "esperado": false
+      },
+      {
+        "casuistica": "NO_SE_CUMPLE",
+        "entrada": {
+          "step_pending": false,
+          "step_deadline_reached": true
+        },
+        "esperado": false
+      }
+    ]
+  }
+}
