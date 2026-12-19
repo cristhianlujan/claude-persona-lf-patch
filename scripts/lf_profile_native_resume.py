@@ -130,6 +130,10 @@ def transport_preflight_fault(payload):
         if set(payload) != {"action", "execution_id", "context_read"}:
             return "context_read"
         required = ("execution_id", "context_read")
+    if payload["action"] == "profile_native_creator_step_batch_v1" and "phase4_checkpoint" in payload:
+        if set(payload) != {"action", "execution_id", "phase4_checkpoint"}:
+            return "phase4_checkpoint"
+        required = ("execution_id", "phase4_checkpoint")
     for field in required:
         if empty(payload.get(field)):
             return field
