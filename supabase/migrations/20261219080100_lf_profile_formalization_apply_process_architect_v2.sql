@@ -431,6 +431,23 @@ BEGIN
  IF v_result->>'status' IS DISTINCT FROM 'FORMALIZED_CATALOG_PREVIEW_VERIFIED_TRAIN_CLOSE_PENDING'
  OR v_result#>>'{receipt,schema_version}' IS DISTINCT FROM 'LF_PROFILE_FORMALIZATION_RECEIPT_V2'
  THEN RAISE EXCEPTION 'PROFILE_FORMALIZATION_REUSE_READBACK:%',v_result; END IF;
+ -- Existing read-only tools, by catalog applicability. Add only the new
+ -- profile's association; keep original scope, handler and selection mode.
+ -- Semantic selection remains by criterion, not a mandatory invocation list.
+ INSERT INTO public.lf_skill_selector_policy_v1(profile_code,skill_code,channels,required_operation,allowed_effects,selection_mode,enabled,applicability_contract,policy_evidence_ref,owner_decision_required)
+ SELECT v_code,sp.skill_code,ARRAY['OPERACIONES']::text[],sp.required_operation,sp.allowed_effects,sp.selection_mode,sp.enabled,sp.applicability_contract,
+   'https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5082#issuecomment-7863453945',sp.owner_decision_required
+ FROM public.lf_skill_selector_policy_v1 sp
+ JOIN public.lf_skill_catalog_v1 sc ON sc.skill_code=sp.skill_code
+ JOIN public.lf_skill_selection_registry_v1 sd ON sd.skill_code=sp.skill_code
+ WHERE ((sp.profile_code='PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF' AND sp.skill_code='LF_PROCESS_FLOW_MAP')
+     OR (sp.profile_code='PERFIL-QUALITY-PACK' AND sp.skill_code='SCREEN_RULES_SNAPSHOT'))
+ AND sp.enabled AND NOT sp.owner_decision_required AND sp.required_operation='EJECUCION_PERFIL_LF'
+ AND sp.allowed_effects=ARRAY['READ_ONLY']::text[] AND 'OPERACIONES'=ANY(sp.channels)
+ AND sp.selection_mode='SEMANTIC_OPTIONAL' AND sc.status='READY' AND sd.descriptor_status='CURRENT';
+ IF (SELECT count(*) FROM public.lf_skill_selector_policy_v1 sp WHERE sp.profile_code=v_code AND sp.skill_code IN ('LF_PROCESS_FLOW_MAP','SCREEN_RULES_SNAPSHOT')
+   AND sp.enabled AND sp.allowed_effects=ARRAY['READ_ONLY']::text[] AND sp.channels=ARRAY['OPERACIONES']::text[])<>2
+ THEN RAISE EXCEPTION 'PROFILE_FORMALIZATION_SKILL_ASSOCIATION_READBACK'; END IF;
  PERFORM public.lf_write_pipeline_ekb_v1('ESCRITURA_BASE_CONOCIMIENTO_LF',
  jsonb_build_object('codigo','PROFILE-FORMALIZATION-PINNED-SOURCE-REUSE-001','consumer_role',jsonb_build_array('GPT_NATIVE','CLAUDE_NATIVE'),
  'lote_origen','HARNESS-FRENTE-A3-PERFIL-PROCESOS','root_cause_family','R5_EROSION_PROCESO','categoria','GOVERNANCE','severidad','Medium',
