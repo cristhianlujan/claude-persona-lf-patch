@@ -28,8 +28,8 @@ def qualify(root, query, migration):
       '{"profile_handoff":{"via":"SKILL_INVOKER","source_execution_id":"ZZT-A3-PARENT","skill_run_id":"A3-FIXTURE-RUN"},"runtime_enabled":false,"production_authorized":false,"production_impact":false,"caller_repository":"fixture/repo","caller_workflow_ref":"fixture/repo/.github/workflows/example.yml@refs/heads/main"}','ZZT-A3-PARENT','ZZT-A3',repeat('f',64));
     INSERT INTO public.lf_skill_invocation_v1(skill_run_id,parent_execution_id,child_execution_id,status,output)
      VALUES('A3-FIXTURE-RUN','ZZT-A3-PARENT','ZZT-A3','COMPLETED','{"escribe":false,"target_code":"A3-CHILD","target_path":"fixture/a3/child","operacion_requerida":"P4_FIXTURE"}');
-    CREATE FUNCTION pg_temp.a3_record(s text,p jsonb,trusted boolean) RETURNS jsonb LANGUAGE sql AS $$
-     SELECT public.lf_record_operation_step_core_v1('ZZT-A3',s,'fixture/a3/'||s,p,'ZZT-A3-PARENT',
+    CREATE FUNCTION pg_temp.a3_record(s text,p jsonb,trusted boolean,eid text DEFAULT 'ZZT-A3') RETURNS jsonb LANGUAGE sql AS $$
+     SELECT public.lf_record_operation_step_core_v1(eid,s,'fixture/a3/'||s,p,'ZZT-A3-PARENT',
       'P4_FIXTURE','CAPABILITY','ACTIVE','ACTIVE_ENFORCEMENT','ACTIVE_ENFORCEMENT',
       jsonb_build_object('valid',trusted,'server_assertions','[]'::jsonb,'server_hard_fails','[]'::jsonb),false,'A3_PG17')
     $$;
@@ -71,7 +71,46 @@ def qualify(root, query, migration):
       IF EXISTS(SELECT 1 FROM private.lf_execution_transition_receipts_v1 r WHERE r.execution_id='ZZT-A3'
         AND r.receipt_sha256<>private.lf_sha256_jsonb_v1(r.decision_material)) THEN RAISE EXCEPTION 'A3_RECEIPT_INTEGRITY'; END IF;
     END $test$;
-    SELECT 'D07_A3_RECORDED_STEP_PG17_PASS 8/8 evidence_only=true normative_pass_not_fabricated=true';
+    -- Exercise terminal failure and expiry through the same existing queue.
+    INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_path,target_repo,status,manifest,created_by_execution_id,idempotency_key,request_sha256)
+    SELECT id,e.operation_code,e.target_type,id,'fixture/a3/'||id,e.target_repo,'IN_PROGRESS',
+      jsonb_set(e.manifest,'{profile_handoff,skill_run_id}',to_jsonb(id)),e.created_by_execution_id,id,e.request_sha256
+    FROM public.lf_operation_execution e CROSS JOIN unnest(ARRAY['ZZT-A3-BUDGET','ZZT-A3-EXPIRE']) x(id) WHERE e.execution_id='ZZT-A3';
+    INSERT INTO public.lf_skill_invocation_v1(skill_run_id,parent_execution_id,child_execution_id,status,output)
+    SELECT e.execution_id,e.created_by_execution_id,e.execution_id,'COMPLETED',
+     jsonb_build_object('escribe',false,'target_code',e.target_code,'target_path',e.target_path,'operacion_requerida',e.operation_code)
+    FROM public.lf_operation_execution e WHERE e.execution_id IN ('ZZT-A3-BUDGET','ZZT-A3-EXPIRE');
+    UPDATE plataforma.config_global SET config_value='1' WHERE scope='NUCLEO' AND config_key='D07_REPAIR_MAX_ATTEMPTS' AND value_status='REAL' AND value_type='INTEGER';
+    DO $terminal$
+    DECLARE r jsonb; c jsonb; t jsonb; sha text; deadline text;
+      wf constant text:='fixture/repo/.github/workflows/example.yml@refs/heads/main';
+    BEGIN
+      PERFORM pg_temp.a3_record('stage','{"value":"initial"}',true,'ZZT-A3-BUDGET');
+      r:=pg_temp.a3_record('local','{"value":"bad"}',false,'ZZT-A3-BUDGET');
+      sha:=r#>>'{d07_step_recovery,order,source_d06_receipt_sha256}';
+      c:=public.lf_d07_recorded_step_recovery_v1('ZZT-A3-BUDGET','local',sha,'fixture/repo',wf);
+      IF c->>'outcome' IS DISTINCT FROM 'CLAIMED' THEN RAISE EXCEPTION 'A3_BUDGET_FIRST_CLAIM:%',c; END IF;
+      t:=pg_temp.a3_record('local','{"value":"bad again"}',false,'ZZT-A3-BUDGET');
+      IF t#>>'{d07_step_recovery,order,state}' IS DISTINCT FROM 'BLOCKED'
+       OR t#>>'{d07_step_recovery,order,code}' IS DISTINCT FROM 'TIMEOUT_RETRY_D07_REPAIR_BUDGET_EXHAUSTED'
+       OR t#>'{d07_step_recovery,order,budget}' IS DISTINCT FROM c#>'{repair_order,budget}'
+       OR t#>>'{d07_step_recovery,order,deadline}' IS DISTINCT FROM c#>>'{repair_order,deadline}'
+       OR (SELECT count(*) FROM private.lf_harness_dispatch_v1 WHERE execution_id='ZZT-A3-BUDGET')<>1
+      THEN RAISE EXCEPTION 'A3_BUDGET_RESET:%',t; END IF;
+      UPDATE private.lf_harness_deadline_policy_v1 SET max_idle=interval '1 millisecond' WHERE policy_code='HARNESS_DEFAULT';
+      PERFORM pg_temp.a3_record('stage','{"value":"initial"}',true,'ZZT-A3-EXPIRE');
+      r:=pg_temp.a3_record('local','{"value":"bad"}',false,'ZZT-A3-EXPIRE');
+      IF r#>>'{d07_step_recovery,order,state}' IS DISTINCT FROM 'OFFERED' THEN RAISE EXCEPTION 'A3_EXPIRY_OFFER:%',r; END IF;
+      deadline:=r#>>'{d07_step_recovery,order,deadline}';
+      PERFORM pg_sleep(0.02);
+      PERFORM public.lf_harness_dispatch_enqueue_v1(50);
+      t:=private.lf_d07_recorded_step_latest_v1('ZZT-A3-EXPIRE','local');
+      IF t#>>'{order,state}' IS DISTINCT FROM 'BLOCKED' OR t#>>'{order,code}' IS DISTINCT FROM 'TIMEOUT_RETRY_D07_TRANSPORT_EXHAUSTED'
+       OR t#>>'{order,deadline}' IS DISTINCT FROM deadline OR t#>>'{order,budget,attempts_used}' IS DISTINCT FROM '0'
+       OR nullif(t#>>'{order,action}','') IS NULL
+      THEN RAISE EXCEPTION 'A3_EXPIRY_NOT_DURABLE:%',t; END IF;
+    END $terminal$;
+    SELECT 'D07_A3_RECORDED_STEP_PG17_PASS 10/10 evidence_only=true normative_pass_not_fabricated=true budget_and_expiry=true';
     """
     output=query("BEGIN;\n"+setup+tests+"\nROLLBACK;")
     assert "D07_A3_RECORDED_STEP_PG17_PASS" in output,output
