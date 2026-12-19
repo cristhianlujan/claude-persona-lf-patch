@@ -90,7 +90,7 @@ BEGIN
  THEN RAISE EXCEPTION 'CREATOR_SOURCE_AUTHORITY_READBACK_FAILED'; END IF;
  -- The learning and binding commit atomically with the existing Train transaction.
  DECLARE
- tr text; item jsonb; receipt jsonb; code0 text; class0 text; freq0 integer;
+ item jsonb; receipt jsonb; code0 text; class0 text; freq0 integer;
  records jsonb := $lessons$[
   {
     "consumer_role": [
@@ -115,18 +115,42 @@ BEGIN
     "source_context": "A3 perfil de procesos; integración D06 en sombra del sucesor histórico.",
     "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50453232586/job/155675945348",
     "evidencia": "Ejecución EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-007: pins 0 → 4, OPERATION_REVISION 0f0261180b84a1e3fcafcdcac7e3f6ed6219cc9480c88a8394299571f4a773f3; STEP_CONTRACT_SET 8555065b20a0f5826f0631f289e5c01746f68ba5e0c11441e20cc30f28566164; EFFECT_SCOPE 533d132b12bba27104e9baaf7736cd5a20f44af146009e493eb0a30533766f72; RULE_PACKAGE 434e5698b74c4b86da15fd3e9a836f4722ea327c1da8dbaba3232204f651401c. #6156 publicado, #6157 preserva 33/38 y devuelve CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED sin efectos."
+  },
+  {
+    "classification": "RECURRENCE",
+    "codigo": "SOURCE-JS-STRING-REPLACE-DOLLAR-SQL-20261128-001",
+    "source_context": "A3 Creator #6158 SQL source construction: use literal replacement/callback; never pass dollar-bearing SQL as replacement string.",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50454213815/job/155679029250",
+    "lote_origen": "HARNESS-FRENTE-A3-PERFIL-PROCESOS",
+    "pr": "#6158",
+    "evidencia": "R50454213815 job155679029250: EXACT_APPLY_FALLBACK_FAILED SQLSTATE 42601, line 60 near END. Root cause: JS String.replace replacement string interpreted dollar-single-quote in the EKB Train actor regex final anchor; the closing quote vanished. No migration ledger row, no binding, no EKB event. 45cba7f3 restored the exact literal SQL and PASE 35/35. The next Train reached PL/pgSQL execution of the EKB query (separate alias ambiguity); parse correction observed. Use callback/concatenation and verify source anchors before push."
+  },
+  {
+    "classification": "NEW_ERROR",
+    "codigo": "PROFILE-CREATOR-TRAIN-EKB-ACTOR-SHADOW-001",
+    "categoria": "CI",
+    "titulo": "Reutilizar actor Train al combinar el registro EKB con una migración",
+    "descripcion": "La consulta EKB del mismo bloque repetía la lectura del actor Train utilizando alias e, que también era la variable de la ejecución del bloque exterior.",
+    "causa_raiz": "Al combinar dos bloques de migración se mantuvo una consulta redundante con alias e que colisionaba con la variable PL/pgSQL e del bloque externo, provocando plpgsql_post_column_ref.",
+    "patron": "Nested EKB block repeats a previously verified Train actor query and aliases an outer PL/pgSQL record variable",
+    "prevencion": "Reutilizar tr ya autenticado al comienzo de la migración; no repetir el SELECT ni la comprobación de autoridad. En composición de bloques mantener nombres de variables y alias no ambiguos.",
+    "validacion": "R50454842919 job155680974036 alcanzó línea 118 de inline_code_block: plpgsql_post_column_ref; se verificó ausencia de versión aplicada y se elimina SELECT actor redundante en el mismo PR. La escritura de esta entrada y su recibo forman parte de la misma transacción corregida; verificar readback.",
+    "severidad": "Medium",
+    "lifecycle_phase": "IMPLEMENTATION",
+    "consumer_role": [
+      "GPT_NATIVE",
+      "CLAUDE_NATIVE"
+    ],
+    "root_cause_family": "R5_EROSION_PROCESO",
+    "detectability": "LOUD_EARLY",
+    "source_context": "A3 #6158 Train exact apply, bloque EKB en la misma transacción.",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50454842919/job/155680974036",
+    "lote_origen": "HARNESS-FRENTE-A3-PERFIL-PROCESOS",
+    "pr": "#6158",
+    "evidencia": "R50454842919 job155680974036 EXACT_APPLY_FALLBACK_FAILED con CONTEXT PL/pgSQL inline_code_block line 118 at SQL statement, LOCATION plpgsql_post_column_ref pl_comp.c:1133. Actor externo verificado mediante tr al comienzo; consulta duplicada del bloque EKB eliminada. READBACK previo: versión 20261219062100 ausente, ambas ejecuciones Train BLOCKED."
   }
 ]$lessons$::jsonb;
 BEGIN
- SELECT execution_id INTO STRICT tr FROM public.lf_operation_execution e
- WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
- AND e.target_repo='cristhianlujan/claude-persona-lf-patch'
- AND e.target_code ~ '^[0-9]{14}_lf_creator_source_publication_authority_v1$'
- AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
- AND e.manifest->>'producer'='lf-migration-merge-train'
- AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
- IF public.lf_router_downstream_authority_validate_v1(tr)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
- THEN RAISE EXCEPTION 'GOVERNANCE_APPROVAL_D07_EKB_TRAIN_REQUIRED' USING HINT='Recover the authorized Train execution for this migration.'; END IF;
  FOR item IN SELECT r FROM jsonb_array_elements(records) r ORDER BY r->>'codigo' LOOP
   code0:=item->>'codigo'; class0:=item->>'classification';
   PERFORM pg_advisory_xact_lock(hashtextextended('lf-pipeline-ekb:'||code0,0));
