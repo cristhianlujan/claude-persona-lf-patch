@@ -57,3 +57,51 @@ En el caso CHD-7-7 estable, D intenta investigación directa con probabilidad 0,
 En PD-4-7 la inversión de fiabilidad baja E de 90 % a 40 % y sube D de 40 % a 90 %. En el banco anterior E sin historial resuelve 15/20 con 70 puntos y conserva la pérdida crítica cambio-de-ruta frente a A. **Sin promoción.** Se requiere validar vigencia y calibración del historial con datos de uso, coste de planificación y fallos correlacionados antes de evaluar una política de respaldo. La simulación informa sobre decisiones opcionales con cobertura prevista. No demuestra mejora profesional.
 
 Reproducción con Python 3.12 desde la raíz. Ejecutar `python3 -I sandbox/lf_contract_gate_test/transversal_assets/selector_experiment/test_recovery.py` y `python3 -I sandbox/lf_contract_gate_test/transversal_assets/selector_experiment/recovery.py`. La búsqueda exhaustiva de futuros se limita a este laboratorio pequeño.
+
+## 7. Confianza adaptativa E+ · 19/12/2026
+
+[Protocolo previo](../../../sandbox/lf_contract_gate_test/transversal_assets/selector_experiment/protocol_adaptive.md) fijado en b460fbf9209e8907ea93bdf164843a3749bd0058. [Simulación](../../../sandbox/lf_contract_gate_test/transversal_assets/selector_experiment/adaptive_results.json) y [tiempos locales](../../../sandbox/lf_contract_gate_test/transversal_assets/selector_experiment/timing.json). Solo laboratorio. Ninguna llamada real a skills o modelos.
+
+### Uso
+
+Desde la raíz ejecutar `python3 -I sandbox/lf_contract_gate_test/transversal_assets/selector_experiment/adaptive.py` para reproducir la comparación, con `--time` para medir tiempos, y `python3 -I sandbox/lf_contract_gate_test/transversal_assets/selector_experiment/test_adaptive.py` para probar la confianza. La función request(arm, case, pool, identity, state, observe) recibe D, E o E+, el problema, métodos elegibles, revisión de contexto, estado privado por trayectoria y lector de resultados simulados. Devuelve ruta elegida y observaciones. Ante una selección repetida o inelegible se debe restituir el conjunto de entrada y revisar la traza. La selección no concede autorización.
+
+Cada fila de rows contiene tres ventanas de veinte solicitudes. Los vectores indican aciertos, puntos y usos de D. En summary se añade el agregado de las ventanas segunda y tercera. A igual problema las políticas comparten realizaciones. El historial simulado se invalida si cambia la revisión en E+. En ausencia de referencia nueva E+ continúa con D. La confianza solo cambia la ruta, sin reestimar las probabilidades originales. La ventana de 12 observaciones y el umbral 0,25 son supuestos para estudiar esta respuesta.
+
+### Resultado de solicitudes 21 a 60
+
+Cada régimen agrega 9 600 solicitudes por estrategia en 20 contextos y 12 semillas. Son trayectorias simuladas y correlacionadas.
+
+| Régimen | D | E | E+ | Puntos medios D / E / E+ | Contextos E+ inferior a D / E |
+|---|---:|---:|---:|---|---|
+| Estable | 72,02 % | 78,21 % | 78,08 % | 3,594 / 3,730 / 3,721 | 0 / 2 |
+| Sin historial | 72,02 % | 72,02 % | 72,02 % | 3,594 / 3,594 / 3,594 | 0 / 0 |
+| Inversión oculta | 72,02 % | 65,11 % | 70,71 % | 3,593 / 3,950 / 3,643 | 4 / 0 |
+| Revisión anunciada | 72,02 % | 65,11 % | 72,02 % | 3,593 / 3,950 / 3,593 | 0 / 0 |
+| Inversión y retorno | 71,82 % | 71,39 % | 73,20 % | 3,593 / 3,840 / 3,688 | 1 / 0 |
+
+**Dictamen de laboratorio.** Sin promoción. En inversión oculta E+ recuperó 537 de los 663 aciertos perdidos por E respecto de D. Persistieron pérdidas en PD-4-7, SV-3-7, CHD-7-7 y CHD-7-17. La actualización depende de los métodos observados, de modo que una alternativa descartada puede cambiar sin que el selector lo vea.
+
+### Tiempo de planificación
+
+Python 3.12.16. Mil mediciones por política con historial disponible, estado nuevo por solicitud, resultados simulados uniformemente exitosos o fallidos y orden intercalado. E+ mide aquí la ruta que inicia en E y actualiza la confianza. No representa la mezcla temporal de rutas en producción. Microsegundos por solicitud sin red, adquisición de evidencia ni filtrado común.
+
+| Política | Mediana | p95 | CPU media |
+|---|---:|---:|---:|
+| D | 29,2 | 84,7 | 37,1 |
+| E | 102,9 | 584,1 | 179,5 |
+| E+ | 106,7 | 593,5 | 185,1 |
+
+En la prueba artificial con ocho métodos elegibles, un requisito por método y presupuesto suficiente para todos, las medianas fueron 2,76 ms en D, 580,19 ms en E y 488,69 ms en E+. Solo cinco repeticiones por tamaño. La diferencia entre E y E+ a esa escala no acredita aceleración. Ambas recorren el mismo árbol cuando el historial está disponible. Priorizar una comparación con poda de planes dominados antes de ampliar el repertorio. Mantener una reserva profesional separada.
+
+### Medición complementaria por trayectoria
+
+`python3 -I sandbox/lf_contract_gate_test/transversal_assets/selector_experiment/time_stream.py` vuelve a simular las decisiones manteniendo la confianza entre solicitudes. Compara número de ejecuciones, aciertos y usos de D con el ensayo original antes de informar los tiempos. [Lectura local](../../../sandbox/lf_contract_gate_test/transversal_assets/selector_experiment/stream.json). Cada celda muestra mediana / p95 / CPU media en microsegundos sobre las 9 600 solicitudes de las ventanas 21–60. El reloj incluye el lector simulado. No mide el trabajo real de cada método.
+
+| Régimen | D | E | E+ |
+|---|---:|---:|---:|
+| Estable | 20,7 / 66,6 / 31,6 | 71,5 / 432,6 / 138,8 | 72,5 / 433,7 / 137,0 |
+| Sin historial | 17,7 / 58,2 / 30,3 | 71,7 / 509,8 / 164,3 | 19,2 / 66,5 / 33,6 |
+| Inversión oculta | 19,7 / 69,5 / 30,2 | 74,4 / 490,1 / 155,1 | 28,1 / 373,6 / 91,6 |
+| Revisión anunciada | 17,3 / 50,8 / 26,6 | 71,6 / 479,6 / 144,9 | 18,7 / 59,4 / 27,9 |
+| Inversión y retorno | 22,3 / 125,8 / 44,0 | 81,6 / 682,5 / 201,3 | 51,5 / 555,7 / 145,0 |
