@@ -157,6 +157,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 
 | Orden | Pieza | PR | Estado | Depende de | Siguiente acción |
 |---|---|---|---|---|---|
+| D1 · Frente D | [Reglas consolidadas](REGLAS_CONSOLIDADAS.md) | Dirección 18/12 19:55 Lima | BORRADOR DOCUMENTAL | Cotejo de carpeta y handoff_codex.md pendiente | Completar fuentes antes de auditoría única. D2 en consulta de diseño, sin migraciones. |
 | P1 | E1 a E3: efectos ESPERAR y CORREGIR, códigos por familia, nodos MODULO.* | #6031 | PUBLICADO | — | — |
 | P1b | Acción obligatoria en la propuesta y contradicción entre claves | #6032 | PUBLICADO | P1 | — |
 | P2a | E4: ruta gobernada Issue → OIDC → `lf_nucleo_rule_governed_v1` | #6033 | PUBLICADO | P1b | — |
