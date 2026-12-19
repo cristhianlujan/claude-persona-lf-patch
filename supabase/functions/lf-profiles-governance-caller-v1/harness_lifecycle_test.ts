@@ -73,4 +73,3 @@ Deno.test("P5a agent resolution is generic, source-bound and does not claim",asy
  r=await handleHarnessLifecycle(body,async()=>({error:new Response("PRIVATE_RPC_ERROR",{status:500})}),caller,respond);eq(r.status,409);
  eq((await r.json()).code,"DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE");
 });
-
