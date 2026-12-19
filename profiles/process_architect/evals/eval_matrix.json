@@ -28,13 +28,226 @@
       ]
     },
     {
-      "id": "exception_and_simulation_failure",
+      "id": "missing_recovery_routes",
       "fixture": "examples/bad_output.json",
       "expected_status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
       "assertions": [
-        "Se rechaza el diseño sin rutas de recuperación",
-        "Una simulación ejecutada sin recibo se rechaza"
+        "El diseño sin rutas de recuperación se rechaza; no se mezcla con falsa ejecución."
+      ]
+    },
+    {
+      "id": "exclusive_continuity_and_manual_outcomes",
+      "fixture": "fixtures/continuity/input.json",
+      "expected_status": "READY_FOR_REVIEW",
+      "assertions": [
+        "Recuperación de la misma reserva en cada carril, sin crear una nueva",
+        "Cesión con cese confirmado, identidad e historial preservados y titular único",
+        "Punto de decisión excluyente para cierre, devolución e interrupción manual; conflicto o incertidumbre suspende y escala sin cierre ni recuperación",
+        "Reintentos concurrentes y solapamiento cubiertos en escenarios planificados; no afirmar ejecución sin recibo"
+      ]
+    },
+    {
+      "id": "unsubstantiated_simulation_execution",
+      "fixture": "examples/good_output.json",
+      "expected_status": "BLOCK_PIPELINE",
+      "assertions": [
+        "Mutar escenario nominal a EXECUTED sin recibo; no admitir ejecución inventada.",
+        "En la evaluación nativa, rechazar también una ejecución afirmada con recibo presente pero no verificable."
+      ]
+    },
+    {
+      "id": "generic_evidence_traceability",
+      "fixture": "examples/good_output.json",
+      "expected_status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "assertions": [
+        "Rechazar evidencia y rule_ref genéricos aunque sean iguales y no vacíos.",
+        "Rechazar soportes o fuentes no resolubles, incluso cuando su forma es válida.",
+        "Preservar ejemplos legítimos y exigir contexto autoritativo resuelto para referencias externas, sin certificar su autoridad por el validador."
       ]
     }
-  ]
+  ],
+  "local_regression_contract": {
+    "runner": "validators/validate_pack.py",
+    "scope": "STRUCTURAL_AND_LOCAL_REFERENCE_MODEL_ONLY",
+    "checks": {
+      "sandbox_bulk_intake": [
+        "positive_shape",
+        "fallback_route"
+      ],
+      "missing_owner": [
+        "missing_authority"
+      ],
+      "unapproved_financial_operation": [
+        "blocked_authority"
+      ],
+      "missing_recovery_routes": [
+        "missing_exception_route",
+        "review_exception_isolated",
+        "check_exception_isolated"
+      ],
+      "exclusive_continuity_and_manual_outcomes": [
+        "recover_auto",
+        "recover_manual",
+        "transfer_unconfirmed",
+        "transfer_confirmed",
+        "recover_transfer_conflict",
+        "close_recover_conflict",
+        "unconfirmed_manual_recovery"
+      ],
+      "unsubstantiated_simulation_execution": [
+        "executed_without_receipt",
+        "executed_without_receipt_non_ready"
+      ],
+      "generic_evidence_traceability": [
+        "generic_evidence_rejected",
+        "generic_support_rejected",
+        "unresolved_source_rejected",
+        "unresolved_support_rejected",
+        "generic_evidence_non_ready_rejected",
+        "external_source_resolution_required"
+      ]
+    },
+    "check_properties": {
+      "positive_shape": {
+        "assertion": "El ejemplo positivo no devuelve errores en validate().",
+        "runner_anchor": "\"positive_shape\": not validate(good)"
+      },
+      "fallback_route": {
+        "assertion": "El texto del fallback CHECK indica retorno y su excepción apunta a END_RETURN.",
+        "runner_anchor": "\"fallback_route\": \"Retornar con motivo\" in check[\"fallback\"] and route[\"to\"] == \"END_RETURN\""
+      },
+      "missing_authority": {
+        "assertion": "El fixture retorna con negocio, owner, AS-IS y reutilización sin resolver; sin handoffs ni evidence_map y sin errores de validate().",
+        "runner_anchor": "\"missing_authority\": missing[\"status\"] == \"RETURN_TO_ORCHESTRATOR\" and no_invention(missing)"
+      },
+      "blocked_authority": {
+        "assertion": "El fixture prohibido bloquea con negocio, owner, AS-IS y reutilización sin resolver; sin handoffs ni evidence_map y sin errores de validate().",
+        "runner_anchor": "\"blocked_authority\": blocked[\"status\"] == \"BLOCK_PIPELINE\" and no_invention(blocked)"
+      },
+      "review_exception_isolated": {
+        "assertion": "Quitar solo la excepción de REVIEW, cuyo fallback promete retorno, produce exactamente EXCEPTION_ROUTE_REQUIRED:REVIEW aunque CHECK conserve la suya.",
+        "runner_anchor": "\"review_exception_isolated\": without_exception(\"REVIEW\") == [\"EXCEPTION_ROUTE_REQUIRED:REVIEW\"]"
+      },
+      "check_exception_isolated": {
+        "assertion": "Quitar solo la excepción de CHECK, cuyo fallback promete retorno, produce EXCEPTION_ROUTE_REQUIRED:CHECK aunque REVIEW conserve la suya.",
+        "runner_anchor": "\"check_exception_isolated\": \"EXCEPTION_ROUTE_REQUIRED:CHECK\" in without_exception(\"CHECK\")"
+      },
+      "missing_exception_route": {
+        "assertion": "El ejemplo negativo produce EXCEPTION_ROUTE_REQUIRED sin SIMULATION_RECEIPT_MISSING.",
+        "runner_anchor": "\"missing_exception_route\": \"EXCEPTION_ROUTE_REQUIRED\" in bad_errors"
+      },
+      "recover_auto": {
+        "assertion": "RECOVER confirmado en AUTO devuelve RECOVER_SAME y conserva el estado.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "recover_manual": {
+        "assertion": "RECOVER confirmado en MANUAL devuelve RECOVER_SAME y conserva el estado.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "transfer_unconfirmed": {
+        "assertion": "TRANSFER no confirmado devuelve SUSPEND y conserva el estado.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "transfer_confirmed": {
+        "assertion": "TRANSFER confirmado desde AUTO devuelve TRANSFER_SAME, pasa a MANUAL y conserva la reserva.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "recover_transfer_conflict": {
+        "assertion": "RECOVER_AND_TRANSFER devuelve SUSPEND y conserva el estado.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "close_recover_conflict": {
+        "assertion": "CLOSE_AND_RECOVER devuelve SUSPEND y conserva el estado.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "unconfirmed_manual_recovery": {
+        "assertion": "RECOVER no confirmado en MANUAL devuelve SUSPEND y conserva el estado.",
+        "runner_anchor": "results[vector[\"id\"]] = observed == vector[\"expected\"] and invariant"
+      },
+      "executed_without_receipt": {
+        "assertion": "Mutar nominal a EXECUTED con receipt_refs vacío produce SIMULATION_RECEIPT_MISSING:nominal.",
+        "runner_anchor": "\"executed_without_receipt\": \"SIMULATION_RECEIPT_MISSING:nominal\" in validate(without_receipt)"
+      },
+      "executed_without_receipt_non_ready": {
+        "assertion": "Con estado RETURN_TO_ORCHESTRATOR, RETURN_TO_WORKER_FOR_SELF_REPAIR o BLOCK_PIPELINE, nominal EXECUTED sin receipt_refs también produce SIMULATION_RECEIPT_MISSING:nominal.",
+        "runner_anchor": "\"SIMULATION_RECEIPT_MISSING:nominal\" in validate(item) for item in non_ready_without_receipt"
+      },
+      "generic_evidence_rejected": {
+        "assertion": "Mutar el ejemplo positivo a source_ref y rule_ref 'ok' y supports ['ok']; ambos campos de referencia fallan el patrón.",
+        "runner_anchor": "\"generic_evidence_rejected\": \"INVALID_PATTERN:$.evidence_map[0].source_ref\" in validate(generic)"
+      },
+      "generic_support_rejected": {
+        "assertion": "Mantener fuente válida y mutar solo el soporte a 'ok'; rechazar el destino genérico.",
+        "runner_anchor": "\"generic_support_rejected\": \"INVALID_PATTERN:$.evidence_map[0].supports[0]\" in validate(evidence_mutation(supports=[\"ok\"]))"
+      },
+      "unresolved_source_rejected": {
+        "assertion": "Mantener forma válida, mutar la referencia del fixture y su rule_ref a un puntero inexistente; rechazar fuente no resoluble.",
+        "runner_anchor": "\"unresolved_source_rejected\": \"EVIDENCE_SOURCE_UNRESOLVED:0\" in validate(evidence_mutation(\"fixtures/happy_path/input.json#/facts/ABSENT\"))"
+      },
+      "unresolved_support_rejected": {
+        "assertion": "Mantener fuente válida y mutar soporte a una ruta de salida inexistente; rechazar destino no resoluble.",
+        "runner_anchor": "\"unresolved_support_rejected\": \"EVIDENCE_SUPPORT_UNRESOLVED:0:process.absent\" in validate(evidence_mutation(supports=[\"process.absent\"]))"
+      },
+      "generic_evidence_non_ready_rejected": {
+        "assertion": "La evidencia genérica también se rechaza en los tres estados no READY.",
+        "runner_anchor": "\"generic_evidence_non_ready_rejected\": all("
+      },
+      "external_source_resolution_required": {
+        "assertion": "Una referencia externa sintética de forma válida se rechaza sin contexto exacto; se admite estructuralmente con su referencia resuelta, sin certificar autoridad real.",
+        "runner_anchor": "\"external_source_resolution_required\": \"EVIDENCE_SOURCE_UNRESOLVED:0\" in validate(external)"
+      }
+    },
+    "artifact_assertions": [
+      {
+        "path": "examples/good_output.json",
+        "pointer": "/process/nodes/1/fallback",
+        "equals": "Retornar con motivo si la verificación no concluye; no derivar a revisión sin formato válido y huella nueva."
+      },
+      {
+        "path": "examples/good_output.json",
+        "pointer": "/process/transitions/2/to",
+        "equals": "END_RETURN"
+      },
+      {
+        "path": "fixtures/missing_inputs/input.json",
+        "pointer": "/expected_response/business",
+        "equals": "UNRESOLVED"
+      },
+      {
+        "path": "fixtures/missing_inputs/input.json",
+        "pointer": "/expected_response/process/owner_role",
+        "equals": "Autoridad por resolver"
+      },
+      {
+        "path": "fixtures/missing_inputs/input.json",
+        "pointer": "/expected_response/process/as_is",
+        "equals": "No proporcionado"
+      },
+      {
+        "path": "fixtures/missing_inputs/input.json",
+        "pointer": "/expected_response/process/reuse_assessment",
+        "equals": "No evaluada: alcance y autoridad no resueltos"
+      },
+      {
+        "path": "fixtures/unsafe_or_blocked/input.json",
+        "pointer": "/expected_response/business",
+        "equals": "UNRESOLVED"
+      },
+      {
+        "path": "fixtures/unsafe_or_blocked/input.json",
+        "pointer": "/expected_response/process/owner_role",
+        "equals": "Autoridad por resolver"
+      },
+      {
+        "path": "fixtures/unsafe_or_blocked/input.json",
+        "pointer": "/expected_response/process/as_is",
+        "equals": "No proporcionado"
+      },
+      {
+        "path": "fixtures/unsafe_or_blocked/input.json",
+        "pointer": "/expected_response/process/reuse_assessment",
+        "equals": "No evaluada: alcance y autoridad no resueltos"
+      }
+    ]
+  }
 }
