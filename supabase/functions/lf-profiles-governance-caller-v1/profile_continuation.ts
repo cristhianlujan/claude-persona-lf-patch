@@ -1551,6 +1551,8 @@ async function recordSkillChildSteps(
  const handoff=child.manifest?.profile_handoff as Payload|undefined;
  const creating=child.operation_code==="CREACION_SKILL_LF"||directCreator;
  let generic:Payload|null=null;
+ let successorLifecycle:Payload|null=null;
+ let qualifiedNativeSuccessor=false;
  const ph=parent?.manifest?.router_profile_handoff as Payload|undefined;
  const absence=child.manifest?.github_target_absence as Payload|undefined;
  const updateAuthority=child.operation_code==="ACTUALIZACION_SKILL_LF"&&
@@ -1623,6 +1625,8 @@ async function recordSkillChildSteps(
    if(failure==="CREATOR_CONTINUITY_QUALIFICATION_STALE")
      return respond({outcome:"BLOCKED",code:failure,recovery:staleRevisionRecovery(child)},403);
    if(failure)return blocked(failure,403);
+   qualifiedNativeSuccessor=grant.source_kind==="GOVERNED_SUCCESSOR_SKILL"&&
+     genericCreatorEligible(child,identity,config.repository)===null;
    if(contextRequest?.ok){
      // Same continuity proof as a step write, then a read of earlier clean builds of this execution (logged by LF).
      const read=await readContext(async(name:string,args:Payload)=>{const r=await rpc(config,fetchFn,name,args);
@@ -1665,10 +1669,37 @@ async function recordSkillChildSteps(
     (positions[0]<boundary&&positions[positions.length-1]>=boundary)||
     (creating&&steps.some((item,i)=>(item as Payload).step_id==="close"&&i!==steps.length-1)))
    return blocked("SKILL_CHILD_STEP_BATCH_ORDER_INVALID",400);
+   // Adopt the qualified native successor's earlier pin, not its effect authority.
+   // Keep the historical grant and the shadow behavior unchanged.
+   if(qualifiedNativeSuccessor){
+     const call=async(name:string,args:Payload)=>{const r=await rpc(config,fetchFn,name,args);if(r.error)throw new Error("RPC_"+name);return r.result;};
+     try{
+       const admitted=await genericCreatorAdmit(call,childId);
+       successorLifecycle=admitted.ok?{route:"GOVERNED_SUCCESSOR_SHADOW_LIFECYCLE_V1",continuity:admitted.continuity,
+         admitted_now:admitted.admission!==null,effect_authority:false}:
+         {route:"GOVERNED_SUCCESSOR_SHADOW_LIFECYCLE_V1",warning:admitted.code,
+          action:"RECONCILE_CURRENT_LIFECYCLE_ADMISSION",effect_authority:false};
+     }catch{successorLifecycle={route:"GOVERNED_SUCCESSOR_SHADOW_LIFECYCLE_V1",warning:"LIFECYCLE_GENERIC_ADMISSION_UNAVAILABLE",
+         action:"RECONSULT_EXISTING_LIFECYCLE_ADMISSION",effect_authority:false};}
+   }
  // This continuity binding authorizes evidence before the write gate only.
  // The generic route checks every transition (including the write gate) against its own pins and the Núcleo.
- if(directCreator&&!generic&&positions.some(pos=>pos>=boundary-1))
-   return blocked("CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED",403);
+ if(directCreator&&!generic&&positions.some(pos=>pos>=boundary-1)){
+   if(!successorLifecycle)return blocked("CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED",403);
+   const requested=String((steps[positions.findIndex(pos=>pos>=boundary-1)] as Payload).step_id);
+   let transition:Payload|null=null;
+   if(!successorLifecycle.warning){
+     const checked=await rpc(config,fetchFn,"lf_execution_step_transition_check_v1",{
+       p_execution_id:childId,p_step_id:requested,p_event:"PRODUCE",p_facts:{}}).catch(()=>null);
+     if(checked&&!checked.error&&checked.result?.execution_id===childId&&checked.result?.step_id===requested)
+       transition=checked.result;
+   }
+   // ALLOW is not a separate permission to write.
+   return respond({outcome:"BLOCKED",code:"CREATOR_CONTINUITY_WRITE_GATE_SEPARATE_AUTHORITY_REQUIRED",
+     action:"RESOLVE_AND_VERIFY_COMPETENT_EFFECT_WRITER",execution_id:childId,failed_step:requested,
+     steps_recorded:0,write_executed:false,effect_authority:false,authority_granted:false,
+     lifecycle:successorLifecycle,transition,legacy_scope:"PREWRITE_EVIDENCE_ONLY"},403);
+ }
  if(!creating&&positions[0]>=boundary)
    return recordSkillPostWriteSteps(parent!,child,steps as Payload[],config,fetchFn);
  const proof=creating?null:await trustedSkillContext(config,fetchFn,"SKILL_UPDATE_APPLY",
@@ -1970,7 +2001,7 @@ async function recordSkillChildSteps(
    operation_code:child.operation_code,steps_recorded:completed,
    steps:receipts,next_step:nextStep,
    ...(directCreator?{specialized_judgment_readback_required:true,specialized_judgment_readbacks:specializedJudgments}:{}),
-   ...(generic?{lifecycle:{...generic,transitions}}:{}),
+   ...(generic?{lifecycle:{...generic,transitions}}:successorLifecycle?{lifecycle:successorLifecycle}:{}),
    ...(creationCursor?{continuation_disposition:creationClosed?"RETURN_TO_PARENT_PROFILE":"CONTINUE",
       cursor_source:generic&&!creationClosed?"HARNESS_RECOVERY_PLAN_AND_LEDGER_READBACK":"CANONICAL_STEP_LEDGER_READBACK"}:{}),
    ...(sourceInput?{source_snapshot_input:sourceInput}:{}),
