@@ -351,6 +351,14 @@ def _guide(name, schema, code):
     require(guide["schema"] == schema and guide["effect_authority"] is False, code)
     return {"sha256": sha256(raw).hexdigest(), "guidance": guide}
 
+def pattern_catalogue(guide):
+    """IDs from both canonical categories, not a fixed code range."""
+    rows = [row for key in ("signals", "advertising_observations") for row in guide[key]]
+    require(all(isinstance(row,dict) and note(row.get("id")) for row in rows), "SKILL_PATTERN_CATALOGUE_INVALID")
+    require(len({row["id"] for row in rows})==len(rows), "SKILL_PATTERN_CATALOGUE_DUPLICATE")
+    return {row["id"]:row for row in rows}
+
+
 def _skill_guides():
     return {"anti_pattern_ai": _guide("anti_pattern_ai_v1.json", "LF_VISUAL_ANTI_PATTERN_AI_GUIDANCE_V1", "ANTI_AI_GUIDANCE_INVALID"),
             "advertising_direction": _guide("advertising_art_direction_v1.json", "LF_ADVERTISING_ART_DIRECTION_GUIDANCE_V1", "ADVERTISING_GUIDANCE_INVALID")}
@@ -440,7 +448,7 @@ def validate_skill_accounting(response, p):
             "SKILL_ADVERTISING_CTA_UNBOUND")
     # 4. Anti-AI: the risks named at selection are treated in construction.
     review = response["anti_pattern_review"]
-    known = {x["id"] for x in p["anti_pattern_ai"]["guidance"]["signals"]}
+    known = set(pattern_catalogue(p["anti_pattern_ai"]["guidance"]))
     require(isinstance(review, list) and bool(review), "SKILL_ANTI_PATTERN_REVIEW_EMPTY")
     for row in review:
         fields(row, "signal_id decision layers", "SKILL_ANTI_PATTERN_REVIEW_FIELDS")
@@ -480,7 +488,83 @@ def validate_skill_accounting(response, p):
             "resource_own_words": own_words, "min_text_px": SKILL_MIN_TEXT_PX,
             "semantic_quality": "NOT_EVALUATED"}
 
-def request_art_exploration(strategy,identity,*,skills=False,prior_families=None):
+# Successor candidate: the two phases use the existing director and reviewer.
+# The first phase cannot carry layout/scene/button fields. The second translates
+# two of its concepts; an optional third is explicitly deferred.
+GRAPHIC_LANGUAGE_AXES = ("visual_engine", "person_treatment", "typography_role", "cta_mechanism")
+PURE_CONCEPT_FIELDS = ("name","concept","tension_benefit","narrative_angle","visual_metaphor","wordless_read")
+CREATIVE_REVIEW_QUESTIONS = {
+    "alternative_divergence":"¿Las alternativas difieren materialmente en al menos dos ejes de lenguaje, no solo en coordenadas? Cita ambos mecanismos.",
+    "language_distance":"Compara el plan con cada antecedente de la misma marca: motor visual, persona, tipografía, acción y motivos repetidos. Repetir puede ser útil; exige una razón semántica, no novedad por cuota.",
+    "accent_function":"Identifica cada acento visual y su función semántica o perceptual. ¿Qué comprensión cambia si se retira o transforma? Señala recursos ganadores candidatos, con capas y qué conservar.",
+    "brand_substitution":"Si se sustituye logo y nombre por un competidor, ¿qué rasgo visual aún vincula la pieza a esta marca? Separa evidencia del DS de primitivos no definidos: no inventes activos ni atribuyas exclusividad.",
+}
+
+
+def brand_graphic_language(identity):
+    """Only source-backed primitives; open slots are explicit, not new tokens."""
+    return {"source_sha256":identity.get("manifest_file_sha256"),
+            "approved_direction":deepcopy(identity.get("art_direction",{})),
+            "logo_sha256":identity["logo_sha256"],
+            "palette_roles":deepcopy(identity["colors"]),
+            "pending_owner_definition":{
+                "proprietary_shape_assets":"POR_DEFINIR: geometrías maestras, siluetas y variaciones autorizadas.",
+                "visual_metaphor_repertoire":"POR_DEFINIR: recursos narrativos propios y ejemplos aceptados.",
+                "typographic_expression":"POR_DEFINIR: gestos expresivos y tratamientos de palabra, dentro de Inter y pesos admitidos.",
+                "photographic_signature":"POR_DEFINIR: encuadres, casting, tratamiento de luz y evidencia visual de marca.",
+                "action_expression":"POR_DEFINIR: ejemplos de CTA editorial y demás tratamientos en contexto.",
+                "graphic_asset_library":"POR_DEFINIR: ilustraciones, signos, pictogramas y activos con referencia aprobada."},
+            "effect_authority":False}
+
+
+def request_pure_concepts(strategy,identity,memory):
+    from saly_creative_learning_v44 import validate_creative_memory
+    require(strategy==accept_strategy(strategy_packet(strategy["brief"],[1080,1350],strategy.get("company"),strategy.get("art_direction")),strategy["strategy"]),
+            "ART_PURE_STRATEGY_DRIFT")
+    validate_creative_memory(memory,"SALY")
+    return seal({"schema":"SALY_ART_PURE_CONCEPTS_REQUEST_V1","role":"NATIVE_GPT_ART_DIRECTOR",
+                 "strategy":deepcopy(strategy),"identity":deepcopy(identity),"memory":deepcopy(memory),
+                 "graphic_language":brand_graphic_language(identity),
+                 "instruction":"FASE A: antes de decidir foto, layout, tipografía materializada, botón, colores o capas, genera dos o tres territorios publicitarios puros. Cada uno formula tensión/beneficio, ángulo narrativo, metáfora o mecanismo visual y qué entendería alguien sin leer cuerpo. Usa asociación, inversión, analogía o pensamiento lateral cuando sirvan; no impongas recursos ni conviertas ideas en plantillas. Considera motivos recientes y bullets activos como contexto, no prohibiciones. Escoge dos para traducir en fase B por alcance del mecanismo y adecuación; si hay un tercero explica postergación. No diseñes todavía. Conserva promesa y condiciones.",
+                 "response_fields":["schema","request_sha256","territories","translate","deferred"],
+                 "territory_fields":list(PURE_CONCEPT_FIELDS),"effect_authority":False})
+
+
+def accept_pure_concepts(packet,response):
+    p=packet["payload"]
+    require(packet==request_pure_concepts(p["strategy"],p["identity"],p["memory"]),"ART_PURE_REQUEST_DRIFT")
+    fields(response," ".join(p["response_fields"]),"ART_PURE_FIELDS")
+    require(response["schema"]=="SALY_ART_PURE_CONCEPTS_RESPONSE_V1" and response["request_sha256"]==packet["sha256"],
+            "ART_PURE_BINDING")
+    ts=response["territories"]
+    require(isinstance(ts,list) and 2<=len(ts)<=3,"ART_PURE_TERRITORY_COUNT")
+    for row in ts:
+        fields(row," ".join(PURE_CONCEPT_FIELDS),"ART_PURE_TERRITORY_FIELDS")
+        require(all(note(v) for v in row.values()),"ART_PURE_TERRITORY_EMPTY")
+    names=[row["name"] for row in ts]
+    require(len(set(names))==len(names) and all(not _near_same(a["visual_metaphor"],b["visual_metaphor"])
+          and not _near_same(a["concept"],b["concept"]) for i,a in enumerate(ts) for b in ts[i+1:]),"ART_PURE_DISTINCTION")
+    selected=response["translate"]
+    require(isinstance(selected,list) and len(selected)==2 and len(set(selected))==2 and set(selected)<=set(names),
+            "ART_PURE_TRANSLATION")
+    require(isinstance(response["deferred"],dict) and set(response["deferred"])==set(names)-set(selected)
+            and all(note(v) for v in response["deferred"].values()),"ART_PURE_DEFERRED")
+    return seal({"schema":"SALY_ART_PURE_CONCEPTS_RECEIPT_V1","request":packet,"response":response,"effect_authority":False})
+
+
+def verify_pure_concepts(receipt,strategy,identity):
+    p=receipt["payload"]
+    require(p["request"]["payload"]["strategy"]==strategy and p["request"]["payload"]["identity"]==identity
+            and receipt==accept_pure_concepts(p["request"],p["response"]),"ART_PURE_RECEIPT_DRIFT")
+    return receipt
+
+
+def graphic_language_differences(territories):
+    a,b=territories
+    return [k for k in GRAPHIC_LANGUAGE_AXES if not _near_same(a["graphic_language"][k],b["graphic_language"][k])]
+
+
+def request_art_exploration(strategy,identity,*,skills=False,prior_families=None,pure_concepts=None):
     p=request_art_concept(strategy,identity)["payload"]
     payload={**p,"schema":"SALY_ART_EXPLORATION_REQUEST_V1",
         "instruction":"Explora exactamente dos territorios distintos: narrativa, estructura visual, foco, beneficio, riesgo y contrafactual. No selecciones ganador ni construyas capas, cajas o prompts. Conserva brief e identidad.",
@@ -501,12 +585,22 @@ def request_art_exploration(strategy,identity,*,skills=False,prior_families=None
             "Explica la relación semántica entre texto e imagen, qué se entiende de un vistazo y cómo diriges la mirada. "
             "Contrasta antecedentes declarados; no repitas franjas por defecto. Considera texto sobre espacios fotográficos tranquilos o fuera de la fotografía, según la idea, y una acción editorial si conviene. "
             "No inventes métricas de atención, resultados de personas ni nuevas promesas.")
+    if pure_concepts is not None:
+        require(skills and prior_families is not None,"ART_PURE_REQUIRES_COMPOSITION_ROUTE")
+        payload["pure_concepts"]=verify_pure_concepts(pure_concepts,strategy,identity)
+        payload["territory_fields"] += ["graphic_language"]
+        payload["graphic_language_axes"]=list(GRAPHIC_LANGUAGE_AXES)
+        payload["instruction"] += ("\nFASE B: traduce exactamente los dos conceptos elegidos de pure_concepts, conserva name y concept literales. "
+             "Resuelve integración visual, profundidad, foco, narrativa gráfica y acción (no necesariamente botón). "
+             "graphic_language describe visual_engine, person_treatment, typography_role y cta_mechanism; al menos dos ejes deben diferir materialmente. "
+             "La familia compositiva es un descriptor, no demuestra originalidad; puede coincidir si el lenguaje diverge. "
+             "Usa los primitivos y huecos registrados en Fase A sin inventar tokens. Compara recursos recientes por función.")
     return seal(payload)
 
 def accept_art_exploration(packet,response):
     p=packet["payload"]
     skills=p.get("schema")=="SALY_ART_EXPLORATION_REQUEST_V3"
-    require(packet==request_art_exploration(p["strategy"],p["identity"],skills=skills,prior_families=p.get("composition_policy",{}).get("prior_families")),"ART_EXPLORATION_REQUEST_DRIFT")
+    require(packet==request_art_exploration(p["strategy"],p["identity"],skills=skills,prior_families=p.get("composition_policy",{}).get("prior_families"),pure_concepts=p.get("pure_concepts")),"ART_EXPLORATION_REQUEST_DRIFT")
     fields(response," ".join(p["response_fields"]),"ART_EXPLORATION_RESPONSE_FIELDS")
     require(response["schema"]==("SALY_ART_EXPLORATION_RESPONSE_V3" if skills else "SALY_ART_EXPLORATION_RESPONSE_V1") and response["request_sha256"]==packet["sha256"],"ART_EXPLORATION_BINDING")
     ts=response["territories"]
@@ -522,7 +616,16 @@ def accept_art_exploration(packet,response):
             intent=t["composition_intent"]
             fields(intent, " ".join(policy["intent_fields"]), "ART_COMPOSITION_INTENT_FIELDS")
             require(intent["family"] in COMPOSITION_FAMILIES and all(note(intent[k]) for k in policy["intent_fields"] if k!="family"), "ART_COMPOSITION_INTENT")
-        require(ts[0]["composition_intent"]["family"] != ts[1]["composition_intent"]["family"], "ART_COMPOSITION_ALTERNATIVES_SAME_FAMILY")
+        if "pure_concepts" not in p:
+            require(ts[0]["composition_intent"]["family"] != ts[1]["composition_intent"]["family"], "ART_COMPOSITION_ALTERNATIVES_SAME_FAMILY")
+    if "pure_concepts" in p:
+        a=p["pure_concepts"]["payload"]["response"]
+        expected={row["name"]:row["concept"] for row in a["territories"] if row["name"] in a["translate"]}
+        require({row["name"]:row["concept"] for row in ts}==expected,"ART_PURE_TRANSLATION_DRIFT")
+        for row in ts:
+            fields(row["graphic_language"]," ".join(GRAPHIC_LANGUAGE_AXES),"ART_GRAPHIC_LANGUAGE_FIELDS")
+            require(all(note(v) for v in row["graphic_language"].values()),"ART_GRAPHIC_LANGUAGE_EMPTY")
+        require(len(graphic_language_differences(ts))>=2,"ART_GRAPHIC_LANGUAGE_INSUFFICIENT_DIVERGENCE")
     if skills:
         a,b=ts
         require(sum(not _near_same(a["knowledge_basis"][k],b["knowledge_basis"][k]) for k in a["knowledge_basis"])>=len(a["knowledge_basis"])//2
@@ -533,12 +636,13 @@ def accept_art_exploration(packet,response):
             and sum(not _near_same(ts[0][k],ts[1][k]) for k in CONCEPT_AXES)>=2,"ART_CONCEPT_INSUFFICIENT_DISTINCTION")
     return seal({"state":"ART_EXPLORATION_ACCEPTED","request_sha256":packet["sha256"],
                  "response":response,"selected":None,"layers_generated":False,"effect_authority":False,
-                 **({"composition_policy": deepcopy(p["composition_policy"])} if "composition_policy" in p else {})})
+                 **({"composition_policy": deepcopy(p["composition_policy"])} if "composition_policy" in p else {}),
+                 **({"pure_concepts":deepcopy(p["pure_concepts"])} if "pure_concepts" in p else {})})
 
 def request_art_selection(strategy,identity,exploration):
     require(isinstance(exploration,dict) and isinstance(exploration.get("payload"),dict),"ART_EXPLORATION_REQUIRED")
     skills=_skills_exploration(exploration)
-    expected=accept_art_exploration(request_art_exploration(strategy,identity,skills=skills,prior_families=exploration["payload"].get("composition_policy",{}).get("prior_families")),exploration["payload"].get("response"))
+    expected=accept_art_exploration(request_art_exploration(strategy,identity,skills=skills,prior_families=exploration["payload"].get("composition_policy",{}).get("prior_families"),pure_concepts=exploration["payload"].get("pure_concepts")),exploration["payload"].get("response"))
     require(exploration==expected,"ART_EXPLORATION_DRIFT")
     if skills:
         base=request_art_selection(strategy,identity,_legacy_exploration_view(strategy,identity,exploration))["payload"]
@@ -547,7 +651,9 @@ def request_art_selection(strategy,identity,exploration):
             "knowledge":request_art_concept(strategy,identity)["payload"]["knowledge"],**guides,
             "instruction":base["instruction"]+"\n"+SKILL_SELECTION+
                 ("\nCompara la comprensión inicial, la relación texto-imagen y las familias. Si la familia aparece en antecedentes, explica por qué repetirla aporta algo al objetivo; si no, elige otra." if "composition_policy" in exploration["payload"] else ""),
-            "response_fields":base["response_fields"]+["anti_pattern_check"]})
+            **({"pure_concepts":exploration["payload"]["pure_concepts"]} if "pure_concepts" in exploration["payload"] else {}),
+            "response_fields":base["response_fields"]+["anti_pattern_check"],
+            **({"instruction":base["instruction"]+"\n"+SKILL_SELECTION+"\nFASE B: compara divergencia de lenguaje material en los cuatro ejes, significado y antecedentes. Registra riesgos pertinentes desde ambas colecciones canónicas signals y advertising_observations, incluida reincidencia de motivos si aparece; cuestiona conservar, transformar o retirar, sin prohibir. No confundas cambio de familia con originalidad."} if "pure_concepts" in exploration["payload"] else {})})
     return seal({"schema":"SALY_ART_SELECTION_REQUEST_V1","role":"NATIVE_GPT_ART_DIRECTOR",
         "strategy":strategy,"identity":identity,"exploration":exploration,
         "criteria":list(ART_SELECTION_CRITERIA),
@@ -578,7 +684,7 @@ def accept_art_selection(packet,response):
         "territories":ts,**{k:response[k] for k in ("selected","selection_reason","rejection_reasons")}})
     if skills:
         check=response["anti_pattern_check"]
-        known={x["id"] for x in p["anti_pattern_ai"]["guidance"]["signals"]}
+        known=set(pattern_catalogue(p["anti_pattern_ai"]["guidance"]))
         require(isinstance(check,list) and bool(check),"SKILL_ANTI_PATTERN_CHECK_EMPTY")
         for row in check:
             fields(row,"signal_id risk treatment","SKILL_ANTI_PATTERN_CHECK_FIELDS")
@@ -979,6 +1085,27 @@ def request_blueprint_review(artifact, *, attempt_context=None, specialized=Fals
              "PASS, ADJUST o NOT_ASSESSABLE. Es una hipótesis de lectura rápida sobre el plano, no una prueba de cinco segundos con personas. "
              "Ayúdate de la relación texto-imagen: si se pierde comprensión o hay estructura de diapositiva injustificada, ADJUST. "
              "Si hay repetición, exige evidencia de necesidad específica o ADJUST. Si falta historial, evalúa solo diversidad de las alternativas y declara el límite.")
+    exploration=p.get("effective_request",{}).get("payload",{}).get("concept_decision",{}).get("payload",{}).get("exploration_receipt",{}).get("payload",{})
+    if "pure_concepts" in exploration:
+        require(specialized,"ART_CREATIVE_SPECIALIZED_REVIEW_REQUIRED")
+        pure=exploration["pure_concepts"]["payload"]
+        payload["creative_comparison"]={
+            "concepts":deepcopy(pure["response"]["territories"]),
+            "alternatives":[{k:deepcopy(t[k]) for k in ("name","concept","graphic_language","visual_structure","composition_intent")}
+                            for t in exploration["response"]["territories"]],
+            "memory":deepcopy(pure["request"]["payload"]["memory"]),
+            "brand_graphic_language":deepcopy(pure["request"]["payload"]["graphic_language"])}
+        payload["creative_questions"]=deepcopy(CREATIVE_REVIEW_QUESTIONS)
+        for row in effective["anti_pattern_ai"]["guidance"]["advertising_observations"]:
+            payload["creative_questions"][row["id"]]=row["signal"]+": "+row["interpretation"]+" Contrasta antecedentes y el plan; deja evidencia incluso si no aparece."
+        payload["response_fields"] += ["creative_review"]
+        payload["instruction"] += ("\nComo evaluador creativo separado del autor, responde creative_review por cada creative_questions "
+            "con status, layer_ids, evidence y action; contrasta alternativas y plan concretos, no la autocrítica del autor. "
+            "Evalúa en particular recurrencia de cada patrón publicitario canónico, también cuando está ausente con razón. "
+            "No exijas originalidad absoluta ni formas nuevas; ADJUST ante repetición inercial o recursos sin aporte. "
+            "NOT_ASSESSABLE si falta evidencia indispensable; si no hay historial, declara alcance y compara alternativas. "
+            "Evalúa sustitución de marca como contrafactual, no como prueba humana. Conserva activos oficiales y declara huecos de primitivos. "
+            "Cita capas y una acción de preservación o corrección; identifica recursos ganadores candidatos, no promociones ni resultados comerciales.")
     return seal(payload)
 
 def accept_blueprint_review(artifact, packet, response, *, attempt_context=None, specialized=False):
@@ -1018,6 +1145,21 @@ def accept_blueprint_review(artifact, packet, response, *, attempt_context=None,
             current["layer_ids"]=sorted(set(current["layer_ids"]+row["layer_ids"]))
             current["evidence"] += "; "+key+": "+row["evidence"]
             current["action"] += "; "+key+": "+row["action"]
+    if "creative_questions" in packet["payload"]:
+        extra=response["creative_review"]
+        fields(extra," ".join(packet["payload"]["creative_questions"]),"ART_CREATIVE_REVIEW_COVERAGE")
+        current=criteria["visual_language"]
+        order={"PASS":0,"NOT_ASSESSABLE":1,"ADJUST":2}
+        for key,row in extra.items():
+            fields(row,"status layer_ids evidence action","ART_CREATIVE_REVIEW_FIELDS")
+            require(row["status"] in order and note(row["evidence"]) and note(row["action"])
+                    and isinstance(row["layer_ids"],list) and bool(row["layer_ids"])
+                    and len(set(row["layer_ids"]))==len(row["layer_ids"]) and set(row["layer_ids"])<=layer_ids,
+                    "ART_CREATIVE_REVIEW_EVIDENCE:"+key)
+            current["status"]=max(current["status"],row["status"],key=order.get)
+            current["layer_ids"]=sorted(set(current["layer_ids"]+row["layer_ids"]))
+            current["evidence"]+="; "+key+": "+row["evidence"]
+            current["action"]+="; "+key+": "+row["action"]
     adjustments = [k for k, v in criteria.items() if v["status"] == "ADJUST"]
     missing = [k for k, v in criteria.items() if v["status"] == "NOT_ASSESSABLE"]
     state = "RETURN_TO_ART_DIRECTION" if adjustments else "REVIEW_INCOMPLETE" if missing else "BLUEPRINT_REVIEW_PASS"

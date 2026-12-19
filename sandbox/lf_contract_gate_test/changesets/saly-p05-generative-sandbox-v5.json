@@ -1,0 +1,13 @@
+{
+  "solution_ref": "saly-p05-generative-sandbox-v5",
+  "paths": {
+    "scripts/saly_creative_blueprint_handoff_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_creative_learning_v44.py": "SERVICE_RUNTIME",
+    "scripts/saly_p5_chain_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_p5_executor_v1.py": "SERVICE_RUNTIME",
+    "scripts/test_saly_p5_chain_v1.py": "RUNTIME_TESTING",
+    "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/changesets/saly-p05-generative-sandbox-v5.json": "CHANGESET_MANIFEST"
+  }
+}

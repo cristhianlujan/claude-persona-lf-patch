@@ -135,11 +135,13 @@ def is_chain(packet):
     return packet.get("payload", {}).get("schema") in (CHAIN_REQUEST, COPY_CHAIN_REQUEST)
 
 
-def chain_blueprint(packet, chain):
+def chain_blueprint(packet, chain, *, creative_memory=None):
     """Replay every native stage in order; no stage may be supplied from a file."""
     require(is_chain(packet) and packet == seal(packet["payload"]), "SALY_CHAIN_REQUEST_SEAL")
     p = packet["payload"]
     stages = {"strategy_response", "exploration_response", "selection_response"}
+    if creative_memory is not None:
+        stages.add("pure_concepts_response")
     copy_first = p["schema"] == COPY_CHAIN_REQUEST
     require(isinstance(chain, dict)
             and set(chain) == (stages | {"copy_response", "language_review_response"} if copy_first else stages),
@@ -155,7 +157,11 @@ def chain_blueprint(packet, chain):
     else:
         strategy_request = p["strategy_request"]
     strategy = accept_strategy(strategy_request, chain["strategy_response"])
-    er = request_art_exploration(strategy, identity, skills=True, prior_families=p.get("prior_families"))
+    pure=None
+    if creative_memory is not None:
+        from saly_creative_blueprint_handoff_v1 import request_pure_concepts,accept_pure_concepts
+        pure=accept_pure_concepts(request_pure_concepts(strategy,identity,creative_memory),chain["pure_concepts_response"])
+    er = request_art_exploration(strategy, identity, skills=True, prior_families=p.get("prior_families"),pure_concepts=pure)
     exploration = accept_art_exploration(er, chain["exploration_response"])
     sr = request_art_selection(strategy, identity, exploration)
     decision = accept_art_selection(sr, chain["selection_response"])

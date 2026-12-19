@@ -112,3 +112,159 @@ def admit_semantic_analysis(context,answer):
             "candidates":[candidates[k] for k in sorted(candidates)],
             "unclassified_events":sorted(deepcopy(answer["unclassified_events"]),key=lambda e:e["event_id"]),
             "state":"PENDING_GOVERNED_HOMOLOGATION"})
+
+# Chat-only dual memory. The existing V4.4 proposal writer requires a governed
+# order/item and its own evidence pack; a native sandbox has neither. The
+# adapter is therefore read-only, and capture produces candidates, not rows.
+CREATIVE_MEMORY = "SALY_P5_CREATIVE_MEMORY_V1"
+MEMORY_MAX_RECENT = 10
+MEMORY_MAX_ROWS = 30
+MEMORY_READ_CONTRACT = {
+    "modules": "visual.knowledge_module_versions (business_code, module_code, version, state, document_sha256; document content by verified hash)",
+    "proposals": "saly.visual_learning_proposals_v44 (state, proposal_sha256, proposal_text; SALY order scope)",
+    "history": "same-brand prior accepted or rejected image receipts, observed motives, source hashes",
+    "limit": MEMORY_MAX_ROWS,
+    "authority": "READ_ONLY_NON_EFFECT",
+}
+
+
+def read_creative_memory(business_code, reader=None, recent=()):
+    """Call the host's existing read-only connector once; no network/write here.
+
+    reader(business_code, contract) returns normalized rows, including verified
+    module document text when available. CANDIDATE/pending knowledge is not
+    guidance. The current SQL tables allow candidates only; the active-document
+    projection is dormant until the competent source supplies an active version.
+    """
+    require(isinstance(business_code, str) and business_code.strip(), "CREATIVE_MEMORY_BRAND")
+    require(isinstance(recent, (list, tuple)) and len(recent) <= MEMORY_MAX_RECENT,
+            "CREATIVE_MEMORY_HISTORY_LIMIT")
+    history = []
+    def add_history(row):
+        exact(row, ("business_code","source_sha256","motifs","observation"), "CREATIVE_MEMORY_HISTORY_FIELDS")
+        require(row["business_code"] == business_code and hash_ok(row["source_sha256"])
+                and isinstance(row["motifs"],list) and row["motifs"]
+                and all(note(x) for x in row["motifs"]) and note(row["observation"]),
+                "CREATIVE_MEMORY_HISTORY_INVALID")
+        matches=[prior for prior in history if prior["source_sha256"]==row["source_sha256"]]
+        require(not matches or matches[0]==row,"CREATIVE_MEMORY_HISTORY_CONFLICT")
+        if not matches:
+            history.append(deepcopy(row))
+    for row in recent:
+        add_history(row)
+    availability, modules, proposals, strategy, caution = "UNAVAILABLE", [], [], [], []
+    if reader is not None:
+        require(callable(reader), "CREATIVE_MEMORY_READER")
+        try:
+            rows = reader(business_code, deepcopy(MEMORY_READ_CONTRACT))
+        except (ConnectionError, TimeoutError, OSError, PermissionError):
+            rows = None
+        if rows is not None:
+            require(isinstance(rows,dict) and set(rows) in ({"modules","proposals"},{"modules","proposals","recent_motifs"}),
+                    "CREATIVE_MEMORY_READ_FIELDS")
+            require(all(isinstance(rows[k],list) and len(rows[k]) <= MEMORY_MAX_ROWS for k in rows),
+                    "CREATIVE_MEMORY_READ_LIMIT")
+            # Optional observed history projection from the competent read-only
+            # source; caller history is the fallback in unpersisted chat.
+            for row in rows.get("recent_motifs",[]):
+                add_history(row)
+            history=history[-MEMORY_MAX_RECENT:]
+            for row in rows["modules"]:
+                exact(row, ("business_code","module_code","version","state","document_sha256","document_text"),
+                      "CREATIVE_MEMORY_MODULE_FIELDS")
+                require(row["business_code"] == business_code and hash_ok(row["document_sha256"])
+                        and all(isinstance(row[k],str) and row[k].strip() for k in ("module_code","version","state")),
+                        "CREATIVE_MEMORY_MODULE_INVALID")
+                modules.append({k:v for k,v in row.items() if k!="document_text"})
+                if row["state"] != "ACTIVE":
+                    continue
+                # A future active version must provide a machine-readable,
+                # hash-verified projection; fail closed on malformed authority.
+                import hashlib,json
+                raw=row["document_text"]
+                require(isinstance(raw,str) and hashlib.sha256(raw.encode("utf-8")).hexdigest()==row["document_sha256"],
+                        "CREATIVE_MEMORY_ACTIVE_DOCUMENT_HASH")
+                doc=json.loads(raw)
+                exact(doc, ("strategy_bullets","caution_bullets"), "CREATIVE_MEMORY_ACTIVE_DOCUMENT_FIELDS")
+                for key,target in (("strategy_bullets",strategy),("caution_bullets",caution)):
+                    require(isinstance(doc[key],list) and len(doc[key])<=MEMORY_MAX_ROWS and all(note(v) for v in doc[key]),
+                            "CREATIVE_MEMORY_ACTIVE_BULLET_INVALID")
+                    target.extend({"guidance":v,"source_sha256":row["document_sha256"],"module_code":row["module_code"]}
+                                  for v in doc[key])
+            for row in rows["proposals"]:
+                exact(row, ("business_code","state","proposal_sha256"), "CREATIVE_MEMORY_PROPOSAL_FIELDS")
+                require(row["business_code"]==business_code and hash_ok(row["proposal_sha256"])
+                        and isinstance(row["state"],str), "CREATIVE_MEMORY_PROPOSAL_INVALID")
+                proposals.append(deepcopy(row))
+            availability="ACTIVE_GUIDANCE" if strategy or caution else "NO_ACTIVE_GUIDANCE"
+    return seal_payload({"schema":CREATIVE_MEMORY,"business_code":business_code,"availability":availability,
+                         "history_scope":"HOST_DECLARED_RECEIPTS_ONLY" if history else "NO_HISTORY",
+                         "recent_motifs":history,"module_pins":modules,"proposal_pins":proposals,
+                         "strategy_bullets":strategy[:MEMORY_MAX_ROWS],"caution_bullets":caution[:MEMORY_MAX_ROWS],
+                         "active_guidance_used":bool(strategy or caution),"effect_authority":False})
+
+
+def validate_creative_memory(memory,business_code):
+    p=unseal(memory)
+    require(p["schema"]==CREATIVE_MEMORY and p["business_code"]==business_code and p["effect_authority"] is False,
+            "CREATIVE_MEMORY_BINDING")
+    require(p["availability"] in ("UNAVAILABLE","NO_ACTIVE_GUIDANCE","ACTIVE_GUIDANCE") and
+            p["active_guidance_used"]==bool(p["strategy_bullets"] or p["caution_bullets"]) and
+            (p["availability"]=="ACTIVE_GUIDANCE")==p["active_guidance_used"], "CREATIVE_MEMORY_AVAILABILITY")
+    require(len(p["recent_motifs"])<=MEMORY_MAX_RECENT and all(x["business_code"]==business_code
+            and hash_ok(x["source_sha256"]) for x in p["recent_motifs"]), "CREATIVE_MEMORY_HISTORY_BINDING")
+    active={row["document_sha256"] for row in p["module_pins"] if row["state"]=="ACTIVE"
+            and row["business_code"]==business_code}
+    require(all(b["source_sha256"] in active for k in ("strategy_bullets","caution_bullets") for b in p[k]),
+            "CREATIVE_MEMORY_ACTIVE_SOURCE")
+    return memory
+
+
+def capture_creative_memory(business_code, plan_sha256, review_sha256, review, *, image_qa=None):
+    """Prepare dual candidates using the existing learning taxonomy; no fake
+    order/item, no SQL writer call. Positive plan findings are hypotheses until
+    final visual/owner validation; negatives retain the actual review evidence.
+    """
+    require(hash_ok(plan_sha256) and hash_ok(review_sha256) and isinstance(review,dict),
+            "CREATIVE_CAPTURE_BINDING")
+    candidates=[]
+    for key,row in review.items():
+        require(row["status"] in ("PASS","ADJUST","NOT_ASSESSABLE") and note(row["evidence"]) and note(row["action"]),
+                "CREATIVE_CAPTURE_REVIEW")
+        # A PASS on an absent anti-pattern is not by itself a winning
+        # graphic resource. Keep positive proposals from the actual creative
+        # comparison facets, not repetitive absence-of-decoration evidence.
+        if row["status"]=="PASS" and key not in ("alternative_divergence","language_distance","accent_function","brand_substitution"):
+            continue
+        kind="BEST_PRACTICE" if row["status"]=="PASS" else "ERROR_PREVENTION"
+        candidates.append({"kind":kind,"scope":business_code,"dimension":key,"phase":"DESIGN",
+                           "observation":row["evidence"],"principle":row["action"],"certainty":"HYPOTHESIS",
+                           "source_evidence_ids":[plan_sha256,review_sha256],"state":"HOMOLOGATION_REQUIRED",
+                           "validation_plan":"Contrastar con PNG real, revisión visual del dueño y piezas posteriores."})
+    if image_qa is not None:
+        q=unseal(image_qa)
+        require(q["schema"]=="SALY_P5_NATIVE_IMAGE_QA_RECEIPT_V1" and hash_ok(q["image_sha256"]),
+                "CREATIVE_CAPTURE_IMAGE_QA")
+        for key,row in q["review"]["criteria"].items():
+            # Preserve actual observed defects. A PASS does not establish a
+            # winner or commercial efficacy; the plan candidate remains so.
+            if row["status"]!="PASS":
+                candidates.append({"kind":"ERROR_PREVENTION","scope":business_code,"dimension":key,"phase":"QA",
+                                   "observation":row["observation"],"principle":row["correction"],"certainty":"HYPOTHESIS",
+                                   "source_evidence_ids":[q["image_sha256"],image_qa["sha256"]],
+                                   "state":"HOMOLOGATION_REQUIRED","validation_plan":"Reproducir y contrastar reparación en QA real."})
+    # Stable evidence-bound candidate fingerprint, using the existing
+    # learning principle taxonomy; homologation still decides duplicates.
+    unique={}
+    for candidate in candidates:
+        fp=digest([candidate["kind"],candidate["dimension"],candidate["scope"]," ".join(candidate["principle"].casefold().split())])
+        candidate.update(fingerprint=fp,candidate_code="VISUAL-LEARNING-"+fp[:24].upper(),domain="VISUAL_DESIGN")
+        if fp in unique:
+            unique[fp]["source_evidence_ids"]=sorted(set(unique[fp]["source_evidence_ids"]+candidate["source_evidence_ids"]))
+        else:
+            unique[fp]=candidate
+    candidates=[unique[k] for k in sorted(unique)]
+    return seal_payload({"schema":"SALY_P5_CREATIVE_CAPTURE_V1","state":"PENDING_GOVERNED_HOMOLOGATION",
+                         "business_code":business_code,"strategy_bullets":[x for x in candidates if x["kind"]=="BEST_PRACTICE"],
+                         "caution_bullets":[x for x in candidates if x["kind"]=="ERROR_PREVENTION"],
+                         "storage_written":False,"effect_authority":False})

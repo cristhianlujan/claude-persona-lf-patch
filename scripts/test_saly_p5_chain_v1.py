@@ -2169,6 +2169,81 @@ class P5RunTest(unittest.TestCase):
             "visited": visited, "trace": out["trace"], "prompt_sha256": out["image_prompt"]["sha256"],
             "dispatch_attested": False, "images_generated": 0}, ensure_ascii=False, sort_keys=True))
 
+    def test_dynamic_ad_catalogue_regression_last_saly_pair(self):
+        """Two real observed patterns, synthetic validator responses; not image QA."""
+        from saly_creative_blueprint_handoff_v1 import pattern_catalogue
+        original=state()
+        s=cut(original,answers=run.ANSWER_KEYS[:4],attempts=[])
+        pending=run.replay(s)
+        self.assertEqual(pending["stage"],"ART_SELECTION_V3")
+        guide=pending["request"]["payload"]["anti_pattern_ai"]["guidance"]
+        self.assertEqual(set(pattern_catalogue(guide)),{x["id"] for k in ("signals","advertising_observations") for x in guide[k]})
+        # Prove extensibility by adding a fixture ID in data, not the validator.
+        extended=copy.deepcopy(guide)
+        extended["advertising_observations"].append({"id":"SYNTHETIC-AD-EXTENSION"})
+        self.assertIn("SYNTHETIC-AD-EXTENSION",pattern_catalogue(extended))
+        response=copy.deepcopy(original["answers"]["selection_response"])
+        response["request_sha256"]=pending["request"]["sha256"]
+        response["anti_pattern_check"] += [
+            {"signal_id":"AD-03","risk":"Texto lateral y persona pasan a nuevo eje; la cápsula lima compite aún con titular y condición.",
+             "treatment":"Contrastar acción editorial de menor peso; conservar cápsula solo con función comunicativa."},
+            {"signal_id":"AD-04","risk":"Ambas piezas conservan gran curva inferior aunque el eje de lectura cambie.",
+             "treatment":"Transformar la forma en recurso del concepto o retirarla si no aporta información."}]
+        bad=copy.deepcopy(response);bad["anti_pattern_check"][-1]["signal_id"]="UNKNOWN-FIXTURE"
+        with self.assertRaisesRegex(ValueError,"SKILL_ANTI_PATTERN_CHECK_INVALID"):
+            run.answer(copy.deepcopy(s),bad)
+        duplicate=copy.deepcopy(response);duplicate["anti_pattern_check"].append(duplicate["anti_pattern_check"][-1])
+        with self.assertRaisesRegex(ValueError,"SKILL_ANTI_PATTERN_CHECK_DUPLICATE"):
+            run.answer(copy.deepcopy(s),duplicate)
+        self.assertEqual(run.answer(s,response)["stage"],"ART_BLUEPRINT")
+        bp=run.replay(s)["request"]
+        art=copy.deepcopy(original["attempts"][-1]["art_response"]);art["request_sha256"]=bp["sha256"]
+        with self.assertRaisesRegex(ValueError,"SKILL_ANTI_PATTERN_REVIEW_COVERAGE"):
+            run.answer(copy.deepcopy(s),art)
+        for code in ("AD-03","AD-04"):
+            art["anti_pattern_review"].append({"signal_id":code,"decision":"Cuestionar la recurrencia según la función del tratamiento.",
+                   "layers":[art["layers"][0]["id"]]})
+        self.assertEqual(run.answer(s,art)["stage"],"SPECIALIZED_REVIEW")
+
+    def test_creative_memory_fallback_and_dual_capture(self):
+        import hashlib
+        from saly_creative_learning_v44 import read_creative_memory,validate_creative_memory,capture_creative_memory
+        no=read_creative_memory("SALY")
+        self.assertEqual(no["payload"]["availability"],"UNAVAILABLE")
+        recent=[{"business_code":"SALY","source_sha256":"1"*64,"motifs":["Curva inferior y CTA en cápsula"],"observation":"Dos recursos combinados en pieza previa."}]
+        seen=[]
+        def reader(brand,contract):
+            seen.append((brand,contract))
+            return {"modules":[{"business_code":brand,"module_code":"K02","version":"0.1","state":"CANDIDATE",
+                             "document_sha256":"2"*64,"document_text":None}],"proposals":[]}
+        m=read_creative_memory("SALY",reader,recent)
+        self.assertEqual(len(seen),1)
+        self.assertEqual(m["payload"]["availability"],"NO_ACTIVE_GUIDANCE")
+        self.assertFalse(m["payload"]["active_guidance_used"])
+        self.assertEqual(validate_creative_memory(m,"SALY"),m)
+        self.assertEqual(m["payload"]["recent_motifs"],recent)
+        source_history=dict(recent[0],source_sha256="9"*64,observation="Observación adicional del lector RO del mismo negocio.")
+        projected=read_creative_memory("SALY",lambda *_:{"modules":[],"proposals":[],"recent_motifs":[source_history]},recent)
+        self.assertEqual(projected["payload"]["recent_motifs"],recent+[source_history])
+        conflict=dict(recent[0],observation="Descripción conflictiva del mismo PNG.")
+        with self.assertRaisesRegex(ValueError,"CREATIVE_MEMORY_HISTORY_CONFLICT"):
+            read_creative_memory("SALY",lambda *_:{"modules":[],"proposals":[],"recent_motifs":[conflict]},recent)
+        with self.assertRaisesRegex(ValueError,"CREATIVE_MEMORY_HISTORY_INVALID"):
+            read_creative_memory("LF",reader,recent)
+        raw=json.dumps({"strategy_bullets":["La metáfora visual explica una relación concreta."],"caution_bullets":["No reiterar formas sin una función comunicativa."]})
+        doc={"business_code":"SALY","module_code":"K99","version":"1.0","state":"ACTIVE","document_sha256":hashlib.sha256(raw.encode()).hexdigest(),"document_text":raw}
+        active=read_creative_memory("SALY",lambda *_:{"modules":[doc],"proposals":[]})
+        self.assertTrue(active["payload"]["active_guidance_used"])
+        bad=dict(doc,document_text=raw+" ")
+        with self.assertRaisesRegex(ValueError,"CREATIVE_MEMORY_ACTIVE_DOCUMENT_HASH"):
+            read_creative_memory("SALY",lambda *_:{"modules":[bad],"proposals":[]})
+        cap=capture_creative_memory("SALY","3"*64,"4"*64,{
+           "accent_function":{"status":"PASS","evidence":"Un pliegue explica el acceso por partes.","action":"Conservar el mecanismo en otra prueba."},
+           "brand_substitution":{"status":"ADJUST","evidence":"Forma decorativa genérica sin vínculo de marca.","action":"Evaluar gesto material de marca en siguiente plano."}})
+        self.assertEqual(cap["payload"]["strategy_bullets"][0]["kind"],"BEST_PRACTICE")
+        self.assertEqual(cap["payload"]["caution_bullets"][0]["kind"],"ERROR_PREVENTION")
+        self.assertFalse(cap["payload"]["storage_written"])
+
     def test_candidate_positive_fixture_preserves_prompt(self):
         old = state()
         candidate = copy.deepcopy(old)
@@ -2318,6 +2393,63 @@ class P5RunTest(unittest.TestCase):
         self.assertIn("texto de acción sin caja",payload["prompt"].lower())
         self.assertEqual(sorted(payload["texts"]),sorted(texts.values()))
         self.assertTrue(payload["composition_check"]["repeated_family"])
+        # V5 successor uses both phases and the same existing judge.
+        from saly_creative_learning_v44 import read_creative_memory
+        from saly_creative_blueprint_handoff_v1 import GRAPHIC_LANGUAGE_AXES
+        mem=read_creative_memory("SALY")
+        sa=run.start(REQUEST,prior_families=["FULL_BLEED","EDITORIAL"],creative_memory=mem)
+        responses=copy.deepcopy(a)
+        pure=[{"name":t["name"],"concept":t["concept"],"tension_benefit":t["benefit"],
+               "narrative_angle":t["narrative"],"visual_metaphor":t["focal_element"],"wordless_read":t["counterfactual"]}
+              for t in responses["ART_EXPLORATION_V3"]["territories"]]
+        responses["ART_CONCEPT_PHASE_A"]={"schema":"SALY_ART_PURE_CONCEPTS_RESPONSE_V1","territories":pure,
+             "translate":[t["name"] for t in pure],"deferred":{}}
+        for t,values in zip(responses["ART_EXPLORATION_V3"]["territories"],[
+              ("Escena laboral documental","Persona contextual","Tipo anclado al espacio de la escena","Acción editorial"),
+              ("Abstracción gráfica de tiempo","Sin persona, protagonista tipográfico","Tipo como figura principal","Acción con contorno")]):
+            t["graphic_language"]=dict(zip(GRAPHIC_LANGUAGE_AXES,values))
+        for stage in ("COPY","LANGUAGE_REVIEW","STRATEGY","ART_CONCEPT_PHASE_A","ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT"):
+            nxt=run.replay(sa); self.assertEqual(nxt["stage"],stage)
+            ans=copy.deepcopy(responses[stage]);ans["request_sha256"]=nxt["request"]["sha256"]
+            if stage=="ART_CONCEPT_PHASE_A":
+                bad=copy.deepcopy(ans);bad["territories"][0]["layout"]="prohibido en esta fase"
+                with self.assertRaisesRegex(ValueError,"ART_PURE_TERRITORY_FIELDS"):
+                    run.answer(copy.deepcopy(sa),bad)
+            if stage=="ART_EXPLORATION_V3":
+                bad=copy.deepcopy(ans);bad["territories"][1]["graphic_language"]=bad["territories"][0]["graphic_language"]
+                with self.assertRaisesRegex(ValueError,"ART_GRAPHIC_LANGUAGE_INSUFFICIENT_DIVERGENCE"):
+                    run.answer(copy.deepcopy(sa),bad)
+            run.answer(sa,ans)
+        qv5=run.replay(sa);self.assertEqual(qv5["stage"],"SPECIALIZED_REVIEW")
+        self.assertEqual(qv5["request"]["payload"]["role"],"NATIVE_GPT_VISUAL_JUDGE")
+        rr=copy.deepcopy(responses["SPECIALIZED_REVIEW"])
+        rr["request_sha256"]=qv5["request"]["sha256"]
+        rr["creative_review"]={k:{"status":"PASS","layer_ids":["headline","scene"],
+              "evidence":"Fixture comparativo explícito de "+k+"; no juicio humano.","action":"Conservar decisión para la prueba."}
+              for k in qv5["request"]["payload"]["creative_questions"]}
+        self.assertIn("AD-03",rr["creative_review"]);self.assertIn("AD-04",rr["creative_review"])
+        bad=copy.deepcopy(rr);del bad["creative_review"]["AD-04"]
+        with self.assertRaisesRegex(ValueError,"ART_CREATIVE_REVIEW_COVERAGE"):
+            run.answer(copy.deepcopy(sa),bad)
+        bad=copy.deepcopy(rr);bad["creative_review"]["AD-03"]["status"]="ADJUST"
+        bad["creative_review"]["AD-03"]["evidence"]="La cápsula del antecedente reaparece sin función adicional."
+        bad["creative_review"]["AD-04"]["status"]="ADJUST"
+        bad["creative_review"]["AD-04"]["evidence"]="La curva del pie reaparece después de cambiar eje; no comunica el concepto."
+        nxt=run.answer(copy.deepcopy(sa),bad)
+        self.assertEqual(nxt["stage"],"ART_BLUEPRINT")
+        self.assertIn("AD-03",nxt["request"]["payload"]["judge_findings"]["visual_language"]["evidence"])
+        self.assertIn("AD-04",nxt["request"]["payload"]["judge_findings"]["visual_language"]["evidence"])
+        self.assertEqual(run.answer(sa,rr)["stage"],"IMAGE_PROMPT")
+        responses["SPECIALIZED_REVIEW"]=rr
+        called=[]
+        def mem_reader(brand,contract):
+            called.append(brand);return {"modules":[],"proposals":[]}
+        def consume_v5(pending):
+            ans=copy.deepcopy(responses[pending["stage"]]);ans["request_sha256"]=pending["request"]["sha256"];return ans
+        out5,rc5=run_native_chat_session(REQUEST,consume_stage=consume_v5,stop_before_image=True,generative=True,memory_reader=mem_reader)
+        self.assertEqual((rc5,out5["status"]),(0,"IMAGE_PROMPT_READY"),out5.get("code"))
+        self.assertEqual(called,["SALY"]);self.assertEqual(out5["state"]["schema"],run.GENERATIVE_STATE)
+        self.assertEqual(len(out5["creative_capture"]),1)
         # New native session uses the integrated V4 route by default, without invented history.
         def consume(pending):
             r=copy.deepcopy(a[pending["stage"]]);r["request_sha256"]=pending["request"]["sha256"];return r

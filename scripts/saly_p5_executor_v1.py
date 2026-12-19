@@ -419,6 +419,7 @@ CHAT_COGNITIVE_GUIDANCE = {
     "COPY": "Evalúa distribución semántica y contribución por rol frente a retirar o integrar el apoyo. Un total de palabras alto o bajo no prueba carga cognitiva. No suprimas elegibilidad, disponibilidad ni información material.",
     "LANGUAGE_REVIEW": "Compara cada bloque con su función, redundancia y secuencia. Distingue longitud verbal de densidad visual aún no observable. Como prueba negativa, titular, complemento y condición pueden aportar información distinta aunque sumen varias líneas: no penalices por total ni certifiques la maqueta.",
     "STRATEGY": "Compara la primera lectura esperada, significado conjunto de mensaje e imagen y objeción del público; define qué aporta la escena más allá de decorar.",
+    "ART_CONCEPT_PHASE_A": "Genera territorios puros antes de decisión de escena, tipografía materializada, layout o CTA. Considera memoria dual y primitivos; la metáfora debe comunicar por sí misma.",
     "ART_EXPLORATION_V3": "Contrasta las alternativas por distribución de masa, foco, relación texto-imagen y narrativa, no solo por familia nominal. No repitas una estructura por inercia ni conviertas una composición distinta en obligación.",
     "ART_SELECTION_V3": "Justifica la selección frente a la alternativa descartada en esos mismos ejes. Declara límites de historial; una estructura sin tarjetas no demuestra creatividad.",
     "ART_BLUEPRINT": "Compara escala relativa de titular, apoyo, CTA, firma, condición, foto y acentos; explica si el espacio negativo y la forma de marca sirven al concepto. Separa densidad verbal, visual y cromática. Los colores se seleccionan por función en el DS anclado: lima adicional preferente cuando aporta, no obligatorio ni reemplazo de verde oficial; secundarios según servicio. No impongas cuotas. Prueba negativa: una foto continua con logo, columna de texto, CTA y curva puede seguir pareciendo una diapositiva si los pesos compiten.",
@@ -433,7 +434,7 @@ def chat_cognitive_context(pending, previous_qa=None):
         "stage":stage,"request_sha256":pending["request"]["sha256"],
         "instruction":CHAT_COGNITIVE_GUIDANCE[stage],
         "previous_image_qa":deepcopy(previous_qa) if stage in
-        ("ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT","SPECIALIZED_REVIEW") else None,
+        ("ART_CONCEPT_PHASE_A","ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT","SPECIALIZED_REVIEW") else None,
         "effect_authority":False})
 
 
@@ -452,14 +453,14 @@ def chat_image_recovery_route(receipt):
 
 def chat_return_to_art(state, receipt):
     """Reopen only art: preserve approved copy, strategy, sources and session budget."""
-    chain.require(state["schema"] == chain.COMPOSITION_STATE and
+    chain.require(state["schema"] in chain.COMPOSITION_STATES and
         chain.replay(state)["stage"] == "IMAGE_PROMPT" and
         chat_image_recovery_route(receipt) == "RETURN_TO_ART_DIRECTION", "P5_CHAT_ART_RETURN_REQUIRED")
     trial=deepcopy(state)
-    for key in ("exploration_response","selection_response"):
-        trial["answers"].pop(key)
+    for key in ("exploration_response","selection_response","pure_concepts_response"):
+        trial["answers"].pop(key,None)
     trial["attempts"]=[]
-    chain.require(chain.replay(trial)["stage"] == "ART_EXPLORATION_V3", "P5_CHAT_ART_RETURN_DRIFT")
+    chain.require(chain.replay(trial)["stage"] == ("ART_CONCEPT_PHASE_A" if trial["schema"]==chain.GENERATIVE_STATE else "ART_EXPLORATION_V3"), "P5_CHAT_ART_RETURN_DRIFT")
     return trial
 
 
@@ -490,7 +491,8 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
         if "creative_state" in row:
             pinned = row["creative_state"]
             checked = chain.replay(pinned)
-            chain.require(checked["stage"] == "IMAGE_PROMPT" and pinned["schema"] == chain.COMPOSITION_STATE
+            chain.require(checked["stage"] == "IMAGE_PROMPT" and pinned["schema"] in chain.COMPOSITION_STATES and pinned["schema"]==state["schema"]
+                          and pinned.get("creative_memory")==state.get("creative_memory")
                           and all(pinned[k] == state[k] for k in ("request","sources","prior_families","copy_history","copy_correction"))
                           and all(pinned["answers"][k] == state["answers"][k] for k in chain.ANSWER_KEYS[:3]),
                           "P5_CHAT_DELIVERY_CREATIVE_STATE_DRIFT")
@@ -551,7 +553,8 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
 
 
 def run_native_chat_session(text, *, consume_stage, generate_image=None,
-                            judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=None, prior_families=None):
+                            judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=None, prior_families=None,
+                            generative=False, memory_reader=None, recent_motifs=()):
     """Compose in the owning chat using the canonical chain, without a DB carrier.
 
     The returned bytes are for the host to deliver; READY_FOR_CHAT_DELIVERY
@@ -567,14 +570,15 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             not all(callable(x) for x in (generate_image, judge_image))):
         return _blocked("SALY_P5_CHAT_SESSION", "P5_CHAT_CONSUMER_UNAVAILABLE"), 1
     sid = "CHAT-SALY-P5-" + uuid.uuid4().hex
-    trace, history = [], []
+    trace, history, captures = [], [], []
     state = None
+    last_review = None
 
     def result(status, **extra):
         return {"phase": "SALY_P5_CHAT_SESSION", "session_id": sid,
                 "status": status, "scope": "CHAT_ONLY_NON_EFFECT",
                 "trace": deepcopy(trace), "state": deepcopy(state),
-                "image_qa_history": deepcopy(history), "dispatch_attested": False,
+                "image_qa_history": deepcopy(history), "creative_capture":deepcopy(captures), "dispatch_attested": False,
                 "independent_judge_attested": False, "storage_written": False,
                 "operation_closed": False, "effect_authority": False, **extra}
 
@@ -582,13 +586,21 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
         chain.require(flexible_copy is None or type(flexible_copy) is bool, "P5_CHAT_COPY_MODE")
         if flexible_copy is None and prior_families is None:
             prior_families = []
-        state = chain.start(text, recovery=True, flexible_copy=bool(flexible_copy), prior_families=prior_families)
-        enhanced = state["schema"] == chain.COMPOSITION_STATE
+        chain.require(type(generative) is bool,"P5_GENERATIVE_MODE")
+        memory=None
+        if generative:
+            from saly_creative_learning_v44 import read_creative_memory
+            chain.require(flexible_copy is None and type(generative) is bool,"P5_GENERATIVE_MODE_CONFLICT")
+            memory=read_creative_memory("SALY",memory_reader,recent_motifs)
+        else:
+            chain.require(memory_reader is None and not recent_motifs,"P5_MEMORY_WITHOUT_GENERATIVE_MODE")
+        state = chain.start(text, recovery=True, flexible_copy=bool(flexible_copy), prior_families=prior_families,creative_memory=memory)
+        enhanced = state["schema"] in chain.COMPOSITION_STATES
         cognitive_used = 0
         art_used = 0
 
         def plan(previous_qa=None):
-            nonlocal cognitive_used, art_used
+            nonlocal cognitive_used, art_used, last_review
             while cognitive_used < 40:
                 pending = chain.replay(state)
                 stage = pending["stage"]
@@ -599,7 +611,7 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                                   "result_sha256":pending["result"]["sha256"]})
                     return pending
                 request = pending["request"]
-                role = NATIVE_CHAT_ROLES.get(stage)
+                role = NATIVE_CHAT_ROLES.get("ART_EXPLORATION_V3" if stage=="ART_CONCEPT_PHASE_A" else stage)
                 chain.require(role is not None and request["payload"]["role"] == role,
                               "P5_CHAT_STAGE_ROLE_DRIFT")
                 if enhanced and stage == "ART_BLUEPRINT":
@@ -618,6 +630,10 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                 event["response_sha256"]=chain.seal(response)["sha256"]
                 nxt=chain.answer(state,response)
                 event.update(state="RESPONSE_ACCEPTED",next_stage=nxt["stage"])
+                if generative and stage=="SPECIALIZED_REVIEW":
+                    from saly_creative_learning_v44 import capture_creative_memory
+                    last_review=(request["payload"]["blueprint_sha256"],event["response_sha256"],deepcopy(response["creative_review"]))
+                    captures.append(capture_creative_memory("SALY",*last_review))
             raise ValueError("P5_CHAT_COGNITIVE_LIMIT")
 
         planned=plan()
@@ -652,6 +668,10 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             trace.append(qa_event)
             response = judge_image(deepcopy(request), final_bytes, logo_bytes)
             receipt = native_image_qa_accept(handoff, logo_bytes, source_bytes, request, response)
+            if generative:
+                from saly_creative_learning_v44 import capture_creative_memory
+                chain.require(last_review is not None,"P5_CREATIVE_CAPTURE_MISSING_REVIEW")
+                captures.append(capture_creative_memory("SALY",*last_review,image_qa=receipt))
             row={"handoff":handoff,"qa_request":request,"qa_receipt":receipt}
             if enhanced:
                 row["creative_state"]=deepcopy(state)
