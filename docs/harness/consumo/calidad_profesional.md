@@ -40,3 +40,13 @@ El llamador de confianza debe fijar cobertura, procedencia y proyección fiel de
 ## 5. Historial
 
 v1 · Primer contraste local de dos especialidades con datos sintéticos.
+
+## 6. Lectura de ejecuciones · v1.1 · #6200
+
+`assess_execution(case, read_rows)` en [source.py](../../../sandbox/lf_contract_gate_test/transversal_assets/professional_quality/source.py) recibe el contrato externo de §2 más nodes y required_rules (listas de códigos admitidos). En esta ruta la clave de cada dependencia es el productor, action es la operación del paso 10, receipt la referencia SKILLRUN y source_digest la huella JSONB del paso 50. La revisión procede del paso 40. La decisión y hechos se leen del candidato original.
+
+El lector de confianza ejecuta SQL parametrizado PostgreSQL ($1, $2, …) en una transacción de solo lectura con snapshot estable y devuelve filas por nombre. Requiere lectura de pasos, invocaciones, aplicaciones y reglas de plataforma, registro privado y ejecución autorizada del validador G05. Sin cambios de rol. Usar [source.sql](../../../sandbox/lf_contract_gate_test/transversal_assets/professional_quality/source.sql) con un arreglo de ejecuciones y otro de nodos. El lector accede a contenido interno. No publicar las filas.
+
+Ejemplo de integración local con lector inyectado en `python3 -I sandbox/lf_contract_gate_test/transversal_assets/professional_quality/test_source.py`. Sin esquema original se obtiene UNVERIFIED, findings vacío y VALIDATE_ORIGINAL_SCHEMA. Recuperar evidencia tipada del productor. RESTORE_G05_ACCESS exige resolver el lector autorizado. RESOLVE_RULE exige revisar el alcance admitido. RECONCILE_INVOCATION exige volver a enlazar el recibo original.
+
+La presencia de una regla acredita inventario, no su evaluación. La aparición de un identificador en el entregable permite rastrear la referencia, sin acreditar el uso sustantivo. Falta resolver automáticamente el contrato de D04 y el paquete efectivo. Sin habilitación productiva.

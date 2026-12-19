@@ -312,7 +312,9 @@ Todos aplican además el checklist de la §8.
 
 ### Frente 10 · Calidad profesional del entregable
 
-**Candidato aislado.** Siete pruebas sintéticas de Procesos y Reparación cubren la comparación de hechos escalares y decisiones. Los recibos y el adaptador G05 son simulados. Pendientes la conexión con Núcleo, D04 y G05 reales, la evaluación de razonamiento y la comparación entre versiones.
+**Segundo lote de lectura · 19/12/2026.** [Adaptador](consumo/calidad_profesional.md) aplicado a A y B. Tres recibos enlazados a invocaciones por ejecución, productor y revisión. GLOBAL, ETAPA.EVALUACION y MODULO.CREATOR devolvieron 43 códigos vigentes distintos. Sin evidence_schema_version en las tres salidas. Ambos casos UNVERIFIED para el comparador. La evaluación documental permanece histórica. Falta ejecutar G05 sobre evidencia original tipada y evaluar el paquete efectivo. Las seis pruebas de Procesos en lf_test_runs pertenecen a una sola revisión f6fb8c8968a4. Ningún par reservado acreditado. El banco de 27 casos S27 B1 pertenece a BUILD_INTEGRAL_STORY_CREATOR_LF. No atribuir resultados a Profile Creator.
+
+**Primer lote aislado.** Siete pruebas sintéticas de Procesos y Reparación cubren la comparación de hechos escalares y decisiones. Los recibos y el adaptador G05 son simulados. Pendientes la conexión con Núcleo, D04 y G05 reales, la evaluación de razonamiento y la comparación entre versiones.
 
 **Alcance del piloto del 19/12/2026.** Evaluación documental de dos solicitudes de lectura de LF sobre el mismo proceso. La pregunta es si el informe justifica su decisión y qué trabajo puede usarse. Un retorno por falta de autoridad puede ser correcto aunque el diseño todavía no sea admisible. Se preservan los veredictos históricos. Esta evaluación no sustituye la calificación del Creator ni activa un control.
 
