@@ -2675,7 +2675,12 @@ class P5RunTest(unittest.TestCase):
                     self.assertEqual(h0["execution_id"],h1["execution_id"])
                     self.assertEqual(h1["image_attempt"],2)
                     self.assertEqual(h1["previous_qa_receipt"],out["image_qa_history"][0]["qa_receipt"])
-                    self.assertEqual(h0["image_prompt"]!=h1["image_prompt"],mode=="design")
+                    self.assertNotEqual(h0["image_prompt"],h1["image_prompt"])
+                    if mode=="render":
+                        self.assertIn("Corregir la causa del hallazgo sintético.",h1["image_prompt"]["payload"]["prompt"])
+                        self.assertEqual(out["image_qa_history"][0]["creative_state"],out["image_qa_history"][1]["creative_state"])
+                        self.assertEqual(h0["image_prompt"]["payload"]["texts"],h1["image_prompt"]["payload"]["texts"])
+                        self.assertEqual(out["delivery_receipt"]["payload"]["render_prompt_sha256"],h1["image_prompt"]["sha256"])
                     self.assertEqual(seen.count("ART_EXPLORATION_V3"),2 if mode=="design" else 1)
                     self.assertEqual(out["delivery_receipt"]["payload"]["attempts"],2)
                     self.assertFalse(out["delivery_attested"])
@@ -2686,6 +2691,68 @@ class P5RunTest(unittest.TestCase):
                             executor.prepare_chat_delivery(out["session_id"],out["state"],out["trace"],bad,imgs[1],imgs[1])
         print("SALY_CHAT_V4_COGNITIVE_RECOVERY: DESIGN/RENDER/UNKNOWN/UNCHANGED")
         print("SALY_COMPOSITION_V4_DS049_READBACK",payload["composition_check"],"CTA_ACCENT_FILLED; 4_BACKDROPS; 5_REJECTED")
+
+    def test_situation_render_recovery_consumes_qa_actions(self):
+        """Run 03 regression: transport the actual failed observations, not just the receipt."""
+        import hashlib
+        from unittest.mock import patch
+        from PIL import Image
+        from io import BytesIO
+        import saly_p5_executor_v1 as executor
+        a, _ = self.situation_fixture()
+        stages, handoffs = [], []
+        def consume(pending):
+            stage = pending["stage"]; stages.append(stage)
+            r = copy.deepcopy(a[stage]); r["request_sha256"] = pending["request"]["sha256"]; return r
+        def generate(h, _):
+            handoffs.append(h)
+            sink = BytesIO(); Image.new("RGB", (1080,1350), (220+len(handoffs),230,240)).save(sink, format="PNG")
+            return sink.getvalue()
+        def judge(q, _, __):
+            x = q["payload"]
+            criteria = {k: dict(status="PASS", observation="Bloque conforme, no ajustar.",
+                region="Área sintética.", cause=None, confidence=None, correction=None,
+                evidence_refs=[x["image_sha256"]]) for k in x["questions"]}
+            criteria["REFERENCE_FIDELITY"]["evidence_refs"].append(x["references"][0]["sha256"])
+            if len(handoffs) == 1:
+                criteria["COMPOSITION"].update(status="DEFECT", cause="RENDER", confidence="CONFIRMED",
+                    region="Esquinas", observation="Curvas ornamentales ajenas al plano.",
+                    correction="Extender la escena continua hasta las esquinas.")
+                criteria["PROPORTIONALITY"].update(status="DEFECT", cause="RENDER", confidence="CONFIRMED",
+                    region="Firma y CTA", observation="Escala superior al plano.",
+                    correction="Recuperar el tamaño relativo previsto de firma y CTA.")
+            return dict(schema="SALY_P5_NATIVE_IMAGE_QA_RESPONSE_V1", request_sha256=q["sha256"], image_sha256=x["image_sha256"],
+                criteria=criteria, observed_texts=x["expected_texts"], unexpected_texts=["Texto extra"] if len(handoffs)==1 else [])
+        def logo(h, _):
+            return seal({"logo_sha256":h["payload"]["logo_attachment"]["sha256"]})
+        with patch.object(executor, "native_logo_preflight", side_effect=logo):
+            out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume, generate_image=generate,
+                judge_image=judge, logo_bytes=b"synthetic", situations=True)
+        self.assertEqual((rc, out["status"]), (0, "READY_FOR_CHAT_DELIVERY"), out.get("code"))
+        self.assertEqual(len(handoffs), 2)
+        self.assertEqual(stages.count("SITUATION"), 1)
+        self.assertEqual(stages.count("ART_EXPLORATION_V3"), 1)
+        p0, p1 = [h["payload"] for h in handoffs]
+        first, retry = p0["image_prompt"], p1["image_prompt"]
+        self.assertEqual(first, out["image_prompt"])  # canonical plan remains unchanged
+        self.assertEqual({k:v for k,v in first["payload"].items() if k!="prompt"},
+                         {k:v for k,v in retry["payload"].items() if k!="prompt"})
+        self.assertTrue(retry["payload"]["prompt"].startswith(first["payload"]["prompt"]))
+        self.assertNotEqual(p0["prompt_text_sha256"], p1["prompt_text_sha256"])
+        self.assertEqual(p1["prompt_text_sha256"],hashlib.sha256(retry["payload"]["prompt"].encode()).hexdigest())
+        for fragment in ("Esquinas", "Curvas ornamentales ajenas al plano.", "Extender la escena continua hasta las esquinas.",
+                         "Recuperar el tamaño relativo previsto de firma y CTA.", "Texto extra"):
+            self.assertIn(fragment, retry["payload"]["prompt"])
+        self.assertNotIn("Bloque conforme, no ajustar.", retry["payload"]["prompt"])
+        self.assertEqual(out["image_qa_history"][1]["qa_request"]["payload"]["image_prompt"], retry)
+        self.assertEqual(out["delivery_receipt"]["payload"]["render_prompt_sha256"], retry["sha256"])
+        altered = copy.deepcopy(out["image_qa_history"])
+        h = altered[1]["handoff"]["payload"]; h["image_prompt"] = first; h["prompt_text_sha256"] = p0["prompt_text_sha256"]
+        altered[1]["handoff"] = seal(h)
+        with self.assertRaisesRegex(ValueError, "P5_CHAT_DELIVERY_HISTORY_DRIFT"):
+            executor.prepare_chat_delivery(out["session_id"], out["state"], out["trace"], altered,
+                                           out["source_image_bytes"], out["final_image_bytes"])
+        print("SALY_V5_RENDER_QA_RECOVERY: PASS; EXACT_FINDINGS_IN_EFFECTIVE_PROMPT; SAME_PLAN; LITERAL_COPY; DELIVERY_REPLAY")
 
     def test_negative_advertising_copy_examples(self):
         """Negative commercial examples, anchored to the actual text; no artistic quota."""
