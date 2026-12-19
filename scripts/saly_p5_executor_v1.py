@@ -492,6 +492,7 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
             checked = chain.replay(pinned)
             chain.require(checked["stage"] == "IMAGE_PROMPT" and pinned["schema"] == chain.COMPOSITION_STATE
                           and all(pinned[k] == state[k] for k in ("request","sources","prior_families","copy_history","copy_correction"))
+                          and pinned.get("situation_bank_sha256") == state.get("situation_bank_sha256")
                           and all(pinned["answers"][k] == state["answers"][k] for k in chain.ANSWER_KEYS[:3]),
                           "P5_CHAT_DELIVERY_CREATIVE_STATE_DRIFT")
             pinned_prompt = checked["result"]
@@ -551,7 +552,8 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
 
 
 def run_native_chat_session(text, *, consume_stage, generate_image=None,
-                            judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=None, prior_families=None):
+                            judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=None, prior_families=None,
+                            situations=False):
     """Compose in the owning chat using the canonical chain, without a DB carrier.
 
     The returned bytes are for the host to deliver; READY_FOR_CHAT_DELIVERY
@@ -582,7 +584,9 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
         chain.require(flexible_copy is None or type(flexible_copy) is bool, "P5_CHAT_COPY_MODE")
         if flexible_copy is None and prior_families is None:
             prior_families = []
-        state = chain.start(text, recovery=True, flexible_copy=bool(flexible_copy), prior_families=prior_families)
+        chain.require(type(situations) is bool, "P5_CHAT_SITUATIONS_MODE")
+        state = chain.start(text, recovery=True, flexible_copy=bool(flexible_copy), prior_families=prior_families,
+                            situations=situations)
         enhanced = state["schema"] == chain.COMPOSITION_STATE
         cognitive_used = 0
         art_used = 0

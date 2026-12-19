@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BANK_PATH = "sandbox_runs/saly_v04_final/saly_p5_situation_bank_v1.json"
 LEVELS = {"SITUACION_CONCRETA": 1, "SITUACION_TRANSVERSAL": 2, "METAFORA_OBJETO": 3, "METAFORA_ABSTRACTA": 4}
 ALLOWED_IDEA_LEVELS = ("SITUACION_CONCRETA", "SITUACION_TRANSVERSAL")
+# Added to the existing territory fields; focal_element, concept and narrative already exist.
+SITUATION_TERRITORY_FIELDS = ("from_title", "situation_id", "level", "moment_shown", "person_visible")
 MIN_TITLES = 8
 MAX_TITLE_WORDS = 10
 MIN_TITLE_SITUATIONS = 3

@@ -85,6 +85,12 @@ def chain_packet(state):
     require(_read(ORDER_PATH)[1] == state["sources"]["order_sha256"], "P5_ORDER_SOURCE_CHANGED")
     order = order_from_request(state["request"])
     identity = identity_context(raw, sha, logo_asset=order["logo_asset"], advertising_palette=state["schema"] == COMPOSITION_STATE)
+    if state.get("situation_bank_sha256") is not None:
+        # Opt-in V5 candidate: the owner-validated situation bank travels with the identity.
+        from saly_creative_situations_v1 import BANK_PATH, load_bank
+        require(state["schema"] == COMPOSITION_STATE and _read(BANK_PATH)[1] == state["situation_bank_sha256"],
+                "P5_SITUATION_BANK_CHANGED")
+        identity = {**identity, "situation_bank": load_bank()}
     builder = _bridge()["copy_chain_request"]
     if state["schema"] == COMPOSITION_STATE:
         from saly_creative_blueprint_handoff_v1 import composition_policy
@@ -173,11 +179,13 @@ def replay(state):
         return {"stage": "LANGUAGE_REVIEW", "request": lr}
     reviewed = accept_language_review(lr, a["language_review_response"])
     require(a["language_review_response"]["verdict"] != "RETURN_TO_COPY", "P5_RETURNED_TO_COPY")
-    sr = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"))
+    sr = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"),
+                         identity.get("situation_bank"))
     if "strategy_response" not in a:
         return {"stage": "STRATEGY", "request": sr}
     strategy = accept_strategy(sr, a["strategy_response"])
-    er = request_art_exploration(strategy, identity, skills=True, prior_families=p.get("prior_families"))
+    er = request_art_exploration(strategy, identity, skills=True, prior_families=p.get("prior_families"),
+                                 situations=identity.get("situation_bank"))
     if "exploration_response" not in a:
         return {"stage": "ART_EXPLORATION_V3", "request": er}
     exploration = accept_art_exploration(er, a["exploration_response"])
@@ -338,13 +346,17 @@ def image_prompt(bound, *, flexible_copy=False):
                  "bound_sha256": bound["sha256"], "render_executed": False, "effect_authority": False})
 
 
-def start(text, *, recovery=False, flexible_copy=False, prior_families=None):
+def start(text, *, recovery=False, flexible_copy=False, prior_families=None, situations=False):
     # Opt-in candidate only; the deployed V1 executor and historical states are unchanged.
     state = {"schema": COMPOSITION_STATE if prior_families is not None else FLEX_COPY_STATE if flexible_copy else RECOVERY_STATE if recovery else STATE, "request": text,
              "sources": {"order_sha256": _read(ORDER_PATH)[1], "identity_sha256": _read(AD_IDENTITY_PATH if prior_families is not None else IDENTITY_PATH)[1]},
              "answers": {}, "attempts": []}
     if prior_families is not None:
         state["prior_families"]=deepcopy(prior_families)
+    if situations:
+        require(prior_families is not None, "P5_SITUATIONS_NEED_COMPOSITION")
+        from saly_creative_situations_v1 import BANK_PATH
+        state["situation_bank_sha256"] = _read(BANK_PATH)[1]
     if recovery or flexible_copy or prior_families is not None:
         state.update(copy_history=[], copy_correction=None)
     chain_packet(state)

@@ -2215,12 +2215,11 @@ class P5RunTest(unittest.TestCase):
 
 
 
-    def test_integrated_composition_candidate(self):
-        """Real stage controls on synthetic answers; no independent cognitive result."""
+    def composition_fixture(self):
+        """Synthetic V4 composition answers shared by the V4 and V5-situation candidate tests."""
         from saly_copywriter_v1 import SLOT_LIMITS, FLEX_COPY_RESPONSE
         from saly_language_review_v1 import FLEX_REVIEW_RESPONSE
         from saly_creative_blueprint_handoff_v1 import COMPOSITION_REVIEW, observed_composition_family
-        from saly_p5_executor_v1 import run_native_chat_session
         a=self.l07_authored_fixture()
         removed={"label","kicker","badge"}
         a["COPY"]["copy"]={k:v for k,v in a["COPY"]["copy"].items() if k not in removed}
@@ -2259,6 +2258,104 @@ class P5RunTest(unittest.TestCase):
             for row in facets: row["layer_ids"]=[k for k in row["layer_ids"] if k not in removed]
         a["SPECIALIZED_REVIEW"]["composition_review"]={k:{"status":"PASS","layer_ids":["headline","scene"],
             "evidence":"Fixture contractual de "+k+"; no inspección humana.","action":"Conservar propuesta para prueba."} for k in COMPOSITION_REVIEW}
+        return a, texts
+
+    def situation_fixture(self):
+        """V5 candidate answers: the V4 fixture plus the situation fields (synthetic, not a model run)."""
+        a, texts = self.composition_fixture()
+        a["STRATEGY"].update(situation_id="SIT-GAS",
+            moment="Se acabó el balón de gas con la olla ya puesta en la hornilla.",
+            worker_today="Llama a un familiar para que le preste algo hasta el pago.",
+            feeling="Apuro y algo de vergüenza de tener que pedir.")
+        t1, t2 = a["ART_EXPLORATION_V3"]["territories"]
+        old = {t1["name"]: "El balón que no espera", t2["name"]: "El taxi que no alcanza"}
+        t1.update(name="El balón que no espera", from_title="El balón que no espera", situation_id="SIT-GAS",
+            level="SITUACION_CONCRETA", person_visible=True,
+            concept="El gas se acaba con la olla en la hornilla y se resuelve en ese mismo momento.",
+            narrative="La trabajadora vuelve del turno, cambia el balón y la cena sigue sin interrupción.",
+            moment_shown="El balón vacío junto a la olla tapada.",
+            focal_element="Las manos sobre la válvula del balón de gas.")
+        t2.update(name="El taxi que no alcanza", from_title="Deposítame ahorita, estoy en el taxi", situation_id="SIT-TAXI",
+            level="SITUACION_CONCRETA", person_visible=True,
+            concept="Al llegar a destino, el taxímetro marca más de lo que la persona lleva encima.",
+            narrative="En lugar de llamar para pedir, resuelve desde su celular y baja tranquila.",
+            moment_shown="El conductor espera mientras la persona revisa el bolsillo.",
+            focal_element="El gesto de la pasajera frente al conductor que espera.")
+        a["ART_EXPLORATION_V3"]["title_pool"] = [
+            {"title": "El balón que no espera", "situation_id": "SIT-GAS"},
+            {"title": "La olla puesta y sin gas", "situation_id": "SIT-GAS"},
+            {"title": "El taxímetro corre y no alcanza", "situation_id": "SIT-TAXI"},
+            {"title": "Deposítame ahorita, estoy en el taxi", "situation_id": "SIT-TAXI"},
+            {"title": "El último pasaje de la semana", "situation_id": "SIT-COMBI"},
+            {"title": "La fiebre no espera al quince", "situation_id": "SIT-MEDICINA"},
+            {"title": "La llamada que nadie quiere hacer", "situation_id": "SIT-LLAMADA"},
+            {"title": "Del veinte en adelante se aprieta", "situation_id": "TRV-DIA20"}]
+        sel = a["ART_SELECTION_V3"]
+        sel["selected"] = old[sel["selected"]]
+        sel["rejection_reasons"] = {old[k]: v for k, v in sel["rejection_reasons"].items()}
+        for item in sel["comparison"].values():
+            item["preferred"] = old.get(item["preferred"], item["preferred"])
+        art = a["ART_BLUEPRINT"]
+        chosen = next(t for t in (t1, t2) if t["name"] == sel["selected"])
+        art["concept"] = chosen["concept"]
+        art["exploration"] = [t1["name"], t2["name"]]
+        art["artistic_vision"]["selected"] = chosen["name"]
+        art["artistic_vision"]["territories"] = [{k: t[k] for k in ("name", "approach", "benefit", "risk", "counterfactual")}
+                                                 for t in (t1, t2)]
+        return a, texts
+
+    def test_situation_route_v5_candidate(self):
+        """V5 situation route through the real chain controls; answers are synthetic, not GPT."""
+        from saly_p5_executor_v1 import run_native_chat_session
+        a, _ = self.situation_fixture()
+        def consume_with(answers):
+            def consume(pending):
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            return consume
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(a), stop_before_image=True, situations=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        self.assertEqual(out["state"]["schema"], run.COMPOSITION_STATE)
+        self.assertIn("situation_bank_sha256", out["state"])
+        strategy_req = run.replay({**copy.deepcopy(out["state"]), "answers": {k: v for k, v in out["state"]["answers"].items()
+                                   if k in ("copy_response", "language_review_response")}, "attempts": []})
+        self.assertEqual(strategy_req["stage"], "STRATEGY")
+        self.assertIn("situation_bank", strategy_req["request"]["payload"])
+        # The V4 answers without situations are refused on this route.
+        v4, _ = self.composition_fixture()
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(v4), stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("STRATEGY_RESPONSE_FIELDS", out.get("code", ""))
+        # A V5-like calendar territory is refused even with the situation fields.
+        cal = copy.deepcopy(a)
+        cal["ART_EXPLORATION_V3"]["title_pool"].append({"title": "Una página antes", "situation_id": "TRV-YATRABAJE"})
+        cal["ART_EXPLORATION_V3"]["territories"][1].update(from_title="Una página antes", situation_id="TRV-YATRABAJE",
+            level="SITUACION_TRANSVERSAL", focal_element="La hoja del calendario que se levanta antes de tiempo.")
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(cal), stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("SIT_FOCAL_CLICHE:CL-CALENDARIO", out.get("code", ""))
+        # Selection must follow the owner's scale: a concrete situation beats a transversal one.
+        scale = copy.deepcopy(a)
+        scale["ART_EXPLORATION_V3"]["title_pool"].append({"title": "Es plata que ya trabajé", "situation_id": "TRV-YATRABAJE"})
+        scale["ART_EXPLORATION_V3"]["territories"][1].update(from_title="Es plata que ya trabajé", situation_id="TRV-YATRABAJE",
+            level="SITUACION_TRANSVERSAL", person_visible=False)
+        scale["ART_SELECTION_V3"]["selected"] = "El taxi que no alcanza"
+        scale["ART_SELECTION_V3"]["rejection_reasons"] = {"El balón que no espera": "Caso negativo: elige el nivel inferior."}
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(scale), stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("ART_SITUATION_SCALE_SELECTION", out.get("code", ""))
+        # The default V4 route is unchanged.
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(v4), stop_before_image=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        self.assertNotIn("situation_bank_sha256", out["state"])
+        print("SALY_V5_SITUATION_ROUTE: PASS; V4_ANSWERS_REFUSED; CALENDAR_REFUSED; SCALE_ENFORCED; V4_DEFAULT_UNCHANGED")
+
+    def test_integrated_composition_candidate(self):
+        """Real stage controls on synthetic answers; no independent cognitive result."""
+        from saly_copywriter_v1 import SLOT_LIMITS, FLEX_COPY_RESPONSE
+        from saly_language_review_v1 import FLEX_REVIEW_RESPONSE
+        from saly_creative_blueprint_handoff_v1 import COMPOSITION_REVIEW, observed_composition_family
+        from saly_p5_executor_v1 import run_native_chat_session
+        a,texts=self.composition_fixture()
         s=run.start(REQUEST,prior_families=["BANDS","EDITORIAL"])
         identity=run.chain_packet(s)["payload"]["identity"]
         self.assertEqual({k:identity["colors"][k] for k in ("lime","info_bg","info_fg","rewards_border")},
