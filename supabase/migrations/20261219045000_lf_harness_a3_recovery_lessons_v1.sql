@@ -1,4 +1,4 @@
--- A3: tres aprendizajes nuevos y dos recurrencias verificadas; datos exclusivamente.
+-- A3: cinco aprendizajes nuevos y dos recurrencias verificadas; datos exclusivamente.
 -- Reutiliza el writer y autoridad Train de #6124. No DDL ni redefiniciones.
 BEGIN;
 DO $learning$
@@ -112,6 +112,54 @@ DECLARE
     "source_context": "Producción, mismo carrier padre-hija, reparación material de evidencia contract_judge.",
     "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50442665857",
     "evidencia": "Fuente anterior 81230f… no válida; blob canónico 1012a6ce037bfb5540a87c5706960e6465244df2; contract_judge STEP_CLEAN_PASS, dispatch 8899 DONE, recibos 53/60/61/62/63 y 2 intentos restantes."
+  },
+  {
+    "consumer_role": [
+      "GPT_NATIVE",
+      "CLAUDE_NATIVE"
+    ],
+    "lote_origen": "HARNESS-FRENTE-A3-NUEVO",
+    "root_cause_family": "R5_EROSION_PROCESO",
+    "categoria": "CI",
+    "severidad": "Medium",
+    "lifecycle_phase": "VALIDATION",
+    "detectability": "LOUD_EARLY",
+    "pr": "#6134/#6136",
+    "classification": "NEW_ERROR",
+    "codigo": "HARNESS-NATIVE-GATE2-CHANNEL-ENTRY-POLICY-001",
+    "patron": "PROFILE_PHRASE_GATE2_NOT_VALID with VALID semantic selection and blocked channel admission",
+    "titulo": "Comprobar Gate2 después del selector semántico, no solo VALID",
+    "descripcion": "La selección del Reparador fue semánticamente válida, pero el canal OPERACIONES no lo admitió para entrada directa.",
+    "causa_raiz": "La prueba comprobó el finalizador semántico sin verificar la admisión efectiva del canal: OPERACIONES solo admitía el perfil Evidence Lineage Reviewer; Reparador requería la derivación técnica correspondiente al incidente investigado.",
+    "prevencion": "Para un diagnóstico técnico genuino, describir literalmente el defecto técnico, seleccionar PROGRAMACION según objetivo, validar Stage1, todos los candidatos y el contexto Gate2 READY en solo lectura antes de BEGIN; nunca elegir otro perfil o canal únicamente para forzar admisión.",
+    "validacion": "#6134 R50443754512 HTTP409 sin ejecución creada; #6136 R50443892764 admitió EXEC-PROFILE-GATE2-0EB827DC444E60904717AC2B por Gate2 READY, read_only.",
+    "source_context": "A08 consumidor real para el mapa de procesos, sin alterar padre/hija de creación.",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50443754512/job/155645901378",
+    "evidencia": "PROFILE_PHRASE_GATE2_NOT_VALID; BLOCK_PROFILE_SELECTION_ADMISSION_RECONCILIATION_REQUIRED. Preflight Gate2 de solicitud técnica siguiente READY, #6136 devuelve NATIVE_EXECUTION_READY."
+  },
+  {
+    "consumer_role": [
+      "GPT_NATIVE",
+      "CLAUDE_NATIVE"
+    ],
+    "lote_origen": "HARNESS-FRENTE-A3-NUEVO",
+    "root_cause_family": "UNCLASSIFIED_WITH_REASON",
+    "categoria": "CI",
+    "severidad": "Medium",
+    "lifecycle_phase": "VALIDATION",
+    "detectability": "LOUD_EARLY",
+    "pr": "#6133",
+    "classification": "NEW_ERROR",
+    "codigo": "HARNESS-PARITY-DOCKER-TRANSIENT-QUERY-001",
+    "patron": "FAIL_LF_MIGRATION_PARITY_DB_QUERY:Run 'docker run --help' for more information",
+    "titulo": "Reintentar exclusivamente el job Parity tras fallo de consulta Docker",
+    "descripcion": "La consulta de paridad falló en Docker aunque el selftest previo pasó.",
+    "causa_raiz": "El fallo observado está en la ejecución de la consulta DB de Parity mediante Docker; los logs disponibles solo muestran ayuda de Docker, por lo que la causa interna exacta permanece sin clasificar. No se atribuye a la migración.",
+    "prevencion": "Conservar el candidato exacto, repetir únicamente los jobs fallidos de forma acotada y exigir paridad y gate verdes antes de Train. Si persiste, investigar causa real; no saltar el check ni cambiar código sin evidencia.",
+    "validacion": "R50443365327 job155644660637 FAILURE; segundo intento job155644903523 SUCCESS y gate155644904828 SUCCESS, misma SHA 9b845a04. Train R50443578731 SUCCESS.",
+    "source_context": "CI #6133, publicación aditiva de handler, sin alterar candidato.",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50443365327/job/155644660637",
+    "evidencia": "FAIL_LF_MIGRATION_PARITY_DB_QUERY:Run 'docker run --help' for more information; segundo intento del mismo workflow SUCCESS con SHA intacta."
   }
 ]$lessons$::jsonb;
 BEGIN
