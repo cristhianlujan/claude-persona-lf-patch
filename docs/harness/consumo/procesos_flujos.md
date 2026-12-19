@@ -12,7 +12,7 @@ El Núcleo aporta selección y cálculo. Esta interfaz interna solo proyecta el 
 3. Reutilizar hechos, familia, vocabulario y errores. La puerta del error identifica al consumidor MODULO.D06. El ámbito de aplicación identifica el proceso. En la ficha, `alcance` y `modo` generan el vínculo `nucleo_aplicaciones(regla,nodo,modo)`. HEREDA alcanza descendientes, FIJA mantiene la clave superior y SOLO_AQUI queda en el nodo. Para una regla TRANSVERSAL usar GLOBAL o AMBITO. Para especializar en MODULO se necesita clase y ámbito admitidos por el catálogo. No cambiar la clase para eludir esa condición.
 4. Tras el Train, abrir un Issue por acción con un único JSON y etiqueta `lf-profile-resume-governed`. Usar los cuerpos completos de [corrección](../../sandbox/lf_contract_gate_test/nucleo_ci/d2_corregir.json) y [espera](../../sandbox/lf_contract_gate_test/nucleo_ci/d2_esperar.json). Cada uno nace con `op=proponer`, versión esperada 0 y hash nulo. Actions OIDC → Edge → `public.lf_nucleo_rule_governed_v1` con G05. Exigir `CANDIDATA` y recuperar `receipt.version` y `receipt.package_sha256`. Reconciliar Issue, run, intento y recibo antes de reintentar.
 5. En otro Issue, conservar schema y regla, sustituir expected_version y expected_hash por ese pin y usar `op=juzgar`. El juez independiente aporta payload según [§2.8](reglas_como_datos.md), con hash_evaluado del paquete, evidencia y rúbrica reales. Exigir JUICIO_REGISTRADO y PASS. DEVOLVER requiere revisión. Para `op=promover` usar el mismo pin y payload vacío. PENDIENTE_DECISION requiere la decisión competente de §2.9. Comprobar la promoción de ambas reglas, aplicación, fechas y plazo de sombra de 14 días. No copiar juicios de pruebas. Deprecar por la misma ruta conservando historia.
-6. Leer el contrato y las reglas efectivas de la fecha de inicio. Conservar el paquete, su digest y los recibos en el registro del perfil. Reanudar con los mismos pines. Las claves del contrato identifican el subconjunto que se simula en sombra. El perfil mantiene la evaluación completa de las obligaciones exigibles y la autoridad de efecto por el carril normal. La proyección nunca habilita procesamiento, incluso después de los 14 días.
+6. Leer el contrato, construir el contexto de evento de entrada (sin selector_kind, con operation_code y operation_revision_sha256 admitidos) y componer una sola vez `nucleo_consumo_paquete_v1(flujo, started_at, contexto)`. Exigir COMPOSED. Conservar manifest y digest exactos en `p_intento.package_manifest` y `p_intento.package_digest`, junto a los recibos en el registro del perfil. Reanudar con los mismos pines: el proyector usa `nucleo_consumo_paquete_releer_v1` y `nucleo_evaluacion_historica_v1`, sin volver a resolver CURRENT tras deprecación. Un intento nuevo compone otro paquete; un pin ausente, inválido o discordante no transiciona. Las claves del contrato identifican el subconjunto que se simula en sombra. El perfil mantiene la evaluación completa de las obligaciones exigibles y la autoridad de efecto por el carril normal. La proyección nunca habilita procesamiento, incluso después de los 14 días.
 
 ## 2. Firma y autoridad
 
@@ -28,7 +28,7 @@ Función STABLE, SECURITY INVOKER, reservada al contexto interno autorizado de B
 | Entrada | Contrato |
 |---|---|
 | p_flujo, p_version | Puerta exacta y revisión fijada. Para este caso FLUJO.B2B_CARGA_VALIDACION, 1. |
-| p_intento | Identidad inmutable del checkpoint del perfil. subject_ref del lote, attempt_ref único, state de partida, started_at UTC persistido, operation_code y operation_revision_sha256 del contrato admitido. |
+| p_intento | Identidad inmutable del checkpoint del perfil. subject_ref del lote, attempt_ref único, state de partida, started_at UTC persistido, operation_code y operation_revision_sha256 del contrato admitido, package_manifest NUCLEO_PACKAGE_MANIFEST_V1 y package_digest devueltos por la composición del mismo nodo, contexto y fecha de inicio. |
 | p_recibo | SQL NULL mientras no hay respuesta. En otro caso, attempt idéntico al objeto anterior, receipt_ref y result SUCCESS, FAILED, PENDING o UNAVAILABLE. Para éxito, control exacto de entrada, control_result COMPLIANT y control_receipt_ref. |
 | p_ahora | Hora UTC de servidor del evento. En reintento conservar started_at. El perfil verifica emisor, ocurrencia, vigencia y evidencia antes de proyectar. |
 
@@ -50,25 +50,33 @@ El contrato de UPLOAD_BATCH conserva TR_LOAD_VALIDATE_START desde B2B_LOAD_ARCHI
 
 El productor autorizado de lf_ops acredita M4C-C03 v1, BACKEND/HEREDA, con el hash de versión de entrada.control. La regla bloquea la conjunción de `m4c_intento_procesar_carga_b2b` y `m4c_validacion_seguridad_carga_incompleta`. Exigir evidencia de la validación satisfactoria del mismo intento además de conformidad del control. La ausencia de intento no acredita seguridad. No duplicar la regla en plataforma. El perfil debe acreditar los bindings reales antes de exigir efectos.
 
-En el clon con ambas propuestas promovidas por la [prueba transaccional](../../sandbox/lf_contract_gate_test/nucleo_ci/d2_flujo_pg17.sql), ejecutar antes del rollback para obtener las respuestas completas, incluidos hashes del clon.
+En el clon con ambas propuestas promovidas por la [prueba transaccional](../../../sandbox/lf_contract_gate_test/nucleo_ci/d2_flujo_pg17.sql), ejecutar antes del retiro sintético y del rollback para obtener las respuestas completas, incluidos hashes del clon.
 
 ```sql
 WITH datos AS (
- SELECT puerta,version,entrada->'control' AS control,
+ SELECT puerta,version,entrada,entrada->'control' AS control,
    jsonb_build_object('subject_ref','lote-1','attempt_ref','intento-1',
      'state','B2B_LOAD_VALIDANDO','started_at',now(),
      'operation_code','PG17','operation_revision_sha256',repeat('a',64)) AS intento
  FROM plataforma.nucleo_contratos
  WHERE puerta='FLUJO.B2B_CARGA_VALIDACION' AND version=1
+), paquete AS (
+ SELECT datos.*, plataforma.nucleo_consumo_paquete_v1(puerta,(intento->>'started_at')::timestamptz,
+   ((entrada->'event')-'selector_kind')||jsonb_build_object('operation_code',intento->>'operation_code',
+     'operation_revision_sha256',intento->>'operation_revision_sha256')) AS pin
+ FROM datos
+), fijado AS (
+ SELECT puerta,version,control,intento||jsonb_build_object('package_manifest',pin->'manifest','package_digest',pin->>'digest') AS intento
+ FROM paquete WHERE pin->>'status'='COMPOSED'
 )
 SELECT resultado, plataforma.nucleo_flujo_paso_v1(puerta,version,intento,
   jsonb_build_object('attempt',intento,'receipt_ref','pg17://resultado',
     'result',resultado,'control',control,'control_result','COMPLIANT',
     'control_receipt_ref','pg17://control'),now()+interval '1 second')
-FROM datos CROSS JOIN (VALUES ('SUCCESS'),('FAILED')) t(resultado);
+FROM fijado CROSS JOIN (VALUES ('SUCCESS'),('FAILED')) t(resultado);
 ```
 
 SUCCESS → TR_LOAD_VALIDATE_OK → B2B_LOAD_VALIDADO. FAILED → TIMEOUT_RETRY_STEP_CORREGIR → B2B_LOAD_DEVUELTO_CORRECCION.
-El ensayo también cubre el umbral, productor caído, control bloqueado o ausente y recibo de otro intento. El rollback elimina las promociones sintéticas. Para retirar la revisión, detener nuevas admisiones, conservar ejecuciones fijadas y recuperar la revisión previa por la ruta gobernada.
+El ensayo también cubre el umbral, productor caído, control bloqueado o ausente y recibo de otro intento. La prueba de relectura conserva el recibo idéntico tras deprecación gobernada, rechaza CURRENT incompleto y digest alterado. El rollback elimina las promociones y el retiro sintéticos. Para retirar la revisión, detener nuevas admisiones, conservar ejecuciones fijadas y recuperar la revisión previa por la ruta gobernada.
 
 **Historial** · v1, 18/12/2026, Frente D2. Catálogo, reglas propuestas y proyección en sombra para el Frente A.

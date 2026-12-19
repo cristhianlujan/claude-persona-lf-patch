@@ -56,6 +56,9 @@ DECLARE
  contexto jsonb;
  hechos jsonb;
  r record;
+ paquete jsonb := p_intento->'package_manifest';
+ paquete_digest text := p_intento->>'package_digest';
+ evaluacion jsonb;
  refs jsonb := '[]';
  res text;
  efecto text;
@@ -89,27 +92,42 @@ BEGIN
    'step_failed',coalesce(res NOT IN ('SUCCESS','PENDING','UNAVAILABLE'),true),
    'step_deadline_reached',coalesce(p_ahora>=vence,true));
 
- -- Resolver HEREDA/FIJA/SOLO_AQUI a la fecha fija, incluso durante sombra.
- FOR r IN
-   SELECT e.*,v.efecto,v.condicion,v.ficha,
-          plataforma.nucleo_hash_paquete_v1(e.regla,e.version) AS digest
-   FROM plataforma.nucleo_reglas_efectivas_v1(p_flujo,coalesce(inicio,p_ahora)) e
-   JOIN plataforma.nucleo_regla_versiones v ON (v.regla,v.version)=(e.regla,e.version)
-   WHERE (c.entrada->'keys') ? e.clave AND v.estado='PUBLICADA'
-   ORDER BY e.clave,e.regla
- LOOP
-   IF r.conflicto='MISMO_NIVEL' OR
+ -- El consumidor fija una sola vez el manifest CURRENT de la admisión. La relectura
+ -- histórica verifica digest y versiones sin seleccionar otra vez tras deprecación.
+ IF paquete->>'node_ref' IS DISTINCT FROM p_flujo OR
+    paquete->>'at_utc' IS DISTINCT FROM to_char(inicio AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') OR
+    paquete->'context' IS DISTINCT FROM contexto OR
+    plataforma.nucleo_consumo_paquete_releer_v1(paquete,paquete_digest)->>'status'
+      IS DISTINCT FROM 'REPLAYABLE_REFERENCES'
+ THEN efecto:='UNDETERMINED';
+ ELSE
+  FOR r IN
+   SELECT nr.codigo AS regla,nr.clave,v.version,v.efecto,v.condicion,v.ficha,
+          p.item AS pin,p.item->>'digest' AS digest
+   FROM jsonb_array_elements(paquete->'rules') p(item)
+   JOIN plataforma.nucleo_reglas nr ON nr.codigo=p.item->>'rule_code'
+   JOIN plataforma.nucleo_regla_versiones v ON (v.regla,v.version)=(nr.codigo,(p.item->>'revision')::integer)
+   WHERE (c.entrada->'keys') ? nr.clave AND v.estado='PUBLICADA'
+   ORDER BY nr.clave,nr.codigo
+  LOOP
+   -- NOT_DUE en el manifest es compatible con proyectar la regla publicada en sombra.
+   IF NOT coalesce(r.pin->>'applicability' IN ('SELECTED','NOT_DUE'),false) OR
       (plataforma.nucleo_aplicabilidad_grupos_v1(r.condicion,r.ficha->'aplicabilidad',contexto)
         #>> '{groups,0,disposition}') IS DISTINCT FROM 'APPLICABLE_DUE'
    THEN efecto:='UNDETERMINED'; EXIT; END IF;
    refs:=refs||jsonb_build_array(jsonb_build_object('rule',r.regla,'revision',r.version,
-     'digest',r.digest,'node',r.nodo_origen,'mode',r.modo));
-   IF plataforma.nucleo_eval_v1(r.condicion,hechos)='true'::jsonb THEN
+     'digest',r.digest,'node',r.ficha->>'alcance','mode',r.ficha->>'modo'));
+   evaluacion:=plataforma.nucleo_evaluacion_historica_v1(r.regla,r.version,r.digest,
+     r.pin->'parameter_refs',hechos);
+   IF evaluacion->>'status' IS DISTINCT FROM 'HISTORICAL_EVALUATED'
+   THEN efecto:='UNDETERMINED'; EXIT; END IF;
+   IF evaluacion->'result'='true'::jsonb THEN
      IF efecto IS NOT NULL THEN efecto:='UNDETERMINED'; EXIT; END IF;
      efecto:=r.efecto;
      resultado_codigo:=r.ficha->>'codigo_resultado';
    END IF;
- END LOOP;
+  END LOOP;
+ END IF;
  IF jsonb_array_length(refs)<>jsonb_array_length(c.entrada->'keys') THEN
    efecto:='UNDETERMINED';
  ELSIF efecto IS NULL AND res='SUCCESS' AND p_ahora<vence THEN efecto:='SUCCESS';

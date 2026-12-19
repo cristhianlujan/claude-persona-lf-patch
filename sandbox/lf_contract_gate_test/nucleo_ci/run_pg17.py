@@ -2534,7 +2534,7 @@ END $normative_promote$;
                               "/d2_corregir.json", "/d2_esperar.json")) for path in relevant):
             requests = [json.loads((HERE / f"d2_{op}.json").read_text(encoding="utf-8"))
                         for op in ("corregir", "esperar")]
-            sql = ("BEGIN;\n" + r_p2_signed_fixture(extra_count=6)
+            sql = ("BEGIN;\n" + r_p2_signed_fixture(extra_count=7)
                    + "SET LOCAL lf.d2_requests = " + sql_literal(json.dumps(requests)) + ";\n"
                    + (HERE / "d2_flujo_pg17.sql").read_text(encoding="utf-8") + "\nROLLBACK;")
             trial = psql(name, sql, check=False)

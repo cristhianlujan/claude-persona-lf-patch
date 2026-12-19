@@ -12,6 +12,10 @@ DECLARE
    'state','B2B_LOAD_VALIDANDO','started_at',now(),'operation_code','PG17',
    'operation_revision_sha256',repeat('a',64));
  ok jsonb;
+ paquete jsonb;
+ contexto jsonb;
+ antes jsonb;
+ sin_pin jsonb;
  t record;
 BEGIN
  SELECT jsonb_build_object('attempt',a,'result','SUCCESS','receipt_ref','fixture-result',
@@ -43,6 +47,13 @@ BEGIN
    IF v#>>'{receipt,disposition}' IS DISTINCT FROM 'PROMOVIDA_AUTO' THEN RAISE EXCEPTION 'promoción %',v; END IF;
  END LOOP;
  IF seq<>6 THEN RAISE EXCEPTION 'faltan recibos de prueba'; END IF;
+ SELECT ((entrada->'event')-'selector_kind')||jsonb_build_object(
+   'operation_code',a->>'operation_code','operation_revision_sha256',a->>'operation_revision_sha256')
+ INTO STRICT contexto FROM plataforma.nucleo_contratos WHERE puerta=flujo AND version=1;
+ paquete:=plataforma.nucleo_consumo_paquete_v1(flujo,(a->>'started_at')::timestamptz,contexto);
+ IF paquete->>'status' IS DISTINCT FROM 'COMPOSED' THEN RAISE EXCEPTION 'paquete %',paquete; END IF;
+ a:=a||jsonb_build_object('package_manifest',paquete->'manifest','package_digest',paquete->>'digest');
+ ok:=ok||jsonb_build_object('attempt',a);
  FOR t IN SELECT * FROM (VALUES
     (ok,1,'SUCCESS','B2B_LOAD_VALIDADO'),
     (ok||'{"result":"FAILED"}',2,'CORREGIR','B2B_LOAD_DEVUELTO_CORRECCION'),
@@ -65,4 +76,32 @@ BEGIN
     THEN RAISE EXCEPTION 'D2 % -> %',t.expected,x; END IF;
  END LOOP;
  RAISE NOTICE 'D2 PG17: 10/10 + sin publicación';
+ -- Misma identidad, reloj y manifest antes/después de retirar la regla de CURRENT.
+ antes:=plataforma.nucleo_flujo_paso_v1(flujo,1,a,NULL,now()+interval '300 seconds');
+ SELECT jsonb_build_object('schema_version','LF_NUCLEO_RULE_REQUEST_V1','op','deprecar',
+     'regla',p->>'rule_code','expected_version',(p->>'revision')::integer,'expected_hash',p->>'digest',
+     'payload',jsonb_build_object('autoridad','DEC-LF-PROCESOS-D2','motivo','Retiro sintético para relectura histórica PG17'))
+ INTO STRICT req FROM jsonb_array_elements(paquete#>'{manifest,rules}') p
+ WHERE p->>'rule_code'='PRC_VALIDACION_CORREGIR';
+ seq:=seq+1;
+ v:=public.lf_nucleo_rule_governed_v1(req,req::text,encode(sha256(convert_to(req::text,'UTF8')),'hex'),
+     current_setting('lf.r_p2_extra'||seq));
+ IF v#>>'{receipt,disposition}' IS DISTINCT FROM 'DEPRECADA' THEN RAISE EXCEPTION 'deprecación %',v; END IF;
+ x:=plataforma.nucleo_flujo_paso_v1(flujo,1,a,NULL,now()+interval '300 seconds');
+ IF x IS DISTINCT FROM antes OR x->>'effect' IS DISTINCT FROM 'CORREGIR'
+ THEN RAISE EXCEPTION 'pin histórico antes % después %',antes,x; END IF;
+ -- CURRENT ya no contiene esa regla, incluso consultando la misma fecha.
+ paquete:=plataforma.nucleo_consumo_paquete_v1(flujo,(a->>'started_at')::timestamptz,contexto);
+ IF paquete->>'status' IS DISTINCT FROM 'COMPOSED' OR EXISTS(
+    SELECT 1 FROM jsonb_array_elements(paquete#>'{manifest,rules}') p WHERE p->>'rule_code'='PRC_VALIDACION_CORREGIR')
+ THEN RAISE EXCEPTION 'retiro CURRENT %',paquete; END IF;
+ sin_pin:=a||jsonb_build_object('package_manifest',paquete->'manifest','package_digest',paquete->>'digest');
+ x:=plataforma.nucleo_flujo_paso_v1(flujo,1,sin_pin,NULL,now()+interval '300 seconds');
+ IF x->>'effect' IS DISTINCT FROM 'UNDETERMINED' OR x->>'code' IS DISTINCT FROM 'TIMEOUT_RETRY_STEP_RECUPERAR'
+ THEN RAISE EXCEPTION 'CURRENT sin pin histórico %',x; END IF;
+ sin_pin:=a||jsonb_build_object('package_digest',repeat('0',64));
+ x:=plataforma.nucleo_flujo_paso_v1(flujo,1,sin_pin,NULL,now()+interval '300 seconds');
+ IF x->>'effect' IS DISTINCT FROM 'UNDETERMINED' OR x->>'code' IS DISTINCT FROM 'TIMEOUT_RETRY_STEP_RECUPERAR'
+ THEN RAISE EXCEPTION 'pin adulterado %',x; END IF;
+ RAISE NOTICE 'D2 PINNED REPLAY: 3/3 + retiro gobernado sin efecto';
 END $test$;
