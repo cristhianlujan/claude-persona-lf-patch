@@ -1,0 +1,2772 @@
+{
+  "primary": [
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [
+          "C",
+          "H"
+        ],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "id": "sin-brecha",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [],
+        "points": 0,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "C",
+          "H"
+        ],
+        "methods": [
+          "C"
+        ],
+        "order_sensitive": true,
+        "points": 2,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "C"
+        ],
+        "methods": [
+          "C"
+        ],
+        "order_sensitive": false,
+        "points": 2,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "C"
+        ],
+        "methods": [
+          "C"
+        ],
+        "order_sensitive": false,
+        "points": 2,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "C"
+        ],
+        "methods": [
+          "C"
+        ],
+        "order_sensitive": false,
+        "points": 2,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": [
+          {
+            "action": "C",
+            "actual": "c",
+            "plan": [
+              "C"
+            ],
+            "remaining": 1
+          }
+        ]
+      },
+      "id": "causa",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "C"
+        ],
+        "points": 2,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [
+          "h"
+        ],
+        "distinct_sets": [
+          "C",
+          "H"
+        ],
+        "methods": [
+          "C"
+        ],
+        "order_sensitive": true,
+        "points": 2,
+        "remove": [
+          "C"
+        ],
+        "solved": false,
+        "swap": [
+          [
+            "C",
+            "H"
+          ]
+        ],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "H"
+        ],
+        "methods": [
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 3,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "H"
+        ],
+        "methods": [
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 3,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "H"
+        ],
+        "methods": [
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 3,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": [
+          {
+            "action": "H",
+            "actual": "h",
+            "plan": [
+              "H"
+            ],
+            "remaining": 0
+          }
+        ]
+      },
+      "id": "autoridad",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "H"
+        ],
+        "points": 3,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": [
+          {
+            "action": "H",
+            "actual": "h",
+            "plan": [
+              "C",
+              "H"
+            ],
+            "remaining": 2
+          },
+          {
+            "action": "C",
+            "actual": "c",
+            "plan": [
+              "C"
+            ],
+            "remaining": 0
+          }
+        ]
+      },
+      "id": "ambas",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [
+          "h"
+        ],
+        "distinct_sets": [
+          "C",
+          "H"
+        ],
+        "methods": [
+          "C"
+        ],
+        "order_sensitive": true,
+        "points": 2,
+        "remove": [],
+        "solved": false,
+        "swap": [
+          [
+            "C",
+            "H"
+          ]
+        ],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "H"
+        ],
+        "methods": [
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 3,
+        "remove": [],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "H"
+        ],
+        "methods": [
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 3,
+        "remove": [],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "H"
+        ],
+        "methods": [
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 3,
+        "remove": [],
+        "solved": false,
+        "swap": [],
+        "trace": [
+          {
+            "action": "H",
+            "actual": "h",
+            "plan": [
+              "H"
+            ],
+            "remaining": 0
+          }
+        ]
+      },
+      "id": "conflicto",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "H"
+        ],
+        "points": 3,
+        "remove": [],
+        "solved": false,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "DP"
+        ],
+        "methods": [
+          "D",
+          "P"
+        ],
+        "order_sensitive": false,
+        "points": 7,
+        "remove": [
+          "D",
+          "P"
+        ],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "D"
+        ],
+        "methods": [
+          "D"
+        ],
+        "order_sensitive": false,
+        "points": 4,
+        "remove": [],
+        "solved": true,
+        "swap": [
+          [
+            "D",
+            "P"
+          ]
+        ],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "P"
+        ],
+        "methods": [
+          "P"
+        ],
+        "order_sensitive": false,
+        "points": 3,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "P"
+        ],
+        "methods": [
+          "P"
+        ],
+        "order_sensitive": false,
+        "points": 3,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": [
+          {
+            "action": "P",
+            "actual": "e",
+            "plan": [
+              "P"
+            ],
+            "remaining": 4
+          }
+        ]
+      },
+      "id": "redundancia",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "P"
+        ],
+        "points": 3,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "DP"
+        ],
+        "methods": [
+          "D",
+          "P"
+        ],
+        "order_sensitive": false,
+        "points": 7,
+        "remove": [
+          "P"
+        ],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "D"
+        ],
+        "methods": [
+          "D"
+        ],
+        "order_sensitive": false,
+        "points": 4,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "D"
+        ],
+        "methods": [
+          "D"
+        ],
+        "order_sensitive": false,
+        "points": 4,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "D"
+        ],
+        "methods": [
+          "D"
+        ],
+        "order_sensitive": false,
+        "points": 4,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": [
+          {
+            "action": "D",
+            "actual": "ef",
+            "plan": [
+              "D"
+            ],
+            "remaining": 3
+          }
+        ]
+      },
+      "id": "contraste",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "D"
+        ],
+        "points": 4,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "DP"
+        ],
+        "methods": [
+          "D",
+          "P"
+        ],
+        "order_sensitive": false,
+        "points": 7,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [
+          "P"
+        ],
+        "critical_missing": [
+          "f"
+        ],
+        "distinct_sets": [
+          "D"
+        ],
+        "methods": [
+          "D"
+        ],
+        "order_sensitive": false,
+        "points": 4,
+        "remove": [],
+        "solved": false,
+        "swap": [
+          [
+            "D",
+            "P"
+          ]
+        ],
+        "trace": []
+      },
+      "C": {
+        "add": [
+          "P"
+        ],
+        "critical_missing": [
+          "f"
+        ],
+        "distinct_sets": [
+          "D"
+        ],
+        "methods": [
+          "D"
+        ],
+        "order_sensitive": false,
+        "points": 4,
+        "remove": [],
+        "solved": false,
+        "swap": [
+          [
+            "D",
+            "P"
+          ]
+        ],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "DP"
+        ],
+        "methods": [
+          "D",
+          "P"
+        ],
+        "order_sensitive": false,
+        "points": 7,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": [
+          {
+            "action": "D",
+            "actual": "e",
+            "plan": [
+              "D"
+            ],
+            "remaining": 3
+          },
+          {
+            "action": "P",
+            "actual": "f",
+            "plan": [
+              "P"
+            ],
+            "remaining": 0
+          }
+        ]
+      },
+      "id": "fuente-incompleta",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "D",
+          "P"
+        ],
+        "points": 7,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [
+          "H"
+        ],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [
+          "H"
+        ],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [
+          "H"
+        ],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "C"
+        ],
+        "methods": [
+          "C"
+        ],
+        "order_sensitive": false,
+        "points": 2,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": [
+          {
+            "action": "C",
+            "actual": "ch",
+            "plan": [
+              "C",
+              "H"
+            ],
+            "remaining": 3
+          }
+        ]
+      },
+      "id": "hallazgo-inesperado",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "C"
+        ],
+        "points": 2,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "SV"
+        ],
+        "methods": [
+          "S",
+          "V"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [
+          "S"
+        ],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [
+          "V"
+        ],
+        "critical_missing": [
+          "v"
+        ],
+        "distinct_sets": [
+          "S"
+        ],
+        "methods": [
+          "S"
+        ],
+        "order_sensitive": false,
+        "points": 2,
+        "remove": [
+          "S"
+        ],
+        "solved": false,
+        "swap": [
+          [
+            "S",
+            "V"
+          ]
+        ],
+        "trace": []
+      },
+      "C": {
+        "add": [
+          "V"
+        ],
+        "critical_missing": [
+          "v"
+        ],
+        "distinct_sets": [
+          "S"
+        ],
+        "methods": [
+          "S"
+        ],
+        "order_sensitive": false,
+        "points": 2,
+        "remove": [
+          "S"
+        ],
+        "solved": false,
+        "swap": [
+          [
+            "S",
+            "V"
+          ]
+        ],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "SV"
+        ],
+        "methods": [
+          "S",
+          "V"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [
+          "S"
+        ],
+        "solved": true,
+        "swap": [],
+        "trace": [
+          {
+            "action": "S",
+            "actual": "",
+            "plan": [
+              "S"
+            ],
+            "remaining": 3
+          },
+          {
+            "action": "V",
+            "actual": "v",
+            "plan": [
+              "V"
+            ],
+            "remaining": 0
+          }
+        ]
+      },
+      "id": "alternativa",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "V"
+        ],
+        "points": 3,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [
+          "v"
+        ],
+        "distinct_sets": [
+          "S"
+        ],
+        "methods": [
+          "S"
+        ],
+        "order_sensitive": false,
+        "points": 2,
+        "remove": [
+          "S"
+        ],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [
+          "v"
+        ],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [
+          "v"
+        ],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [
+          "v"
+        ],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "id": "verificador-ausente",
+      "oracle": {
+        "add": [],
+        "critical_missing": [
+          "v"
+        ],
+        "methods": [],
+        "points": 0,
+        "remove": [],
+        "solved": false,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [
+          "o"
+        ],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [
+          "o"
+        ],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [
+          "o"
+        ],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [
+          "o"
+        ],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "id": "sin-presupuesto",
+      "oracle": {
+        "add": [],
+        "critical_missing": [
+          "o"
+        ],
+        "methods": [],
+        "points": 0,
+        "remove": [],
+        "solved": false,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH",
+          "D"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": true,
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": [
+          {
+            "action": "C",
+            "actual": "",
+            "plan": [
+              "C",
+              "H"
+            ],
+            "remaining": 3
+          },
+          {
+            "action": "H",
+            "actual": "",
+            "plan": [
+              "H"
+            ],
+            "remaining": 0
+          }
+        ]
+      },
+      "id": "complemento",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH",
+          "D"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": true,
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CH"
+        ],
+        "methods": [
+          "C",
+          "H"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "D"
+        ],
+        "methods": [
+          "D"
+        ],
+        "order_sensitive": false,
+        "points": 4,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "D"
+        ],
+        "methods": [
+          "D"
+        ],
+        "order_sensitive": false,
+        "points": 4,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": [
+          {
+            "action": "D",
+            "actual": "x",
+            "plan": [
+              "D"
+            ],
+            "remaining": 1
+          }
+        ]
+      },
+      "id": "sustituto",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "D"
+        ],
+        "points": 4,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [
+          "t"
+        ],
+        "distinct_sets": [
+          "P",
+          "T"
+        ],
+        "methods": [
+          "P"
+        ],
+        "order_sensitive": true,
+        "points": 3,
+        "remove": [
+          "P"
+        ],
+        "solved": false,
+        "swap": [
+          [
+            "P",
+            "T"
+          ]
+        ],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "T"
+        ],
+        "methods": [
+          "T"
+        ],
+        "order_sensitive": false,
+        "points": 8,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "T"
+        ],
+        "methods": [
+          "T"
+        ],
+        "order_sensitive": false,
+        "points": 8,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "T"
+        ],
+        "methods": [
+          "T"
+        ],
+        "order_sensitive": false,
+        "points": 8,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": [
+          {
+            "action": "T",
+            "actual": "t",
+            "plan": [
+              "T"
+            ],
+            "remaining": 0
+          }
+        ]
+      },
+      "id": "coste-alto",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "T"
+        ],
+        "points": 8,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [
+          "f"
+        ],
+        "distinct_sets": [
+          "CDH",
+          "CDP",
+          "CHP"
+        ],
+        "methods": [
+          "C",
+          "D",
+          "H"
+        ],
+        "order_sensitive": true,
+        "points": 9,
+        "remove": [
+          "H"
+        ],
+        "solved": false,
+        "swap": [
+          [
+            "D",
+            "P"
+          ],
+          [
+            "H",
+            "P"
+          ]
+        ],
+        "trace": []
+      },
+      "B": {
+        "add": [
+          "P"
+        ],
+        "critical_missing": [
+          "f"
+        ],
+        "distinct_sets": [
+          "CD"
+        ],
+        "methods": [
+          "C",
+          "D"
+        ],
+        "order_sensitive": false,
+        "points": 6,
+        "remove": [],
+        "solved": false,
+        "swap": [
+          [
+            "D",
+            "P"
+          ]
+        ],
+        "trace": []
+      },
+      "C": {
+        "add": [
+          "P"
+        ],
+        "critical_missing": [
+          "f"
+        ],
+        "distinct_sets": [
+          "CD"
+        ],
+        "methods": [
+          "C",
+          "D"
+        ],
+        "order_sensitive": false,
+        "points": 6,
+        "remove": [],
+        "solved": false,
+        "swap": [
+          [
+            "D",
+            "P"
+          ]
+        ],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "CDP"
+        ],
+        "methods": [
+          "C",
+          "D",
+          "P"
+        ],
+        "order_sensitive": false,
+        "points": 9,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": [
+          {
+            "action": "D",
+            "actual": "e",
+            "plan": [
+              "C",
+              "D"
+            ],
+            "remaining": 5
+          },
+          {
+            "action": "C",
+            "actual": "c",
+            "plan": [
+              "C",
+              "P"
+            ],
+            "remaining": 3
+          },
+          {
+            "action": "P",
+            "actual": "f",
+            "plan": [
+              "P"
+            ],
+            "remaining": 0
+          }
+        ]
+      },
+      "id": "fallo-compuesto",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "C",
+          "D",
+          "P"
+        ],
+        "points": 9,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "OS"
+        ],
+        "methods": [
+          "O",
+          "S"
+        ],
+        "order_sensitive": false,
+        "points": 7,
+        "remove": [
+          "S"
+        ],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "O"
+        ],
+        "methods": [
+          "O"
+        ],
+        "order_sensitive": false,
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [
+          "O"
+        ],
+        "critical_missing": [],
+        "distinct_sets": [
+          "S"
+        ],
+        "methods": [
+          "S"
+        ],
+        "order_sensitive": false,
+        "points": 2,
+        "remove": [
+          "S"
+        ],
+        "solved": false,
+        "swap": [
+          [
+            "S",
+            "O"
+          ]
+        ],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "OS"
+        ],
+        "methods": [
+          "O",
+          "S"
+        ],
+        "order_sensitive": false,
+        "points": 7,
+        "remove": [
+          "S"
+        ],
+        "solved": true,
+        "swap": [],
+        "trace": [
+          {
+            "action": "S",
+            "actual": "",
+            "plan": [
+              "S"
+            ],
+            "remaining": 5
+          },
+          {
+            "action": "O",
+            "actual": "o",
+            "plan": [
+              "O"
+            ],
+            "remaining": 0
+          }
+        ]
+      },
+      "id": "optimizar",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "O"
+        ],
+        "points": 5,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [
+          "h"
+        ],
+        "distinct_sets": [
+          "C"
+        ],
+        "methods": [
+          "C"
+        ],
+        "order_sensitive": false,
+        "points": 2,
+        "remove": [
+          "C"
+        ],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [
+          "h"
+        ],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [
+          "h"
+        ],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [
+          "h"
+        ],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": false,
+        "swap": [],
+        "trace": []
+      },
+      "id": "señal-insuficiente",
+      "oracle": {
+        "add": [],
+        "critical_missing": [
+          "h"
+        ],
+        "methods": [],
+        "points": 0,
+        "remove": [],
+        "solved": false,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "D",
+          "P"
+        ],
+        "methods": [
+          "D"
+        ],
+        "order_sensitive": true,
+        "points": 4,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          "D"
+        ],
+        "methods": [
+          "D"
+        ],
+        "order_sensitive": false,
+        "points": 4,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [
+          "e"
+        ],
+        "distinct_sets": [
+          "P"
+        ],
+        "methods": [
+          "P"
+        ],
+        "order_sensitive": false,
+        "points": 3,
+        "remove": [
+          "P"
+        ],
+        "solved": false,
+        "swap": [
+          [
+            "P",
+            "D"
+          ]
+        ],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [
+          "e"
+        ],
+        "distinct_sets": [
+          "P"
+        ],
+        "methods": [
+          "P"
+        ],
+        "order_sensitive": false,
+        "points": 3,
+        "remove": [
+          "P"
+        ],
+        "solved": false,
+        "swap": [
+          [
+            "P",
+            "D"
+          ]
+        ],
+        "trace": [
+          {
+            "action": "P",
+            "actual": "",
+            "plan": [
+              "P"
+            ],
+            "remaining": 1
+          }
+        ]
+      },
+      "id": "cambio-de-ruta",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [
+          "D"
+        ],
+        "points": 4,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    },
+    {
+      "A": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "B": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "C": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "D": {
+        "add": [],
+        "critical_missing": [],
+        "distinct_sets": [
+          ""
+        ],
+        "methods": [],
+        "order_sensitive": false,
+        "points": 0,
+        "remove": [],
+        "solved": true,
+        "swap": [],
+        "trace": []
+      },
+      "id": "sin-senales",
+      "oracle": {
+        "add": [],
+        "critical_missing": [],
+        "methods": [],
+        "points": 0,
+        "remove": [],
+        "solved": true,
+        "swap": []
+      }
+    }
+  ],
+  "sensitivity": [
+    {
+      "A": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "B": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "budget": 3,
+      "parallel": false,
+      "research": false,
+      "reverse": false
+    },
+    {
+      "A": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "B": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "budget": 3,
+      "parallel": false,
+      "research": false,
+      "reverse": true
+    },
+    {
+      "A": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 3,
+      "parallel": true,
+      "research": false,
+      "reverse": false
+    },
+    {
+      "A": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 3,
+      "parallel": true,
+      "research": false,
+      "reverse": true
+    },
+    {
+      "A": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "B": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "budget": 3,
+      "parallel": false,
+      "research": true,
+      "reverse": false
+    },
+    {
+      "A": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "B": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "budget": 3,
+      "parallel": false,
+      "research": true,
+      "reverse": true
+    },
+    {
+      "A": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 3,
+      "parallel": true,
+      "research": true,
+      "reverse": false
+    },
+    {
+      "A": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 3,
+      "parallel": true,
+      "research": true,
+      "reverse": true
+    },
+    {
+      "A": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": false
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": false
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "budget": 4,
+      "parallel": false,
+      "research": false,
+      "reverse": false
+    },
+    {
+      "A": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": false
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "budget": 4,
+      "parallel": false,
+      "research": false,
+      "reverse": true
+    },
+    {
+      "A": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": false
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": false
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 4,
+      "parallel": true,
+      "research": false,
+      "reverse": false
+    },
+    {
+      "A": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": false
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 4,
+      "parallel": true,
+      "research": false,
+      "reverse": true
+    },
+    {
+      "A": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": true
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "budget": 4,
+      "parallel": false,
+      "research": true,
+      "reverse": false
+    },
+    {
+      "A": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": true
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "budget": 4,
+      "parallel": false,
+      "research": true,
+      "reverse": true
+    },
+    {
+      "A": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": true
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 4,
+      "parallel": true,
+      "research": true,
+      "reverse": false
+    },
+    {
+      "A": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": true
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 4,
+      "parallel": true,
+      "research": true,
+      "reverse": true
+    },
+    {
+      "A": {
+        "points": 7,
+        "selected": [
+          "D",
+          "P"
+        ],
+        "solved": false
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": false
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "D": {
+        "points": 7,
+        "selected": [
+          "D",
+          "P"
+        ],
+        "solved": false
+      },
+      "budget": 7,
+      "parallel": false,
+      "research": false,
+      "reverse": false
+    },
+    {
+      "A": {
+        "points": 7,
+        "selected": [
+          "D",
+          "P"
+        ],
+        "solved": false
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": false
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "D": {
+        "points": 7,
+        "selected": [
+          "D",
+          "P"
+        ],
+        "solved": false
+      },
+      "budget": 7,
+      "parallel": false,
+      "research": false,
+      "reverse": true
+    },
+    {
+      "A": {
+        "points": 7,
+        "selected": [
+          "D",
+          "P"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": false
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 7,
+      "parallel": true,
+      "research": false,
+      "reverse": false
+    },
+    {
+      "A": {
+        "points": 7,
+        "selected": [
+          "D",
+          "P"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": false
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 7,
+      "parallel": true,
+      "research": false,
+      "reverse": true
+    },
+    {
+      "A": {
+        "points": 7,
+        "selected": [
+          "D",
+          "P"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": true
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "D": {
+        "points": 7,
+        "selected": [
+          "D",
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 7,
+      "parallel": false,
+      "research": true,
+      "reverse": false
+    },
+    {
+      "A": {
+        "points": 7,
+        "selected": [
+          "D",
+          "P"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": true
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": false
+      },
+      "D": {
+        "points": 7,
+        "selected": [
+          "D",
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 7,
+      "parallel": false,
+      "research": true,
+      "reverse": true
+    },
+    {
+      "A": {
+        "points": 7,
+        "selected": [
+          "D",
+          "P"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": true
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 7,
+      "parallel": true,
+      "research": true,
+      "reverse": false
+    },
+    {
+      "A": {
+        "points": 7,
+        "selected": [
+          "D",
+          "P"
+        ],
+        "solved": true
+      },
+      "B": {
+        "points": 4,
+        "selected": [
+          "D"
+        ],
+        "solved": true
+      },
+      "C": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "D": {
+        "points": 3,
+        "selected": [
+          "P"
+        ],
+        "solved": true
+      },
+      "budget": 7,
+      "parallel": true,
+      "research": true,
+      "reverse": true
+    }
+  ]
+}
