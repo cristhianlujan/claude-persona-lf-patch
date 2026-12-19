@@ -160,6 +160,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | P1 | E1 a E3: efectos ESPERAR y CORREGIR, códigos por familia, nodos MODULO.* | #6031 | PUBLICADO | — | — |
 | P1b | Acción obligatoria en la propuesta y contradicción entre claves | #6032 | PUBLICADO | P1 | — |
 | P2a | E4: ruta gobernada Issue → OIDC → `lf_nucleo_rule_governed_v1` | #6033 | PUBLICADO | P1b | — |
+| D2 · Frente D | [Procesos y flujos](consumo/procesos_flujos.md) | #6045 · feat/d2-nucleo-procesos-v1 | EN REVISIÓN | P2a y P2j publicados | Tras auditoría y Train, tramitar las dos fichas por Issue/OIDC. Frente A conserva la operación. Proyección en sombra sin permiso de efecto. |
 | R02 | Tipos de componente OPERATION_STEP y SKILL | #6034 | PUBLICADO | L09 | — |
 | R03 | `lf_creator_step_graph_v1` y `creator_plan_v1` (grafo y plan) | #6035 | PUBLICADO | R02 | — |
 | R06 | Suscripción de skills por criterio y `skill_resolve_v1` | #6036 | PUBLICADO | R02 | — |
