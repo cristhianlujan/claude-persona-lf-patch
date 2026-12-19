@@ -2392,6 +2392,91 @@ class P5RunTest(unittest.TestCase):
         self.assertNotIn("situation_bank_sha256", out["state"])
         print("SALY_V5_SITUATION_ROUTE: PASS; SITUATION_FIRST; GENERIC_HEADLINE_REFUSED; SELF_CORRECTION; V4_ANSWERS_REFUSED; CALENDAR_REFUSED; SCALE_ENFORCED; V4_DEFAULT_UNCHANGED")
 
+    def test_situation_compact_output_and_judge_return_to_copy(self):
+        """Shorter plan and judge, and the plan judge sending the text back to the copy (synthetic answers)."""
+        from saly_p5_executor_v1 import run_native_chat_session
+        a, _ = self.situation_fixture()
+        full = json.dumps(a["ART_BLUEPRINT"], ensure_ascii=False) + json.dumps(a["SPECIALIZED_REVIEW"], ensure_ascii=False)
+
+        def compact(answers):
+            c = copy.deepcopy(answers)
+            c["ART_BLUEPRINT"]["artistic_vision"].pop("territories")
+            for links in c["ART_BLUEPRINT"]["direction_bindings"].values():
+                for link in links:
+                    if link["layer_excerpt"] == link["source_excerpt"]:
+                        link.pop("layer_excerpt")
+            for code, facets in c["SPECIALIZED_REVIEW"]["criteria"].items():
+                c["SPECIALIZED_REVIEW"]["criteria"][code] = [
+                    {k: f[k] for k in ("id", "status", "layer_ids", "evidence")}
+                    if f["applicability"] == "APLICA" and f["status"] == "PASS" and (f["layer_ids"] or f["source_refs"]) else f
+                    for f in facets]
+            return c
+        short = compact(a)
+        shorter = json.dumps(short["ART_BLUEPRINT"], ensure_ascii=False) + json.dumps(short["SPECIALIZED_REVIEW"], ensure_ascii=False)
+        self.assertLess(len(shorter), len(full))
+
+        def consume_with(answers, log=None):
+            def consume(pending):
+                if log is not None:
+                    log.append(pending)
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            return consume
+        log = []
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(short, log), stop_before_image=True, situations=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        self.assertIn("output_compaction", next(p for p in log if p["stage"] == "ART_BLUEPRINT"))
+        self.assertIn("output_compaction", next(p for p in log if p["stage"] == "SPECIALIZED_REVIEW"))
+        # The same final prompt as with the full answers: the code filled exactly what was skipped.
+        ref, rc2 = run_native_chat_session(REQUEST, consume_stage=consume_with(a), stop_before_image=True, situations=True)
+        self.assertEqual(rc2, 0)
+        self.assertEqual(out["image_prompt"]["payload"]["prompt"], ref["image_prompt"]["payload"]["prompt"])
+
+        # The judge returns the text to the copy: a real ADJUST facet on the headline layer.
+        heads = [l["id"] for l in a["ART_BLUEPRINT"]["layers"] if l.get("copy_keys") == ["headline"]]
+        self.assertTrue(heads)
+        code = next(iter(a["SPECIALIZED_REVIEW"]["criteria"]))
+        returning = copy.deepcopy(a["SPECIALIZED_REVIEW"])
+        f0 = returning["criteria"][code][0]
+        f0.update(applicability="APLICA", phase="BLUEPRINT", status="ADJUST", layer_ids=heads,
+                  evidence="El titular no nombra el momento elegido.", action="Volver al copy y anclar el titular.")
+        returning["return_to"] = {"stage": "COPY", "criterion": code, "facet": f0["id"]}
+        fixed_head = "Sin gas y con la olla puesta"
+        rounds = {"review": 0, "copy": 0}
+
+        def judge_flow(pending):
+            st = pending["stage"]
+            if st == "SPECIALIZED_REVIEW":
+                rounds["review"] += 1
+                r = copy.deepcopy(returning if rounds["review"] == 1 else a["SPECIALIZED_REVIEW"])
+            elif st == "COPY" and pending["request"]["payload"].get("schema") == "SALY_P5_JUDGE_COPY_CORRECTION_REQUEST_V1":
+                rounds["copy"] += 1
+                self.assertEqual(pending["request"]["payload"]["judge_finding"]["evidence"], f0["evidence"])
+                c = copy.deepcopy(a["COPY"]); c["copy"]["headline"] = fixed_head
+                c["request_sha256"] = pending["request"]["payload"]["original_copy_request"]["sha256"]
+                return {"schema": "SALY_P5_COPY_CORRECTION_RESPONSE_V1", "request_sha256": pending["request"]["sha256"], "copy_response": c}
+            elif st == "LANGUAGE_REVIEW" and rounds["copy"]:
+                r = copy.deepcopy(a["LANGUAGE_REVIEW"]); r["copy"]["headline"] = fixed_head
+            else:
+                r = copy.deepcopy(a[st])
+            r["request_sha256"] = pending["request"]["sha256"]; return r
+        out, rc = run_native_chat_session(REQUEST, consume_stage=judge_flow, stop_before_image=True, situations=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        stages = [e["stage"] for e in out["trace"]]
+        self.assertEqual(stages[stages.index("SPECIALIZED_REVIEW") + 1], "COPY")
+        self.assertEqual(len(out["state"]["judge_copy_returns"]), 1)
+        self.assertEqual(out["state"]["answers"]["copy_response"]["copy"]["headline"], fixed_head)
+        self.assertEqual(run.replay(copy.deepcopy(out["state"]))["stage"], "IMAGE_PROMPT")
+        # A return to the copy must cite a facet on a text layer; a scene-only facet is refused.
+        scene = [l["id"] for l in a["ART_BLUEPRINT"]["layers"] if not l.get("copy_keys")]
+        bad = copy.deepcopy(returning); bad["criteria"][code][0]["layer_ids"] = scene[:1]
+        def bad_flow(pending):
+            r = copy.deepcopy(bad if pending["stage"] == "SPECIALIZED_REVIEW" else a[pending["stage"]])
+            r["request_sha256"] = pending["request"]["sha256"]; return r
+        out, rc = run_native_chat_session(REQUEST, consume_stage=bad_flow, stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("SIT_JUDGE_RETURN_NOT_A_TEXT_LAYER", out.get("code", ""))
+        print("SALY_V5_COMPACT_AND_JUDGE_RETURN: PASS; SAME_PROMPT; JUDGE_TO_COPY; SCENE_ONLY_RETURN_REFUSED")
+
     def test_integrated_composition_candidate(self):
         """Real stage controls on synthetic answers; no independent cognitive result."""
         from saly_copywriter_v1 import SLOT_LIMITS, FLEX_COPY_RESPONSE

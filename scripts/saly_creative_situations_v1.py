@@ -223,3 +223,68 @@ def accept_headline_from_situation(headline, response, bank):
     hits = brand_hits(headline, bank)
     _require(not hits, "SIT_BRAND_PRINCIPLE:" + ",".join(hits))
     return shared
+
+
+# --- Shorter plan and plan judge (owner, 19/12/2026: the run took too long) ---------
+# Measured on the owner's run 01: the plan and its judge wrote 84% of all output.
+# The model may skip what code can copy exactly; code fills it before the normal
+# controls run, so every control sees the same full answer as before.
+JUDGE_COPY_RETURN_MAX = 2
+CODE_FILLED = "Completado por código: faceta aprobada en forma compacta."
+
+BLUEPRINT_COMPACT = """Para escribir menos: puedes omitir artistic_vision.territories (el código los copia tal cual de la Fase A) y, en direction_bindings, layer_excerpt cuando sea idéntico a source_excerpt (el código lo copia)."""
+
+REVIEW_COMPACT = """Para escribir menos: en una faceta APLICA con status PASS devuelve solo id, status, layer_ids y evidence (una frase); el código completa los demás campos. Las facetas ADJUST, NOT_ASSESSABLE, INCIERTA, NO_APLICA o DIFERIDA van completas, como siempre.
+Si una falla es del texto (titular, cuerpo, acción o condición) y no del plano, añade return_to = {"stage": "COPY", "criterion": "<VIS-…>", "facet": "<id>"} citando esa faceta ADJUST; el texto vuelve al copy. Sin return_to, las fallas vuelven al plano."""
+
+
+def compact_context(stage, seal):
+    note = {"ART_BLUEPRINT": BLUEPRINT_COMPACT, "SPECIALIZED_REVIEW": REVIEW_COMPACT}[stage]
+    return seal({"schema": "SALY_P5_OUTPUT_COMPACTION_V1", "stage": stage, "instruction": note,
+                 "effect_authority": False})
+
+
+def expand_blueprint(response, exploration_response):
+    """Fill what the plan may skip; anything else is left for the normal controls."""
+    if not isinstance(response, dict):
+        return response
+    out = json.loads(json.dumps(response))
+    vision = out.get("artistic_vision")
+    if isinstance(vision, dict) and "territories" not in vision:
+        vision["territories"] = [{k: t[k] for k in ("name", "approach", "benefit", "risk", "counterfactual")}
+                                 for t in exploration_response["territories"]]
+    for links in (out.get("direction_bindings") or {}).values():
+        for link in links if isinstance(links, list) else []:
+            if isinstance(link, dict) and "layer_excerpt" not in link and "source_excerpt" in link:
+                link["layer_excerpt"] = link["source_excerpt"]
+    return out
+
+
+def expand_review(response):
+    """Expand compact PASS facets; strip and return the judge's optional return_to."""
+    if not isinstance(response, dict):
+        return response, None
+    out = json.loads(json.dumps(response))
+    ret = out.pop("return_to", None)
+    for facets in (out.get("criteria") or {}).values():
+        for i, f in enumerate(facets if isinstance(facets, list) else []):
+            if isinstance(f, dict) and set(f) == {"id", "status", "layer_ids", "evidence"} and f["status"] == "PASS":
+                facets[i] = {"id": f["id"], "applicability": "APLICA", "phase": "BLUEPRINT",
+                             "reason": CODE_FILLED, "trigger": CODE_FILLED,
+                             "evidence_required": ["Plano y brief"], "status": "PASS",
+                             "layer_ids": f["layer_ids"], "source_refs": ["brief"],
+                             "evidence": f["evidence"], "action": "Conservar."}
+    return out, ret
+
+
+def check_judge_copy_return(ret, review_response, art_response):
+    """The judge's return to the copy must cite a real ADJUST facet on a text layer."""
+    _require(isinstance(ret, dict) and set(ret) == {"stage", "criterion", "facet"} and ret["stage"] == "COPY",
+             "SIT_JUDGE_RETURN_FIELDS")
+    facets = review_response["criteria"].get(ret["criterion"])
+    _require(isinstance(facets, list), "SIT_JUDGE_RETURN_CRITERION")
+    facet = next((f for f in facets if f.get("id") == ret["facet"]), None)
+    _require(facet is not None and facet.get("status") == "ADJUST", "SIT_JUDGE_RETURN_NOT_ADJUST")
+    text_layers = {l["id"] for l in art_response["layers"] if l.get("copy_keys")}
+    _require(bool(set(facet["layer_ids"]) & text_layers), "SIT_JUDGE_RETURN_NOT_A_TEXT_LAYER")
+    return facet

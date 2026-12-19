@@ -115,8 +115,38 @@ def _copy_correction_packet(cr, history):
                  "effect_authority": False})
 
 
-def _check_copy_correction(cr, history, wrapper, response):
+def _judge_copy_packet(cr, returns):
+    """Copy correction asked by the plan judge (situations route), with its cited finding."""
+    if not returns:
+        return None
+    last = returns[-1]
+    return seal({"schema": "SALY_P5_JUDGE_COPY_CORRECTION_REQUEST_V1",
+                 "role": "NATIVE_GPT_COPYWRITER",
+                 "instruction": "El juez del plano devolvió el texto. Corrige el hallazgo citado conservando la situación, "
+                                "el encargo y la ficha. Devuelve el copy completo bajo el contrato original.",
+                 "original_copy_request": cr,
+                 "previous_copy": last["snapshot"]["answers"]["copy_response"],
+                 "judge_finding": last["finding"],
+                 "history_sha256": hashlib.sha256(canonical(returns)).hexdigest(),
+                 "attempt": len(returns), "max_attempts": _sit()["JUDGE_COPY_RETURN_MAX"],
+                 "response_fields": ["schema", "request_sha256", "copy_response"],
+                 "effect_authority": False})
+
+
+def _sit():
+    import saly_creative_situations_v1 as m
+    return vars(m)
+
+
+def _check_copy_correction(cr, history, wrapper, response, judge=None):
     if not history:
+        if judge is not None:
+            require(isinstance(wrapper, dict) and set(wrapper) == {"schema", "request_sha256", "copy_response"}
+                    and wrapper["schema"] == "SALY_P5_COPY_CORRECTION_RESPONSE_V1"
+                    and wrapper["request_sha256"] == judge["sha256"]
+                    and wrapper["copy_response"] == response, "P5_JUDGE_COPY_CORRECTION_BINDING")
+            require(response["copy"] != judge["payload"]["previous_copy"]["copy"], "P5_JUDGE_COPY_CORRECTION_NO_PROGRESS")
+            return accept_copy(cr, response)
         require(wrapper is None, "P5_COPY_UNEXPECTED_CORRECTION")
         return accept_copy(cr, response)
     correction = _copy_correction_packet(cr, history)
@@ -128,7 +158,7 @@ def _check_copy_correction(cr, history, wrapper, response):
     return accept_copy(cr, response)
 
 
-def _copy_history(state, cr):
+def _copy_history(state, cr, judge=None):
     history = state.get("copy_history")
     require(isinstance(history, list) and len(history) <= COPY_REVIEW_MAX_ATTEMPTS,
             "P5_COPY_HISTORY_LIMIT")
@@ -136,7 +166,7 @@ def _copy_history(state, cr):
     for row in history:
         require(isinstance(row, dict) and set(row) == {"copy_response", "language_review_response", "correction"},
                 "P5_COPY_HISTORY_FIELDS")
-        written = _check_copy_correction(cr, prior, row["correction"], row["copy_response"])
+        written = _check_copy_correction(cr, prior, row["correction"], row["copy_response"], judge if not prior else None)
         lr = language_review_packet(cr, written)
         review = accept_language_review(lr, row["language_review_response"], allow_return=True)
         require(review["state"] == "LANGUAGE_REVIEW_RETURNED_TO_COPY", "P5_COPY_HISTORY_NOT_RETURN")
@@ -173,12 +203,32 @@ def replay(state):
         chosen = state["situation_response"]
 
         def sit_extra(stage):
+            if stage in ("ART_BLUEPRINT", "SPECIALIZED_REVIEW"):
+                return {"output_compaction": _sit()["compact_context"](stage, seal)}
             return {"situation_context": situation_context(chosen, sit_bank, stage, seal)}
+        returns = state.get("judge_copy_returns") or []
+        require(len(returns) <= _sit()["JUDGE_COPY_RETURN_MAX"], "P5_JUDGE_COPY_RETURN_LIMIT")
+        for i, entry in enumerate(returns):
+            # Each earlier return is replayed: that round's review must really have sent the work back,
+            # and its return_to must cite a real ADJUST facet on a text layer.
+            sub = deepcopy(state)
+            sub.update(answers=deepcopy(entry["snapshot"]["answers"]), attempts=deepcopy(entry["snapshot"]["attempts"]),
+                       copy_history=deepcopy(entry["snapshot"]["copy_history"]),
+                       copy_correction=deepcopy(entry["snapshot"]["copy_correction"]), judge_copy_returns=returns[:i])
+            r = replay(sub)
+            require(r["stage"] == "ART_BLUEPRINT" or (r["stage"] == "BLOCKED"
+                    and r["result"]["payload"]["reason"] == "BLUEPRINT_REVIEW_EXHAUSTED"), "P5_JUDGE_COPY_RETURN_NOT_RETURNED")
+            last = entry["snapshot"]["attempts"][-1]
+            facet = _sit()["check_judge_copy_return"](entry["return_to"], last["review_response"], last["art_response"])
+            require(entry["finding"] == facet, "P5_JUDGE_COPY_RETURN_FINDING")
+        judge = _judge_copy_packet(cr, returns)
     else:
+        judge = None
+
         def sit_extra(stage):
             return {}
     if recovery:
-        copy_history = _copy_history(state, cr)
+        copy_history = _copy_history(state, cr, judge)
         if len(copy_history) == COPY_REVIEW_MAX_ATTEMPTS:
             require(not a and not state["attempts"] and state.get("copy_correction") is None,
                     "P5_COPY_AFTER_EXHAUSTED")
@@ -186,8 +236,9 @@ def replay(state):
         if "copy_response" not in a:
             require(not a and not state["attempts"] and state.get("copy_correction") is None,
                     "P5_COPY_DOWNSTREAM_WITHOUT_COPY")
-            return {"stage": "COPY", "request": _copy_correction_packet(cr, copy_history) or cr, **sit_extra("COPY")}
-        written = _check_copy_correction(cr, copy_history, state.get("copy_correction"), a["copy_response"])
+            return {"stage": "COPY", "request": _copy_correction_packet(cr, copy_history) or judge or cr, **sit_extra("COPY")}
+        written = _check_copy_correction(cr, copy_history, state.get("copy_correction"), a["copy_response"],
+                                         judge if not copy_history else None)
     else:
         if "copy_response" not in a:
             return {"stage": "COPY", "request": cr, **sit_extra("COPY")}
@@ -228,7 +279,7 @@ def replay(state):
         if "review_response" not in row:
             pending = review_blueprint_cycle(art, strategy, identity, history, specialized=True)
             return {"stage": "SPECIALIZED_REVIEW", "attempt": i + 1,
-                    "request": pending["payload"]["review_request"]}
+                    "request": pending["payload"]["review_request"], **sit_extra("SPECIALIZED_REVIEW")}
         cycle = review_blueprint_cycle(art, strategy, identity, history, row["review_response"],
                                        specialized=True)
         state_name = cycle["payload"]["state"]
@@ -243,9 +294,9 @@ def replay(state):
         require(state_name == "RETURN_TO_ART_DIRECTION", "P5_REVIEW_EXHAUSTED")
         history = cycle["payload"]["history"]
     if not state["attempts"]:
-        return {"stage": "ART_BLUEPRINT", "attempt": 1, "request": blueprint}
+        return {"stage": "ART_BLUEPRINT", "attempt": 1, "request": blueprint, **sit_extra("ART_BLUEPRINT")}
     return {"stage": "ART_BLUEPRINT", "attempt": len(state["attempts"]) + 1,
-            "request": cycle["payload"]["correction_request"]}
+            "request": cycle["payload"]["correction_request"], **sit_extra("ART_BLUEPRINT")}
 
 
 def _hex(value):
@@ -399,7 +450,17 @@ def answer(state, response):
         state.update(trial)
         return nxt
     recovery = trial["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE, COMPOSITION_STATE)
-    if recovery and stage == "COPY" and trial["copy_history"]:
+    sit_mode = trial.get("situation_bank_sha256") is not None
+    if sit_mode and stage == "ART_BLUEPRINT":
+        response = _sit()["expand_blueprint"](response, trial["answers"]["exploration_response"])
+    ret = None
+    if sit_mode and stage == "SPECIALIZED_REVIEW":
+        response, ret = _sit()["expand_review"](response)
+    if sit_mode and stage == "COPY" and trial.get("judge_copy_returns") and not trial["copy_history"]:
+        require(isinstance(response, dict) and "copy_response" in response, "P5_JUDGE_COPY_CORRECTION_FIELDS")
+        trial["copy_correction"] = deepcopy(response)
+        trial["answers"]["copy_response"] = deepcopy(response["copy_response"])
+    elif recovery and stage == "COPY" and trial["copy_history"]:
         require(isinstance(response, dict) and "copy_response" in response, "P5_COPY_CORRECTION_FIELDS")
         trial["copy_correction"] = deepcopy(response)
         trial["answers"]["copy_response"] = deepcopy(response["copy_response"])
@@ -421,6 +482,20 @@ def answer(state, response):
     else:
         trial["answers"][{v: k for k, v in STAGE_NAMES.items()}[stage]] = response
     nxt = replay(trial)  # raises on the stage's own control
+    if ret is not None:
+        # The plan judge sends the text back to the copy: the stage that owns the fault.
+        require(nxt["stage"] == "ART_BLUEPRINT" or (nxt["stage"] == "BLOCKED"
+                and nxt["result"]["payload"]["reason"] == "BLUEPRINT_REVIEW_EXHAUSTED"), "P5_JUDGE_COPY_RETURN_NOT_RETURNED")
+        last = trial["attempts"][-1]
+        facet = _sit()["check_judge_copy_return"](ret, last["review_response"], last["art_response"])
+        returns = trial.setdefault("judge_copy_returns", [])
+        require(len(returns) < _sit()["JUDGE_COPY_RETURN_MAX"], "P5_JUDGE_COPY_RETURN_LIMIT")
+        returns.append({"return_to": deepcopy(ret), "finding": deepcopy(facet),
+                        "snapshot": {"answers": deepcopy(trial["answers"]), "attempts": deepcopy(trial["attempts"]),
+                                     "copy_history": deepcopy(trial["copy_history"]),
+                                     "copy_correction": deepcopy(trial["copy_correction"])}})
+        trial.update(answers={}, attempts=[], copy_history=[], copy_correction=None)
+        nxt = replay(trial)
     state.clear()
     state.update(trial)
     return nxt
