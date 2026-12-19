@@ -1,7 +1,6 @@
 -- Data-only independent source approval, using the existing Train and execution manifest.
 -- Owner authorization: exact source publication per execution, not runtime, business effects or promotion.
 -- No new functions, grants, tables, validators or workflows. Existing historical binding remains intact.
-BEGIN;
 DO $binding$
 DECLARE e public.lf_operation_execution%ROWTYPE; par public.lf_operation_execution%ROWTYPE;
  b jsonb; d jsonb; w jsonb; c jsonb; src jsonb; pp jsonb; planned jsonb; designed jsonb; rev text;
@@ -89,9 +88,8 @@ BEGIN
  AND x.manifest->'creator_source_publication_authority'=binding
  AND x.manifest->'creator_continuity_binding'=e.manifest->'creator_continuity_binding')
  THEN RAISE EXCEPTION 'CREATOR_SOURCE_AUTHORITY_READBACK_FAILED'; END IF;
-END $binding$;
-DO $learning$
-DECLARE
+ -- The learning and binding commit atomically with the existing Train transaction.
+ DECLARE
  tr text; item jsonb; receipt jsonb; code0 text; class0 text; freq0 integer;
  records jsonb := $lessons$[
   {
@@ -123,7 +121,7 @@ BEGIN
  SELECT execution_id INTO STRICT tr FROM public.lf_operation_execution e
  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
  AND e.target_repo='cristhianlujan/claude-persona-lf-patch'
- AND e.target_code ~ '^[0-9]{14}_lf_creator_source_publication_authority_v1
+ AND e.target_code ~ '^[0-9]{14}_lf_creator_source_publication_authority_v1$'
  AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
  AND e.manifest->>'producer'='lf-migration-merge-train'
  AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
@@ -151,5 +149,5 @@ BEGIN
     OR (SELECT count(*) FROM public.lf_eventos ev WHERE ev.entidad_tipo='LF_PIPELINE_EKB' AND ev.entidad_codigo=code0 AND ev.payload->>'source_ref'=item->>'source_ref' AND ev.payload->>'classification'=class0 AND ev.payload->>'producer'='LF_PIPELINE_EKB_WRITER_V1' AND ev.payload->>'acceptance_declared'='false')<>1
     THEN RAISE EXCEPTION 'API_DATA_CONTRACT_D07_EKB_READBACK_FAILED:%',code0 USING HINT='Compare observed evidence, writer event and frequency.'; END IF;
  END LOOP;
-END $learning$;
-COMMIT;
+ END;
+END $binding$;
