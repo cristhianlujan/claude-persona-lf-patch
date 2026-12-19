@@ -2,7 +2,7 @@
 
 **Fuente única de verdad** para continuar la construcción desde cualquier chat (Claude o GPT) sin reinterpretar. Este documento manda sobre conversaciones, handoffs y notas sueltas. Si algo de aquí contradice un chat, gana este documento; si está desactualizado, se corrige en un PR antes de seguir.
 
-- Última actualización: 2026-12-17 02:20 Lima (UTC−5).
+- Última actualización: 2026-12-19 09:44 Lima (UTC−5).
 - Estado vivo (qué está en curso hoy): Issue **#6045 "Plan maestro Harness"** (fijado).
 - Repo: `cristhianlujan/claude-persona-lf-patch`. Supabase: proyecto `mhwmirqcgxxukpctffuv`.
 - Anexos en este repo:
@@ -14,11 +14,48 @@
 
 ---
 
+## 0. Estado ejecutivo por objetivo
+
+**Enforcement parcial.** P2c completó la publicación en sombra. Al corte, 4 de 4 reglas CI están publicadas y 0 de 4 son exigibles por fecha. A3 demostró reparación de evidencia en un caso. El cierre operativo de la hija conserva bloqueos normativos en sombra.
+
+Las 12 agrupaciones resumen el mapa A–O de §4 sin sustituir sus bloques, tramos ni el orden de §6. T01 y T02 constan cerrados en el plan. Estos tramos no certifican la ejecución integral de ningún grupo. El porcentaje de un caso solo mide ese caso.
+
+| Grupo ejecutivo | Evidencia al corte | Qué queda para acreditar el cierre |
+|---|---|---|
+| 01 Gobernanza y Núcleo | Parcial · P1–P2j publicados, 4 reglas CI versionadas | Verificar aplicación de la versión vigente en cada consumidor, incluido Creator (R05). |
+| 02 Enforcement | Parcial · P3, P3b, P4 y A1 publicados. D06 en sombra en el caso A3 | Acreditar cobertura de pasos y efectos exigibles con recibos reales, incluida la ruta externa P5. |
+| 03 Recuperación | Parcial · A3 reparó y revalidó el paso del recibo 53 | Verificar retorno normativo, agotamiento, plazo y aprendizaje en los carriles aplicables. D07h pendiente. |
+| 04 Orquestación | Parcial · un retorno padre-hija cerrado. Dos ejecuciones abiertas con siete pasos | Resolver cada cursor por su propia evidencia y verificar C2a y continuidad externa. |
+| 05 Creación de componentes | Parcial · Procesos 38/38 en lectura controlada y actualización 17/17 | Acreditar R05 y R07 con otra creación sin intervención por paso. |
+| 06 Composición dinámica | Parcial · R02, R03, R04, R06 y R08 publicados | R09 #6042 en borrador. Verificar selección, omisión y uso por recibos de invocación. |
+| 07 Aprendizaje | Parcial · #6135 y #6198 registran casos EKB | Mostrar recuperación y aplicación verificable del aprendizaje en una recurrencia. |
+| 08 Evidencia y trazabilidad | Parcial · cadena A3 reconstruida, 38/39 pasos con recibo D06 | Determinar aplicabilidad de init_execution y acreditar identidad y cobertura en cada paso obligatorio. |
+| 09 Eficiencia | Sin cierre acreditado · #6172 reutiliza evidencia | Medir por intento tiempos, tokens y operaciones repetidas antes y después (M1/M2). |
+| 10 Calidad profesional | Sin cierre acreditado · dos reportes de Procesos con PASS | Comparar entregables con fuentes, resultados esperados y errores observados. El PASS del flujo por sí solo no mide calidad. |
+| 11 Escalabilidad y resiliencia | Parcial · A2 publicado, P5b en espera | Demostrar concurrencia, exclusión, saldo compartido y aislamiento sin reclamar trabajo terminal. |
+| 12 Consolidación | Pendiente · T06, DOCX, CUT e INV sin cierre acreditado | Verificar consumidores migrados, reversión y retiro de redundancias por alcance. |
+
+### Evidencia de control y límites del cierre
+
+- **Núcleo.** En `plataforma.nucleo_regla_versiones`, ENF_CI_STALLED y REJECTED v1 alcanzan su fecha el 31/12/2026 a las 17:18 y 17:19 Lima. PENDING v2 y UNDETERMINED_EXPIRED v1 el 01/01/2027 a las 13:28 y 13:29 Lima. PENDING v1 descartada. Reconsultar al vencer cada plazo y comprobar el efecto observado.
+- **A3.** [Ciclo real](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7860748145) y [cierre de la hija](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7860949541). Recibos 53 → 60 → 61 → 62 → 63 STEP_REVALIDATED, despacho 8899, presupuesto 1/3. 42 recibos D06 en 38/39 pasos. 73 y 74 SHADOW BLOCK por pin y autoridad de ocurrencia ausentes. Sin PASS normativo ni permiso de efecto.
+- **Cola.** En `private.lf_harness_dispatch_v1` unido por execution_id a `public.lf_operation_execution`, 5/5 QUEUED pertenecen a ejecuciones terminales (4 COMPLETED, 1 CONTROLLED_READ_ONLY_PASS). Medir de nuevo tras C2a. No inferir que hubo ejecución duplicada.
+- **Ejecuciones.** Lectura de `public.lf_operation_execution` y `public.lf_operation_execution_steps`. Los sufijos de Gate 2 se añaden a `EXEC-PROFILE-GATE2-`. Un reporte RETURN_TO_ROUTER acredita la indicación de retorno, no la recepción por el Router.
+
+| Ejecución | Estado observado | Alcance |
+|---|---|---|
+| 7017AB5FD8F956B2634738A3 | IN_PROGRESS · 7 pasos | Padre original del caso 53. Último paso observado research_baseline_freeze. Sin cierre. |
+| EXEC-SKILL-9C74393523F60453 | CONTROLLED_READ_ONLY_PASS · 39/39 | Hija del caso 53. Solo lectura. |
+| 0EB827DC444E60904717AC2B | IN_PROGRESS · 7 pasos | Revisar por separado antes de atribuir causa o reanudar. |
+| EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-007 | CONTROLLED_READ_ONLY_PASS · 38/38 | Creación de Procesos. |
+| 1EAA3F0DBC0BB13999E8DB10 y F79FFA032C404D2616236445 | COMPLETED · 11/11 cada una | Dos report_output de Procesos con PASS_REVIEWED_CURRENT_CONTEXT. |
+| 823C0D7FD408B8505EABE2B9 y EXEC-SKILL-3994225C17920EDD | COMPLETED · 11/11 y 17/17 | Reparador y actualización de Procesos. #6192 y #6198. No cierra el padre 7017. |
+
 ## 1. Cómo retomar desde un chat nuevo (procedimiento)
 
 1. Lee este documento completo y el Issue "Plan maestro Harness" (estado vivo).
 2. Lee `AGENTS.md` §"Antes de construir en el Harness" y `docs/lf_construction_standard_v1.md`.
-3. Toma la primera fila de la §6 cuyo estado no sea PUBLICADO y cuyas dependencias estén PUBLICADAS. Esa es la siguiente pieza.
+3. Respeta las pausas explícitas del dueño y distingue piezas publicadas de verificaciones pendientes (§0). Toma la primera fila de la §6 cuyo estado no sea PUBLICADO y cuyas dependencias estén PUBLICADAS. Esa es la siguiente pieza.
 4. Si la pieza tiene PR abierto: revisa su HEAD, checks y la acción indicada en la columna "Siguiente acción". Si no tiene PR: usa la orden de la §9.
 5. Antes de publicar cualquier cosa que cambie comportamiento, pide el OK del dueño (§2, regla R-09).
 6. Al terminar cada paso: actualiza la tabla de la §6 en este documento (en el mismo PR de la pieza) y el comentario de estado del Issue.
@@ -151,7 +188,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · PENDIENTE.
 
-**Prioridad del dueño (2026-12-16 23:15 Lima):** terminar de publicar lo aprobado (#6041, #6038, #6040, #6043/#6044) → P2c → **P3 → P4 → P5** (enforcement y ejecución de agentes sin "continuar"; ahorra tokens y deja ver si el sistema construye bien) → R09 → R05 → R07. Lo que sigue en la tabla está en ese orden.
+**Secuencia histórica del dueño (2026-12-16 23:15 Lima):** terminar de publicar lo aprobado (#6041, #6038, #6040, #6043/#6044) → P2c → **P3 → P4 → P5** (enforcement y ejecución de agentes sin "continuar"; ahorra tokens y deja ver si el sistema construye bien) → R09 → R05 → R07. Lo que sigue en la tabla está en ese orden.
 
 **Regla del dueño (2026-12-17 02:17 Lima):** desde que P3b esté publicado, el resto del plan se construye bajo el enforcement. Cada pieza corre como ejecución del Harness: D06 despacha y continúa, y D07 repara. Cada PR trae su verificación de que el enforcement funcionó (recibos de D06 y D07 de esa construcción). D07 avanza de la mano con D06 (fila D07c).
 
@@ -172,10 +209,13 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | P2c | Reglas CI por Issue (sombra 14 días) y productor server-side de edad de espera | #6071; #6067–#6078; #6081/#6084/#6085; #6104–#6107 | 4/4 PUBLICADAS EN SOMBRA · productor activo · P2c CERRADO (18/12/2026) | P2b, P2j, P4 publicados | STALLED/REJECTED #6075/#6076 AUTO (23038/23039, +14 días); PENDING v1 DEVOLVER y DESCARTADA. #6085 merge 71de783a, Train R50350924914 COMPLETED, activación 3 MODULO.D06. #6077 v2/#6078 v1 propuestas (23052/23053), juicios CLAUDE INDEPENDIENTE PASS 7/7 #6104/#6105 (23064/23065), #6106/#6107 PROMOVIDA_AUTO (23066/23067; R50360823688/R50360827373), publicación 2026-12-18 18:28:57.620487Z y 18:29:23.525486Z; exigibilidad 2027-01-01 en esas mismas horas, plazo_ok=true, en_sombra=true. Sin modificar STALLED/REJECTED ni declarar consumo efectivo del registrador real D06; Frente A separado. Receptor candidato R50347675790 CONSUMED, no inferir cierre global MA01. [Guía](consumo/reglas_como_datos.md#6-p2c--productor-de-edad-de-espera-ci-activo) |
 | P3 | D06 consume paquete MODULO.D06, sombra, efectos, E5, G05 y recibo | #6051 / Issue #6050 | PUBLICADO (candidato aislado; merge 32cac37b) | P2b, P2j publicados | P3b instala transición oficial; P2c para reglas |
 | P3b | Transición oficial y recorder; CI leída por servidor y G05, ticks automáticos, salida CORREGIR con plazo | #6055 / Issue #6054 | PUBLICADO (merge 85cfaed3, Train R50026237142; Edge 50026535754) | #6051 publicado | P2c separado |
-| D07c | D06 → D07: primero D07c.3 enlace normativo y readback; después D07c.1 localización/investigación (#5955/#5998) y D07c.2 continuidad/PASE (#5998/#6001/#6002/#6023) | #6058 / Issue #6056 | EN REVISIÓN — CORREGIR, reparación y retorno PG17; checkpoint de transporte y catálogo de errores candidatos; dos semillas por Train | P3b | PG17/PASE 50135178053 (`d1ed5f81`), 44/45 checks a la espera del receptor nativo (EVALUATE: corregir referencia no registrada): orden y claim del dueño, sucesión simulada HEAD/run, verde con presupuesto conservado, agotamiento y plazo con BLOCK canónico acreditados; el fallback de transporte solo conserva checkpoint. Pendientes readback persistente post-Train y conexión del aprendizaje operativo; no publicar. P2c preparado aparte, sombra de 14 días. [Guía](consumo/d07_reparacion.md). |
+| D07c | Enlace normativo, investigación y continuidad | #6058 / Issue #6056 | D07c.3 PUBLICADO (merge 20922a86). Cierre integral de D07c.1 y D07c.2 sin acreditar en este corte | P3b | Reconciliar #5955, #5998, #6001, #6002 y #6023 con lo absorbido antes de retomar. Ver [guía](consumo/d07_reparacion.md) y §0. |
 | P4 | Validación determinista por nodo y paso en D06 y PASE | #6066 / Issue #6065 | PUBLICADO · Train R50174060858 COMPLETED | P3, P3b y D07c.3 publicados | [Guía §1.9](consumo/carril_harness.md#19-p4--validación-determinista-por-paso-6066-issue-6065) · VALIDATOR registrado. La calificación y activación de revisiones/reglas siguen sus autoridades L09 y Núcleo. |
-| A1–A3 | Enlace real D06 al registrador (SOMBRA), puerto D07, prueba del cierre del caso nuevo | Dirección 2026-12-18 11:55 y 21:56 Lima | A1 #6099 PUBLICADO; A2 #6101 PUBLICADO (merge 6e6972f3, Train R50375318594 COMPLETED); A3 en revisión | P3b, D07c.3, P4 | A1 readback: registrador llama D06 en SOMBRA. A3: conectar rechazo material al D07 exacto y revalidación del mismo paso; receipt 53 de EXEC-SKILL-9C74393523F60453. No simular admisión ni PASS normativo; no tocar ejecución heredada, P2c/P5b, ni materializar procesos hasta aprobación del Frente D. |
-| A2 · Enforcement en vivo | Puerto D07 de carril dueño: claim exacto aditivo y reentrada D06 | #6101 | APROBADO — publicación pendiente | A1 #6099; D07c.3 publicado | No redefine claim global ni P5b #6083. PG17 califica cola, lease, identidad, sucesor y presupuesto; Auditoría conjunta A1+A2 aprobada 18/12 14:00 Lima; A3 en vivo pendiente. [API](consumo/d07_reparacion.md#A2--puerto-nativo-exacto-candidato-producción-no-activada). |
+| A1–A3 | D06 en sombra, puerto D07 y ciclo real | #6099, #6101, #6130 | PUBLICADO · merges 6b159b39, 6e6972f3 y 81053354 | P3b, D07c.3, P4 | Migraciones 20261218191814, 20261218194939 y 20261219034500 verificadas. Train A3 R50442362402. Caso 53 revalidado, límites en §0. |
+| A2 · Enforcement en vivo | Claim exacto D07 y reentrada D06 | #6101 | PUBLICADO · Train R50375318594 COMPLETED | A1, D07c.3 | No modifica claim general ni P5b. Ver A3 y §0. |
+| C2a | Claim general ante ejecución terminal | #6109 | EN REVISIÓN · borrador | A2 | Verificar por separado exclusión del claim y reconciliación de la cola. |
+| Frente D | Reglas documentales, procesos en sombra y EKB | #6127, #6128, #6129 | EN REVISIÓN · 0/3 fusionados | D1 → D2 | Reconciliar §6 al integrar D1. D2 y su EKB siguen abiertos. |
+| Procesos | Formalización, validación, descriptor y aprendizaje | #6172, #6186, #6192, #6198 | PUBLICADO · d20569a2, b23725b2, ff56d6c8, 870b4ce2 | A3 para el caso de mapa | Train #6192 y #6198 COMPLETED. #6198 registra aprendizaje, sin modificar el comportamiento del Reparador. Ver §0. |
 | P5 | **Trabajo de agentes externos como ejecución del Harness**: cualquier agente/operación con carril declarado, D06 y D07; sin microcontinuación humana | Diseño #6070 aprobado / Issue #6079 | P5a #6080 PUBLICADO · P5b #6083 auditado, BORRADOR EN ESPERA por orden del dueño; P5c–d pendientes | P3, P3b, D07c.3 y P4 publicados | [Guía §1.10](consumo/carril_harness.md#110-p5--agente-externo-como-componente-p5a-diseño-6070-seguimiento-6079) · registro AGENT y resolución carril/dueño; [PASE R50178374463](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50178374463) en `d28ab0f7`: dos variantes, siete rechazos y descriptor negativo, paridad D07, 23 casos P4. [Receptor R50178374295, CONSUMED 1/1](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6079#issuecomment-7823965477), D06 LEGACY y 0 contratos de reparación D07 en esta corrida. P5a merge 483192f8, Train R50185882778 COMPLETED. P5b SHA 65e28305 (auditoría conjunta 18/12 12:22, 12/12 PG17, 5/5 guardas, receptor CONSUMED); decisión dueño 18/12 12:40: no modificar, sincronizar o publicar #6083 hasta nueva orden. No hay activación P5b ni piloto P5c acreditados. |
 | DOCX | **Documentación centralizada:** un solo árbol `docs/harness/` con `INDEX.md` generado desde el registro de componentes y el Núcleo (nunca a mano); cada componente o regla guarda en sus datos la ruta y la versión de su guía; validador determinista (sombra → exigible) que marca los huecos con su acción; migración de los documentos sueltos de /mnt/project-files al árbol | — | PENDIENTE (en paralelo, no compite con P3–P5) | P2a | Orden §9.6 |
 | R09 | Recibo SUBSCRIPTION_OBSERVED y `lf_skill_subscription_metrics_v1` | #6042 | EN REVISIÓN (después de P5) | R06 | Sincronizar y mostrar R09_BRIDGE_REGRESSION_PASS; luego el OK del dueño |
@@ -295,7 +335,9 @@ Señales de alarma ya vistas:
 - Un gate en rojo por base vieja se arregla con Update branch; no es un error del PR.
 - No hay que revisar los cientos de PR abiertos para verificar la unicidad de versión: basta con main y los PR del frente.
 
-## 9. Órdenes listas para pegar a GPT
+## 9. Órdenes de referencia por pieza
+
+Consultar §6 antes de reutilizar una orden. §9.1 y §9.4 son antecedentes de piezas publicadas. §9.5 conserva la pausa de P5b indicada en §6.
 
 Todas empiezan con `[AAAA-MM-DD HH:MM Lima]` y con: "Lee docs/harness/PLAN_MAESTRO.md, AGENTS.md §'Antes de construir en el Harness' y docs/lf_construction_standard_v1.md."
 
