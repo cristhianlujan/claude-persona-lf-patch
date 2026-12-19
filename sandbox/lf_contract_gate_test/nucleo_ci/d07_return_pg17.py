@@ -11,14 +11,14 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None):
+def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim)
+    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step)
 
 
-def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None):
+def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -64,7 +64,18 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         if live_validation is None:
             raise RuntimeError('P2C_P4_PREDECESSOR_REQUIRED')
         runpy.run_path(str(native.parents[1] / 'nucleo_ci/d06_ci_wait_age_pg17.py'))['qualify'](root, query, wait_age, replay_inputs)
+    # The A2 campaign itself mutates only the disposable budget and deadline.
+    old_config=query("SELECT config_value FROM plataforma.config_global WHERE scope='NUCLEO' AND config_key='D07_REPAIR_MAX_ATTEMPTS';").strip()
+    old_idle=query("SELECT max_idle FROM private.lf_harness_deadline_policy_v1 WHERE policy_code='HARNESS_DEFAULT';").strip()
     after=qualify_owner_dispatch(root,query,exact_claim)
+    if recorded_step is not None:
+        query("UPDATE plataforma.config_global SET config_value=:'c' WHERE scope='NUCLEO' AND config_key='D07_REPAIR_MAX_ATTEMPTS'; UPDATE private.lf_harness_deadline_policy_v1 SET max_idle=:'i'::interval WHERE policy_code='HARNESS_DEFAULT';",c=old_config,i=old_idle)
+        import runpy
+        runpy.run_path(str(root/"sandbox/lf_contract_gate_test/nucleo_ci/d07_recorded_step_pg17.py"))["qualify"](root,query,recorded_step)
+        after_a3=qualify_owner_dispatch(root,query,True)
+        if after != after_a3:
+            raise RuntimeError("D07_A3_CI_PARITY_DRIFT "+json.dumps({"before":after,"after":after_a3}))
+        print("D07_A3_CI_PARITY_PASS exact_owner_before_equals_after=true",flush=True)
     if agent_migration is not None:
         if before != after:
             raise RuntimeError("P5A_DISPATCH_CLAIM_DRIFT "+json.dumps({"before":before,"after":after}))
@@ -271,7 +282,7 @@ def qualify_owner_dispatch(root,query,exact_claim=None):
           INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
           VALUES(:'eid','OWNER_LANE','GPT_NATIVE',private.lf_sha256_jsonb_v1('{"lane":"GPT_NATIVE","owner":"fixture-owner"}'::jsonb),'{"owner":"fixture-owner"}',:'stage');""",eid=eid,old=old["execution_id"],stage=old["stage"])
         return eid
-    if exact_claim is not None:
+    if exact_claim is not None and exact_claim is not True:
         old_def=query("SELECT prosrc FROM pg_proc WHERE oid='public.lf_harness_dispatch_claim_v1(text,text)'::regprocedure;")
         query(exact_claim.read_text())
         assert query("SELECT prosrc FROM pg_proc WHERE oid='public.lf_harness_dispatch_claim_v1(text,text)'::regprocedure;")==old_def

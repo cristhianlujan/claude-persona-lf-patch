@@ -1,0 +1,78 @@
+"""PG17 only: real A1 recorder, exact A2 claim, historical no-effect handoff."""
+import json
+
+def qualify(root, query, migration):
+    here=root/"sandbox/lf_contract_gate_test/nucleo_ci"
+    a1=(here/"d06_recorder_shadow_pg17.sql").read_text()
+    def legacy():
+        return json.loads(query("BEGIN;\n"+a1+"\nROLLBACK;").splitlines()[-1])
+    before=legacy()
+    query("""INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+     VALUES('EXEC-DB-TRAIN-PR1-'||left(:'code',14)||'-R1','ACTUALIZACION_DB_LF','MIGRATION',:'code',
+      'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
+      '{"producer":"lf-migration-merge-train","pr":"1","train_run_id":"1","fixture_only":true}');""",code=migration.stem)
+    query(migration.read_text())
+    after=legacy()
+    assert before["outputs"]==after["outputs"] and before["steps"]==after["steps"],(before,after)
+    print("D07_A3_LEGACY_RECORDER_PARITY_PASS",flush=True)
+    # The projected native schema lacks only this existing public handoff
+    # ledger. The rollback fixture projects its actual column names, not a
+    # replacement for the recorder, queue, carrier or D06 evaluator.
+    setup=a1[:a1.index("CREATE FUNCTION pg_temp.a1_record")]+"""
+    CREATE TABLE IF NOT EXISTS public.lf_skill_invocation_v1(skill_run_id text PRIMARY KEY,parent_execution_id text,
+      child_execution_id text,status text,output jsonb);
+    INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_path,target_repo,status,manifest,created_by_execution_id,request_sha256)
+     VALUES('ZZT-A3-PARENT','P4_FIXTURE','CAPABILITY','A3-PARENT','fixture/a3/parent','fixture/repo','IN_PROGRESS',
+      '{"executor_mode":"GPT_NATIVE","governed_caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","caller_repository":"fixture/repo","caller_workflow_ref":"fixture/repo/.github/workflows/example.yml@refs/heads/main"}','ZZT-A3-PARENT',repeat('f',64)),
+     ('ZZT-A3','P4_FIXTURE','CAPABILITY','A3-CHILD','fixture/a3/child','fixture/repo','IN_PROGRESS',
+      '{"profile_handoff":{"via":"SKILL_INVOKER","source_execution_id":"ZZT-A3-PARENT","skill_run_id":"A3-FIXTURE-RUN"},"runtime_enabled":false,"production_authorized":false,"production_impact":false,"caller_repository":"fixture/repo","caller_workflow_ref":"fixture/repo/.github/workflows/example.yml@refs/heads/main"}','ZZT-A3-PARENT',repeat('f',64));
+    INSERT INTO public.lf_skill_invocation_v1(skill_run_id,parent_execution_id,child_execution_id,status,output)
+     VALUES('A3-FIXTURE-RUN','ZZT-A3-PARENT','ZZT-A3','COMPLETED','{"escribe":false,"target_code":"A3-CHILD","target_path":"fixture/a3/child","operacion_requerida":"P4_FIXTURE"}');
+    CREATE FUNCTION pg_temp.a3_record(s text,p jsonb,trusted boolean) RETURNS jsonb LANGUAGE sql AS $$
+     SELECT public.lf_record_operation_step_core_v1('ZZT-A3',s,'fixture/a3/'||s,p,'ZZT-A3-PARENT',
+      'P4_FIXTURE','CAPABILITY','ACTIVE','ACTIVE_ENFORCEMENT','ACTIVE_ENFORCEMENT',
+      jsonb_build_object('valid',trusted,'server_assertions','[]'::jsonb,'server_hard_fails','[]'::jsonb),false,'A3_PG17')
+    $$;
+    """
+    tests="""
+    DO $test$
+    DECLARE first0 jsonb; blocked0 jsonb; ord jsonb; sha text; claim0 jsonb; repeat0 jsonb; clean0 jsonb; out0 jsonb;
+      wf constant text:='fixture/repo/.github/workflows/example.yml@refs/heads/main';
+    BEGIN
+      first0:=pg_temp.a3_record('stage','{"value":"initial"}',true);
+      IF first0->>'outcome'<>'STEP_RECORDED' OR first0 ? 'd07_step_recovery' THEN RAISE EXCEPTION 'A3_CLEAN_SHADOW_TRIGGERED:%',first0; END IF;
+      blocked0:=pg_temp.a3_record('local','{"value":"bad"}',false);
+      ord:=blocked0#>'{d07_step_recovery,order}'; sha:=ord->>'source_d06_receipt_sha256';
+      IF blocked0->>'outcome'<>'BLOCKED' OR ord->>'state' IS DISTINCT FROM 'OFFERED'
+        OR ord#>>'{budget,attempts_used}' IS DISTINCT FROM '0' OR ord->'effect_authority' IS DISTINCT FROM 'false'::jsonb
+      THEN RAISE EXCEPTION 'A3_D07_OFFER_MISSING:%',blocked0; END IF;
+      IF EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 WHERE execution_id='ZZT-A3') THEN RAISE EXCEPTION 'A3_PREMATURE_QUEUE'; END IF;
+      out0:=public.lf_d07_recorded_step_recovery_v1('ZZT-A3','local',sha,'foreign/repo',wf);
+      IF out0->>'outcome' IS DISTINCT FROM 'BLOCKED' THEN RAISE EXCEPTION 'A3_FOREIGN_CARRIER:%',out0; END IF;
+      out0:=public.lf_d07_recorded_step_recovery_v1('ZZT-A3','local',sha,'fixture/repo','wrong-workflow');
+      IF out0->>'outcome' IS DISTINCT FROM 'BLOCKED' THEN RAISE EXCEPTION 'A3_FOREIGN_WORKFLOW:%',out0; END IF;
+      UPDATE public.lf_operation_execution SET lease_owner='fixture-other',lease_expires_at=clock_timestamp()+interval '1 minute' WHERE execution_id='ZZT-A3';
+      out0:=public.lf_d07_recorded_step_recovery_v1('ZZT-A3','local',sha,'fixture/repo',wf);
+      IF out0->>'code' IS DISTINCT FROM 'IDEMPOTENCY_CONCURRENCY_D07_DISPATCH_EXACT_LEASE_LIVE' THEN RAISE EXCEPTION 'A3_LIVE_LEASE:%',out0; END IF;
+      UPDATE public.lf_operation_execution SET lease_owner=NULL,lease_expires_at=NULL WHERE execution_id='ZZT-A3';
+      claim0:=public.lf_d07_recorded_step_recovery_v1('ZZT-A3','local',sha,'fixture/repo',wf);
+      IF claim0->>'outcome' IS DISTINCT FROM 'CLAIMED' OR claim0->'effect_authority' IS DISTINCT FROM 'false'::jsonb
+        OR claim0->'allowed_paths' IS DISTINCT FROM '[]'::jsonb OR claim0#>>'{repair_order,budget,attempts_used}' IS DISTINCT FROM '1'
+      THEN RAISE EXCEPTION 'A3_EXACT_CLAIM:%',claim0; END IF;
+      repeat0:=public.lf_d07_recorded_step_recovery_v1('ZZT-A3','local',sha,'fixture/repo',wf);
+      IF repeat0 IS DISTINCT FROM claim0 THEN RAISE EXCEPTION 'A3_REPLAY_DRIFT:%',repeat0; END IF;
+      clean0:=pg_temp.a3_record('local','{"value":"corrected"}',true);
+      IF clean0->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' OR clean0#>>'{d07_step_recovery,order,state}' IS DISTINCT FROM 'STEP_REVALIDATED'
+       OR clean0#>'{d07_step_recovery,order,budget}' IS DISTINCT FROM claim0#>'{repair_order,budget}'
+       OR clean0#>'{d07_step_recovery,order,normative_pass}' IS DISTINCT FROM 'false'::jsonb
+       OR NOT EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 q WHERE q.dispatch_id=(claim0->>'dispatch_id')::bigint AND q.status='DONE')
+       OR EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id='ZZT-A3')
+      THEN RAISE EXCEPTION 'A3_RETURN_NOT_ATTESTED:%',clean0; END IF;
+      IF EXISTS(SELECT 1 FROM private.lf_execution_transition_receipts_v1 r WHERE r.execution_id='ZZT-A3'
+        AND r.receipt_sha256<>private.lf_sha256_jsonb_v1(r.decision_material)) THEN RAISE EXCEPTION 'A3_RECEIPT_INTEGRITY'; END IF;
+    END $test$;
+    SELECT 'D07_A3_RECORDED_STEP_PG17_PASS 8/8 evidence_only=true normative_pass_not_fabricated=true';
+    """
+    output=query("BEGIN;\n"+setup+tests+"\nROLLBACK;")
+    assert "D07_A3_RECORDED_STEP_PG17_PASS" in output,output
+    print(output.strip().splitlines()[-1],flush=True)

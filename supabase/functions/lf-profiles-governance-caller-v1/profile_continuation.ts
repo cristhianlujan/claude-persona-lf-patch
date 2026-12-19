@@ -1817,7 +1817,19 @@ async function recordSkillChildSteps(
          result?.status==="RETURN_TO_WORKER_FOR_SELF_REPAIR"&&
          result?.execution_id===childId&&result?.step_id===step.step_id)||
          (directCreator&&result?.outcome==="BLOCKED"&&result?.retry_allowed===true&&result?.durable!==true);
+       const observedOrder=result?.d07_step_recovery as Payload|undefined;
+       const order=observedOrder?.order as Payload|undefined;
+       // Reuse the original authenticated carrier to consume the exact order.
+       // A direct creator still holds its existing lease until finally; it
+       // receives the same sealed order for reconsultation after lease release.
+       let stepRecovery:unknown=observedOrder;
+       if (!directCreator && order?.state==="OFFERED" && typeof order.source_d06_receipt_sha256==="string") {
+         stepRecovery=await harnessRpc("lf_d07_recorded_step_recovery_v1",{p_execution_id:childId,p_step_id:step.step_id,
+           p_source_receipt_sha256:order.source_d06_receipt_sha256,p_repository:identity.repository,
+           p_workflow_ref:identity.workflow_ref}).catch(()=>observedOrder)??observedOrder;
+       }
        return respond({outcome:"BLOCKED",code:result?.code??"SKILL_CHILD_STEP_NOT_CLEAN",
+         ...(observedOrder?{d07_step_recovery:stepRecovery}:{}),
          execution_id:actorExecutionId,child_execution_id:childId,operation_code:child.operation_code,
          failed_step:step.step_id,steps_recorded:completed,
          continuation_disposition:repairable?"RETURN_TO_WORKER_FOR_SELF_REPAIR":"BLOCKED",
@@ -2589,3 +2601,4 @@ export async function handleProfileContinuation(
     result,
   }, recognized ? 200 : 409);
 }
+
