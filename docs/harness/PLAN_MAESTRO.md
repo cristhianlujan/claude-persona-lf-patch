@@ -31,7 +31,7 @@ Las 12 agrupaciones resumen el mapa A–O de §4 sin sustituir sus bloques, tram
 | 07 Aprendizaje | Parcial · #6135 y #6198 registran casos EKB | Mostrar recuperación y aplicación verificable del aprendizaje en una recurrencia. |
 | 08 Evidencia y trazabilidad | Parcial · cadena A3 reconstruida, 38/39 pasos con recibo D06 | Determinar aplicabilidad de init_execution y acreditar identidad y cobertura en cada paso obligatorio. |
 | 09 Eficiencia | Sin cierre acreditado · #6172 reutiliza evidencia | Medir por intento tiempos, tokens y operaciones repetidas antes y después (M1/M2). |
-| 10 Calidad profesional | Sin cierre acreditado · dos reportes de Procesos con PASS | Comparar entregables con fuentes, resultados esperados y errores observados. El PASS del flujo por sí solo no mide calidad. |
+| 10 Calidad profesional | Piloto documental de Procesos · 2/2 informes revisados, 7 dimensiones por informe | Ver §7. Falta probar dependencias, diseño completo y desempeño comparado. |
 | 11 Escalabilidad y resiliencia | Parcial · A2 publicado, P5b en espera | Demostrar concurrencia, exclusión, saldo compartido y aislamiento sin reclamar trabajo terminal. |
 | 12 Consolidación | Pendiente · T06, DOCX, CUT e INV sin cierre acreditado | Verificar consumidores migrados, reversión y retiro de redundancias por alcance. |
 
@@ -216,6 +216,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | C2a | Claim general ante ejecución terminal | #6109 | EN REVISIÓN · borrador | A2 | Verificar por separado exclusión del claim y reconciliación de la cola. |
 | Frente D | Reglas documentales, procesos en sombra y EKB | #6127, #6128, #6129 | EN REVISIÓN · 0/3 fusionados | D1 → D2 | Reconciliar §6 al integrar D1. D2 y su EKB siguen abiertos. |
 | Procesos | Formalización, validación, descriptor y aprendizaje | #6172, #6186, #6192, #6198 | PUBLICADO · d20569a2, b23725b2, ff56d6c8, 870b4ce2 | A3 para el caso de mapa | Train #6192 y #6198 COMPLETED. #6198 registra aprendizaje, sin modificar el comportamiento del Reparador. Ver §0. |
+| Calidad profesional · frente 10 | Piloto de dos devoluciones y plan de comparación | §7, casos A y B | EN REVISIÓN · sin activación | Fuentes y rúbrica de Procesos | Verificar dependencias y casos reservados antes de atribuir mejora al Creator. |
 | P5 | **Trabajo de agentes externos como ejecución del Harness**: cualquier agente/operación con carril declarado, D06 y D07; sin microcontinuación humana | Diseño #6070 aprobado / Issue #6079 | P5a #6080 PUBLICADO · P5b #6083 auditado, BORRADOR EN ESPERA por orden del dueño; P5c–d pendientes | P3, P3b, D07c.3 y P4 publicados | [Guía §1.10](consumo/carril_harness.md#110-p5--agente-externo-como-componente-p5a-diseño-6070-seguimiento-6079) · registro AGENT y resolución carril/dueño; [PASE R50178374463](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50178374463) en `d28ab0f7`: dos variantes, siete rechazos y descriptor negativo, paridad D07, 23 casos P4. [Receptor R50178374295, CONSUMED 1/1](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6079#issuecomment-7823965477), D06 LEGACY y 0 contratos de reparación D07 en esta corrida. P5a merge 483192f8, Train R50185882778 COMPLETED. P5b SHA 65e28305 (auditoría conjunta 18/12 12:22, 12/12 PG17, 5/5 guardas, receptor CONSUMED); decisión dueño 18/12 12:40: no modificar, sincronizar o publicar #6083 hasta nueva orden. No hay activación P5b ni piloto P5c acreditados. |
 | DOCX | **Documentación centralizada:** un solo árbol `docs/harness/` con `INDEX.md` generado desde el registro de componentes y el Núcleo (nunca a mano); cada componente o regla guarda en sus datos la ruta y la versión de su guía; validador determinista (sombra → exigible) que marca los huecos con su acción; migración de los documentos sueltos de /mnt/project-files al árbol | — | PENDIENTE (en paralelo, no compite con P3–P5) | P2a | Orden §9.6 |
 | R09 | Recibo SUBSCRIPTION_OBSERVED y `lf_skill_subscription_metrics_v1` | #6042 | EN REVISIÓN (después de P5) | R06 | Sincronizar y mostrar R09_BRIDGE_REGRESSION_PASS; luego el OK del dueño |
@@ -308,6 +309,40 @@ Todos aplican además el checklist de la §8.
   - Los documentos sueltos de /mnt/project-files/adaptive-harness/ se migran al árbol o quedan marcados como históricos.
 - **DOC**
   - Sigue la plantilla tipo API: encabezado; por función, firma, estado, parámetros, respuesta, errores con su acción, permisos y ciclo de vida, y ejemplos de OK y de error con la respuesta completa.
+
+### Frente 10 · Calidad profesional del entregable
+
+**Alcance del piloto del 19/12/2026.** Evaluación documental de dos solicitudes de lectura de LF sobre el mismo proceso. La pregunta es si el informe justifica su decisión y qué trabajo puede usarse. Un retorno por falta de autoridad puede ser correcto aunque el diseño todavía no sea admisible. Se preservan los veredictos históricos. Esta evaluación no sustituye la calificación del Creator ni activa un control.
+
+**Evidencia fijada.** Base `9dce774600fbef29810d0550073faf52d233407b`. [Rúbrica](../../profiles/process_architect/judges/score_rubric.md) y [fuentes del lote](../../profiles/process_architect/references/upload_batch_readback.json). En ambos casos el digest de la salida JSONB de la solicitud coincide con el paso 50 en Supabase. Las tres huellas de las salidas de skills coinciden con los recibos versionados. Los dos casos completaron 11/11 pasos. Son dos alcances de un proceso, no dos muestras independientes de mejora.
+
+- **A · Módulo** [solicitud original](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6174) y [entregable](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6194), ejecución `1EAA3F0DBC0BB13999E8DB10`. Se esperaba reconstruir el flujo y revisar obligatoriedad. El mapa identifica 7 pantallas y 16 transiciones candidatas. Faltaba concretar la pantalla. Se devolvió el caso sin inventar reglas.
+- **B · Pantalla** [solicitud original](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6175) y [entregable](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6195), ejecución `F79FFA032C404D2616236445`. Se esperaba además distinguir obligatoriedad por contexto. El mapa y la captura de 43 reglas (34 vigentes y 9 candidatas) se complementaron con 73 vínculos de campos. Los 20 obligatorios explícitos, 17 opcionales explícitos y 36 sin anulación local proceden de esos vínculos. El agregado de reglas por sí solo no determina la obligatoriedad.
+
+**Aplicación de la rúbrica.** Cada celda describe la evidencia para un diseño listo para revisión. La última columna indica qué falta para esa finalidad. Los pesos diagnósticos no sustituyen las condiciones materiales.
+
+| Dimensión | A · Módulo | B · Pantalla | Evidencia para resolver la brecha |
+|---|---|---|---|
+| Coherencia funcional | Identifica el objetivo y la falta de responsable. Queda pendiente la pantalla. | Identifica la pantalla y mantiene pendiente al responsable. | Identificar quién puede validar la reducción de recaptura y confirmar el objetivo. |
+| Cobertura | Resume el flujo. El modelo tiene cero nodos, transiciones y decisiones. | Conserva el mismo resumen y los tres conjuntos vacíos. | Contrastar las 16 transiciones con actores, inicios, finales, decisiones y salidas de excepción. Explicar cualquier exclusión. |
+| Trazabilidad | Las referencias sustentan el estado actual. La propuesta de recarga carece de vínculo directo en el mapa de evidencia. | Añade campos y recibo de pantalla. Falta enlazar cada decisión material con su regla. | Relacionar propuesta, fuente y revisión. Distinguir estado candidato de regla vigente. |
+| Excepciones | Cinco escenarios planificados, incluidos duplicado y espera agotada. | Mismos escenarios. Faltan responsable y criterio de recuperación por excepción. | Verificar rechazo, reintento y recuperación sin duplicar lotes. Mantener aparte pruebas planeadas y ejecutadas. |
+| Reutilización | Propone reutilizar TR_LOAD_REUPLOAD y preservar el historial. | Añade agrupación de errores por contexto. | Comparar alternativas, consumidores afectados y coste de cambiar la ruta. |
+| Análisis crítico | Distingue permiso de responsabilidad y declara evidencia faltante. | Acierto comprobado. La etiqueta installment_amount es opcional en IMPORT_OFFERS y obligatoria en IMPORT_INSTALLMENTS. | Resolver las reglas base de los 36 vínculos sin anulación y justificar las decisiones pendientes. |
+| Simplicidad | Propone consolidar errores y medir recargas por lote y tiempo hasta validación. | Conserva las medidas y evita agrupar por etiqueta sola. | Comparar intervenciones, tiempos y costes con la situación actual antes de afirmar mejora. |
+
+**Dictamen documental.** RETURN en ambos casos para la admisión de un diseño terminado. Es coherente con RETURN_TO_ORCHESTRATOR y la suspensión de entregas. No se identificó causal de BLOCK en las salidas revisadas. La falta de un modelo terminado no es por sí misma un defecto de una devolución. La mejora del Creator al crear expertos sigue sin medir.
+
+**Secuencia propuesta para implementar y verificar el frente 10**
+
+1. **Fijar expectativas antes de ejecutar.** El responsable del proceso determina el objetivo y el resultado esperado por caso, las fuentes permitidas, los errores críticos y cuándo corresponde devolver o bloquear. Mantener la versión de la rúbrica junto a cada caso. Las expectativas reconstruidas en este piloto son retrospectivas.
+2. **Vincular las dependencias.** Contrastar con D04, para cada exigencia, qué productor, acción, revisión y recibo la sustentan. Usar la composición del frente 06 para comprobar selección, omisión justificada y consumo efectivo. Probar que un recibo de otra ejecución se rechaza. La integración automática con D04 queda pendiente de prueba.
+3. **Comprobar hechos antes de juzgar.** Verificar por G05 la evidencia tipada aplicable y acumular todos los fallos. Contrastar las cifras con las fuentes y separar ausencia de datos de un error de criterio. Si falta una fuente indispensable, devolver indicando qué recuperar.
+4. **Evaluar el trabajo por dimensión.** Registrar expectativa, observación, fuente exacta, discrepancia, resultado y condición de corrección. Justificar toda exclusión. Aplicar la prioridad BLOCK, RETURN, PASS de la rúbrica. No admitir un diseño con errores críticos compensados por promedio.
+5. **Corregir y repetir.** Vincular cada hallazgo a una corrección o a la decisión funcional pendiente. Repetir los controles afectados, comprobar regresiones y registrar en EKB la causa verificada y su prevención. Comprobar que otro caso recupera el aprendizaje.
+6. **Medir al Creator.** Comparar dos versiones de creación en casos reservados con iguales instrucciones, fuentes, modelo y presupuesto. Incluir un diseño realizable con responsable confirmado, una devolución por evidencia insuficiente y un bloqueo por intento de exceder autoridad. Informar por caso y versión los aciertos justificados, errores críticos, omisiones y regresiones. Una mejora exige corregir una brecha reproducible conservando los controles y resultados previamente acreditados. No extrapolar a otras especialidades sin replicar la evaluación.
+
+**Cierre pendiente.** Requiere evidencia de la cadena de dependencias, un diseño completo evaluado, los casos de frontera y el comparativo reproducible. No hay puntaje de mejora del Creator acreditado por este piloto.
 
 ## 8. Checklist de auditoría (11 puntos; se aplica a cada PR)
 
