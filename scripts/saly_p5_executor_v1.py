@@ -402,7 +402,10 @@ def run_native_chat(text, *, call, consume_stage, generate_image, judge_image, l
 # Native chat composition is a separate, non-effect session. The host supplies
 # native role/image consumers; this code never calls an external model API,
 # performs a database admission, or claims a provider or delivery receipt.
+STAGE_RETRY_LIMIT = 2  # situations route: same-stage retries with the control's cause
+
 NATIVE_CHAT_ROLES = {
+    "SITUATION": "NATIVE_GPT_CREATIVE_STRATEGIST",
     "COPY": "NATIVE_GPT_COPYWRITER",
     "LANGUAGE_REVIEW": "NATIVE_GPT_UX_WRITER",
     "STRATEGY": "NATIVE_GPT_CREATIVE_STRATEGIST",
@@ -416,6 +419,7 @@ NATIVE_CHAT_ROLES = {
 # Candidate chat-only learning. The canonical request, literal copy and DS hash
 # remain unchanged; the native role receives a sealed complementary context.
 CHAT_COGNITIVE_GUIDANCE = {
+    "SITUATION": "Elige la situación del banco que mejor sirve al pedido; nombra el momento concreto, lo que la persona hace hoy y lo que siente, sin metáforas.",
     "COPY": "Evalúa distribución semántica y contribución por rol frente a retirar o integrar el apoyo. Un total de palabras alto o bajo no prueba carga cognitiva. No suprimas elegibilidad, disponibilidad ni información material.",
     "LANGUAGE_REVIEW": "Compara cada bloque con su función, redundancia y secuencia. Distingue longitud verbal de densidad visual aún no observable. Como prueba negativa, titular, complemento y condición pueden aportar información distinta aunque sumen varias líneas: no penalices por total ni certifiques la maqueta.",
     "STRATEGY": "Compara la primera lectura esperada, significado conjunto de mensaje e imagen y objeción del público; define qué aporta la escena más allá de decorar.",
@@ -492,6 +496,7 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
             checked = chain.replay(pinned)
             chain.require(checked["stage"] == "IMAGE_PROMPT" and pinned["schema"] == chain.COMPOSITION_STATE
                           and all(pinned[k] == state[k] for k in ("request","sources","prior_families","copy_history","copy_correction"))
+                          and pinned.get("situation_bank_sha256") == state.get("situation_bank_sha256")
                           and all(pinned["answers"][k] == state["answers"][k] for k in chain.ANSWER_KEYS[:3]),
                           "P5_CHAT_DELIVERY_CREATIVE_STATE_DRIFT")
             pinned_prompt = checked["result"]
@@ -551,7 +556,8 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
 
 
 def run_native_chat_session(text, *, consume_stage, generate_image=None,
-                            judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=None, prior_families=None):
+                            judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=None, prior_families=None,
+                            situations=False):
     """Compose in the owning chat using the canonical chain, without a DB carrier.
 
     The returned bytes are for the host to deliver; READY_FOR_CHAT_DELIVERY
@@ -582,13 +588,18 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
         chain.require(flexible_copy is None or type(flexible_copy) is bool, "P5_CHAT_COPY_MODE")
         if flexible_copy is None and prior_families is None:
             prior_families = []
-        state = chain.start(text, recovery=True, flexible_copy=bool(flexible_copy), prior_families=prior_families)
+        chain.require(type(situations) is bool, "P5_CHAT_SITUATIONS_MODE")
+        state = chain.start(text, recovery=True, flexible_copy=bool(flexible_copy), prior_families=prior_families,
+                            situations=situations)
         enhanced = state["schema"] == chain.COMPOSITION_STATE
         cognitive_used = 0
         art_used = 0
 
+        retries = {}
+        rejection = None
+
         def plan(previous_qa=None):
-            nonlocal cognitive_used, art_used
+            nonlocal cognitive_used, art_used, rejection
             while cognitive_used < 40:
                 pending = chain.replay(state)
                 stage = pending["stage"]
@@ -614,9 +625,26 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                     guidance=chat_cognitive_context(pending,previous_qa)
                     consumer_packet["cognitive_context"]=guidance
                     event["cognitive_context_sha256"]=guidance["sha256"]
+                if situations and rejection is not None and rejection["request_sha256"] == request["sha256"]:
+                    consumer_packet["previous_rejection"]=deepcopy(rejection)
                 response=consume_stage(consumer_packet)
                 event["response_sha256"]=chain.seal(response)["sha256"]
-                nxt=chain.answer(state,response)
+                try:
+                    nxt=chain.answer(state,response)
+                except ValueError as exc:
+                    # Harness rule on the opt-in situations route: the stage that failed is asked
+                    # again with the control's cause, within a fixed budget; then the session blocks.
+                    if not situations:
+                        raise
+                    key=(stage,request["sha256"])
+                    retries[key]=retries.get(key,0)+1
+                    event.update(state="RESPONSE_REJECTED",cause=str(exc),retry=retries[key])
+                    if retries[key] > STAGE_RETRY_LIMIT:
+                        raise
+                    rejection={"stage":stage,"request_sha256":request["sha256"],"cause":str(exc),
+                               "retry":retries[key],"max_retries":STAGE_RETRY_LIMIT}
+                    continue
+                rejection=None
                 event.update(state="RESPONSE_ACCEPTED",next_stage=nxt["stage"])
             raise ValueError("P5_CHAT_COGNITIVE_LIMIT")
 

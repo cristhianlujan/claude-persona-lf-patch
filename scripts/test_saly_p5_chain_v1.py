@@ -2159,7 +2159,7 @@ class P5RunTest(unittest.TestCase):
         out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume,
             generate_image=forbidden, judge_image=forbidden, stop_before_image=True, flexible_copy=False)
         self.assertEqual(rc, 0, (out.get("code"), out.get("terminal"), visited))
-        self.assertEqual(visited, list(executor.NATIVE_CHAT_ROLES))
+        self.assertEqual(visited, [s for s in executor.NATIVE_CHAT_ROLES if s != "SITUATION"])  # SITUATION is only on the opt-in situations route
         self.assertEqual(out["status"], "IMAGE_PROMPT_READY")
         self.assertEqual(out["state"]["answers"]["copy_response"]["copy"], authored["COPY"]["copy"])
         self.assertFalse(out["dispatch_attested"])
@@ -2215,12 +2215,11 @@ class P5RunTest(unittest.TestCase):
 
 
 
-    def test_integrated_composition_candidate(self):
-        """Real stage controls on synthetic answers; no independent cognitive result."""
+    def composition_fixture(self):
+        """Synthetic V4 composition answers shared by the V4 and V5-situation candidate tests."""
         from saly_copywriter_v1 import SLOT_LIMITS, FLEX_COPY_RESPONSE
         from saly_language_review_v1 import FLEX_REVIEW_RESPONSE
         from saly_creative_blueprint_handoff_v1 import COMPOSITION_REVIEW, observed_composition_family
-        from saly_p5_executor_v1 import run_native_chat_session
         a=self.l07_authored_fixture()
         removed={"label","kicker","badge"}
         a["COPY"]["copy"]={k:v for k,v in a["COPY"]["copy"].items() if k not in removed}
@@ -2259,6 +2258,232 @@ class P5RunTest(unittest.TestCase):
             for row in facets: row["layer_ids"]=[k for k in row["layer_ids"] if k not in removed]
         a["SPECIALIZED_REVIEW"]["composition_review"]={k:{"status":"PASS","layer_ids":["headline","scene"],
             "evidence":"Fixture contractual de "+k+"; no inspección humana.","action":"Conservar propuesta para prueba."} for k in COMPOSITION_REVIEW}
+        return a, texts
+
+    def situation_fixture(self):
+        """V5 candidate answers: the V4 fixture plus the situation fields (synthetic, not a model run)."""
+        a, texts = self.composition_fixture()
+        a["STRATEGY"].update(situation_id="SIT-GAS",
+            moment="Se acabó el balón de gas con la olla ya puesta en la hornilla.",
+            worker_today="Llama a un familiar para que le preste algo hasta el pago.",
+            feeling="Apuro y algo de vergüenza de tener que pedir.")
+        t1, t2 = a["ART_EXPLORATION_V3"]["territories"]
+        old = {t1["name"]: "El balón que no espera", t2["name"]: "El taxi que no alcanza"}
+        t1.update(name="El balón que no espera", from_title="El balón que no espera", situation_id="SIT-GAS",
+            level="SITUACION_CONCRETA", person_visible=True,
+            concept="El gas se acaba con la olla en la hornilla y se resuelve en ese mismo momento.",
+            narrative="La trabajadora vuelve del turno, cambia el balón y la cena sigue sin interrupción.",
+            moment_shown="El balón vacío junto a la olla tapada.",
+            focal_element="Las manos sobre la válvula del balón de gas.")
+        t2.update(name="El taxi que no alcanza", from_title="Deposítame ahorita, estoy en el taxi", situation_id="SIT-TAXI",
+            level="SITUACION_CONCRETA", person_visible=True,
+            concept="Al llegar a destino, el taxímetro marca más de lo que la persona lleva encima.",
+            narrative="En lugar de llamar para pedir, resuelve desde su celular y baja tranquila.",
+            moment_shown="El conductor espera mientras la persona revisa el bolsillo.",
+            focal_element="El gesto de la pasajera frente al conductor que espera.")
+        a["ART_EXPLORATION_V3"]["title_pool"] = [
+            {"title": "El balón que no espera", "situation_id": "SIT-GAS"},
+            {"title": "La olla puesta y sin gas", "situation_id": "SIT-GAS"},
+            {"title": "El taxímetro corre y no alcanza", "situation_id": "SIT-TAXI"},
+            {"title": "Deposítame ahorita, estoy en el taxi", "situation_id": "SIT-TAXI"},
+            {"title": "El último pasaje de la semana", "situation_id": "SIT-COMBI"},
+            {"title": "La fiebre no espera al quince", "situation_id": "SIT-MEDICINA"},
+            {"title": "La llamada que nadie quiere hacer", "situation_id": "SIT-LLAMADA"},
+            {"title": "Del veinte en adelante se aprieta", "situation_id": "TRV-DIA20"}]
+        sel = a["ART_SELECTION_V3"]
+        sel["selected"] = old[sel["selected"]]
+        sel["rejection_reasons"] = {old[k]: v for k, v in sel["rejection_reasons"].items()}
+        for item in sel["comparison"].values():
+            item["preferred"] = old.get(item["preferred"], item["preferred"])
+        art = a["ART_BLUEPRINT"]
+        chosen = next(t for t in (t1, t2) if t["name"] == sel["selected"])
+        art["concept"] = chosen["concept"]
+        art["exploration"] = [t1["name"], t2["name"]]
+        art["artistic_vision"]["selected"] = chosen["name"]
+        art["artistic_vision"]["territories"] = [{k: t[k] for k in ("name", "approach", "benefit", "risk", "counterfactual")}
+                                                 for t in (t1, t2)]
+        # Situation first: the situation is chosen before the copy, and the headline is born from it.
+        from saly_creative_situations_v1 import SITUATION_RESPONSE
+        a["SITUATION"] = {"schema": SITUATION_RESPONSE, "situation_id": "SIT-GAS",
+            "moment": "Se acabó el balón de gas con la olla ya puesta en la hornilla.",
+            "worker_today": "Llama a un familiar para que le preste algo hasta el pago.",
+            "feeling": "Apuro y algo de vergüenza de tener que pedir.",
+            "rationale": "Imprevisto del día, monto chico y hay que resolverlo ya."}
+        texts = dict(texts, headline="Se acabó el gas a media olla")
+        a["COPY"]["copy"] = copy.deepcopy(texts)
+        a["LANGUAGE_REVIEW"]["copy"] = copy.deepcopy(texts)
+        return a, texts
+
+    def test_situation_route_v5_candidate(self):
+        """V5 situation route through the real chain controls; answers are synthetic, not GPT."""
+        from saly_p5_executor_v1 import run_native_chat_session
+        a, _ = self.situation_fixture()
+        def consume_with(answers):
+            def consume(pending):
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            return consume
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(a), stop_before_image=True, situations=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        self.assertEqual(out["state"]["schema"], run.COMPOSITION_STATE)
+        self.assertIn("situation_bank_sha256", out["state"])
+        self.assertEqual([e["stage"] for e in out["trace"]][:4], ["SITUATION", "COPY", "LANGUAGE_REVIEW", "STRATEGY"])
+        strategy_req = run.replay({**copy.deepcopy(out["state"]), "answers": {k: v for k, v in out["state"]["answers"].items()
+                                   if k in ("copy_response", "language_review_response")}, "attempts": []})
+        self.assertEqual(strategy_req["stage"], "STRATEGY")
+        self.assertIn("situation_bank", strategy_req["request"]["payload"])
+        self.assertEqual(strategy_req["situation_context"]["payload"]["situation"]["situation_id"], "SIT-GAS")
+        # Nothing is written before the situation: the first request is SITUATION, and COPY receives it.
+        first = run.replay(run.start(REQUEST, prior_families=[], situations=True))
+        self.assertEqual(first["stage"], "SITUATION")
+        s1 = run.start(REQUEST, prior_families=[], situations=True)
+        sit = copy.deepcopy(a["SITUATION"]); sit["request_sha256"] = first["request"]["sha256"]
+        nxt = run.answer(s1, sit)
+        self.assertEqual(nxt["stage"], "COPY")
+        self.assertEqual(nxt["situation_context"]["payload"]["situation"]["moment"], a["SITUATION"]["moment"])
+        # A generic headline is refused by code; the session asks COPY again with the cause, then blocks.
+        generic = copy.deepcopy(a); generic["COPY"]["copy"]["headline"] = "Un imprevisto no espera"
+        generic["LANGUAGE_REVIEW"]["copy"]["headline"] = "Un imprevisto no espera"
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(generic), stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("SIT_COPY_HEADLINE_NOT_FROM_SITUATION", out.get("code", ""))
+        rejected = [e for e in out["trace"] if e.get("state") == "RESPONSE_REJECTED"]
+        self.assertEqual([(e["stage"], e["retry"]) for e in rejected], [("COPY", 1), ("COPY", 2), ("COPY", 3)])
+        # Self-correction: the second answer, written after reading the cause, is accepted.
+        seen = []
+        def correcting(pending):
+            src = generic if pending["stage"] == "COPY" and "previous_rejection" not in pending else a
+            seen.append((pending["stage"], pending.get("previous_rejection", {}).get("cause")))
+            r = copy.deepcopy(src[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+        out, rc = run_native_chat_session(REQUEST, consume_stage=correcting, stop_before_image=True, situations=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        self.assertIn(("COPY", "SIT_COPY_HEADLINE_NOT_FROM_SITUATION"), seen)
+        # The strategy cannot change the situation chosen first.
+        moved = copy.deepcopy(a); moved["STRATEGY"]["situation_id"] = "SIT-TAXI"
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(moved), stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("P5_STRATEGY_SITUATION_CHANGED", out.get("code", ""))
+        # V4 strategy answers without situation fields are refused on this route.
+        v4, _ = self.composition_fixture()
+        v4s = copy.deepcopy(a); v4s["STRATEGY"] = v4["STRATEGY"]
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(v4s), stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("STRATEGY_RESPONSE_FIELDS", out.get("code", ""))
+        # A V5-like calendar territory is refused even with the situation fields.
+        cal = copy.deepcopy(a)
+        cal["ART_EXPLORATION_V3"]["title_pool"].append({"title": "Una página antes", "situation_id": "TRV-YATRABAJE"})
+        cal["ART_EXPLORATION_V3"]["territories"][1].update(from_title="Una página antes", situation_id="TRV-YATRABAJE",
+            level="SITUACION_TRANSVERSAL", focal_element="La hoja del calendario que se levanta antes de tiempo.")
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(cal), stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("SIT_FOCAL_CLICHE:CL-CALENDARIO", out.get("code", ""))
+        # Selection must follow the owner's scale: a concrete situation beats a transversal one.
+        scale = copy.deepcopy(a)
+        scale["ART_EXPLORATION_V3"]["title_pool"].append({"title": "Es plata que ya trabajé", "situation_id": "TRV-YATRABAJE"})
+        scale["ART_EXPLORATION_V3"]["territories"][1].update(from_title="Es plata que ya trabajé", situation_id="TRV-YATRABAJE",
+            level="SITUACION_TRANSVERSAL", person_visible=False)
+        scale["ART_SELECTION_V3"]["selected"] = "El taxi que no alcanza"
+        scale["ART_SELECTION_V3"]["rejection_reasons"] = {"El balón que no espera": "Caso negativo: elige el nivel inferior."}
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(scale), stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("ART_SITUATION_SCALE_SELECTION", out.get("code", ""))
+        # The default V4 route is unchanged.
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(v4), stop_before_image=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        self.assertNotIn("situation_bank_sha256", out["state"])
+        print("SALY_V5_SITUATION_ROUTE: PASS; SITUATION_FIRST; GENERIC_HEADLINE_REFUSED; SELF_CORRECTION; V4_ANSWERS_REFUSED; CALENDAR_REFUSED; SCALE_ENFORCED; V4_DEFAULT_UNCHANGED")
+
+    def test_situation_compact_output_and_judge_return_to_copy(self):
+        """Shorter plan and judge, and the plan judge sending the text back to the copy (synthetic answers)."""
+        from saly_p5_executor_v1 import run_native_chat_session
+        a, _ = self.situation_fixture()
+        full = json.dumps(a["ART_BLUEPRINT"], ensure_ascii=False) + json.dumps(a["SPECIALIZED_REVIEW"], ensure_ascii=False)
+
+        def compact(answers):
+            c = copy.deepcopy(answers)
+            c["ART_BLUEPRINT"]["artistic_vision"].pop("territories")
+            for links in c["ART_BLUEPRINT"]["direction_bindings"].values():
+                for link in links:
+                    if link["layer_excerpt"] == link["source_excerpt"]:
+                        link.pop("layer_excerpt")
+            for code, facets in c["SPECIALIZED_REVIEW"]["criteria"].items():
+                c["SPECIALIZED_REVIEW"]["criteria"][code] = [
+                    {k: f[k] for k in ("id", "status", "layer_ids", "evidence")}
+                    if f["applicability"] == "APLICA" and f["status"] == "PASS" and (f["layer_ids"] or f["source_refs"]) else f
+                    for f in facets]
+            return c
+        short = compact(a)
+        shorter = json.dumps(short["ART_BLUEPRINT"], ensure_ascii=False) + json.dumps(short["SPECIALIZED_REVIEW"], ensure_ascii=False)
+        self.assertLess(len(shorter), len(full))
+
+        def consume_with(answers, log=None):
+            def consume(pending):
+                if log is not None:
+                    log.append(pending)
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            return consume
+        log = []
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(short, log), stop_before_image=True, situations=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        self.assertIn("output_compaction", next(p for p in log if p["stage"] == "ART_BLUEPRINT"))
+        self.assertIn("output_compaction", next(p for p in log if p["stage"] == "SPECIALIZED_REVIEW"))
+        # The same final prompt as with the full answers: the code filled exactly what was skipped.
+        ref, rc2 = run_native_chat_session(REQUEST, consume_stage=consume_with(a), stop_before_image=True, situations=True)
+        self.assertEqual(rc2, 0)
+        self.assertEqual(out["image_prompt"]["payload"]["prompt"], ref["image_prompt"]["payload"]["prompt"])
+
+        # The judge returns the text to the copy: a real ADJUST facet on the headline layer.
+        heads = [l["id"] for l in a["ART_BLUEPRINT"]["layers"] if l.get("copy_keys") == ["headline"]]
+        self.assertTrue(heads)
+        code = next(iter(a["SPECIALIZED_REVIEW"]["criteria"]))
+        returning = copy.deepcopy(a["SPECIALIZED_REVIEW"])
+        f0 = returning["criteria"][code][0]
+        f0.update(applicability="APLICA", phase="BLUEPRINT", status="ADJUST", layer_ids=heads,
+                  evidence="El titular no nombra el momento elegido.", action="Volver al copy y anclar el titular.")
+        returning["return_to"] = {"stage": "COPY", "criterion": code, "facet": f0["id"]}
+        fixed_head = "Sin gas y con la olla puesta"
+        rounds = {"review": 0, "copy": 0}
+
+        def judge_flow(pending):
+            st = pending["stage"]
+            if st == "SPECIALIZED_REVIEW":
+                rounds["review"] += 1
+                r = copy.deepcopy(returning if rounds["review"] == 1 else a["SPECIALIZED_REVIEW"])
+            elif st == "COPY" and pending["request"]["payload"].get("schema") == "SALY_P5_JUDGE_COPY_CORRECTION_REQUEST_V1":
+                rounds["copy"] += 1
+                self.assertEqual(pending["request"]["payload"]["judge_finding"]["evidence"], f0["evidence"])
+                c = copy.deepcopy(a["COPY"]); c["copy"]["headline"] = fixed_head
+                c["request_sha256"] = pending["request"]["payload"]["original_copy_request"]["sha256"]
+                return {"schema": "SALY_P5_COPY_CORRECTION_RESPONSE_V1", "request_sha256": pending["request"]["sha256"], "copy_response": c}
+            elif st == "LANGUAGE_REVIEW" and rounds["copy"]:
+                r = copy.deepcopy(a["LANGUAGE_REVIEW"]); r["copy"]["headline"] = fixed_head
+            else:
+                r = copy.deepcopy(a[st])
+            r["request_sha256"] = pending["request"]["sha256"]; return r
+        out, rc = run_native_chat_session(REQUEST, consume_stage=judge_flow, stop_before_image=True, situations=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        stages = [e["stage"] for e in out["trace"]]
+        self.assertEqual(stages[stages.index("SPECIALIZED_REVIEW") + 1], "COPY")
+        self.assertEqual(len(out["state"]["judge_copy_returns"]), 1)
+        self.assertEqual(out["state"]["answers"]["copy_response"]["copy"]["headline"], fixed_head)
+        self.assertEqual(run.replay(copy.deepcopy(out["state"]))["stage"], "IMAGE_PROMPT")
+        # A return to the copy must cite a facet on a text layer; a scene-only facet is refused.
+        scene = [l["id"] for l in a["ART_BLUEPRINT"]["layers"] if not l.get("copy_keys")]
+        bad = copy.deepcopy(returning); bad["criteria"][code][0]["layer_ids"] = scene[:1]
+        def bad_flow(pending):
+            r = copy.deepcopy(bad if pending["stage"] == "SPECIALIZED_REVIEW" else a[pending["stage"]])
+            r["request_sha256"] = pending["request"]["sha256"]; return r
+        out, rc = run_native_chat_session(REQUEST, consume_stage=bad_flow, stop_before_image=True, situations=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("SIT_JUDGE_RETURN_NOT_A_TEXT_LAYER", out.get("code", ""))
+        print("SALY_V5_COMPACT_AND_JUDGE_RETURN: PASS; SAME_PROMPT; JUDGE_TO_COPY; SCENE_ONLY_RETURN_REFUSED")
+
+    def test_integrated_composition_candidate(self):
+        """Real stage controls on synthetic answers; no independent cognitive result."""
+        from saly_copywriter_v1 import SLOT_LIMITS, FLEX_COPY_RESPONSE
+        from saly_language_review_v1 import FLEX_REVIEW_RESPONSE
+        from saly_creative_blueprint_handoff_v1 import COMPOSITION_REVIEW, observed_composition_family
+        from saly_p5_executor_v1 import run_native_chat_session
+        a,texts=self.composition_fixture()
         s=run.start(REQUEST,prior_families=["BANDS","EDITORIAL"])
         identity=run.chain_packet(s)["payload"]["identity"]
         self.assertEqual({k:identity["colors"][k] for k in ("lime","info_bg","info_fg","rewards_border")},

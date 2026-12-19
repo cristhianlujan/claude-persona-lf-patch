@@ -201,7 +201,7 @@ def _near_same(a,b):
 
 def request_art_concept(strategy, identity):
     require(strategy.get("state") == "STRATEGY_RESPONSE_ACCEPTED"
-            and accept_strategy(strategy_packet(strategy["brief"], [1080,1350], strategy.get("company"), strategy.get("art_direction")),strategy["strategy"]) == strategy,
+            and accept_strategy(strategy_packet(strategy["brief"], [1080,1350], strategy.get("company"), strategy.get("art_direction"), strategy.get("situation_bank")),strategy["strategy"]) == strategy,
             "ART_CONCEPT_STRATEGY_REQUIRED")
     require(strategy.get("art_direction") == identity.get("art_direction"), "ART_DIRECTION_BINDING_DRIFT")
     require(identity.get("scope") in ("CANDIDATE_MANIFEST_ONLY","RESOLVED_EXPLORATORY")
@@ -480,7 +480,7 @@ def validate_skill_accounting(response, p):
             "resource_own_words": own_words, "min_text_px": SKILL_MIN_TEXT_PX,
             "semantic_quality": "NOT_EVALUATED"}
 
-def request_art_exploration(strategy,identity,*,skills=False,prior_families=None):
+def request_art_exploration(strategy,identity,*,skills=False,prior_families=None,situations=None):
     p=request_art_concept(strategy,identity)["payload"]
     payload={**p,"schema":"SALY_ART_EXPLORATION_REQUEST_V1",
         "instruction":"Explora exactamente dos territorios distintos: narrativa, estructura visual, foco, beneficio, riesgo y contrafactual. No selecciones ganador ni construyas capas, cajas o prompts. Conserva brief e identidad.",
@@ -501,12 +501,21 @@ def request_art_exploration(strategy,identity,*,skills=False,prior_families=None
             "Explica la relación semántica entre texto e imagen, qué se entiende de un vistazo y cómo diriges la mirada. "
             "Contrasta antecedentes declarados; no repitas franjas por defecto. Considera texto sobre espacios fotográficos tranquilos o fuera de la fotografía, según la idea, y una acción editorial si conviene. "
             "No inventes métricas de atención, resultados de personas ni nuevas promesas.")
+    if situations is not None:
+        # Opt-in candidate (V5 situations): titles first, two territories from two situations.
+        from saly_creative_situations_v1 import EXPLORATION_SITUATION, SITUATION_TERRITORY_FIELDS, load_bank
+        require(skills and prior_families is not None and situations == load_bank()
+                and strategy.get("situation_bank") == situations, "ART_SITUATION_ROUTE_REQUIRED")
+        payload["situation_bank"] = deepcopy(situations)
+        payload["territory_fields"] += list(SITUATION_TERRITORY_FIELDS)
+        payload["response_fields"] += ["title_pool"]
+        payload["instruction"] += "\n" + EXPLORATION_SITUATION
     return seal(payload)
 
 def accept_art_exploration(packet,response):
     p=packet["payload"]
     skills=p.get("schema")=="SALY_ART_EXPLORATION_REQUEST_V3"
-    require(packet==request_art_exploration(p["strategy"],p["identity"],skills=skills,prior_families=p.get("composition_policy",{}).get("prior_families")),"ART_EXPLORATION_REQUEST_DRIFT")
+    require(packet==request_art_exploration(p["strategy"],p["identity"],skills=skills,prior_families=p.get("composition_policy",{}).get("prior_families"),situations=p.get("situation_bank")),"ART_EXPLORATION_REQUEST_DRIFT")
     fields(response," ".join(p["response_fields"]),"ART_EXPLORATION_RESPONSE_FIELDS")
     require(response["schema"]==("SALY_ART_EXPLORATION_RESPONSE_V3" if skills else "SALY_ART_EXPLORATION_RESPONSE_V1") and response["request_sha256"]==packet["sha256"],"ART_EXPLORATION_BINDING")
     ts=response["territories"]
@@ -531,14 +540,18 @@ def accept_art_exploration(packet,response):
     require(len({" ".join(_concept_words(t["name"])) for t in ts})==2
             and not _near_same(ts[0]["concept"],ts[1]["concept"])
             and sum(not _near_same(ts[0][k],ts[1][k]) for k in CONCEPT_AXES)>=2,"ART_CONCEPT_INSUFFICIENT_DISTINCTION")
+    if "situation_bank" in p:
+        from saly_creative_situations_v1 import accept_exploration_situations
+        accept_exploration_situations(response, p["situation_bank"])
     return seal({"state":"ART_EXPLORATION_ACCEPTED","request_sha256":packet["sha256"],
                  "response":response,"selected":None,"layers_generated":False,"effect_authority":False,
-                 **({"composition_policy": deepcopy(p["composition_policy"])} if "composition_policy" in p else {})})
+                 **({"composition_policy": deepcopy(p["composition_policy"])} if "composition_policy" in p else {}),
+                 **({"situation_bank": deepcopy(p["situation_bank"])} if "situation_bank" in p else {})})
 
 def request_art_selection(strategy,identity,exploration):
     require(isinstance(exploration,dict) and isinstance(exploration.get("payload"),dict),"ART_EXPLORATION_REQUIRED")
     skills=_skills_exploration(exploration)
-    expected=accept_art_exploration(request_art_exploration(strategy,identity,skills=skills,prior_families=exploration["payload"].get("composition_policy",{}).get("prior_families")),exploration["payload"].get("response"))
+    expected=accept_art_exploration(request_art_exploration(strategy,identity,skills=skills,prior_families=exploration["payload"].get("composition_policy",{}).get("prior_families"),situations=exploration["payload"].get("situation_bank")),exploration["payload"].get("response"))
     require(exploration==expected,"ART_EXPLORATION_DRIFT")
     if skills:
         base=request_art_selection(strategy,identity,_legacy_exploration_view(strategy,identity,exploration))["payload"]
@@ -546,7 +559,8 @@ def request_art_selection(strategy,identity,exploration):
         return seal({**base,"schema":"SALY_ART_SELECTION_REQUEST_V3","exploration":exploration,
             "knowledge":request_art_concept(strategy,identity)["payload"]["knowledge"],**guides,
             "instruction":base["instruction"]+"\n"+SKILL_SELECTION+
-                ("\nCompara la comprensión inicial, la relación texto-imagen y las familias. Si la familia aparece en antecedentes, explica por qué repetirla aporta algo al objetivo; si no, elige otra." if "composition_policy" in exploration["payload"] else ""),
+                ("\nCompara la comprensión inicial, la relación texto-imagen y las familias. Si la familia aparece en antecedentes, explica por qué repetirla aporta algo al objetivo; si no, elige otra." if "composition_policy" in exploration["payload"] else "")+
+                ("\nElige primero por la escala del dueño: una situación concreta en la que la persona se ve reflejada sin pensar gana a una situación transversal. Solo entre territorios del mismo nivel decide por los otros criterios." if "situation_bank" in exploration["payload"] else ""),
             "response_fields":base["response_fields"]+["anti_pattern_check"]})
     return seal({"schema":"SALY_ART_SELECTION_REQUEST_V1","role":"NATIVE_GPT_ART_DIRECTOR",
         "strategy":strategy,"identity":identity,"exploration":exploration,
@@ -586,6 +600,10 @@ def accept_art_selection(packet,response):
                     and not _near_same(row["risk"],row["treatment"]),"SKILL_ANTI_PATTERN_CHECK_INVALID")
         require(len({r["signal_id"] for r in check})==len(check),"SKILL_ANTI_PATTERN_CHECK_DUPLICATE")
         chosen=next(t for t in full if t["name"]==response["selected"])
+        bank=p["exploration"]["payload"].get("situation_bank")
+        if bank is not None:
+            from saly_creative_situations_v1 import reference_level
+            require(reference_level(chosen,bank)==min(reference_level(t,bank) for t in full),"ART_SITUATION_SCALE_SELECTION")
         return seal({**legacy["payload"],"decision_version":"V3","exploration_receipt":p["exploration"],
                      "selection_request_sha256":packet["sha256"],"selection_response":response,
                      "selected_skill_basis":{k:deepcopy(chosen[k]) for k in SKILL_TERRITORY_FIELDS}})
@@ -694,7 +712,7 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
     require(isinstance(strategy, dict) and strategy.get("state") == "STRATEGY_RESPONSE_ACCEPTED", "BLUEPRINT_STRATEGY_REQUIRED")
     brief = strategy["brief"]
     require("direction" not in brief, "BLUEPRINT_PREDETERMINED_LAYOUT")
-    require(accept_strategy(strategy_packet(brief, [1080, 1350], strategy.get("company"), strategy.get("art_direction")), strategy["strategy"]) == strategy, "BLUEPRINT_STRATEGY_DRIFT")
+    require(accept_strategy(strategy_packet(brief, [1080, 1350], strategy.get("company"), strategy.get("art_direction"), strategy.get("situation_bank")), strategy["strategy"]) == strategy, "BLUEPRINT_STRATEGY_DRIFT")
     require(strategy.get("art_direction") == identity.get("art_direction"), "ART_DIRECTION_BINDING_DRIFT")
     require(identity.get("art_direction") is None or advertising, "ART_DIRECTION_ADVERTISING_REQUIRED")
     require(identity.get("scope") in ("CANDIDATE_MANIFEST_ONLY", "RESOLVED_EXPLORATORY") and identity.get("effect_authority") is False, "BLUEPRINT_IDENTITY_SCOPE")

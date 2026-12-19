@@ -151,11 +151,13 @@ def chain_blueprint(packet, chain):
         written = accept_copy(p["copy_request"], chain["copy_response"])
         reviewed = accept_language_review(language_review_packet(p["copy_request"], written),
                                           chain["language_review_response"])
-        strategy_request = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"))
+        strategy_request = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"),
+                                           identity.get("situation_bank"))
     else:
         strategy_request = p["strategy_request"]
     strategy = accept_strategy(strategy_request, chain["strategy_response"])
-    er = request_art_exploration(strategy, identity, skills=True, prior_families=p.get("prior_families"))
+    er = request_art_exploration(strategy, identity, skills=True, prior_families=p.get("prior_families"),
+                                 situations=identity.get("situation_bank"))
     exploration = accept_art_exploration(er, chain["exploration_response"])
     sr = request_art_selection(strategy, identity, exploration)
     decision = accept_art_selection(sr, chain["selection_response"])

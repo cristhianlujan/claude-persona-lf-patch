@@ -1,0 +1,290 @@
+"""SALY P5 candidate: ideas that start from a validated situation, not from a metaphor.
+
+Opt-in module, not wired into the chain yet. It gives the strategist and the art
+director (Fase A) a bank of situations validated by the owner, and checks their
+answers with code:
+
+- Strategy must pick one situation of the bank and say the moment, what the person
+  does today and what they feel.
+- Fase A writes many short titles first, each tied to a situation, and only then
+  develops two territories from two different situations (research on LLM idea
+  fixation: Deng, Brucks and Toubia; Meincke, Mollick and Terwiesch).
+- A territory whose idea is a metaphor, whose focus is a category cliché, or that
+  suggests paying debts or planned expenses is rejected.
+
+No model call, no database, no effect authority.
+"""
+import json
+import re
+import unicodedata
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BANK_PATH = "sandbox_runs/saly_v04_final/saly_p5_situation_bank_v1.json"
+LEVELS = {"SITUACION_CONCRETA": 1, "SITUACION_TRANSVERSAL": 2, "METAFORA_OBJETO": 3, "METAFORA_ABSTRACTA": 4}
+ALLOWED_IDEA_LEVELS = ("SITUACION_CONCRETA", "SITUACION_TRANSVERSAL")
+# Added to the existing territory fields; focal_element, concept and narrative already exist.
+SITUATION_TERRITORY_FIELDS = ("from_title", "situation_id", "level", "moment_shown", "person_visible")
+MIN_TITLES = 8
+MAX_TITLE_WORDS = 10
+MIN_TITLE_SITUATIONS = 3
+
+STRATEGY_SITUATION = """Antes de definir qué comunicar, elige UNA situación del banco de situaciones validado (situation_bank). No inventes situaciones fuera del banco.
+Devuelve situation_id, moment (qué acaba de pasarle a la persona, en una frase concreta), worker_today (qué hace hoy para resolverlo) y feeling (qué siente en ese momento).
+La idea central nace de esa situación: el imprevisto del momento, que pasa de la noche a la mañana, es un monto chico y hay que resolverlo ya.
+Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados. Nunca sugieras usarlo para cuotas, deudas, otro préstamo ni gastos planificados."""
+
+EXPLORATION_SITUATION = """Primero escribe title_pool: al menos 8 títulos cortos (máximo 10 palabras), cada uno con el situation_id del banco del que nace. Usa al menos 3 situaciones distintas y haz que los títulos sean realmente distintos entre sí. No desarrolles todavía.
+Después desarrolla exactamente dos territorios a partir de dos títulos del pool, de dos situaciones distintas. Cada territorio declara from_title, situation_id, level, moment_shown (qué se ve que acaba de pasar) y person_visible.
+La idea es la situación, no una metáfora: level debe ser SITUACION_CONCRETA (situación de tipo MOMENTO) o SITUACION_TRANSVERSAL (situación transversal). Una metáfora solo puede ser un recurso de ejecución dentro de una situación, nunca la idea.
+El foco visual no puede ser una imagen obvia de la categoría (category_cliches). Una SITUACION_CONCRETA muestra a la persona en su momento.
+Respeta el principio del producto: nunca cuotas, deudas, otro préstamo ni gastos planificados."""
+
+
+def _norm(text):
+    text = unicodedata.normalize("NFKD", str(text).casefold())
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def _words(text):
+    return re.findall(r"\w+", _norm(text))
+
+
+def _near_same(a, b, threshold=0.6):
+    aa, bb = set(_words(a)), set(_words(b))
+    return bool(aa and bb) and len(aa & bb) / len(aa | bb) >= threshold
+
+
+def _note(x):
+    return isinstance(x, str) and 8 <= len(x.strip()) <= 600
+
+
+def _require(cond, code):
+    if not cond:
+        raise ValueError(code)
+
+
+def load_bank():
+    bank = json.loads((ROOT / BANK_PATH).read_text(encoding="utf-8"))
+    _require(bank["schema"] == "SALY_P5_SITUATION_BANK_V1" and bank["effect_authority"] is False, "SIT_BANK_SCHEMA")
+    ids = [s["id"] for s in bank["situations"]]
+    _require(len(ids) == len(set(ids)) and all(s["kind"] in ("MOMENTO", "TRANSVERSAL") for s in bank["situations"]),
+             "SIT_BANK_IDS")
+    for row in bank["category_cliches"] + bank["brand_guard"]:
+        re.compile(row["pattern"])
+    return bank
+
+
+def _by_id(bank):
+    return {s["id"]: s for s in bank["situations"]}
+
+
+def cliche_hits(text, bank):
+    t = _norm(text)
+    return [c["id"] for c in bank["category_cliches"] if re.search(c["pattern"], t)]
+
+
+def brand_hits(text, bank):
+    t = _norm(text)
+    return [g["id"] for g in bank["brand_guard"] if re.search(g["pattern"], t)]
+
+
+def accept_strategy_situation(response, bank):
+    """Check the strategy's chosen situation; return the situation row."""
+    for key in ("situation_id", "moment", "worker_today", "feeling"):
+        _require(key in response, "SIT_STRATEGY_FIELDS:" + key)
+    sit = _by_id(bank).get(response["situation_id"])
+    _require(sit is not None, "SIT_STRATEGY_NOT_IN_BANK")
+    _require(all(_note(response[k]) for k in ("moment", "worker_today", "feeling")), "SIT_STRATEGY_EMPTY")
+    text = " ".join(str(response.get(k, "")) for k in ("central_idea", "audience_hypothesis", "moment", "worker_today"))
+    hits = brand_hits(text, bank)
+    _require(not hits, "SIT_BRAND_PRINCIPLE:" + ",".join(hits))
+    return sit
+
+
+def accept_exploration_situations(response, bank):
+    """Check the title pool and the two territories; return a short receipt."""
+    by_id = _by_id(bank)
+    pool = response.get("title_pool")
+    _require(isinstance(pool, list) and len(pool) >= MIN_TITLES, "SIT_TITLE_POOL_SIZE")
+    for row in pool:
+        _require(isinstance(row, dict) and set(row) == {"title", "situation_id"}
+                 and isinstance(row["title"], str) and 1 <= len(_words(row["title"])) <= MAX_TITLE_WORDS
+                 and row["situation_id"] in by_id, "SIT_TITLE_INVALID")
+        hits = brand_hits(row["title"], bank)
+        _require(not hits, "SIT_BRAND_PRINCIPLE:" + ",".join(hits))
+    titles = [r["title"] for r in pool]
+    _require(not any(_near_same(a, b) for i, a in enumerate(titles) for b in titles[i + 1:]), "SIT_TITLES_NOT_DISTINCT")
+    _require(len({r["situation_id"] for r in pool}) >= MIN_TITLE_SITUATIONS, "SIT_TITLE_POOL_NARROW")
+    ts = response.get("territories")
+    _require(isinstance(ts, list) and len(ts) == 2, "SIT_TWO_TERRITORIES")
+    levels = []
+    for t in ts:
+        for key in ("from_title", "situation_id", "level", "moment_shown", "person_visible", "focal_element", "concept"):
+            _require(key in t, "SIT_TERRITORY_FIELDS:" + key)
+        _require(t["from_title"] in titles, "SIT_TERRITORY_NOT_FROM_POOL")
+        _require(next(r for r in pool if r["title"] == t["from_title"])["situation_id"] == t["situation_id"],
+                 "SIT_TERRITORY_TITLE_SITUATION_DRIFT")
+        _require(t["level"] in ALLOWED_IDEA_LEVELS, "SIT_IDEA_IS_METAPHOR")
+        kind = by_id[t["situation_id"]]["kind"]
+        _require((t["level"] == "SITUACION_CONCRETA") == (kind == "MOMENTO"), "SIT_LEVEL_KIND_MISMATCH")
+        _require(_note(t["moment_shown"]), "SIT_MOMENT_EMPTY")
+        _require(t["level"] != "SITUACION_CONCRETA" or t["person_visible"] is True, "SIT_CONCRETE_NEEDS_PERSON")
+        hits = cliche_hits(t["focal_element"], bank)
+        _require(not hits, "SIT_FOCAL_CLICHE:" + ",".join(hits))
+        hits = brand_hits(" ".join(str(t.get(k, "")) for k in ("concept", "narrative", "moment_shown", "from_title")), bank)
+        _require(not hits, "SIT_BRAND_PRINCIPLE:" + ",".join(hits))
+        levels.append(LEVELS[t["level"]])
+    _require(ts[0]["situation_id"] != ts[1]["situation_id"], "SIT_TERRITORIES_SAME_SITUATION")
+    return {"situations": [t["situation_id"] for t in ts], "levels": levels,
+            "pool_situations": sorted({r["situation_id"] for r in pool}), "titles": len(pool)}
+
+
+def reference_level(concept, bank):
+    """Level of an existing concept on the owner's scale, from what the code can check.
+
+    A concept tied to a bank situation takes the level of its kind; otherwise it is a
+    metaphor, with an object when its focus is a category cliché and abstract if not.
+    """
+    sid = concept.get("situation_id")
+    if sid in _by_id(bank):
+        return 1 if _by_id(bank)[sid]["kind"] == "MOMENTO" else 2
+    return 3 if cliche_hits(concept.get("focal_element", ""), bank) else 4
+
+
+def select_by_scale(territories, bank):
+    """Selection tie-break by the owner's scale: the lowest level wins; ties keep order."""
+    return min(territories, key=lambda t: reference_level(t, bank))
+
+
+# --- Situation first (owner, 19/12/2026): the situation is chosen before the copy -----
+# Strict order: SITUATION -> COPY -> LANGUAGE_REVIEW -> STRATEGY -> ... ; each stage
+# starts only after the previous one is accepted. The copy and its reviewer receive
+# the chosen situation, and the strategy keeps that same situation.
+SITUATION_REQUEST = "SALY_P5_SITUATION_REQUEST_V1"
+SITUATION_RESPONSE = "SALY_P5_SITUATION_RESPONSE_V1"
+SITUATION_FIELDS = ["schema", "request_sha256", "situation_id", "moment", "worker_today", "feeling", "rationale"]
+SITUATION_ROLE = "NATIVE_GPT_CREATIVE_STRATEGIST"
+
+SITUATION_FIRST = """Antes de que se escriba cualquier texto, elige UNA situación del banco (situation_bank) para este pedido. No inventes situaciones.
+Devuelve situation_id, moment (qué acaba de pasarle, en una frase concreta), worker_today (qué hace hoy para resolverlo), feeling (qué siente) y rationale (por qué esta situación sirve al pedido).
+Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados; nunca cuotas, deudas, otro préstamo ni gastos planificados."""
+
+COPY_FROM_SITUATION = """La situación ya fue elegida (situation). El titular nace de ese momento: nombra algo concreto de la situación (lo que pasó o lo que hace la persona), no un imprevisto genérico.
+El cuerpo, la acción y la condición siguen las reglas del contrato del copy."""
+
+REVIEW_WITH_SITUATION = """La situación ya fue elegida (situation). Si el titular no nace de esa situación o la vuelve genérica, devuelve RETURN_TO_COPY con ese hallazgo."""
+
+_STOP = set("para cuando antes despues desde hasta sobre entre donde porque aunque mientras tiene tienes".split())
+
+
+def _stems(text):
+    return {w[:5] for w in re.findall(r"[a-zñ]+", _norm(text)) if len(w) >= 4 and w not in _STOP}
+
+
+def situation_packet(copy_request, bank, seal):
+    p = copy_request["payload"]
+    return seal({"schema": SITUATION_REQUEST, "role": SITUATION_ROLE, "instruction": SITUATION_FIRST,
+                 "order": p["order"], "company": p.get("company"), "situation_bank": bank,
+                 "response_fields": list(SITUATION_FIELDS), "effect_authority": False})
+
+
+def accept_situation(packet, response, bank, seal):
+    p = packet["payload"]
+    _require(packet == seal(p) and p["schema"] == SITUATION_REQUEST and p["situation_bank"] == bank, "SIT_FIRST_PACKET")
+    _require(isinstance(response, dict) and set(response) == set(SITUATION_FIELDS), "SIT_FIRST_FIELDS")
+    _require(response["schema"] == SITUATION_RESPONSE and response["request_sha256"] == packet["sha256"], "SIT_FIRST_BINDING")
+    _require(_note(response["rationale"]), "SIT_FIRST_RATIONALE")
+    return accept_strategy_situation(response, bank)
+
+
+def situation_context(response, bank, stage, seal):
+    """Context handed to COPY, LANGUAGE_REVIEW and STRATEGY next to their own sealed request."""
+    sit = _by_id(bank)[response["situation_id"]]
+    note = {"COPY": COPY_FROM_SITUATION, "LANGUAGE_REVIEW": REVIEW_WITH_SITUATION,
+            "STRATEGY": "Conserva la situación ya elegida (mismo situation_id); precisa momento, idea central y prioridad de textos."}[stage]
+    return seal({"schema": "SALY_P5_SITUATION_CONTEXT_V1", "stage": stage, "instruction": note,
+                 "situation": {k: response[k] for k in ("situation_id", "moment", "worker_today", "feeling")},
+                 "bank_row": deepcopy_row(sit), "effect_authority": False})
+
+
+def deepcopy_row(row):
+    return json.loads(json.dumps(row))
+
+
+def accept_headline_from_situation(headline, response, bank):
+    """Code check: for a MOMENTO situation the headline must name something of that moment."""
+    sit = _by_id(bank)[response["situation_id"]]
+    if sit["kind"] != "MOMENTO":
+        return []
+    source = " ".join([response["moment"], response["worker_today"], sit["moment"], sit["today"], sit["name"]])
+    shared = sorted(_stems(headline) & _stems(source))
+    _require(bool(shared), "SIT_COPY_HEADLINE_NOT_FROM_SITUATION")
+    hits = brand_hits(headline, bank)
+    _require(not hits, "SIT_BRAND_PRINCIPLE:" + ",".join(hits))
+    return shared
+
+
+# --- Shorter plan and plan judge (owner, 19/12/2026: the run took too long) ---------
+# Measured on the owner's run 01: the plan and its judge wrote 84% of all output.
+# The model may skip what code can copy exactly; code fills it before the normal
+# controls run, so every control sees the same full answer as before.
+JUDGE_COPY_RETURN_MAX = 2
+CODE_FILLED = "Completado por código: faceta aprobada en forma compacta."
+
+BLUEPRINT_COMPACT = """Para escribir menos: puedes omitir artistic_vision.territories (el código los copia tal cual de la Fase A) y, en direction_bindings, layer_excerpt cuando sea idéntico a source_excerpt (el código lo copia)."""
+
+REVIEW_COMPACT = """Para escribir menos: en una faceta APLICA con status PASS devuelve solo id, status, layer_ids y evidence (una frase); el código completa los demás campos. Las facetas ADJUST, NOT_ASSESSABLE, INCIERTA, NO_APLICA o DIFERIDA van completas, como siempre.
+Si una falla es del texto (titular, cuerpo, acción o condición) y no del plano, añade return_to = {"stage": "COPY", "criterion": "<VIS-…>", "facet": "<id>"} citando esa faceta ADJUST; el texto vuelve al copy. Sin return_to, las fallas vuelven al plano."""
+
+
+def compact_context(stage, seal):
+    note = {"ART_BLUEPRINT": BLUEPRINT_COMPACT, "SPECIALIZED_REVIEW": REVIEW_COMPACT}[stage]
+    return seal({"schema": "SALY_P5_OUTPUT_COMPACTION_V1", "stage": stage, "instruction": note,
+                 "effect_authority": False})
+
+
+def expand_blueprint(response, exploration_response):
+    """Fill what the plan may skip; anything else is left for the normal controls."""
+    if not isinstance(response, dict):
+        return response
+    out = json.loads(json.dumps(response))
+    vision = out.get("artistic_vision")
+    if isinstance(vision, dict) and "territories" not in vision:
+        vision["territories"] = [{k: t[k] for k in ("name", "approach", "benefit", "risk", "counterfactual")}
+                                 for t in exploration_response["territories"]]
+    for links in (out.get("direction_bindings") or {}).values():
+        for link in links if isinstance(links, list) else []:
+            if isinstance(link, dict) and "layer_excerpt" not in link and "source_excerpt" in link:
+                link["layer_excerpt"] = link["source_excerpt"]
+    return out
+
+
+def expand_review(response):
+    """Expand compact PASS facets; strip and return the judge's optional return_to."""
+    if not isinstance(response, dict):
+        return response, None
+    out = json.loads(json.dumps(response))
+    ret = out.pop("return_to", None)
+    for facets in (out.get("criteria") or {}).values():
+        for i, f in enumerate(facets if isinstance(facets, list) else []):
+            if isinstance(f, dict) and set(f) == {"id", "status", "layer_ids", "evidence"} and f["status"] == "PASS":
+                facets[i] = {"id": f["id"], "applicability": "APLICA", "phase": "BLUEPRINT",
+                             "reason": CODE_FILLED, "trigger": CODE_FILLED,
+                             "evidence_required": ["Plano y brief"], "status": "PASS",
+                             "layer_ids": f["layer_ids"], "source_refs": ["brief"],
+                             "evidence": f["evidence"], "action": "Conservar."}
+    return out, ret
+
+
+def check_judge_copy_return(ret, review_response, art_response):
+    """The judge's return to the copy must cite a real ADJUST facet on a text layer."""
+    _require(isinstance(ret, dict) and set(ret) == {"stage", "criterion", "facet"} and ret["stage"] == "COPY",
+             "SIT_JUDGE_RETURN_FIELDS")
+    facets = review_response["criteria"].get(ret["criterion"])
+    _require(isinstance(facets, list), "SIT_JUDGE_RETURN_CRITERION")
+    facet = next((f for f in facets if f.get("id") == ret["facet"]), None)
+    _require(facet is not None and facet.get("status") == "ADJUST", "SIT_JUDGE_RETURN_NOT_ADJUST")
+    text_layers = {l["id"] for l in art_response["layers"] if l.get("copy_keys")}
+    _require(bool(set(facet["layer_ids"]) & text_layers), "SIT_JUDGE_RETURN_NOT_A_TEXT_LAYER")
+    return facet
