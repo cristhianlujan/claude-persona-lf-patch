@@ -1,0 +1,15 @@
+{
+  "blocking_codes": [],
+  "catch_rate": 1.0,
+  "caught": 51,
+  "controls": 2,
+  "controls_rejected_wrongly": [],
+  "invalid_cases": 51,
+  "min_cases": 20,
+  "min_catch_rate": 1,
+  "missed_examples": [],
+  "schema": "S26_ADVERSARIAL_RESULT_V1",
+  "schema_gate": true,
+  "seed_sha256": "0fe2f7beb596f660faa3fee02c7bb580579319a38c693b612729c9fcdb15913f",
+  "status": "PASS"
+}

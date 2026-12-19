@@ -312,6 +312,8 @@ Todos aplican además el checklist de la §8.
 
 ### Frente 10 · Calidad profesional del entregable
 
+**Tercer lote · comparación de aceptación, §7 de la [guía](consumo/calidad_profesional.md).** Dos revisiones S26, mismos perfiles. Ambas detectan 107/107 negativos de la batería común y conservan 7/7 controles válidos. La actual detecta además 192/192 casos textuales. En Procesos, ambas admiten las seis contradicciones y dos controles válidos. Acierto 2/8 en cada revisión. Se generaron 16 registros test-evidence/v2 del experimento. Sin comprobación privada G05 ni cálculo vivo del Núcleo. Dictamen limitado a aceptación. La mejora de generación del Creator sigue sin acreditarse.
+
 **Segundo lote de lectura · 19/12/2026.** [Adaptador](consumo/calidad_profesional.md) aplicado a A y B. Tres recibos enlazados a invocaciones por ejecución, productor y revisión. GLOBAL, ETAPA.EVALUACION y MODULO.CREATOR devolvieron 43 códigos vigentes distintos. Sin evidence_schema_version en las tres salidas. Ambos casos UNVERIFIED para el comparador. La evaluación documental permanece histórica. Falta ejecutar G05 sobre evidencia original tipada y evaluar el paquete efectivo. Las seis pruebas de Procesos en lf_test_runs pertenecen a una sola revisión f6fb8c8968a4. Ningún par reservado acreditado. El banco de 27 casos S27 B1 pertenece a BUILD_INTEGRAL_STORY_CREATOR_LF. No atribuir resultados a Profile Creator.
 
 **Primer lote aislado.** Siete pruebas sintéticas de Procesos y Reparación cubren la comparación de hechos escalares y decisiones. Los recibos y el adaptador G05 son simulados. Pendientes la conexión con Núcleo, D04 y G05 reales, la evaluación de razonamiento y la comparación entre versiones.
