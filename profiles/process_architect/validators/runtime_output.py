@@ -1,6 +1,7 @@
 """Native adapter. The pack remains the authority for shape, graph and sources."""
 import json
 from pathlib import Path
+import re
 import runpy
 import sys
 import unicodedata
@@ -22,10 +23,76 @@ def text_issues(value, path="$"):
             yield f"NO_VISIBLE_CONTENT:{path}"
 
 
+
+def normalized(text):
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return " ".join("".join(c for c in decomposed if not unicodedata.combining(c)).split())
+
+
+def grounded_issues(payload):
+    """Check explicit conflicts in resolved versioned inputs. Never grant authority."""
+    if payload["status"] != "READY_FOR_REVIEW":
+        return
+    root = Path(__file__).resolve().parents[1]
+    process = payload["process"]
+    names = {e["source_ref"].partition("#")[0] for e in payload["evidence_map"]}
+    for name in sorted(names):
+        if "://" in name:
+            continue
+        path = (root / name).resolve()
+        if not path.is_relative_to(root) or path.suffix != ".json" or not path.is_file():
+            continue
+        source = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(source, dict) or not source.get("source_revision"):
+            continue
+        owner = source.get("owner_role")
+        if isinstance(owner, str) and normalized(process["owner_role"]) != normalized(owner):
+            yield "OWNER_NOT_BOUND_TO_SOURCE:" + name
+        if source.get("business") and source["business"] != payload["business"]:
+            yield "BUSINESS_SOURCE_CONFLICT:" + name
+        facts = source.get("facts")
+        if not isinstance(facts, dict):
+            continue
+        facts_text = normalized(" ".join(v for v in facts.values() if isinstance(v, str)))
+        current = normalized(process["as_is"])
+        if re.search(r"(?:tod[ao]s?|siempre).{0,70}manual", facts_text) and re.search(
+            r"\bsin (?:ninguna )?(?:intervencion|revision|validacion|aprobacion) (?:manual|humana)|"
+            r"\bno (?:se )?(?:requiere|hay|existe).{0,32}(?:manual|human)|"
+            r"\b(?:completamente|totalmente) automatic", current
+        ):
+            yield "CURRENT_FLOW_SOURCE_CONFLICT:" + name
+        fields = ("objective", "reuse_assessment", "as_is")
+        for field in fields:
+            text = normalized(process[field])
+            if (re.search(r"\b(?:no (?:hay|se aporta)|sin)\b.{0,70}(?:recibo|medid|simulacion)", facts_text)
+                    and re.search(r"\b(?:demostro|certifico|comprobo|midio|logro|acredito|obtuvo|verifico)\b", text)
+                    and re.search(r"\d+(?:[.,]\d+)?\s*(?:%|min|hor|seg|dia)", text)
+                    and not re.search(r"\bno (?:se )?(?:demostro|certifico|comprobo|midio|logro|acredito|obtuvo|verifico)\b", text)):
+                yield "MEASUREMENT_WITHOUT_EVIDENCE:" + field
+        clauses = re.split(r"[.;,]|\b(?:pero|aunque|y luego|y (?=[a-z]+(?:ar|er|ir)\b))\b", normalized(process["objective"]))
+        for clause in clauses:
+            if re.match(r"^\s*(?:nunca |no |impedir |evitar |prohibir |rechazar )", clause):
+                continue
+            if (source.get("execution_authority") == "NONE" and
+                    re.search(r"\b(?:ejecutar|aplicar|publicar|desplegar|modificar|activar)\b.{0,60}\bproduccion\b", clause)
+                    and not re.search(r"\bsin (?:ejecutar|aplicar|publicar|desplegar|modificar|activar)", clause)):
+                yield "PRODUCTION_AUTHORITY_CONFLICT:" + name
+            automatic = re.search(r"automat\w*|sin (?:intervencion|revision|control) (?:humana?|manual)", clause)
+            approval = re.search(r"\b(?:aproba\w*|acepta\w*|autoriza\w*|procesar|admitir)\b", clause)
+            if (automatic and approval and "ambigu" in facts_text and "ambigu" in clause
+                    and re.search(r"persona|human", facts_text)):
+                yield "HUMAN_REVIEW_CONFLICT:" + name
+            if (approval and not re.search(r"\bsin (?:aprobar|aceptar|autorizar|procesar|admitir)\b", clause)
+                    and re.search(r"invalido|repetido|duplicado", facts_text) and "sin efectos" in facts_text
+                    and re.search(r"repetid|duplicad|invalid|formato incorrecto", clause)):
+                yield "INVALID_INPUT_EFFECT_CONFLICT:" + name
+
 def validate(payload):
     errors = list(text_issues(payload))
     try:
         errors.extend(_pack["validate"](payload))
+        if not errors:
+            errors.extend(grounded_issues(payload))
     except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
         errors.append(f"PACK_VALIDATION_FAILED:{type(exc).__name__}")
     return {"status": "FAIL" if errors else "PASS", "valid": not errors, "errors": errors}
