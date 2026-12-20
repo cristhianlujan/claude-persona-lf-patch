@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { resolveProfileRequiredSteps } from "./required_profile_steps.ts";
 import { verifyGithubReadback, verifyGithubWrite } from "./verified_write_evidence.ts";
 import { verifyEvolutionProofRun, verifyScopeExpansionDecision, readScopeExpansionSources, verifyScopeExpansionQualification } from "./verified_proof_evidence.ts";
-import { RECONCILE_RESOLVER, verifyPostMergeReconcile, profileContinuity } from "./verified_reconcile_evidence.ts";
+import { RECONCILE_RESOLVER, verifyPostMergeReconcile, profileContinuity, continuityNextGate } from "./verified_reconcile_evidence.ts";
 import { DOCUMENTARY_CREATOR_METHOD, verifyProcessArchitectPreflight } from "./process_architect_preflight.ts";
 import { buildReuseEvidence, publicReuseView, withTransportTelemetry, updateCandidate, updateReusePinned } from "./harness_reuse.ts";
 import { typedRefusal, typedRejection } from "./harness_typed.ts";
@@ -107,7 +107,7 @@ function baselineObservation(recorded: any[]): Record<string, unknown> | null {
   const baselineRevision = typeof payload.baseline_revision === "string" ? payload.baseline_revision.trim() : "";
   return { step_id: "baseline_read", status: row.status ?? null, evidence_ref: row.evidence_ref ?? null, observed_at: row.observed_at ?? null, baseline_revision: baselineRevision };
 }
-async function operationSnapshot(ex: any): Promise<any> {
+async function operationSnapshot(ex: any, discoverUpdateReuse = true): Promise<any> {
   const op = String(ex.operation_code ?? "");
   if (!PROFILE_OPERATIONS.has(op) || ex.target_type !== "PERFIL") throw new Error("PROFILE_OPERATION_NOT_SUPPORTED");
   const [steps, recorded, contracts, bindings, policies] = await Promise.all([
@@ -139,11 +139,14 @@ async function operationSnapshot(ex: any): Promise<any> {
     try { candidate = await rpc("lf_harness_reuse_candidate_v1", { p_execution_id: ex.execution_id, p_step_id: next.step_id }); } catch { candidate = null; }
     next.reuse_candidate = publicReuseView(candidate);
   }
-  if (next && updateReusePinned(ex)) {
+  if (discoverUpdateReuse && next && updateReusePinned(ex)) {
     const match = await updateCandidate(ex.execution_id, next.step_id, rpc);
     if (match) next.reuse_candidate = match.view;
   }
   const updateResumeReadback = op === "ACTUALIZACION_PERFIL_LF" ? {
+    ...(next?.step_id === "report_output" && recordedStepIsClean("post_merge_reconcile") ? {
+      continuity_next_gate: continuityNextGate(rec.get("post_merge_reconcile")?.evidence_payload),
+    } : {}),
     verified_clean_step_refs: Object.fromEntries(effectiveRequiredSteps
       .filter((s: any) => recordedStepIsClean(s.step_id) && contractsBy.get(s.step_id)?.status === "ACTIVE_ENFORCEMENT")
       .map((s: any) => [s.step_id, { evidence_ref: rec.get(s.step_id)?.evidence_ref, execution_order: s.execution_order }]))
@@ -433,7 +436,8 @@ Deno.serve(async (req: Request) => {
       if (!id || id.length > 180 || !/^[a-z0-9_]{2,80}$/.test(stepId) || !evidenceRef || (!evidence && reuseClaim === null)) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "STEP_EVIDENCE_INPUT_INVALID" }, 400);
       const ex = await execution(id);
       if (!ex || ex.target_type !== "PERFIL" || ex.target_repo !== REPOSITORY || !PROFILE_OPERATIONS.has(ex.operation_code)) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_EXECUTION_IDENTITY_MISMATCH" }, 409);
-      const before = await operationSnapshot(ex);
+      // Recording already reads the selected claim below. Discovery belongs to the next-step response.
+      const before = await operationSnapshot(ex, false);
       if (!before.next_step || before.next_step.step_id !== stepId) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_STEP_NOT_CURRENT", expected_step: before.next_step?.step_id ?? null, requested_step: stepId }, 409);
       const identity = ex.status === "IN_PROGRESS" && ex.manifest?.governed_caller_method === caller.method && ex.manifest?.caller_repository === caller.repository && ex.manifest?.caller_workflow_ref === caller.workflow_ref;
       if (!identity) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "STEP_EXECUTION_IDENTITY_MISMATCH" }, 409);
@@ -441,7 +445,7 @@ Deno.serve(async (req: Request) => {
         if (reuseClaim !== null) {
           const deny = (code: string) => json({outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION,
             code, execution_id: id, step_id: stepId, write_executed: false}, 409);
-          if (before.next_step.reuse_candidate?.status !== "CANDIDATE")
+          if (!updateReusePinned(ex))
             return deny("HARNESS_REUSE_CANDIDATE_NOT_CURRENT");
           const match = await updateCandidate(id, stepId, rpc);
           const built = buildReuseEvidence(match?.candidate, reuseClaim, body.judge_evidence);
@@ -592,6 +596,9 @@ Deno.serve(async (req: Request) => {
               next_action: "REFRESH_EVIDENCE", failures: ["REREAD_PROFILE_CONTINUITY"]}};
           }
           evidence = { ...(evidence ?? {}), ...continuity, ...m, manifest_sha: m.manifest_sha ?? "ABSENT_IN_PROFILE_PACK", reconciliation_disposition: reconciled.reconciliation_disposition, runtime_state_before: reconciled.runtime_state_before, runtime_state_after: reconciled.runtime_state_after, operational_state_preserved: reconciled.operational_state_preserved, automatic_impact_preserved: reconciled.automatic_impact_preserved, next_gate: reconciled.next_gate, catalog_reconciled: true, reconciliation_source: RECONCILE_RESOLVER };
+        }
+        if (stepId === "report_output" && before.continuity_next_gate) {
+          evidence = { ...evidence, next_gate: before.continuity_next_gate };
         }
         const result = await rpc("lf_record_profile_operation_step_v1", { p_execution_id: id, p_step_id: stepId, p_evidence_ref: evidenceRef, p_evidence_payload: evidence, p_actor_execution_id: id });
         const afterEx = await execution(id), after = afterEx ? await operationSnapshot(afterEx) : null;

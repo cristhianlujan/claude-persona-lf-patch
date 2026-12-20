@@ -147,3 +147,11 @@ export async function profileContinuity(input: {
     unchanged_files: incomplete || !oldFiles || !newFiles ? [] :
       [...oldFiles.keys()].filter(path => oldFiles.get(path) === newFiles.get(path)).sort()};
 }
+
+/** Report the outstanding action from step 115 without repeating reads or changing admission. */
+export function continuityNextGate(receipt: any): string | undefined {
+  const action = receipt?.profile_continuity?.next_action;
+  if (receipt?.reconciliation_source !== RECONCILE_RESOLVER || receipt.catalog_reconciled !== true ||
+      typeof action !== "string" || !action || action === "PRESERVE_VERIFIED_BINDING") return;
+  return action;
+}

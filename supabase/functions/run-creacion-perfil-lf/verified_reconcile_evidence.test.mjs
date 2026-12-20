@@ -155,3 +155,19 @@ test('same tree fetched once, changed inventory never transfers qualification',a
   assert.equal(other.qualification_granted,false);
   assert.deepEqual((await observe({moved:true})).unchanged_files,[]);
 });
+
+import {continuityNextGate, RECONCILE_RESOLVER} from './verified_reconcile_evidence.ts';
+test('report reuses verified reconciliation instead of suggesting premature activation',async()=>{
+  const receipt={catalog_reconciled:true,reconciliation_source:RECONCILE_RESOLVER,
+    next_gate:'PROFILE_RUNTIME_ACTIVATION_REQUIRED',profile_continuity:await observe({change:true,admit:false})};
+  assert.equal(continuityNextGate(receipt),'REQUALIFY_CHANGED_SCOPE');
+  assert.equal(continuityNextGate({...receipt,profile_continuity:await observe({missing:true})}),'REFRESH_EVIDENCE');
+  assert.equal(continuityNextGate({...receipt,profile_continuity:await observe({admit:false,same:true})}),'RECONCILE_ADMISSION');
+  assert.equal(receipt.next_gate,'PROFILE_RUNTIME_ACTIVATION_REQUIRED');
+});
+test('legacy and unaffected updates retain their report and need no extra lookup',async()=>{
+  const r={catalog_reconciled:true,reconciliation_source:RECONCILE_RESOLVER};
+  assert.equal(continuityNextGate(r),undefined);
+  assert.equal(continuityNextGate({...r,profile_continuity:await observe({same:true})}),undefined);
+  assert.equal(continuityNextGate({profile_continuity:await observe({change:true})}),undefined);
+});
