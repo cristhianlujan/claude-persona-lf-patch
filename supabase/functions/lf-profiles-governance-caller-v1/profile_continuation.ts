@@ -1,3 +1,4 @@
+import { verifyEvolutionProofRun } from "../run-creacion-perfil-lf/verified_proof_evidence.ts";
 import {prepareCreatorReadback,readProfileComponents} from "./component_readback.mjs";
 import {validateLfIgTransport,IG_RPC_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
 import {buildReuseEvidence,publicReuseView,withTransportTelemetry} from "../run-creacion-perfil-lf/harness_reuse.ts";
@@ -1014,10 +1015,37 @@ async function recordSkillPostWriteSteps(
              jobSteps.filter(s=>(s as Payload)?.name===name&&
                (s as Payload)?.status==="completed"&&(s as Payload)?.conclusion==="success").length!==1))
          return blocked("SKILL_POST60_EXAMPLE_QA_JOB_REQUIRED");
+     }else if(before && paths.every(p=>/^skills\/profile_creator\/operational_cases\/[a-z][a-z0-9_]*\/(?:[A-Za-z0-9_.-]+\.case\.json|runs\/[A-Za-z0-9_.-]+\.json)$/.test(p))){
+       // Test evidence is data. Use the existing signed-in-workflow measurement
+       // and require the exact measured files, profile and revision.
+       const slug=paths[0].split("/")[3];
+       const baseSha=String(input.measured_revision??"");
+       if(paths.some(p=>p.split("/")[3]!==slug)||!SHA40_RE.test(baseSha)||
+          run.head_sha!==pr.merge_commit_sha||pr.merged!==true||
+          typeof pr.merged_at!=="string"||!verifiedSet)
+         return blocked("SKILL_CASE_QA_SOURCE_MISMATCH");
+       const proof=await verifyEvolutionProofRun({
+         repository:config.repository,mode:"measure",profileSlug:slug,baseSha,
+         runId:input.test_run_id,notBefore:pr.merged_at,
+         gh:async path=>{
+           const r=await githubGet(fetchFn,api+path);
+           return r.ok?r.data:null;
+         }
+       });
+       if(!proof.ok)return blocked("SKILL_CASE_QA_PROOF_INVALID");
+       const measured=proof.evidence.proof as Payload;
+       const op=measured.operational as Payload|undefined;
+       if(op?.status!=="MEASURED"||!Array.isArray(op.problems)||op.problems.length||
+          !Array.isArray(op.unmeasured_cases)||op.unmeasured_cases.length||
+          !Array.isArray(op.unmet_checks)||!/^[0-9a-f]{64}$/.test(String(op.profile_tree_sha256??""))||
+          measured.proof_sha256!==input.measurement_sha256||
+          op.profile_tree_sha256!==input.profile_tree_sha256)
+         return blocked("SKILL_CASE_QA_MEASUREMENT_INCOMPLETE");
      }else if(run.name!=="LF S26 Native Validator Binding Regression"){
        return blocked("SKILL_POST60_TEST_RUN_NOT_VERIFIED");
      }
-     for(const path of ((child.target_code==="ACT-0043"&&child.target_path==="skills/skill_creator/SKILL.md")||
+     // A verified merge tree already covers every path at that exact QA SHA.
+     if(!(verifiedSet && pr.merged===true && run.head_sha===pr.merge_commit_sha)) for(const path of ((child.target_code==="ACT-0043"&&child.target_path==="skills/skill_creator/SKILL.md")||
                          (child.target_code==="LF_JUDGE_UPDATER"&&child.target_path==="skills/lf_judge_updater/SKILL.md"))?[]:paths){
        const p=path.split("/").map(encodeURIComponent).join("/");
        const old=await githubGet(fetchFn,api+"/contents/"+p+"?ref="+run.head_sha);
