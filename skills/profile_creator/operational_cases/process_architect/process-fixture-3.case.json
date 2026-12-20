@@ -1,0 +1,1 @@
+{"schema_version": "PROFILE_OPERATIONAL_CASE_V1", "profile_slug": "process_architect", "case_id": "process-fixture-3", "checks": [{"id": "expected_verdict", "op": "eq", "pointer": "/validator/valid", "value": false}], "source": "fixtures/happy_path/input.json PA-FIX-1", "purpose": "Offline synthetic regression of validator only; not a model run"}
