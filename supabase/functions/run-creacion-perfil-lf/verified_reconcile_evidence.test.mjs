@@ -84,3 +84,51 @@ test('no manifest and no Profile Pack ID line in the entrypoint is blocked', asy
 test('blocks: invalid target root', async () => {
   assert.deepEqual(await run(reader(), undefined, '../etc'), {ok: false, code: 'RECONCILE_TARGET_ROOT_INVALID'});
 });
+
+import {profileContinuity} from './verified_reconcile_evidence.ts';
+
+function observe({change = false, moved = false, broken = false, missing = false,
+                  admit = true, oldMode = '100644', badBinding = false, same = false} = {}) {
+  const qualified = '1'.repeat(40), old = '2'.repeat(40), fresh = '3'.repeat(40);
+  const profile = 'PERFIL-DEMO';
+  const files = [['SKILL.md',ENTRY],['manifest.json',MAN],['old.py',MAN]];
+  const binding = {profile_code: profile, repo: R, repo_path: ROOT, commit_sha: qualified,
+    readback_files: files.map(([name, sha]) => ({path: ROOT+'/'+name, commit_sha: qualified, file_sha: sha}))};
+  if (badBinding) binding.readback_files.pop();
+  return profileContinuity({profile, root:ROOT, repo:R, merged:MERGE, binding,
+    rpc: async (name, args) => {
+      if (missing) throw Error('offline');
+      assert.equal(args.p_profile_code, profile);
+      return name.includes('eligibility') ? {eligible:admit,reason:'SOURCE_DENIED'} : {admitted:admit,code:'MODE_DENIED'};
+    },
+    gh: async url => {
+      if (url.startsWith('/contents/')) return [{type:'dir', path:ROOT,
+        sha: url.endsWith(qualified) || (moved && url.endsWith('main')) || same ? old : fresh}];
+      const first = url.includes(old);
+      const list = !first && change ? [['SKILL.md',ENTRY],['manifest.json',ENTRY],['new.py',MAN]] : files;
+      return {sha:first?old:fresh, truncated:broken,tree:list.map(([path,sha]) =>
+        ({type:'blob',path,mode:first?oldMode:'100644',sha}))};
+    }});
+}
+test('verified unchanged subtree preserves evidence without granting authority',async()=>{
+  const v=await observe({same:true});
+  assert.equal(v.next_action,'PRESERVE_VERIFIED_BINDING');
+  assert.equal(v.qualification_granted,false);
+  assert.equal(v.effect_authority,false);
+});
+test('entry unchanged, addition, deletion and manifest change collected',async()=>{
+  const v=await observe({change:true,admit:false});
+  assert.equal(v.next_action,'REQUALIFY_CHANGED_SCOPE');
+  assert.deepEqual(v.changed_paths,[ROOT+'/manifest.json',ROOT+'/new.py',ROOT+'/old.py']);
+  assert.deepEqual(v.failures,['SOURCE_DENIED','GPT_NATIVE:MODE_DENIED','CLAUDE_NATIVE:MODE_DENIED']);
+});
+test('mode-only drift matters',async()=>{
+  assert.equal((await observe({oldMode:'100755'})).next_action,'REQUALIFY_CHANGED_SCOPE');
+});
+test('concurrent same-profile main drift or incomplete source never authorizes reuse',async()=>{
+  for (const opt of [{moved:true},{broken:true},{missing:true},{badBinding:true}])
+    assert.equal((await observe(opt)).next_action,'REFRESH_EVIDENCE');
+});
+test('stale admission with identical files requires reconciliation',async()=>{
+  assert.equal((await observe({admit:false,same:true})).next_action,'RECONCILE_ADMISSION');
+});

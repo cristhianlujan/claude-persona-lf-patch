@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { resolveProfileRequiredSteps } from "./required_profile_steps.ts";
 import { verifyGithubReadback, verifyGithubWrite } from "./verified_write_evidence.ts";
 import { verifyEvolutionProofRun, verifyScopeExpansionDecision, readScopeExpansionSources, verifyScopeExpansionQualification } from "./verified_proof_evidence.ts";
-import { RECONCILE_RESOLVER, verifyPostMergeReconcile } from "./verified_reconcile_evidence.ts";
+import { RECONCILE_RESOLVER, verifyPostMergeReconcile, profileContinuity } from "./verified_reconcile_evidence.ts";
 import { DOCUMENTARY_CREATOR_METHOD, verifyProcessArchitectPreflight } from "./process_architect_preflight.ts";
 import { buildReuseEvidence, publicReuseView, withTransportTelemetry } from "./harness_reuse.ts";
 import { typedRefusal, typedRejection } from "./harness_typed.ts";
@@ -22,6 +22,7 @@ const UPDATE_WORKFLOW = `${REPOSITORY}/.github/workflows/lf-customer-profile-cre
 const PROFILE_OPERATIONS = new Set(["CREACION_PERFIL_LF", "ACTUALIZACION_PERFIL_LF"]);
 const SHA40 = /^[0-9a-f]{40}$/;
 const TRUST_FIELDS = new Set([
+  "profile_continuity",
   "trusted_current_revision",
   "current_revision_resolved_by_caller",
   "declared_current_revision_ignored",
@@ -559,7 +560,23 @@ Deno.serve(async (req: Request) => {
           const m = verifiedMerge.args;
           const reconciled = await rpc("lf_profile_update_post_merge_reconcile_v1", { p_execution_id: id, p_merge_sha: m.merge_sha, p_entrypoint_sha: m.entrypoint_sha, p_manifest_sha: m.manifest_sha, p_profile_pack_id: m.profile_pack_id, p_pr_number: m.pr_number, p_actor_execution_id: id });
           if (reconciled?.outcome !== "RECONCILED") return blockedReconcile("RECONCILE_NOT_APPLIED");
-          evidence = { ...(evidence ?? {}), ...m, manifest_sha: m.manifest_sha ?? "ABSENT_IN_PROFILE_PACK", reconciliation_disposition: reconciled.reconciliation_disposition, runtime_state_before: reconciled.runtime_state_before, runtime_state_after: reconciled.runtime_state_after, operational_state_preserved: reconciled.operational_state_preserved, automatic_impact_preserved: reconciled.automatic_impact_preserved, next_gate: reconciled.next_gate, catalog_reconciled: true, reconciliation_source: RECONCILE_RESOLVER };
+          // This readback is advisory for pinned callers. Never replace the official next_gate.
+          let continuity = {};
+          try {
+            const asset = await one(`/rest/v1/lf_activos?codigo_activo=eq.${encodeURIComponent(ex.target_code)}&tipo_activo=eq.PERFIL&archived_at=is.null&select=metadata,raw_payload&limit=1`, "CONTINUITY_ASSET");
+            if (!asset) throw new Error("MISSING_ASSET");
+            if (asset.metadata?.integral_creation) {
+              continuity = {profile_continuity: await profileContinuity({
+                profile: ex.target_code, root: String(ex.manifest.target_root_path ?? ""), repo: REPOSITORY,
+                binding: asset.raw_payload?.source_binding, merged: m.merge_sha, rpc,
+                gh: (path: string) => githubJson(`https://api.github.com/repos/${REPOSITORY}${path}`, "CONTINUITY_TREE"),
+              })};
+            }
+          } catch {
+            continuity = {profile_continuity: {effect_authority: false, qualification_granted: false,
+              next_action: "REFRESH_EVIDENCE", failures: ["REREAD_PROFILE_CONTINUITY"]}};
+          }
+          evidence = { ...(evidence ?? {}), ...continuity, ...m, manifest_sha: m.manifest_sha ?? "ABSENT_IN_PROFILE_PACK", reconciliation_disposition: reconciled.reconciliation_disposition, runtime_state_before: reconciled.runtime_state_before, runtime_state_after: reconciled.runtime_state_after, operational_state_preserved: reconciled.operational_state_preserved, automatic_impact_preserved: reconciled.automatic_impact_preserved, next_gate: reconciled.next_gate, catalog_reconciled: true, reconciliation_source: RECONCILE_RESOLVER };
         }
         const result = await rpc("lf_record_profile_operation_step_v1", { p_execution_id: id, p_step_id: stepId, p_evidence_ref: evidenceRef, p_evidence_payload: evidence, p_actor_execution_id: id });
         const afterEx = await execution(id), after = afterEx ? await operationSnapshot(afterEx) : null;
