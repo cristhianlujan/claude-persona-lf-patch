@@ -134,5 +134,162 @@
     ]
   },
   "projected_contract_sha": "40d0ccfbd6d3cf3e8362f5de5478a568ff2d57a7702015673914459175c408e3",
-  "projected_revision": "14786ba3333df699d909bd16a95758559547f09bbeb137c43bff973a0309e6a2"
+  "projected_revision": "14786ba3333df699d909bd16a95758559547f09bbeb137c43bff973a0309e6a2",
+  "step_plan": [
+    {
+      "step_id": "init_execution",
+      "effect_class": "EFFECT",
+      "never_reuse": true,
+      "inputs": [
+        "REQUEST"
+      ]
+    },
+    {
+      "step_id": "router",
+      "effect_class": "DETERMINISTIC_READ",
+      "never_reuse": true,
+      "inputs": [
+        "REQUEST"
+      ]
+    },
+    {
+      "step_id": "profile_resolve",
+      "effect_class": "DETERMINISTIC_READ",
+      "never_reuse": true,
+      "inputs": [
+        "router"
+      ]
+    },
+    {
+      "step_id": "baseline_read",
+      "effect_class": "DETERMINISTIC_READ",
+      "never_reuse": true,
+      "inputs": [
+        "profile_resolve",
+        "SOURCE_REVISION"
+      ]
+    },
+    {
+      "step_id": "method_selection",
+      "effect_class": "AUTHORIZATION",
+      "never_reuse": true,
+      "inputs": [
+        "baseline_read",
+        "REQUEST"
+      ]
+    },
+    {
+      "step_id": "evolution_decision",
+      "effect_class": "AUTHORIZATION",
+      "never_reuse": true,
+      "inputs": [
+        "baseline_read",
+        "method_selection",
+        "REQUEST"
+      ]
+    },
+    {
+      "step_id": "change_scope",
+      "effect_class": "COGNITIVE_RESULT",
+      "never_reuse": false,
+      "inputs": [
+        "REQUEST",
+        "baseline_read",
+        "method_selection",
+        "evolution_decision"
+      ]
+    },
+    {
+      "step_id": "regression_plan",
+      "effect_class": "COGNITIVE_RESULT",
+      "never_reuse": false,
+      "inputs": [
+        "REQUEST",
+        "baseline_read",
+        "change_scope"
+      ]
+    },
+    {
+      "step_id": "pre_write_execution_binding_gate",
+      "effect_class": "AUTHORIZATION",
+      "never_reuse": true,
+      "inputs": [
+        "ALL_PRIOR"
+      ]
+    },
+    {
+      "step_id": "github_write",
+      "effect_class": "EFFECT",
+      "never_reuse": true,
+      "inputs": [
+        "pre_write_execution_binding_gate",
+        "change_scope"
+      ]
+    },
+    {
+      "step_id": "github_readback",
+      "effect_class": "DETERMINISTIC_READ",
+      "never_reuse": true,
+      "inputs": [
+        "github_write",
+        "CANDIDATE_TREE"
+      ]
+    },
+    {
+      "step_id": "deterministic_validation",
+      "effect_class": "DETERMINISTIC_READ",
+      "never_reuse": true,
+      "inputs": [
+        "github_readback",
+        "regression_plan",
+        "CANDIDATE_TREE"
+      ]
+    },
+    {
+      "step_id": "semantic_judge",
+      "effect_class": "AUTHORIZATION",
+      "never_reuse": true,
+      "inputs": [
+        "deterministic_validation",
+        "change_scope",
+        "CANDIDATE_TREE"
+      ]
+    },
+    {
+      "step_id": "regression_after",
+      "effect_class": "DETERMINISTIC_READ",
+      "never_reuse": true,
+      "inputs": [
+        "semantic_judge",
+        "regression_plan",
+        "CANDIDATE_TREE"
+      ]
+    },
+    {
+      "step_id": "post_merge_reconcile",
+      "effect_class": "EFFECT",
+      "never_reuse": true,
+      "inputs": [
+        "github_readback",
+        "regression_after",
+        "CANDIDATE_TREE"
+      ]
+    },
+    {
+      "step_id": "close",
+      "effect_class": "EFFECT",
+      "never_reuse": true,
+      "inputs": [
+        "ALL_PRIOR"
+      ]
+    },
+    {
+      "step_id": "report_output",
+      "effect_class": "EFFECT",
+      "never_reuse": true,
+      "inputs": [
+        "ALL_PRIOR"
+      ]
+    }
+  ]
 }

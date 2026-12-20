@@ -38,7 +38,34 @@ def verify(data):
     report.check("projection", data["projected_contract_sha"] == digest(expected)
                  and data["projected_revision"] == "14786ba3333df699d909bd16a95758559547f09bbeb137c43bff973a0309e6a2",
                  "PROJECTION_DRIFT", "Recompute the active projection against the same base.")
+    plan = data.get("step_plan", [])
+    report.check("projection", digest(plan) == "18e8ac99f234e48f236058f4cbc33dd057dcfebb163ec0f7a7543e94c5f2bbb8",
+                 "STEP_PLAN_DRIFT", "Reconcile classes and inputs against the 17 ordered steps.")
+    seen = set()
+    for row in plan:
+        name = row["step_id"]
+        report.check("scope", name not in seen and bool(row["inputs"]) and
+                     set(row["inputs"]) <= seen | {"REQUEST", "SOURCE_REVISION", "CANDIDATE_TREE", "ALL_PRIOR"},
+                     "STEP_INPUT_INVALID", f"Restore ordered upstream inputs for {name}.")
+        seen.add(name)
     report.raise_if_failed()
+
+
+def eligible(data, changed, verified):
+    """Offline only. Verified means matched by the existing identity resolver."""
+    verify(data)
+    dirty = set(changed)
+    result = set()
+    for row in data["step_plan"]:
+        name, inputs = row["step_id"], set(row["inputs"])
+        if inputs & dirty or ("ALL_PRIOR" in inputs and dirty):
+            dirty.add(name)
+        if not row["never_reuse"]:
+            if name in verified and name not in dirty:
+                result.add(name)
+            else:
+                dirty.add(name)
+    return result
 
 
 class ContractTest(unittest.TestCase):
@@ -59,3 +86,21 @@ class ContractTest(unittest.TestCase):
         self.data["projected_contract_sha"] = self.data["candidate"]["contract_sha"]
         with self.assertRaises(ValidationFailed):
             verify(self.data)
+
+
+    def test_differential(self):
+        all_steps = {r["step_id"] for r in self.data["step_plan"]}
+        self.assertEqual(eligible(self.data, {"CANDIDATE_TREE"}, all_steps),
+                         {"change_scope", "regression_plan"})
+        self.assertEqual(eligible(self.data, {"regression_plan"}, all_steps), {"change_scope"})
+        for changed in ("REQUEST", "SOURCE_REVISION", "change_scope"):
+            self.assertFalse(eligible(self.data, {changed}, all_steps))
+        self.assertFalse(eligible(self.data, set(), set()))
+        self.assertFalse(eligible(self.data, set(), {"regression_plan"}))
+
+    def test_forward_edge_and_judge_reuse_rejected(self):
+        self.data["step_plan"][0]["inputs"] = ["close"]
+        self.data["step_plan"][12]["never_reuse"] = False
+        with self.assertRaises(ValidationFailed) as result:
+            verify(self.data)
+        self.assertGreaterEqual(len(result.exception.failures), 2)
