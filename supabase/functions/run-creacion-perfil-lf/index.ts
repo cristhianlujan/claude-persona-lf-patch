@@ -2,9 +2,9 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { resolveProfileRequiredSteps } from "./required_profile_steps.ts";
 import { verifyGithubReadback, verifyGithubWrite } from "./verified_write_evidence.ts";
 import { verifyEvolutionProofRun, verifyScopeExpansionDecision, readScopeExpansionSources, verifyScopeExpansionQualification } from "./verified_proof_evidence.ts";
-import { RECONCILE_RESOLVER, verifyPostMergeReconcile } from "./verified_reconcile_evidence.ts";
+import { RECONCILE_RESOLVER, verifyPostMergeReconcile, profileContinuity, continuityNextGate } from "./verified_reconcile_evidence.ts";
 import { DOCUMENTARY_CREATOR_METHOD, verifyProcessArchitectPreflight } from "./process_architect_preflight.ts";
-import { buildReuseEvidence, publicReuseView, withTransportTelemetry } from "./harness_reuse.ts";
+import { buildReuseEvidence, publicReuseView, withTransportTelemetry, updateCandidate, updateReusePinned } from "./harness_reuse.ts";
 import { typedRefusal, typedRejection } from "./harness_typed.ts";
 import { parseContextRead, readContext, readContextIndex } from "./harness_context.ts";
 import { acquireCreatorLease, creatorLeaseOwner, durableView, leasedRecorderArgs, LEASED_RECORDER_RPC, releaseCreatorLease } from "./harness_durable.ts";
@@ -22,6 +22,7 @@ const UPDATE_WORKFLOW = `${REPOSITORY}/.github/workflows/lf-customer-profile-cre
 const PROFILE_OPERATIONS = new Set(["CREACION_PERFIL_LF", "ACTUALIZACION_PERFIL_LF"]);
 const SHA40 = /^[0-9a-f]{40}$/;
 const TRUST_FIELDS = new Set([
+  "profile_continuity",
   "trusted_current_revision",
   "current_revision_resolved_by_caller",
   "declared_current_revision_ignored",
@@ -106,7 +107,7 @@ function baselineObservation(recorded: any[]): Record<string, unknown> | null {
   const baselineRevision = typeof payload.baseline_revision === "string" ? payload.baseline_revision.trim() : "";
   return { step_id: "baseline_read", status: row.status ?? null, evidence_ref: row.evidence_ref ?? null, observed_at: row.observed_at ?? null, baseline_revision: baselineRevision };
 }
-async function operationSnapshot(ex: any): Promise<any> {
+async function operationSnapshot(ex: any, discoverUpdateReuse = true): Promise<any> {
   const op = String(ex.operation_code ?? "");
   if (!PROFILE_OPERATIONS.has(op) || ex.target_type !== "PERFIL") throw new Error("PROFILE_OPERATION_NOT_SUPPORTED");
   const [steps, recorded, contracts, bindings, policies] = await Promise.all([
@@ -138,7 +139,14 @@ async function operationSnapshot(ex: any): Promise<any> {
     try { candidate = await rpc("lf_harness_reuse_candidate_v1", { p_execution_id: ex.execution_id, p_step_id: next.step_id }); } catch { candidate = null; }
     next.reuse_candidate = publicReuseView(candidate);
   }
+  if (discoverUpdateReuse && next && updateReusePinned(ex)) {
+    const match = await updateCandidate(ex.execution_id, next.step_id, rpc);
+    if (match) next.reuse_candidate = match.view;
+  }
   const updateResumeReadback = op === "ACTUALIZACION_PERFIL_LF" ? {
+    ...(next?.step_id === "report_output" && recordedStepIsClean("post_merge_reconcile") ? {
+      continuity_next_gate: continuityNextGate(rec.get("post_merge_reconcile")?.evidence_payload),
+    } : {}),
     verified_clean_step_refs: Object.fromEntries(effectiveRequiredSteps
       .filter((s: any) => recordedStepIsClean(s.step_id) && contractsBy.get(s.step_id)?.status === "ACTIVE_ENFORCEMENT")
       .map((s: any) => [s.step_id, { evidence_ref: rec.get(s.step_id)?.evidence_ref, execution_order: s.execution_order }]))
@@ -428,12 +436,24 @@ Deno.serve(async (req: Request) => {
       if (!id || id.length > 180 || !/^[a-z0-9_]{2,80}$/.test(stepId) || !evidenceRef || (!evidence && reuseClaim === null)) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "STEP_EVIDENCE_INPUT_INVALID" }, 400);
       const ex = await execution(id);
       if (!ex || ex.target_type !== "PERFIL" || ex.target_repo !== REPOSITORY || !PROFILE_OPERATIONS.has(ex.operation_code)) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_EXECUTION_IDENTITY_MISMATCH" }, 409);
-      const before = await operationSnapshot(ex);
+      // Recording already reads the selected claim below. Discovery belongs to the next-step response.
+      const before = await operationSnapshot(ex, false);
       if (!before.next_step || before.next_step.step_id !== stepId) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_STEP_NOT_CURRENT", expected_step: before.next_step?.step_id ?? null, requested_step: stepId }, 409);
       const identity = ex.status === "IN_PROGRESS" && ex.manifest?.governed_caller_method === caller.method && ex.manifest?.caller_repository === caller.repository && ex.manifest?.caller_workflow_ref === caller.workflow_ref;
       if (!identity) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "STEP_EXECUTION_IDENTITY_MISMATCH" }, 409);
-      if (reuseClaim !== null && ex.operation_code !== "CREACION_PERFIL_LF") return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "HARNESS_REUSE_NOT_SUPPORTED" }, 400);
       if (ex.operation_code === "ACTUALIZACION_PERFIL_LF") {
+        if (reuseClaim !== null) {
+          const deny = (code: string) => json({outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION,
+            code, execution_id: id, step_id: stepId, write_executed: false}, 409);
+          if (!updateReusePinned(ex))
+            return deny("HARNESS_REUSE_CANDIDATE_NOT_CURRENT");
+          const match = await updateCandidate(id, stepId, rpc);
+          const built = buildReuseEvidence(match?.candidate, reuseClaim, body.judge_evidence);
+          if (!built.ok) return deny(built.code);
+          evidence = built.evidence;
+        } else if (evidence && ("harness_reuse" in evidence || "harness_reuse_claim" in evidence)) {
+          return json({outcome: "BLOCKED", code: "HARNESS_REUSE_CLAIM_WITH_EVIDENCE", write_executed: false}, 400);
+        }
         evidence = stripCallerTrust(evidence as Record<string, unknown>);
         if (stepId === "pre_write_execution_binding_gate") {
           const trusted = await deriveServerTrust(ex, before, body.evidence_payload as Record<string, unknown>);
@@ -559,7 +579,26 @@ Deno.serve(async (req: Request) => {
           const m = verifiedMerge.args;
           const reconciled = await rpc("lf_profile_update_post_merge_reconcile_v1", { p_execution_id: id, p_merge_sha: m.merge_sha, p_entrypoint_sha: m.entrypoint_sha, p_manifest_sha: m.manifest_sha, p_profile_pack_id: m.profile_pack_id, p_pr_number: m.pr_number, p_actor_execution_id: id });
           if (reconciled?.outcome !== "RECONCILED") return blockedReconcile("RECONCILE_NOT_APPLIED");
-          evidence = { ...(evidence ?? {}), ...m, manifest_sha: m.manifest_sha ?? "ABSENT_IN_PROFILE_PACK", reconciliation_disposition: reconciled.reconciliation_disposition, runtime_state_before: reconciled.runtime_state_before, runtime_state_after: reconciled.runtime_state_after, operational_state_preserved: reconciled.operational_state_preserved, automatic_impact_preserved: reconciled.automatic_impact_preserved, next_gate: reconciled.next_gate, catalog_reconciled: true, reconciliation_source: RECONCILE_RESOLVER };
+          // This readback is advisory for pinned callers. Never replace the official next_gate.
+          let continuity = {};
+          try {
+            const asset = await one(`/rest/v1/lf_activos?codigo_activo=eq.${encodeURIComponent(ex.target_code)}&tipo_activo=eq.PERFIL&archived_at=is.null&select=metadata,raw_payload&limit=1`, "CONTINUITY_ASSET");
+            if (!asset) throw new Error("MISSING_ASSET");
+            if (asset.metadata?.integral_creation) {
+              continuity = {profile_continuity: await profileContinuity({
+                profile: ex.target_code, root: String(ex.manifest.target_root_path ?? ""), repo: REPOSITORY,
+                binding: asset.raw_payload?.source_binding, merged: m.merge_sha, rpc,
+                gh: (path: string) => githubJson(`https://api.github.com/repos/${REPOSITORY}${path}`, "CONTINUITY_TREE"),
+              })};
+            }
+          } catch {
+            continuity = {profile_continuity: {effect_authority: false, qualification_granted: false,
+              next_action: "REFRESH_EVIDENCE", failures: ["REREAD_PROFILE_CONTINUITY"]}};
+          }
+          evidence = { ...(evidence ?? {}), ...continuity, ...m, manifest_sha: m.manifest_sha ?? "ABSENT_IN_PROFILE_PACK", reconciliation_disposition: reconciled.reconciliation_disposition, runtime_state_before: reconciled.runtime_state_before, runtime_state_after: reconciled.runtime_state_after, operational_state_preserved: reconciled.operational_state_preserved, automatic_impact_preserved: reconciled.automatic_impact_preserved, next_gate: reconciled.next_gate, catalog_reconciled: true, reconciliation_source: RECONCILE_RESOLVER };
+        }
+        if (stepId === "report_output" && before.continuity_next_gate) {
+          evidence = { ...evidence, next_gate: before.continuity_next_gate };
         }
         const result = await rpc("lf_record_profile_operation_step_v1", { p_execution_id: id, p_step_id: stepId, p_evidence_ref: evidenceRef, p_evidence_payload: evidence, p_actor_execution_id: id });
         const afterEx = await execution(id), after = afterEx ? await operationSnapshot(afterEx) : null;
