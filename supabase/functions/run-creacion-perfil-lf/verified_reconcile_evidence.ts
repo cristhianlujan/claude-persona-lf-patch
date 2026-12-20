@@ -128,7 +128,10 @@ export async function profileContinuity(input: {
     }
     return files.has(root + "/SKILL.md") ? files : null;
   };
-  const [oldFiles, newFiles] = await Promise.all([original, current].map(tree => tree ? safe(() => inventory(tree)) : null));
+  // Identical immutable tree IDs need a single inventory read. Never cache errors across operations.
+  const previousRead = original ? safe(() => inventory(original)) : null;
+  const currentRead = original === current ? previousRead : current ? safe(() => inventory(current)) : null;
+  const [oldFiles, newFiles] = await Promise.all([previousRead, currentRead]);
   if (!oldFiles || !newFiles) failures.push("FETCH_COMPLETE_PROFILE_INVENTORIES");
   else {
     if (oldFiles.size !== prior.size || [...prior].some(([p, sha]) => oldFiles.get(p)?.slice(7) !== sha))
@@ -140,5 +143,7 @@ export async function profileContinuity(input: {
   const next_action = incomplete ? "REFRESH_EVIDENCE" : delta.length ? "REQUALIFY_CHANGED_SCOPE" :
     failures.length ? "RECONCILE_ADMISSION" : "PRESERVE_VERIFIED_BINDING";
   return {...base, qualified_commit: binding.commit_sha, qualified_tree: original, merged_tree: current,
-    main_tree: main, changed_paths: delta.sort(), failures, next_action};
+    main_tree: main, changed_paths: delta.sort(), failures, next_action,
+    unchanged_files: incomplete || !oldFiles || !newFiles ? [] :
+      [...oldFiles.keys()].filter(path => oldFiles.get(path) === newFiles.get(path)).sort()};
 }

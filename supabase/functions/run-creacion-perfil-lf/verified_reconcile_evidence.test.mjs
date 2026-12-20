@@ -87,7 +87,7 @@ test('blocks: invalid target root', async () => {
 
 import {profileContinuity} from './verified_reconcile_evidence.ts';
 
-function observe({change = false, moved = false, broken = false, missing = false,
+function observe({reads = [], change = false, moved = false, broken = false, missing = false,
                   admit = true, oldMode = '100644', badBinding = false, same = false} = {}) {
   const qualified = '1'.repeat(40), old = '2'.repeat(40), fresh = '3'.repeat(40);
   const profile = 'PERFIL-DEMO';
@@ -104,6 +104,7 @@ function observe({change = false, moved = false, broken = false, missing = false
     gh: async url => {
       if (url.startsWith('/contents/')) return [{type:'dir', path:ROOT,
         sha: url.endsWith(qualified) || (moved && url.endsWith('main')) || same ? old : fresh}];
+      reads.push(url);
       const first = url.includes(old);
       const list = !first && change ? [['SKILL.md',ENTRY],['manifest.json',ENTRY],['new.py',MAN]] : files;
       return {sha:first?old:fresh, truncated:broken,tree:list.map(([path,sha]) =>
@@ -142,4 +143,15 @@ test('missing readback never replaces a verified binding or authorizes activatio
   assert.ok(v.failures.includes('REREAD_SOURCE_ELIGIBILITY'));
   for (const mode of ['GPT_NATIVE','CLAUDE_NATIVE'])
     assert.ok(v.failures.includes(mode+':REREAD_ADMISSION'));
+});
+
+test('same tree fetched once, changed inventory never transfers qualification',async()=>{
+  const reads=[];
+  const v=await observe({same:true,reads});
+  assert.equal(reads.length,1);
+  assert.equal(v.unchanged_files.length,3);
+  const other=await observe({change:true});
+  assert.deepEqual(other.unchanged_files,[ROOT+'/SKILL.md']);
+  assert.equal(other.qualification_granted,false);
+  assert.deepEqual((await observe({moved:true})).unchanged_files,[]);
 });

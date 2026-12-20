@@ -7,6 +7,8 @@
     "sandbox/lf_contract_gate_test/changesets/lf-profile-update-continuity-v1.json": "CHANGESET_MANIFEST",
     "supabase/functions/run-creacion-perfil-lf/index.ts": "SUPABASE_FUNCTION",
     "supabase/functions/run-creacion-perfil-lf/verified_reconcile_evidence.ts": "SUPABASE_FUNCTION",
-    "supabase/functions/run-creacion-perfil-lf/verified_reconcile_evidence.test.mjs": "SUPABASE_FUNCTION"
+    "supabase/functions/run-creacion-perfil-lf/verified_reconcile_evidence.test.mjs": "SUPABASE_FUNCTION",
+    "supabase/functions/run-creacion-perfil-lf/harness_reuse.test.mjs": "SUPABASE_FUNCTION",
+    "supabase/functions/run-creacion-perfil-lf/harness_reuse.ts": "SUPABASE_FUNCTION"
   }
 }

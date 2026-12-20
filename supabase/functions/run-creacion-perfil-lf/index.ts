@@ -4,7 +4,7 @@ import { verifyGithubReadback, verifyGithubWrite } from "./verified_write_eviden
 import { verifyEvolutionProofRun, verifyScopeExpansionDecision, readScopeExpansionSources, verifyScopeExpansionQualification } from "./verified_proof_evidence.ts";
 import { RECONCILE_RESOLVER, verifyPostMergeReconcile, profileContinuity } from "./verified_reconcile_evidence.ts";
 import { DOCUMENTARY_CREATOR_METHOD, verifyProcessArchitectPreflight } from "./process_architect_preflight.ts";
-import { buildReuseEvidence, publicReuseView, withTransportTelemetry } from "./harness_reuse.ts";
+import { buildReuseEvidence, publicReuseView, withTransportTelemetry, updateCandidate, updateReusePinned } from "./harness_reuse.ts";
 import { typedRefusal, typedRejection } from "./harness_typed.ts";
 import { parseContextRead, readContext, readContextIndex } from "./harness_context.ts";
 import { acquireCreatorLease, creatorLeaseOwner, durableView, leasedRecorderArgs, LEASED_RECORDER_RPC, releaseCreatorLease } from "./harness_durable.ts";
@@ -138,6 +138,10 @@ async function operationSnapshot(ex: any): Promise<any> {
     let candidate: unknown = null;
     try { candidate = await rpc("lf_harness_reuse_candidate_v1", { p_execution_id: ex.execution_id, p_step_id: next.step_id }); } catch { candidate = null; }
     next.reuse_candidate = publicReuseView(candidate);
+  }
+  if (next && updateReusePinned(ex)) {
+    const match = await updateCandidate(ex.execution_id, next.step_id, rpc);
+    if (match) next.reuse_candidate = match.view;
   }
   const updateResumeReadback = op === "ACTUALIZACION_PERFIL_LF" ? {
     verified_clean_step_refs: Object.fromEntries(effectiveRequiredSteps
@@ -433,8 +437,19 @@ Deno.serve(async (req: Request) => {
       if (!before.next_step || before.next_step.step_id !== stepId) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_OPERATION_STEP_NOT_CURRENT", expected_step: before.next_step?.step_id ?? null, requested_step: stepId }, 409);
       const identity = ex.status === "IN_PROGRESS" && ex.manifest?.governed_caller_method === caller.method && ex.manifest?.caller_repository === caller.repository && ex.manifest?.caller_workflow_ref === caller.workflow_ref;
       if (!identity) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "STEP_EXECUTION_IDENTITY_MISMATCH" }, 409);
-      if (reuseClaim !== null && ex.operation_code !== "CREACION_PERFIL_LF") return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "HARNESS_REUSE_NOT_SUPPORTED" }, 400);
       if (ex.operation_code === "ACTUALIZACION_PERFIL_LF") {
+        if (reuseClaim !== null) {
+          const deny = (code: string) => json({outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION,
+            code, execution_id: id, step_id: stepId, write_executed: false}, 409);
+          if (before.next_step.reuse_candidate?.status !== "CANDIDATE")
+            return deny("HARNESS_REUSE_CANDIDATE_NOT_CURRENT");
+          const match = await updateCandidate(id, stepId, rpc);
+          const built = buildReuseEvidence(match?.candidate, reuseClaim, body.judge_evidence);
+          if (!built.ok) return deny(built.code);
+          evidence = built.evidence;
+        } else if (evidence && ("harness_reuse" in evidence || "harness_reuse_claim" in evidence)) {
+          return json({outcome: "BLOCKED", code: "HARNESS_REUSE_CLAIM_WITH_EVIDENCE", write_executed: false}, 400);
+        }
         evidence = stripCallerTrust(evidence as Record<string, unknown>);
         if (stepId === "pre_write_execution_binding_gate") {
           const trusted = await deriveServerTrust(ex, before, body.evidence_payload as Record<string, unknown>);
