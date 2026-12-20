@@ -132,3 +132,14 @@ test('concurrent same-profile main drift or incomplete source never authorizes r
 test('stale admission with identical files requires reconciliation',async()=>{
   assert.equal((await observe({admit:false,same:true})).next_action,'RECONCILE_ADMISSION');
 });
+
+test('missing readback never replaces a verified binding or authorizes activation',async()=>{
+  const v=await observe({broken:true, missing:true});
+  assert.equal(v.next_action,'REFRESH_EVIDENCE');
+  assert.equal(v.effect_authority,false);
+  assert.equal(v.qualification_granted,false);
+  assert.ok(v.failures.includes('FETCH_COMPLETE_PROFILE_INVENTORIES'));
+  assert.ok(v.failures.includes('REREAD_SOURCE_ELIGIBILITY'));
+  for (const mode of ['GPT_NATIVE','CLAUDE_NATIVE'])
+    assert.ok(v.failures.includes(mode+':REREAD_ADMISSION'));
+});
