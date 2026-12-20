@@ -309,6 +309,24 @@ def build_close_steps(slug, merge, commit, compare_run, manifest_sha, entry_sha,
     ]
 
 
+def continuity_readback(slug, base, candidate, merge):
+    """Compare the complete profile subtree at close, including modes and deletions."""
+    path = f"profiles/{slug}"
+    main = run(["git", "rev-parse", "origin/main"])
+    trees = {name: run(["git", "rev-parse", "--verify", f"{ref}:{path}"])
+             for name, ref in (("baseline", base), ("candidate", candidate),
+                               ("merged", merge), ("current", main))}
+    failures = []
+    if trees["merged"] != trees["candidate"]:
+        failures.append("POST_MERGE_PROFILE_DIR_DIFFERS_FROM_CANDIDATE")
+    if trees["current"] != trees["merged"]:
+        failures.append("PROFILE_MAIN_MOVED_REBIND_CURRENT_PROFILE_BEFORE_CLOSE")
+    changed = run(["git", "diff", "--no-renames", "--name-only", "-z", base, merge, "--", path])
+    return {"trees": trees, "observed_main": main,
+            "changed_paths": changed.rstrip("\0").split("\0") if changed else [],
+            "failures": failures}
+
+
 def tree_files(rev, slug):
     out = run(["git", "ls-tree", "-r", rev, f"profiles/{slug}"])
     return [{"path": l.split("\t")[1], "blob_sha": l.split()[2]} for l in out.splitlines()]
@@ -1263,8 +1281,10 @@ def main(argv=None):
                 merged_pr = gh.api(f"pulls/{st['pr']}")
                 if not merged_pr.get("merged") or merged_pr.get("merge_commit_sha") != merge:
                     raise Stop("NATIVE_UPDATE_MERGE_RECEIPT_MISMATCH")
-            if run(["git", "ls-tree", "-r", merge, f"profiles/{slug}"]) != run(["git", "ls-tree", "-r", commit, f"profiles/{slug}"]):
-                raise Stop("POST_MERGE_PROFILE_DIR_DIFFERS_FROM_CANDIDATE")
+            st["continuity_readback"] = continuity_readback(slug, base, commit, merge)
+            save()
+            if st["continuity_readback"]["failures"]:
+                raise Stop(",".join(st["continuity_readback"]["failures"]))
             manifest = json.loads(run(["git", "show", f"{merge}:profiles/{slug}/manifest.json"]))
             tree = {f["path"]: f["blob_sha"] for f in tree_files(merge, slug)}
             cs = build_close_steps(slug, merge, commit, st["compare_run"], tree.get(f"profiles/{slug}/manifest.json"), tree.get(f"profiles/{slug}/SKILL.md"), manifest.get("profile_pack_id"), manifest.get("runtime", "NO_HABILITADO"), st.get("matrix_receipt"), st.get("pr"))

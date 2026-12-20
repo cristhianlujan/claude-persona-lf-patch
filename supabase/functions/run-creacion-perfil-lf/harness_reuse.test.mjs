@@ -77,3 +77,37 @@ test('telemetry keeps worker and judge apart; a reused build has zero worker cal
   assert.deepEqual(f.worker, {tokens_in: 900, tokens_out: 1200, model_calls: 1});
   assert.equal(f.reused, false);
 });
+
+import {updateCandidate} from './harness_reuse.ts';
+test('updater reads only the current execution and step and requires a new judge', async()=>{
+  const read = async(name,args)=>{
+    assert.equal(name,'lf_harness_reuse_candidate_v1');
+    assert.deepEqual(args,{p_execution_id:'EXEC-U2',p_step_id:'sample'});
+    return candidate;
+  };
+  const match=await updateCandidate('EXEC-U2','sample',read);
+  assert.deepEqual(match.view.claim,claim);
+  assert.equal(buildReuseEvidence(match.candidate,claim,null).ok,false);
+  assert.equal(buildReuseEvidence(match.candidate,claim,judge).ok,true);
+  const later=await updateCandidate('EXEC-U2','sample',async()=>({...candidate, claim:{...claim,source_attempt_id:619}}));
+  assert.equal(buildReuseEvidence(later.candidate,claim,judge).ok,false);
+});
+test('no synthetic reuse on lookup failure, same run, missing identity or refused scope',async()=>{
+  for(const result of [null,{status:'NO_CANDIDATE',reason:'NOT_IN_PILOT_SCOPE'},
+    {...candidate,source_execution_id:'EXEC-U2'}, {...candidate,source_execution_id:null},
+    {...candidate,judge_required:false},{...candidate,evidence_payload:null}])
+    assert.equal(await updateCandidate('EXEC-U2','sample',async()=>result),null);
+  assert.equal(await updateCandidate('EXEC-U2','sample',async()=>{throw Error('offline')}),null);
+});
+
+import {updateReusePinned} from './harness_reuse.ts';
+test('unversioned past updates do not perform extra reuse reads',()=>{
+  const ex={operation_code:'ACTUALIZACION_PERFIL_LF',status:'IN_PROGRESS',
+    manifest:{contract_sha:null,router_semantic_receipt_sha256:'a'.repeat(64)}};
+  assert.equal(updateReusePinned(ex),false);
+  ex.manifest.contract_sha='b'.repeat(64);
+  assert.equal(updateReusePinned(ex),true);
+  assert.equal(updateReusePinned({...ex,status:'COMPLETED'}),false);
+  assert.equal(updateReusePinned({...ex,operation_code:'CREACION_PERFIL_LF'}),false);
+  assert.equal(updateReusePinned({...ex,manifest:{contract_sha:ex.manifest.contract_sha}}),false);
+});
