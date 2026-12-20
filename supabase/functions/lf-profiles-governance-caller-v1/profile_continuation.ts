@@ -353,8 +353,80 @@ async function githubGet(fetchFn: Fetcher, path: string): Promise<{ ok: boolean;
 // The skill child execution needs the same trusted starting context a Profile Update init execution gets:
 // the current main revision and the exact target blob. They are resolved here, from GitHub, and any value the
 // request supplied under the reserved key is discarded.
+// Exact file set. Only complete immutable trees can prove absence.
+type SkillFile = {path:string; blob_sha:string|null};
+function skillPaths(raw:unknown, target:string): string[]|null {
+  if (!Array.isArray(raw) || !raw.length || raw.length>20 || raw[0]!==target) return null;
+  const prefix=target.split("/").slice(0,3).join("/")+"/";
+  const seen:string[]=[];
+  for (const path of raw) {
+    if (typeof path!=="string" || !path.startsWith(prefix) || !path.startsWith("skills/profile_creator/") ||
+        !SKILL_UPDATE_TARGET_PATH_RE.test(path) || path.includes("..") || path.split("/").some(p=>p.startsWith(".")) ||
+        path.toLowerCase()==="skills/profile_creator/validators/validate_candidate_depth.py") return null;
+    const key=path.toLowerCase();
+    if (seen.some(p=>key===p || p.startsWith(key+"/") || key.startsWith(p+"/"))) return null;
+    seen.push(key);
+  }
+  return raw as string[];
+}
+async function readSkillFiles(fetchFn:Fetcher,api:string,rev:string,paths:string[]):Promise<SkillFile[]|null> {
+  const commit=await githubGet(fetchFn,api+"/git/commits/"+rev);
+  const data=commit.data as Payload|null;
+  const root=String((data?.tree as Payload)?.sha??"");
+  if(!commit.ok||data?.sha!==rev||!SHA40_RE.test(root))return null;
+  const cache=new Map<string,Payload[]>();
+  const result:SkillFile[]=[];
+  for(const path of paths) {
+    const parts=path.split("/");
+    let sha=root, blob:string|null=null;
+    for(let i=0;i<parts.length;i++){
+      let entries=cache.get(sha);
+      if(!entries){
+        const r=await githubGet(fetchFn,api+"/git/trees/"+sha);
+        const d=r.data as Payload|null;
+        if(!r.ok||d?.sha!==sha||d.truncated!==false||!Array.isArray(d.tree)||
+           d.tree.some(x=>!x||typeof x.path!=="string"||!SHA40_RE.test(String(x.sha??""))))return null;
+        entries=d.tree as Payload[];
+        cache.set(sha,entries);
+      }
+      const matches=entries.filter(e=>String(e.path).toLowerCase()===parts[i].toLowerCase());
+      if(!matches.length){if(i<2)return null;break;}
+      const e=matches[0];
+      if(matches.length!==1||e.path!==parts[i])return null;
+      if(i===parts.length-1){
+        if(e.type!=="blob"||e.mode!=="100644")return null;
+        blob=String(e.sha);
+      }else{
+        if(e.type!=="tree")return null;
+        sha=String(e.sha);
+      }
+    }
+    result.push({path,blob_sha:blob});
+  }
+  return result;
+}
+function sameSkillFiles(a:SkillFile[]|null,b:SkillFile[]):boolean{
+  return !!a && a.length===b.length && a.every((v,i)=>v.path===b[i].path && v.blob_sha===b[i].blob_sha);
+}
+async function verifySkillFiles(fetchFn:Fetcher,api:string,rev:string,plan:Payload[],before:SkillFile[]){
+  const after=await readSkillFiles(fetchFn,api,rev,before.map(f=>f.path));
+  if(!after || after.length!==plan.length)return null;
+  for(const [i,f] of after.entries()){
+    if(!f.blob_sha||f.blob_sha===before[i].blob_sha||plan[i].path!==f.path)return null;
+    const res=await githubGet(fetchFn,api+"/git/blobs/"+f.blob_sha);
+    const b=res.data as Payload|null;
+    if(!res.ok||b?.sha!==f.blob_sha||b.encoding!=="base64"||typeof b.content!=="string"||b.content.length>500000)return null;
+    try{
+      const bytes=Uint8Array.from(atob(b.content.replace(/\s/g,"")),c=>c.charCodeAt(0));
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),n=>n.toString(16).padStart(2,"0")).join("");
+      if(hash!==plan[i].content_sha256)return null;
+    }catch{return null;}
+  }
+  return after;
+}
+
 async function trustedSkillContext(
-  config: Config, fetchFn: Fetcher, skillCode: string, targetCode: unknown, targetPath: string, callerIdentity: CallerIdentity | undefined,
+  config: Config, fetchFn: Fetcher, skillCode: string, targetCode: unknown, targetPath: string, callerIdentity: CallerIdentity | undefined, related?: unknown,
 ): Promise<{ context?: Payload; error?: Response }> {
   if (!callerIdentity) return { error: blocked("PROFILE_SKILL_CALLER_IDENTITY_MISSING", 500) };
   const validTargetPath = skillCode === "SKILL_UPDATE_APPLY"
@@ -366,11 +438,22 @@ async function trustedSkillContext(
   const ref = await githubGet(fetchFn, `/repos/${config.repository}/git/ref/heads/main`);
   const mainSha = String(((ref.data as Payload | null)?.object as Payload | undefined)?.sha ?? "").toLowerCase();
   if (!ref.ok || !SHA40_RE.test(mainSha)) return { error: blocked("PROFILE_SKILL_MAIN_REVISION_UNRESOLVED", 502) };
-  const encoded = targetPath.split("/").map(encodeURIComponent).join("/");
-  const target = await githubGet(fetchFn, `/repos/${config.repository}/contents/${encoded}?ref=${mainSha}`);
-  if (!target.ok || !target.data || Array.isArray(target.data)) return { error: blocked("PROFILE_SKILL_EXACT_TARGET_FILE_REQUIRED", 409) };
-  const blob = String((target.data as Payload).sha ?? "").toLowerCase();
-  if (!SHA40_RE.test(blob)) return { error: blocked("PROFILE_SKILL_TARGET_BLOB_UNRESOLVED", 502) };
+  let fileSet:SkillFile[]|null=null;
+  let blob:string|null;
+  if(related!==undefined){
+    const paths=skillPaths(related,targetPath);
+    if(skillCode!=="SKILL_UPDATE_APPLY"||targetCode!=="ACT-0045"||!paths)
+      return {error:blocked("SKILL_RELATED_PATHS_INVALID",400)};
+    fileSet=await readSkillFiles(fetchFn,"/repos/"+config.repository,mainSha,paths);
+    if(!fileSet)return {error:blocked("SKILL_RELATED_TREE_UNVERIFIED",409)};
+    blob=fileSet[0].blob_sha;
+  }else{
+    const encoded = targetPath.split("/").map(encodeURIComponent).join("/");
+    const target = await githubGet(fetchFn, `/repos/${config.repository}/contents/${encoded}?ref=${mainSha}`);
+    if (!target.ok || !target.data || Array.isArray(target.data)) return { error: blocked("PROFILE_SKILL_EXACT_TARGET_FILE_REQUIRED", 409) };
+    blob = String((target.data as Payload).sha ?? "").toLowerCase();
+    if (!SHA40_RE.test(blob)) return { error: blocked("PROFILE_SKILL_TARGET_BLOB_UNRESOLVED", 502) };
+  }
   let githubOwner: Payload | null = null;
   if (skillCode === "SKILL_UPDATE_APPLY") {
     // Currentness is read from the exact same GitHub main tree as target_blob_sha.
@@ -420,7 +503,7 @@ async function trustedSkillContext(
     githubOwner = { asset_code: targetCode, root_path: root,
       readme_path: readmePath, readme_blob_sha: readmeSha, main_sha: mainSha };
   }
-  return { context: { main_sha: mainSha, target_blob_sha: blob, caller: { ...callerIdentity },
+  return { context: { main_sha: mainSha, target_blob_sha: blob, ...(fileSet?{file_set:fileSet}:{}), caller: { ...callerIdentity },
     ...(githubOwner ? { github_owner: githubOwner } : {}) } };
 }
 
@@ -607,7 +690,7 @@ async function invokeSkill(e: Execution, body: Payload, config: Config, fetchFn:
     if(resolved.error)return resolved.error;
     skillInput={...cleanInput,_trusted:resolved.context};
   } else if (typeof cleanInput.target_path === "string") {
-    const resolved = await trustedSkillContext(config, fetchFn, skill, cleanInput.target_code, cleanInput.target_path, callerIdentity);
+    const resolved = await trustedSkillContext(config, fetchFn, skill, cleanInput.target_code, cleanInput.target_path, callerIdentity, cleanInput.related_paths);
     if (resolved.error) return resolved.error;
     skillInput = { ...cleanInput, _trusted: resolved.context };
   }
@@ -734,7 +817,8 @@ async function recordSkillPostWriteSteps(
    return blocked("SKILL_POST60_PREWRITE_LEDGER_INCOMPLETE");
  const gate=existing.find(r=>r.step_id==="pre_write_execution_binding_gate")?.evidence_payload as Payload|undefined;
  const plan=gate?.write_plan;
- const expected=Array.isArray(plan)&&plan.length===1?(plan[0] as Payload):null;
+ const before=Array.isArray(child.manifest?.update_file_set)?child.manifest.update_file_set as SkillFile[]:null;
+ const expected=Array.isArray(plan)&&plan.length===(before?.length??1)?(plan[0] as Payload):null;
  if(!expected||expected.path!==child.target_path||
    typeof expected.content_sha256!=="string"||
    !/^[0-9a-f]{64}$/.test(expected.content_sha256)||
@@ -776,8 +860,9 @@ async function recordSkillPostWriteSteps(
    const owner=await githubGet(fetchFn,api+"/contents/"+
      rootPath+"/README.md?ref="+mainSha);
    const prov=child.manifest?.owner_provenance as Payload|undefined;
-   if(!source.ok||!owner.ok||
-      (source.data as Payload)?.sha!==gate?.source_blob_sha||
+   if(!owner.ok||
+      (before ? !sameSkillFiles(await readSkillFiles(fetchFn,api,mainSha,before.map(f=>f.path)),before)
+              : !source.ok||(source.data as Payload)?.sha!==gate?.source_blob_sha)||
       (owner.data as Payload)?.sha!==prov?.readme_blob_sha)
      return blocked("SKILL_POST60_BASELINE_OR_OWNER_DRIFT");
  }
@@ -801,7 +886,21 @@ async function recordSkillPostWriteSteps(
    return blocked("SKILL_POST60_PR_FILE_SCOPE_UNPROVEN",502);
  const paths=files.data.map(v=>String((v as Payload).filename??""));
  const root=child.target_path.split("/").slice(0,-1).join("/");
- if(!paths.includes(child.target_path)||paths.some(p=>
+ let verifiedSet:SkillFile[]|null=null;
+ if(before){
+   if(!Array.isArray(plan)||!skillPaths(before.map(f=>f.path),child.target_path)||
+      pr.changed_files!==before.length||paths.length!==before.length||
+      before.some(f=>!(files.data as Payload[]).some(row=>row.filename===f.path&&
+        row.status===(f.blob_sha===null?"added":"modified"))))
+     return blocked("SKILL_BATCH_DIFF_MISMATCH");
+   verifiedSet=await verifySkillFiles(fetchFn,api,headSha,plan as Payload[],before);
+   if(!verifiedSet)return blocked("SKILL_BATCH_HASH_MISMATCH");
+   if(pr.merged===true){
+     const merged=String(pr.merge_commit_sha??"");
+     if(!SHA40_RE.test(merged)||!sameSkillFiles(await readSkillFiles(fetchFn,api,merged,before.map(f=>f.path)),verifiedSet))
+       return blocked("SKILL_BATCH_MERGE_READBACK_FAILED");
+   }
+ }else if(!paths.includes(child.target_path)||paths.some(p=>
     p!==child.target_path&&!(p.startsWith(root+"/")&&
       /^test_[A-Za-z0-9_.-]+\.py$/.test(p.slice(root.length+1)))))
    return blocked("SKILL_POST60_PR_SCOPE_EXCEEDED");
@@ -948,6 +1047,7 @@ async function recordSkillPostWriteSteps(
        return blocked("SKILL_POST60_CLOSE_NOT_AUTHORIZED");
    }
    const attested:Payload={...input,
+     ...(verifiedSet?{verified_file_set:verifiedSet,rollback_files:before}:{}),
      pr_number:prNumber,git_commit_sha:headSha,source_sha256:sha256,
      candidate_path:child.target_path,verification_source:"EXISTING_OIDC_EDGE_GITHUB_API",
      blocking_codes:[]};
@@ -1804,7 +1904,8 @@ async function recordSkillChildSteps(
  if(!creating&&positions[0]>=boundary)
    return recordSkillPostWriteSteps(parent!,child,steps as Payload[],config,fetchFn);
  const proof=creating?null:await trustedSkillContext(config,fetchFn,"SKILL_UPDATE_APPLY",
-   child.target_code,child.target_path,identity);
+   child.target_code,child.target_path,identity,
+   Array.isArray(child.manifest?.update_file_set)?child.manifest.update_file_set.map((x:Payload)=>x.path):undefined);
  if(!creating&&(proof?.error||!proof?.context))
    return proof?.error??blocked("SKILL_CHILD_STEP_CONTEXT_UNRESOLVED",409);
  const cleanStatus=creating?"STEP_CLEAN_PASS":"STEP_PASS_WITH_EVIDENCE";
