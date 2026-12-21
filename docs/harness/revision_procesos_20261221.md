@@ -48,4 +48,10 @@ Usar este cursor con `scripts.lf_profile_renewal.resume` y los lectores autoriza
 4. Con todas las evidencias vigentes, publicar la llamada generada en `train_request` por Merge Train. No construir una función por perfil. El emisor guarda la renovación y sincroniza la referencia del descriptor actual en la misma transacción. Ante discrepancia revierte. Repetir la misma emisión verificada devuelve ALREADY_VERIFIED.
 5. Tras el cierre verificar VERIFIED, fuente y admisión del ejecutor. La verificación productiva entra por el Router sin modificarlo. No atribuir ahorro hasta medirlo.
 
-**Límite actual.** La disponibilidad de productores de calificación sucesora, canario y autorización para este vínculo sigue pendiente de acreditación. Conservar el pendiente explícito si LF no los emite. El contrato de transición de runtime no reemplaza la admisión nativa.
+**Continuación genérica tras el dictamen**
+
+Antes del dictamen, comprobar en lf_decisiones_gov la decisión VIGENTE del dueño para la fuente exacta (raw_payload.renewal_binding, decision APPROVE, owner_ref y permission_code de FORMALIZE_PROFILE). Una autorización de creación no sirve. Si falta, gestionar por Train antes del pase.
+
+El revisor independiente debe comprobar la aplicabilidad de la suite anterior, el resultado diferencial y el canario aislado sobre la revisión. Conservar referencias reales de cada prueba en evidence_refs. Solo si son conformes, incluir también las referencias de alcance `lf://renewal/{revision_sha256}/reuse/{qualification_id_anterior}`, `lf://renewal/{revision_sha256}/affected/pass/{proof_sha256}` y `lf://renewal/{revision_sha256}/canary/pass`. No acreditar un canario a partir de la mera existencia de una prueba local.
+
+La sesión propietaria llama a resume con train(request) que publica por la cola y espera su cierre. En modo conector nativo sin callback, tramitar la única train_request devuelta y reanudar automáticamente al cierre de cada pase. Orden obligatorio QUALIFICATION → EVIDENCE → FORMALIZATION. La lectura de cada fase decide la siguiente. Ante WAIT_REVIEW o WAIT_AUTHORITY recuperar solo el requisito ausente. Un cambio de suite requiere recalificar su alcance antes de reutilizar. No modificar ejecuciones anteriores.
