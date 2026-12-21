@@ -217,6 +217,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | R06 | Suscripción de skills por criterio y `skill_resolve_v1` | #6036 | PUBLICADO | R02 | — |
 | P2b | Esquema G05 ci-run-observation/v1, parámetro NUCLEO.CI_STALL_AFTER_SECONDS=1800 y payloads de ENF_CI_PENDING, ENF_CI_STALLED y ENF_CI_REJECTED | #6037 | PUBLICADO (2026-12-16) | P2a | Proponer, juzgar y promover las 3 reglas por Issue (fila P2c) |
 | P2j | Operación juzgar, con el juez distinto de `origen.proponente` | #6041 | PUBLICADO (2026-12-16, migración 20261217042000) | P2b | — |
+| Distribución P1–P4 | [Cobertura por criterio](consumo/profile_distribution.md), 11 perfiles, R08 @major | #6045 | CANDIDATA, PG17 en PASE | R06, R08 | Train tras auditoría |
 | R08 | `capability_resolve_v1`, habilidades @major y plantilla del nodo PERFIL.* | #6038 | PUBLICADO (2026-12-16) | R02 | — |
 | R04 | Revisión por paso v2 (Merkle, coexiste con la v1), `creator_step_invalidated_v1` y `lf_creator_pinned_context_v2` | #6040 | PUBLICADO (2026-12-16) | R03 | — |
 | DOC | Documentación de consumo: reglas_como_datos y creator_flexible | #6043, #6044 | PUBLICADO (2026-12-16) | — | Completar las respuestas de ejemplo en el PR de cada pieza siguiente |
