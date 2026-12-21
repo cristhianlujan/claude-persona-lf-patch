@@ -268,7 +268,31 @@ def steps_batch(execution_id, steps):
     return {"schema_version": SCHEMA, "action": "profile_update_record_batch", "execution_id": execution_id, "steps": steps}
 
 
-def build_pre_steps(slug, code, main, measure_run, proof, files, unmet):
+def measured_patch_request(code, slug, candidate, files):
+    """Offer the measured worker only for the published pilot. Edge rechecks the live scope."""
+    path = ROOT / "sandbox/lf_contract_gate_test/profile_update_contract/contract_v03.json"
+    if not path.exists():
+        return None
+    scope = json.loads(path.read_text(encoding="utf-8"))["scope"]
+    if code not in scope["reuse_targets"]:
+        return None
+    baseline = {row["path"]: row["blob_sha"] for row in files}
+    changes = []
+    for src in sorted(candidate.rglob("*")):
+        if not src.is_file() or "__pycache__" in src.parts:
+            continue
+        key = "profiles/" + slug + "/" + src.relative_to(candidate).as_posix()
+        data = src.read_bytes()
+        blob = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+        if blob != baseline.get(key):
+            changes.append([key, hashlib.sha256(data).hexdigest()])
+    if not changes:
+        return None
+    identity = json.dumps([code, slug, changes], separators=(",", ":"), ensure_ascii=False)
+    return {"mode": "MEASURED_PATCH_V1", "patch_sha256": hashlib.sha256(identity.encode()).hexdigest()}
+
+
+def build_pre_steps(slug, code, main, measure_run, proof, files, unmet, measured_patch=None):
     ref = f"actions:profile-evolution-proof:{measure_run}"
     keep = {k: proof[k] for k in ("score", "schema", "decision", "required", "profile_slug", "proof_sha256", "blocking_codes", "failed_dimensions") if k in proof}
     keep["update_basis"] = proof.get("update_basis")
@@ -276,10 +300,10 @@ def build_pre_steps(slug, code, main, measure_run, proof, files, unmet):
         {"step_id": "router", "evidence_ref": "router:ACT-0001:PROFILE_UPDATE", "evidence_payload": {"action": "PROFILE_UPDATE", "router_read": True, "operation_code": "ACTUALIZACION_PERFIL_LF", **OK}},
         {"step_id": "profile_resolve", "evidence_ref": f"catalog:{code}", "evidence_payload": {"repo_path": f"profiles/{slug}/SKILL.md", "profile_slug": slug, "codigo_activo": code, "exact_profile_resolved": True, **OK}},
         {"step_id": "baseline_read", "evidence_ref": f"git:{main}", "evidence_payload": {"baseline_files": files, "baseline_revision": main, "before_evidence": {"source": "git ls-tree origin/main", "file_count": len(files)}, **OK}},
-        {"step_id": "method_selection", "evidence_ref": ref, "evidence_payload": {"proof": keep, "proof_mode": "measure", "proof_run_id": measure_run, "baseline_proof_run_id": measure_run, "profile_slug": slug, "source_head_sha": main, "selected_methods": [], "selector_version": "1.0.0", "assessment_source": "ACTIONS_EVOLUTION_PROOF", "mini_judge_code": "JUDGE-PE10-V02-METHOD-SELECTION", "assertions_checked": ["verified_assessment", "qualified_method_receipts_or_reasoned_empty", "current_selector", "method_execution_permitted_false"], "hard_fails_checked": [], "method_execution_permitted": False, "no_additional_method_needed": True, "empty_selection_reason": f"Measurer reports {proof.get('decision')} by {proof.get('update_basis')}; {len(unmet)} bound operational checks unmet. Addressed by direct edits to the profile; no qualified method needed.", **OK}},
+        {"step_id": "method_selection", "evidence_ref": ref, "evidence_payload": {**({"measured_patch": measured_patch} if measured_patch else {}), "proof": keep, "proof_mode": "measure", "proof_run_id": measure_run, "baseline_proof_run_id": measure_run, "profile_slug": slug, "source_head_sha": main, "selected_methods": [], "selector_version": "1.0.0", "assessment_source": "ACTIONS_EVOLUTION_PROOF", "mini_judge_code": "JUDGE-PE10-V02-METHOD-SELECTION", "assertions_checked": ["verified_assessment", "qualified_method_receipts_or_reasoned_empty", "current_selector", "method_execution_permitted_false"], "hard_fails_checked": [], "method_execution_permitted": False, "no_additional_method_needed": True, "empty_selection_reason": f"Measurer reports {proof.get('decision')} by {proof.get('update_basis')}; {len(unmet)} bound operational checks unmet. Addressed by direct edits to the profile; no qualified method needed.", **OK}},
         {"step_id": "evolution_decision", "evidence_ref": ref, "evidence_payload": {"decision": "UPDATE", "evolution_mode": "PATCH", "profile_slug": slug, "source_head_sha": main, "mini_judge_code": "JUDGE-PE10-V02-EVOLUTION-DECISION", "assertions_checked": ["verified_assessment", "clean_method_selection", "typed_decision_mode", "frozen_route_consistency"], "hard_fails_checked": [], "github_write_permitted": False, "decision_evidence_ref": ref, **OK}},
-        {"step_id": "change_scope", "evidence_ref": ref, "evidence_payload": {"defect": f"{len(unmet)} trusted operational checks unmet: " + ", ".join(unmet)[:600], "root_cause": "Derived from the unmet operational checks of the measurer; see candidate diff.", "minimal_patch_scope": [f"profiles/{slug}/** (candidate authored in the native chat)"], "preserved_constraints": ["profile identity and runtime state unchanged", "S26 structural score must not regress", "no promotion or runtime activation"], **OK}},
-        {"step_id": "regression_plan", "evidence_ref": ref, "evidence_payload": {"holdout": "Compare proof on the exact candidate commit: S26 with no regressed dimension plus operational coverage bound to the exact profile trees.", "negative_cases": ["a bound operational check that passed on base must still pass on candidate"], "positive_cases": [f"unmet checks become met: {', '.join(unmet)[:400]}"], "adversarial_cases": ["compare proof must show no regressed S26 dimension and no regressed operational check"], **OK}},
+        {"step_id": "change_scope", "evidence_ref": ref, "evidence_payload": {"measured_worker": measured_patch["mode"], **OK} if measured_patch else {"defect": f"{len(unmet)} trusted operational checks unmet: " + ", ".join(unmet)[:600], "root_cause": "Derived from the unmet operational checks of the measurer; see candidate diff.", "minimal_patch_scope": [f"profiles/{slug}/** (candidate authored in the native chat)"], "preserved_constraints": ["profile identity and runtime state unchanged", "S26 structural score must not regress", "no promotion or runtime activation"], **OK}},
+        {"step_id": "regression_plan", "evidence_ref": ref, "evidence_payload": {"measured_worker": measured_patch["mode"], **OK} if measured_patch else {"holdout": "Compare proof on the exact candidate commit: S26 with no regressed dimension plus operational coverage bound to the exact profile trees.", "negative_cases": ["a bound operational check that passed on base must still pass on candidate"], "positive_cases": [f"unmet checks become met: {', '.join(unmet)[:400]}"], "adversarial_cases": ["compare proof must show no regressed S26 dimension and no regressed operational check"], **OK}},
         {"step_id": "pre_write_execution_binding_gate", "evidence_ref": f"git:{main}", "evidence_payload": {"write_plan": f"Single commit descending from bound revision {main[:8]}; only files under profiles/{slug}.", "target_code": code, "target_path": f"profiles/{slug}/SKILL.md", "bound_revision": {"revision_sha": main}, "rebind_performed": False, "reread_performed": False, "execution_bound_to_target_before_change": True, "pre_write_gate_passed": True, "baseline_revision_observed": main, **OK}},
     ]
 
@@ -1157,7 +1181,9 @@ def main(argv=None):
 
         # 3. record router..pre_write_execution_binding_gate before any repository write
         if "pre_steps" not in st:
-            steps = build_pre_steps(slug, code, base, st.get("measure_run", "0"), proof, tree_files(base, slug), unmet)
+            baseline_files = tree_files(base, slug)
+            patch = measured_patch_request(code, slug, cand, baseline_files) if not dry else None
+            steps = build_pre_steps(slug, code, base, st.get("measure_run", "0"), proof, baseline_files, unmet, patch)
             if submit(gh, f"Record update steps {slug} (router..pre_write) {execution_id[-8:]}", steps_batch(execution_id, steps), log) or dry:
                 st["pre_steps"] = True
                 save()
