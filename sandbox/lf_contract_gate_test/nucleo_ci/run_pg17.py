@@ -880,15 +880,6 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
-        if any(p.endswith(("_lf_d06_recorder_pin_successor_v1.sql", "/recorder_successor_pg17.sql")) for p in relevant):
-            migration, = MIG.glob("*_lf_d06_recorder_pin_successor_v1.sql")
-            source = migration.read_text()
-            matcher = source[source.index("CREATE FUNCTION private.lf_recorder_revision_matches_v1"):source.index("REVOKE ALL")]
-            definitions = source[source.index("CREATE OR REPLACE FUNCTION"):source.index("DO $profile$")]
-            rebind = source.split("-- BEGIN REBIND")[1].split("-- END REBIND")[0]
-            fixture = (HERE / "recorder_successor_pg17.sql").read_text()
-            psql(name, fixture.replace("-- MATCHER", matcher).replace("-- DEFINITIONS", definitions).replace("-- REBIND", rebind))
-            print("RECORDER_SUCCESSOR_PG17_PASS", flush=True)
         if any(path.endswith(("_lf_legacy_ownerless_deprecation_v1.sql", "/ownerless_pg17.sql")) for path in relevant):
             migration, = MIG.glob("*_lf_legacy_ownerless_deprecation_v1.sql")
             source = migration.read_text()
@@ -965,6 +956,20 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             if mn2_campaign and path in mn2_autonomous:
                 continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
+            if path.name.endswith("_lf_profile_revision_compatibility_v1.sql"):
+                # All preimages and the real guarded migration run in a fresh PG17 database.
+                db = "revision_" + uuid.uuid4().hex
+                psql(name, f"CREATE DATABASE {db}")
+                try:
+                    setup, cases = (HERE / "revision_compatibility_pg17.sql").read_text().split("-- CANDIDATE")
+                    pre = (HERE / "revision_compatibility_sources_pg17.sql").read_text()
+                    psql(name, setup + pre, database=db)
+                    psql(name, path.read_text(), database=db)
+                    psql(name, cases, database=db)
+                    print("PROFILE_REVISION_COMPATIBILITY_PG17_PASS", flush=True)
+                finally:
+                    psql(name, f"DROP DATABASE {db}")
+                continue
             if path.name.endswith("_lf_d06_step_failure_v1.sql"):
                 # The nucleus replay database lacks the live recorder, bridge and D07.
                 # Apply the complete migration, including all five guards and revokes,
