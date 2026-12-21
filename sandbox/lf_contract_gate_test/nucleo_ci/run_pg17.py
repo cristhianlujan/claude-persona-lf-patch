@@ -520,6 +520,11 @@ def replay_paths(relevant):
             source, = MIG.glob("*" + suffix)
             paths[source.name]=source
     terminal_claim_replay = any(path.endswith(("_lf_harness_dispatch_terminal_reconciliation_v1.sql", "/c2a_claim_pg17.py")) for path in relevant)
+    if any(path.endswith(("_lf_profile_same_context_judge_v1.sql", "/profile_judge_pg17.sql")) for path in relevant):
+        for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d07_ci_learning_v1.sql",
+                       "_lf_d06_live_validation_v1.sql", "_lf_profile_same_context_judge_v1.sql"):
+            source, = MIG.glob("*" + suffix)
+            paths[source.name] = source
     if terminal_claim_replay:
         for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d07_ci_learning_v1.sql",
                        "_lf_d06_live_validation_v1.sql", "_lf_harness_dispatch_terminal_reconciliation_v1.sql"):
@@ -875,6 +880,24 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
+        if any(path.endswith(("_lf_profile_same_context_judge_v1.sql", "profile_judge_pg17.sql")) for path in relevant):
+            import re as judge_re
+            test = (HERE / "profile_judge_pg17.sql").read_text()
+            dependencies = []
+            for prefix, fn in (("20260921062500", "lf_profile_execution_trust_validation_v1"),
+                               ("20261118214500", "lf_ig_step70_functional_train_auto_v1"),
+                               ("20261207131000", "lf_j18_scope_requested_v1"),
+                               ("20261206070900", "lf_profile_evidence_bound_v1")):
+                previous, = MIG.glob(prefix + "_*.sql")
+                definition = judge_re.search(
+                    rf"(?is)create (?:or replace )?function (?:public|private)[.]{fn}[(].*?as ([$]\w*[$]).*?\1;", previous.read_text())
+                if not definition:
+                    raise RuntimeError("Recover the published PG17 dependency " + fn)
+                dependencies.append(definition.group())
+            migration, = MIG.glob("*_lf_profile_same_context_judge_v1.sql")
+            candidate = migration.read_text().split("CREATE OR REPLACE FUNCTION", 1)[1].rsplit("COMMIT;", 1)[0]
+            psql(name, test.replace("-- FUNCTIONS", "\n".join(dependencies) + "\nCREATE OR REPLACE FUNCTION" + candidate))
+            print("PROFILE_SAME_CONTEXT_PG17 PASS rollback=true", flush=True)
         fixture = HERE / "base_pg17.sql"
         if not fixture.is_file():
             raise RuntimeError("NUCLEO_CI_BASE_MISSING")
@@ -901,7 +924,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             psql(name, dpig03_fixture.read_text())
         replayed_names = [p.name for p in replay]
         d07_learning_replayed = False
-        additional_learning = tuple(p for p in replay if p.name.endswith("_lf_front_a2_ekb_verified_findings_v1.sql"))
+        additional_learning = tuple(p for p in replay if p.name.endswith(("_lf_front_a2_ekb_verified_findings_v1.sql", "_lf_profile_same_context_judge_v1.sql")))
         live_validation = next((p for p in replay if p.name.endswith("_lf_d06_live_validation_v1.sql")), None)
         occurrence = next((p for p in replay if p.name.endswith("_lf_d06_recorder_occurrence_v1.sql")), None)
         recorder_shadow = next((p for p in replay if p.name.endswith("_lf_d06_recorder_shadow_v1.sql")), None)

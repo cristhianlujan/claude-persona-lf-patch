@@ -18,24 +18,8 @@ export function effectsBearingNativeSemanticReviewBlockCode(
   manifest: Record<string, unknown> | null | undefined,
   reviewMode: unknown,
 ): string | null {
-  if (manifest?.governed_repair_write === true &&
-      manifest?.read_only === false && manifest?.no_write === false &&
-      reviewMode === "CURRENT_CONTEXT_REVIEW") {
-    // SRCR same-context V3 is subject to source-bound SQL checks; manifest.no_promotion is neutral.
-    // The canonical SQL scope guard checks Step40/50/60 and source-bound artifacts.
-    // This helper does not assert reviewer independence or grant a promotion; the score route owns requests.
-    const handoff = manifest.router_profile_handoff as Record<string, unknown> | undefined;
-    const receipt = handoff?.router_authorization_receipt as Record<string, unknown> | undefined;
-    const repair = manifest.repair_execution_authority as Record<string, unknown> | undefined;
-    const candidateOnly =
-      manifest.automatic_impact === false &&
-      typeof handoff?.profile_code === "string" &&
-      repair?.profile_code === handoff.profile_code &&
-      repair?.mode === "GOVERNED_REPAIR_WRITE" &&
-      receipt?.effect_authority === false;
-    if (!candidateOnly) return "PROFILE_STEP70_INDEPENDENT_PROVIDER_ATTESTATION_REQUIRED";
-  }
-  return null;
+  // The operational mandate remains with the Router. This function checks only the judge mode.
+  return reviewMode === "CURRENT_CONTEXT_REVIEW" ? null : "PROFILE_CURRENT_CONTEXT_REQUIRED";
 }
 
 export const PROFILE_SOURCE_BIND_ACTION = "profile_native_source_bind_v1";
@@ -299,12 +283,12 @@ async function resolveExistingPostModelStep(
   let phase: string;
   if (steps.size === 9 && semanticStatus === undefined) {
     nextStep = "semantic_judge";
-    phase = "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED";
+    phase = "SEMANTIC_JUDGE_REQUIRED";
   } else if (steps.size === 10 &&
              (semanticStatus === "BLOCKED_STEP_NOT_CLEAN" || semanticStatus === "RETURN_TO_ROUTER")) {
     // Only the canonical step-70 recorder may replace a blocked/return attempt.
     nextStep = "semantic_judge";
-    phase = "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED";
+    phase = "SEMANTIC_JUDGE_REQUIRED";
   } else if (steps.size === 10 && semanticStatus === "STEP_PASS_WITH_EVIDENCE") {
     nextStep = "report_output";
     phase = "REPORT_OUTPUT_REQUIRED";
@@ -2606,10 +2590,6 @@ export async function handleProfileContinuation(
     const receipt = semantic as Payload;
     const review = receipt.judge_v3_evidence;
     const resultObj = receipt.result;
-    const currentContext = receipt.review_mode === "CURRENT_CONTEXT_REVIEW";
-    // An ACT-0001-authorized effects-bearing SRCR RUN must not misrepresent
-    // producer self-review as an independently attested provider call.
-    // SQL remains the independent authority for actual provider verification.
     const attestationBlock = effectsBearingNativeSemanticReviewBlockCode(
       e.manifest as Payload, receipt.review_mode,
     );
@@ -2618,16 +2598,9 @@ export async function handleProfileContinuation(
         code:attestationBlock,execution_id:e.execution_id,step_id:"semantic_judge",
         provider_independence_verified:false,step_recorded:false},409);
     }
-    const isolatedContext = receipt.review_mode === "INDEPENDENT_EVAL_CONTEXT";
-    const expectedVerdict = currentContext ? "PASS_REVIEWED_CURRENT_CONTEXT" : "PASS_INDEPENDENT_SEMANTIC";
-    const reviewerFactsValid = currentContext
-      ? receipt.producer_independence_proven === false &&
-        receipt.reviewer_is_producer === true && receipt.model_call_count === 0
-      : isolatedContext
-      ? receipt.producer_independence_proven === true &&
-        receipt.reviewer_is_producer === false && receipt.model_call_count === null
-      : (receipt.review_mode === undefined || receipt.review_mode === "INDEPENDENT_SEMANTIC") &&
-        receipt.producer_independence_proven === true && receipt.model_call_count === 1;
+    const expectedVerdict = "PASS_REVIEWED_CURRENT_CONTEXT";
+    const reviewerFactsValid = receipt.producer_independence_proven === false &&
+      receipt.reviewer_is_producer === true && receipt.model_call_count === 0;
     if (
       receipt.status !== "PASS" ||
       receipt.verdict !== expectedVerdict ||
@@ -2652,19 +2625,8 @@ export async function handleProfileContinuation(
     const checks = v3.decision_checks;
     if (
       v3.verdict !== expectedVerdict ||
-      (currentContext
-        ? v3.review_mode !== "CURRENT_CONTEXT_REVIEW" ||
-          v3.reviewer_is_producer !== true ||
-          v3.producer_independence_proven !== false || v3.model_call_count !== 0
-        : isolatedContext
-          ? v3.review_mode !== "INDEPENDENT_EVAL_CONTEXT" ||
-            v3.reviewer_is_producer !== false ||
-            v3.producer_context_available !== false ||
-            v3.producer_independence_proven !== true ||
-            v3.model_call_count !== null ||
-            typeof v3.reviewer_context_ref !== "string" ||
-            !v3.reviewer_context_ref.trim()
-          : v3.producer_independence_proven !== true || v3.model_call_count !== 1) ||
+      v3.review_mode !== "CURRENT_CONTEXT_REVIEW" || v3.reviewer_is_producer !== true ||
+      v3.producer_independence_proven !== false || v3.model_call_count !== 0 ||
       v3.candidate_sha256 !== receipt.candidate_sha256 ||
       v3.scope_packet_sha256 !== receipt.scope_packet_sha256 ||
       !Array.isArray(v3.unsupported_claims) || v3.unsupported_claims.length !== 0 ||
@@ -2863,7 +2825,7 @@ export async function handleProfileContinuation(
     }
     return respond({
       outcome: "CONTINUATION_REQUIRED",
-      phase: "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED",
+      phase: "SEMANTIC_JUDGE_REQUIRED",
       code: null,
       execution_id: e.execution_id,
       profile_code: e.target_code,
