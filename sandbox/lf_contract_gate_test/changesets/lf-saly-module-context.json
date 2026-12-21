@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-saly-module-context",
+  "paths": {
+    "supabase/migrations/20261221223325_lf_saly_module_context_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/saly_module_context_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-saly-module-context.json": "CHANGESET_MANIFEST"
+  }
+}

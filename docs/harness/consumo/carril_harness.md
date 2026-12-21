@@ -1142,3 +1142,9 @@ ORDER BY 1,2;
 | `public.lf_strategy_matrix_engine_sha256_v1` | Definición | Sin cambio de continuidad GATE2 |
 | `public.lf_strategy_terminal_qualification_guard_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
 | `public.lf_test_suite_revision_sha256_v1` | Definición | Sin cambio de continuidad GATE2 |
+
+### Contexto de módulo SALY en Producto
+
+El lector de canal verifica el handoff persistido de solo lectura. Un alcance MODULE con el formato «módulo, fuentes FAMILIA/FAMILIA» resuelve el inventario de candidatas en saly.nucleo_reglas y saly.nucleo_regla_versiones. Para reproducir cada snapshot_sha256 ordenar por código y aplicar SHA-256 UTF-8 a la matriz jsonb de código, estado, versión y hash. Leer las versiones de esa misma huella antes del juicio. La pertenencia al inventario no acredita conformidad, pertenencia a la muestra ni autoridad de cambio.
+
+Ante versión ausente o duplicada reconciliar el origen. Ante deriva recuperar el alcance original. El límite de contexto sigue vigente. Verificar el recibo en lf_eventos y el retorno D06 en el cursor original, sin renovar orden ni plazo.
