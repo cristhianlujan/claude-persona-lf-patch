@@ -1,0 +1,161 @@
+"""Continuation of a merged update. No database writes or self-issued authority."""
+import hashlib
+import json
+import re
+
+
+def identity(value):
+    data = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def checkpoint(profile, slug, state):
+    """A cursor is not evidence. Resolve its inputs again in the owning session."""
+    read = state["continuity_readback"]
+    return dict(profile=profile, slug=slug, execution=state["execution_id"],
+                candidate=state["commit"], merge=state["merge_sha"],
+                tree=read["trees"]["merged"], run=str(state["compare_run"]),
+                proof=state["compare"].get("proof_sha256"),
+                updated_paths=read["changed_paths"],
+                next_action="READ_LIVE_FORMALIZATION", status="PENDING_READBACK")
+
+
+def readback_sql(cursor, mode):
+    """Read the exact completed source update, never the newest unrelated execution."""
+    profile, execution = cursor["profile"], cursor["execution"]
+    if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v)
+               for v in (profile, execution, mode)):
+        raise ValueError("Resolve the exact profile, execution and executor")
+    return f"""
+    SELECT e.target_code AS profile, e.execution_id AS execution,
+           a.metadata->>'profile_slug' AS slug,
+           a.raw_payload#>>'{{source_binding,commit_sha}}' AS qualified_commit,
+           a.raw_payload#>>'{{source_binding,tree_sha}}' AS qualified_tree,
+           a.metadata#>>'{{integral_creation,qualification_id}}' AS qualification,
+           a.metadata->>'post_merge_next_gate' AS runtime_gate,
+           public.lf_profile_execution_source_eligibility_v1(e.target_code) AS eligibility,
+           public.lf_profile_execution_executor_admission_v1(e.target_code,'{mode}') AS executor,
+           r.source_ref AS selector, r.descriptor_status AS descriptor,
+           r.source_revision AS entry, a.metadata->>'entrypoint_sha' AS asset_entry,
+           (SELECT jsonb_object_agg(s.step_id,jsonb_build_object(
+               'clean',s.status=j.clean_result_value, 'ref',s.evidence_ref,
+               'commit',s.evidence_payload->>'commit_sha',
+               'merge',s.evidence_payload->>'merge_sha',
+               'proof',s.evidence_payload#>>'{{proof,proof_sha256}}',
+               'independent',s.evidence_payload->'independent',
+               'technical',s.evidence_payload#>>'{{proof,technical_validation}}'))
+            FROM public.lf_operation_execution_steps s
+            JOIN public.lf_operation_step_judge_bindings j
+              ON j.operation_code=e.operation_code AND j.step_id=s.step_id
+             AND j.status='ACTIVE_ENFORCEMENT'
+            WHERE s.execution_id=e.execution_id
+              AND s.step_id IN ('github_readback','deterministic_validation','semantic_judge',
+                'regression_after','post_merge_reconcile','close','report_output')) AS steps
+    FROM public.lf_operation_execution e
+    JOIN public.lf_activos a ON a.codigo_activo=e.target_code
+      AND a.tipo_activo='PERFIL' AND a.archived_at IS NULL
+    LEFT JOIN public.lf_profile_selection_registry_v1 r ON r.profile_code=e.target_code
+    WHERE e.operation_code='ACTUALIZACION_PERFIL_LF' AND e.status='COMPLETED'
+      AND e.completed_at IS NOT NULL AND e.target_code='{profile}' AND e.execution_id='{execution}'
+    """
+
+
+def inventory(tree, slug):
+    if tree.get("truncated") is not False:
+        raise ValueError("Retrieve the complete Git tree")
+    root = "profiles/" + slug
+    files = {}
+    roots = []
+    for item in tree["tree"]:
+        path = item["path"]
+        if path == root and item["type"] == "tree":
+            roots.append(item["sha"])
+        if path.startswith(root + "/") and item["type"] != "tree":
+            if item["type"] != "blob" or item["mode"] not in ("100644", "100755"):
+                raise ValueError("Resolve unsupported profile entry " + path)
+            files[path[len(root)+1:]] = (item["mode"], item["sha"])
+    if len(roots) != 1 or not {"SKILL.md", "manifest.json"} <= files.keys():
+        raise ValueError("Restore the exact profile inventory")
+    return roots[0], files
+
+
+def resolve(cursor, query, github, mode):
+    """Return a live bounded continuation. No local flag can confer eligibility."""
+    rows = query(readback_sql(cursor, mode))
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise ValueError("Recover the completed update and its unique active asset")
+    row = rows[0]
+    steps = row.get("steps") or {}
+    errors = []
+    for k in ("profile", "execution", "slug"):
+        if row.get(k) != cursor[k]:
+            errors.append("Refresh identity " + k)
+    for k in ("github_readback", "deterministic_validation", "semantic_judge",
+              "regression_after", "post_merge_reconcile", "close", "report_output"):
+        if (steps.get(k) or {}).get("clean") is not True:
+            errors.append("Recover clean governed receipt " + k)
+    proof = steps.get("deterministic_validation") or {}
+    if (proof.get("technical") != "PASS" or proof.get("proof") != cursor["proof"]
+            or not re.fullmatch("[0-9a-f]{64}", cursor["proof"] or "")
+            or proof.get("ref") != "actions-run:" + cursor["run"]):
+        errors.append("Recover exact evolution proof")
+    if (steps.get("github_readback", {}).get("commit") != cursor["candidate"]
+            or steps.get("post_merge_reconcile", {}).get("merge") != cursor["merge"]):
+        errors.append("Rebind the committed candidate and merge")
+    if not row.get("qualification") or not row.get("qualified_commit"):
+        errors.append("Resolve previous qualification authority")
+    if errors:
+        raise ValueError(errors)
+    def read(ref):
+        if not re.fullmatch("[0-9a-f]{40}", ref):
+            raise ValueError("Resolve immutable commit")
+        return inventory(github("git/trees/" + ref + "?recursive=1"), cursor["slug"])
+    prior, before = read(row["qualified_commit"])
+    latest = github("branches/main")["commit"]["sha"]
+    current, after = read(latest)
+    if prior != row["qualified_tree"]:
+        errors.append("Restore the qualified inventory")
+    for key in ("candidate", "merge"):
+        if read(cursor[key])[0] != current:
+            errors.append("Reconcile current main with " + key)
+    if current != cursor["tree"]:
+        errors.append("Refresh the update checkpoint")
+    run = github("actions/runs/" + cursor["run"])
+    if (run.get("conclusion") != "success"
+            or run.get("path") != ".github/workflows/lf-profile-evolution-proof.yml"
+            or not run.get("name", "").endswith(" " + cursor["candidate"])):
+        errors.append("Recover successful exact candidate proof")
+    if errors:
+        raise ValueError(errors)
+    affected = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
+    pending = []
+    if affected:
+        pending.append("QUALIFY_CHANGED_DEPENDENCIES")
+        if steps["semantic_judge"].get("independent") is not True:
+            pending.append("OBTAIN_INDEPENDENT_REVIEW")
+    if prior != current or (row.get("eligibility") or {}).get("eligible") is not True:
+        pending.append("RENEW_FORMALIZATION_WITH_AUTHORITY")
+    if (row.get("descriptor") != "CURRENT" or row.get("entry") != after["SKILL.md"][1]
+            or row.get("entry") != row.get("asset_entry")):
+        pending.append("RECONCILE_DESCRIPTOR")
+    if (row.get("executor") or {}).get("admitted") is not True:
+        pending.append("VERIFY_EXECUTOR_ADMISSION")
+    if github("branches/main")["commit"]["sha"] != latest:
+        raise ValueError("Refresh current source after concurrent merge")
+    return dict(status="RENEWAL_REQUIRED" if pending else "VERIFIED",
+                key=identity([cursor["profile"], row["qualification"], current, cursor["proof"]]),
+                affected=affected, unchanged=len(before.keys() & after.keys() - set(affected)),
+                evidence={k: v["ref"] for k, v in steps.items()}, pending=pending,
+                runtime_gate=row.get("runtime_gate"))
+
+
+def resume(cursor, query, github, mode, adapter=None):
+    """Use only the authority-owned continuity adapter, never an update plan's claims."""
+    result = resolve(cursor, query, github, mode)
+    if not result["pending"] or adapter is None:
+        return result
+    from sandbox.lf_contract_gate_test.profile_update_continuity.continuity import reconcile
+    outcome = reconcile(adapter, cursor["execution"], cursor["profile"])
+    # A transaction or an adapter result alone is not a terminal readback.
+    latest = resolve(cursor, query, github, mode)
+    return {**latest, "continuity_result": outcome}
