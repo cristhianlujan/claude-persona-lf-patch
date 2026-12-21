@@ -2,7 +2,7 @@
 
 **Fuente única de verdad** para continuar la construcción desde cualquier chat (Claude o GPT) sin reinterpretar. Este documento manda sobre conversaciones, handoffs y notas sueltas. Si algo de aquí contradice un chat, gana este documento; si está desactualizado, se corrige en un PR antes de seguir.
 
-- Última actualización: 2026-12-19 09:44 Lima (UTC−5).
+- Última actualización: 2026-12-21 17:29 Lima (UTC−5).
 - Estado vivo (qué está en curso hoy): Issue **#6045 "Plan maestro Harness"** (fijado).
 - Repo: `cristhianlujan/claude-persona-lf-patch`. Supabase: proyecto `mhwmirqcgxxukpctffuv`.
 - Anexos en este repo:
@@ -16,15 +16,15 @@
 
 ## 0. Estado ejecutivo por objetivo
 
-**Enforcement parcial.** P2c completó la publicación en sombra. Al corte, 4 de 4 reglas CI están publicadas y 0 de 4 son exigibles por fecha. A3 demostró reparación de evidencia en un caso. El cierre operativo de la hija conserva bloqueos normativos en sombra.
+**Exigibilidad por alcance.** Las cuatro reglas CI son exigibles desde el 21/12/2026. D06 es exigible para nuevas ejecuciones GATE2 con OIDC (#6341). D07 atiende rechazos ENFORCED del registrador (#6324 y #6364). Distribución cubre 11/11 perfiles (#6297) y Transporte D quedó calificado (#6313). La cobertura de distribución no certifica el cierre de ejecuciones individuales.
 
 Las 12 agrupaciones resumen el mapa A–O de §4 sin sustituir sus bloques, tramos ni el orden de §6. T01 y T02 constan cerrados en el plan. Estos tramos no certifican la ejecución integral de ningún grupo. El porcentaje de un caso solo mide ese caso.
 
 | Grupo ejecutivo | Evidencia al corte | Qué queda para acreditar el cierre |
 |---|---|---|
 | 01 Gobernanza y Núcleo | Parcial · P1–P2j publicados, 4 reglas CI versionadas | Verificar aplicación de la versión vigente en cada consumidor, incluido Creator (R05). |
-| 02 Enforcement | Parcial · P3, P3b, P4 y A1 publicados. D06 en sombra en el caso A3 | Acreditar cobertura de pasos y efectos exigibles con recibos reales, incluida la ruta externa P5. |
-| 03 Recuperación | Parcial · A3 reparó y revalidó el paso del recibo 53 | Verificar retorno normativo, agotamiento, plazo y aprendizaje en los carriles aplicables. D07h pendiente. |
+| 02 Enforcement | Parcial · P3, P3b, P4 y A1 publicados. A3 histórico en sombra y GATE2 exigible desde #6341 | Acreditar cobertura de pasos y efectos exigibles con recibos reales, incluida la ruta externa P5. |
+| 03 Recuperación | Parcial · A3 revalidó el paso del recibo 53. Producto registró BLOCK 524, orden 525 y DISPATCHED 526 | Verificar retorno normativo, agotamiento, plazo y aprendizaje en los carriles aplicables. D07h pendiente. |
 | 04 Orquestación | Parcial · un retorno padre-hija cerrado. Dos ejecuciones abiertas con siete pasos | Resolver cada cursor por su propia evidencia y verificar C2a y continuidad externa. |
 | 05 Creación de componentes | Parcial · Procesos 38/38 en lectura controlada y actualización 17/17 | Acreditar R05 y R07 con otra creación sin intervención por paso. |
 | 06 Composición dinámica | Parcial · R02, R03, R04, R06 y R08 publicados | R09 #6042 en borrador. Verificar selección, omisión y uso por recibos de invocación. |
@@ -37,7 +37,10 @@ Las 12 agrupaciones resumen el mapa A–O de §4 sin sustituir sus bloques, tram
 
 ### Evidencia de control y límites del cierre
 
-- **Núcleo.** En `plataforma.nucleo_regla_versiones`, ENF_CI_STALLED y REJECTED v1 alcanzan su fecha el 31/12/2026 a las 17:18 y 17:19 Lima. PENDING v2 y UNDETERMINED_EXPIRED v1 el 01/01/2027 a las 13:28 y 13:29 Lima. PENDING v1 descartada. Reconsultar al vencer cada plazo y comprobar el efecto observado.
+- **Núcleo.** `plataforma.nucleo_regla_versiones` registra el 21/12/2026 en Lima ENF_CI_STALLED v2 a las 10:01, ENF_CI_REJECTED v2 a las 10:02, ENF_CI_UNDETERMINED_EXPIRED v2 a las 10:03 y ENF_CI_PENDING v3 a las 10:04. Verificar los efectos con los recibos de cada ejecución.
+
+#### Evidencia histórica anterior al cambio de exigibilidad
+
 - **A3.** [Ciclo real](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7860748145) y [cierre de la hija](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7860949541). Recibos 53 → 60 → 61 → 62 → 63 STEP_REVALIDATED, despacho 8899, presupuesto 1/3. 42 recibos D06 en 38/39 pasos. 73 y 74 SHADOW BLOCK por pin y autoridad de ocurrencia ausentes. Sin PASS normativo ni permiso de efecto.
 - **Cola.** En `private.lf_harness_dispatch_v1` unido por execution_id a `public.lf_operation_execution`, 5/5 QUEUED pertenecen a ejecuciones terminales (4 COMPLETED, 1 CONTROLLED_READ_ONLY_PASS). Medir de nuevo tras C2a. No inferir que hubo ejecución duplicada.
 - **Ejecuciones.** Lectura de `public.lf_operation_execution` y `public.lf_operation_execution_steps`. Los sufijos de Gate 2 se añaden a `EXEC-PROFILE-GATE2-`. Un reporte RETURN_TO_ROUTER acredita la indicación de retorno, no la recepción por el Router.
@@ -189,7 +192,8 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 | Frente | Estado | Siguiente acción |
 |---|---|---|
 | F/T06 · Consolidación 12 | [Inventario de consumidores](CONSOLIDACION_INVENTARIO.md) · solo lectura, sin retiros | Verificar sucesión y reversión por alcance. CUT sujeto a decisión del dueño. |
-| F/T04 · Sucesión GATE2 | #6366 publicado, 40/40 y 15/15. #6367 detectó rechazo de handoff anterior. Compatibilidad común candidata. | Tras Train continuar Producto y Evidence con sus pines originales. |
+| F/T04 · Sucesión GATE2 | #6368 publicado. #6369 llegó al contexto y #6370 al modelo. | Mantener pines al continuar. |
+| F/T04 · Contexto de módulo SALY | #6371 reclamó la orden del recibo 525. El lector derivó un módulo SALY a pantallas LF. | Verificar fuentes SALY y revalidar context_admission en la misma ejecución después de Train. |
 | F/T04 · Fallo de paso D06 y D07 | Candidato. Registro de validaciones y fallos de carga en preparación GATE2. | Tras Train verificar E6FDA4B8 en context_admission, orden, plazo y presupuesto. Despertador separado. |
 | F/T04 · D06 GATE2 | Candidato. BEGIN comparte el transporte OIDC y SHA-256 de #6295. | Verificar el Edge publicado y el recibo router en una ejecución nueva. D07 y exigibilidad pendientes. |
 
