@@ -49,7 +49,7 @@ Medido el 21/12/2026 sobre la rama del PR 6171 (sin fusionar). Cada hoja tiene 5
 | 4.3 Copy (titular y cuerpo) | 80% | `ECPR·` | regla: titular nace de la situación; revisión de lenguaje; control de cifras y cliente | oficio de titular y cuerpo (4.9) |
 | 4.4 Dirección de arte y diagramación | 80% | `ECPR·` | plano con facetas; brandbook §7 fija un solo retrato | jerarquía y diagramación por medio |
 | 4.5 Medios y formatos | 20% | `E····` | investigado 21/12: afiche, volante, WhatsApp, post en redes y banner en la app primero; díptico o tríptico, inserto en boleta, roll-up y email después; cada uno con forma propia | conocimiento y diseño propio por formato; formatos en tabla |
-| 4.6 CTA | 80% | `ECP·V` | CTA como botón (FILLED, ACCENT_FILLED, OUTLINE); coral y lima bloqueados en el CTA | tipos por medio en tabla; probar en corrida |
+| 4.6 CTA | 80% | `ECP·V` | CTA como botón (FILLED, ACCENT_FILLED, OUTLINE); coral y lima bloqueados en el CTA, y con las reglas aprobadas ni el contrato ni la instrucción ofrecen el botón lima | tipos por medio en tabla; probar en corrida |
 | 4.7 Legal y claims | 80% | `ECP·V` | legal secundario en código; claim 'comisión más baja' en tabla commercial_rules | que P5 lea los claims de la tabla |
 | 4.9 Oficio en el copy y la estrategia | 0% | `·····` | las 6 fuentes de oficio solo llegan a las 3 etapas de arte; traza_v2 | dar oficio al copy y a la estrategia |
 | 4.10 Comprobar que el oficio se aplicó, no solo que se declaró | 60% | `ECP··` | el juez del plano recibe las fuentes y lo declarado (APLICA/NO APLICA) y devuelve si hay varias NO APLICA genéricas | verlo en una corrida; sin regla dura a propósito |

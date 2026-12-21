@@ -285,7 +285,8 @@ def replay(state):
 
         def sit_extra(stage):
             if stage in ("ART_BLUEPRINT", "SPECIALIZED_REVIEW"):
-                return {"output_compaction": _sit()["compact_context"](stage, seal)}
+                return {"output_compaction": _sit()["compact_context"](
+                    stage, seal, identity.get("constraints", {}).get("cta_blocked_roles") or ())}
             return {"situation_context": situation_context(chosen, sit_bank, stage, seal)}
         returns = state.get("judge_copy_returns") or []
         require(len(returns) <= _sit()["JUDGE_COPY_RETURN_MAX"], "P5_JUDGE_COPY_RETURN_LIMIT")

@@ -2891,8 +2891,19 @@ class P5RunTest(unittest.TestCase):
                 if row["kind"]=="cta":
                     row["cta_treatment"]={"mode":"ACCENT_FILLED","radius_px":20,"padding_x_px":24,"stroke_px":0}
                     row["color_roles"]=["lime","ink"]
-            art["request_sha256"]=run.replay(lime_cta)["request"]["sha256"]
-            with self.assertRaisesRegex(ValueError,"P5_CTA_BLOCKED_COLOR_ROLE"): run.answer(lime_cta,art)
+            plan=run.replay(lime_cta)["request"]
+            art["request_sha256"]=plan["sha256"]
+            with self.assertRaisesRegex(ValueError,"CTA_TREATMENT_MODE"): run.answer(lime_cta,art)
+            with self.assertRaisesRegex(ValueError,"P5_CTA_BLOCKED_COLOR_ROLE"): run.check_cta_blocked_roles(ident,art)
+            # Neither the contract nor the situations instruction offers what the rule blocks.
+            self.assertNotIn("ACCENT_FILLED",_json.dumps(plan["payload"]["cta_treatment_contract"]))
+            from saly_creative_situations_v1 import compact_context
+            for stage in ("ART_BLUEPRINT","SPECIALIZED_REVIEW"):
+                blocked=compact_context(stage,run.seal,["coral","lime"])["payload"]["instruction"]
+                self.assertNotIn("ACCENT_FILLED",blocked); self.assertIn("nunca en coral ni en lima",blocked)
+                for mode in ("FILLED","OUTLINE"): self.assertIn(mode,blocked)
+                free=compact_context(stage,run.seal)["payload"]["instruction"]
+                for mode in ("FILLED","OUTLINE","ACCENT_FILLED"): self.assertIn(mode,free)
         # 5. A company claim with a figure the company data does not have is refused; so is a client piece that never names the client.
         s=run.start(REQUEST,prior_families=[],official=True,client_code="SIM-ALTO-HUARANGO")
         invented=copy.deepcopy(a["COPY"]); invented["copy"]["body"]="Personal del Colegio Alto Huarango: "+invented["copy"]["body"]

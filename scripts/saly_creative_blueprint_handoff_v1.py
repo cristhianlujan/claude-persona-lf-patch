@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "sandbox/creative_factory"))
 sys.path.insert(0, str(ROOT / "sandbox_runs/saly_v04_final/sdk/visual_engine"))
 from art_direction_preflight_v1 import preflight
 from supabase_manifest_resolver import resolve, palette, composition, operational_ui, advertising_direction
-from cta_treatment import contract as cta_contract, validate as validate_cta
+from cta_treatment import accent_allowed, contract as cta_contract, validate as validate_cta
 
 STAGES = (
     ("INTAKE", "analista", "texto o brief", "brief suficiente", "creative_skill_prepare_v1 / issue #5994"),
@@ -742,7 +742,7 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
         payload["advertising_direction"] = {"sha256": sha256(raw).hexdigest(), "guidance": guide}
         payload["instruction"] += "\n" + guide["director_instruction"]
     if flexible_cta:
-        payload["cta_treatment_contract"] = cta_contract(allow_accent=identity.get("art_direction") is not None)
+        payload["cta_treatment_contract"] = cta_contract(allow_accent=accent_allowed(identity))
         payload["instruction"] += "\n" + payload["cta_treatment_contract"]["instruction"] + "\nEn la capa kind=cta añade cta_treatment con exactamente los campos del contrato; no lo añadas en otras capas."
     if concept_decision is not None:
         require(enriched,"ART_CONCEPT_ENRICHED_REQUIRED")
@@ -860,7 +860,7 @@ def accept_blueprint(packet, response, strategy, identity):
             if kind == "cta":
                 require(keys == ["cta"], "BLUEPRINT_CTA_IDENTITY")
                 if flex:
-                    validate_cta(layer["cta_treatment"], box, typography, layer["color_roles"], allow_accent=identity.get("art_direction") is not None)
+                    validate_cta(layer["cta_treatment"], box, typography, layer["color_roles"], allow_accent=accent_allowed(identity))
                 else:
                     require(set(layer["color_roles"]) == {"cta", "on_cta"}, "BLUEPRINT_CTA_IDENTITY")
                 cta_count += 1

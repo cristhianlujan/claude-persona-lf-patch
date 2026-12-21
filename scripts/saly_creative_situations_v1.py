@@ -238,9 +238,10 @@ REVIEW_COMPACT = """Para escribir menos: en una faceta APLICA con status PASS de
 Si una falla es del texto (titular, cuerpo, acción o condición) y no del plano, añade return_to = {"stage": "COPY", "criterion": "<VIS-…>", "facet": "<id>"} citando esa faceta ADJUST; el texto vuelve al copy. Sin return_to, las fallas vuelven al plano."""
 
 
-def compact_context(stage, seal):
-    note = {"ART_BLUEPRINT": BLUEPRINT_COMPACT + "\n" + CTA_AND_LEGAL,
-            "SPECIALIZED_REVIEW": REVIEW_COMPACT + "\n" + CTA_AND_LEGAL}[stage]
+def compact_context(stage, seal, cta_blocked_roles=()):
+    cta = CTA_AND_LEGAL_LIME_BLOCKED if "lime" in cta_blocked_roles else CTA_AND_LEGAL
+    note = {"ART_BLUEPRINT": BLUEPRINT_COMPACT + "\n" + cta,
+            "SPECIALIZED_REVIEW": REVIEW_COMPACT + "\n" + cta}[stage]
     return seal({"schema": "SALY_P5_OUTPUT_COMPACTION_V1", "stage": stage, "instruction": note,
                  "effect_authority": False})
 
@@ -295,8 +296,12 @@ def check_judge_copy_return(ret, review_response, art_response):
 # Brand direction (design tokens v0.4.9): CTA lime with navy text, or action green with white text.
 # Owner, 21/12/2026: CTA variety, drawn button included (solid, accent or outline); text alone stays out (run 03).
 CTA_BUTTON_MODES = ("FILLED", "ACCENT_FILLED", "OUTLINE")
-CTA_AND_LEGAL = """La acción va como botón: cta_treatment FILLED (verde acción con texto blanco) o ACCENT_FILLED (lima con texto navy), según la dirección de marca; nunca solo texto (EDITORIAL).
+CTA_AND_LEGAL = """La acción va como botón: cta_treatment FILLED (verde acción con texto blanco), OUTLINE (contorno y texto verde acción, sobre un fondo claro y legible) o ACCENT_FILLED (lima con texto navy), según la dirección de marca; nunca solo texto (EDITORIAL).
 La condición legal (helper) va más chica que el cuerpo y sin más peso que el cuerpo: es la letra legal, no otro párrafo."""
+# Once the campaign rules are approved, lime is blocked in the CTA: the instruction must not offer it.
+CTA_AND_LEGAL_LIME_BLOCKED = CTA_AND_LEGAL.replace(
+    ", OUTLINE (contorno", " u OUTLINE (contorno").replace(" o ACCENT_FILLED (lima con texto navy)", "").replace(
+    "nunca solo texto (EDITORIAL)", "nunca en coral ni en lima, ni solo texto (EDITORIAL)")
 
 IMAGE_QA_EXTRA = {
     "ACTION_VISIBLE": "¿La acción se ve como botón con forma propia y se distingue del resto del texto?",
