@@ -876,7 +876,7 @@ BEGIN
     )
       INTO v_direct_rules
     FROM lf_ops.reglas_pantallas rp
-    JOIN lf_ops.reglas r ON r.id=rp.regla_id
+    JOIN lf_ops.v_reglas_compat_v1 r ON r.id=rp.regla_id
     WHERE rp.pantalla_id=v_screen_id;
 
     SELECT coalesce(jsonb_object_agg(q.categoria,q.cnt ORDER BY q.categoria),'{}'::jsonb)
@@ -884,7 +884,7 @@ BEGIN
     FROM (
       SELECT r.categoria,count(*)::integer cnt
       FROM lf_ops.reglas_pantallas rp
-      JOIN lf_ops.reglas r ON r.id=rp.regla_id
+      JOIN lf_ops.v_reglas_compat_v1 r ON r.id=rp.regla_id
       WHERE rp.pantalla_id=v_screen_id
       GROUP BY r.categoria
     ) q;
