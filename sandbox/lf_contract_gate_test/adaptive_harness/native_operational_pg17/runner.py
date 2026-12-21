@@ -2864,6 +2864,7 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         "a53726814eb65bf23fdb19184df09fa1ac904471d58ad4d4cf2246ee89c03bef": (2185, 2230),
         # Process Architect #6314 adds 14 lines before the patched receiver.
         "153213234f3e0a2756ed25292cf4698e7321e5c66535d159feb84789c833657c": (2199, 2244),
+        "013c7731e8724ff2a8cbad4304968b352302693f81cf973034b01e09b9dfe803": (2145, 2190),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
         return False

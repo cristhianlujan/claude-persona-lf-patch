@@ -30,7 +30,8 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
     replay_inputs=run_bridge(native,root,cmd,query)
     qualify_learning(root,cmd,query)
     for migration in additional_learning:
-        qualify_additional_learning(cmd,query,migration)
+        if not migration.name.endswith("_lf_profile_same_context_judge_v1.sql"):
+            qualify_additional_learning(cmd,query,migration)
     if live_validation is not None:
         import runpy
         module = runpy.run_path(str(native.parents[1] / "nucleo_ci/d06_live_pg17.py"))
@@ -102,6 +103,11 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         if before != after:
             raise RuntimeError("P5A_DISPATCH_CLAIM_DRIFT "+json.dumps({"before":before,"after":after}))
         print("P5A_DISPATCH_CLAIM_PARITY "+json.dumps({"before":before,"after":after}),flush=True)
+
+    # Run after the native fixture has installed its own relation types.
+    for migration in additional_learning:
+        if migration.name.endswith("_lf_profile_same_context_judge_v1.sql"):
+            qualify_profile_judge(root,cmd,query,migration)
 
 
 def ddl(native):
@@ -417,3 +423,37 @@ def qualify_owner_dispatch(root,query,exact_claim=None):
             "successor_decision":after["decision"],"successor_state":after["d07_recovery"]["state"],
             "budget_terminal":exhausted["decision"],"budget_code":exhausted["d07_recovery"]["code"],
             "deadline_terminal":elapsed["decision"],"deadline_code":elapsed["d07_recovery"]["code"]}
+
+def qualify_profile_judge(root,cmd,query,migration):
+    """Rebuild the live predecessors in this disposable clone and execute the entire Train SQL."""
+    import tempfile
+    body=migration.read_text()
+    candidate=body[body.index("CREATE OR REPLACE FUNCTION"):body.rindex("COMMIT;")]
+    patch=root/"sandbox/lf_contract_gate_test/nucleo_ci/profile_judge_predecessors.diff"
+    with tempfile.TemporaryDirectory() as tmp:
+        previous=type(root)(tmp)/"procedures.sql"
+        previous.write_text(candidate)
+        subprocess.run(["git","apply","--whitespace=nowarn",str(patch)],cwd=tmp,check=True)
+        # Only relation types absent from the reduced native schema are needed at compile time.
+        query("CREATE TABLE IF NOT EXISTS public.lf_ig_native_chat_receipt_v1(id text);"
+              "CREATE TABLE IF NOT EXISTS public.lf_profile_semantic_independence_finding_v1(id text);"
+              "CREATE TABLE IF NOT EXISTS public.lf_qualification_receipts(id text);"
+              "CREATE TABLE IF NOT EXISTS public.lf_operation_step_judge_bindings(id text);"
+              "CREATE TABLE IF NOT EXISTS public.lf_activos(id text);"
+              "CREATE TABLE IF NOT EXISTS private.lf_typed_evidence_schema_registry_v3(id text);"
+              +previous.read_text())
+    denied=subprocess.run(cmd,input=body,capture_output=True,text=True,timeout=30)
+    if not denied.returncode or "PROFILE_JUDGE_PREDECESSOR_DRIFT" in denied.stderr:
+        raise RuntimeError("Expected missing Train before profile learning: "+denied.stderr[:600])
+    query("""INSERT INTO public.lf_operation_execution
+      (execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+      VALUES('EXEC-DB-TRAIN-PR6337-'||left(:'code',14)||'-R1','ACTUALIZACION_DB_LF',
+        'MIGRATION',:'code','cristhianlujan/claude-persona-lf-patch',
+        'supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
+        '{"producer":"lf-migration-merge-train","pr":"6337","train_run_id":"1","fixture_only":true}');""",code=migration.stem)
+    query(body.replace("COMMIT;", "ROLLBACK;"))
+    query(body)
+    drift=subprocess.run(cmd,input=body,capture_output=True,text=True,timeout=30)
+    if not drift.returncode or "PROFILE_JUDGE_PREDECESSOR_DRIFT" not in drift.stderr:
+        raise RuntimeError("Expected changed predecessors after profile migration")
+    print("PROFILE_JUDGE_TRAIN_PG17 rollback=1 applied=1 drift_rejected=1 ekb=2",flush=True)

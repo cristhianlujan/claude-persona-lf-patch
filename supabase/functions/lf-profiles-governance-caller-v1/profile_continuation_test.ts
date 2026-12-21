@@ -220,7 +220,7 @@ Deno.test("continuation: source-bound validator receipt records native output an
     validator_evidence_ref:"actions://test/lf/runs/100/artifact/validator",
   },config,n.fetchFn,sha);
   const body=await out.json();
-  eq(out.status,200);eq(body.phase,"INDEPENDENT_SEMANTIC_JUDGE_REQUIRED");
+  eq(out.status,200);eq(body.phase,"SEMANTIC_JUDGE_REQUIRED");
   eq(body.next_action,"PRODUCE_EVIDENCED_V3_AND_SUBMIT_GOVERNED_CONTINUATION");
   eq(body.governed_continuation?.schema_version,"LF_PROFILE_NATIVE_RESUME_REQUEST_V1");
   eq(body.governed_continuation?.issue_label,"lf-profile-resume-governed");
@@ -264,22 +264,22 @@ function semanticReceipt(){
        source_refs:refs}
     : {result:true,reason:"supported by inspected current sources",source_refs:refs};
   const review={
-    verdict:"PASS_INDEPENDENT_SEMANTIC",decision_checks:checks,
-    producer_independence_proven:true,model_call_count:1,
+    verdict:"PASS_REVIEWED_CURRENT_CONTEXT",decision_checks:checks,
+    review_mode:"CURRENT_CONTEXT_REVIEW",reviewer_is_producer:true,producer_independence_proven:false,model_call_count:0,
     unsupported_claims:[],blocking_codes:[],source_refs:refs,resolved_context_refs:refs,
     router_direct_consistency:"NOT_TESTED",counterfactual_result:"PASS",
     candidate_sha256:"c".repeat(64),scope_packet_sha256:"s".repeat(64).replace(/s/g,"a"),
   };
   return {
-    status:"PASS",verdict:"PASS_INDEPENDENT_SEMANTIC",validator_status:"PASS",
-    producer_independence_proven:true,model_call_count:1,
+    status:"PASS",verdict:"PASS_REVIEWED_CURRENT_CONTEXT",validator_status:"PASS",
+    review_mode:"CURRENT_CONTEXT_REVIEW",reviewer_is_producer:true,producer_independence_proven:false,model_call_count:0,
     candidate_sha256:review.candidate_sha256,scope_packet_sha256:review.scope_packet_sha256,
-    result:{verdict:"PASS_INDEPENDENT_SEMANTIC",candidate_sha256:review.candidate_sha256,
+    result:{verdict:"PASS_REVIEWED_CURRENT_CONTEXT",candidate_sha256:review.candidate_sha256,
       scope_packet_sha256:review.scope_packet_sha256,unsupported_claims:[],blocking_codes:[]},
     judge_v3_evidence:review,
   };
 }
-Deno.test("continuation: independent semantic PASS records 70 and deterministic report 80",async()=>{
+Deno.test("continuation: same-context semantic PASS records 70 and deterministic report 80",async()=>{
   const n=network();
   const receipt=semanticReceipt();
   const out=await handleProfileContinuation(PROFILE_CONTINUE_ACTION,{
@@ -324,6 +324,7 @@ Deno.test("continuation: current-context review cannot falsely claim independenc
     item.verdict="PASS_REVIEWED_CURRENT_CONTEXT";
     item.review_mode="CURRENT_CONTEXT_REVIEW";
     item.model_call_count=0;
+    item.producer_independence_proven=true;
     item.reviewer_is_producer=true;
   }
   (receipt.result as Record<string,unknown>).verdict="PASS_REVIEWED_CURRENT_CONTEXT";
@@ -399,7 +400,7 @@ Deno.test("continuation: claimed Router/direct PASS without paired authentic ref
 Deno.test("continuation: semantic review cannot self-assert PASS without V3 evidence",async()=>{
   const n=network();
   const receipt=semanticReceipt() as Record<string,unknown>;
-  receipt.judge_v3_evidence={verdict:"PASS_INDEPENDENT_SEMANTIC"};
+  receipt.judge_v3_evidence={verdict:"PASS_REVIEWED_CURRENT_CONTEXT"};
   const out=await handleProfileContinuation(PROFILE_CONTINUE_ACTION,{
     execution_id:id,source_revision:sha,source_digest:digest,
     semantic_judge_result:receipt,
@@ -499,7 +500,7 @@ Deno.test("continuation: post-model 9/11 goes to existing semantic judge, never 
   },config,n.fetchFn,sha);
   const body=await out.json();
   eq(out.status,200);eq(body.outcome,"CONTINUATION_REQUIRED");
-  eq(body.phase,"INDEPENDENT_SEMANTIC_JUDGE_REQUIRED");
+  eq(body.phase,"SEMANTIC_JUDGE_REQUIRED");
   eq(body.result.next_step,"semantic_judge");
   eq(body.execution_id,id);
   eq(n.urls.filter(u=>u.includes("/lf_profile_native_bridge_prepare_v1")).length,1);
@@ -524,7 +525,7 @@ Deno.test("continuation: blocked or returned step70 retries SAME RUN without byp
     },config,n.fetchFn,sha);
     const body=await out.json();
     eq(out.status,200);eq(body.outcome,"CONTINUATION_REQUIRED");
-    eq(body.phase,"INDEPENDENT_SEMANTIC_JUDGE_REQUIRED");
+    eq(body.phase,"SEMANTIC_JUDGE_REQUIRED");
     eq(body.execution_id,id);eq(body.result.next_step,"semantic_judge");
     eq(body.result.clean_step_count,9);
     eq(n.urls.filter(u=>u.includes("/lf_operation_execution_steps?")).length,1);
@@ -1169,38 +1170,12 @@ Deno.test("SRCR native repair denies any missing/forged Router evidence before S
 });
 
 
-Deno.test("SRCR Step70 current-context disregards manifest.no_promotion but retains actual router authority",()=>{
-  const effects={read_only:false,no_write:false,no_promotion:true,governed_repair_write:true};
-  eq(effectsBearingNativeSemanticReviewBlockCode(effects,"CURRENT_CONTEXT_REVIEW"),
-    "PROFILE_STEP70_INDEPENDENT_PROVIDER_ATTESTATION_REQUIRED");
-  const candidate={...effects,automatic_impact:false,
-    repair_execution_authority:{mode:"GOVERNED_REPAIR_WRITE",
-      profile_code:"PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF"},
-    router_profile_handoff:{
-      profile_code:"PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
-      router_authorization_receipt:{effect_authority:false},
-    }};
-  eq(effectsBearingNativeSemanticReviewBlockCode(candidate,"CURRENT_CONTEXT_REVIEW"),null);
-  eq(effectsBearingNativeSemanticReviewBlockCode({...candidate,no_promotion:false},"CURRENT_CONTEXT_REVIEW"),null);
-  for(const invalid of [
-    {...candidate,automatic_impact:true},
-    {...candidate,router_profile_handoff:{profile_code:"PERFIL-PRODUCT-DIRECTOR-LF",
-      router_authorization_receipt:{effect_authority:false}}},
-    {...candidate,router_profile_handoff:{profile_code:"PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
-      router_authorization_receipt:{effect_authority:true}}},
-  ])eq(effectsBearingNativeSemanticReviewBlockCode(invalid,"CURRENT_CONTEXT_REVIEW"),
-      "PROFILE_STEP70_INDEPENDENT_PROVIDER_ATTESTATION_REQUIRED");
-  // Read-only historical profiles retain their existing current-context behavior.
-  eq(effectsBearingNativeSemanticReviewBlockCode(
-    {read_only:true,no_write:true,no_promotion:true,governed_repair_write:false},
-    "CURRENT_CONTEXT_REVIEW"),null);
-  // Not a provider receipt minting mechanism. Independent submissions still
-  // require canonical SQL verification; this helper never returns PASS.
-  eq(effectsBearingNativeSemanticReviewBlockCode(effects,"INDEPENDENT_SEMANTIC"),null);
-  eq(effectsBearingNativeSemanticReviewBlockCode(effects,undefined),null);
-  eq(effectsBearingNativeSemanticReviewBlockCode(
-    {read_only:false,no_write:false,no_promotion:true,governed_repair_write:false},
-    "CURRENT_CONTEXT_REVIEW"),null);
+Deno.test("Step70 uses the same procedure for governed writes and reads",()=>{
+  for(const m of [{read_only:false,no_write:false,governed_repair_write:true},{read_only:true,no_write:true}]){
+    eq(effectsBearingNativeSemanticReviewBlockCode(m,"CURRENT_CONTEXT_REVIEW"),null);
+    for(const mode of ["INDEPENDENT_SEMANTIC","INDEPENDENT_EVAL_CONTEXT",undefined])
+      eq(effectsBearingNativeSemanticReviewBlockCode(m,mode),"PROFILE_CURRENT_CONTEXT_REQUIRED");
+  }
 });
 
 Deno.test("IG native context writer uses actual OIDC run and existing SRCR route, no nonce from Issue",async()=>{

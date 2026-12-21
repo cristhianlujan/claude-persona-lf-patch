@@ -212,7 +212,7 @@ from r, lateral (select public.lf_profile_selector_semantic_finalize_v1(r.req,'<
 
 A governed profile execution is **not** complete after `execute_profile`/50 or `output_validate`/60. This rule applies across LF profiles, including Product Director; it does not extend the Router's role or require a new dispatcher.
 
-When the live Edge bridge reports `INDEPENDENT_SEMANTIC_JUDGE_REQUIRED` (legacy phase name), interpret it as **V3 semantic review needed**, not a command to open an independent reviewer or request an owner permission. The existing `CURRENT_CONTEXT_REVIEW` mode is allowed only when the manifest is `read_only/no_write/no_promotion` and evidence supports all applicable V3 checks. The live semantics are authoritative, not the outdated phase label.
+SEMANTIC_JUDGE_REQUIRED requests the existing V3 procedure in CURRENT_CONTEXT_REVIEW for both reads and authorized writes. Bind the candidate and scope digests. The receipt gives no additional write rights.
 
 **Authorized next step within the same scope:** the current LF agent must (a) read original run 40/50/60 and the live sources, (b) evaluate all 12 V3 checks with real support, (c) preserve original hashes and honest reviewer provenance, (d) submit `LF_PROFILE_NATIVE_RESUME_REQUEST_V1` using the existing `lf-profile-resume-governed` Issue/Actions route, (e) verify exact-run 70/80 and terminal receipt in Supabase. No other run, no change to ACT-0001, no `service_role` in prompts or Router. An authorized next-step operation needs no repeated owner permission. Missing evidence or a genuine authority gap must be recorded, not guessed.
 

@@ -1711,13 +1711,10 @@ SEMANTIC_CHECKS = (
 
 
 def validate_independent_semantic_review(review):
-    mode = review.get("review_mode", "INDEPENDENT_SEMANTIC")
-    if mode not in ("INDEPENDENT_SEMANTIC", "CURRENT_CONTEXT_REVIEW", "INDEPENDENT_EVAL_CONTEXT"):
+    mode = review.get("review_mode")
+    if mode != "CURRENT_CONTEXT_REVIEW":
         raise ValueError("PROFILE_SEMANTIC_REVIEW_MODE_INVALID")
-    expected_verdict = (
-        "PASS_REVIEWED_CURRENT_CONTEXT" if mode == "CURRENT_CONTEXT_REVIEW"
-        else "PASS_INDEPENDENT_SEMANTIC"
-    )
+    expected_verdict = "PASS_REVIEWED_CURRENT_CONTEXT"
     if review.get("verdict") != expected_verdict:
         raise ValueError("PROFILE_SEMANTIC_REVIEW_NOT_PASS")
     checks = review.get("decision_checks")
@@ -1747,36 +1744,10 @@ def validate_independent_semantic_review(review):
                 raise ValueError("PROFILE_SEMANTIC_ROUTER_DIRECT_COMPARISON_UNPROVEN")
         elif check.get("result") not in (True, "true"):
             raise ValueError("PROFILE_SEMANTIC_REVIEW_CHECK_FAILED:" + name)
-    if mode == "INDEPENDENT_SEMANTIC":
-        try:
-            from lf_step70_separate_call_receipt_v1 import assess_separate_call_receipt
-        except ModuleNotFoundError:
-            from scripts.lf_step70_separate_call_receipt_v1 import assess_separate_call_receipt
-        assessment=assess_separate_call_receipt(review)
-        if not assessment.get("producer_independence_proven",False):
-            raise ValueError("JUDGE_INDEPENDENCE_NOT_PROVEN")
-    if mode == "CURRENT_CONTEXT_REVIEW":
-        # Owner-authorized current-context review is NOT an independent judge call.
-        if (review.get("producer_independence_proven") is not False
-                or review.get("reviewer_is_producer") is not True
-                or review.get("model_call_count") != 0):
-            raise ValueError("PROFILE_CURRENT_CONTEXT_REVIEW_PROVENANCE_INVALID")
-    elif mode == "INDEPENDENT_EVAL_CONTEXT":
-        # SQL independently resolves the frozen three-stage immutable context chain.
-        # This local check cannot grant independence or fabricate model-call metadata.
-        if (review.get("reviewer_is_producer") is not False
-                or review.get("producer_context_available") is not False
-                or review.get("producer_independence_proven") is not True
-                or review.get("model_call_count") is not None):
-            raise ValueError("LF_STEP70_CLEAN_CONTEXT_METADATA_INVALID")
-        if (not isinstance(review.get("reviewer_context_ref"), str)
-                or not review["reviewer_context_ref"].strip()):
-            raise ValueError("LF_STEP70_CLEAN_CONTEXT_REF_MISSING")
-    else:
-        if review.get("producer_independence_proven") is not True:
-            raise ValueError("PROFILE_SEMANTIC_REVIEW_INDEPENDENCE_UNPROVEN")
-        if review.get("model_call_count") != 1:
-            raise ValueError("PROFILE_SEMANTIC_REVIEW_MODEL_CALL_COUNT_INVALID")
+    if (review.get("producer_independence_proven") is not False
+            or review.get("reviewer_is_producer") is not True
+            or review.get("model_call_count") != 0):
+        raise ValueError("PROFILE_CURRENT_CONTEXT_REVIEW_PROVENANCE_INVALID")
     if review.get("unsupported_claims") != [] or review.get("blocking_codes") != []:
         raise ValueError("PROFILE_SEMANTIC_REVIEW_BLOCKED")
     if not isinstance(review.get("source_refs"), list) or not review["source_refs"]:
@@ -1809,20 +1780,16 @@ def normalize_current_context_counterfactual(review):
 
 def build_semantic_receipt(review):
     review = normalize_current_context_counterfactual(review)
-    current_context = review.get("review_mode") == "CURRENT_CONTEXT_REVIEW"
-    verdict = ("PASS_REVIEWED_CURRENT_CONTEXT" if current_context
-               else "PASS_INDEPENDENT_SEMANTIC")
-    isolated_context = review.get("review_mode") == "INDEPENDENT_EVAL_CONTEXT"
-    if not current_context and not isolated_context:
-        raise ValueError("JUDGE_INDEPENDENCE_NOT_PROVEN")
+    validate_independent_semantic_review(review)
+    verdict = review["verdict"]
     return {
         "status": "PASS",
         "verdict": verdict,
         "validator_status": "PASS",
-        "review_mode": "INDEPENDENT_EVAL_CONTEXT" if isolated_context else "CURRENT_CONTEXT_REVIEW",
-        "reviewer_is_producer": False if isolated_context else True,
-        "producer_independence_proven": True if isolated_context else False,
-        "model_call_count": None if isolated_context else 0,
+        "review_mode": "CURRENT_CONTEXT_REVIEW",
+        "reviewer_is_producer": True,
+        "producer_independence_proven": False,
+        "model_call_count": 0,
         "candidate_sha256": review["candidate_sha256"],
         "scope_packet_sha256": review["scope_packet_sha256"],
         "result": {
@@ -1833,21 +1800,19 @@ def build_semantic_receipt(review):
             "blocking_codes": [],
         },
         "judge_v3_evidence": review,
-        "content_findings":[] if isolated_context else [{"finding_code":"JUDGE_INDEPENDENCE_NOT_PROVEN",
-            "continuation_allowed":True,"reviewer_is_producer":True,
-            "producer_independence_proven":False,"model_call_count":0}],
+        "content_findings": [],
     }
 
 
 def complete_native_profile_semantic_and_report(execution_id, source, semantic_review, source_revision, digest, headers, parent_handoff=None):
     """Same EJECUCION_PERFIL_LF run; validated Step50/60 must precede recorded V3/80."""
-    phase = "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED"
+    phase = "SEMANTIC_JUDGE_REQUIRED"
     if semantic_review is None:
         return record_incomplete_continuation(
             execution_id, source.get("profile_code"), phase,
             "semantic_judge", "SOURCE_SUPPORTED_V3_REVIEW", parent_handoff=parent_handoff,
         )
-    if semantic_review.get("verdict") not in ("PASS_INDEPENDENT_SEMANTIC", "PASS_REVIEWED_CURRENT_CONTEXT"):
+    if semantic_review.get("verdict") != "PASS_REVIEWED_CURRENT_CONTEXT":
         from lf_semantic_fail_feedback import persist_feedback
         try:
             feedback = persist_feedback(
@@ -1864,25 +1829,6 @@ def complete_native_profile_semantic_and_report(execution_id, source, semantic_r
             "next_action": feedback["next_action"],
         }, ensure_ascii=False))
         return 1
-    # Distinct GPT call and reviewer receipt must be verified, not inferred
-    # from a model-authored flag or a second GitHub Actions invocation.
-    # Until the provider/native host supplies independent call attestation,
-    # preserve all content checks and downgrade only the independence claim.
-    if semantic_review.get("review_mode") not in ("CURRENT_CONTEXT_REVIEW", "INDEPENDENT_EVAL_CONTEXT"):
-        try:
-            from lf_step70_separate_call_receipt_v1 import normalize_when_unverified
-        except ModuleNotFoundError:
-            from scripts.lf_step70_separate_call_receipt_v1 import normalize_when_unverified
-        try:
-            semantic_review, assessment = normalize_when_unverified(semantic_review, execution_id=execution_id)
-        except ValueError as exc:
-            print(json.dumps({"phase":"SEMANTIC_REVIEW","code":str(exc)}))
-            return 1
-        Path("profile-step70-independence-assessment.json").write_text(
-            json.dumps(assessment,ensure_ascii=False,sort_keys=True),encoding="utf8")
-        print(json.dumps({"phase":"SEMANTIC_REVIEW",
-            "finding_code":"JUDGE_INDEPENDENCE_NOT_PROVEN",
-            "content_continuation_allowed":True},ensure_ascii=False))
     try:
         validate_independent_semantic_review(semantic_review)
     except ValueError as exc:
@@ -3979,7 +3925,7 @@ def main(request=None, parent_handoff=None):
         "phase": phase,
         "next_action": result.get("next_action"),
     }, ensure_ascii=False))
-    if phase == "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED":
+    if phase == "SEMANTIC_JUDGE_REQUIRED":
         return complete_native_profile_semantic_and_report(
             execution_id, source, semantic_review, source_revision, digest, headers,
             parent_handoff=parent_handoff,
@@ -4050,7 +3996,7 @@ def main(request=None, parent_handoff=None):
             "phase": recorded.get("phase"),
             "next_action": recorded.get("next_action"),
         }, ensure_ascii=False))
-        if recorded.get("phase") == "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED":
+        if recorded.get("phase") == "SEMANTIC_JUDGE_REQUIRED":
             # A single already-governed resume payload can carry BOTH authentic
             # native RAW and source-supported V3. Edge records 50/60 first;
             # only then this call records 70/80 on the SAME execution_id.

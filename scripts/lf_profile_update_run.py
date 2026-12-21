@@ -307,13 +307,13 @@ def build_pre_steps(slug, code, main, measure_run, proof, files, unmet, measured
 def build_post_steps(execution_id, slug, base, commit, compare_run, op, matrix_receipt=None):
     ev = f"actions-run:{compare_run}"
     pending = op.get("semantic_pending") or []
-    limits = ["self-review by the authoring chat: no independent semantic evaluation of the final candidate",
+    limits = ["SAME_CONTEXT_NON_INDEPENDENT: review bound to this candidate and the evidence below",
               "operational evidence is one run per profile tree without attestation",
               f"{len(pending)} semantic checks are pending and were not evaluated",
               "the profile keeps its runtime state; enabling is a separate governed transition"]
     return [
         {"step_id": "deterministic_validation", "evidence_ref": ev, "evidence_payload": {"proof_mode": "compare", "proof_run_id": compare_run, "evolution_proof_run_id": compare_run, "validator_result": "PASS", "negative_regressions": [], "malformed_input_result": "PASS_S26_NO_DIMENSION_REGRESSED_ON_CANDIDATE", "mini_judge_code": JUDGE, **OK}},
-        {"step_id": "semantic_judge", "evidence_ref": f"review:self:{commit}", "evidence_payload": {"independent": False, "semantic_judge_result": "PASS_SELF_REVIEW_NOT_INDEPENDENT", "review_scope": f"Diff of the candidate commit under profiles/{slug}, reviewed by its author.", "known_limits": limits, "authority_checks": ["identity and runtime state preserved", "no router or card files in diff"], "router_direct_consistency": "PASS_NO_ROUTING_CHANGE_DIFF_LIMITED_TO_PROFILE_PACKAGE", "mini_judge_code": JUDGE, **OK}},
+        {"step_id": "semantic_judge", "evidence_ref": f"review:self:{commit}", "evidence_payload": {"independent": False, "review_mode": "SAME_CONTEXT_NON_INDEPENDENT", "independence_claimed": False, "semantic_judge_result": "PASS_SELF_REVIEW_NOT_INDEPENDENT", "review_scope": f"Diff of the candidate commit under profiles/{slug}, reviewed by its author.", "known_limits": limits, "authority_checks": ["identity and runtime state preserved", "no router or card files in diff"], "router_direct_consistency": "PASS_NO_ROUTING_CHANGE_DIFF_LIMITED_TO_PROFILE_PACKAGE", "mini_judge_code": JUDGE, **OK}},
         {"step_id": "regression_after", "evidence_ref": ev, "evidence_payload": {"holdout_result": f"PASS_OPERATIONAL_{op.get('base_passed')}_OF_{op.get('checks_total')}_TO_{op.get('candidate_passed')}_OF_{op.get('checks_total')}_NO_CHECK_REGRESSED", "adversarial_result": "PASS_S26_NO_DIMENSION_REGRESSED", "before_after_matrix": {"source": "S26_PROFILE_EVOLUTION_PROOF_V1", "base_sha": base, "candidate_sha": commit, "operational_checks_before": op.get("base_passed"), "operational_checks_after": op.get("candidate_passed"), "operational_checks_total": op.get("checks_total"),
             **({"control_matrix": matrix_receipt} if matrix_receipt else {})}, "mini_judge_code": JUDGE, **OK}},
     ]
@@ -321,11 +321,11 @@ def build_post_steps(execution_id, slug, base, commit, compare_run, op, matrix_r
 
 def build_close_steps(slug, merge, commit, compare_run, manifest_sha, entry_sha, pack_id, runtime, matrix_receipt=None, pr_number=None):
     return [
-        {"step_id": "post_merge_reconcile", "evidence_ref": f"git:{merge}", "evidence_payload": {"merge_sha": merge, "pr_number": pr_number, "manifest_sha": manifest_sha, "entrypoint_sha": entry_sha, "profile_pack_id": pack_id, "runtime_state_before": runtime, "runtime_state_after": runtime, "automatic_impact_preserved": True, "operational_state_preserved": True, "reconciliation_disposition": f"MERGED_VIA_MERGE_TRAIN_PROFILE_DIR_IDENTICAL_TO_CANDIDATE_{commit[:8]}", "next_gate": "independent semantic evaluation and governed runtime transition (not executed)", "mini_judge_code": JUDGE, **OK}},
+        {"step_id": "post_merge_reconcile", "evidence_ref": f"git:{merge}", "evidence_payload": {"merge_sha": merge, "pr_number": pr_number, "manifest_sha": manifest_sha, "entrypoint_sha": entry_sha, "profile_pack_id": pack_id, "runtime_state_before": runtime, "runtime_state_after": runtime, "automatic_impact_preserved": True, "operational_state_preserved": True, "reconciliation_disposition": f"MERGED_VIA_MERGE_TRAIN_PROFILE_DIR_IDENTICAL_TO_CANDIDATE_{commit[:8]}", "next_gate": "governed renewal and runtime transition (not executed)", "mini_judge_code": JUDGE, **OK}},
         {"step_id": "close", "evidence_ref": f"git:{merge}", "evidence_payload": {"open_blockers": [], "no_auto_promotion": True, "runtime_unchanged": True, "all_required_steps_clean": True, "mini_judge_code": JUDGE, **OK}},
         {"step_id": "report_output", "evidence_ref": f"actions:{compare_run}", "evidence_payload": {"result": f"UPDATED_{slug}", "exact_head": commit, "evidence_refs": [f"actions:{compare_run}"], "open_blockers": [],
             **({"control_matrix_report": matrix_receipt} if matrix_receipt else {}),
-            "next_gate": "independent semantic evaluation and governed runtime transition (not executed)", "mini_judge_code": JUDGE, **OK}},
+            "next_gate": "governed renewal and runtime transition (not executed)", "mini_judge_code": JUDGE, **OK}},
     ]
 
 

@@ -49,7 +49,7 @@ class Renewal(unittest.TestCase):
         self.assertEqual(result, self.resolve())
         self.assertEqual(result["affected"], ["existing", "manifest.json"])
         self.assertEqual(result["unchanged"], 1)
-        self.assertIn("OBTAIN_INDEPENDENT_REVIEW", result["pending"])
+        self.assertIn("RECOVER_BOUND_SEMANTIC_JUDGE_STEP", result["pending"])
         self.assertEqual(len(result["evidence"]), 7)
 
     def test_live_readback_only(self):
@@ -119,6 +119,7 @@ class Renewal(unittest.TestCase):
 
     def test_wait_and_resume(self):
         self.row.update(reviews=1)
+        self.assertNotIn("RECOVER_BOUND_SEMANTIC_JUDGE_STEP", self.resolve()["pending"])
         self.assertEqual(self.resolve()["phase"], "WAIT_AUTHORITY")
         self.row.update(authorized=True, successor=True)
         self.assertIn("lf_profile_evidence_apply_", self.resolve()["train_request"]["migration_name"])

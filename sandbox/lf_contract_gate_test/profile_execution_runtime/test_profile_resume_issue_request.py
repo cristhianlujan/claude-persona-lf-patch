@@ -1174,7 +1174,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                     "target_path": "profiles/test_profile/SKILL.md", "profile_code": profile_code, "operation_plan": self._mock_operation_plan(profile_code),
                 }
             if "profile_output" in body:
-                return 200, {"phase": "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED", "profile_code": profile_code}
+                return 200, {"phase": "SEMANTIC_JUDGE_REQUIRED", "profile_code": profile_code}
             if "semantic_judge_result" in body:
                 return 200, {"phase": "PROFILE_EXECUTION_COMPLETED", "profile_code": profile_code}
             return 200, {"phase": "NATIVE_MODEL_INPUT_READY", "profile_code": profile_code}
@@ -1604,7 +1604,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             with patch("pathlib.Path.cwd", return_value=Path(self.tmp.name)):
                 code = module["record_incomplete_continuation"](
                     "EXEC-PROFILE-GATE2-EXAMPLE", "PERFIL-PRODUCT-DIRECTOR-LF",
-                    "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED", "semantic_judge",
+                    "SEMANTIC_JUDGE_REQUIRED", "semantic_judge",
                     "SOURCE_SUPPORTED_V3_REVIEW",
                 )
         self.assertNotEqual(code, 0)
@@ -1944,7 +1944,7 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                             "target_repo": "test-owner/test-repo", "target_path": "profiles/test_profile/SKILL.md",
                             "profile_code": profile_code, "operation_plan": self._mock_operation_plan(profile_code)}
                     if "profile_output" in b:
-                        return 200, {"phase": "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED", "profile_code": profile_code}
+                        return 200, {"phase": "SEMANTIC_JUDGE_REQUIRED", "profile_code": profile_code}
                     if "semantic_judge_result" in b:
                         return 200, {"phase": "PROFILE_EXECUTION_COMPLETED", "profile_code": profile_code}
                     return 200, {"phase": "NATIVE_MODEL_INPUT_READY", "profile_code": profile_code}
