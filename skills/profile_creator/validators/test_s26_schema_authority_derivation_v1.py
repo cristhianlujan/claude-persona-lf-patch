@@ -1,3 +1,4 @@
+import json
 import shutil, tempfile, unittest
 from pathlib import Path
 import sys
@@ -38,6 +39,54 @@ class Derivation(unittest.TestCase):
         self.assertIsNone(self.make(["a.schema.json"], "schemas/a.schema.json"))
         shutil.rmtree(self.tmp / "schemas")
         self.assertIsNone(ev.schema_authority_derivation(self.tmp))
+
+
+class PackDerivation(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "sample_pack"
+        for folder in ("schemas", "contracts", "validators"):
+            (self.root / folder).mkdir(parents=True)
+        self.paths = ["schemas/one.schema.json", "schemas/two.schema.json",
+                      "contracts/main_contract.md", "SKILL.md", "validators/validate_pack.py"]
+        for name in self.paths[2:4]:
+            self.write(name, "ALLOW HOLD")
+        for name, status in zip(self.paths[:2], ("ALLOW", "HOLD")):
+            self.write(name, json.dumps({"type":"object", "required":["state"],
+                                         "properties":{"state":{"const":status}}}))
+        self.write("manifest.json", json.dumps({"schema_version":"lf-profile-pack-manifest/v1",
+                                               "profile_slug":"sample_pack", "files":self.paths}))
+        self.validator = f"REQUIRED = {self.paths!r}\nSTATUSES = {{'ALLOW','HOLD'}}\nraise AssertionError()"
+        self.write(self.paths[-1], self.validator)
+
+    def write(self, name, data):
+        (self.root / name).write_text(data, encoding="utf-8")
+
+    def test_static_agreement_only(self):
+        result = ev.schema_authority_derivation(self.root)
+        self.assertEqual(result["status"], "DERIVED_FROM_PACK")
+        self.assertTrue(result["requires_semantic_confirmation"])
+
+    def test_fail_closed(self):
+        for name, data in [
+            ("SKILL.md", "ALLOW HOLD schemas/one.schema.json"),
+            ("SKILL.md", "ALLOW HOLD schemas/outside.schema.json"),
+            ("contracts/main_contract.md", "ALLOW"),
+            ("manifest.json", "{}"),
+            (self.paths[-1], self.validator.replace("one.schema", "other.schema")),
+            (self.paths[-1], self.validator + "\nREQUIRED = []"),
+            (self.paths[-1], "REQUIRED = build()"),
+            (self.paths[0], "{}"),
+            (self.paths[1], '{"type":"object","properties":{"x":{"const":"OTHER"}},"required":["x"]}'),
+        ]:
+            with self.subTest(name=name, data=data):
+                old = (self.root / name).read_text()
+                self.write(name, data)
+                try:
+                    self.assertIsNone(ev.schema_authority_derivation(self.root))
+                finally:
+                    self.write(name, old)
 
 
 class RealProfiles(unittest.TestCase):
