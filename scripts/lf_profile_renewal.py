@@ -29,9 +29,13 @@ def readback_sql(cursor, mode):
     return f"""
     SELECT e.target_code AS profile, e.execution_id AS execution,
            a.metadata->>'profile_slug' AS slug,
-           a.raw_payload#>>'{{source_binding,commit_sha}}' AS qualified_commit,
-           a.raw_payload#>>'{{source_binding,tree_sha}}' AS qualified_tree,
-           a.metadata#>>'{{integral_creation,qualification_id}}' AS qualification,
+           coalesce(a.metadata#>>'{{integral_renewal,plan,source_binding,merge_sha}}',
+                    a.raw_payload#>>'{{source_binding,commit_sha}}') AS qualified_commit,
+           coalesce(a.metadata#>>'{{integral_renewal,plan,source_binding,tree_sha}}',
+                    a.raw_payload#>>'{{source_binding,tree_sha}}') AS qualified_tree,
+           coalesce(a.metadata#>>'{{integral_renewal,plan,qualification_id}}',
+                    a.metadata#>>'{{integral_creation,qualification_id}}') AS qualification,
+           a.metadata->>'last_update_execution_id' AS current_update,
            a.metadata->>'post_merge_next_gate' AS runtime_gate,
            public.lf_profile_execution_source_eligibility_v1(e.target_code) AS eligibility,
            public.lf_profile_execution_executor_admission_v1(e.target_code,'{mode}') AS executor,
@@ -87,6 +91,8 @@ def resolve(cursor, query, github, mode):
     row = rows[0]
     steps = row.get("steps") or {}
     errors = []
+    if "current_update" in row and row["current_update"] != cursor["execution"]:
+        errors.append("Resolve the latest governed update")
     for k in ("profile", "execution", "slug"):
         if row.get(k) != cursor[k]:
             errors.append("Refresh identity " + k)
@@ -152,10 +158,35 @@ def resolve(cursor, query, github, mode):
 def resume(cursor, query, github, mode, adapter=None):
     """Use only the authority-owned continuity adapter, never an update plan's claims."""
     result = resolve(cursor, query, github, mode)
-    if not result["pending"] or adapter is None:
+    if not result["pending"]:
         return result
+    if adapter is None:
+        return {**result, "train_request": train_request(cursor)}
+    # A pending independent review cannot be replaced by a status supplied by the caller.
     from sandbox.lf_contract_gate_test.profile_update_continuity.continuity import reconcile
     outcome = reconcile(adapter, cursor["execution"], cursor["profile"])
     # A transaction or an adapter result alone is not a terminal readback.
     latest = resolve(cursor, query, github, mode)
     return {**latest, "continuity_result": outcome}
+
+
+def train_request(cursor):
+    """Generate only the fixed Train call. No flags, verdict or credentials accepted."""
+    code, update, tree = (cursor[k] for k in ("profile", "execution", "tree"))
+    if not (all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v)
+                for v in (code, update)) and re.fullmatch("[0-9a-f]{40}", tree)):
+        raise ValueError("Recover the exact profile, execution and tree")
+    name = "lf_profile_formalization_apply_" + identity([code, update, tree])[:24]
+    sql = f"""DO $apply$
+DECLARE tr text; result jsonb;
+BEGIN
+ SELECT execution_id INTO STRICT tr FROM public.lf_operation_execution
+ WHERE target_code ~ '^[0-9]{{14}}_{name}$' AND status='IN_PROGRESS'
+ AND private.lf_profile_support_train_v1(execution_id,'FORMALIZATION');
+ result:=private.lf_profile_renewal_issue_v1('{code}','{update}','{tree}',tr);
+ IF coalesce(result->>'status','') NOT IN ('ISSUED_TRAIN_CLOSE_PENDING','ALREADY_VERIFIED')
+ THEN RAISE EXCEPTION 'PROFILE_RENEWAL_PENDING:%',result->'actions'
+   USING HINT='Complete only the listed evidence and resume the same update.'; END IF;
+END $apply$;
+"""
+    return {"migration_name": name, "sql": sql}

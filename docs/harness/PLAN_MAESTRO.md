@@ -194,6 +194,8 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 **Continuidad tras actualizar perfiles.** El cierre conserva la referencia de la prueba y el árbol de la fusión. La sesión propietaria retoma `SOURCE_CLOSED_CONTINUE_RENEWAL` según CLAUDE.md. El alcance parte de la última formalización, incluyendo cambios acumulados. La comparación y la recuperación de recibos son de solo lectura. La renovación efectiva depende de una autoridad capaz de vincular una revisión sucesora y de la comprobación de fuente, selector y ejecutor. La falta de ese emisor deja la renovación pendiente sin repetir el pase.
 
+**21 de diciembre de 2026 · 07:30 Lima · Claude · pendiente de dictamen independiente.** [Retomar Procesos](revision_procesos_20261221.md) desde #6231, sin abrir una actualización ni modificar el histórico. Para todos los perfiles con formalización integral, el actualizador entrega la solicitud reproducible de Train. El emisor privado exige calificación vigente, revisión independiente, canario y autorización vinculados a la misma revisión. Solo puede emitir bajo una ejecución de formalización de Train. El dictamen por sí solo no acredita los otros recibos. Ante deriva, recalificar solo las dependencias afectadas. Verificar la admisión tras el cierre antes de la ejecución productiva.
+
 Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · PENDIENTE.
 
 **Secuencia histórica del dueño (2026-12-16 23:15 Lima):** terminar de publicar lo aprobado (#6041, #6038, #6040, #6043/#6044) → P2c → **P3 → P4 → P5** (enforcement y ejecución de agentes sin "continuar"; ahorra tokens y deja ver si el sistema construye bien) → R09 → R05 → R07. Lo que sigue en la tabla está en ese orden.
