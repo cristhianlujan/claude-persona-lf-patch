@@ -2,6 +2,18 @@
 
 **Responsable previsto** Claude en su sesión separada del 21 de diciembre de 2026 a las 07:30 de Lima. La revisión queda abierta. No hay aprobación anticipada ni una ejecución programada por este documento.
 
+## Preparación para Claude · 07:30 Lima
+
+[Paquete de trabajo de #6231](evidencia/renovacion_procesos_6231.json). El JSON conserva los insumos, las huellas y los resultados locales. Los campos nulos identifican datos aún no emitidos. No enviar la plantilla como recibo ni completar a mano las decisiones.
+
+| Obligación | Preparado | Pendiente en LF |
+|---|---|---|
+| Calificación sucesora | 25 archivos verificados, cuatro cambios, siete referencias de pasos y tres recibos históricos contrastados | Vincular la calificación del cambio al recibo del revisor independiente |
+| Canario | 7/7 comprobaciones aisladas, un control válido y seis contradicciones rechazadas por el motivo esperado | Acreditar el canario por CONSUMER_ADMISSION con la revisión indicada |
+| Autorización | Identidad exacta de la fuente y campos de vinculación | AUTHORITY_READBACK debe resolver los tres identificadores y emitir su decisión |
+
+**Dependencia técnica para el cierre.** La función de calificación instalada `lf_profile_qualification_stage_v1` consume una creación. `lf_profile_update_qualification_subject_v2` exige una actualización abierta y solo admite evaluación. No reabrir #6231 ni reutilizar el recibo de creación como sucesor. Hace falta un productor autorizado para la actualización cerrada. La aprobación de Claude permite continuar la revisión, pero no materializa por sí misma esos recibos.
+
 ## Estado congelado
 
 - Actualización #6231 cerrada. Mantener la ejecución y la fuente originales. No repetir el actualizador, la creación ni las pruebas que conservan identidad, alcance y vigencia.
