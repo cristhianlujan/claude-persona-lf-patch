@@ -487,10 +487,12 @@ def replay_paths(relevant):
             path = ROOT / name
             if not path.is_file():
                 raise RuntimeError(f"NUCLEO_CI_REMOVED_MIGRATION {name}")
+            if path.name.endswith("_lf_d07_ekb_order_v1.sql"):  # isolated replay before bootstrap
+                continue
             paths[path.name] = path
     # D07c.3 projection regression consumes the exact published P3b
     # transition. Replay the source even when only the test/consumer changes.
-    if any(path.endswith(("/d06_p3b_transition_pg17.sql", "_lf_d06_live_validation_v1.sql",
+    if any(path.endswith(("_lf_d07_ekb_order_v1.sql", "/d07_ekb_pg17.sql", "/d07_return_pg17.py", "/d06_p3b_transition_pg17.sql", "_lf_d06_live_validation_v1.sql",
                           "/d06_live_pg17.py", "/d06_live_validation_pg17.sql",
                           "_lf_front_a2_ekb_verified_findings_v1.sql")) for path in relevant):
         sources=list(MIG.glob("*_lf_d06_package_enforcement_v1.sql"))
@@ -880,6 +882,15 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
+        if any(path.endswith(("_lf_d07_ekb_order_v1.sql", "/d07_ekb_pg17.sql")) for path in relevant):
+            base07, = MIG.glob("*_lf_d07_recorded_step_recovery_v1.sql")
+            current07, = MIG.glob("*_lf_d07_ekb_order_v1.sql")
+            original = base07.read_text()
+            append07 = original[original.index("CREATE FUNCTION private.lf_d07_recorded_step_append_v1"):original.index("CREATE FUNCTION public.lf_d07_recorded_step_recovery_v1")]
+            original = append07 + original[original.index("CREATE OR REPLACE FUNCTION private.lf_d07_ci_owner_order_v1"):original.rindex("COMMIT;")]
+            sql07 = (HERE / "d07_ekb_pg17.sql").read_text().replace("-- PREDECESSOR", original)
+            psql(name, sql07.replace("-- CANDIDATE", current07.read_text().split("BEGIN;",1)[1].split("DO $learning$",1)[0]))
+            print("D07_EKB_PG17 PASS", flush=True)
         if any(path.endswith(("_lf_legacy_ownerless_deprecation_v1.sql", "/ownerless_pg17.sql")) for path in relevant):
             migration, = MIG.glob("*_lf_legacy_ownerless_deprecation_v1.sql")
             source = migration.read_text()
@@ -917,7 +928,54 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             rows = json.loads((quality / "reports.json").read_text())
             if len(rows) != 2 or any(not row.get("sha256") for row in rows):
                 raise RuntimeError("Recover both pinned quality reports")
-            rows.append({"execution": "positive", "raw": (ROOT / "profiles/process_architect/examples/good_output.json").read_text()})
+            example = json.loads((ROOT / "profiles/process_architect/examples/good_output.json").read_text())
+            reference = (ROOT / cases["source"]).read_bytes()
+            assert hashlib.sha256(reference).hexdigest() == cases["digest"]
+            arcs = json.loads(reference)["transitions"]
+            pairs = [[a, b] for _, a, b in arcs]
+            assert json.dumps(pairs, separators=(",", ":")) in delta
+            for row in rows:
+                row["expected"] = ["process.nodes", "process.transitions", "process.decisions"]
+
+            def sample(name, doc, *expected, scope=""):
+                rows.append(dict(execution=name, raw=json.dumps(doc, ensure_ascii=False),
+                                 input=scope, expected=list(expected)))
+
+            sample("positive", example)
+            flow = example["process"]
+            for key in ("nodes", "transitions", "decisions"):
+                blank = dict.fromkeys(flow[key][0], " ")
+                sample("blank_" + key, dict(example, process=dict(flow, **{key: [blank]})), "graph." + key)
+            sample("missing_endpoint", dict(example, process=dict(flow, transitions=[
+                dict(flow["transitions"][0], to="absent"), *flow["transitions"][1:]])), "graph.transitions")
+            sample("disconnected", dict(example, process=dict(flow, nodes=[
+                *flow["nodes"], dict(flow["nodes"][2], id="island")])), "graph.connectivity")
+            sample("decision_one_exit", dict(example, process=dict(flow, transitions=[
+                t for t in flow["transitions"] if t["from"] != "CHECK" or t["to"] == "END_RETURN"])),
+                "graph.decisions")
+            sample("invalid_default", dict(example, process=dict(flow, decisions=[
+                dict(flow["decisions"][0], default_to="START")])), "graph.decisions")
+
+            # Real source topology. Removing TR_LOAD_CANCEL_UPLOADED keeps every state reachable.
+            starts = {a for a, b in pairs}
+            ends = {b for a, b in pairs}
+            branch = "B2B_LOAD_PENDIENTE_APROBACION"
+            templates = {n["kind"]: n for n in flow["nodes"]}
+            graph = dict(flow, nodes=[], decisions=[dict(flow["decisions"][0], node_id=branch,
+                         default_to="B2B_LOAD_RECHAZADO")], transitions=[
+                {"from": a, "to": b, "condition": code, "route": "EXCEPTION" if b.endswith("RECHAZADO") else "NORMAL"}
+                for code, a, b in arcs])
+            for state in sorted(starts | ends):
+                kind = ("START" if state not in ends else "END" if state not in starts
+                        else "DECISION" if state == branch else "ACTIVITY")
+                graph["nodes"].append(dict(templates[kind], id=state))
+            full = dict(example, process=graph)
+            sample("16_of_16", full, scope=cases["cases"][0]["input"])
+            graph["transitions"] = [t for t in graph["transitions"] if t["condition"] != "TR_LOAD_CANCEL_UPLOADED"]
+            assert len(graph["transitions"]) == len(arcs) - 1
+            sample("15_of_16", full, "graph.reference_edges", scope=cases["cases"][0]["input"])
+            graph["transitions"].append(graph["transitions"][0])
+            sample("duplicate_16", full, "graph.reference_edges", scope=cases["cases"][1]["input"])
             samples = "'" + json.dumps(rows, ensure_ascii=False).replace("'", "''") + "'::jsonb"
             contract = json.dumps(cases["mandatory"]["collections"], separators=(",", ":"))
             if '"collections":' + contract not in delta:
@@ -925,7 +983,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             test = test.replace("-- QUALITY_SAMPLES", samples)
             psql(name, test.replace("-- FUNCTIONS", "\n".join(dependencies) + "\nCREATE OR REPLACE FUNCTION" + candidate + "\n" + delta))
             qualified_profile_delta = required
-            print("PROFILE_REQUIRED_PG17 FAIL=2 PASS=1 rollback=true", flush=True)
+            print("PROFILE_REQUIRED_PG17 PASS rollback=true", [(s["execution"], s["expected"]) for s in rows], flush=True)
             print("PROFILE_SAME_CONTEXT_PG17 PASS rollback=true", flush=True)
         fixture = HERE / "base_pg17.sql"
         if not fixture.is_file():
@@ -959,6 +1017,8 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         recorder_shadow = next((p for p in replay if p.name.endswith("_lf_d06_recorder_shadow_v1.sql")), None)
         wait_age = next((p for p in replay if p.name.endswith('_lf_d06_ci_wait_age_producer_v1.sql')), None)
         agent_migration = next((p for p in replay if p.name.endswith("_lf_harness_agent_component_v1.sql")), None)
+        if any(path.endswith(("_lf_d07_ekb_order_v1.sql", "/d07_ekb_pg17.sql")) for path in relevant):
+            additional_learning += (current07,)
         terminal_claim = next((p for p in replay if p.name.endswith("_lf_harness_dispatch_terminal_reconciliation_v1.sql")), None)
         exact_claim = next((p for p in replay if p.name.endswith("_lf_d07_dispatch_claim_exact_v1.sql")), None)
         recorded_step = next((p for p in replay if p.name.endswith("_lf_d07_recorded_step_recovery_v1.sql")), None)

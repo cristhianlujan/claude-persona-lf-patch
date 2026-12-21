@@ -92,7 +92,7 @@ def lookup_ci_knowledge(receiver, execution_id, step_id, codes, family):
     try:
         rows = receiver.sql("""
           WITH q AS (SELECT :'diagnostics'::jsonb AS d), matches AS (
-            SELECT k.codigo, k.source_ref, k.patron, k.causa_raiz, k.prevencion, k.validacion,
+            SELECT k.codigo, k.source_ref, k.patron, k.evidencia, k.causa_raiz, k.prevencion, k.validacion,
                    k.root_cause_family, k.estado,
                    CASE WHEN (d->'codes') ? k.codigo OR (d->'codes') ? replace(k.codigo,'-','_')
                         THEN 'CODE' WHEN (d->'codes') ? k.patron THEN 'PATTERN'
@@ -107,6 +107,8 @@ def lookup_ci_knowledge(receiver, execution_id, step_id, codes, family):
              'knowledge_sha256',private.lf_sha256_jsonb_v1(to_jsonb(m)),
              'applicability',CASE WHEN basis='FAMILY' THEN 'FAMILY_ONLY_INSUFFICIENT'
                               ELSE 'REQUIRES_CURRENT_JUDGMENT' END)
+             || CASE WHEN basis='FAMILY' THEN '{}'::jsonb ELSE
+                 jsonb_build_object('prevention',prevencion,'validation',validacion,'cause',causa_raiz,'evidence',evidencia) END
              ORDER BY basis,codigo,source_ref),'[]'::jsonb) FROM matches m;
         """, execution_id, step_id, diagnostics=encoded)
     except (subprocess.SubprocessError, OSError, RuntimeError, ValueError) as exc:

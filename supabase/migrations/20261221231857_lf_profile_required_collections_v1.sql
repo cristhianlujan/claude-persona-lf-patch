@@ -10,7 +10,7 @@ END $preflight$;
 
 INSERT INTO plataforma.config_global(scope,config_key,config_value,value_type,value_status,description)
 VALUES ('NUCLEO','DELIVERABLE_REQUIRED:PERFIL-PROCESS-ARCHITECT-LF',
- '{"type":"process_map","version":1,"collections":["process.nodes","process.transitions","process.decisions"]}','JSON','REAL','Mapa de procesos v1. Completar las colecciones indicadas y reenviar el candidato al paso 50.');
+ '{"type":"process_map","version":2,"collections":["process.nodes","process.transitions","process.decisions"],"references":[{"subject":"UPLOAD_BATCH","edges":[["B2B_LOAD_PENDIENTE_APROBACION","B2B_LOAD_APROBADO"],["B2B_LOAD_VALIDADO","B2B_LOAD_AUTOAPROBADO"],["B2B_LOAD_BORRADOR","B2B_LOAD_CANCELADO"],["B2B_LOAD_ARCHIVO_CARGADO","B2B_LOAD_CANCELADO"],["B2B_LOAD_BORRADOR","B2B_LOAD_ARCHIVO_CARGADO"],["B2B_LOAD_APROBADO","B2B_LOAD_PROCESANDO"],["B2B_LOAD_AUTOAPROBADO","B2B_LOAD_PROCESANDO"],["B2B_LOAD_PROCESANDO","B2B_LOAD_PROCESADO_ERRORES"],["B2B_LOAD_PROCESANDO","B2B_LOAD_PROCESADO_OBSERVACIONES"],["B2B_LOAD_PROCESANDO","B2B_LOAD_PROCESADO"],["B2B_LOAD_PENDIENTE_APROBACION","B2B_LOAD_RECHAZADO"],["B2B_LOAD_PENDIENTE_APROBACION","B2B_LOAD_DEVUELTO_CORRECCION"],["B2B_LOAD_DEVUELTO_CORRECCION","B2B_LOAD_ARCHIVO_CARGADO"],["B2B_LOAD_VALIDADO","B2B_LOAD_PENDIENTE_APROBACION"],["B2B_LOAD_VALIDANDO","B2B_LOAD_VALIDADO"],["B2B_LOAD_ARCHIVO_CARGADO","B2B_LOAD_VALIDANDO"]]}]}','JSON','REAL','Mapa de procesos v2. Completar campos, conectar nodos, declarar salidas y destino por defecto de cada decisión, conciliar aristas con la fuente y reenviar al paso 50.');
 
 CREATE OR REPLACE FUNCTION public.lf_profile_execution_trust_validation_v2(p_execution_id text, p_step_id text, p_evidence_payload jsonb)
  RETURNS jsonb
@@ -19,6 +19,7 @@ CREATE OR REPLACE FUNCTION public.lf_profile_execution_trust_validation_v2(p_exe
  SET search_path TO 'pg_catalog', 'public', 'private', 'extensions'
 AS $function$
 declare
+  graph_doc jsonb;
   requirements jsonb;
   required_path text;
   items jsonb;
@@ -135,6 +136,76 @@ begin
         hard:=hard||jsonb_build_array('DELIVERABLE_REQUIRED:'||required_path);
       end if;
     end loop;
+
+    if requirements->>'type'='process_map' then
+      graph_doc:=execute_step.evidence_payload#>'{profile_output,process}';
+      -- UNION (not UNION ALL) terminates even for cyclic correction paths.
+      with recursive
+      nodes as (
+        select n->>'id' as nid,n->>'kind' as kind,n
+        from jsonb_array_elements(case when jsonb_typeof(graph_doc->'nodes')='array'
+             then graph_doc->'nodes' else '[]'::jsonb end) n
+      ), edges as (
+        select t->>'from' as src,t->>'to' as dst,t
+        from jsonb_array_elements(case when jsonb_typeof(graph_doc->'transitions')='array'
+             then graph_doc->'transitions' else '[]'::jsonb end) t
+      ), decisions as (
+        select d->>'node_id' as nid,d->>'default_to' as fallback,d
+        from jsonb_array_elements(case when jsonb_typeof(graph_doc->'decisions')='array'
+             then graph_doc->'decisions' else '[]'::jsonb end) d
+      ), reachable(nid) as (
+        select nid from nodes where kind='START'
+        union select t.dst from reachable r join edges t on t.src=r.nid
+      ), terminating(nid) as (
+        select nid from nodes where kind='END'
+        union select t.src from terminating r join edges t on t.dst=r.nid
+      ), expected as (
+        select pair->>0 as src,pair->>1 as dst
+        from jsonb_array_elements(requirements->'references') ref,
+             jsonb_array_elements(ref->'edges') pair
+        where exists (
+          select from jsonb_array_elements(input_step.evidence_payload#>'{scope_authority_packet,authorized_requirements}') req
+          where upper(ref->>'subject')=any(regexp_split_to_array(upper(req->>'statement'),'[^A-Z0-9_]+'))
+        )
+      ), findings(code) as (
+        select 'nodes' where (select count(*) from nodes where kind='START')<>1
+          or (select count(*) from nodes)<>(select count(distinct nid) from nodes)
+          or exists (select from nodes where kind is null or kind not in ('START','END','DECISION','ACTIVITY')
+             or exists (select from unnest(array['id','actor','reason','fallback','mode','effect']) k
+                        where jsonb_typeof(n->k) is distinct from 'string' or (n->>k) !~ '[^[:space:]]'))
+        union all
+        select 'transitions' where exists (
+          select from edges t left join nodes a on a.nid=t.src left join nodes b on b.nid=t.dst
+          where a.nid is null or b.nid is null or a.kind='END' or b.kind='START'
+             or jsonb_typeof(t.t->'from') is distinct from 'string'
+             or jsonb_typeof(t.t->'to') is distinct from 'string'
+             or jsonb_typeof(t.t->'condition') is distinct from 'string'
+             or (t.t->>'condition') !~ '[^[:space:]]'
+             or coalesce(t.t->>'route','') not in ('NORMAL','EXCEPTION'))
+        union all
+        select 'connectivity' where exists (
+          select from nodes n left join reachable r using(nid) left join terminating z using(nid)
+          where r.nid is null or z.nid is null)
+        union all
+        select 'decisions' where exists (
+          select from nodes n full join decisions d using(nid)
+          where (n.kind='DECISION') is distinct from (d.nid is not null)
+             or (d.d is not null and (
+               jsonb_typeof(d.d->'node_id') is distinct from 'string'
+               or jsonb_typeof(d.d->'default_to') is distinct from 'string'
+               or jsonb_typeof(d.d->'rule_ref') is distinct from 'string'
+               or (d.d->>'rule_ref') !~ '[^[:space:]]'
+               or not exists (select from edges t where t.src=n.nid and t.dst=d.fallback)
+               or (select count(distinct t.dst) from edges t where t.src=n.nid)<2)))
+          or exists (select from decisions group by nid having count(*)>1)
+        union all
+        select 'reference_edges' where exists (select from expected) and
+          (exists (select src,dst from expected except all select src,dst from edges)
+           or exists (select src,dst from edges except all select src,dst from expected))
+      )
+      select hard||coalesce(jsonb_agg('DELIVERABLE_REQUIRED:graph.'||code order by code),'[]'::jsonb)
+        into hard from findings;
+    end if;
 
     semantic_result:=p_evidence_payload->'semantic_judge_result';
     if semantic_result->>'judge_mode'='DETERMINISTIC_CANONICAL_READ_V1' then
@@ -265,7 +336,7 @@ begin
       'details',jsonb_build_object('step_id',p_step_id,'hard_fails',hard) ||
         case when exists (select from jsonb_array_elements_text(hard) h(code)
                           where code like 'DELIVERABLE_REQUIRED:%')
-             then jsonb_build_object('action','Completar las colecciones indicadas y reenviar el candidato al paso 50.')
+             then jsonb_build_object('action','Completar campos, conectar nodos, declarar salidas y destino por defecto de cada decisión, conciliar aristas con la fuente y reenviar al paso 50.')
              else '{}'::jsonb end,
       'server_assertions','[]'::jsonb,
       'server_hard_fails',jsonb_build_array('server_validation_failed')

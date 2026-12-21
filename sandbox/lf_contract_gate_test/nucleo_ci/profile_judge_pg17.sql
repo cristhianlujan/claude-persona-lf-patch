@@ -65,16 +65,25 @@ FOR sample IN SELECT jsonb_array_elements(-- QUALITY_SAMPLES
  UPDATE public.lf_operation_execution_steps SET evidence_payload=jsonb_build_object(
    'raw_output_sha256',hash,'candidate_digest','sha256:'||hash,'profile_output',output_doc)
    WHERE execution_id='run' AND step_id='execute_profile';
+ UPDATE public.lf_operation_execution_steps SET evidence_payload=evidence_payload||
+   jsonb_build_object('scope_authority_packet',jsonb_build_object('authorized_requirements',
+     jsonb_build_array(jsonb_build_object('statement',sample->>'input'))))
+   WHERE execution_id='run' AND step_id='input_validate';
  review:=replace(good::text,repeat('a',64),hash)::jsonb;
  result70:=public.lf_profile_execution_trust_validation_v2('run','semantic_judge',
    jsonb_build_object('semantic_judge_result',review,'unsupported_claims','[]'::jsonb,
                       'semantic_review_receipt_ref','fixture'));
  r:=public.lf_profile_step70_clean_eval_context_verify_v1('run',review);
- IF sample->>'execution'='positive' THEN
+ IF sample->'expected'='[]'::jsonb THEN
    ASSERT result70->>'valid'='true' AND r->>'status'='CLEAN_CONTEXT_EVAL_VERIFIED',result70::text||r::text;
  ELSE
    ASSERT result70->>'valid'='false' AND r->>'status'='BLOCKED',result70::text||r::text;
-   ASSERT (result70#>'{details,hard_fails}') @> '["DELIVERABLE_REQUIRED:process.nodes","DELIVERABLE_REQUIRED:process.transitions","DELIVERABLE_REQUIRED:process.decisions"]'::jsonb,result70::text;
+   ASSERT NOT EXISTS (SELECT FROM jsonb_array_elements_text(sample->'expected') x(code)
+       WHERE NOT ((result70#>'{details,hard_fails}') ? ('DELIVERABLE_REQUIRED:'||code))),
+       (sample->>'execution')||result70::text;
+   IF sample->>'execution' IN ('15_of_16','duplicate_16') THEN
+     ASSERT (result70#>'{details,hard_fails}')='["DELIVERABLE_REQUIRED:graph.reference_edges"]'::jsonb,result70::text;
+   END IF;
  END IF;
 END LOOP;
 UPDATE public.lf_operation_execution SET target_code='profile' WHERE execution_id='run';
