@@ -1095,6 +1095,13 @@ def main(argv=None):
             sp.write_text(json.dumps(st, indent=1))
 
     try:
+        if not dry and st.get("closed") and st.get("formalization_renewal"):
+            cursor = st["formalization_renewal"]
+            if (cursor["profile"], cursor["slug"]) != (code, slug):
+                raise Stop("RENEWAL_RESUME_PROFILE_MISMATCH")
+            print(json.dumps({"status": "SOURCE_CLOSED_CONTINUE_RENEWAL",
+                              "formalization_renewal": cursor}))
+            return 0
         if a.native_plan:
             native = validate_native_plan(json.loads(Path(a.native_plan).read_text()), slug, code)
             plan_digest = OPERATIONAL["canonical_sha256"]({k: v for k, v in native.items() if k != "operational_runs"})
@@ -1328,11 +1335,15 @@ def main(argv=None):
                 st["native_close_run"] = str(rid)
             else:
                 submit(gh, f"Record update steps {slug} (post-merge, close, report) {execution_id[-8:]}", steps_batch(execution_id, cs), log)
+            # Same durable state as the source update, before any checkout.
+            # The owning session resolves authority using the read-only LF connector.
+            renewal = runpy.run_path(str(ROOT / "scripts" / "lf_profile_renewal.py"))
+            st["formalization_renewal"] = renewal["checkpoint"](code, slug, st)
             st["closed"] = True
             save()
             run(["git", "checkout", "-q", "main"])
             run(["git", "merge", "-q", "--ff-only", "origin/main"])
-        print(json.dumps({"status": "DRY_RUN_OK" if dry else "COMPLETED", "execution_id": execution_id, "log": log, "state": {k: v for k, v in st.items() if k not in ("measure", "compare")}}, indent=1))
+        print(json.dumps({"status": "DRY_RUN_OK" if dry else ("SOURCE_CLOSED_CONTINUE_RENEWAL" if st.get("formalization_renewal") else "COMPLETED"), "execution_id": execution_id, "log": log, "state": {k: v for k, v in st.items() if k not in ("measure", "compare")}}, indent=1))
         return 0
     except Blocked as e:
         print(json.dumps({**e.detail, "state_file": str(sp)}, indent=1, ensure_ascii=False))
