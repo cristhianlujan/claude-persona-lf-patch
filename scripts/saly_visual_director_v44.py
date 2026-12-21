@@ -46,7 +46,7 @@ STRATEGY = """Interpreta el objetivo y la audiencia del brief. Define qué comun
 STRATEGY_COMPANY_GUIDE = """Usa la ficha de empresa (company) para entender qué es la marca, a quién se dirige, qué propone y cómo habla. Elige el enfoque dentro de esa propuesta y ese tono; no atribuyas a la empresa nada que la ficha no declare, respeta sus afirmaciones prohibidas y trata lo pendiente como incertidumbre."""
 
 
-def strategy_packet(brief, dimensions, company=None, art_direction=None):
+def strategy_packet(brief, dimensions, company=None, art_direction=None, situations=None):
     """Receive the validated SOCIAL brief from the existing candidate runner."""
     import hashlib
     require(isinstance(brief, dict) and bool(brief.get('objective')) and bool(brief.get('audience')),
@@ -74,13 +74,21 @@ def strategy_packet(brief, dimensions, company=None, art_direction=None):
                 and art_direction.get("effect_authority") is False, "STRATEGY_ART_DIRECTION_SCOPE")
         packet["art_direction"] = deepcopy(art_direction)
         packet["instruction"] += " Considera la dirección artística candidata al seleccionar el concepto, conservando libertad de composición."
+    if situations is not None:
+        # Opt-in candidate: the idea starts from an owner-validated situation.
+        from saly_creative_situations_v1 import STRATEGY_SITUATION, load_bank
+        require(situations == load_bank(), "STRATEGY_SITUATION_BANK_DRIFT")
+        packet["situation_bank"] = deepcopy(situations)
+        packet["instruction"] += "\n" + STRATEGY_SITUATION
+        packet["response_fields"] = packet["response_fields"] + ["situation_id", "moment", "worker_today", "feeling"]
     return {'payload': packet, 'sha256': hashlib.sha256(canonical(packet)).hexdigest()}
 
 
 def accept_strategy(packet, response):
     """Accept a real native-chat response; validate structure, not semantic truth."""
     payload = packet['payload']
-    require(packet == strategy_packet(payload['brief'], payload['dimensions'], payload.get('company'), payload.get('art_direction')),
+    require(packet == strategy_packet(payload['brief'], payload['dimensions'], payload.get('company'), payload.get('art_direction'),
+                                      payload.get('situation_bank')),
             'STRATEGY_PACKET_CHANGED')
     require(isinstance(response, dict) and set(response) == set(payload['response_fields']),
             'STRATEGY_RESPONSE_FIELDS')
@@ -106,6 +114,10 @@ def accept_strategy(packet, response):
         accepted['company'] = deepcopy(payload['company'])
     if 'art_direction' in payload:
         accepted['art_direction'] = deepcopy(payload['art_direction'])
+    if 'situation_bank' in payload:
+        from saly_creative_situations_v1 import accept_strategy_situation
+        accept_strategy_situation(response, payload['situation_bank'])
+        accepted['situation_bank'] = deepcopy(payload['situation_bank'])
     return accepted
 
 
@@ -117,7 +129,7 @@ def social_art_packet(strategy, dimensions, capabilities):
     require(isinstance(strategy, dict) and strategy.get('state') == 'STRATEGY_RESPONSE_ACCEPTED', 'ART_STRATEGY_REQUIRED')
     brief = strategy['brief']
     require('direction' not in brief, 'ART_PREDETERMINED_DIRECTION')
-    prior = strategy_packet(brief, dimensions, strategy.get('company'), strategy.get('art_direction'))
+    prior = strategy_packet(brief, dimensions, strategy.get('company'), strategy.get('art_direction'), strategy.get('situation_bank'))
     require(accept_strategy(prior, strategy['strategy']) == strategy, 'ART_STRATEGY_CHANGED')
     payload = {'schema': 'SALY_SOCIAL_ART_REQUEST_V1', 'role': 'NATIVE_GPT_CREATIVE_DIRECTOR',
                'instruction': ART_SOCIAL, 'strategy': deepcopy(strategy), 'channel': 'SOCIAL',

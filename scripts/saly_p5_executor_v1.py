@@ -179,7 +179,8 @@ def native_image_request(readback):
                            len(history) + 1, prior)
 
 
-def _native_handoff(sealed, context_id, sequence, attempt, prior, *, chat_only=False):
+def _native_handoff(sealed, context_id, sequence, attempt, prior, *, chat_only=False,
+                    render_correction=False):
     """Shared pure handoff; a chat context is not an admitted database execution."""
     from saly_creative_cognition_v44 import MAX_ATTEMPTS
     chain.require(sealed == chain.seal(sealed["payload"]), "P5_NATIVE_PROMPT_SEAL")
@@ -193,6 +194,11 @@ def _native_handoff(sealed, context_id, sequence, attempt, prior, *, chat_only=F
     chain.require(isinstance(logo, dict) and logo.get("approval_status") == "APPROVED"
                   and re.fullmatch(r"[0-9a-f]{64}", logo.get("sha256", "")) is not None,
                   "P5_NATIVE_LOGO_LOCATOR_INVALID")
+    # Preserve the canonical plan; only the native render handoff is derived.
+    if render_correction:
+        chain.require(chat_only and prior is not None, "P5_CHAT_RENDER_CORRECTION_CONTEXT")
+        sealed = chat_render_correction_prompt(sealed, prior)
+        p = sealed["payload"]
     payload = {"schema": "SALY_P5_NATIVE_IMAGE_HANDOFF_V1",
                "execution_id": context_id, "checkpoint_seq": sequence,
                "consumer": "CURRENT_ACTIVE_NATIVE_CHAT", "target": p["target"],
@@ -223,7 +229,15 @@ def native_logo_preflight(handoff, logo_bytes):
                        "dispatch_attested": False, "effect_authority": False})
 
 
-def native_image_qa_request(handoff, logo_bytes, image_bytes):
+def _qa_questions(situations):
+    from saly_creative_cognition_v44 import QUESTIONS
+    if not situations:
+        return deepcopy(QUESTIONS)
+    from saly_creative_situations_v1 import IMAGE_QA_EXTRA
+    return {**deepcopy(QUESTIONS), **IMAGE_QA_EXTRA}
+
+
+def native_image_qa_request(handoff, logo_bytes, image_bytes, situations=False):
     """Prepare the existing judge's criteria for actual bytes, not a renderer receipt."""
     from saly_creative_cognition_v44 import native_image_normalize, QUESTIONS
     logo_receipt = native_logo_preflight(handoff, logo_bytes)
@@ -256,7 +270,7 @@ def native_image_qa_request(handoff, logo_bytes, image_bytes):
                        "image_sha256": image_sha, "technical": tech,
                        "image_prompt": deepcopy(p["image_prompt"]),
                        "references": [{"sha256": p["logo_attachment"]["sha256"], "kind": "OFFICIAL_LOGO"}],
-                       "questions": deepcopy(QUESTIONS), "expected_texts": deepcopy(prompt["texts"]),
+                       "questions": _qa_questions(situations), "expected_texts": deepcopy(prompt["texts"]),
                        "instruction": "Inspecciona el PNG final vinculado por image_sha256 y el logo de referencia. Evalúa los criterios existentes; "
                                       "transcribe los textos visibles y registra cualquier literal extra o ausente. "
                                       "No afirmes que el generador recibió el prompt exacto o el logo solo por la imagen. "
@@ -267,10 +281,10 @@ def native_image_qa_request(handoff, logo_bytes, image_bytes):
                        "effect_authority": False})
 
 
-def native_image_qa_accept(handoff, logo_bytes, image_bytes, request, response):
+def native_image_qa_accept(handoff, logo_bytes, image_bytes, request, response, situations=False):
     """Recompute byte evidence, reuse the visual judge validator; never certify dispatch."""
     from saly_creative_cognition_v44 import validate_visual_findings, exact
-    chain.require(request == native_image_qa_request(handoff, logo_bytes, image_bytes),
+    chain.require(request == native_image_qa_request(handoff, logo_bytes, image_bytes, situations),
                   "P5_NATIVE_QA_REQUEST_DRIFT")
     p = request["payload"]
     exact(response, p["response_fields"], "P5_NATIVE_QA_RESPONSE_FIELDS")
@@ -278,7 +292,7 @@ def native_image_qa_accept(handoff, logo_bytes, image_bytes, request, response):
                   and response["request_sha256"] == request["sha256"]
                   and response["image_sha256"] == p["image_sha256"], "P5_NATIVE_QA_BINDING")
     defects = validate_visual_findings(response["criteria"], p["image_sha256"],
-                                      p["technical"]["sha256"], p["references"])
+                                      p["technical"]["sha256"], p["references"], p["questions"])
     for key in ("observed_texts", "unexpected_texts"):
         chain.require(isinstance(response[key], list) and all(isinstance(x, str) and x.strip()
                       for x in response[key]), "P5_NATIVE_QA_TEXT_FIELDS")
@@ -402,7 +416,10 @@ def run_native_chat(text, *, call, consume_stage, generate_image, judge_image, l
 # Native chat composition is a separate, non-effect session. The host supplies
 # native role/image consumers; this code never calls an external model API,
 # performs a database admission, or claims a provider or delivery receipt.
+STAGE_RETRY_LIMIT = 2  # situations route: same-stage retries with the control's cause
+
 NATIVE_CHAT_ROLES = {
+    "SITUATION": "NATIVE_GPT_CREATIVE_STRATEGIST",
     "COPY": "NATIVE_GPT_COPYWRITER",
     "LANGUAGE_REVIEW": "NATIVE_GPT_UX_WRITER",
     "STRATEGY": "NATIVE_GPT_CREATIVE_STRATEGIST",
@@ -416,6 +433,7 @@ NATIVE_CHAT_ROLES = {
 # Candidate chat-only learning. The canonical request, literal copy and DS hash
 # remain unchanged; the native role receives a sealed complementary context.
 CHAT_COGNITIVE_GUIDANCE = {
+    "SITUATION": "Elige la situación del banco que mejor sirve al pedido; nombra el momento concreto, lo que la persona hace hoy y lo que siente, sin metáforas.",
     "COPY": "Evalúa distribución semántica y contribución por rol frente a retirar o integrar el apoyo. Un total de palabras alto o bajo no prueba carga cognitiva. No suprimas elegibilidad, disponibilidad ni información material.",
     "LANGUAGE_REVIEW": "Compara cada bloque con su función, redundancia y secuencia. Distingue longitud verbal de densidad visual aún no observable. Como prueba negativa, titular, complemento y condición pueden aportar información distinta aunque sumen varias líneas: no penalices por total ni certifiques la maqueta.",
     "STRATEGY": "Compara la primera lectura esperada, significado conjunto de mensaje e imagen y objeción del público; define qué aporta la escena más allá de decorar.",
@@ -448,6 +466,59 @@ def chat_image_recovery_route(receipt):
            for v in findings):
         return "DIAGNOSIS_REQUIRED"
     return "CORRECT_RENDER"
+
+
+def chat_render_correction_prompt(base_prompt, receipt):
+    """Materialize the existing QA actions for this render, not new creative rules."""
+    chain.require(base_prompt == chain.seal(base_prompt["payload"]), "P5_NATIVE_PROMPT_SEAL")
+    chain.require(chat_image_recovery_route(receipt) == "CORRECT_RENDER",
+                  "P5_CHAT_RENDER_CORRECTION_CONTEXT")
+    qa = receipt["payload"]
+    review = qa["review"]
+    # Use the findings already validated by native_image_qa_accept; no new criteria.
+    actions = []
+    for key, finding in sorted(review["criteria"].items()):
+        if finding["status"] != "PASS":
+            actions.append(f'- {key} | Zona: {finding["region"]}. Hallazgo: {finding["observation"]} '
+                           f'Acción de mejora: {finding["correction"]}')
+    if "COPY_LITERAL_MISMATCH" in qa["unresolved"]:
+        actions.append("- Ajustar la transcripción al copy literal ya aprobado en el plano; "
+                       "retirar los textos extra observados. Textos esperados: "
+                       + json.dumps(base_prompt["payload"]["texts"], ensure_ascii=False)
+                       + ". Textos observados: " + json.dumps(review["observed_texts"], ensure_ascii=False)
+                       + ". Textos extra: " + json.dumps(review["unexpected_texts"], ensure_ascii=False))
+    if "IMAGE_DIMENSIONS_MISMATCH" in qa["unresolved"]:
+        actions.append("- Ajustar el formato a las dimensiones ya indicadas en el plano.")
+    chain.require(bool(actions), "P5_CHAT_RENDER_CORRECTION_CONTEXT")
+    payload = deepcopy(base_prompt["payload"])
+    payload["prompt"] += (
+        "\n\nRecuperación del render anterior (hallazgos de esta pieza, no reglas nuevas de marca)."
+        "\nConserva el concepto, copy, identidad y plano aceptados. Ejecuta estas acciones sobre "
+        "las zonas indicadas, dando prioridad al tratamiento específico aprobado frente a indicaciones "
+        "generales de estilo. Mantén las partes que ya funcionan. No imprimas este bloque en la pieza.\n"
+        + "\n".join(actions)
+    )
+    return chain.seal(payload)
+
+
+def best_image_attempt(history, attempts_bytes):
+    """At the image limit, hand back the attempt with the fewest open findings; never as accepted."""
+    chain.require(len(history) == len(attempts_bytes) and history, "P5_BEST_ATTEMPT_HISTORY")
+    def open_findings(row):
+        criteria = row["qa_receipt"]["payload"]["review"]["criteria"]
+        return sorted(k for k, v in criteria.items() if v["status"] != "PASS")
+    scored = [(len(open_findings(row)), i) for i, row in enumerate(history)]
+    _, best = min(scored)
+    row = history[best]
+    criteria = row["qa_receipt"]["payload"]["review"]["criteria"]
+    return {"status": "NOT_ACCEPTED_BEST_OF_LIMIT", "attempt": best + 1, "attempts": len(history),
+            "qa_sha256": row["qa_receipt"]["sha256"],
+            "final_image_sha256": hashlib.sha256(attempts_bytes[best]).hexdigest(),
+            "final_image_bytes": attempts_bytes[best],
+            "open_findings": {k: {"status": criteria[k]["status"], "region": criteria[k]["region"],
+                                  "observation": criteria[k]["observation"], "correction": criteria[k]["correction"]}
+                              for k in open_findings(row)},
+            "accepted": False, "effect_authority": False}
 
 
 def chat_return_to_art(state, receipt):
@@ -487,11 +558,13 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
                       "P5_CHAT_DELIVERY_SEAL_DRIFT")
         hp, qp, rp = h["payload"],q["payload"],r["payload"]
         pinned_prompt = prompt
+        render_correction = False
         if "creative_state" in row:
             pinned = row["creative_state"]
             checked = chain.replay(pinned)
             chain.require(checked["stage"] == "IMAGE_PROMPT" and pinned["schema"] == state["schema"] and pinned["schema"] in chain.COMPOSITION_STATES
                           and all(pinned.get(k) == state.get(k) for k in ("request","sources","prior_families","copy_history","copy_correction","client_code"))
+                          and pinned.get("situation_bank_sha256") == state.get("situation_bank_sha256")
                           and all(pinned["answers"][k] == state["answers"][k] for k in chain.ANSWER_KEYS[:3]),
                           "P5_CHAT_DELIVERY_CREATIVE_STATE_DRIFT")
             pinned_prompt = checked["result"]
@@ -504,8 +577,12 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
                 else:
                     chain.require(route == "CORRECT_RENDER" and pinned_prompt == previous_prompt,
                                   "P5_CHAT_DELIVERY_RECOVERY_ROUTE_DRIFT")
+                    render_correction = True
+        render_prompt = chat_render_correction_prompt(pinned_prompt, previous) if render_correction else pinned_prompt
         chain.require(hp["context_scope"] == "CHAT_ONLY_NON_EFFECT" and hp["execution_id"] == session_id
-                      and hp["image_attempt"] == i and hp["image_prompt"] == pinned_prompt
+                      and hp["image_attempt"] == i and hp["image_prompt"] == render_prompt
+                      and hp["prompt_text_sha256"] == hashlib.sha256(render_prompt["payload"]["prompt"].encode("utf-8")).hexdigest()
+                      and qp["image_prompt"] == render_prompt
                       and hp["previous_qa_receipt"] == previous
                       and hp["previous_qa_sha256"] == (previous["sha256"] if previous else None)
                       and qp["handoff_sha256"] == h["sha256"]
@@ -540,7 +617,8 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
     return chain.seal({"schema":"SALY_P5_CHAT_DELIVERY_V1","scope":"CHAT_ONLY_NON_EFFECT",
                        "session_id":session_id,"status":"READY_FOR_CHAT_DELIVERY",
                        "request_text_sha256":hashlib.sha256(state["request"].encode("utf-8")).hexdigest(),
-                       "prompt_sha256":prompt["sha256"],"qa_sha256":qa["sha256"],
+                       "prompt_sha256":prompt["sha256"],"render_prompt_sha256":render_prompt["sha256"],
+                       "qa_sha256":qa["sha256"],
                        "trace_sha256":chain.seal(trace)["sha256"],
                        "attempts":len(history),"source_sha256":norm["source_sha256"],
                        "final_sha256":norm["final_sha256"],"dimensions":norm["final_dimensions"],
@@ -552,7 +630,7 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
 
 def run_native_chat_session(text, *, consume_stage, generate_image=None,
                             judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=None, prior_families=None,
-                            official=True, client_code=None):
+                            situations=False, official=True, client_code=None):
     """Compose in the owning chat using the canonical chain, without a DB carrier.
 
     The returned bytes are for the host to deliver; READY_FOR_CHAT_DELIVERY
@@ -586,16 +664,21 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
         chain.require(flexible_copy is None or type(flexible_copy) is bool, "P5_CHAT_COPY_MODE")
         if flexible_copy is None and prior_families is None:
             prior_families = []
+        chain.require(type(situations) is bool, "P5_CHAT_SITUATIONS_MODE")
         chain.require(type(official) is bool and (client_code is None or (official and prior_families is not None)),
                       "P5_CHAT_OFFICIAL_MODE")
         state = chain.start(text, recovery=True, flexible_copy=bool(flexible_copy), prior_families=prior_families,
-                            official=official and prior_families is not None, client_code=client_code)
+                            situations=situations, official=official and prior_families is not None,
+                            client_code=client_code)
         enhanced = state["schema"] in chain.COMPOSITION_STATES
         cognitive_used = 0
         art_used = 0
 
+        retries = {}
+        rejection = None
+
         def plan(previous_qa=None):
-            nonlocal cognitive_used, art_used
+            nonlocal cognitive_used, art_used, rejection
             while cognitive_used < 40:
                 pending = chain.replay(state)
                 stage = pending["stage"]
@@ -621,9 +704,26 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                     guidance=chat_cognitive_context(pending,previous_qa)
                     consumer_packet["cognitive_context"]=guidance
                     event["cognitive_context_sha256"]=guidance["sha256"]
+                if situations and rejection is not None and rejection["request_sha256"] == request["sha256"]:
+                    consumer_packet["previous_rejection"]=deepcopy(rejection)
                 response=consume_stage(consumer_packet)
                 event["response_sha256"]=chain.seal(response)["sha256"]
-                nxt=chain.answer(state,response)
+                try:
+                    nxt=chain.answer(state,response)
+                except ValueError as exc:
+                    # Harness rule on the opt-in situations route: the stage that failed is asked
+                    # again with the control's cause, within a fixed budget; then the session blocks.
+                    if not situations:
+                        raise
+                    key=(stage,request["sha256"])
+                    retries[key]=retries.get(key,0)+1
+                    event.update(state="RESPONSE_REJECTED",cause=str(exc),retry=retries[key])
+                    if retries[key] > STAGE_RETRY_LIMIT:
+                        raise
+                    rejection={"stage":stage,"request_sha256":request["sha256"],"cause":str(exc),
+                               "retry":retries[key],"max_retries":STAGE_RETRY_LIMIT}
+                    continue
+                rejection=None
                 event.update(state="RESPONSE_ACCEPTED",next_stage=nxt["stage"])
             raise ValueError("P5_CHAT_COGNITIVE_LIMIT")
 
@@ -635,17 +735,22 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             return result("IMAGE_PROMPT_READY", image_prompt=prompt), 0
 
         prior = None
+        attempts_bytes = []
         for attempt in range(1, MAX_ATTEMPTS + 1):
-            handoff = _native_handoff(prompt, sid, len(trace) + 1, attempt, prior, chat_only=True)
+            render_correction = (enhanced and prior is not None
+                                 and chat_image_recovery_route(prior) == "CORRECT_RENDER")
+            handoff = _native_handoff(prompt, sid, len(trace) + 1, attempt, prior, chat_only=True,
+                                      render_correction=render_correction)
             native_logo_preflight(handoff, logo_bytes)
             event = {"stage": "IMAGE_GENERATION", "role": "GPT_NATIVE_IMAGE_GENERATOR",
                      "handoff_sha256": handoff["sha256"], "attempt": attempt,
+                     "prompt_text_sha256": handoff["payload"]["prompt_text_sha256"],
                      "state": "CONSUMER_REQUESTED", "dispatch_attested": False}
             trace.append(event)
             source_bytes = generate_image(deepcopy(handoff), logo_bytes)
             if isinstance(source_bytes, bytes):
                 event.update(state="BYTES_RETURNED", source_sha256=hashlib.sha256(source_bytes).hexdigest())
-            request = native_image_qa_request(handoff, logo_bytes, source_bytes)
+            request = native_image_qa_request(handoff, logo_bytes, source_bytes, situations)
             final_bytes, normalization = native_image_normalize(source_bytes, handoff["payload"]["dimensions"])
             chain.require(request["payload"]["technical"]["payload"]["normalization"] == chain.seal(normalization),
                           "P5_NATIVE_NORMALIZATION_DRIFT")
@@ -658,11 +763,12 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                         "request_sha256": request["sha256"], "state": "CONSUMER_REQUESTED"}
             trace.append(qa_event)
             response = judge_image(deepcopy(request), final_bytes, logo_bytes)
-            receipt = native_image_qa_accept(handoff, logo_bytes, source_bytes, request, response)
+            receipt = native_image_qa_accept(handoff, logo_bytes, source_bytes, request, response, situations)
             row={"handoff":handoff,"qa_request":request,"qa_receipt":receipt}
             if enhanced:
                 row["creative_state"]=deepcopy(state)
             history.append(row)
+            attempts_bytes.append(final_bytes)
             qa_event.update(qa_sha256=receipt["sha256"], state=receipt["payload"]["state"])
             if receipt["payload"]["state"] == "REVIEW_ACCEPTED_CANDIDATE":
                 delivery = prepare_chat_delivery(sid, state, trace, history, source_bytes, final_bytes)
@@ -686,7 +792,8 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                     chain.require(new_prompt["payload"]["prompt"] != prompt["payload"]["prompt"],
                                   "P5_CHAT_ART_REPLAN_UNCHANGED")
                     prompt=new_prompt
-        return result("BLOCKED", code="P5_NATIVE_IMAGE_BUDGET_EXHAUSTED"), 1
+        return result("BLOCKED", code="P5_NATIVE_IMAGE_BUDGET_EXHAUSTED",
+                      best_attempt=best_image_attempt(history, attempts_bytes)), 1
     except (ValueError, KeyError, TypeError, IndexError, AttributeError, OSError) as exc:
         return result("BLOCKED", code=str(exc)), 1
 

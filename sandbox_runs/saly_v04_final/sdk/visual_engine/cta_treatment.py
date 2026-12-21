@@ -8,6 +8,12 @@ def require(ok, code):
         raise ValueError(code)
 
 
+def accent_allowed(identity):
+    """Lime CTA only with the advertising direction, and never once the approved rules block lime there."""
+    return (identity.get("art_direction") is not None
+            and "lime" not in (identity.get("constraints", {}).get("cta_blocked_roles") or ()))
+
+
 def contract(*, allow_accent=False):
     result = {
         "schema": "SALY_SOCIAL_CTA_TREATMENT_V1",

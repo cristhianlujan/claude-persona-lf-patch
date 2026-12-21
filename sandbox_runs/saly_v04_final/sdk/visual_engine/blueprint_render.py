@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import sys
 from PIL import Image, ImageFont
-from cta_treatment import contract as cta_contract, appearance as cta_appearance, AUDIT_FIELDS_JS
+from cta_treatment import accent_allowed, contract as cta_contract, appearance as cta_appearance, AUDIT_FIELDS_JS
 
 
 def digest(raw):
@@ -85,11 +85,11 @@ def materialize(bound, resources, output, capture):
         require(family == identity['font_family'] and style.replace(' ','') == styles[weight], 'ARTBOARD_FONT_IDENTITY:'+weight)
         css.append('@font-face{font-family:BlueprintInter;src:url("'+url+'") format("opentype");font-weight:'+weight+';font-style:normal;font-display:block}')
     if flex:
-        require(p["effective_request"]["payload"]["cta_treatment_contract"] == cta_contract(allow_accent="art_direction" in identity), "ARTBOARD_CTA_CONTRACT_DRIFT")
+        require(p["effective_request"]["payload"]["cta_treatment_contract"] == cta_contract(allow_accent=accent_allowed(identity)), "ARTBOARD_CTA_CONTRACT_DRIFT")
         cycle = p.get("preventive_review_cycle", {})
         require(cycle.get("sha256") == digest(canonical(cycle.get("payload"))) and cycle["payload"]["state"] == "BLUEPRINT_REVIEW_PASS"
                 and cycle["payload"]["blueprint_sha256"] == p["blueprint_sha256"]
-                and cycle["payload"]["review_request"]["payload"].get("cta_treatment_contract") == cta_contract(allow_accent="art_direction" in identity), "ARTBOARD_CTA_REVIEW_REQUIRED")
+                and cycle["payload"]["review_request"]["payload"].get("cta_treatment_contract") == cta_contract(allow_accent=accent_allowed(identity)), "ARTBOARD_CTA_REVIEW_REQUIRED")
     markup, expected = [], []
     cta_expected = {}
     for i, (layer, binding, comp, region) in enumerate(zip(layers, p['bindings'], plan['components'], layout['regions'])):
@@ -106,7 +106,7 @@ def materialize(bound, resources, output, capture):
             colors = binding['colors']
             if kind == 'cta':
                 if flex:
-                    css_cta, color, cta_expected[lid] = cta_appearance(layer['cta_treatment'], layer['box'], t, colors, identity['colors'], allow_accent='art_direction' in identity)
+                    css_cta, color, cta_expected[lid] = cta_appearance(layer['cta_treatment'], layer['box'], t, colors, identity['colors'], allow_accent=accent_allowed(identity))
                     style += css_cta
                 else:
                     require(colors == {'cta':identity['colors']['cta'], 'on_cta':identity['colors']['on_cta']}, 'ARTBOARD_CTA_BINDING')
