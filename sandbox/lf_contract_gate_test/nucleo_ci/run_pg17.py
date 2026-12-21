@@ -886,7 +886,8 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             base07, = MIG.glob("*_lf_d07_recorded_step_recovery_v1.sql")
             current07, = MIG.glob("*_lf_d07_ekb_order_v1.sql")
             original = base07.read_text()
-            original = original[original.index("CREATE OR REPLACE FUNCTION private.lf_d07_ci_owner_order_v1"):original.rindex("COMMIT;")]
+            append07 = original[original.index("CREATE FUNCTION private.lf_d07_recorded_step_append_v1"):original.index("CREATE FUNCTION public.lf_d07_recorded_step_recovery_v1")]
+            original = append07 + original[original.index("CREATE OR REPLACE FUNCTION private.lf_d07_ci_owner_order_v1"):original.rindex("COMMIT;")]
             sql07 = (HERE / "d07_ekb_pg17.sql").read_text().replace("-- PREDECESSOR", original)
             psql(name, sql07.replace("-- CANDIDATE", current07.read_text().split("BEGIN;",1)[1].split("DO $learning$",1)[0]))
             print("D07_EKB_PG17 PASS", flush=True)

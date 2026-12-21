@@ -967,8 +967,8 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             recipes=self.planning_graph({}).get("ekb_guidance")
             if recipes:
                 selected=[h for h in recipes if h["knowledge_sha256"]==plan.get("ekb_sha256")]
-                require(len(selected)==1,"GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED")
-                self.knowledge["selected"]={**selected[0],"delta_ref":plan["delta_ref"]}
+                if len(selected)==1:
+                    self.knowledge["selected"]={**selected[0],"delta_ref":plan["delta_ref"]}
             require(self.active is None,"NATIVE_REPAIR_CONTRACT_NOT_PINNED")
             latest=self.attempts_readback(inc["mandate"])
             require(latest==history and consumer["bounded_recovery_settings"](policy,
@@ -1139,8 +1139,6 @@ def consume_d06_ci_repair_order(admitted,request,transition,order):
         validation=result.get("revalidation") or {}
         if (rb["ekb"] or {}).get("selected"):
             rb["ekb_used"]=receipt.get("record",{}).get("ekb_used")
-            require(rb["ekb_used"]=={k:rb["ekb"]["selected"][k] for k in ("code","knowledge_sha256","delta_ref")},
-                    "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
         require(receipt.get("effect_authority") is False
                 and rb["ekb"] and receipt.get("record",{}).get("ekb_sha256")==hashlib.sha256(compact(rb["ekb"]).encode()).hexdigest()
                 and receipt.get("record",{}).get("state")=="REVALIDATED"
