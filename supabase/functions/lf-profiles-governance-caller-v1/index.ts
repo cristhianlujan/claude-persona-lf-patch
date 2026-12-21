@@ -1,4 +1,5 @@
 // Deno.serve and Deno.env are native runtime globals; no remote JSR types fetch required.
+import { wake } from "./wake.ts";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@6.0.11";
 import { createHandler, OIDC_ISSUER, type JwtPayload } from "./caller.ts";
 
@@ -14,4 +15,6 @@ const handler = createHandler({
   },
 });
 
-Deno.serve(handler);
+Deno.serve((req) => new URL(req.url).pathname.endsWith("/lf-profiles-governance-caller-v1/wake")
+  ? wake(req, (name) => Deno.env.get(name), fetch)
+  : handler(req));

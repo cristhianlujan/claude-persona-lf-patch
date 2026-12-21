@@ -1142,3 +1142,13 @@ ORDER BY 1,2;
 | `public.lf_strategy_matrix_engine_sha256_v1` | Definición | Sin cambio de continuidad GATE2 |
 | `public.lf_strategy_terminal_qualification_guard_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
 | `public.lf_test_suite_revision_sha256_v1` | Definición | Sin cambio de continuidad GATE2 |
+
+### Despertador del carril GPT_NATIVE
+
+El tick vigente llama por pg_net a lf-profiles-governance-caller-v1/wake. La firma HMAC liga un solo tick de menos de 60 segundos. El receptor limita la instalación a Issues write de este repositorio. Solo service_role puede consumir el tick. La petición no elige ejecución ni datos de negocio. La ruta normal conserva OIDC.
+
+Se atiende un candidato por tick. Solo EJECUCION_PERFIL_LF GATE2 con OWNER_LANE, sin lease vivo ni escalamiento abierto. El despacho normal se reclama de manera condicional. OFFERED envía el recibo exacto a recorded_step_repair_claim. DISPATCHED sobre el mismo cursor y owner permite preparar de nuevo. El workflow valida la ejecución. Un resultado cognitivo, una corrección de negocio o la autorización de un efecto quedan en su vía original. Las órdenes CI pertenecen a otro carril.
+
+Consultar counts.wake en private.lf_harness_dispatch_ticks_v1 y cruzar wake_request con net._http_response.id. Un 200 acredita el Issue etiquetado, no el avance del paso. Revisar el workflow y los recibos D06/D07. Un error de entrega permite otro intento tras cinco minutos. Se comparte el límite configurado D07_REPAIR_MAX_ATTEMPTS como techo de envíos por ejecución sin renovar el presupuesto D07. El horizonte máximo desde inicio usa max_idle y queda dentro de la retención de ticks. Al tope detener envíos. Al vencer el plazo actúan el juez de inactividad y el barrido D07 del mismo scheduler.
+
+Desplegar la Edge y verificar Issues write de lf-migration-train. En Edge Secrets configurar LF_HARNESS_WAKE_APP_ID, LF_HARNESS_WAKE_APP_PRIVATE_KEY y LF_HARNESS_WAKE_SECRET. Activar al final con el mismo LF_HARNESS_WAKE_SECRET hexadecimal de 32 bytes en Vault. Para detener nuevas llamadas retirar la configuración de activación de Vault. Si falla la entrega comprobar instalación, credenciales y pg_net antes de repetir. No imprimir PEM, JWT, HMAC ni tokens.
