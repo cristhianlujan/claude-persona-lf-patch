@@ -196,7 +196,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 | F/T04 · Sucesión GATE2 | #6368 publicado. #6369 llegó al contexto y #6370 al modelo. | Mantener pines al continuar. |
 | F/T04 · Contexto de módulo SALY | #6376 publicado. Producto 11/11, 524 BLOCK → 526 DISPATCHED → 534 STEP_REVALIDATED, 9065 DONE. | Verificar recibo EKB de la recuperación por Train. |
 | F/T04 · Autoridad de esquemas S26 | #6382 confirmó 3/15 y autoridad no resuelta. | Tras Train medir el árbol original y exigir vínculo, prueba y confirmación semántica antes del cierre. |
-| F/T06 · Consolidación 12 | [Inventario](CONSOLIDACION_INVENTARIO.md) #6373 publicado. [Lote 1](consumo/consolidacion.md) candidato · ejecución conjunta PG17 R02/R03 | Verificar 1 ejecución conjunta y reversión a 2 con 5/5 por familia. CUT reservado al dueño. |
+| F/T06 · Consolidación 12 | [Inventario](CONSOLIDACION_INVENTARIO.md) #6373 y lote 1 #6399 publicados. [Lote 2](consumo/consolidacion.md) candidato · R04 comparte PG17 con R02/R03 | Verificar 1 ejecución, reversión a 2 y 3 independientes, 5/5 por familia. R06 separado. |
 | F/T04 · Fallo de paso D06 y D07 | Candidato. Registro de validaciones y fallos de carga en preparación GATE2. | Tras Train verificar E6FDA4B8 en context_admission, orden, plazo y presupuesto. Despertador separado. |
 | F/T04 · D06 GATE2 | Candidato. BEGIN comparte el transporte OIDC y SHA-256 de #6295. | Verificar el Edge publicado y el recibo router en una ejecución nueva. D07 y exigibilidad pendientes. |
 

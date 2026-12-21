@@ -7,7 +7,7 @@
    "client_codes": "select coalesce(jsonb_agg(distinct c.client_code order by c.client_code),'[]'::jsonb)::text from saly.client_companies c join saly.proyecto p on p.id=c.project_id where p.codigo='SALY-001' and c.state='SEALED'",
    "company_profile": "select saly.company_profile_v1('SALY-001')::text",
    "identity_approved": "select coalesce(jsonb_agg(jsonb_build_object('code',element_code,'family',family,'version',version_number,'channel',channel_code,'value',value_json->'value') order by element_code),'[]'::jsonb)::text from saly.v_identity_current where project_code='SALY-001'",
-   "identity_pending": "select coalesce(jsonb_agg(jsonb_build_object('code',e.code,'status',e.status,'approval',v.approval_status,'version',v.version_number,'channel',v.channel_code,'value',v.value_json->'value') order by e.code),'[]'::jsonb)::text from saly.identity_elements e join saly.proyecto p on p.id=e.project_id join saly.identity_versions v on v.element_id=e.id where p.codigo='SALY-001' and e.code = any(array['candidate.saly_p4_v046.color.campaign.coral_humano','candidate.saly_p4_v046.color.campaign.lima_electrico','candidate.saly_p4_v046.color.ecosystem.info.icon','candidate.saly_p4_v046.color.ecosystem.info.surface','candidate.saly_p4_v046.color.ecosystem.saly_rewards.border','candidate.saly_p4_v046.font.weight.500'])"
+   "identity_pending": "select coalesce(jsonb_agg(jsonb_build_object('code',e.code,'status',e.status,'approval',v.approval_status,'version',v.version_number,'channel',v.channel_code,'value',v.value_json->'value','usage_rule',v.metadata->'usage_rule') order by e.code),'[]'::jsonb)::text from saly.identity_elements e join saly.proyecto p on p.id=e.project_id join saly.identity_versions v on v.element_id=e.id where p.codigo='SALY-001' and e.code = any(array['candidate.saly_p4_v046.color.campaign.coral_humano','candidate.saly_p4_v046.color.campaign.lima_electrico','candidate.saly_p4_v046.color.ecosystem.info.icon','candidate.saly_p4_v046.color.ecosystem.info.surface','candidate.saly_p4_v046.color.ecosystem.saly_rewards.border','candidate.saly_p4_v046.font.weight.500']) and v.version_number=(select max(x.version_number) from saly.identity_versions x where x.element_id=e.id and x.channel_code=v.channel_code and x.audience_code=v.audience_code)"
   }
  },
  "project_code": "SALY-001",
@@ -984,7 +984,7 @@
    ]
   },
   "identity_pending": {
-   "jsonb_md5": "87c8b78d33b68c3129d9f3bb8ea1bd75",
+   "jsonb_md5": "3e8560fc84a544461e26700ce3f44f81",
    "reader": "saly.identity_elements+identity_versions",
    "value": [
     {
@@ -992,6 +992,7 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_p4_v046.color.campaign.coral_humano",
      "status": "DRAFT",
+     "usage_rule": null,
      "value": {
       "alpha": 1,
       "colorSpace": "srgb",
@@ -1009,6 +1010,7 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_p4_v046.color.campaign.lima_electrico",
      "status": "DRAFT",
+     "usage_rule": null,
      "value": {
       "alpha": 1,
       "colorSpace": "srgb",
@@ -1026,6 +1028,7 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_p4_v046.color.ecosystem.info.icon",
      "status": "DRAFT",
+     "usage_rule": null,
      "value": {
       "alpha": 1,
       "colorSpace": "srgb",
@@ -1043,6 +1046,7 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_p4_v046.color.ecosystem.info.surface",
      "status": "DRAFT",
+     "usage_rule": null,
      "value": {
       "alpha": 1,
       "colorSpace": "srgb",
@@ -1060,6 +1064,7 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_p4_v046.color.ecosystem.saly_rewards.border",
      "status": "DRAFT",
+     "usage_rule": null,
      "value": {
       "alpha": 1,
       "colorSpace": "srgb",
@@ -1077,6 +1082,7 @@
      "channel": "GLOBAL",
      "code": "candidate.saly_p4_v046.font.weight.500",
      "status": "DRAFT",
+     "usage_rule": null,
      "value": 500,
      "version": 1
     }
