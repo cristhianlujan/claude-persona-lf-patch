@@ -66,6 +66,20 @@ class Renewal(unittest.TestCase):
             self.resolve()
         self.assertEqual(len(err.exception.args[0]), 2)
 
+    def test_train_request_is_deterministic_and_contains_no_approval(self):
+        req = self.resolve()["train_request"]
+        self.assertEqual(req, renewal.train_request(self.c))
+        self.assertIn("lf_profile_renewal_issue_v1", req["sql"])
+        self.assertNotIn("UPDATE public", req["sql"])
+        self.assertIn("lf_profile_support_train_v1", req["sql"])
+        with self.assertRaises(ValueError):
+            renewal.train_request({**self.c, "profile": "P'"})
+
+    def test_superseded_update_is_never_applied(self):
+        self.row["current_update"] = "EXEC-NEW"
+        with self.assertRaisesRegex(ValueError, "latest governed update"):
+            self.resolve()
+
     def test_drift(self):
         self.data["actions/runs/123"]["conclusion"] = "failure"
         self.c["tree"] = "0"*40
