@@ -1,5 +1,5 @@
 import {CP2_PREFLIGHT_ACTION, CP2_EXECUTE_ACTION, Cp2Fault, executeCp2} from "./cp2_edge_bridge.ts";
-import { PROFILE_CONTINUATION_ACTIONS, handleProfileContinuation } from "./profile_continuation.ts";
+import { PROFILE_CONTINUATION_ACTIONS, handleProfileContinuation, withVerifiedRpc } from "./profile_continuation.ts";
 import { NUCLEO_RULE_ACTION, handleNucleoRule } from "./nucleo_rule.ts";
 import { SALY_P5_ACTIONS } from "./saly_p5_executor.ts";
 import {validateLfIgTransport,IG_RPC_REQUIRED,IG_RUNTIME_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
@@ -1290,7 +1290,11 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
         const executionId = "EXEC-PROFILE-GATE2-" + identityHex.slice(0, 24).toUpperCase();
         const idempotencyKey = "router-profile-gate2-run-v1:" + identityHex;
         // The existing EJECUCION_PERFIL_LF writer owns all INSERT/step recording.
-        const response = await deps.fetchFn(
+        const beginFetch = withVerifiedRpc(config, deps.fetchFn, {
+          method: identity.method, repository: config.repository, workflow_ref: identity.workflowRef,
+          run_id: runId, workflow_sha: workflowSha,
+        });
+        const response = await beginFetch(
           `${config.supabaseUrl}/rest/v1/rpc/lf_profile_execution_begin_from_handoff_v1`,
           { method: "POST", headers: {
               apikey: config.serviceRoleKey, authorization: `Bearer ${config.serviceRoleKey}`,
