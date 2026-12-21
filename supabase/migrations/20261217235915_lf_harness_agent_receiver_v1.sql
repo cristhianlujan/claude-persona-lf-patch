@@ -698,7 +698,7 @@ DECLARE
     "descripcion": "Doble reserva del último intento heredado",
     "causa_raiz": "Dos sesiones de la misma ejecución comprobaron NOT EXISTS antes de que la primera reserva fuera visible.",
     "prevencion": "Serializar la reserva por ejecución y releer el saldo tras adquirir el bloqueo. Mantener la prueba con el primer INSERT sin confirmar.",
-    "validacion": "PG17.9 test_program_budget_in_external_pase_port con dos intentos heredados. Ambas sesiones devolvieron recibo y quedaron dos pines native-external-repair:3.",
+    "validacion": "PG17.9 test_program_budget_in_external_pase_port tras FOR UPDATE por ejecución y comprobación posterior en READ COMMITTED. Dos sesiones, un pin para el intento 3, cuarta reserva rechazada y saldo cero.",
     "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6083",
     "evidencia": "PG17.9 test_program_budget_in_external_pase_port con dos intentos heredados. Ambas sesiones devolvieron recibo y quedaron dos pines native-external-repair:3."
   }

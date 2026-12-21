@@ -682,8 +682,8 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
                 from concurrent.futures import ThreadPoolExecutor
                 marker="p5b_"+uuid.uuid4().hex
                 with ThreadPoolExecutor(max_workers=2) as pool:
-                    first=pool.submit(original_sql,"BEGIN; SET LOCAL application_name='"+marker+"';"+sql+
-                                      "SELECT pg_sleep(1); COMMIT;",*args,**kwargs)
+                    held=sql.removesuffix("COMMIT;")+"SELECT pg_sleep(1); COMMIT;"
+                    first=pool.submit(original_sql,"SET application_name='"+marker+"';"+held,*args,**kwargs)
                     deadline=time.monotonic()+3
                     while not original_sql("SELECT to_jsonb(EXISTS(SELECT FROM pg_stat_activity WHERE application_name='"+
                                            marker+"' AND wait_event='PgSleep'));"):
