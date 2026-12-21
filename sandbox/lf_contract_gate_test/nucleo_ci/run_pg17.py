@@ -880,6 +880,15 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
+        if any(p.endswith(("_lf_d06_recorder_pin_successor_v1.sql", "/recorder_successor_pg17.sql")) for p in relevant):
+            migration, = MIG.glob("*_lf_d06_recorder_pin_successor_v1.sql")
+            source = migration.read_text()
+            matcher = source[source.index("CREATE FUNCTION private.lf_recorder_revision_matches_v1"):source.index("REVOKE ALL")]
+            definitions = source[source.index("CREATE OR REPLACE FUNCTION"):source.index("DO $profile$")]
+            rebind = source.split("-- BEGIN REBIND")[1].split("-- END REBIND")[0]
+            fixture = (HERE / "recorder_successor_pg17.sql").read_text()
+            psql(name, fixture.replace("-- MATCHER", matcher).replace("-- DEFINITIONS", definitions).replace("-- REBIND", rebind))
+            print("RECORDER_SUCCESSOR_PG17_PASS", flush=True)
         if any(path.endswith(("_lf_legacy_ownerless_deprecation_v1.sql", "/ownerless_pg17.sql")) for path in relevant):
             migration, = MIG.glob("*_lf_legacy_ownerless_deprecation_v1.sql")
             source = migration.read_text()
