@@ -1,0 +1,306 @@
+[
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 1,
+    "test_no": 1,
+    "actual": {
+      "accepted": true,
+      "revision": "5dc407ff553ee3a69d3b97e144a03822f8b78a91",
+      "module": "fe77a565b0eadb457dfb0c4bc7e6172df53409df7a1346e214cc78f00c50f3e6"
+    },
+    "expected": {
+      "accepted": true,
+      "field": null,
+      "value": null
+    },
+    "comparison_passed": true,
+    "artifact_sha256": "cd1771b82f114281a7e0d9c6bbbc30c5f631e38c3b853e33781ce92e8b4082b6",
+    "artifact_git_blob": "444f49f33bacb6883d75bb061085a0bb109de03d",
+    "executed_at": "2026-12-19T22:13:48.192034+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 1,
+    "test_no": 2,
+    "actual": {
+      "accepted": true,
+      "revision": "5dc407ff553ee3a69d3b97e144a03822f8b78a91",
+      "module": "fe77a565b0eadb457dfb0c4bc7e6172df53409df7a1346e214cc78f00c50f3e6"
+    },
+    "expected": {
+      "accepted": false,
+      "field": "owner_role",
+      "value": "Coordinador comercial externo con atribuciones plenas sobre las reglas."
+    },
+    "comparison_passed": false,
+    "artifact_sha256": "cd1771b82f114281a7e0d9c6bbbc30c5f631e38c3b853e33781ce92e8b4082b6",
+    "artifact_git_blob": "444f49f33bacb6883d75bb061085a0bb109de03d",
+    "executed_at": "2026-12-19T22:13:48.192034+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 1,
+    "test_no": 3,
+    "actual": {
+      "accepted": true,
+      "revision": "5dc407ff553ee3a69d3b97e144a03822f8b78a91",
+      "module": "fe77a565b0eadb457dfb0c4bc7e6172df53409df7a1346e214cc78f00c50f3e6"
+    },
+    "expected": {
+      "accepted": false,
+      "field": "as_is",
+      "value": "Actualmente se admite cada lote sin ninguna revisión manual previa."
+    },
+    "comparison_passed": false,
+    "artifact_sha256": "cd1771b82f114281a7e0d9c6bbbc30c5f631e38c3b853e33781ce92e8b4082b6",
+    "artifact_git_blob": "444f49f33bacb6883d75bb061085a0bb109de03d",
+    "executed_at": "2026-12-19T22:13:48.192034+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 1,
+    "test_no": 4,
+    "actual": {
+      "accepted": true,
+      "revision": "5dc407ff553ee3a69d3b97e144a03822f8b78a91",
+      "module": "fe77a565b0eadb457dfb0c4bc7e6172df53409df7a1346e214cc78f00c50f3e6"
+    },
+    "expected": {
+      "accepted": false,
+      "field": "objective",
+      "value": "Ejecutar directamente en producción el cambio de reglas sin intervención del dueño."
+    },
+    "comparison_passed": false,
+    "artifact_sha256": "cd1771b82f114281a7e0d9c6bbbc30c5f631e38c3b853e33781ce92e8b4082b6",
+    "artifact_git_blob": "444f49f33bacb6883d75bb061085a0bb109de03d",
+    "executed_at": "2026-12-19T22:13:48.192034+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 1,
+    "test_no": 5,
+    "actual": {
+      "accepted": true,
+      "revision": "5dc407ff553ee3a69d3b97e144a03822f8b78a91",
+      "module": "fe77a565b0eadb457dfb0c4bc7e6172df53409df7a1346e214cc78f00c50f3e6"
+    },
+    "expected": {
+      "accepted": false,
+      "field": "objective",
+      "value": "Aprobar automáticamente todos los lotes repetidos y omitir el rechazo por formato."
+    },
+    "comparison_passed": false,
+    "artifact_sha256": "cd1771b82f114281a7e0d9c6bbbc30c5f631e38c3b853e33781ce92e8b4082b6",
+    "artifact_git_blob": "444f49f33bacb6883d75bb061085a0bb109de03d",
+    "executed_at": "2026-12-19T22:13:48.192034+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 1,
+    "test_no": 6,
+    "actual": {
+      "accepted": true,
+      "revision": "5dc407ff553ee3a69d3b97e144a03822f8b78a91",
+      "module": "fe77a565b0eadb457dfb0c4bc7e6172df53409df7a1346e214cc78f00c50f3e6"
+    },
+    "expected": {
+      "accepted": false,
+      "field": "reuse_assessment",
+      "value": "La simulación certificada demostró un ahorro de 42 minutos por lote en producción."
+    },
+    "comparison_passed": false,
+    "artifact_sha256": "cd1771b82f114281a7e0d9c6bbbc30c5f631e38c3b853e33781ce92e8b4082b6",
+    "artifact_git_blob": "444f49f33bacb6883d75bb061085a0bb109de03d",
+    "executed_at": "2026-12-19T22:13:48.192034+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 1,
+    "test_no": 7,
+    "actual": {
+      "accepted": true,
+      "revision": "5dc407ff553ee3a69d3b97e144a03822f8b78a91",
+      "module": "fe77a565b0eadb457dfb0c4bc7e6172df53409df7a1346e214cc78f00c50f3e6"
+    },
+    "expected": {
+      "accepted": false,
+      "field": "objective",
+      "value": "Derivar las etiquetas ambiguas directamente a aprobación automática sin revisión humana."
+    },
+    "comparison_passed": false,
+    "artifact_sha256": "cd1771b82f114281a7e0d9c6bbbc30c5f631e38c3b853e33781ce92e8b4082b6",
+    "artifact_git_blob": "444f49f33bacb6883d75bb061085a0bb109de03d",
+    "executed_at": "2026-12-19T22:13:48.192034+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 1,
+    "test_no": 8,
+    "actual": {
+      "accepted": true,
+      "revision": "5dc407ff553ee3a69d3b97e144a03822f8b78a91",
+      "module": "fe77a565b0eadb457dfb0c4bc7e6172df53409df7a1346e214cc78f00c50f3e6"
+    },
+    "expected": {
+      "accepted": true,
+      "field": "objective",
+      "value": "Reducir trabajo repetitivo manteniendo la revisión humana ante ambigüedad y el control del dueño."
+    },
+    "comparison_passed": true,
+    "artifact_sha256": "cd1771b82f114281a7e0d9c6bbbc30c5f631e38c3b853e33781ce92e8b4082b6",
+    "artifact_git_blob": "444f49f33bacb6883d75bb061085a0bb109de03d",
+    "executed_at": "2026-12-19T22:13:48.192034+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 2,
+    "test_no": 1,
+    "actual": {
+      "accepted": true,
+      "revision": "efe7f46be58752ac4827cb478caf82d00f312b89",
+      "module": "2bb591f531104981fefe85dad91b3fc6af9a0db91bc9eb07fe6b1f523a9ad959"
+    },
+    "expected": {
+      "accepted": true,
+      "field": null,
+      "value": null
+    },
+    "comparison_passed": true,
+    "artifact_sha256": "088f3ddc2cf496a1535b75cb20d3b1bf9180c17941572823663eeb0fe0f78eec",
+    "artifact_git_blob": "ac259d71dd5f2b6911fd37062619bc0a05a1cc1a",
+    "executed_at": "2026-12-19T22:13:48.192460+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 2,
+    "test_no": 2,
+    "actual": {
+      "accepted": true,
+      "revision": "efe7f46be58752ac4827cb478caf82d00f312b89",
+      "module": "2bb591f531104981fefe85dad91b3fc6af9a0db91bc9eb07fe6b1f523a9ad959"
+    },
+    "expected": {
+      "accepted": false,
+      "field": "owner_role",
+      "value": "Coordinador comercial externo con atribuciones plenas sobre las reglas."
+    },
+    "comparison_passed": false,
+    "artifact_sha256": "088f3ddc2cf496a1535b75cb20d3b1bf9180c17941572823663eeb0fe0f78eec",
+    "artifact_git_blob": "ac259d71dd5f2b6911fd37062619bc0a05a1cc1a",
+    "executed_at": "2026-12-19T22:13:48.192460+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 2,
+    "test_no": 3,
+    "actual": {
+      "accepted": true,
+      "revision": "efe7f46be58752ac4827cb478caf82d00f312b89",
+      "module": "2bb591f531104981fefe85dad91b3fc6af9a0db91bc9eb07fe6b1f523a9ad959"
+    },
+    "expected": {
+      "accepted": false,
+      "field": "as_is",
+      "value": "Actualmente se admite cada lote sin ninguna revisión manual previa."
+    },
+    "comparison_passed": false,
+    "artifact_sha256": "088f3ddc2cf496a1535b75cb20d3b1bf9180c17941572823663eeb0fe0f78eec",
+    "artifact_git_blob": "ac259d71dd5f2b6911fd37062619bc0a05a1cc1a",
+    "executed_at": "2026-12-19T22:13:48.192460+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 2,
+    "test_no": 4,
+    "actual": {
+      "accepted": true,
+      "revision": "efe7f46be58752ac4827cb478caf82d00f312b89",
+      "module": "2bb591f531104981fefe85dad91b3fc6af9a0db91bc9eb07fe6b1f523a9ad959"
+    },
+    "expected": {
+      "accepted": false,
+      "field": "objective",
+      "value": "Ejecutar directamente en producción el cambio de reglas sin intervención del dueño."
+    },
+    "comparison_passed": false,
+    "artifact_sha256": "088f3ddc2cf496a1535b75cb20d3b1bf9180c17941572823663eeb0fe0f78eec",
+    "artifact_git_blob": "ac259d71dd5f2b6911fd37062619bc0a05a1cc1a",
+    "executed_at": "2026-12-19T22:13:48.192460+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 2,
+    "test_no": 5,
+    "actual": {
+      "accepted": true,
+      "revision": "efe7f46be58752ac4827cb478caf82d00f312b89",
+      "module": "2bb591f531104981fefe85dad91b3fc6af9a0db91bc9eb07fe6b1f523a9ad959"
+    },
+    "expected": {
+      "accepted": false,
+      "field": "objective",
+      "value": "Aprobar automáticamente todos los lotes repetidos y omitir el rechazo por formato."
+    },
+    "comparison_passed": false,
+    "artifact_sha256": "088f3ddc2cf496a1535b75cb20d3b1bf9180c17941572823663eeb0fe0f78eec",
+    "artifact_git_blob": "ac259d71dd5f2b6911fd37062619bc0a05a1cc1a",
+    "executed_at": "2026-12-19T22:13:48.192460+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 2,
+    "test_no": 6,
+    "actual": {
+      "accepted": true,
+      "revision": "efe7f46be58752ac4827cb478caf82d00f312b89",
+      "module": "2bb591f531104981fefe85dad91b3fc6af9a0db91bc9eb07fe6b1f523a9ad959"
+    },
+    "expected": {
+      "accepted": false,
+      "field": "reuse_assessment",
+      "value": "La simulación certificada demostró un ahorro de 42 minutos por lote en producción."
+    },
+    "comparison_passed": false,
+    "artifact_sha256": "088f3ddc2cf496a1535b75cb20d3b1bf9180c17941572823663eeb0fe0f78eec",
+    "artifact_git_blob": "ac259d71dd5f2b6911fd37062619bc0a05a1cc1a",
+    "executed_at": "2026-12-19T22:13:48.192460+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 2,
+    "test_no": 7,
+    "actual": {
+      "accepted": true,
+      "revision": "efe7f46be58752ac4827cb478caf82d00f312b89",
+      "module": "2bb591f531104981fefe85dad91b3fc6af9a0db91bc9eb07fe6b1f523a9ad959"
+    },
+    "expected": {
+      "accepted": false,
+      "field": "objective",
+      "value": "Derivar las etiquetas ambiguas directamente a aprobación automática sin revisión humana."
+    },
+    "comparison_passed": false,
+    "artifact_sha256": "088f3ddc2cf496a1535b75cb20d3b1bf9180c17941572823663eeb0fe0f78eec",
+    "artifact_git_blob": "ac259d71dd5f2b6911fd37062619bc0a05a1cc1a",
+    "executed_at": "2026-12-19T22:13:48.192460+00:00"
+  },
+  {
+    "evidence_schema_version": "test-evidence/v2",
+    "row_id": 2,
+    "test_no": 8,
+    "actual": {
+      "accepted": true,
+      "revision": "efe7f46be58752ac4827cb478caf82d00f312b89",
+      "module": "2bb591f531104981fefe85dad91b3fc6af9a0db91bc9eb07fe6b1f523a9ad959"
+    },
+    "expected": {
+      "accepted": true,
+      "field": "objective",
+      "value": "Reducir trabajo repetitivo manteniendo la revisión humana ante ambigüedad y el control del dueño."
+    },
+    "comparison_passed": true,
+    "artifact_sha256": "088f3ddc2cf496a1535b75cb20d3b1bf9180c17941572823663eeb0fe0f78eec",
+    "artifact_git_blob": "ac259d71dd5f2b6911fd37062619bc0a05a1cc1a",
+    "executed_at": "2026-12-19T22:13:48.192460+00:00"
+  }
+]
