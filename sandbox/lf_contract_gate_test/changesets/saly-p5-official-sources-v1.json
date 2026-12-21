@@ -1,0 +1,18 @@
+{
+  "solution_ref": "saly-p5-official-sources-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/changesets/saly-p5-official-sources-v1.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/saly_p5_official_sources_v1.json": "RUNTIME_TESTING",
+    "scripts/saly_company_profile_v1.py": "RUNTIME_TESTING",
+    "scripts/saly_copywriter_v1.py": "RUNTIME_TESTING",
+    "scripts/saly_p5_chain_v1.py": "RUNTIME_TESTING",
+    "scripts/saly_p5_executor_v1.py": "RUNTIME_TESTING",
+    "scripts/saly_p5_official_sources_v1.py": "RUNTIME_TESTING",
+    "scripts/saly_visual_director_v44.py": "RUNTIME_TESTING",
+    "scripts/test_saly_p5_chain_v1.py": "RUNTIME_TESTING",
+    "skills/creative_factory/SKILL.md": "RUNTIME_TESTING",
+    "supabase/migrations/20261221050000_lf_saly_p5_official_sources_readers_v1.sql": "MIGRATION",
+    "supabase/tests/saly_p5_official_sources_readers_v1_rollback.sql": "RUNTIME_TESTING"
+  }
+}

@@ -117,13 +117,16 @@ def chain_request(source, strategy_req, identity):
 
 def copy_chain_request(source, identity, *, flexible_copy=False, prior_families=None):
     base = {"schema_version", "scope", "commercial_order", "logo_asset", "effect_authority"}
-    require(set(source) in (base, base | {"company_profile"})
+    official = base | {"company_profile", "official_sources_sha256"}
+    require(set(source) in (base, base | {"company_profile"}, official, official | {"client_company"})
             and source["effect_authority"] is False and isinstance(source["logo_asset"], dict),
             "SALY_COPY_CHAIN_ORDER_FIELDS")
     company = None
     if "company_profile" in source:
-        # Snapshot exported from saly.company_profile_v1; the harness has no database link.
-        company = company_context(source["company_profile"], source="PINNED_EXPORT_OFFLINE")
+        # Snapshot exported from saly.company_profile_v1 (and saly.client_company_v1 for a B2B
+        # piece); the harness has no database link.
+        label = "SUPABASE_EXPORT_SNAPSHOT" if "official_sources_sha256" in source else "PINNED_EXPORT_OFFLINE"
+        company = company_context(source["company_profile"], source=label, client=source.get("client_company"))
         identity = {**identity, "company": company}
     return seal({"schema": COPY_CHAIN_REQUEST, "stages": list(COPY_CHAIN_STAGES),
                  "copy_request": copy_packet(source["commercial_order"], [1080, 1350], company, flexible=flexible_copy),
