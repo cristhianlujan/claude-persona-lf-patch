@@ -969,6 +969,19 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             if mn2_campaign and path in mn2_autonomous:
                 continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
+            if path.name.endswith("_lf_saly_module_context_v1.sql"):
+                # The dispatcher preimage and the real guarded migration run in a fresh PG17 database.
+                db = "revision_" + uuid.uuid4().hex
+                psql(name, f"CREATE DATABASE {db}")
+                try:
+                    setup, cases = (HERE / "saly_module_context_pg17.sql").read_text().split("-- CANDIDATE")
+                    psql(name, setup, database=db)
+                    psql(name, path.read_text(), database=db)
+                    psql(name, cases, database=db)
+                    print("SALY_MODULE_CONTEXT_PG17_PASS", flush=True)
+                finally:
+                    psql(name, f"DROP DATABASE {db}")
+                continue
             if path.name.endswith("_lf_profile_revision_compatibility_v1.sql"):
                 # All preimages and the real guarded migration run in a fresh PG17 database.
                 db = "revision_" + uuid.uuid4().hex
