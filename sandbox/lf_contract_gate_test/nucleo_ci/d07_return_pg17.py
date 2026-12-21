@@ -192,6 +192,14 @@ def run_bridge(native,root,cmd,query):
         return result
     def template(payload):
         return make("CONTINUE_CANONICAL_NEXT_CONTRACT","instruction","acceptance",policy=payload,authorized_events=())
+    # Isolated PG17 projection of the second documented occurrence (#6128).
+    query("""INSERT INTO public.lf_error_knowledge(codigo,patron,estado,source_ref,evidencia,prevencion,validacion,root_cause_family)
+       VALUES('NATIVE-REVIEWED-TRANSPORT-SUCCESSOR-PIN-MISMATCH-001',
+       'PASE_RECOVERY_TRACKING_SUBPROCESS_PRE_ADMISSION_SOURCE_PIN_MISMATCH','activo',
+       'https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50436965442',
+       'Fuente 7ff5b29c y líneas verificadas 2174/2219 tras aplicar el parche sin fuzz.',
+       'Al integrar una sucesión verificada, añadir exclusivamente su hash de fuente y números de línea obtenidos de la fuente materializada; conservar la versión anterior, pins workflow/parche y rechazar mutaciones de fuente/frame.',
+       'Conservar los pares históricos y rechazar cruces.','R5_EROSION_PROCESO');""")
     test.verify_external_recovery_pg17(carrier,cmd,template,root,ci_transition=transition)
     return replay_inputs
 

@@ -188,6 +188,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 | Frente | Estado | Siguiente acción |
 |---|---|---|
+| F/T04 · 07 Aprendizaje D07 | Candidato. Orden con receta vigente y recibo nativo ligado al delta. | Verificar PASE y readback posterior al Train con recurrencia real. |
 | F/T04 · Sucesión GATE2 | #6366 publicado, 40/40 y 15/15. #6367 detectó rechazo de handoff anterior. Compatibilidad común candidata. | Tras Train continuar Producto y Evidence con sus pines originales. |
 | F/T04 · Fallo de paso D06 y D07 | Candidato. Registro de validaciones y fallos de carga en preparación GATE2. | Tras Train verificar E6FDA4B8 en context_admission, orden, plazo y presupuesto. Despertador separado. |
 | F/T04 · D06 GATE2 | Candidato. BEGIN comparte el transporte OIDC y SHA-256 de #6295. | Verificar el Edge publicado y el recibo router en una ejecución nueva. D07 y exigibilidad pendientes. |

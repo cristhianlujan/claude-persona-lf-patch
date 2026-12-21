@@ -935,19 +935,24 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 last=previous["proof"]["last_failures"].get("external:"+init.get("mandate_role","child"))
             return {"verified":True,"mandate":mandate_sha,
                     "attempts_used":rb["attempts_used"]+rb["inherited_attempts_used"],"last_failure":last}
+        def planning_graph(self,graph):
+            recipes=[hit for hit in (self.knowledge or {}).get("results",[])
+                     if hit["basis"]!="FAMILY" and hit["applicability"]["applicable"]
+                     and all(isinstance(hit.get(k),str) and hit[k].strip() for k in ("prevention","validation"))]
+            return dict(graph,ekb_guidance=json.loads(compact(recipes))) if recipes else graph
         def repair_candidates(self,inc,graph):
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             discover=getattr(adapter,"repair_candidates",None)
             qualify=getattr(adapter,"qualify_repair_candidate",None)
-            return discover(inc,graph) if callable(discover) and callable(qualify) else None
+            return discover(inc,self.planning_graph(graph)) if callable(discover) and callable(qualify) else None
         def qualify_repair_candidate(self,inc,graph,option):
             require_current(receiver,"NATIVE_HEAD_CHANGED")
-            result=adapter.qualify_repair_candidate(inc,graph,option,scope)
+            result=adapter.qualify_repair_candidate(inc,self.planning_graph(graph),option,scope)
             if isinstance(result,dict) and result.get("outcome")=="PASS":
                 self.verify_plan_scope(inc,result.get("proposal"))
             return result
         def plan(self,inc,graph):
-            return self.verify_plan_scope(inc,adapter.plan(inc,graph,scope))
+            return self.verify_plan_scope(inc,adapter.plan(inc,self.planning_graph(graph),scope))
         def verify_plan_scope(self,inc,plan):
             require(isinstance(plan,dict) and plan.get("authority_verified") is True
                     and plan.get("authority_ref")==scope["revision"]
@@ -959,6 +964,11 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                     "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
             return plan
         def reserve(self,inc,plan,history):
+            recipes=self.planning_graph({}).get("ekb_guidance")
+            if recipes:
+                selected=[h for h in recipes if h["knowledge_sha256"]==plan.get("ekb_sha256")]
+                require(len(selected)==1,"GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED")
+                self.knowledge["selected"]={**selected[0],"delta_ref":plan["delta_ref"]}
             require(self.active is None,"NATIVE_REPAIR_CONTRACT_NOT_PINNED")
             latest=self.attempts_readback(inc["mandate"])
             require(latest==history and consumer["bounded_recovery_settings"](policy,
@@ -1029,6 +1039,9 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                            "effect_authority":False}
                 if knowledge is not None:
                     projected["ekb_sha256"]=evidence["ekb_sha256"]
+                    if "selected" in knowledge:
+                        projected["ekb_used"]={k:knowledge["selected"][k]
+                                               for k in ("code","knowledge_sha256","delta_ref")}
                 record["receipt_ref"]="pg17://"+eid+"/receipt/"+pin(
                     "native-external-result:"+key.partition(":")[2],
                     {"reservation_sha256":digest,"record":projected,"effect_authority":False})
@@ -1124,6 +1137,10 @@ def consume_d06_ci_repair_order(admitted,request,transition,order):
              AND p.pin_sha256=:'receipt' AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)),'{}'::jsonb);""",
            eid,order["step_id"],receipt=ref[len(prefix):])
         validation=result.get("revalidation") or {}
+        if (rb["ekb"] or {}).get("selected"):
+            rb["ekb_used"]=receipt.get("record",{}).get("ekb_used")
+            require(rb["ekb_used"]=={k:rb["ekb"]["selected"][k] for k in ("code","knowledge_sha256","delta_ref")},
+                    "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
         require(receipt.get("effect_authority") is False
                 and rb["ekb"] and receipt.get("record",{}).get("ekb_sha256")==hashlib.sha256(compact(rb["ekb"]).encode()).hexdigest()
                 and receipt.get("record",{}).get("state")=="REVALIDATED"

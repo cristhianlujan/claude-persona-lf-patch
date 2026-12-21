@@ -283,3 +283,18 @@ El fallback ante un fallo de transporte conserva un checkpoint recuperable sin c
 - `LF_HARNESS_LIFECYCLE_REQUEST_V1`, `op=recorded_step_repair_claim`, campos `execution_id`, `step_id`, `source_receipt_sha256`. El mismo carrier OIDC autentica repositorio/workflow; la reserva y el claim exacto son atómicos en la cola existente. No se habilita escritura ni se modifica el claim general. Una orden en evidencia tiene `allowed_paths=[]`.
 - Excepción histórica autorizada solo de evidencia: relación registrada padre/hijo/skill_run, origen original, sin pin fingido ni autoridad de efecto. Una nueva evaluación D06 puede continuar BLOCK normativo; `STEP_REVALIDATED` refiere exclusivamente al resultado limpio del registrador. Un giro real se acredita después del Train; no se afirma todavía.
 - El sweep existente materializa el vencimiento, sin timer nuevo; no renueva plazo/consumo al releer. PG17 verifica el legado y el claim A2 antes/después.
+
+### Grupo 07 · aprendizaje aplicado (candidato)
+
+Tras G05, la orden de propietario conserva cada código y acción. Si hay coincidencia vigente por código o patrón con fuente, prevención y validación, adjunta `actions[].ekb_guidance[]`. La familia sola informa. La guía es evidencia y carece de autoridad para ejecutar instrucciones, cambiar alcance o alterar permisos.
+
+En el consumidor nativo, `evaluate_knowledge(incident, hit)` compara la causa y evidencia con el incidente dentro del procedimiento de juicio vigente. Solo las recetas aplicables llegan a `graph.ekb_guidance` en descubrimiento, calificación y planificación. El plan devuelve `ekb_sha256` de la receta utilizada y `delta_ref` del candidato. Ante `GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED`, verificar el juicio y devolver la huella de una sola receta aplicable antes de reservar. Con cero recetas se conserva la ruta anterior.
+
+El pin de resultado incluye `record.ekb_used` con código, huella y delta. `REVALIDATED` exige relectura y comprobación del resultado. Ante `NATIVE_REPAIR_RECEIPT_NOT_PERSISTED`, recuperar el pin del mismo intento. Una orden despachada por sí sola solo acredita consulta. Sin nueva espera, se mantienen presupuesto, plazo y sweep existentes. Una baja en EKB excluye la receta de consultas posteriores. Los recibos históricos conservan su significado.
+
+El replay PG17 de #6128 reproduce la falta del par de líneas del transporte en una declaración aislada. El adaptador obtiene el par de la evidencia EKB y el gate comprueba el valor independiente. La segunda prueba cubre la orden SQL de #6365 y excluye registros retirados y coincidencias solo por familia. El cierre en producción requiere un recibo nuevo tras el Train.
+
+Aprendizajes pendientes de PRE_EKB_GATE y del escritor gobernado con ejecución real y readback (#6045, grupo 07)
+
+- Error D07-EKB-PLAN-OMISSION-001. El resultado del juicio quedaba fuera del plan. Transportar la receta y ligar su huella al delta antes de reservar. Validar con el replay de #6128.
+- Práctica D07-EKB-RECEIPT-DELTA-001. Separar consulta, selección y aplicación revalidada. Leer código, huella y delta del pin de resultado y contrastarlos con la orden y la revalidación.
