@@ -29,26 +29,34 @@ class CreatorRegistryReplay(unittest.TestCase):
             if not any(str(Path(src).relative_to(replay.ROOT)) in paths
                        for src in (replay.__file__, __file__)):
                 self.skipTest("Creator registry runner and test unchanged")
-        paths = [str(path.relative_to(replay.ROOT)) for piece in ("r02", "r03")
+        paths = [str(path.relative_to(replay.ROOT)) for piece in ("r02", "r03", "r04")
                  for path in replay.MIG.glob("*_lf_creator_flexible_" + piece + "_v1.sql")]
-        self.assertEqual(len(paths), 2)
+        self.assertEqual(len(paths), 3)
         def evidence(buffer):
             return sorted(line for line in buffer.getvalue().splitlines()
-                          if line.startswith(("R02_CREATOR_FLEXIBLE_", "R03_CREATOR_FLEXIBLE_")))
-        shared, restored = io.StringIO(), io.StringIO()
+                          if line.startswith(("R02_CREATOR_FLEXIBLE_", "R03_CREATOR_FLEXIBLE_",
+                                              "R04_CREATOR_FLEXIBLE_")))
+        shared, previous, restored = io.StringIO(), io.StringIO(), io.StringIO()
         with patch.object(replay, "_creator_registry_pg17", wraps=replay._creator_registry_pg17) as execute:
             replay.run_creator_registry_checks([])
             self.assertEqual(execute.call_count, 0)
             with redirect_stdout(shared):
                 replay.run_creator_registry_checks(paths)
             self.assertEqual(execute.call_count, 1, shared.getvalue()[-1200:])
+            # Restore lot 1: one R02/R03 suite, standalone R04 on a fresh PG17.
+            with redirect_stdout(previous):
+                replay.run_creator_registry_checks(paths[:2])
+                replay.run_creator_flexible_r04(paths)
+            self.assertEqual(execute.call_count, 3)
             with redirect_stdout(restored), patch.object(replay, "_creator_changed_paths", return_value=paths):
                 replay.run_creator_flexible_r02()
                 replay.run_creator_flexible_r03()
-            self.assertEqual(execute.call_count, 3)
-        self.assertEqual(len(evidence(shared)), 2)
+                replay.run_creator_flexible_r04()
+            self.assertEqual(execute.call_count, 6)
+        self.assertEqual(len(evidence(shared)), 3)
+        self.assertEqual(evidence(shared), evidence(previous))
         self.assertEqual(evidence(shared), evidence(restored))
-        print("F12_PG17 shared=1 rollback=2 unrelated=0", *evidence(shared), flush=True)
+        print("F12_PG17 shared=1 rollback=2 standalone=3 unrelated=0", *evidence(shared), flush=True)
 
 
 class PaseRecovery(unittest.TestCase):

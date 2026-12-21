@@ -2674,7 +2674,7 @@ END $normative_promote$;
         run_cmd(["docker", "rm", "-f", name], check=False)
 
 
-# T06: identical command and fixture for R02 and R03. No reuse across runs.
+# T06: identical command and fixture for R02, R03 and R04. No reuse across runs.
 def _creator_changed_paths():
     return git("diff", "--name-only", sys.argv[sys.argv.index("--base") + 1],
                sys.argv[sys.argv.index("--head") + 1]).splitlines()
@@ -2701,6 +2701,9 @@ def run_creator_registry_checks(changed):
 
     run_creator_flexible_r02(changed, once)
     run_creator_flexible_r03(changed, once)
+    # Keep the existing order. R06 runs a different program and cannot reuse this result.
+    run_creator_flexible_r06(changed)
+    run_creator_flexible_r04(changed, once)
 
 
 # R02 uses the existing isolated component carrier, not the Núcleo-only
@@ -2759,21 +2762,16 @@ def run_creator_flexible_r03(changed=None, carrier=None):
     print("R03_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
 
 # R04 extends the same exact registry and historical Creator PG17 carrier.
-def run_creator_flexible_r04():
-    import sys
-    base = sys.argv[sys.argv.index("--base") + 1]
-    head = sys.argv[sys.argv.index("--head") + 1]
-    changed = git("diff", "--name-only", base, head).splitlines()
+def run_creator_flexible_r04(changed=None, carrier=None):
+    # Standalone launch retained for replay and rollback.
+    if changed is None:
+        changed = _creator_changed_paths()
     if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r04_v1\.sql", path) for path in changed):
         return
     common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
     expected = ("v1_and_in_progress_unchanged", "leaf_only", "root_descendants_only", "historical_revision_stable", "no_fabricated_pin_fail_closed")
     report = common["ValidationReport"](("carrier", *expected), name="creator-flexible-r04")
-    with tempfile.TemporaryDirectory(prefix="lf-r04-merkle-pg17-") as tmp:
-        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
-        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
-                          str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json")], check=False)
-    print(result.stdout + result.stderr, flush=True)
+    result = (carrier or _creator_registry_pg17)()
     report.check("carrier", result.returncode == 0 and "PASS PG17" in result.stdout,
                  "R04_PG17_CARRIER_FAILED", {"action": "Correct the causal PG17 regression"})
     lines = result.stdout.splitlines()
@@ -2784,11 +2782,9 @@ def run_creator_flexible_r04():
     print("R04_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true no_cutover=true", flush=True)
 
 # R06 runs its independent live-policy snapshot carrier (no live writes).
-def run_creator_flexible_r06():
-    import sys
-    base = sys.argv[sys.argv.index("--base") + 1]
-    head = sys.argv[sys.argv.index("--head") + 1]
-    changed = git("diff", "--name-only", base, head).splitlines()
+def run_creator_flexible_r06(changed=None):
+    if changed is None:
+        changed = _creator_changed_paths()
     migrations = [path for path in changed if re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r06_v1\.sql", path)]
     if not migrations:
         return
@@ -2857,7 +2853,5 @@ if __name__ == "__main__":
     with runtime() as admitted_recovery:
         main(admitted_recovery=admitted_recovery)
         run_creator_registry_checks(_creator_changed_paths())
-        run_creator_flexible_r06()
-        run_creator_flexible_r04()
 
         run_profile_distribution()
