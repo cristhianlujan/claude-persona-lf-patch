@@ -13,6 +13,7 @@ import sys
 SCHEMA = "SALY_COMPANY_PROFILE_V1"
 FIELDS = ("QUE_ES", "PRODUCTO", "PUBLICOS", "PROPUESTA_DE_VALOR", "POSICIONAMIENTO",
           "TONO", "AFIRMACIONES_PERMITIDAS", "AFIRMACIONES_PROHIBIDAS")
+SOURCES = ("SUPABASE_COMPANY_PROFILE", "PINNED_EXPORT_OFFLINE", "SUPABASE_EXPORT_SNAPSHOT")
 KEYS = {"schema", "project_code", "company_name", "version_label", "provenance",
         "fields", "pending", "effect_authority"}
 TEXT = re.compile(r"[\x00-\x1f\x7f<>]")
@@ -54,12 +55,20 @@ def validate_profile(profile):
     return deepcopy(profile)
 
 
-def company_context(profile, *, source):
-    """What the chain carries: the profile, where it came from and its hash."""
+def company_context(profile, *, source, client=None):
+    """What the chain carries: the profile, where it came from and its hash.
+
+    A B2B piece also carries the client company read from saly.client_company_v1; a SIMULATED
+    client is invented test data and says so in its own fields.
+    """
     profile = validate_profile(profile)
-    require(source in ("SUPABASE_COMPANY_PROFILE", "PINNED_EXPORT_OFFLINE"), "COMPANY_PROFILE_SOURCE")
-    return {"source": source, "profile_sha256": sha256(canonical(profile)).hexdigest(),
-            "profile": profile, "effect_authority": False}
+    require(source in SOURCES, "COMPANY_PROFILE_SOURCE")
+    context = {"source": source, "profile_sha256": sha256(canonical(profile)).hexdigest(),
+               "profile": profile, "effect_authority": False}
+    if client is not None:
+        from saly_p5_official_sources_v1 import validate_client
+        context["client"] = validate_client(client)
+    return context
 
 
 # Contexts already verified in this process, by fingerprint. A run reads the profile once
@@ -71,16 +80,26 @@ _VERIFIED = {}
 _VERIFIED_MAX = 8
 
 
+def _fingerprint(context):
+    # Profile hash alone without a client; profile and client facts hash with one.
+    client = context.get("client")
+    if not isinstance(client, dict):
+        return context.get("profile_sha256")
+    return str(context.get("profile_sha256")) + ":" + str(client.get("facts_sha256"))
+
+
 def check_context(context):
-    known = _VERIFIED.get(context.get("profile_sha256")) if isinstance(context, dict) else None
+    known = _VERIFIED.get(_fingerprint(context)) if isinstance(context, dict) else None
     if known is not None and context == known:
         return context
-    require(isinstance(context, dict) and set(context) == {"source", "profile_sha256", "profile", "effect_authority"}
-            and context == company_context(context["profile"], source=context["source"]),
+    base = {"source", "profile_sha256", "profile", "effect_authority"}
+    require(isinstance(context, dict) and set(context) in (base, base | {"client"})
+            and context == company_context(context["profile"], source=context["source"],
+                                           client=context.get("client")),
             "COMPANY_PROFILE_CONTEXT_DRIFT")
     if len(_VERIFIED) >= _VERIFIED_MAX:
         _VERIFIED.pop(next(iter(_VERIFIED)))
-    _VERIFIED[context["profile_sha256"]] = deepcopy(context)
+    _VERIFIED[_fingerprint(context)] = deepcopy(context)
     return context
 
 
