@@ -73,3 +73,24 @@ Deno.test("P5a agent resolution is generic, source-bound and does not claim",asy
  r=await handleHarnessLifecycle(body,async()=>({error:new Response("PRIVATE_RPC_ERROR",{status:500})}),caller,respond);eq(r.status,409);
  eq((await r.json()).code,"DEPENDENCIES_AGENT_COMPONENT_UNAVAILABLE");
 });
+
+Deno.test("P5b authenticates carrier and requires exact readback",async()=>{
+ const caller={method:"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",repository:"o/r",
+  workflow_ref:"o/r/.github/workflows/native.yml@refs/heads/main",workflow_sha:"a".repeat(40),run_id:"77"};
+ const base={execution_id:"EXEC-P5B",lane:"fixture:lane",owner:"fixture:owner"};
+ const bind={...base,op:"agent_bind"};
+ const m=mk();
+ let r=await handleHarnessLifecycle({...bind,p_caller:caller},m.rpc,caller,respond);eq(r.status,400);
+ r=await handleHarnessLifecycle(bind,m.rpc,id,respond);eq(r.status,403);eq(m.calls.length,0);
+ const bound=async(name:string,args:Record<string,unknown>)=>{eq(name,"lf_harness_agent_bind_v1");eq(args.p_caller,caller);
+  return {result:{outcome:"BOUND",idempotent:false,effect_authority:false}};};
+ r=await handleHarnessLifecycle(bind,bound,caller,respond);eq(r.status,200);
+ const waiting={outcome:"WAIT",effect_authority:false,deadline:new Date(Date.now()+60000).toISOString(),action:"Poll same claim"};
+ r=await handleHarnessLifecycle({...base,op:"agent_claim"},async()=>({result:waiting}),caller,respond);eq(r.status,200);
+ r=await handleHarnessLifecycle({...base,op:"agent_claim"},async()=>({result:{...waiting,deadline:null}}),caller,respond);eq(r.status,409);
+ const body={...base,op:"agent_result",agent_result:{binding:{dispatch_id:1},packet_sha256:"a".repeat(64),material_sha256:"b".repeat(64)}};
+ const ok={outcome:"CONSUMED",execution_id:base.execution_id,dispatch_id:1,packet_sha256:"a".repeat(64),material_sha256:"b".repeat(64),
+  receipt_sha256:"c".repeat(64),recorder_row_sha256:"d".repeat(64),transition_receipt_sha256:"e".repeat(64),effect_authority:false};
+ r=await handleHarnessLifecycle(body,async()=>({result:ok}),caller,respond);eq(r.status,200);
+ r=await handleHarnessLifecycle(body,async()=>({result:{...ok,recorder_row_sha256:null}}),caller,respond);eq(r.status,409);
+});
