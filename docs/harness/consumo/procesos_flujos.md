@@ -83,24 +83,18 @@ El ensayo también cubre el umbral, productor caído, control bloqueado o ausent
 
 ## Sesion nativa 6311
 
-Propuesta en espera para EJECUCION_PERFIL_LF. Sin efecto operativo.
+El RUN es de lectura y no concede autoridad de efecto. El cambio de #6314 se califica tras la integración por Train. Para revertir, restaurar en conjunto el binding, el adaptador y el pack de la revisión anterior.
 
-Antes de 50, `scripts.lf_profile_native_context.from_checkpoint` consulta el contexto de producto para MODULE pendiente dentro de la misma lectura de admisión. Preserva el alcance congelado. Un resultado ambiguo requiere identificar una fuente de módulo del negocio correcto antes de continuar. El selector de pantallas devuelve NOT_APPLICABLE. No sustituir SALY por el módulo histórico de LF.
+1. Antes del paso 50, llamar a `scripts.lf_profile_native_context.from_checkpoint` con el cursor real y la selección admitida. Para MODULE pendiente, la consulta de admisión busca un único nodo del negocio en el Núcleo con el código y el ámbito del encargo. Devuelve `module_resolution`, referencias del módulo y su padre y cantidad efectiva de reglas. Si no es único se conserva el diagnóstico del resolvedor de producto. El alcance congelado permanece intacto.
+2. En 50→60, `run_bound_validator` serializa el candidato una vez. El binding `inline_output` transmite por STDIN_JSON el candidato y su manifiesto con ejecución y SHA-256 del archivo. Para citar partes del resultado usar `inline://output#/process/as_is` u otra ruta existente. El dictamen y las propuestas propias no requieren una descarga externa. Una referencia interna no acredita autoridad de negocio ni ejecución de una simulación.
+3. Sólo si el perfil cita fuentes en evidence_map, la sesión puede suministrar los lectores autorizados `read_artifact`, `read_step` y `read_blob` en source_readers. Reciben la ejecución y la URI exacta y devuelven bytes ya admitidos o None. Ausencia o alteración conserva EVIDENCE_SOURCE_UNRESOLVED para cada índice. Nunca tomar lectores del Issue. El manifiesto mantiene su límite de 24 000 bytes. Sin lectores en el host OIDC, las citas externas siguen sin resolverse.
+4. En 70 mantener CURRENT_CONTEXT_REVIEW con reviewer_is_producer=true y model_call_count=0. La revisión vigente admite esa procedencia. Comprobar los 12 puntos y el contrafactual. Registrar 80 únicamente tras dictamen sustentado.
 
-En la sesión propietaria, invocar `run_bound_validator` con execution_id y source_readers. Las capacidades read_artifact, read_step y read_blob reciben ejecución y URI exacta. Deben devolver bytes UTF-8 admitidos o None, con identidad verificada por el lector. Nunca obtenerlas del RAW. El adaptador entrega contenido y SHA-256 por URI al manifiesto existente. STDIN_JSON mantiene separado el candidato. Respetar el límite de 24 000 bytes del manifiesto. No incluir secretos ni material sin autorización de exportación. La CLI local de archivo sigue admitida.
+### Evidencia y aprendizajes para EKB
 
-Pendiente conectar los lectores autenticados al proceso OIDC. El broker de HEAD consulta runs. El descargador de recuperación exige su propio recibo y credenciales. La sesión de perfil no recibe GH_TOKEN. La lectura Supabase procede de evidence_payload del paso por execution_id y evidence_ref, sin repetir la función de escritura. Para GitHub conservar commit y ruta. Un RAW nunca demuestra su propia integración.
+Ejecución EXEC-PROFILE-GATE2-65B90140C481A7B6646432FE. Paso 50 RETURN_TO_ORCHESTRATOR con evidence_map vacío. Paso 60 PASS. El fallo material se manifestó en la revisión de #6311. Pendientes PRE_EKB_GATE, escritura y relectura por lf_write_pipeline_ekb_v1.
 
-En 70 falta un proveedor de INDEPENDENT_EVAL_CONTEXT con REQUEST, EXECUTOR y JUDGE y reintento acotado. No aceptar como acreditación la evaluación del productor. Recalificar el árbol y canario por la ruta oficial antes de repetir. Revertir el cambio completo junto con el binding si falla la recalificación.
-
-### Seguimiento de #6311
-
-Ejecución EXEC-PROFILE-GATE2-65B90140C481A7B6646432FE. Pasos 0 a 60 con evidencia, 70 y 80 ausentes. El archivo de Actions 50839144597 tiene SHA-256 998b8ebe91a4088f0fcdf2667bd3930e9e211ac60668b41f517671d3f61e7c53. El JSON coincide con profile_output de 50. El digest del candidato del ledger empieza por 93ebaa89. El RAW ya era RETURN_TO_ORCHESTRATOR con evidence_map vacío. Los cinco enlaces del dictamen no prueban las 56 reglas.
-
-Aprendizajes pendientes de PRE_EKB_GATE, escritura y relectura por lf_write_pipeline_ekb_v1 para esta ejecución.
-
-- Evidencia ausente en el RAW aunque el dictamen contiene enlaces. Resolver cada fuente admitida antes de redactar y conservar ambos hashes. Prueba local de ausencia y alteración en test_native_context_selection.
-- La autorrevisión sin llamada se interpretó como fallo de contenido. Separar disponibilidad de juez y dictamen mediante recibo independiente antes de emitir un fallo de perfil.
-- MODULE sin fuente vinculada en 40. Consultar contexto antes del paso y conservar BLOCK_ASSET_NOT_FOUND ante ambigüedad. No homologar módulos entre negocios por coincidencia de texto.
+- Diferenciar las referencias del dictamen de las que cita el perfil. Vincular el contenido al SHA-256 de archivo 998b8ebe91a4088f0fcdf2667bd3930e9e211ac60668b41f517671d3f61e7c53 en el RUN original. El digest del candidato en el ledger empieza por 93ebaa89. No intercambiar las serializaciones. Probar alteración y evidencia ausente.
+- El resolvedor de pantalla no aplica a MODULE. La lectura del Núcleo del negocio resolvió SALY, EMPRESAS y CARGA_MASIVA con dos referencias y cero reglas efectivas. Mantener separadas cobertura propuesta y exigibilidad.
 
 Propuestas para decisión del dueño, sin cambios de negocio. Revisar la autorización vencida, la evidencia exigible para reconciliar, las plantillas dinámicas y la clasificación de colaboradores.

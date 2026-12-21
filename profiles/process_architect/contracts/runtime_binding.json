@@ -9,7 +9,8 @@
   "canonical_validator": {
     "path": "validators/runtime_output.py",
     "callable": "validate",
-    "transport": "STDIN_JSON"
+    "transport": "STDIN_JSON",
+    "inline_output": true
   },
   "governance": {
     "source_first_required": true,

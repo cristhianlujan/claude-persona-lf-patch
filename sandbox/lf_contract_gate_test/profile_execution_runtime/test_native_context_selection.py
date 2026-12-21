@@ -106,5 +106,27 @@ class ExternalReadback(unittest.TestCase):
                          ["EVIDENCE_SOURCE_UNRESOLVED:0", "EVIDENCE_SOURCE_UNRESOLVED:1"])
 
 
+    def test_same_run_inline(self):
+        import hashlib
+        import json
+        import runpy
+        from pathlib import Path
+        profile = Path(__file__).resolve().parents[3] / "profiles/process_architect"
+        runtime = runpy.run_path(str(profile / "validators/runtime_output.py"))
+        payload = json.loads((profile / "examples/good_output.json").read_text())
+        ref = "inline://output#/process/as_is"
+        payload["evidence_map"] = [{"source_ref": ref, "supports": ["process.as_is"]}]
+        payload["process"]["decisions"][0]["rule_ref"] = ref
+        raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        digest = hashlib.sha256(raw).hexdigest()
+        gate = runtime["validate"](payload, raw_output_sha256=digest)
+        self.assertTrue(gate["valid"], gate)
+        self.assertEqual(runtime["evaluate"](payload, gate)["status"], "PASS")
+        payload["process"]["as_is"] += " changed"
+        errors = runtime["validate"](payload, raw_output_sha256=digest)["errors"]
+        self.assertIn("SOURCE_SHA_MISMATCH:raw_output", errors)
+        self.assertIn("EVIDENCE_SOURCE_UNRESOLVED:0", errors)
+
+
 if __name__ == "__main__":
     unittest.main()

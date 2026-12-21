@@ -113,17 +113,46 @@ def current_selection_sql(execution, profile, required_runs):
       FROM public.lf_operation_execution
       WHERE operation_code='EJECUCION_PERFIL_LF' AND execution_id='{execution}'
         AND target_code='{profile}' AND status='IN_PROGRESS'
+    ), module_catalog AS (
+      SELECT 'SALY' AS business, 'saly' AS namespace, n.codigo, n.padre, a.nota
+      FROM saly.nucleo_nodos n JOIN saly.nucleo_nodos a ON a.codigo=n.padre
+      WHERE n.nivel='MODULO'
+      UNION ALL
+      SELECT 'LF', 'lf_ops', n.codigo, n.padre, a.nota
+      FROM lf_ops.nucleo_nodos n JOIN lf_ops.nucleo_nodos a ON a.codigo=n.padre
+      WHERE n.nivel='MODULO'
+    ), module_match AS (
+      SELECT m.*, count(*) OVER () AS matches
+      FROM owner_run e JOIN module_catalog m ON m.business=e.handoff->>'business'
+      CROSS JOIN LATERAL (SELECT substring(m.nota from '([[:upper:][:digit:]]+)$') AS parent_token) t
+      WHERE e.admission->'eligible'='true'::jsonb
+        AND e.handoff#>>'{{scope,target_type}}'='MODULE'
+        AND e.handoff#>>'{{scope,resolution_status}}'='UNRESOLVED'
+        AND upper(trim(e.handoff#>>'{{scope,target_hint}}')) IN (
+          m.codigo,replace(m.codigo,'_',' '),replace(m.codigo,'_',' ')||' '||m.business,
+          replace(m.codigo,'_',' ')||' '||upper(parent_token)||' '||m.business)
     )
     SELECT e.execution_id, e.target_code AS profile_code,
            CASE WHEN e.handoff#>>'{{scope,target_type}}'='MODULE'
                  AND e.handoff#>>'{{scope,resolution_status}}'='UNRESOLVED'
-             THEN (SELECT jsonb_build_object(
+             THEN coalesce((SELECT jsonb_build_object(
+                      'status','RESOLVED','resolved_target_type','MODULE',
+                      'business',m.business,'module_code',m.codigo,'parent',m.padre,
+                      'effect_authority',false,
+                      'related_context_refs',jsonb_build_array(
+                        'supabase://'||m.namespace||'.nucleo_nodos/'||m.codigo,
+                        'supabase://'||m.namespace||'.nucleo_nodos/'||m.padre),
+                      'effective_rules',CASE m.namespace
+                        WHEN 'saly' THEN (SELECT count(*) FROM saly.nucleo_reglas_efectivas_v1(m.codigo))
+                        WHEN 'lf_ops' THEN (SELECT count(*) FROM lf_ops.nucleo_reglas_efectivas_v1(m.codigo))
+                      END) FROM module_match m WHERE matches=1),
+                   (SELECT jsonb_build_object(
                       'status',resolution->'status',
                       'resolved_target_type',resolution->'resolved_target_type',
                       'blocking_code',resolution#>'{{router_resolve,blocking_code}}',
                       'related_context_refs',resolution->'related_context_refs')
                    FROM public.lf_router_product_context_v1(
-                     e.handoff->>'literal_request', e.handoff->'scope') AS r(resolution))
+                     e.handoff->>'literal_request', e.handoff->'scope') AS r(resolution)))
            END AS module_resolution,
            e.admission->'eligible' AS eligible, '{ids}'::jsonb AS required_runs,
            coalesce((

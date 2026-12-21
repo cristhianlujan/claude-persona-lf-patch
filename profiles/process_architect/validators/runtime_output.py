@@ -92,19 +92,27 @@ def grounded_issues(payload, sources):
                     and re.search(r"repetid|duplicad|invalid|formato incorrecto", clause)):
                 yield "INVALID_INPUT_EFFECT_CONFLICT:" + name
 
-def validate(payload, *, resolved_source_refs=None):
+def validate(payload, *, resolved_source_refs=None, raw_output_sha256=None):
     errors = list(text_issues(payload))
     try:
         sources = {ref: row for ref, row in (resolved_source_refs or {}).items()
                    if isinstance(row, dict) and isinstance(row.get("content"), str)
                    and row["content"].strip()
                    and hashlib.sha256(row["content"].encode()).hexdigest() == row.get("sha256")}
-        errors.extend(_pack["validate"](payload, resolved_source_refs=sources))
+        raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        digest = hashlib.sha256(raw).hexdigest()
+        if raw_output_sha256 is not None and digest != raw_output_sha256:
+            errors.append("SOURCE_SHA_MISMATCH:raw_output")
+        errors.extend(_pack["validate"](payload, resolved_source_refs=sources,
+                                        inline_output=digest == raw_output_sha256))
         if not errors:
             errors.extend(grounded_issues(payload, sources))
     except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
         errors.append(f"PACK_VALIDATION_FAILED:{type(exc).__name__}")
-    return {"status": "FAIL" if errors else "PASS", "valid": not errors, "errors": errors}
+    result = {"status": "FAIL" if errors else "PASS", "valid": not errors, "errors": errors}
+    if not errors and raw_output_sha256:
+        result["raw_output_sha256"] = raw_output_sha256
+    return result
 
 
 def evaluate(payload, gate):
@@ -113,7 +121,10 @@ def evaluate(payload, gate):
     if gate.get("status") != "PASS" or not gate.get("valid"):
         errors.append("STRUCTURAL_PASS_REQUIRED")
     elif payload["status"] == "READY_FOR_REVIEW":
-        if not any("process.as_is" in e["supports"] for e in payload["evidence_map"]):
+        raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        inline = gate.get("raw_output_sha256") == hashlib.sha256(raw).hexdigest()
+        if not (inline and payload["process"]["as_is"]) and not any(
+                "process.as_is" in e["supports"] for e in payload["evidence_map"]):
             errors.append("AS_IS_EVIDENCE_REQUIRED")
         if not payload["verification_plan"]:
             errors.append("VERIFICATION_PLAN_REQUIRED")
@@ -129,10 +140,13 @@ if __name__ == "__main__":
         else:
             data = json.load(sys.stdin)
             if isinstance(data, dict) and set(data) == {"candidate", "evidence_manifest"}:
-                result = validate(data["candidate"], resolved_source_refs=data["evidence_manifest"])
+                manifest = data["evidence_manifest"]
+                result = validate(data["candidate"],
+                                  resolved_source_refs=manifest["resolved_source_refs"],
+                                  raw_output_sha256=manifest["raw_output_sha256"])
             else:
                 result = validate(data)
-    except (IndexError, OSError, ValueError, TypeError, AttributeError, RecursionError) as exc:
+    except (KeyError, IndexError, OSError, ValueError, TypeError, AttributeError, RecursionError) as exc:
         result = {"status": "FAIL", "valid": False, "errors": [type(exc).__name__]}
     print(json.dumps(result))
     sys.exit(0 if result["valid"] else 1)
