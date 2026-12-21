@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-d06-recorder-successor",
+  "paths": {
+    "supabase/migrations/20261221215431_lf_d06_recorder_pin_successor_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/recorder_successor_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-d06-recorder-successor.json": "CHANGESET_MANIFEST"
+  }
+}
