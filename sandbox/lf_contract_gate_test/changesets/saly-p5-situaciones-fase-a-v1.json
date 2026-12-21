@@ -2,6 +2,7 @@
   "solution_ref": "saly-p5-situaciones-fase-a-v1",
   "paths": {
     ".github/workflows/saly-p5-executor-pg17.yml": "WORKFLOW",
+    "docs/saly_p5/plan_p5_v1.md": "DOCUMENTATION",
     "sandbox/lf_contract_gate_test/changesets/saly-p5-situaciones-fase-a-v1.json": "CHANGESET_MANIFEST",
     "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py": "SERVICE_RUNTIME",
     "sandbox_runs/saly_v04_final/saly_p5_official_sources_v1.json": "RUNTIME_TESTING",
