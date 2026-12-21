@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { measuredInputs, evaluateBuild, mode as measuredMode } from "./profile_differential.ts";
 import { resolveProfileRequiredSteps } from "./required_profile_steps.ts";
 import { verifyGithubReadback, verifyGithubWrite } from "./verified_write_evidence.ts";
 import { verifyEvolutionProofRun, verifyScopeExpansionDecision, readScopeExpansionSources, verifyScopeExpansionQualification } from "./verified_proof_evidence.ts";
@@ -22,6 +23,7 @@ const UPDATE_WORKFLOW = `${REPOSITORY}/.github/workflows/lf-customer-profile-cre
 const PROFILE_OPERATIONS = new Set(["CREACION_PERFIL_LF", "ACTUALIZACION_PERFIL_LF"]);
 const SHA40 = /^[0-9a-f]{40}$/;
 const TRUST_FIELDS = new Set([
+  "verified_update_inputs",
   "profile_continuity",
   "trusted_current_revision",
   "current_revision_resolved_by_caller",
@@ -455,6 +457,25 @@ Deno.serve(async (req: Request) => {
           return json({outcome: "BLOCKED", code: "HARNESS_REUSE_CLAIM_WITH_EVIDENCE", write_executed: false}, 400);
         }
         evidence = stripCallerTrust(evidence as Record<string, unknown>);
+        if (evidence.measured_worker !== undefined) {
+          if (evidence.measured_worker !== measuredMode || !["change_scope","regression_plan"].includes(stepId) ||
+              Object.keys(evidence).some(k=>!["measured_worker","step_result","blocking_codes"].includes(k)) ||
+              evidence.step_result!=="STEP_PASS_WITH_EVIDENCE" || !Array.isArray(evidence.blocking_codes) || evidence.blocking_codes.length)
+            return json({outcome:"BLOCKED",code:"MEASURED_PATCH_ENVELOPE_INVALID"},409);
+          const ctx = await rows("/rest/v1/lf_operation_execution_steps?execution_id=eq."+encodeURIComponent(id)+
+            "&step_id=in.(method_selection,evolution_decision)&select=step_id,evidence_payload","READ_PATCH_INPUTS");
+          const sel=ctx.find((r:any)=>r.step_id==="method_selection")?.evidence_payload;
+          const dec=ctx.find((r:any)=>r.step_id==="evolution_decision")?.evidence_payload;
+          if (!updateReusePinned(ex) || !sel?.server_trust_context_valid || sel.source_head_sha!==ex.manifest.initial_main_revision ||
+              sel.measured_patch?.mode!==measuredMode || !dec || dec.scope_expansion_context)
+            return json({outcome:"BLOCKED",code:"RECHECK_MEASURED_PATCH_INPUTS"},409);
+          const prior=sel.verified_update_inputs && updateReusePinned(ex) ? await updateCandidate(id,stepId,rpc) : null;
+          try {
+            evidence=evaluateBuild(stepId,sel,dec,prior?.candidate);
+          } catch (e) {
+            return json({outcome:"BLOCKED",code:"RECHECK_MEASURED_ARTIFACT",reason:String(e)},409);
+          }
+        }
         if (stepId === "pre_write_execution_binding_gate") {
           const trusted = await deriveServerTrust(ex, before, body.evidence_payload as Record<string, unknown>);
           if (!trusted.ok) return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: trusted.code, operation_code: ex.operation_code, step_id: stepId, write_executed: false }, 409);
@@ -506,6 +527,18 @@ Deno.serve(async (req: Request) => {
             if (!proof.ok) return blocked(proof.code);
             const measured: any = (proof.evidence as any).proof;
             evidence = { ...given, ...proof.evidence, profile_slug: slug, source_head_sha: anchored, profile_assessment_receipt_id: (proof.evidence as any).proof_run_id, profile_assessment_sha256: measured.proof_sha256, assessment_source: "ACTIONS_EVOLUTION_PROOF" };
+            if ((given.measured_patch as any)?.mode === measuredMode && updateReusePinned(ex)) {
+              try {
+                const cfg = await one("/rest/v1/lf_operation_contracts?operation_code=eq.ACTUALIZACION_PERFIL_LF&status=eq.ACTIVE_ENFORCEMENT&contract_sha=eq."+
+                  ex.manifest.contract_sha+"&select=contract_sha,allowed", "READ_UPDATE_DEPENDENCIES");
+                if (cfg?.allowed?.differential_inputs?.target!==ex.target_code) return blocked("RECHECK_MEASURED_PATCH_TARGET");
+                const verified = await measuredInputs(ex, cfg, evidence as Record<string,unknown>, gh);
+                if (verified) evidence = {...evidence, verified_update_inputs: verified};
+              } catch {
+                // Incomplete dependency read: ordinary build, never infer a match.
+                console.warn("PROFILE_DIFFERENTIAL_INPUTS_UNAVAILABLE");
+              }
+            }
           } else if (stepId === "evolution_decision") {
             const selectionRow = rowOf("method_selection");
             const selection = selectionRow?.evidence_payload;
