@@ -962,6 +962,8 @@ En `wait_readback.failure_kind`, `INVALID_RESPONSE` indica JSON inválido, estru
 
 ### 1.12 Cierre C1–C4 · autoridad del intento en el registrador
 
+GATE2 · BEGIN y continuación usan `withVerifiedRpc`. La llamada de servicio a `lf_profile_execution_begin_from_handoff_v1` lleva `x-lf-oidc-repository`, `x-lf-oidc-run` y `x-lf-rpc-sha256` calculado sobre el cuerpo UTF-8 enviado. Verificar en `decision_material.transport` el run y el digest del paso router. Si faltan, revisar identidad y despliegue del Edge y ejecutar un BEGIN nuevo. No reutilizar otro intento. El transporte no acredita hechos normativos.
+
 **Entrada.** El consumidor mantiene su RPC y su contrato. En handleProfileContinuation la identidad que verificó el Edge de #6033 acompaña únicamente los POST de servicio a su propio PostgREST. El Edge emite x-lf-oidc-repository, x-lf-oidc-run y x-lf-rpc-sha256 (SHA-256 del cuerpo RPC UTF-8 exacto). Si la RPC registra varios pasos, cada observación conserva además su paso, evento, UUID y digest de evidencia. El broker de CI acredita el HEAD, no la identidad del intento. No se lee autoridad del payload, de la apertura ni de un run anterior.
 
 **Resultado.** lf_execution_transition_decide_v1 consume el transporte solo en la observación SHADOW del registrador, con rol de servicio y repositorio de la ejecución IN_PROGRESS. Devuelve occurrence_binding.phase=OBSERVED y mantiene applied=false y effect_authority=false. No genera PREPARED reutilizable ni entra al despacho CI. La falta de transporte conserva NORMATIVE_OCCURRENCE_AUTHORITY_MISSING. Recuperar el portador autenticado original. Ante HARNESS_STEP_PIN_UNAVAILABLE recuperar el pin de la revisión exacta. No cambiar el estado de una ejecución terminal.
