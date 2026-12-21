@@ -978,13 +978,21 @@ GATE2 · BEGIN y continuación usan `withVerifiedRpc`. La llamada de servicio a 
 
 **C4.** EXEC-SKILL-9C74393523F60453, contract_judge. D06 seq 53 → 60 OFFERED → 61 DISPATCHED → 62 reintento → 63 STEP_REVALIDATED. Despacho 8899 DONE, 1/3 consumido. La hija cerró CONTROLLED_READ_ONLY_PASS. Acredita reparación del resultado durable y no un PASS normativo. Evidencia en [#6045](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7860748145).
 
-#### Contrato de EJECUCION_PERFIL_LF · candidato F/T04
+#### Contrato de EJECUCION_PERFIL_LF · publicado en #6335
 
 El lector cuenta contratos activos con objeto lifecycle y SHA-256 válido. En #6332 hubo cero, con un único contrato activo sin ese objeto y sin hash. LIFECYCLE_CONTRACT_NOT_UNIQUE también cubre cero. Conservar la fila y sus permisos. Si hay más de una, reconciliar la autoridad antes de publicar.
 
 La admisión de init_execution declara ADMIT / EXECUTION_REGISTERED. Los otros diez pasos usan STEP_EVIDENCE. El registrador emite ENTER o RETRY. PRODUCE y COMPLETE describen evidencia y cierre en el mapa, sin certificar que se hayan emitido. La migración cambia la revisión, verifica los pines y exige la recalificación oficial en la misma transacción.
 
 Tras Train, iniciar una ejecución nueva, comparar revisión y paso con el pin, exigir DECLARATION_VERIFIED y verificar transporte, ocurrencia, hash y resultado normativo por paso. Ante BLOCK, comprobar acción D07, plazo, mismo intento y saldo. Detener la activación ante evidencia vacía o bloqueo sin salida. Conservar las ejecuciones previas sin reprocesar.
+
+#### D06 exigible en Procesos · candidato en espera
+
+Train 50865913050 completó #6335 con 41 vínculos y recalificación 15/15. GATE2 #6336, run 50866271361, recibos 424–429. Seis ocurrencias OBSERVED con pin, declaración y hash verificados. Las seis conservaron ALLOW_WITH_UNDETERMINED y NO_VALIDATOR_RULES. Ninguna acredita autoridad normativa. El manifiesto declara el modo de ejecución, pero falta OWNER_LANE. D07 requiere un portador comprobado para recuperar ese paso.
+
+Antes del Train acreditar OWNER_LANE en una nueva ejecución de Procesos, el mismo portador y una salida D07 con acción, plazo y presupuesto original. No deducir identidad del modo ni reparar pines históricos. Retirar la espera solo tras esa prueba y revisión del dueño.
+
+El corte afecta a nuevas ejecuciones de Procesos por el método OIDC de continuación. D06 conserva los controles previos ante ALLOW o ALLOW_WITH_UNDETERMINED. BLOCK y REPAIR impiden salida limpia y requieren orden de recuperación del mismo intento. Si falta el recibo íntegro o la orden, se revierte el intento. Recuperar el mismo portador sin renovar el plazo. Tras Train revisar ENFORCED con applied=true, el SHA del núcleo, los 40 vínculos de registro y la recalificación. El corte no otorga autoridad de efecto.
 
 ### 1.13 C2a
 
