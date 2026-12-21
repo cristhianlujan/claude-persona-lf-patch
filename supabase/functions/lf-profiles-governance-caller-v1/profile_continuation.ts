@@ -2282,15 +2282,8 @@ export async function persistD07Learning(
   });
 }
 
-export async function handleProfileContinuation(
-  action: string,
-  body: Payload,
-  config: Config,
-  fetchFn: Fetcher,
-  callerRevision: string,
-  callerIdentity?: CallerIdentity,
-): Promise<Response> {
-  // Bind only this verified continuation's own service RPCs. Do not copy
+export function withVerifiedRpc(config: Config, fetchFn: Fetcher, callerIdentity?: CallerIdentity): Fetcher {
+  // Bind only the verified caller's own service RPCs. Do not copy
   // inbound headers, retain a JWT, or attach identity to broker/GitHub reads.
   if (callerIdentity?.method === "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1" &&
       callerIdentity.repository === config.repository &&
@@ -2309,6 +2302,18 @@ export async function handleProfileContinuation(
       return send(url, {...init, headers});
     };
   }
+  return fetchFn;
+}
+
+export async function handleProfileContinuation(
+  action: string,
+  body: Payload,
+  config: Config,
+  fetchFn: Fetcher,
+  callerRevision: string,
+  callerIdentity?: CallerIdentity,
+): Promise<Response> {
+  fetchFn = withVerifiedRpc(config, fetchFn, callerIdentity);
   const executionId = typeof body.execution_id === "string" ? body.execution_id : "";
   if(action===PROFILE_CREATOR_STEP_BATCH_ACTION)return await recordSkillChildSteps(null,body,config,fetchFn,callerIdentity);
   // Harness lifecycle transport: same OIDC route; Supabase decides, the OIDC run is the authority reference.

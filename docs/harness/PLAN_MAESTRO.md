@@ -186,6 +186,10 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 ## 6. Secuencia de construcción (Frente R): estado y siguiente acción
 
+| Frente | Estado | Siguiente acción |
+|---|---|---|
+| F/T04 · D06 GATE2 | Candidato. BEGIN comparte el transporte OIDC y SHA-256 de #6295. | Verificar el Edge publicado y el recibo router en una ejecución nueva. D07 y exigibilidad pendientes. |
+
 **Aplicación de R-02 en cada construcción.** Definir la compatibilidad antes del piloto. Una vez validada y aprobada la capacidad, queda disponible para todos los componentes que cumplan el contrato, sin duplicar código, desarrollar una variante ni repetir la aprobación por cada incorporación. Cada ejecución conserva sus permisos, validaciones y evidencias propias. El histórico permanece intacto.
 
 **Decisión A/D de transporte de evidencia (2026-12-20, Lima).** Preferir D para cualquier perfil compatible cuando compartir contenido idéntico dentro del contexto autorizado reduzca el coste total. Conservar un recibo por ejecución y resolver cada referencia contra su contenido íntegro. Validar primero identidad, alcance, permisos actuales, finalidad, revisión y contenido por fuente. Los descriptores y el aprendizaje EKB orientan sin conferir autoridad. Si no hay ahorro o no se reconstruye exactamente, usar A con originales vigentes y autorizados. Si falta autorización o evidencia, detener el consumo y solicitar la fuente válida. Un cambio invalida solo los resultados dependientes y conserva el histórico.
