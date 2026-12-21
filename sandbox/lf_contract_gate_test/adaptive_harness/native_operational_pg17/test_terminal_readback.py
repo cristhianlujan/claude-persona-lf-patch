@@ -1469,6 +1469,10 @@ class ExitGate(unittest.TestCase):
         self.assertEqual(count(),0)
         digest=lambda value:hashlib.sha256(value.encode()).hexdigest()
         case={"field":"required_component","expected":"ready","literal":"FIXTURE_DECLARATION_INCOMPLETE"}
+        if ci_transition:
+            # Replay of #6128, run 50436965442. Local declaration only.
+            case={"field":"7ff5b29cf2923a9f279639db858d878657645e0a5ed7ef0c2f99d0ebd74f9cd1",
+                  "expected":"2174/2219","literal":"PASE_RECOVERY_TRACKING_SUBPROCESS_PRE_ADMISSION_SOURCE_PIN_MISMATCH"}
         class SQLAdapter:
             def __init__(self,path,descriptor,repair_enabled):
                 self.path=path;self.desc=descriptor;self.repair_enabled=repair_enabled
@@ -1511,12 +1515,25 @@ class ExitGate(unittest.TestCase):
                         "dependencies":deps[key],"dependencies_complete":True,
                         "evidence_ref":inc["evidence_ref"],"source_ref":logical,
                         "falsifier_ref":inc["evidence_ref"],"root_cause_verified":not deps[key]}
+            def evaluate_knowledge(self,inc,hit):
+                return {"applicable":hit["basis"]=="PATTERN" and self.desc["field"] not in self.document(),
+                        "reason":"Missing reviewed successor pair for the verified transport hash"}
             def plan(self,inc,graph,authority):
                 document=self.document()
-                if self.repair_enabled: document[self.desc["field"]]=self.desc["expected"]
+                selection={}
+                if ci_transition and self.repair_enabled:
+                    recipe,=graph["ekb_guidance"]
+                    # Take the frame pair from the case, never from the gate oracle.
+                    import re
+                    pair=re.search(self.desc["field"][:8]+r" y líneas verificadas (\d+/\d+)",recipe["evidence"])
+                    if not pair or "conservar la versión anterior" not in recipe["prevention"]:
+                        raise AssertionError("Missing reviewed successor evidence")
+                    document[self.desc["field"]]=pair.group(1)
+                    selection={"ekb_sha256":recipe["knowledge_sha256"]}
+                elif self.repair_enabled: document[self.desc["field"]]=self.desc["expected"]
                 else: document["independent_material_change"]=True
                 self.candidate=json.dumps(document,sort_keys=True)
-                return {"authority_verified":True,"mandate":inc["mandate"],"artifact_sha256":inc["artifact_sha256"],
+                return {**selection,"authority_verified":True,"mandate":inc["mandate"],"artifact_sha256":inc["artifact_sha256"],
                         "production_write":False,"paid_model_api_calls":0,"frontier":graph["minimum_frontier"],
                         "changed_paths":[logical],"delta_ref":"sha256:"+digest(self.candidate),
                         "authority_ref":authority["revision"]}
@@ -1589,7 +1606,10 @@ class ExitGate(unittest.TestCase):
                 rb,=reply["d07_readbacks"]
                 self.assertEqual(rb["state"],"REVALIDATED")
                 self.assertEqual(rb["budget_readback"]["attempts_used"],1)
-                self.assertEqual(rb["ekb"]["status"],"NO_MATCH")
+                self.assertEqual(rb["ekb_used"]["code"],"NATIVE-REVIEWED-TRANSPORT-SUCCESSOR-PIN-MISMATCH-001")
+                self.assertEqual(rb["ekb_used"]["delta_ref"],"sha256:"+digest(first.candidate))
+                self.assertEqual(rb["ekb_used"]["knowledge_sha256"],rb["ekb"]["selected"]["knowledge_sha256"])
+                print("D07_EKB_REPLAY",json.dumps(rb["ekb_used"]),flush=True)
                 self.assertEqual(transitions[0]["d06_ci"]["applied"][0]["rule_code"],"ENF_CI_REJECTED")
                 continuation=carrier.sql("SELECT public.lf_execution_continuation_decide_v1(:'eid');",eid,"")
                 self.assertEqual((continuation["execution_id"],continuation["decision"]),(eid,"SAME_EXECUTION"))
