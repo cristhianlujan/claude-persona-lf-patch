@@ -880,6 +880,15 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
+        if any(p.endswith(("_lf_d06_step_failure_v1.sql", "/step_failure_pg17.sql")) for p in relevant):
+            migration, = MIG.glob("*_lf_d06_step_failure_v1.sql")
+            source = migration.read_text()
+            bodies = source[source.index("CREATE OR REPLACE FUNCTION"):].split("COMMIT;")[0]
+            bodies = re.sub(r"^REVOKE ALL.*$", "", bodies, flags=re.M)
+            decision = source.split("-- BEGIN RECORDER FAILURE")[1].split("-- END RECORDER FAILURE")[0]
+            fixture = (HERE / "step_failure_pg17.sql").read_text()
+            psql(name, fixture.replace("-- SOURCE", bodies).replace("-- DECISION", decision))
+            print("D06_STEP_FAILURE_PG17_PASS", flush=True)
         if any(path.endswith(("_lf_legacy_ownerless_deprecation_v1.sql", "/ownerless_pg17.sql")) for path in relevant):
             migration, = MIG.glob("*_lf_legacy_ownerless_deprecation_v1.sql")
             source = migration.read_text()

@@ -1023,3 +1023,11 @@ ORDER BY d.execution_id;
 ```
 
 Ante LEGACY_DEPRECATION_BUSY reintentar por Train cuando termine la escritura concurrente. Ante LEGACY_DEPRECATION_ABORT contrastar los IDs informados con la revisión, actividad, pasos, propietario, lease, despacho y vista. El lote se revierte completo. Si reaparece una necesidad, usar la admisión vigente.
+
+### Fallo de paso antes de la evidencia limpia · candidato F/T04
+
+El registrador común incorpora el rechazo de validación del servidor a la decisión D06 antes de sellarla. Conserva el modo de admisión. Una clave dentro de evidence_payload no decide el veredicto. El contrato de transición acepta recorder_failure solo del núcleo registrador.
+
+En la preparación GATE2 vigente, input_validate y context_admission convierten fallos, excepciones y tiempos agotados de sus cargadores en intentos negativos del mismo paso. La selección semántica pendiente conserva su salida. No se guarda el texto de una excepción. La transacción exige orden D07 vinculada o revierte. Ante STEP_LOADER_TIMEOUT, verificar la dependencia y el plazo original. Ante STEP_LOADER_EXCEPTION, corregir el cargador y recuperar la misma ejecución. Para contexto de Producto no resuelto, validar el alcance canónico antes del reintento. No sustituir la selección del perfil ni asignar una pantalla automáticamente.
+
+Consumo por el transporte OIDC existente. Releer execution_id, step_id, attempt_history, hash de D06, orden D07, acción, deadline y budget. Una orden ofrecida o bloqueada se conserva. Reclamar la orden exacta antes de reintentar. Reingresar al mismo paso con evidencia corregida. El despertar automático es independiente. Una caída fuera de la transacción sin señal del ejecutor requiere reconciliación del transporte. Verificación pendiente por Train en E6FDA4B8.
