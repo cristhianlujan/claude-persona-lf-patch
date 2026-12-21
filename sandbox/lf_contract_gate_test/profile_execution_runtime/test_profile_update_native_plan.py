@@ -210,6 +210,10 @@ class NativeOperationalCaptureTests(unittest.TestCase):
             broken[field].clear()
             with self.assertRaises(STOP):
                 R["validate_native_plan"](broken, SLUG, CODE)
+        damaged = copy.deepcopy(d)
+        next(iter(damaged["pool"].values()))["status"] = "ALTERED"
+        with self.assertRaises(STOP):
+            R["validate_native_plan"](damaged, SLUG, CODE)
         d["body"]["commit_sha"] = BASE
         with self.assertRaises(STOP):
             R["validate_native_plan"](d, SLUG, CODE)
