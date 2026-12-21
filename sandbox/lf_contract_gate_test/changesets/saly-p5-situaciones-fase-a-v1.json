@@ -17,8 +17,7 @@
     "scripts/test_saly_creative_situations_v1.py": "RUNTIME_TESTING",
     "scripts/test_saly_p5_chain_v1.py": "RUNTIME_TESTING",
     "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME",
-    "supabase/migrations/20261221220000_lf_saly_approve_campaign_coral_lima_v1.sql": "MIGRATION",
-    "supabase/migrations/20261221230000_lf_saly_campaign_moments_and_commission_v1.sql": "MIGRATION",
+    "supabase/migrations/20261221220000_lf_saly_campaign_colors_moments_commission_v1.sql": "MIGRATION",
     "supabase/tests/saly_approve_campaign_coral_lima_v1_rollback.sql": "RUNTIME_TESTING",
     "supabase/tests/saly_campaign_moments_and_commission_v1_rollback.sql": "RUNTIME_TESTING"
   }

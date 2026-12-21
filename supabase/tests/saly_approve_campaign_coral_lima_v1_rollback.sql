@@ -1,4 +1,4 @@
--- Rollback test for 20261221220000_lf_saly_approve_campaign_coral_lima_v1.sql (run after it).
+-- Rollback test for 20261221220000_lf_saly_campaign_colors_moments_commission_v1.sql (part 1) (run after it).
 -- Checks the approved state and the text-on-navy rule; nothing persists.
 \set ON_ERROR_STOP on
 BEGIN;

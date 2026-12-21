@@ -1,4 +1,4 @@
--- Rollback test for 20261221230000_lf_saly_campaign_moments_and_commission_v1.
+-- Rollback test for 20261221220000_lf_saly_campaign_colors_moments_commission_v1 (part 2).
 -- Runs after the migration, inside a transaction that is rolled back.
 BEGIN;
 DO $t$
