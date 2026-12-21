@@ -892,6 +892,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             block = source[source.index("DO $cohort$"):source.index("COMMIT;")]
             psql(name, test.replace("-- EXACT_ROWS", rows).replace("-- APPLY", block))
             print("OWNERLESS_PG17 PASS rollback=true", flush=True)
+        qualified_profile_delta = None
         if any(path.endswith(("_lf_profile_required_collections_v1.sql", "_lf_profile_same_context_judge_v1.sql", "profile_judge_pg17.sql")) for path in relevant):
             import json
             import re as judge_re
@@ -923,6 +924,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
                 raise RuntimeError("Align the mandatory paths with the reference package")
             test = test.replace("-- QUALITY_SAMPLES", samples)
             psql(name, test.replace("-- FUNCTIONS", "\n".join(dependencies) + "\nCREATE OR REPLACE FUNCTION" + candidate + "\n" + delta))
+            qualified_profile_delta = required
             print("PROFILE_REQUIRED_PG17 FAIL=2 PASS=1 rollback=true", flush=True)
             print("PROFILE_SAME_CONTEXT_PG17 PASS rollback=true", flush=True)
         fixture = HERE / "base_pg17.sql"
@@ -1859,6 +1861,10 @@ INSERT INTO transversal.decision_log VALUES
                 r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
             if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim):
                 # Executed below after #6058 on the full native clone.
+                continue
+            if path == qualified_profile_delta:
+                # Already applied with the exact step-70 predecessor and drift check
+                # in profile_judge_pg17.sql. The reduced catalog has no profile judge.
                 continue
             if path in additional_learning:
                 # Replay exact data with the actual writer on the full native clone.
