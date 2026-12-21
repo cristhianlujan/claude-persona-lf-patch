@@ -1007,3 +1007,19 @@ El corte afecta a nuevas ejecuciones de Procesos por el método OIDC de continua
 Candidato #6109. El Train y cada tick habilitado cierran como SUPERSEDED los despachos QUEUED o CLAIMED cuya ejecución ya salió de IN_PROGRESS. El claim general devuelve BLOCKED con código y acción si encuentra uno antes del tick. No concede lease. El claim exacto y la caducidad ordinaria se conservan.
 
 Tras el Train, comprobar closed_at de 8865 y 8999 y ausencia de despachos abiertos de ejecuciones terminales. Solo las escaladas 1–7 se retiran por lf_execution_mark_abandoned_v1 con recibo en resolution_evidence. Si cambia el titular, el progreso o la identidad, revisar el cursor tras el rollback. La escalada 8 queda fuera.
+
+### 1.14 Deprecación histórica del 21/12 a las 15:47 Lima
+
+El Train aplica una sola vez la lista cerrada de diez identificadores. Se conserva el estado histórico IN_PROGRESS. Para obtener pendientes se consulta `private.lf_operation_execution_open_v1`. El histórico queda fuera del barrido y no se reanuda. Los ocho perfiles conservan su revisión exacta y las ejecuciones de Skill y SALY conservan la ausencia de pines.
+
+Readback esperado tras el Train, diez filas con `retirada=true` y la disposición de cada encargo en `reason_text`.
+
+```sql
+SELECT d.execution_id, d.reason_text, d.deprecated_at, o.execution_id IS NULL AS retirada
+FROM private.lf_harness_execution_deprecation_v1 d
+LEFT JOIN private.lf_operation_execution_open_v1 o USING (execution_id)
+WHERE d.cohort='OWNERLESS_LEGACY_20261221_1547'
+ORDER BY d.execution_id;
+```
+
+Ante LEGACY_DEPRECATION_BUSY reintentar por Train cuando termine la escritura concurrente. Ante LEGACY_DEPRECATION_ABORT contrastar los IDs informados con la revisión, actividad, pasos, propietario, lease, despacho y vista. El lote se revierte completo. Si reaparece una necesidad, usar la admisión vigente.
