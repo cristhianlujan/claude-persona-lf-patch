@@ -14,9 +14,11 @@ class Quality(unittest.TestCase):
         self.records = json.loads((HERE / "reports.json").read_text())
 
     def test_history(self):
-        for i, score in enumerate([89.38, 90]):
+        for i in range(len(self.records)):
             out = compare(self.pack, self.pack["cases"][i], self.records[i], self.source)
-            self.assertEqual(out["score"], score)
+            self.assertEqual(out["score"], 0)
+            self.assertEqual(out["verdict"], "FAIL")
+            self.assertEqual(len(out["blockers"]), 4)
             self.assertEqual([x["code"] for x in out["findings"]],
                              ["process.nodes", "process.transitions", "process.decisions", "mapa"])
 
@@ -31,6 +33,31 @@ class Quality(unittest.TestCase):
         self.assertEqual(out["counts"]["sources"], [4, 5])
         self.assertEqual(out["counts"]["errors"], [3, 5])
         self.assertIsNotNone(out["score"])
+
+    def test_each_mandatory_component(self):
+        case, record = self.pack["cases"][0], self.records[0]
+        doc = json.loads(record["raw"])
+        flow = doc["process"]
+        flow.update(nodes=["A", "B"], decisions=["D"], transitions=json.loads(self.source)["transitions"])
+
+        def evaluate():
+            raw = json.dumps(doc, ensure_ascii=False)
+            candidate = dict(record, raw=raw, sha256=digest(raw.encode()))
+            return compare(self.pack, case, candidate, self.source)
+
+        self.assertEqual(evaluate()["score"], 100)
+        for key in ("nodes", "decisions", "transitions"):
+            original = flow.pop(key)
+            for value in (None, [], "texto", [None]):
+                if value is not None:
+                    flow[key] = value
+                out = evaluate()
+                self.assertEqual((out["verdict"], out["score"]), ("FAIL", 0))
+                self.assertIn("process." + key, out["blockers"])
+            flow[key] = original
+        flow["transitions"].pop()
+        self.assertEqual(evaluate()["blockers"], ["mapa"])
+        self.assertEqual(evaluate()["score"], 0)
 
     def test_integrity(self):
         r = dict(self.records[0], raw="{}", input="otro")

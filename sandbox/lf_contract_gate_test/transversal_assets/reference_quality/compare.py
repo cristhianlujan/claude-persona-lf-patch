@@ -62,9 +62,20 @@ def compare(pack, case, record, source):
                  and isinstance(e.get("supports"), list) and target in e["supports"]
                  for e in evidence)
         check("sources", ok, ref, "Vincular la cita a " + target)
-    for path in case["fields"]:
+    mandatory = pack.get("mandatory", {})
+    collections = mandatory.get("collections", [])
+    critical = set(mandatory.get("expected", []))
+    missing = critical.difference(key for key, _, _ in case["expected"])
+    for key in sorted(missing):
+        check("binding", False, key, "Restaurar la expectativa obligatoria del caso")
+    blockers = []
+    for path in dict.fromkeys([*case["fields"], *collections]):
         value = field(doc, path)
         present = bool(value.strip()) if isinstance(value, str) else value not in (None, [], {})
+        if path in collections:
+            present = isinstance(value, list) and bool(value) and all(value)
+            if not present:
+                blockers.append(path)
         check("fields", present, path, "Completar " + path)
     for key, path, expected in case["expected"]:
         value = field(doc, path)
@@ -76,6 +87,8 @@ def compare(pack, case, record, source):
         else:
             ok = bool(re.search(expected, str(value or ""), re.I))
             action = f"Contrastar {path} con {expected}"
+        if key in critical and not ok:
+            blockers.append(key)
         check("expected", ok, key, action)
     content = json.dumps(doc, ensure_ascii=False)
     for key, pattern in case["errors"]:
@@ -97,8 +110,10 @@ def compare(pack, case, record, source):
     if any(total == 0 for _, total in counts.values()):
         check("binding", False, "criteria", "Completar los cuatro criterios del caso")
     valid = not any(f["domain"] == "binding" for f in report.failures)
-    score = round(25 * sum(n / total for n, total in counts.values()), 2) if valid else None
-    return dict(execution=case["execution"], score=score, counts=counts,
+    score = None
+    if valid:
+        score = 0 if blockers else round(25 * sum(n / total for n, total in counts.values()), 2)
+    return dict(execution=case["execution"], score=score, blockers=blockers, counts=counts,
                 findings=report.failures, verdict=report.result()["verdict"])
 
 

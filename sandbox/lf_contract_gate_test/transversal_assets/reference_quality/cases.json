@@ -3,6 +3,10 @@
   "version": 1,
   "source": "profiles/process_architect/references/upload_batch_readback.json",
   "digest": "975ff90a07703a68452027b7ea36e1023da190b15c56c999cadcc4b6886ae89c",
+  "mandatory": {
+    "collections": ["process.nodes", "process.transitions", "process.decisions"],
+    "expected": ["mapa"]
+  },
   "cases": [
     {
       "execution": "EXEC-PROFILE-GATE2-1EAA3F0DBC0BB13999E8DB10",
