@@ -269,12 +269,8 @@ def steps_batch(execution_id, steps):
 
 
 def measured_patch_request(code, slug, candidate, files):
-    """Offer the measured worker only for the published pilot. Edge rechecks the live scope."""
-    path = ROOT / "sandbox/lf_contract_gate_test/profile_update_contract/contract_v03.json"
-    if not path.exists():
-        return None
-    scope = json.loads(path.read_text(encoding="utf-8"))["scope"]
-    if code not in scope["reuse_targets"]:
+    """Offer an intent for any update. The live catalog, contract and pins decide eligibility."""
+    if not code or not re.fullmatch(r"[a-z0-9][a-z0-9_]*", slug):
         return None
     baseline = {row["path"]: row["blob_sha"] for row in files}
     changes = []
