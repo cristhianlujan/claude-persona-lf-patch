@@ -1004,19 +1004,16 @@ Deno.test("CP2: LF-AUD-UI-05: a malformed HTTP 409 is still a transport fault",a
 });
 
 
-Deno.test("SALY P5: same native-continuation OIDC reaches the P5 RPC with service_role kept in Edge", async () => {
-  const h = harness({ claims: { ...NATIVE_CONTINUATION_CLAIMS, event_name: "issues" } });
-  const xid = "EXEC-SALY-P5-9021-020b8e712ef5";
-  const { response, payload } = await invoke(h, { action: "saly_p5_state_v1", execution_id: xid });
-  assertEquals(response.status, 200);
-  assertEquals(payload.execution_id, xid);
-  assertEquals(h.calls.length, 1);
-  assert(h.calls[0].url.endsWith("/rest/v1/rpc/lf_saly_p5_state_v1"));
-  const headers = h.calls[0].init?.headers as Record<string, string>;
-  assertEquals(headers.apikey, "service-role-test-key");
-  assertEquals(h.calls[0].body, { p_execution_id: xid, p_caller: {
-    method: "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1", scope: "PROFILE_NATIVE_CONTINUATION_ONLY",
-    repository: REPO, workflow_ref: NATIVE_CONTINUATION_CLAIMS.workflow_ref, run_id: "9021", workflow_sha: SHA } });
+Deno.test("SALY P5: legacy workflow OIDC cannot dispatch any P5 RPC", async () => {
+  for (const event_name of ["issues", "workflow_dispatch"]) {
+    const h = harness({ claims: { ...NATIVE_CONTINUATION_CLAIMS, event_name } });
+    for (const action of ["saly_p5_begin_v1","saly_p5_state_v1","saly_p5_step_record_v1"]) {
+      const { response, payload } = await invoke(h, { action, request: {} });
+      assertEquals(response.status, 410);
+      assertEquals(payload.code, "SALY_P5_ISSUE_TRANSPORT_RETIRED");
+      assertEquals(h.calls.length, 0);
+    }
+  }
 });
 
 Deno.test("SALY P5: other OIDC identities and bad envelopes never reach the RPC", async () => {
@@ -1028,7 +1025,7 @@ Deno.test("SALY P5: other OIDC identities and bad envelopes never reach the RPC"
   }
   const h = harness({ claims: NATIVE_CONTINUATION_CLAIMS });
   const { response, payload } = await invoke(h, { action: "saly_p5_step_record_v1", request: {}, extra: 1 });
-  assertEquals(response.status, 400);
-  assertEquals(payload.code, "SALY_P5_EDGE_ENVELOPE_INVALID");
+  assertEquals(response.status, 410);
+  assertEquals(payload.code, "SALY_P5_ISSUE_TRANSPORT_RETIRED");
   assertEquals(h.calls.length, 0);
 });

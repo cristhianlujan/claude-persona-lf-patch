@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-transport-d",
+  "paths": {
+    "supabase/migrations/20261221160842_lf_transport_d_v1.sql": "MIGRATION",
+    "supabase/tests/lf_profile_distribution_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-transport-d.json": "CHANGESET_MANIFEST"
+  }
+}

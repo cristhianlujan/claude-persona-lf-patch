@@ -1,0 +1,1086 @@
+{
+ "effect_authority": false,
+ "extraction": {
+  "method": "READ_ONLY_SQL",
+  "queries": {
+   "brand_logo": "select jsonb_build_object('asset_id',b.id,'code',b.code,'version_number',b.version_number,'filename',b.name,'provider',b.file_provider,'file_id',b.external_file_id,'sha256',b.sha256,'approval_status',b.approval_status,'approval_reference',b.approval_reference,'source','saly.brand_assets')::text from saly.brand_assets b join saly.proyecto p on p.id=b.project_id where p.codigo='SALY-001' and b.code='logo.primary.transparent' and b.approval_status='APPROVED' and b.valid_from<=now() and (b.valid_to is null or now()<b.valid_to) order by b.version_number desc limit 1",
+   "client_codes": "select coalesce(jsonb_agg(distinct c.client_code order by c.client_code),'[]'::jsonb)::text from saly.client_companies c join saly.proyecto p on p.id=c.project_id where p.codigo='SALY-001' and c.state='SEALED'",
+   "company_profile": "select saly.company_profile_v1('SALY-001')::text",
+   "identity_approved": "select coalesce(jsonb_agg(jsonb_build_object('code',element_code,'family',family,'version',version_number,'channel',channel_code,'value',value_json->'value') order by element_code),'[]'::jsonb)::text from saly.v_identity_current where project_code='SALY-001'",
+   "identity_pending": "select coalesce(jsonb_agg(jsonb_build_object('code',e.code,'status',e.status,'approval',v.approval_status,'version',v.version_number,'channel',v.channel_code,'value',v.value_json->'value') order by e.code),'[]'::jsonb)::text from saly.identity_elements e join saly.proyecto p on p.id=e.project_id join saly.identity_versions v on v.element_id=e.id where p.codigo='SALY-001' and e.code = any(array['candidate.saly_p4_v046.color.campaign.coral_humano','candidate.saly_p4_v046.color.campaign.lima_electrico','candidate.saly_p4_v046.color.ecosystem.info.icon','candidate.saly_p4_v046.color.ecosystem.info.surface','candidate.saly_p4_v046.color.ecosystem.saly_rewards.border','candidate.saly_p4_v046.font.weight.500'])"
+  }
+ },
+ "project_code": "SALY-001",
+ "schema": "SALY_P5_OFFICIAL_SOURCES_V1",
+ "sources": {
+  "brand_logo": {
+   "jsonb_md5": "4a6a82a4a1a1a7acaee291416077694c",
+   "reader": "saly.brand_assets",
+   "value": {
+    "approval_reference": "GOOGLE_DRIVE_ACTA:1CUetXF_XIc5DA8Rgo5XmH3iG2X4rsA3M",
+    "approval_status": "APPROVED",
+    "asset_id": 9,
+    "code": "logo.primary.transparent",
+    "file_id": "1xQyhrhrqgjHvkPVSg1vYCgDjlFV7ox78",
+    "filename": "01_SALY_PRINCIPAL_TRANSPARENTE.png",
+    "provider": "GOOGLE_DRIVE",
+    "sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+    "source": "saly.brand_assets",
+    "version_number": 1
+   }
+  },
+  "clients": {
+   "SIM-ALTO-HUARANGO": {
+    "jsonb_md5": "34e27d2462690220dd800d7881589e65",
+    "reader": "saly.client_company_v1",
+    "value": {
+     "client_code": "SIM-ALTO-HUARANGO",
+     "data_kind": "SIMULATED",
+     "effect_authority": false,
+     "facts_sha256": "1332bad1aac1d8f2baa5561a5e5a29ac3b8b1b45d32e1547642173c6680bfb00",
+     "fields": {
+      "CALENDARIO": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Año escolar de marzo a diciembre; vacaciones en enero y febrero",
+        "status": "SIMULATED"
+       },
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Momentos clave: inicio de clases, quincena y fin de mes",
+        "status": "SIMULATED"
+       }
+      ],
+      "CANAL_INTERNO": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "WHATSAPP: grupo del personal",
+        "status": "SIMULATED"
+       },
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "IMPRESO: afiche A3 en la sala de profesores",
+        "status": "SIMULATED"
+       },
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "EMAIL: correo institucional",
+        "status": "SIMULATED"
+       },
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "PRESENCIAL: reunión mensual de personal",
+        "status": "SIMULATED"
+       }
+      ],
+      "CIUDAD": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Ica",
+        "status": "SIMULATED"
+       }
+      ],
+      "COLORES": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "#1F3A5F azul y #C9A227 dorado",
+        "status": "SIMULATED"
+       }
+      ],
+      "CONTACTO": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Coordinación de Recursos Humanos (simulada), rrhh@alto-huarango.invalid",
+        "status": "SIMULATED"
+       }
+      ],
+      "CONVENIO_ESTADO": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Convenio firmado (simulado)",
+        "status": "SIMULATED"
+       }
+      ],
+      "CONVENIO_INICIO": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Desde el inicio del año escolar (simulado)",
+        "status": "SIMULATED"
+       }
+      ],
+      "DIRECCION": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Av. Los Huarangos 000, Ica (ficticia)",
+        "status": "SIMULATED"
+       }
+      ],
+      "FECHAS_DE_PAGO": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Día 15 y último día del mes",
+        "status": "SIMULATED"
+       }
+      ],
+      "FONDEO": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Fondeado por SALY",
+        "status": "SIMULATED"
+       }
+      ],
+      "HORARIO": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Turno mañana, de 7:30 a 14:30",
+        "status": "SIMULATED"
+       }
+      ],
+      "IDENTIFICADOR_FISCAL": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "RUC-SIMULADO-0001",
+        "status": "SIMULATED"
+       }
+      ],
+      "LOGO": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "sandbox_runs/saly_v04_final/clients/logo_prueba_alto_huarango.png",
+        "status": "SIMULATED"
+       }
+      ],
+      "MODALIDAD_ADELANTO": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Quincenal",
+        "status": "SIMULATED"
+       }
+      ],
+      "NOMBRE_COMERCIAL": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Colegio Alto Huarango",
+        "status": "SIMULATED"
+       }
+      ],
+      "OFERTA": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Inicial, primaria y secundaria",
+        "status": "SIMULATED"
+       }
+      ],
+      "PERMISO_DE_MARCA": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Concedido para piezas internas (simulado)",
+        "status": "SIMULATED"
+       }
+      ],
+      "PERSONAL_PERFIL": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "58 docentes",
+        "status": "SIMULATED"
+       },
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "16 administrativos",
+        "status": "SIMULATED"
+       },
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "12 de mantenimiento y servicios",
+        "status": "SIMULATED"
+       },
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Edades de 24 a 60 años",
+        "status": "SIMULATED"
+       }
+      ],
+      "PERSONAL_TOTAL": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "86 trabajadores",
+        "status": "SIMULATED"
+       }
+      ],
+      "PORCENTAJE_DISPONIBLE": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Hasta 40% del sueldo ya trabajado",
+        "status": "SIMULATED"
+       }
+      ],
+      "RAZON_SOCIAL": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Asociación Educativa Alto Huarango (simulada)",
+        "status": "SIMULATED"
+       }
+      ],
+      "REGLA_DE_MARCA": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "El logo del colegio acompaña; SALY es la marca principal",
+        "status": "SIMULATED"
+       }
+      ],
+      "RUBRO": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Colegio privado",
+        "status": "SIMULATED"
+       }
+      ],
+      "SEDES": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "1 sede",
+        "status": "SIMULATED"
+       }
+      ],
+      "SITUACION_DEL_PERSONAL": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "SIT-MEDICINA: docente con su hijo enfermo que necesita la medicina antes de entrar a clases",
+        "status": "SIMULATED"
+       },
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "SIT-GAS: se acaba el balón de gas en la mañana, antes de salir al colegio",
+        "status": "SIMULATED"
+       },
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "SIT-COMBI: personal de servicio sin sencillo para el pasaje de vuelta",
+        "status": "SIMULATED"
+       },
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "SIT-TAXI: tomó taxi por llegar tarde a la formación y no le alcanza",
+        "status": "SIMULATED"
+       },
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "TRV-DIA20: a mitad de quincena, antes del día 15",
+        "status": "SIMULATED"
+       }
+      ],
+      "USO_DE_CANALES": [
+       {
+        "source": "SIMULADO: caso de prueba de la fábrica creativa",
+        "statement": "Todos con smartphone; WhatsApp es el canal principal",
+        "status": "SIMULATED"
+       }
+      ]
+     },
+     "is_simulated": true,
+     "pending": [],
+     "project_code": "SALY-001",
+     "provenance": "Cliente simulado pedido por el propietario el 21/12/2026 para probar piezas B2B; datos inventados.",
+     "schema": "SALY_CLIENT_COMPANY_V1",
+     "version_label": "v1"
+    }
+   }
+  },
+  "company_profile": {
+   "jsonb_md5": "0a7ce01ee4af8476c660432556f88cd3",
+   "reader": "saly.company_profile_v1",
+   "value": {
+    "company_name": "Saly",
+    "effect_authority": false,
+    "fields": {
+     "AFIRMACIONES_PERMITIDAS": [
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "«La comisión más baja del mercado»: aprobada por el propietario para piezas. La comparación con la competencia que la respalda está a su cargo.",
+       "status": "CONFIRMED"
+      }
+     ],
+     "AFIRMACIONES_PROHIBIDAS": [
+      {
+       "source": "SALY_BRANDBOOK_v1.md §1",
+       "statement": "No prometer beneficios financieros sin sustento contractual y medición.",
+       "status": "SOURCED"
+      },
+      {
+       "source": "SALY_BRANDBOOK_v1.md §6 Deck",
+       "statement": "«Sin impactar tu flujo de caja» requiere validar el modelo de fondeo y las condiciones del cliente antes de publicarse.",
+       "status": "SOURCED"
+      },
+      {
+       "source": "SALY_BRANDBOOK_v1.md §6 Web B2B",
+       "statement": "Las cifras 100%, -48% y S/0 son datos de demostración hasta tener sustento comercial.",
+       "status": "SOURCED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "No presentar SALY Rewards como un premio por usar más: premia la buena conducta financiera.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "No mencionar en piezas públicas el cerca de 10% anual que gana la empresa con SALY Financiamiento: es información de venta B2B que se entrega aparte, de forma exclusiva a la empresa.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "No usar en piezas públicas los nombres internos del sistema: STEPS, INSTANT ni One-Shot (semanal, mensual o monto fijo). Usar solo el nombre comercial de cada modalidad.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Regla provisional: tabla de comisiones pendiente, 17/12/2026",
+       "statement": "No mostrar montos de comisión en piezas mientras la tabla completa de comisiones esté pendiente.",
+       "status": "SOURCED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "No decir «sin intereses»: SALY cobra comisión.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "No decir «sin trámites»: primero la empresa tiene que firmar el convenio con SALY.",
+       "status": "CONFIRMED"
+      }
+     ],
+     "POSICIONAMIENTO": [
+      {
+       "source": "SALY_BRANDBOOK_v1.md §1",
+       "statement": "SALY conecta disponibilidad salarial, claridad y progreso personal.",
+       "status": "SOURCED"
+      },
+      {
+       "source": "SALY_BRANDBOOK_v1.md, Dirección",
+       "statement": "Confianza inteligente para tu progreso.",
+       "status": "SOURCED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Filosofía: SALY se adapta a las necesidades de la empresa y de sus trabajadores.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Intención del propietario: que las comisiones de SALY sean siempre las más bajas del mercado.",
+       "status": "CONFIRMED"
+      }
+     ],
+     "PRODUCTO": [
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Adelanto de sueldo: día trabajado, día que se puede cobrar. El disponible se acumula cada día y el trabajador puede retirar en cualquier momento, según su disponibilidad.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "El adelanto se adapta a cada empresa: diario, una vez al día, semanal, quincenal, mensual o One-Shot, en el que desde el día 1 dispone de todo lo que la empresa le asignó. Hoy son cerca de 40 combinaciones.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "SALY Rewards: programa de recompensas que premia la buena conducta financiera medida en el uso de la plataforma, no el uso frecuente, con concursos semanales o mensuales. Busca enseñar usando.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "SALY Plus: programa con varios beneficios, entre ellos sorteos semanales y mensuales exclusivos y la opción de adelantar 3 días consecutivos (hoy, mañana y pasado mañana).",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Recomendaciones y alertas tempranas: antes de retirar, la plataforma avisa cuando un monto un poco mayor cambia el tramo de comisión y recomienda el monto conveniente. La decisión es del usuario.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "SALY Financiamiento, para la empresa: la empresa puede financiar los adelantos de sus trabajadores y gana un porcentaje por ese préstamo.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Más adelante: préstamos personales, también por descuento por planilla.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Con SALY Financiamiento la empresa gana cerca de 10% anual por financiar los adelantos; el banco le paga 0,5% anual.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "SALY todavía no ha lanzado. Saldrá con todos sus productos a la vez, menos los préstamos personales, que vienen más adelante.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Mensaje del propietario, 17/12/2026",
+       "statement": "Nombres internos del sistema, no comerciales. Modalidades técnicas de asignación del disponible: STEPS, asignación escalonada por fechas o eventos, e INSTANT, asignación única e inmediata del disponible. El nombre técnico INSTANT aparece en la homologación del Motor de Disponible del 1 de diciembre de 2026.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Mensaje del propietario, 17/12/2026",
+       "statement": "Nombres internos del sistema, no comerciales. One-Shot tiene tres casos: One-Shot semanal, One-Shot mensual y One-Shot monto fijo.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Nombre comercial de la modalidad STEPS: «Día trabajado, día que puedes cobrar».",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Nombre comercial de la modalidad One-Shot (INSTANT): «Desde el día uno, ya lo tienes».",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Las comisiones tienen todo un rango de tramos, para montos hasta S/ 1.500 o S/ 2.000 (tope por confirmar). S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51 son solo parte de esa tabla.",
+       "status": "CONFIRMED"
+      }
+     ],
+     "PROPUESTA_DE_VALOR": [
+      {
+       "source": "SALY_BRANDBOOK_v1.md §1",
+       "statement": "Para trabajadores: autonomía sin fricción.",
+       "status": "SOURCED"
+      },
+      {
+       "source": "SALY_BRANDBOOK_v1.md §1",
+       "statement": "Para Finanzas y RR. HH.: visibilidad, integración y trazabilidad.",
+       "status": "SOURCED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Para el trabajador: acceso desde su celular a una parte del sueldo ya trabajado para una necesidad del día a día.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Educación financiera práctica: enseñar usando, con premios a la buena conducta y recomendaciones en el momento de decidir cuánto retirar.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Para la empresa: elegir cómo se entrega el disponible y, con SALY Financiamiento, obtener un ingreso adicional al financiar los adelantos.",
+       "status": "CONFIRMED"
+      }
+     ],
+     "PUBLICOS": [
+      {
+       "source": "SALY_BRANDBOOK_v1.md §1",
+       "statement": "Trabajadores.",
+       "status": "SOURCED"
+      },
+      {
+       "source": "SALY_BRANDBOOK_v1.md §1",
+       "statement": "Finanzas y RR. HH.",
+       "status": "SOURCED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Trabajadores de las empresas que firman convenio con SALY.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Empresas empleadoras (B2B), que firman el convenio y pueden financiar los adelantos.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Una comunidad de personas con la misma necesidad aunque trabajen en empresas distintas: no llegan a fin de mes y tienen que cubrir alguna emergencia del día a día.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Algunos prefieren pedir en la plataforma porque les da roche pedirle 50 soles al banco, y lo ven como un beneficio para ellos.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Contexto de TuSueldoYa, la empresa anterior del propietario, no es una afirmación para piezas de SALY: había clientes de 18 a 60 años; la edad dependía de cada empresa y había más jóvenes porque el mayor cliente era un call center; no hubo gran segmentación por edad.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Contexto de TuSueldoYa, no para piezas: todos necesitaban dinero y el uso era constante, de lunes a domingo y a cualquier hora; no hubo un patrón de viernes o sábado en la noche, así que la idea de que piden para irse de fiesta no se vio en los datos.",
+       "status": "CONFIRMED"
+      }
+     ],
+     "QUE_ES": [
+      {
+       "source": "saly.proyecto.objetivo",
+       "statement": "Fintech de adelantos de sueldo y prestamos, con capacidad de operar empresas autofondeadas o con fondeo externo y modalidades White Label o app compartida.",
+       "status": "SOURCED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "SALY es una empresa que inicialmente ofrece el adelanto de sueldo a trabajadores de empresas (B2B), previo convenio firmado con su empleador.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Es financiamiento de emergencia: pequeños adelantos de sueldo para afrontar una situación del día a día, no para compras grandes como una casa o un auto.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Pone la tecnología a disposición del trabajador para que atienda su necesidad desde su celular.",
+       "status": "CONFIRMED"
+      },
+      {
+       "source": "Dictado del propietario, 17/12/2026",
+       "statement": "Todos sus productos van bajo el paraguas del descuento por planilla.",
+       "status": "CONFIRMED"
+      }
+     ],
+     "TONO": [
+      {
+       "source": "SALY_BRANDBOOK_v1.md §1",
+       "statement": "Claro, humano, concreto.",
+       "status": "SOURCED"
+      }
+     ]
+    },
+    "pending": [
+     {
+      "field": "PRODUCTO",
+      "question": "¿Cuál es la tabla completa de comisiones y su tope: S/ 1.500 o S/ 2.000?"
+     }
+    ],
+    "project_code": "SALY-001",
+    "provenance": "Semilla v1: saly.proyecto.objetivo, SALY_BRANDBOOK_v1.md (base v0.4.6) y dictado del propietario del 17/12/2026; los campos PENDING esperan su confirmación.",
+    "schema": "SALY_COMPANY_PROFILE_V1",
+    "version_label": "v1"
+   }
+  },
+  "identity_approved": {
+   "jsonb_md5": "dbef897c57dc7c7f16dc72a1f3879621",
+   "reader": "saly.v_identity_current",
+   "value": [
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.accessibility.supports_font_scaling",
+     "family": "RULE",
+     "value": true,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.accessibility.touch_target_min_px",
+     "family": "RULE",
+     "value": 44,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.accessibility.use_color_as_sole_signal",
+     "family": "RULE",
+     "value": false,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.color.accent.benefits.purple",
+     "family": "COLOR",
+     "value": "#923CF3",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.color.accent.reward.gold.700",
+     "family": "COLOR",
+     "value": "#9D6800",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.color.accent.reward.yellow",
+     "family": "COLOR",
+     "value": "#F6B400",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.color.brand.green.600",
+     "family": "COLOR",
+     "value": "#008200",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.color.ink.gray.600",
+     "family": "COLOR",
+     "value": "#5C6577",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.color.ink.navy.900",
+     "family": "COLOR",
+     "value": "#081631",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.color.stroke.gray.200",
+     "family": "COLOR",
+     "value": "#E4E8E8",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.color.surface.canvas",
+     "family": "COLOR",
+     "value": "#F5F7F7",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.color.surface.mint",
+     "family": "COLOR",
+     "value": "#EAF9EE",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.color.surface.reward",
+     "family": "COLOR",
+     "value": "#FFF9E9",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.color.surface.white",
+     "family": "COLOR",
+     "value": "#FFFFFF",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.radius.radius.button.primary",
+     "family": "LAYOUT",
+     "value": 14,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.radius.radius.card.hero",
+     "family": "LAYOUT",
+     "value": 24,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.radius.radius.card.secondary",
+     "family": "LAYOUT",
+     "value": 16,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.radius.radius.pill",
+     "family": "LAYOUT",
+     "value": 999,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.semantic.color.action.primary.bg",
+     "family": "COLOR",
+     "value": "{color.brand.green.600}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.semantic.color.action.primary.text",
+     "family": "COLOR",
+     "value": "{color.surface.white}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.semantic.color.border.subtle",
+     "family": "COLOR",
+     "value": "{color.stroke.gray.200}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.semantic.color.module.benefits.icon",
+     "family": "COLOR",
+     "value": "{color.accent.benefits.purple}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.semantic.color.module.plus.bg",
+     "family": "COLOR",
+     "value": "{color.surface.mint}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.semantic.color.module.plus.icon",
+     "family": "COLOR",
+     "value": "{color.brand.green.600}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.semantic.color.module.rewards.bg",
+     "family": "COLOR",
+     "value": "{color.surface.reward}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.semantic.color.module.rewards.icon",
+     "family": "COLOR",
+     "value": "{color.accent.reward.gold.700}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.semantic.color.surface.card",
+     "family": "COLOR",
+     "value": "{color.surface.white}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.semantic.color.surface.page",
+     "family": "COLOR",
+     "value": "{color.surface.white}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.semantic.color.surface.subtle",
+     "family": "COLOR",
+     "value": "{color.surface.canvas}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.semantic.color.text.primary",
+     "family": "COLOR",
+     "value": "{color.ink.navy.900}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.semantic.color.text.secondary",
+     "family": "COLOR",
+     "value": "{color.ink.gray.600}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.spacing.space.12",
+     "family": "SPACING",
+     "value": 12,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.spacing.space.16",
+     "family": "SPACING",
+     "value": 16,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.spacing.space.24",
+     "family": "SPACING",
+     "value": 24,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.spacing.space.32",
+     "family": "SPACING",
+     "value": 32,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.spacing.space.4",
+     "family": "SPACING",
+     "value": 4,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.spacing.space.48",
+     "family": "SPACING",
+     "value": 48,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.spacing.space.8",
+     "family": "SPACING",
+     "value": 8,
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.typography.font.amount.hero",
+     "family": "TYPOGRAPHY",
+     "value": {
+      "line_height_px": 56,
+      "size_px": 48,
+      "weight": 700
+     },
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.typography.font.body.default",
+     "family": "TYPOGRAPHY",
+     "value": {
+      "line_height_px": 24,
+      "size_px": 16,
+      "weight": 400
+     },
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.typography.font.body.secondary",
+     "family": "TYPOGRAPHY",
+     "value": {
+      "line_height_px": 20,
+      "size_px": 14,
+      "weight": 400
+     },
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.typography.font.button.primary",
+     "family": "TYPOGRAPHY",
+     "value": {
+      "line_height_px": 24,
+      "size_px": 16,
+      "weight": 600
+     },
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.typography.font.caption",
+     "family": "TYPOGRAPHY",
+     "value": {
+      "line_height_px": 16,
+      "size_px": 12,
+      "weight": 400
+     },
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.typography.font.family.base",
+     "family": "TYPOGRAPHY",
+     "value": "Inter, system-ui, sans-serif",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.typography.font.heading.card",
+     "family": "TYPOGRAPHY",
+     "value": {
+      "line_height_px": 28,
+      "size_px": 20,
+      "weight": 600
+     },
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_ds_v1.typography.font.heading.section",
+     "family": "TYPOGRAPHY",
+     "value": {
+      "line_height_px": 30,
+      "size_px": 22,
+      "weight": 700
+     },
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_home_v3.color.surface.benefits",
+     "family": "COLOR",
+     "value": "#F4E7FD",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_home_v3.elevation.card.hero",
+     "family": "LAYOUT",
+     "value": {
+      "blur": 16,
+      "color": "#081631",
+      "offset_x": 0,
+      "offset_y": 4,
+      "opacity": 0.1,
+      "spread": 0
+     },
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_home_v3.semantic.color.module.benefits.bg",
+     "family": "COLOR",
+     "value": "{color.surface.benefits}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_home_v3.semantic.color.navigation.active",
+     "family": "COLOR",
+     "value": "{color.action.primary.bg}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_home_v3.semantic.color.navigation.background",
+     "family": "COLOR",
+     "value": "{color.surface.white}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_home_v3.semantic.color.navigation.inactive",
+     "family": "COLOR",
+     "value": "{color.ink.gray.600}",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_home_v3.semantic.color.notification.badge",
+     "family": "COLOR",
+     "value": "#E62F40",
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "color.action.primary.bg",
+     "family": "COLOR",
+     "value": "#008200",
+     "version": 1
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "color.brand.primary",
+     "family": "COLOR",
+     "value": "#00C853",
+     "version": 1
+    }
+   ]
+  },
+  "identity_pending": {
+   "jsonb_md5": "87c8b78d33b68c3129d9f3bb8ea1bd75",
+   "reader": "saly.identity_elements+identity_versions",
+   "value": [
+    {
+     "approval": "CANDIDATE",
+     "channel": "GLOBAL",
+     "code": "candidate.saly_p4_v046.color.campaign.coral_humano",
+     "status": "DRAFT",
+     "value": {
+      "alpha": 1,
+      "colorSpace": "srgb",
+      "components": [
+       0.94901961,
+       0.41960784,
+       0.32156863
+      ],
+      "hex": "#F26B52"
+     },
+     "version": 1
+    },
+    {
+     "approval": "CANDIDATE",
+     "channel": "GLOBAL",
+     "code": "candidate.saly_p4_v046.color.campaign.lima_electrico",
+     "status": "DRAFT",
+     "value": {
+      "alpha": 1,
+      "colorSpace": "srgb",
+      "components": [
+       0.72156863,
+       0.94901961,
+       0.15294118
+      ],
+      "hex": "#B8F227"
+     },
+     "version": 1
+    },
+    {
+     "approval": "CANDIDATE",
+     "channel": "GLOBAL",
+     "code": "candidate.saly_p4_v046.color.ecosystem.info.icon",
+     "status": "DRAFT",
+     "value": {
+      "alpha": 1,
+      "colorSpace": "srgb",
+      "components": [
+       0.00784314,
+       0.51764706,
+       0.78039216
+      ],
+      "hex": "#0284C7"
+     },
+     "version": 1
+    },
+    {
+     "approval": "CANDIDATE",
+     "channel": "GLOBAL",
+     "code": "candidate.saly_p4_v046.color.ecosystem.info.surface",
+     "status": "DRAFT",
+     "value": {
+      "alpha": 1,
+      "colorSpace": "srgb",
+      "components": [
+       0.9372549,
+       0.97254902,
+       1.0
+      ],
+      "hex": "#EFF8FF"
+     },
+     "version": 1
+    },
+    {
+     "approval": "CANDIDATE",
+     "channel": "GLOBAL",
+     "code": "candidate.saly_p4_v046.color.ecosystem.saly_rewards.border",
+     "status": "DRAFT",
+     "value": {
+      "alpha": 1,
+      "colorSpace": "srgb",
+      "components": [
+       0.96078431,
+       0.89411765,
+       0.70196078
+      ],
+      "hex": "#F5E4B3"
+     },
+     "version": 1
+    },
+    {
+     "approval": "CANDIDATE",
+     "channel": "GLOBAL",
+     "code": "candidate.saly_p4_v046.font.weight.500",
+     "status": "DRAFT",
+     "value": 500,
+     "version": 1
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,3 @@
+# Mini judge
+Primero comparar inventario de filas y códigos exactos: no omisiones, duplicados ni inventos. Luego comparar estados, permisos, controles booleanos y actores con la fuente. Veto inmediato por otro negocio, mutación, evidencia falsificada, promoción o responsable inferido de un perfil permitido. PASS documental solo si 100% de aristas y pantallas conservan identidad/referencia, se preserva cada estado y no hay afirmaciones de ejecución/productividad. La prueba real es A08 del servidor, no esta rúbrica. En error de evidencia devolver RETURN_TO_WORKER con la fila exacta; en ausencia retornar NEEDS_SOURCE_CONTEXT.
+

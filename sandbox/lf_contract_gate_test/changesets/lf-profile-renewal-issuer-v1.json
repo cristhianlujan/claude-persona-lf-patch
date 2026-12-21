@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-profile-renewal-issuer-v1",
+  "paths": {
+    "scripts/lf_profile_renewal.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_update_continuity/test_renewal.py": "RUNTIME_TESTING",
+    "supabase/migrations/20261221061500_lf_profile_formalization_apply_renewal_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-renewal-issuer-v1.json": "CHANGESET_MANIFEST"
+  }
+}

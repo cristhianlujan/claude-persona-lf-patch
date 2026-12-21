@@ -1,11 +1,20 @@
 ---
 name: creative-factory
-description: Genera la imagen (PNG) de un pedido gráfico SALY o LF autorizado, por el canal directo de render, en menos de 2 minutos y sin PR. Usar cuando se pida generar, regenerar o revisar la imagen de un pedido de la Fábrica Digital.
+description: Distingue las piezas publicitarias SALY P5 generadas por GPT Native en el mismo chat de los pedidos de pantalla SALY/LF con order_id y renderer gobernado. Usar al generar, regenerar o revisar una pieza o pantalla de la Fábrica Digital.
 ---
 
-# Fábrica Digital SALY/LF — skill v1.6 (17/12/2026)
+# Fábrica Digital SALY/LF — skill v1.14 (candidato, 17/12/2026)
 
-Esta es la única instrucción vigente. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican.
+Esta fuente describe el candidato de integración; no declara vigencia productiva. Las versiones v0.5–v0.17 están en `ARCHIVE.md` y no se aplican a esta propuesta.
+
+## Selección de ruta antes de ejecutar
+
+| Solicitud | Ruta | Entrada | Entrega |
+|---|---|---|---|
+| Pieza publicitaria SALY P5 | Sección P5 nativa | Objetivo comercial en texto | Imagen en la misma conversación |
+| Pedido gráfico de pantalla SALY/LF | Contrato de pantalla V4/V4.3 | order_id y autorización existente | Renderer y registro gobernado existentes |
+
+Para P5, saltar directamente a la sección «Piezas SALY P5 desde un pedido en texto». No exigir order_id ni leer las instrucciones operativas de pantalla como requisitos P5. Las secciones V4, V4.3, Entrada, Pasos, Si algo falla, Prohibido y las reglas de pantalla posteriores a P5 pertenecen exclusivamente a la ruta de pantallas. Mantener esa ruta intacta; no generalizarla a publicidad. La identidad común solo se consume desde las fuentes aprobadas de cada ruta.
 
 ## Contrato V4 para pantallas SALY
 
@@ -65,15 +74,141 @@ Un pedido a la vez. Una imagen por pedido. No continuar con otro pedido sin orde
 
 ## Piezas SALY P5 desde un pedido en texto (generador nativo del chat)
 
-Cuando el dueño pide una pieza SALY en texto (por ejemplo «Crea una pieza para… Usando SALY P5»), no hay `order_id`: se usa exclusivamente el ejecutor propio `scripts/saly_p5_executor_v1.py`, operación `EJECUCION_P5_SALY`. Reutiliza el transporte Issue/OIDC/Edge del Harness, no la lógica ni las ejecuciones de EJECUCION_PERFIL_LF. No usar el ejecutable local de #6057 ni generar directamente una imagen.
+Mandato del dueño: un pedido, una ejecución en el chat activo. **No usar Issues, el workflow del perfil, Router creativo, CLI local ni PR por pieza.** GitHub se reserva para construir/verificar/publicar el código; Supabase aporta conocimiento y, cuando exista un registro autorizado, trazabilidad. Ninguno intermedia la invocación creativa. No cambiar el canal de las pantallas V4.
 
-1. Comprobar que el ejecutor y sus RPC estén publicados por el Merge Train. Abrir un único Issue con etiqueta `lf-profile-resume-governed` y cuerpo JSON crudo exacto: `{"schema_version":"LF_SALY_P5_RUN_REQUEST_V1","request_text":"<pedido literal>"}`. El texto admite hasta 180 caracteres; si no cumple el contrato, no truncarlo ni reformularlo silenciosamente.
-2. Leer el recibo del workflow correspondiente al Issue y el estado de esa ejecución `EXEC-SALY-P5-...` mediante SELECT autorizado de `lf_operation_execution`, filtrando por `operation_code='EJECUCION_P5_SALY'` y el ID exacto. Verificar `IN_PROGRESS`, `checkpoint_seq`, `checkpoint_payload.next_stage` y el request de la etapa. No reutilizar una corrida histórica por coincidencia de texto.
-3. GPT responde nativamente al request exacto de cada etapa en el chat, como el rol indicado. Enviar un Issue por respuesta con la misma etiqueta y cuerpo JSON crudo `{"schema_version":"LF_SALY_P5_STEP_REQUEST_V1","execution_id":"<ID exacto>","stage":"<next_stage>","response":{...}}`. El orden es COPY, LANGUAGE_REVIEW, STRATEGY, ART_EXPLORATION_V3, ART_SELECTION_V3, ART_BLUEPRINT, SPECIALIZED_REVIEW (máximo tres evaluaciones). Leer el resultado del workflow y hacer readback del mismo ID y checkpoint antes de avanzar; si REJECTED, corregir la etapa sin abrir otra corrida. No inventar PASS ni respuestas, ni reiniciar el presupuesto del juez.
-4. Solo con la cadena completada y el IMAGE_PROMPT almacenado en `checkpoint_payload.image_prompt`, consumir el prompt validado y adjuntar el logo oficial (asset 9) al generador nativo del chat. No sustituir, cambiar ni agregar textos al prompt. Si el prompt exacto o el logo no se pueden consumir, reportar el bloqueo, sin render alternativo.
-5. Revisar la imagen realmente generada contra los textos, identidad y composición del prompt antes de entregarla. El cierre de la cadena cognitiva no acredita por sí mismo la generación ni el QA visual. Esta imagen no se registra en `saly.creative_renders_v1`; si hace falta registrarla, va por el canal de esta skill.
+### L02.1 — Enlace Copywriter → revisor de lenguaje (candidato)
 
-## Criterios de diseño (obligatorios)
+Resolución por capacidad, 17/12/2026: el registro de selección contiene diez descriptores CURRENT; la búsqueda por nombre/código de activos no archivados y por fuente de perfiles no recuperó un Copywriter publicitario ni un UX Writer de publicidad. Los perfiles UX/Product, CX/Trust y Financial UX de LF tienen propósito y alcance de producto/experiencia, no sustituyen estos contratos SALY. No crear ni afirmar un perfil catalogado inexistente. Usar las especializaciones ya implementadas como **roles nativos internos** de P5, no como perfiles formalmente homologados.
+
+| Etapa | Rol | Fuente | Entrada | Salida |
+|---|---|---|---|---|
+| COPY | `NATIVE_GPT_COPYWRITER` | `scripts/saly_copywriter_v1.py::copy_packet / accept_copy` | Objetivo literal, público de ficha, ficha de empresa sellada, formato 1080 × 1350 | `SALY_CREATIVE_COPY_RESPONSE_V2`: dos ángulos, elección, promesa, objeciones, textos seleccionados, decisión por rol, fuentes de afirmaciones, pendientes |
+| LANGUAGE_REVIEW | `NATIVE_GPT_UX_WRITER` | `scripts/saly_language_review_v1.py::language_review_packet / accept_language_review` | Copy aceptado, promesa, misma ficha y hallazgos mecánicos | `SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V2`: lectura del conjunto en móvil, aporte de cada bloque, condiciones preservadas, hallazgos, veredicto y pendientes |
+
+El orquestador es el GPT de la conversación vigente. Carga el contrato de la etapa y produce su respuesta nativa, no una respuesta de fixture. En cada etapa consume la instrucción y entrada del paquete, entrega la respuesta al control correspondiente y continúa con la siguiente etapa aceptada sin solicitar microaprobaciones. Mantiene una sola solicitud y una sola cadena de contexto. La librería canónica `scripts/saly_p5_chain_v1.py` ofrece `start(text,recovery=True,flexible_copy=True)`, `replay(state)` y `answer(state,response)`; usar sus paquetes, sellos y validadores cuando el host pueda ejecutarlos. El enlace técnico ya existente es COPY → LANGUAGE_REVIEW → STRATEGY. No inventar un hash, un PASS determinista, una evaluación independiente ni un perfil registrado.
+
+- `APPROVED` conserva exactamente el copy; `REVISED` entrega los textos seleccionados corregidos con la explicación de cada cambio. El estratega recibe solamente el brief revisado.
+- `RETURN_TO_COPY` devuelve los hallazgos y la respuesta anterior al Copywriter mediante el contrato de corrección ya existente, con el estado candidato V3 de copy flexible. Máximo tres evaluaciones de lenguaje en el candidato. Si se agota, BLOCKED; no reiniciar ni avanzar.
+- **Corrección desde el origen:** el catálogo de roles no obliga a ocuparlos todos. El titular, acción y condición material del adelanto siguen siendo obligatorios; categorías, antetítulos, énfasis, apoyos y otros roles se justifican por aporte único. El revisor analiza cada bloque, el conjunto a escala móvil y la conservación de las condiciones. Si detecta redundancia, carga excesiva, duplicado literal o condición omitida, no permite APPROVED/REVISED: devuelve al copywriter. No imponer una cuota de textos. En revisión especializada usar los criterios existentes VIS-D01.03, VIS-D04.02, VIS-D04.03 y VIS-D05.01; no compensar una redundancia detectada por el hecho de que tenga formato secundario.
+- Compatibilidad: los contratos V1 de copy y lenguaje y los estados P5 V1/V2 conservan el comportamiento anterior y sus pines; V3 de copy flexible se selecciona explícitamente para sesiones candidatas del chat, no en la ruta de pantalla ni en el checkpoint gobernado.
+- Mantener la misma ficha y el objetivo literal. No añadir montos, promesas de aprobación/disponibilidad inmediata, nombres internos ni afirmaciones prohibidas. Copywriter y revisor no deciden composición ni imagen.
+- Si no hay ejecución disponible de los validadores, la prueba cognitiva en el chat se reporta como tal, sin atribuirle PASS canónico. Una evaluación por rol del mismo GPT no es independencia entre modelos.
+
+### L02.2–L02.5 — Enlaces del resto de los roles nativos
+
+Mantener una sola identidad, objetivo y copy revisado. Los roles se resuelven por el campo `role` de cada paquete sellado. No crear perfiles nuevos ni afirmar activación de un descriptor oficial que no se ha homologado.
+
+| Etapa | Responsable y contrato existente | Entrada → salida |
+|---|---|---|
+| STRATEGY | `NATIVE_GPT_CREATIVE_STRATEGIST`, `saly_visual_director_v44.py::strategy_packet / accept_strategy` | Brief revisado + ficha → hipótesis de audiencia, dos enfoques, selección, prioridad de los textos seleccionados, guardrails |
+| ART_EXPLORATION_V3 | `NATIVE_GPT_ART_DIRECTOR`, `saly_creative_blueprint_handoff_v1.py::request_art_exploration / accept_art_exploration` | Estrategia + identidad + conocimiento creativo + guías anti-IA y publicidad → dos territorios visuales realmente distintos y fundamento por fuente |
+| ART_SELECTION_V3 | Mismo director, `request_art_selection / accept_art_selection` | Dos territorios fijos → comparación de mensaje, audiencia, diferenciación y composición, un ganador, razones y mitigaciones |
+| ART_BLUEPRINT | Mismo director, `request_blueprint / accept_blueprint` | Concepto seleccionado + estrategia + identidad + guías → escena, estilo, fondo, tipografía, jerarquía, impacto, capas, textos literales y CTA |
+| SPECIALIZED_REVIEW | `NATIVE_GPT_VISUAL_JUDGE`, `review_blueprint_cycle` + adaptador `specialist_judges_v1/visual_communication/adapter.py` | Blueprint exacto y contexto; sin autojustificación del autor → 30 criterios con aplicabilidad, evidencia y correcciones |
+| IMAGE_PROMPT | Constructor determinista `saly_p5_chain_v1.py::image_prompt` | Blueprint aprobado y ligado a identidad → prompt sellado, solo los literales aprobados, asset 9, formato y controles |
+| IMAGE_GENERATION | GPT Native del mismo chat | Prompt + logo oficial real + hallazgos del intento previo si aplica → PNG original |
+| IMAGE_QA | `NATIVE_VISUAL_JUDGE`, `saly_creative_cognition_v44.py::QUESTIONS / validate_visual_findings` y `saly_p5_executor_v1.py::native_image_qa_request / native_image_qa_accept` | PNG final normalizado, referencia de logo, prompt y QA técnico → 12 criterios, transcripción, hallazgos y recibo ligado al hash de imagen |
+
+- El estratega no reescribe el copy ni diseña. El director no cambia mensajes ni identidad; sus tres etapas conservan sus respectivos contratos V3 y la elección aceptada.
+- El conocimiento de arte es el snapshot de `creative_knowledge()` y sus guías; la EKB dinámica no está conectada. No afirmar consumo en vivo ni crear otra fuente.
+- El juez especializado usa las 30 filas de la rúbrica, sin compensar defectos materiales; `RETURN_TO_ART_DIRECTION` devuelve hallazgos y elementos a conservar al director. Tres evaluaciones como máximo; `BLUEPRINT_REVIEW_EXHAUSTED` bloquea. Solo `BLUEPRINT_REVIEW_PASS` permite construir el prompt.
+- Recuperar los bytes del asset 9 de su fuente aprobada y cotejar SHA. La disponibilidad del archivo no acredita por sí sola el attachment recibido por el generador.
+- Evaluar la imagen final real, no una imagen previa. Reutilizar `native_image_normalize`: solo ajuste proporcional elegible, originales intactos, hashes fuente/final. El juez inspecciona ambas referencias, texto exacto y 12 criterios; si no puede verificar un criterio, UNVERIFIED. Si existe un defecto, `CORRECT` vuelve a generación con el mismo prompt y hallazgos; tres imágenes máximo, no duplicar hashes ni reiniciar.
+- El mismo GPT puede desempeñar roles separados, no se presume independencia entre modelos. No inventar resultados de jueces, mediciones, hashes o procedencia.
+
+### L02.5a — Composición publicitaria cognitiva (V4 candidato)
+
+Fuentes metodológicas: Pieters y Wedel (2004), [captura y transferencia de atención](https://doi.org/10.1509/jmkg.68.2.36.27794); Pieters, Wedel y Batra (2010), [complejidad visual](https://doi.org/10.1509/jmkg.74.5.048); Phillips (2000), [anclaje verbal](https://doi.org/10.1080/00913367.2000.10673600); [NN/g, jerarquía](https://www.nngroup.com/articles/visual-hierarchy-ux-definition/); [Meta, piezas fotográficas](https://www.facebook.com/business/ads/photo-ad-format); [Lyssna, exposición breve](https://help.lyssna.com/en/articles/4952945-five-second-test-sections). Son evidencia metodológica, no mediciones de SALY ni nuevas reglas universales.
+
+- El copy flexible conserva mínimo semántico (oferta, acción, condición). El director compara territorios con **familias distintas**: FULL_BLEED, SPLIT, BANDS, TYPE_LED, EDITORIAL; son descriptores observables, no recetas. Cada uno debe explicar relación texto-imagen, primera lectura y foco. La geometría verifica la familia seleccionada; los antecedentes aportados disparan un aviso de repetición, no una prohibición de estilo. No leer un historial inexistente ni confundir diversidad de familias con diversidad total.
+- Cada cruce real de escena con texto, acción o logo exige identificación exacta, contraste previsto y zona focal libre. Se permite escena detrás de texto y firma; nunca escena que los oculte ni cajas de texto/acción/logo que colisionen. El prompt V4 elimina la prohibición universal de texto sobre la foto, sin cambiar el histórico.
+- El juez existente añade seis verificaciones con evidencias y capas reales: primera lectura, relación texto-imagen, competencia focal, aspecto de diapositiva, legibilidad móvil y repetición. ADJUST o NOT_ASSESSABLE se integran en los lentes actuales y retornan a arte, con presupuesto original, sin sustituir una evaluación negativa por promedios. Se reevalúa la propuesta completa. La lectura simulada por GPT no equivale a eye tracking ni prueba de cinco segundos con usuarios reales.
+- El prompt materializa tratamiento aprobado y CTA editorial, sólido, contorno o franja. No prescribe un botón ni una foto si no aportan. El QA de la imagen final vuelve a comprobar estas dimensiones usando los criterios actuales y los bytes reales. Si falta la observación, UNVERIFIED.
+- No hay persistencia histórica automática en esta ruta; solo `prior_families` del host, con alcance declarado. Revisiones V1–V3, pantallas y checkpoint gobernado no cambian. Para evaluar una pieza nueva, no reciclar respuestas de una pieza anterior; el fixture solo prueba estructura. No publicar.
+
+#### Homologación P5 con Design System v0.4.9 (V4 candidato, SOCIAL)
+
+Las sesiones nuevas V4 consumen el manifiesto canónico `saly_design_tokens_v049.w3c.json` (registro visual.standard_versions ID 12, CANDIDATE; contexto EXPLORE ID 11 DRAFT, sin activación). Su identidad, dirección de arte, roles cromáticos, fondos y CTA se vinculan por hash desde estrategia hasta prompt; no reconstruir una paleta paralela. Política exacta: 17 colores únicos; fondos base white, tech, brand, plus_bg; lima/navy ACCENT_FILLED además del CTA oficial verde/blanco. Otros tonos son recursos cromáticos y no fondos base aprobados por v0.4.9. Escenas conservan tonos naturales y las curvas orgánicas se adaptan a cada concepto. Texto sobre fotografía es opcional con contraste y copy aprobado. La fuente v0.4.9 preserva las condiciones de acceso, logo, copy flexible y evaluación cognitiva; no cambia pantallas. No se autoriza efecto ni publicación.
+
+La libertad previa de fondos es una decisión histórica de V4 con v0.4.8, no una autorización para alterar v0.4.9; cambiarla requiere sucesión del estándar por ruta gobernada. Se conserva el replay V4 histórico por hash, y V1–V3 siguen en v0.4.8.
+
+#### Aprendizaje transversal de la prueba publicitaria V4 (chat candidato)
+
+Aplicar en el consumidor de cada rol nativo el contexto complementario sellado `SALY_P5_CHAT_COGNITIVE_CONTEXT_V1` que entrega el ejecutor junto a la solicitud canónica. Se vincula al hash del request y, cuando se reabre arte, al recibo QA real anterior. No altera el contrato de respuesta, los pines históricos ni el manifiesto. No acredita consumo del modelo por sí solo.
+
+| Habilidad existente | Criterio de comparación y prueba negativa |
+|---|---|
+| Copywriter / UX Writer | Evaluar aporte, distribución semántica, redundancia y secuencia por rol. Malo: descartar copy por su total de palabras aun cuando titular, momento, CTA y condición sean necesarios. Distinguir esfuerzo verbal de densidad visual todavía no observable. |
+| Estrategia / selección | Comparar qué entiende el público, qué comunica la imagen y qué alternativa supera a otra. Malo: elegir dos variantes nominalmente distintas que mantienen la misma distribución de masa y foco, o afirmar diversidad sin historial. |
+| Dirección artística | Contrastar peso relativo de texto, foto, CTA, logo, condición, vacío y gestos de marca. Malo: llenar espacio libre, dar igual protagonismo a todo o imponer una plantilla; no se prohíbe ningún recurso por su nombre. El lima es un acento adicional preferente, no sustituto ni obligación; secundarios según servicio, sin cambiar fondos y tokens vigentes. |
+| Juez preventivo | Comparar plano contra intención y alternativa viable. Malo: aprobar apariencia anti-PPT solo porque no se ven cajas; aprobar foco únicamente por escala tipográfica; confundir legibilidad prevista con prueba humana. Si el defecto es material, ADJUST con capas, evidencia y acción; conservar los controles existentes. |
+| Juez visual posterior | Mantener criterios y recibo existentes sobre los bytes efectivos; diagnosticar DESIGN frente a RENDER/TRANSPORT y no inventar certeza. No convertir porcentaje de PASS en eficacia comercial. |
+
+En el mismo chat V4, si el QA validado devuelve CORRECT con un DEFECT de causa DESIGN, retomar exploración/selección de arte, blueprint y juez preventivo antes de otra generación. Preservar copy, estrategia, fuentes, sesión, recibo y presupuestos globales (hasta tres imágenes, tres blueprints y 40 respuestas cognitivas); no reiniciar, cambiar CTA por cuota ni reiterar un prompt artístico idéntico. Si solo falla el render, conservar el plan y reenviar hallazgos. Si falta diagnóstico verificable (UNKNOWN, CONTRACT, REFERENCE o UNVERIFIED sin defecto DESIGN), bloquear antes de otro render. Registrar cada plan aceptado y sus hashes en el historial para validar el linaje durante la entrega; no confundir entrega candidata con publicación. Rutas V1–V3 y gobernada no se amplían. Las pruebas de transporte y recuperación usan respuestas e imágenes sintéticas; requieren todavía verificación con consumidores reales.
+
+#### Paleta publicitaria histórica P5 (V4 con v0.4.8; no vigente para sesiones nuevas)
+
+- Identidad: verde marca #00C853, acción #008200 (texto blanco #FFFFFF sobre acción sólida); lima eléctrico #B8F227 como acento preferente general/adelantos; navy #0F1E2E para contraste, confianza y fondos institucionales; blanco y tecnológico #F6F8FA como neutros disponibles.
+- Secundarios contextuales (no obligatorios): Plus #00A846 / #E8F8ED; Rewards #F59E0B / #FDF6E2 (borde #F5E4B3); Beneficios #7C3AED / #F5EDFF; Información #0284C7 / #EFF8FF. Usar según mensaje, no asignar colores por cuotas.
+- Los fondos pueden usar cualquier rol cromático admitido por la proyección publicitaria: incluido verde, lima, navy y secundarios, siempre sujetos a legibilidad, contraste y protección del logo. No limitar colores naturales fotográficos. Sin cuotas 80/15/5, máximo de dos colores, máximo de acentos o fondo blanco/tech obligatorio. Coral no se selecciona para publicidad general; se conserva en el manifiesto compartido y rutas históricas.
+- El texto sobre fotografía es opcional, no un objetivo ni razón para añadir copy. Mantener los literales aprobados, sin forzar una composición.
+- Proyección de tokens del manifiesto fijado v0.4.8, solamente para sesiones publicitarias V4; no modifica el manifiesto, pantallas, revisiones V1–V3 ni autoridad de publicación.
+
+#### Ejemplos negativos de copy (pruebas, no textos para publicar)
+
+| Ejemplo malo | Motivo de rechazo |
+|---|---|
+| «Para trabajadores.» como condición única | No acredita empresa en convenio ni disponibilidad. |
+| «Tu sueldo antes del pago» | Puede prometer el sueldo íntegro. |
+| «Accede a parte de tu sueldo» | Ambigüedad de lectura de «aparte». |
+| «Dinero garantizado al instante» | Garantía/plazo sin sustento. |
+| El mismo literal en dos roles | Repetición sin aporte. |
+| Afirmar condiciones presentes sin citas exactas del copy | Evidencia no vinculada; no avanzar a estrategia. |
+
+En revisión flexible se vincula cada condición material (elegibilidad y disponibilidad) a rol y fragmento textual real. Se admiten redacciones equivalentes y distintas ubicaciones. Las señales mecánicas no acreditan por sí solas la comprensión semántica ni sustituyen al revisor. Si falta una condición, retornar a copy y conservar el presupuesto. No trasladar los ejemplos negativos a la pieza ni imponer cantidad fija de textos.
+
+#### Inventario de restricciones P5
+
+| Conservadas (duras) | Alcance |
+|---|---|
+| Logo asset 9 oficial, recuperar bytes y verificar SHA; no recrear ni deformar | Identidad |
+| Tokens de marca #00C853, acción #008200 y texto sobre acción sólida #FFFFFF; Inter y pesos admitidos; fondos según manifiesto de identidad: v0.4.9 white/tech/brand/plus_bg; V1–V3 white/tech; V4 v0.4.8 histórico por hash | Identidad, no obliga a pintar franjas |
+| Formato SOCIAL 1080 × 1350, cajas dentro de lienzo; caja tipográfica >=24 px; verificar a escala móvil real | Técnico; el piso no garantiza legibilidad |
+| Una oferta principal, un CTA explícito, condición de convenio/disponibilidad; los demás roles solo si aportan | Copy de adelanto |
+| Límites actuales por rol: categoría 35, antetítulo 35, titular 58, énfasis 32, cuerpo 150, distintivo 32, CTA 24, condición 110 caracteres; pedido 180 y audiencia 120 | Compatibilidad, no cuota obligatoria |
+| Literales aprobados exactos, una vez; sin texto, cifras, marcas alternativas, iconos, pantallas o interfaces añadidos; sin garantías, urgencias o claims sin fuente | Contenido |
+| Sin acceso garantizado, promesa de sueldo íntegro, datos demo (100%, -48%, S/0), cargos o comisiones no sustentados, STEPS/INSTANT/One-Shot, sin intereses/sin trámites; no publicar 10% B2B; Rewards por conducta, no frecuencia; flujo de caja solo sustentado | Ficha de empresa y controles de lenguaje |
+| CTA: un literal de acción, color oficial y contraste; cuatro modos permitidos, geometría y roles correspondientes | Contrato CTA vigente |
+| Pintado ordenado, no ocultar texto/CTA/logo ni solapar sus cajas; contraste y zona focal justificados cuando escena cruza esas capas | Integridad visual |
+| Tres evaluaciones por retorno de copy, arte e imagen, no reiniciar; hashes y revisión material obligatorios; sin publicación ni efecto | Operación |
+
+**No son reglas P5:** texto prohibido sobre fotografía (retirado en V4), estructura logo-titular-foto-pie obligatoria, ocho bloques de copy, botón sólido por defecto, CTA anclado al pie, máximo cuatro bloques, huecos <=12%, dos colores semánticos/3 acentos. Estas últimas son controles de pantalla; no extrapolarlos a publicidad. No borrar condiciones materiales ni convertir legibilidad en una cuota arbitraria de palabras.
+
+### L02.6 — Orquestación de sesión y entrega
+
+El ejecutor candidato dispone de `scripts/saly_p5_executor_v1.py::run_native_chat_session` (sesión nueva por defecto V4 con copy flexible e historial declarado vacío, sin flags del usuario; aportar `prior_families` de recibos previos realmente disponibles, hasta diez. `flexible_copy=True` sin historial explícito selecciona V3 y `flexible_copy=False` sin historial se reserva a replay/regresión V2; no usar como salida para eludir un rechazo), sin argumento de transporte ni base de datos. Reutiliza `chain.start/replay/answer`, valida el rol esperado, encadena resultados aceptados, conserva trazas y presupuestos y prepara el handoff desde el prompt canónico. El host vincula `consume_stage`, `generate_image` y `judge_image` a consumidores reales del chat; no afirmar que esos callbacks están vinculados solo porque existe la interfaz. `stop_before_image=True` permite verificar toda la cadena hasta el prompt sin generar imágenes. Una sesión `CHAT-SALY-P5-...` no es un `EXEC-SALY-P5-...` de Supabase.
+
+Fuentes oficiales (V5, por defecto en sesiones nuevas con historial de familias): la ficha de SALY, la identidad aprobada, el logo y, para una pieza B2B, la empresa cliente se leen de `sandbox_runs/saly_v04_final/saly_p5_official_sources_v1.json`, exportado de Supabase en solo lectura por `scripts/saly_p5_official_sources_v1.py export` (fuentes: `saly.company_profile_v1`, `saly.v_identity_current`, `saly.brand_assets`, `saly.client_company_v1`). Cada fuente lleva el digest del texto que devolvió la base y la cadena lo verifica; un archivo editado a mano se rechaza. Para una pieza B2B se pasa `client_code` (por ejemplo `SIM-ALTO-HUARANGO`, cliente simulado de prueba). Los roles cromáticos que aún no están aprobados en la base (lima, coral, info y borde de Rewards) se declaran en `identity.official_sources.pending_roles`; no se presentan como aprobados. `official=False` conserva V4 para replay y regresión.
+
+El adaptador anterior `run_native_chat` con carrier persistente queda separado; no es requisito de una prueba o entrega nativa. El componente RECORD compartido queda como candidato de trazabilidad, no intermediario de la generación. No escribir en producción ni usar Issues como fallback.
+
+**Consumo operativo en GPT Native:** obtener la solicitud, ficha y fuentes de la ruta P5; ejecutar los roles en el orden de sus contratos; conservar los resultados aceptados y sus hallazgos en la misma sesión. Si el host permite ejecutar la librería, utilizar sus validadores reales. Para generación usar la herramienta de imagen nativa de la conversación con el prompt y referencia recuperados, no una API externa ni una representación ficticia de una llamada. Si la herramienta ya mostró un resultado, inspeccionarlo antes de decidir la corrección. El contrato del host puede no exponer confirmación del prompt exacto, attachment o entrega: declarar solo lo observable. No convertir la falta de persistencia en un impedimento para probar generación y entrega; si no se dispone de los controles canónicos, distinguir la prueba cognitiva de la acreditación contractual.
+
+Secuencia de la sesión: recibir una vez → cargar fuentes → COPY → LANGUAGE_REVIEW → STRATEGY → ART_EXPLORATION_V3 → ART_SELECTION_V3 → ART_BLUEPRINT → SPECIALIZED_REVIEW → IMAGE_PROMPT → IMAGE_GENERATION → normalización/QA → entrega al usuario. Los retornos de corrección no reinician la sesión. El estado `READY_FOR_CHAT_DELIVERY` devuelve los bytes finales y su hash al host, no afirma que el usuario los haya recibido. Verificar entrega real en el mismo chat y distinguir de cierre formal persistido. Si los validadores o consumidores no están disponibles, reportar el alcance de la prueba nativa, sin falso PASS ni cierre gobernado.
+
+### L05 — Entrega y trazabilidad en la misma conversación
+
+Tras QA aceptado, `prepare_chat_delivery` comprueba la continuidad de la sesión, sellos de los intentos, mismo prompt, último QA sin defectos, dimensiones y hashes de los bytes original/final. Devuelve `SALY_P5_CHAT_DELIVERY_V1` con vínculo a la solicitud, prompt, QA, traza y normalización. El resultado de sesión proporciona bytes original/final y recibo al host; solo la imagen final aprobada es la pieza a entregar. No se requieren una escritura de Storage, una RPC, un Issue, un PR por pieza ni una nueva ejecución. RECORD permanece como trazabilidad opcional gobernada.
+
+El host muestra la pieza en el mismo chat. Registrar por separado: (a) resultado listo para entrega, (b) imagen efectivamente visible en la conversación cuando se observe, (c) recepción confirmada por el usuario si ocurre. No inventar mensaje/ID, acuse, identidad del proveedor o entrega automática a partir de un hash. El recibo preparado conserva `delivery_attested=false` y `operation_closed=false`: no es un cierre en Supabase. Si el host nativo ya muestra la imagen, no generar otra para obtener un recibo. Ante fallo de QA o bytes alterados, no declarar lista la pieza.
+
+### L06 — Condiciones de cierre y alcance
+
+Para el candidato de código, verificar los contratos, recuperaciones y preparación de entrega en CI. Para acreditar la sesión nativa integral, exigir evidencia de consumo real de los roles, validadores ejecutados, prompt resultante, generación e inspección de la pieza final y entrega observable en el mismo chat. Ninguna prueba con fixtures acredita autoría GPT ni una invocación real. No reabrir construcción por cada anuncio. Si falta una capacidad del host, identificar exactamente cuál; no añadir transportes alternos ni exigir registros externos para la prueba de generación.
+
+Estado: candidato no publicado; CI y acreditación nativa integral se reportan separadamente. No generar nuevas piezas durante la revisión del cableado salvo nueva solicitud del dueño.
+
+## Criterios de diseño (obligatorios solo para pantallas V4/V4.3, no para publicidad P5)
 
 El pedido aporta solo el contenido: textos literales, tipo de pantalla y contexto sellado. El diseño sale de estos criterios, no se dicta pantalla por pantalla.
 

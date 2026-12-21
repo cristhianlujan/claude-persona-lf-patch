@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-profile-revision-compatibility",
+  "paths": {
+    "supabase/migrations/20261221220645_lf_profile_revision_compatibility_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/revision_compatibility_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/revision_compatibility_sources_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-revision-compatibility.json": "CHANGESET_MANIFEST"
+  }
+}

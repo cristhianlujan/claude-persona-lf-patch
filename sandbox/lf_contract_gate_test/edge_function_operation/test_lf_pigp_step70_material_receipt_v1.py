@@ -12,13 +12,11 @@ from lf_step70_separate_call_receipt_v1 import normalize_when_unverified
 from lf_step70_same_llm_eval_v1 import evaluate,SCHEMA_ID
 
 class PIGPMaterialStep70R17(unittest.TestCase):
- def test_missing_receipt_content_continuation_remains_available(self):
+ def test_missing_receipt_cannot_become_a_current_verdict(self):
   review=fixture()
   review.pop("separate_model_call_receipt")
-  safe,assessment=normalize_when_unverified(review,execution_id=RUN)
-  self.assertEqual(safe["verdict"],"PASS_REVIEWED_CURRENT_CONTEXT")
-  self.assertEqual(assessment["status"],"JUDGE_INDEPENDENCE_NOT_PROVEN")
-  self.assertFalse(safe["producer_independence_proven"])
+  with self.assertRaisesRegex(ValueError,"PROFILE_CURRENT_CONTEXT_REQUIRED"):
+   normalize_when_unverified(review,execution_id=RUN)
 
  def test_cross_run_receipt_rejected(self):
   review=fixture()
@@ -56,7 +54,7 @@ class PIGPMaterialStep70R17(unittest.TestCase):
 
  def test_resume_catches_material_error_not_python_traceback(self):
   src=(ROOT/"scripts/lf_profile_native_resume.py").read_text(encoding="utf-8")
-  self.assertIn("normalize_when_unverified(semantic_review, execution_id=execution_id)",src)
-  self.assertIn('except ValueError as exc:\n            print(json.dumps({"phase":"SEMANTIC_REVIEW","code":str(exc)}))\n            return 1',src)
+  self.assertNotIn("normalize_when_unverified(",src)
+  self.assertIn("validate_independent_semantic_review(semantic_review)",src)
 
 if __name__=="__main__": unittest.main()

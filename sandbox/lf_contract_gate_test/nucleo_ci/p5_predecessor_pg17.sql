@@ -1,4 +1,4 @@
--- R2: PostgreSQL production readback (2026-12-18 UTC), pg_get_functiondef.
+-- R2: PostgreSQL production readback (2026-12-21 UTC), pg_get_functiondef.
 -- Fill missing primitives and reconcile the known candidate-only lease guard
 -- in the disposable PG17 clone to the exact published 20261209170454 source.
 -- Never replace an unknown hash. The migration guard checks all 5 exact
@@ -46,6 +46,38 @@ BEGIN
  IF (private.lf_execution_pin_current_v1(p_execution_id,'OPERATION_REVISION')).seq IS NULL THEN
   RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_ADMITTED'); END IF;
  cur := private.lf_execution_lane_v1(p_execution_id);
+ IF e.operation_code='EJECUCION_PERFIL_LF'
+    AND e.manifest->>'profile_native_execution_identity'='GITHUB_OIDC_RUN_ID_V1'
+    AND e.manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1' THEN
+   DECLARE pinned private.lf_execution_pins_v1%ROWTYPE; caller_stack text;
+   BEGIN
+     pinned:=private.lf_execution_pin_current_v1(p_execution_id,'OWNER_LANE');
+     IF cur IS DISTINCT FROM p_lane OR e.manifest->>'executor_mode' IS DISTINCT FROM p_lane
+        OR p_owner IS DISTINCT FROM e.execution_id THEN
+       RETURN jsonb_build_object('outcome','BLOCKED','code','OWNER_ALREADY_DECLARED',
+         'action','Use the same admitted execution and its manifest lane.');
+     END IF;
+     IF pinned.seq IS NOT NULL THEN
+       IF pinned.pin_key IS DISTINCT FROM p_lane OR pinned.pin_payload->>'owner' IS DISTINCT FROM p_owner
+          OR pinned.pin_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(jsonb_build_object('lane',p_lane,'owner',p_owner)) THEN
+         RETURN jsonb_build_object('outcome','BLOCKED','code','OWNER_ALREADY_DECLARED',
+           'action','Reconcile the original owner pin without replacing it.');
+       END IF;
+     ELSE
+       GET DIAGNOSTICS caller_stack = PG_CONTEXT;
+       IF split_part(caller_stack,chr(10),2) !~ '^PL/pgSQL function (public[.])?lf_profile_execution_begin_from_handoff_v1[(]'
+          OR e.created_by_execution_id IS DISTINCT FROM p_owner
+          OR EXISTS(SELECT FROM public.lf_operation_execution_steps x
+            WHERE x.execution_id=p_execution_id AND x.step_id<>'init_execution') THEN
+         RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_ADMITTED',
+           'action','Use fresh GATE2 admission. Do not backfill an existing execution.');
+       END IF;
+       -- Fall through to the existing E1 insert under the existing execution lock.
+       cur:=NULL;
+     END IF;
+   END;
+ END IF;
+
  IF cur=p_lane THEN RETURN jsonb_build_object('outcome','DECLARED','lane',cur,'idempotent',true); END IF;
  IF cur IN ('GPT_NATIVE','CLAUDE_NATIVE','TRAIN') THEN
   RETURN jsonb_build_object('outcome','BLOCKED','code','OWNER_ALREADY_DECLARED','lane',cur); END IF;

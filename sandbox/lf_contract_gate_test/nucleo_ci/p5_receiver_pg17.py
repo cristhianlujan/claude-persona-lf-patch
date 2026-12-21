@@ -83,5 +83,80 @@ def qualify(root, query):
     chk("late_fence",reject.get("outcome")=="FAIL" and any(x.get("code")=="FRESHNESS_INVALIDATION_P5_FENCE_STALE" for x in reject.get("validation_report",{}).get("failures",[]))
         and row_count(before)==0,reject)
     print("P5B_FENCE "+json.dumps(reject),flush=True)
+    # Reuse C2a's exact scheduled release statement twice. Exercise both
+    # expiry conditions and read back the same dispatch without a fresh claim.
+    migration,=(root/"supabase/migrations").glob("*_lf_harness_dispatch_terminal_reconciliation_v1.sql")
+    tick=migration.read_text().split("CREATE OR REPLACE FUNCTION private.lf_harness_dispatch_tick_v1()")[1]
+    release=tick[tick.index(" UPDATE private.lf_harness_dispatch_v1"):tick.index(" GET DIAGNOSTICS rel")]
+    sweep="""DO $$DECLARE c private.lf_harness_dispatch_config_v1; BEGIN
+        SELECT * INTO c FROM private.lf_harness_dispatch_config_v1 WHERE config_id=1;
+        """+release+" END $$;"
+    query("""UPDATE private.lf_harness_dispatch_v1 SET claimed_at=clock_timestamp()-
+          (SELECT claim_ttl FROM private.lf_harness_dispatch_config_v1 WHERE config_id=1)-interval '1 second'
+          WHERE execution_id=:'eid' AND status='CLAIMED';"""+sweep+sweep,eid=before)
+    chk("expiry_release",query("""SELECT count(*) FROM private.lf_harness_dispatch_v1
+        WHERE execution_id=:'eid' AND status='SUPERSEDED' AND closed_at IS NOT NULL AND dispatch_id=:'dispatch';""",
+        eid=before,dispatch=committed["packet"]["binding"]["dispatch_id"]).strip()=="1")
+    # Independent psql processes. Keep each transaction open long enough to
+    # observe the overlap, then verify server timestamps and durable ownership.
+    def race(*jobs):
+        def execute(job):
+            sql, args = job
+            raw = query("""BEGIN;
+                SET LOCAL statement_timeout='10s';
+                SELECT pg_backend_pid(),extract(epoch from clock_timestamp());
+                SELECT pg_sleep(0.25);
+                """ + sql + """
+                SELECT extract(epoch from clock_timestamp());
+                COMMIT;""", **args).strip().splitlines()
+            pid, start = raw[0].split("|")
+            return pid, float(start), float(raw[-1]), json.loads(raw[-2])
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+            rows = list(pool.map(execute, jobs))
+        chk("sessions_"+jobs[0][1]["eid"], len({r[0] for r in rows})==len(rows)
+            and max(r[1] for r in rows)<min(r[2] for r in rows), [r[:3] for r in rows])
+        return [r[3] for r in rows]
+
+    def external(eid,lane,run):
+        return ("SELECT public.lf_harness_agent_claim_v1(:'eid',:'lane','fixture:owner',private.p5b_caller(:'run'));",
+                dict(eid=eid,lane=lane,run=run))
+
+    for tag,lane in (("same","fixture:p5b"),("different","fixture:other")):
+        left,right,dead=["ZZT-P5B-"+tag+"-"+name for name in ("A","B","DONE")]
+        setup(dead)
+        query("UPDATE public.lf_operation_execution SET status='COMPLETED',completed_at=now() WHERE execution_id=:'eid';",eid=dead)
+        setup(left)
+        read("SELECT private.p5b_setup(:'eid',true,:'lane');",eid=right,lane=lane)
+        a,b,closed,foreign=race(external(left,"fixture:p5b","9101"),external(right,lane,"9102"),
+            external(dead,"fixture:p5b","9103"),
+            ("SELECT public.lf_harness_dispatch_claim_v1('fixture:p5b','foreign');",{}))
+        chk(tag+"_terminal",closed.get("outcome")=="FAIL" and foreign.get("outcome")=="EMPTY"
+            and query("SELECT count(*) FROM private.lf_harness_dispatch_v1 WHERE execution_id=:'eid' AND claimed_by IS NOT NULL;",eid=dead).strip()=="0",closed)
+        for key,pkt,expected in ((left,a,"fixture:p5b"),(right,b,lane)):
+            binding=pkt.get("packet",{}).get("binding",{})
+            chk(key,pkt.get("outcome")=="CLAIMED" and binding.get("execution_id")==key
+                and binding.get("lane")==expected and query("""SELECT count(*) FROM private.lf_harness_dispatch_v1
+                WHERE execution_id=:'eid' AND lane=:'lane' AND dispatch_id=:'id' AND status='CLAIMED'
+                AND claimed_by='fixture:owner';""",eid=key,lane=expected,id=binding["dispatch_id"]).strip()=="1",pkt)
+        if not all(x.get("outcome")=="CLAIMED" for x in (a,b)):
+            continue
+        good_b=result(b,material)
+        # Submit B's packet against A while B consumes the authentic result.
+        def submit(key):
+            return ("SELECT public.lf_harness_agent_result_v1(:'eid',:'lane','fixture:owner',private.p5b_caller('9104'),:'body'::jsonb);",
+                    dict(eid=key,lane=lane if key==right else "fixture:p5b",body=json.dumps(good_b)))
+        failure,success=race(submit(left),submit(right))
+        chk(tag+"_isolated",failure.get("outcome")=="FAIL" and success.get("outcome")=="CONSUMED"
+            and row_count(left)==0 and row_count(right)==1, [failure,success])
+        chk(tag+"_resume",ret(left,result(a,material)).get("outcome")=="CONSUMED"
+            and row_count(left)==row_count(right)==1)
+    query("""INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status,completed_at)
+        VALUES('ZZT-P5B-LEGACY-END','P4_FIXTURE','OTHER','fixture','COMPLETED',now());
+        INSERT INTO private.lf_harness_dispatch_v1(execution_id,operation_code,lane,classification)
+        VALUES('ZZT-P5B-LEGACY-END','P4_FIXTURE','fixture:legacy','RESUME_SAME_EXECUTION');""")
+    legacy=read("SELECT public.lf_harness_dispatch_claim_v1('fixture:legacy','fixture-owner');")
+    chk("legacy_terminal",legacy.get("code")=="FRESHNESS_INVALIDATION_DISPATCH_EXECUTION_NOT_IN_PROGRESS"
+        and legacy.get("action") and query("""SELECT count(*) FROM private.lf_harness_dispatch_v1
+        WHERE execution_id='ZZT-P5B-LEGACY-END' AND status='SUPERSEDED' AND claimed_by IS NULL;""").strip()=="1",legacy)
     report.raise_if_failed()
     print("P5B_RECEIVER_PG17_PASS",flush=True)

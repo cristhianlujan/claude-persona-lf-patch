@@ -130,6 +130,10 @@ def transport_preflight_fault(payload):
         if set(payload) != {"action", "execution_id", "context_read"}:
             return "context_read"
         required = ("execution_id", "context_read")
+    if payload["action"] == "profile_native_creator_step_batch_v1" and "phase4_checkpoint" in payload:
+        if set(payload) != {"action", "execution_id", "phase4_checkpoint"}:
+            return "phase4_checkpoint"
+        required = ("execution_id", "phase4_checkpoint")
     for field in required:
         if empty(payload.get(field)):
             return field
@@ -302,10 +306,9 @@ def governed_request():
     if not isinstance(raw, str) or len(raw) > 60000:
         raise ValueError("PROFILE_GOVERNED_ISSUE_REQUEST_BODY_INVALID")
     data = parse_issue_body(raw)
-    # SALY P5 reuses this same Issue/OIDC/Edge lane. Strict parse only; the
-    # stage control and the readback live in scripts/saly_p5_executor_v1.py.
+    # SALY P5 is not an operation of the profile Issue transport.
     if saly_p5_executor_v1.is_p5(data):
-        return saly_p5_executor_v1.parse_request(data)
+        raise ValueError("SALY_P5_ISSUE_TRANSPORT_RETIRED")
     # The selected profile may BEGIN through this EXISTING governed workflow.
     # Router never dispatches this. Carry only validated context, never a
     # Supabase service_role secret or any credential in the issue payload.
@@ -415,6 +418,13 @@ def governed_request():
         report.raise_if_failed()
         return {"kind":"NUCLEO_RULE","payload":data}
     if isinstance(data, dict) and data.get("schema_version") == "LF_HARNESS_LIFECYCLE_REQUEST_V1":
+        if data.get("op") == "recorded_step_repair_claim":
+            if (set(data) != {"schema_version","op","execution_id","step_id","source_receipt_sha256"}
+                    or any(not isinstance(data.get(k),str) or not re.fullmatch(p,data[k]) for k,p in (
+                        ("execution_id",r"[A-Za-z0-9:._-]{3,200}"),("step_id",r"[a-z][a-z0-9_]{1,80}"),
+                        ("source_receipt_sha256",r"[a-f0-9]{64}")))):
+                raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID")
+            return {"kind":"HARNESS_LIFECYCLE","payload":{k:v for k,v in data.items() if k!="schema_version"}}
         if data.get("op") in ("agent_bind", "agent_claim", "agent_result"):
             keys = {"schema_version","op","execution_id","lane","owner"}
             if data["op"] == "agent_result":
@@ -1570,7 +1580,8 @@ def require_step50_verified_effect_shape(target_path, profile_output, prepare_re
     # the completed Step20/Step30 Train before it records execute_profile.
 
 
-def run_bound_validator(target_path, profile_code, profile_output, evidence_manifest=None):
+def run_bound_validator(target_path, profile_code, profile_output, evidence_manifest=None,
+                        execution_id=None, *, source_readers=None):
     """Run only the validator declared by the exact profile runtime binding."""
     source_path = PurePosixPath(target_path)
     slug = source_path.parts[1]
@@ -1651,6 +1662,19 @@ def run_bound_validator(target_path, profile_code, profile_output, evidence_mani
         "raw_output_ref": raw_path.relative_to(repo_root).as_posix(),
         "raw_output_sha256": hashlib.sha256(raw_bytes).hexdigest(),
     }
+    # Reader capabilities belong to the admitted owning session. Never obtain
+    # them or an external reference allowlist from a candidate or an Issue.
+    if validator.get("inline_output") and evidence_manifest is None:
+        # The existing runner passes the exact candidate once beside this digest.
+        # Keep content out of the bounded sidecar and out of the Issue.
+        evidence_manifest = {"raw_output_sha256": packet["raw_output_sha256"],
+                             "execution_id": execution_id, "resolved_source_refs": {}}
+    if source_readers and execution_id and validator.get("inline_output"):
+        from scripts.lf_profile_native_context import resolved_evidence
+        refs = [row["source_ref"] for row in (profile_output.get("evidence_map") or [])
+                if isinstance(row, dict) and isinstance(row.get("source_ref"), str)]
+        evidence_manifest["resolved_source_refs"] = resolved_evidence(
+            execution_id, refs, **source_readers)
     attach_bound_evidence_manifest(repo_root, packet, evidence_manifest)
     packet_path = repo_root / "profile-native-validation-binding.json"
     packet_path.write_text(
@@ -1698,13 +1722,10 @@ SEMANTIC_CHECKS = (
 
 
 def validate_independent_semantic_review(review):
-    mode = review.get("review_mode", "INDEPENDENT_SEMANTIC")
-    if mode not in ("INDEPENDENT_SEMANTIC", "CURRENT_CONTEXT_REVIEW", "INDEPENDENT_EVAL_CONTEXT"):
+    mode = review.get("review_mode")
+    if mode != "CURRENT_CONTEXT_REVIEW":
         raise ValueError("PROFILE_SEMANTIC_REVIEW_MODE_INVALID")
-    expected_verdict = (
-        "PASS_REVIEWED_CURRENT_CONTEXT" if mode == "CURRENT_CONTEXT_REVIEW"
-        else "PASS_INDEPENDENT_SEMANTIC"
-    )
+    expected_verdict = "PASS_REVIEWED_CURRENT_CONTEXT"
     if review.get("verdict") != expected_verdict:
         raise ValueError("PROFILE_SEMANTIC_REVIEW_NOT_PASS")
     checks = review.get("decision_checks")
@@ -1734,36 +1755,10 @@ def validate_independent_semantic_review(review):
                 raise ValueError("PROFILE_SEMANTIC_ROUTER_DIRECT_COMPARISON_UNPROVEN")
         elif check.get("result") not in (True, "true"):
             raise ValueError("PROFILE_SEMANTIC_REVIEW_CHECK_FAILED:" + name)
-    if mode == "INDEPENDENT_SEMANTIC":
-        try:
-            from lf_step70_separate_call_receipt_v1 import assess_separate_call_receipt
-        except ModuleNotFoundError:
-            from scripts.lf_step70_separate_call_receipt_v1 import assess_separate_call_receipt
-        assessment=assess_separate_call_receipt(review)
-        if not assessment.get("producer_independence_proven",False):
-            raise ValueError("JUDGE_INDEPENDENCE_NOT_PROVEN")
-    if mode == "CURRENT_CONTEXT_REVIEW":
-        # Owner-authorized current-context review is NOT an independent judge call.
-        if (review.get("producer_independence_proven") is not False
-                or review.get("reviewer_is_producer") is not True
-                or review.get("model_call_count") != 0):
-            raise ValueError("PROFILE_CURRENT_CONTEXT_REVIEW_PROVENANCE_INVALID")
-    elif mode == "INDEPENDENT_EVAL_CONTEXT":
-        # SQL independently resolves the frozen three-stage immutable context chain.
-        # This local check cannot grant independence or fabricate model-call metadata.
-        if (review.get("reviewer_is_producer") is not False
-                or review.get("producer_context_available") is not False
-                or review.get("producer_independence_proven") is not True
-                or review.get("model_call_count") is not None):
-            raise ValueError("LF_STEP70_CLEAN_CONTEXT_METADATA_INVALID")
-        if (not isinstance(review.get("reviewer_context_ref"), str)
-                or not review["reviewer_context_ref"].strip()):
-            raise ValueError("LF_STEP70_CLEAN_CONTEXT_REF_MISSING")
-    else:
-        if review.get("producer_independence_proven") is not True:
-            raise ValueError("PROFILE_SEMANTIC_REVIEW_INDEPENDENCE_UNPROVEN")
-        if review.get("model_call_count") != 1:
-            raise ValueError("PROFILE_SEMANTIC_REVIEW_MODEL_CALL_COUNT_INVALID")
+    if (review.get("producer_independence_proven") is not False
+            or review.get("reviewer_is_producer") is not True
+            or review.get("model_call_count") != 0):
+        raise ValueError("PROFILE_CURRENT_CONTEXT_REVIEW_PROVENANCE_INVALID")
     if review.get("unsupported_claims") != [] or review.get("blocking_codes") != []:
         raise ValueError("PROFILE_SEMANTIC_REVIEW_BLOCKED")
     if not isinstance(review.get("source_refs"), list) or not review["source_refs"]:
@@ -1796,20 +1791,16 @@ def normalize_current_context_counterfactual(review):
 
 def build_semantic_receipt(review):
     review = normalize_current_context_counterfactual(review)
-    current_context = review.get("review_mode") == "CURRENT_CONTEXT_REVIEW"
-    verdict = ("PASS_REVIEWED_CURRENT_CONTEXT" if current_context
-               else "PASS_INDEPENDENT_SEMANTIC")
-    isolated_context = review.get("review_mode") == "INDEPENDENT_EVAL_CONTEXT"
-    if not current_context and not isolated_context:
-        raise ValueError("JUDGE_INDEPENDENCE_NOT_PROVEN")
+    validate_independent_semantic_review(review)
+    verdict = review["verdict"]
     return {
         "status": "PASS",
         "verdict": verdict,
         "validator_status": "PASS",
-        "review_mode": "INDEPENDENT_EVAL_CONTEXT" if isolated_context else "CURRENT_CONTEXT_REVIEW",
-        "reviewer_is_producer": False if isolated_context else True,
-        "producer_independence_proven": True if isolated_context else False,
-        "model_call_count": None if isolated_context else 0,
+        "review_mode": "CURRENT_CONTEXT_REVIEW",
+        "reviewer_is_producer": True,
+        "producer_independence_proven": False,
+        "model_call_count": 0,
         "candidate_sha256": review["candidate_sha256"],
         "scope_packet_sha256": review["scope_packet_sha256"],
         "result": {
@@ -1820,21 +1811,19 @@ def build_semantic_receipt(review):
             "blocking_codes": [],
         },
         "judge_v3_evidence": review,
-        "content_findings":[] if isolated_context else [{"finding_code":"JUDGE_INDEPENDENCE_NOT_PROVEN",
-            "continuation_allowed":True,"reviewer_is_producer":True,
-            "producer_independence_proven":False,"model_call_count":0}],
+        "content_findings": [],
     }
 
 
 def complete_native_profile_semantic_and_report(execution_id, source, semantic_review, source_revision, digest, headers, parent_handoff=None):
     """Same EJECUCION_PERFIL_LF run; validated Step50/60 must precede recorded V3/80."""
-    phase = "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED"
+    phase = "SEMANTIC_JUDGE_REQUIRED"
     if semantic_review is None:
         return record_incomplete_continuation(
             execution_id, source.get("profile_code"), phase,
             "semantic_judge", "SOURCE_SUPPORTED_V3_REVIEW", parent_handoff=parent_handoff,
         )
-    if semantic_review.get("verdict") not in ("PASS_INDEPENDENT_SEMANTIC", "PASS_REVIEWED_CURRENT_CONTEXT"):
+    if semantic_review.get("verdict") != "PASS_REVIEWED_CURRENT_CONTEXT":
         from lf_semantic_fail_feedback import persist_feedback
         try:
             feedback = persist_feedback(
@@ -1851,25 +1840,6 @@ def complete_native_profile_semantic_and_report(execution_id, source, semantic_r
             "next_action": feedback["next_action"],
         }, ensure_ascii=False))
         return 1
-    # Distinct GPT call and reviewer receipt must be verified, not inferred
-    # from a model-authored flag or a second GitHub Actions invocation.
-    # Until the provider/native host supplies independent call attestation,
-    # preserve all content checks and downgrade only the independence claim.
-    if semantic_review.get("review_mode") not in ("CURRENT_CONTEXT_REVIEW", "INDEPENDENT_EVAL_CONTEXT"):
-        try:
-            from lf_step70_separate_call_receipt_v1 import normalize_when_unverified
-        except ModuleNotFoundError:
-            from scripts.lf_step70_separate_call_receipt_v1 import normalize_when_unverified
-        try:
-            semantic_review, assessment = normalize_when_unverified(semantic_review, execution_id=execution_id)
-        except ValueError as exc:
-            print(json.dumps({"phase":"SEMANTIC_REVIEW","code":str(exc)}))
-            return 1
-        Path("profile-step70-independence-assessment.json").write_text(
-            json.dumps(assessment,ensure_ascii=False,sort_keys=True),encoding="utf8")
-        print(json.dumps({"phase":"SEMANTIC_REVIEW",
-            "finding_code":"JUDGE_INDEPENDENCE_NOT_PROVEN",
-            "content_continuation_allowed":True},ensure_ascii=False))
     try:
         validate_independent_semantic_review(semantic_review)
     except ValueError as exc:
@@ -2899,6 +2869,58 @@ def run_creator_continuation(request, headers, *, native_dispatch=None):
     return action_required("CANONICAL_NEXT_CONTRACT_REQUIRED")
 
 
+class NativeOwnerRepairPort:
+    """Operational D07 port on the existing authenticated Issue/Edge lane.
+
+    The admitted owner, not this transport, corrects the authorized source.
+    The successor is submitted through the same transition request with the
+    exact event_id; Edge independently verifies ancestry, paths and CI/G05.
+    No model, effect lease, new execution or budget is created here.
+    """
+    def __init__(self, send=None):
+        self.send = send or (lambda payload, headers: call_json(EDGE_URL, payload, headers))
+
+    def claim(self, request, result, handoff, headers):
+        c = handoff["carrier"]
+        payload = {"action":"harness_lifecycle_v1","op":"dispatch_claim_exact",
+                   "execution_id":request["execution_id"],"dispatch_id":c["dispatch_id"],
+                   "lane":c["lane"],"owner":c["owner"],
+                   "order_receipt_sha256":result["receipt_sha256"]}
+        status, envelope = self.send(payload,headers)
+        x = envelope.get("result") if isinstance(envelope,dict) else None
+        if status != 200 or not isinstance(envelope,dict) or envelope.get("outcome")!="OK":
+            return {"state":"NOT_CLAIMED","code":(envelope or {}).get("code","DEPENDENCIES_D07_DISPATCH_EXACT_READBACK_UNAVAILABLE"),
+                    "action":(envelope or {}).get("action","Reconsult the same recorded order before its deadline."),
+                    "effect_authority":False}
+        if (envelope.get("op")!="dispatch_claim_exact" or envelope.get("effect_authority") is not False
+            or not isinstance(x,dict) or x.get("schema_version")!="LF_D07_EXACT_CLAIM_V1" or x.get("outcome")!="CLAIMED"
+            or x.get("effect_authority") is not False or x.get("repair_order")!=handoff
+            or x.get("repair_order_receipt_sha256")!=result["receipt_sha256"]
+            or any(x.get(k)!=c[v] for k,v in (("execution_id","execution_id"),("cursor_step","step_id"),
+                ("dispatch_id","dispatch_id"),("lane","lane"),("owner","owner")))
+            or not isinstance(x.get("resume"),dict) or not isinstance(x.get("allowed_paths"),list)
+            or not x["allowed_paths"] or any(not isinstance(p,str) or not p for p in x["allowed_paths"])):
+            raise RuntimeError("API_DATA_CONTRACT_D07_DISPATCH_EXACT_READBACK_INVALID")
+        resume=x["resume"]
+        if (any(resume.get(k)!=c[k] for k in ("execution_id","step_id","event_id","event")) or
+            resume.get("same_execution") is not True or resume.get("approvals_transferred") is not False or
+            resume.get("ci_run_id")!=str(handoff["source"]["expected_subject"]["run_id"]) or
+            resume.get("decide_with")!="lf_execution_transition_decide_v1"):
+            raise RuntimeError("API_DATA_CONTRACT_D07_DISPATCH_EXACT_RESUME_INVALID")
+        # Preserve original facts/references; the owner supplies ONLY the opaque
+        # successor run identifier. No caller-supplied CI evidence or authority.
+        reenter={k:v for k,v in request.items() if k not in ("action","ci_run_id","event_id")}
+        reenter.update(schema_version="LF_HARNESS_LIFECYCLE_REQUEST_V1",event_id=c["event_id"])
+        return {"state":"CLAIMED","claim":x,"budget":handoff["budget"],"deadline":handoff["deadline"],
+                "owner_continuation":{"owner":c["owner"],"lane":c["lane"],"execution_id":c["execution_id"],
+                    "next_action":"REPAIR_PUSH_AND_RECONSULT_VERIFIED_SUCCESSOR",
+                    "source":handoff["source"],"allowed_paths":x["allowed_paths"],"actions":handoff["actions"],"ekb":handoff["ekb"],
+                    "request":reenter,"required_input":"ci_run_id (new run for actual authorized correction)",
+                    "route":"lf-profile-resume-governed","timeout_action":"RECONSULT_SAME_OCCURRENCE_OR_EXISTING_SWEEP",
+                    "terminal_response_allowed":False,"effect_authority":False},
+                "effect_authority":False}
+
+
 def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=None, refresh=None, persist=None,
                               admitted_recovery=None):
     """Existing dispatch invocation consumes all bounded WAIT ticks.
@@ -3028,7 +3050,7 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                     "next_action":"RECOVER_AUTHORIZED_CONTINUATION","repair_order":order,
                     "ci_tick_receipts":receipt_refs,"d07_readbacks":repair_readbacks,
                     "canonical_block_attested":False,
-                    "execution_id":request.get("execution_id"),"event_id":(order or {}).get("event_id"),
+                    "execution_id":request.get("execution_id"),"event_id":(order or {}).get("event_id") or ((order or {}).get("carrier") or {}).get("event_id"),
                     "deadline":(order or {}).get("deadline")}
                 if detail is not None:value["detail"]=detail
                 persist({"phase":"HARNESS_D07_REPAIR_HANDOFF","execution_id":request.get("execution_id"),
@@ -3069,6 +3091,48 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                 persist({"phase":"HARNESS_D07_OWNER_REPAIR_DISPATCHED","execution_id":request["execution_id"],
                          "order":handoff,"ci_tick_receipts":list(receipt_refs),"effect_authority":False,
                          "terminal_response_allowed":False})
+                if isinstance(admitted_recovery,NativeOwnerRepairPort):
+                    try:
+                        repair_deadline=dt.datetime.fromisoformat(handoff["deadline"].replace("Z","+00:00"))
+                        if repair_deadline.tzinfo is None or now()>=repair_deadline:
+                            return blocked("TIMEOUT_RETRY_D07_DISPATCH_EXACT_DEADLINE_EXPIRED",
+                                "Reconsult the same recorded occurrence or existing canonical expiry sweep.",handoff)
+                        # At most one transport reconsult after an uncertain
+                        # exact claim; the SQL readback is idempotent and the
+                        # canonical repair budget is not charged again.
+                        for claim_attempt in range(2):
+                            try:
+                                rb=admitted_recovery.claim(request,result,handoff,headers)
+                            except (TimeoutError, urllib.error.URLError, OSError) as exc:
+                                rb={"state":"NOT_CLAIMED","code":"DEPENDENCIES_D07_DISPATCH_EXACT_READBACK_UNAVAILABLE",
+                                    "action":"Reconsult the exact recorded order; no alternate claim.",
+                                    "error_type":type(exc).__name__}
+                            if rb["state"]=="CLAIMED" or rb.get("code") not in (
+                                    "IDEMPOTENCY_CONCURRENCY_D07_DISPATCH_EXACT_BUSY","DEPENDENCIES_D07_DISPATCH_EXACT_READBACK_UNAVAILABLE") or claim_attempt!=0:
+                                break
+                            if now()+dt.timedelta(seconds=1)>=repair_deadline:
+                                break
+                            persist({"phase":"HARNESS_D07_EXACT_CLAIM_RECONSULT","execution_id":request["execution_id"],
+                                "repair_order":handoff,"readback":rb,"effect_authority":False})
+                            sleep(1)
+                            headers=refresh()
+                    except (RuntimeError, KeyError, TypeError, ValueError, AttributeError, OSError, urllib.error.URLError) as exc:
+                        return blocked("DEPENDENCIES_D07_DISPATCH_EXACT_READBACK_UNAVAILABLE",
+                            "Reconsult the exact recorded order before its deadline; no alternate claim.",handoff,
+                            {"error_type":type(exc).__name__})
+                    if rb["state"]!="CLAIMED":
+                        return blocked(rb["code"],rb["action"],handoff)
+                    repair_readbacks.append(rb)
+                    persist({"phase":"HARNESS_D07_OWNER_REPAIR_CLAIMED","execution_id":request["execution_id"],
+                        "readback":rb,"ci_tick_receipts":list(receipt_refs),"effect_authority":False,
+                        "terminal_response_allowed":False})
+                    # The owning native chat performs the material correction.
+                    # Durable claim and the existing deadline sweep survive this
+                    # transport invocation. The next exact OIDC re-entry runs
+                    # the existing verified-successor code, never a local PASS.
+                    return code,{**reply,"ci_tick_receipts":receipt_refs,"d07_readbacks":repair_readbacks,
+                        "owning_chat_continuation":rb["owner_continuation"],"terminal_response_allowed":False,
+                        "next_action":"REPAIR_PUSH_AND_RECONSULT_VERIFIED_SUCCESSOR"}
                 return code,{**reply,"ci_tick_receipts":receipt_refs,"terminal_response_allowed":False,
                              "next_action":"CLAIM_EXISTING_OWNER_LANE_REPAIR"}
             if handoff is not None:
@@ -3082,7 +3146,7 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
                     or handoff.get("ekb_state") not in ("NOT_ATTESTED","CURRENT_STEP_GUIDANCE_ONLY")):
                     return blocked("GOVERNANCE_APPROVAL_D07_ADMITTED_RECOVERY_UNVERIFIED",
                         "Reconcile the server handoff with the exact normative receipt.",order)
-            if admitted_recovery is None:
+            if admitted_recovery is None or isinstance(admitted_recovery,NativeOwnerRepairPort):
                 # Reconsult the same occurrence once at the fixed deadline.
                 # Older Edge responses retain their original fail-closed behavior.
                 if handoff is not None and not recovery_reconsult_used:
@@ -3147,6 +3211,21 @@ def harness_ci_dispatch_ticks(payload, headers, *, send=None, now=None, sleep=No
             headers=refresh()
             continue
         if result.get("decision")!="WAIT":
+            # A later governed re-entry after D07 must be backed by the
+            # recorder's fresh successor and unchanged occurrence, not a
+            # transport-local success assertion.
+            recovery=result.get("d07_recovery")
+            if isinstance(recovery,dict) and recovery.get("state")=="CI_REVALIDATED":
+                occurrence=result.get("occurrence") or {}
+                facts=((ci.get("package_evaluation") or {}).get("observation_projection") or {}).get("facts") or {}
+                if (not request.get("event_id") or occurrence.get("event_id")!=request["event_id"] or
+                    result.get("execution_id")!=request["execution_id"] or result.get("step_id")!=request["step_id"] or
+                    result.get("event")!=request["event"] or ci.get("source_verified") is not True or
+                    ci.get("g05_verified") is not True or facts.get("ci_observation_state")!="TERMINAL_PASS" or
+                    result.get("decision") not in ("ALLOW","ALLOW_WITH_UNDETERMINED")):
+                    return invalid("FRESHNESS_INVALIDATION_D07_CI_RETURN_UNVERIFIED")
+                persist({"phase":"HARNESS_D07_OWNER_CI_REVALIDATED","execution_id":request["execution_id"],
+                    "reply":reply,"ci_tick_receipts":list(receipt_refs),"effect_authority":False})
             return code, {**reply,"ci_tick_receipts":receipt_refs,
                           **({"d07_readbacks":repair_readbacks} if repair_readbacks else {})}
         wait=ci.get("wait")
@@ -3202,15 +3281,16 @@ def main(request=None, parent_handoff=None):
                 json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8")
             print(json.dumps(receipt, sort_keys=True))
             return 1
-    token = oidc()
-    headers = {"authorization": f"Bearer {token}"}
     if isinstance(request, dict) and request.get("kind") in ("SALY_P5_RUN", "SALY_P5_STEP"):
-        receipt, exit_code = saly_p5_executor_v1.execute(
-            request, lambda payload: call_json(EDGE_URL, payload, headers))
+        receipt = {"phase":"PROFILE_TRANSPORT_PREFLIGHT","status":"BLOCKED",
+                   "code":"SALY_P5_ISSUE_TRANSPORT_RETIRED","execution_id":None,
+                   "write_performed":False,"profile_completed":False}
         (Path.cwd() / "profile-native-continuation.json").write_text(
             json.dumps(receipt, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
         print(json.dumps(receipt, ensure_ascii=False, sort_keys=True))
-        return exit_code
+        return 1
+    token = oidc()
+    headers = {"authorization": f"Bearer {token}"}
     if isinstance(request, dict) and request.get("kind") == "NUCLEO_RULE":
         code, reply = call_json(EDGE_URL, {"action":"nucleo_rule_governed_v1","request":request["payload"]}, headers)
         response = reply if isinstance(reply,dict) else {}
@@ -3230,7 +3310,8 @@ def main(request=None, parent_handoff=None):
             def persist_ci_tick(value):
                 (Path.cwd() / "profile-native-continuation.json").write_text(
                     json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
-            code, reply = harness_ci_dispatch_ticks(payload,headers,persist=persist_ci_tick)
+            code, reply = harness_ci_dispatch_ticks(payload,headers,persist=persist_ci_tick,
+                admitted_recovery=NativeOwnerRepairPort())
         else:
             code, reply = call_json(EDGE_URL, payload, headers)
         result = reply if isinstance(reply, dict) else {}
@@ -3877,7 +3958,7 @@ def main(request=None, parent_handoff=None):
         "phase": phase,
         "next_action": result.get("next_action"),
     }, ensure_ascii=False))
-    if phase == "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED":
+    if phase == "SEMANTIC_JUDGE_REQUIRED":
         return complete_native_profile_semantic_and_report(
             execution_id, source, semantic_review, source_revision, digest, headers,
             parent_handoff=parent_handoff,
@@ -3919,7 +4000,8 @@ def main(request=None, parent_handoff=None):
                 result.get("result") if isinstance(result.get("result"), dict) else None,
             )
             validation, raw_ref, validator_ref = run_bound_validator(
-                target_path, source.get("profile_code"), profile_output, evidence_manifest
+                target_path, source.get("profile_code"), profile_output, evidence_manifest,
+                execution_id,
             )
         except ValueError as exc:
             print(json.dumps({"phase":"STEP50_EFFECT_PRECHECK_OR_BOUND_VALIDATOR","code":str(exc)}))
@@ -3947,7 +4029,7 @@ def main(request=None, parent_handoff=None):
             "phase": recorded.get("phase"),
             "next_action": recorded.get("next_action"),
         }, ensure_ascii=False))
-        if recorded.get("phase") == "INDEPENDENT_SEMANTIC_JUDGE_REQUIRED":
+        if recorded.get("phase") == "SEMANTIC_JUDGE_REQUIRED":
             # A single already-governed resume payload can carry BOTH authentic
             # native RAW and source-supported V3. Edge records 50/60 first;
             # only then this call records 70/80 on the SAME execution_id.

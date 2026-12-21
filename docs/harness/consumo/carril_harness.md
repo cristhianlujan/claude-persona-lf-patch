@@ -517,6 +517,8 @@ Ejemplo de error según fuente: `NORMATIVE_OCCURRENCE_NOT_PREPARED`; no inventar
 
 ### 1.6 D07, continuación y cierre/retiro del trabajo
 
+`lf_d07_recorded_step_recovery_v1` admite `SHADOW` con `applied=false` y `ENFORCED` con `applied=true`. En exigible, identidad, operación, evento, paso y decisión deben coincidir con el material sellado. Ante BLOCK o REPAIR del intento fallido vigente, consumir la orden OFFERED con su plazo y acción por el mismo portador. Si falta, cotejar digest, cursor, estado durable y última secuencia de ambos modos. Nunca reiniciar presupuesto ni interpretar la orden como autorización de efecto.
+
 | Campo | Contenido |
 |---|---|
 | Tipo | RPC de readback/continuación y recorder de la operación |
@@ -899,6 +901,12 @@ Respuestas SQL reales (sin transformar campos dentro de los objetos):
 
 **Compatibilidad (R2):** el preflight de la migración fija SHA-256 de `prosrc` de cinco predecesores publicados. `P5B_PREDECESSOR_DRIFT` devuelve todos los hashes esperados/observados y acción: reconciliar las definiciones reales y recalificar antes de aplicar; no sobrescribir deriva. La escritura de artefactos `p5b:` queda reservada solo para inscritos bajo el bloqueo de ejecución. Un artefacto legado preexistente con ese prefijo permanece intacto y bloquea la inscripción de esa ejecución; usar un carrier fresco y compatible. La evidencia nueva se registra en los checks del PR #6083.
 
+**Concurrencia de #6083 sobre #6368 (borrador del 21/12).** Para reclamar, enviar el mismo execution_id, carril, propietario y caller inscritos. El selector general excluye inscritos. El externo filtra por ejecución antes de ordenar y bloquea ejecución y despacho con SKIP LOCKED. El general devuelve BLOCKED con FRESHNESS_INVALIDATION_DISPATCH_EXECUTION_NOT_IN_PROGRESS y deja SUPERSEDED si encuentra un terminal. El receptor rechaza el terminal antes del claim. El tick retira su fila. Ante un resultado ajeno, conservar el binding original y reintentar solo dentro de la vigencia del lease. Al expirar lease y TTL, el barrido retira el claim y el ciclo vigente reevalúa la ejecución.
+
+**Reproducción.** En la suite PG17 del Núcleo, seleccionar la migración del receptor. El fixture ejecuta cuatro sesiones superpuestas por escenario, dos carriles compatibles, un terminal y un consumidor general. Luego devuelve un paquete cruzado en paralelo al legítimo y comprueba el avance independiente. El ensayo usa el registrador de prueba y el fragmento de liberación real del tick. No acredita cron ni el adaptador productivo.
+
+**Saldo heredado.** Ejecutar PaseRecovery.test_program_budget_in_external_pase_port en el sandbox PG17. Dos intentos heredados dejan uno disponible. Dos sesiones deben producir un único pin native-external-repair:3 y el intento siguiente debe devolver BUDGET_EXHAUSTED. La primera reproducción dejó dos pines para el mismo intento. No autorizar efectos con ese resultado.
+
 **Paquete:** binding incluye execution_id, step_id, lane, owner, dispatch_id, claim_run_id, lease_owner, lease_fence, lease_expires_at, claim_sha256, event=PRODUCE. Incluye componente/revisión, contrato con pin de operación y paso, evento, digest de contexto, paquete de reglas, esquema G05, digest de registro, referencias requeridas, instrucción y criterios. Sin manifest privado, historial íntegro o SQL. Los límites de bytes UTF-8, referencias y lease se leen de `plataforma.config_global` (scope NUCLEO), con valor, vigencia y hash: P5_CONTEXT_MAX_BYTES=16000, P5_RESULT_MAX_BYTES=12000, P5_MAX_REFERENCES=16, P5_LEASE_SECONDS=120 (datos candidatos, no valores del cliente). Si faltan o el material mínimo excede el límite, FAIL con acción; nunca truncar. Las dependencias aún no materializadas por referencia requieren resolución por el carril competente antes del paso. No enviar secretos ni material privado por Issue público.
 
 **Retorno:** agent_result es un objeto con schema_version=LF_HARNESS_AGENT_RESULT_V1, binding íntegro tal como se entregó, packet_sha256, material JSON inscrito en el esquema, material_sha256 (canonicalización JCS vigente). El servidor vuelve a leer pines, cursor, fence y G05; acumula todos los FAIL deterministas y usa P4 antes de la ruta del registrador. El mapeo estático es por firma del productor/registrador comprobada, no por agente u operación. Primera ruta de escritura compatible: adaptador leased existente; productor sin adaptador, etapa con efecto o salida normativa no enlazada se rechaza. No llamar al core con confianza inventada. Una vez registrado, releer fila limpia y recibo de transición, cerrar despacho y liberar lease de forma atómica; tick obtiene siguiente cursor. Una pérdida de acuse se resuelve leyendo el mismo recibo. Material diferente o fence tardío sin recibo: FAIL. Un recibo distinto o perdido no acredita consumo.
@@ -963,3 +971,212 @@ No confundir el rechazo encadenado de lectura (PRE-ADMISIÓN de la corrida suces
 - `True` registra la observación del fallo previo a la admisión. El control continúa con los demás antecedentes y devuelve el archivo consolidado anterior con los mismos intentos, o None si no existía. No concede efectos, un nuevo presupuesto ni un recibo terminal.
 - `False` conserva las comprobaciones existentes. Si ninguna acredita el antecedente, `ARTIFACT_CARRIER_SCOPE_UNATTESTED` detiene la admisión. Recuperar logs y fuentes exactos del intento original. Para un archivo admitido se exige el verificador de archivos existente.
 - Ejemplo de #6085, [job 154873036560](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50216390270/job/154873036560). El fallo NATIVE_ISSUE_EVENT_BINDING_INVALID ocurrió antes de arrancar el runner. El rechazo encadenado [154874271430](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50216753662/job/154874271430) se verifica por separado mediante la prueba existente de previous_recovery_receipt. Confirmar ambos antecedentes, el presupuesto heredado y la admisión en el mismo PR tras la publicación autorizada. La evaluación de fuente no equivale al retorno productivo de #6085.
+
+### Lectura de ascendencia antes de admitir el contrato
+
+`read_ancestry(receiver, old)` consulta por GET la comparación entre el SHA histórico y el HEAD del receptor. Comparte con la lectura de comentarios los reintentos ante HTTP 500, 502, 503 y 504. Hace hasta tres lecturas con pausas de uno y dos segundos. La ventana de 30 segundos limita el inicio de reintentos. Cada llamada conserva el timeout del transporte. Antes de repetir verifica el HEAD vigente y conserva repositorio, PR, run y SHA. No reenvía escrituras ni consume intentos de reparación.
+
+El llamador exige estado ahead o identical, cero commits por detrás y el SHA histórico como base común. Ante indisponibilidad persistente conserva el error. Un sucesor en intento 1 debe releer toda la cadena. Para el [fallo de comparación de #6085](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50264333876/job/155030494757), la ausencia del archivo solo se explica con la traza terminal exacta del GET previo a admisión, sin marcas de admisión, despacho o consumo y con líneas verificadas contra el runner histórico. La observación no otorga autoridad ni sustituye el recibo de consumo.
+
+Si se agotan las lecturas o el plazo, el receptor conserva el fallo y emite `LF_NATIVE_PRE_ADMISSION_CHECKPOINT` en el log terminal de Actions. El checkpoint reutiliza `failure_checkpoint` sin ejecución admitida. Incluye el GET previsto, ambos SHA, run, PR, error, número de comparaciones, tiempo transcurrido, plazo monotónico del proceso y acción de reconciliación. No abre un cursor, no publica el ZIP de una admisión, no declara reanudación duradera y deja desconocido el saldo material. El sucesor necesita la prueba histórica independiente. Un checkpoint por sí solo nunca autoriza omitir un archivo.
+
+Cada comparación adicional exige una lectura del PR. El límite de tres comparaciones permite hasta dos comprobaciones de HEAD en el camino de reintento normal. Se descartan resultados recibidos fuera de la ventana, limitada por el plazo del carril menos la reserva de 45 segundos. Ese plazo no interrumpe una llamada ya iniciada. Un timeout de proceso, un cliente ausente, HTTP 401, 403, 404 o 429 detienen la lectura sin otra petición automática. Verificar la dependencia, identidad, permisos o cuota antes de reingresar por el carril autorizado.
+
+#### Procedencia de la traza y atribución de fallos
+
+Para acreditar el HTTP transitorio, el verificador recupera el workflow, el script de transporte y su parche en el mismo HEAD histórico. Reaplica el parche en un directorio temporal, sin ejecutar el script. Comprueba en los dos archivos la función, la sentencia y la línea de cada frame. Si falta una fuente, falla el parche o hay indicios de admisión, se conserva el rechazo. La traza de la guarda de PR se acepta únicamente en la ruta exacta del reintento de ascendencia.
+
+En el checkpoint, `planned_path` identifica la comparación prevista. `failed_operation` distingue comparación, comprobación de HEAD, conciliación de merge, plazo e identidad. `path` identifica la ruta fallida si se conoce. La guarda fallida conserva el GET de PR y el número real de comparaciones cursadas. Un JSON inválido detiene la lectura y deja constancia del tipo de error sin publicar la respuesta. No permite descartar el historial. El siguiente ingreso requiere un sucesor autorizado del mismo mandato y PR en intento 1, con la cadena completa y su presupuesto acumulado.
+
+El lector valida el objeto de comparación dentro del checkpoint y conserva los campos adicionales de GitHub. Exige un estado conocido, `behind_by` entero no negativo (excluye booleanos y decimales) y `merge_base_commit.sha` hexadecimal de 40 caracteres en minúscula. Para avanzar, `ahead` o `identical` requieren cero y la base fijada. Con dos SHA fijos, solo corresponde `identical` cuando coinciden.
+
+En `wait_readback.failure_kind`, `INVALID_RESPONSE` indica JSON inválido, estructura incompleta o datos incoherentes y `DIVERGENT_ANCESTRY` indica una comparación coherente `behind` o `diverged`. El informe `validation_report` detalla las comprobaciones fallidas del objeto decodificado. `TRANSPORT_FAILURE`, `IDENTITY` y `DEADLINE` distinguen fallos de lectura, cambio de vínculo y vencimiento. Ninguno habilita la consulta posterior del artefacto, transfiere autoridad ni repone saldo.
+
+### 1.11 A1: observación del registrador real
+
+- **Entrada:** el registrador común `public.lf_record_operation_step_core_v1` recibe la identidad, el contrato y el payload original de un intento nuevo. Después de identidad, contrato y deduplicación, antes del mini-juez/registro, invoca `public.lf_execution_transition_decide_v1` con el evento `ENTER` (o `RETRY` si ya existe intento reparable) y `{"mode":"SHADOW"}`. No añade una regla ni una tabla.
+- **Resolución:** se conserva el selector por nodo, G05 y la validación P4 existentes. Sin autoridad de ocurrencia, la parte normativa no se adjudica; la observación no suministra OIDC, CI ni evidencia del Ledger. Un payload que supera el límite vigente queda explícitamente sin evaluar; no cambia el resultado anterior.
+- **Salida:** la tabla append-only `private.lf_execution_transition_receipts_v1` conserva el recibo firmado por digest, el contexto y `recorder_observation` (modo SHADOW, applied=false y hash del payload), incluida la evaluación P4 omitida o realizada. El resultado de la transición no concede autoridad ni se aplica al registro legado. Replays idempotentes no crean un segundo intento. Una dependencia fallida queda diagnosticada, no como PASS; si no puede persistirse un recibo, la advertencia D06_A1_SHADOW_RECEIPT_UNAVAILABLE identifica el intento y la acción de reconciliación.
+- **Readback:** correlacionar `execution_id`, `step_id`, evento y hash del payload, comprobar `receipt_sha256 = private.lf_sha256_jsonb_v1(decision_material)` y `effect_authority=false`; un recibo SHADOW con norma no evaluada acredita observación, no aplicación del paquete. Comparar los resultados y filas anteriores y posteriores. No reconstruir pins históricos del Frente 2.
+- **Estado:** candidato; no publicación/activación sin decisión del dueño. A2 conecta el puerto operativo; A3 prueba exclusivamente el cierre pendiente con la identidad y presupuesto originales y la ruta autorizada.
+
+### 1.12 Cierre C1–C4 · autoridad del intento en el registrador
+
+GATE2 · BEGIN y continuación usan `withVerifiedRpc`. La llamada de servicio a `lf_profile_execution_begin_from_handoff_v1` lleva `x-lf-oidc-repository`, `x-lf-oidc-run` y `x-lf-rpc-sha256` calculado sobre el cuerpo UTF-8 enviado. Verificar en `decision_material.transport` el run y el digest del paso router. Si faltan, revisar identidad y despliegue del Edge y ejecutar un BEGIN nuevo. No reutilizar otro intento. El transporte no acredita hechos normativos.
+
+**Entrada.** El consumidor mantiene su RPC y su contrato. En handleProfileContinuation la identidad que verificó el Edge de #6033 acompaña únicamente los POST de servicio a su propio PostgREST. El Edge emite x-lf-oidc-repository, x-lf-oidc-run y x-lf-rpc-sha256 (SHA-256 del cuerpo RPC UTF-8 exacto). Si la RPC registra varios pasos, cada observación conserva además su paso, evento, UUID y digest de evidencia. El broker de CI acredita el HEAD, no la identidad del intento. No se lee autoridad del payload, de la apertura ni de un run anterior.
+
+**Resultado.** lf_execution_transition_decide_v1 consume el transporte solo en la observación SHADOW del registrador, con rol de servicio y repositorio de la ejecución IN_PROGRESS. Devuelve occurrence_binding.phase=OBSERVED y mantiene applied=false y effect_authority=false. No genera PREPARED reutilizable ni entra al despacho CI. La falta de transporte conserva NORMATIVE_OCCURRENCE_AUTHORITY_MISSING. Recuperar el portador autenticado original. Ante HARNESS_STEP_PIN_UNAVAILABLE recuperar el pin de la revisión exacta. No cambiar el estado de una ejecución terminal.
+
+**Verificación.** Comprobar en el recibo la ejecución, paso, ENTER/RETRY, referencia de run, digest del cuerpo, digest del payload e integridad de decision_material. PG17 compara el resultado y las filas con A1 para servicio válido, rol incorrecto, repositorio distinto y ausencia de transporte. No asimilar fixture a producción. El Train y otros canales que no pasan por este Edge conservan su comportamiento anterior. Para revertir, retirar la emisión del Edge y restaurar la definición anterior por Train.
+
+**Muestra del 21 de diciembre.** 301 observaciones originales de 60 ejecuciones. PASS 0, CORREGIR 0, BLOCK 301. Ninguna tiene occurrence. En la decisión estructural persistida, 245 BLOCK carecen de pin y 56 son ALLOW_WITH_UNDETERMINED. No se pueden adjudicar retrospectivamente las credenciales del intento. Sin reevaluación auténtica no se activa C2 ni se despachan reparaciones de datos históricos.
+
+**C3.** Propuestas CAMBIO con plazo cero en #6290, #6291, #6292 y #6293. Solo promover con juicio en el mismo contexto y hash vigente. Verificar publicada_desde y exigible_desde tras publicar.
+
+**C4.** EXEC-SKILL-9C74393523F60453, contract_judge. D06 seq 53 → 60 OFFERED → 61 DISPATCHED → 62 reintento → 63 STEP_REVALIDATED. Despacho 8899 DONE, 1/3 consumido. La hija cerró CONTROLLED_READ_ONLY_PASS. Acredita reparación del resultado durable y no un PASS normativo. Evidencia en [#6045](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7860748145).
+
+#### Contrato de EJECUCION_PERFIL_LF · publicado en #6335
+
+El lector cuenta contratos activos con objeto lifecycle y SHA-256 válido. En #6332 hubo cero, con un único contrato activo sin ese objeto y sin hash. LIFECYCLE_CONTRACT_NOT_UNIQUE también cubre cero. Conservar la fila y sus permisos. Si hay más de una, reconciliar la autoridad antes de publicar.
+
+La admisión de init_execution declara ADMIT / EXECUTION_REGISTERED. Los otros diez pasos usan STEP_EVIDENCE. El registrador emite ENTER o RETRY. PRODUCE y COMPLETE describen evidencia y cierre en el mapa, sin certificar que se hayan emitido. La migración cambia la revisión, verifica los pines y exige la recalificación oficial en la misma transacción.
+
+Tras Train, iniciar una ejecución nueva, comparar revisión y paso con el pin, exigir DECLARATION_VERIFIED y verificar transporte, ocurrencia, hash y resultado normativo por paso. Ante BLOCK, comprobar acción D07, plazo, mismo intento y saldo. Detener la activación ante evidencia vacía o bloqueo sin salida. Conservar las ejecuciones previas sin reprocesar.
+
+#### D06 por admisión GATE2/OIDC · candidato tras #6338
+
+Entrada sin cambios. El registrador lee la operación EJECUCION_PERFIL_LF, gate2_auto_materialized booleano verdadero y el método OIDC gobernado del manifiesto persistido. Desde allowed.lifecycle.recorder.from aplica ENFORCED/true a cualquier perfil que cumpla esos criterios. El llamador no elige el modo. Las admisiones anteriores conservan el alcance previo por created_at. Los demás carriles conservan su comportamiento.
+
+Antes del Train terminar las ejecuciones ya exigidas sobre la revisión anterior. Si falta política, restaurar el contrato calificado. Si falla el pin o el portador, recuperar la misma ejecución antes de reintentar. Releer hashes, OWNER_LANE y recibos por paso. Ante el primer BLOCK o REPAIR real, contrastar la orden D07 con el paso, ejecución, hash, acción, plazo y presupuesto originales. Conservar ALLOW_WITH_UNDETERMINED como tal.
+
+#### D06 exigible en Procesos y admisión de perfiles · publicado #6338
+
+Train 50865913050 completó #6335 con 41 vínculos y recalificación 15/15. GATE2 #6336, run 50866271361, recibos 424–429. Seis ocurrencias OBSERVED con pin, declaración y hash verificados. Las seis conservaron ALLOW_WITH_UNDETERMINED y NO_VALIDATOR_RULES. Ninguna acredita autoridad normativa. El manifiesto declara el modo de ejecución, pero falta OWNER_LANE. D07 requiere un portador comprobado para recuperar ese paso.
+
+En toda reserva nueva de EJECUCION_PERFIL_LF por GATE2/OIDC, el servidor comprueba la identidad de la ejecución y lee executor_mode del manifiesto. Tras los cuatro pines estructurales y antes de registrar router, declara OWNER_LANE con el ID de la ejecución como dueño. La ruta compara el hash, el carril y el portador PINNED_OWNER de D07 con el repositorio y workflow originales. Una discrepancia revierte la admisión. La repetición conserva el mismo pin. Las reservas históricas no se rellenan.
+
+Después del Train iniciar una ejecución nueva por el canal gobernado. Comprobar un solo OWNER_LANE, su SHA-256 sobre lane y owner, coincidencia con la ejecución y portador D07. Si ocurre un rechazo real, inspeccionar la orden del mismo paso con acción, plazo y presupuesto originales. Con NO_VALIDATOR_RULES conservar ALLOW_WITH_UNDETERMINED.
+
+El corte afecta a nuevas ejecuciones de Procesos por el método OIDC de continuación. D06 conserva los controles previos ante ALLOW o ALLOW_WITH_UNDETERMINED. BLOCK y REPAIR impiden salida limpia y requieren orden de recuperación del mismo intento. Si falta el recibo íntegro o la orden, se revierte el intento. Recuperar el mismo portador sin renovar el plazo. Tras Train revisar ENFORCED con applied=true, el SHA del núcleo, los 40 vínculos de registro y la recalificación. El corte no otorga autoridad de efecto.
+
+### 1.13 C2a
+
+Candidato #6109. El Train y cada tick habilitado cierran como SUPERSEDED los despachos QUEUED o CLAIMED cuya ejecución ya salió de IN_PROGRESS. El claim general devuelve BLOCKED con código y acción si encuentra uno antes del tick. No concede lease. El claim exacto y la caducidad ordinaria se conservan.
+
+Tras el Train, comprobar closed_at de 8865 y 8999 y ausencia de despachos abiertos de ejecuciones terminales. Solo las escaladas 1–7 se retiran por lf_execution_mark_abandoned_v1 con recibo en resolution_evidence. Si cambia el titular, el progreso o la identidad, revisar el cursor tras el rollback. La escalada 8 queda fuera.
+
+### 1.14 Deprecación histórica del 21/12 a las 15:47 Lima
+
+El Train aplica una sola vez la lista cerrada de diez identificadores. Se conserva el estado histórico IN_PROGRESS. Para obtener pendientes se consulta `private.lf_operation_execution_open_v1`. El histórico queda fuera del barrido y no se reanuda. Los ocho perfiles conservan su revisión exacta y las ejecuciones de Skill y SALY conservan la ausencia de pines.
+
+Readback esperado tras el Train, diez filas con `retirada=true` y la disposición de cada encargo en `reason_text`.
+
+```sql
+SELECT d.execution_id, d.reason_text, d.deprecated_at, o.execution_id IS NULL AS retirada
+FROM private.lf_harness_execution_deprecation_v1 d
+LEFT JOIN private.lf_operation_execution_open_v1 o USING (execution_id)
+WHERE d.cohort='OWNERLESS_LEGACY_20261221_1547'
+ORDER BY d.execution_id;
+```
+
+Ante LEGACY_DEPRECATION_BUSY reintentar por Train cuando termine la escritura concurrente. Ante LEGACY_DEPRECATION_ABORT contrastar los IDs informados con la revisión, actividad, pasos, propietario, lease, despacho y vista. El lote se revierte completo. Si reaparece una necesidad, usar la admisión vigente.
+
+### Fallo de paso antes de la evidencia limpia · candidato F/T04
+
+El registrador común incorpora el rechazo de validación del servidor a la decisión D06 antes de sellarla. Conserva el modo de admisión. Una clave dentro de evidence_payload no decide el veredicto. El contrato de transición acepta recorder_failure solo del núcleo registrador.
+
+En la preparación GATE2 vigente, input_validate y context_admission convierten fallos, excepciones y tiempos agotados de sus cargadores en intentos negativos del mismo paso. La selección semántica pendiente conserva su salida. No se guarda el texto de una excepción. La transacción exige orden D07 vinculada o revierte. Ante STEP_LOADER_TIMEOUT, verificar la dependencia y el plazo original. Ante STEP_LOADER_EXCEPTION, corregir el cargador y recuperar la misma ejecución. Para contexto de Producto no resuelto, validar el alcance canónico antes del reintento. No sustituir la selección del perfil ni asignar una pantalla automáticamente.
+
+Consumo por el transporte OIDC existente. Releer execution_id, step_id, attempt_history, hash de D06, orden D07, acción, deadline y budget. Una orden ofrecida o bloqueada se conserva. Reclamar la orden exacta antes de reintentar. Reingresar al mismo paso con evidencia corregida. El despertar automático es independiente. Una caída fuera de la transacción sin señal del ejecutor requiere reconciliación del transporte. Verificación pendiente por Train en E6FDA4B8.
+
+### Compatibilidad de revisiones en continuaciones GATE2
+
+Inventario de pg_proc del 21/12/2026 antes de migrar. 58 coincidencias en la búsqueda de revisión y pin. 92 funciones distintas al añadir definición y SHA. Seis puntos de continuidad del Harness, incluidos dos consumidores existentes. Otros seis consumidores de perfil comprueban el handoff ya admitido. Una coincidencia textual no implica una comparación.
+
+La decisión de continuidad corresponde a private.lf_recorder_revision_matches_v1. La sucesión inicial se obtiene de los recibos calificados de los Train #6341 y #6366. Las sucesiones posteriores requieren una arista directa COMPATIBLE de L09 con ambos extremos verificados, mismo tipo, código y ámbito. Al corte no hay aristas ni activaciones OPERATION. Registrar y calificar los componentes en L09 antes de depender de otra sucesión. Una revisión incompatible requiere reconciliar el registro, sin alterar pines.
+
+En un perfil de solo lectura ya admitido, el adaptador prueba identidad del manifiesto y del paso router, huella y recibo de autorización originales, alcance, calificación y propietario. Solo considera PROFILE_HANDOFF_OPERATION_REVISION_STALE. El veredicto del Router se conserva. La admisión nueva, las firmas de código, las autorizaciones y los efectos siguen exigiendo identidad exacta. No hay transferencia de permiso. Sin nuevo plazo o presupuesto.
+
+Los consumidores del handoff de lectura son `public.lf_profile_native_bridge_prepare_v1`, `public.lf_profile_execution_channel_context_lf_v1`, `public.lf_profile_execution_channel_context_v1`, `public.lf_profile_execution_input_validate_v1`, `public.lf_profile_execution_canonical_read_judge_v1`, `public.lf_profile_screen_selector_semantic_submit_v1`. Prueba PG17 con los dos cursores y dependencias aisladas. Producto debe llegar a context_admission y Evidence a execute_profile. Esto no acredita una reparación del módulo ni un juicio cognitivo.
+
+```sql
+SELECT n.nspname, p.proname, p.prosrc ~* 'lf_operation_revision_sha256_v1|lf_execution_pin_current_v1' AS revision_o_pin
+from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname not in ('pg_catalog','information_schema') and p.prokind='f' and p.prosrc ~* 'lf_operation_revision_sha256_v1|lf_execution_pin_current_v1|pg_get_functiondef|recorder_core_definition_sha256|producer_definition_sha256'
+ORDER BY 1,2;
+```
+
+| Función | Búsqueda | Tratamiento |
+|---|---|---|
+| `inventory.fn_refresh_catalog_v2` | Definición | Inventario |
+| `inventory.fn_refresh_db_details_v2` | Definición | Inventario |
+| `inventory.fn_refresh_static_incremental_v1` | Definición | Inventario |
+| `private.fn_architecture_object_definition_v3` | Definición | Inventario |
+| `private.lf_component_readback_projection_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_creator_step_pins_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_d06_validation_plan_v1` | Revisión o pin | Compatibilidad común |
+| `private.lf_d07_ci_owner_order_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_d07_ci_successor_context_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_d07_recorded_step_scope_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_execution_lane_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_fact_producer_implementation_valid_v1` | Definición | Integridad o autoridad exacta |
+| `private.lf_fact_producer_resolve_declared_v1` | Definición | Integridad o autoridad exacta |
+| `private.lf_harness_build_identity_v1` | Revisión o pin | Compatibilidad común |
+| `private.lf_harness_contract_version_transition_v1` | Definición | Integridad o autoridad exacta |
+| `private.lf_harness_current_failure_guidance_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_harness_fact_receipt_binding_v1` | Definición | Integridad o autoridad exacta |
+| `private.lf_harness_normative_calculate_pinned_v1` | Revisión o pin | Compatibilidad común |
+| `private.lf_harness_normative_reference_readback_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_harness_prepare_fact_material_candidate_v1` | Definición | Integridad o autoridad exacta |
+| `private.lf_harness_reuse_candidate_core_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_lifecycle_creator_generic_qualified_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_operation_direct_root_admit_v1` | Revisión o pin | Integridad o autoridad exacta |
+| `private.lf_operation_revision_archive_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_operation_revision_material_ref_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_operation_stage_contract_readback_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_recorder_revision_matches_v1` | Revisión o pin | Decisión común |
+| `private.lf_sandbox_effect_identity_v2` | Definición | Integridad o autoridad exacta |
+| `private.lf_validator_descriptor_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_engineering_blocker_reconcile_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_engineering_ig_validator_assertion_fail_probe_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_engineering_ig_validator_mismatch_probe_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_engineering_ig_validator_mutation_campaign_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_engineering_ig_validator_mutation_case_v2` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_input_governance_release_bundle_manifest_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_input_validator_compaction_batch_v1` | Definición | Integridad o autoridad exacta |
+| `programacion.fn_input_validator_oracle_admission_v1` | Definición | Integridad o autoridad exacta |
+| `public.lf_canary_strategy_owner_first_assurance_boundary_v2` | Definición | Sin cambio de continuidad GATE2 |
+| `public.lf_card_update_controlled_assurance_begin_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_component_readback_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_creator_pin_after_insert_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_creator_pin_bind_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_enforce_lifecycle_transition_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_eval_strategy_matrix_probe_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `public.lf_execution_admit_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_execution_artifact_carrier_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_execution_continuation_decide_v1` | Revisión o pin | Compatibilidad común |
+| `public.lf_execution_facts_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_execution_owner_declare_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_execution_pin_produce_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_execution_stage_context_v1` | Revisión o pin | Compatibilidad común |
+| `public.lf_execution_step_transition_check_v1` | Revisión o pin | Integridad o autoridad exacta |
+| `public.lf_execution_transition_check_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_finalize_qualification_independent_review_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_harness_agent_resolve_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_harness_continuity_sweep_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_harness_dispatch_claim_exact_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_harness_recovery_plan_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_j18_train_effect_capture_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_j18_train_effect_readback_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_operation_execution_qualification_guard_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_operation_requalification_bootstrap_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_profile_execution_begin_from_handoff_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_profile_runtime_refresh_promote_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_promote_operation_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_record_operation_step_core_v1` | Revisión o pin | Compatibilidad común |
+| `public.lf_router_action_binding_snapshot_v1` | Definición | Router intacto |
+| `public.lf_router_downstream_authority_build_v1` | Revisión o pin | Router intacto |
+| `public.lf_router_downstream_authority_validate_v1` | Revisión o pin | Router intacto |
+| `public.lf_router_governed_caller_route_v1` | Definición | Router intacto |
+| `public.lf_router_intent_handoff_v2` | Definición | Router intacto |
+| `public.lf_router_profile_execution_handoff_v1` | Revisión o pin | Router intacto |
+| `public.lf_router_profile_execution_handoff_validate_v1` | Revisión o pin | Router intacto |
+| `public.lf_router_resolve_core_v1` | Revisión o pin | Router intacto |
+| `public.lf_router_scope_bind_v1` | Definición | Router intacto |
+| `public.lf_router_scope_policy19_bind_internal_v1` | Definición | Router intacto |
+| `public.lf_router_scope_policy19_consume_internal_v1` | Definición | Router intacto |
+| `public.lf_router_scope_receipt_consume_v2` | Definición | Router intacto |
+| `public.lf_router_semantic_action_binding_validate_v1` | Definición | Router intacto |
+| `public.lf_router_semantic_resume_validate_v1` | Definición | Router intacto |
+| `public.lf_run_card_update_controlled_assurance_e2e_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_run_operation_qualification_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_skill_creation_integral_acceptance_v1` | Revisión o pin | Integridad o autoridad exacta |
+| `public.lf_skill_factory_acceptance_probe_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_skill_h_lf_judge_updater_v1` | Revisión o pin | Integridad o autoridad exacta |
+| `public.lf_skill_o_open_successor_v1` | Revisión o pin | Integridad o autoridad exacta |
+| `public.lf_skill_o_profile_create_v1` | Definición | Integridad o autoridad exacta |
+| `public.lf_skill_o_skill_create_v1` | Definición | Integridad o autoridad exacta |
+| `public.lf_strategy_canonical_route_guard_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_strategy_matrix_engine_sha256_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `public.lf_strategy_terminal_qualification_guard_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_test_suite_revision_sha256_v1` | Definición | Sin cambio de continuidad GATE2 |

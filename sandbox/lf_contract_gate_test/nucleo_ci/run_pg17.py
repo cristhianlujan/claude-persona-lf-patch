@@ -56,6 +56,7 @@ def changed_core(base, head):
             diff = git("diff", "--unified=0", base, head, "--", path)
             # Include changed code even if a migration has a nonstandard name.
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
+                    or path.endswith("_lf_d07_dispatch_claim_exact_v1.sql")
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -387,7 +388,7 @@ def replay_governed_migration(container,path,migration_sql,*,admitted=None,
 def sql_literal(value):
     return "'" + value.replace("'", "''") + "'"
 
-def r_p2_signed_fixture():
+def r_p2_signed_fixture(extra_count=3):
     """Ephemeral local RSA key; never a GitHub credential or a production pin."""
     def b64(value):
         return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
@@ -412,7 +413,7 @@ def r_p2_signed_fixture():
         tokens = {"valid":sign(claims),"other":sign({**claims,"run_id":"999000002"}),
                   "wrong_owner":sign({**claims,"run_id":"999000003","actor_id":"1"}),
                   "expired":sign({**claims,"run_id":"999000004","exp":now-1}),
-                  **{"extra"+str(i):sign({**claims,"run_id":str(999000004+i)}) for i in range(1,4)}}
+                  **{"extra"+str(i):sign({**claims,"run_id":str(999000004+i)}) for i in range(1, extra_count+1)}}
     sql = ("INSERT INTO private.lf_pg01_oidc_jwks_v1(kid,kty,n,e,issuer,source_ref) VALUES "
            "('R_P2_ISOLATED_FIXTURE','RSA',decode("+sql_literal(modulus)+",'hex'),decode('010001','hex'),"
            "'https://token.actions.githubusercontent.com','pg17://ephemeral-test-key');\n")
@@ -490,7 +491,8 @@ def replay_paths(relevant):
     # D07c.3 projection regression consumes the exact published P3b
     # transition. Replay the source even when only the test/consumer changes.
     if any(path.endswith(("/d06_p3b_transition_pg17.sql", "_lf_d06_live_validation_v1.sql",
-                          "/d06_live_pg17.py", "/d06_live_validation_pg17.sql")) for path in relevant):
+                          "/d06_live_pg17.py", "/d06_live_validation_pg17.sql",
+                          "_lf_front_a2_ekb_verified_findings_v1.sql")) for path in relevant):
         sources=list(MIG.glob("*_lf_d06_package_enforcement_v1.sql"))
         if len(sources)!=1:
             raise RuntimeError("D07_CI_ORDER_PREDECESSOR_NOT_UNIQUE: recover exact P3b source.")
@@ -498,20 +500,51 @@ def replay_paths(relevant):
     if any(path.endswith(("/d06_live_pg17.py", "/d06_live_validation_pg17.sql")) for path in relevant):
         source, = MIG.glob("*_lf_d06_live_validation_v1.sql")
         paths[source.name] = source
+    recorded_replay = any(path.endswith("_lf_d07_recorded_step_recovery_v1.sql") for path in relevant)
+    occurrence_replay = any(path.endswith(("_lf_d06_recorder_occurrence_v1.sql", "/d06_recorder_shadow_pg17.py")) for path in relevant)
+    if occurrence_replay:
+        source, = MIG.glob("*_lf_d06_recorder_occurrence_v1.sql")
+        paths[source.name] = source
+    recorder_shadow_replay = occurrence_replay or recorded_replay or any(path.endswith(("_lf_d06_recorder_shadow_v1.sql", "/d06_recorder_shadow_pg17.py", "/d06_recorder_shadow_pg17.sql")) for path in relevant)
+    if recorder_shadow_replay:
+        for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d07_ci_learning_v1.sql",
+                       "_lf_d06_live_validation_v1.sql", "_lf_d06_recorder_shadow_v1.sql"):
+            source, = MIG.glob("*" + suffix)
+            paths[source.name] = source
+    exact_claim_replay = recorded_replay or any(path.endswith("_lf_d07_dispatch_claim_exact_v1.sql") for path in relevant)
+    if recorded_replay:
+        source, = MIG.glob("*_lf_d07_dispatch_claim_exact_v1.sql")
+        paths[source.name]=source
+    if exact_claim_replay:
+        for suffix in ("_lf_d06_package_enforcement_v1.sql","_lf_d07_ci_learning_v1.sql","_lf_d06_live_validation_v1.sql"):
+            source, = MIG.glob("*" + suffix)
+            paths[source.name]=source
+    terminal_claim_replay = any(path.endswith(("_lf_harness_dispatch_terminal_reconciliation_v1.sql", "/c2a_claim_pg17.py")) for path in relevant)
+    if any(path.endswith(("_lf_profile_same_context_judge_v1.sql", "/profile_judge_pg17.sql")) for path in relevant):
+        for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d07_ci_learning_v1.sql",
+                       "_lf_d06_live_validation_v1.sql", "_lf_profile_same_context_judge_v1.sql"):
+            source, = MIG.glob("*" + suffix)
+            paths[source.name] = source
+    if terminal_claim_replay:
+        for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d07_ci_learning_v1.sql",
+                       "_lf_d06_live_validation_v1.sql", "_lf_harness_dispatch_terminal_reconciliation_v1.sql"):
+            source, = MIG.glob("*" + suffix)
+            paths[source.name] = source
     wait_age_replay = any(path.endswith(("_lf_d06_ci_wait_age_producer_v1.sql", "/d06_ci_wait_age_pg17.py", "/d06_ci_wait_age_pg17.sql", "/r_p2c_wait_age.json")) for path in relevant)
     if wait_age_replay:
         for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d06_live_validation_v1.sql", "_lf_d06_ci_wait_age_producer_v1.sql"):
             source, = MIG.glob("*" + suffix)
             paths[source.name] = source
     # P5a is published: qualify its replay as the predecessor of the wait-age candidate.
-    if wait_age_replay or any(path.endswith(("_lf_harness_agent_component_v1.sql", "/p5_agent_pg17.py", "/p5_agent_pg17.sql", "_lf_harness_agent_receiver_v1.sql", "/p5_receiver_pg17.py", "/p5_receiver_pg17.sql", "/p5_predecessor_pg17.sql")) for path in relevant):
+    receiver_replay = any(path.endswith(("_lf_harness_agent_receiver_v1.sql", "/p5_receiver_pg17.py", "/p5_receiver_pg17.sql", "/p5_predecessor_pg17.sql")) for path in relevant)
+    if receiver_replay:
+        source, = MIG.glob("*_lf_harness_agent_receiver_v1.sql")
+        paths[source.name] = source
+    if receiver_replay or wait_age_replay or any(path.endswith(("_lf_harness_agent_component_v1.sql", "/p5_agent_pg17.py", "/p5_agent_pg17.sql")) for path in relevant):
         for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d07_ci_learning_v1.sql",
                        "_lf_d06_live_validation_v1.sql", "_lf_harness_agent_component_v1.sql"):
             source, = MIG.glob("*" + suffix)
             paths[source.name] = source
-    if any(path.endswith(("_lf_harness_agent_receiver_v1.sql", "/p5_receiver_pg17.py", "/p5_receiver_pg17.sql", "/p5_predecessor_pg17.sql")) for path in relevant):
-        source, = MIG.glob("*_lf_harness_agent_receiver_v1.sql")
-        paths[source.name] = source
     # The occurrence adapter is a successor to the existing private consumer.
     # Replay both exact sources together for its focused and legacy fixture checks.
     direct_suffixes = ("_lf_normative_direct_consumption_v1.sql", "_lf_normative_harness_occurrence_adapter_v1.sql")
@@ -851,6 +884,36 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
+        if any(path.endswith(("_lf_legacy_ownerless_deprecation_v1.sql", "/ownerless_pg17.sql")) for path in relevant):
+            migration, = MIG.glob("*_lf_legacy_ownerless_deprecation_v1.sql")
+            source = migration.read_text()
+            legacy = (MIG / "20261212002000_lf_harness_legacy_execution_deprecation_v1.sql").read_text()
+            test = (HERE / "ownerless_pg17.sql").read_text()
+            for marker, keyword in (("-- LEGACY_TABLE", "CREATE TABLE private.lf_harness_execution_deprecation_v1"),
+                                    ("-- OPEN_VIEW", "CREATE VIEW private.lf_operation_execution_open_v1")):
+                test = test.replace(marker, keyword + legacy.split(keyword)[1].split(";")[0] + ";")
+            rows = source.split("FROM (VALUES")[1].split(") AS t")[0]
+            block = source[source.index("DO $cohort$"):source.index("COMMIT;")]
+            psql(name, test.replace("-- EXACT_ROWS", rows).replace("-- APPLY", block))
+            print("OWNERLESS_PG17 PASS rollback=true", flush=True)
+        if any(path.endswith(("_lf_profile_same_context_judge_v1.sql", "profile_judge_pg17.sql")) for path in relevant):
+            import re as judge_re
+            test = (HERE / "profile_judge_pg17.sql").read_text()
+            dependencies = []
+            for prefix, fn in (("20260921062500", "lf_profile_execution_trust_validation_v1"),
+                               ("20261118214500", "lf_ig_step70_functional_train_auto_v1"),
+                               ("20261207131000", "lf_j18_scope_requested_v1"),
+                               ("20261206070900", "lf_profile_evidence_bound_v1")):
+                previous, = MIG.glob(prefix + "_*.sql")
+                definition = judge_re.search(
+                    rf"(?is)create (?:or replace )?function (?:public|private)[.]{fn}[(].*?as ([$]\w*[$]).*?\1;", previous.read_text())
+                if not definition:
+                    raise RuntimeError("Recover the published PG17 dependency " + fn)
+                dependencies.append(definition.group())
+            migration, = MIG.glob("*_lf_profile_same_context_judge_v1.sql")
+            candidate = migration.read_text().split("CREATE OR REPLACE FUNCTION", 1)[1].rsplit("COMMIT;", 1)[0]
+            psql(name, test.replace("-- FUNCTIONS", "\n".join(dependencies) + "\nCREATE OR REPLACE FUNCTION" + candidate))
+            print("PROFILE_SAME_CONTEXT_PG17 PASS rollback=true", flush=True)
         fixture = HERE / "base_pg17.sql"
         if not fixture.is_file():
             raise RuntimeError("NUCLEO_CI_BASE_MISSING")
@@ -877,10 +940,16 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             psql(name, dpig03_fixture.read_text())
         replayed_names = [p.name for p in replay]
         d07_learning_replayed = False
+        additional_learning = tuple(p for p in replay if p.name.endswith(("_lf_front_a2_ekb_verified_findings_v1.sql", "_lf_profile_same_context_judge_v1.sql")))
         live_validation = next((p for p in replay if p.name.endswith("_lf_d06_live_validation_v1.sql")), None)
+        occurrence = next((p for p in replay if p.name.endswith("_lf_d06_recorder_occurrence_v1.sql")), None)
+        recorder_shadow = next((p for p in replay if p.name.endswith("_lf_d06_recorder_shadow_v1.sql")), None)
         wait_age = next((p for p in replay if p.name.endswith('_lf_d06_ci_wait_age_producer_v1.sql')), None)
-        agent_migration = next((p for p in replay if p.name.endswith("_lf_harness_agent_component_v1.sql")), None)
         receiver_migration = next((p for p in replay if p.name.endswith("_lf_harness_agent_receiver_v1.sql")), None)
+        agent_migration = next((p for p in replay if p.name.endswith("_lf_harness_agent_component_v1.sql")), None)
+        terminal_claim = next((p for p in replay if p.name.endswith("_lf_harness_dispatch_terminal_reconciliation_v1.sql")), None)
+        exact_claim = next((p for p in replay if p.name.endswith("_lf_d07_dispatch_claim_exact_v1.sql")), None)
+        recorded_step = next((p for p in replay if p.name.endswith("_lf_d07_recorded_step_recovery_v1.sql")), None)
         # When this PR qualifies the autonomous publication, preserve the exact
         # preimage for the established MN2 campaign, then replay the actual
         # migration (rollback and commit) before the final LF/SALY regression.
@@ -892,6 +961,38 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             if mn2_campaign and path in mn2_autonomous:
                 continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
+            if path.name.endswith("_lf_profile_revision_compatibility_v1.sql"):
+                # All preimages and the real guarded migration run in a fresh PG17 database.
+                db = "revision_" + uuid.uuid4().hex
+                psql(name, f"CREATE DATABASE {db}")
+                try:
+                    setup, cases = (HERE / "revision_compatibility_pg17.sql").read_text().split("-- CANDIDATE")
+                    pre = (HERE / "revision_compatibility_sources_pg17.sql").read_text()
+                    psql(name, setup + pre, database=db)
+                    psql(name, path.read_text(), database=db)
+                    psql(name, cases, database=db)
+                    print("PROFILE_REVISION_COMPATIBILITY_PG17_PASS", flush=True)
+                finally:
+                    psql(name, f"DROP DATABASE {db}")
+                continue
+            if path.name.endswith("_lf_d06_step_failure_v1.sql"):
+                # The nucleus replay database lacks the live recorder, bridge and D07.
+                # Apply the complete migration, including all five guards and revokes,
+                # against the pinned sources in a sibling database, then test the ports.
+                db = "step_failure_" + uuid.uuid4().hex
+                psql(name, f"CREATE DATABASE {db}")
+                try:
+                    source = path.read_text()
+                    pre = (HERE / "step_failure_preimages_pg17.sql").read_text()
+                    setup, cases = (HERE / "step_failure_pg17.sql").read_text().split("-- SOURCE")
+                    decision = source.split("-- BEGIN RECORDER FAILURE")[1].split("-- END RECORDER FAILURE")[0]
+                    psql(name, setup + pre + "COMMIT;", database=db)
+                    psql(name, source, database=db)
+                    psql(name, "BEGIN;" + cases.replace("-- DECISION", decision), database=db)
+                    print("D06_STEP_FAILURE_PG17_PASS", flush=True)
+                finally:
+                    psql(name, f"DROP DATABASE {db}")
+                continue
             if re.fullmatch(r"\d{14}_lf_component_fact_producer_d03_consume_v1\.sql", path.name):
                 replay_fact_producer_d03_registry(path)
                 continue
@@ -1733,8 +1834,11 @@ INSERT INTO transversal.decision_log VALUES
                     'applications',(SELECT jsonb_agg(to_jsonb(a) ORDER BY regla,nodo) FROM plataforma.nucleo_aplicaciones a),
                     'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM plataforma.nucleo_reglas r));"""
                 r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
-            if path in (live_validation, wait_age, agent_migration, receiver_migration):
+            if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration):
                 # Executed below after #6058 on the full native clone.
+                continue
+            if path in additional_learning:
+                # Replay exact data with the actual writer on the full native clone.
                 continue
             if path.name.endswith("_lf_d07_ci_learning_v1.sql"):
                 # The reduced Núcleo DB has no full pipeline EKB writer substrate.
@@ -1742,7 +1846,7 @@ INSERT INTO transversal.decision_log VALUES
                 # with the original writer, gate-negative and idempotence readback.
                 # Do not replace the writer or omit migration execution.
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,receiver_migration)
+                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration)
                 d07_learning_replayed = True
                 print("D07_LEARNING_MIGRATION_REPLAY_PASS exact_source=true isolated_clone=true",flush=True)
                 continue
@@ -2431,7 +2535,7 @@ END $normative_promote$;
             print("D06_P3B_DISPATCH_TICKS_PASS 5/5", flush=True)
             if not d07_learning_replayed:
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,receiver_migration)
+                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration)
         # The authenticated native carrier can consume the exact same replay
         # without the synthetic P3 publications. The ordinary PASE path below
         # still runs every candidate and legacy test.
@@ -2515,6 +2619,16 @@ END $normative_promote$;
                             "D06_P3_FIXTURE_RESIDUE", {"action": "Remove fixture-only changes through rollback."})
             print("D06_P3_PG17_CASES " + str(sum(row.get("ok") is True for row in p3_rows)) + "/" + str(len(p3_names)), flush=True)
             p3_report.raise_if_failed()
+        if any(path.endswith(("_lf_nucleo_proceso_flujo_v1.sql", "/d2_flujo_pg17.sql",
+                              "/d2_corregir.json", "/d2_esperar.json")) for path in relevant):
+            requests = [json.loads((HERE / f"d2_{op}.json").read_text(encoding="utf-8"))
+                        for op in ("corregir", "esperar")]
+            sql = ("BEGIN;\n" + r_p2_signed_fixture(extra_count=7)
+                   + "SET LOCAL lf.d2_requests = " + sql_literal(json.dumps(requests)) + ";\n"
+                   + (HERE / "d2_flujo_pg17.sql").read_text(encoding="utf-8") + "\nROLLBACK;")
+            trial = psql(name, sql, check=False)
+            print(trial.stdout + trial.stderr, flush=True)
+            trial.check_returncode()
         if len(TESTS) != 17:
             raise RuntimeError("NUCLEO_CI_TEST_INVENTORY_DRIFT")
         result = psql(name, suite_sql(args.force_fail), check=False)
@@ -2687,6 +2801,19 @@ def run_creator_flexible_r08(path):
         raise RuntimeError("R08_REPLAY_SOURCE_DRIFT")
     print("R08_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true; native_lineage_not_L09 sha256=" + source_sha, flush=True)
 
+def run_profile_distribution():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    if not {"supabase/migrations/20261221155530_lf_profile_distribution_v1.sql",
+            "supabase/migrations/20261221160842_lf_transport_d_v1.sql"}.intersection(git("diff", "--name-only", base, head).splitlines()):
+        return
+    with tempfile.TemporaryDirectory(prefix="lf-distribution-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_profile_distribution_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist")])
+        print(result.stdout, flush=True)
+
+
 if __name__ == "__main__":
     from pase_recovery import runtime
     with runtime() as admitted_recovery:
@@ -2695,3 +2822,5 @@ if __name__ == "__main__":
         run_creator_flexible_r03()
         run_creator_flexible_r06()
         run_creator_flexible_r04()
+
+        run_profile_distribution()

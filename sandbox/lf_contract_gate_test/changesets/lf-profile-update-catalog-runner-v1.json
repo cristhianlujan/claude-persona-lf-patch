@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-profile-update-catalog-runner-v1",
+  "paths": {
+    "scripts/lf_profile_update_run.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_update_continuity/test_measured_catalog.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-update-catalog-runner-v1.json": "CHANGESET_MANIFEST"
+  }
+}

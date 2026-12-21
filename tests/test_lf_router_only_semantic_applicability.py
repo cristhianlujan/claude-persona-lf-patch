@@ -34,10 +34,10 @@ def review():
     }
     return {
         "execution_id": "EXEC-CHECK11-SYNTHETIC",
-        "verdict": "PASS_INDEPENDENT_SEMANTIC",
+        "verdict": "PASS_REVIEWED_CURRENT_CONTEXT", "review_mode": "CURRENT_CONTEXT_REVIEW", "reviewer_is_producer": True,
         "decision_checks": checks,
-        "producer_independence_proven": True,
-        "model_call_count": 1,
+        "producer_independence_proven": False,
+        "model_call_count": 0,
         "unsupported_claims": [],
         "blocking_codes": [],
         "source_refs": ["supabase://source"],
@@ -51,8 +51,7 @@ def review():
 
 class RouterOnlyCheck11Tests(unittest.TestCase):
     def test_router_only_na_allowed_but_does_not_prove_model_independence(self):
-        with self.assertRaisesRegex(ValueError, "JUDGE_INDEPENDENCE_NOT_PROVEN"):
-            bridge.validate_independent_semantic_review(review())
+        bridge.validate_independent_semantic_review(review())
 
     def test_absent_direct_pair_is_not_auto_pass(self):
         r = review()
@@ -84,16 +83,15 @@ class RouterOnlyCheck11Tests(unittest.TestCase):
             "direct_execution_ref": "actions://direct/2",
             "source_refs": ["actions://router/1", "actions://direct/2"],
         })
-        with self.assertRaisesRegex(ValueError, "JUDGE_INDEPENDENCE_NOT_PROVEN"):
-            bridge.validate_independent_semantic_review(r)
+        bridge.validate_independent_semantic_review(r)
         r["decision_checks"]["router_direct_consistency"]["direct_execution_ref"] = "actions://router/1"
         with self.assertRaisesRegex(ValueError, "COMPARISON_UNPROVEN"):
             bridge.validate_independent_semantic_review(r)
 
-    def test_unproven_independence_still_blocks(self):
+    def test_conflicting_provenance_blocks(self):
         r = review()
-        r["producer_independence_proven"] = False
-        with self.assertRaisesRegex(ValueError, "INDEPENDENCE"):
+        r["producer_independence_proven"] = True
+        with self.assertRaisesRegex(ValueError, "PROVENANCE"):
             bridge.validate_independent_semantic_review(r)
 
     def test_failure_feedback_does_not_send_na_to_producer(self):

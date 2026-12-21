@@ -1,7 +1,4 @@
-"""Step70: the only true independent review is a separate attested LLM call.
-
-Synthetic fixtures test contracts, not real provider independence.
-"""
+"""Historical evidence is diagnostic only. The current procedure rejects it."""
 import copy
 import sys
 import unittest
@@ -40,16 +37,13 @@ def fixture():
           "separate_model_call_receipt":receipt}
 
 class SameLlmReceiptV1Tests(unittest.TestCase):
-    def test_explicit_missing_receipt_yields_nonblocking_finding(self):
+    def test_historical_pass_cannot_be_relabelled(self):
         candidate=fixture()
         del candidate["separate_model_call_receipt"]
         self.assertEqual(assess_separate_call_receipt(candidate)["status"],"JUDGE_INDEPENDENCE_NOT_PROVEN")
-        safe,r=normalize_when_unverified(candidate)
-        self.assertEqual(safe["verdict"],"PASS_REVIEWED_CURRENT_CONTEXT")
-        self.assertTrue(safe["reviewer_is_producer"])
-        self.assertFalse(safe["producer_independence_proven"])
-        self.assertEqual(safe["model_call_count"],0)
-        self.assertTrue(r["content_continuation_allowed"])
+        with self.assertRaisesRegex(ValueError,"PROFILE_CURRENT_CONTEXT_REQUIRED"):
+            normalize_when_unverified(candidate)
+        self.assertEqual(candidate["review_mode"],"INDEPENDENT_SEMANTIC")
 
     def test_separate_contract_evaluated_but_asserted_attestation_not_proof(self):
         r=assess_separate_call_receipt(fixture(),execution_id=RUN)
@@ -77,11 +71,8 @@ class SameLlmReceiptV1Tests(unittest.TestCase):
                     self.assertIn(str(err.exception),{
                         "STEP70_CALL_NOT_SEPARATE","STEP70_REVIEW_NOT_SOURCE_BOUND"})
                 else:
-                    safe,r=normalize_when_unverified(item,execution_id=RUN)
-                    self.assertEqual(r["status"],"JUDGE_INDEPENDENCE_NOT_PROVEN")
-                    self.assertIn("receipt_contract_error",r)
-                    self.assertFalse(safe["producer_independence_proven"])
-                    self.assertEqual(safe["judge_independence_finding"],"JUDGE_INDEPENDENCE_NOT_PROVEN")
+                    with self.assertRaises(ValueError):
+                        normalize_when_unverified(item,execution_id=RUN)
 
     def test_second_evaluator_detects_unsupported_claim_and_scope_drift(self):
         good=fixture()

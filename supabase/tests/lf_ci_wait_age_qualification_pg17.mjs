@@ -136,4 +136,36 @@ ALTER TABLE public.lf_test_suite_runs ALTER COLUMN suite_run_id SET DEFAULT gen_
   console.log('P2C_WAIT_AGE_QUALIFY_FIXTURE_CASES='+JSON.stringify(checks));
   assert.deepEqual(checks.filter(c=>!c.ok),[]);
   console.log('P2C_WAIT_AGE_QUALIFY_PG17_PASS '+checks.length+'/'+checks.length+' fixture_only=true');
+
+  // Match the published D06 receipt row type in this disposable legacy registry.
+  await db.exec('ALTER TABLE private.lf_execution_transition_receipts_v1 ADD COLUMN IF NOT EXISTS recorded_at timestamptz, ADD COLUMN IF NOT EXISTS decision_material jsonb');
+  // Bind only the four production receipt identifiers to the isolated QUALIFY above.
+  const activationSuffix='_lf_component_activate_fact_producer_'+revision+'.sql';
+  const activationFile=entries.find(n=>n.endsWith(activationSuffix));
+  const activation=await source(activationSuffix);
+  const pr=authority.split('-PR')[1].split('-')[0];
+  const activate=activation.replace('b26bf9fc-eff1-43ee-929d-7a7bc7a43038',recorded.qualification_id)
+    .replace('EXEC-DB-TRAIN-PR6084-20261218021300-R50210486861',authority)
+    .replace('296e1bf0-a85a-49df-a707-f622ac9896b5',recorded.suite_run_ids[0])
+    .replace("'6084'","'"+pr+"'");
+  checks.length=0;
+  check('missing_activate_train',await denied(activate,/P2C_ACTIVATION_AUTHORITY_REQUIRED/));
+  const promotion=await train('ACTIVATE',revision,{type:'fact_producer',targetVersion:activationFile.slice(0,14)});
+  check('unfinished_qualification',await denied(activate,/P2C_ACTIVATION_PROOF_MISMATCH/));
+  await query("UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE execution_id=$1",[authority]);
+  check('foreign_receipt',await denied(activation,/P2C_ACTIVATION_PROOF_MISMATCH/));
+  check('wrong_definition',await denied(activate.replace(definition,'0'.repeat(64)),/P2C_ACTIVATION_SOURCE_DRIFT/));
+  await db.exec(activate.replace(/COMMIT;\s*$/,'ROLLBACK;'));
+  const readback=()=>value("SELECT manifest->'lf_component_activation_readback_v1' value FROM public.lf_operation_execution WHERE execution_id=$1",[promotion]);
+  check('rollback',JSON.stringify(await activations())===JSON.stringify(before)&&await readback()===null);
+  await db.exec(activate);
+  const receipt=await readback();
+  check('exact_pin',receipt?.qualification_id===recorded.qualification_id&&receipt?.suite_run_id===recorded.suite_run_ids[0]&&
+    receipt?.revision_sha256===revision&&receipt?.consumer_scope==='MODULO.D06'&&receipt?.probe?.activation_id===receipt?.activation_id);
+  check('absent_anchor',receipt?.probe?.resolved?.ci_wait_age_seconds===null&&receipt?.probe?.effect_authority===false);
+  check('duplicate',await denied(activate,/P2C_ACTIVATION_ALREADY_PRESENT/));
+  check('only_one',await hasQualification()===1&&(await activations()).length===before.length+1);
+  console.log('P2C_WAIT_AGE_ACTIVATE_FIXTURE_CASES='+JSON.stringify(checks));
+  assert.deepEqual(checks.filter(c=>!c.ok),[]);
+  console.log('P2C_WAIT_AGE_ACTIVATE_PG17_PASS '+checks.length+'/'+checks.length+' fixture_only=true');
 }

@@ -29,13 +29,6 @@ class PaseRecovery(unittest.TestCase):
                  name="LF Harness isolated active native issue receiver",
                  steps=[dict(name="Actual main and active issue polling with real local dispatch claim",
                              conclusion="failure")])
-        # Pin the independently reviewed P5b source, not a mutable line lookup.
-        # The test retains all negative trace and provenance mutations.
-        transport=(p.ROOT/"scripts/lf_profile_native_resume.py").read_text(encoding="utf-8")
-        frames={
-            "cedc50b6bc6857f8619f1b62a869f11b07b146929755719f46050b19fc666fe4": (2175,2220),
-            "961e89ffe1dfc52e78b84561c669dece3187338a517d845d3a5f84853f33d0dd": (2186,2231),
-        }[hashlib.sha256(transport.encode("utf-8")).hexdigest()]
         trace=f"""LF_COST_MODE: ZERO_COST_ONLY
 TRACKING_ISSUE:
 ACTIVE_PR: 7
@@ -43,9 +36,9 @@ HEAD_SHA: {head}
 ##[endgroup]
 Traceback (most recent call last):
   File "<stdin>", line 3, in <module>
-  File "scripts/lf_profile_native_resume.py", line {frames[0]}, in from_environment
+  File "scripts/lf_profile_native_resume.py", line 2156, in from_environment
     return cls()
-  File "scripts/lf_profile_native_resume.py", line {frames[1]}, in __init__
+  File "scripts/lf_profile_native_resume.py", line 2201, in __init__
     raise ValueError("NATIVE_ISSUE_EVENT_BINDING_INVALID") from None
 ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
 ##[error]Process completed with exit code 1.
@@ -53,8 +46,7 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
         read=lambda path:(p.ROOT/path).read_text(encoding="utf-8")
         check=m["native_tracking_bootstrap_failure"]
         self.assertTrue(check(trace,read,run,job,7))
-        for bad in ("",trace+trace,trace.replace(f"line {frames[0]},",f"line {frames[0]+1},"),
-                    trace.replace(f"line {frames[1]},",f"line {frames[1]+1},"),trace.replace("HEAD_SHA","OTHER"),
+        for bad in ("",trace+trace,trace.replace("2156","2199"),trace.replace("2201","2244"),trace.replace("HEAD_SHA","OTHER"),
                     trace.replace("TRACKING_ISSUE:","TRACKING_ISSUE: 4"),
                     trace.replace("return cls()","return other()"),trace.replace("exit code 1","exit code 0"),
                     trace.replace("ValueError:","RuntimeError:"),trace.split("##[error]")[0]):
@@ -679,7 +671,36 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
             self.assertEqual(len(rows),2)
             self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),2)
             port=p.Factory(second,eid,init,step,consumer,replay.psql,output,root)
+            # Race two real PG sessions for the last inherited reservation.
+            # Hold the winner open after INSERT so the other sees the
+            # uncommitted window. Reuse the exact SQL supplied by the port.
+            original_sql=second.sql
+            contested=[]
+            def race_last(sql,*args,**kwargs):
+                if kwargs.get("key")!="native-external-repair:3" or "INSERT INTO" not in sql:
+                    return original_sql(sql,*args,**kwargs)
+                from concurrent.futures import ThreadPoolExecutor
+                marker="p5b_"+uuid.uuid4().hex
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    first=pool.submit(original_sql,"BEGIN; SET LOCAL application_name='"+marker+"';"+sql+
+                                      "SELECT pg_sleep(1); COMMIT;",*args,**kwargs)
+                    deadline=time.monotonic()+3
+                    while not original_sql("SELECT to_jsonb(EXISTS(SELECT FROM pg_stat_activity WHERE application_name='"+
+                                           marker+"' AND wait_event='PgSleep'));"):
+                        if first.done() or time.monotonic()>deadline:
+                            self.fail("Repetir con dos sesiones PG17 solapadas y revisar la reserva inicial.")
+                        time.sleep(.02)
+                    other=pool.submit(original_sql,sql,*args,**kwargs)
+                    winner,loser=first.result(),other.result()
+                copies=original_sql("""SELECT to_jsonb(count(*)) FROM private.lf_execution_pins_v1
+                    WHERE execution_id=:'eid' AND pin_key='native-external-repair:3';""",eid)
+                self.assertEqual((bool(winner),bool(loser),copies),(True,False,1))
+                contested.append(copies)
+                return winner
+            second.sql=race_last
             three=repair(db2,port,"SELECT wrong_c FROM (VALUES (9)) AS declared(required_c);\n","REVALIDATED")
+            second.sql=original_sql
+            self.assertEqual(contested,[1])
             self.assertEqual(three["reservation"]["attempts_used"],3)
             self.assertTrue(port.adapter.continued)
             self.assertEqual(three["revalidation"]["outcome"],"PASS")

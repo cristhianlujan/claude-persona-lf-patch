@@ -82,13 +82,54 @@ def verified_logo_locator(record, expected_sha):
     return {**deepcopy(record),"uri":"https://drive.google.com/file/d/"+record["file_id"]+"/view",
             "retrieval":"AUTHENTICATED_DRIVE_FILE_BYTES","bytes_verified":False}
 
-def identity_context(raw, expected_sha, *, logo_asset=None):
+def _advertising_identity(identity, manifest):
+    """Owner-approved P5 candidate projection, not a change to shared identity."""
+    colors=identity["colors"]
+    # Reuse the validated palette; the two information tokens and Rewards border
+    # are not yet projected by the common resolver.
+    import re
+    for role, group, token in (("info_bg","info","surface"),("info_fg","info","icon"),
+                               ("rewards_line","saly_rewards","border")):
+        node=manifest["color"]["ecosystem"][group][token]
+        v=node["$value"]
+        require(node["$type"]=="color" and v["colorSpace"]=="srgb"
+                and re.fullmatch(r"#[0-9A-Fa-f]{6}",v["hex"]) is not None
+                and v.get("alpha",1)==1 and len(v["components"])==3
+                and all(abs(float(x)-int(v["hex"][i:i+2],16)/255)<=0.000001
+                        for x,i in zip(v["components"],(1,3,5))), "P5_AD_COLOR_TOKEN")
+        colors[role]=v["hex"].upper()
+    # Coral remains in the shared manifest; it is not part of this approved ad palette.
+    colors.pop("coral")
+    identity["constraints"]={"scope":"P5_SOCIAL_ADVERTISING_CANDIDATE",
+                             "solid_cta_roles":["cta","on_cta"],"contrast_required":True}
+    identity["advertising_palette"]={
+        "schema":"SALY_AD_PALETTE_V1",
+        "backdrop_roles":sorted(colors),
+        "guidance": {
+            "brand":"Identidad transversal, verde SALY; no obliga a cubrir un porcentaje.",
+            "lime":"Acento preferido en publicidad general y adelantos; también fondo si favorece el concepto.",
+            "ink":"Institucional, confianza, contraste o fondo oscuro con lectura y logo protegidos.",
+            "white/tech/line/secondary":"Neutros de apoyo, espacio y contraste, sin fondo obligatorio.",
+            "cta/on_cta":"Acción oficial y texto blanco sobre acción sólida; mantener contrato CTA.",
+            "plus_fg/plus_bg":"SALY Plus: valor adicional; verde y superficie suave.",
+            "rewards_fg/rewards_bg/rewards_line":"Rewards: reconocimiento y recompensas; dorado y crema.",
+            "benefits_fg/benefits_bg":"Beneficios: ventajas y experiencias; violeta y lavanda.",
+            "info_fg/info_bg":"Información: educación u orientación; azul y celeste."
+        },
+        "instruction":"Elige colores según concepto, servicio, jerarquía y contraste; son roles orientativos, no combinaciones obligatorias. No hay límite de dos colores, cuotas porcentuales, máximo de acentos ni fondo blanco/tecnológico obligatorio. Los colores naturales de una escena no se limitan a tokens. Mantén reconocible SALY y legibles texto, CTA y logo; garantiza contraste local, especialmente sobre fondos oscuros. No impongas un color secundario si no aporta.",
+        "effect_authority":False}
+    return identity
+
+
+def identity_context(raw, expected_sha, *, logo_asset=None, advertising_palette=False):
     """Explicit offline regression: a pinned file is not database identity."""
     require(isinstance(raw, bytes) and sha256(raw).hexdigest() == expected_sha, "BLUEPRINT_MANIFEST_HASH")
     m = json.loads(raw)
     require(operational_ui(m) is not None and composition(m) is not None, "BLUEPRINT_MANIFEST_VERSION")
     result={"scope": "CANDIDATE_MANIFEST_ONLY", "source": "PINNED_FILE_OFFLINE",
             "manifest_file_sha256": expected_sha, **_identity_values(m)}
+    if advertising_palette and "art_direction" not in result:
+        result=_advertising_identity(result,m)
     if logo_asset is not None:
         result["logo_locator"]=verified_logo_locator(logo_asset,result["logo_sha256"])
     return result
@@ -238,6 +279,72 @@ SKILL_BLUEPRINT_CONTRACT = {
     "resource_prompt": {"own_words_at_least_cited": True, "min_own_words": SKILL_MIN_OWN_PROMPT_WORDS},
     "semantic_quality": "NOT_EVALUATED"}
 
+# Native advertising candidate only. These names describe observed topologies,
+# not fixed layouts; the existing geometry, identity and content guards remain.
+COMPOSITION_FAMILIES = ("FULL_BLEED", "SPLIT", "BANDS", "TYPE_LED", "EDITORIAL")
+COMPOSITION_REVIEW = {"first_read": "communication_semantics", "text_image_relation": "communication_semantics",
+                      "focal_competition": "perceptual_balance", "slide_pattern": "visual_language",
+                      "mobile_legibility": "text_density", "repetition": "visual_language"}
+
+def composition_policy(prior_families):
+    require(isinstance(prior_families, list) and len(prior_families) <= 10
+            and all(f in COMPOSITION_FAMILIES for f in prior_families), "ART_COMPOSITION_HISTORY")
+    return {"schema": "SALY_AD_COMPOSITION_POLICY_V1", "families": list(COMPOSITION_FAMILIES),
+            "prior_families": deepcopy(prior_families), "history_scope": "CALLER_SUPPLIED_NOT_ATTESTED",
+            "intent_fields": ["family", "text_image_relation", "first_read", "focal_strategy"],
+            "plan_fields": ["family", "first_read", "text_image_relation", "overlays"],
+            "overlay_fields": ["scene_layers", "contrast_plan", "focal_clearance"],
+            "family_definition": {"FULL_BLEED": "Escena de lienzo completo.",
+                                  "BANDS": "Foto ancha entre titular arriba y acción abajo.",
+                                  "SPLIT": "Foto parcial lateral, titular fuera de su área.",
+                                  "TYPE_LED": "Sin recurso generado, tipografía protagonista.",
+                                  "EDITORIAL": "Otra composición, incluida integración parcial."},
+            "no_required_template": True, "effect_authority": False}
+
+def observed_composition_family(layers):
+    scenes = [l for l in layers if l["kind"] == "generated"]
+    if not scenes: return "TYPE_LED"
+    if any(l["box"] == [0,0,1080,1350] for l in scenes): return "FULL_BLEED"
+    head = next(l for l in layers if "headline" in l["copy_keys"])
+    action = next(l for l in layers if l["kind"] == "cta")
+    for l in scenes:
+        x,y,w,h = l["box"]
+        if w >= 918 and head["box"][1]+head["box"][3] <= y and action["box"][1] >= y+h:
+            return "BANDS"
+    for l in scenes:
+        x,y,w,h = l["box"]
+        hx,hy,hw,hh = head["box"]
+        if w <= 810 and (hx+hw <= x or x+w <= hx) and min(y+h,hy+hh)>max(y,hy):
+            return "SPLIT"
+    return "EDITORIAL"
+
+def selected_composition(decision):
+    rows = decision["payload"]["exploration_receipt"]["payload"]["response"]["territories"]
+    row = next(t for t in rows if t["name"] == decision["payload"]["selection_response"]["selected"])
+    return row.get("composition_intent")
+
+def validate_ad_composition(response, packet):
+    p = packet["composition_policy"]
+    intent = selected_composition(packet["concept_decision"])
+    plan = response["composition_plan"]
+    fields(plan, " ".join(p["plan_fields"]), "ART_COMPOSITION_PLAN_FIELDS")
+    family = observed_composition_family(response["layers"])
+    require(plan["family"] == intent["family"] == family, "ART_COMPOSITION_FAMILY_DRIFT")
+    require(note(plan["first_read"]) and note(plan["text_image_relation"]), "ART_COMPOSITION_PLAN_EMPTY")
+    layers = response["layers"]
+    overlays = {l["id"]: sorted(s["id"] for s in layers if s["kind"] == "generated" and _boxes_overlap(l["box"],s["box"]))
+                for l in layers if l["kind"] in ("text","cta","logo")}
+    overlays = {k:v for k,v in overlays.items() if v}
+    fields(plan["overlays"], " ".join(overlays), "ART_COMPOSITION_OVERLAY_COVERAGE")
+    for lid, ids in overlays.items():
+        row = plan["overlays"][lid]
+        fields(row, " ".join(p["overlay_fields"]), "ART_COMPOSITION_OVERLAY_FIELDS")
+        require(row["scene_layers"] == ids and note(row["contrast_plan"]) and note(row["focal_clearance"]),
+                "ART_COMPOSITION_OVERLAY_EVIDENCE:" + lid)
+    return {"family": family, "repeated_family": family in p["prior_families"],
+            "previous_count": len(p["prior_families"]), "overlay_layers": sorted(overlays),
+            "history_scope": p["history_scope"], "semantic_quality": "NOT_EVALUATED"}
+
 def _guide(name, schema, code):
     raw = (_GUIDE_DIR / name).read_bytes()
     guide = json.loads(raw)
@@ -373,7 +480,7 @@ def validate_skill_accounting(response, p):
             "resource_own_words": own_words, "min_text_px": SKILL_MIN_TEXT_PX,
             "semantic_quality": "NOT_EVALUATED"}
 
-def request_art_exploration(strategy,identity,*,skills=False):
+def request_art_exploration(strategy,identity,*,skills=False,prior_families=None):
     p=request_art_concept(strategy,identity)["payload"]
     payload={**p,"schema":"SALY_ART_EXPLORATION_REQUEST_V1",
         "instruction":"Explora exactamente dos territorios distintos: narrativa, estructura visual, foco, beneficio, riesgo y contrafactual. No selecciones ganador ni construyas capas, cajas o prompts. Conserva brief e identidad.",
@@ -384,12 +491,22 @@ def request_art_exploration(strategy,identity,*,skills=False):
             territory_fields=list(CONCEPT_TERRITORY)+list(SKILL_TERRITORY_FIELDS),
             atlas_dimensions=_atlas_dimensions(p["knowledge"]),
             instruction=payload["instruction"]+"\n"+SKILL_EXPLORATION)
+    if prior_families is not None:
+        require(skills, "ART_COMPOSITION_SKILLS_REQUIRED")
+        payload["composition_policy"] = composition_policy(prior_families)
+        payload["territory_fields"] += ["composition_intent"]
+        if "advertising_palette" in identity:
+            payload["instruction"] += "\n"+identity["advertising_palette"]["instruction"]
+        payload["instruction"] += ("\nPublicidad, no maqueta de interfaz. Compara dos familias compositivas distintas (descriptores, no plantillas). "
+            "Explica la relación semántica entre texto e imagen, qué se entiende de un vistazo y cómo diriges la mirada. "
+            "Contrasta antecedentes declarados; no repitas franjas por defecto. Considera texto sobre espacios fotográficos tranquilos o fuera de la fotografía, según la idea, y una acción editorial si conviene. "
+            "No inventes métricas de atención, resultados de personas ni nuevas promesas.")
     return seal(payload)
 
 def accept_art_exploration(packet,response):
     p=packet["payload"]
     skills=p.get("schema")=="SALY_ART_EXPLORATION_REQUEST_V3"
-    require(packet==request_art_exploration(p["strategy"],p["identity"],skills=skills),"ART_EXPLORATION_REQUEST_DRIFT")
+    require(packet==request_art_exploration(p["strategy"],p["identity"],skills=skills,prior_families=p.get("composition_policy",{}).get("prior_families")),"ART_EXPLORATION_REQUEST_DRIFT")
     fields(response," ".join(p["response_fields"]),"ART_EXPLORATION_RESPONSE_FIELDS")
     require(response["schema"]==("SALY_ART_EXPLORATION_RESPONSE_V3" if skills else "SALY_ART_EXPLORATION_RESPONSE_V1") and response["request_sha256"]==packet["sha256"],"ART_EXPLORATION_BINDING")
     ts=response["territories"]
@@ -399,6 +516,13 @@ def accept_art_exploration(packet,response):
         require(all(note(t[k]) for k in CONCEPT_TERRITORY),"ART_CONCEPT_TERRITORY_EMPTY")
         if skills:
             _validate_territory_skills(t,p)
+    if "composition_policy" in p:
+        policy=p["composition_policy"]
+        for t in ts:
+            intent=t["composition_intent"]
+            fields(intent, " ".join(policy["intent_fields"]), "ART_COMPOSITION_INTENT_FIELDS")
+            require(intent["family"] in COMPOSITION_FAMILIES and all(note(intent[k]) for k in policy["intent_fields"] if k!="family"), "ART_COMPOSITION_INTENT")
+        require(ts[0]["composition_intent"]["family"] != ts[1]["composition_intent"]["family"], "ART_COMPOSITION_ALTERNATIVES_SAME_FAMILY")
     if skills:
         a,b=ts
         require(sum(not _near_same(a["knowledge_basis"][k],b["knowledge_basis"][k]) for k in a["knowledge_basis"])>=len(a["knowledge_basis"])//2
@@ -408,19 +532,21 @@ def accept_art_exploration(packet,response):
             and not _near_same(ts[0]["concept"],ts[1]["concept"])
             and sum(not _near_same(ts[0][k],ts[1][k]) for k in CONCEPT_AXES)>=2,"ART_CONCEPT_INSUFFICIENT_DISTINCTION")
     return seal({"state":"ART_EXPLORATION_ACCEPTED","request_sha256":packet["sha256"],
-                 "response":response,"selected":None,"layers_generated":False,"effect_authority":False})
+                 "response":response,"selected":None,"layers_generated":False,"effect_authority":False,
+                 **({"composition_policy": deepcopy(p["composition_policy"])} if "composition_policy" in p else {})})
 
 def request_art_selection(strategy,identity,exploration):
     require(isinstance(exploration,dict) and isinstance(exploration.get("payload"),dict),"ART_EXPLORATION_REQUIRED")
     skills=_skills_exploration(exploration)
-    expected=accept_art_exploration(request_art_exploration(strategy,identity,skills=skills),exploration["payload"].get("response"))
+    expected=accept_art_exploration(request_art_exploration(strategy,identity,skills=skills,prior_families=exploration["payload"].get("composition_policy",{}).get("prior_families")),exploration["payload"].get("response"))
     require(exploration==expected,"ART_EXPLORATION_DRIFT")
     if skills:
         base=request_art_selection(strategy,identity,_legacy_exploration_view(strategy,identity,exploration))["payload"]
         guides=_skill_guides()
         return seal({**base,"schema":"SALY_ART_SELECTION_REQUEST_V3","exploration":exploration,
             "knowledge":request_art_concept(strategy,identity)["payload"]["knowledge"],**guides,
-            "instruction":base["instruction"]+"\n"+SKILL_SELECTION,
+            "instruction":base["instruction"]+"\n"+SKILL_SELECTION+
+                ("\nCompara la comprensión inicial, la relación texto-imagen y las familias. Si la familia aparece en antecedentes, explica por qué repetirla aporta algo al objetivo; si no, elige otra." if "composition_policy" in exploration["payload"] else ""),
             "response_fields":base["response_fields"]+["anti_pattern_check"]})
     return seal({"schema":"SALY_ART_SELECTION_REQUEST_V1","role":"NATIVE_GPT_ART_DIRECTOR",
         "strategy":strategy,"identity":identity,"exploration":exploration,
@@ -619,6 +745,21 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
             payload["atlas_always_pertinent"]=list(ATLAS_ALWAYS_PERTINENT)
             payload["skill_accounting_contract"]=SKILL_BLUEPRINT_CONTRACT
             payload["instruction"] += "\n"+SKILL_BLUEPRINT
+        policy=concept_decision["payload"].get("exploration_receipt",{}).get("payload",{}).get("composition_policy")
+        if policy is not None:
+            payload["composition_policy"]=deepcopy(policy)
+            payload["response_fields"] += ["composition_plan"]
+            if "art_direction" in identity:
+                payload["instruction"] += ("\nRespeta identity.art_direction (fuente única v0.4.9). Elige backdrop_role "
+                    "de sus cuatro roles admitidos. El texto sobre fotografía es opcional; no añadas copy para rellenar zonas.")
+            if "advertising_palette" in identity:
+                payload["instruction"] += "\n"+identity["advertising_palette"]["instruction"]+(
+                    " Elige backdrop_role de identity.advertising_palette.backdrop_roles. "
+                    "El texto sobre fotografía es opcional; no añadas copy para rellenar zonas.")
+            payload["instruction"] += ("\nComposición publicitaria: construye la familia elegida conforme a sus rasgos observables. No fijes una rejilla de título, fotografía y pie por costumbre. "
+                 "En composition_plan declara family, first_read, text_image_relation y overlays: por cada capa de texto, CTA o logo que cruce una escena, "
+                 "declara scene_layers (IDs ordenados), contrast_plan y focal_clearance concretos. No cubras texto con la escena. Reserva espacio negativo natural o soporte tonal legible; "
+                 "mantén el sujeto focal despejado. Un CTA editorial, franja o contorno es válido si favorece el medio. No conviertas la pieza en una interfaz. Si no hay cruces, overlays es {}.")
         payload["instruction"] += "\nLa selección ya está fijada. Desarrolla solo concept_decision.selected_concept. Conserva literalmente concept, exploration, los territorios y selección de artistic_vision. No maquetes la alternativa descartada. Justifica cada dimensión por su función específica."
     return seal(payload)
 
@@ -652,8 +793,12 @@ def accept_blueprint(packet, response, strategy, identity):
         admitted = [{**deepcopy(by_id[k]), "reported_use": v} for k,v in sorted(use.items())]
         if "concept_decision" in p:
             verify_concept_blueprint(p["concept_decision"],response)
-    backdrop_roles = identity.get("art_direction", {}).get("backdrop_roles", ("white", "tech"))
-    require(response["backdrop_role"] in backdrop_roles, "BLUEPRINT_BACKDROP")
+    # The registered manifest takes precedence; only earlier V4 snapshots
+    # retain their explicitly pinned historical projection.
+    backdrops=identity.get("art_direction",{}).get("backdrop_roles")
+    if backdrops is None:
+        backdrops=identity.get("advertising_palette",{}).get("backdrop_roles",("white","tech")) if "composition_policy" in p else ("white","tech")
+    require(response["backdrop_role"] in backdrops, "BLUEPRINT_BACKDROP")
     brief = strategy["brief"]
     copy_keys = set(brief) - {"objective", "audience"}
     staged="producer_projection_contract" in p
@@ -727,6 +872,7 @@ def accept_blueprint(packet, response, strategy, identity):
     accounting=None
     if "skill_accounting_contract" in p:
         accounting=validate_skill_accounting(response,p)
+    composition_check=validate_ad_composition(response,p) if "composition_policy" in p else None
     if staged:
         projection=validate_staged_composition(response,p["direction_fields"])
         # Legacy hierarchy remains the component coverage index. Explicit reading
@@ -751,6 +897,8 @@ def accept_blueprint(packet, response, strategy, identity):
         artifact["producer_projection"]=projection
     if accounting is not None:
         artifact["skill_accounting"]=accounting
+    if composition_check is not None:
+        artifact["composition_check"]=composition_check
     if enriched:
         artifact.update(effective_request=deepcopy(packet), artistic_vision=deepcopy(vision),
                         admitted_sources=admitted, source_use_status="AUTHOR_REPORTED_NOT_INDEPENDENTLY_VERIFIED",
@@ -812,11 +960,30 @@ def request_blueprint_review(artifact, *, attempt_context=None, specialized=Fals
             payload["instruction"] += "\n" + effective["cta_treatment_contract"]["instruction"] + "\nEvalúa ADVERTISING_CTA contra este contrato explícito actual; no contra el límite histórico de radio 14px. Valida pertinencia, contraste previsto y consistencia del tratamiento."
     else:
         require("anti_pattern_ai" not in p.get("effective_request", {}).get("payload", {}), "ANTI_AI_SPECIALIZED_REVIEW_REQUIRED")
+    if "composition_check" in p:
+        require(specialized,"ART_COMPOSITION_SPECIALIZED_REVIEW_REQUIRED")
+        if "advertising_palette" in p["identity"]:
+            payload["instruction"] += ("\nJuzga el color según identidad.advertising_palette: propósito semántico, "
+                "reconocimiento de SALY, contraste de texto/acción/logo y competencia focal. "
+                "No penalices cantidad de colores, proporciones o fondo oscuro por sí mismos; tampoco exijas lima ni secundarios por cuota.")
+        payload["composition_check"]=deepcopy(p["composition_check"])
+        payload["composition_plan"]=deepcopy(p["art_response"]["composition_plan"])
+        payload["composition_questions"]={"first_read":"¿Qué entiende un trabajador sin contexto de un vistazo? ¿Identifica oferta, acción y elegibilidad?",
+            "text_image_relation":"¿La imagen aporta significado o solo decora? ¿Texto e imagen trabajan juntos sin repetirse?",
+            "focal_competition":"¿Hay foco único, jerarquía y respiración? Evalúa el ruido y la relación entre elementos.",
+            "slide_pattern":"¿Parece una presentación o interfaz por franjas o cajas? Si esta estructura es pertinente, justifícala por el mensaje.",
+            "mobile_legibility":"¿Son legibles mensaje y condiciones a ancho móvil simulado? Revisa contrastes previstos y áreas que se cruzan.",
+            "repetition":"¿La familia coincide con antecedentes aportados? Si sí, ¿existe una razón comunicativa concreta? Si no hay antecedentes, no afirmes diversidad histórica."}
+        payload["response_fields"] += ["composition_review"]
+        payload["instruction"] += ("\nResponde composition_review con las seis claves de composition_questions; por cada una usa status, layer_ids, evidence, action; "
+             "PASS, ADJUST o NOT_ASSESSABLE. Es una hipótesis de lectura rápida sobre el plano, no una prueba de cinco segundos con personas. "
+             "Ayúdate de la relación texto-imagen: si se pierde comprensión o hay estructura de diapositiva injustificada, ADJUST. "
+             "Si hay repetición, exige evidencia de necesidad específica o ADJUST. Si falta historial, evalúa solo diversidad de las alternativas y declara el límite.")
     return seal(payload)
 
 def accept_blueprint_review(artifact, packet, response, *, attempt_context=None, specialized=False):
     require(packet == request_blueprint_review(artifact, attempt_context=attempt_context, specialized=specialized), "BLUEPRINT_REVIEW_PACKET_DRIFT")
-    fields(response, "schema request_sha256 criteria", "BLUEPRINT_REVIEW_FIELDS")
+    fields(response, " ".join(packet["payload"]["response_fields"]), "BLUEPRINT_REVIEW_FIELDS")
     schema = "SALY_BLUEPRINT_SPECIALIZED_REVIEW_RESPONSE_V2" if specialized else "SALY_BLUEPRINT_PREVENTIVE_REVIEW_RESPONSE_V1"
     require(response["schema"] == schema
             and response["request_sha256"] == packet["sha256"], "BLUEPRINT_REVIEW_BINDING")
@@ -836,6 +1003,21 @@ def accept_blueprint_review(artifact, packet, response, *, attempt_context=None,
                 and len(ids) == len(set(ids)), "BLUEPRINT_REVIEW_LAYER_REF:" + name)
         # A material adjustment must reference actual layers, not merely a preference.
         require(specialized or row["status"] != "ADJUST" or bool(ids), "BLUEPRINT_REVIEW_ADJUST_EVIDENCE:" + name)
+    if "composition_questions" in packet["payload"]:
+        extra=response["composition_review"]
+        fields(extra," ".join(COMPOSITION_REVIEW),"ART_COMPOSITION_REVIEW_COVERAGE")
+        for key,lens in COMPOSITION_REVIEW.items():
+            row=extra[key]
+            fields(row,"status layer_ids evidence action","ART_COMPOSITION_REVIEW_FIELDS")
+            require(row["status"] in ("PASS","ADJUST","NOT_ASSESSABLE") and note(row["evidence"]) and note(row["action"])
+                    and isinstance(row["layer_ids"],list) and all(isinstance(i,str) and i in layer_ids for i in row["layer_ids"])
+                    and len(row["layer_ids"])==len(set(row["layer_ids"])) and bool(row["layer_ids"]),"ART_COMPOSITION_REVIEW_EVIDENCE:"+key)
+            current=criteria[lens]
+            order={"PASS":0,"NOT_ASSESSABLE":1,"ADJUST":2}
+            current["status"]=max(current["status"],row["status"],key=order.get)
+            current["layer_ids"]=sorted(set(current["layer_ids"]+row["layer_ids"]))
+            current["evidence"] += "; "+key+": "+row["evidence"]
+            current["action"] += "; "+key+": "+row["action"]
     adjustments = [k for k, v in criteria.items() if v["status"] == "ADJUST"]
     missing = [k for k, v in criteria.items() if v["status"] == "NOT_ASSESSABLE"]
     state = "RETURN_TO_ART_DIRECTION" if adjustments else "REVIEW_INCOMPLETE" if missing else "BLUEPRINT_REVIEW_PASS"
@@ -970,6 +1152,8 @@ def bind_identity_snapshot(artifact, strategy, identity, *, preventive_review=No
         result.update(artistic_vision=deepcopy(p["artistic_vision"]), effective_request=deepcopy(p["effective_request"]),
                       admitted_sources=deepcopy(p["admitted_sources"]), source_use_status=p["source_use_status"],
                       native_resource_requests=deepcopy(p["native_resource_requests"]))
+    if "composition_check" in p:
+        result["composition"]={"check":deepcopy(p["composition_check"]),"plan":deepcopy(p["art_response"]["composition_plan"])}
     if preventive_review is not None:
         result["preventive_review"] = deepcopy(preventive_review)
     if checked_cycle is not None:

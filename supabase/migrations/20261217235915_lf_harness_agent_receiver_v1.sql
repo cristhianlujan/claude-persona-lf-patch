@@ -17,14 +17,14 @@ END $authority$;
 DO $preflight$
 DECLARE drift jsonb;
 BEGIN
- -- Exact production predecessors, read from pg_proc.prosrc (2026-12-18 UTC).
+ -- Exact production predecessors, read from pg_proc.prosrc (2026-12-21 UTC).
  -- Collect every drift/missing function before any candidate write.
  WITH expected(signature,expected_sha256) AS (VALUES
    ('private.fn_lf_harness_lease_guard_v1()','af28f192e1d9db924c46f412d511f20f50eaeb86568e482beb70ddee68697dad'),
    ('private.lf_execution_lane_v1(text)','6ef0a73a39eb58c4b8e384564cadf76aab09b23a1919cb28f3566bc75fdb1e1f'),
-   ('public.lf_execution_owner_declare_v1(text,text,text)','9f9ac66a4ca9aebadbab9ebf96c9309d9ce1469c4b414e074aa4c332e979731d'),
+   ('public.lf_execution_owner_declare_v1(text,text,text)','ce9d73dad46d463a6b4e138ddc27348827c1f0e2d44777aed754f9b4b037880f'),
    ('public.lf_execution_pin_produce_v1(text,text,text,text,text,jsonb)','d7b39ff8318802ae086bcc3afe7e29d766993621beb471df7a2c2121c97eb2d0'),
-   ('public.lf_harness_dispatch_claim_v1(text,text)','94395e004672b016b31982d3127f1817594dcc82c847dddf5f41eb02008a0580')
+   ('public.lf_harness_dispatch_claim_v1(text,text)','7d5163208a7105e75887477fbbec54653d587fc0505472e51a2cf22024b674c6')
  ), observed AS (
   SELECT e.*,encode(sha256(convert_to(p.prosrc,'UTF8')),'hex') AS observed_sha256
   FROM expected e LEFT JOIN pg_proc p ON p.oid=to_regprocedure(e.signature)
@@ -155,21 +155,29 @@ CREATE OR REPLACE FUNCTION private.lf_p5_dispatch_claim_v1(p_lane text, p_owner 
  SECURITY DEFINER
  SET search_path TO 'pg_catalog'
 AS $function$
-DECLARE d private.lf_harness_dispatch_v1; plan jsonb; order0 jsonb; out0 jsonb;
+DECLARE d private.lf_harness_dispatch_v1; plan jsonb; order0 jsonb; out0 jsonb; execution_status text;
 BEGIN
  IF p_owner IS NULL OR p_owner !~ '^[A-Za-z0-9:._#-]{3,160}$' THEN RETURN jsonb_build_object('outcome','BLOCKED','code','DISPATCH_OWNER_INVALID'); END IF;
  SELECT q.* INTO d FROM private.lf_harness_dispatch_v1 q
- WHERE q.status='QUEUED' AND (p_lane IS NULL OR q.lane=p_lane)
+ JOIN public.lf_operation_execution e ON e.execution_id=q.execution_id
  AND ((p_external AND q.execution_id=p_execution_id AND private.lf_p5_enrolled_v1(q.execution_id))
    OR (NOT p_external AND NOT coalesce(private.lf_p5_enrolled_v1(q.execution_id),false)))
- AND coalesce(private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,state}','')<>'BLOCKED'
+ WHERE q.status='QUEUED' AND (p_lane IS NULL OR q.lane=p_lane)
+ AND (e.status IS DISTINCT FROM 'IN_PROGRESS' OR (coalesce(private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,state}','')<>'BLOCKED'
  AND (coalesce(private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,state}','')<>'DISPATCHED'
    OR (private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,carrier,owner}'=p_owner
       AND private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,carrier,lane}'=q.lane
       AND private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,carrier,dispatch_id}'=q.dispatch_id::text
-      AND (private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,deadline}')::timestamptz>clock_timestamp()))
- ORDER BY q.dispatch_id LIMIT 1 FOR UPDATE OF q SKIP LOCKED;
+      AND (private.lf_d07_ci_latest_v1(q.execution_id,q.cursor_step)#>>'{order,deadline}')::timestamptz>clock_timestamp()))))
+ ORDER BY q.dispatch_id LIMIT 1 FOR UPDATE OF e,q SKIP LOCKED;
  IF NOT FOUND THEN RETURN jsonb_build_object('outcome','EMPTY'); END IF;
+ -- Execution and dispatch are both locked; reconcile the stale queue row, not the execution.
+ SELECT e.status INTO STRICT execution_status FROM public.lf_operation_execution e WHERE e.execution_id=d.execution_id;
+ IF execution_status IS DISTINCT FROM 'IN_PROGRESS' THEN
+  UPDATE private.lf_harness_dispatch_v1 SET status='SUPERSEDED',closed_at=clock_timestamp() WHERE dispatch_id=d.dispatch_id;
+  RETURN jsonb_build_object('outcome','BLOCKED','code','FRESHNESS_INVALIDATION_DISPATCH_EXECUTION_NOT_IN_PROGRESS',
+    'action','Reconciliar estado y cursor por el ciclo de vida vigente; no reclamar el despacho cerrado.','execution_id',d.execution_id,'dispatch_id',d.dispatch_id,'execution_status',execution_status,'dispatch_status','SUPERSEDED');
+ END IF;
  -- A queued item may predate the new guard. Recheck before claiming.
  IF public.lf_execution_continuation_decide_v1(d.execution_id)->>'code'='HISTORICAL_ADMISSION_EVIDENCE_REQUIRED' THEN
   UPDATE private.lf_harness_dispatch_v1 SET status='SUPERSEDED',closed_at=clock_timestamp() WHERE dispatch_id=d.dispatch_id;
@@ -366,6 +374,38 @@ BEGIN
   RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_ADMITTED'); END IF;
  IF private.lf_p5_enrolled_v1(p_execution_id) THEN RETURN jsonb_build_object('outcome','BLOCKED','code','IDEMPOTENCY_CONCURRENCY_P5_RECEIVER_ACTIVE','action','Use the enrolled receiver binding; no owner transfer.'); END IF;
  cur := private.lf_execution_lane_v1(p_execution_id);
+ IF e.operation_code='EJECUCION_PERFIL_LF'
+    AND e.manifest->>'profile_native_execution_identity'='GITHUB_OIDC_RUN_ID_V1'
+    AND e.manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1' THEN
+   DECLARE pinned private.lf_execution_pins_v1%ROWTYPE; caller_stack text;
+   BEGIN
+     pinned:=private.lf_execution_pin_current_v1(p_execution_id,'OWNER_LANE');
+     IF cur IS DISTINCT FROM p_lane OR e.manifest->>'executor_mode' IS DISTINCT FROM p_lane
+        OR p_owner IS DISTINCT FROM e.execution_id THEN
+       RETURN jsonb_build_object('outcome','BLOCKED','code','OWNER_ALREADY_DECLARED',
+         'action','Use the same admitted execution and its manifest lane.');
+     END IF;
+     IF pinned.seq IS NOT NULL THEN
+       IF pinned.pin_key IS DISTINCT FROM p_lane OR pinned.pin_payload->>'owner' IS DISTINCT FROM p_owner
+          OR pinned.pin_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(jsonb_build_object('lane',p_lane,'owner',p_owner)) THEN
+         RETURN jsonb_build_object('outcome','BLOCKED','code','OWNER_ALREADY_DECLARED',
+           'action','Reconcile the original owner pin without replacing it.');
+       END IF;
+     ELSE
+       GET DIAGNOSTICS caller_stack = PG_CONTEXT;
+       IF split_part(caller_stack,chr(10),2) !~ '^PL/pgSQL function (public[.])?lf_profile_execution_begin_from_handoff_v1[(]'
+          OR e.created_by_execution_id IS DISTINCT FROM p_owner
+          OR EXISTS(SELECT FROM public.lf_operation_execution_steps x
+            WHERE x.execution_id=p_execution_id AND x.step_id<>'init_execution') THEN
+         RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_ADMITTED',
+           'action','Use fresh GATE2 admission. Do not backfill an existing execution.');
+       END IF;
+       -- Fall through to the existing E1 insert under the existing execution lock.
+       cur:=NULL;
+     END IF;
+   END;
+ END IF;
+
  IF cur=p_lane THEN RETURN jsonb_build_object('outcome','DECLARED','lane',cur,'idempotent',true); END IF;
  IF cur IN ('GPT_NATIVE','CLAUDE_NATIVE','TRAIN') THEN
   RETURN jsonb_build_object('outcome','BLOCKED','code','OWNER_ALREADY_DECLARED','lane',cur); END IF;
@@ -612,4 +652,98 @@ END $$;
 REVOKE ALL ON FUNCTION public.lf_harness_agent_result_v1(text,text,text,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.lf_harness_agent_result_v1(text,text,text,jsonb,jsonb) TO service_role;
 
+DO $learning$
+DECLARE
+ tr text; item jsonb; receipt jsonb; code0 text; expected text;
+ records jsonb := $lessons$[
+  {
+    "consumer_role": [
+      "GPT_NATIVE",
+      "CLAUDE_NATIVE"
+    ],
+    "lote_origen": "HARNESS-P5B-20261221",
+    "root_cause_family": "R5_EROSION_PROCESO",
+    "categoria": "CONTRATO",
+    "severidad": "Medium",
+    "lifecycle_phase": "VALIDATION",
+    "detectability": "LOUD_EARLY",
+    "source_context": "Frente 11, calificación aislada de P5b sobre c17912e1",
+    "pr": "#6083",
+    "codigo": "HARNESS-P5B-CLAIM-PRESERVATION-001",
+    "titulo": "Preservar simultáneamente C2a y la exclusión P5",
+    "patron": "P5B_CLAIM_PRESERVATION",
+    "descripcion": "Preservar simultáneamente C2a y la exclusión P5",
+    "causa_raiz": "Al sustituir el cuerpo del claim durante la sincronización local se perdió el predicado de inscripción.",
+    "prevencion": "Aplicar la selección P5 sobre el claim vigente con bloqueo de ejecución y despacho. Probar a la vez el acceso externo, el general y los terminales.",
+    "validacion": "PG17.9 P5B_RECEIVER_LEGACY_ISOLATION falló con dos WAIT. Al restaurar el predicado, P5B_RECEIVER_PG17_PASS y paridad D07.",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6083",
+    "evidencia": "PG17.9 P5B_RECEIVER_LEGACY_ISOLATION falló con dos WAIT. Al restaurar el predicado, P5B_RECEIVER_PG17_PASS y paridad D07."
+  },
+  {
+    "consumer_role": [
+      "GPT_NATIVE",
+      "CLAUDE_NATIVE"
+    ],
+    "lote_origen": "HARNESS-P5B-20261221",
+    "root_cause_family": "R5_EROSION_PROCESO",
+    "categoria": "CONTRATO",
+    "severidad": "Medium",
+    "lifecycle_phase": "VALIDATION",
+    "detectability": "LOUD_EARLY",
+    "source_context": "Frente 11, calificación aislada de P5b sobre c17912e1",
+    "pr": "#6083",
+    "codigo": "HARNESS-P5B-LAST-RESERVATION-001",
+    "titulo": "Doble reserva del último intento heredado",
+    "patron": "P5B_LAST_RESERVATION",
+    "descripcion": "Doble reserva del último intento heredado",
+    "causa_raiz": "Dos sesiones de la misma ejecución comprobaron NOT EXISTS antes de que la primera reserva fuera visible.",
+    "prevencion": "Serializar la reserva por ejecución y releer el saldo tras adquirir el bloqueo. Mantener la prueba con el primer INSERT sin confirmar.",
+    "validacion": "PG17.9 test_program_budget_in_external_pase_port con dos intentos heredados. Ambas sesiones devolvieron recibo y quedaron dos pines native-external-repair:3.",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6083",
+    "evidencia": "PG17.9 test_program_budget_in_external_pase_port con dos intentos heredados. Ambas sesiones devolvieron recibo y quedaron dos pines native-external-repair:3."
+  }
+]$lessons$::jsonb;
+BEGIN
+ SELECT execution_id INTO STRICT tr FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+   AND e.target_repo='cristhianlujan/claude-persona-lf-patch'
+   AND e.target_code ~ '^[0-9]{14}_lf_harness_agent_receiver_v1$'
+   AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+   AND e.manifest->>'producer'='lf-migration-merge-train'
+   AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
+ IF public.lf_router_downstream_authority_validate_v1(tr)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+ THEN RAISE EXCEPTION 'GOVERNANCE_APPROVAL_P5B_EKB_TRAIN_REQUIRED' USING HINT='Recover the authorized Train execution for this migration.'; END IF;
+
+
+ FOR item IN SELECT r FROM jsonb_array_elements(records) r ORDER BY r->>'codigo'
+ LOOP
+   code0:=item->>'codigo';
+   expected:='NEW_ERROR';
+   PERFORM pg_advisory_xact_lock(hashtextextended('lf-pipeline-ekb:'||code0,0));
+   -- El evento de la misma fuente prueba entrega previa, aun si otra
+   -- recurrencia actualizó posteriormente source_ref en la ficha.
+   IF NOT EXISTS (SELECT 1 FROM public.lf_eventos ev
+     WHERE ev.entidad_tipo='LF_PIPELINE_EKB' AND ev.entidad_codigo=code0
+       AND ev.payload->>'producer'='LF_PIPELINE_EKB_WRITER_V1'
+       AND ev.payload->>'source_ref'=item->>'source_ref') THEN
+     receipt:=public.lf_write_pipeline_ekb_v1('ESCRITURA_BASE_CONOCIMIENTO_LF',item,tr);
+     IF receipt->>'classification' IS DISTINCT FROM expected
+        OR receipt#>>'{readback,codigo}' IS DISTINCT FROM code0
+        OR receipt#>>'{readback,source_ref}' IS DISTINCT FROM item->>'source_ref'
+        OR receipt->>'event_id' IS NULL
+     THEN RAISE EXCEPTION 'GOVERNANCE_APPROVAL_P5B_EKB_WRITER_REJECTED:%',code0
+       USING HINT='Reconciliar la ocurrencia con el recibo del escritor antes de reintentar.'; END IF;
+   END IF;
+   IF (SELECT count(*) FROM public.lf_error_knowledge k
+       JOIN public.lf_eventos ev ON ev.entidad_codigo=k.codigo AND ev.entidad_tipo='LF_PIPELINE_EKB'
+       WHERE k.codigo=code0 AND upper(k.estado) IN ('ACTIVO','ACTIVE')
+         AND strpos(k.evidencia,item->>'evidencia')>0
+         AND ev.payload->>'classification'=expected
+         AND ev.payload->>'producer'='LF_PIPELINE_EKB_WRITER_V1'
+         AND ev.payload->>'source_ref'=item->>'source_ref'
+         AND ev.payload->>'acceptance_declared'='false')<>1
+   THEN RAISE EXCEPTION 'API_DATA_CONTRACT_P5B_EKB_READBACK_FAILED:%',code0
+     USING HINT='Verificar ficha activa, evidencia y evento único para esta fuente.'; END IF;
+ END LOOP;
+END $learning$;
 COMMIT;

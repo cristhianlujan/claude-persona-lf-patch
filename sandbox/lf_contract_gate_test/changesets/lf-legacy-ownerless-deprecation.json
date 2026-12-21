@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-legacy-ownerless-deprecation",
+  "paths": {
+    "sandbox/lf_contract_gate_test/changesets/lf-legacy-ownerless-deprecation.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/ownerless_pg17.sql": "RUNTIME_TESTING",
+    "supabase/migrations/20261221205147_lf_legacy_ownerless_deprecation_v1.sql": "MIGRATION"
+  }
+}

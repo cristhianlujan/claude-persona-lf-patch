@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-profile-renewal-owner-6231",
+  "paths": {
+    "supabase/migrations/20261221063000_lf_profile_governance_apply_owner_ef09e8486407bf91.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-renewal-owner-6231.json": "CHANGESET_MANIFEST"
+  }
+}
