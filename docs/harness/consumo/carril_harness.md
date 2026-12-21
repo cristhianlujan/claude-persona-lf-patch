@@ -975,3 +975,9 @@ GATE2 · BEGIN y continuación usan `withVerifiedRpc`. La llamada de servicio a 
 **C3.** Propuestas CAMBIO con plazo cero en #6290, #6291, #6292 y #6293. Solo promover con juicio independiente y hash vigente. Verificar publicada_desde y exigible_desde tras publicar.
 
 **C4.** EXEC-SKILL-9C74393523F60453, contract_judge. D06 seq 53 → 60 OFFERED → 61 DISPATCHED → 62 reintento → 63 STEP_REVALIDATED. Despacho 8899 DONE, 1/3 consumido. La hija cerró CONTROLLED_READ_ONLY_PASS. Acredita reparación del resultado durable y no un PASS normativo. Evidencia en [#6045](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7860748145).
+
+### 1.13 C2a
+
+Candidato #6109. El Train y cada tick habilitado cierran como SUPERSEDED los despachos QUEUED o CLAIMED cuya ejecución ya salió de IN_PROGRESS. El claim general devuelve BLOCKED con código y acción si encuentra uno antes del tick. No concede lease. El claim exacto y la caducidad ordinaria se conservan.
+
+Tras el Train, comprobar closed_at de 8865 y 8999 y ausencia de despachos abiertos de ejecuciones terminales. Solo las escaladas 1–7 se retiran por lf_execution_mark_abandoned_v1 con recibo en resolution_evidence. Si cambia el titular, el progreso o la identidad, revisar el cursor tras el rollback. La escalada 8 queda fuera.

@@ -11,14 +11,14 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None):
+def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None, terminal_claim=None):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence)
+    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim)
 
 
-def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None):
+def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None, terminal_claim=None):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -64,6 +64,11 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         if live_validation is None:
             raise RuntimeError('P2C_P4_PREDECESSOR_REQUIRED')
         runpy.run_path(str(native.parents[1] / 'nucleo_ci/d06_ci_wait_age_pg17.py'))['qualify'](root, query, wait_age, replay_inputs)
+    terminal_before=None
+    if terminal_claim is not None:
+        import runpy
+        terminal_before=runpy.run_path(str(native.parents[1] / "nucleo_ci/c2a_claim_pg17.py"))["qualify"](
+            root,cmd,query,terminal_claim,lambda r,q: qualify_owner_dispatch(r,q,exact_claim))
     if recorded_step is not None:
         # R50439933305: the A2 campaign mutates Núcleo budget and deadline.
         # Compare on sibling clones (existing P5a oracle), never restore a
@@ -89,6 +94,10 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         print("D07_A3_CI_PARITY_PASS exact_owner_before_equals_after=true",flush=True)
     else:
         after=qualify_owner_dispatch(root,query,exact_claim)
+    if terminal_before is not None:
+        if terminal_before!=after:
+            raise RuntimeError("C2A_D07_GENERAL_CLAIM_DRIFT "+json.dumps({"before":terminal_before,"after":after}))
+        print("C2A_D07_GENERAL_CLAIM_PARITY "+json.dumps({"before":terminal_before,"after":after}),flush=True)
     if agent_migration is not None:
         if before != after:
             raise RuntimeError("P5A_DISPATCH_CLAIM_DRIFT "+json.dumps({"before":before,"after":after}))
