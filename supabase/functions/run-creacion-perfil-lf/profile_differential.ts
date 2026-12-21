@@ -21,7 +21,15 @@ function gaps(p:Data):string[] {
 }
 export async function measuredInputs(ex:Data, contract:Data, selection:Data,
     gh:(path:string)=>Promise<any>) {
-  const cfg=contract?.allowed?.differential_inputs, rev=ex.manifest.initial_main_revision;
+  const policy=contract?.allowed?.differential_inputs, rev=ex.manifest.initial_main_revision;
+  const slug=selection.profile_slug;
+  if(typeof slug!=="string" || !/^[a-z0-9][a-z0-9_]*$/.test(slug))return null;
+  // Expand only policy paths. BEGIN and the DB candidate resolver check catalog ownership.
+  const expand=(path:string)=>path.replaceAll("{slug}",slug);
+  const catalog=policy?.target_source==="ACTIVE_PROFILE_CATALOG";
+  const cfg=catalog ? {...policy,target:ex.target_code,
+    rules:policy.rules.map((r:Data)=>({...r,prefixes:r.prefixes.map(expand)})),
+    test_only_prefixes:policy.test_only_prefixes.map(expand)} : policy;
   const intent=selection.measured_patch, proof=selection.proof;
   if (!cfg || cfg.target!==ex.target_code || !git.test(rev) || !hex.test(contract.contract_sha) ||
       contract.contract_sha!==ex.manifest.contract_sha || intent?.mode!==mode ||
@@ -47,6 +55,8 @@ export async function measuredInputs(ex:Data, contract:Data, selection:Data,
   const [files,external]=await Promise.all([listing(root.slice(0,-1)),Promise.all(extras.map(async p=>{
     const leaf=p.replace(/\/$/,""), dir=leaf.slice(0,leaf.lastIndexOf("/"));
     const hit=(await listing(dir)).find(([path])=>path===p);
+    if(!hit && catalog && policy.optional_test_prefixes?.map(expand).includes(p))
+      return [p,"ABSENT"] as [string,string]; // parent listing succeeded in full
     if(!hit)throw Error("DEPENDENCY_NOT_FOUND:"+p);
     return hit;
   }))]);
@@ -82,7 +92,7 @@ export function work(step:string,slug:string,unmet:string[]):Data {
 }
 export function evaluateBuild(step:string,sel:Data,decision:Data,candidate:any,worker=work):Data {
   const unmet=gaps(sel.proof),slug=sel.profile_slug;
-  if(!/^[a-z][a-z0-9_]*$/.test(slug)||sel.measured_patch?.mode!==mode||decision.decision!=="UPDATE"||
+  if(!/^[a-z0-9][a-z0-9_]*$/.test(slug)||sel.measured_patch?.mode!==mode||decision.decision!=="UPDATE"||
       decision.evolution_mode!=="PATCH"||decision.scope_expansion_context||decision.profile_assessment_sha256!==sel.profile_assessment_sha256)
     throw Error("RECHECK_MEASURED_PATCH");
   const artifact=candidate ? candidate.evidence_payload : worker(step,slug,unmet);
