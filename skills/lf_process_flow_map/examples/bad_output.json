@@ -1,0 +1,11 @@
+{
+  "status": "BLOCKED_SCOPE",
+  "no_write": true,
+  "production_verified": false,
+  "source_refs": [],
+  "screens": [],
+  "transitions": [],
+  "findings": [
+    "LF read-only only"
+  ]
+}

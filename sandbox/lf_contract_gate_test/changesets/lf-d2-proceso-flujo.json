@@ -1,7 +1,7 @@
 {
   "solution_ref": "lf-d2-proceso-flujo",
   "paths": {
-    "supabase/migrations/20261219030720_lf_nucleo_proceso_flujo_v1.sql": "MIGRATION",
+    "supabase/migrations/20261221125219_lf_nucleo_proceso_flujo_v1.sql": "MIGRATION",
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/d2_flujo_pg17.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/d2_corregir.json": "RUNTIME_TESTING",

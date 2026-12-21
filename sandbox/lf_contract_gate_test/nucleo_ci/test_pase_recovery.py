@@ -36,9 +36,9 @@ HEAD_SHA: {head}
 ##[endgroup]
 Traceback (most recent call last):
   File "<stdin>", line 3, in <module>
-  File "scripts/lf_profile_native_resume.py", line 2174, in from_environment
+  File "scripts/lf_profile_native_resume.py", line 2181, in from_environment
     return cls()
-  File "scripts/lf_profile_native_resume.py", line 2219, in __init__
+  File "scripts/lf_profile_native_resume.py", line 2226, in __init__
     raise ValueError("NATIVE_ISSUE_EVENT_BINDING_INVALID") from None
 ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
 ##[error]Process completed with exit code 1.
@@ -46,7 +46,7 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
         read=lambda path:(p.ROOT/path).read_text(encoding="utf-8")
         check=m["native_tracking_bootstrap_failure"]
         self.assertTrue(check(trace,read,run,job,7))
-        for bad in ("",trace+trace,trace.replace("2174","2175"),trace.replace("2219","2220"),trace.replace("HEAD_SHA","OTHER"),
+        for bad in ("",trace+trace,trace.replace("2181","2182"),trace.replace("2226","2227"),trace.replace("HEAD_SHA","OTHER"),
                     trace.replace("TRACKING_ISSUE:","TRACKING_ISSUE: 4"),
                     trace.replace("return cls()","return other()"),trace.replace("exit code 1","exit code 0"),
                     trace.replace("ValueError:","RuntimeError:"),trace.split("##[error]")[0]):

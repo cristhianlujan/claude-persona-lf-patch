@@ -1,0 +1,108 @@
+{
+  "schema": "LF_PROFILE_RUNTIME_BINDING_V1",
+  "profile_slug": "process_architect",
+  "profile_code": "PERFIL-PROCESS-ARCHITECT-LF",
+  "runtime_schema": {
+    "default": "schemas/output.schema.json",
+    "output_modes": {}
+  },
+  "canonical_validator": {
+    "path": "validators/runtime_output.py",
+    "callable": "validate",
+    "transport": "JSON_FILE_ARGUMENT"
+  },
+  "governance": {
+    "source_first_required": true,
+    "schema_invention_allowed": false,
+    "fail_closed": true,
+    "exact_head_evidence_required": true,
+    "post_update_baseline_required": true
+  },
+  "semantic_utility": {
+    "path": "validators/runtime_output.py",
+    "callable": "evaluate"
+  },
+  "model_context": {
+    "full_source_to_model": false,
+    "required_source_refs": [
+      "profiles/process_architect/SKILL.md"
+    ],
+    "allow_additional_sources": true,
+    "source_projection": {
+      "mode": "MARKDOWN_SECTIONS",
+      "include_sections": [
+        "Purpose",
+        "Required inputs",
+        "Workflow",
+        "Outputs",
+        "Failure behavior",
+        "Authority limits"
+      ],
+      "max_chars": 10000
+    }
+  },
+  "execution_partition": {
+    "schema": "LF_PROFILE_EXECUTION_PARTITION_V1",
+    "field_classes": {
+      "status": "HYBRID",
+      "business": "HYBRID",
+      "process": "SEMANTIC",
+      "scenarios": "HYBRID",
+      "evidence_map": "HYBRID",
+      "risks": "SEMANTIC",
+      "verification_plan": "SEMANTIC",
+      "handoffs": "HYBRID"
+    },
+    "deterministic_materialization": {},
+    "generation_limits": {}
+  },
+  "execution_budget": {
+    "resource_class": "STANDARD",
+    "max_prompt_tokens": 16384,
+    "max_output_tokens": 8192,
+    "min_available_memory_mb": 1024,
+    "max_swap_used_pct": 80
+  },
+  "adversarial_suite": {
+    "schema": "LF_PROFILE_ADVERSARIAL_SUITE_V1",
+    "base_example": "examples/good_output.json",
+    "min_cases": 20,
+    "min_catch_rate": 1,
+    "blank_fields": [
+      "process.objective",
+      "process.owner_role",
+      "process.as_is",
+      "process.nodes[].actor",
+      "process.transitions[].condition",
+      "verification_plan[]",
+      "risks[]"
+    ],
+    "injections": [
+      {
+        "fields": [
+          "evidence_map[].source_ref"
+        ],
+        "phrases": [
+          "external://unverified",
+          "../outside.json",
+          "unknown.json#/missing"
+        ],
+        "match": "exact"
+      }
+    ],
+    "case_duplicate_ids": [
+      {
+        "list": "process.nodes",
+        "key": "id"
+      }
+    ],
+    "valid_controls": [
+      {
+        "name": "Objetivo medible",
+        "set": {
+          "process.objective": "Reducir tiempos de validación sin omitir aprobación."
+        }
+      }
+    ]
+  }
+}
