@@ -868,7 +868,18 @@ def ensure_native_operational_evidence(gh, plan, candidate, state, save, log):
     return preflight_operational(plan["profile_slug"], candidate, plan)
 
 
+def read_native_evidence(data):
+    if isinstance(data, dict) and data.get("transport") == "LF_PROFILE_EVIDENCE_D_V1":
+        codec = runpy.run_path(str(ROOT / "scripts" / "lf_profile_evidence_transport.py"))
+        try:
+            return codec["expand"](data)
+        except ValueError as exc:
+            raise Stop(str(exc)) from exc
+    return data
+
+
 def validate_native_plan(data, slug, code):
+    data = read_native_evidence(data)
     import re
     if (not isinstance(data, dict) or data.get("schema_version") != "LF_PROFILE_UPDATE_NATIVE_PLAN_V1"
             or data.get("mode") not in NATIVE_MODES or data.get("target_code") != code
