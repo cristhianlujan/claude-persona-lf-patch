@@ -294,7 +294,7 @@ El pin de resultado incluye `record.ekb_used` con código, huella y delta. `REVA
 
 El replay PG17 de #6128 reproduce la falta del par de líneas del transporte en una declaración aislada. El adaptador obtiene el par de la evidencia EKB y el gate comprueba el valor independiente. La segunda prueba cubre la orden SQL de #6365 y excluye registros retirados y coincidencias solo por familia. El cierre en producción requiere un recibo nuevo tras el Train.
 
-Aprendizajes pendientes de PRE_EKB_GATE y del escritor gobernado con ejecución real y readback (#6045, grupo 07)
+Aprendizajes incluidos en la misma migración con PRE_EKB_GATE y escritor gobernado. Pendientes de Train y readback productivo (#6045, grupo 07)
 
 - Error D07-EKB-PLAN-OMISSION-001. El resultado del juicio quedaba fuera del plan. Transportar la receta y ligar su huella al delta antes de reservar. Validar con el replay de #6128.
 - Práctica D07-EKB-RECEIPT-DELTA-001. Separar consulta, selección y aplicación revalidada. Leer código, huella y delta del pin de resultado y contrastarlos con la orden y la revalidación.

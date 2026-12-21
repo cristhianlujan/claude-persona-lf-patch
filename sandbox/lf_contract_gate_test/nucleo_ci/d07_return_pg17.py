@@ -274,6 +274,11 @@ def qualify_learning(root,cmd,query):
 def qualify_additional_learning(cmd,query,migration):
     """Qualify the exact additional migration with the already installed writer."""
     body=migration.read_text()
+    group07=migration.name.endswith("_lf_d07_ekb_order_v1.sql")
+    if group07:
+        # Owner order exercised before bootstrap. Exercise its exact learning
+        # block here on the existing clone with the governed EKB writer.
+        body="BEGIN;\n"+body[body.index("DO $learning$"):]
     denied=subprocess.run(cmd,input=body,capture_output=True,text=True,timeout=30)
     if not denied.returncode:
         raise RuntimeError("EKB_ADDITIONAL_UNAUTHORIZED_ACCEPTED")
@@ -297,7 +302,12 @@ def qualify_additional_learning(cmd,query,migration):
     count=query("""SELECT count(*) FROM public.lf_error_knowledge k
         JOIN public.lf_eventos e ON e.entidad_codigo=k.codigo AND e.entidad_tipo='LF_PIPELINE_EKB'
         WHERE k.frecuencia=1 AND e.payload->>'classification'='NEW_ERROR'
-        AND k.codigo LIKE 'HARNESS-%';""").strip()
+        AND k.codigo LIKE :'prefix';""",prefix='D07-%' if group07 else 'HARNESS-%').strip()
+    if group07:
+        if count!='3':
+            raise RuntimeError("D07_EKB_REPLAY_READBACK_FAILED "+count)
+        print("D07_EKB_LEARNING_PG17 records=3 replay=deduplicated missing_gate=rejected",flush=True)
+        return
     if count!='5':
         raise RuntimeError("EKB_ADDITIONAL_REPLAY_READBACK_FAILED "+count)
     print("EKB_ADDITIONAL_PG17 records=5 replay=deduplicated missing_train=rejected missing_gate=rejected",flush=True)

@@ -218,4 +218,137 @@ BEGIN
  RETURN result0;
 END $function$;
 
+DO $learning$
+DECLARE
+ tr text; item jsonb; receipt jsonb; code0 text;
+ records jsonb := $frontajson$[
+  {
+    "categoria": "GOVERNANCE",
+    "severidad": "Medium",
+    "lifecycle_phase": "IMPLEMENTATION",
+    "consumer_role": [
+      "GPT_NATIVE",
+      "CLAUDE_NATIVE"
+    ],
+    "root_cause_family": "R5_EROSION_PROCESO",
+    "detectability": "LOUD_EARLY",
+    "lote_origen": "HARNESS-07-D07",
+    "pr": "#6375",
+    "codigo": "D07-EKB-PLAN-OMISSION-001",
+    "patron": "D07_EKB_GUIDANCE_NOT_FORWARDED",
+    "titulo": "El plan D07 no recibía la receta evaluada",
+    "descripcion": "El juicio tenía coincidencia pero la planificación solo recibía el grafo causal.",
+    "causa_raiz": "La consulta EKB del runner se proyectaba en el registro y omitía el insumo del plan.",
+    "prevencion": "Proyectar prevención y validación aplicables al plan y vincular la selección al delta.",
+    "validacion": "Reproducir una declaración con pin obsoleto, leer el delta del recibo y verificar el resultado.",
+    "source_context": "PR #6375, aprendizaje D07. Evidencia aislada sin publicación.",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/c17912e1ddbef00147592793c0e53fa5103dcae3/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py#L950",
+    "evidencia": "En c17912e1, consult evaluaba coincidencias pero adapter.plan recibía inc, graph y scope sin la receta."
+  },
+  {
+    "categoria": "GOVERNANCE",
+    "severidad": "Medium",
+    "lifecycle_phase": "IMPLEMENTATION",
+    "consumer_role": [
+      "GPT_NATIVE",
+      "CLAUDE_NATIVE"
+    ],
+    "root_cause_family": "R5_EROSION_PROCESO",
+    "detectability": "LOUD_EARLY",
+    "lote_origen": "HARNESS-07-D07",
+    "pr": "#6375",
+    "codigo": "D07-EKB-RECEIPT-DELTA-001",
+    "patron": "D07_EKB_EXACT_REPAIR_READBACK",
+    "titulo": "Práctica de trazabilidad de reparación por receta",
+    "descripcion": "La coincidencia de familia no acredita el uso de una solución.",
+    "causa_raiz": "Un hash del conjunto consultado no identifica qué entrada guio la reparación.",
+    "prevencion": "Conservar el código de la entrada exacta y su huella junto con el delta y releer el pin de resultado.",
+    "validacion": "Comparar el recibo con la selección y comprobar por separado la revalidación y el control negativo por familia.",
+    "source_context": "PR #6375, aprendizaje D07. Evidencia aislada sin publicación.",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6375",
+    "evidencia": "PG17.9 aislado en #6375 proyectó HARNESS-RECORDER-PIN-001 por patrón y código, OTHER_FAILURE no obtuvo receta. El candidato separa selección de revalidación."
+  },
+  {
+    "categoria": "GOVERNANCE",
+    "severidad": "Medium",
+    "lifecycle_phase": "IMPLEMENTATION",
+    "consumer_role": [
+      "GPT_NATIVE",
+      "CLAUDE_NATIVE"
+    ],
+    "root_cause_family": "R5_EROSION_PROCESO",
+    "detectability": "LOUD_EARLY",
+    "lote_origen": "HARNESS-07-D07",
+    "pr": "#6375",
+    "codigo": "D07-CHANGESET-ASSET-FAMILY-001",
+    "patron": "FAIL_CHANGESET_FIXED_FAMILY_OVERRIDE",
+    "titulo": "Familia incorrecta de un activo transversal en el manifiesto",
+    "descripcion": "PASE rechazó la clasificación del helper d07_ci_repair_order.py antes de PG17.",
+    "causa_raiz": "Se asignó RUNTIME_TESTING por el directorio padre sin resolver la familia fija del subdirectorio transversal_assets.",
+    "prevencion": "Consultar la clasificación fija de cada ruta del changeset antes del push y conservar TRANSVERSAL_ASSETS para ese helper.",
+    "validacion": "Reevaluar el manifiesto completo y confirmar que PASE alcanza el lote PG17.",
+    "source_context": "PR #6375, aprendizaje D07. Evidencia aislada sin publicación.",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50914506404/job/157167384417",
+    "evidencia": "bf5ebfa1 fue rechazado con FAIL_CHANGESET_FIXED_FAMILY_OVERRIDE. ca3176c4 corrigió la familia y R50915604181 alcanzó PG17."
+  }
+]$frontajson$::jsonb;
+BEGIN
+ SELECT execution_id INTO STRICT tr FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+   AND e.target_repo='cristhianlujan/claude-persona-lf-patch'
+   AND e.target_code ~ '^[0-9]{14}_lf_d07_ekb_order_v1$'
+   AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+   AND e.manifest->>'producer'='lf-migration-merge-train'
+   AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
+ IF public.lf_router_downstream_authority_validate_v1(tr)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+ THEN RAISE EXCEPTION 'GOVERNANCE_APPROVAL_D07_EKB_TRAIN_REQUIRED' USING HINT='Recover the authorized Train execution for this migration.'; END IF;
+
+ -- Deterministic preflight before any write: complete packet and unique codes/patterns.
+ IF jsonb_array_length(records)<>3 OR
+   (SELECT count(DISTINCT r->>'codigo') FROM jsonb_array_elements(records) r)<>3 OR
+   (SELECT count(DISTINCT r->>'patron') FROM jsonb_array_elements(records) r)<>3
+ THEN RAISE EXCEPTION 'API_DATA_CONTRACT_D07_EKB_PROOF_REQUIRED' USING HINT='Reconcile the three verified findings with the original packet.'; END IF;
+
+ -- Lock in deterministic order and check all duplicate/conflict candidates before recording.
+ FOR item IN SELECT r FROM jsonb_array_elements(records) r ORDER BY r->>'codigo'
+ LOOP
+   code0:=item->>'codigo';
+   PERFORM pg_advisory_xact_lock(hashtextextended('lf-pipeline-ekb:'||code0,0));
+   IF EXISTS (SELECT 1 FROM public.lf_error_knowledge k WHERE k.codigo<>code0
+       AND (k.patron=item->>'patron' OR k.causa_raiz=item->>'causa_raiz'))
+   THEN RAISE EXCEPTION 'API_DATA_CONTRACT_D07_EKB_DUPLICATE:%',code0 USING HINT='Reconcile the existing cause and pattern before retrying.'; END IF;
+   IF EXISTS (SELECT 1 FROM public.lf_error_knowledge k WHERE k.codigo=code0
+     AND (k.patron IS DISTINCT FROM item->>'patron' OR k.causa_raiz IS DISTINCT FROM item->>'causa_raiz'
+       OR k.prevencion IS DISTINCT FROM item->>'prevencion' OR k.validacion IS DISTINCT FROM item->>'validacion'
+       OR strpos(coalesce(k.evidencia,''),item->>'evidencia')=0))
+   THEN RAISE EXCEPTION 'API_DATA_CONTRACT_D07_EKB_CAUSE_CONFLICT:%',code0 USING HINT='Reconcile the exact recorded occurrence before retrying.'; END IF;
+ END LOOP;
+
+ FOR item IN SELECT r FROM jsonb_array_elements(records) r ORDER BY r->>'codigo'
+ LOOP
+   code0:=item->>'codigo';
+   -- Exact replay is not a new occurrence: do not increment frequency.
+   IF NOT EXISTS (SELECT 1 FROM public.lf_error_knowledge k WHERE k.codigo=code0) THEN
+     receipt:=public.lf_write_pipeline_ekb_v1('ESCRITURA_BASE_CONOCIMIENTO_LF',item,tr);
+     IF receipt->>'classification' IS DISTINCT FROM 'NEW_ERROR'
+        OR receipt#>>'{readback,codigo}' IS DISTINCT FROM code0
+        OR receipt#>>'{readback,source_ref}' IS DISTINCT FROM item->>'source_ref'
+        OR receipt->>'event_id' IS NULL
+     THEN RAISE EXCEPTION 'GOVERNANCE_APPROVAL_D07_EKB_WRITER_REJECTED:%',code0 USING HINT='Verify writer receipt and event.'; END IF;
+   END IF;
+   IF (SELECT count(*) FROM public.lf_error_knowledge k WHERE k.codigo=code0 AND k.patron=item->>'patron'
+       AND k.causa_raiz=item->>'causa_raiz' AND k.prevencion=item->>'prevencion'
+       AND k.validacion=item->>'validacion' AND k.root_cause_family=item->>'root_cause_family'
+       AND k.source_ref=item->>'source_ref' AND upper(k.estado) IN ('ACTIVO','ACTIVE')
+       AND strpos(k.evidencia,item->>'evidencia')>0)<>1
+   THEN RAISE EXCEPTION 'API_DATA_CONTRACT_D07_EKB_READBACK_FAILED:%',code0 USING HINT='Compare original evidence, cause and prevention.'; END IF;
+   IF (SELECT count(*) FROM public.lf_eventos ev
+     WHERE ev.entidad_tipo='LF_PIPELINE_EKB' AND ev.entidad_codigo=code0
+       AND ev.payload->>'classification'='NEW_ERROR'
+       AND ev.payload->>'producer'='LF_PIPELINE_EKB_WRITER_V1'
+       AND ev.payload->>'source_ref'=item->>'source_ref'
+       AND ev.payload->>'acceptance_declared'='false')<>1
+   THEN RAISE EXCEPTION 'API_DATA_CONTRACT_D07_EKB_READBACK_FAILED:%',code0 USING HINT='Verify exactly one writer NEW_ERROR event for the observed source.'; END IF;
+ END LOOP;
+END $learning$;
 COMMIT;

@@ -888,7 +888,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             original = base07.read_text()
             original = original[original.index("CREATE OR REPLACE FUNCTION private.lf_d07_ci_owner_order_v1"):original.rindex("COMMIT;")]
             sql07 = (HERE / "d07_ekb_pg17.sql").read_text().replace("-- PREDECESSOR", original)
-            psql(name, sql07.replace("-- CANDIDATE", current07.read_text().split("BEGIN;",1)[1].rsplit("COMMIT;",1)[0]))
+            psql(name, sql07.replace("-- CANDIDATE", current07.read_text().split("BEGIN;",1)[1].split("DO $learning$",1)[0]))
             print("D07_EKB_PG17 PASS", flush=True)
         if any(path.endswith(("_lf_legacy_ownerless_deprecation_v1.sql", "/ownerless_pg17.sql")) for path in relevant):
             migration, = MIG.glob("*_lf_legacy_ownerless_deprecation_v1.sql")
@@ -952,6 +952,8 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         recorder_shadow = next((p for p in replay if p.name.endswith("_lf_d06_recorder_shadow_v1.sql")), None)
         wait_age = next((p for p in replay if p.name.endswith('_lf_d06_ci_wait_age_producer_v1.sql')), None)
         agent_migration = next((p for p in replay if p.name.endswith("_lf_harness_agent_component_v1.sql")), None)
+        if any(path.endswith(("_lf_d07_ekb_order_v1.sql", "/d07_ekb_pg17.sql")) for path in relevant):
+            additional_learning += (current07,)
         terminal_claim = next((p for p in replay if p.name.endswith("_lf_harness_dispatch_terminal_reconciliation_v1.sql")), None)
         exact_claim = next((p for p in replay if p.name.endswith("_lf_d07_dispatch_claim_exact_v1.sql")), None)
         recorded_step = next((p for p in replay if p.name.endswith("_lf_d07_recorded_step_recovery_v1.sql")), None)
