@@ -2679,13 +2679,41 @@ END $normative_promote$;
         run_cmd(["docker", "rm", "-f", name], check=False)
 
 
+# T06: identical command and fixture for R02 and R03. No reuse across runs.
+def _creator_changed_paths():
+    return git("diff", "--name-only", sys.argv[sys.argv.index("--base") + 1],
+               sys.argv[sys.argv.index("--head") + 1]).splitlines()
+
+
+def _creator_registry_pg17():
+    with tempfile.TemporaryDirectory(prefix="lf-r02-registry-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"),
+            str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
+            str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json")], check=False)
+    print(result.stdout + result.stderr, flush=True)
+    return result
+
+
+def run_creator_registry_checks(changed):
+    result = None
+
+    def once():
+        nonlocal result
+        if result is None:
+            result = _creator_registry_pg17()
+        return result
+
+    run_creator_flexible_r02(changed, once)
+    run_creator_flexible_r03(changed, once)
+
+
 # R02 uses the existing isolated component carrier, not the Núcleo-only
 # replay fixture. Additive: no modification of other fronts or their checks.
-def run_creator_flexible_r02():
-    import sys
-    base = sys.argv[sys.argv.index("--base") + 1]
-    head = sys.argv[sys.argv.index("--head") + 1]
-    changed = git("diff", "--name-only", base, head).splitlines()
+def run_creator_flexible_r02(changed=None, carrier=None):
+    # Deprecated standalone entry point. Retained for isolated replay.
+    if changed is None:
+        changed = _creator_changed_paths()
     if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r02_v1\.sql", path) for path in changed):
         return
     sources = list(MIG.glob("*_lf_creator_flexible_r02_v1.sql"))
@@ -2695,12 +2723,7 @@ def run_creator_flexible_r02():
     report = common["ValidationReport"](("source", "carrier", *expected), name="creator-flexible-r02")
     report.check("source", len(sources) == 1, "R02_SOURCE_NOT_UNIQUE", {"action": "Resolve the single exact R02 migration"})
     if len(sources) == 1:
-        with tempfile.TemporaryDirectory(prefix="lf-r02-registry-pg17-") as tmp:
-            run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
-            result = run_cmd(["node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"),
-                str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
-                str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json")], check=False)
-        print(result.stdout + result.stderr, flush=True)
+        result = (carrier or _creator_registry_pg17)()
         report.check("carrier", result.returncode == 0 and "PASS PG17" in result.stdout,
                      "R02_PG17_CARRIER_FAILED", {"action": "Correct the first causal PG17 failure and rerun"})
         lines = result.stdout.splitlines()
@@ -2714,11 +2737,10 @@ def run_creator_flexible_r02():
     print("R02_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
 
 # R03 graph qualification, using the established component registry carrier.
-def run_creator_flexible_r03():
-    import sys
-    base = sys.argv[sys.argv.index("--base") + 1]
-    head = sys.argv[sys.argv.index("--head") + 1]
-    changed = git("diff", "--name-only", base, head).splitlines()
+def run_creator_flexible_r03(changed=None, carrier=None):
+    # Deprecated standalone entry point. Retained for isolated replay.
+    if changed is None:
+        changed = _creator_changed_paths()
     if not any(re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r03_v1\.sql", path) for path in changed):
         return
     sources = list(MIG.glob("*_lf_creator_flexible_r03_v1.sql"))
@@ -2728,12 +2750,7 @@ def run_creator_flexible_r03():
     report = common["ValidationReport"](("source", "carrier", *expected), name="creator-flexible-r03")
     report.check("source", len(sources) == 1, "R03_SOURCE_NOT_UNIQUE", {"action": "Resolve the single exact R03 migration"})
     if len(sources) == 1:
-        with tempfile.TemporaryDirectory(prefix="lf-r03-graph-pg17-") as tmp:
-            run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
-            result = run_cmd(["node", str(ROOT / "supabase/tests/lf_evaluator_independent_revision_pg17.mjs"),
-                str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist"),
-                str(ROOT / "supabase/tests/fixtures/lf_evaluator_creator_fixture_v1.json")], check=False)
-        print(result.stdout + result.stderr, flush=True)
+        result = (carrier or _creator_registry_pg17)()
         report.check("carrier", result.returncode == 0 and "PASS PG17" in result.stdout,
                      "R03_PG17_CARRIER_FAILED", {"action": "Correct causal PG17 failure and rerun"})
         lines = result.stdout.splitlines()
@@ -2844,8 +2861,7 @@ if __name__ == "__main__":
     from pase_recovery import runtime
     with runtime() as admitted_recovery:
         main(admitted_recovery=admitted_recovery)
-        run_creator_flexible_r02()
-        run_creator_flexible_r03()
+        run_creator_registry_checks(_creator_changed_paths())
         run_creator_flexible_r06()
         run_creator_flexible_r04()
 

@@ -19,6 +19,38 @@ import run_pg17 as replay
 
 m=p.m
 
+class CreatorRegistryReplay(unittest.TestCase):
+    def test_shared_pg17_and_standalone_rollback(self):
+        import os
+        from contextlib import redirect_stdout
+        base, head = (os.getenv("LF_RECOVERY_TEST_" + key) for key in ("BASE", "HEAD"))
+        if base and head:
+            paths = replay.git("diff", "--name-only", base, head).splitlines()
+            if not any(str(Path(src).relative_to(replay.ROOT)) in paths
+                       for src in (replay.__file__, __file__)):
+                self.skipTest("Creator registry runner and test unchanged")
+        paths = [str(path.relative_to(replay.ROOT)) for piece in ("r02", "r03")
+                 for path in replay.MIG.glob("*_lf_creator_flexible_" + piece + "_v1.sql")]
+        self.assertEqual(len(paths), 2)
+        def evidence(buffer):
+            return sorted(line for line in buffer.getvalue().splitlines()
+                          if line.startswith(("R02_CREATOR_FLEXIBLE_", "R03_CREATOR_FLEXIBLE_")))
+        shared, restored = io.StringIO(), io.StringIO()
+        with patch.object(replay, "_creator_registry_pg17", wraps=replay._creator_registry_pg17) as execute:
+            replay.run_creator_registry_checks([])
+            self.assertEqual(execute.call_count, 0)
+            with redirect_stdout(shared):
+                replay.run_creator_registry_checks(paths)
+            self.assertEqual(execute.call_count, 1, shared.getvalue()[-1200:])
+            with redirect_stdout(restored), patch.object(replay, "_creator_changed_paths", return_value=paths):
+                replay.run_creator_flexible_r02()
+                replay.run_creator_flexible_r03()
+            self.assertEqual(execute.call_count, 3)
+        self.assertEqual(len(evidence(shared)), 2)
+        self.assertEqual(evidence(shared), evidence(restored))
+        print("F12_PG17 shared=1 rollback=2 unrelated=0", *evidence(shared), flush=True)
+
+
 class PaseRecovery(unittest.TestCase):
     def test_tracking_subprocess_pre_admission(self):
         # Disposable metadata; source is read from the reviewed checkout.
