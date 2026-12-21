@@ -2726,7 +2726,8 @@ def run_profile_distribution():
     import sys
     base = sys.argv[sys.argv.index("--base") + 1]
     head = sys.argv[sys.argv.index("--head") + 1]
-    if "supabase/migrations/20261221151537_lf_profile_distribution_v1.sql" not in git("diff", "--name-only", base, head).splitlines():
+    if not {"supabase/migrations/20261221155530_lf_profile_distribution_v1.sql",
+            "supabase/migrations/20261221160842_lf_transport_d_v1.sql"}.intersection(git("diff", "--name-only", base, head).splitlines()):
         return
     with tempfile.TemporaryDirectory(prefix="lf-distribution-pg17-") as tmp:
         run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
