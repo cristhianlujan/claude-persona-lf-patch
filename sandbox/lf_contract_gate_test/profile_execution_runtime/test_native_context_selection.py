@@ -80,5 +80,53 @@ class Context(unittest.TestCase):
         self.assertEqual(len(error.exception.args[0]), 2)
 
 
+
+class ExternalReadback(unittest.TestCase):
+    def test_bound_sources_are_not_claims(self):
+        import json
+        import runpy
+        from pathlib import Path
+        from scripts.lf_profile_native_context import resolved_evidence
+        profile = Path(__file__).resolve().parents[3] / "profiles/process_architect"
+        validate = runpy.run_path(str(profile / "validators/runtime_output.py"))["validate"]
+        payload = json.loads((profile / "examples/good_output.json").read_text())
+        refs = ["actions://a/b/runs/1/artifact/report/out.json",
+                "supabase://public.example/E", "github://a/b@" + "a"*40 + "/proof.json"]
+        for item, ref in zip(payload["evidence_map"], refs, strict=True):
+            item["source_ref"] = ref
+        payload["process"]["decisions"][0]["rule_ref"] = refs[0]
+        def read(execution, ref):
+            self.assertEqual("E", execution)
+            return (profile / "fixtures/happy_path/input.json").read_bytes()
+        evidence = resolved_evidence("E", refs, read_artifact=read, read_step=read, read_blob=read)
+        self.assertTrue(validate(payload, resolved_source_refs=evidence)["valid"])
+        del evidence[refs[0]]
+        evidence[refs[1]]["content"] += " "
+        self.assertEqual(validate(payload, resolved_source_refs=evidence)["errors"],
+                         ["EVIDENCE_SOURCE_UNRESOLVED:0", "EVIDENCE_SOURCE_UNRESOLVED:1"])
+
+
+    def test_same_run_inline(self):
+        import hashlib
+        import json
+        import runpy
+        from pathlib import Path
+        profile = Path(__file__).resolve().parents[3] / "profiles/process_architect"
+        runtime = runpy.run_path(str(profile / "validators/runtime_output.py"))
+        payload = json.loads((profile / "examples/good_output.json").read_text())
+        ref = "inline://output#/process/as_is"
+        payload["evidence_map"] = [{"source_ref": ref, "supports": ["process.as_is"]}]
+        payload["process"]["decisions"][0]["rule_ref"] = ref
+        raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        digest = hashlib.sha256(raw).hexdigest()
+        gate = runtime["validate"](payload, raw_output_sha256=digest)
+        self.assertTrue(gate["valid"], gate)
+        self.assertEqual(runtime["evaluate"](payload, gate)["status"], "PASS")
+        payload["process"]["as_is"] += " changed"
+        errors = runtime["validate"](payload, raw_output_sha256=digest)["errors"]
+        self.assertIn("SOURCE_SHA_MISMATCH:raw_output", errors)
+        self.assertIn("EVIDENCE_SOURCE_UNRESOLVED:0", errors)
+
+
 if __name__ == "__main__":
     unittest.main()

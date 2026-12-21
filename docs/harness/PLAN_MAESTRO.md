@@ -208,6 +208,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 
 | Orden | Pieza | PR | Estado | Depende de | Siguiente acción |
 |---|---|---|---|---|---|
+| Perfil | [Procesos y Flujos](consumo/procesos_flujos.md#sesion-nativa-6311) · E/T03 | #6314 · incidente #6311 | CANDIDATO · original 9/11 | RAW en línea y módulo SALY resuelto en lectura | Recalificar y repetir tras Train. Conservar el juicio vigente. |
 | P1 | E1 a E3: efectos ESPERAR y CORREGIR, códigos por familia, nodos MODULO.* | #6031 | PUBLICADO | — | — |
 | P1b | Acción obligatoria en la propuesta y contradicción entre claves | #6032 | PUBLICADO | P1 | — |
 | P2a | E4: ruta gobernada Issue → OIDC → `lf_nucleo_rule_governed_v1` | #6033 | PUBLICADO | P1b | — |

@@ -80,3 +80,21 @@ SUCCESS → TR_LOAD_VALIDATE_OK → B2B_LOAD_VALIDADO. FAILED → TIMEOUT_RETRY_
 El ensayo también cubre el umbral, productor caído, control bloqueado o ausente y recibo de otro intento. La prueba de relectura conserva el recibo idéntico tras deprecación gobernada, rechaza CURRENT incompleto y digest alterado. El rollback elimina las promociones y el retiro sintéticos. Para retirar la revisión, detener nuevas admisiones, conservar ejecuciones fijadas y recuperar la revisión previa por la ruta gobernada.
 
 **Historial** · v1, 18/12/2026, Frente D2. Catálogo, reglas propuestas y proyección en sombra para el Frente A.
+
+## Sesion nativa 6311
+
+El RUN es de lectura y no concede autoridad de efecto. El cambio de #6314 se califica tras la integración por Train. Para revertir, restaurar en conjunto el binding, el adaptador y el pack de la revisión anterior.
+
+1. Antes del paso 50, llamar a `scripts.lf_profile_native_context.from_checkpoint` con el cursor real y la selección admitida. Para MODULE pendiente, la consulta de admisión busca un único nodo del negocio en el Núcleo con el código y el ámbito del encargo. Devuelve `module_resolution`, referencias del módulo y su padre y cantidad efectiva de reglas. Si no es único se conserva el diagnóstico del resolvedor de producto. El alcance congelado permanece intacto.
+2. En 50→60, `run_bound_validator` serializa el candidato una vez. El binding `inline_output` transmite por STDIN_JSON el candidato y su manifiesto con ejecución y SHA-256 del archivo. Para citar partes del resultado usar `inline://output#/process/as_is` u otra ruta existente. El dictamen y las propuestas propias no requieren una descarga externa. Una referencia interna no acredita autoridad de negocio ni ejecución de una simulación.
+3. Sólo si el perfil cita fuentes en evidence_map, la sesión puede suministrar los lectores autorizados `read_artifact`, `read_step` y `read_blob` en source_readers. Reciben la ejecución y la URI exacta y devuelven bytes ya admitidos o None. Ausencia o alteración conserva EVIDENCE_SOURCE_UNRESOLVED para cada índice. Nunca tomar lectores del Issue. El manifiesto mantiene su límite de 24 000 bytes. Sin lectores en el host OIDC, las citas externas siguen sin resolverse.
+4. En 70 mantener CURRENT_CONTEXT_REVIEW con reviewer_is_producer=true y model_call_count=0. La revisión vigente admite esa procedencia. Comprobar los 12 puntos y el contrafactual. Registrar 80 únicamente tras dictamen sustentado.
+
+### Evidencia y aprendizajes para EKB
+
+Ejecución EXEC-PROFILE-GATE2-65B90140C481A7B6646432FE. Paso 50 RETURN_TO_ORCHESTRATOR con evidence_map vacío. Paso 60 PASS. El fallo material se manifestó en la revisión de #6311. Pendientes PRE_EKB_GATE, escritura y relectura por lf_write_pipeline_ekb_v1.
+
+- Diferenciar las referencias del dictamen de las que cita el perfil. Vincular el contenido al SHA-256 de archivo 998b8ebe91a4088f0fcdf2667bd3930e9e211ac60668b41f517671d3f61e7c53 en el RUN original. El digest del candidato en el ledger empieza por 93ebaa89. No intercambiar las serializaciones. Probar alteración y evidencia ausente.
+- El resolvedor de pantalla no aplica a MODULE. La lectura del Núcleo del negocio resolvió SALY, EMPRESAS y CARGA_MASIVA con dos referencias y cero reglas efectivas. Mantener separadas cobertura propuesta y exigibilidad.
+
+Propuestas para decisión del dueño, sin cambios de negocio. Revisar la autorización vencida, la evidencia exigible para reconciliar, las plantillas dinámicas y la clasificación de colaboradores.

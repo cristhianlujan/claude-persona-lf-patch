@@ -99,9 +99,12 @@ def resolve_path(value, parts):
     return value
 
 
-def source_ref_resolved(ref, resolved_source_refs):
+def source_ref_resolved(ref, resolved_source_refs, inline=None):
     # Only resolve local, versioned JSON fixtures here; other exact references
     # must come from the already resolved authoritative input context.
+    if ref.startswith("inline://output#") and inline is not None:
+        pointer = ref.split("#", 1)[1]
+        return pointer.startswith("/") and bool(resolve_path(inline, pointer[1:].split("/")))
     if "://" in ref:
         return ref in resolved_source_refs
     filename, separator, fragment = ref.partition("#")
@@ -124,7 +127,7 @@ def source_ref_resolved(ref, resolved_source_refs):
     return bool(resolve_path(document, parts))
 
 
-def validate(data, resolved_source_refs=()):
+def validate(data, resolved_source_refs=(), *, inline_output=False):
     errors = []
     check_shape(read_json(ROOT / "schemas/output.schema.json"), data, "$", errors)
     if errors:
@@ -132,7 +135,7 @@ def validate(data, resolved_source_refs=()):
     # Structural traceability is checked in every output mode, without treating
     # a caller-supplied reference as independent proof of business authority.
     for index, item in enumerate(data["evidence_map"]):
-        if not source_ref_resolved(item["source_ref"], resolved_source_refs):
+        if not source_ref_resolved(item["source_ref"], resolved_source_refs, data if inline_output else None):
             errors.append(f"EVIDENCE_SOURCE_UNRESOLVED:{index}")
         for support in item["supports"]:
             if not resolve_path(data, support.split(".")):
@@ -147,7 +150,7 @@ def validate(data, resolved_source_refs=()):
         return errors
     process = data["process"]
     refs = {item["source_ref"] for item in data["evidence_map"]}
-    if data["business"] == "UNRESOLVED" or not refs or len(refs) != len(data["evidence_map"]):
+    if data["business"] == "UNRESOLVED" or (not refs and not inline_output) or len(refs) != len(data["evidence_map"]):
         errors.append("BUSINESS_OR_EVIDENCE_UNRESOLVED")
     if not all(process[field] for field in ("impact", "reversal_plan", "metrics")):
         errors.append("CHANGE_OR_MEASUREMENT_PLAN_INCOMPLETE")
