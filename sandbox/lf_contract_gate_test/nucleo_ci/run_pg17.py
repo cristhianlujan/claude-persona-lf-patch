@@ -875,6 +875,23 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
+        if any(path.endswith(("_lf_profile_same_context_judge_v1.sql", "profile_judge_pg17.sql")) for path in relevant):
+            import re as judge_re
+            test = (HERE / "profile_judge_pg17.sql").read_text()
+            dependencies = []
+            for prefix, fn in (("20260921062500", "lf_profile_execution_trust_validation_v1"),
+                               ("20261118214500", "lf_ig_step70_functional_train_auto_v1"),
+                               ("20261207131000", "lf_j18_scope_requested_v1")):
+                previous, = MIG.glob(prefix + "_*.sql")
+                definition = judge_re.search(
+                    rf"(?is)create (?:or replace )?function public[.]{fn}[(].*?as ([$]\w*[$]).*?\1;", previous.read_text())
+                if not definition:
+                    raise RuntimeError("Recover the published PG17 dependency " + fn)
+                dependencies.append(definition.group())
+            migration, = MIG.glob("*_lf_profile_same_context_judge_v1.sql")
+            candidate = migration.read_text().split("CREATE OR REPLACE FUNCTION", 1)[1].rsplit("COMMIT;", 1)[0]
+            psql(name, test.replace("-- FUNCTIONS", "\n".join(dependencies) + "\nCREATE OR REPLACE FUNCTION" + candidate))
+            print("PROFILE_SAME_CONTEXT_PG17 PASS rollback=true", flush=True)
         fixture = HERE / "base_pg17.sql"
         if not fixture.is_file():
             raise RuntimeError("NUCLEO_CI_BASE_MISSING")

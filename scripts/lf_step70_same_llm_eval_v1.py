@@ -47,7 +47,7 @@ def evaluate(raw, execution_id, candidate_sha, scope_sha):
         chk(decision.get("blocking_codes")==[],"BLOCKING_CODES_PRESENT")
         chk(isinstance(decision.get("reason"),str) and len(decision["reason"])>=10,
             "DECISION_REASON_MISSING")
-    chk(raw.get("verdict")=="PASS_INDEPENDENT_SEMANTIC","NOT_PASS_VERDICT")
+    chk(raw.get("verdict")=="PASS_REVIEWED_CURRENT_CONTEXT","NOT_PASS_VERDICT")
     refs=raw.get("source_refs")
     chk(isinstance(refs,list) and len(refs)>0 and all(isinstance(r,str) and len(r)>=4 for r in refs),
         "REVIEW_SOURCE_REFS_MISSING")

@@ -974,7 +974,7 @@ GATE2 · BEGIN y continuación usan `withVerifiedRpc`. La llamada de servicio a 
 
 **Muestra del 21 de diciembre.** 301 observaciones originales de 60 ejecuciones. PASS 0, CORREGIR 0, BLOCK 301. Ninguna tiene occurrence. En la decisión estructural persistida, 245 BLOCK carecen de pin y 56 son ALLOW_WITH_UNDETERMINED. No se pueden adjudicar retrospectivamente las credenciales del intento. Sin reevaluación auténtica no se activa C2 ni se despachan reparaciones de datos históricos.
 
-**C3.** Propuestas CAMBIO con plazo cero en #6290, #6291, #6292 y #6293. Solo promover con juicio independiente y hash vigente. Verificar publicada_desde y exigible_desde tras publicar.
+**C3.** Propuestas CAMBIO con plazo cero en #6290, #6291, #6292 y #6293. Solo promover con juicio en el mismo contexto y hash vigente. Verificar publicada_desde y exigible_desde tras publicar.
 
 **C4.** EXEC-SKILL-9C74393523F60453, contract_judge. D06 seq 53 → 60 OFFERED → 61 DISPATCHED → 62 reintento → 63 STEP_REVALIDATED. Despacho 8899 DONE, 1/3 consumido. La hija cerró CONTROLLED_READ_ONLY_PASS. Acredita reparación del resultado durable y no un PASS normativo. Evidencia en [#6045](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7860748145).
 

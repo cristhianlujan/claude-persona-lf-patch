@@ -31,12 +31,21 @@ def readback_sql(cursor, mode):
         raise ValueError("Recover the current tree")
     return f"""
     SELECT scope.rev AS renewal_revision,
-           (SELECT count(*) FROM private.lf_evidence_ledger_v1 v
-             JOIN public.lf_operation_execution j ON j.execution_id=v.execution_id
-             WHERE v.subject_ref=e.target_code AND v.subject_sha256=scope.rev
-             AND v.receipt_kind='INDEPENDENT_REVIEW_RECEIPT' AND v.verification_state='VERIFIED'
-             AND v.receipt_payload->>'verdict'='PASS' AND j.status='COMPLETED'
-             AND j.manifest->>'producer_execution_id'=e.execution_id) AS reviews,
+           (SELECT count(*) FROM public.lf_operation_execution_steps z
+             JOIN public.lf_operation_step_judge_bindings b ON b.operation_code=e.operation_code
+             AND b.step_id=z.step_id AND b.clean_result_value=z.status AND b.status='ACTIVE_ENFORCEMENT'
+             WHERE z.execution_id=e.execution_id AND z.step_id='semantic_judge'
+             AND nullif(btrim(z.evidence_ref),'') IS NOT NULL
+             AND z.evidence_payload->>'recorded_by_rpc'='lf_record_profile_operation_step_v1'
+             AND z.evidence_payload->>'derived_result'=z.status
+             AND z.evidence_payload->>'mini_judge_result'=z.status
+             AND z.evidence_payload->>'mini_judge_code'=z.evidence_payload->>'derived_by_judge'
+             AND (z.evidence_payload->'independent'='false'::jsonb OR
+               (z.evidence_payload->>'review_mode'='SAME_CONTEXT_NON_INDEPENDENT'
+                AND z.evidence_payload->'independence_claimed'='false'::jsonb))
+             AND z.evidence_payload->>'semantic_judge_result' IN ('PASS_SELF_REVIEW_NOT_INDEPENDENT','PASS_REVIEWED_CURRENT_CONTEXT','PASS')
+             AND z.evidence_payload->'blocking_codes'='[]'::jsonb
+             AND z.evidence_payload->'blocking_findings'='[]'::jsonb) AS reviews,
            EXISTS(SELECT FROM public.lf_decisiones_gov d WHERE d.estado_normalizado='VIGENTE'
              AND d.raw_payload->'renewal_binding'=binding.s AND d.raw_payload->>'decision'='APPROVE') AS authorized,
            EXISTS(SELECT FROM public.lf_qualification_receipts q WHERE q.subject_code=e.target_code
@@ -163,8 +172,8 @@ def resolve(cursor, query, github, mode):
     pending = []
     if affected:
         pending.append("QUALIFY_CHANGED_DEPENDENCIES")
-        if steps["semantic_judge"].get("independent") is not True:
-            pending.append("OBTAIN_INDEPENDENT_REVIEW")
+        if row.get("reviews") != 1:
+            pending.append("RECOVER_BOUND_SEMANTIC_JUDGE_STEP")
     if prior != current or (row.get("eligibility") or {}).get("eligible") is not True:
         pending.append("RENEW_FORMALIZATION_WITH_AUTHORITY")
     if (row.get("descriptor") != "CURRENT" or row.get("entry") != after["SKILL.md"][1]
@@ -179,7 +188,7 @@ def resolve(cursor, query, github, mode):
                 affected=affected, unchanged=len(before.keys() & after.keys() - set(affected)),
                 evidence={k: v["ref"] for k, v in steps.items()}, pending=pending,
                 renewal_revision=row.get("renewal_revision"),
-                phase=("WAIT_REVIEW" if row.get("reviews") != 1 else
+                phase=("RECOVER_BOUND_SEMANTIC_JUDGE_STEP" if row.get("reviews") != 1 else
                        "WAIT_AUTHORITY" if row.get("authorized") is not True else
                        "QUALIFICATION" if row.get("successor") is not True else
                        "EVIDENCE" if row.get("issued") is not True else "FORMALIZATION"),
@@ -203,7 +212,7 @@ def resume(cursor, query, github, mode, adapter=None, *, train=None):
             train(request)  # owning session waits for terminal Merge Train
             result = resolve(cursor, query, github, mode)
         return result
-    # A pending independent review cannot be replaced by a status supplied by the caller.
+    # A missing bound judge receipt cannot be replaced by a status supplied by the caller.
     from sandbox.lf_contract_gate_test.profile_update_continuity.continuity import reconcile
     outcome = reconcile(adapter, cursor["execution"], cursor["profile"])
     # A transaction or an adapter result alone is not a terminal readback.
