@@ -191,6 +191,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 | Frente | Estado | Siguiente acción |
 |---|---|---|
+| F/T04 · 07 Aprendizaje D07 | Candidato. Órdenes SQL de CI y paso con receta EKB y delta revalidado. | Verificar PASE y readback posterior al Train con recurrencia real. |
 | F/T04 · Sucesión GATE2 | #6368 publicado. #6369 llegó al contexto y #6370 al modelo. | Mantener pines al continuar. |
 | F/T04 · Contexto de módulo SALY | #6376 publicado. Producto 11/11, 524 BLOCK → 526 DISPATCHED → 534 STEP_REVALIDATED, 9065 DONE. | Verificar recibo EKB de la recuperación por Train. |
 | F/T04 · Autoridad de esquemas S26 | #6382 confirmó 3/15 y autoridad no resuelta. | Tras Train medir el árbol original y exigir vínculo, prueba y confirmación semántica antes del cierre. |
