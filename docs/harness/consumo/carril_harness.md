@@ -901,7 +901,7 @@ Respuestas SQL reales (sin transformar campos dentro de los objetos):
 
 **Compatibilidad (R2):** el preflight de la migración fija SHA-256 de `prosrc` de cinco predecesores publicados. `P5B_PREDECESSOR_DRIFT` devuelve todos los hashes esperados/observados y acción: reconciliar las definiciones reales y recalificar antes de aplicar; no sobrescribir deriva. La escritura de artefactos `p5b:` queda reservada solo para inscritos bajo el bloqueo de ejecución. Un artefacto legado preexistente con ese prefijo permanece intacto y bloquea la inscripción de esa ejecución; usar un carrier fresco y compatible. La evidencia nueva se registra en los checks del PR #6083.
 
-**Concurrencia de #6083 sobre #6368 (borrador del 21/12).** Para reclamar, enviar el mismo execution_id, carril, propietario y caller inscritos. El selector general excluye inscritos. El externo filtra por ejecución antes de ordenar y bloquea ejecución y despacho con SKIP LOCKED. El general devuelve BLOCKED con FRESHNESS_INVALIDATION_DISPATCH_EXECUTION_NOT_IN_PROGRESS y deja SUPERSEDED si encuentra un terminal. El receptor rechaza el terminal antes del claim. El tick retira su fila. Ante un resultado ajeno, conservar el binding original y reintentar solo dentro de la vigencia del lease. Al expirar lease y TTL, el barrido retira el claim y el ciclo vigente reevalúa la ejecución.
+**Concurrencia de #6083 sobre #6393 (21/12).** Para reclamar, enviar el mismo execution_id, carril, propietario y caller inscritos. El selector general excluye inscritos. El externo filtra por ejecución antes de ordenar y bloquea ejecución y despacho con SKIP LOCKED. El general devuelve BLOCKED con FRESHNESS_INVALIDATION_DISPATCH_EXECUTION_NOT_IN_PROGRESS y deja SUPERSEDED si encuentra un terminal. El receptor rechaza el terminal antes del claim. El tick retira su fila. Ante un resultado ajeno, conservar el binding original y reintentar solo dentro de la vigencia del lease. Al expirar lease y TTL, el barrido retira el claim y el ciclo vigente reevalúa la ejecución.
 
 **Reproducción.** En la suite PG17 del Núcleo, seleccionar la migración del receptor. El fixture ejecuta cuatro sesiones superpuestas por escenario, dos carriles compatibles, un terminal y un consumidor general. Luego devuelve un paquete cruzado en paralelo al legítimo y comprueba el avance independiente. El ensayo usa el registrador de prueba y el fragmento de liberación real del tick. No acredita cron ni el adaptador productivo.
 
@@ -1180,3 +1180,9 @@ ORDER BY 1,2;
 | `public.lf_strategy_matrix_engine_sha256_v1` | Definición | Sin cambio de continuidad GATE2 |
 | `public.lf_strategy_terminal_qualification_guard_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
 | `public.lf_test_suite_revision_sha256_v1` | Definición | Sin cambio de continuidad GATE2 |
+
+### Contexto de módulo SALY en Producto
+
+El lector de canal verifica el handoff persistido de solo lectura. Un alcance MODULE con el formato «módulo, fuentes FAMILIA/FAMILIA» resuelve el inventario de candidatas en saly.nucleo_reglas y saly.nucleo_regla_versiones. Para reproducir cada snapshot_sha256 ordenar por código y aplicar SHA-256 UTF-8 a la matriz jsonb de código, estado, versión y hash. Leer las versiones de esa misma huella antes del juicio. La pertenencia al inventario no acredita conformidad, pertenencia a la muestra ni autoridad de cambio.
+
+Ante versión ausente o duplicada reconciliar el origen. Ante deriva recuperar el alcance original. El límite de contexto sigue vigente. Verificar el recibo en lf_eventos y el retorno D06 en el cursor original, sin renovar orden ni plazo.

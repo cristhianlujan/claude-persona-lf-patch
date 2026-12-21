@@ -2,7 +2,7 @@
 
 **Fuente única de verdad** para continuar la construcción desde cualquier chat (Claude o GPT) sin reinterpretar. Este documento manda sobre conversaciones, handoffs y notas sueltas. Si algo de aquí contradice un chat, gana este documento; si está desactualizado, se corrige en un PR antes de seguir.
 
-- Última actualización: 2026-12-19 09:44 Lima (UTC−5).
+- Última actualización: 2026-12-21 17:29 Lima (UTC−5).
 - Estado vivo (qué está en curso hoy): Issue **#6045 "Plan maestro Harness"** (fijado).
 - Repo: `cristhianlujan/claude-persona-lf-patch`. Supabase: proyecto `mhwmirqcgxxukpctffuv`.
 - Anexos en este repo:
@@ -16,15 +16,15 @@
 
 ## 0. Estado ejecutivo por objetivo
 
-**Enforcement parcial.** P2c completó la publicación en sombra. Al corte, 4 de 4 reglas CI están publicadas y 0 de 4 son exigibles por fecha. A3 demostró reparación de evidencia en un caso. El cierre operativo de la hija conserva bloqueos normativos en sombra.
+**Exigibilidad por alcance.** Las cuatro reglas CI son exigibles desde el 21/12/2026. D06 es exigible para nuevas ejecuciones GATE2 con OIDC (#6341). D07 atiende rechazos ENFORCED del registrador (#6324 y #6364). Distribución cubre 11/11 perfiles (#6297) y Transporte D quedó calificado (#6313). La cobertura de distribución no certifica el cierre de ejecuciones individuales.
 
 Las 12 agrupaciones resumen el mapa A–O de §4 sin sustituir sus bloques, tramos ni el orden de §6. T01 y T02 constan cerrados en el plan. Estos tramos no certifican la ejecución integral de ningún grupo. El porcentaje de un caso solo mide ese caso.
 
 | Grupo ejecutivo | Evidencia al corte | Qué queda para acreditar el cierre |
 |---|---|---|
 | 01 Gobernanza y Núcleo | Parcial · P1–P2j publicados, 4 reglas CI versionadas | Verificar aplicación de la versión vigente en cada consumidor, incluido Creator (R05). |
-| 02 Enforcement | Parcial · P3, P3b, P4 y A1 publicados. D06 en sombra en el caso A3 | Acreditar cobertura de pasos y efectos exigibles con recibos reales, incluida la ruta externa P5. |
-| 03 Recuperación | Parcial · A3 reparó y revalidó el paso del recibo 53 | Verificar retorno normativo, agotamiento, plazo y aprendizaje en los carriles aplicables. D07h pendiente. |
+| 02 Enforcement | Parcial · P3, P3b, P4 y A1 publicados. A3 histórico en sombra y GATE2 exigible desde #6341 | Acreditar cobertura de pasos y efectos exigibles con recibos reales, incluida la ruta externa P5. |
+| 03 Recuperación | Parcial · A3 revalidó el paso del recibo 53. Producto registró BLOCK 524, orden 525 y DISPATCHED 526 | Verificar retorno normativo, agotamiento, plazo y aprendizaje en los carriles aplicables. D07h pendiente. |
 | 04 Orquestación | Parcial · un retorno padre-hija cerrado. Dos ejecuciones abiertas con siete pasos | Resolver cada cursor por su propia evidencia y verificar C2a y continuidad externa. |
 | 05 Creación de componentes | Parcial · Procesos 38/38 en lectura controlada y actualización 17/17 | Acreditar R05 y R07 con otra creación sin intervención por paso. |
 | 06 Composición dinámica | Parcial · R02, R03, R04, R06 y R08 publicados | R09 #6042 en borrador. Verificar selección, omisión y uso por recibos de invocación. |
@@ -32,12 +32,15 @@ Las 12 agrupaciones resumen el mapa A–O de §4 sin sustituir sus bloques, tram
 | 08 Evidencia y trazabilidad | Parcial · cadena A3 reconstruida, 38/39 pasos con recibo D06 | Determinar aplicabilidad de init_execution y acreditar identidad y cobertura en cada paso obligatorio. |
 | 09 Eficiencia | Sin cierre acreditado · #6172 reutiliza evidencia | Medir por intento tiempos, tokens y operaciones repetidas antes y después (M1/M2). |
 | 10 Calidad profesional | Sin cierre acreditado · dos reportes de Procesos con PASS | Comparar entregables con fuentes, resultados esperados y errores observados. El PASS del flujo por sí solo no mide calidad. |
-| 11 Escalabilidad y resiliencia | Parcial · A2 publicado, P5b en espera | Demostrar concurrencia, exclusión, saldo compartido y aislamiento sin reclamar trabajo terminal. |
+| 11 Escalabilidad y resiliencia | Parcial · A2 publicado, P5b en revisión | Demostrar concurrencia, exclusión, saldo compartido y aislamiento sin reclamar trabajo terminal. |
 | 12 Consolidación | Pendiente · T06, DOCX, CUT e INV sin cierre acreditado | Verificar consumidores migrados, reversión y retiro de redundancias por alcance. |
 
 ### Evidencia de control y límites del cierre
 
-- **Núcleo.** En `plataforma.nucleo_regla_versiones`, ENF_CI_STALLED y REJECTED v1 alcanzan su fecha el 31/12/2026 a las 17:18 y 17:19 Lima. PENDING v2 y UNDETERMINED_EXPIRED v1 el 01/01/2027 a las 13:28 y 13:29 Lima. PENDING v1 descartada. Reconsultar al vencer cada plazo y comprobar el efecto observado.
+- **Núcleo.** `plataforma.nucleo_regla_versiones` registra el 21/12/2026 en Lima ENF_CI_STALLED v2 a las 10:01, ENF_CI_REJECTED v2 a las 10:02, ENF_CI_UNDETERMINED_EXPIRED v2 a las 10:03 y ENF_CI_PENDING v3 a las 10:04. Verificar los efectos con los recibos de cada ejecución.
+
+#### Evidencia histórica anterior al cambio de exigibilidad
+
 - **A3.** [Ciclo real](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7860748145) y [cierre de la hija](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7860949541). Recibos 53 → 60 → 61 → 62 → 63 STEP_REVALIDATED, despacho 8899, presupuesto 1/3. 42 recibos D06 en 38/39 pasos. 73 y 74 SHADOW BLOCK por pin y autoridad de ocurrencia ausentes. Sin PASS normativo ni permiso de efecto.
 - **Cola.** En `private.lf_harness_dispatch_v1` unido por execution_id a `public.lf_operation_execution`, 5/5 QUEUED pertenecen a ejecuciones terminales (4 COMPLETED, 1 CONTROLLED_READ_ONLY_PASS). Medir de nuevo tras C2a. No inferir que hubo ejecución duplicada.
 - **Ejecuciones.** Lectura de `public.lf_operation_execution` y `public.lf_operation_execution_steps`. Los sufijos de Gate 2 se añaden a `EXEC-PROFILE-GATE2-`. Un reporte RETURN_TO_ROUTER acredita la indicación de retorno, no la recepción por el Router.
@@ -188,7 +191,11 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 | Frente | Estado | Siguiente acción |
 |---|---|---|
-| F/T04 · Sucesión GATE2 | #6366 publicado, 40/40 y 15/15. #6367 detectó rechazo de handoff anterior. Compatibilidad común candidata. | Tras Train continuar Producto y Evidence con sus pines originales. |
+| F/T04 · 07 Aprendizaje D07 | Candidato. Órdenes SQL de CI y paso con receta EKB y delta revalidado. | Verificar PASE y readback posterior al Train con recurrencia real. |
+| F/T04 · Sucesión GATE2 | #6368 publicado. #6369 llegó al contexto y #6370 al modelo. | Mantener pines al continuar. |
+| F/T04 · Contexto de módulo SALY | #6376 publicado. Producto 11/11, 524 BLOCK → 526 DISPATCHED → 534 STEP_REVALIDATED, 9065 DONE. | Verificar recibo EKB de la recuperación por Train. |
+| F/T04 · Autoridad de esquemas S26 | #6382 confirmó 3/15 y autoridad no resuelta. | Tras Train medir el árbol original y exigir vínculo, prueba y confirmación semántica antes del cierre. |
+| F/T06 · Consolidación 12 | [Inventario de consumidores](CONSOLIDACION_INVENTARIO.md) · solo lectura, sin retiros | Verificar sucesión y reversión por alcance. CUT sujeto a decisión del dueño. |
 | F/T04 · Fallo de paso D06 y D07 | Candidato. Registro de validaciones y fallos de carga en preparación GATE2. | Tras Train verificar E6FDA4B8 en context_admission, orden, plazo y presupuesto. Despertador separado. |
 | F/T04 · D06 GATE2 | Candidato. BEGIN comparte el transporte OIDC y SHA-256 de #6295. | Verificar el Edge publicado y el recibo router en una ejecución nueva. D07 y exigibilidad pendientes. |
 
@@ -247,7 +254,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | Juicio de perfiles | Procedimiento en el mismo contexto | [Consumo](consumo/procesos_flujos.md#juicio-de-perfiles) | EN REVISIÓN | #6109 | Renovación, paso 70, reporte 80 y contrato de juicio de reglas. |
 | Frente D | [Reglas consolidadas](REGLAS_CONSOLIDADAS.md), procesos en sombra y EKB | #6127, #6128, #6129 | AUDITORÍA APROBADA CON CONDICIONES · 21/12 | D1 → D2 → EKB | Sincronizar con main, verificar el Núcleo y repetir PG17. Dirección publica por el Train en ese orden. |
 | Procesos | Formalización, validación, descriptor y aprendizaje | #6172, #6186, #6192, #6198 | PUBLICADO · d20569a2, b23725b2, ff56d6c8, 870b4ce2 | A3 para el caso de mapa | Train #6192 y #6198 COMPLETED. #6198 registra aprendizaje, sin modificar el comportamiento del Reparador. Ver §0. |
-| P5 | **Trabajo de agentes externos como ejecución del Harness**: cualquier agente/operación con carril declarado, D06 y D07; sin microcontinuación humana | Diseño #6070 aprobado / Issue #6079 | P5a #6080 PUBLICADO · P5b #6083, revalidación PG17 sobre #6368 · última reserva serializada por ejecución y verificada en PG17 · BORRADOR EN ESPERA por orden del dueño; P5c–d pendientes | P3, P3b, D07c.3 y P4 publicados | [Guía §1.10](consumo/carril_harness.md#110-p5--agente-externo-como-componente-p5a-diseño-6070-seguimiento-6079) · registro AGENT y resolución carril/dueño; [PASE R50178374463](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50178374463) en `d28ab0f7`: dos variantes, siete rechazos y descriptor negativo, paridad D07, 23 casos P4. [Receptor R50178374295, CONSUMED 1/1](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6079#issuecomment-7823965477), D06 LEGACY y 0 contratos de reparación D07 en esta corrida. P5a merge 483192f8, Train R50185882778 COMPLETED. P5b SHA 65e28305 (auditoría conjunta 18/12 12:22, 12/12 PG17, 5/5 guardas, receptor CONSUMED); decisión dueño 18/12 12:40: no modificar, sincronizar o publicar #6083 hasta nueva orden. No hay activación P5b ni piloto P5c acreditados. |
+| P5 | **Trabajo de agentes externos como ejecución del Harness**: cualquier agente/operación con carril declarado, D06 y D07; sin microcontinuación humana | Diseño #6070 aprobado / Issue #6079 | P5a #6080 PUBLICADO · P5b #6083, revalidación sobre #6393 · última reserva serializada por ejecución y verificada en PG17 · pausa levantada el 21/12, publicación condicionada a Evidence Lineage 11/11; P5c–d pendientes | P3, P3b, D07c.3 y P4 publicados | [Guía §1.10](consumo/carril_harness.md#110-p5--agente-externo-como-componente-p5a-diseño-6070-seguimiento-6079) · registro AGENT y resolución carril/dueño; [PASE R50178374463](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50178374463) en `d28ab0f7`: dos variantes, siete rechazos y descriptor negativo, paridad D07, 23 casos P4. [Receptor R50178374295, CONSUMED 1/1](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6079#issuecomment-7823965477), D06 LEGACY y 0 contratos de reparación D07 en esta corrida. P5a merge 483192f8, Train R50185882778 COMPLETED. P5b SHA 65e28305 (auditoría conjunta 18/12 12:22, 12/12 PG17, 5/5 guardas, receptor CONSUMED); decisión dueño 18/12 12:40: no modificar, sincronizar o publicar #6083 hasta nueva orden. Orden del 21/12 18:31 Lima sustituye la pausa. Sin activación ni piloto P5c acreditado. |
 | DOCX | **Documentación centralizada:** un solo árbol `docs/harness/` con `INDEX.md` generado desde el registro de componentes y el Núcleo (nunca a mano); cada componente o regla guarda en sus datos la ruta y la versión de su guía; validador determinista (sombra → exigible) que marca los huecos con su acción; migración de los documentos sueltos de /mnt/project-files al árbol | — | PENDIENTE (en paralelo, no compite con P3–P5) | P2a | Orden §9.6 |
 | R09 | Recibo SUBSCRIPTION_OBSERVED y `lf_skill_subscription_metrics_v1` | #6042 | EN REVISIÓN (después de P5) | R06 | Sincronizar y mostrar R09_BRIDGE_REGRESSION_PASS; luego el OK del dueño |
 | R05 | Reglas CREATOR_STEP en MODULO.CREATOR (acíclico, juez obligatorio, retirar solo con sucesor) | ruta de reglas | PENDIENTE | P2j, R03 | Orden §9.2 |
@@ -368,7 +375,7 @@ Señales de alarma ya vistas:
 
 ## 9. Órdenes de referencia por pieza
 
-Consultar §6 antes de reutilizar una orden. §9.1 y §9.4 son antecedentes de piezas publicadas. §9.5 conserva la pausa de P5b indicada en §6.
+Consultar §6 antes de reutilizar una orden. §9.1 y §9.4 son antecedentes de piezas publicadas. La decisión vigente de P5b figura en §6.
 
 Todas empiezan con `[AAAA-MM-DD HH:MM Lima]` y con: "Lee docs/harness/PLAN_MAESTRO.md, AGENTS.md §'Antes de construir en el Harness' y docs/lf_construction_standard_v1.md."
 

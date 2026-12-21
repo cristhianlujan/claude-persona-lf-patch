@@ -283,3 +283,19 @@ El fallback ante un fallo de transporte conserva un checkpoint recuperable sin c
 - `LF_HARNESS_LIFECYCLE_REQUEST_V1`, `op=recorded_step_repair_claim`, campos `execution_id`, `step_id`, `source_receipt_sha256`. El mismo carrier OIDC autentica repositorio/workflow; la reserva y el claim exacto son atómicos en la cola existente. No se habilita escritura ni se modifica el claim general. Una orden en evidencia tiene `allowed_paths=[]`.
 - Excepción histórica autorizada solo de evidencia: relación registrada padre/hijo/skill_run, origen original, sin pin fingido ni autoridad de efecto. Una nueva evaluación D06 puede continuar BLOCK normativo; `STEP_REVALIDATED` refiere exclusivamente al resultado limpio del registrador. Un giro real se acredita después del Train; no se afirma todavía.
 - El sweep existente materializa el vencimiento, sin timer nuevo; no renueva plazo/consumo al releer. PG17 verifica el legado y el claim A2 antes/después.
+
+### Grupo 07 · aprendizaje aplicado (candidato)
+
+**API SQL de producción.** Después de G05, `private.lf_d07_ci_owner_order_v1` usa los códigos de las acciones verificadas. `private.lf_d07_recorded_step_append_v1` usa el error registrado del mismo paso. Ambos usan `private.lf_d07_ekb_recipe_v1(códigos JSONB, familia TEXT, SHA de origen TEXT)`. Una única coincidencia activa por código o patrón con fuente, prevención y validación aporta la instrucción. Una familia sola, una ambigüedad o una baja no autorizan seleccionar receta.
+
+La orden conserva `actions` de D06 sin alteración para la comparación exacta del consumidor. Su `action` incorpora la prevención y comprobación del caso. El dueño recibe `ekb.repair` con código, huella de entrada, instrucción, origen y `delta_ref` del cambio solicitado. Al reclamar un paso se consulta otra vez la vigencia. El juicio vigente conserva la decisión y el alcance. La receta no autoriza efectos ni se evalúa como código.
+
+Al revalidar, `d07_recovery.ekb_used` o `d07_step_recovery.ekb_used` conserva la misma referencia y añade `observed_delta_ref` con SHA anterior y posterior del HEAD verificado o de la evidencia registrada. Solo se atribuye cambio cuando difieren. La huella del plan identifica la instrucción, no un commit futuro. El recibo enlaza orden y resultado. Por sí solo no demuestra que el ejecutor siguiera cada instrucción. Los recibos previos siguen inmutables. Se mantienen los plazos, sweep y presupuesto anteriores.
+
+En el runner aislado, `evaluate_knowledge` decide aplicabilidad y `graph.ekb_guidance` informa al planificador. Cuando el plan identifica la entrada, el pin conserva `record.ekb_used` y el lector lo devuelve junto al hash existente. La prueba SQL reproduce #6365 en ambas rutas y relee el recibo sellado de paso. La prueba nativa reproduce #6128 con una declaración local. El cierre productivo requiere un caso nuevo tras Train.
+
+Aprendizajes incluidos en la misma migración con PRE_EKB_GATE y escritor gobernado. Pendientes de Train y readback productivo (#6045, grupo 07)
+
+- Error D07-EKB-PLAN-OMISSION-001. El resultado del juicio quedaba fuera del plan. Transportar la receta y ligar su huella al delta antes de reservar. Validar con el replay de #6128.
+- Práctica D07-EKB-RECEIPT-DELTA-001. Separar consulta, selección y aplicación revalidada. Leer código, huella y delta del pin de resultado y contrastarlos con la orden y la revalidación.
+- Error FAIL_CHANGESET_FIXED_FAMILY_OVERRIDE en #6375, job 157167384417. Declarar el helper de transversal_assets como TRANSVERSAL_ASSETS, igual que en #6058. Verificar la clasificación antes del push.
