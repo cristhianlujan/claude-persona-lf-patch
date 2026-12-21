@@ -1,0 +1,295 @@
+{
+  "base_revision": "4577a20eeeae100da236d5a3ed16e1153065fbcf60bd96ecd45ce46747d619a8",
+  "predecessor": {
+    "status": "ACTIVE_ENFORCEMENT",
+    "allowed": {
+      "asset_type": "PERFIL",
+      "minimal_patch": true,
+      "runtime_enable": false,
+      "validated_mark": false,
+      "asset_must_exist": true,
+      "automatic_promotion": false,
+      "preserve_profile_slug": true,
+      "candidate_branch_write": true,
+      "preserve_codigo_activo": true,
+      "github_readback_required": true,
+      "merge_requires_explicit_user_approval": true
+    },
+    "blocked": [
+      "profile_not_found",
+      "ambiguous_profile",
+      "create_new_profile",
+      "write_before_execution_binding",
+      "identity_change",
+      "profile_slug_change",
+      "runtime_enable",
+      "validated_mark",
+      "automatic_promotion",
+      "merge_without_explicit_user_approval",
+      "semantic_regression",
+      "router_direct_divergence"
+    ],
+    "contract_sha": null,
+    "contract_code": "CONTRACT-ACTUALIZACION-PERFIL-LF-v0.1",
+    "contract_path": "public.lf_operation_contracts/ACTUALIZACION_PERFIL_LF/CONTRACT-ACTUALIZACION-PERFIL-LF-v0.1",
+    "operation_code": "ACTUALIZACION_PERFIL_LF",
+    "required_after_write": [
+      "github_readback_exact_head",
+      "deterministic_validation_pass",
+      "semantic_judge_pass",
+      "regression_after_pass",
+      "identity_preserved",
+      "no_runtime_change",
+      "no_automatic_promotion"
+    ],
+    "required_before_write": [
+      "router_read",
+      "exact_profile_resolved",
+      "baseline_read",
+      "change_scope_defined",
+      "regression_plan_defined",
+      "execution_bound_before_write",
+      "pre_write_gate_passed"
+    ]
+  },
+  "scope": {
+    "mode": "REUSE_GOVERNED",
+    "enabled": true,
+    "reuse_targets": [
+      "PERFIL-PROCESS-ARCHITECT-LF"
+    ],
+    "input_locators": {
+      "MODEL_ID": [
+        [
+          "model_id"
+        ]
+      ],
+      "EXECUTION_MODE": [
+        [
+          "execution_mode"
+        ]
+      ],
+      "SOURCE_REVISION": [
+        [
+          "initial_main_revision"
+        ]
+      ]
+    },
+    "operation_code": "ACTUALIZACION_PERFIL_LF",
+    "dependency_version": 1,
+    "normalization_version": 3,
+    "classification_version": 1
+  },
+  "candidate": {
+    "status": "CANDIDATO_READ_ONLY",
+    "allowed": {
+      "asset_type": "PERFIL",
+      "minimal_patch": true,
+      "runtime_enable": false,
+      "validated_mark": false,
+      "asset_must_exist": true,
+      "automatic_promotion": false,
+      "preserve_profile_slug": true,
+      "candidate_branch_write": true,
+      "preserve_codigo_activo": true,
+      "github_readback_required": true,
+      "harness_reuse_scope_sha256": "44e63066dc897cf641d0e7ab2bfdb2300c20d6129c9bea303290f6ab92c73c22",
+      "merge_requires_explicit_user_approval": true
+    },
+    "blocked": [
+      "profile_not_found",
+      "ambiguous_profile",
+      "create_new_profile",
+      "write_before_execution_binding",
+      "identity_change",
+      "profile_slug_change",
+      "runtime_enable",
+      "validated_mark",
+      "automatic_promotion",
+      "merge_without_explicit_user_approval",
+      "semantic_regression",
+      "router_direct_divergence"
+    ],
+    "contract_sha": "061eae7f670b9ca833cabb28a285dc1a123c20b86047faa309ca048507cac531",
+    "contract_code": "CONTRACT-ACTUALIZACION-PERFIL-LF-v0.3",
+    "contract_path": "public.lf_operation_contracts/ACTUALIZACION_PERFIL_LF/CONTRACT-ACTUALIZACION-PERFIL-LF-v0.3",
+    "operation_code": "ACTUALIZACION_PERFIL_LF",
+    "required_after_write": [
+      "github_readback_exact_head",
+      "deterministic_validation_pass",
+      "semantic_judge_pass",
+      "regression_after_pass",
+      "identity_preserved",
+      "no_runtime_change",
+      "no_automatic_promotion"
+    ],
+    "required_before_write": [
+      "router_read",
+      "exact_profile_resolved",
+      "baseline_read",
+      "change_scope_defined",
+      "regression_plan_defined",
+      "execution_bound_before_write",
+      "pre_write_gate_passed"
+    ]
+  },
+  "projected_contract_sha": "40d0ccfbd6d3cf3e8362f5de5478a568ff2d57a7702015673914459175c408e3",
+  "projected_revision": "14786ba3333df699d909bd16a95758559547f09bbeb137c43bff973a0309e6a2",
+  "step_plan": [
+    {
+      "step_id": "init_execution",
+      "effect_class": "EFFECT",
+      "never_reuse": true,
+      "inputs": [
+        "REQUEST"
+      ]
+    },
+    {
+      "step_id": "router",
+      "effect_class": "DETERMINISTIC_READ",
+      "never_reuse": true,
+      "inputs": [
+        "REQUEST"
+      ]
+    },
+    {
+      "step_id": "profile_resolve",
+      "effect_class": "DETERMINISTIC_READ",
+      "never_reuse": true,
+      "inputs": [
+        "router"
+      ]
+    },
+    {
+      "step_id": "baseline_read",
+      "effect_class": "DETERMINISTIC_READ",
+      "never_reuse": true,
+      "inputs": [
+        "profile_resolve",
+        "SOURCE_REVISION"
+      ]
+    },
+    {
+      "step_id": "method_selection",
+      "effect_class": "AUTHORIZATION",
+      "never_reuse": true,
+      "inputs": [
+        "baseline_read",
+        "REQUEST"
+      ]
+    },
+    {
+      "step_id": "evolution_decision",
+      "effect_class": "AUTHORIZATION",
+      "never_reuse": true,
+      "inputs": [
+        "baseline_read",
+        "method_selection",
+        "REQUEST"
+      ]
+    },
+    {
+      "step_id": "change_scope",
+      "effect_class": "COGNITIVE_RESULT",
+      "never_reuse": false,
+      "inputs": [
+        "REQUEST",
+        "baseline_read",
+        "method_selection",
+        "evolution_decision"
+      ]
+    },
+    {
+      "step_id": "regression_plan",
+      "effect_class": "COGNITIVE_RESULT",
+      "never_reuse": false,
+      "inputs": [
+        "REQUEST",
+        "baseline_read",
+        "change_scope"
+      ]
+    },
+    {
+      "step_id": "pre_write_execution_binding_gate",
+      "effect_class": "AUTHORIZATION",
+      "never_reuse": true,
+      "inputs": [
+        "ALL_PRIOR"
+      ]
+    },
+    {
+      "step_id": "github_write",
+      "effect_class": "EFFECT",
+      "never_reuse": true,
+      "inputs": [
+        "pre_write_execution_binding_gate",
+        "change_scope"
+      ]
+    },
+    {
+      "step_id": "github_readback",
+      "effect_class": "DETERMINISTIC_READ",
+      "never_reuse": true,
+      "inputs": [
+        "github_write",
+        "CANDIDATE_TREE"
+      ]
+    },
+    {
+      "step_id": "deterministic_validation",
+      "effect_class": "DETERMINISTIC_READ",
+      "never_reuse": true,
+      "inputs": [
+        "github_readback",
+        "regression_plan",
+        "CANDIDATE_TREE"
+      ]
+    },
+    {
+      "step_id": "semantic_judge",
+      "effect_class": "AUTHORIZATION",
+      "never_reuse": true,
+      "inputs": [
+        "deterministic_validation",
+        "change_scope",
+        "CANDIDATE_TREE"
+      ]
+    },
+    {
+      "step_id": "regression_after",
+      "effect_class": "DETERMINISTIC_READ",
+      "never_reuse": true,
+      "inputs": [
+        "semantic_judge",
+        "regression_plan",
+        "CANDIDATE_TREE"
+      ]
+    },
+    {
+      "step_id": "post_merge_reconcile",
+      "effect_class": "EFFECT",
+      "never_reuse": true,
+      "inputs": [
+        "github_readback",
+        "regression_after",
+        "CANDIDATE_TREE"
+      ]
+    },
+    {
+      "step_id": "close",
+      "effect_class": "EFFECT",
+      "never_reuse": true,
+      "inputs": [
+        "ALL_PRIOR"
+      ]
+    },
+    {
+      "step_id": "report_output",
+      "effect_class": "EFFECT",
+      "never_reuse": true,
+      "inputs": [
+        "ALL_PRIOR"
+      ]
+    }
+  ]
+}

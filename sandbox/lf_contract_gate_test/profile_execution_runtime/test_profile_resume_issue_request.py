@@ -66,6 +66,18 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.event["issue"]["body"] = json.dumps(data)
         self.assertEqual(self.check(), {"kind":"NUCLEO_RULE","payload":data})
 
+    def test_recorded_step_repair_claim_uses_exact_issue_binding(self):
+        data={"schema_version":"LF_HARNESS_LIFECYCLE_REQUEST_V1","op":"recorded_step_repair_claim",
+              "execution_id":"EXEC-SKILL-FIXTURE","step_id":"contract_judge","source_receipt_sha256":"a"*64}
+        self.event["issue"]["body"]=json.dumps(data)
+        req=self.check()
+        self.assertEqual(req,{"kind":"HARNESS_LIFECYCLE","payload":{k:v for k,v in data.items() if k!="schema_version"}})
+        for bad in ({**data,"repository":"foreign/repo"},{**data,"source_receipt_sha256":"bad"},
+                    {**data,"step_id":"!"}):
+            self.event["issue"]["body"]=json.dumps(bad)
+            with self.assertRaisesRegex(ValueError,"PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID"):
+                self.check()
+
     def test_harness_artifact_ref_public_transport(self):
         import contextlib
         import io
@@ -770,6 +782,30 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             self.event["issue"]["body"] = json.dumps({**base, extra: []})
             with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "CREATOR_COMPONENT_READBACK_INPUT_INVALID"):
                 self.check()
+
+    def test_creator_phase4_checkpoint_uses_existing_transport_preflight(self):
+        execution_id = "EXEC-NATIVE-CREATOR-FIXTURE-005"
+        checkpoint = {"mode": "READ", "plan_sha256": "a"*64,
+                      "candidate_tree": "b"*40, "commit_sha": "c"*40}
+        for value in (checkpoint, {**checkpoint, "mode": "APPEND", "batch_index": 1,
+                                   "rows": [{"task_id": "compatibility.authority"}],
+                                   "tasks": [{"task_id": "compatibility.authority"}]}):
+            self.event["issue"]["body"] = json.dumps({
+                "schema_version": "LF_CREATOR_PHASE4_CHECKPOINT_REQUEST_V1",
+                "execution_id": execution_id, "checkpoint": value})
+            self.assertEqual(self.check(), {"kind": "CREATOR_PHASE4_CHECKPOINT",
+                                           "execution_id": execution_id, "checkpoint": value})
+            with patch.dict(os.environ, self.env, clear=True):
+                module = runpy.run_path(str(SCRIPT), run_name="creator_phase4_transport")
+                payload = {"action": "profile_native_creator_step_batch_v1",
+                           "execution_id": execution_id, "phase4_checkpoint": value}
+                fault = module["transport_preflight_fault"]
+                self.assertIsNone(fault(payload))
+                self.assertEqual(fault({**payload, "steps": []}), "phase4_checkpoint")
+                self.assertEqual(fault({**payload, "context_read": {}}), "context_read")
+                self.assertEqual(fault({**payload, "phase4_checkpoint": {}}), "phase4_checkpoint")
+                self.assertEqual(fault({**payload, "execution_id": ""}), "execution_id")
+                self.assertEqual(fault({"action": payload["action"], "execution_id": execution_id}), "steps")
 
     def test_creator_context_read_uses_the_same_native_call(self):
         execution_id = "EXEC-NATIVE-CREATOR-FIXTURE-005"
