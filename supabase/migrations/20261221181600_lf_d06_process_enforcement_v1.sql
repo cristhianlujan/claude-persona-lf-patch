@@ -65,7 +65,15 @@ BEGIN
    WHERE x.operation_code<>op AND x.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')
      AND v->>'recorder_core_definition_sha256'=core_sha)
  THEN failures:=array_append(failures,'Obtain authority for other current core bindings first'); END IF;
- -- A real owner pin is a prerequisite, never inferred from executor_mode.
+ SELECT failures||ARRAY(SELECT 'Reaudit '||sig FROM (VALUES
+   ('public.lf_execution_owner_declare_v1(text,text,text)','9f9ac66a4ca9aebadbab9ebf96c9309d9ce1469c4b414e074aa4c332e979731d'),
+   ('public.lf_profile_execution_begin_from_handoff_v1(jsonb,text,text,text,text,text,text,jsonb)','9aafc7ea578230bf773c42c9df21dbced60333bdad16fa17c994b00b137a9784'),
+   ('public.lf_execution_admit_v1(text,jsonb)','10eeabeab20e30a368835de062ddba1538a796fd68c3c2ec5afbf00a02442133'),
+   ('private.lf_execution_lane_v1(text)','6ef0a73a39eb58c4b8e384564cadf76aab09b23a1919cb28f3566bc75fdb1e1f'),
+   ('private.lf_d07_recorded_step_scope_v1(text)','b89a97bbff23e3a01857fce6b2d82a711756abaee38e75e9fbf9210f39252d8b')
+ ) dep(sig,sha) WHERE (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc
+    WHERE oid=to_regprocedure(sig)) IS DISTINCT FROM sha) INTO failures;
+ -- Check real pre-cutover observations here. New admissions verify their own carrier.
  IF NOT EXISTS (
    SELECT FROM public.lf_operation_execution e JOIN private.lf_execution_transition_receipts_v1 r USING(execution_id)
    WHERE e.operation_code=op AND e.target_code='PERFIL-PROCESS-ARCHITECT-LF'
@@ -78,9 +86,97 @@ BEGIN
      AND r.decision_material->'occurrence'=r.occurrence
      AND r.decision_material#>>'{stage_context,harness,producer_binding,state}'='DECLARATION_VERIFIED'
      AND r.decision_material#>>'{stage_context,harness,step_contract_pin_match}'='true'
-     AND private.lf_d07_recorded_step_scope_v1(e.execution_id)->>'basis'='PINNED_OWNER')
- THEN failures:=array_append(failures,'Verify OWNER_LANE and the same governed D07 carrier in a real GATE2 sample'); END IF;
+     AND r.decision_material#>>'{occurrence_binding,phase}'='OBSERVED')
+ THEN failures:=array_append(failures,'Verify a genuine OIDC observation on the current revision before cutover'); END IF;
  IF cardinality(failures)>0 THEN RAISE EXCEPTION 'D06_PROCESS_PREFLIGHT: %',failures; END IF;
+<<bind_owner>>
+DECLARE
+ owner_fn regprocedure:='public.lf_execution_owner_declare_v1(text,text,text)';
+ begin_fn regprocedure:='public.lf_profile_execution_begin_from_handoff_v1(jsonb,text,text,text,text,text,text,jsonb)';
+ owner_src text:=pg_get_functiondef(owner_fn);
+ begin_src text:=pg_get_functiondef(begin_fn);
+ anchor text;
+BEGIN
+ -- A lane inferred from the manifest is not a durable declaration.
+ anchor:=' cur := private.lf_execution_lane_v1(p_execution_id);';
+ owner_src:=replace(owner_src,anchor,anchor||$owner$
+ IF e.operation_code='EJECUCION_PERFIL_LF'
+    AND e.manifest->>'profile_native_execution_identity'='GITHUB_OIDC_RUN_ID_V1'
+    AND e.manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1' THEN
+   DECLARE pinned private.lf_execution_pins_v1%ROWTYPE; caller_stack text;
+   BEGIN
+     pinned:=private.lf_execution_pin_current_v1(p_execution_id,'OWNER_LANE');
+     IF cur IS DISTINCT FROM p_lane OR e.manifest->>'executor_mode' IS DISTINCT FROM p_lane
+        OR p_owner IS DISTINCT FROM e.execution_id THEN
+       RETURN jsonb_build_object('outcome','BLOCKED','code','OWNER_ALREADY_DECLARED',
+         'action','Use the same admitted execution and its manifest lane.');
+     END IF;
+     IF pinned.seq IS NOT NULL THEN
+       IF pinned.pin_key IS DISTINCT FROM p_lane OR pinned.pin_payload->>'owner' IS DISTINCT FROM p_owner
+          OR pinned.pin_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(jsonb_build_object('lane',p_lane,'owner',p_owner)) THEN
+         RETURN jsonb_build_object('outcome','BLOCKED','code','OWNER_ALREADY_DECLARED',
+           'action','Reconcile the original owner pin without replacing it.');
+       END IF;
+     ELSE
+       GET DIAGNOSTICS caller_stack = PG_CONTEXT;
+       IF split_part(caller_stack,chr(10),2) !~ '^PL/pgSQL function (public[.])?lf_profile_execution_begin_from_handoff_v1[(]'
+          OR e.created_by_execution_id IS DISTINCT FROM p_owner
+          OR EXISTS(SELECT FROM public.lf_operation_execution_steps x
+            WHERE x.execution_id=p_execution_id AND x.step_id<>'init_execution') THEN
+         RETURN jsonb_build_object('outcome','BLOCKED','code','EXECUTION_NOT_ADMITTED',
+           'action','Use fresh GATE2 admission. Do not backfill an existing execution.');
+       END IF;
+       -- Fall through to the existing E1 insert under the existing execution lock.
+       cur:=NULL;
+     END IF;
+   END;
+ END IF;
+$owner$);
+ IF strpos(owner_src,'GET DIAGNOSTICS caller_stack')=0 THEN
+   RAISE EXCEPTION 'Reconcile the owner declaration anchor with production'; END IF;
+ EXECUTE owner_src;
+
+ -- Preserve the separate non-OIDC repair route. Include authenticated new
+ -- repair reservations in the same identity and structural checks.
+ begin_src:=replace(begin_src,$old$  -- Older callers, replay, and governed repair lanes keep their existing path.
+  IF v_begin->>'result'='RESERVED_NEW_EXECUTION'
+     AND NOT v_repair_write$old$,$new$  -- Older callers and replay keep their existing path.
+  IF v_begin->>'result'='RESERVED_NEW_EXECUTION'
+     AND (NOT v_repair_write OR p_manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1')$new$);
+ anchor:=$at$    v_begin:=v_begin||jsonb_build_object('harness_structural_admission',$at$;
+ begin_src:=replace(begin_src,anchor,$admit$    DECLARE
+      lane0 text; declaration0 jsonb; carrier0 jsonb; owner_pin private.lf_execution_pins_v1%ROWTYPE;
+    BEGIN
+      SELECT e.manifest->>'executor_mode' INTO STRICT lane0 FROM public.lf_operation_execution e
+       WHERE e.execution_id=p_execution_id AND e.operation_code='EJECUCION_PERFIL_LF'
+         AND e.manifest->>'caller_run_id'=p_manifest->>'caller_run_id'
+         AND e.manifest->>'profile_native_execution_identity'='GITHUB_OIDC_RUN_ID_V1'
+         AND e.manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1';
+      IF lane0 IS DISTINCT FROM v_mode OR private.lf_execution_lane_v1(p_execution_id) IS DISTINCT FROM lane0 THEN
+        RAISE EXCEPTION 'Reconcile the authenticated executor and the persisted manifest lane'; END IF;
+      declaration0:=public.lf_execution_owner_declare_v1(p_execution_id,lane0,p_actor_execution_id);
+      owner_pin:=private.lf_execution_pin_current_v1(p_execution_id,'OWNER_LANE');
+      carrier0:=private.lf_d07_recorded_step_scope_v1(p_execution_id);
+      IF declaration0->>'outcome' IS DISTINCT FROM 'DECLARED'
+        OR declaration0->'idempotent' IS DISTINCT FROM 'false'::jsonb
+        OR owner_pin.seq IS NULL OR owner_pin.pin_key IS DISTINCT FROM lane0
+        OR owner_pin.pin_payload->>'owner' IS DISTINCT FROM p_execution_id
+        OR owner_pin.pin_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(jsonb_build_object('lane',lane0,'owner',p_execution_id))
+        OR carrier0->>'basis' IS DISTINCT FROM 'PINNED_OWNER'
+        OR carrier0->>'owner' IS DISTINCT FROM p_execution_id OR carrier0->>'lane' IS DISTINCT FROM lane0
+        OR carrier0->>'owner_lane_sha256' IS DISTINCT FROM owner_pin.pin_sha256
+        OR carrier0->>'repository' IS DISTINCT FROM p_target_repo
+        OR carrier0->>'workflow_ref' IS DISTINCT FROM p_manifest->>'caller_workflow_ref' THEN
+        RAISE EXCEPTION 'Reconcile the GATE2 owner pin and D07 carrier before retrying admission';
+      END IF;
+      v_begin:=v_begin||jsonb_build_object('owner_lane',lane0,'owner_lane_sha256',owner_pin.pin_sha256);
+    END;
+$admit$||anchor);
+ IF strpos(begin_src,'declaration0:=public.lf_execution_owner_declare_v1')=0
+    OR strpos(begin_src,'AND (NOT v_repair_write OR p_manifest')=0 THEN
+   RAISE EXCEPTION 'Rebase fresh admission after the four structural pins and before router'; END IF;
+ EXECUTE begin_src;
+END bind_owner;
 <<install>>
 DECLARE
  core regprocedure:='public.lf_record_operation_step_core_v1(text,text,text,jsonb,text,text,text,text,text,text,jsonb,boolean,text)';

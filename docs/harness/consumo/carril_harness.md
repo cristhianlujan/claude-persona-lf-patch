@@ -986,11 +986,13 @@ La admisión de init_execution declara ADMIT / EXECUTION_REGISTERED. Los otros d
 
 Tras Train, iniciar una ejecución nueva, comparar revisión y paso con el pin, exigir DECLARATION_VERIFIED y verificar transporte, ocurrencia, hash y resultado normativo por paso. Ante BLOCK, comprobar acción D07, plazo, mismo intento y saldo. Detener la activación ante evidencia vacía o bloqueo sin salida. Conservar las ejecuciones previas sin reprocesar.
 
-#### D06 exigible en Procesos · candidato en espera
+#### D06 exigible en Procesos y admisión de perfiles · candidato #6338
 
 Train 50865913050 completó #6335 con 41 vínculos y recalificación 15/15. GATE2 #6336, run 50866271361, recibos 424–429. Seis ocurrencias OBSERVED con pin, declaración y hash verificados. Las seis conservaron ALLOW_WITH_UNDETERMINED y NO_VALIDATOR_RULES. Ninguna acredita autoridad normativa. El manifiesto declara el modo de ejecución, pero falta OWNER_LANE. D07 requiere un portador comprobado para recuperar ese paso.
 
-Antes del Train acreditar OWNER_LANE en una nueva ejecución de Procesos, el mismo portador y una salida D07 con acción, plazo y presupuesto original. No deducir identidad del modo ni reparar pines históricos. Retirar la espera solo tras esa prueba y revisión del dueño.
+En toda reserva nueva de EJECUCION_PERFIL_LF por GATE2/OIDC, el servidor comprueba la identidad de la ejecución y lee executor_mode del manifiesto. Tras los cuatro pines estructurales y antes de registrar router, declara OWNER_LANE con el ID de la ejecución como dueño. La ruta compara el hash, el carril y el portador PINNED_OWNER de D07 con el repositorio y workflow originales. Una discrepancia revierte la admisión. La repetición conserva el mismo pin. Las reservas históricas no se rellenan.
+
+Después del Train iniciar una ejecución nueva por el canal gobernado. Comprobar un solo OWNER_LANE, su SHA-256 sobre lane y owner, coincidencia con la ejecución y portador D07. Si ocurre un rechazo real, inspeccionar la orden del mismo paso con acción, plazo y presupuesto originales. Con NO_VALIDATOR_RULES conservar ALLOW_WITH_UNDETERMINED.
 
 El corte afecta a nuevas ejecuciones de Procesos por el método OIDC de continuación. D06 conserva los controles previos ante ALLOW o ALLOW_WITH_UNDETERMINED. BLOCK y REPAIR impiden salida limpia y requieren orden de recuperación del mismo intento. Si falta el recibo íntegro o la orden, se revierte el intento. Recuperar el mismo portador sin renovar el plazo. Tras Train revisar ENFORCED con applied=true, el SHA del núcleo, los 40 vínculos de registro y la recalificación. El corte no otorga autoridad de efecto.
 
