@@ -880,6 +880,18 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
+        if any(path.endswith(("_lf_legacy_ownerless_deprecation_v1.sql", "/ownerless_pg17.sql")) for path in relevant):
+            migration, = MIG.glob("*_lf_legacy_ownerless_deprecation_v1.sql")
+            source = migration.read_text()
+            legacy = (MIG / "20261212002000_lf_harness_legacy_execution_deprecation_v1.sql").read_text()
+            test = (HERE / "ownerless_pg17.sql").read_text()
+            for marker, keyword in (("-- LEGACY_TABLE", "CREATE TABLE private.lf_harness_execution_deprecation_v1"),
+                                    ("-- OPEN_VIEW", "CREATE VIEW private.lf_operation_execution_open_v1")):
+                test = test.replace(marker, keyword + legacy.split(keyword)[1].split(";")[0] + ";")
+            rows = source.split("FROM (VALUES")[1].split(") AS t")[0]
+            block = source[source.index("DO $cohort$"):source.index("COMMIT;")]
+            psql(name, test.replace("-- EXACT_ROWS", rows).replace("-- APPLY", block))
+            print("OWNERLESS_PG17 PASS rollback=true", flush=True)
         if any(path.endswith(("_lf_profile_same_context_judge_v1.sql", "profile_judge_pg17.sql")) for path in relevant):
             import re as judge_re
             test = (HERE / "profile_judge_pg17.sql").read_text()
@@ -944,6 +956,38 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             if mn2_campaign and path in mn2_autonomous:
                 continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
+            if path.name.endswith("_lf_profile_revision_compatibility_v1.sql"):
+                # All preimages and the real guarded migration run in a fresh PG17 database.
+                db = "revision_" + uuid.uuid4().hex
+                psql(name, f"CREATE DATABASE {db}")
+                try:
+                    setup, cases = (HERE / "revision_compatibility_pg17.sql").read_text().split("-- CANDIDATE")
+                    pre = (HERE / "revision_compatibility_sources_pg17.sql").read_text()
+                    psql(name, setup + pre, database=db)
+                    psql(name, path.read_text(), database=db)
+                    psql(name, cases, database=db)
+                    print("PROFILE_REVISION_COMPATIBILITY_PG17_PASS", flush=True)
+                finally:
+                    psql(name, f"DROP DATABASE {db}")
+                continue
+            if path.name.endswith("_lf_d06_step_failure_v1.sql"):
+                # The nucleus replay database lacks the live recorder, bridge and D07.
+                # Apply the complete migration, including all five guards and revokes,
+                # against the pinned sources in a sibling database, then test the ports.
+                db = "step_failure_" + uuid.uuid4().hex
+                psql(name, f"CREATE DATABASE {db}")
+                try:
+                    source = path.read_text()
+                    pre = (HERE / "step_failure_preimages_pg17.sql").read_text()
+                    setup, cases = (HERE / "step_failure_pg17.sql").read_text().split("-- SOURCE")
+                    decision = source.split("-- BEGIN RECORDER FAILURE")[1].split("-- END RECORDER FAILURE")[0]
+                    psql(name, setup + pre + "COMMIT;", database=db)
+                    psql(name, source, database=db)
+                    psql(name, "BEGIN;" + cases.replace("-- DECISION", decision), database=db)
+                    print("D06_STEP_FAILURE_PG17_PASS", flush=True)
+                finally:
+                    psql(name, f"DROP DATABASE {db}")
+                continue
             if re.fullmatch(r"\d{14}_lf_component_fact_producer_d03_consume_v1\.sql", path.name):
                 replay_fact_producer_d03_registry(path)
                 continue
