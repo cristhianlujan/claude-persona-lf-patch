@@ -579,7 +579,7 @@
 +    'independent_semantic_judge_required',true,
      'producer_may_self_authorize',false,
      'terminal_authority_ready',false,
-@@ -2181,8 +2285,97 @@
+@@ -2181,13 +2285,99 @@
   SET search_path TO 'pg_catalog', 'public'
  AS $function$
 +DECLARE
@@ -680,7 +680,12 @@
 +  'content_continuation_allowed',true);
  END $function$;
 
-@@ -2302,8 +2495,8 @@
+-GRANT lf_governance_owner_v3 TO postgres WITH ADMIN FALSE, INHERIT FALSE, SET TRUE GRANTED BY postgres;
+-GRANT CREATE ON SCHEMA private TO lf_governance_owner_v3;
+-SET LOCAL ROLE lf_governance_owner_v3;
+ CREATE OR REPLACE FUNCTION private.fn_lf_typed_evidence_payload_valid_v3(p_schema text, p_payload jsonb)
+  RETURNS boolean
+@@ -2305,8 +2495,8 @@
              and jsonb_typeof(p_payload#>'{payload,juez}')='string'
              and p_payload#>>'{payload,juez}' ~ '^[A-Z][A-Z0-9_-]{1,79}$'
 -            and p_payload#>>'{payload,modo}'='CONTEXTO_ACTUAL'
@@ -692,7 +697,15 @@
 +            and p_payload#>>'{payload,llamadas_modelo}' ~ '^[1-9][0-9]{0,8}$'
              and jsonb_typeof(p_payload#>'{payload,evidencia_ref}')='string'
              and length(btrim(p_payload#>>'{payload,evidencia_ref}'))>=5
-@@ -2493,5 +2686,5 @@
+@@ -2385,7 +2575,4 @@
+ $function$;
+
+-RESET ROLE;
+-REVOKE CREATE ON SCHEMA private FROM lf_governance_owner_v3;
+-REVOKE lf_governance_owner_v3 FROM postgres GRANTED BY postgres;
+ CREATE OR REPLACE FUNCTION public.lf_nucleo_rule_governed_v1(p_request jsonb, p_request_preimage text, p_request_sha256 text, p_oidc_token text)
+  RETURNS jsonb
+@@ -2499,5 +2686,5 @@
      RAISE EXCEPTION 'NUCLEO_JUICIO_PROPONENTE_NO_ACREDITADO';
     END IF;
 -   -- G05 binds CONTEXTO_ACTUAL. Keep proposer, hash, rubric and OIDC checks.

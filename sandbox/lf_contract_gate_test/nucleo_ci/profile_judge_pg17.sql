@@ -1,5 +1,7 @@
 BEGIN;
 create schema private;create schema extensions;create schema plataforma;
+CREATE ROLE lf_governance_owner_v3 NOLOGIN;
+GRANT USAGE ON SCHEMA private TO lf_governance_owner_v3;
 create table public.lf_ig_native_chat_receipt_v1(id text);
 create table public.lf_activos(id text);
 create table private.lf_typed_evidence_schema_registry_v3(id text);
@@ -31,6 +33,12 @@ CREATE TABLE private.lf_evidence_ledger_v1(receipt_id uuid,receipt_payload jsonb
 DO $test$
 DECLARE v jsonb; j jsonb; bad jsonb; r jsonb; good jsonb;
 BEGIN
+ASSERT (SELECT proowner='lf_governance_owner_v3'::regrole FROM pg_proc
+ WHERE oid='private.fn_lf_typed_evidence_payload_valid_v3(text,jsonb)'::regprocedure);
+ASSERT NOT has_schema_privilege('lf_governance_owner_v3','private','CREATE');
+ASSERT NOT pg_has_role('postgres','lf_governance_owner_v3','MEMBER') OR
+ NOT EXISTS (SELECT FROM pg_auth_members WHERE member='postgres'::regrole
+ AND roleid='lf_governance_owner_v3'::regrole AND grantor='postgres'::regrole);
 v:=jsonb_build_object('review_mode','CURRENT_CONTEXT_REVIEW','verdict','PASS_REVIEWED_CURRENT_CONTEXT',
 'candidate_sha256',repeat('a',64),'scope_packet_sha256',repeat('b',64),'reviewer_is_producer',true,'producer_independence_proven',false,
 'model_call_count',0,'blocking_codes','[]'::jsonb,'unsupported_claims','[]'::jsonb);

@@ -2321,6 +2321,9 @@ BEGIN
    'execution_id',p_execution_id,'effect_authority',false);
 END $function$;
 
+GRANT lf_governance_owner_v3 TO postgres WITH ADMIN FALSE, INHERIT FALSE, SET TRUE GRANTED BY postgres;
+GRANT CREATE ON SCHEMA private TO lf_governance_owner_v3;
+SET LOCAL ROLE lf_governance_owner_v3;
 CREATE OR REPLACE FUNCTION private.fn_lf_typed_evidence_payload_valid_v3(p_schema text, p_payload jsonb)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -2516,6 +2519,9 @@ exception when others then return false;
 end
 $function$;
 
+RESET ROLE;
+REVOKE CREATE ON SCHEMA private FROM lf_governance_owner_v3;
+REVOKE lf_governance_owner_v3 FROM postgres GRANTED BY postgres;
 CREATE OR REPLACE FUNCTION public.lf_nucleo_rule_governed_v1(p_request jsonb, p_request_preimage text, p_request_sha256 text, p_oidc_token text)
  RETURNS jsonb
  LANGUAGE plpgsql
