@@ -986,7 +986,13 @@ La admisión de init_execution declara ADMIT / EXECUTION_REGISTERED. Los otros d
 
 Tras Train, iniciar una ejecución nueva, comparar revisión y paso con el pin, exigir DECLARATION_VERIFIED y verificar transporte, ocurrencia, hash y resultado normativo por paso. Ante BLOCK, comprobar acción D07, plazo, mismo intento y saldo. Detener la activación ante evidencia vacía o bloqueo sin salida. Conservar las ejecuciones previas sin reprocesar.
 
-#### D06 exigible en Procesos y admisión de perfiles · candidato #6338
+#### D06 por admisión GATE2/OIDC · candidato tras #6338
+
+Entrada sin cambios. El registrador lee la operación EJECUCION_PERFIL_LF, gate2_auto_materialized booleano verdadero y el método OIDC gobernado del manifiesto persistido. Desde allowed.lifecycle.recorder.from aplica ENFORCED/true a cualquier perfil que cumpla esos criterios. El llamador no elige el modo. Las admisiones anteriores conservan el alcance previo por created_at. Los demás carriles conservan su comportamiento.
+
+Antes del Train terminar las ejecuciones ya exigidas sobre la revisión anterior. Si falta política, restaurar el contrato calificado. Si falla el pin o el portador, recuperar la misma ejecución antes de reintentar. Releer hashes, OWNER_LANE y recibos por paso. Ante el primer BLOCK o REPAIR real, contrastar la orden D07 con el paso, ejecución, hash, acción, plazo y presupuesto originales. Conservar ALLOW_WITH_UNDETERMINED como tal.
+
+#### D06 exigible en Procesos y admisión de perfiles · publicado #6338
 
 Train 50865913050 completó #6335 con 41 vínculos y recalificación 15/15. GATE2 #6336, run 50866271361, recibos 424–429. Seis ocurrencias OBSERVED con pin, declaración y hash verificados. Las seis conservaron ALLOW_WITH_UNDETERMINED y NO_VALIDATOR_RULES. Ninguna acredita autoridad normativa. El manifiesto declara el modo de ejecución, pero falta OWNER_LANE. D07 requiere un portador comprobado para recuperar ese paso.
 
