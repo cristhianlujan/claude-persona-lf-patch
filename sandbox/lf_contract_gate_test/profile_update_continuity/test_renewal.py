@@ -67,6 +67,8 @@ class Renewal(unittest.TestCase):
         self.assertEqual(len(err.exception.args[0]), 2)
 
     def test_train_request_is_deterministic_and_contains_no_approval(self):
+        self.assertNotIn("train_request", self.resolve())
+        self.row.update(reviews=1, authorized=True, successor=True, issued=True)
         req = self.resolve()["train_request"]
         self.assertEqual(req, renewal.train_request(self.c))
         self.assertIn("lf_profile_renewal_issue_v1", req["sql"])
@@ -97,3 +99,28 @@ class Renewal(unittest.TestCase):
                                    "--slug", "test", "--candidate-dir", tmp])
             self.assertEqual(rc, 0)
             self.assertEqual(json.loads(output.getvalue())["status"], "SOURCE_CLOSED_CONTINUE_RENEWAL")
+
+    def test_serial_train_and_replay(self):
+        calls = []
+        self.row.update(reviews=1, authorized=True)
+        def train(req):
+            calls.append(req["migration_name"].split("_")[2])
+            if len(calls) == 1:
+                self.row.update(successor=True)
+            elif len(calls) == 2:
+                self.row.update(issued=True)
+            else:
+                self.row.update(qualified_tree=self.c["tree"], qualified_commit=self.c["merge"],
+                                eligibility={"eligible": True}, executor={"admitted": True})
+        for _ in range(2):
+            out = renewal.resume(self.c, lambda _: [self.row], self.data.__getitem__, "GPT_NATIVE", train=train)
+            self.assertEqual(out["status"], "VERIFIED")
+        self.assertEqual(calls, ["qualification", "evidence", "formalization"])
+
+    def test_wait_and_resume(self):
+        self.row.update(reviews=1)
+        self.assertEqual(self.resolve()["phase"], "WAIT_AUTHORITY")
+        self.row.update(authorized=True, successor=True)
+        self.assertIn("lf_profile_evidence_apply_", self.resolve()["train_request"]["migration_name"])
+        self.row.update(reviews=2)
+        self.assertNotIn("train_request", self.resolve())

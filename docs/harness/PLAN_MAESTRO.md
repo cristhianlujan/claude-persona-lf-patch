@@ -198,6 +198,8 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 **Preparación de #6231.** [Insumos de calificación, canario y autorización](evidencia/renovacion_procesos_6231.json) vinculados a la revisión de Procesos. Mantener el dictamen pendiente y resolver la emisión de los recibos de sucesión conforme al [relevo](revision_procesos_20261221.md). Reusar los controles locales solo mientras se conserve la identidad de sus entradas.
 
+Renovación de perfiles (A/T01). La sesión nativa reanuda desde el último recibo verificado. Calificación sucesora, canario y autorización se emiten por fases del Train para la misma revisión. Una decisión independiente nunca se sustituye por la autoevaluación del productor. Cierre sujeto a lectura de admisión.
+
 Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · PENDIENTE.
 
 **Secuencia histórica del dueño (2026-12-16 23:15 Lima):** terminar de publicar lo aprobado (#6041, #6038, #6040, #6043/#6044) → P2c → **P3 → P4 → P5** (enforcement y ejecución de agentes sin "continuar"; ahorra tokens y deja ver si el sistema construye bien) → R09 → R05 → R07. Lo que sigue en la tabla está en ese orden.
