@@ -325,7 +325,7 @@ Deno.serve(async (req: Request) => {
         `/rest/v1/lf_activos?codigo_activo=eq.${encodeURIComponent(targetCode)}&select=codigo_activo,tipo_activo,ruta_esperada,archived_at&limit=1`,
         "PROFILE_UPDATE_ASSET_READ",
       );
-      const rootPath = typeof asset?.ruta_esperada === "string" ? asset.ruta_esperada.replace(/\/+$/, "") : "";
+      const rootPath = typeof asset?.ruta_esperada === "string" ? asset.ruta_esperada.replace(/\/+$/, "").replace(/\/SKILL\.md$/, "") : "";
       if (!asset || asset.tipo_activo !== "PERFIL" || asset.archived_at || !rootPath || !(targetPath === rootPath || targetPath.startsWith(`${rootPath}/`))) {
         return json({ outcome: "BLOCKED", endpoint_version: ENDPOINT_VERSION, code: "PROFILE_UPDATE_TARGET_NOT_OWNED_BY_PROFILE" }, 409);
       }
@@ -531,7 +531,7 @@ Deno.serve(async (req: Request) => {
               try {
                 const cfg = await one("/rest/v1/lf_operation_contracts?operation_code=eq.ACTUALIZACION_PERFIL_LF&status=eq.ACTIVE_ENFORCEMENT&contract_sha=eq."+
                   ex.manifest.contract_sha+"&select=contract_sha,allowed", "READ_UPDATE_DEPENDENCIES");
-                if (cfg?.allowed?.differential_inputs?.target!==ex.target_code) return blocked("RECHECK_MEASURED_PATCH_TARGET");
+                if (cfg?.allowed?.differential_inputs?.target!==ex.target_code && cfg?.allowed?.differential_inputs?.target_source!=="ACTIVE_PROFILE_CATALOG") return blocked("RECHECK_MEASURED_PATCH_TARGET");
                 const verified = await measuredInputs(ex, cfg, evidence as Record<string,unknown>, gh);
                 if (verified) evidence = {...evidence, verified_update_inputs: verified};
               } catch {

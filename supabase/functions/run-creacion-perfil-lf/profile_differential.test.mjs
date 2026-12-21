@@ -33,3 +33,23 @@ test("fresh review on hit and one worker on miss",()=>{
  evaluateBuild("regression_plan",sel,dec,null,()=>{calls++;return evaluateBuild("regression_plan",sel,dec,null)});
  assert.equal(calls,1);
 });
+
+test("catalog templates bind the exact profile and distinguish missing from unreadable cases",async()=>{
+ const prefix="cases/{slug}/";
+ const config={...contract,allowed:{differential_inputs:{target_source:"ACTIVE_PROFILE_CATALOG",
+  rules:[{step:"change_scope",prefixes:["profiles/{slug}/"]},
+   {step:"regression_plan",depends:["change_scope"],prefixes:[prefix]}],
+  test_only_prefixes:[],optional_test_prefixes:[prefix]}}};
+ const build=(slug,name)=>measuredInputs({...ex,target_code:"PERFIL-"+slug.toUpperCase(),target_path:"profiles/"+slug+"/SKILL.md"},
+   config,{...sel,profile_slug:slug},async p=>{
+    if(p.startsWith("/contents/cases?") && !name)throw Error("unreadable");
+    const [dir,file,type]=p.startsWith("/contents/cases?")?["cases",name,"dir"]:["profiles/"+slug,"SKILL.md","file"];
+    return [{path:dir+"/"+file,name:file,type,sha}];
+   });
+ const a=await build("one","other"), b=await build("one","one"), c=await build("two","other");
+ assert.deepEqual(a.steps.change_scope,b.steps.change_scope);
+ assert.notDeepEqual(a.steps.regression_plan,b.steps.regression_plan);
+ assert.notDeepEqual(a.steps.change_scope,c.steps.change_scope);
+ await assert.rejects(build("one",null),/unreadable/);
+ assert.equal(await build("../one","other"),null);
+});
