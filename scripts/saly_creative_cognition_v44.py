@@ -305,9 +305,9 @@ def render_candidate(spec, references, prepared, out_png, out_receipt, previous_
     receipt = json.loads(Path(out_receipt).read_text())
     return bind_render(prepared,png,receipt)
 
-def validate_visual_findings(criteria, candidate_sha256, receipt_sha256, references):
+def validate_visual_findings(criteria, candidate_sha256, receipt_sha256, references, questions=None):
     """Shared visual finding validator; no inference or publication authority."""
-    exact(criteria, QUESTIONS, "COGNITION_REVIEW_COVERAGE")
+    exact(criteria, QUESTIONS if questions is None else questions, "COGNITION_REVIEW_COVERAGE")
     defects = []
     for dimension, finding in criteria.items():
         exact(finding, ("status","observation","region","cause","confidence","correction","evidence_refs"),
