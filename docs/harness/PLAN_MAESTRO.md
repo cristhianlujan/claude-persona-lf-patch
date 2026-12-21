@@ -188,6 +188,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 | Frente | Estado | Siguiente acción |
 |---|---|---|
+| F/T04 · Despertador GPT_NATIVE | #6368 publicado. #6369 y #6371 confirman BLOCK y reclamo D07. #6370 llegó a la entrada cognitiva. | Calificar Edge y verificar tick, Issue, OIDC y cursor después de Train. |
 | F/T04 · Sucesión GATE2 | #6366 publicado, 40/40 y 15/15. #6367 detectó rechazo de handoff anterior. Compatibilidad común candidata. | Tras Train continuar Producto y Evidence con sus pines originales. |
 | F/T04 · Fallo de paso D06 y D07 | Candidato. Registro de validaciones y fallos de carga en preparación GATE2. | Tras Train verificar E6FDA4B8 en context_admission, orden, plazo y presupuesto. Despertador separado. |
 | F/T04 · D06 GATE2 | Candidato. BEGIN comparte el transporte OIDC y SHA-256 de #6295. | Verificar el Edge publicado y el recibo router en una ejecución nueva. D07 y exigibilidad pendientes. |

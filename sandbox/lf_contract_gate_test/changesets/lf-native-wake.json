@@ -1,0 +1,12 @@
+{
+  "solution_ref": "lf-native-wake",
+  "paths": {
+    "supabase/migrations/20261221221635_lf_native_wake_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/native_wake_pg17.sql": "RUNTIME_TESTING",
+    "supabase/functions/lf-profiles-governance-caller-v1/index.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/wake.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/wake_test.ts": "SUPABASE_FUNCTION",
+    "sandbox/lf_contract_gate_test/changesets/lf-native-wake.json": "CHANGESET_MANIFEST"
+  }
+}
