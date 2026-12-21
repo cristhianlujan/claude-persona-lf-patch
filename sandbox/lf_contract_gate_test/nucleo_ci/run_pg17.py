@@ -956,6 +956,24 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             if mn2_campaign and path in mn2_autonomous:
                 continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
+            if path.name.endswith("_lf_d06_step_failure_v1.sql"):
+                # The nucleus replay database lacks the live recorder, bridge and D07.
+                # Apply the complete migration, including all five guards and revokes,
+                # against the pinned sources in a sibling database, then test the ports.
+                db = "step_failure_" + uuid.uuid4().hex
+                psql(name, f"CREATE DATABASE {db}")
+                try:
+                    source = path.read_text()
+                    pre = (HERE / "step_failure_preimages_pg17.sql").read_text()
+                    setup, cases = (HERE / "step_failure_pg17.sql").read_text().split("-- SOURCE")
+                    decision = source.split("-- BEGIN RECORDER FAILURE")[1].split("-- END RECORDER FAILURE")[0]
+                    psql(name, setup + pre + "COMMIT;", database=db)
+                    psql(name, source, database=db)
+                    psql(name, "BEGIN;" + cases.replace("-- DECISION", decision), database=db)
+                    print("D06_STEP_FAILURE_PG17_PASS", flush=True)
+                finally:
+                    psql(name, f"DROP DATABASE {db}")
+                continue
             if re.fullmatch(r"\d{14}_lf_component_fact_producer_d03_consume_v1\.sql", path.name):
                 replay_fact_producer_d03_registry(path)
                 continue
