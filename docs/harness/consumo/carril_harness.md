@@ -978,6 +978,14 @@ GATE2 · BEGIN y continuación usan `withVerifiedRpc`. La llamada de servicio a 
 
 **C4.** EXEC-SKILL-9C74393523F60453, contract_judge. D06 seq 53 → 60 OFFERED → 61 DISPATCHED → 62 reintento → 63 STEP_REVALIDATED. Despacho 8899 DONE, 1/3 consumido. La hija cerró CONTROLLED_READ_ONLY_PASS. Acredita reparación del resultado durable y no un PASS normativo. Evidencia en [#6045](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7860748145).
 
+#### Contrato de EJECUCION_PERFIL_LF · candidato F/T04
+
+El lector cuenta contratos activos con objeto lifecycle y SHA-256 válido. En #6332 hubo cero, con un único contrato activo sin ese objeto y sin hash. LIFECYCLE_CONTRACT_NOT_UNIQUE también cubre cero. Conservar la fila y sus permisos. Si hay más de una, reconciliar la autoridad antes de publicar.
+
+La admisión de init_execution declara ADMIT / EXECUTION_REGISTERED. Los otros diez pasos usan STEP_EVIDENCE. El registrador emite ENTER o RETRY. PRODUCE y COMPLETE describen evidencia y cierre en el mapa, sin certificar que se hayan emitido. La migración cambia la revisión, verifica los pines y exige la recalificación oficial en la misma transacción.
+
+Tras Train, iniciar una ejecución nueva, comparar revisión y paso con el pin, exigir DECLARATION_VERIFIED y verificar transporte, ocurrencia, hash y resultado normativo por paso. Ante BLOCK, comprobar acción D07, plazo, mismo intento y saldo. Detener la activación ante evidencia vacía o bloqueo sin salida. Conservar las ejecuciones previas sin reprocesar.
+
 ### 1.13 C2a
 
 Candidato #6109. El Train y cada tick habilitado cierran como SUPERSEDED los despachos QUEUED o CLAIMED cuya ejecución ya salió de IN_PROGRESS. El claim general devuelve BLOCKED con código y acción si encuentra uno antes del tick. No concede lease. El claim exacto y la caducidad ordinaria se conservan.
