@@ -31,6 +31,7 @@ BEGIN
  'occurrence',jsonb_build_object('execution_id',p_execution_id,'step_id',p_step_id,'authority_receipt_ref','github-oidc://org/repo/actions/runs/12345','request_sha256',repeat('a',64)));
  RETURN r||jsonb_build_object('receipt_sha256',private.lf_sha256_jsonb_v1(r));
 END $port$;
+DROP FUNCTION public.lf_d07_recorded_step_recovery_v1(text,text,text,text,text);
 CREATE FUNCTION public.lf_d07_recorded_step_recovery_v1(text,text,text) RETURNS jsonb LANGUAGE sql AS $$
  SELECT jsonb_build_object('order',jsonb_build_object('execution_id',$1,'step_id',$2,'source_d06_receipt_sha256',$3,
  'state','OFFERED','deadline',now()+interval '5 minutes','action','Reconcile loader','budget','{"max_attempts":2,"attempts_used":0,"remaining":2}'::jsonb,
