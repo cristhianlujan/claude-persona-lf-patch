@@ -42,6 +42,13 @@ BEGIN
      IF SQLERRM NOT LIKE 'PROFILE_LIFECYCLE_PREFLIGHT:%' THEN errs:=array_append(errs,action0); END IF;
    END;
  END LOOP;
+ BEGIN
+   INSERT INTO private.lf_harness_event_map_v1 VALUES ('ENTER','STEP_EVIDENCE');
+   PERFORM pg_temp.apply_slice();
+   RAISE EXCEPTION 'unexpected duplicate';
+ EXCEPTION WHEN raise_exception THEN
+   IF SQLERRM NOT LIKE 'PROFILE_LIFECYCLE_PREFLIGHT:%' THEN errs:=array_append(errs,'duplicate'); END IF;
+ END;
  PERFORM pg_temp.apply_slice();
  SELECT * INTO STRICT row0 FROM public.lf_operation_contracts WHERE operation_code='EJECUCION_PERFIL_LF';
  IF row0.contract_sha IS DISTINCT FROM private.lf_sha256_jsonb_v1(to_jsonb(row0)-ARRAY['contract_sha','updated_by_execution_id'])
