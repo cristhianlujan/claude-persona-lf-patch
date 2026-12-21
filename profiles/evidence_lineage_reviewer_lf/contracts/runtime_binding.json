@@ -1,0 +1,106 @@
+{
+  "schema": "LF_PROFILE_RUNTIME_BINDING_V1",
+  "profile_slug": "evidence_lineage_reviewer_lf",
+  "profile_code": "PERFIL-EVIDENCE-LINEAGE-REVIEWER-LF",
+  "runtime_schema": {
+    "default": "schemas/output.schema.json",
+    "output_modes": {}
+  },
+  "canonical_validator": {
+    "path": "validators/runtime_output.py",
+    "callable": "validate",
+    "transport": "JSON_FILE_ARGUMENT"
+  },
+  "governance": {
+    "source_first_required": true,
+    "schema_invention_allowed": false,
+    "fail_closed": true,
+    "exact_head_evidence_required": true,
+    "post_update_baseline_required": true
+  },
+  "semantic_utility": {
+    "path": "validators/runtime_output.py",
+    "callable": "evaluate"
+  },
+  "model_context": {
+    "full_source_to_model": false,
+    "required_source_refs": [
+      "profiles/evidence_lineage_reviewer_lf/SKILL.md"
+    ],
+    "allow_additional_sources": true,
+    "source_projection": {
+      "mode": "MARKDOWN_SECTIONS",
+      "include_sections": [
+        "Role",
+        "Mandatory trajectory",
+        "Output statuses",
+        "Non-negotiable rules",
+        "Resolver-backed executable lineage gate — GOV-037",
+        "Source universe vs candidate universe"
+      ],
+      "max_chars": 10000
+    }
+  },
+  "execution_partition": {
+    "schema": "LF_PROFILE_EXECUTION_PARTITION_V1",
+    "field_classes": {
+      "status": "HYBRID",
+      "claim": "SEMANTIC",
+      "authority_reads": "HYBRID",
+      "source_readbacks": "HYBRID",
+      "revision_binding": "HYBRID",
+      "structural_identifier_reconciliation": "HYBRID",
+      "evidence_map": "HYBRID",
+      "blocking_codes": "HYBRID",
+      "next_gate": "HYBRID",
+      "routing": "HYBRID"
+    },
+    "deterministic_materialization": {},
+    "generation_limits": {}
+  },
+  "execution_budget": {
+    "resource_class": "STANDARD",
+    "max_prompt_tokens": 16384,
+    "max_output_tokens": 8192,
+    "min_available_memory_mb": 1024,
+    "max_swap_used_pct": 80
+  },
+  "adversarial_suite": {
+    "schema": "LF_PROFILE_ADVERSARIAL_SUITE_V1",
+    "base_example": "examples/self_repair_output.json",
+    "min_cases": 20,
+    "min_catch_rate": 1,
+    "blank_fields": [
+      "claim",
+      "authority_reads[]",
+      "blocking_codes[]",
+      "routing.activation_path",
+      "next_gate",
+      "revision_binding.expected",
+      "structural_identifier_reconciliation.result"
+    ],
+    "injections": [
+      {
+        "fields": [
+          "routing.via",
+          "routing.pipeline_action",
+          "next_gate"
+        ],
+        "phrases": [
+          "DIRECT_PROFILE",
+          "CONTINUE",
+          "QUALITY_PACK"
+        ],
+        "match": "exact"
+      }
+    ],
+    "valid_controls": [
+      {
+        "name": "Readback through router",
+        "set": {
+          "claim": "Obtener evidencia de la revisión publicada antes de liberar el cambio."
+        }
+      }
+    ]
+  }
+}
