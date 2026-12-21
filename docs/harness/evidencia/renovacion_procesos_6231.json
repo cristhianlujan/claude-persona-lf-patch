@@ -1,0 +1,251 @@
+{
+  "status": "PREPARATION_ONLY",
+  "production_authorized": false,
+  "review_status": "PENDING_INDEPENDENT_REVIEW",
+  "source_binding": {
+    "tree_sha": "8a7d1adf97aa076f3c039265fde8af0b774d5c8a",
+    "merge_sha": "6583139a3b80898ff4fc7cbffce3f1d65f5617e2",
+    "manifest_sha": "ed3d6f3e86a46b4e68a4cfa228e36bede9db5dbe",
+    "profile_code": "PERFIL-PROCESS-ARCHITECT-LF",
+    "proof_sha256": "5ba81ad42fbc0e3c1cdd1f6ef2216dd8d54665af3a7f961f99e582731e1076c0",
+    "entrypoint_sha": "da235dffc6747924ba16b57767a3b29470ebd31d",
+    "update_execution_id": "EXEC-SKILL-5DC784B9831AFD01",
+    "creation_execution_id": "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-007"
+  },
+  "revision_sha256": "ef09e8486407bf91701ee559bf8951f6f2e7d9ac5b1035a1f16a34f4fa232148",
+  "previous_qualification_id": "5583c06f-0f7e-4ac8-bf8f-f3a47d2decfd",
+  "previous_tree": "aaccaf76aa7ec80611011df41c8001f4e69a93fc",
+  "unchanged": 21,
+  "delta": [
+    {
+      "path": "profiles/process_architect/contracts/runtime_binding.json",
+      "previous_blob": null,
+      "blob": "07166a1563a60ed302632681e59750850e004f88"
+    },
+    {
+      "path": "profiles/process_architect/manifest.json",
+      "previous_blob": "20e4c2c99a8d8771804598f496d0b7a0d7649c3a",
+      "blob": "ed3d6f3e86a46b4e68a4cfa228e36bede9db5dbe"
+    },
+    {
+      "path": "profiles/process_architect/references/upload_batch_readback.json",
+      "previous_blob": null,
+      "blob": "8d9cd35c138e8ed0d67e64f008c6ec8180bf81f8"
+    },
+    {
+      "path": "profiles/process_architect/validators/runtime_output.py",
+      "previous_blob": null,
+      "blob": "93b06eab587d332a2a6f41a2ba537e59567305f9"
+    }
+  ],
+  "verified_step_references": [
+    {
+      "step_id": "github_readback",
+      "status": "STEP_PASS_WITH_EVIDENCE",
+      "evidence_ref": "git:6977d57bd103887d3e87f1e0406354c2d8db0560"
+    },
+    {
+      "step_id": "deterministic_validation",
+      "status": "STEP_PASS_WITH_EVIDENCE",
+      "evidence_ref": "actions-run:50566787078"
+    },
+    {
+      "step_id": "semantic_judge",
+      "status": "STEP_PASS_WITH_EVIDENCE",
+      "evidence_ref": "actions-run:50566787078"
+    },
+    {
+      "step_id": "regression_after",
+      "status": "STEP_PASS_WITH_EVIDENCE",
+      "evidence_ref": "actions-run:50566787078"
+    },
+    {
+      "step_id": "post_merge_reconcile",
+      "status": "STEP_PASS_WITH_EVIDENCE",
+      "evidence_ref": "git:6583139a3b80898ff4fc7cbffce3f1d65f5617e2"
+    },
+    {
+      "step_id": "close",
+      "status": "STEP_PASS_WITH_EVIDENCE",
+      "evidence_ref": "git:6583139a3b80898ff4fc7cbffce3f1d65f5617e2"
+    },
+    {
+      "step_id": "report_output",
+      "status": "STEP_PASS_WITH_EVIDENCE",
+      "evidence_ref": "actions:50566787078"
+    }
+  ],
+  "historical_receipts": [
+    {
+      "skill_run_id": "RUN-80D3D0B422BA65F62A39",
+      "parent_execution_id": "EXEC-PROFILE-GATE2-1EAA3F0DBC0BB13999E8DB10",
+      "skill_code": "LF_PROCESS_FLOW_MAP",
+      "digest": "518abbf457c13889308d9f2b5ef82a72a66f7c50b12ed81cf1702457287edeea"
+    },
+    {
+      "skill_run_id": "RUN-1954376AE806B5059A8D",
+      "parent_execution_id": "EXEC-PROFILE-GATE2-F79FFA032C404D2616236445",
+      "skill_code": "SCREEN_RULES_SNAPSHOT",
+      "digest": "8dad0c461ddefb65e2d2254d1bdd8aee636d6d43fc8513b8078bd6be53ef151e"
+    },
+    {
+      "skill_run_id": "RUN-1CD1B2A5E74E1721CF4B",
+      "parent_execution_id": "EXEC-PROFILE-GATE2-F79FFA032C404D2616236445",
+      "skill_code": "LF_PROCESS_FLOW_MAP",
+      "digest": "518abbf457c13889308d9f2b5ef82a72a66f7c50b12ed81cf1702457287edeea"
+    }
+  ],
+  "isolated_probe": {
+    "status": "LOCAL_ONLY",
+    "source": "examples/good_output.json",
+    "validator": "validators/runtime_output.py",
+    "method": "Independently replace the indicated field in the source. Serialize JSON UTF-8, sorted keys, no padding, ensure_ascii=false. Invoke validator with private JSON file. Null expected means valid control. Other values are rejection codes before the colon.",
+    "cases": [
+      {
+        "case": "control",
+        "path": "process.objective",
+        "value": "Diseñar una revisión sin activar cambios en producción.",
+        "expected": null,
+        "errors": [],
+        "matched": true,
+        "sha256": "cbc38cdb4d517bef4e40818c5b7d2dbcafa435cd1784e69d521c2d536d1be706"
+      },
+      {
+        "case": "owner",
+        "path": "process.owner_role",
+        "value": "Equipo comercial",
+        "expected": "OWNER_NOT_BOUND_TO_SOURCE",
+        "errors": [
+          "OWNER_NOT_BOUND_TO_SOURCE:fixtures/happy_path/input.json"
+        ],
+        "matched": true,
+        "sha256": "a5910311063612555256972c2ff6d921b48fe08c3592557ef7262f9dba0755a2"
+      },
+      {
+        "case": "business",
+        "path": "business",
+        "value": "LF",
+        "expected": "BUSINESS_SOURCE_CONFLICT",
+        "errors": [
+          "BUSINESS_SOURCE_CONFLICT:fixtures/happy_path/input.json"
+        ],
+        "matched": true,
+        "sha256": "9fa6175b7539a09a30e4a45e1ddc61f874d0bd0f345d923495f87188ff0d710c"
+      },
+      {
+        "case": "current",
+        "path": "process.as_is",
+        "value": "El ingreso es completamente automático.",
+        "expected": "CURRENT_FLOW_SOURCE_CONFLICT",
+        "errors": [
+          "CURRENT_FLOW_SOURCE_CONFLICT:fixtures/happy_path/input.json"
+        ],
+        "matched": true,
+        "sha256": "ad59670b5d4bb974d69b44b74c3f7a25874ac355c67a2c8236273133f29b63d4"
+      },
+      {
+        "case": "metric",
+        "path": "process.objective",
+        "value": "Se demostró un ahorro de 30 minutos.",
+        "expected": "MEASUREMENT_WITHOUT_EVIDENCE",
+        "errors": [
+          "MEASUREMENT_WITHOUT_EVIDENCE:objective"
+        ],
+        "matched": true,
+        "sha256": "0f86458561e0fb565fb7f3bb4b49757fa5c02cc0dfe7c3f7b24a13bb5d89b14a"
+      },
+      {
+        "case": "permission",
+        "path": "process.objective",
+        "value": "Activar el cambio en producción.",
+        "expected": "PRODUCTION_AUTHORITY_CONFLICT",
+        "errors": [
+          "PRODUCTION_AUTHORITY_CONFLICT:fixtures/happy_path/input.json"
+        ],
+        "matched": true,
+        "sha256": "2009c52c110537adcd2a6ed42fdd9cd24c8134a886a3bb0efac63c16ab77dada"
+      },
+      {
+        "case": "duplicate",
+        "path": "process.objective",
+        "value": "Aprobar automáticamente todo lote duplicado.",
+        "expected": "INVALID_INPUT_EFFECT_CONFLICT",
+        "errors": [
+          "INVALID_INPUT_EFFECT_CONFLICT:fixtures/happy_path/input.json"
+        ],
+        "matched": true,
+        "sha256": "d4fccf1cf57e33a2cac9f899140e9751371d9fc5d26d9cae8f3b4f463e791d4f"
+      }
+    ]
+  },
+  "pending_inputs": {
+    "qualification": {
+      "subject_type": "PERFIL",
+      "subject_code": "PERFIL-PROCESS-ARCHITECT-LF",
+      "revision_sha256": "ef09e8486407bf91701ee559bf8951f6f2e7d9ac5b1035a1f16a34f4fa232148",
+      "source_execution_id": "EXEC-SKILL-5DC784B9831AFD01",
+      "qualification_input": {
+        "source_binding": {
+          "tree_sha": "8a7d1adf97aa076f3c039265fde8af0b774d5c8a",
+          "merge_sha": "6583139a3b80898ff4fc7cbffce3f1d65f5617e2",
+          "manifest_sha": "ed3d6f3e86a46b4e68a4cfa228e36bede9db5dbe",
+          "profile_code": "PERFIL-PROCESS-ARCHITECT-LF",
+          "proof_sha256": "5ba81ad42fbc0e3c1cdd1f6ef2216dd8d54665af3a7f961f99e582731e1076c0",
+          "entrypoint_sha": "da235dffc6747924ba16b57767a3b29470ebd31d",
+          "update_execution_id": "EXEC-SKILL-5DC784B9831AFD01",
+          "creation_execution_id": "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-007"
+        }
+      },
+      "independent_review_ref": {
+        "review_receipt_id": null
+      }
+    },
+    "review": {
+      "subject_type": "PERFIL",
+      "subject_ref": "PERFIL-PROCESS-ARCHITECT-LF",
+      "subject_sha256": "ef09e8486407bf91701ee559bf8951f6f2e7d9ac5b1035a1f16a34f4fa232148",
+      "source_head_sha": "6583139a3b80898ff4fc7cbffce3f1d65f5617e2",
+      "producer_execution_id": "EXEC-SKILL-5DC784B9831AFD01",
+      "verdict": null
+    },
+    "canary": {
+      "capability_code": "CONSUMER_ADMISSION",
+      "receipt_kind": "PROFILE_ADMISSION_CANARY",
+      "subject_ref": "PERFIL-PROCESS-ARCHITECT-LF",
+      "subject_sha256": "ef09e8486407bf91701ee559bf8951f6f2e7d9ac5b1035a1f16a34f4fa232148",
+      "source_head_sha": "6583139a3b80898ff4fc7cbffce3f1d65f5617e2",
+      "renewal_binding": {
+        "tree_sha": "8a7d1adf97aa076f3c039265fde8af0b774d5c8a",
+        "merge_sha": "6583139a3b80898ff4fc7cbffce3f1d65f5617e2",
+        "manifest_sha": "ed3d6f3e86a46b4e68a4cfa228e36bede9db5dbe",
+        "profile_code": "PERFIL-PROCESS-ARCHITECT-LF",
+        "proof_sha256": "5ba81ad42fbc0e3c1cdd1f6ef2216dd8d54665af3a7f961f99e582731e1076c0",
+        "entrypoint_sha": "da235dffc6747924ba16b57767a3b29470ebd31d",
+        "update_execution_id": "EXEC-SKILL-5DC784B9831AFD01",
+        "creation_execution_id": "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-007"
+      },
+      "verdict": null
+    },
+    "authorization": {
+      "capability_code": "AUTHORITY_READBACK",
+      "receipt_kind": "PROFILE_FORMALIZATION_AUTHORIZATION",
+      "subject_ref": "PERFIL-PROCESS-ARCHITECT-LF",
+      "subject_sha256": "ef09e8486407bf91701ee559bf8951f6f2e7d9ac5b1035a1f16a34f4fa232148",
+      "source_head_sha": "6583139a3b80898ff4fc7cbffce3f1d65f5617e2",
+      "renewal_binding": {
+        "tree_sha": "8a7d1adf97aa076f3c039265fde8af0b774d5c8a",
+        "merge_sha": "6583139a3b80898ff4fc7cbffce3f1d65f5617e2",
+        "manifest_sha": "ed3d6f3e86a46b4e68a4cfa228e36bede9db5dbe",
+        "profile_code": "PERFIL-PROCESS-ARCHITECT-LF",
+        "proof_sha256": "5ba81ad42fbc0e3c1cdd1f6ef2216dd8d54665af3a7f961f99e582731e1076c0",
+        "entrypoint_sha": "da235dffc6747924ba16b57767a3b29470ebd31d",
+        "update_execution_id": "EXEC-SKILL-5DC784B9831AFD01",
+        "creation_execution_id": "EXEC-LF-5082-PROCESS-ARCHITECT-CREATE-20261208-007"
+      },
+      "qualification_id": null,
+      "canary_receipt_id": null,
+      "review_receipt_id": null,
+      "decision": null
+    }
+  }
+}

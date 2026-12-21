@@ -26,12 +26,34 @@ def readback_sql(cursor, mode):
     if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v)
                for v in (profile, execution, mode)):
         raise ValueError("Resolve the exact profile, execution and executor")
+    tree = cursor["tree"]
+    if not re.fullmatch("[0-9a-f]{40}", tree):
+        raise ValueError("Recover the current tree")
     return f"""
-    SELECT e.target_code AS profile, e.execution_id AS execution,
+    SELECT scope.rev AS renewal_revision,
+           (SELECT count(*) FROM private.lf_evidence_ledger_v1 v
+             JOIN public.lf_operation_execution j ON j.execution_id=v.execution_id
+             WHERE v.subject_ref=e.target_code AND v.subject_sha256=scope.rev
+             AND v.receipt_kind='INDEPENDENT_REVIEW_RECEIPT' AND v.verification_state='VERIFIED'
+             AND v.receipt_payload->>'verdict'='PASS' AND j.status='COMPLETED'
+             AND j.manifest->>'producer_execution_id'=e.execution_id) AS reviews,
+           EXISTS(SELECT FROM public.lf_decisiones_gov d WHERE d.estado_normalizado='VIGENTE'
+             AND d.raw_payload->'renewal_binding'=binding.s AND d.raw_payload->>'decision'='APPROVE') AS authorized,
+           EXISTS(SELECT FROM public.lf_qualification_receipts q WHERE q.subject_code=e.target_code
+             AND q.revision_sha256=scope.rev AND q.source_execution_id=e.execution_id
+             AND q.lifecycle_state_code='QUAL_QUALIFIED' AND q.invalidated_at IS NULL) AS successor,
+           EXISTS(SELECT FROM private.lf_evidence_ledger_v1 v WHERE v.subject_ref=e.target_code
+             AND v.subject_sha256=scope.rev AND v.receipt_payload->'renewal_binding'=binding.s
+             AND v.receipt_kind='PROFILE_FORMALIZATION_AUTHORIZATION' AND v.verification_state='VERIFIED') AS issued,
+           e.target_code AS profile, e.execution_id AS execution,
            a.metadata->>'profile_slug' AS slug,
-           a.raw_payload#>>'{{source_binding,commit_sha}}' AS qualified_commit,
-           a.raw_payload#>>'{{source_binding,tree_sha}}' AS qualified_tree,
-           a.metadata#>>'{{integral_creation,qualification_id}}' AS qualification,
+           coalesce(a.metadata#>>'{{integral_renewal,plan,source_binding,merge_sha}}',
+                    a.raw_payload#>>'{{source_binding,commit_sha}}') AS qualified_commit,
+           coalesce(a.metadata#>>'{{integral_renewal,plan,source_binding,tree_sha}}',
+                    a.raw_payload#>>'{{source_binding,tree_sha}}') AS qualified_tree,
+           coalesce(a.metadata#>>'{{integral_renewal,plan,qualification_id}}',
+                    a.metadata#>>'{{integral_creation,qualification_id}}') AS qualification,
+           a.metadata->>'last_update_execution_id' AS current_update,
            a.metadata->>'post_merge_next_gate' AS runtime_gate,
            public.lf_profile_execution_source_eligibility_v1(e.target_code) AS eligibility,
            public.lf_profile_execution_executor_admission_v1(e.target_code,'{mode}') AS executor,
@@ -54,6 +76,14 @@ def readback_sql(cursor, mode):
     FROM public.lf_operation_execution e
     JOIN public.lf_activos a ON a.codigo_activo=e.target_code
       AND a.tipo_activo='PERFIL' AND a.archived_at IS NULL
+    CROSS JOIN LATERAL (SELECT jsonb_build_object('profile_code',e.target_code,
+      'update_execution_id',e.execution_id,'creation_execution_id',a.metadata#>>'{{integral_creation,creation_execution_id}}',
+      'merge_sha',(SELECT evidence_payload->>'merge_sha' FROM public.lf_operation_execution_steps
+                    WHERE execution_id=e.execution_id AND step_id='post_merge_reconcile'),
+      'tree_sha','{tree}','entrypoint_sha',a.metadata->>'entrypoint_sha','manifest_sha',a.metadata->>'manifest_sha',
+      'proof_sha256',(SELECT evidence_payload#>>'{{proof,proof_sha256}}' FROM public.lf_operation_execution_steps
+                    WHERE execution_id=e.execution_id AND step_id='deterministic_validation')) s) binding
+    CROSS JOIN LATERAL (SELECT encode(extensions.digest(convert_to(binding.s::text,'UTF8'),'sha256'),'hex') rev) scope
     LEFT JOIN public.lf_profile_selection_registry_v1 r ON r.profile_code=e.target_code
     WHERE e.operation_code='ACTUALIZACION_PERFIL_LF' AND e.status='COMPLETED'
       AND e.completed_at IS NOT NULL AND e.target_code='{profile}' AND e.execution_id='{execution}'
@@ -87,6 +117,8 @@ def resolve(cursor, query, github, mode):
     row = rows[0]
     steps = row.get("steps") or {}
     errors = []
+    if "current_update" in row and row["current_update"] != cursor["execution"]:
+        errors.append("Resolve the latest governed update")
     for k in ("profile", "execution", "slug"):
         if row.get(k) != cursor[k]:
             errors.append("Refresh identity " + k)
@@ -146,16 +178,63 @@ def resolve(cursor, query, github, mode):
                 key=identity([cursor["profile"], row["qualification"], current, cursor["proof"]]),
                 affected=affected, unchanged=len(before.keys() & after.keys() - set(affected)),
                 evidence={k: v["ref"] for k, v in steps.items()}, pending=pending,
+                renewal_revision=row.get("renewal_revision"),
+                phase=("WAIT_REVIEW" if row.get("reviews") != 1 else
+                       "WAIT_AUTHORITY" if row.get("authorized") is not True else
+                       "QUALIFICATION" if row.get("successor") is not True else
+                       "EVIDENCE" if row.get("issued") is not True else "FORMALIZATION"),
                 runtime_gate=row.get("runtime_gate"))
 
 
-def resume(cursor, query, github, mode, adapter=None):
+def resume(cursor, query, github, mode, adapter=None, *, train=None):
     """Use only the authority-owned continuity adapter, never an update plan's claims."""
     result = resolve(cursor, query, github, mode)
-    if not result["pending"] or adapter is None:
+    if not result["pending"]:
         return result
+    if adapter is None:
+        for phase in ("QUALIFICATION", "EVIDENCE", "FORMALIZATION"):
+            if not result["pending"] or result["pending"] == ["VERIFY_EXECUTOR_ADMISSION"]:
+                return result
+            if result["phase"] != phase:
+                continue
+            request = train_request(cursor, phase)
+            if train is None:
+                return {**result, "train_request": request}
+            train(request)  # owning session waits for terminal Merge Train
+            result = resolve(cursor, query, github, mode)
+        return result
+    # A pending independent review cannot be replaced by a status supplied by the caller.
     from sandbox.lf_contract_gate_test.profile_update_continuity.continuity import reconcile
     outcome = reconcile(adapter, cursor["execution"], cursor["profile"])
     # A transaction or an adapter result alone is not a terminal readback.
     latest = resolve(cursor, query, github, mode)
     return {**latest, "continuity_result": outcome}
+
+
+def train_request(cursor, phase="FORMALIZATION"):
+    """Generate only the fixed Train call. No flags, verdict or credentials accepted."""
+    code, update, tree = (cursor[k] for k in ("profile", "execution", "tree"))
+    if not (all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v)
+                for v in (code, update)) and re.fullmatch("[0-9a-f]{40}", tree)):
+        raise ValueError("Recover the exact profile, execution and tree")
+    if phase not in ("QUALIFICATION", "EVIDENCE", "FORMALIZATION"):
+        raise ValueError("Resolve the next governed phase")
+    name = "lf_profile_" + phase.lower() + "_apply_" + identity([code, update, tree])[:24]
+    call = (f"private.lf_profile_renewal_issue_v1('{code}','{update}','{tree}',tr)"
+            if phase == "FORMALIZATION" else
+            f"private.lf_profile_renewal_emit_v1('{code}','{update}','{tree}',tr,'{phase}')")
+    accepted = {"QUALIFICATION": "'QUALIFIED','READY'", "EVIDENCE": "'READY'",
+                "FORMALIZATION": "'ISSUED_TRAIN_CLOSE_PENDING','ALREADY_VERIFIED'"}[phase]
+    sql = f"""DO $apply$
+DECLARE tr text; result jsonb;
+BEGIN
+ SELECT execution_id INTO STRICT tr FROM public.lf_operation_execution
+ WHERE target_code ~ '^[0-9]{{14}}_{name}$' AND status='IN_PROGRESS'
+ AND private.lf_profile_support_train_v1(execution_id,'{phase}');
+ result:={call};
+ IF coalesce(result->>'status','') NOT IN ({accepted})
+ THEN RAISE EXCEPTION 'PROFILE_RENEWAL_PENDING:%',result->'actions'
+   USING HINT='Complete only the listed evidence and resume the same update.'; END IF;
+END $apply$;
+"""
+    return {"migration_name": name, "sql": sql}
