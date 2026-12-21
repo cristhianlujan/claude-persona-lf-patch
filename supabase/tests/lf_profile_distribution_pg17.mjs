@@ -53,7 +53,7 @@ try {
   await q("insert into lf_capability_version_registry(capability_code,version,version_major,version_minor,version_patch,release_state,manifest_sha256) values($1,$2,$3,$4,$5,'RELEASED',$6)",[c.capability_code,c.version,c.version_major,c.version_minor,c.version_patch,c.manifest_sha256]);
   await q("insert into lf_capability_current values($1,$2,$3)",[c.capability_code,c.version,c.manifest_sha256]);
  }
- const sql=await readFile(new URL('20261221151537_lf_profile_distribution_v1.sql',dir),'utf8');
+ const sql=await readFile(new URL('20261221155530_lf_profile_distribution_v1.sql',dir),'utf8');
  const cut=sql.indexOf('-- P2/P3');
  await db.exec(sql.slice(0,cut));
  const ready=()=>v("select count(*)::int value from (select profile_code from private.lf_profile_coverage_v1() group by 1 having count(*) filter(where level_code='UNIVERSAL')=4 and bool_and(coverage='RESUELTA') filter(where level_code is not null)) x");
@@ -64,6 +64,20 @@ try {
  assert.equal(await v("select count(method_id)::int value from private.lf_profile_coverage_v1()"),0);
  await db.exec("update lf_capability_version_registry set manifest=jsonb_build_object('contract',jsonb_build_object('qualified_method_portfolio','[{\"method_id\":\"FIXTURE\",\"family\":\"TEST\",\"compatible_capabilities\":[\"VISUAL_EVIDENCE_GATE\"]}]'::jsonb)) where capability_code='METHOD_PACK_REGISTRY'");
  assert.equal(await v("select count(*)::int value from private.lf_profile_coverage_v1() where family='TEST' and coverage='RESUELTA'"),2);
+ const migration=await readFile(new URL('20261221160842_lf_transport_d_v1.sql',dir),'utf8');
+ const method=JSON.parse(migration.split("method constant jsonb := '")[1].split("'::jsonb")[0]);
+ assert.equal(method.qualification_state,'QUALIFIED');
+ assert.equal(method.lifecycle_state,'ACTIVE');
+ await db.exec('begin');
+ await q("insert into lf_capability_version_registry(capability_code,version,version_major,version_minor,version_patch,release_state,supersedes_version,manifest_sha256,manifest) values('METHOD_PACK_REGISTRY','1.1.0',1,1,0,'RELEASED','1.0.0',repeat('a',64),$1)",[JSON.stringify({contract:{qualified_method_portfolio:[method]}})]);
+ await db.exec("update lf_capability_current set version='1.1.0',manifest_sha256=repeat('a',64) where capability_code='METHOD_PACK_REGISTRY'");
+ const consumers=async()=>q("select profile_code from private.lf_profile_coverage_v1() where method_id='EVIDENCE_TRANSPORT_D' and family='EVIDENCE_TRANSPORT' and coverage='RESUELTA' and capability_code='EVIDENCE_LEDGER'");
+ const resolved=await consumers();
+ assert.equal(new Set(resolved.map(x=>x.profile_code)).size,11);
+ assert.ok(resolved.some(x=>x.profile_code==='PERFIL-PROCESS-ARCHITECT-LF'));
+ await db.exec('rollback');
+ assert.equal((await consumers()).length,0);
+ console.log('TRANSPORT_D_PG17_PASS 11/11 rollback=0');
  await db.exec("delete from lf_capability_current where capability_code='VISUAL_EVIDENCE_GATE'");
  assert.equal(await ready(),9);
  console.log('DISTRIBUTION_PG17_PASS 0/11 -> 11/11 professional=2 missing=9/11');
