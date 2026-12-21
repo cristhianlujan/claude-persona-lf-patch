@@ -1032,8 +1032,113 @@ En la preparación GATE2 vigente, input_validate y context_admission convierten 
 
 Consumo por el transporte OIDC existente. Releer execution_id, step_id, attempt_history, hash de D06, orden D07, acción, deadline y budget. Una orden ofrecida o bloqueada se conserva. Reclamar la orden exacta antes de reintentar. Reingresar al mismo paso con evidencia corregida. El despertar automático es independiente. Una caída fuera de la transacción sin señal del ejecutor requiere reconciliación del transporte. Verificación pendiente por Train en E6FDA4B8.
 
-### Sucesión del registrador tras #6364 · candidato
+### Compatibilidad de revisiones en continuaciones GATE2
 
-Todo PR que redefine una función pineada en un contrato actualiza el pin y recalifica en la misma migración. Comparar el SHA-256 de pg_get_functiondef con cada declaración activa antes de publicar. El Train verifica las 40 referencias, conserva ADMIT y exige 15/15 con la nueva revisión. Cualquier discrepancia revierte la transacción. Recalcular la diferencia contra producción antes de repetir.
+Inventario de pg_proc del 21/12/2026 antes de migrar. 58 coincidencias en la búsqueda de revisión y pin. 92 funciones distintas al añadir definición y SHA. Seis puntos de continuidad del Harness, incluidos dos consumidores existentes. Otros seis consumidores de perfil comprueban el handoff ya admitido. Una coincidencia textual no implica una comparación.
 
-La revisión de admisión permanece intacta. Para GATE2 abierto solo se acepta el salto 2b58f794 → 7d136e99 con el conjunto de pasos original, portador D07 y calificación vigente posterior a la admisión. Se evalúan los hashes completos. El contexto conserva la revisión original en producer_binding y acredita la definición vigente por separado. No hay autorización de efectos adicional. Tras el Train reconsultar el mismo paso y verificar recibo y orden, sin reiniciar el presupuesto.
+La decisión de continuidad corresponde a private.lf_recorder_revision_matches_v1. La sucesión inicial se obtiene de los recibos calificados de los Train #6341 y #6366. Las sucesiones posteriores requieren una arista directa COMPATIBLE de L09 con ambos extremos verificados, mismo tipo, código y ámbito. Al corte no hay aristas ni activaciones OPERATION. Registrar y calificar los componentes en L09 antes de depender de otra sucesión. Una revisión incompatible requiere reconciliar el registro, sin alterar pines.
+
+En un perfil de solo lectura ya admitido, el adaptador prueba identidad del manifiesto y del paso router, huella y recibo de autorización originales, alcance, calificación y propietario. Solo considera PROFILE_HANDOFF_OPERATION_REVISION_STALE. El veredicto del Router se conserva. La admisión nueva, las firmas de código, las autorizaciones y los efectos siguen exigiendo identidad exacta. No hay transferencia de permiso. Sin nuevo plazo o presupuesto.
+
+Los consumidores del handoff de lectura son `public.lf_profile_native_bridge_prepare_v1`, `public.lf_profile_execution_channel_context_lf_v1`, `public.lf_profile_execution_channel_context_v1`, `public.lf_profile_execution_input_validate_v1`, `public.lf_profile_execution_canonical_read_judge_v1`, `public.lf_profile_screen_selector_semantic_submit_v1`. Prueba PG17 con los dos cursores y dependencias aisladas. Producto debe llegar a context_admission y Evidence a execute_profile. Esto no acredita una reparación del módulo ni un juicio cognitivo.
+
+```sql
+SELECT n.nspname, p.proname, p.prosrc ~* 'lf_operation_revision_sha256_v1|lf_execution_pin_current_v1' AS revision_o_pin
+from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname not in ('pg_catalog','information_schema') and p.prokind='f' and p.prosrc ~* 'lf_operation_revision_sha256_v1|lf_execution_pin_current_v1|pg_get_functiondef|recorder_core_definition_sha256|producer_definition_sha256'
+ORDER BY 1,2;
+```
+
+| Función | Búsqueda | Tratamiento |
+|---|---|---|
+| `inventory.fn_refresh_catalog_v2` | Definición | Inventario |
+| `inventory.fn_refresh_db_details_v2` | Definición | Inventario |
+| `inventory.fn_refresh_static_incremental_v1` | Definición | Inventario |
+| `private.fn_architecture_object_definition_v3` | Definición | Inventario |
+| `private.lf_component_readback_projection_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_creator_step_pins_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_d06_validation_plan_v1` | Revisión o pin | Compatibilidad común |
+| `private.lf_d07_ci_owner_order_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_d07_ci_successor_context_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_d07_recorded_step_scope_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_execution_lane_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_fact_producer_implementation_valid_v1` | Definición | Integridad o autoridad exacta |
+| `private.lf_fact_producer_resolve_declared_v1` | Definición | Integridad o autoridad exacta |
+| `private.lf_harness_build_identity_v1` | Revisión o pin | Compatibilidad común |
+| `private.lf_harness_contract_version_transition_v1` | Definición | Integridad o autoridad exacta |
+| `private.lf_harness_current_failure_guidance_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_harness_fact_receipt_binding_v1` | Definición | Integridad o autoridad exacta |
+| `private.lf_harness_normative_calculate_pinned_v1` | Revisión o pin | Compatibilidad común |
+| `private.lf_harness_normative_reference_readback_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_harness_prepare_fact_material_candidate_v1` | Definición | Integridad o autoridad exacta |
+| `private.lf_harness_reuse_candidate_core_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_lifecycle_creator_generic_qualified_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_operation_direct_root_admit_v1` | Revisión o pin | Integridad o autoridad exacta |
+| `private.lf_operation_revision_archive_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_operation_revision_material_ref_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_operation_stage_contract_readback_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `private.lf_recorder_revision_matches_v1` | Revisión o pin | Decisión común |
+| `private.lf_sandbox_effect_identity_v2` | Definición | Integridad o autoridad exacta |
+| `private.lf_validator_descriptor_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_engineering_blocker_reconcile_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_engineering_ig_validator_assertion_fail_probe_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_engineering_ig_validator_mismatch_probe_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_engineering_ig_validator_mutation_campaign_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_engineering_ig_validator_mutation_case_v2` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_input_governance_release_bundle_manifest_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `programacion.fn_input_validator_compaction_batch_v1` | Definición | Integridad o autoridad exacta |
+| `programacion.fn_input_validator_oracle_admission_v1` | Definición | Integridad o autoridad exacta |
+| `public.lf_canary_strategy_owner_first_assurance_boundary_v2` | Definición | Sin cambio de continuidad GATE2 |
+| `public.lf_card_update_controlled_assurance_begin_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_component_readback_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_creator_pin_after_insert_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_creator_pin_bind_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_enforce_lifecycle_transition_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_eval_strategy_matrix_probe_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `public.lf_execution_admit_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_execution_artifact_carrier_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_execution_continuation_decide_v1` | Revisión o pin | Compatibilidad común |
+| `public.lf_execution_facts_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_execution_owner_declare_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_execution_pin_produce_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_execution_stage_context_v1` | Revisión o pin | Compatibilidad común |
+| `public.lf_execution_step_transition_check_v1` | Revisión o pin | Integridad o autoridad exacta |
+| `public.lf_execution_transition_check_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_finalize_qualification_independent_review_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_harness_agent_resolve_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_harness_continuity_sweep_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_harness_dispatch_claim_exact_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_harness_recovery_plan_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_j18_train_effect_capture_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_j18_train_effect_readback_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_operation_execution_qualification_guard_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_operation_requalification_bootstrap_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_profile_execution_begin_from_handoff_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_profile_runtime_refresh_promote_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_promote_operation_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_record_operation_step_core_v1` | Revisión o pin | Compatibilidad común |
+| `public.lf_router_action_binding_snapshot_v1` | Definición | Router intacto |
+| `public.lf_router_downstream_authority_build_v1` | Revisión o pin | Router intacto |
+| `public.lf_router_downstream_authority_validate_v1` | Revisión o pin | Router intacto |
+| `public.lf_router_governed_caller_route_v1` | Definición | Router intacto |
+| `public.lf_router_intent_handoff_v2` | Definición | Router intacto |
+| `public.lf_router_profile_execution_handoff_v1` | Revisión o pin | Router intacto |
+| `public.lf_router_profile_execution_handoff_validate_v1` | Revisión o pin | Router intacto |
+| `public.lf_router_resolve_core_v1` | Revisión o pin | Router intacto |
+| `public.lf_router_scope_bind_v1` | Definición | Router intacto |
+| `public.lf_router_scope_policy19_bind_internal_v1` | Definición | Router intacto |
+| `public.lf_router_scope_policy19_consume_internal_v1` | Definición | Router intacto |
+| `public.lf_router_scope_receipt_consume_v2` | Definición | Router intacto |
+| `public.lf_router_semantic_action_binding_validate_v1` | Definición | Router intacto |
+| `public.lf_router_semantic_resume_validate_v1` | Definición | Router intacto |
+| `public.lf_run_card_update_controlled_assurance_e2e_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_run_operation_qualification_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_skill_creation_integral_acceptance_v1` | Revisión o pin | Integridad o autoridad exacta |
+| `public.lf_skill_factory_acceptance_probe_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_skill_h_lf_judge_updater_v1` | Revisión o pin | Integridad o autoridad exacta |
+| `public.lf_skill_o_open_successor_v1` | Revisión o pin | Integridad o autoridad exacta |
+| `public.lf_skill_o_profile_create_v1` | Definición | Integridad o autoridad exacta |
+| `public.lf_skill_o_skill_create_v1` | Definición | Integridad o autoridad exacta |
+| `public.lf_strategy_canonical_route_guard_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_strategy_matrix_engine_sha256_v1` | Definición | Sin cambio de continuidad GATE2 |
+| `public.lf_strategy_terminal_qualification_guard_v1` | Revisión o pin | Sin cambio de continuidad GATE2 |
+| `public.lf_test_suite_revision_sha256_v1` | Definición | Sin cambio de continuidad GATE2 |
