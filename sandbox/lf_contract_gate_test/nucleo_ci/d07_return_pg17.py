@@ -11,14 +11,14 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None):
+def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step)
+    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence)
 
 
-def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None):
+def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -36,7 +36,7 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         module = runpy.run_path(str(native.parents[1] / "nucleo_ci/d06_live_pg17.py"))
         p4_before=module["qualify"](root, query, live_validation, replay_inputs)
         if recorder_shadow is not None:
-            runpy.run_path(str(native.parents[1] / "nucleo_ci/d06_recorder_shadow_pg17.py"))["qualify"](root,query,recorder_shadow)
+            runpy.run_path(str(native.parents[1] / "nucleo_ci/d06_recorder_shadow_pg17.py"))["qualify"](root,query,recorder_shadow,occurrence)
         # Restore the original provider context used to publish the CI rules.
         # Keep the P4 transition installed for all D07 owner regressions.
         p3b = (native.parents[1] / "nucleo_ci/d06_p3b_transition_pg17.sql").read_text()

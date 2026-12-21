@@ -3,7 +3,7 @@ import json
 import runpy
 
 
-def qualify(root, query, migration):
+def qualify(root, query, migration, occurrence=None):
     here = root / "sandbox/lf_contract_gate_test"
     campaign = (here / "nucleo_ci/d06_recorder_shadow_pg17.sql").read_text()
     p4_sql = (here / "adaptive_harness/native_operational_pg17/d06_live_validation_pg17.sql").read_text()
@@ -61,5 +61,37 @@ def qualify(root, query, migration):
     report.check("rollback", count_before == query("SELECT count(*) FROM private.lf_execution_transition_receipts_v1;"),
         "D06_A1_FIXTURE_RESIDUE", {"action":"Roll back all fixture attempts and transition receipts."})
     print("D06_A1_SHADOW_PG17 " + json.dumps({"baseline": baseline, "candidate": candidate, "rule_due": first}),flush=True)
+    if occurrence is not None:
+        query("""INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+          VALUES('EXEC-DB-TRAIN-PR1-'||left(:'code',14)||'-R1','ACTUALIZACION_DB_LF','MIGRATION',:'code',
+          'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
+          '{"producer":"lf-migration-merge-train","pr":"1","train_run_id":"1","fixture_only":true}');""", code=occurrence.stem)
+        query(occurrence.read_text())
+        identity = """
+        UPDATE public.lf_operation_execution SET target_repo='fixture/repo' WHERE execution_id='ZZT-P4';
+        SET LOCAL request.jwt.claims='{"role":"service_role"}';
+        SET LOCAL request.headers='{"x-lf-oidc-repository":"fixture/repo","x-lf-oidc-run":"123456","x-lf-rpc-sha256":"%s"}';
+        """ % ("a" * 64)
+        for label, prelude, expected in (
+            ("absent", "", False), ("bound", identity, True),
+            ("wrong_role", identity.replace("service_role", "anon"), False),
+            ("wrong_repo", identity.replace('"fixture/repo"', '"other/repo"'), False)):
+            sample = run_campaign(prelude)
+            rows = sample["receipts"]
+            report.check("occurrence_" + label, len(rows) == 3 and sample["outputs"] == candidate["outputs"]
+                and sample["steps"] == candidate["steps"] and all(
+                    r["authority"] is False and r["integrity"] and r["d07"] is None and
+                    r["observed"]["applied"] is False and
+                    ((r["occurrence"] is None) if not expected else
+                     (r["occurrence"] or {}).get("authority_receipt_ref") == "github-oidc://fixture/repo/actions/runs/123456"
+                     and r["occurrence"]["request_sha256"] == "a"*64
+                     and r["occurrence"]["step_id"] == r["step"]
+                     and r["occurrence"]["harness_action"] == r["event"])
+                    for r in rows), "D06_C1_OCCURRENCE_DRIFT",
+                    {"action":"Reconcile the verified RPC, occurrence and unchanged recorder output."})
+        report.check("occurrence_rollback", count_before == query("SELECT count(*) FROM private.lf_execution_transition_receipts_v1;"),
+            "D06_A1_FIXTURE_RESIDUE", {"action":"Roll back C1 fixture receipts."})
     report.raise_if_failed()
+    if occurrence is not None:
+        print("D06_C1_OCCURRENCE_PG17_PASS fixture_only=true", flush=True)
     print("D06_A1_SHADOW_PG17_PASS 7/7 fixture_only=true",flush=True)
