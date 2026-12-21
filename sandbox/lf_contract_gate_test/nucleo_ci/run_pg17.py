@@ -501,7 +501,11 @@ def replay_paths(relevant):
         source, = MIG.glob("*_lf_d06_live_validation_v1.sql")
         paths[source.name] = source
     recorded_replay = any(path.endswith("_lf_d07_recorded_step_recovery_v1.sql") for path in relevant)
-    recorder_shadow_replay = recorded_replay or any(path.endswith(("_lf_d06_recorder_shadow_v1.sql", "/d06_recorder_shadow_pg17.py", "/d06_recorder_shadow_pg17.sql")) for path in relevant)
+    occurrence_replay = any(path.endswith(("_lf_d06_recorder_occurrence_v1.sql", "/d06_recorder_shadow_pg17.py")) for path in relevant)
+    if occurrence_replay:
+        source, = MIG.glob("*_lf_d06_recorder_occurrence_v1.sql")
+        paths[source.name] = source
+    recorder_shadow_replay = occurrence_replay or recorded_replay or any(path.endswith(("_lf_d06_recorder_shadow_v1.sql", "/d06_recorder_shadow_pg17.py", "/d06_recorder_shadow_pg17.sql")) for path in relevant)
     if recorder_shadow_replay:
         for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d07_ci_learning_v1.sql",
                        "_lf_d06_live_validation_v1.sql", "_lf_d06_recorder_shadow_v1.sql"):
@@ -893,6 +897,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         d07_learning_replayed = False
         additional_learning = tuple(p for p in replay if p.name.endswith("_lf_front_a2_ekb_verified_findings_v1.sql"))
         live_validation = next((p for p in replay if p.name.endswith("_lf_d06_live_validation_v1.sql")), None)
+        occurrence = next((p for p in replay if p.name.endswith("_lf_d06_recorder_occurrence_v1.sql")), None)
         recorder_shadow = next((p for p in replay if p.name.endswith("_lf_d06_recorder_shadow_v1.sql")), None)
         wait_age = next((p for p in replay if p.name.endswith('_lf_d06_ci_wait_age_producer_v1.sql')), None)
         agent_migration = next((p for p in replay if p.name.endswith("_lf_harness_agent_component_v1.sql")), None)
@@ -1750,7 +1755,7 @@ INSERT INTO transversal.decision_log VALUES
                     'applications',(SELECT jsonb_agg(to_jsonb(a) ORDER BY regla,nodo) FROM plataforma.nucleo_aplicaciones a),
                     'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM plataforma.nucleo_reglas r));"""
                 r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
-            if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step):
+            if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence):
                 # Executed below after #6058 on the full native clone.
                 continue
             if path in additional_learning:
@@ -1762,7 +1767,7 @@ INSERT INTO transversal.decision_log VALUES
                 # with the original writer, gate-negative and idempotence readback.
                 # Do not replace the writer or omit migration execution.
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step)
+                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence)
                 d07_learning_replayed = True
                 print("D07_LEARNING_MIGRATION_REPLAY_PASS exact_source=true isolated_clone=true",flush=True)
                 continue
@@ -2451,7 +2456,7 @@ END $normative_promote$;
             print("D06_P3B_DISPATCH_TICKS_PASS 5/5", flush=True)
             if not d07_learning_replayed:
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step)
+                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence)
         # The authenticated native carrier can consume the exact same replay
         # without the synthetic P3 publications. The ordinary PASE path below
         # still runs every candidate and legacy test.
@@ -2717,6 +2722,18 @@ def run_creator_flexible_r08(path):
         raise RuntimeError("R08_REPLAY_SOURCE_DRIFT")
     print("R08_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true; native_lineage_not_L09 sha256=" + source_sha, flush=True)
 
+def run_profile_distribution():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    if "supabase/migrations/20261221151537_lf_profile_distribution_v1.sql" not in git("diff", "--name-only", base, head).splitlines():
+        return
+    with tempfile.TemporaryDirectory(prefix="lf-distribution-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_profile_distribution_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist")])
+        print(result.stdout, flush=True)
+
+
 if __name__ == "__main__":
     from pase_recovery import runtime
     with runtime() as admitted_recovery:
@@ -2725,3 +2742,5 @@ if __name__ == "__main__":
         run_creator_flexible_r03()
         run_creator_flexible_r06()
         run_creator_flexible_r04()
+
+        run_profile_distribution()
