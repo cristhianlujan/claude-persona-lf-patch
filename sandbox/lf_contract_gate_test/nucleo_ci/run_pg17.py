@@ -880,6 +880,18 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
+        if any(path.endswith(("_lf_legacy_ownerless_deprecation_v1.sql", "/ownerless_pg17.sql")) for path in relevant):
+            migration, = MIG.glob("*_lf_legacy_ownerless_deprecation_v1.sql")
+            source = migration.read_text()
+            legacy = (MIG / "20261212002000_lf_harness_legacy_execution_deprecation_v1.sql").read_text()
+            test = (HERE / "ownerless_pg17.sql").read_text()
+            for marker, keyword in (("-- LEGACY_TABLE", "CREATE TABLE private.lf_harness_execution_deprecation_v1"),
+                                    ("-- OPEN_VIEW", "CREATE VIEW private.lf_operation_execution_open_v1")):
+                test = test.replace(marker, keyword + legacy.split(keyword)[1].split(";")[0] + ";")
+            rows = source.split("FROM (VALUES")[1].split(") AS t")[0]
+            block = source[source.index("DO $cohort$"):source.index("COMMIT;")]
+            psql(name, test.replace("-- EXACT_ROWS", rows).replace("-- APPLY", block))
+            print("OWNERLESS_PG17 PASS rollback=true", flush=True)
         if any(path.endswith(("_lf_profile_same_context_judge_v1.sql", "profile_judge_pg17.sql")) for path in relevant):
             import re as judge_re
             test = (HERE / "profile_judge_pg17.sql").read_text()
