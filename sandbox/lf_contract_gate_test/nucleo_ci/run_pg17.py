@@ -2717,6 +2717,18 @@ def run_creator_flexible_r08(path):
         raise RuntimeError("R08_REPLAY_SOURCE_DRIFT")
     print("R08_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true; native_lineage_not_L09 sha256=" + source_sha, flush=True)
 
+def run_profile_distribution():
+    import sys
+    base = sys.argv[sys.argv.index("--base") + 1]
+    head = sys.argv[sys.argv.index("--head") + 1]
+    if "supabase/migrations/20261221151537_lf_profile_distribution_v1.sql" not in git("diff", "--name-only", base, head).splitlines():
+        return
+    with tempfile.TemporaryDirectory(prefix="lf-distribution-pg17-") as tmp:
+        run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+        result = run_cmd(["node", str(ROOT / "supabase/tests/lf_profile_distribution_pg17.mjs"), str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist")])
+        print(result.stdout, flush=True)
+
+
 if __name__ == "__main__":
     from pase_recovery import runtime
     with runtime() as admitted_recovery:
@@ -2725,3 +2737,5 @@ if __name__ == "__main__":
         run_creator_flexible_r03()
         run_creator_flexible_r06()
         run_creator_flexible_r04()
+
+        run_profile_distribution()
