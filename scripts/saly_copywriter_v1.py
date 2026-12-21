@@ -37,6 +37,8 @@ SLOT_ROLES = {
 CLAIM_SOURCES = ("objective", "audience", "facts")
 # With a company profile the writer may also cite it; the profile comes from saly.company_profile_v1.
 COMPANY_GUIDE = """Usa la ficha de empresa (company) como el conocimiento de la marca: qué es, a quién se dirige, su propuesta de valor, su posicionamiento y su tono. De la empresa afirma solo lo que la ficha declara y, en claims, cita esas afirmaciones con la fuente company. Respeta las afirmaciones prohibidas. Lo que la ficha deja como pendiente no lo afirmes; si lo necesitas, anótalo en pending."""
+# A B2B piece carries the client company (saly.client_company_v1) inside company.client.
+CLIENT_GUIDE = """La pieza es para los trabajadores de la empresa cliente que firmó convenio con SALY (company.client). Escríbela para ellos: usa el nombre comercial del cliente, su personal, sus canales y las situaciones de su personal como contexto, y cita en claims con la fuente company solo lo que company.client declara. SALY sigue siendo la marca que ofrece el adelanto. Si company.client.is_simulated es true, los datos son de prueba: úsalos igual, sin decir que son simulados en los textos. No inventes condiciones del convenio que company.client no declare."""
 # Mechanical guard against promises the order cannot support.
 RISKY = (r"garantiz", r"al instante", r"inmediat", r"aprobaci[oó]n autom", r"sin requisitos",
          r"sin evaluaci", r"solo hoy", r"[uú]ltima oportunidad", r"100\s*%", r"cero riesgo")
@@ -91,6 +93,8 @@ def copy_packet(order, dimensions, company=None, *, flexible=False):
     if company is not None:
         packet["instruction"] += " " + COMPANY_GUIDE
         packet["company"] = deepcopy(check_context(company))
+        if "client" in packet["company"]:
+            packet["instruction"] += " " + CLIENT_GUIDE
     return {"payload": packet, "sha256": hashlib.sha256(canonical(packet)).hexdigest()}
 
 
