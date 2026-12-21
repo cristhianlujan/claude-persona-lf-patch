@@ -1,6 +1,6 @@
 # Calidad profesional · comparación v1
 
-Uso aislado desde la raíz con Python 3. No modifica el PASS, la producción ni el registro L09.
+Uso aislado desde la raíz con Python 3. El comparador local conserva los veredictos históricos. La migración candidata aplica a nuevos juicios.
 
 ```sh
 python3 -I sandbox/lf_contract_gate_test/transversal_assets/reference_quality/compare.py
@@ -24,11 +24,17 @@ Ambos explican el flujo pero dejan vacíos nodes, decisions y transitions. La co
 
 ## Hallazgo para Frente 07 y semantic_judge
 
-En ambas ejecuciones, output_validate y semantic_judge registraron server_validated en assertions_checked. El resultado del juez conservado en reports.json trae blocking_codes vacío y PASS_REVIEWED_CURRENT_CONTEXT para una devolución RETURN_TO_ORCHESTRATOR. El relato menciona 16 transiciones pero no entrega el mapa. El paso aceptó esa devolución sin exigir la cobertura estructural solicitada. La ponderación inicial del piloto también diluyó el defecto. Para el juez existente, tratar la falta de componentes obligatorios como bloqueo previo al juicio y devolver los campos pendientes al productor. Este cambio solo recalifica los casos históricos en el comparador.
+En ambas ejecuciones, output_validate y semantic_judge registraron server_validated en assertions_checked. El resultado del juez conservado en reports.json trae blocking_codes vacío y PASS_REVIEWED_CURRENT_CONTEXT para una devolución RETURN_TO_ORCHESTRATOR. El relato menciona 16 transiciones pero no entrega el mapa. El paso aceptó esa devolución sin exigir la cobertura estructural solicitada. La ponderación inicial del piloto también diluyó el defecto. Para el juez existente, tratar la falta de componentes obligatorios como bloqueo previo al juicio y devolver los campos pendientes al productor. En validate_pack.py la rama distinta de READY_FOR_REVIEW retorna antes de validate_graph. Esto admite una devolución válida sin demostrar que el flujo se entregó.
+
+## Paso 70 · API del juez existente
+
+lf_profile_execution_trust_validation_v2(execution_id, semantic_judge, evidence_payload) consulta el último valor REAL y vigente de plataforma.config_global en NUCLEO con clave DELIVERABLE_REQUIRED:<target_code>. El perfil registrado determina el tipo de salida. El contrato JSON de process_map v1 declara collections con rutas separadas por puntos. La migración proyecta los obligatorios por tipo del caso. Las 16 filas pertenecen solo a UPLOAD_BATCH, no a todos los procesos. El control usa profile_output persistido en execute_profile, nunca listas aportadas por el revisor. Por cada colección ausente, vacía o con elementos sin objeto útil devuelve DELIVERABLE_REQUIRED:<ruta> en details.hard_fails, valid=false y acción de corrección. El verificador existente bloquea el PASS. Se conservan las demás comprobaciones del paso y el juez del mismo contexto.
+
+Alta y sucesión mediante nueva versión de configuración con valid_from posterior. Retiro mediante collections vacío por Train. Sin contrato se conserva el comportamiento anterior. Reversión completa mediante restauración de la definición previa y retiro del dato. Prueba transaccional en profile_judge_pg17.sql con los dos JSONB históricos verificados por hash y examples/good_output.json de Procesos. Se usa el recibo de prueba ya existente con cada hash, sin ejecutar modelos ni reabrir operaciones.
 
 ## Ciclo y aprendizaje
 
-Proponer datos por tipo, fijar fuente, ejecutar pruebas, revisar y versionar por PR. Conservar históricos y retirar de la selección al sustituir. Reversión por retirada del paquete. Sin activación automática, espera ni promoción. La prueba quote reutiliza el contrato sin cambios de código.
+Proponer datos por tipo, fijar fuente, ejecutar pruebas, revisar y versionar por PR. Conservar históricos y retirar de la selección al sustituir. Reversión por retirada del paquete. Sin espera ni promoción automática. La prueba quote reutiliza el contrato sin cambios de código.
 
 EKB pendiente por ESCRITURA_BASE_CONOCIMIENTO_LF y PRE_EKB_GATE con deduplicación y readback vía Train. Evidencia en reports.json y cases.json de ambas ejecuciones.
 

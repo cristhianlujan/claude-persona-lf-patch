@@ -56,7 +56,7 @@ def changed_core(base, head):
             diff = git("diff", "--unified=0", base, head, "--", path)
             # Include changed code even if a migration has a nonstandard name.
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
-                    or path.endswith("_lf_d07_dispatch_claim_exact_v1.sql")
+                    or path.endswith(("_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql"))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -520,7 +520,7 @@ def replay_paths(relevant):
             source, = MIG.glob("*" + suffix)
             paths[source.name]=source
     terminal_claim_replay = any(path.endswith(("_lf_harness_dispatch_terminal_reconciliation_v1.sql", "/c2a_claim_pg17.py")) for path in relevant)
-    if any(path.endswith(("_lf_profile_same_context_judge_v1.sql", "/profile_judge_pg17.sql")) for path in relevant):
+    if any(path.endswith(("_lf_profile_required_collections_v1.sql", "_lf_profile_same_context_judge_v1.sql", "/profile_judge_pg17.sql")) for path in relevant):
         for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d07_ci_learning_v1.sql",
                        "_lf_d06_live_validation_v1.sql", "_lf_profile_same_context_judge_v1.sql"):
             source, = MIG.glob("*" + suffix)
@@ -892,7 +892,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             block = source[source.index("DO $cohort$"):source.index("COMMIT;")]
             psql(name, test.replace("-- EXACT_ROWS", rows).replace("-- APPLY", block))
             print("OWNERLESS_PG17 PASS rollback=true", flush=True)
-        if any(path.endswith(("_lf_profile_same_context_judge_v1.sql", "profile_judge_pg17.sql")) for path in relevant):
+        if any(path.endswith(("_lf_profile_required_collections_v1.sql", "_lf_profile_same_context_judge_v1.sql", "profile_judge_pg17.sql")) for path in relevant):
             import re as judge_re
             test = (HERE / "profile_judge_pg17.sql").read_text()
             dependencies = []
@@ -908,7 +908,21 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
                 dependencies.append(definition.group())
             migration, = MIG.glob("*_lf_profile_same_context_judge_v1.sql")
             candidate = migration.read_text().split("CREATE OR REPLACE FUNCTION", 1)[1].rsplit("COMMIT;", 1)[0]
-            psql(name, test.replace("-- FUNCTIONS", "\n".join(dependencies) + "\nCREATE OR REPLACE FUNCTION" + candidate))
+            required, = MIG.glob("*_lf_profile_required_collections_v1.sql")
+            delta = required.read_text().strip().removeprefix("BEGIN;").removesuffix("COMMIT;")
+            quality = HERE.parent / "transversal_assets" / "reference_quality"
+            cases = json.loads((quality / "cases.json").read_text())
+            rows = json.loads((quality / "reports.json").read_text())
+            if len(rows) != 2 or any(not row.get("sha256") for row in rows):
+                raise RuntimeError("Recover both pinned quality reports")
+            rows.append({"execution": "positive", "raw": (ROOT / "profiles/process_architect/examples/good_output.json").read_text()})
+            samples = "'" + json.dumps(rows, ensure_ascii=False).replace("'", "''") + "'::jsonb"
+            contract = json.dumps(cases["mandatory"]["collections"], separators=(",", ":"))
+            if '"collections":' + contract not in delta:
+                raise RuntimeError("Align the mandatory paths with the reference package")
+            test = test.replace("-- QUALITY_SAMPLES", samples)
+            psql(name, test.replace("-- FUNCTIONS", "\n".join(dependencies) + "\nCREATE OR REPLACE FUNCTION" + candidate + "\n" + delta))
+            print("PROFILE_REQUIRED_PG17 FAIL=2 PASS=1 rollback=true", flush=True)
             print("PROFILE_SAME_CONTEXT_PG17 PASS rollback=true", flush=True)
         fixture = HERE / "base_pg17.sql"
         if not fixture.is_file():
@@ -956,6 +970,19 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             if mn2_campaign and path in mn2_autonomous:
                 continue
             print(f"NUCLEO_CI_REPLAY {path.name}", flush=True)
+            if path.name.endswith("_lf_saly_module_context_v1.sql"):
+                # The dispatcher preimage and the real guarded migration run in a fresh PG17 database.
+                db = "revision_" + uuid.uuid4().hex
+                psql(name, f"CREATE DATABASE {db}")
+                try:
+                    setup, cases = (HERE / "saly_module_context_pg17.sql").read_text().split("-- CANDIDATE")
+                    psql(name, setup, database=db)
+                    psql(name, path.read_text(), database=db)
+                    psql(name, cases, database=db)
+                    print("SALY_MODULE_CONTEXT_PG17_PASS", flush=True)
+                finally:
+                    psql(name, f"DROP DATABASE {db}")
+                continue
             if path.name.endswith("_lf_profile_revision_compatibility_v1.sql"):
                 # All preimages and the real guarded migration run in a fresh PG17 database.
                 db = "revision_" + uuid.uuid4().hex
