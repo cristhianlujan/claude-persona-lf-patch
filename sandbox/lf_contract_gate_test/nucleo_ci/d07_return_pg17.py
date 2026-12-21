@@ -30,9 +30,7 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
     replay_inputs=run_bridge(native,root,cmd,query)
     qualify_learning(root,cmd,query)
     for migration in additional_learning:
-        if migration.name.endswith("_lf_profile_same_context_judge_v1.sql"):
-            qualify_profile_judge(root,cmd,query,migration)
-        else:
+        if not migration.name.endswith("_lf_profile_same_context_judge_v1.sql"):
             qualify_additional_learning(cmd,query,migration)
     if live_validation is not None:
         import runpy
@@ -105,6 +103,11 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         if before != after:
             raise RuntimeError("P5A_DISPATCH_CLAIM_DRIFT "+json.dumps({"before":before,"after":after}))
         print("P5A_DISPATCH_CLAIM_PARITY "+json.dumps({"before":before,"after":after}),flush=True)
+
+    # Run after the native fixture has installed its own relation types.
+    for migration in additional_learning:
+        if migration.name.endswith("_lf_profile_same_context_judge_v1.sql"):
+            qualify_profile_judge(root,cmd,query,migration)
 
 
 def ddl(native):

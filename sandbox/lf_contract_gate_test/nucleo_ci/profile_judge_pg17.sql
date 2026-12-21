@@ -22,6 +22,11 @@ INSERT INTO public.lf_operation_execution_steps SELECT null,'run',sid,p,'fixture
  ('output_validate','{"deterministic_validation":{"status":"PASS"}}'::jsonb)) t(sid,p);
 INSERT INTO public.lf_operation_step_judge_bindings SELECT null,'EJECUCION_PERFIL_LF',step_id,'ACTIVE_ENFORCEMENT',status from public.lf_operation_execution_steps;
 
+ALTER TABLE public.lf_operation_execution ADD completed_at timestamptz;
+ALTER TABLE public.lf_activos ADD codigo_activo text, ADD tipo_activo text, ADD archived_at timestamptz, ADD metadata jsonb;
+ALTER TABLE public.lf_qualification_receipts ADD qualification_id uuid,ADD subject_type text,ADD subject_code text,ADD revision_sha256 text,ADD source_execution_id text,ADD lifecycle_state_code text,ADD qualified_at timestamptz,ADD invalidated_at timestamptz, ADD qualification_input jsonb,ADD independent_review_ref jsonb,ADD qualification_authority text,ADD suite_run_ids uuid[], ADD suite_set_fingerprint text;
+CREATE TABLE private.lf_evidence_ledger_v1(receipt_id uuid,receipt_payload jsonb,subject_sha256 text,subject_ref text,receipt_kind text,verification_state text);
+
 -- FUNCTIONS
 DO $test$
 DECLARE v jsonb; j jsonb; bad jsonb; r jsonb; good jsonb;
@@ -44,5 +49,27 @@ j:=j||jsonb_build_object('expected_hash',repeat('a',64));
 j:=jsonb_set(j,'{payload,hash_evaluado}',j->'expected_hash');
 ASSERT private.fn_lf_typed_evidence_payload_valid_v3('LF_NUCLEO_RULE_REQUEST_V1',j);
 ASSERT NOT private.fn_lf_typed_evidence_payload_valid_v3('LF_NUCLEO_RULE_REQUEST_V1',jsonb_set(j,'{payload,modo}','"INDEPENDIENTE"'));
+END $test$;
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status,completed_at) VALUES('upd','ACTUALIZACION_PERFIL_LF','PERFIL','profile','COMPLETED',now());
+INSERT INTO public.lf_activos(codigo_activo,tipo_activo,metadata) VALUES('profile','PERFIL',jsonb_build_object('last_update_execution_id','upd','integral_creation',jsonb_build_object('qualification_id','00000000-0000-0000-0000-000000000001','creation_execution_id','creation'),'last_governed_merge_sha',repeat('e',40),'entrypoint_sha','entry','manifest_sha','manifest'));
+INSERT INTO public.lf_operation_execution_steps SELECT null,'upd',sid,case sid
+when 'deterministic_validation' then jsonb_build_object('proof',jsonb_build_object('technical_validation','PASS','proof_sha256',repeat('a',64)))
+when 'semantic_judge' then '{"independent":false,"recorded_by_rpc":"lf_record_profile_operation_step_v1","derived_result":"STEP_PASS_WITH_EVIDENCE","mini_judge_result":"STEP_PASS_WITH_EVIDENCE","mini_judge_code":"J1","derived_by_judge":"J1","semantic_judge_result":"PASS_SELF_REVIEW_NOT_INDEPENDENT","blocking_codes":[],"blocking_findings":[]}'::jsonb
+when 'regression_after' then '{"holdout_result":"PASS","adversarial_result":"PASS","blocking_codes":[],"blocking_findings":[]}'::jsonb
+when 'post_merge_reconcile' then jsonb_build_object('merge_sha',repeat('e',40),'entrypoint_sha','entry','manifest_sha','manifest')
+else '{}'::jsonb end,'fixture','STEP_PASS_WITH_EVIDENCE' FROM unnest(string_to_array('github_readback deterministic_validation semantic_judge regression_after post_merge_reconcile close report_output',' ')) sid;
+INSERT INTO public.lf_operation_step_judge_bindings SELECT null,'ACTUALIZACION_PERFIL_LF',step_id,'ACTIVE_ENFORCEMENT',status FROM public.lf_operation_execution_steps WHERE execution_id='upd';
+CREATE FUNCTION public.lf_required_test_suite_fingerprint_v1(text,text) RETURNS text LANGUAGE sql AS 'select ''suite''::text';
+INSERT INTO public.lf_qualification_receipts(qualification_id,subject_type,subject_code,lifecycle_state_code,qualified_at,suite_run_ids,suite_set_fingerprint) VALUES ('00000000-0000-0000-0000-000000000001','PERFIL','profile','QUAL_QUALIFIED',now(),array[gen_random_uuid()],'suite');
+DO $test$
+DECLARE plan jsonb;
+BEGIN
+plan:=private.lf_profile_renewal_scope_v1('profile','upd',repeat('e',40));
+ASSERT plan->>'verified_review' ~ '^sha256:[0-9a-f]{64}$',plan::text;
+ASSERT plan->'actions' ? 'VERIFY_REVISION_CANARY';
+ASSERT plan->'actions' ? 'OBTAIN_RENEWAL_AUTHORIZATION';
+UPDATE public.lf_operation_execution_steps SET evidence_payload=evidence_payload||'{"independent":true}' WHERE execution_id='upd' AND step_id='semantic_judge';
+plan:=private.lf_profile_renewal_check_v1('profile','upd',repeat('e',40));
+ASSERT plan->'actions' ? 'RECOVER_BOUND_SEMANTIC_JUDGE_STEP';
 END $test$;
 ROLLBACK;

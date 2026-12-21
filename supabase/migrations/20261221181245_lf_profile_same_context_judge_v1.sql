@@ -326,9 +326,19 @@ BEGIN
  FOREACH v_kind IN ARRAY ARRAY['PROFILE_ADMISSION_CANARY','PROFILE_FORMALIZATION_AUTHORIZATION'] LOOP
    IF v_kind='PROFILE_ADMISSION_CANARY' THEN
      IF v_canary IS NOT NULL THEN CONTINUE; END IF;
-     IF NOT EXISTS (SELECT 1 FROM public.lf_operation_execution_steps z
-       WHERE z.execution_id=p_update AND z.step_id IN ('semantic_judge','regression_after')
-       AND z.status='STEP_PASS_WITH_EVIDENCE' AND z.evidence_payload->'evidence_refs' @> jsonb_build_array(
+     -- The revision digest exists only after merge. Read the bound proof from
+     -- the same execution or its verified post-merge evidence, never a new judge.
+     IF NOT EXISTS (SELECT 1 FROM (
+        SELECT z.evidence_payload AS payload FROM public.lf_operation_execution_steps z
+        JOIN public.lf_operation_step_judge_bindings b ON b.operation_code='ACTUALIZACION_PERFIL_LF'
+          AND b.step_id=z.step_id AND b.status='ACTIVE_ENFORCEMENT' AND b.clean_result_value=z.status
+        WHERE z.execution_id=p_update AND z.step_id IN ('semantic_judge','regression_after','post_merge_reconcile','close','report_output')
+        UNION ALL
+        SELECT v.receipt_payload FROM private.lf_evidence_ledger_v1 v
+        WHERE v.execution_id=p_update AND v.subject_type='PERFIL' AND v.subject_ref=v_code
+          AND v.subject_sha256=plan->>'revision_sha256' AND v.source_head_sha=v_head
+          AND v.verification_state='VERIFIED' AND v.verified_at IS NOT NULL AND v.receipt_payload->>'verdict'='PASS'
+     ) evidence WHERE (evidence.payload->'evidence_refs') @> jsonb_build_array(
          'lf://renewal/'||(plan->>'revision_sha256')||'/reuse/'||(plan->>'base_id'),
          'lf://renewal/'||(plan->>'revision_sha256')||'/affected/pass/'||(s->>'proof_sha256'),
          'lf://renewal/'||(plan->>'revision_sha256')||'/canary/pass'))

@@ -121,12 +121,22 @@
 + THEN RAISE EXCEPTION 'RENEWAL_QUALIFICATION_REQUIRED' USING HINT='Read back the successor and independent receipt before evidence.'; END IF;
   IF p_phase='QUALIFICATION' THEN RETURN plan||jsonb_build_object('status','QUALIFIED'); END IF;
   v_spec:=public.lf_lifecycle_transition_spec_v1('PROFILE_LIFECYCLE','PROFILE_CANDIDATE','FORMALIZE_PROFILE');
-@@ -192,13 +179,6 @@
+@@ -192,23 +179,6 @@
     IF v_kind='PROFILE_ADMISSION_CANARY' THEN
       IF v_canary IS NOT NULL THEN CONTINUE; END IF;
--     IF NOT EXISTS (SELECT 1 FROM public.lf_operation_execution_steps z
--       WHERE z.execution_id=p_update AND z.step_id IN ('semantic_judge','regression_after')
--       AND z.status='STEP_PASS_WITH_EVIDENCE' AND z.evidence_payload->'evidence_refs' @> jsonb_build_array(
+-     -- The revision digest exists only after merge. Read the bound proof from
+-     -- the same execution or its verified post-merge evidence, never a new judge.
+-     IF NOT EXISTS (SELECT 1 FROM (
+-        SELECT z.evidence_payload AS payload FROM public.lf_operation_execution_steps z
+-        JOIN public.lf_operation_step_judge_bindings b ON b.operation_code='ACTUALIZACION_PERFIL_LF'
+-          AND b.step_id=z.step_id AND b.status='ACTIVE_ENFORCEMENT' AND b.clean_result_value=z.status
+-        WHERE z.execution_id=p_update AND z.step_id IN ('semantic_judge','regression_after','post_merge_reconcile','close','report_output')
+-        UNION ALL
+-        SELECT v.receipt_payload FROM private.lf_evidence_ledger_v1 v
+-        WHERE v.execution_id=p_update AND v.subject_type='PERFIL' AND v.subject_ref=v_code
+-          AND v.subject_sha256=plan->>'revision_sha256' AND v.source_head_sha=v_head
+-          AND v.verification_state='VERIFIED' AND v.verified_at IS NOT NULL AND v.receipt_payload->>'verdict'='PASS'
+-     ) evidence WHERE (evidence.payload->'evidence_refs') @> jsonb_build_array(
 -         'lf://renewal/'||(plan->>'revision_sha256')||'/reuse/'||(plan->>'base_id'),
 -         'lf://renewal/'||(plan->>'revision_sha256')||'/affected/pass/'||(s->>'proof_sha256'),
 -         'lf://renewal/'||(plan->>'revision_sha256')||'/canary/pass'))
@@ -136,21 +146,21 @@
 +     v_authority_ref:='supabase://private/lf_evidence_ledger_v1/'||(plan->>'verified_review');
       v_payload:=jsonb_build_object('verdict','PASS','review_receipt_id',plan->>'verified_review');
     ELSE
-@@ -293,5 +273,5 @@
+@@ -303,5 +273,5 @@
        'blocking_codes',jsonb_build_array('CANONICAL_READ_EXECUTION_ID_REQUIRED'),
        'judge_mode','DETERMINISTIC_CANONICAL_READ_V1',
 -      'producer_independence_proven',false,'review_mode','CURRENT_CONTEXT_REVIEW',
 +      'producer_independence_proven',true,
        'model_call_count',0
      );
-@@ -509,5 +489,5 @@
+@@ -519,5 +489,5 @@
          when v_validate.evidence_payload#>>'{deterministic_validation,status}'='PASS'
            then 'PASS' else 'BLOCKED' end,
 -      'producer_independence_proven',false,'review_mode','CURRENT_CONTEXT_REVIEW',
 +      'producer_independence_proven',true,
        'model_call_count',0,
        'judge_mode','DETERMINISTIC_CANONICAL_READ_V1',
-@@ -536,7 +516,7 @@
+@@ -546,7 +516,7 @@
    v_body:=jsonb_build_object(
      'status','PASS',
 -    'verdict','PASS_REVIEWED_CURRENT_CONTEXT',
@@ -160,14 +170,14 @@
 +    'producer_independence_proven',true,
      'model_call_count',0,
      'judge_mode','DETERMINISTIC_CANONICAL_READ_V1',
-@@ -557,5 +537,5 @@
+@@ -567,5 +537,5 @@
      ),
      'result',jsonb_build_object(
 -      'verdict','PASS_REVIEWED_CURRENT_CONTEXT',
 +      'verdict','PASS_INDEPENDENT_SEMANTIC',
        'judge_mode','DETERMINISTIC_CANONICAL_READ_V1',
        'candidate_sha256',substr(v_candidate_digest,8),
-@@ -671,16 +651,22 @@
+@@ -681,16 +651,22 @@
      candidate_digest:=execute_step.evidence_payload->>'candidate_digest';
      semantic_result:=p_evidence_payload->'semantic_judge_result';
 -    if semantic_result->>'judge_mode'='DETERMINISTIC_CANONICAL_READ_V1' then
@@ -197,7 +207,7 @@
 +           )
           )
           or (
-@@ -688,14 +674,16 @@
+@@ -698,14 +674,16 @@
             and semantic_result->>'review_mode'='CURRENT_CONTEXT_REVIEW'
             and semantic_result->>'reviewer_is_producer'='true'
 -           and semantic_result->'model_call_count'='0'::jsonb
@@ -223,21 +233,21 @@
 +           )
             and semantic_result#>>'{judge_v3_evidence,verdict}'='PASS_REVIEWED_CURRENT_CONTEXT'
             and semantic_result#>>'{judge_v3_evidence,review_mode}'='CURRENT_CONTEXT_REVIEW'
-@@ -724,5 +712,5 @@
+@@ -734,5 +712,5 @@
             and semantic_result IS NOT DISTINCT FROM public.lf_ig_step70_functional_train_auto_v1(p_execution_id)
           )
 -       ) is not true
 +       )
         or coalesce(candidate_digest,'') !~ '^sha256:[0-9a-f]{64}$'
         or coalesce(scope_digest,'') !~ '^sha256:[0-9a-f]{64}$'
-@@ -731,5 +719,5 @@
+@@ -741,5 +719,5 @@
         or 'sha256:'||coalesce(semantic_result->>'scope_packet_sha256','')
            is distinct from scope_digest
 -       or jsonb_typeof(semantic_result->'result') is distinct from 'object'
 +       or jsonb_typeof(semantic_result->'result')<>'object'
         or semantic_result#>>'{result,verdict}'
            is distinct from semantic_result->>'verdict'
-@@ -740,7 +728,7 @@
+@@ -750,7 +728,7 @@
         or jsonb_typeof(p_evidence_payload->'unsupported_claims')<>'array'
         or jsonb_array_length(p_evidence_payload->'unsupported_claims')<>0
 -       or jsonb_typeof(semantic_result#>'{result,unsupported_claims}') is distinct from 'array'
@@ -247,14 +257,14 @@
 +       or jsonb_typeof(semantic_result#>'{result,blocking_codes}')<>'array'
         or jsonb_array_length(semantic_result#>'{result,blocking_codes}')<>0
      then
-@@ -997,5 +985,5 @@
+@@ -1007,5 +985,5 @@
        OR nullif(btrim(coalesce(p_event->>'reviewer_context_ref','')),'') IS NULL
        OR p_event->>'reviewer_context_ref'
 -          IS DISTINCT FROM producer->>'executor_context_ref'
 +          IS NOT DISTINCT FROM producer->>'executor_context_ref'
        OR p_event->>'reviewer_schema_id'
            IS DISTINCT FROM 'LF_STEP70_SAME_LLM_REVIEW_OUTPUT_V1'
-@@ -1008,13 +996,13 @@
+@@ -1018,13 +996,13 @@
        OR nullif(btrim(coalesce(p_event->>'reviewer_profile_id','')),'') IS NULL
        OR p_event->>'reviewer_profile_id'
 -          IS DISTINCT FROM producer->>'producer_profile_id'
@@ -272,7 +282,7 @@
 +          IS DISTINCT FROM 'INDEPENDENT_EVAL_CONTEXT'
        OR p_event#>>'{review_payload,candidate_sha256}' IS DISTINCT FROM candidate
        OR p_event#>>'{review_payload,scope_packet_sha256}' IS DISTINCT FROM scope_hash
-@@ -1075,7 +1063,7 @@
+@@ -1085,7 +1063,7 @@
   SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
   IF NOT FOUND OR e.status<>'IN_PROGRESS' OR e.operation_code<>'EJECUCION_PERFIL_LF'
 -    OR e.target_type IS DISTINCT FROM 'PERFIL'
@@ -283,14 +293,14 @@
 +    OR p_semantic_judge_result->>'review_mode'<>'INDEPENDENT_EVAL_CONTEXT'
   THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','LF_STEP70_CLEAN_CONTEXT_SCOPE_INVALID'); END IF;
   SELECT * INTO v40 FROM public.lf_operation_execution_steps
-@@ -1086,5 +1074,5 @@
+@@ -1096,5 +1074,5 @@
    WHERE execution_id=p_execution_id AND step_id='output_validate' AND status='STEP_PASS_WITH_EVIDENCE';
   IF v40.step_id IS NULL OR v50.step_id IS NULL OR v60.step_id IS NULL
 -   OR v60.evidence_payload#>>'{deterministic_validation,status}' IS DISTINCT FROM 'PASS'
 +   OR v60.evidence_payload#>>'{deterministic_validation,status}'<>'PASS'
   THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','LF_STEP70_CLEAN_CONTEXT_UPSTREAM_NOT_CLEAN'); END IF;
   candidate:=v50.evidence_payload->>'raw_output_sha256';
-@@ -1094,8 +1082,4 @@
+@@ -1104,8 +1082,4 @@
    OR p_semantic_judge_result->>'scope_packet_sha256' IS DISTINCT FROM scope_hash
   THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','LF_STEP70_CLEAN_CONTEXT_SOURCE_SHA_DRIFT'); END IF;
 - IF public.lf_profile_execution_trust_validation_v2(p_execution_id,'semantic_judge',
@@ -299,7 +309,7 @@
 - THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','BLOCK_PROFILE_NATIVE_SEMANTIC_JUDGE_NOT_PASS'); END IF;
   expected_bundle:=encode(extensions.digest(convert_to(
      'LF_STEP70_FROZEN_BUNDLE_V1|'||candidate||'|'||scope_hash||'|'||v50.evidence_ref,
-@@ -1140,24 +1124,19 @@
+@@ -1150,24 +1124,19 @@
       reviewer_profile:=nullif(j->>'reviewer_profile_id','');
       receipt_ref:=r.writer_receipt_ref;
 -     IF reviewer_ctx IS NULL OR reviewer_ctx IS DISTINCT FROM producer_ctx OR reviewer_schema IS NULL
@@ -329,14 +339,14 @@
 - END IF;
   IF n<>3 THEN RETURN jsonb_build_object('status','BLOCKED',
     'blocking_code','LF_STEP70_CLEAN_CONTEXT_RECEIPT_NOT_VERIFIED'); END IF;
-@@ -1168,5 +1147,5 @@
+@@ -1178,5 +1147,5 @@
     'producer_context_ref',producer_ctx,'judge_schema_id',reviewer_schema,
     'judge_eval_id',reviewer_eval,'chain_tip_sha256',tip,
 -   'review_mode','SAME_CONTEXT_NON_INDEPENDENT','effect_authority',true);
 +   'provider_attestation_required',false,'effect_authority',false);
  EXCEPTION WHEN invalid_text_representation THEN RETURN jsonb_build_object(
   'status','BLOCKED','blocking_code','LF_STEP70_CLEAN_CONTEXT_RAW_JSON_INVALID');
-@@ -1222,15 +1201,105 @@
+@@ -1232,15 +1201,105 @@
    END IF;
 
 -  IF p_semantic_judge_result->>'review_mode'='CURRENT_CONTEXT_REVIEW' THEN
@@ -448,21 +458,21 @@
 +       ) OR (
           p_semantic_judge_result->>'verdict'='PASS_TRAIN_EVIDENCE_AUTOMATICO'
           AND p_semantic_judge_result->>'review_mode'='TRAIN_EVIDENCE_AUTOMATICO'
-@@ -1241,5 +1310,5 @@
+@@ -1251,5 +1310,5 @@
                public.lf_ig_step70_functional_train_auto_v1(p_execution_id)
         )
 -     ) IS NOT TRUE
 +     )
       OR jsonb_typeof(p_semantic_judge_result#>'{result,unsupported_claims}')<>'array'
       OR jsonb_array_length(p_semantic_judge_result#>'{result,unsupported_claims}')<>0
-@@ -1253,5 +1322,5 @@
+@@ -1263,5 +1322,5 @@
 
 
 -  -- V3 remains the authority for provenance; this specialist
 +  -- Independent V3 remains the authority for provenance; this specialist
    -- validates each claimed family/source equivalence and transferability.
    v_family_judge:=public.lf_input_family_semantic_transfer_eval_for_run_v1(
-@@ -1281,7 +1350,25 @@
+@@ -1291,7 +1350,25 @@
          'unsupported_claims','[]'::jsonb,
          'semantic_review_receipt_ref',p_evidence_ref,
 -        'judge_mode',case when p_semantic_judge_result->>'review_mode'='CURRENT_CONTEXT_REVIEW'
@@ -491,7 +501,7 @@
 +          else '[]'::jsonb end
        ),
        v_actor
-@@ -1472,7 +1559,15 @@
+@@ -1482,7 +1559,15 @@
          'scope_packet_sha256',v_scope,
          'semantic_review_receipt_ref',v_semantic_receipt,
 -        'judge_mode',v_semantic.evidence_payload->>'judge_mode',
@@ -510,20 +520,20 @@
 +             ELSE '[]'::jsonb END),
          'next_gate','RETURN_TO_ROUTER'
        ) || CASE WHEN v_report_findings IS NOT NULL
-@@ -1712,5 +1807,5 @@
+@@ -1722,5 +1807,5 @@
       OR v_semantic#>>'{semantic_judge_result,status}' IS DISTINCT FROM 'PASS'
       OR jsonb_typeof(v_report)<>'object'
 -     OR coalesce(v_semantic#>>'{semantic_judge_result,verdict}','') NOT IN ('PASS_REVIEWED_CURRENT_CONTEXT','PASS_TRAIN_EVIDENCE_AUTOMATICO')
 +     OR coalesce(v_semantic#>>'{semantic_judge_result,verdict}','') NOT IN ('PASS_INDEPENDENT_SEMANTIC','PASS_REVIEWED_CURRENT_CONTEXT','PASS_TRAIN_EVIDENCE_AUTOMATICO')
       OR v_report->>'result' IS DISTINCT FROM v_semantic#>>'{semantic_judge_result,verdict}'
       OR nullif(v_literal,'') IS NULL
-@@ -1873,4 +1968,5 @@
+@@ -1883,4 +1968,5 @@
   s70 public.lf_operation_execution_steps%ROWTYPE;
   s80 public.lf_operation_execution_steps%ROWTYPE;
 + v_f public.lf_profile_semantic_independence_finding_v1%ROWTYPE;
   v_sha70 text;v_sha80 text;
  BEGIN
-@@ -1885,11 +1981,29 @@
+@@ -1895,11 +1981,29 @@
   v_sha70:=encode(extensions.digest(convert_to(s70.evidence_payload::text,'UTF8'),'sha256'),'hex');
   v_sha80:=encode(extensions.digest(convert_to(s80.evidence_payload::text,'UTF8'),'sha256'),'hex');
 - RETURN jsonb_build_object('status','SOURCE_ONLY','execution_id',p_execution_id,
@@ -560,7 +570,7 @@
 +  'content_continuation_allowed',true,'effect_authority',false);
  END $function$;
 
-@@ -2156,6 +2270,6 @@
+@@ -2166,6 +2270,6 @@
      'clean_step_count',v_clean,
      'next_step','semantic_judge',
 -    'next_action','RUN_SEMANTIC_JUDGE',
@@ -569,7 +579,7 @@
 +    'independent_semantic_judge_required',true,
      'producer_may_self_authorize',false,
      'terminal_authority_ready',false,
-@@ -2171,8 +2285,97 @@
+@@ -2181,8 +2285,97 @@
   SET search_path TO 'pg_catalog', 'public'
  AS $function$
 +DECLARE
@@ -670,7 +680,7 @@
 +  'content_continuation_allowed',true);
  END $function$;
 
-@@ -2292,8 +2495,8 @@
+@@ -2302,8 +2495,8 @@
              and jsonb_typeof(p_payload#>'{payload,juez}')='string'
              and p_payload#>>'{payload,juez}' ~ '^[A-Z][A-Z0-9_-]{1,79}$'
 -            and p_payload#>>'{payload,modo}'='CONTEXTO_ACTUAL'
@@ -682,7 +692,7 @@
 +            and p_payload#>>'{payload,llamadas_modelo}' ~ '^[1-9][0-9]{0,8}$'
              and jsonb_typeof(p_payload#>'{payload,evidencia_ref}')='string'
              and length(btrim(p_payload#>>'{payload,evidencia_ref}'))>=5
-@@ -2483,5 +2686,5 @@
+@@ -2493,5 +2686,5 @@
      RAISE EXCEPTION 'NUCLEO_JUICIO_PROPONENTE_NO_ACREDITADO';
     END IF;
 -   -- G05 binds CONTEXTO_ACTUAL. Keep proposer, hash, rubric and OIDC checks.

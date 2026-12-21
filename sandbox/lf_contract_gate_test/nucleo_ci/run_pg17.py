@@ -886,10 +886,11 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             dependencies = []
             for prefix, fn in (("20260921062500", "lf_profile_execution_trust_validation_v1"),
                                ("20261118214500", "lf_ig_step70_functional_train_auto_v1"),
-                               ("20261207131000", "lf_j18_scope_requested_v1")):
+                               ("20261207131000", "lf_j18_scope_requested_v1"),
+                               ("20261206070900", "lf_profile_evidence_bound_v1")):
                 previous, = MIG.glob(prefix + "_*.sql")
                 definition = judge_re.search(
-                    rf"(?is)create (?:or replace )?function public[.]{fn}[(].*?as ([$]\w*[$]).*?\1;", previous.read_text())
+                    rf"(?is)create (?:or replace )?function (?:public|private)[.]{fn}[(].*?as ([$]\w*[$]).*?\1;", previous.read_text())
                 if not definition:
                     raise RuntimeError("Recover the published PG17 dependency " + fn)
                 dependencies.append(definition.group())
