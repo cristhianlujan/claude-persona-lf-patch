@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-native-context-owner-d",
+  "paths": {
+    "scripts/lf_profile_native_context.py": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_native_context_selection.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-native-context-owner-d.json": "CHANGESET_MANIFEST"
+  }
+}
