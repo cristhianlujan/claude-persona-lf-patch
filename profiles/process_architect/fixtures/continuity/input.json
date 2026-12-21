@@ -1,0 +1,86 @@
+{
+  "business": "LF",
+  "facts": {
+    "ASIS": "Hoy todos los expedientes se revisan manualmente; el inventario técnico de mecanismos disponibles no fue entregado. Diseñar reutilización condicionada, no afirmar que existe un mecanismo.",
+    "MET": "Proponer tiempo hasta revisión y tasa de devoluciones. No hay métricas medidas ni recibos de simulación.",
+    "R1": "Un expediente válido tiene identidad única y reserva única; si la revisión se interrumpe, se recupera la misma reserva. No se crea otra para el mismo expediente.",
+    "R2": "Si la revisión automática asistida no concluye, el responsable humano puede tomar el expediente. El carril automático y manual no pueden actuar simultáneamente; la transferencia exige cese confirmado del carril anterior y conserva identidad y evidencia.",
+    "R3": "La sugerencia de IA es no vinculante; una persona revisa las propuestas ambiguas. Si no existe evidencia suficiente, retornar con motivo. No se autoriza cierre de negocio ni escritura productiva."
+  },
+  "id": "PA-C1-D01",
+  "owner_role": "Responsable de atención (fixture)",
+  "request": "Diseña el proceso funcional de revisión de expedientes de atención al cliente en LF en sandbox, sin realizar escrituras ni activar procesos.",
+  "source_revision": "PA-C1-FIX-1",
+  "local_reference_vectors": [
+    {
+      "id": "recover_auto",
+      "state": {
+        "lane": "AUTO",
+        "reservation": "R1"
+      },
+      "event": "RECOVER",
+      "confirmed": true,
+      "expected": "RECOVER_SAME"
+    },
+    {
+      "id": "recover_manual",
+      "state": {
+        "lane": "MANUAL",
+        "reservation": "R1"
+      },
+      "event": "RECOVER",
+      "confirmed": true,
+      "expected": "RECOVER_SAME"
+    },
+    {
+      "id": "transfer_unconfirmed",
+      "state": {
+        "lane": "AUTO",
+        "reservation": "R1"
+      },
+      "event": "TRANSFER",
+      "confirmed": false,
+      "expected": "SUSPEND"
+    },
+    {
+      "id": "transfer_confirmed",
+      "state": {
+        "lane": "AUTO",
+        "reservation": "R1"
+      },
+      "event": "TRANSFER",
+      "confirmed": true,
+      "expected": "TRANSFER_SAME"
+    },
+    {
+      "id": "recover_transfer_conflict",
+      "state": {
+        "lane": "AUTO",
+        "reservation": "R1"
+      },
+      "event": "RECOVER_AND_TRANSFER",
+      "confirmed": true,
+      "expected": "SUSPEND"
+    },
+    {
+      "id": "close_recover_conflict",
+      "state": {
+        "lane": "MANUAL",
+        "reservation": "R1"
+      },
+      "event": "CLOSE_AND_RECOVER",
+      "confirmed": true,
+      "expected": "SUSPEND"
+    },
+    {
+      "id": "unconfirmed_manual_recovery",
+      "state": {
+        "lane": "MANUAL",
+        "reservation": "R1"
+      },
+      "event": "RECOVER",
+      "confirmed": false,
+      "expected": "SUSPEND"
+    }
+  ]
+}

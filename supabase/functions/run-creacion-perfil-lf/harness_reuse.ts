@@ -141,3 +141,28 @@ export function withTransportTelemetry(evidence: Record<string, unknown>, agentT
     },
   };
 }
+
+/** Update reuse is opt-in at the existing DB resolver, never inferred from a creation receipt.
+ * With no candidate the updater exposes no claim and keeps its original evidence path. */
+export async function updateCandidate(execution: string, step: string,
+  rpc: (name: string, args: Record<string, unknown>) => Promise<any>) {
+  if (!execution || !step) return null;
+  try {
+    const candidate = await rpc("lf_harness_reuse_candidate_v1", {p_execution_id: execution, p_step_id: step});
+    const view = publicReuseView(candidate);
+    if (view.status !== "CANDIDATE" || !obj(candidate?.evidence_payload) ||
+        typeof candidate.source_execution_id !== "string" || !candidate.source_execution_id.trim() ||
+        candidate.source_execution_id === execution) return null;
+    return {view, candidate};
+  } catch {
+    return null;
+  }
+}
+
+/** Use the existing BEGIN pin. Old operations and unpinned calls keep their original path. */
+export function updateReusePinned(ex: any): boolean {
+  return ex?.operation_code === "ACTUALIZACION_PERFIL_LF" && ex.status === "IN_PROGRESS" &&
+    typeof ex.manifest?.contract_sha === "string" && SHA64.test(ex.manifest.contract_sha) &&
+    typeof ex.manifest?.router_semantic_receipt_sha256 === "string" &&
+    SHA64.test(ex.manifest.router_semantic_receipt_sha256);
+}

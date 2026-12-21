@@ -130,6 +130,10 @@ def transport_preflight_fault(payload):
         if set(payload) != {"action", "execution_id", "context_read"}:
             return "context_read"
         required = ("execution_id", "context_read")
+    if payload["action"] == "profile_native_creator_step_batch_v1" and "phase4_checkpoint" in payload:
+        if set(payload) != {"action", "execution_id", "phase4_checkpoint"}:
+            return "phase4_checkpoint"
+        required = ("execution_id", "phase4_checkpoint")
     for field in required:
         if empty(payload.get(field)):
             return field
@@ -414,6 +418,13 @@ def governed_request():
         report.raise_if_failed()
         return {"kind":"NUCLEO_RULE","payload":data}
     if isinstance(data, dict) and data.get("schema_version") == "LF_HARNESS_LIFECYCLE_REQUEST_V1":
+        if data.get("op") == "recorded_step_repair_claim":
+            if (set(data) != {"schema_version","op","execution_id","step_id","source_receipt_sha256"}
+                    or any(not isinstance(data.get(k),str) or not re.fullmatch(p,data[k]) for k,p in (
+                        ("execution_id",r"[A-Za-z0-9:._-]{3,200}"),("step_id",r"[a-z][a-z0-9_]{1,80}"),
+                        ("source_receipt_sha256",r"[a-f0-9]{64}")))):
+                raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID")
+            return {"kind":"HARNESS_LIFECYCLE","payload":{k:v for k,v in data.items() if k!="schema_version"}}
         if data.get("op") == "agent_resolve":
             if (set(data) != {"schema_version","op","execution_id","lane","owner"}
                     or any(not isinstance(data.get(k), str) or not re.fullmatch(p, data[k]) for k,p in (

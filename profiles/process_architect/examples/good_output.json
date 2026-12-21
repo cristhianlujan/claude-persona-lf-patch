@@ -23,7 +23,7 @@
         "mode": "DETERMINISTIC",
         "effect": "NONE",
         "reason": "Validez y huella se resuelven por reglas del fixture.",
-        "fallback": "Revisión manual si la verificación no concluye."
+        "fallback": "Retornar con motivo si la verificación no concluye; no derivar a revisión sin formato válido y huella nueva."
       },
       {
         "id": "TAG",

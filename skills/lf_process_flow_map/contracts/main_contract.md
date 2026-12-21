@@ -1,0 +1,3 @@
+# Contrato
+Entrada LF, module_code, entity_type, source_refs con revisión, screens y transitions de un resolver de lectura autenticado. La asociación módulo–entidad se declara para el caso exacto y no implica mapeo pantalla–transición. Salida de mapa con cada fila identificada, evidencias, controles y estados de definición preservados. En ausencia de una fuente o digest se devuelve NEEDS_SOURCE_CONTEXT; ámbito ajeno o mutación BLOCKED_SCOPE; duplicado o fila inconsistente RETURN_TO_WORKER. Prohibido fabricar roles responsables o calificar controles como ejecutados. No aplica producción ni escritura.
+

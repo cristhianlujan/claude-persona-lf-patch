@@ -1,0 +1,269 @@
+{
+  "source_revision": "RUN-80D3D0B422BA65F62A39+RUN-1954376AE806B5059A8D+RUN-1CD1B2A5E74E1721CF4B",
+  "scope": "LF B2B_CARGAS / UPLOAD_BATCH · documented candidates only. Historical readback, not production approval.",
+  "receipts": [
+    {
+      "skill_run_id": "RUN-80D3D0B422BA65F62A39",
+      "parent_execution_id": "EXEC-PROFILE-GATE2-1EAA3F0DBC0BB13999E8DB10",
+      "skill_code": "LF_PROCESS_FLOW_MAP",
+      "status": "COMPLETED",
+      "created_at": "2026-12-19 08:21:15.820715+00",
+      "digest": "518abbf457c13889308d9f2b5ef82a72a66f7c50b12ed81cf1702457287edeea",
+      "sources": [
+        {
+          "ref": "supabase://lf_ops.pantallas?module_code=B2B_CARGAS",
+          "sha256": "9efad135f75db5f9bebc982b62fec829c25999f185338ec4a757106d039b6dd9"
+        },
+        {
+          "ref": "supabase://lf_ops.estados_transiciones?entity_type=UPLOAD_BATCH",
+          "sha256": "dace0f454250ac3d483456a72ce6bdedf4453a6d2c2be911f28315cc69c3183e"
+        }
+      ]
+    },
+    {
+      "skill_run_id": "RUN-1954376AE806B5059A8D",
+      "parent_execution_id": "EXEC-PROFILE-GATE2-F79FFA032C404D2616236445",
+      "skill_code": "SCREEN_RULES_SNAPSHOT",
+      "status": "COMPLETED",
+      "created_at": "2026-12-19 08:28:23.48263+00",
+      "digest": "8dad0c461ddefb65e2d2254d1bdd8aee636d6d43fc8513b8078bd6be53ef151e",
+      "n": 43,
+      "states": {
+        "VIGENTE": 34,
+        "CANDIDATO": 9
+      },
+      "snapshot": "64428b8bea30bf588a8979c536d8488af52068fc1e2b89ff603ec27ee7f4a953"
+    },
+    {
+      "skill_run_id": "RUN-1CD1B2A5E74E1721CF4B",
+      "parent_execution_id": "EXEC-PROFILE-GATE2-F79FFA032C404D2616236445",
+      "skill_code": "LF_PROCESS_FLOW_MAP",
+      "status": "COMPLETED",
+      "created_at": "2026-12-19 08:28:23.48263+00",
+      "digest": "518abbf457c13889308d9f2b5ef82a72a66f7c50b12ed81cf1702457287edeea",
+      "sources": [
+        {
+          "ref": "supabase://lf_ops.pantallas?module_code=B2B_CARGAS",
+          "sha256": "9efad135f75db5f9bebc982b62fec829c25999f185338ec4a757106d039b6dd9"
+        },
+        {
+          "ref": "supabase://lf_ops.estados_transiciones?entity_type=UPLOAD_BATCH",
+          "sha256": "dace0f454250ac3d483456a72ce6bdedf4453a6d2c2be911f28315cc69c3183e"
+        }
+      ]
+    }
+  ],
+  "screens": [
+    [
+      "B2B-CARGA-001",
+      "Historial de cargas",
+      "CANDIDATO_VISUAL"
+    ],
+    [
+      "B2B-CARGA-002",
+      "Wizard de nueva carga",
+      "CANDIDATO_VISUAL"
+    ],
+    [
+      "B2B-CARGA-003",
+      "Detalle y trazabilidad del lote",
+      "PROPUESTA"
+    ],
+    [
+      "B2B-CARGA-004",
+      "Bandeja de aprobaciones",
+      "PROPUESTA"
+    ],
+    [
+      "B2B-CARGA-005",
+      "Devolución o rechazo de lote",
+      "PROPUESTA"
+    ],
+    [
+      "B2B-CARGA-006",
+      "Resultado final del lote",
+      "CANDIDATO_VISUAL"
+    ],
+    [
+      "B2B-CARGA-007",
+      "Tratamiento de cargas con múltiples ofertas",
+      "PENDING_FUNCTIONAL_DEFINITION"
+    ]
+  ],
+  "transitions": [
+    [
+      "TR_LOAD_APPROVE",
+      "B2B_LOAD_PENDIENTE_APROBACION",
+      "B2B_LOAD_APROBADO"
+    ],
+    [
+      "TR_LOAD_AUTOAPPROVE",
+      "B2B_LOAD_VALIDADO",
+      "B2B_LOAD_AUTOAPROBADO"
+    ],
+    [
+      "TR_LOAD_CANCEL_DRAFT",
+      "B2B_LOAD_BORRADOR",
+      "B2B_LOAD_CANCELADO"
+    ],
+    [
+      "TR_LOAD_CANCEL_UPLOADED",
+      "B2B_LOAD_ARCHIVO_CARGADO",
+      "B2B_LOAD_CANCELADO"
+    ],
+    [
+      "TR_LOAD_CREATE",
+      "B2B_LOAD_BORRADOR",
+      "B2B_LOAD_ARCHIVO_CARGADO"
+    ],
+    [
+      "TR_LOAD_PROCESS_APPROVED",
+      "B2B_LOAD_APROBADO",
+      "B2B_LOAD_PROCESANDO"
+    ],
+    [
+      "TR_LOAD_PROCESS_AUTO",
+      "B2B_LOAD_AUTOAPROBADO",
+      "B2B_LOAD_PROCESANDO"
+    ],
+    [
+      "TR_LOAD_PROCESS_ERR",
+      "B2B_LOAD_PROCESANDO",
+      "B2B_LOAD_PROCESADO_ERRORES"
+    ],
+    [
+      "TR_LOAD_PROCESS_OBS",
+      "B2B_LOAD_PROCESANDO",
+      "B2B_LOAD_PROCESADO_OBSERVACIONES"
+    ],
+    [
+      "TR_LOAD_PROCESS_OK",
+      "B2B_LOAD_PROCESANDO",
+      "B2B_LOAD_PROCESADO"
+    ],
+    [
+      "TR_LOAD_REJECT",
+      "B2B_LOAD_PENDIENTE_APROBACION",
+      "B2B_LOAD_RECHAZADO"
+    ],
+    [
+      "TR_LOAD_RETURN",
+      "B2B_LOAD_PENDIENTE_APROBACION",
+      "B2B_LOAD_DEVUELTO_CORRECCION"
+    ],
+    [
+      "TR_LOAD_REUPLOAD",
+      "B2B_LOAD_DEVUELTO_CORRECCION",
+      "B2B_LOAD_ARCHIVO_CARGADO"
+    ],
+    [
+      "TR_LOAD_SUBMIT",
+      "B2B_LOAD_VALIDADO",
+      "B2B_LOAD_PENDIENTE_APROBACION"
+    ],
+    [
+      "TR_LOAD_VALIDATE_OK",
+      "B2B_LOAD_VALIDANDO",
+      "B2B_LOAD_VALIDADO"
+    ],
+    [
+      "TR_LOAD_VALIDATE_START",
+      "B2B_LOAD_ARCHIVO_CARGADO",
+      "B2B_LOAD_VALIDANDO"
+    ]
+  ],
+  "findings": [
+    "Source contains non-VIGENTE definitions; not production evidence",
+    "Allowed profiles are not responsible owners; owner not documented"
+  ],
+  "screen_links": {
+    "source": "lf_ops.campos_pantallas JOIN lf_ops.pantallas ON pantalla_id=id WHERE codigo=B2B-CARGA-002",
+    "grouped": [
+      {
+        "context_key": "CANCEL_CONFIRMATION",
+        "required_override": true,
+        "links": 1
+      },
+      {
+        "context_key": "IMPORT_INSTALLMENTS",
+        "required_override": false,
+        "links": 3
+      },
+      {
+        "context_key": "IMPORT_INSTALLMENTS",
+        "required_override": true,
+        "links": 2
+      },
+      {
+        "context_key": "IMPORT_OFFERS",
+        "required_override": false,
+        "links": 10
+      },
+      {
+        "context_key": "IMPORT_OFFERS",
+        "required_override": true,
+        "links": 13
+      },
+      {
+        "context_key": "STEP_1",
+        "required_override": false,
+        "links": 1
+      },
+      {
+        "context_key": "STEP_1",
+        "required_override": true,
+        "links": 3
+      },
+      {
+        "context_key": "STEP_2",
+        "required_override": false,
+        "links": 1
+      },
+      {
+        "context_key": "STEP_2",
+        "required_override": true,
+        "links": 1
+      },
+      {
+        "context_key": "STEP_2",
+        "required_override": null,
+        "links": 6
+      },
+      {
+        "context_key": "STEP_3",
+        "required_override": null,
+        "links": 9
+      },
+      {
+        "context_key": "STEP_4",
+        "required_override": null,
+        "links": 7
+      },
+      {
+        "context_key": "STEP_5",
+        "required_override": false,
+        "links": 2
+      },
+      {
+        "context_key": "STEP_5",
+        "required_override": null,
+        "links": 5
+      },
+      {
+        "context_key": "STEP_6",
+        "required_override": null,
+        "links": 9
+      }
+    ],
+    "installment_amount": {
+      "IMPORT_OFFERS": {
+        "code": "B2B_IMP_INSTALLMENT_AMOUNT",
+        "required_override": false
+      },
+      "IMPORT_INSTALLMENTS": {
+        "code": "B2B_IMP_SCHEDULE_AMOUNT",
+        "required_override": true
+      }
+    }
+  }
+}

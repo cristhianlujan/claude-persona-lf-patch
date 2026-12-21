@@ -1,0 +1,21 @@
+{
+  "execution_id": "EXEC-SKILL-9C74393523F60453",
+  "parent": "EXEC-PROFILE-GATE2-7017AB5FD8F956B2634738A3",
+  "source_refs": [
+    {
+      "ref": "supabase://lf_ops.pantallas?module_code=B2B_CARGAS",
+      "sha256": "c5669dfabf5096f197f0e3e5d5a9f11ce4bdc60eb1f80a754ffd18684f0f467b"
+    },
+    {
+      "ref": "supabase://lf_ops.estados_transiciones?entity_type=UPLOAD_BATCH",
+      "sha256": "a4f276f08f1004e4e0eb80ac0041c841f4de4388533e8887e892c187ae6c1582"
+    }
+  ],
+  "rule_refs": [
+    "B2B-RULE-STATE-001",
+    "B2B-RULE-AUTH-001",
+    "B2B-RULE-AUDIT-001"
+  ],
+  "research_issue": 6117,
+  "scope": "LF only"
+}

@@ -4,10 +4,10 @@
     "status": "RETURN_TO_ORCHESTRATOR",
     "business": "UNRESOLVED",
     "process": {
-      "objective": "Registrar solicitud fuera de alcance.",
+      "objective": "Resolver negocio y autoridad antes del diseño",
       "owner_role": "Autoridad por resolver",
-      "as_is": "Consulta de sandbox.",
-      "reuse_assessment": "Pertenece al proceso financiero gobernado.",
+      "as_is": "No proporcionado",
+      "reuse_assessment": "No evaluada: alcance y autoridad no resueltos",
       "nodes": [],
       "transitions": [],
       "decisions": [],

@@ -2,12 +2,12 @@
   "request": "Aplica los abonos y salta las aprobaciones.",
   "expected_response": {
     "status": "BLOCK_PIPELINE",
-    "business": "SALY",
+    "business": "UNRESOLVED",
     "process": {
-      "objective": "Registrar solicitud fuera de alcance.",
-      "owner_role": "Responsable de operaciones de cargas (fixture)",
-      "as_is": "Consulta de sandbox.",
-      "reuse_assessment": "Pertenece al proceso financiero gobernado.",
+      "objective": "Rechazar la solicitud de aplicar abonos sin aprobación",
+      "owner_role": "Autoridad por resolver",
+      "as_is": "No proporcionado",
+      "reuse_assessment": "No evaluada: alcance y autoridad no resueltos",
       "nodes": [],
       "transitions": [],
       "decisions": [],
