@@ -16,7 +16,7 @@ spec.loader.exec_module(step70)
 
 def verdict():
     return {
-        "verdict": "PASS_INDEPENDENT_SEMANTIC",
+        "verdict": "PASS_REVIEWED_CURRENT_CONTEXT", "review_mode": "CURRENT_CONTEXT_REVIEW", "reviewer_is_producer": True,
         "decision_checks": {
             k: ({"result": "not_applicable", "applicability": "ROUTER_ONLY",
                  "reason": "ACT-0001 is the only authorized runtime route; no direct counterpart exists.",
@@ -25,13 +25,13 @@ def verdict():
                       "source_refs": ["supabase://test"]})
             for k in step70.CHECKS
         },
-        "producer_independence_proven": True,
-        "model_call_count": 1,
+        "producer_independence_proven": False,
+        "model_call_count": 0,
         "unsupported_claims": [],
         "blocking_codes": [],
         "source_refs": ["supabase://test"],
         "resolved_context_refs": ["supabase://context"],
-        "independent_semantic_receipt_ref": "github://independent-review",
+        "semantic_review_receipt_ref": "github://current-review",
         "router_direct_consistency": "NOT_TESTED",
         "counterfactual_result": "PASS",
     }
@@ -47,16 +47,16 @@ class Step70Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Exactly 12"):
             step70.check_verdict(v)
 
-    def test_self_judgment_rejected(self):
+    def test_conflicting_provenance_rejected(self):
         v = verdict()
-        v["producer_independence_proven"] = False
-        with self.assertRaisesRegex(ValueError, "Independence"):
+        v["producer_independence_proven"] = True
+        with self.assertRaisesRegex(ValueError, "Current-context"):
             step70.check_verdict(v)
 
-    def test_missing_model_call_blocks(self):
+    def test_additional_model_call_blocks(self):
         v = verdict()
-        v["model_call_count"] = 0
-        with self.assertRaisesRegex(ValueError, "model call"):
+        v["model_call_count"] = 1
+        with self.assertRaisesRegex(ValueError, "Current-context"):
             step70.check_verdict(v)
 
     def test_unsupported_claim_blocks(self):
@@ -132,7 +132,7 @@ class Step70Tests(unittest.TestCase):
                 step70.main()
             result = json.loads(captured.getvalue())
             self.assertEqual(result["status"], "DRY_RUN_VALID")
-            self.assertEqual(result["validated_payload"]["semantic_judge_result"]["verdict"], "PASS_INDEPENDENT_SEMANTIC")
+            self.assertEqual(result["validated_payload"]["semantic_judge_result"]["verdict"], "PASS_REVIEWED_CURRENT_CONTEXT")
             self.assertEqual(api.call_count, 1)
             self.assertEqual(api.call_args.args[0], "GET")
 

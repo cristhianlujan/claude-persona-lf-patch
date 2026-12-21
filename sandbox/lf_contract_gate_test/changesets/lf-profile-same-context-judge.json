@@ -8,17 +8,26 @@
     "docs/profile-execution/ACREDITACION_JUEZ_V3_SUPABASE_RUTA_GOBERNADA_20261101.md": "DOCUMENTATION",
     "ops/runbook-profiles-lf.md": "DOCUMENTATION",
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/edge_function_operation/test_lf_pigp_step70_material_receipt_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/edge_function_operation/test_step70_clean_eval_runner_v1.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d07_return_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/profile_judge_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/profile_judge_predecessors.diff": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_step70_same_llm_separate_call_v1.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/profile_update_continuity/test_renewal.py": "RUNTIME_TESTING",
     "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
     "scripts/lf_profile_renewal.py": "RUNTIME_TESTING",
     "scripts/lf_profile_step70_consume_v3.py": "RUNTIME_TESTING",
+    "scripts/lf_profile_update_run.py": "RUNTIME_TESTING",
     "scripts/lf_step70_same_llm_eval_v1.py": "RUNTIME_TESTING",
+    "scripts/lf_step70_separate_call_receipt_v1.py": "RUNTIME_TESTING",
     "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "SUPABASE_FUNCTION",
     "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "SUPABASE_FUNCTION",
-    "supabase/migrations/20261221181245_lf_profile_same_context_judge_v1.sql": "MIGRATION"
+    "supabase/migrations/20261221181245_lf_profile_same_context_judge_v1.sql": "MIGRATION",
+    "tests/test_lf_profile_step70_consume_v3.py": "RUNTIME_TESTING",
+    "tests/test_lf_router_only_semantic_applicability.py": "RUNTIME_TESTING"
   }
 }

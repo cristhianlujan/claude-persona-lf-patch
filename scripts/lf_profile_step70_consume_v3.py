@@ -82,7 +82,7 @@ def check_verdict(v):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--execution-id", required=True)
-    parser.add_argument("--verdict", required=True, help="Independent V3 result JSON; never the producer's self-verdict")
+    parser.add_argument("--verdict", required=True, help="V3 result JSON from the current procedure, bound to the original RAW")
     parser.add_argument("--dry-run", action="store_true", help="Validate inputs only, no RPC call")
     args = parser.parse_args()
     with open(args.verdict, encoding="utf-8") as handle:

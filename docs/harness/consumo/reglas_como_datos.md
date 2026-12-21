@@ -13,7 +13,7 @@
 | [#6032](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6032) P1b | PUBLICADA. Migración 20261216232000: control de código de resultado, contradicción y reporte íntegro. |
 | [#6033](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6033) P2 | PUBLICADA. Migración 20261216234500: administración por Issue/OIDC, G05 y auditoría. Instalación no equivale a acreditación live de cada operación. |
 | [#6037](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6037) P2b | PUBLICADA. Migración 20261217004500, observación CI, catálogo y tres propuestas. |
-| [#6041](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6041) P2j | PUBLICADA. Migración 20261217042000, juicio en el mismo contexto. |
+| [#6041](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6041) P2j | PUBLICADA. Migración 20261217042000, registro de juicios. |
 | P3 / P3b | Publicados #6051 y #6055. Falta acreditar el consumo de estas tres versiones en sombra. |
 
 <a id="p2c"></a>
@@ -188,7 +188,7 @@ Los nodos publicados no prueban que todos estos PEP ya consuman el paquete de ma
 ### Flujo de uso
 
 1. Administrador recupera ficha, autorización y pin → §1.3/1.4 → recibo de candidata §2.2.
-2. Revisor independiente juzga §1.5 (pendiente de publicación) → registra juicio.
+2. El procedimiento del mismo contexto juzga según §1.5 → registra juicio.
 3. Administrador promueve §1.6 → sombra/fecha exigible y readback §3.
 4. PEP recupera contexto §1.9, nodo §1.8 y paquete §1.11 (lista §1.10 opcional) → fija manifest/digest y lee histórico §1.12 si reanuda.
 5. PEP recupera hechos, valida G05 §1.14; CI §1.15 pendiente → cálculo §1.13 → aplica efecto solo con autoridad de transición, registra recibo y revalida.
@@ -1404,7 +1404,7 @@ Para juzgar, promover y deprecar el agente reutiliza el mismo envío Issue/label
 # Variables version/package_sha256 recuperadas de recibo CANDIDATA reconciliado.
 # juicio.json lo produce el procedimiento de juicio vigente sobre el paquete real,
 # no este ejemplo. Debe contener la rúbrica y evidencia auténticas.
-jq -e --arg hash "$package_sha256" '.regla=="ENF_CI_PENDING" and .hash_evaluado==$hash and .juez=="CLAUDE" and .modo=="CONTEXTO_ACTUAL" and .revisor_es_productor==true' juicio.json >/dev/null
+jq -e --arg hash "$package_sha256" '.regla=="ENF_CI_PENDING" and .hash_evaluado==$hash and .juez=="CLAUDE" and .modo=="CONTEXTO_ACTUAL" and .revisor_es_productor==true and .llamadas_modelo==0' juicio.json >/dev/null
 jq -n --argjson v "$version" --arg h "$package_sha256" --slurpfile j juicio.json '{schema_version:"LF_NUCLEO_RULE_REQUEST_V1",op:"juzgar",regla:"ENF_CI_PENDING",expected_version:$v,expected_hash:$h,payload:$j[0]}' > juzgar.json
 # Después de readback JUICIO_REGISTRADO + PASS vigente:
 jq -n --argjson v "$version" --arg h "$package_sha256" '{schema_version:"LF_NUCLEO_RULE_REQUEST_V1",op:"promover",regla:"ENF_CI_PENDING",expected_version:$v,expected_hash:$h,payload:{}}' > promover.json
@@ -1490,7 +1490,7 @@ Tras promoción inmediata exigir publicada, plazo_ok y en_sombra verdaderos, ETA
 | v2.2 | P2c · #6067–6069 | Propuestas y recibos cotejados con Actions y Núcleo. |
 | v2.3 | #6071 · #6072–#6078 | Juicios, dos promociones AUTO con fechas/recibos íntegros; dos cuerpos de propuesta preparados, bloqueo real de hecho/productor. |
 | v2.4 | #6085 / #6077–#6078 | ACTIVATE publicado y leído; dos candidatas nuevas con recibos G05; juicios/promociones pendientes al corte. |
-| v2.5 | #6071 / #6104–#6107 | Juicio en el mismo contexto y promoción AUTO de PENDING v2 / UNDETERMINED_EXPIRED v1, readback +14 días. P2c cerrado. |
+| v2.5 | #6071 / #6104–#6107 | Juicio histórico y promoción AUTO de PENDING v2 / UNDETERMINED_EXPIRED v1, readback +14 días. P2c cerrado. |
 
 Fuentes: [P1](../../../supabase/migrations/20261216230000_lf_nucleo_rules_as_data_p1_v1.sql), [P1b](../../../supabase/migrations/20261216232000_lf_nucleo_rules_as_data_p1b_v1.sql), [P2](../../../supabase/migrations/20261216234500_lf_nucleo_rules_as_data_oidc_v1.sql), [MN2](../../../supabase/migrations/20261210121000_lf_nucleo_plataforma_aplicabilidad_autonoma_v1.sql), [MN2 tests](../../../sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql), [estándar](../../lf_construction_standard_v1.md).
 
@@ -1550,7 +1550,7 @@ Ante una excepción se revierte la transacción. Para `P2C_ACTIVATION_AUTHORITY_
 
 Ambas respuestas de job exacto `http_status=200, phase=NUCLEO_RULE, verified=true, reply.outcome=OK, replayed=false, disposition=CANDIDATA`. `validation_report` de 24/24 dominios PASS, 0 bloqueantes y 1 aviso no bloqueante por textos categóricos NONTERMINAL/UNDETERMINED (verificado vocabulario y 12 pruebas declarativas por regla). No confundir package_sha256 con version_sha256. Readback físico al corte de propuesta: ETAPA.ADMISION/HEREDA, plazo_dias=14, fechas publicada_desde y exigible_desde NULL. PENDING v1 DESCARTADA (no promovida); STALLED/REJECTED inalteradas, publicadas 17/12 y exigibles 31/12 a las fechas del corte anterior. Las acciones vigentes de TIMEOUT_RETRY_CI_PENDING y TIMEOUT_RETRY_CI_READER_EXHAUSTED se leyeron en nucleo_errores; las fichas acotan la espera al parámetro y al plazo existente.
 
-El siguiente contrato se consumió por la misma ruta: juicio en el mismo contexto y promoción solo PASS por orden 18/12 13:27 Lima. P5b #6083 permanece en borrador por orden del dueño 18/12 12:40 Lima, no se modifica.
+El siguiente contrato se consumió por la misma ruta: juicio histórico y promoción solo PASS por orden 18/12 13:27 Lima. P5b #6083 permanece en borrador por orden del dueño 18/12 12:40 Lima, no se modifica.
 
 ### Cierre normativo P2c — 18/12/2026 (readback de publicación)
 

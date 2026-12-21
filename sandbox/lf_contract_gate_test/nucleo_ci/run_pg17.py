@@ -520,6 +520,11 @@ def replay_paths(relevant):
             source, = MIG.glob("*" + suffix)
             paths[source.name]=source
     terminal_claim_replay = any(path.endswith(("_lf_harness_dispatch_terminal_reconciliation_v1.sql", "/c2a_claim_pg17.py")) for path in relevant)
+    if any(path.endswith(("_lf_profile_same_context_judge_v1.sql", "/profile_judge_pg17.sql")) for path in relevant):
+        for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d07_ci_learning_v1.sql",
+                       "_lf_d06_live_validation_v1.sql", "_lf_profile_same_context_judge_v1.sql"):
+            source, = MIG.glob("*" + suffix)
+            paths[source.name] = source
     if terminal_claim_replay:
         for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d07_ci_learning_v1.sql",
                        "_lf_d06_live_validation_v1.sql", "_lf_harness_dispatch_terminal_reconciliation_v1.sql"):
@@ -918,7 +923,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             psql(name, dpig03_fixture.read_text())
         replayed_names = [p.name for p in replay]
         d07_learning_replayed = False
-        additional_learning = tuple(p for p in replay if p.name.endswith("_lf_front_a2_ekb_verified_findings_v1.sql"))
+        additional_learning = tuple(p for p in replay if p.name.endswith(("_lf_front_a2_ekb_verified_findings_v1.sql", "_lf_profile_same_context_judge_v1.sql")))
         live_validation = next((p for p in replay if p.name.endswith("_lf_d06_live_validation_v1.sql")), None)
         occurrence = next((p for p in replay if p.name.endswith("_lf_d06_recorder_occurrence_v1.sql")), None)
         recorder_shadow = next((p for p in replay if p.name.endswith("_lf_d06_recorder_shadow_v1.sql")), None)
