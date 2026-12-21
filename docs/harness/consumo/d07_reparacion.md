@@ -298,3 +298,4 @@ Aprendizajes pendientes de PRE_EKB_GATE y del escritor gobernado con ejecución 
 
 - Error D07-EKB-PLAN-OMISSION-001. El resultado del juicio quedaba fuera del plan. Transportar la receta y ligar su huella al delta antes de reservar. Validar con el replay de #6128.
 - Práctica D07-EKB-RECEIPT-DELTA-001. Separar consulta, selección y aplicación revalidada. Leer código, huella y delta del pin de resultado y contrastarlos con la orden y la revalidación.
+- Error FAIL_CHANGESET_FIXED_FAMILY_OVERRIDE en #6375, job 157167384417. Declarar el helper de transversal_assets como TRANSVERSAL_ASSETS, igual que en #6058. Verificar la clasificación antes del push.
