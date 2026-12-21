@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-quality-reference",
+  "paths": {
+    "docs/harness/consumo/calidad_profesional.md": "DOCUMENTATION",
+    "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-quality-reference.json": "CHANGESET_MANIFEST"
+  }
+}

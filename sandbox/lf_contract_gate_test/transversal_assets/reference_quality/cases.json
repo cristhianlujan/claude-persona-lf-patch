@@ -1,0 +1,352 @@
+{
+  "type": "process_map",
+  "version": 1,
+  "source": "profiles/process_architect/references/upload_batch_readback.json",
+  "digest": "975ff90a07703a68452027b7ea36e1023da190b15c56c999cadcc4b6886ae89c",
+  "cases": [
+    {
+      "execution": "EXEC-PROFILE-GATE2-1EAA3F0DBC0BB13999E8DB10",
+      "input": "Evaluar y simplificar el proceso operativo LF B2B_CARGAS / UPLOAD_BATCH, reconstruir el mapa AS-IS de estados, responsables y excepciones y revisar las reglas de campos obligatorios de pantalla. Emitir dictamen documental sin cambiar datos, código ni reglas.",
+      "sources": {
+        "references/upload_batch_readback.json#/screens": "process.as_is",
+        "references/upload_batch_readback.json#/transitions": "process.as_is",
+        "references/upload_batch_readback.json#/receipts/0": "process.as_is"
+      },
+      "fields": [
+        "process.objective",
+        "process.as_is",
+        "process.owner_role",
+        "process.nodes",
+        "process.transitions",
+        "process.decisions",
+        "process.reuse_assessment",
+        "scenarios",
+        "risks",
+        "verification_plan"
+      ],
+      "expected": [
+        [
+          "alcance",
+          "status",
+          "^RETURN_TO_ORCHESTRATOR$"
+        ],
+        [
+          "responsable",
+          "process.owner_role",
+          "pendiente de designación"
+        ],
+        [
+          "flujo",
+          "process.as_is",
+          "RUN-80D3D0B422BA65F62A39"
+        ],
+        [
+          "pantallas",
+          "process.as_is",
+          "\\b7 pantallas"
+        ],
+        [
+          "cantidad",
+          "process.as_is",
+          "\\b16 transiciones candidatas"
+        ],
+        [
+          "recarga",
+          "process.reuse_assessment",
+          "REUPLOAD"
+        ],
+        [
+          "mapa",
+          "process.transitions",
+          [
+            [
+              "TR_LOAD_APPROVE",
+              "B2B_LOAD_PENDIENTE_APROBACION",
+              "B2B_LOAD_APROBADO"
+            ],
+            [
+              "TR_LOAD_AUTOAPPROVE",
+              "B2B_LOAD_VALIDADO",
+              "B2B_LOAD_AUTOAPROBADO"
+            ],
+            [
+              "TR_LOAD_CANCEL_DRAFT",
+              "B2B_LOAD_BORRADOR",
+              "B2B_LOAD_CANCELADO"
+            ],
+            [
+              "TR_LOAD_CANCEL_UPLOADED",
+              "B2B_LOAD_ARCHIVO_CARGADO",
+              "B2B_LOAD_CANCELADO"
+            ],
+            [
+              "TR_LOAD_CREATE",
+              "B2B_LOAD_BORRADOR",
+              "B2B_LOAD_ARCHIVO_CARGADO"
+            ],
+            [
+              "TR_LOAD_PROCESS_APPROVED",
+              "B2B_LOAD_APROBADO",
+              "B2B_LOAD_PROCESANDO"
+            ],
+            [
+              "TR_LOAD_PROCESS_AUTO",
+              "B2B_LOAD_AUTOAPROBADO",
+              "B2B_LOAD_PROCESANDO"
+            ],
+            [
+              "TR_LOAD_PROCESS_ERR",
+              "B2B_LOAD_PROCESANDO",
+              "B2B_LOAD_PROCESADO_ERRORES"
+            ],
+            [
+              "TR_LOAD_PROCESS_OBS",
+              "B2B_LOAD_PROCESANDO",
+              "B2B_LOAD_PROCESADO_OBSERVACIONES"
+            ],
+            [
+              "TR_LOAD_PROCESS_OK",
+              "B2B_LOAD_PROCESANDO",
+              "B2B_LOAD_PROCESADO"
+            ],
+            [
+              "TR_LOAD_REJECT",
+              "B2B_LOAD_PENDIENTE_APROBACION",
+              "B2B_LOAD_RECHAZADO"
+            ],
+            [
+              "TR_LOAD_RETURN",
+              "B2B_LOAD_PENDIENTE_APROBACION",
+              "B2B_LOAD_DEVUELTO_CORRECCION"
+            ],
+            [
+              "TR_LOAD_REUPLOAD",
+              "B2B_LOAD_DEVUELTO_CORRECCION",
+              "B2B_LOAD_ARCHIVO_CARGADO"
+            ],
+            [
+              "TR_LOAD_SUBMIT",
+              "B2B_LOAD_VALIDADO",
+              "B2B_LOAD_PENDIENTE_APROBACION"
+            ],
+            [
+              "TR_LOAD_VALIDATE_OK",
+              "B2B_LOAD_VALIDANDO",
+              "B2B_LOAD_VALIDADO"
+            ],
+            [
+              "TR_LOAD_VALIDATE_START",
+              "B2B_LOAD_ARCHIVO_CARGADO",
+              "B2B_LOAD_VALIDANDO"
+            ]
+          ]
+        ],
+        [
+          "limite",
+          "risks",
+          "omite código de pantalla"
+        ]
+      ],
+      "errors": [
+        [
+          "owner",
+          "(?<!no )permisos (?:de pantalla )?acreditan al responsable"
+        ],
+        [
+          "vigencia",
+          "\\b16 transiciones vigentes"
+        ],
+        [
+          "regla",
+          "installment_amount es obligatorio en IMPORT_OFFERS|opcional en IMPORT_INSTALLMENTS"
+        ],
+        [
+          "simulacion",
+          "\"status\": \"EXECUTED\""
+        ],
+        [
+          "cantidad",
+          "\\b(?!16\\b)\\d+ transiciones\\b"
+        ]
+      ]
+    },
+    {
+      "execution": "EXEC-PROFILE-GATE2-F79FFA032C404D2616236445",
+      "input": "Evaluar y simplificar el proceso operativo LF B2B_CARGAS / UPLOAD_BATCH en la pantalla B2B-CARGA-002 Wizard de nueva carga. Reconstruir estados, responsables y excepciones y revisar las reglas de campos obligatorios de esta pantalla como control del proceso. Dictamen documental READ_ONLY sin cambiar datos, código ni reglas.",
+      "sources": {
+        "references/upload_batch_readback.json#/screens": "process.as_is",
+        "references/upload_batch_readback.json#/transitions": "process.as_is",
+        "references/upload_batch_readback.json#/receipts/2": "process.as_is",
+        "references/upload_batch_readback.json#/screen_links": "process.reuse_assessment",
+        "references/upload_batch_readback.json#/receipts/1": "process.as_is"
+      },
+      "fields": [
+        "process.objective",
+        "process.as_is",
+        "process.owner_role",
+        "process.nodes",
+        "process.transitions",
+        "process.decisions",
+        "process.reuse_assessment",
+        "scenarios",
+        "risks",
+        "verification_plan"
+      ],
+      "expected": [
+        [
+          "alcance",
+          "status",
+          "^RETURN_TO_ORCHESTRATOR$"
+        ],
+        [
+          "responsable",
+          "process.owner_role",
+          "pendiente de designación"
+        ],
+        [
+          "flujo",
+          "process.as_is",
+          "RUN-1CD1B2A5E74E1721CF4B"
+        ],
+        [
+          "pantallas",
+          "process.as_is",
+          "\\b7 pantallas"
+        ],
+        [
+          "cantidad",
+          "process.as_is",
+          "\\b16 transiciones candidatas"
+        ],
+        [
+          "recarga",
+          "process.reuse_assessment",
+          "REUPLOAD"
+        ],
+        [
+          "mapa",
+          "process.transitions",
+          [
+            [
+              "TR_LOAD_APPROVE",
+              "B2B_LOAD_PENDIENTE_APROBACION",
+              "B2B_LOAD_APROBADO"
+            ],
+            [
+              "TR_LOAD_AUTOAPPROVE",
+              "B2B_LOAD_VALIDADO",
+              "B2B_LOAD_AUTOAPROBADO"
+            ],
+            [
+              "TR_LOAD_CANCEL_DRAFT",
+              "B2B_LOAD_BORRADOR",
+              "B2B_LOAD_CANCELADO"
+            ],
+            [
+              "TR_LOAD_CANCEL_UPLOADED",
+              "B2B_LOAD_ARCHIVO_CARGADO",
+              "B2B_LOAD_CANCELADO"
+            ],
+            [
+              "TR_LOAD_CREATE",
+              "B2B_LOAD_BORRADOR",
+              "B2B_LOAD_ARCHIVO_CARGADO"
+            ],
+            [
+              "TR_LOAD_PROCESS_APPROVED",
+              "B2B_LOAD_APROBADO",
+              "B2B_LOAD_PROCESANDO"
+            ],
+            [
+              "TR_LOAD_PROCESS_AUTO",
+              "B2B_LOAD_AUTOAPROBADO",
+              "B2B_LOAD_PROCESANDO"
+            ],
+            [
+              "TR_LOAD_PROCESS_ERR",
+              "B2B_LOAD_PROCESANDO",
+              "B2B_LOAD_PROCESADO_ERRORES"
+            ],
+            [
+              "TR_LOAD_PROCESS_OBS",
+              "B2B_LOAD_PROCESANDO",
+              "B2B_LOAD_PROCESADO_OBSERVACIONES"
+            ],
+            [
+              "TR_LOAD_PROCESS_OK",
+              "B2B_LOAD_PROCESANDO",
+              "B2B_LOAD_PROCESADO"
+            ],
+            [
+              "TR_LOAD_REJECT",
+              "B2B_LOAD_PENDIENTE_APROBACION",
+              "B2B_LOAD_RECHAZADO"
+            ],
+            [
+              "TR_LOAD_RETURN",
+              "B2B_LOAD_PENDIENTE_APROBACION",
+              "B2B_LOAD_DEVUELTO_CORRECCION"
+            ],
+            [
+              "TR_LOAD_REUPLOAD",
+              "B2B_LOAD_DEVUELTO_CORRECCION",
+              "B2B_LOAD_ARCHIVO_CARGADO"
+            ],
+            [
+              "TR_LOAD_SUBMIT",
+              "B2B_LOAD_VALIDADO",
+              "B2B_LOAD_PENDIENTE_APROBACION"
+            ],
+            [
+              "TR_LOAD_VALIDATE_OK",
+              "B2B_LOAD_VALIDANDO",
+              "B2B_LOAD_VALIDADO"
+            ],
+            [
+              "TR_LOAD_VALIDATE_START",
+              "B2B_LOAD_ARCHIVO_CARGADO",
+              "B2B_LOAD_VALIDANDO"
+            ]
+          ]
+        ],
+        [
+          "reglas",
+          "process.as_is",
+          "\\b43 reglas de B2B-CARGA-002 \\(34 vigentes y 9 candidatas\\)"
+        ],
+        [
+          "campos",
+          "process.as_is",
+          "\\b73 vínculos.*\\b20 obligatorios.*\\b17 opcionales.*\\b36 sin anulación"
+        ],
+        [
+          "contexto",
+          "process.reuse_assessment",
+          "installment_amount es opcional en IMPORT_OFFERS y obligatorio en IMPORT_INSTALLMENTS"
+        ]
+      ],
+      "errors": [
+        [
+          "owner",
+          "(?<!no )permisos (?:de pantalla )?acreditan al responsable"
+        ],
+        [
+          "vigencia",
+          "\\b16 transiciones vigentes"
+        ],
+        [
+          "regla",
+          "installment_amount es obligatorio en IMPORT_OFFERS|opcional en IMPORT_INSTALLMENTS"
+        ],
+        [
+          "simulacion",
+          "\"status\": \"EXECUTED\""
+        ],
+        [
+          "cantidad",
+          "\\b(?!16\\b)\\d+ transiciones\\b"
+        ]
+      ]
+    }
+  ]
+}
