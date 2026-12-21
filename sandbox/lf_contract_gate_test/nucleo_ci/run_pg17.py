@@ -893,6 +893,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             psql(name, test.replace("-- EXACT_ROWS", rows).replace("-- APPLY", block))
             print("OWNERLESS_PG17 PASS rollback=true", flush=True)
         if any(path.endswith(("_lf_profile_required_collections_v1.sql", "_lf_profile_same_context_judge_v1.sql", "profile_judge_pg17.sql")) for path in relevant):
+            import json
             import re as judge_re
             test = (HERE / "profile_judge_pg17.sql").read_text()
             dependencies = []
