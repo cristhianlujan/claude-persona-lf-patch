@@ -517,6 +517,8 @@ Ejemplo de error según fuente: `NORMATIVE_OCCURRENCE_NOT_PREPARED`; no inventar
 
 ### 1.6 D07, continuación y cierre/retiro del trabajo
 
+`lf_d07_recorded_step_recovery_v1` admite `SHADOW` con `applied=false` y `ENFORCED` con `applied=true`. En exigible, identidad, operación, evento, paso y decisión deben coincidir con el material sellado. Ante BLOCK o REPAIR del intento fallido vigente, consumir la orden OFFERED con su plazo y acción por el mismo portador. Si falta, cotejar digest, cursor, estado durable y última secuencia de ambos modos. Nunca reiniciar presupuesto ni interpretar la orden como autorización de efecto.
+
 | Campo | Contenido |
 |---|---|
 | Tipo | RPC de readback/continuación y recorder de la operación |
