@@ -2290,6 +2290,25 @@ export async function handleProfileContinuation(
   callerRevision: string,
   callerIdentity?: CallerIdentity,
 ): Promise<Response> {
+  // Bind only this verified continuation's own service RPCs. Do not copy
+  // inbound headers, retain a JWT, or attach identity to broker/GitHub reads.
+  if (callerIdentity?.method === "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1" &&
+      callerIdentity.repository === config.repository &&
+      callerIdentity.workflow_ref === config.repository + "/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main" &&
+      /^[1-9][0-9]{4,19}$/.test(callerIdentity.run_id) && SHA40_RE.test(callerIdentity.workflow_sha)) {
+    const send = fetchFn, run = callerIdentity.run_id;
+    fetchFn = async (url, init) => {
+      if (typeof url !== "string" || !url.startsWith(config.supabaseUrl + "/rest/v1/rpc/") ||
+          init?.method !== "POST" || typeof init.body !== "string") return send(url, init);
+      const headers = new Headers(init.headers);
+      if (headers.get("authorization") !== "Bearer " + config.serviceRoleKey) return send(url, init);
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(init.body));
+      headers.set("x-lf-oidc-repository", config.repository);
+      headers.set("x-lf-oidc-run", run);
+      headers.set("x-lf-rpc-sha256", Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join(""));
+      return send(url, {...init, headers});
+    };
+  }
   const executionId = typeof body.execution_id === "string" ? body.execution_id : "";
   if(action===PROFILE_CREATOR_STEP_BATCH_ACTION)return await recordSkillChildSteps(null,body,config,fetchFn,callerIdentity);
   // Harness lifecycle transport: same OIDC route; Supabase decides, the OIDC run is the authority reference.
