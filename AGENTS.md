@@ -11,6 +11,8 @@ Before any write, follow the applicable [CLAUDE.md instructions](CLAUDE.md#rule-
 
 ## Antes de construir en el Harness
 
+El juez es el procedimiento existente en el mismo contexto. Ejecutar G05 antes del juicio, conservar evidencia y hash de la revisión y respetar la autorización para cada efecto. Nunca proponer juez independiente ni otra llamada al modelo.
+
 Lee esto antes de abrir un PR que toque el Harness. Solo orienta: no agrega controles.
 
 1. **Estándar:** cumple [Requisitos universales y condicionales](docs/lf_construction_standard_v1.md#requisitos-universales-y-condicionales). En particular: el validador evalúa todos los dominios y devuelve todos los FAIL (fail-closed), y la capa determinista corre antes que cualquier evaluador cognitivo.

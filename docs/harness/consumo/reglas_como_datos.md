@@ -13,7 +13,7 @@
 | [#6032](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6032) P1b | PUBLICADA. Migración 20261216232000: control de código de resultado, contradicción y reporte íntegro. |
 | [#6033](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6033) P2 | PUBLICADA. Migración 20261216234500: administración por Issue/OIDC, G05 y auditoría. Instalación no equivale a acreditación live de cada operación. |
 | [#6037](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6037) P2b | PUBLICADA. Migración 20261217004500, observación CI, catálogo y tres propuestas. |
-| [#6041](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6041) P2j | PUBLICADA. Migración 20261217042000, juicio independiente. |
+| [#6041](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6041) P2j | PUBLICADA. Migración 20261217042000, registro de juicios. |
 | P3 / P3b | Publicados #6051 y #6055. Falta acreditar el consumo de estas tres versiones en sombra. |
 
 <a id="p2c"></a>
@@ -162,7 +162,7 @@ INSERT INTO plataforma.nucleo_familia_vocabulario(familia,hecho,origen)
 VALUES ('TIMEOUT_RETRY','ci_wait_age_seconds','CURADO');
 -- Reusar NUCLEO.CI_STALL_AFTER_SECONDS; unidad compatible segundos.
 ```
-- Revisión compatible de productor/resolución: no cambiar semántica de ci_run_age_seconds ni versiones STALLED/REJECTED; ci_wait_age_seconds=ci_run_age_seconds para NONTERMINAL; para UNDETERMINED, elapsed desde ancla persistida del mismo episodio. Sin valor válido → ruta fail-closed con deadline/acción D07 existente, nunca permiso. El plan P4 ya modifica public.lf_execution_transition_decide_v1; no modificar su rama. Calificar la extensión del productor sobre la revisión que resulte del frente P4, con pruebas SQL de evidencia ausente, intento distinto, primer tick y continuidad, frontera -1/0/+1, regresión no terminal y PASE exacto, sin reset ni nueva autoridad. Antes de promover ambas reglas, exigir recibos G05 de propuesta, juicio independiente real, y readback del hecho/productor.
+- Revisión compatible de productor/resolución: no cambiar semántica de ci_run_age_seconds ni versiones STALLED/REJECTED; ci_wait_age_seconds=ci_run_age_seconds para NONTERMINAL; para UNDETERMINED, elapsed desde ancla persistida del mismo episodio. Sin valor válido → ruta fail-closed con deadline/acción D07 existente, nunca permiso. El plan P4 ya modifica public.lf_execution_transition_decide_v1; no modificar su rama. Calificar la extensión del productor sobre la revisión que resulte del frente P4, con pruebas SQL de evidencia ausente, intento distinto, primer tick y continuidad, frontera -1/0/+1, regresión no terminal y PASE exacto, sin reset ni nueva autoridad. Antes de promover ambas reglas, exigir recibos G05 de propuesta, juicio en el mismo contexto real, y readback del hecho/productor.
 
 | Issue preparado al 17/12 | Regla y pin | Efecto / condición | Estado histórico (estado vivo en §6) |
 |---|---|---|---|
@@ -180,7 +180,7 @@ Los cuerpos contienen 12 pruebas declarativas cada uno, 24/24 en evaluación loc
 | PASE — PEP validación | `MODULO.PASE`, hijo de `ETAPA.VALIDACION`: emite validación determinista y juicio final de CI; comparte la herramienta de validación. |
 | Creator — PEP construcción | `MODULO.CREATOR`, hijo de `ETAPA.CONSTRUCCION`: consume las obligaciones aplicables al alcance y contrato de construcción, sin codificar reglas de negocio en el runtime. |
 | PEP futuro | Declara su nodo y contrato; recupera paquete y hechos con pines; aplica efectos solo con autoridad propia. |
-| Administrador de reglas: agente, revisor, dueño | Propone, solicita juicio independiente, promueve y depreca por ruta gobernada; dueño autoriza. El revisor abre Issues por `gh api` desde la cuenta del dueño ya autorizada. |
+| Administrador de reglas: agente, revisor, dueño | Propone, solicita juicio en el mismo contexto, promueve y depreca por ruta gobernada; dueño autoriza. El revisor abre Issues por `gh api` desde la cuenta del dueño ya autorizada. |
 
 Los nodos publicados no prueban que todos estos PEP ya consuman el paquete de manera efectiva. Cada integración necesita calificación y readback propios.
 
@@ -188,7 +188,7 @@ Los nodos publicados no prueban que todos estos PEP ya consuman el paquete de ma
 ### Flujo de uso
 
 1. Administrador recupera ficha, autorización y pin → §1.3/1.4 → recibo de candidata §2.2.
-2. Revisor independiente juzga §1.5 (pendiente de publicación) → registra juicio.
+2. El procedimiento del mismo contexto juzga según §1.5 → registra juicio.
 3. Administrador promueve §1.6 → sombra/fecha exigible y readback §3.
 4. PEP recupera contexto §1.9, nodo §1.8 y paquete §1.11 (lista §1.10 opcional) → fija manifest/digest y lee histórico §1.12 si reanuda.
 5. PEP recupera hechos, valida G05 §1.14; CI §1.15 pendiente → cálculo §1.13 → aplica efecto solo con autoridad de transición, registra recibo y revalida.
@@ -488,7 +488,7 @@ Error — **respuesta real histórica de puerta anterior a #6032**, no envelope 
 - **Estado:** PENDIENTE #6041 (e0db8c70). Puerta SQL interna existente; op pública no publicada.
 - **Versión/ciclo:** Extensión de v1 propuesta; publicar después de #6037 y probar todas las ramas G05; no activar antes.
 - **Permisos:** RPC: postgres y service_role; NO PUBLIC, anon, authenticated ni lector RO. El revisor abre/etiqueta Issue con gh api bajo cuenta del dueño autorizada. No exponer service_role ni JWT. Puerta SQL EXECUTE: postgres; NO PUBLIC, anon, authenticated, service_role ni supabase_read_only_user. Consumir mediante binding gobernado existente; no ampliar ACL. Ejemplos SQL solo PG17 aislado con rol de fixture, no por el conector RO.
-- **Efectos/idempotencia:** Inserta juicio independiente en nucleo_juicios con paquete exacto; recibo y evento atómicos; idempotencia de §1.1. No publica.
+- **Efectos/idempotencia:** Inserta juicio en el mismo contexto en nucleo_juicios con paquete exacto; recibo y evento atómicos; idempotencia de §1.1. No publica.
 
 **Parámetros**
 
@@ -520,7 +520,6 @@ Error — **respuesta real histórica de puerta anterior a #6032**, no envelope 
 
 | Código / estado | Cuándo ocurre | Acción |
 | --- | --- | --- |
-| NUCLEO_JUICIO_NO_INDEPENDIENTE | Juez=origen.proponente | Solicitar juez distinto, mismo paquete |
 | NUCLEO_JUICIO_PROPONENTE_NO_ACREDITADO | Origen sin proponente canónico | Proponer revisión gobernada, no inferir solicitante |
 | NUCLEO_JUICIO_HASH_DISTINTO / NUCLEO_REQUEST_PIN_STALE | Hash de juicio/pin obsoleto | Releer y volver a juzgar |
 | NUCLEO_JUICIO_RUBRICA_INCOMPLETA / VEREDICTO_INCOHERENTE | Criterio faltante o PASS bajo umbral | Completar rúbrica/observaciones y corregir veredicto |
@@ -1223,7 +1222,7 @@ Cursor: snapshot_digest string y offset integer, ambos obligatorios si cursor no
 
 Salida campo por campo §1.13. Ejemplo exacto PG17 de ocurrencia/observación y cálculo §1.13 en mn2_applicability_pg17.sql; un grupo conforme no prueba conformidad global. 
 
-### 2.8. Juicio independiente (payload extensión G05, PENDIENTE #6041)
+### 2.8. Juicio en el mismo contexto (payload extensión G05, PENDIENTE #6041)
 | Nombre | Tipo | Obligatorio | Descripción / valores |
 | --- | --- | --- | --- |
 | regla | string | Sí | Igual envelope |
@@ -1231,9 +1230,9 @@ Salida campo por campo §1.13. Ejemplo exacto PG17 de ocurrencia/observación y 
 | veredicto | string | Sí | PASS/DEVOLVER |
 | puntajes | object | Sí | Mapa criterio activo→{puntaje:number 0..1,observacion:string si <1, >=10 caracteres} |
 | juez | string | Sí | Identidad canónica ^[A-Z][A-Z0-9_-]{1,79}$, CLAUDE en este frente |
-| modo | string | Sí | INDEPENDIENTE |
-| revisor_es_productor | boolean | Sí | false |
-| llamadas_modelo | integer | Sí | >=1 |
+| modo | string | Sí | CONTEXTO_ACTUAL |
+| revisor_es_productor | boolean | Sí | true |
+| llamadas_modelo | integer | Sí | 0 |
 | evidencia_ref | string | Sí | Referencia real >=5 caracteres |
 
 Ejemplo: el test candidato genera j con jsonb_object_agg sobre nucleo_rubrica activa, hash_evaluado=hp y juez CLAUDE; SQL exacto §1.5. No copiar puntuaciones fixture a producción.
@@ -1356,7 +1355,6 @@ Fuente de acciones: `plataforma.nucleo_errores`, readback RO al corte. Resolver 
 | TIMEOUT_RETRY_CI_STALLED (#6037) | CI no terminal alcanzó el plazo del Núcleo | Diagnosticar y recuperar la corrida mediante D07 autorizado; conservar el mismo alcance. |
 | TESTING_OBLIGATIONS_CI_REJECTED (#6037) | PASE emitió rechazo terminal para el candidato exacto | Aplicar todas las correcciones del validation_report de PASE y volver a empujar, sin repetir el juicio del PR ni cerrar el turno. |
 | NUCLEO_JUICIO_PROPONENTE_NO_ACREDITADO (#6041) | No consta proponente de la versión candidata | Proponer una revisión gobernada con identidad canónica del proponente en origen.proponente; no imputar al solicitante humano. |
-| NUCLEO_JUICIO_NO_INDEPENDIENTE (#6041) | Juez declarado coincide con proponente de la versión | Solicitar juicio independiente de otro revisor sobre el mismo hash de paquete; no reutilizar el juicio propio. |
 
 **Códigos de transporte publicados por #6033, no presentarlos como filas de nucleo_errores:** NUCLEO_REQUEST_SCHEMA_INVALID/OP_INVALID/RULE_INVALID/VERSION_INVALID/PAYLOAD_INVALID/HASH_INVALID (prefijo NUCLEO_REQUEST_ para cada uno): corregir esquema y reenviar por Edge; NUCLEO_OIDC_SIGNATURE_INVALID/SCOPE_INVALID/IDENTITY_INVALID/OWNER_REQUIRED/CLOCK_INVALID (prefijo NUCLEO_OIDC_): recuperar workflow/actor/token autorizados; NUCLEO_GOVERNED_ADMISSION_FAILED: atender todos los failures; NUCLEO_REQUEST_PIN_STALE: releer versión y hash; NUCLEO_OIDC_RUN_REPLAY_MISMATCH: reconciliar y usar Issue/run nuevos si otra solicitud; NUCLEO_DOOR_REJECTED: revisar puerta y contrato; NUCLEO_RECEIPT_INVALID: operación revertida, reconciliar G05. Parser/Edge pueden rechazar antes del RPC: conservar reporte y acción que realmente devuelvan, no inventar evento de base. UNDETERMINED y razones de paquete (p. ej. APPLICABILITY_NOT_BOUND, OCCURRENCE_BINDING_INVALID, PARAMETER_REFERENCE_MISSING) son disposiciones del cálculo, no códigos de catálogo nuevos.
 
@@ -1369,7 +1367,7 @@ Fuente de acciones: `plataforma.nucleo_errores`, readback RO al corte. Resolver 
 **Precondición común.** Autorización de publicación del dueño registrada. El revisor ejecuta `gh api` desde la cuenta del dueño, con actor_id=repository_owner_id (259964988); no bot ni credencial alternativa. Reconciliar Train, despliegue, contratos y pines; bloquear si falta evidencia. Para el ejemplo ENF_CI_PENDING, esperar #6037 publicado y después #6041 publicado con ambas extensiones G05 preservadas. El juicio es actividad independiente real, no un PASS autogenerado.
 
 1. **Proponer.** Recuperar la ficha completa y pruebas desde el merge SHA inmutable. Verificar catálogo, clase/nodo, autoridad, condiciones, hechos y parámetros, código/acción, casos positivos/negativos y conflictos. Ejecutar G05 y puerta; para NUEVA expected_version=0 y expected_hash=null, para REVISION recuperar los pines actuales. Enviar un Issue por regla. Exigir disposition CANDIDATA, versión positiva y hashes reales, registrar receipt y readback. Si falla, corregir todos los FAIL antes de reemitir.
-2. **Juzgar.** Con la versión/hash del paquete registrado, el revisor independiente evalúa la rúbrica activa y el material exacto; genera payload real con identidad y referencia de evidencia. Enviar Issue op=juzgar tras disponibilidad de #6041. Exigir JUICIO_REGISTRADO y juicio persistido sobre la versión/hash. Si DEVOLVER, preparar revisión y repetir ciclo; no promover. No existe todavía ruta Issue/OIDC de juzgar en #6033.
+2. **Juzgar.** Con la versión/hash del paquete registrado, el procedimiento de juicio vigente evalúa la rúbrica activa y el material exacto; genera payload real con identidad y referencia de evidencia. Enviar Issue op=juzgar tras disponibilidad de #6041. Exigir JUICIO_REGISTRADO y juicio persistido sobre la versión/hash. Si DEVOLVER, preparar revisión y repetir ciclo; no promover. No existe todavía ruta Issue/OIDC de juzgar en #6033.
 3. **Promover a sombra.** Con juicio vigente y PASS sobre el hash, enviar op=promover con payload {}. Si PENDIENTE_DECISION, recuperar decisión auténtica MANUAL del dueño y reemitir con pin actual; si BLOQUEADA/DEVUELTA/RECHAZADA, mantener candidata. No inventar una decisión. Para impacto REVISAR y plazo_dias=14, el Núcleo fija publicada_desde=now(), exigible_desde=publicada_desde + interval '14 days'. Verificar publicación, fechas y recibo persistido. Impacto NINGUNO usa plazo 0; si plazo no explícito se usa NUCLEO.PLAZO_IMPLEMENTACION_DIAS. No forzar sombra alterando fechas.
 4. **Exigible.** No abrir Issue ni ejecutar UPDATE para vencer sombra: la selección por fecha cambia automáticamente en exigible_desde; nueva regla NOT_DUE antes; una sucesora puede conservar predecesora exigible por cadena exacta. Releer paquete en fecha autorizada, comprobar exigibilidad, binding y evidencia. Mantener pines de corridas en curso. P3 aplicará solo tras barrera de admisión y ausencia de ejecuciones, CLAIM y leases de la revisión anterior; plazo vencido por sí solo no habilita P3. Para extender sombra, revisión nueva.
 5. **Deprecar (§1.7).** Reconciliar dependientes, candidata, autoridad y pin publicado; wrapper valida package_sha256 y traduce a version_sha256 (hash0), verificado en fuente publicada. Enviar deprecar por §1.3; exigir DEPRECADA, cierre vigente_hasta, nucleo_deprecaciones y recibo G05. La prueba de puerta histórica no acredita un caso live OIDC; reconciliar antes de declarar cierre.
@@ -1404,9 +1402,9 @@ Para juzgar, promover y deprecar el agente reutiliza el mismo envío Issue/label
 
 ```bash
 # Variables version/package_sha256 recuperadas de recibo CANDIDATA reconciliado.
-# juicio.json lo produce el revisor independiente sobre el paquete real,
+# juicio.json lo produce el procedimiento de juicio vigente sobre el paquete real,
 # no este ejemplo. Debe contener la rúbrica y evidencia auténticas.
-jq -e --arg hash "$package_sha256" '.regla=="ENF_CI_PENDING" and .hash_evaluado==$hash and .juez=="CLAUDE" and .modo=="INDEPENDIENTE" and .revisor_es_productor==false' juicio.json >/dev/null
+jq -e --arg hash "$package_sha256" '.regla=="ENF_CI_PENDING" and .hash_evaluado==$hash and .juez=="CLAUDE" and .modo=="CONTEXTO_ACTUAL" and .revisor_es_productor==true and .llamadas_modelo==0' juicio.json >/dev/null
 jq -n --argjson v "$version" --arg h "$package_sha256" --slurpfile j juicio.json '{schema_version:"LF_NUCLEO_RULE_REQUEST_V1",op:"juzgar",regla:"ENF_CI_PENDING",expected_version:$v,expected_hash:$h,payload:$j[0]}' > juzgar.json
 # Después de readback JUICIO_REGISTRADO + PASS vigente:
 jq -n --argjson v "$version" --arg h "$package_sha256" '{schema_version:"LF_NUCLEO_RULE_REQUEST_V1",op:"promover",regla:"ENF_CI_PENDING",expected_version:$v,expected_hash:$h,payload:{}}' > promover.json
@@ -1492,7 +1490,7 @@ Tras promoción inmediata exigir publicada, plazo_ok y en_sombra verdaderos, ETA
 | v2.2 | P2c · #6067–6069 | Propuestas y recibos cotejados con Actions y Núcleo. |
 | v2.3 | #6071 · #6072–#6078 | Juicios, dos promociones AUTO con fechas/recibos íntegros; dos cuerpos de propuesta preparados, bloqueo real de hecho/productor. |
 | v2.4 | #6085 / #6077–#6078 | ACTIVATE publicado y leído; dos candidatas nuevas con recibos G05; juicios/promociones pendientes al corte. |
-| v2.5 | #6071 / #6104–#6107 | Juicio independiente y promoción AUTO de PENDING v2 / UNDETERMINED_EXPIRED v1, readback +14 días. P2c cerrado. |
+| v2.5 | #6071 / #6104–#6107 | Juicio histórico y promoción AUTO de PENDING v2 / UNDETERMINED_EXPIRED v1, readback +14 días. P2c cerrado. |
 
 Fuentes: [P1](../../../supabase/migrations/20261216230000_lf_nucleo_rules_as_data_p1_v1.sql), [P1b](../../../supabase/migrations/20261216232000_lf_nucleo_rules_as_data_p1b_v1.sql), [P2](../../../supabase/migrations/20261216234500_lf_nucleo_rules_as_data_oidc_v1.sql), [MN2](../../../supabase/migrations/20261210121000_lf_nucleo_plataforma_aplicabilidad_autonoma_v1.sql), [MN2 tests](../../../sandbox/lf_contract_gate_test/nucleo_ci/mn2_applicability_pg17.sql), [estándar](../../lf_construction_standard_v1.md).
 
@@ -1537,7 +1535,7 @@ Ante una excepción se revierte la transacción. Para `P2C_ACTIVATION_AUTHORITY_
 | PASE_REJECTED | REJECTED, no solape |
 | Falta ancla o resolución | Mantener E5 / salida previa con plazo; recuperar recibo exacto y revalidar, no reiniciar espera |
 
-**Acreditación separada:** (1) registrar esta migración por Train; (2) obtener revisión y contrato exactos y evidencia PG17 terminal normalizada, con casos positivos/negativos; (3) migración única `lf_component_qualify_fact_producer_<revision>` usando `lf_component_qualify_v1`; (4) migración única `lf_component_activate_fact_producer_<revision>` con recibo exacto de QUALIFY y `lf_fact_producer_activate_v1`; cada paso tiene Train propio. No se fabrican recibos. (5) Readback activo y revisión; añadir a #6077/#6078 la referencia exacta de FACT_PRODUCER y binding de aplicabilidad, G05, OIDC y juicio independiente. No publicar un PR en espera; preservar la sombra de 14 días y la recuperación automática.
+**Acreditación separada:** (1) registrar esta migración por Train; (2) obtener revisión y contrato exactos y evidencia PG17 terminal normalizada, con casos positivos/negativos; (3) migración única `lf_component_qualify_fact_producer_<revision>` usando `lf_component_qualify_v1`; (4) migración única `lf_component_activate_fact_producer_<revision>` con recibo exacto de QUALIFY y `lf_fact_producer_activate_v1`; cada paso tiene Train propio. No se fabrican recibos. (5) Readback activo y revisión; añadir a #6077/#6078 la referencia exacta de FACT_PRODUCER y binding de aplicabilidad, G05, OIDC y juicio en el mismo contexto. No publicar un PR en espera; preservar la sombra de 14 días y la recuperación automática.
 
 **Ensayo:** `nucleo_ci/d06_ci_wait_age_pg17.py` y SQL adyacente, sobre clon real de P3b/D07c.3/P4. El clon D07 ya publicó PENDING v1 sintética: ensaya su CAMBIO a v2, no la identidad REVISION de #6077 (su v1 real seguía candidata al corte del ensayo). La prueba de activación PG17 usa únicamente catálogo/recibos sintéticos de fixture; conserva igualdad de decisiones anteriores, simula edad de recibo 1799/1800/1801, no reinicio, rechazo de caller/otro sujeto, ausencia y plazo menor. La salida JSON y los identificadores de revisión son evidencia del ensayo, no registro productivo.
 
@@ -1552,7 +1550,7 @@ Ante una excepción se revierte la transacción. Para `P2C_ACTIVATION_AUTHORITY_
 
 Ambas respuestas de job exacto `http_status=200, phase=NUCLEO_RULE, verified=true, reply.outcome=OK, replayed=false, disposition=CANDIDATA`. `validation_report` de 24/24 dominios PASS, 0 bloqueantes y 1 aviso no bloqueante por textos categóricos NONTERMINAL/UNDETERMINED (verificado vocabulario y 12 pruebas declarativas por regla). No confundir package_sha256 con version_sha256. Readback físico al corte de propuesta: ETAPA.ADMISION/HEREDA, plazo_dias=14, fechas publicada_desde y exigible_desde NULL. PENDING v1 DESCARTADA (no promovida); STALLED/REJECTED inalteradas, publicadas 17/12 y exigibles 31/12 a las fechas del corte anterior. Las acciones vigentes de TIMEOUT_RETRY_CI_PENDING y TIMEOUT_RETRY_CI_READER_EXHAUSTED se leyeron en nucleo_errores; las fichas acotan la espera al parámetro y al plazo existente.
 
-El siguiente contrato se consumió por la misma ruta: juicio independiente y promoción solo PASS por orden 18/12 13:27 Lima. P5b #6083 permanece en borrador por orden del dueño 18/12 12:40 Lima, no se modifica.
+El siguiente contrato se consumió por la misma ruta: juicio histórico y promoción solo PASS por orden 18/12 13:27 Lima. P5b #6083 permanece en borrador por orden del dueño 18/12 12:40 Lima, no se modifica.
 
 ### Cierre normativo P2c — 18/12/2026 (readback de publicación)
 

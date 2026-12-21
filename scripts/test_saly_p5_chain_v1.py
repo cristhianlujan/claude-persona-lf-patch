@@ -2260,6 +2260,8 @@ class P5RunTest(unittest.TestCase):
             "evidence":"Fixture contractual de "+k+"; no inspección humana.","action":"Conservar propuesta para prueba."} for k in COMPOSITION_REVIEW}
         return a, texts
 
+    composition_answers = composition_fixture
+
     def situation_fixture(self):
         """V5 candidate answers: the V4 fixture plus the situation fields (synthetic, not a model run)."""
         a, texts = self.composition_fixture()
@@ -2330,7 +2332,7 @@ class P5RunTest(unittest.TestCase):
             return consume
         out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(a), stop_before_image=True, situations=True)
         self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
-        self.assertEqual(out["state"]["schema"], run.COMPOSITION_STATE)
+        self.assertEqual(out["state"]["schema"], run.OFFICIAL_STATE)  # main: new sessions read the official sources by default
         self.assertIn("situation_bank_sha256", out["state"])
         self.assertEqual([e["stage"] for e in out["trace"]][:4], ["SITUATION", "COPY", "LANGUAGE_REVIEW", "STRATEGY"])
         strategy_req = run.replay({**copy.deepcopy(out["state"]), "answers": {k: v for k, v in out["state"]["answers"].items()
@@ -2599,12 +2601,12 @@ class P5RunTest(unittest.TestCase):
         self.assertIn("texto de acción sin caja",payload["prompt"].lower())
         self.assertEqual(sorted(payload["texts"]),sorted(texts.values()))
         self.assertTrue(payload["composition_check"]["repeated_family"])
-        # New native session uses the integrated V4 route by default, without invented history.
+        # New native session uses the composition route with the official sources (V5) by default.
         def consume(pending):
             r=copy.deepcopy(a[pending["stage"]]);r["request_sha256"]=pending["request"]["sha256"];return r
         out,rc=run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True)
         self.assertEqual((rc,out["status"]),(0,"IMAGE_PROMPT_READY"))
-        self.assertEqual(out["state"]["schema"],run.COMPOSITION_STATE)
+        self.assertEqual(out["state"]["schema"],run.OFFICIAL_STATE)
         self.assertEqual(out["state"]["prior_families"],[])
         self.assertFalse(out["image_prompt"]["payload"]["composition_check"]["repeated_family"])
         self.assertEqual(out["image_qa_history"],[])
@@ -2616,6 +2618,9 @@ class P5RunTest(unittest.TestCase):
             r=copy.deepcopy(accent[pending["stage"]]);r["request_sha256"]=pending["request"]["sha256"];return r
         out,rc=run_native_chat_session(REQUEST,consume_stage=consume_accent,stop_before_image=True)
         self.assertEqual((rc,out["status"]),(0,"IMAGE_PROMPT_READY"),out.get("code"))
+        # V5 default: the accent text is the approved navy from Supabase; V4 keeps the pinned ink.
+        self.assertIn("#B8F227 con texto #081631",out["image_prompt"]["payload"]["prompt"])
+        out,rc=run_native_chat_session(REQUEST,consume_stage=consume_accent,stop_before_image=True,official=False)
         self.assertIn("#B8F227 con texto #0F1E2E",out["image_prompt"]["payload"]["prompt"])
         # V4 native chat integration: tests use synthetic bytes/findings, not an ad or
         # independent model. The canonical requests remain unchanged.
@@ -2754,6 +2759,74 @@ class P5RunTest(unittest.TestCase):
                                            out["source_image_bytes"], out["final_image_bytes"])
         print("SALY_V5_RENDER_QA_RECOVERY: PASS; EXACT_FINDINGS_IN_EFFECTIVE_PROMPT; SAME_PLAN; LITERAL_COPY; DELIVERY_REPLAY")
 
+    def test_official_sources_generic_and_client(self):
+        """V5 reads profile, identity, logo and client from the Supabase export; no model runs."""
+        import json as _json
+        import saly_p5_official_sources_v1 as official
+        from saly_p5_executor_v1 import run_native_chat_session
+        a,texts=self.composition_answers()
+        snapshot,sha=official.load()
+        roles=official.palette(snapshot)
+        prompts={}
+        for code in (None,"SIM-ALTO-HUARANGO"):
+            s=run.start(REQUEST,prior_families=["BANDS","EDITORIAL"],official=True,client_code=code)
+            self.assertEqual(s["schema"],run.OFFICIAL_STATE)
+            self.assertEqual(s["sources"]["official_sources_sha256"],sha)
+            packet=run.chain_packet(s)["payload"]
+            identity=packet["identity"]
+            self.assertEqual(identity["source"],"SUPABASE_EXPORT_SNAPSHOT")
+            self.assertEqual(identity["colors"]["ink"],"#081631")
+            self.assertEqual(identity["colors"]["secondary"],"#5C6577")
+            self.assertEqual(identity["colors"]["benefits_fg"],"#923CF3")
+            self.assertEqual({k:identity["colors"][k] for k in identity["colors"]},{k:roles[k]["hex"] for k in identity["colors"]})
+            self.assertEqual(identity["official_sources"]["pending_roles"],["info_bg","info_fg","lime","rewards_border"])
+            self.assertEqual(identity["official_sources"]["pending_font_weights"],[500])
+            company=identity["company"]
+            self.assertEqual(company["source"],"SUPABASE_EXPORT_SNAPSHOT")
+            self.assertEqual(company["profile"],snapshot["sources"]["company_profile"]["value"])
+            copy_request=packet["copy_request"]["payload"]
+            if code is None:
+                self.assertNotIn("client",company)
+                self.assertNotIn("company.client",copy_request["instruction"])
+            else:
+                self.assertTrue(company["client"]["is_simulated"])
+                self.assertEqual(company["client"]["fields"]["NOMBRE_COMERCIAL"][0]["statement"],"Colegio Alto Huarango")
+                self.assertIn("company.client",copy_request["instruction"])
+            for stage in ("COPY","LANGUAGE_REVIEW","STRATEGY","ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT","SPECIALIZED_REVIEW"):
+                pending=run.replay(s); self.assertEqual(pending["stage"],stage)
+                if stage=="STRATEGY" and code is not None:
+                    self.assertIn("company.client",pending["request"]["payload"]["instruction"])
+                r=copy.deepcopy(a[stage]); r["request_sha256"]=pending["request"]["sha256"]
+                run.answer(s,r)
+            out=run.replay(s); self.assertEqual(out["stage"],"IMAGE_PROMPT")
+            prompts[code]=out["result"]["payload"]["prompt"]
+            self.assertIn("#081631",prompts[code])
+            self.assertNotIn("#0F1E2E",prompts[code])
+            self.assertEqual(out["result"]["payload"]["logo_attachment"]["file_id"],snapshot["sources"]["brand_logo"]["value"]["file_id"])
+        # The two cases share the identity; the client only changes the texts' context.
+        self.assertEqual(prompts[None],prompts["SIM-ALTO-HUARANGO"])
+        # A hand-edited snapshot is refused, and a run started on one snapshot cannot replay on another.
+        raw=_json.loads((run.ROOT/official.SNAPSHOT_PATH).read_text(encoding="utf-8"))
+        bad=copy.deepcopy(raw); bad["sources"]["identity_approved"]["value"][0]["value"]=False
+        with self.assertRaisesRegex(ValueError,"OFFICIAL_SOURCE_DIGEST:identity_approved"): official.validate_snapshot(bad)
+        bad=copy.deepcopy(raw); bad["sources"]["clients"]["SIM-ALTO-HUARANGO"]["value"]["fields"]["CIUDAD"][0]["statement"]="Lima"
+        with self.assertRaisesRegex(ValueError,"OFFICIAL_SOURCE_DIGEST:client"): official.validate_snapshot(bad)
+        bad=copy.deepcopy(raw); bad["sources"]["clients"]["SIM-ALTO-HUARANGO"]["value"]["fields"]["CIUDAD"][0]["status"]="CONFIRMED"
+        bad["sources"]["clients"]["SIM-ALTO-HUARANGO"]["jsonb_md5"]=official._digest(bad["sources"]["clients"]["SIM-ALTO-HUARANGO"]["value"])
+        with self.assertRaisesRegex(ValueError,"OFFICIAL_CLIENT_DATA_KIND"): official.validate_snapshot(bad)
+        moved=run.start(REQUEST,prior_families=[],official=True)
+        moved["sources"]["official_sources_sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"P5_OFFICIAL_SOURCES_CHANGED"): run.replay(moved)
+        with self.assertRaisesRegex(ValueError,"OFFICIAL_CLIENT_NOT_FOUND"): run.start(REQUEST,prior_families=[],official=True,client_code="SIM-NO-EXISTE")
+        with self.assertRaisesRegex(ValueError,"P5_CLIENT_NEEDS_OFFICIAL_SOURCES"): run.start(REQUEST,prior_families=[],client_code="SIM-ALTO-HUARANGO")
+        # The native session takes the client the same way.
+        def consume(pending):
+            r=copy.deepcopy(a[pending["stage"]]);r["request_sha256"]=pending["request"]["sha256"];return r
+        out,rc=run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True,client_code="SIM-ALTO-HUARANGO")
+        self.assertEqual((rc,out["status"],out["state"]["client_code"]),(0,"IMAGE_PROMPT_READY","SIM-ALTO-HUARANGO"))
+        out,rc=run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True,official=False)
+        self.assertEqual(out["state"]["schema"],run.COMPOSITION_STATE)
+
     def test_negative_advertising_copy_examples(self):
         """Negative commercial examples, anchored to the actual text; no artistic quota."""
         from saly_language_review_v1 import review_packet, accept_language_review, FLEX_REVIEW_RESPONSE
@@ -2847,7 +2920,7 @@ class P5RunTest(unittest.TestCase):
             return assessment(q,ev("Para trabajadores.","Para trabajadores."))
         out,rc=run_native_chat_session(REQUEST,consume_stage=consume_negative,stop_before_image=True)
         self.assertEqual((rc,out["status"]),(1,"BLOCKED"))
-        self.assertEqual(out["state"]["schema"],run.COMPOSITION_STATE)
+        self.assertEqual(out["state"]["schema"],run.OFFICIAL_STATE)
         self.assertEqual(visits,["COPY","LANGUAGE_REVIEW"])
         self.assertNotIn("image_prompt",out)
         self.assertIn("LANGUAGE_REVIEW_CONDITION_EVIDENCE_INSUFFICIENT",out["code"])

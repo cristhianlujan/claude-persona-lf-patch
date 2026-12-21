@@ -78,7 +78,7 @@ Convenciones de comunicación:
 | # | Regla |
 |---|---|
 | R-01 | **Escalabilidad primero.** Toda construcción debe soportar más volumen, nuevas variantes y el paso de estático a dinámico sin rehacer consumidores. Vale por encima de cualquier análisis. |
-| R-02 | **Genérico.** Nada atado a una operación, canal o negocio. La selección es por nodo o tipo, nunca por literales. Aplica también al Creator. |
+| R-02 | **Principio rector de construcción genérica y reutilización transversal.** Toda capacidad del Harness, incluido el Creator, se diseña desde el inicio para todos los componentes compatibles, actuales y futuros. El piloto valida la capacidad. Su alcance se define por contrato y la selección se hace por nodo o tipo. Las particularidades de cada perfil, skill, operación, canal o negocio se declaran en datos o configuración, sin fijar sus identificadores en el código. |
 | R-03 | **Ciclo de vida para todo:** propuesto → sombra → exigible → deprecado → retirado, con auditoría. Vale para reglas, componentes, recetas, pasos, skills y capacidades. |
 | R-04 | **Toda restricción trae su salida:** un código de error con su acción de corrección. Nunca un bloqueo sin salida. |
 | R-05 | **Nada manual ni controles inmanejables.** No se agregan controles que dependan de pasos manuales o frenen la operativa (son muchos PR). |
@@ -129,7 +129,7 @@ Regla práctica para saber qué tocar:
 
 **Motor de creación genérico (R07, aprobado por el dueño el 2026-12-17)**
 - Hay un solo motor, y cada tipo (PROFILE, SKILL, CAPABILITY, JUDGE, OPERATION_STEP, RULE) tiene su **receta como datos**, versionada y con ciclo de vida.
-- Flujo único: proponer → G05 de la receta → juez independiente → sombra → exigible → deprecado → retirado.
+- Flujo único: proponer → G05 de la receta → procedimiento de juicio en el mismo contexto → sombra → exigible → deprecado → retirado.
 - Si falta una pieza, el motor la crea con su receta: sub-creación padre-hijo, profundidad máxima como dato del Núcleo y detección de ciclos.
 - Lo que solo lee (READ_ONLY) entra solo. Lo que escribe pide el OK del dueño.
 - Todo lo creado nace con su documentación de consumo tipo API.
@@ -186,6 +186,24 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 ## 6. Secuencia de construcción (Frente R): estado y siguiente acción
 
+| Frente | Estado | Siguiente acción |
+|---|---|---|
+| F/T04 · D06 GATE2 | Candidato. BEGIN comparte el transporte OIDC y SHA-256 de #6295. | Verificar el Edge publicado y el recibo router en una ejecución nueva. D07 y exigibilidad pendientes. |
+
+**Aplicación de R-02 en cada construcción.** Definir la compatibilidad antes del piloto. Una vez validada y aprobada la capacidad, queda disponible para todos los componentes que cumplan el contrato, sin duplicar código, desarrollar una variante ni repetir la aprobación por cada incorporación. Cada ejecución conserva sus permisos, validaciones y evidencias propias. El histórico permanece intacto.
+
+**Decisión A/D de transporte de evidencia (2026-12-20, Lima).** Preferir D para cualquier perfil compatible cuando compartir contenido idéntico dentro del contexto autorizado reduzca el coste total. Conservar un recibo por ejecución y resolver cada referencia contra su contenido íntegro. Validar primero identidad, alcance, permisos actuales, finalidad, revisión y contenido por fuente. Los descriptores y el aprendizaje EKB orientan sin conferir autoridad. Si no hay ahorro o no se reconstruye exactamente, usar A con originales vigentes y autorizados. Si falta autorización o evidencia, detener el consumo y solicitar la fuente válida. Un cambio invalida solo los resultados dependientes y conserva el histórico.
+
+Última prueba simulada de Procesos con seis casos adversos, tres rondas por variante y dos jueces a ciegas. A obtuvo 96,88 y D 98,54 sobre 100, sin errores críticos. D cumple el margen de dos puntos. Un redactor por variante limita la inferencia de superioridad. Se reconstruyeron 3/3 recibos y el contexto de evidencia pasó de 6057 a 3595 tokens o200k_base. El ahorro de 40,65 % corresponde a este paquete con repetición. Casos SHA-256 `fdf0171cb1ef367a5da67874a357cc44f4b2b7d4f959245caae8c1b3b512e893`. El pase documenta la selección. El adaptador común `scripts/lf_profile_evidence_transport.py` prepara D desde recibos ya admitidos mediante `native_context` con contador de tokens, descriptores y aprendizaje vigentes. Sin ahorro total devuelve A. Para el actualizador, ejecutar `python3 scripts/lf_profile_evidence_transport.py plan.json nuevo.json` en espacio privado y entregar el nuevo archivo a `--native-plan`. Se comparan bytes completos, se reconstruye antes de validar y se conservan las obligaciones por caso y revisión. Si el paquete está dañado, regenerar desde los originales autorizados. Para revertir, usar el plan original. La sesión nativa selecciona A/D en `scripts/lf_profile_native_context.py` tras admisión y selección de recibos. El lector ordinario se limita a la ejecución actual. El uso de evidencia anterior requiere resolución autorizada de ambas identidades y permisos vigentes. Ante deriva, `continuity_sql` informa todas las discrepancias para recalificar la fuente afectada sin alterar la historia. Pendiente de calificación productiva.
+
+**Continuidad tras actualizar perfiles.** El cierre conserva la referencia de la prueba y el árbol de la fusión. La sesión propietaria retoma `SOURCE_CLOSED_CONTINUE_RENEWAL` según CLAUDE.md. El alcance parte de la última formalización, incluyendo cambios acumulados. La comparación y la recuperación de recibos son de solo lectura. La renovación efectiva depende de una autoridad capaz de vincular una revisión sucesora y de la comprobación de fuente, selector y ejecutor. La falta de ese emisor deja la renovación pendiente sin repetir el pase.
+
+**21 de diciembre de 2026 · 07:30 Lima · Claude · pendiente de dictamen del procedimiento vigente.** [Retomar Procesos](revision_procesos_20261221.md) desde #6231, sin abrir una actualización ni modificar el histórico. Para todos los perfiles con formalización integral, el actualizador entrega la solicitud reproducible de Train. El emisor privado exige calificación vigente, revisión en el mismo contexto, canario y autorización vinculados a la misma revisión. Solo puede emitir bajo una ejecución de formalización de Train. El dictamen por sí solo no acredita los otros recibos. Ante deriva, recalificar solo las dependencias afectadas. Verificar la admisión tras el cierre antes de la ejecución productiva.
+
+**Preparación de #6231.** [Insumos de calificación, canario y autorización](evidencia/renovacion_procesos_6231.json) vinculados a la revisión de Procesos. Mantener el dictamen pendiente y resolver la emisión de los recibos de sucesión conforme al [relevo](revision_procesos_20261221.md). Reusar los controles locales solo mientras se conserve la identidad de sus entradas.
+
+Renovación de perfiles (A/T01). La sesión nativa reanuda desde el último recibo verificado. Calificación sucesora, canario y autorización se emiten por fases del Train para la misma revisión. Una decisión independiente nunca se sustituye por la autoevaluación del productor. Cierre sujeto a lectura de admisión.
+
 Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · PENDIENTE.
 
 **Secuencia histórica del dueño (2026-12-16 23:15 Lima):** terminar de publicar lo aprobado (#6041, #6038, #6040, #6043/#6044) → P2c → **P3 → P4 → P5** (enforcement y ejecución de agentes sin "continuar"; ahorra tokens y deja ver si el sistema construye bien) → R09 → R05 → R07. Lo que sigue en la tabla está en ese orden.
@@ -194,14 +212,18 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 
 | Orden | Pieza | PR | Estado | Depende de | Siguiente acción |
 |---|---|---|---|---|---|
+| Perfil | [Procesos y Flujos](consumo/procesos_flujos.md#sesion-nativa-6311) · E/T03 | #6314 · incidente #6311 | CANDIDATO · original 9/11 | RAW en línea y módulo SALY resuelto en lectura | Recalificar y repetir tras Train. Conservar el juicio vigente. |
 | P1 | E1 a E3: efectos ESPERAR y CORREGIR, códigos por familia, nodos MODULO.* | #6031 | PUBLICADO | — | — |
 | P1b | Acción obligatoria en la propuesta y contradicción entre claves | #6032 | PUBLICADO | P1 | — |
 | P2a | E4: ruta gobernada Issue → OIDC → `lf_nucleo_rule_governed_v1` | #6033 | PUBLICADO | P1b | — |
+| D2 · Frente D | [Procesos y flujos](consumo/procesos_flujos.md) | #6128 | AUDITORÍA APROBADA CON CONDICIONES | P2a y P2j publicados | Tras el Train, tramitar las dos fichas por Issue/OIDC. Frente A conserva la operación y el temporizador. Proyección en sombra sin permiso de efecto. |
 | R02 | Tipos de componente OPERATION_STEP y SKILL | #6034 | PUBLICADO | L09 | — |
 | R03 | `lf_creator_step_graph_v1` y `creator_plan_v1` (grafo y plan) | #6035 | PUBLICADO | R02 | — |
 | R06 | Suscripción de skills por criterio y `skill_resolve_v1` | #6036 | PUBLICADO | R02 | — |
 | P2b | Esquema G05 ci-run-observation/v1, parámetro NUCLEO.CI_STALL_AFTER_SECONDS=1800 y payloads de ENF_CI_PENDING, ENF_CI_STALLED y ENF_CI_REJECTED | #6037 | PUBLICADO (2026-12-16) | P2a | Proponer, juzgar y promover las 3 reglas por Issue (fila P2c) |
 | P2j | Operación juzgar, con el juez distinto de `origen.proponente` | #6041 | PUBLICADO (2026-12-16, migración 20261217042000) | P2b | — |
+| Distribución P1–P4 | [Cobertura por criterio](consumo/profile_distribution.md), 11 perfiles, R08 @major | #6045 | CANDIDATA, PG17 en PASE | R06, R08 | Train tras auditoría |
+| M1–M3 | [Transporte D](consumo/transport_d.md) 1.0.0 en METHOD_PACK_REGISTRY 1.1.0 | #6045 | Propuesto para Train, 11/11 PG17 | #6276, #6278, #6279, #6297 | Verificar recibo y cobertura tras promoción |
 | R08 | `capability_resolve_v1`, habilidades @major y plantilla del nodo PERFIL.* | #6038 | PUBLICADO (2026-12-16) | R02 | — |
 | R04 | Revisión por paso v2 (Merkle, coexiste con la v1), `creator_step_invalidated_v1` y `lf_creator_pinned_context_v2` | #6040 | PUBLICADO (2026-12-16) | R03 | — |
 | DOC | Documentación de consumo: reglas_como_datos y creator_flexible | #6043, #6044 | PUBLICADO (2026-12-16) | — | Completar las respuestas de ejemplo en el PR de cada pieza siguiente |
@@ -211,10 +233,16 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | P3b | Transición oficial y recorder; CI leída por servidor y G05, ticks automáticos, salida CORREGIR con plazo | #6055 / Issue #6054 | PUBLICADO (merge 85cfaed3, Train R50026237142; Edge 50026535754) | #6051 publicado | P2c separado |
 | D07c | Enlace normativo, investigación y continuidad | #6058 / Issue #6056 | D07c.3 PUBLICADO (merge 20922a86). Cierre integral de D07c.1 y D07c.2 sin acreditar en este corte | P3b | Reconciliar #5955, #5998, #6001, #6002 y #6023 con lo absorbido antes de retomar. Ver [guía](consumo/d07_reparacion.md) y §0. |
 | P4 | Validación determinista por nodo y paso en D06 y PASE | #6066 / Issue #6065 | PUBLICADO · Train R50174060858 COMPLETED | P3, P3b y D07c.3 publicados | [Guía §1.9](consumo/carril_harness.md#19-p4--validación-determinista-por-paso-6066-issue-6065) · VALIDATOR registrado. La calificación y activación de revisiones/reglas siguen sus autoridades L09 y Núcleo. |
+| C1–C4 | Ocurrencia D06 por RPC del Edge y alcance de A3 | #6045, #6290–#6293 | CANDIDATO en sombra, sin activación | #6033, #6099, #6101, #6130 | 301 BLOCK históricos sin ocurrencia, 245 además sin pin. C2 exige nueva evidencia auténtica y salida D07. C3 espera juicio. C4 documentado en carril_harness §1.12. |
+| F/T04 · ciclo de ejecución de perfiles | Contrato único en allowed.lifecycle | #6045 | PUBLICADO #6335 · 15/15 | #6322 y #6324 | #6336 trajo 6/6 ocurrencias observadas. Falta autoridad normativa. |
+| F/T04 · D06 por admisión GATE2/OIDC | Ampliar a toda nueva EJECUCION_PERFIL_LF gobernada | #6045 | CANDIDATO · integra | #6338 y #6324 | PG17 11 casos. Train recalifica 15/15 tras cierre del piloto. Verificar el primer BLOCK real con D07. |
+| F/T04 · D06 exigible en Procesos | Aplicar BLOCK y REPAIR en el mismo intento | #6045 | PUBLICADO · #6338 | #6335 y D07 | Admisión GATE2/OIDC con OWNER_LANE para todos los perfiles. 811D9BE5 con OWNER_LANE y 6/6 ENFORCED al corte, pendiente de cierre. |
+| D07 · modos del registrador | Recuperación de BLOCK durable | #6045 | CANDIDATO · SHADOW y ENFORCED | #6130 | PG17 aislado. Pendientes Train, evidencia normativa GATE2 y activación D06. |
 | A1–A3 | D06 en sombra, puerto D07 y ciclo real | #6099, #6101, #6130 | PUBLICADO · merges 6b159b39, 6e6972f3 y 81053354 | P3b, D07c.3, P4 | Migraciones 20261218191814, 20261218194939 y 20261219034500 verificadas. Train A3 R50442362402. Caso 53 revalidado, límites en §0. |
 | A2 · Enforcement en vivo | Claim exacto D07 y reentrada D06 | #6101 | PUBLICADO · Train R50375318594 COMPLETED | A1, D07c.3 | No modifica claim general ni P5b. Ver A3 y §0. |
-| C2a | Claim general ante ejecución terminal | #6109 | EN REVISIÓN · borrador | A2 | Verificar por separado exclusión del claim y reconciliación de la cola. |
-| Frente D | Reglas documentales, procesos en sombra y EKB | #6127, #6128, #6129 | EN REVISIÓN · 0/3 fusionados | D1 → D2 | Reconciliar §6 al integrar D1. D2 y su EKB siguen abiertos. |
+| C2a | Barrido y claim general | #6109 | PUBLICADO | A2 | 8865 y 8999 SUPERSEDED, cero abiertos terminales y 7/7 escaladas resueltas. |
+| Juicio de perfiles | Procedimiento en el mismo contexto | [Consumo](consumo/procesos_flujos.md#juicio-de-perfiles) | EN REVISIÓN | #6109 | Renovación, paso 70, reporte 80 y contrato de juicio de reglas. |
+| Frente D | [Reglas consolidadas](REGLAS_CONSOLIDADAS.md), procesos en sombra y EKB | #6127, #6128, #6129 | AUDITORÍA APROBADA CON CONDICIONES · 21/12 | D1 → D2 → EKB | Sincronizar con main, verificar el Núcleo y repetir PG17. Dirección publica por el Train en ese orden. |
 | Procesos | Formalización, validación, descriptor y aprendizaje | #6172, #6186, #6192, #6198 | PUBLICADO · d20569a2, b23725b2, ff56d6c8, 870b4ce2 | A3 para el caso de mapa | Train #6192 y #6198 COMPLETED. #6198 registra aprendizaje, sin modificar el comportamiento del Reparador. Ver §0. |
 | P5 | **Trabajo de agentes externos como ejecución del Harness**: cualquier agente/operación con carril declarado, D06 y D07; sin microcontinuación humana | Diseño #6070 aprobado / Issue #6079 | P5a #6080 PUBLICADO · P5b #6083 auditado, BORRADOR EN ESPERA por orden del dueño; P5c–d pendientes | P3, P3b, D07c.3 y P4 publicados | [Guía §1.10](consumo/carril_harness.md#110-p5--agente-externo-como-componente-p5a-diseño-6070-seguimiento-6079) · registro AGENT y resolución carril/dueño; [PASE R50178374463](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50178374463) en `d28ab0f7`: dos variantes, siete rechazos y descriptor negativo, paridad D07, 23 casos P4. [Receptor R50178374295, CONSUMED 1/1](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6079#issuecomment-7823965477), D06 LEGACY y 0 contratos de reparación D07 en esta corrida. P5a merge 483192f8, Train R50185882778 COMPLETED. P5b SHA 65e28305 (auditoría conjunta 18/12 12:22, 12/12 PG17, 5/5 guardas, receptor CONSUMED); decisión dueño 18/12 12:40: no modificar, sincronizar o publicar #6083 hasta nueva orden. No hay activación P5b ni piloto P5c acreditados. |
 | DOCX | **Documentación centralizada:** un solo árbol `docs/harness/` con `INDEX.md` generado desde el registro de componentes y el Núcleo (nunca a mano); cada componente o regla guarda en sus datos la ruta y la versión de su guía; validador determinista (sombra → exigible) que marca los huecos con su acción; migración de los documentos sueltos de /mnt/project-files al árbol | — | PENDIENTE (en paralelo, no compite con P3–P5) | P2a | Orden §9.6 |
@@ -314,7 +342,7 @@ Todos aplican además el checklist de la §8.
 1. El validador devuelve TODOS los FAIL (`validation_report`) y no se corta en el primero.
 2. La capa determinista G05 corre antes de lo cognitivo.
 3. Toda restricción devuelve un código con su acción de corrección (`nucleo_errores`).
-4. Es genérico: no tiene literales de operación, canal ni negocio, y selecciona por nodo o tipo.
+4. Acredita R-02 con evidencia de que otro componente compatible puede usar la misma capacidad mediante su contrato o configuración, sin modificar el código común. Si el piloto limita la selección, documenta cómo se retira esa limitación al aprobar la capacidad.
 5. Tiene ciclo de vida completo y reutiliza el Núcleo y el registro de componentes (L09).
 6. Migración y SQL:
    - No agrega tablas ni columnas sin probar que lo existente no alcanza.

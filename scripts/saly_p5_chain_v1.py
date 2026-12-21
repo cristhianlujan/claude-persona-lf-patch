@@ -40,6 +40,12 @@ STATE = "SALY_P5_RUN_STATE_V1"
 RECOVERY_STATE = "SALY_P5_RUN_STATE_V2_CANDIDATE"
 FLEX_COPY_STATE = "SALY_P5_RUN_STATE_V3_FLEX_COPY_CANDIDATE"
 COMPOSITION_STATE = "SALY_P5_RUN_STATE_V4_COMPOSITION_CANDIDATE"
+# V5 = V4 composition reading the official sources exported from Supabase (profile, identity,
+# logo and, for a B2B piece, the client company) instead of the pinned order and token values.
+OFFICIAL_STATE = "SALY_P5_RUN_STATE_V5_OFFICIAL_SOURCES_CANDIDATE"
+COMPOSITION_STATES = (COMPOSITION_STATE, OFFICIAL_STATE)
+ORDER_SCHEMA = "SALY_OBJECTIVE_CHAIN_ORDER_V2"
+ORDER_SCOPE = "PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
 COPY_REVIEW_MAX_ATTEMPTS = 3
 PROMPT = "SALY_P5_IMAGE_PROMPT_V1"
 # The request is the only input; the copy step picks the audience from the request and the profile.
@@ -64,6 +70,23 @@ def _read(path):
     return raw, hashlib.sha256(raw).hexdigest()
 
 
+def official_order(text, client_code=None):
+    """V5: the same order, with the profile, logo and client read from the official snapshot."""
+    from saly_p5_official_sources_v1 import load, logo_locator_record, client
+    require(isinstance(text, str) and text == text.strip() and text
+            and len(text) <= ORDER_LIMITS["objective"], "P5_REQUEST_TEXT")
+    require(client_code is None or (isinstance(client_code, str) and client_code), "P5_CLIENT_CODE")
+    snapshot, sha = load()
+    order = {"schema_version": ORDER_SCHEMA, "scope": ORDER_SCOPE,
+             "logo_asset": logo_locator_record(snapshot), "effect_authority": False,
+             "company_profile": deepcopy(snapshot["sources"]["company_profile"]["value"]),
+             "official_sources_sha256": sha,
+             "commercial_order": {"objective": text, "audience": AUDIENCE_FROM_REQUEST}}
+    if client_code is not None:
+        order["client_company"] = client(snapshot, client_code)
+    return order, snapshot, sha
+
+
 def order_from_request(text):
     """Build the existing V2 objective order from the literal request (only input)."""
     require(isinstance(text, str) and text == text.strip() and text
@@ -76,8 +99,31 @@ def order_from_request(text):
     return order
 
 
+def _with_situation_bank(state, identity):
+    """Opt-in candidate: the owner-validated situation bank travels with the identity."""
+    if state.get("situation_bank_sha256") is None:
+        return identity
+    from saly_creative_situations_v1 import BANK_PATH, load_bank
+    require(state["schema"] in COMPOSITION_STATES and _read(BANK_PATH)[1] == state["situation_bank_sha256"],
+            "P5_SITUATION_BANK_CHANGED")
+    return {**identity, "situation_bank": load_bank()}
+
+
 def chain_packet(state):
     """Same packet the harness builds from an order file (bridge.copy_chain_request)."""
+    if state["schema"] == OFFICIAL_STATE:
+        from saly_p5_official_sources_v1 import official_identity
+        from saly_creative_blueprint_handoff_v1 import composition_policy
+        order, snapshot, official_sha = official_order(state["request"], state.get("client_code"))
+        require(official_sha == state["sources"]["official_sources_sha256"], "P5_OFFICIAL_SOURCES_CHANGED")
+        raw, sha = _read(AD_IDENTITY_PATH)
+        require(sha == state["sources"]["identity_sha256"], "P5_IDENTITY_SOURCE_CHANGED")
+        identity = identity_context(raw, sha, logo_asset=order["logo_asset"], advertising_palette=True)
+        identity = official_identity(identity, snapshot, official_sha)
+        identity = _with_situation_bank(state, identity)
+        policy = composition_policy(state["prior_families"])
+        return _bridge()["copy_chain_request"](order, identity, flexible_copy=True,
+                                               prior_families=policy["prior_families"])
     raw, sha = _read(IDENTITY_PATH)
     if state["schema"] == COMPOSITION_STATE and sha != state["sources"]["identity_sha256"]:
         raw, sha = _read(AD_IDENTITY_PATH)
@@ -85,12 +131,7 @@ def chain_packet(state):
     require(_read(ORDER_PATH)[1] == state["sources"]["order_sha256"], "P5_ORDER_SOURCE_CHANGED")
     order = order_from_request(state["request"])
     identity = identity_context(raw, sha, logo_asset=order["logo_asset"], advertising_palette=state["schema"] == COMPOSITION_STATE)
-    if state.get("situation_bank_sha256") is not None:
-        # Opt-in V5 candidate: the owner-validated situation bank travels with the identity.
-        from saly_creative_situations_v1 import BANK_PATH, load_bank
-        require(state["schema"] == COMPOSITION_STATE and _read(BANK_PATH)[1] == state["situation_bank_sha256"],
-                "P5_SITUATION_BANK_CHANGED")
-        identity = {**identity, "situation_bank": load_bank()}
+    identity = _with_situation_bank(state, identity)
     builder = _bridge()["copy_chain_request"]
     if state["schema"] == COMPOSITION_STATE:
         from saly_creative_blueprint_handoff_v1 import composition_policy
@@ -182,8 +223,8 @@ def _terminal(reason, evidence):
 
 def replay(state):
     """Re-validate every stored answer in order; return the next pending stage."""
-    require(state.get("schema") in (STATE, RECOVERY_STATE, FLEX_COPY_STATE, COMPOSITION_STATE), "P5_STATE_SCHEMA")
-    recovery = state["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE, COMPOSITION_STATE)
+    require(state.get("schema") in (STATE, RECOVERY_STATE, FLEX_COPY_STATE, *COMPOSITION_STATES), "P5_STATE_SCHEMA")
+    recovery = state["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE, *COMPOSITION_STATES)
     packet = chain_packet(state)
     p = packet["payload"]
     identity = p["identity"]
@@ -288,7 +329,7 @@ def replay(state):
         if state_name == "BLUEPRINT_REVIEW_PASS":
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_PASS")
             bound = bind_reviewed_identity(art, strategy, identity, cycle)
-            prompt = image_prompt(bound, flexible_copy=True) if state["schema"] in (FLEX_COPY_STATE, COMPOSITION_STATE) else image_prompt(bound)
+            prompt = image_prompt(bound, flexible_copy=True) if state["schema"] in (FLEX_COPY_STATE, *COMPOSITION_STATES) else image_prompt(bound)
             return {"stage": "IMAGE_PROMPT", "result": prompt}
         if recovery and state_name == "BLUEPRINT_REVIEW_EXHAUSTED":
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_EXHAUSTED")
@@ -422,8 +463,22 @@ def image_prompt(bound, *, flexible_copy=False):
                  "bound_sha256": bound["sha256"], "render_executed": False, "effect_authority": False})
 
 
-def start(text, *, recovery=False, flexible_copy=False, prior_families=None, situations=False):
+def start(text, *, recovery=False, flexible_copy=False, prior_families=None, situations=False,
+          official=False, client_code=None):
     # Opt-in candidate only; the deployed V1 executor and historical states are unchanged.
+    if official:
+        require(prior_families is not None, "P5_OFFICIAL_NEEDS_COMPOSITION")
+        from saly_p5_official_sources_v1 import load
+        state = {"schema": OFFICIAL_STATE, "request": text,
+                 "sources": {"official_sources_sha256": load()[1], "identity_sha256": _read(AD_IDENTITY_PATH)[1]},
+                 "client_code": client_code, "answers": {}, "attempts": [],
+                 "prior_families": deepcopy(prior_families), "copy_history": [], "copy_correction": None}
+        if situations:
+            from saly_creative_situations_v1 import BANK_PATH
+            state["situation_bank_sha256"] = _read(BANK_PATH)[1]
+        chain_packet(state)
+        return state
+    require(client_code is None, "P5_CLIENT_NEEDS_OFFICIAL_SOURCES")
     state = {"schema": COMPOSITION_STATE if prior_families is not None else FLEX_COPY_STATE if flexible_copy else RECOVERY_STATE if recovery else STATE, "request": text,
              "sources": {"order_sha256": _read(ORDER_PATH)[1], "identity_sha256": _read(AD_IDENTITY_PATH if prior_families is not None else IDENTITY_PATH)[1]},
              "answers": {}, "attempts": []}
@@ -451,7 +506,7 @@ def answer(state, response):
         state.clear()
         state.update(trial)
         return nxt
-    recovery = trial["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE, COMPOSITION_STATE)
+    recovery = trial["schema"] in (RECOVERY_STATE, FLEX_COPY_STATE, *COMPOSITION_STATES)
     sit_mode = trial.get("situation_bank_sha256") is not None
     if sit_mode and stage == "ART_BLUEPRINT":
         response = _sit()["expand_blueprint"](response, trial["answers"]["exploration_response"])

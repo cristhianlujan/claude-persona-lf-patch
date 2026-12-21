@@ -517,6 +517,8 @@ Ejemplo de error según fuente: `NORMATIVE_OCCURRENCE_NOT_PREPARED`; no inventar
 
 ### 1.6 D07, continuación y cierre/retiro del trabajo
 
+`lf_d07_recorded_step_recovery_v1` admite `SHADOW` con `applied=false` y `ENFORCED` con `applied=true`. En exigible, identidad, operación, evento, paso y decisión deben coincidir con el material sellado. Ante BLOCK o REPAIR del intento fallido vigente, consumir la orden OFFERED con su plazo y acción por el mismo portador. Si falta, cotejar digest, cursor, estado durable y última secuencia de ambos modos. Nunca reiniciar presupuesto ni interpretar la orden como autorización de efecto.
+
 | Campo | Contenido |
 |---|---|
 | Tipo | RPC de readback/continuación y recorder de la operación |
@@ -959,3 +961,49 @@ En `wait_readback.failure_kind`, `INVALID_RESPONSE` indica JSON inválido, estru
 - **Salida:** la tabla append-only `private.lf_execution_transition_receipts_v1` conserva el recibo firmado por digest, el contexto y `recorder_observation` (modo SHADOW, applied=false y hash del payload), incluida la evaluación P4 omitida o realizada. El resultado de la transición no concede autoridad ni se aplica al registro legado. Replays idempotentes no crean un segundo intento. Una dependencia fallida queda diagnosticada, no como PASS; si no puede persistirse un recibo, la advertencia D06_A1_SHADOW_RECEIPT_UNAVAILABLE identifica el intento y la acción de reconciliación.
 - **Readback:** correlacionar `execution_id`, `step_id`, evento y hash del payload, comprobar `receipt_sha256 = private.lf_sha256_jsonb_v1(decision_material)` y `effect_authority=false`; un recibo SHADOW con norma no evaluada acredita observación, no aplicación del paquete. Comparar los resultados y filas anteriores y posteriores. No reconstruir pins históricos del Frente 2.
 - **Estado:** candidato; no publicación/activación sin decisión del dueño. A2 conecta el puerto operativo; A3 prueba exclusivamente el cierre pendiente con la identidad y presupuesto originales y la ruta autorizada.
+
+### 1.12 Cierre C1–C4 · autoridad del intento en el registrador
+
+GATE2 · BEGIN y continuación usan `withVerifiedRpc`. La llamada de servicio a `lf_profile_execution_begin_from_handoff_v1` lleva `x-lf-oidc-repository`, `x-lf-oidc-run` y `x-lf-rpc-sha256` calculado sobre el cuerpo UTF-8 enviado. Verificar en `decision_material.transport` el run y el digest del paso router. Si faltan, revisar identidad y despliegue del Edge y ejecutar un BEGIN nuevo. No reutilizar otro intento. El transporte no acredita hechos normativos.
+
+**Entrada.** El consumidor mantiene su RPC y su contrato. En handleProfileContinuation la identidad que verificó el Edge de #6033 acompaña únicamente los POST de servicio a su propio PostgREST. El Edge emite x-lf-oidc-repository, x-lf-oidc-run y x-lf-rpc-sha256 (SHA-256 del cuerpo RPC UTF-8 exacto). Si la RPC registra varios pasos, cada observación conserva además su paso, evento, UUID y digest de evidencia. El broker de CI acredita el HEAD, no la identidad del intento. No se lee autoridad del payload, de la apertura ni de un run anterior.
+
+**Resultado.** lf_execution_transition_decide_v1 consume el transporte solo en la observación SHADOW del registrador, con rol de servicio y repositorio de la ejecución IN_PROGRESS. Devuelve occurrence_binding.phase=OBSERVED y mantiene applied=false y effect_authority=false. No genera PREPARED reutilizable ni entra al despacho CI. La falta de transporte conserva NORMATIVE_OCCURRENCE_AUTHORITY_MISSING. Recuperar el portador autenticado original. Ante HARNESS_STEP_PIN_UNAVAILABLE recuperar el pin de la revisión exacta. No cambiar el estado de una ejecución terminal.
+
+**Verificación.** Comprobar en el recibo la ejecución, paso, ENTER/RETRY, referencia de run, digest del cuerpo, digest del payload e integridad de decision_material. PG17 compara el resultado y las filas con A1 para servicio válido, rol incorrecto, repositorio distinto y ausencia de transporte. No asimilar fixture a producción. El Train y otros canales que no pasan por este Edge conservan su comportamiento anterior. Para revertir, retirar la emisión del Edge y restaurar la definición anterior por Train.
+
+**Muestra del 21 de diciembre.** 301 observaciones originales de 60 ejecuciones. PASS 0, CORREGIR 0, BLOCK 301. Ninguna tiene occurrence. En la decisión estructural persistida, 245 BLOCK carecen de pin y 56 son ALLOW_WITH_UNDETERMINED. No se pueden adjudicar retrospectivamente las credenciales del intento. Sin reevaluación auténtica no se activa C2 ni se despachan reparaciones de datos históricos.
+
+**C3.** Propuestas CAMBIO con plazo cero en #6290, #6291, #6292 y #6293. Solo promover con juicio en el mismo contexto y hash vigente. Verificar publicada_desde y exigible_desde tras publicar.
+
+**C4.** EXEC-SKILL-9C74393523F60453, contract_judge. D06 seq 53 → 60 OFFERED → 61 DISPATCHED → 62 reintento → 63 STEP_REVALIDATED. Despacho 8899 DONE, 1/3 consumido. La hija cerró CONTROLLED_READ_ONLY_PASS. Acredita reparación del resultado durable y no un PASS normativo. Evidencia en [#6045](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7860748145).
+
+#### Contrato de EJECUCION_PERFIL_LF · publicado en #6335
+
+El lector cuenta contratos activos con objeto lifecycle y SHA-256 válido. En #6332 hubo cero, con un único contrato activo sin ese objeto y sin hash. LIFECYCLE_CONTRACT_NOT_UNIQUE también cubre cero. Conservar la fila y sus permisos. Si hay más de una, reconciliar la autoridad antes de publicar.
+
+La admisión de init_execution declara ADMIT / EXECUTION_REGISTERED. Los otros diez pasos usan STEP_EVIDENCE. El registrador emite ENTER o RETRY. PRODUCE y COMPLETE describen evidencia y cierre en el mapa, sin certificar que se hayan emitido. La migración cambia la revisión, verifica los pines y exige la recalificación oficial en la misma transacción.
+
+Tras Train, iniciar una ejecución nueva, comparar revisión y paso con el pin, exigir DECLARATION_VERIFIED y verificar transporte, ocurrencia, hash y resultado normativo por paso. Ante BLOCK, comprobar acción D07, plazo, mismo intento y saldo. Detener la activación ante evidencia vacía o bloqueo sin salida. Conservar las ejecuciones previas sin reprocesar.
+
+#### D06 por admisión GATE2/OIDC · candidato tras #6338
+
+Entrada sin cambios. El registrador lee la operación EJECUCION_PERFIL_LF, gate2_auto_materialized booleano verdadero y el método OIDC gobernado del manifiesto persistido. Desde allowed.lifecycle.recorder.from aplica ENFORCED/true a cualquier perfil que cumpla esos criterios. El llamador no elige el modo. Las admisiones anteriores conservan el alcance previo por created_at. Los demás carriles conservan su comportamiento.
+
+Antes del Train terminar las ejecuciones ya exigidas sobre la revisión anterior. Si falta política, restaurar el contrato calificado. Si falla el pin o el portador, recuperar la misma ejecución antes de reintentar. Releer hashes, OWNER_LANE y recibos por paso. Ante el primer BLOCK o REPAIR real, contrastar la orden D07 con el paso, ejecución, hash, acción, plazo y presupuesto originales. Conservar ALLOW_WITH_UNDETERMINED como tal.
+
+#### D06 exigible en Procesos y admisión de perfiles · publicado #6338
+
+Train 50865913050 completó #6335 con 41 vínculos y recalificación 15/15. GATE2 #6336, run 50866271361, recibos 424–429. Seis ocurrencias OBSERVED con pin, declaración y hash verificados. Las seis conservaron ALLOW_WITH_UNDETERMINED y NO_VALIDATOR_RULES. Ninguna acredita autoridad normativa. El manifiesto declara el modo de ejecución, pero falta OWNER_LANE. D07 requiere un portador comprobado para recuperar ese paso.
+
+En toda reserva nueva de EJECUCION_PERFIL_LF por GATE2/OIDC, el servidor comprueba la identidad de la ejecución y lee executor_mode del manifiesto. Tras los cuatro pines estructurales y antes de registrar router, declara OWNER_LANE con el ID de la ejecución como dueño. La ruta compara el hash, el carril y el portador PINNED_OWNER de D07 con el repositorio y workflow originales. Una discrepancia revierte la admisión. La repetición conserva el mismo pin. Las reservas históricas no se rellenan.
+
+Después del Train iniciar una ejecución nueva por el canal gobernado. Comprobar un solo OWNER_LANE, su SHA-256 sobre lane y owner, coincidencia con la ejecución y portador D07. Si ocurre un rechazo real, inspeccionar la orden del mismo paso con acción, plazo y presupuesto originales. Con NO_VALIDATOR_RULES conservar ALLOW_WITH_UNDETERMINED.
+
+El corte afecta a nuevas ejecuciones de Procesos por el método OIDC de continuación. D06 conserva los controles previos ante ALLOW o ALLOW_WITH_UNDETERMINED. BLOCK y REPAIR impiden salida limpia y requieren orden de recuperación del mismo intento. Si falta el recibo íntegro o la orden, se revierte el intento. Recuperar el mismo portador sin renovar el plazo. Tras Train revisar ENFORCED con applied=true, el SHA del núcleo, los 40 vínculos de registro y la recalificación. El corte no otorga autoridad de efecto.
+
+### 1.13 C2a
+
+Candidato #6109. El Train y cada tick habilitado cierran como SUPERSEDED los despachos QUEUED o CLAIMED cuya ejecución ya salió de IN_PROGRESS. El claim general devuelve BLOCKED con código y acción si encuentra uno antes del tick. No concede lease. El claim exacto y la caducidad ordinaria se conservan.
+
+Tras el Train, comprobar closed_at de 8865 y 8999 y ausencia de despachos abiertos de ejecuciones terminales. Solo las escaladas 1–7 se retiran por lf_execution_mark_abandoned_v1 con recibo en resolution_evidence. Si cambia el titular, el progreso o la identidad, revisar el cursor tras el rollback. La escalada 8 queda fuera.

@@ -2857,8 +2857,14 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
     frames = {
         "cedc50b6bc6857f8619f1b62a869f11b07b146929755719f46050b19fc666fe4": (2175, 2220),
         "d906ba36324bac05047d84467e6f5558774732f6e6b0e56b3259b79ef44b64dc": (2175, 2220),
+        "7ff5b29cf2923a9f279639db858d878657645e0a5ed7ef0c2f99d0ebd74f9cd1": (2174, 2219),
         # A3 parser adds only the recorded-step claim route; patch checked.
         "287effb71f46101881c70a8a6979bef6a7388bb9ad06c7a0dccd095df526c21b": (2181, 2226),
+        # phase4_checkpoint adds four lines before the same patched receiver.
+        "a53726814eb65bf23fdb19184df09fa1ac904471d58ad4d4cf2246ee89c03bef": (2185, 2230),
+        # Process Architect #6314 adds 14 lines before the patched receiver.
+        "153213234f3e0a2756ed25292cf4698e7321e5c66535d159feb84789c833657c": (2199, 2244),
+        "013c7731e8724ff2a8cbad4304968b352302693f81cf973034b01e09b9dfe803": (2145, 2190),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
         return False

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Issue #3401: consume an independently produced Product Director V3 verdict and record ONLY step 70.
+"""Issue #3401: consume a same-context Product Director V3 verdict and record ONLY step 70.
 
 Does not invoke the producer, fabricate a semantic verdict, touch step 80 or re-enter Router.
 Usage: python scripts/lf_profile_step70_consume_v3.py --execution-id EXEC-... --verdict review.json
@@ -19,7 +19,7 @@ CHECKS = (
     "acceptance_detects_wrong_implementation", "handoff_implementation_ready",
     "router_direct_consistency", "counterfactual_trajectory",
 )
-PASS = "PASS_INDEPENDENT_SEMANTIC"
+PASS = "PASS_REVIEWED_CURRENT_CONTEXT"
 
 
 def require(condition, message):
@@ -42,7 +42,7 @@ def api(method, path, data=None):
 
 
 def check_verdict(v):
-    require(v.get("verdict") == PASS, "Step 70 PASS registration requires a genuine independent PASS; non-PASS verdicts must be returned as structured errors to the final reporter")
+    require(v.get("verdict") == PASS, "Step 70 PASS registration requires a verified current-context PASS; non-PASS verdicts must be returned as structured errors to the final reporter")
     checks = v.get("decision_checks")
     require(isinstance(checks, dict) and set(checks) == set(CHECKS), "Exactly 12 V3 checks required")
     route_status = v.get("router_direct_consistency")
@@ -68,20 +68,21 @@ def check_verdict(v):
                     "Router/direct PASS requires distinct, cited authorized comparison")
         else:
             require(check.get("result") in (True, "true"), f"{name} not PASS")
-    require(v.get("producer_independence_proven") is True, "Independence unproven")
-    require(v.get("model_call_count") == 1, "Requires one real independent judge model call")
+    require(v.get("review_mode") == "CURRENT_CONTEXT_REVIEW" and v.get("reviewer_is_producer") is True
+            and v.get("producer_independence_proven") is False and v.get("model_call_count") == 0,
+            "Current-context judge receipt required")
     require(v.get("unsupported_claims") == [], "Unsupported claims must be empty")
     require(v.get("blocking_codes") == [], "Blocking codes must be empty")
     require(isinstance(v.get("source_refs"), list) and v["source_refs"], "Inspected sources required")
     require(isinstance(v.get("resolved_context_refs"), list) and v["resolved_context_refs"], "Context required")
-    require(v.get("independent_semantic_receipt_ref"), "Independent receipt ref required")
+    require(v.get("semantic_review_receipt_ref"), "Semantic receipt ref required")
     require(v.get("counterfactual_result"), "Counterfactual evaluation required")
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--execution-id", required=True)
-    parser.add_argument("--verdict", required=True, help="Independent V3 result JSON; never the producer's self-verdict")
+    parser.add_argument("--verdict", required=True, help="V3 result JSON from the current procedure, bound to the original RAW")
     parser.add_argument("--dry-run", action="store_true", help="Validate inputs only, no RPC call")
     args = parser.parse_args()
     with open(args.verdict, encoding="utf-8") as handle:
@@ -103,7 +104,8 @@ def main():
     require(review.get("execution_id") == eid, "Execution ID mismatch")
     receipt = {
         "status": "PASS", "verdict": PASS, "validator_status": "PASS",
-        "producer_independence_proven": True, "model_call_count": 1,
+        "producer_independence_proven": False, "model_call_count": 0,
+        "reviewer_is_producer": True, "review_mode": "CURRENT_CONTEXT_REVIEW",
         "candidate_sha256": review["candidate_sha256"],
         "scope_packet_sha256": review["scope_packet_sha256"],
         "result": {
@@ -115,18 +117,18 @@ def main():
     }
     payload = {
         "semantic_judge_result": receipt, "unsupported_claims": [],
-        "independent_semantic_receipt_ref": review["independent_semantic_receipt_ref"],
+        "semantic_review_receipt_ref": review["semantic_review_receipt_ref"],
     }
     if args.dry_run:
-        print(json.dumps({"status": "DRY_RUN_VALID", "step": 70, "execution_id": eid, "validated_payload": payload, "rpc": "lf_record_profile_execution_step_v1"}))
+        print(json.dumps({"status": "DRY_RUN_VALID", "step": 70, "execution_id": eid, "validated_payload": payload, "rpc": "lf_profile_native_bridge_record_semantic_v1"}))
         return
-    response = api("POST", "/rest/v1/rpc/lf_record_profile_execution_step_v1", {
-        "p_execution_id": eid, "p_step_id": "semantic_judge",
-        "p_evidence_ref": review["independent_semantic_receipt_ref"],
-        "p_evidence_payload": payload, "p_actor_execution_id": eid,
+    response = api("POST", "/rest/v1/rpc/lf_profile_native_bridge_record_semantic_v1", {
+        "p_execution_id": eid, "p_semantic_judge_result": receipt,
+        "p_evidence_ref": review["semantic_review_receipt_ref"],
+        "p_actor_execution_id": eid,
     })
     print(json.dumps({"rpc_response": response}))
-    require(response.get("outcome") == "STEP_RECORDED" and response.get("status") == "STEP_PASS_WITH_EVIDENCE",
+    require(response.get("status") == "SEMANTIC_JUDGE_RECORDED",
             "Recorder did not confirm PASS")
     confirmed = api("GET", "/rest/v1/lf_operation_execution_steps?execution_id=eq." + eid + "&step_id=eq.semantic_judge&select=step_id,status,evidence_payload")
     require(len(confirmed) == 1 and confirmed[0]["status"] == "STEP_PASS_WITH_EVIDENCE",

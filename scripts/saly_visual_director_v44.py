@@ -64,6 +64,10 @@ def strategy_packet(brief, dimensions, company=None, art_direction=None, situati
         from saly_company_profile_v1 import check_context
         packet['instruction'] = STRATEGY + ' ' + STRATEGY_COMPANY_GUIDE
         packet['company'] = deepcopy(check_context(company))
+        if 'client' in packet['company']:
+            packet['instruction'] += (' La pieza es B2B para los trabajadores de company.client, la empresa con convenio:'
+                                      ' elige el concepto pensando en su personal, sus situaciones y sus canales internos;'
+                                      ' SALY es la marca principal y el cliente acompaña.')
     if art_direction is not None:
         require(isinstance(art_direction, dict) and art_direction.get("channel") == "SOCIAL"
                 and art_direction.get("scope") == "CANDIDATE_NON_EFFECT"

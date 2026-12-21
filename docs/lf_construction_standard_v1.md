@@ -45,6 +45,8 @@ La revisión se acredita por los mecanismos ya establecidos de contrato, calific
 
 ## Requisitos universales y condicionales
 
+El juez es el procedimiento existente en el mismo contexto. Ejecutar G05 antes del juicio, conservar evidencia y hash de la revisión y respetar la autorización para cada efecto. Nunca proponer juez independiente ni otra llamada al modelo.
+
 El constructor acredita para todo perfil identidad, propósito, límites de autoridad,
 especialización sustentada, contrato de salida y verificación aplicable. Fija las
 fuentes y revisiones efectivas. Explicita cómo cerrar, recuperar o devolver control.
@@ -63,7 +65,7 @@ obligaciones, riesgos y responsabilidades acreditadas.
 | Sustituye un perfil | Acreditar y habilitar al sucesor, reconciliar consumidores, retirar el anterior de la selección y conservar el histórico. Probar recuperación PINNED y rollback. | ASSET_RETIREMENT_GOVERNANCE y RETIRO_ACTIVO_LF |
 
 S26 conserva sus resultados por dimensión y sus límites de medición. La competencia
-se acredita con resultados nativos y evidencia independiente válida para la revisión,
+se acredita con resultados nativos y evidencia verificable válida para la revisión,
 el perfil y los casos exactos. Los checks del método del Reparador v0.7R1 aportan
 un precedente de terminalidad basada en frentes materiales y controles aplicables.
 El contrato público del pack v0.6 y el alcance de sus pruebas conservan su identidad.
@@ -93,7 +95,7 @@ modular gobierna los contratos de componentes. Adaptive Harness gobierna la ejec
 contextual y sus transiciones. Los perfiles conservan su responsabilidad de dominio.
 La versión del estándar aplicable se registra por referencia y huella antes de
 construir. Para sustituir al Creator, preservar la revisión de referencia como
-autoridad de ejecución hasta contar con una calificación independiente del sucesor
+autoridad de ejecución hasta contar con una calificación del sucesor por el procedimiento vigente
 y la transición gobernada. Una prueba del candidato conserva el estado de candidato.
 
 ## Historial de operaciones

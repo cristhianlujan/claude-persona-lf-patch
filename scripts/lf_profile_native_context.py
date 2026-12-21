@@ -1,0 +1,240 @@
+"""Step 40 -> 50 in the owning native session. No model calls or persistent cache."""
+import re
+import json
+
+from scripts.lf_profile_evidence_transport import native_context
+
+
+def execution_context(execution, profile, rows, descriptors, lesson, count_tokens,
+                      *, resolve_reuse=None):
+    """Read authoritative rows again; caller supplies live, permission-scoped resolvers.
+
+    rows is the exact admitted snapshot from prepare_step50.
+    resolve_reuse(execution, profile, run) resolves both effective scopes from the
+    current authority, or None. Never take either resolver from a request payload.
+    """
+    if not execution or not profile:
+        raise ValueError("Resolve the current execution and its authorized source first")
+    failures, receipts, seen = [], [], set()
+    for index, row in enumerate(rows):
+        run = row.get("skill_run_id") if isinstance(row, dict) else None
+        if not isinstance(run, str) or not run or run in seen:
+            failures.append((index, "restore a unique run ID"))
+            continue
+        seen.add(run)
+        if (row.get("profile_code") != profile or row.get("status") != "COMPLETED"
+                or not row.get("skill_code") or not row.get("parent_execution_id")
+                or not isinstance(row.get("output"), dict)
+                or not re.fullmatch(r"[0-9a-f]{64}", row.get("input_sha256") or "")
+                or not re.fullmatch("SKILLRUN:" + re.escape(run) + ":[0-9a-f]{64}",
+                                    row.get("evidence_ref") or "")):
+            failures.append((index, "resolve complete bound receipt"))
+            continue
+        if row["parent_execution_id"] != execution:
+            binding = resolve_reuse(execution, profile, run) if resolve_reuse else None
+            source = binding.get("source") if isinstance(binding, dict) else None
+            target = binding.get("target") if isinstance(binding, dict) else None
+            required = ("tenant", "purpose", "revision", "authority", "skill_code",
+                        "input_sha256", "scope", "policy_revision")
+            if (not isinstance(source, dict) or not isinstance(target, dict)
+                    or any(not isinstance(source.get(k), str) or not source[k].strip()
+                           or source[k] != target.get(k) for k in required)
+                    or source["skill_code"] != row["skill_code"]
+                    or source["input_sha256"] != row["input_sha256"]
+                    or binding.get("origin") != row["parent_execution_id"]
+                    or binding.get("destination") != execution
+                    or binding.get("evidence_ref") != row["evidence_ref"]):
+                failures.append((index, "revalidate scope or request fresh evidence"))
+                continue
+        receipts.append({k: row[k] for k in ("skill_run_id", "skill_code",
+                                            "parent_execution_id", "evidence_ref", "output")})
+    if failures:
+        raise ValueError(failures)
+    original = {"receipts": receipts}
+    if not isinstance(descriptors, dict) or any(not descriptors.get(r["skill_code"]) for r in receipts):
+        return original
+    if not isinstance(lesson, dict) or not all(lesson.get(k) for k in ("codigo", "prevencion", "validacion")):
+        return original
+    if not callable(count_tokens):
+        return original
+
+    def measure(data):
+        value = count_tokens(data)
+        if type(value) is not int or value <= 0:
+            raise ValueError("Token count unavailable")
+        return value
+
+    try:
+        return native_context(original, descriptors, lesson, measure)
+    except (ValueError, LookupError, TypeError, NotImplementedError):
+        return original
+
+
+def prepare_step50(execution, profile, read_authorized, descriptors, lesson, count_tokens,
+                   *, resolve_reuse=None):
+    """Owning-session entry. A single live snapshot prevents mixed revisions.
+
+    read_authorized is the existing trusted resolver after G05, not model output.
+    It returns the exact admitted selection, never a scan of historical runs.
+    """
+    snapshot = read_authorized(execution, profile)
+    if not isinstance(snapshot, dict) or snapshot.get("execution_id") != execution or (
+        snapshot.get("profile_code") != profile or snapshot.get("phase") != "NATIVE_MODEL_INPUT_READY"
+        or snapshot.get("eligible") is not True or not isinstance(snapshot.get("receipts"), list)
+        or not isinstance(snapshot.get("required_runs"), list)
+    ):
+        raise ValueError("Refresh source eligibility and the current step 40 selection")
+    rows = snapshot["receipts"]
+    expected = snapshot["required_runs"]
+    if any(not isinstance(r, dict) for r in rows) or [
+        r.get("skill_run_id") for r in rows
+    ] != expected:
+        raise ValueError("Resolve missing, reordered or extra receipts before step 50")
+    rendered = execution_context(execution, profile, rows, descriptors, lesson, count_tokens,
+                                 resolve_reuse=resolve_reuse)
+    if snapshot.get("module_resolution"):
+        # Preserve transport D and the frozen Step40 scope. Hints confer no authority.
+        from scripts.lf_profile_evidence_transport import expand
+        return {**expand(rendered), "module_resolution": snapshot["module_resolution"]}
+    return rendered
+
+
+def current_selection_sql(execution, profile, required_runs):
+    """For the authorized owner only, with IDs from the current admitted selection."""
+    if (not isinstance(required_runs, list) or len(set(required_runs)) != len(required_runs)
+            or not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v)
+                       for v in [execution, profile, *required_runs])):
+        raise ValueError("Recover the exact native execution, profile and selected run IDs")
+    ids = json.dumps(required_runs)
+    return f"""
+    WITH owner_run AS (
+      SELECT execution_id, target_code, manifest->'router_profile_handoff' AS handoff,
+             public.lf_profile_execution_source_eligibility_v1(target_code) AS admission
+      FROM public.lf_operation_execution
+      WHERE operation_code='EJECUCION_PERFIL_LF' AND execution_id='{execution}'
+        AND target_code='{profile}' AND status='IN_PROGRESS'
+    ), module_catalog AS (
+      SELECT 'SALY' AS business, 'saly' AS namespace, n.codigo, n.padre, a.nota
+      FROM saly.nucleo_nodos n JOIN saly.nucleo_nodos a ON a.codigo=n.padre
+      WHERE n.nivel='MODULO'
+      UNION ALL
+      SELECT 'LF', 'lf_ops', n.codigo, n.padre, a.nota
+      FROM lf_ops.nucleo_nodos n JOIN lf_ops.nucleo_nodos a ON a.codigo=n.padre
+      WHERE n.nivel='MODULO'
+    ), module_match AS (
+      SELECT m.*, count(*) OVER () AS matches
+      FROM owner_run e JOIN module_catalog m ON m.business=e.handoff->>'business'
+      CROSS JOIN LATERAL (SELECT substring(m.nota from '([[:upper:][:digit:]]+)$') AS parent_token) t
+      WHERE e.admission->'eligible'='true'::jsonb
+        AND e.handoff#>>'{{scope,target_type}}'='MODULE'
+        AND e.handoff#>>'{{scope,resolution_status}}'='UNRESOLVED'
+        AND upper(trim(e.handoff#>>'{{scope,target_hint}}')) IN (
+          m.codigo,replace(m.codigo,'_',' '),replace(m.codigo,'_',' ')||' '||m.business,
+          replace(m.codigo,'_',' ')||' '||upper(parent_token)||' '||m.business)
+    )
+    SELECT e.execution_id, e.target_code AS profile_code,
+           CASE WHEN e.handoff#>>'{{scope,target_type}}'='MODULE'
+                 AND e.handoff#>>'{{scope,resolution_status}}'='UNRESOLVED'
+             THEN coalesce((SELECT jsonb_build_object(
+                      'status','RESOLVED','resolved_target_type','MODULE',
+                      'business',m.business,'module_code',m.codigo,'parent',m.padre,
+                      'effect_authority',false,
+                      'related_context_refs',jsonb_build_array(
+                        'supabase://'||m.namespace||'.nucleo_nodos/'||m.codigo,
+                        'supabase://'||m.namespace||'.nucleo_nodos/'||m.padre),
+                      'effective_rules',CASE m.namespace
+                        WHEN 'saly' THEN (SELECT count(*) FROM saly.nucleo_reglas_efectivas_v1(m.codigo))
+                        WHEN 'lf_ops' THEN (SELECT count(*) FROM lf_ops.nucleo_reglas_efectivas_v1(m.codigo))
+                      END) FROM module_match m WHERE matches=1),
+                   (SELECT jsonb_build_object(
+                      'status',resolution->'status',
+                      'resolved_target_type',resolution->'resolved_target_type',
+                      'blocking_code',resolution#>'{{router_resolve,blocking_code}}',
+                      'related_context_refs',resolution->'related_context_refs')
+                   FROM public.lf_router_product_context_v1(
+                     e.handoff->>'literal_request', e.handoff->'scope') AS r(resolution)))
+           END AS module_resolution,
+           e.admission->'eligible' AS eligible, '{ids}'::jsonb AS required_runs,
+           coalesce((
+             SELECT jsonb_agg(to_jsonb(i) ORDER BY selected.pos)
+             FROM jsonb_array_elements_text('{ids}'::jsonb) WITH ORDINALITY selected(id,pos)
+             JOIN public.lf_skill_invocation_v1 i ON i.skill_run_id=selected.id
+             JOIN public.lf_profile_skill_selection_receipt_v1 s
+               USING(skill_run_id, parent_execution_id, profile_code, skill_code)
+             WHERE i.parent_execution_id=e.execution_id AND i.profile_code=e.target_code
+               AND i.status='COMPLETED' AND e.admission->'eligible'='true'::jsonb
+               AND s.selection_sha256=encode(extensions.digest(convert_to(
+                     s.selection_evidence::text,'UTF8'),'sha256'),'hex')
+               AND i.evidence_ref='SKILLRUN:'||i.skill_run_id||':'||encode(
+                   extensions.digest(convert_to(i.output::text,'UTF8'),'sha256'),'hex')
+           ), '[]'::jsonb) AS receipts
+    FROM owner_run e
+    """
+
+
+def from_checkpoint(checkpoint, selected_runs, query, descriptors, lesson, count_tokens):
+    """Invoke in the owning session with the live bridge cursor and authorized SQL reader."""
+    if (checkpoint.get("phase") != "NATIVE_MODEL_INPUT_READY"
+            or checkpoint.get("next_step") != "execute_profile"
+            or checkpoint.get("required_input") != "NATIVE_PROFILE_RAW_OUTPUT"):
+        raise ValueError("Resume the original native checkpoint before rendering step 50")
+    execution, profile = checkpoint["execution_id"], checkpoint["profile_code"]
+
+    def read(e, p):
+        results = query(current_selection_sql(e, p, selected_runs))
+        if not isinstance(results, list) or len(results) != 1:
+            raise ValueError("Refresh the active execution and admission in LF")
+        return {**results[0], "phase": checkpoint["phase"]}
+
+    return prepare_step50(execution, profile, read, descriptors, lesson, count_tokens)
+
+
+def continuity_sql(profile):
+    """Read-only diagnostics. A candidate transition cannot grant execution."""
+    if not isinstance(profile, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", profile):
+        raise ValueError("Resolve the canonical profile code")
+    return f"""
+    SELECT a.codigo_activo,
+           public.lf_profile_execution_source_eligibility_v1(a.codigo_activo) AS admission,
+           a.metadata->>'post_merge_next_gate' AS pending_gate,
+           a.raw_payload#>>'{{source_binding,tree_sha}}' AS qualified_tree,
+           a.raw_payload#>>'{{source_binding,commit_sha}}' AS qualified_commit,
+           r.source_ref AS selector_source,
+           r.source_revision AS selector_entry,
+           a.metadata->>'entrypoint_sha' AS asset_entry,
+           c.status AS contract_status,
+           c.allowed->'production_enablement' AS production_enablement,
+           (SELECT jsonb_object_agg(k, jsonb_build_object(
+                'actual',to_jsonb(a)->k,'expected',v))
+            FROM jsonb_each(c.allowed->'from') mismatch(k,v)
+            WHERE to_jsonb(a)->k IS DISTINCT FROM v) AS state_drift
+    FROM public.lf_activos a
+    LEFT JOIN public.lf_profile_selection_registry_v1 r ON r.profile_code=a.codigo_activo
+    LEFT JOIN public.lf_operation_contracts c
+      ON c.operation_code='TRANSICION_RUNTIME_PERFIL_READ_ONLY_LF'
+     AND c.status='CANDIDATO_READ_ONLY'
+    WHERE a.codigo_activo='{profile}' AND a.tipo_activo='PERFIL' AND a.archived_at IS NULL
+    """
+
+
+def resolved_evidence(execution, refs, *, read_artifact, read_step, read_blob):
+    """Native session only. Inject authorized readers, never data from the RAW.
+    Each reader receives (execution, exact URI) and returns bytes or None.
+    Missing content remains unresolved for the pack's per-item diagnostics.
+    """
+    import hashlib
+    readers = {"actions": read_artifact, "supabase": read_step, "github": read_blob}
+    result = {}
+    for ref in dict.fromkeys(refs):
+        scheme, _, _ = ref.partition("://")
+        reader = readers.get(scheme)
+        if reader is None:
+            continue
+        try:
+            content = reader(execution, ref)
+            if content:
+                result[ref] = {"content": content.decode("utf-8"),
+                               "sha256": hashlib.sha256(content).hexdigest()}
+        except (LookupError, OSError, ValueError):
+            continue
+    return result

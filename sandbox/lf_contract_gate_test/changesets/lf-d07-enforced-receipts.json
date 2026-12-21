@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-d07-enforced-receipts",
+  "paths": {
+    "supabase/migrations/20261221172500_lf_d07_enforced_receipts_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d07_enforced_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-d07-enforced-receipts.json": "CHANGESET_MANIFEST"
+  }
+}

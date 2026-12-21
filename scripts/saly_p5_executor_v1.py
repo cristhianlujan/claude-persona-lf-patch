@@ -503,7 +503,7 @@ def chat_render_correction_prompt(base_prompt, receipt):
 
 def chat_return_to_art(state, receipt):
     """Reopen only art: preserve approved copy, strategy, sources and session budget."""
-    chain.require(state["schema"] == chain.COMPOSITION_STATE and
+    chain.require(state["schema"] in chain.COMPOSITION_STATES and
         chain.replay(state)["stage"] == "IMAGE_PROMPT" and
         chat_image_recovery_route(receipt) == "RETURN_TO_ART_DIRECTION", "P5_CHAT_ART_RETURN_REQUIRED")
     trial=deepcopy(state)
@@ -542,8 +542,8 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
         if "creative_state" in row:
             pinned = row["creative_state"]
             checked = chain.replay(pinned)
-            chain.require(checked["stage"] == "IMAGE_PROMPT" and pinned["schema"] == chain.COMPOSITION_STATE
-                          and all(pinned[k] == state[k] for k in ("request","sources","prior_families","copy_history","copy_correction"))
+            chain.require(checked["stage"] == "IMAGE_PROMPT" and pinned["schema"] == state["schema"] and pinned["schema"] in chain.COMPOSITION_STATES
+                          and all(pinned.get(k) == state.get(k) for k in ("request","sources","prior_families","copy_history","copy_correction","client_code"))
                           and pinned.get("situation_bank_sha256") == state.get("situation_bank_sha256")
                           and all(pinned["answers"][k] == state["answers"][k] for k in chain.ANSWER_KEYS[:3]),
                           "P5_CHAT_DELIVERY_CREATIVE_STATE_DRIFT")
@@ -610,7 +610,7 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
 
 def run_native_chat_session(text, *, consume_stage, generate_image=None,
                             judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=None, prior_families=None,
-                            situations=False):
+                            situations=False, official=True, client_code=None):
     """Compose in the owning chat using the canonical chain, without a DB carrier.
 
     The returned bytes are for the host to deliver; READY_FOR_CHAT_DELIVERY
@@ -619,6 +619,9 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
     New candidate sessions default to V4 (empty declared history); explicit
     flexible_copy=False selects the historic V2 recovery for regression/replay.
     flexible_copy=True selects V3 when no family history was provided.
+    A composition session (V4 family history) reads the official Supabase sources by default
+    (V5: profile, identity, logo and, with client_code, the client company); official=False
+    keeps V4 for regression/replay.
     """
     import uuid
     from saly_creative_cognition_v44 import MAX_ATTEMPTS, native_image_normalize
@@ -642,9 +645,12 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
         if flexible_copy is None and prior_families is None:
             prior_families = []
         chain.require(type(situations) is bool, "P5_CHAT_SITUATIONS_MODE")
+        chain.require(type(official) is bool and (client_code is None or (official and prior_families is not None)),
+                      "P5_CHAT_OFFICIAL_MODE")
         state = chain.start(text, recovery=True, flexible_copy=bool(flexible_copy), prior_families=prior_families,
-                            situations=situations)
-        enhanced = state["schema"] == chain.COMPOSITION_STATE
+                            situations=situations, official=official and prior_families is not None,
+                            client_code=client_code)
+        enhanced = state["schema"] in chain.COMPOSITION_STATES
         cognitive_used = 0
         art_used = 0
 

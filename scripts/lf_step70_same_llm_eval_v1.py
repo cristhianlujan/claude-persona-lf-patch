@@ -1,6 +1,6 @@
-"""Deterministic *separate* Step70 evaluator. It does not call a model.
+"""Read-only diagnostics for historical separate-call artifacts. It does not call a model.
 
-The native LLM review must exist BEFORE evaluation. This evaluator judges
+No result of this historical parser can enter step 70. This evaluator judges
 its structured output; it never manufactures model_call_count or receipt_ref.
 """
 import hashlib
