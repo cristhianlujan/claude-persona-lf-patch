@@ -11,14 +11,14 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, terminal_claim=None):
+def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None, terminal_claim=None):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,terminal_claim=terminal_claim)
+    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim)
 
 
-def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, terminal_claim=None):
+def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None, terminal_claim=None):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -36,7 +36,7 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         module = runpy.run_path(str(native.parents[1] / "nucleo_ci/d06_live_pg17.py"))
         p4_before=module["qualify"](root, query, live_validation, replay_inputs)
         if recorder_shadow is not None:
-            runpy.run_path(str(native.parents[1] / "nucleo_ci/d06_recorder_shadow_pg17.py"))["qualify"](root,query,recorder_shadow)
+            runpy.run_path(str(native.parents[1] / "nucleo_ci/d06_recorder_shadow_pg17.py"))["qualify"](root,query,recorder_shadow,occurrence)
         # Restore the original provider context used to publish the CI rules.
         # Keep the P4 transition installed for all D07 owner regressions.
         p3b = (native.parents[1] / "nucleo_ci/d06_p3b_transition_pg17.sql").read_text()
@@ -69,7 +69,31 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         import runpy
         terminal_before=runpy.run_path(str(native.parents[1] / "nucleo_ci/c2a_claim_pg17.py"))["qualify"](
             root,cmd,query,terminal_claim,lambda r,q: qualify_owner_dispatch(r,q,exact_claim))
-    after=qualify_owner_dispatch(root,query,exact_claim)
+    if recorded_step is not None:
+        # R50439933305: the A2 campaign mutates Núcleo budget and deadline.
+        # Compare on sibling clones (existing P5a oracle), never restore a
+        # textual multi-row configuration snapshot over the authoritative row.
+        db_index=cmd.index("-d")+1
+        baseline_cmd=cmd.copy()
+        baseline_cmd[db_index]="a3_before_"+uuid.uuid4().hex
+        admin=cmd.copy()
+        admin[db_index]="template1"
+        subprocess.run(admin,input="CREATE DATABASE "+baseline_cmd[db_index]+" TEMPLATE "+cmd[db_index]+";",text=True,check=True,timeout=60)
+        def baseline_query(q,**kwargs):
+            argv=baseline_cmd.copy()
+            for k,v in kwargs.items():
+                argv.extend(["-v",k+"="+str(v)])
+            return subprocess.run(argv,input=q,text=True,stdout=subprocess.PIPE,check=True,timeout=60).stdout
+        after=qualify_owner_dispatch(root,baseline_query,exact_claim)
+        query(exact_claim.read_text())
+        import runpy
+        runpy.run_path(str(root/"sandbox/lf_contract_gate_test/nucleo_ci/d07_recorded_step_pg17.py"))["qualify"](root,query,recorded_step)
+        after_a3=qualify_owner_dispatch(root,query,True)
+        if after != after_a3:
+            raise RuntimeError("D07_A3_CI_PARITY_DRIFT "+json.dumps({"before":after,"after":after_a3}))
+        print("D07_A3_CI_PARITY_PASS exact_owner_before_equals_after=true",flush=True)
+    else:
+        after=qualify_owner_dispatch(root,query,exact_claim)
     if terminal_before is not None:
         if terminal_before!=after:
             raise RuntimeError("C2A_D07_GENERAL_CLAIM_DRIFT "+json.dumps({"before":terminal_before,"after":after}))
@@ -280,7 +304,7 @@ def qualify_owner_dispatch(root,query,exact_claim=None):
           INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
           VALUES(:'eid','OWNER_LANE','GPT_NATIVE',private.lf_sha256_jsonb_v1('{"lane":"GPT_NATIVE","owner":"fixture-owner"}'::jsonb),'{"owner":"fixture-owner"}',:'stage');""",eid=eid,old=old["execution_id"],stage=old["stage"])
         return eid
-    if exact_claim is not None:
+    if exact_claim is not None and exact_claim is not True:
         old_def=query("SELECT prosrc FROM pg_proc WHERE oid='public.lf_harness_dispatch_claim_v1(text,text)'::regprocedure;")
         query(exact_claim.read_text())
         assert query("SELECT prosrc FROM pg_proc WHERE oid='public.lf_harness_dispatch_claim_v1(text,text)'::regprocedure;")==old_def

@@ -190,6 +190,49 @@ class NativeOperationalCaptureTests(unittest.TestCase):
                "output": {"status": "READY"}, "attestation": "NONE"}
         return p, item, case, row
 
+    def test_transport_d_preserves_identity_and_pending_only(self):
+        codec = runpy.run_path(str(R["ROOT"] / "scripts/lf_profile_evidence_transport.py"))
+        p, item, case, row = self.fixture()
+        row["output"]["detail"] = "á" * 2048
+        original = {**plan(), "operational_runs": [row, {**row, "case_id": "EXISTING"}]}
+        d = codec["pack"](original, "operational_runs")
+        self.assertEqual(len(d["pool"]), 1)
+        restored = R["validate_native_plan"](json.loads(json.dumps(d)), SLUG, CODE)
+        self.assertEqual(restored, R["validate_native_plan"](original, SLUG, CODE))
+        capture = R["prepare_native_operational_capture"]
+        self.assertEqual(capture(restored, [item], {"NEW": case}),
+                         capture(original, [item], {"NEW": case}))
+        self.assertEqual(capture(restored, [], {"NEW": case}), ({}, []))
+        restored["operational_runs"][0]["output"].clear()
+        self.assertTrue(restored["operational_runs"][1]["output"])
+        for field in ("refs", "pool"):
+            broken = copy.deepcopy(d)
+            broken[field].clear()
+            with self.assertRaises(STOP):
+                R["validate_native_plan"](broken, SLUG, CODE)
+        damaged = copy.deepcopy(d)
+        next(iter(damaged["pool"].values()))["status"] = "ALTERED"
+        with self.assertRaises(STOP):
+            R["validate_native_plan"](damaged, SLUG, CODE)
+        d["body"]["commit_sha"] = BASE
+        with self.assertRaises(STOP):
+            R["validate_native_plan"](d, SLUG, CODE)
+
+    def test_transport_fallback_and_context(self):
+        codec = runpy.run_path(str(R["ROOT"] / "scripts/lf_profile_evidence_transport.py"))
+        p = {"receipts": [{"output": {}}, {"output": {}}]}
+        self.assertIs(codec["pack"](p, "receipts"), p)
+        p["receipts"][0]["output"] = {"n": "X" * 1024}
+        self.assertIs(codec["pack"](p, "receipts"), p)
+        p["receipts"][1]["output"] = p["receipts"][0]["output"]
+        for code in ("P1", "P2"):
+            src = {**p, "profile_code": code, "ekb": {"note": "lesson"}, "descriptors": {}}
+            self.assertEqual(codec["expand"](codec["pack"](src, "receipts")), src)
+            ctx = codec["native_context"](p, {"s": "descriptor"}, {"note": "lesson"}, len)
+            self.assertEqual(codec["expand"](ctx)["receipts"], p["receipts"])
+            self.assertIn("pool", ctx)
+            self.assertIs(codec["native_context"](p, {"s": "x" * 4096}, {"n": 1}, len), p)
+
     def test_seals_exact_output_and_is_idempotent(self):
         p, item, case, row = self.fixture()
         path, result = R["native_operational_run"](p, item, case, row)

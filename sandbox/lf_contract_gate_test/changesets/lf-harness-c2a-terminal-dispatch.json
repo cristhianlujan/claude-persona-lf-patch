@@ -5,6 +5,6 @@
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/d07_return_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-harness-c2a-terminal-dispatch.json": "CHANGESET_MANIFEST",
-    "supabase/migrations/20261218204500_lf_harness_dispatch_terminal_reconciliation_v1.sql": "MIGRATION"
+    "supabase/migrations/20261221172315_lf_harness_dispatch_terminal_reconciliation_v1.sql": "MIGRATION"
   }
 }

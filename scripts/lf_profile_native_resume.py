@@ -130,6 +130,10 @@ def transport_preflight_fault(payload):
         if set(payload) != {"action", "execution_id", "context_read"}:
             return "context_read"
         required = ("execution_id", "context_read")
+    if payload["action"] == "profile_native_creator_step_batch_v1" and "phase4_checkpoint" in payload:
+        if set(payload) != {"action", "execution_id", "phase4_checkpoint"}:
+            return "phase4_checkpoint"
+        required = ("execution_id", "phase4_checkpoint")
     for field in required:
         if empty(payload.get(field)):
             return field
@@ -302,10 +306,9 @@ def governed_request():
     if not isinstance(raw, str) or len(raw) > 60000:
         raise ValueError("PROFILE_GOVERNED_ISSUE_REQUEST_BODY_INVALID")
     data = parse_issue_body(raw)
-    # SALY P5 reuses this same Issue/OIDC/Edge lane. Strict parse only; the
-    # stage control and the readback live in scripts/saly_p5_executor_v1.py.
+    # SALY P5 is not an operation of the profile Issue transport.
     if saly_p5_executor_v1.is_p5(data):
-        return saly_p5_executor_v1.parse_request(data)
+        raise ValueError("SALY_P5_ISSUE_TRANSPORT_RETIRED")
     # The selected profile may BEGIN through this EXISTING governed workflow.
     # Router never dispatches this. Carry only validated context, never a
     # Supabase service_role secret or any credential in the issue payload.
@@ -415,6 +418,13 @@ def governed_request():
         report.raise_if_failed()
         return {"kind":"NUCLEO_RULE","payload":data}
     if isinstance(data, dict) and data.get("schema_version") == "LF_HARNESS_LIFECYCLE_REQUEST_V1":
+        if data.get("op") == "recorded_step_repair_claim":
+            if (set(data) != {"schema_version","op","execution_id","step_id","source_receipt_sha256"}
+                    or any(not isinstance(data.get(k),str) or not re.fullmatch(p,data[k]) for k,p in (
+                        ("execution_id",r"[A-Za-z0-9:._-]{3,200}"),("step_id",r"[a-z][a-z0-9_]{1,80}"),
+                        ("source_receipt_sha256",r"[a-f0-9]{64}")))):
+                raise ValueError("PROFILE_GOVERNED_ISSUE_BODY_HARNESS_LIFECYCLE_INVALID")
+            return {"kind":"HARNESS_LIFECYCLE","payload":{k:v for k,v in data.items() if k!="schema_version"}}
         if data.get("op") == "agent_resolve":
             if (set(data) != {"schema_version","op","execution_id","lane","owner"}
                     or any(not isinstance(data.get(k), str) or not re.fullmatch(p, data[k]) for k,p in (
@@ -1559,7 +1569,8 @@ def require_step50_verified_effect_shape(target_path, profile_output, prepare_re
     # the completed Step20/Step30 Train before it records execute_profile.
 
 
-def run_bound_validator(target_path, profile_code, profile_output, evidence_manifest=None):
+def run_bound_validator(target_path, profile_code, profile_output, evidence_manifest=None,
+                        execution_id=None, *, source_readers=None):
     """Run only the validator declared by the exact profile runtime binding."""
     source_path = PurePosixPath(target_path)
     slug = source_path.parts[1]
@@ -1640,6 +1651,19 @@ def run_bound_validator(target_path, profile_code, profile_output, evidence_mani
         "raw_output_ref": raw_path.relative_to(repo_root).as_posix(),
         "raw_output_sha256": hashlib.sha256(raw_bytes).hexdigest(),
     }
+    # Reader capabilities belong to the admitted owning session. Never obtain
+    # them or an external reference allowlist from a candidate or an Issue.
+    if validator.get("inline_output") and evidence_manifest is None:
+        # The existing runner passes the exact candidate once beside this digest.
+        # Keep content out of the bounded sidecar and out of the Issue.
+        evidence_manifest = {"raw_output_sha256": packet["raw_output_sha256"],
+                             "execution_id": execution_id, "resolved_source_refs": {}}
+    if source_readers and execution_id and validator.get("inline_output"):
+        from scripts.lf_profile_native_context import resolved_evidence
+        refs = [row["source_ref"] for row in (profile_output.get("evidence_map") or [])
+                if isinstance(row, dict) and isinstance(row.get("source_ref"), str)]
+        evidence_manifest["resolved_source_refs"] = resolved_evidence(
+            execution_id, refs, **source_readers)
     attach_bound_evidence_manifest(repo_root, packet, evidence_manifest)
     packet_path = repo_root / "profile-native-validation-binding.json"
     packet_path.write_text(
@@ -3300,15 +3324,16 @@ def main(request=None, parent_handoff=None):
                 json.dumps(receipt, sort_keys=True) + "\n", encoding="utf-8")
             print(json.dumps(receipt, sort_keys=True))
             return 1
-    token = oidc()
-    headers = {"authorization": f"Bearer {token}"}
     if isinstance(request, dict) and request.get("kind") in ("SALY_P5_RUN", "SALY_P5_STEP"):
-        receipt, exit_code = saly_p5_executor_v1.execute(
-            request, lambda payload: call_json(EDGE_URL, payload, headers))
+        receipt = {"phase":"PROFILE_TRANSPORT_PREFLIGHT","status":"BLOCKED",
+                   "code":"SALY_P5_ISSUE_TRANSPORT_RETIRED","execution_id":None,
+                   "write_performed":False,"profile_completed":False}
         (Path.cwd() / "profile-native-continuation.json").write_text(
             json.dumps(receipt, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
         print(json.dumps(receipt, ensure_ascii=False, sort_keys=True))
-        return exit_code
+        return 1
+    token = oidc()
+    headers = {"authorization": f"Bearer {token}"}
     if isinstance(request, dict) and request.get("kind") == "NUCLEO_RULE":
         code, reply = call_json(EDGE_URL, {"action":"nucleo_rule_governed_v1","request":request["payload"]}, headers)
         response = reply if isinstance(reply,dict) else {}
@@ -3996,7 +4021,8 @@ def main(request=None, parent_handoff=None):
                 result.get("result") if isinstance(result.get("result"), dict) else None,
             )
             validation, raw_ref, validator_ref = run_bound_validator(
-                target_path, source.get("profile_code"), profile_output, evidence_manifest
+                target_path, source.get("profile_code"), profile_output, evidence_manifest,
+                execution_id,
             )
         except ValueError as exc:
             print(json.dumps({"phase":"STEP50_EFFECT_PRECHECK_OR_BOUND_VALIDATOR","code":str(exc)}))

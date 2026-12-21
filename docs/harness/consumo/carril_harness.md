@@ -960,23 +960,22 @@ En `wait_readback.failure_kind`, `INVALID_RESPONSE` indica JSON inválido, estru
 - **Readback:** correlacionar `execution_id`, `step_id`, evento y hash del payload, comprobar `receipt_sha256 = private.lf_sha256_jsonb_v1(decision_material)` y `effect_authority=false`; un recibo SHADOW con norma no evaluada acredita observación, no aplicación del paquete. Comparar los resultados y filas anteriores y posteriores. No reconstruir pins históricos del Frente 2.
 - **Estado:** candidato; no publicación/activación sin decisión del dueño. A2 conecta el puerto operativo; A3 prueba exclusivamente el cierre pendiente con la identidad y presupuesto originales y la ruta autorizada.
 
-### 1.12 C2a — Reconciliar despachos de ejecuciones no activas (candidato)
+### 1.12 Cierre C1–C4 · autoridad del intento en el registrador
 
-| Campo | Contrato |
-|---|---|
-| Firma | `public.lf_harness_dispatch_claim_v1(p_lane text,p_owner text) RETURNS jsonb` (misma interfaz y ACL) |
-| Transporte | Issue `lf-profile-resume-governed` → OIDC → Edge, `harness_lifecycle_v1`, `op=dispatch_claim`. No nuevo canal. |
-| Entrada | Carril y propietario conforme al contrato publicado. El claim exacto A2 es una API separada; no cambia. |
-| Resultado | Para una fila QUEUED cuya ejecución no está IN_PROGRESS: bloquear con código/acción, marcar solo la fila SUPERSEDED y persistir closed_at; no otorgar claim ni lease, no cambiar la ejecución. Las ramas owner inválido, EMPTY, evidencia de admisión, D07 (owner/lane/dispatch/deadline) y CLAIMED se conservan. |
-| Ciclo de vida | Candidato hasta auditoría y Train; bloqueo de fila de ejecución y cola con SKIP LOCKED. Otra llamada reconsulta la cola, no reabre el sujeto cerrado. |
+**Entrada.** El consumidor mantiene su RPC y su contrato. En handleProfileContinuation la identidad que verificó el Edge de #6033 acompaña únicamente los POST de servicio a su propio PostgREST. El Edge emite x-lf-oidc-repository, x-lf-oidc-run y x-lf-rpc-sha256 (SHA-256 del cuerpo RPC UTF-8 exacto). Si la RPC registra varios pasos, cada observación conserva además su paso, evento, UUID y digest de evidencia. El broker de CI acredita el HEAD, no la identidad del intento. No se lee autoridad del payload, de la apertura ni de un run anterior.
 
-Ejemplo contractual (PG17, no producción):
-```json
-{"outcome":"BLOCKED","code":"FRESHNESS_INVALIDATION_DISPATCH_EXECUTION_NOT_IN_PROGRESS","action":"Reconciliar estado y cursor por el ciclo de vida vigente; no reclamar el despacho cerrado.","execution_id":"c2a-terminal","dispatch_id":990002,"execution_status":"COMPLETED","dispatch_status":"SUPERSEDED"}
-```
+**Resultado.** lf_execution_transition_decide_v1 consume el transporte solo en la observación SHADOW del registrador, con rol de servicio y repositorio de la ejecución IN_PROGRESS. Devuelve occurrence_binding.phase=OBSERVED y mantiene applied=false y effect_authority=false. No genera PREPARED reutilizable ni entra al despacho CI. La falta de transporte conserva NORMATIVE_OCCURRENCE_AUTHORITY_MISSING. Recuperar el portador autenticado original. Ante HARNESS_STEP_PIN_UNAVAILABLE recuperar el pin de la revisión exacta. No cambiar el estado de una ejecución terminal.
 
-**Alcance reducido por el dueño (18/12 15:44 Lima):** únicamente corregir el claim general. No ejecutar un backfill ni un claim productivo por la migración. La fila 8865 (QUEUED / ejecución COMPLETED) se reconciliará si la ruta general la selecciona por su carril; el claim devuelve BLOCKED/SUPERSEDED sin otorgar lease ni reabrir la ejecución. No se modifica el scheduler.
+**Verificación.** Comprobar en el recibo la ejecución, paso, ENTER/RETRY, referencia de run, digest del cuerpo, digest del payload e integridad de decision_material. PG17 compara el resultado y las filas con A1 para servicio válido, rol incorrecto, repositorio distinto y ausencia de transporte. No asimilar fixture a producción. El Train y otros canales que no pasan por este Edge conservan su comportamiento anterior. Para revertir, retirar la emisión del Edge y restaurar la definición anterior por Train.
 
-**Escalaciones reportadas, fuera de esta pieza:** 1–7 DISPATCH_UNCLAIMED, 8 ADMISSION_EVIDENCE_MISSING, todas IN_PROGRESS, sin owner/lease vivo; existe `public.lf_execution_mark_abandoned_v1` pero no una API de resolución de la escalación con recibo que complete por sí sola ambas escrituras. No agregar reconciliador, DML de retiro, ni tocar las 87 deprecadas. Tramitar por la autoridad competente cuando corresponda. No se construye receptor de convocatoria ni se llama a A3.
+**Muestra del 21 de diciembre.** 301 observaciones originales de 60 ejecuciones. PASS 0, CORREGIR 0, BLOCK 301. Ninguna tiene occurrence. En la decisión estructural persistida, 245 BLOCK carecen de pin y 56 son ALLOW_WITH_UNDETERMINED. No se pueden adjudicar retrospectivamente las credenciales del intento. Sin reevaluación auténtica no se activa C2 ni se despachan reparaciones de datos históricos.
 
-**Readback y prueba:** en PG17 `nucleo_ci/c2a_claim_pg17.py` reproduce el claim previo incorrecto de un fixture COMPLETED, instala la migración exacta, verifica que devuelva código/acción, que quede SUPERSEDED sin claimant y que la siguiente consulta sea EMPTY; ejecución COMPLETED sin modificación de estado. Claim ordinario y D07 antes = después. Readback productivo pendiente de auditoría, OK del dueño y Train; no se declara que 8865 ya se haya cerrado. Aprendizajes EKB del candidato reportados para el escritor gobernado, sin introducir piezas adicionales en este PR.
+**C3.** Propuestas CAMBIO con plazo cero en #6290, #6291, #6292 y #6293. Solo promover con juicio independiente y hash vigente. Verificar publicada_desde y exigible_desde tras publicar.
+
+**C4.** EXEC-SKILL-9C74393523F60453, contract_judge. D06 seq 53 → 60 OFFERED → 61 DISPATCHED → 62 reintento → 63 STEP_REVALIDATED. Despacho 8899 DONE, 1/3 consumido. La hija cerró CONTROLLED_READ_ONLY_PASS. Acredita reparación del resultado durable y no un PASS normativo. Evidencia en [#6045](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7860748145).
+
+### 1.13 C2a
+
+Candidato #6109. El Train y cada tick habilitado cierran como SUPERSEDED los despachos QUEUED o CLAIMED cuya ejecución ya salió de IN_PROGRESS. El claim general devuelve BLOCKED con código y acción si encuentra uno antes del tick. No concede lease. El claim exacto y la caducidad ordinaria se conservan.
+
+Tras el Train, comprobar closed_at de 8865 y 8999 y ausencia de despachos abiertos de ejecuciones terminales. Solo las escaladas 1–7 se retiran por lf_execution_mark_abandoned_v1 con recibo en resolution_evidence. Si cambia el titular, el progreso o la identidad, revisar el cursor tras el rollback. La escalada 8 queda fuera.

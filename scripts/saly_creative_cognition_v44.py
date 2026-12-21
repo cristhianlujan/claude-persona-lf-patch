@@ -62,6 +62,120 @@ def png_dimensions(data):
         im.verify()
         return list(size)
 
+def native_image_normalize(data, target):
+    """Return final PNG bytes and factual source/derivative lineage.
+
+    Only downscale an almost identical aspect ratio (at most one source pixel
+    removed in total on either axis). No stretching, padding, enlargement,
+    or creative edits. Other sizes remain unchanged for the existing judge.
+    """
+    import hashlib
+    from fractions import Fraction
+    source = native_png_dimensions(data)
+    require(isinstance(target, list) and len(target) == 2 and
+            all(type(n) is int and 0 < n <= 8192 for n in target),
+            "COGNITION_NATIVE_TARGET_INVALID")
+    w, h = source
+    tw, th = target
+    crop_x = max(Fraction(0), Fraction(w) - Fraction(h * tw, th))
+    crop_y = max(Fraction(0), Fraction(h) - Fraction(w * th, tw))
+    final = data
+    method = "IDENTITY" if source == target else "NOT_ELIGIBLE"
+    version = None
+    if source != target and w >= tw and h >= th and crop_x <= 1 and crop_y <= 1:
+        try:
+            import PIL
+            from PIL import Image, ImageOps
+        except ImportError as exc:
+            raise ValueError("COGNITION_NATIVE_NORMALIZER_UNAVAILABLE") from exc
+        require(PIL.__version__ == "12.3.0", "COGNITION_NATIVE_NORMALIZER_VERSION")
+        version = PIL.__version__
+        with Image.open(io.BytesIO(data)) as im:
+            require(im.format == "PNG" and im.mode in ("RGB", "RGBA"),
+                    "COGNITION_NATIVE_NORMALIZER_MODE")
+            out = ImageOps.fit(im, (tw, th), method=Image.Resampling.LANCZOS, centering=(0.5, 0.5))
+            buf = io.BytesIO()
+            out.save(buf, format="PNG")
+            final = buf.getvalue()
+        method = "PROPORTIONAL_LANCZOS_CENTER_CROP"
+        require(native_png_dimensions(final) == target, "COGNITION_NATIVE_NORMALIZATION_FAILED")
+    result = native_png_dimensions(final)
+    return final, {
+        "schema": "SALY_P5_NATIVE_IMAGE_NORMALIZATION_V1",
+        "method": method, "normalizer_version": version,
+        "source_sha256": hashlib.sha256(data).hexdigest(),
+        "source_dimensions": source, "source_size_bytes": len(data),
+        "final_sha256": hashlib.sha256(final).hexdigest(),
+        "final_dimensions": result, "final_size_bytes": len(final),
+        "target_dimensions": target,
+        "crop_source_px": [str(crop_x), str(crop_y)] if method == "PROPORTIONAL_LANCZOS_CENTER_CROP" else ["0", "0"],
+        "dispatch_attested": False, "effect_authority": False,
+    }
+
+
+def native_png_dimensions(data):
+    """Dependency-free validation of native 8-bit RGB/RGBA PNGs, not pixel-level QA.
+
+    Strictly check the complete PNG stream, CRCs, decompressed scanline lengths
+    and filter values. Unsupported variants fail closed. Legacy renderers keep
+    their existing Pillow decoder; no new package or CI workflow is needed.
+    """
+    import struct
+    import zlib
+    require(isinstance(data, bytes) and data.startswith(b"\x89PNG\r\n\x1a\n")
+            and len(data) <= 25 * 1024 * 1024, "COGNITION_NATIVE_PNG_REQUIRED")
+    pos = 8
+    dimensions = None
+    channels = None
+    idat = []
+    phase = "HEADER"
+    while pos + 12 <= len(data):
+        length = struct.unpack_from(">I", data, pos)[0]
+        end = pos + 12 + length
+        require(end <= len(data), "COGNITION_NATIVE_PNG_TRUNCATED")
+        kind = data[pos + 4:pos + 8]
+        body = data[pos + 8:end - 4]
+        crc = struct.unpack_from(">I", data, end - 4)[0]
+        require(zlib.crc32(kind + body) == crc, "COGNITION_NATIVE_PNG_CRC")
+        pos = end
+        if phase == "HEADER":
+            require(kind == b"IHDR" and length == 13, "COGNITION_NATIVE_PNG_HEADER")
+            w, h, depth, color, comp, filt, interlace = struct.unpack(">IIBBBBB", body)
+            require(0 < w <= 8192 and 0 < h <= 8192 and depth == 8 and color in (2, 6)
+                    and (comp, filt, interlace) == (0, 0, 0), "COGNITION_NATIVE_PNG_VARIANT")
+            dimensions = [w, h]
+            channels = 3 if color == 2 else 4
+            require(h * (1 + channels * w) <= 64 * 1024 * 1024, "COGNITION_NATIVE_PNG_LIMIT")
+            phase = "BEFORE_IDAT"
+        elif kind == b"IDAT":
+            require(phase in ("BEFORE_IDAT", "IDAT"), "COGNITION_NATIVE_PNG_IDAT_ORDER")
+            idat.append(body)
+            phase = "IDAT"
+        elif kind == b"IEND":
+            require(length == 0 and pos == len(data) and idat, "COGNITION_NATIVE_PNG_END")
+            phase = "DONE"
+            break
+        else:
+            require(kind != b"IHDR" and len(kind) == 4 and
+                    (kind[0] & 32 or (kind == b"PLTE" and phase == "BEFORE_IDAT")),
+                    "COGNITION_NATIVE_PNG_CRITICAL_CHUNK")
+            if phase == "IDAT":
+                phase = "AFTER_IDAT"
+    require(phase == "DONE", "COGNITION_NATIVE_PNG_END")
+    stride = 1 + dimensions[0] * channels
+    expected = stride * dimensions[1]
+    decoder = zlib.decompressobj()
+    try:
+        scanlines = decoder.decompress(b"".join(idat), expected + 1)
+    except zlib.error as exc:
+        raise ValueError("COGNITION_NATIVE_PNG_ZLIB") from exc
+    require(len(scanlines) == expected and decoder.eof and not decoder.unused_data
+            and not decoder.unconsumed_tail, "COGNITION_NATIVE_PNG_SCANLINES")
+    require(all(scanlines[i] <= 4 for i in range(0, expected, stride)),
+            "COGNITION_NATIVE_PNG_FILTER")
+    return dimensions
+
+
 def seal_payload(x):
     return {"payload": deepcopy(x), "sha256": digest(x)}
 
@@ -191,25 +305,19 @@ def render_candidate(spec, references, prepared, out_png, out_receipt, previous_
     receipt = json.loads(Path(out_receipt).read_text())
     return bind_render(prepared,png,receipt)
 
-def assess(prepared, candidate, png, receipt, review, previous=None):
-    """Semantic observations from the authorized judge; deterministic validation only."""
-    p = unseal(prepared); c = unseal(candidate); ctx = p["context"]
-    require(bind_render(prepared,png,receipt)==candidate, "COGNITION_CANDIDATE_CHANGED")
-    exact(review, ("schema","candidate_sha256","candidate_envelope_sha256","criteria","comparison"),
-          "COGNITION_REVIEW_SCHEMA")
-    require(review["schema"]==VERSION and review["candidate_sha256"]==c["candidate_sha256"]
-            and review["candidate_envelope_sha256"]==candidate["sha256"], "COGNITION_REVIEW_BINDING")
-    exact(review["criteria"], QUESTIONS, "COGNITION_REVIEW_COVERAGE")
+def validate_visual_findings(criteria, candidate_sha256, receipt_sha256, references):
+    """Shared visual finding validator; no inference or publication authority."""
+    exact(criteria, QUESTIONS, "COGNITION_REVIEW_COVERAGE")
     defects = []
-    for dimension, finding in review["criteria"].items():
+    for dimension, finding in criteria.items():
         exact(finding, ("status","observation","region","cause","confidence","correction","evidence_refs"),
               "COGNITION_FINDING_SCHEMA")
         require(finding["status"] in ("PASS","DEFECT","UNVERIFIED") and note(finding["observation"])
                 and note(finding["region"]) and isinstance(finding["evidence_refs"],list)
                 and all(hash_ok(x) for x in finding["evidence_refs"])
                 and len(set(finding["evidence_refs"]))==len(finding["evidence_refs"])
-                and c["candidate_sha256"] in finding["evidence_refs"]
-                and set(finding["evidence_refs"]) <= {c["candidate_sha256"],c["receipt_sha256"],*[r["sha256"] for r in ctx["references"]]},
+                and candidate_sha256 in finding["evidence_refs"]
+                and set(finding["evidence_refs"]) <= {candidate_sha256,receipt_sha256,*[r["sha256"] for r in references]},
                 "COGNITION_FINDING_EVIDENCE")
         if finding["status"] != "PASS":
             require(finding["cause"] in ("DESIGN","RENDER","TRANSPORT","REFERENCE","CONTRACT","UNKNOWN")
@@ -221,10 +329,22 @@ def assess(prepared, candidate, png, receipt, review, previous=None):
         else:
             require(finding["cause"] is None and finding["confidence"] is None and finding["correction"] is None,
                     "COGNITION_PASS_HAS_DEFECT")
-    ref = review["criteria"]["REFERENCE_FIDELITY"]
+    ref = criteria["REFERENCE_FIDELITY"]
     if ref["status"]=="PASS":
-        require(any(r["sha256"] in ref["evidence_refs"] and r["sha256"]!=c["candidate_sha256"] for r in ctx["references"]),
+        require(any(r["sha256"] in ref["evidence_refs"] and r["sha256"]!=candidate_sha256 for r in references),
                 "COGNITION_REFERENCE_UNVERIFIED")
+    return defects
+
+
+def assess(prepared, candidate, png, receipt, review, previous=None):
+    """Semantic observations from the authorized judge; deterministic validation only."""
+    p = unseal(prepared); c = unseal(candidate); ctx = p["context"]
+    require(bind_render(prepared,png,receipt)==candidate, "COGNITION_CANDIDATE_CHANGED")
+    exact(review, ("schema","candidate_sha256","candidate_envelope_sha256","criteria","comparison"),
+          "COGNITION_REVIEW_SCHEMA")
+    require(review["schema"]==VERSION and review["candidate_sha256"]==c["candidate_sha256"]
+            and review["candidate_envelope_sha256"]==candidate["sha256"], "COGNITION_REVIEW_BINDING")
+    defects = validate_visual_findings(review["criteria"], c["candidate_sha256"], c["receipt_sha256"], ctx["references"])
     if previous is None:
         require(c["attempt"]==1 and review["comparison"] is None,"COGNITION_COMPARISON_REQUIRED")
     else:

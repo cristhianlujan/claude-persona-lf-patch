@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-profile-renewal-hook-v1",
+  "paths": {
+    "scripts/lf_profile_renewal.py": "RUNTIME_TESTING",
+    "scripts/lf_profile_update_run.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_update_continuity/test_renewal.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-renewal-hook-v1.json": "CHANGESET_MANIFEST"
+  }
+}
