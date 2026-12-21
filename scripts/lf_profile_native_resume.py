@@ -1569,7 +1569,8 @@ def require_step50_verified_effect_shape(target_path, profile_output, prepare_re
     # the completed Step20/Step30 Train before it records execute_profile.
 
 
-def run_bound_validator(target_path, profile_code, profile_output, evidence_manifest=None):
+def run_bound_validator(target_path, profile_code, profile_output, evidence_manifest=None,
+                        *, execution_id=None, source_readers=None):
     """Run only the validator declared by the exact profile runtime binding."""
     source_path = PurePosixPath(target_path)
     slug = source_path.parts[1]
@@ -1650,6 +1651,13 @@ def run_bound_validator(target_path, profile_code, profile_output, evidence_mani
         "raw_output_ref": raw_path.relative_to(repo_root).as_posix(),
         "raw_output_sha256": hashlib.sha256(raw_bytes).hexdigest(),
     }
+    # Reader capabilities belong to the admitted owning session. Never obtain
+    # them or an external reference allowlist from a candidate or an Issue.
+    if source_readers and execution_id and evidence_manifest is None:
+        from scripts.lf_profile_native_context import resolved_evidence
+        refs = [row["source_ref"] for row in profile_output.get("evidence_map", [])
+                if isinstance(row, dict) and isinstance(row.get("source_ref"), str)]
+        evidence_manifest = resolved_evidence(execution_id, refs, **source_readers) or None
     attach_bound_evidence_manifest(repo_root, packet, evidence_manifest)
     packet_path = repo_root / "profile-native-validation-binding.json"
     packet_path.write_text(

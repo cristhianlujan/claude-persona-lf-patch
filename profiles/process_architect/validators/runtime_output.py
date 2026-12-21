@@ -1,4 +1,5 @@
 """Native adapter. The pack remains the authority for shape, graph and sources."""
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -29,7 +30,7 @@ def normalized(text):
     return " ".join("".join(c for c in decomposed if not unicodedata.combining(c)).split())
 
 
-def grounded_issues(payload):
+def grounded_issues(payload, sources):
     """Check explicit conflicts in resolved versioned inputs. Never grant authority."""
     if payload["status"] != "READY_FOR_REVIEW":
         return
@@ -38,11 +39,15 @@ def grounded_issues(payload):
     names = {e["source_ref"].partition("#")[0] for e in payload["evidence_map"]}
     for name in sorted(names):
         if "://" in name:
-            continue
-        path = (root / name).resolve()
-        if not path.is_relative_to(root) or path.suffix != ".json" or not path.is_file():
-            continue
-        source = json.loads(path.read_text(encoding="utf-8"))
+            try:
+                source = json.loads(sources[name]["content"])
+            except (KeyError, ValueError):
+                continue
+        else:
+            path = (root / name).resolve()
+            if not path.is_relative_to(root) or path.suffix != ".json" or not path.is_file():
+                continue
+            source = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(source, dict) or not source.get("source_revision"):
             continue
         owner = source.get("owner_role")
@@ -87,12 +92,16 @@ def grounded_issues(payload):
                     and re.search(r"repetid|duplicad|invalid|formato incorrecto", clause)):
                 yield "INVALID_INPUT_EFFECT_CONFLICT:" + name
 
-def validate(payload):
+def validate(payload, *, resolved_source_refs=None):
     errors = list(text_issues(payload))
     try:
-        errors.extend(_pack["validate"](payload))
+        sources = {ref: row for ref, row in (resolved_source_refs or {}).items()
+                   if isinstance(row, dict) and isinstance(row.get("content"), str)
+                   and row["content"].strip()
+                   and hashlib.sha256(row["content"].encode()).hexdigest() == row.get("sha256")}
+        errors.extend(_pack["validate"](payload, resolved_source_refs=sources))
         if not errors:
-            errors.extend(grounded_issues(payload))
+            errors.extend(grounded_issues(payload, sources))
     except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
         errors.append(f"PACK_VALIDATION_FAILED:{type(exc).__name__}")
     return {"status": "FAIL" if errors else "PASS", "valid": not errors, "errors": errors}
@@ -115,8 +124,15 @@ def evaluate(payload, gate):
 
 if __name__ == "__main__":
     try:
-        result = validate(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")))
-    except (IndexError, OSError, ValueError, RecursionError) as exc:
+        if len(sys.argv) > 1:
+            result = validate(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")))
+        else:
+            data = json.load(sys.stdin)
+            if isinstance(data, dict) and set(data) == {"candidate", "evidence_manifest"}:
+                result = validate(data["candidate"], resolved_source_refs=data["evidence_manifest"])
+            else:
+                result = validate(data)
+    except (IndexError, OSError, ValueError, TypeError, AttributeError, RecursionError) as exc:
         result = {"status": "FAIL", "valid": False, "errors": [type(exc).__name__]}
     print(json.dumps(result))
     sys.exit(0 if result["valid"] else 1)
