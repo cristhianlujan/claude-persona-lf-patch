@@ -2768,6 +2768,10 @@ class P5RunTest(unittest.TestCase):
         snapshot,sha=official.load()
         roles=official.palette(snapshot)
         prompts={}
+        # A client piece has to name the client in its texts (official route check).
+        client_answers=copy.deepcopy(a)
+        for k in ("COPY","LANGUAGE_REVIEW"):
+            client_answers[k]["copy"]["body"]="Personal del Colegio Alto Huarango: "+a[k]["copy"]["body"]
         for code in (None,"SIM-ALTO-HUARANGO"):
             s=run.start(REQUEST,prior_families=["BANDS","EDITORIAL"],official=True,client_code=code)
             self.assertEqual(s["schema"],run.OFFICIAL_STATE)
@@ -2796,15 +2800,16 @@ class P5RunTest(unittest.TestCase):
                 pending=run.replay(s); self.assertEqual(pending["stage"],stage)
                 if stage=="STRATEGY" and code is not None:
                     self.assertIn("company.client",pending["request"]["payload"]["instruction"])
-                r=copy.deepcopy(a[stage]); r["request_sha256"]=pending["request"]["sha256"]
+                r=copy.deepcopy(client_answers[stage] if code else a[stage]); r["request_sha256"]=pending["request"]["sha256"]
                 run.answer(s,r)
             out=run.replay(s); self.assertEqual(out["stage"],"IMAGE_PROMPT")
             prompts[code]=out["result"]["payload"]["prompt"]
             self.assertIn("#081631",prompts[code])
             self.assertNotIn("#0F1E2E",prompts[code])
             self.assertEqual(out["result"]["payload"]["logo_attachment"]["file_id"],snapshot["sources"]["brand_logo"]["value"]["file_id"])
-        # The two cases share the identity; the client only changes the texts' context.
-        self.assertEqual(prompts[None],prompts["SIM-ALTO-HUARANGO"])
+        # The two cases share the identity; only the client's texts differ.
+        self.assertIn("Colegio Alto Huarango",prompts["SIM-ALTO-HUARANGO"])
+        self.assertNotIn("Colegio Alto Huarango",prompts[None])
         # A hand-edited snapshot is refused, and a run started on one snapshot cannot replay on another.
         raw=_json.loads((run.ROOT/official.SNAPSHOT_PATH).read_text(encoding="utf-8"))
         bad=copy.deepcopy(raw); bad["sources"]["identity_approved"]["value"][0]["value"]=False
@@ -2820,12 +2825,91 @@ class P5RunTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"OFFICIAL_CLIENT_NOT_FOUND"): run.start(REQUEST,prior_families=[],official=True,client_code="SIM-NO-EXISTE")
         with self.assertRaisesRegex(ValueError,"P5_CLIENT_NEEDS_OFFICIAL_SOURCES"): run.start(REQUEST,prior_families=[],client_code="SIM-ALTO-HUARANGO")
         # The native session takes the client the same way.
-        def consume(pending):
-            r=copy.deepcopy(a[pending["stage"]]);r["request_sha256"]=pending["request"]["sha256"];return r
-        out,rc=run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True,client_code="SIM-ALTO-HUARANGO")
+        def consume(pending, answers=a):
+            r=copy.deepcopy(answers[pending["stage"]]);r["request_sha256"]=pending["request"]["sha256"];return r
+        out,rc=run_native_chat_session(REQUEST,consume_stage=lambda p: consume(p, client_answers),stop_before_image=True,client_code="SIM-ALTO-HUARANGO")
         self.assertEqual((rc,out["status"],out["state"]["client_code"]),(0,"IMAGE_PROMPT_READY","SIM-ALTO-HUARANGO"))
         out,rc=run_native_chat_session(REQUEST,consume_stage=consume,stop_before_image=True,official=False)
         self.assertEqual(out["state"]["schema"],run.COMPOSITION_STATE)
+
+    def test_official_campaign_rules_and_creative_checks(self):
+        """Coral and lime approved with their rules (simulated post-approval export) and the creative's new checks."""
+        import json as _json
+        import saly_p5_official_sources_v1 as official
+        import saly_p5_executor_v1 as executor
+        from unittest.mock import patch
+        a,_=self.composition_answers()
+        snapshot,sha=official.load()
+        # 1. Today's export: coral and lime are still candidates; coral stays out and nothing changes.
+        s=run.start(REQUEST,prior_families=[],official=True)
+        ident=run.chain_packet(s)["payload"]["identity"]
+        self.assertNotIn("coral",ident["colors"]); self.assertNotIn("campaign_rules",ident)
+        self.assertIn("lime",ident["official_sources"]["pending_roles"])
+        # 2. The export as the approval migration leaves it: latest version APPROVED and ACTIVE, with its rule.
+        rule={"scope":"PUBLICIDAD_CAMPANA","semantic_role":"Acento de prueba.","allowed_usage":["Palabra sobre navy"],
+              "blocked_usage":["CTA o botón de acción"],"text_on":["candidate.saly_ds_v1.color.ink.navy.900"],
+              "text_over_it":["candidate.saly_ds_v1.color.ink.navy.900"],"meaningful_graphic_on":["candidate.saly_ds_v1.color.ink.navy.900"],
+              "max_area_pct":10,"combined_max_area_pct":15,"creative_freedom":["Si lo usa, dónde y cuánto"],
+              "when_to_use":"Para resaltar lo clave.","rule_text":"Regla de prueba: texto solo sobre navy."}
+        post=copy.deepcopy(snapshot)
+        for row in post["sources"]["identity_pending"]["value"]:
+            if row["code"] in official.CAMPAIGN_CODES:
+                row.update(status="ACTIVE",approval="APPROVED",version=2,usage_rule=copy.deepcopy(rule))
+                post["sources"]["identity_approved"]["value"].append({"code":row["code"],"family":"COLOR","version":2,"channel":"GLOBAL","value":row["value"]})
+        post["sources"]["identity_approved"]["value"].sort(key=lambda r:r["code"])
+        for n in ("identity_pending","identity_approved"):
+            post["sources"][n]["jsonb_md5"]=official._digest(post["sources"][n]["value"])
+        official.validate_snapshot(post)
+        bad=copy.deepcopy(post); bad["sources"]["identity_pending"]["value"][0]["usage_rule"]["max_area_pct"]=0
+        bad["sources"]["identity_pending"]["jsonb_md5"]=official._digest(bad["sources"]["identity_pending"]["value"])
+        with self.assertRaisesRegex(ValueError,"OFFICIAL_USAGE_RULE"): official.validate_snapshot(bad)
+        with patch.object(official,"load",return_value=(post,"f"*64)):
+            s=run.start(REQUEST,prior_families=[],official=True,client_code="SIM-ALTO-HUARANGO")
+            ident=run.chain_packet(s)["payload"]["identity"]
+            self.assertEqual((ident["colors"]["coral"],ident["colors"]["lime"]),("#F26B52","#B8F227"))
+            self.assertEqual(sorted(ident["campaign_rules"]),["coral","lime"])
+            self.assertNotIn("lime",ident["official_sources"]["pending_roles"])
+            self.assertNotIn("lime",ident["art_direction"]["cta_accent_roles"])
+            self.assertEqual(ident["constraints"]["cta_blocked_roles"],["coral","lime"])
+            answers=copy.deepcopy(a)
+            for k in ("COPY","LANGUAGE_REVIEW"):
+                answers[k]["copy"]["body"]="Personal del Colegio Alto Huarango: "+a[k]["copy"]["body"]
+            for stage in ("COPY","LANGUAGE_REVIEW","STRATEGY","ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT"):
+                pending=run.replay(s); self.assertEqual(pending["stage"],stage)
+                r=copy.deepcopy(answers[stage]); r["request_sha256"]=pending["request"]["sha256"]; run.answer(s,r)
+            judge=run.replay(s)
+            self.assertEqual(judge["stage"],"SPECIALIZED_REVIEW")
+            jp=judge["request"]["payload"]
+            # 3. The judge receives the craft sources, the plan's declared use and the campaign rules.
+            self.assertEqual([x["id"] for x in jp["knowledge"]["sources"]],[x["id"] for x in run.replay({**copy.deepcopy(s),"attempts":[]})["request"]["payload"]["knowledge"]["sources"]])
+            self.assertIn("declared_source_use",jp)
+            self.assertIn("campaign_rules",jp["identity"]); self.assertIn("identity.campaign_rules",jp["instruction"])
+            # 4. Coral or lime in the CTA is refused by code.
+            lime_cta=copy.deepcopy(s); lime_cta["attempts"]=[]
+            art=copy.deepcopy(answers["ART_BLUEPRINT"])
+            for row in art["layers"]:
+                if row["kind"]=="cta":
+                    row["cta_treatment"]={"mode":"ACCENT_FILLED","radius_px":20,"padding_x_px":24,"stroke_px":0}
+                    row["color_roles"]=["lime","ink"]
+            art["request_sha256"]=run.replay(lime_cta)["request"]["sha256"]
+            with self.assertRaisesRegex(ValueError,"P5_CTA_BLOCKED_COLOR_ROLE"): run.answer(lime_cta,art)
+        # 5. A company claim with a figure the company data does not have is refused; so is a client piece that never names the client.
+        s=run.start(REQUEST,prior_families=[],official=True,client_code="SIM-ALTO-HUARANGO")
+        invented=copy.deepcopy(a["COPY"]); invented["copy"]["body"]="Personal del Colegio Alto Huarango: "+invented["copy"]["body"]
+        invented["claims"].append({"claim":"El colegio paga el 100% de la comisión.","source":"company"})
+        invented["request_sha256"]=run.replay(s)["request"]["sha256"]
+        with self.assertRaisesRegex(ValueError,"P5_COMPANY_CLAIM_FIGURE_NOT_IN_SOURCE"): run.answer(copy.deepcopy(s),invented)
+        unnamed=copy.deepcopy(a["COPY"]); unnamed["request_sha256"]=run.replay(s)["request"]["sha256"]
+        with self.assertRaisesRegex(ValueError,"P5_CLIENT_NOT_USED_IN_COPY"): run.answer(copy.deepcopy(s),unnamed)
+        # 6. At the image limit the best attempt comes back, never as accepted.
+        def row(n_open):
+            crit={k:{"status":"PASS","region":"r","observation":"o","correction":None} for k in ("A","B","C")}
+            for k in list(crit)[:n_open]: crit[k].update(status="DEFECT",correction="corregir")
+            return {"qa_receipt":{"sha256":str(n_open)*64,"payload":{"review":{"criteria":crit}}}}
+        best=executor.best_image_attempt([row(2),row(1),row(3)],[b"x",b"y",b"z"])
+        self.assertEqual((best["attempt"],best["accepted"],best["status"]),(2,False,"NOT_ACCEPTED_BEST_OF_LIMIT"))
+        self.assertEqual(list(best["open_findings"]),["A"])
+        print("SALY_V5_CAMPAIGN_RULES_AND_CHECKS: PASS; CORAL_LIME_WITH_RULES; JUDGE_SEES_SOURCES; CTA_BLOCKED; FIGURE_CHECK; CLIENT_NAMED; BEST_ATTEMPT")
 
     def test_negative_advertising_copy_examples(self):
         """Negative commercial examples, anchored to the actual text; no artistic quota."""

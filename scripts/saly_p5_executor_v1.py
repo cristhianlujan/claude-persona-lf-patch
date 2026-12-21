@@ -501,6 +501,26 @@ def chat_render_correction_prompt(base_prompt, receipt):
     return chain.seal(payload)
 
 
+def best_image_attempt(history, attempts_bytes):
+    """At the image limit, hand back the attempt with the fewest open findings; never as accepted."""
+    chain.require(len(history) == len(attempts_bytes) and history, "P5_BEST_ATTEMPT_HISTORY")
+    def open_findings(row):
+        criteria = row["qa_receipt"]["payload"]["review"]["criteria"]
+        return sorted(k for k, v in criteria.items() if v["status"] != "PASS")
+    scored = [(len(open_findings(row)), i) for i, row in enumerate(history)]
+    _, best = min(scored)
+    row = history[best]
+    criteria = row["qa_receipt"]["payload"]["review"]["criteria"]
+    return {"status": "NOT_ACCEPTED_BEST_OF_LIMIT", "attempt": best + 1, "attempts": len(history),
+            "qa_sha256": row["qa_receipt"]["sha256"],
+            "final_image_sha256": hashlib.sha256(attempts_bytes[best]).hexdigest(),
+            "final_image_bytes": attempts_bytes[best],
+            "open_findings": {k: {"status": criteria[k]["status"], "region": criteria[k]["region"],
+                                  "observation": criteria[k]["observation"], "correction": criteria[k]["correction"]}
+                              for k in open_findings(row)},
+            "accepted": False, "effect_authority": False}
+
+
 def chat_return_to_art(state, receipt):
     """Reopen only art: preserve approved copy, strategy, sources and session budget."""
     chain.require(state["schema"] in chain.COMPOSITION_STATES and
@@ -715,6 +735,7 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             return result("IMAGE_PROMPT_READY", image_prompt=prompt), 0
 
         prior = None
+        attempts_bytes = []
         for attempt in range(1, MAX_ATTEMPTS + 1):
             render_correction = (enhanced and prior is not None
                                  and chat_image_recovery_route(prior) == "CORRECT_RENDER")
@@ -747,6 +768,7 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             if enhanced:
                 row["creative_state"]=deepcopy(state)
             history.append(row)
+            attempts_bytes.append(final_bytes)
             qa_event.update(qa_sha256=receipt["sha256"], state=receipt["payload"]["state"])
             if receipt["payload"]["state"] == "REVIEW_ACCEPTED_CANDIDATE":
                 delivery = prepare_chat_delivery(sid, state, trace, history, source_bytes, final_bytes)
@@ -770,7 +792,8 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                     chain.require(new_prompt["payload"]["prompt"] != prompt["payload"]["prompt"],
                                   "P5_CHAT_ART_REPLAN_UNCHANGED")
                     prompt=new_prompt
-        return result("BLOCKED", code="P5_NATIVE_IMAGE_BUDGET_EXHAUSTED"), 1
+        return result("BLOCKED", code="P5_NATIVE_IMAGE_BUDGET_EXHAUSTED",
+                      best_attempt=best_image_attempt(history, attempts_bytes)), 1
     except (ValueError, KeyError, TypeError, IndexError, AttributeError, OSError) as exc:
         return result("BLOCKED", code=str(exc)), 1
 

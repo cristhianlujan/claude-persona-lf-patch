@@ -29,8 +29,9 @@ PROJECT = "SALY-001"
 SOURCE_LABEL = "SUPABASE_EXPORT_SNAPSHOT"
 PENDING = "PENDING_OWNER_APPROVAL"
 LOGO_CODE = "logo.primary.transparent"
-# Owner's choice of 21/12/2026: the approved identity plus the campaign colors. These candidate
-# rows are read from the database as they stand; approving them there is a separate step.
+# Owner's choice of 21/12/2026: the approved identity plus the campaign colors. These rows are read
+# from the database as they stand (latest version of each); once a row is APPROVED and ACTIVE its
+# role counts as approved, and the campaign colors bring their usage rule from the same row.
 PENDING_CODES = (
     "candidate.saly_p4_v046.color.campaign.coral_humano",
     "candidate.saly_p4_v046.color.campaign.lima_electrico",
@@ -63,6 +64,12 @@ ROLE_MAP = {
     "rewards_border": "candidate.saly_p4_v046.color.ecosystem.saly_rewards.border",
     "rewards_line": "candidate.saly_p4_v046.color.ecosystem.saly_rewards.border",
 }
+CAMPAIGN_CODES = {"coral": "candidate.saly_p4_v046.color.campaign.coral_humano",
+                  "lime": "candidate.saly_p4_v046.color.campaign.lima_electrico"}
+CAMPAIGN_CODES = {**CAMPAIGN_CODES, **{v: k for k, v in CAMPAIGN_CODES.items()}}
+USAGE_RULE_KEYS = {"semantic_role", "allowed_usage", "blocked_usage", "text_on", "text_over_it",
+                   "meaningful_graphic_on", "max_area_pct", "combined_max_area_pct", "creative_freedom",
+                   "when_to_use", "scope", "rule_text"}
 FONT_FAMILY_CODE = "candidate.saly_ds_v1.typography.font.family.base"
 HEX = re.compile(r"#[0-9A-Fa-f]{6}")
 
@@ -76,10 +83,12 @@ QUERIES = {
     "identity_pending": (
         "select coalesce(jsonb_agg(jsonb_build_object('code',e.code,'status',e.status,"
         "'approval',v.approval_status,'version',v.version_number,'channel',v.channel_code,"
-        "'value',v.value_json->'value') order by e.code),'[]'::jsonb)::text "
+        "'value',v.value_json->'value','usage_rule',v.metadata->'usage_rule') order by e.code),'[]'::jsonb)::text "
         "from saly.identity_elements e join saly.proyecto p on p.id=e.project_id "
         "join saly.identity_versions v on v.element_id=e.id where p.codigo='SALY-001' "
-        "and e.code = any(array[" + ",".join("'" + c + "'" for c in PENDING_CODES) + "])"),
+        "and e.code = any(array[" + ",".join("'" + c + "'" for c in PENDING_CODES) + "]) "
+        "and v.version_number=(select max(x.version_number) from saly.identity_versions x "
+        "where x.element_id=e.id and x.channel_code=v.channel_code and x.audience_code=v.audience_code)"),
     "brand_logo": (
         "select jsonb_build_object('asset_id',b.id,'code',b.code,'version_number',b.version_number,"
         "'filename',b.name,'provider',b.file_provider,'file_id',b.external_file_id,'sha256',b.sha256,"
@@ -173,7 +182,10 @@ def validate_snapshot(snapshot):
         for r in approved) and len({r["code"] for r in approved}) == len(approved), "OFFICIAL_IDENTITY_ROWS")
     pending = s["identity_pending"]["value"]
     require(isinstance(pending, list) and sorted(r.get("code") for r in pending) == sorted(PENDING_CODES) and all(
-        set(r) == {"code", "status", "approval", "version", "channel", "value"} for r in pending), "OFFICIAL_PENDING_ROWS")
+        set(r) == {"code", "status", "approval", "version", "channel", "value", "usage_rule"} for r in pending), "OFFICIAL_PENDING_ROWS")
+    for r in pending:
+        require(r["usage_rule"] is None or (r["code"] in CAMPAIGN_CODES and r["approval"] == "APPROVED"
+                and r["status"] == "ACTIVE" and _usage_rule_ok(r["usage_rule"])), "OFFICIAL_USAGE_RULE:" + r["code"])
     logo = s["brand_logo"]["value"]
     require(isinstance(logo, dict) and logo.get("code") == LOGO_CODE and logo.get("approval_status") == "APPROVED",
             "OFFICIAL_LOGO")
@@ -228,6 +240,28 @@ def _resolve(code, rows):
         return value, seen
 
 
+def _usage_rule_ok(rule):
+    return (isinstance(rule, dict) and set(rule) == USAGE_RULE_KEYS
+            and all(isinstance(rule[k], str) and rule[k].strip() for k in ("semantic_role", "when_to_use", "scope", "rule_text"))
+            and all(isinstance(rule[k], list) and rule[k] and all(isinstance(x, str) and x.strip() for x in rule[k])
+                    for k in ("allowed_usage", "blocked_usage", "text_on", "text_over_it", "meaningful_graphic_on", "creative_freedom"))
+            and all(type(rule[k]) is int and 0 < rule[k] <= 100 for k in ("max_area_pct", "combined_max_area_pct")))
+
+
+def _approved_row(row):
+    return row["approval"] == "APPROVED" and row["status"] == "ACTIVE"
+
+
+def campaign_rules(snapshot):
+    """Usage rules of the approved campaign colors, read from their own database rows."""
+    rules = {}
+    for row in snapshot["sources"]["identity_pending"]["value"]:
+        role = CAMPAIGN_CODES.get(row["code"])
+        if role and _approved_row(row) and row["usage_rule"] is not None:
+            rules[role] = {"hex": row["value"]["hex"].upper(), "code": row["code"], **deepcopy(row["usage_rule"])}
+    return rules
+
+
 def palette(snapshot):
     """Every P5 role with its hex, the element chain it came from and whether it is approved."""
     approved = snapshot["sources"]["identity_approved"]["value"]
@@ -237,7 +271,8 @@ def palette(snapshot):
         if code in pending:
             value = pending[code]["value"]
             require(isinstance(value, dict) and HEX.fullmatch(value.get("hex", "")) is not None, "OFFICIAL_PENDING_COLOR:" + code)
-            roles[role] = {"hex": value["hex"].upper(), "path": [code], "status": PENDING}
+            roles[role] = {"hex": value["hex"].upper(), "path": [code],
+                           "status": "APPROVED" if _approved_row(pending[code]) else PENDING}
         else:
             value, path = _resolve(code, approved)
             require(isinstance(value, str) and HEX.fullmatch(value) is not None, "OFFICIAL_COLOR:" + code)
@@ -273,6 +308,23 @@ def official_identity(identity, snapshot, snapshot_sha256):
         colors[role] = roles[role]["hex"]
     require(colors.get("brand") == "#00C853" and colors.get("cta") == "#008200" and colors.get("on_cta") == "#FFFFFF",
             "OFFICIAL_IDENTITY_CORE")
+    rules = campaign_rules(snapshot)
+    if rules:
+        # Approved campaign colors enter with the owner's rules (they travel in identity.campaign_rules
+        # to every stage that receives the identity); until then lime keeps its candidate role and
+        # coral stays out, as before.
+        art = result.get("art_direction")
+        require(isinstance(art, dict) and isinstance(art.get("palette_roles"), dict)
+                and isinstance(art.get("cta_accent_roles"), list), "OFFICIAL_ART_DIRECTION")
+        for role, rule in rules.items():
+            colors[role] = rule["hex"]
+            art["palette_roles"][role] = {"coral": "campaign.coral_humano", "lime": "campaign.lima_electrico"}[role]
+        # The approved rules block both colors in the CTA.
+        art["cta_accent_roles"] = [r for r in art["cta_accent_roles"] if r not in rules]
+        require(art["cta_accent_roles"], "OFFICIAL_CTA_ACCENT_EMPTY")
+        result["campaign_rules"] = {role: {k: v for k, v in rule.items() if k != "code"} for role, rule in rules.items()}
+        result["constraints"] = {**result.get("constraints", {}),
+                                 "cta_blocked_roles": sorted(rules)}
     result["font_family"] = fonts["family"]
     result["font_weights"] = fonts["weights"]
     result["source"] = SOURCE_LABEL

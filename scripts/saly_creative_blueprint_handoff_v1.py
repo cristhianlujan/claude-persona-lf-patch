@@ -978,6 +978,20 @@ def request_blueprint_review(artifact, *, attempt_context=None, specialized=Fals
             payload["instruction"] += "\n" + effective["cta_treatment_contract"]["instruction"] + "\nEvalúa ADVERTISING_CTA contra este contrato explícito actual; no contra el límite histórico de radio 14px. Valida pertinencia, contraste previsto y consistencia del tratamiento."
     else:
         require("anti_pattern_ai" not in p.get("effective_request", {}).get("payload", {}), "ANTI_AI_SPECIALIZED_REVIEW_REQUIRED")
+    effective = p.get("effective_request", {}).get("payload", {})
+    vision = p["art_response"].get("artistic_vision")
+    # Official sources only (V5): pinned earlier runs keep their exact review packet.
+    official = p["identity"].get("source") == "SUPABASE_EXPORT_SNAPSHOT"
+    if official and specialized and "knowledge" in effective and isinstance(vision, dict) and "source_use" in vision:
+        # The judge sees the same craft sources the plan was built with, and what the plan says it used.
+        payload["knowledge"] = deepcopy(effective["knowledge"])
+        payload["declared_source_use"] = deepcopy(vision["source_use"])
+        payload["instruction"] += ("\nContrasta el plano con knowledge, las fuentes de oficio con que se armó: lo declarado "
+            "como APLICA en declared_source_use debe verse en las capas, y cada NO APLICA debe tener una razón ligada a este "
+            "brief. Si varias fuentes quedan en NO APLICA con razones genéricas, ADJUST con la capa y la acción.")
+    if "campaign_rules" in p["identity"]:
+        payload["instruction"] += ("\nSi el plano usa coral o lima, verifícalos contra identity.campaign_rules (rol, texto solo "
+            "sobre navy, topes de área y usos bloqueados). Lo que esas reglas dejan al creativo no es defecto.")
     if "composition_check" in p:
         require(specialized,"ART_COMPOSITION_SPECIALIZED_REVIEW_REQUIRED")
         if "advertising_palette" in p["identity"]:

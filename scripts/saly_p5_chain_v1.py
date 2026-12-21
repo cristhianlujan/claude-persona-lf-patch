@@ -140,6 +140,46 @@ def chain_packet(state):
     return builder(order, identity, flexible_copy=True) if state["schema"] == FLEX_COPY_STATE else builder(order, identity)
 
 
+def _fold_text(text):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+
+
+def check_official_copy(company, copy_response):
+    """Official route: facts cited from the company must exist there, and a client piece names the client."""
+    from saly_copywriter_v1 import FIGURE
+    require(isinstance(company, dict), "P5_OFFICIAL_COMPANY_MISSING")
+    def texts(fields, skip=()):
+        return [f["statement"] for code, rows in (fields or {}).items() if code not in skip
+                for f in rows if isinstance(f, dict) and isinstance(f.get("statement"), str)]
+    profile_fields = (company.get("profile") or {}).get("fields")
+    client_fields = (company.get("client") or {}).get("fields")
+    support = re.sub(r"\s+", "", " ".join(texts(profile_fields, ("AFIRMACIONES_PROHIBIDAS",)) + texts(client_fields)))
+    for claim in copy_response["claims"]:
+        if claim["source"] != "company":
+            continue
+        # Figures (amounts, percentages) in a company claim must appear in what the company data
+        # affirms; the profile's prohibited claims never count as support.
+        for figure in re.findall(FIGURE, claim["claim"]):
+            fig = re.sub(r"\s+", "", figure)
+            require(fig and fig in support, "P5_COMPANY_CLAIM_FIGURE_NOT_IN_SOURCE:" + fig)
+    client = company.get("client")
+    if client:
+        names = [f["statement"] for f in client["fields"].get("NOMBRE_COMERCIAL", []) if f.get("statement")]
+        written = _fold_text(" ".join(copy_response["copy"].values()))
+        require(names and any(_fold_text(n) in written for n in names), "P5_CLIENT_NOT_USED_IN_COPY")
+
+
+def check_cta_blocked_roles(identity, art_response):
+    """Approved campaign rules: coral and lime never color the CTA."""
+    blocked = set(identity.get("constraints", {}).get("cta_blocked_roles") or ())
+    if not blocked:
+        return
+    for layer in art_response["layers"]:
+        if layer.get("kind") == "cta":
+            require(not blocked.intersection(layer.get("color_roles") or ()), "P5_CTA_BLOCKED_COLOR_ROLE")
+
+
 def _copy_correction_packet(cr, history):
     if not history:
         return None
@@ -287,6 +327,8 @@ def replay(state):
     if chosen is not None:
         from saly_creative_situations_v1 import accept_headline_from_situation
         accept_headline_from_situation(a["copy_response"]["copy"]["headline"], chosen, sit_bank)
+    if state["schema"] == OFFICIAL_STATE:
+        check_official_copy(identity.get("company"), a["copy_response"])
     lr = language_review_packet(cr, written)
     if "language_review_response" not in a:
         return {"stage": "LANGUAGE_REVIEW", "request": lr, **sit_extra("LANGUAGE_REVIEW")}
@@ -317,6 +359,7 @@ def replay(state):
     history, cycle = [], None
     for i, row in enumerate(state["attempts"]):
         art = accept_blueprint(blueprint, row["art_response"], strategy, identity)
+        check_cta_blocked_roles(identity, row["art_response"])
         if chosen is not None:
             _sit()["check_cta_and_legal"](row["art_response"])
         if "review_response" not in row:

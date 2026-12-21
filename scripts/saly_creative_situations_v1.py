@@ -293,7 +293,8 @@ def check_judge_copy_return(ret, review_response, art_response):
 
 # --- CTA and legal (owner, 19/12/2026, run 03: the CTA got lost; the legal looked like the body) ---
 # Brand direction (design tokens v0.4.9): CTA lime with navy text, or action green with white text.
-CTA_BUTTON_MODES = ("FILLED", "ACCENT_FILLED")
+# Owner, 21/12/2026: CTA variety, drawn button included (solid, accent or outline); text alone stays out (run 03).
+CTA_BUTTON_MODES = ("FILLED", "ACCENT_FILLED", "OUTLINE")
 CTA_AND_LEGAL = """La acción va como botón: cta_treatment FILLED (verde acción con texto blanco) o ACCENT_FILLED (lima con texto navy), según la dirección de marca; nunca solo texto (EDITORIAL).
 La condición legal (helper) va más chica que el cuerpo y sin más peso que el cuerpo: es la letra legal, no otro párrafo."""
 

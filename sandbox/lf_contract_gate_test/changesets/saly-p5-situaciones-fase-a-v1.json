@@ -4,15 +4,22 @@
     ".github/workflows/saly-p5-executor-pg17.yml": "WORKFLOW",
     "sandbox/lf_contract_gate_test/changesets/saly-p5-situaciones-fase-a-v1.json": "CHANGESET_MANIFEST",
     "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py": "SERVICE_RUNTIME",
+    "sandbox_runs/saly_v04_final/saly_p5_official_sources_v1.json": "RUNTIME_TESTING",
     "sandbox_runs/saly_v04_final/saly_p5_situation_bank_v1.json": "RUNTIME_TESTING",
     "scripts/saly_creative_blueprint_handoff_v1.py": "SERVICE_RUNTIME",
     "scripts/saly_creative_cognition_v44.py": "SERVICE_RUNTIME",
     "scripts/saly_creative_situations_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_language_review_v1.py": "SERVICE_RUNTIME",
     "scripts/saly_p5_chain_v1.py": "SERVICE_RUNTIME",
     "scripts/saly_p5_executor_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_p5_official_sources_v1.py": "SERVICE_RUNTIME",
     "scripts/saly_visual_director_v44.py": "SERVICE_RUNTIME",
     "scripts/test_saly_creative_situations_v1.py": "RUNTIME_TESTING",
     "scripts/test_saly_p5_chain_v1.py": "RUNTIME_TESTING",
-    "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME"
+    "skills/creative_factory/SKILL.md": "SERVICE_RUNTIME",
+    "supabase/migrations/20261221220000_lf_saly_approve_campaign_coral_lima_v1.sql": "MIGRATION",
+    "supabase/migrations/20261221230000_lf_saly_campaign_moments_and_commission_v1.sql": "MIGRATION",
+    "supabase/tests/saly_approve_campaign_coral_lima_v1_rollback.sql": "RUNTIME_TESTING",
+    "supabase/tests/saly_campaign_moments_and_commission_v1_rollback.sql": "RUNTIME_TESTING"
   }
 }

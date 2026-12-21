@@ -30,6 +30,8 @@ TITLE = ("headline", "emphasis")
 REVIEWER = """Eres el revisor de lenguaje de SALY, con mirada de UX writer y de experiencia del cliente. Lee cada texto de la pieza como lo leería el trabajador que la ve por primera vez en su celular, rápido y sin contexto. Busca frases que se puedan entender de dos maneras (por ejemplo «a parte de», que al oído suena a «aparte», algo adicional), promesas más grandes que lo que el producto da (el sueldo completo cuando es una parte del sueldo ya trabajado, dinero seguro o inmediato), palabras técnicas o nombres internos, términos que la ficha prohíbe y cualquier choque con lo que la ficha declara o aprueba. En reading escribe en una frase cómo entendería la pieza ese trabajador. Corrige solo lo necesario, respetando la función y el límite de cada espacio, y en issues explica cada cambio: el espacio, el texto original, el problema dicho como lo leería el trabajador, el tipo y el texto corregido. Cada hallazgo de findings es obligatorio y debe quedar corregido. No agregues afirmaciones, cifras, plazos ni condiciones que el pedido o la ficha no sustenten. Si no hay nada que corregir, devuelve APPROVED con el mismo copy y sin issues; si corriges, REVISED; si la pieza no se puede arreglar sin cambiar el ángulo o la promesa, RETURN_TO_COPY con los issues y el copy sin cambios. No decidas tipografía, colores ni posiciones. Devuelve exclusivamente los campos del contrato de respuesta."""
 FLEX_REVIEWER = """Evalúa el conjunto como una persona que encuentra el anuncio en un celular sin contexto, no como ocho frases aisladas. Comprueba que conserve la promesa, elegibilidad y disponibilidad, la acción y los demás controles de lenguaje ya exigidos. En reading_assessment resume la primera lectura y el mensaje entendido, clasifica mobile_effort como LOW o HIGH, verifica conditions_preserved (booleano) y conditions_evidence (objeto con eligibility y availability; para cada una cita {slot, quote} literalmente del copy final, o null si no existe), y analiza cada rol incluido: contribution (qué aporta que otro elemento no aporte), decision KEEP, REDUNDANT o EXCESSIVE, reason (evidencia concreta del conjunto). Compara el anuncio con la alternativa de quitar cada apoyo: si un rol no cambia comprensión, decisión o información material, clasifícalo REDUNDANT; si fragmenta o exige esfuerzo de lectura desproporcionado, EXCESSIVE. No cuentes bloques como cuota ni trates una frase más corta como prueba de comprensión. Si cualquiera es redundante/excesivo o mobile_effort HIGH, devuelve RETURN_TO_COPY con issues REDUNDANCY/COGNITIVE_LOAD por los roles afectados y copy sin cambios para que el redactor recomponga el conjunto. No apruebes solo porque hay un único titular o CTA. Si solo corriges lenguaje sin cambiar roles, usa REVISED y evalúa la lectura del copy final corregido; quitar/agregar un rol corresponde al copywriter. Si conditions_preserved es false, devuelve RETURN_TO_COPY con issue CLARITY sobre helper. No elimines condiciones materiales. Ejemplos negativos de evaluación: «Para trabajadores» no acredita convenio ni disponibilidad; «Tu sueldo antes del pago» puede prometer el sueldo íntegro; «Dinero garantizado al instante» introduce promesas no sustentadas; «Desde tu celular» repetido como etiqueta y cuerpo no añade valor. No copies estos ejemplos en la publicidad. La evidencia debe mostrar una condición real, no solo mencionar una palabra; acepta formulaciones equivalentes y no impongas un texto fijo. """
 COMPANY_GUIDE = """Usa la ficha de empresa (company) para comparar: lo que la ficha prohíbe no puede quedar en el copy, los nombres internos no van en piezas públicas y, si la pieza nombra una modalidad, usa su nombre comercial tal como lo da la ficha."""
+# Official sources only (V5): older pinned runs keep their exact review packet.
+CLAIMS_SOURCE_GUIDE = """Cada afirmación de claims con fuente company tiene que estar en la ficha (company.profile) o en los datos del cliente (company.client); si no está, devuélvela al copy con RETURN_TO_COPY."""
 
 
 def _fold(text):
@@ -126,7 +128,7 @@ def duplicate_findings(texts):
             for keys in normalized.values() if len(keys) > 1]
 
 
-def review_packet(order, texts, promise, company=None, *, flexible=False):
+def review_packet(order, texts, promise, company=None, *, flexible=False, claims_source_check=False):
     order = _order(order)
     require(valid_slots(texts, flexible=flexible)
             and all(_text(v, SLOT_LIMITS[k]) for k, v in texts.items()), "LANGUAGE_REVIEW_COPY")
@@ -151,6 +153,9 @@ def review_packet(order, texts, promise, company=None, *, flexible=False):
     if company is not None:
         packet["instruction"] += " " + COMPANY_GUIDE
         packet["company"] = deepcopy(company)
+        if claims_source_check:
+            packet["instruction"] += " " + CLAIMS_SOURCE_GUIDE
+            packet["claims_source_check"] = True
     return {"payload": packet, "sha256": hashlib.sha256(canonical(packet)).hexdigest()}
 
 
@@ -160,14 +165,16 @@ def language_review_packet(copy_request, written):
             and written.get("request_sha256") == copy_request.get("sha256"), "LANGUAGE_REVIEW_INPUT")
     c = copy_request["payload"]
     return review_packet(c["order"], written["copy_response"]["copy"],
-                         written["copy_response"]["promise"], c.get("company"), flexible=c["schema"] == FLEX_COPY_REQUEST)
+                         written["copy_response"]["promise"], c.get("company"), flexible=c["schema"] == FLEX_COPY_REQUEST,
+                         claims_source_check=(c.get("company") or {}).get("source") == "SUPABASE_EXPORT_SNAPSHOT")
 
 
 def accept_language_review(packet, response, *, allow_return=False):
     """Accept a native review; check structure, bindings and mechanical readings, not taste."""
     p = packet["payload"]
     flexible = p["schema"] == FLEX_REVIEW_REQUEST
-    require(packet == review_packet(p["order"], p["copy"], p["promise"], p.get("company"), flexible=flexible),
+    require(packet == review_packet(p["order"], p["copy"], p["promise"], p.get("company"), flexible=flexible,
+                                   claims_source_check=p.get("claims_source_check", False)),
             "LANGUAGE_REVIEW_PACKET_CHANGED")
     require(isinstance(response, dict) and set(response) == set(p["response_fields"]),
             "LANGUAGE_REVIEW_RESPONSE_FIELDS")
