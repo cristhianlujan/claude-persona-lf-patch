@@ -1,0 +1,84 @@
+import copy
+import unittest
+
+from scripts.lf_profile_native_context import prepare_step50, from_checkpoint
+from scripts.lf_profile_evidence_transport import expand
+
+
+class Context(unittest.TestCase):
+    def setUp(self):
+        self.rows = [dict(skill_run_id=r, parent_execution_id="now", profile_code="p",
+                          skill_code="s", input_sha256="1"*64, status="COMPLETED",
+                          evidence_ref="SKILLRUN:"+r+":"+"2"*64, output={"msg": "a"*2048})
+                     for r in ("one", "two")]
+        self.snap = dict(execution_id="now", profile_code="p", eligible=True,
+                         required_runs=["one", "two"], receipts=self.rows,
+                         phase="NATIVE_MODEL_INPUT_READY")
+        self.lesson = dict(codigo="x", prevencion="y", validacion="z")
+
+    def render(self, count=len, reuse=None):
+        return prepare_step50("now", "p", lambda *_: self.snap, {"s": "desc"},
+                              self.lesson, count, resolve_reuse=reuse)
+
+    def test_cursor(self):
+        cursor = dict(phase="NATIVE_MODEL_INPUT_READY", next_step="execute_profile",
+                      required_input="NATIVE_PROFILE_RAW_OUTPUT", execution_id="now", profile_code="p")
+        def query(sql):
+            self.assertIn("status='IN_PROGRESS'", sql)
+            self.assertIn("s.selection_sha256", sql)
+            return [self.snap]
+        args = ({"s": "desc"}, self.lesson, len)
+        self.assertIn("pool", from_checkpoint(cursor, ["one", "two"], query, *args))
+        for ids in (["a'"], ["one", "one"]):
+            with self.assertRaises(ValueError):
+                from_checkpoint(cursor, ids, query, *args)
+        with self.assertRaises(ValueError):
+            from_checkpoint(cursor, ["one"], lambda _: [], *args)
+
+    def test_roundtrip(self):
+        old = copy.deepcopy(self.snap)
+        result = self.render()
+        self.assertEqual(len(result["pool"]), 1)
+        self.assertEqual([r["skill_run_id"] for r in expand(result)["receipts"]], ["one","two"])
+        self.assertEqual(self.snap, old)
+
+    def test_fallback(self):
+        for count in (None, lambda _: 1, lambda _: -5):
+            self.assertNotIn("pool", self.render(count))
+        self.rows[1]["output"] = {"different": True}
+        self.assertNotIn("pool", self.render())
+
+    def test_missing_or_revoked(self):
+        for key, value in (("eligible", False), ("profile_code", "other"),
+                           ("required_runs", ["one"]), ("phase", "COMPLETED")):
+            with self.subTest(key=key):
+                old = self.snap[key]
+                self.snap[key] = value
+                with self.assertRaises(ValueError):
+                    self.render()
+                self.snap[key] = old
+
+    def test_prior_must_be_rebound(self):
+        self.rows[0]["parent_execution_id"] = "old"
+        with self.assertRaises(ValueError):
+            self.render()
+        scope = dict(tenant="t", purpose="p", revision="r", authority="a", skill_code="s",
+                     input_sha256="1"*64, scope="limited", policy_revision="v")
+        binding = dict(source=scope, target=scope.copy(), origin="old", destination="now",
+                       evidence_ref=self.rows[0]["evidence_ref"])
+        self.assertIn("pool", self.render(reuse=lambda *_: binding))
+        for key in scope:
+            binding["target"] = {**scope, key: "changed"}
+            with self.assertRaises(ValueError):
+                self.render(reuse=lambda *_: binding)
+
+    def test_all_invalid_receipts(self):
+        for r in self.rows:
+            r["status"] = "BLOCKED"
+        with self.assertRaises(ValueError) as error:
+            self.render()
+        self.assertEqual(len(error.exception.args[0]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
