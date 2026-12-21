@@ -78,7 +78,7 @@ Convenciones de comunicación:
 | # | Regla |
 |---|---|
 | R-01 | **Escalabilidad primero.** Toda construcción debe soportar más volumen, nuevas variantes y el paso de estático a dinámico sin rehacer consumidores. Vale por encima de cualquier análisis. |
-| R-02 | **Genérico.** Nada atado a una operación, canal o negocio. La selección es por nodo o tipo, nunca por literales. Aplica también al Creator. |
+| R-02 | **Principio rector de construcción genérica y reutilización transversal.** Toda capacidad del Harness, incluido el Creator, se diseña desde el inicio para todos los componentes compatibles, actuales y futuros. El piloto valida la capacidad. Su alcance se define por contrato y la selección se hace por nodo o tipo. Las particularidades de cada perfil, skill, operación, canal o negocio se declaran en datos o configuración, sin fijar sus identificadores en el código. |
 | R-03 | **Ciclo de vida para todo:** propuesto → sombra → exigible → deprecado → retirado, con auditoría. Vale para reglas, componentes, recetas, pasos, skills y capacidades. |
 | R-04 | **Toda restricción trae su salida:** un código de error con su acción de corrección. Nunca un bloqueo sin salida. |
 | R-05 | **Nada manual ni controles inmanejables.** No se agregan controles que dependan de pasos manuales o frenen la operativa (son muchos PR). |
@@ -185,6 +185,8 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 - **Calificación CONTROL_SYSTEM:** serie #6019, #6027, #6018, #6021, #6022 y #6020.
 
 ## 6. Secuencia de construcción (Frente R): estado y siguiente acción
+
+**Aplicación de R-02 en cada construcción.** Definir la compatibilidad antes del piloto. Una vez validada y aprobada la capacidad, queda disponible para todos los componentes que cumplan el contrato, sin duplicar código, desarrollar una variante ni repetir la aprobación por cada incorporación. Cada ejecución conserva sus permisos, validaciones y evidencias propias. El histórico permanece intacto.
 
 Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · PENDIENTE.
 
@@ -314,7 +316,7 @@ Todos aplican además el checklist de la §8.
 1. El validador devuelve TODOS los FAIL (`validation_report`) y no se corta en el primero.
 2. La capa determinista G05 corre antes de lo cognitivo.
 3. Toda restricción devuelve un código con su acción de corrección (`nucleo_errores`).
-4. Es genérico: no tiene literales de operación, canal ni negocio, y selecciona por nodo o tipo.
+4. Acredita R-02 con evidencia de que otro componente compatible puede usar la misma capacidad mediante su contrato o configuración, sin modificar el código común. Si el piloto limita la selección, documenta cómo se retira esa limitación al aprobar la capacidad.
 5. Tiene ciclo de vida completo y reutiliza el Núcleo y el registro de componentes (L09).
 6. Migración y SQL:
    - No agrega tablas ni columnas sin probar que lo existente no alcanza.
