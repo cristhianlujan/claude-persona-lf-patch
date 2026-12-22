@@ -3,8 +3,10 @@
 
 A chat that reads the repository through its GitHub connection cannot run the P5 library, so the
 guide carries what the library would hand to each role: instructions, company profile, identity,
-situation bank, art knowledge and judges. Every rule and datum is copied from the real stage
-requests (`packets`), never retyped; `check` fails if the committed files are out of date.
+situation bank, art knowledge and judges. Every datum is copied from the real stage requests
+(`packets`), never retyped. The long instructions written for the code have a short text for the chat in
+saly_p5_chat_text_v1, pinned to the digest of the instruction it stands for: if the chain changes one, the
+build stops until its text is reviewed. `check` fails if the committed files are out of date.
 
 The chain only builds a later request after the earlier answers, so the walk uses the synthetic
 answers of the chain's own tests. Fields that depend on those answers are listed in DYNAMIC and
@@ -21,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import saly_p5_chain_v1 as chain  # noqa: E402
 import saly_p5_image_check_v1 as image_check  # noqa: E402
+from saly_p5_chat_text_v1 import chat_text  # noqa: E402
 
 FOLDER = "docs/saly_p5/chatgpt/"
 FILES = ("guia_1_textos.md", "guia_2_arte.md", "guia_3_imagen.md")
@@ -75,6 +78,7 @@ DYNAMIC = {"schema", "role", "brand", "channel", "dimensions", "canvas", "order"
 TRAIT_NAMES = {"focus_at": "foco", "text_at": "textos", "headline_shape": "titular en", "edge": "apoyo en borde", "order": "orden",
                "groups": "grupos de texto:", "family": "tipo"}
 BINDING = {"schema", "request_sha256"}
+CHAT_STAGES = {"COPY", "LANGUAGE_REVIEW", "STRATEGY", "ART_EXPLORATION_V3", "ART_SELECTION_V3", "ART_BLUEPRINT", "SPECIALIZED_REVIEW"}
 
 
 def packets():
@@ -114,16 +118,23 @@ def _names(values):
 
 
 def _stage(number, title, pending, extra=()):
-    p = pending["request"]["payload"]
-    parts = [f"## Etapa {number}. {title}", p["instruction"]]
+    if pending["stage"] in CHAT_STAGES:
+        return "\n\n".join([f"## Etapa {number}. {title}", chat_text(pending["stage"], _instruction(pending)), *extra])
+    fields = pending["request"]["payload"]["response_fields"]
+    return "\n\n".join([f"## Etapa {number}. {title}", _instruction(pending),
+                        "**Qué dejas resuelto:** " + _names(f for f in fields if f not in BINDING) + ".", *extra])
+
+
+def _instruction(pending):
+    """Everything the chain tells this role, in the order it receives it."""
+    parts = [pending["request"]["payload"]["instruction"]]
     context = pending.get("situation_context") or pending.get("output_compaction")
     if context:
         parts.append(context["payload"]["instruction"])
     if "idea_context" in pending:
         parts.append(pending["idea_context"]["payload"]["instruction"])
     parts.append(pending["cognitive_context"]["payload"]["instruction"])
-    parts.append("**Qué dejas resuelto:** " + _names(f for f in p["response_fields"] if f not in BINDING) + ".")
-    return "\n\n".join([*parts, *extra])
+    return "\n\n".join(parts)
 
 
 def _company(profile):
@@ -178,21 +189,27 @@ def _identity(identity):
 
 
 def _knowledge(p):
-    ad = p["advertising_direction"]["guidance"]["facets"]
+    facets = "\n".join(f"{f['id']}: {f['knowledge']}" for f in p["advertising_direction"]["guidance"]["facets"])
+    signs = "\n".join(f"{x['id']} {x['signal']}: {x['interpretation']}" for x in p["anti_pattern_ai"]["guidance"]["signals"])
+    sources = {x["id"]: x["text"].strip() for x in p["knowledge"]["sources"]}
+    atlas = sources.pop("SALY_ATLAS")
     return "\n\n".join([
-        "### Dimensiones del atlas\n\n" + "; ".join(f"`{d['id']}` {d['name']}" for d in p["atlas_dimensions"]) + ".",
-        "### Facetas publicitarias\n\n" + _bullets(f"`{f['id']}`: {f['knowledge']}" for f in ad),
-        "### Señales de imagen genérica de IA\n\n" + _bullets(
-            f"`{s['id']}` {s['signal']}: {s['interpretation']}" for s in p["anti_pattern_ai"]["guidance"]["signals"]),
-        "### Familias de composición\n\n" + _bullets(
-            f"`{k}`: {v}" for k, v in p["composition_policy"]["family_definition"].items() if k != "BANDS"),
-        "### Fuentes de oficio\n\nSon conocimiento, no plantillas ni contratos.",
-        *(f"#### {s['id']}\n\n{s['text'].strip()}" for s in p["knowledge"]["sources"])])
+        "Es conocimiento para decidir, no una plantilla ni una lista por cumplir. Usa lo que esta pieza pida.",
+        "### Método\n\n" + chat_text("SOURCES", "\n".join(k + "\n" + v for k, v in sources.items())),
+        "### Publicidad\n\n" + chat_text("FACETS", facets),
+        "### Señales de imagen genérica de IA\n\n" + chat_text("AI_SIGNS", signs),
+        "### Atlas\n\nCada dimensión trae qué decidir y qué rechazar.\n\n" + atlas[atlas.index("V01 "):]])
+
+
+COMPOSER_ROW = "Solicita al generador texto/logo que añadirá compositor o elementos que chocan entre sí."
 
 
 def _rubric(p):
-    return _bullets(f"`{c['id']}` {c['name']}. Bien: {c['pattern']} Mal: {c['antipattern']}"
-                    for c in p["specialization"]["rubric"]["criteria"])
+    rows = {c["id"]: f"`{c['id']}` {c['name']}. {c['antipattern']}" for c in p["specialization"]["rubric"]["criteria"]}
+    # In a chat there is no compositor: the generator draws the texts and only the logo is placed with code.
+    chain.require(COMPOSER_ROW in rows["VIS-D09.02"], "P5_CHAT_GUIDE_RUBRIC")
+    rows["VIS-D09.02"] = rows["VIS-D09.02"].replace(COMPOSER_ROW, "Pide al generador el logo, que se pone con código, o elementos que chocan entre sí.")
+    return _bullets(rows.values())
 
 
 def build():
@@ -207,7 +224,6 @@ def build():
     snapshot, _ = load()
     company = p["COPY"]["company"]
     terms = [t for _, t in prohibited_terms(company)]
-    layers = p["ART_BLUEPRINT"]
     notice = ("<!-- Archivo generado por scripts/saly_p5_chat_guide_v1.py. No editar a mano. -->\n\n")
     one = notice + "\n\n".join([
         "# Guía P5 para ChatGPT, parte 1: reglas y textos",
@@ -221,7 +237,7 @@ def build():
             "Haz las once etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.",
             "Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.",
             "Las instrucciones vienen del código. Aquí no hay código que las reciba: escribe cada resultado en texto breve y "
-            "omite `schema`, hashes, JSON y tablas de rendición de cuentas. Aplica todo lo demás.",
+            "omite `schema`, hashes y JSON. Donde diga «el código mide» o «el código rechaza», mide y rechaza tú.",
             "Si un revisor devuelve el trabajo, corrige y repite esa etapa, hasta tres veces.",
             "En la conversación muestra una línea por etapa con la decisión tomada. Al final entrega la imagen y el cierre de la parte 3.",
             "No digas que la pieza pasó los controles del código, porque aquí no se ejecutan. No publiques ni guardes nada fuera del chat."]),
@@ -249,8 +265,7 @@ def build():
         "Lienzo: 1080 × 1350 px, vertical 4:5, para redes sociales.",
         "## Identidad", _identity(p["ART_EXPLORATION_V3"]["identity"]),
         "## Conocimiento de arte", _knowledge(p["ART_EXPLORATION_V3"]),
-        _stage(6, "Exploración de arte", seen["ART_EXPLORATION_V3"],
-               ["**Cada territorio define:** " + _names(p["ART_EXPLORATION_V3"]["territory_fields"]) + "."]),
+        _stage(6, "Exploración de arte", seen["ART_EXPLORATION_V3"]),
         _stage(7, "Selección", seen["ART_SELECTION_V3"]),
         _stage(8, "Distribución", seen["LAYOUT_STUDY"], [
             "**Cada opción define:** " + _names(p["LAYOUT_STUDY"]["option_fields"]) + ".",
@@ -259,9 +274,7 @@ def build():
                 for r in p["LAYOUT_STUDY"]["recent_layouts"]),
             "Aquí no hay código que mida: calcula tú, por cada opción, el área de los textos, el mayor espacio libre, la mayor zona sin foco ni textos, las distancias "
             "entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Muestra las opciones en pocas líneas."]),
-        _stage(9, "Plano", seen["ART_BLUEPRINT"], [
-            "**Cada capa define:** " + _names(layers["layer_fields"]) + ". Tipos: " + _names(layers["layer_kinds"])
-            + ". Texto: " + _names(layers["text_layout_fields"]) + "."]),
+        _stage(9, "Plano", seen["ART_BLUEPRINT"]),
         "Sigue con la parte 3: `" + FOLDER + FILES[2] + "`."]) + "\n"
     three = notice + "\n\n".join([
         "# Guía P5 para ChatGPT, parte 3: revisión e imagen",
@@ -269,9 +282,8 @@ def build():
             "Aquí todo ocurre en la misma conversación, así que esta lectura no es de otra persona: dilo en el cierre. Escríbela antes de "
             "revisar y no la cambies después."]),
         _stage(11, "Revisión del plano", seen["SPECIALIZED_REVIEW"], [
-            seen["SPECIALIZED_REVIEW"]["cold_read"]["instruction"],
             "**Preguntas de composición**\n\n" + _bullets(p["SPECIALIZED_REVIEW"]["composition_questions"].values()),
-            "**Rúbrica**\n\n" + _rubric(p["SPECIALIZED_REVIEW"])]),
+            "**Lista de fallas**\n\n" + _rubric(p["SPECIALIZED_REVIEW"])]),
         "## Puerta antes de generar\n\nGenerar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y responde "
         "sí o no a cada punto, con la medida o la frase que lo prueba:\n\n" + _bullets([
             f"Carga: ¿la pieza suma como máximo {sit.WORDS_MAX} palabras, la condición {sit.HELPER_WORDS_MAX} ({sit.HELPER_WORDS_FEED} en Instagram o Facebook) y hay como máximo "
@@ -291,6 +303,9 @@ def build():
             "Columnas: ¿la pieza se lee como una sola imagen, y no como una columna de foto junto a una de textos? Di qué une el foco con el texto.",
             "Vacío: ¿cuánto mide la mayor zona sin foco, textos ni logo, y para qué sirve? Si no ayuda a leer ni a mirar, la respuesta es no.",
             "Cortes: escribe el titular línea por línea, como cabe en su caja. ¿Ninguna frase deja una palabra corta sola?",
+            "Acción: ¿el botón pide algo que el trabajador puede hacer hoy, y dice dónde?",
+            "Borde: ¿titular, apoyo, botón y condición comparten el mismo borde, con 8 px de tolerancia? Escribe la coordenada de cada uno.",
+            "Espacios: escribe los píxeles entre titular y apoyo, y entre apoyo y botón. ¿El primero es menor o igual, y ninguno baja de 24?",
             "¿El titular, el cuerpo o la acción va sobre la escena o a su lado (al menos la mitad de su caja)?",
             "¿Al menos un elemento entre logo, textos y botón sale del eje central?",
             "¿El logo tiene libre alrededor al menos un cuarto de su alto?",
@@ -346,7 +361,7 @@ def build():
         "no cuenta la historia, vuelve a la etapa 9 y cambia la escena; no repitas el mismo prompt. Conserva lo que ya estaba bien y di qué se arregló y "
         "qué empeoró frente a la imagen anterior.",
         "## Cierre\n\nBajo la imagen final escribe, en pocas líneas:\n\n" + _bullets([
-            "Situación y titular elegidos.", "Textos finales.",
+            "Situación y titular elegidos.", "Acción: qué pide, dónde se hace y si SALY ya se lanzó, según la ficha.", "Textos finales.",
             "Copy de la publicación, si es para Instagram o Facebook: la condición completa primero y luego los textos aprobados.",
             "Distribución elegida y por qué, en una línea.",
             "Qué corregiste en el plano antes de generar, cuántas imágenes generaste y qué cambió en cada una.",
