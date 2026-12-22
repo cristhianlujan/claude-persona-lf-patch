@@ -425,6 +425,7 @@ NATIVE_CHAT_ROLES = {
     "STRATEGY": "NATIVE_GPT_CREATIVE_STRATEGIST",
     "ART_EXPLORATION_V3": "NATIVE_GPT_ART_DIRECTOR",
     "ART_SELECTION_V3": "NATIVE_GPT_ART_DIRECTOR",
+    "LAYOUT_STUDY": "NATIVE_GPT_ART_DIRECTOR",
     "ART_BLUEPRINT": "NATIVE_GPT_ART_DIRECTOR",
     "SPECIALIZED_REVIEW": "NATIVE_GPT_VISUAL_JUDGE",
 }
@@ -439,6 +440,7 @@ CHAT_COGNITIVE_GUIDANCE = {
     "STRATEGY": "Compara la primera lectura esperada, significado conjunto de mensaje e imagen y objeción del público; define qué aporta la escena más allá de decorar.",
     "ART_EXPLORATION_V3": "Contrasta las alternativas por distribución de masa, foco, relación texto-imagen y narrativa, no solo por familia nominal. No repitas una estructura por inercia ni conviertas una composición distinta en obligación.",
     "ART_SELECTION_V3": "Justifica la selección frente a la alternativa descartada en esos mismos ejes. Declara límites de historial; una estructura sin tarjetas no demuestra creatividad.",
+    "LAYOUT_STUDY": "Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregúntate dónde caería el ojo sin textos; luego decide qué hacen los textos con esa mirada: la esperan, la guían o la contradicen a propósito. Prueba tamaños, recortes y vacíos distintos antes de escribir las cajas.",
     "ART_BLUEPRINT": "Compara escala relativa de titular, apoyo, CTA, firma, condición, foto y acentos; explica si el espacio negativo y la forma de marca sirven al concepto. Separa densidad verbal, visual y cromática. Los colores se seleccionan por función en el DS anclado: lima adicional preferente cuando aporta, no obligatorio ni reemplazo de verde oficial; secundarios según servicio. No impongas cuotas. Prueba negativa: una foto continua con logo, columna de texto, CTA y curva puede seguir pareciendo una diapositiva si los pesos compiten.",
     "SPECIALIZED_REVIEW": "Contrasta el plano contra la intención seleccionada y una alternativa viable. Evalúa primera lectura, contribución de cada bloque, masa de texto, foto, logo, CTA, condición, vacío y gestos de marca como conjunto. No apruebes slide_pattern por ausencia de cajas; no apruebes focal_competition por tamaño tipográfico aislado; ante una debilidad material usa ADJUST y señala capas y acción. Evalúa lectura móvil como previsión, no medición humana. No penalices cantidad de colores. La carga de texto sí cuenta: cita las medidas. Usa roles cromáticos del DS, sin exigir lima ni secundarios."
 }
@@ -501,7 +503,7 @@ def chat_cognitive_context(pending, previous_qa=None):
         "stage":stage,"request_sha256":pending["request"]["sha256"],
         "instruction":CHAT_COGNITIVE_GUIDANCE[stage],
         "previous_image_qa":deepcopy(previous_qa) if stage in
-        ("ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT","SPECIALIZED_REVIEW") else None,
+        ("ART_EXPLORATION_V3","ART_SELECTION_V3","LAYOUT_STUDY","ART_BLUEPRINT","SPECIALIZED_REVIEW") else None,
         "effect_authority":False})
 
 
@@ -613,7 +615,7 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
             pinned = row["creative_state"]
             checked = chain.replay(pinned)
             chain.require(checked["stage"] == "IMAGE_PROMPT" and pinned["schema"] == state["schema"] and pinned["schema"] in chain.COMPOSITION_STATES
-                          and all(pinned.get(k) == state.get(k) for k in ("request","sources","prior_families","copy_history","copy_correction","client_code","piece_kind","moment"))
+                          and all(pinned.get(k) == state.get(k) for k in ("request","sources","prior_families","copy_history","copy_correction","client_code","piece_kind","moment","prior_layouts"))
                           and pinned.get("situation_bank_sha256") == state.get("situation_bank_sha256")
                           and all(pinned["answers"][k] == state["answers"][k] for k in chain.ANSWER_KEYS[:3]),
                           "P5_CHAT_DELIVERY_CREATIVE_STATE_DRIFT")
@@ -680,7 +682,7 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
 
 def run_native_chat_session(text, *, consume_stage, generate_image=None,
                             judge_image=None, logo_bytes=None, stop_before_image=False, flexible_copy=None, prior_families=None,
-                            situations=False, official=True, client_code=None, piece_kind=None, moment=None):
+                            situations=False, official=True, client_code=None, piece_kind=None, moment=None, prior_layouts=None):
     """Compose in the owning chat using the canonical chain, without a DB carrier.
 
     The returned bytes are for the host to deliver; READY_FOR_CHAT_DELIVERY
@@ -716,6 +718,15 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                    if (state or {}).get("situation_response") and "language_review_response" in state["answers"] else {}),
                 **extra}
 
+    def layout_record():
+        """What the next piece must not repeat: the layout this one ended with."""
+        if "prior_layouts" not in (state or {}):
+            return {}
+        from saly_p5_layout_v1 import record
+        art = state["attempts"][-1]["art_response"]
+        study = chain.layout_decision(state)
+        return {"layout_record": record(study, art, state["request"])}
+
     try:
         chain.require(flexible_copy is None or type(flexible_copy) is bool, "P5_CHAT_COPY_MODE")
         if flexible_copy is None and prior_families is None:
@@ -725,7 +736,7 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                       "P5_CHAT_OFFICIAL_MODE")
         state = chain.start(text, recovery=True, flexible_copy=bool(flexible_copy), prior_families=prior_families,
                             situations=situations, official=official and prior_families is not None,
-                            client_code=client_code, piece_kind=piece_kind, moment=moment)
+                            client_code=client_code, piece_kind=piece_kind, moment=moment, prior_layouts=prior_layouts)
         enhanced = state["schema"] in chain.COMPOSITION_STATES
         cognitive_used = 0
         art_used = 0
@@ -792,7 +803,7 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             return result("BLOCKED",terminal=planned["result"]),1
         prompt=planned["result"]
         if stop_before_image:
-            return result("IMAGE_PROMPT_READY", image_prompt=prompt), 0
+            return result("IMAGE_PROMPT_READY", image_prompt=prompt, **layout_record()), 0
 
         prior = None
         attempts_bytes = []

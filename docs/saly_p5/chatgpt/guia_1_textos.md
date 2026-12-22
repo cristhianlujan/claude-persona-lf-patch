@@ -8,7 +8,7 @@ Con esta guía creas una pieza publicitaria de SALY en la conversación, a parti
 
 - Lee completas las tres partes desde la rama `main`: `docs/saly_p5/chatgpt/guia_1_textos.md`, `docs/saly_p5/chatgpt/guia_2_arte.md`, `docs/saly_p5/chatgpt/guia_3_imagen.md`. Si una lectura llega cortada, pide el resto antes de seguir. Si no puedes leer alguna, dilo y detente.
 - Al empezar, completa lo que falte del pedido (objetivo, público, tono, mensaje) con la ficha y muestra en una línea qué asumiste. Pregunta solo si no se entiende qué comunicar.
-- Haz las ocho etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.
+- Haz las nueve etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.
 - Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.
 - Las instrucciones vienen del código. Aquí no hay código que las reciba: escribe cada resultado en texto breve y omite `schema`, hashes, JSON y tablas de rendición de cuentas. Aplica todo lo demás.
 - Si un revisor devuelve el trabajo, corrige y repite esa etapa, hasta tres veces.
