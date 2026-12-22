@@ -34,6 +34,10 @@ class RuntimeOutputModeTest(unittest.TestCase):
     def focused_payload() -> dict[str, object]:
         return {
             "decision_subject": "horizontal table overflow cue",
+            "deliverable_created": {
+                "component_tree": [{"component_id": "edge-cue", "role": "scroll indicator"}],
+                "states": [{"component_id": "edge-cue", "state": "visible on horizontal overflow"}],
+            },
             "selected_visual_type": "subtle horizontal scroll affordance at table edge",
             "base_color_or_surface": "existing neutral surface token",
             "size_or_coverage": "table viewport edge only",
@@ -454,7 +458,13 @@ class RuntimeOutputModeTest(unittest.TestCase):
             schema=binding,
         )
         self.assertEqual(gate["status"], "FAIL")
-        self.assertIn("OUTPUT_MODE_INVALID", gate["blocking_codes"])
+        # The adapter selects the focused schema by decision_subject. Check the
+        # production schema rejection and the production validator separately.
+        self.assertIn("JSON_SCHEMA_VALIDATION_FAILED", gate["blocking_codes"])
+        import runpy
+        validator = self.repo_root / "profiles/ui_architect/validators/validate_ui_architect_output.py"
+        errors = runpy.run_path(str(validator))["validate"](self.focused_payload())
+        self.assertIn("OUTPUT_MODE_INVALID", {error["code"] for error in errors})
 
     def test_focused_schema_still_fails_closed_on_missing_required_field(self) -> None:
         payload = self.focused_payload()

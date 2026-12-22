@@ -1670,34 +1670,40 @@ def saly_review_bridge():
 
 def terminal_readback(final, history, steps, eid, offer):
     """Fail closed on incomplete or foreign canonical work; do not infer closure from CI."""
+    helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
+    report=runpy.run_path(str(helper))["ValidationReport"](name="native-terminal")
     e=final["execution"]
-    require(e.get("execution_id")==eid and e.get("status")==e.get("state")==e.get("closed_state")=="COMPLETED"
+    report.check("execution",e.get("execution_id")==eid and e.get("status")==e.get("state")==e.get("closed_state")=="COMPLETED"
             and e.get("resumable") is False and e.get("continuation",{}).get("decision")=="NOT_CONTINUABLE"
-            and e.get("lease",{}).get("held") is False,"NATIVE_TERMINAL_EXECUTION_NOT_CLOSED")
-    require(offer.get("state")=="NO_OPEN_DISPATCH" and offer.get("code")=="EXECUTION_STATUS_COMPLETED",
-            "NATIVE_TERMINAL_OFFER_NOT_CLOSED")
+            and e.get("lease",{}).get("held") is False,
+                 "NATIVE_TERMINAL_EXECUTION_NOT_CLOSED",{"action":"Reconcile the execution identity, terminal state, continuation and released lease."})
+    report.check("offer",offer.get("state")=="NO_OPEN_DISPATCH" and offer.get("code")=="EXECUTION_STATUS_COMPLETED",
+                 "NATIVE_TERMINAL_OFFER_NOT_CLOSED",{"action":"Reconcile the final offer with the closed execution."})
     expected=[s["step_id"] for s in steps]
-    require(final.get("contracts_issued")==final.get("contracts_consumed")==len(expected)==len(history)
-            and e.get("steps_clean")==e.get("steps_total")==len(expected),"NATIVE_TERMINAL_CONTRACTS_PENDING")
+    report.check("contracts",final.get("contracts_issued")==final.get("contracts_consumed")==len(expected)==len(history)
+            and e.get("steps_clean")==e.get("steps_total")==len(expected),
+                 "NATIVE_TERMINAL_CONTRACTS_PENDING",{"action":"Reconcile issued, consumed and clean step counts."})
     dispatches=final.get("dispatches") or []
     attempts=final.get("attempts") or []
     repairs=[r for h in history for r in h.get("repairs",[])]
-    require(len(dispatches)==len(expected) and len(attempts)==len(expected)+len(repairs)
+    report.check("ledger",len(dispatches)==len(expected) and len(attempts)==len(expected)+len(repairs)
             and e.get("ledger",{}).get("attempts")==len(attempts),
-            "NATIVE_TERMINAL_LEDGER_COUNT_MISMATCH")
+                 "NATIVE_TERMINAL_LEDGER_COUNT_MISMATCH",{"action":"Reconcile dispatches and attempts with the step and repair history."})
     repair_pins=final.get("repair_pins") or []
-    require(len(repair_pins)==2*len(repairs),"NATIVE_TERMINAL_REPAIR_PIN_COUNT_MISMATCH")
+    report.check("repair_count",len(repair_pins)==2*len(repairs),
+                 "NATIVE_TERMINAL_REPAIR_PIN_COUNT_MISMATCH",{"action":"Restore both pins for each repair."})
     by_key={p["key"]:p for p in repair_pins}
-    require(len(by_key)==len(repair_pins),"NATIVE_TERMINAL_REPAIR_PIN_DUPLICATE")
-    attempt_index=0
+    report.check("repair_keys",len(by_key)==len(repair_pins),
+                 "NATIVE_TERMINAL_REPAIR_PIN_DUPLICATE",{"action":"Reconcile duplicate repair keys."})
+    remaining=iter(attempts)
     for i,(h,d,step) in enumerate(zip(history,dispatches,expected)):
-        for repair in h.get("repairs",[]):
-            failed=attempts[attempt_index]; attempt_index+=1
+        for j,repair in enumerate(h.get("repairs",[])):
+            failed=next(remaining,{})
             rb=repair["binding"]; refused=repair["refusal"]; rr=repair["receipt"]
             key=repair_key(rb)
             p=by_key.get(key,{})
             rp=by_key.get("native-repair-consumed:"+str(rb["dispatch_id"])+":"+str(rb["repair_refusal_id"]),{})
-            require(repair.get("state")=="CONSUMED" and rb.get("execution_id")==eid
+            report.check(f"step.{i}.repair.{j}",repair.get("state")=="CONSUMED" and rb.get("execution_id")==eid
                     and rb.get("dispatch_id")==d.get("dispatch_id") and rb.get("cursor_step")==step
                     and rb.get("contract_pin_sha256")==h["binding"].get("contract_pin_sha256")
                     and rb.get("dispatch_claim_sha256")==h["binding"].get("dispatch_claim_sha256")
@@ -1710,17 +1716,17 @@ def terminal_readback(final, history, steps, eid, offer):
                     and p.get("payload")==repair.get("contract") and p.get("verified") is True
                     and rp.get("sha256")==repair.get("receipt_sha256") and rp.get("payload")==rr
                     and rp.get("verified") is True,
-                    "NATIVE_TERMINAL_REPAIR_READBACK_MISMATCH")
-        a=attempts[attempt_index]; attempt_index+=1
+                         "NATIVE_TERMINAL_REPAIR_READBACK_MISMATCH",{"action":"Reconcile the repair, failed attempt, binding and verified pins."})
+        a=next(remaining,{})
         b=h["binding"]; r=h["receipt"]
         if h.get("repairs"):
             last=h["repairs"][-1]["receipt"]
-            require(r.get("native_judgment_sha256")==last.get("corrected_judgment_sha256")
+            report.check(f"step.{i}.judgment",r.get("native_judgment_sha256")==last.get("corrected_judgment_sha256")
                     and r.get("evidence_ref")==last.get("response_ref")
                     and isinstance(last.get("corrected_judgment_sha256"),str)
                     and re.fullmatch(r"[0-9a-f]{64}",last["corrected_judgment_sha256"]),
-                    "NATIVE_TERMINAL_REPAIR_CORRECTED_JUDGMENT_MISMATCH")
-        require(b.get("execution_id")==r.get("execution_id")==d.get("execution_id")==eid
+                         "NATIVE_TERMINAL_REPAIR_CORRECTED_JUDGMENT_MISMATCH",{"action":"Recover the corrected judgment and evidence reference."})
+        report.check(f"step.{i}.contract",b.get("execution_id")==r.get("execution_id")==d.get("execution_id")==eid
                 and b.get("dispatch_id")==r.get("dispatch_id")==d.get("dispatch_id")
                 and b.get("cursor_step")==r.get("step_id")==d.get("cursor_step")==a.get("step_id")==step
                 and b.get("lease_fence")==r.get("lease_fence")
@@ -1732,7 +1738,8 @@ def terminal_readback(final, history, steps, eid, offer):
                 and h.get("native_response_ref")==r.get("evidence_ref")
                 and isinstance(r.get("receipt_sha256"),str) and re.fullmatch(r"[0-9a-f]{64}",r["receipt_sha256"])
                 and r.get("next_cursor")== (expected[i+1] if i+1<len(expected) else None),
-                "NATIVE_TERMINAL_CONTRACT_READBACK_MISMATCH")
+                     "NATIVE_TERMINAL_CONTRACT_READBACK_MISMATCH",{"action":"Reconcile the dispatch, binding, attempt and receipt at this position."})
+    report.raise_if_failed()
     return {"state":"TERMINAL_READBACK_VERIFIED","execution_id":eid,"contracts_consumed":len(expected),
             "next_cursor":None,"open_dispatches":0,"lease_held":False,"effect_authority":False,
             "repair_contracts_consumed":len(repairs),"scope":"LOCAL_PINNED_OPERATION_ONLY",

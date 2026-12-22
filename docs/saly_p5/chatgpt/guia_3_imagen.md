@@ -23,6 +23,7 @@ Si una falla es del texto (titular, cuerpo, acción o condición) y no del plano
 La acción va como botón: cta_treatment FILLED (verde acción con texto blanco) u OUTLINE (contorno y texto verde acción, sobre un fondo claro y legible), según la dirección de marca; nunca en coral ni en lima, ni solo texto (EDITORIAL).
 La condición legal (helper) va más chica que el cuerpo y sin más peso que el cuerpo: es la letra legal, no otro párrafo.
 Si la escena solo ilustra el problema del titular, o la pieza se lee por bloques de arriba hacia abajo como una diapositiva, ADJUST en slide_pattern o text_image_relation con la capa y la acción.
+La evidence nombra lo que este plano tiene: sus textos, su escena, sus medidas. Lo que cites entre « » debe estar en el plano o en el copy. El código rechaza una revisión que podría ser de otra pieza.
 
 Contrasta el plano contra la intención seleccionada y una alternativa viable. Evalúa primera lectura, contribución de cada bloque, masa de texto, foto, logo, CTA, condición, vacío y gestos de marca como conjunto. No apruebes slide_pattern por ausencia de cajas; no apruebes focal_competition por tamaño tipográfico aislado; ante una debilidad material usa ADJUST y señala capas y acción. Evalúa lectura móvil como previsión, no medición humana. No penalices cantidad de colores ni total de palabras. Usa roles cromáticos del DS, sin exigir lima ni secundarios.
 
@@ -92,6 +93,7 @@ Escribe un solo prompt en español a partir del plano aprobado, con:
 - Cada elemento, del fondo hacia adelante, con su posición y tamaño en píxeles, colores HEX, peso y tamaño de letra.
 - Cada texto exacto entre «», con sus tildes y signos, una sola vez.
 - El logo oficial adjunto, usado tal cual.
+- Que respete posiciones y tamaños, sin agregar formas, curvas, ondas ni franjas que no estén en el plano.
 - Que no agregue otro texto, cifra, sello, marca, ícono, pantalla de celular ni interfaz.
 - Sin nombres internos de capas, etapas o situaciones.
 

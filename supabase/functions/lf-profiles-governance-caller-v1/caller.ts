@@ -1162,7 +1162,7 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
           if (stage.schema_version !== "LF_ROUTER_STAGE1_V2" ||
               stage.texto_original !== requestText ||
               stage.downstream_execution_allowed !== false ||
-              stage.negocio_codigo !== "LF" ||
+              typeof stage.negocio_codigo !== "string" || !stage.negocio_codigo.trim() ||
               stage.es_operacion !== true ||
               judge.decision !== "SELECTED" ||
               typeof judge.selected_profile_code !== "string" ||
@@ -1280,6 +1280,16 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
         // Never accept a user-supplied instance key or move a role secret to Router.
         if (!/^[1-9][0-9]{0,19}$/.test(runId)) {
           return json({ outcome: "BLOCKED", code: "PROFILE_NATIVE_OIDC_RUN_ID_INVALID" }, 401);
+        }
+        // Stage 1 belongs to the literal request. Only Router can authorize its business.
+        const requestStage = (action === PROFILE_PHRASE_BEGIN_ACTION
+          ? body.stage1_decision : envelope.stage1_payload) as Record<string, unknown> | undefined;
+        const business = requestStage?.negocio_codigo;
+        if (typeof business !== "string" || !business.trim() ||
+            (envelope.stage1_payload as Record<string, unknown> | undefined)?.negocio_codigo !== business ||
+            handoff.business !== business) {
+          return json({ outcome: "BLOCKED", code: "PROFILE_REQUEST_BUSINESS_MISMATCH",
+            next_action: "REBUILD_STAGE1_FROM_LITERAL_REQUEST_AND_READMIT" }, 409);
         }
         const identityFrame = JSON.stringify([
           "LF_PROFILE_NATIVE_WORKFLOW_RUN_ID_V1", config.repository, runId, profile, requestSha,
