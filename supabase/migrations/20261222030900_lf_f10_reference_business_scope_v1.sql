@@ -1,6 +1,6 @@
 -- F10 #6045. Scope references before G05. No change to graph or verdict rules.
 BEGIN;
-CREATE OR REPLACE FUNCTION private.lf_deliverable_scope_v1(doc jsonb, admission jsonb)
+CREATE OR REPLACE FUNCTION private.lf_nucleo_deliverable_scope_v1(doc jsonb, admission jsonb)
 RETURNS jsonb LANGUAGE plpgsql IMMUTABLE SET search_path=pg_catalog AS $scope$
 DECLARE
   biz text := admission#>>'{router_profile_handoff,business}';
@@ -8,7 +8,9 @@ DECLARE
   refs jsonb;
 BEGIN
   IF doc IS NULL OR NOT (doc ? 'references') THEN RETURN doc; END IF;
-  IF nullif(btrim(biz),'') IS NULL OR biz IS DISTINCT FROM admission->>'business'
+  IF jsonb_typeof(admission#>'{router_profile_handoff,business}') IS DISTINCT FROM 'string'
+     OR jsonb_typeof(admission->'business') IS DISTINCT FROM 'string'
+     OR nullif(btrim(biz),'') IS NULL OR biz IS DISTINCT FROM admission->>'business'
      OR coalesce(digest,'') !~ '^[0-9a-f]{64}$'
      OR admission->>'input_sha256' IS DISTINCT FROM 'sha256:'||digest
      OR jsonb_typeof(doc->'references') IS DISTINCT FROM 'array' THEN
@@ -22,7 +24,7 @@ BEGIN
    WHERE r->>'business'=biz;
   RETURN jsonb_set(doc,'{references}',refs);
 END $scope$;
-REVOKE ALL ON FUNCTION private.lf_deliverable_scope_v1(jsonb,jsonb) FROM PUBLIC;
+REVOKE ALL ON FUNCTION private.lf_nucleo_deliverable_scope_v1(jsonb,jsonb) FROM PUBLIC;
 
 DO $migration$
 DECLARE
@@ -35,10 +37,10 @@ DECLARE
   marker text := '    for required_path in';
   hook text := $hook$    -- F10: scope only the reference data, preserving common collections.
     IF requirements ? 'references' THEN
-      IF private.lf_deliverable_scope_v1(requirements,e.manifest) IS NULL THEN
+      IF private.lf_nucleo_deliverable_scope_v1(requirements,e.manifest) IS NULL THEN
         hard:=hard||jsonb_build_array('DELIVERABLE_REQUIRED:reference_business_invalid');
       ELSE
-        requirements:=private.lf_deliverable_scope_v1(requirements,e.manifest);
+        requirements:=private.lf_nucleo_deliverable_scope_v1(requirements,e.manifest);
       END IF;
     END IF;
 $hook$;
@@ -105,16 +107,16 @@ BEGIN
     ctx:=jsonb_build_object('business',biz,'input_sha256','sha256:'||repeat('a',64),
         'router_profile_handoff',jsonb_build_object('business',biz,'request_sha256',repeat('a',64),
         'literal_request','UPLOAD_BATCH y SALY Carga Masiva'));
-    result:=private.lf_deliverable_scope_v1(doc,ctx);
+    result:=private.lf_nucleo_deliverable_scope_v1(doc,ctx);
     IF result->'collections' IS DISTINCT FROM doc->'collections' OR
        result->'references' IS DISTINCT FROM (CASE biz WHEN 'LF' THEN jsonb_build_array(doc#>'{references,0}')
         WHEN 'SALY' THEN jsonb_build_array(doc#>'{references,1}') ELSE '[]'::jsonb END) THEN
       failures:=array_append(failures,biz||' isolate references and retain collections');
     END IF;
   END LOOP;
-  IF private.lf_deliverable_scope_v1(doc,ctx-'input_sha256') IS NOT NULL
-    OR private.lf_deliverable_scope_v1(doc,ctx||'{"business":"LF"}'::jsonb) IS NOT NULL
-    OR private.lf_deliverable_scope_v1(doc #- '{references,0,business}',ctx) IS NOT NULL THEN
+  IF private.lf_nucleo_deliverable_scope_v1(doc,ctx-'input_sha256') IS NOT NULL
+    OR private.lf_nucleo_deliverable_scope_v1(doc,ctx||'{"business":"LF"}'::jsonb) IS NOT NULL
+    OR private.lf_nucleo_deliverable_scope_v1(doc #- '{references,0,business}',ctx) IS NOT NULL THEN
     failures:=array_append(failures,'reject unbound reference, mismatch or missing digest');
   END IF;
   IF cardinality(failures)>0 THEN RAISE EXCEPTION 'F10 %',failures; END IF;
