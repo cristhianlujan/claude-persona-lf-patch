@@ -2776,6 +2776,11 @@ class P5RunTest(unittest.TestCase):
         # The director sees every option measured, and so does the plan judge.
         measured = next(p for p in seen if p["stage"] == "ART_BLUEPRINT")["request"]["payload"]["layout_decision"]["payload"]["options"]
         self.assertTrue(all(o["measures"]["largest_free_pct"] and len(o["traits"]) == 7 for o in measured))
+        self.assertTrue(all(o["measures"]["largest_empty_pct"] <= o["measures"]["largest_free_pct"] for o in measured))
+        # The column of the real gas run, 22/12/2026: a quarter of the canvas, at the bottom, held nothing.
+        column = {"scene": [0, 0, 1080, 1350], "focus": [40, 100, 460, 790], "logo": [860, 1180, 150, 64], "headline": [520, 260, 510, 264],
+                  "body": [520, 558, 510, 132], "cta": [520, 728, 420, 92], "helper": [520, 840, 510, 80]}
+        self.assertEqual(lay.measures(column)["largest_empty_pct"], 25.4)
         judged = next(p for p in seen if p["stage"] == "SPECIALIZED_REVIEW")["layout_options"]
         self.assertEqual((len(judged["options"]), judged["chosen"]), (3, "Titular sobre la calle"))
         self.assertNotIn("born_from", judged["options"][0])  # the author's reasons stay out of the review
@@ -2835,7 +2840,7 @@ class P5RunTest(unittest.TestCase):
         out, rc, seen = session()
         self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
         self.assertEqual([p["stage"] for p in seen][:3], ["SITUATION", "IDEA", "COPY"])
-        for p in seen[2:6]:
+        for p in seen[2:7]:  # the selection between scenes included
             self.assertEqual(p.get("idea_context", {}).get("payload", {}).get("headline"), a["IDEA"]["headline"], p["stage"])
         self.assertEqual((out["layout_record"]["headline"], out["layout_record"]["device"]), (a["IDEA"]["headline"], "Inversión de lo esperado"))
         def idea(i, **k):
@@ -2856,6 +2861,11 @@ class P5RunTest(unittest.TestCase):
             return lambda x: x["ART_EXPLORATION_V3"]["territories"][1].update(approach=text)
         blocked(scene("Foto de la mesa con toda la familia."), "IDEA_TERRITORY_WITHOUT_DEVICE")
         blocked(scene("Recurso: Inversión de lo esperado. Foto de la mesa."), "IDEA_TERRITORIES_SAME_DEVICE")
+        # Real run of the gas piece, 22/12/2026: what the photo added was not something to look at.
+        def adds(text):
+            return lambda x: x["ART_EXPLORATION_V3"]["territories"][0].update(image_adds=text)
+        for text in ("La posibilidad de continuar cocinando.", "Transmite la tranquilidad de haberlo resuelto."):
+            blocked(adds(text), "SIT_IMAGE_ADDS_NOT_VISIBLE")
         blocked(lambda x: None, "IDEA_REPEATS_A_RECENT_HEADLINE", prior_layouts=[out["layout_record"]])
         # A run kept from before this stage replays without it.
         old = copy.deepcopy(out["state"]); del old["idea_first"], old["idea_response"]

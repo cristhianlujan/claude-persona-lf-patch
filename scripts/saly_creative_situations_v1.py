@@ -29,6 +29,9 @@ SITUATION_TERRITORY_FIELDS = ("from_title", "situation_id", "level", "moment_sho
 MIN_TITLES = 8
 MAX_TITLE_WORDS = 10
 MIN_TITLE_SITUATIONS = 3
+# What the photo adds must be something to look at; these openings name an abstraction instead.
+NOT_VISIBLE = re.compile(r"\s*(?:(?:muestra|transmite|comunica|aporta)\s+)?(?:la|una|el|un)\s+(?:posibilidad|consecuencia|sensaci[oó]n|idea|"
+                         r"tranquilidad|confianza|soluci[oó]n|oportunidad|seguridad|alivio)\b[^:]*$", re.I)
 
 STRATEGY_SITUATION = """Antes de definir qué comunicar, elige UNA situación del banco de situaciones validado (situation_bank). No inventes situaciones fuera del banco.
 Devuelve situation_id, moment (qué acaba de pasarle a la persona, en una frase concreta), worker_today (qué hace hoy para resolverlo) y feeling (qué siente en ese momento).
@@ -142,6 +145,7 @@ def accept_exploration_situations(response, bank, chosen_id=None):
         _require(not hits, "SIT_BRAND_PRINCIPLE:" + ",".join(hits))
         _require((t.get("composition_intent") or {}).get("family") != "BANDS", "SIT_SLIDE_FAMILY")
         _require(_note(t.get("image_adds")), "SIT_IMAGE_ADDS_EMPTY")
+        _require(not NOT_VISIBLE.match(t["image_adds"]), "SIT_IMAGE_ADDS_NOT_VISIBLE")
         _require(not any(_near_same(t["image_adds"], t[k]) for k in ("from_title", "moment_shown")),
                  "SIT_IMAGE_REPEATS_THE_PROBLEM")
         levels.append(LEVELS[t["level"]])
