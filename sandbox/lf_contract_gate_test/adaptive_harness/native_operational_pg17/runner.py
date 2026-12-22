@@ -3721,20 +3721,29 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
       'prior_verified',(SELECT count(*) FROM prior WHERE verified IS TRUE),
       'prior_recovery',(SELECT payload FROM prior WHERE verified IS TRUE LIMIT 1)) FROM repair;""",
       eid,"",child=child,run_id=receiver.run)
-    require(isinstance(rb,dict) and rb.get("scope_count")== (2 if prior_child is not None else 1)
+    helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
+    report=runpy.run_path(str(helper))["ValidationReport"](name="native-recovery-attempts")
+    report.check("local",isinstance(rb,dict) and rb.get("scope_count")== (2 if prior_child is not None else 1)
             and type(rb.get("total")) is int and rb.get("verified")==rb["total"]
             and type(rb.get("attempts_used")) is int and type(rb.get("rejudges")) is int
             and rb["attempts_used"]>=0 and rb["rejudges"]>=0
             and rb["attempts_used"]+rb["rejudges"]==rb["total"],
-            "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
-    prior_count=rb.get("prior_count",0)
-    previous=rb.get("prior_recovery")
-    require(type(prior_count) is int and prior_count in (0,1)
-            and rb.get("prior_verified",0)==prior_count
-            and (prior_count==0)==(previous is None),
-            "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+            "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED",
+            {"action":"Verify the admitted scope, repair pins and rejudge totals."})
+    if isinstance(rb,dict):
+        prior_count=rb.get("prior_count",0)
+        previous=rb.get("prior_recovery")
+        report.check("prior",type(prior_count) is int and prior_count in (0,1)
+                and rb.get("prior_verified",0)==prior_count
+                and (prior_count==0)==(previous is None),
+                "ARTIFACT_CARRIER_SCOPE_UNATTESTED",
+                {"action":"Reconcile the verified predecessor count and receipt."})
+    report.raise_if_failed()
     inherited=previous["proof"]["attempts_used"] if previous else 0
-    require(type(inherited) is int and 0<=inherited<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+    report.check("inherited",type(inherited) is int and 0<=inherited<=3,
+                 "ARTIFACT_CARRIER_SCOPE_UNATTESTED",
+                 {"action":"Recover the original verified attempt count without resetting it."})
+    report.raise_if_failed()
     rb["inherited_attempts_used"]=inherited
     return rb if details else rb["attempts_used"]+inherited
 
