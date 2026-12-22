@@ -1,0 +1,235 @@
+{
+  "review_id": "REPORTE-CARGAS-Y-ERRORES",
+  "business": "LF",
+  "effect": "READ_ONLY",
+  "as_of": "2026-12-22",
+  "fixture_note": "Caso ficticio construido para pruebas. Nombres, códigos, conteos y estados son de ejemplo; no describen un sistema en uso.",
+  "relations": [
+    {
+      "name": "lf_ops.cargas_ejemplo",
+      "source_ref": "pg_catalog/lf_ops.cargas_ejemplo",
+      "columns": {
+        "load_id": {
+          "nullable": false
+        },
+        "company_id": {
+          "nullable": false
+        },
+        "load_code": {
+          "nullable": false
+        },
+        "total_records": {
+          "nullable": false
+        },
+        "created_at": {
+          "nullable": false
+        },
+        "idempotency_key": {
+          "nullable": false
+        }
+      },
+      "unique_keys": [
+        [
+          "load_id"
+        ],
+        [
+          "load_code"
+        ],
+        [
+          "idempotency_key"
+        ]
+      ],
+      "foreign_keys": [
+        {
+          "from": "lf_ops.cargas_ejemplo",
+          "columns": [
+            "company_id"
+          ],
+          "to": "lf_ops.empresas",
+          "to_columns": [
+            "company_id"
+          ]
+        }
+      ],
+      "business": "LF"
+    },
+    {
+      "name": "lf_ops.errores_ejemplo",
+      "source_ref": "pg_catalog/lf_ops.errores_ejemplo",
+      "columns": {
+        "occurrence_id": {
+          "nullable": false
+        },
+        "trace_code": {
+          "nullable": false
+        },
+        "load_id": {
+          "nullable": true
+        },
+        "error_id": {
+          "nullable": false
+        },
+        "occurred_at": {
+          "nullable": false
+        }
+      },
+      "unique_keys": [
+        [
+          "occurrence_id"
+        ],
+        [
+          "trace_code"
+        ]
+      ],
+      "foreign_keys": [
+        {
+          "from": "lf_ops.errores_ejemplo",
+          "columns": [
+            "load_id"
+          ],
+          "to": "lf_ops.cargas_ejemplo",
+          "to_columns": [
+            "load_id"
+          ]
+        }
+      ],
+      "business": "LF"
+    },
+    {
+      "name": "lf_ops.empresas",
+      "source_ref": "pg_catalog/lf_ops.empresas",
+      "columns": {
+        "company_id": {
+          "nullable": false
+        },
+        "company_code": {
+          "nullable": false
+        },
+        "timezone": {
+          "nullable": false
+        },
+        "duracion_equipo_dias": {
+          "nullable": false
+        }
+      },
+      "unique_keys": [
+        [
+          "company_id"
+        ],
+        [
+          "company_code"
+        ]
+      ],
+      "foreign_keys": [],
+      "business": "LF"
+    }
+  ],
+  "queries": [
+    {
+      "id": "reporte-por-empresa-y-dia",
+      "base": "lf_ops.cargas_ejemplo",
+      "joins": [
+        {
+          "type": "INNER",
+          "left": "lf_ops.cargas_ejemplo",
+          "relation": "lf_ops.empresas",
+          "on": [
+            [
+              "company_id",
+              "company_id"
+            ]
+          ]
+        },
+        {
+          "type": "LEFT",
+          "left": "lf_ops.cargas_ejemplo",
+          "relation": "lf_ops.errores_ejemplo",
+          "on": [
+            [
+              "load_id",
+              "load_id"
+            ]
+          ]
+        }
+      ],
+      "measures": [
+        {
+          "name": "total_registros",
+          "function": "SUM",
+          "relation": "lf_ops.cargas_ejemplo",
+          "column": "total_records"
+        },
+        {
+          "name": "total_errores",
+          "function": "COUNT",
+          "relation": "lf_ops.errores_ejemplo",
+          "column": "occurrence_id"
+        }
+      ],
+      "time_bucket": {
+        "relation": "lf_ops.errores_ejemplo",
+        "column": "occurred_at",
+        "unit": "día",
+        "timezone": "UTC",
+        "required_timezone": "America/Lima"
+      }
+    },
+    {
+      "id": "lf_ops.v_ejemplo_error_carga",
+      "base": "lf_ops.errores_ejemplo",
+      "joins": [
+        {
+          "type": "INNER",
+          "left": "lf_ops.errores_ejemplo",
+          "relation": "lf_ops.cargas_ejemplo",
+          "on": [
+            [
+              "load_id",
+              "load_id"
+            ]
+          ]
+        }
+      ],
+      "measures": [
+        {
+          "name": "errores_visibles",
+          "function": "COUNT",
+          "relation": "lf_ops.errores_ejemplo",
+          "column": "occurrence_id"
+        }
+      ]
+    }
+  ],
+  "row_facts": [
+    {
+      "relation": "lf_ops.errores_ejemplo",
+      "kind": "NULL",
+      "columns": [
+        "load_id"
+      ],
+      "affected": 325,
+      "total": 325
+    },
+    {
+      "relation": "lf_ops.errores_ejemplo",
+      "kind": "OTHER_DAY",
+      "columns": [
+        "occurred_at"
+      ],
+      "affected": 71,
+      "total": 325
+    }
+  ],
+  "dependents": [
+    {
+      "object": "lf_ops.v_ejemplo_relaciones",
+      "kind": "VIEW",
+      "depends_on": "lf_ops.v_ejemplo_error_carga",
+      "columns": null,
+      "source_ref": "pg_catalog/lf_ops.v_ejemplo_relaciones"
+    }
+  ],
+  "consumers_checked": [
+    "DATABASE"
+  ]
+}

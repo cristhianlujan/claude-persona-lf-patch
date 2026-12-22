@@ -1,0 +1,172 @@
+{
+  "source_revision": "DAT-FIX-LOGIN-1",
+  "business": "LF",
+  "analysis_step": "A5",
+  "as_of": "2026-12-22",
+  "request": "Definir cuándo el Portal de ejemplo debe pedir el código por correo.",
+  "note": "Caso ficticio construido para pruebas. Nombres, códigos, conteos y estados son de ejemplo; no describen un sistema en uso.",
+  "options": [
+    "Conservar el código cuando la contraseña cumple 3 meses",
+    "Pedir el código solo en equipos no confiables, con vencimiento máximo de 90 días",
+    "Confiar en el equipo para siempre después del primer código"
+  ],
+  "facts": {
+    "EJ-R01": {
+      "ref": "lf_ops.nucleo_regla_versiones/EJ-R01@1",
+      "revision": "43af1f46410c2a9d6f6a65ff9a8a63f4ba6aae7148c477f9adfa563709fdf0bc",
+      "state": "PUBLICADA",
+      "authority": "LEG-TECNICO",
+      "text": "BLOQUEAR sesión operativa de perfiles humanos del portal (perfiles autorizados del 1 al 6, clasificación server-side) sin primer factor válido. Tras primer factor válido, exigir OTP al correo registrado si días sin uso alcanzan EJEMPLO/DIAS_SIN_USO o meses desde cambio de contraseña alcanzan EJEMPLO/MESES_CONTRASENA de public.lf_global_config; BLOQUEAR omitir desafío exigido o conceder sesión antes de verificarlo. No exime otros controles MFA. Binding runtime pendiente."
+    },
+    "EJ-R02": {
+      "ref": "lf_ops.nucleo_regla_versiones/EJ-R02@1",
+      "revision": "e7f98c38e4ac187ad95e08f25004398750832d6215ad718018c0b5bf3c106af3",
+      "state": "PUBLICADA",
+      "authority": "LEG-TECNICO",
+      "text": "BLOQUEAR reconocer como confiable dispositivo nuevo, desconocido o cuya inactividad alcance EJEMPLO/DIAS_SIN_USO de public.lf_global_config; exigir OTP correo antes de sesión operativa. El último uso autenticado se registra por usuario y dispositivo; BLOQUEAR renovar confianza por actividad ajena y omitir revocación ante señales de seguridad. Complementa EJ-R05 y EJ-R04, sin sustituir validación de token ni ciclo de revocación. Binding runtime pendiente."
+    },
+    "EJ-R04": {
+      "ref": "lf_ops.nucleo_regla_versiones/EJ-R04@1",
+      "revision": "3eacc8ec0aebe984b53e4e651c54562e5caf1c4fe6421648636c847296aaf879",
+      "state": "PUBLICADA",
+      "authority": "LEG-TECNICO",
+      "text": "BLOQUEAR transición de confianza de equipo inválida: logout termina sesión pero conserva confianza válida; vencimiento, cambio de contraseña, usuario DISABLED o revocación autorizada terminan confianza. Revocación manual requiere confirmación y permiso EJ_USER_UPDATE, afecta dispositivo específico o todos los seleccionados, termina inmediatamente sesiones afectadas y exige OTP correo en acceso siguiente desde dispositivo revocado. Cliente no puede conceder, revocar ni restaurar confianza por sí mismo. EJ-R05 conserva guard de reconocimiento de token."
+    },
+    "EJ-R03": {
+      "ref": "lf_ops.nucleo_regla_versiones/EJ-R03@1",
+      "revision": "590cf8787a088225f6104e9d09d9db62789eb8561d8d22682d84cc85b143c72d",
+      "state": "PUBLICADA",
+      "authority": "LEG-PRODUCTO",
+      "text": "BLOQUEAR incumplimiento del contrato funcional EJ-CONTRATO-01. Después de validar el primer factor, EJ_SERVICIO_ACCESO evalúa del lado servidor si el dispositivo está reconocido conforme a EJ-POL-EQUIPOS. Para perfiles no administradores, un dispositivo reconocido continúa sin desafío OTP; un dispositivo no reconocido dirige a EJ-PANTALLA-02 y genera el segundo control OTP por correo según OTP_POL_EJEMPLO_AUTH_EMAIL_BREVO."
+    },
+    "EQUIPOS": {
+      "ref": "pg_catalog/lf_ops.equipos_ejemplo",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "authority": "CATALOGO",
+      "text": "Una fila por confianza concedida a un equipo. validated_at y expires_at son obligatorios; last_used_at admite vacío. La base de datos solo exige que expires_at sea posterior a validated_at. La única garantía contra repetidos es la huella del token; no hay una columna que identifique al equipo. Existe un índice por empresa, usuario y vencimiento para los no revocados."
+    },
+    "PARAMETRO": {
+      "ref": "public.lf_global_config/EJEMPLO/DIAS_SIN_USO",
+      "revision": "lectura 2026-12-22",
+      "state": "VIGENTE",
+      "authority": "LF_GLOBAL_CONFIG",
+      "text": "EJEMPLO/DIAS_SIN_USO vale 30 días sin uso. EJEMPLO/MESES_CONTRASENA vale 3 meses."
+    },
+    "CONTEO-EQUIPOS": {
+      "ref": "lf_ops.equipos_ejemplo",
+      "revision": "lectura 2026-12-22",
+      "state": "OBSERVADO",
+      "authority": "CATALOGO",
+      "text": "0 equipos registrados. Ninguna función ni vista de la base de datos usa la tabla."
+    },
+    "DURACION": {
+      "ref": "pg_catalog/lf_ops.empresas.duracion_equipo_dias",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "authority": "CATALOGO",
+      "text": "La duración por empresa admite 7, 15, 30, 60 o 90 días y empieza en 30."
+    },
+    "CONTRASENA": {
+      "ref": "pg_catalog/lf_ops y auth",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "authority": "CATALOGO",
+      "text": "Ninguna columna de lf_ops ni de auth guarda la fecha del último cambio de contraseña."
+    },
+    "EVENTO": {
+      "ref": "lf_ops.analytics_eventos_definicion/EJ_INGRESO_CORRECTO",
+      "revision": "2026-08-11",
+      "state": "CANDIDATO",
+      "authority": "CATALOGO",
+      "text": "Autenticación EJEMPLO completada correctamente. Parámetros permitidos: action, event, module_code, screen_code, status."
+    },
+    "PERMISOS": {
+      "ref": "pg_catalog/lf_ops.equipos_ejemplo",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "authority": "CATALOGO",
+      "text": "anon, authenticated y service_role no pueden consultar la tabla. postgres es dueño y recibe todas las filas."
+    }
+  },
+  "skill_output": {
+    "skill_code": "DATA_IMPACT_REVIEW",
+    "review_id": "PORTAL-EJEMPLO-VENCIMIENTO-90-DIAS",
+    "as_of": "2026-12-22",
+    "business": "LF",
+    "status": "REVIEW_READY_WITH_FINDINGS",
+    "problems": [],
+    "findings": [
+      {
+        "id": "DIR-01",
+        "kind": "CONSUMERS_NOT_VERIFIED",
+        "source_refs": [],
+        "statement": "No se revisaron consumidores en: CODE, REPORTS, ANALYTICS."
+      },
+      {
+        "id": "DIR-02",
+        "kind": "METRIC_WITHOUT_DEFINITION",
+        "source_refs": [],
+        "statement": "accesos_con_codigo no tiene una definición de negocio que obligue hoy.",
+        "metric": "accesos_con_codigo"
+      },
+      {
+        "id": "DIR-03",
+        "kind": "METRIC_NOT_MEASURABLE",
+        "source_refs": [
+          "lf_ops.analytics_eventos_definicion/EJ_INGRESO_CORRECTO"
+        ],
+        "statement": "accesos_con_codigo necesita second_factor_requested, y EJ_INGRESO_CORRECTO no lo registra.",
+        "metric": "accesos_con_codigo"
+      },
+      {
+        "id": "DIR-04",
+        "kind": "EVENT_NOT_CURRENT",
+        "source_refs": [
+          "lf_ops.analytics_eventos_definicion/EJ_INGRESO_CORRECTO"
+        ],
+        "statement": "EJ_INGRESO_CORRECTO está en estado CANDIDATO.",
+        "metric": "accesos_con_codigo"
+      }
+    ],
+    "queries": [],
+    "consumers": [],
+    "effective_access": [
+      {
+        "subject": "anon",
+        "relation": "lf_ops.equipos_ejemplo",
+        "action": "SELECT",
+        "effective": "DENIED",
+        "source_ref": "pg_catalog/lf_ops.equipos_ejemplo"
+      },
+      {
+        "subject": "authenticated",
+        "relation": "lf_ops.equipos_ejemplo",
+        "action": "SELECT",
+        "effective": "DENIED",
+        "source_ref": "pg_catalog/lf_ops.equipos_ejemplo"
+      },
+      {
+        "subject": "service_role",
+        "relation": "lf_ops.equipos_ejemplo",
+        "action": "SELECT",
+        "effective": "DENIED",
+        "source_ref": "pg_catalog/lf_ops.equipos_ejemplo"
+      },
+      {
+        "subject": "postgres",
+        "relation": "lf_ops.equipos_ejemplo",
+        "action": "SELECT",
+        "effective": "ALL_ROWS",
+        "source_ref": "pg_catalog/lf_ops.equipos_ejemplo"
+      }
+    ],
+    "limitations": [
+      "Analiza la estructura entregada; no ejecuta la consulta ni el cambio.",
+      "Solo conoce los consumidores entregados. Los no revisados quedan como NOT_VERIFIED.",
+      "Un riesgo de repetición indica que puede ocurrir con esta estructura, no que ya ocurrió."
+    ],
+    "no_write": true,
+    "runtime_verified": false
+  }
+}

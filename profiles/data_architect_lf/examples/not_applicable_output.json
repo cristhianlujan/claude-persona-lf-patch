@@ -1,0 +1,28 @@
+{
+  "status": "NOT_APPLICABLE",
+  "business": "LF",
+  "analysis_step": "A2",
+  "as_of": "2026-12-22",
+  "request_summary": "Cambiar un título visible.",
+  "activation": {
+    "decision": "NOT_ACTIVATED",
+    "signals": [],
+    "reason": "La pantalla es un reporte, pero el cambio no toca columnas, filtros, cálculos ni eventos."
+  },
+  "affected_objects": [],
+  "measures": [],
+  "lens_review": [],
+  "findings": [],
+  "option_review": [],
+  "conditions": [],
+  "contributions": [],
+  "owner_questions": [],
+  "fronts": [],
+  "skill_runs": [],
+  "manual_review": [],
+  "disagreements": [],
+  "exclusions": [],
+  "evidence_map": [],
+  "risks": [],
+  "handoffs": []
+}
