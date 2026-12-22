@@ -226,20 +226,6 @@ INSERT INTO plataforma.nucleo_errores(codigo,puerta,significado,accion) VALUES
  ('NUCLEO_REQUEST_SCHEMA_INVALID','PROPUESTA','La fila no cumple G05','Corregir los campos de la operación y reenviar la fila.'),
  ('NUCLEO_BUSINESS_INVALID','PROPUESTA','Negocio desconocido','Indicar plataforma, lf_ops o saly.')
  ON CONFLICT (codigo) DO NOTHING;
-INSERT INTO saly.nucleo_errores(codigo,puerta,significado,accion) VALUES
- ('NUCLEO_JUICIO_PROPONENTE_NO_ACREDITADO','PROPUESTA','Falta proponente acreditado','Enviar REVISION con origen.proponente real y su referencia.'),
- ('NUCLEO_DOOR_REJECTED','PROPUESTA','Puerta o catálogo rechazado','Revisar los controles y referencias del catálogo del negocio y reenviar solo la fila corregida.'),
- ('NUCLEO_REQUEST_PIN_STALE','PROPUESTA','Versión de paquete obsoleta','Recuperar versión y hash de paquete actuales antes de reemitir.'),
- ('NUCLEO_REQUEST_SCHEMA_INVALID','PROPUESTA','La fila no cumple G05','Corregir los campos de la operación y reenviar la fila.'),
- ('NUCLEO_BUSINESS_INVALID','PROPUESTA','Negocio desconocido','Indicar plataforma, lf_ops o saly.')
- ON CONFLICT (codigo) DO NOTHING;
-INSERT INTO lf_ops.nucleo_errores(codigo,puerta,significado,accion) VALUES
- ('NUCLEO_JUICIO_PROPONENTE_NO_ACREDITADO','PROPUESTA','Falta proponente acreditado','Enviar REVISION con origen.proponente real y su referencia.'),
- ('NUCLEO_DOOR_REJECTED','PROPUESTA','Puerta o catálogo rechazado','Revisar los controles y referencias del catálogo del negocio y reenviar solo la fila corregida.'),
- ('NUCLEO_REQUEST_PIN_STALE','PROPUESTA','Versión de paquete obsoleta','Recuperar versión y hash de paquete actuales antes de reemitir.'),
- ('NUCLEO_REQUEST_SCHEMA_INVALID','PROPUESTA','La fila no cumple G05','Corregir los campos de la operación y reenviar la fila.'),
- ('NUCLEO_BUSINESS_INVALID','PROPUESTA','Negocio desconocido','Indicar plataforma, lf_ops o saly.')
- ON CONFLICT (codigo) DO NOTHING;
 CREATE OR REPLACE FUNCTION public.lf_nucleo_rule_governed_v1(p_request jsonb, p_request_preimage text, p_request_sha256 text, p_oidc_token text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -536,6 +522,12 @@ BEGIN
   SELECT accion INTO action0 FROM saly.nucleo_errores WHERE codigo=error0;
  END CASE;
 
+  -- T2 owns only errors raised by each native schema. The public transport
+  -- uses the platform catalog exclusively for its own routing errors.
+  IF action0 IS NULL AND error0 IN ('NUCLEO_DOOR_REJECTED','NUCLEO_REQUEST_SCHEMA_INVALID',
+    'NUCLEO_JUICIO_PROPONENTE_NO_ACREDITADO','NUCLEO_REQUEST_PIN_STALE') THEN
+   SELECT accion INTO action0 FROM plataforma.nucleo_errores WHERE codigo=error0;
+  END IF;
   IF v IS NULL OR package0 IS NULL OR hash0 IS NULL THEN v:=0; hash0:=NULL; package0:=NULL; END IF;
   IF action0 IS NULL THEN error0:='NUCLEO_DOOR_REJECTED'; action0:='Revisar puerta, catálogo y referencias del negocio antes de reenviar la fila.'; END IF;
   result0:=coalesce(result0,'{}')||jsonb_build_object('code',error0,'action',action0); disposition0:='RECHAZADA';

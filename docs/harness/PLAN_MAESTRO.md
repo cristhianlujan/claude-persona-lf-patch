@@ -192,6 +192,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 | Frente | Estado | Siguiente acción |
 |---|---|---|
 | N/T04 · R2 A | [Reglas por negocio](consumo/reglas_como_datos.md) · candidato. Lote OIDC, catálogo y revisión por negocio. | Auditoría técnica y Train. Parte B pendiente de publicación e instrucción expresa del dueño. |
+| F/T05 · UI Architect | LF 54B2E3FF y SALY 5E34C91F con 11/11, PASS del paso 70 y recibo READY. Contrato compartido #6448. | Auditar las cuatro fichas EKB y verificar sus eventos tras Train en #6045. |
 | F/T05 · [Calidad profesional](consumo/calidad_profesional.md) | Paso 70 candidato con conectividad y cobertura por arista. | Auditar PG17 y tramitar EKB por Train. |
 | F/T04 · 07 Aprendizaje D07 | Candidato. Órdenes SQL de CI y paso con receta EKB y delta revalidado. | Verificar PASE y readback posterior al Train con recurrencia real. |
 | F/T06 · Consolidación 12 · EKB | Candidato. Cinco fichas y una recurrencia de los lotes de consolidación. | Train y lectura de fichas y eventos por fuente en #6045. |
