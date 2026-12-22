@@ -202,6 +202,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 | F/T04 · Fallo de paso D06 y D07 | Candidato. Registro de validaciones y fallos de carga en preparación GATE2. | Tras Train verificar E6FDA4B8 en context_admission, orden, plazo y presupuesto. Despertador separado. |
 | F/T06 · INV predecesores | [Unión de etapas](consumo/consolidacion_inv_union.md) candidata | Verificar productor duplicado, cobertura y reversión de la admisión en PG17. |
 | F/T04 · D06 GATE2 | Candidato. BEGIN comparte el transporte OIDC y SHA-256 de #6295. | Verificar el Edge publicado y el recibo router en una ejecución nueva. D07 y exigibilidad pendientes. |
+| F/T06 · Lote 8 INV | [Admisión de recuperación PASE](consumo/consolidacion_inv_pase.md) candidata | Verificar ruta, alcance y tipo de paso, con la misma reserva tras reversión. |
 
 **Aplicación de R-02 en cada construcción.** Definir la compatibilidad antes del piloto. Una vez validada y aprobada la capacidad, queda disponible para todos los componentes que cumplan el contrato, sin duplicar código, desarrollar una variante ni repetir la aprobación por cada incorporación. Cada ejecución conserva sus permisos, validaciones y evidencias propias. El histórico permanece intacto.
 

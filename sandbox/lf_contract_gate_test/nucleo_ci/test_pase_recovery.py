@@ -823,6 +823,27 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
             # Actual read-only PASE event cannot skip program admission.
             with self.assertRaisesRegex(RuntimeError,"PASE_PROGRAM_SUCCESSOR_ADMISSION_ROUTE_REQUIRED"):
                 p.open_carrier(second,target_cfg,consumer)
+            # PG17 round-trip of the existing program input: ordinary recovery must never take it.
+            sql=r"""\set QUIET 1
+BEGIN;
+CREATE TEMP VIEW pase_declaration AS SELECT :'cfg'::jsonb AS cfg;
+SAVEPOINT valid_program;
+CREATE OR REPLACE TEMP VIEW pase_declaration AS
+ SELECT jsonb_set(jsonb_set(:'cfg'::jsonb,'{scope}','"invalid"'),'{steps,0,kind}','"invalid"') AS cfg;
+SELECT cfg FROM pase_declaration;
+ROLLBACK TO valid_program;
+SELECT cfg FROM pase_declaration;
+ROLLBACK;"""
+            saved=replay.psql(db2,sql.replace(":'cfg'",replay.sql_literal(json.dumps(target_cfg))))
+            damaged,restored_cfg=map(json.loads,saved.stdout.splitlines())
+            for declaration,expected_domains in ((damaged,["route","scope","kind"]),(restored_cfg,["route"])):
+                with self.assertRaisesRegex(RuntimeError,"^PASE_PROGRAM_SUCCESSOR_ADMISSION_ROUTE_REQUIRED$") as stopped:
+                    p.open_carrier(second,declaration,consumer)
+                self.assertEqual([x["domain"] for x in stopped.exception.failures],expected_domains)
+            self.assertEqual(restored_cfg,target_cfg)
+            self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),3)
+            self.assertEqual(len(rows),2)
+            print("F12_PASE_ADMISSION_PG17 failures=3 rollback=identical route=preserved attempts=3",flush=True)
             print("LF_PROGRAM_D07_EXTERNAL_PASE_PG17=2_INHERITED; THIRD_REVALIDATED; FOURTH_REFUSED; UNIQUE_ADMISSION_FIXTURE; NO_GLOBAL_CLOSURE",flush=True)
 
 
