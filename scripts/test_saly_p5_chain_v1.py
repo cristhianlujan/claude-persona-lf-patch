@@ -2159,7 +2159,7 @@ class P5RunTest(unittest.TestCase):
         out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume,
             generate_image=forbidden, judge_image=forbidden, stop_before_image=True, flexible_copy=False)
         self.assertEqual(rc, 0, (out.get("code"), out.get("terminal"), visited))
-        self.assertEqual(visited, [s for s in executor.NATIVE_CHAT_ROLES if s not in ("SITUATION", "LAYOUT_STUDY")])  # both only on the opt-in situations route
+        self.assertEqual(visited, [s for s in executor.NATIVE_CHAT_ROLES if s not in ("SITUATION", "IDEA", "LAYOUT_STUDY")])  # only on the opt-in situations route
         self.assertEqual(out["status"], "IMAGE_PROMPT_READY")
         self.assertEqual(out["state"]["answers"]["copy_response"]["copy"], authored["COPY"]["copy"])
         self.assertFalse(out["dispatch_attested"])
@@ -2351,7 +2351,32 @@ class P5RunTest(unittest.TestCase):
         a["LANGUAGE_REVIEW"]["copy"] = copy.deepcopy(texts)
         self.write_measures(a["SPECIALIZED_REVIEW"], art)
         self.study_layouts(a)
+        self.idea_first(a)
         return a, texts
+
+    @staticmethod
+    def idea_first(a):
+        """Three ideas and five headlines of the synthetic piece; the copy, the strategy and the scenes follow the chosen one."""
+        from saly_p5_idea_v1 import RESPONSE
+        name, other = a["STRATEGY"]["selected"], next(x for x in a["STRATEGY"]["alternatives"] if x != a["STRATEGY"]["selected"])
+        copy = a["COPY"]["copy"]
+        headline = " ".join(copy[k] for k in ("headline", "emphasis") if k in copy)
+        truth = "Cuando se acaba el gas ya no hay tiempo de pedirle plata a nadie."
+        a["IDEA"] = {"schema": RESPONSE, "ideas": [
+            {"name": name, "human_truth": truth, "one_line": "La olla no se entera de que faltó el gas.", "device": "Inversión de lo esperado"},
+            {"name": other, "human_truth": truth, "one_line": "El balón vacío pide su propio reemplazo.", "device": "Personificar un objeto"},
+            {"name": "Contrarreloj", "human_truth": truth, "one_line": "La hornilla apagada frente a una mesa que ya espera.", "device": "Contraste"}],
+            "chosen": name, "why": "Muestra la salida y no el apuro.",
+            "discarded": {other: "Hace reír, pero no llega al sueldo.", "Contrarreloj": "Se queda en el problema."},
+            "headlines": [{"text": headline, "path": "lo que se ve"}, {"text": "¿Y ahora con qué cocino?", "path": "una pregunta"},
+                          {"text": "La hornilla se rindió primero", "path": "un giro"}, {"text": "Mamá, ¿ya está la comida?", "path": "lo que alguien dice"},
+                          {"text": "El balón vacío no pidió permiso", "path": "un giro"}],
+            "headline": headline, "headline_why": "Nombra el momento con palabras de casa."}
+        for t, device in zip(a["ART_EXPLORATION_V3"]["territories"], ("Inversión de lo esperado", "Detalle mínimo")):
+            t["approach"] = f"Recurso: {device}. {t['approach']}"
+        vision = a["ART_BLUEPRINT"]["artistic_vision"]["territories"]
+        for row, t in zip(vision, a["ART_EXPLORATION_V3"]["territories"]):
+            row["approach"] = t["approach"]
 
     @staticmethod
     def study_layouts(a):
@@ -2395,7 +2420,7 @@ class P5RunTest(unittest.TestCase):
         self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
         self.assertEqual(out["state"]["schema"], run.OFFICIAL_STATE)  # main: new sessions read the official sources by default
         self.assertIn("situation_bank_sha256", out["state"])
-        self.assertEqual([e["stage"] for e in out["trace"]][:4], ["SITUATION", "COPY", "LANGUAGE_REVIEW", "STRATEGY"])
+        self.assertEqual([e["stage"] for e in out["trace"]][:5], ["SITUATION", "IDEA", "COPY", "LANGUAGE_REVIEW", "STRATEGY"])
         strategy_req = run.replay({**copy.deepcopy(out["state"]), "answers": {k: v for k, v in out["state"]["answers"].items()
                                    if k in ("copy_response", "language_review_response")}, "attempts": []})
         self.assertEqual(strategy_req["stage"], "STRATEGY")
@@ -2407,6 +2432,8 @@ class P5RunTest(unittest.TestCase):
         s1 = run.start(REQUEST, prior_families=[], situations=True)
         sit = copy.deepcopy(a["SITUATION"]); sit["request_sha256"] = first["request"]["sha256"]
         nxt = run.answer(s1, sit)
+        self.assertEqual(nxt["stage"], "IDEA")
+        nxt = run.answer(s1, dict(copy.deepcopy(a["IDEA"]), request_sha256=nxt["request"]["sha256"]))
         self.assertEqual(nxt["stage"], "COPY")
         self.assertEqual(nxt["situation_context"]["payload"]["situation"]["moment"], a["SITUATION"]["moment"])
         # A generic headline is refused by code; the session asks COPY again with the cause, then blocks.
@@ -2735,7 +2762,7 @@ class P5RunTest(unittest.TestCase):
         self.assertIn("Lo primero que se mira en la foto", out["image_prompt"]["payload"]["prompt"])
         # The next piece cannot repeat this one, and the record says exactly what to avoid.
         self.assertEqual(out["layout_record"]["layout"], "Titular sobre la calle")
-        blocked(lambda x: None, "LAYOUT_REPEATS_A_RECENT_PIECE", prior_layouts=[out["layout_record"]])
+        blocked(lambda x: None, "LAYOUT_REPEATS_A_RECENT_PIECE", prior_layouts=[{k: v for k, v in out["layout_record"].items() if k not in ("headline", "device")}])
         self.assertEqual(session(prior_layouts=[])[1], 0)
         # A small shift or the mirror image is not another layout.
         options = [o["boxes"] for o in a["LAYOUT_STUDY"]["options"]]
@@ -2764,11 +2791,56 @@ class P5RunTest(unittest.TestCase):
             back["answers"][key] = out["state"]["answers"][key]
         self.assertEqual(run.replay(back)["stage"], "LAYOUT_STUDY")
         # A run kept from before this stage replays without it.
-        old = copy.deepcopy(out["state"]); del old["prior_layouts"], old["answers"]["layout_response"]
+        old = copy.deepcopy(out["state"]); del old["prior_layouts"], old["answers"]["layout_response"], old["idea_first"], old["idea_response"]
         old["attempts"] = []
         self.assertEqual(run.replay(old)["stage"], "ART_BLUEPRINT")
         self.assertNotIn("layout_decision", run.replay(old)["request"]["payload"])
         print("SALY_P5_OWN_LAYOUT: PASS; NO_CATALOGUE; REAL_ALTERNATIVES; NOT_THE_LAST_PIECE; CHOSEN_WITH_MEASURES")
+
+    def test_the_idea_comes_before_the_words(self):
+        """Owner, 22/12/2026: each step lacks craft; the idea, its headline and its devices are now real choices."""
+        from saly_p5_executor_v1 import run_native_chat_session
+        a, _ = self.situation_fixture()
+        def session(change=lambda x: None, **extra):
+            answers = copy.deepcopy(a); change(answers); seen = []
+            def consume(pending):
+                seen.append(pending)
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            out, rc = run_native_chat_session(REQUEST, consume_stage=consume, stop_before_image=True, situations=True, **extra)
+            return out, rc, seen
+        def blocked(change, code, **extra):
+            out, rc, _ = session(change, **extra)
+            self.assertEqual(rc, 1)
+            self.assertIn(code, out.get("code", ""))
+        out, rc, seen = session()
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        self.assertEqual([p["stage"] for p in seen][:3], ["SITUATION", "IDEA", "COPY"])
+        for p in seen[2:6]:
+            self.assertEqual(p.get("idea_context", {}).get("payload", {}).get("headline"), a["IDEA"]["headline"], p["stage"])
+        self.assertEqual((out["layout_record"]["headline"], out["layout_record"]["device"]), (a["IDEA"]["headline"], "Inversión de lo esperado"))
+        def idea(i, **k):
+            return lambda x: x["IDEA"]["ideas"][i].update(**k)
+        blocked(lambda x: x["IDEA"]["ideas"].pop(), "IDEA_COUNT")
+        blocked(idea(1, device="Inversión de lo esperado"), "IDEA_SAME_DEVICE")
+        blocked(idea(1, one_line="La olla no se entera de que faltó gas."), "IDEAS_ALIKE")
+        blocked(idea(1, human_truth="Todos merecemos vivir tranquilos.", one_line="Tu tranquilidad siempre contigo."), "IDEA_NOT_FROM_THIS_MOMENT")
+        blocked(idea(1, one_line="El balón " + "muy " * 20 + "vacío"), "IDEA_NEEDS_A_LONG_EXPLANATION")
+        blocked(lambda x: x["IDEA"]["discarded"].popitem(), "IDEA_DISCARDED_WITHOUT_REASON")
+        blocked(lambda x: [h.update(path="un giro") for h in x["IDEA"]["headlines"]], "IDEA_HEADLINES_SAME_PATH")
+        blocked(lambda x: x["IDEA"]["headlines"][1].update(text="La hornilla se rindió primero hoy"), "IDEA_HEADLINES_ALIKE")
+        blocked(lambda x: x["IDEA"]["headlines"].pop(), "IDEA_HEADLINES")
+        # The chosen headline is the one that is written, and the strategy and the scenes stay with the idea.
+        blocked(lambda x: x["IDEA"].update(headline="La hornilla se rindió primero"), "IDEA_HEADLINE_CHANGED")
+        blocked(lambda x: x["IDEA"].update(chosen="Contrarreloj", discarded={i["name"]: "No llega a la salida." for i in x["IDEA"]["ideas"][:2]}), "IDEA_STRATEGY_CHANGED")
+        def scene(text):
+            return lambda x: x["ART_EXPLORATION_V3"]["territories"][1].update(approach=text)
+        blocked(scene("Foto de la mesa con toda la familia."), "IDEA_TERRITORY_WITHOUT_DEVICE")
+        blocked(scene("Recurso: Inversión de lo esperado. Foto de la mesa."), "IDEA_TERRITORIES_SAME_DEVICE")
+        blocked(lambda x: None, "IDEA_REPEATS_A_RECENT_HEADLINE", prior_layouts=[out["layout_record"]])
+        # A run kept from before this stage replays without it.
+        old = copy.deepcopy(out["state"]); del old["idea_first"], old["idea_response"]
+        self.assertEqual(run.replay(old)["stage"], "IMAGE_PROMPT")
+        print("SALY_P5_IDEA_FIRST: PASS; REAL_ALTERNATIVES; CHOSEN_HEADLINE_IS_WRITTEN; TWO_DEVICES; NOT_THE_LAST_ONE")
 
     def test_brief_is_completed_and_declared(self):
         """Owner, 22/12/2026: complete what the request lacks, say what was assumed, ask only when the message is unclear."""
@@ -2783,7 +2855,7 @@ class P5RunTest(unittest.TestCase):
             return out, rc, seen
         out, rc, seen = session()
         self.assertEqual((rc, out["status"], out["assumed"]), (0, "IMAGE_PROMPT_READY", {"tono": "Cercano y claro"}))
-        self.assertEqual(seen[1]["situation_context"]["payload"]["brief"]["tono"], "Cercano y claro")
+        self.assertEqual(next(p for p in seen if p["stage"] == "COPY")["situation_context"]["payload"]["brief"]["tono"], "Cercano y claro")
         # An assumption cannot be passed off as the person's words.
         out, rc, _ = session(lambda s: s["brief"]["tono"].update(quote="tono cercano"))
         self.assertEqual((rc, out["code"]), (1, "SIT_BRIEF_QUOTE_NOT_IN_REQUEST:tono"))
@@ -2919,7 +2991,7 @@ class P5RunTest(unittest.TestCase):
         self.assertTrue(out["post_copy"].startswith(sit.LEGAL_FULL))
         self.assertLessEqual(len(sit.LEGAL_FULL), 125)
         self.assertIn(texts["body"], out["post_copy"])
-        self.assertIn(sit.LEGAL_NOTE["SHORT_AND_POST"], seen[1]["situation_context"]["payload"]["instruction"])
+        self.assertIn(sit.LEGAL_NOTE["SHORT_AND_POST"], next(p for p in seen if p["stage"] == "COPY")["situation_context"]["payload"]["instruction"])
         full = copy.deepcopy(a)
         for key in ("COPY", "LANGUAGE_REVIEW"):
             full[key]["copy"]["helper"] = "Para trabajadores de empresas con convenio. Sujeto a disponibilidad."
@@ -2933,7 +3005,7 @@ class P5RunTest(unittest.TestCase):
                                            for l in full["ART_BLUEPRINT"]["layers"]]
         out, rc, seen = session(REQUEST + " Es un afiche.", full)
         self.assertIsNone(out["post_copy"])
-        self.assertIn(sit.LEGAL_NOTE["INSIDE"], seen[1]["situation_context"]["payload"]["instruction"])
+        self.assertIn(sit.LEGAL_NOTE["INSIDE"], next(p for p in seen if p["stage"] == "COPY")["situation_context"]["payload"]["instruction"])
         self.assertNotIn("SIT_LEGAL", out.get("code") or "")
         for medium in ("volante", "historia de Instagram", "WhatsApp", "banner"):
             self.assertEqual(sit.legal_placement("Una pieza para " + medium), "INSIDE")

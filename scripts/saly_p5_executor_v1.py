@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import saly_p5_chain_v1 as chain  # noqa: E402
+from saly_p5_idea_v1 import DEVICE as IDEA_DEVICE, GUIDANCE as IDEA_GUIDANCE  # noqa: E402
 
 RUN_SCHEMA = "LF_SALY_P5_RUN_REQUEST_V1"
 STEP_SCHEMA = "LF_SALY_P5_STEP_REQUEST_V1"
@@ -433,6 +434,7 @@ STAGE_RETRY_LIMIT = 2  # situations route: same-stage retries with the control's
 
 NATIVE_CHAT_ROLES = {
     "SITUATION": "NATIVE_GPT_CREATIVE_STRATEGIST",
+    "IDEA": "NATIVE_GPT_CREATIVE_STRATEGIST",
     "COPY": "NATIVE_GPT_COPYWRITER",
     "LANGUAGE_REVIEW": "NATIVE_GPT_UX_WRITER",
     "STRATEGY": "NATIVE_GPT_CREATIVE_STRATEGIST",
@@ -448,6 +450,7 @@ NATIVE_CHAT_ROLES = {
 # remain unchanged; the native role receives a sealed complementary context.
 CHAT_COGNITIVE_GUIDANCE = {
     "SITUATION": "Elige la situación del banco que mejor sirve al pedido; nombra el momento concreto, lo que la persona hace hoy y lo que siente, sin metáforas.",
+    "IDEA": IDEA_GUIDANCE,
     "COPY": "Evalúa distribución semántica y contribución por rol frente a retirar o integrar el apoyo. Menos texto es mejor: quita todo lo que no sea oferta, acción o condición. No suprimas elegibilidad, disponibilidad ni información material.",
     "LANGUAGE_REVIEW": "Compara cada bloque con su función, redundancia y secuencia. Distingue longitud verbal de densidad visual aún no observable. Como prueba negativa, titular, complemento y condición pueden aportar información distinta aunque sumen varias líneas. Aun así, señala lo que se puede quitar y no certifiques la maqueta.",
     "STRATEGY": "Compara la primera lectura esperada, significado conjunto de mensaje e imagen y objeción del público; define qué aporta la escena más allá de decorar.",
@@ -647,7 +650,7 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
             pinned = row["creative_state"]
             checked = chain.replay(pinned)
             chain.require(checked["stage"] == "IMAGE_PROMPT" and pinned["schema"] == state["schema"] and pinned["schema"] in chain.COMPOSITION_STATES
-                          and all(pinned.get(k) == state.get(k) for k in ("request","sources","prior_families","copy_history","copy_correction","client_code","piece_kind","moment","prior_layouts"))
+                          and all(pinned.get(k) == state.get(k) for k in ("request","sources","prior_families","copy_history","copy_correction","client_code","piece_kind","moment","prior_layouts","situation_response","idea_first","idea_response"))
                           and pinned.get("situation_bank_sha256") == state.get("situation_bank_sha256")
                           and all(pinned["answers"][k] == state["answers"][k] for k in chain.ANSWER_KEYS[:3]),
                           "P5_CHAT_DELIVERY_CREATIVE_STATE_DRIFT")
@@ -757,7 +760,13 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
         from saly_p5_layout_v1 import record
         art = state["attempts"][-1]["art_response"]
         study = chain.layout_decision(state)
-        return {"layout_record": record(study, art, state["request"])}
+        row = record(study, art, state["request"])
+        if state.get("idea_first"):
+            copy = state["answers"]["language_review_response"]["copy"]
+            territory = next(t for t in state["answers"]["exploration_response"]["territories"]
+                             if t["name"] == state["answers"]["selection_response"]["selected"])
+            row.update(headline=" ".join(copy[k] for k in ("headline", "emphasis") if k in copy), device=IDEA_DEVICE.match(territory["approach"])[1])
+        return {"layout_record": row}
 
     try:
         chain.require(flexible_copy is None or type(flexible_copy) is bool, "P5_CHAT_COPY_MODE")

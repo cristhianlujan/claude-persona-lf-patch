@@ -238,6 +238,11 @@ def _layout():
     return vars(m)
 
 
+def _idea():
+    import saly_p5_idea_v1 as m
+    return m
+
+
 def _sit():
     import saly_creative_situations_v1 as m
     return vars(m)
@@ -309,12 +314,24 @@ def replay(state):
         if chosen["question"] is not None:
             require(not a and not state["attempts"], "P5_SITUATION_FIRST")
             return {"stage": "NEEDS_ANSWER", "question": chosen["question"]}
+        idea = None
+        if state.get("idea_first"):
+            # The idea before the words: nothing is written until one is chosen among real alternatives.
+            ir = _idea().idea_packet(chosen, next(s for s in sit_bank["situations"] if s["id"] == chosen["situation_id"]),
+                                        identity.get("company"), cr["payload"]["order"], state["prior_layouts"], seal)
+            if state.get("idea_response") is None:
+                require(not a and not state["attempts"] and not state.get("copy_history"), "P5_IDEA_FIRST")
+                return {"stage": "IDEA", "request": ir}
+            idea = _idea().accept_idea(ir, state["idea_response"], chosen, sit_bank)
+
+        def idea_extra(stage):
+            return {"idea_context": _idea().idea_context(idea, stage, seal)} if idea else {}
 
         def sit_extra(stage):
             if stage in ("ART_BLUEPRINT", "SPECIALIZED_REVIEW"):
                 return {"output_compaction": _sit()["compact_context"](
                     stage, seal, identity.get("constraints", {}).get("cta_blocked_roles") or ())}
-            return {"situation_context": situation_context(chosen, sit_bank, stage, seal, state["request"])}
+            return {"situation_context": situation_context(chosen, sit_bank, stage, seal, state["request"]), **idea_extra(stage)}
         returns = state.get("judge_copy_returns") or []
         require(len(returns) <= _sit()["JUDGE_COPY_RETURN_MAX"], "P5_JUDGE_COPY_RETURN_LIMIT")
         for i, entry in enumerate(returns):
@@ -332,7 +349,7 @@ def replay(state):
             require(entry["finding"] == facet, "P5_JUDGE_COPY_RETURN_FINDING")
         judge = _judge_copy_packet(cr, returns)
     else:
-        judge = None
+        judge = idea = None
 
         def sit_extra(stage):
             return {}
@@ -355,6 +372,8 @@ def replay(state):
     if chosen is not None:
         from saly_creative_situations_v1 import accept_headline_from_situation
         accept_headline_from_situation(a["copy_response"]["copy"]["headline"], chosen, sit_bank)
+        if idea and not state.get("copy_history") and not state.get("judge_copy_returns"):
+            _idea().check_copy_uses_headline(a["copy_response"]["copy"], idea)
         _sit()["check_text_load"](a["copy_response"]["copy"], state["request"])
     if state["schema"] == OFFICIAL_STATE:
         check_official_copy(identity.get("company"), a["copy_response"])
@@ -374,11 +393,15 @@ def replay(state):
     strategy = accept_strategy(sr, a["strategy_response"])
     if chosen is not None:
         require(a["strategy_response"]["situation_id"] == chosen["situation_id"], "P5_STRATEGY_SITUATION_CHANGED")
+    if idea:
+        _idea().check_strategy(a["strategy_response"], idea)
     er = request_art_exploration(strategy, identity, skills=True, prior_families=p.get("prior_families"),
                                  situations=identity.get("situation_bank"))
     if "exploration_response" not in a:
-        return {"stage": "ART_EXPLORATION_V3", "request": er}
+        return {"stage": "ART_EXPLORATION_V3", "request": er, **(idea_extra("ART_EXPLORATION_V3") if idea else {})}
     exploration = accept_art_exploration(er, a["exploration_response"])
+    if idea:
+        _idea().check_territories(a["exploration_response"])
     sel = request_art_selection(strategy, identity, exploration)
     if "selection_response" not in a:
         return {"stage": "ART_SELECTION_V3", "request": sel}
@@ -618,6 +641,7 @@ def start(text, *, recovery=False, flexible_copy=False, prior_families=None, sit
             from saly_creative_situations_v1 import BANK_PATH
             state["situation_bank_sha256"] = _read(BANK_PATH)[1]
             state["prior_layouts"] = _prior_layouts(prior_layouts)
+            state["idea_first"] = True
         chain_packet(state)
         return state
     require(client_code is None, "P5_CLIENT_NEEDS_OFFICIAL_SOURCES")
@@ -632,6 +656,7 @@ def start(text, *, recovery=False, flexible_copy=False, prior_families=None, sit
         from saly_creative_situations_v1 import BANK_PATH
         state["situation_bank_sha256"] = _read(BANK_PATH)[1]
         state["prior_layouts"] = _prior_layouts(prior_layouts)
+        state["idea_first"] = True
     if recovery or flexible_copy or prior_families is not None:
         state.update(copy_history=[], copy_correction=None)
     chain_packet(state)
@@ -644,8 +669,8 @@ def answer(state, response):
     trial = deepcopy(state)
     stage = pending["stage"]
     require(stage not in ("IMAGE_PROMPT", "BLOCKED", "NEEDS_ANSWER"), "P5_RUN_FINISHED")
-    if stage == "SITUATION":
-        trial["situation_response"] = deepcopy(response)
+    if stage in ("SITUATION", "IDEA"):
+        trial[stage.lower() + "_response"] = deepcopy(response)
         nxt = replay(trial)
         state.clear()
         state.update(trial)

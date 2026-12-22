@@ -45,8 +45,8 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
 | 4.1 Proceso de agencia y brief | 0% | `·····` | investigado 21/12, no cargado | llevarlo a la cadena |
-| 4.2 Concepto e idea | 80% | `ECPR·` | exploración de territorios; extracto de arte en estado CANDIDATO, no normativo | conocimiento de concepto propio de publicidad |
-| 4.3 Copy (titular y cuerpo) | 80% | `ECPR·` | regla: titular nace de la situación; revisión de lenguaje; control de cifras y cliente | oficio de titular y cuerpo (4.9) |
+| 4.2 Concepto e idea | 80% | `ECPR·` | etapa de idea antes de los textos: de 3 a 5 ideas con recursos creativos distintos y una elegida (scripts/saly_p5_idea_v1.py); los dos territorios la cuentan con dos recursos distintos; extracto de arte en estado CANDIDATO, no normativo | conocimiento de concepto propio de publicidad |
+| 4.3 Copy (titular y cuerpo) | 80% | `ECPR·` | regla: titular nace de la situación; se prueban de 5 a 8 titulares por entradas distintas y el copy usa el elegido; revisión de lenguaje; control de cifras y cliente | oficio de titular y cuerpo (4.9) |
 | 4.4 Dirección de arte y diagramación | 80% | `ECPR·` | plano con facetas; brandbook §7 fija un solo retrato | jerarquía y diagramación por medio |
 | 4.5 Medios y formatos | 20% | `E····` | investigado 21/12: afiche, volante, WhatsApp, post en redes y banner en la app primero; díptico o tríptico, inserto en boleta, roll-up y email después; cada uno con forma propia | conocimiento y diseño propio por formato; formatos en tabla |
 | 4.6 CTA | 80% | `ECP·V` | CTA como botón (FILLED, ACCENT_FILLED, OUTLINE); coral y lima bloqueados en el CTA, y con las reglas aprobadas ni el contrato ni la instrucción ofrecen el botón lima | tipos por medio en tabla; probar en corrida |
@@ -72,7 +72,7 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
-| 6.1 Orden secuencial | 100% | `ECPRV` | SITUATION, COPY, revisión, estrategia, arte, plano, juez, prompt | - |
+| 6.1 Orden secuencial | 100% | `ECPRV` | situación, idea y titulares, copy, revisión, estrategia, arte, distribución, plano, juez, prompt | - |
 | 6.2 Situación y estrategia | 100% | `ECPRV` | situación elegida del banco; la estrategia no puede cambiarla | decidir objetivo y tipo de CTA aquí (momentos de campaña) |
 | 6.3 Copy y revisión de lenguaje | 100% | `ECPRV` | - | - |
 | 6.4 Exploración y selección de arte | 80% | `ECPR·` | - | - |
@@ -90,7 +90,7 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 | 7.2 Juez creativo con modelo | 80% | `ECPR·` | 30 criterios, 50 s de 231 | solo criterios creativos |
 | 7.3 Calibración del juez | 60% | `ECP··` | el código rechaza una revisión que cita otra pieza o que no nombra este plano; calibrado con 3 casos | set mayor de piezas buenas y malas; corrida real |
 | 7.5 Juez del plano con el oficio usado | 60% | `ECP··` | solo en corridas con fuentes oficiales | corrida real |
-| 7.6 Revisión de estrategia y concepto | 0% | `·····` | nadie revisa estrategia, exploración ni selección | juez o control para la idea |
+| 7.6 Revisión de estrategia y concepto | 0% | `·····` | el código exige ideas, titulares y recursos distintos, y que la estrategia no cambie la idea; nadie juzga todavía si la idea es buena | juez o control para la idea |
 | 7.7 Comprobar que se usaron los datos del cliente | 60% | `ECP··` | el copy B2B debe nombrar al cliente | uso de más datos del cliente que el nombre |
 | 7.8 Comprobar cada dato contra la ficha | 60% | `ECP··` | cifras con fuente empresa deben estar en la ficha o el cliente; lo no numérico lo revisa el modelo | datos no numéricos |
 | 7.4 Extracción determinista desde fuente oficial | 0% | `·····` | ver inventario_fuentes_v1 | leer de tabla, nada en archivos ni código |
@@ -126,7 +126,7 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
-| 11.1 No repetir ideas ya usadas | 80% | `ECPR·` | prior_families en la cadena | historial real de piezas publicadas |
+| 11.1 No repetir ideas ya usadas | 80% | `ECPR·` | prior_families en la cadena; titular y recurso creativo de las últimas 5 piezas registradas | historial real de piezas publicadas |
 | 11.2 Serie o campaña de varias piezas | 0% | `·····` | P5 hace una pieza por corrida | piezas coherentes entre sí |
 
 ## 12 Accesibilidad y legibilidad — 60%
