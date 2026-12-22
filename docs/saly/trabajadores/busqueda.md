@@ -1,6 +1,8 @@
 # SALY · Trabajadores · Búsqueda
 
-Borrador de análisis del 22/12/2026. Pendiente de PERFIL-PROCESS-ARCHITECT, G05 y juicio del mismo contexto. Sin cambios operativos.
+Procesos SALY · 11/11 COMPLETED · EXEC-PROFILE-GATE2-4716BC08240C597061734CBE · [entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6636) → [proceso y G05](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6637) → [juicio en contexto](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6638).
+
+Huella del candidato `809c3db38f27b3c4526005fd088537be9bff25fdc0f97fea1a29f0f7ad14b981`. Sin ejecución de casos de negocio ni promoción.
 
 ## AS-IS y fuentes
 
@@ -19,6 +21,18 @@ Contraste en repo con [vectores CMO](../../../sandbox/lf_contract_gate_test/nucl
 Delimitar empresa y permiso acreditado → consultar criterio permitido → mostrar coincidencias autorizadas o resultado vacío → seleccionar vínculo sin cambiarlo.
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
+
+### Recorrido evaluado
+
+| Origen | Condición | Destino |
+|---|---|---|
+| START | Recibir solicitud con contexto disponible | CONTRASTAR |
+| CONTRASTAR | Evaluar incluso datos faltantes, conflictos y autoridad | DECIDIR |
+| DECIDIR | Sin motivos de rechazo. Consulta delimitada con criterio y permiso acreditados | LEER |
+| LEER | Resultado conforme a la ruta LEER | APROBADO |
+| DECIDIR | Cualquier incumplimiento, conflicto no resuelto o caso indefinido. Rechazar la mutación y remitir al canal correspondiente. | RECHAZADO |
+
+Los nodos describen actividades. Solo APROBADO y RECHAZADO son resultados de registro.
 
 ## Candidata para R2 · SALY-TRA-005
 
@@ -89,7 +103,7 @@ Por diseñar o localizar en el inventario B2B — Listado con filtro, resultado 
 
 Criterios autorizados. Ejemplo: búsqueda por apellido parcial frente a documento exacto. Mientras esté indefinido aplica rechazo con motivos.
 
-## Autoauditoría y aprendizaje pendiente de EKB
+## Autoauditoría y aprendizaje para EKB
 
 - Error a evitar — atribuir ejecución a una referencia de diseño. Corregir contrastando versión, estado y evidencia de consumo.
 - Práctica — conservar las versiones citadas al evaluar búsqueda y separar la evidencia actual del proceso propuesto.
