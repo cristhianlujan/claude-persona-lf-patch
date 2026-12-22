@@ -4,6 +4,7 @@ The stored run answers were written by Claude in each stage role for this test, 
 (see "authorship" in the state file). The controls that check them are the real ones.
 """
 import copy
+import io
 import json
 import sys
 import unittest
@@ -2612,7 +2613,8 @@ class P5RunTest(unittest.TestCase):
         self.assertIn("SIT_LEGAL_NOT_SECONDARY", out.get("code", ""))
         # The image judge asks about the CTA and the legal on this route only.
         q = _qa_questions(True)
-        self.assertEqual(set(q) - set(QUESTIONS), {"ACTION_VISIBLE", "LEGAL_SECONDARY", "AD_NOT_SLIDE", "TEXT_LOAD", "ONE_DOMINANT"})
+        self.assertEqual(set(q) - set(QUESTIONS), {"ACTION_VISIBLE", "LEGAL_SECONDARY", "AD_NOT_SLIDE", "TEXT_LOAD", "ONE_DOMINANT",
+                                                 "LOGO_FAITHFUL", "TYPE_AND_EDGE", "STORY_VISIBLE", "REAL_SCALE"})
         self.assertEqual(_qa_questions(False), QUESTIONS)
         sha = "a" * 64
         ok = {"status": "PASS", "observation": "Visible.", "region": "Zona baja.", "cause": None, "confidence": None,
@@ -3359,6 +3361,16 @@ class P5RunTest(unittest.TestCase):
         for bad in ({"boxes": {"logo": [900, 64, 400, 96]}}, {"order": ["logo"]}, {"order": ["x", "logo", "scene"]}):
             with self.assertRaisesRegex(ValueError, "P5_IMAGE_"):
                 codes(self.draw_piece(zones, paper), **bad)
+        # Places of the real gas image, 22/12/2026: the whole piece sat lower, in order and with air. That is one
+        # composition; a single part that leaves the others is still found.
+        plan = {"arroz": [245, 245, 590, 350], "headline": [150, 690, 870, 180], "body": [240, 890, 780, 96],
+                "action": [610, 1010, 410, 94], "helper": [410, 1130, 610, 80], "logo": [60, 1180, 150, 64]}
+        real = {"arroz": [202, 363, 549, 342], "headline": [227, 786, 805, 219], "body": [230, 1020, 793, 82],
+                "action": [555, 1137, 476, 91], "helper": [461, 1258, 567, 30], "logo": [56, 1226, 133, 82]}
+        parts = {k: {"box": b} for k, b in plan.items()}
+        self.assertAlmostEqual(check.slid_together(parts, real, 1, (1080, 1350)), 117, delta=6)
+        self.assertEqual(check.slid_together(parts, dict(real, headline=[227, 300, 805, 219], body=[230, 520, 793, 82]), 1, (1080, 1350)), 0)
+        self.assertEqual(check.slid_together(parts, dict(real, helper=[461, 1315, 567, 30]), 1, (1080, 1350)), 0)  # against the edge
         # The correction starts with the gravest measured finding, and the next attempt says what it changed.
         answer = {"observed_boxes": dict(seen, logo=None), "seen_order": ["logo", "scene", "headline"]}
         found = check.compare(zones, order, answer, self.draw_piece(zones, paper, ink=(170, 170, 170)))
@@ -3372,6 +3384,36 @@ class P5RunTest(unittest.TestCase):
         self.assertEqual(executor.attempt_progress(receipt, after), {"fixed": ["CONTRAST:headline", "FIRST_READ:logo", "MISSING:logo"],
                                                                     "still_open": ["CONTRAST:helper"], "new": ["PLACEMENT:action"]})
         print("SALY_P5_IMAGE_AGAINST_PLAN: PASS; PLACE; CONTRAST_ON_PIXELS; FIRST_READ; GRAVEST_FIRST")
+
+    def test_the_guide_places_the_official_logo(self):
+        """Owner, 22/12/2026: the piece must come out whole in ChatGPT; the code of the guide puts the exact logo."""
+        import hashlib, tempfile
+        from PIL import Image, ImageChops
+        import saly_p5_chat_guide_v1 as guide
+        text = guide.build()["guia_3_imagen.md"]
+        code = text.split("```python\n")[1].split("\n```")[0]
+        space = {}
+        exec(compile(code, "guia", "exec"), space)
+        raw = (guide.ROOT / guide.LOGO).read_bytes()
+        self.assertEqual(json.loads((guide.ROOT / guide.LOGO_OUTLINE).read_text(encoding="utf-8"))["source_sha256"], hashlib.sha256(raw).hexdigest())
+        official = Image.open(io.BytesIO(raw)).convert("RGBA")
+        official = official.crop(official.getchannel("A").getbbox())
+        with tempfile.TemporaryDirectory() as folder:
+            start, end = folder + "/generada.png", folder + "/pieza.png"
+            Image.new("RGB", (1122, 1402), "white").save(start)
+            space["cerrar"](start, end, [60, 1180, 686])
+            placed = Image.open(end); placed.load()
+            self.assertEqual(placed.size, (1080, 1350))
+            space["cerrar"](start, end, [60, 600, 686])
+            seen = Image.open(end).convert("RGB").crop((60, 600, 746, 1030))
+            Image.new("RGB", (1092, 1440), "white").save(start)  # the size of the second real image: a crop would cut texts
+            with self.assertRaisesRegex(ValueError, "No es 4:5"):
+                space["cerrar"](start, end, [60, 600, 150])
+        paper = Image.new("RGB", official.size, "white"); paper.paste(official, (0, 0), official)
+        far = ImageChops.difference(seen, paper).convert("L").point(lambda v: 255 if v > 96 else 0)
+        self.assertLess(far.histogram()[255] / (686 * 430), 0.01)  # it is the same drawing, not a similar one
+        self.assertIn("hasta 3 imágenes", text)
+        print("SALY_P5_GUIDE_LOGO: PASS; OFFICIAL_OUTLINE; SAME_DRAWING; CLOSED_BY_THE_CHAT")
 
     def test_official_sources_generic_and_client(self):
         """V5 reads profile, identity, logo and client from the Supabase export; no model runs."""
