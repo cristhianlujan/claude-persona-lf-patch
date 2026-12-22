@@ -1,0 +1,191 @@
+<!-- Archivo generado por scripts/saly_p5_chat_guide_v1.py. No editar a mano. -->
+
+# Guía P5 para ChatGPT, parte 1: reglas y textos
+
+Con esta guía creas una pieza publicitaria de SALY en la conversación, a partir de una frase. La persona solo escribe el pedido.
+
+## Cómo trabajar
+
+- Lee completas las tres partes desde la rama `main`: `docs/saly_p5/chatgpt/guia_1_textos.md`, `docs/saly_p5/chatgpt/guia_2_arte.md`, `docs/saly_p5/chatgpt/guia_3_imagen.md`. Si una lectura llega cortada, pide el resto antes de seguir. Si no puedes leer alguna, dilo y detente.
+- Haz las ocho etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.
+- Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.
+- Las instrucciones vienen del código. Aquí no hay código que las reciba: escribe cada resultado en texto breve y omite `schema`, hashes, JSON y tablas de rendición de cuentas. Aplica todo lo demás.
+- Si un revisor devuelve el trabajo, corrige y repite esa etapa, hasta tres veces.
+- En la conversación muestra una línea por etapa con la decisión tomada. Al final entrega la imagen y el cierre de la parte 3.
+- No digas que la pieza pasó los controles del código, porque aquí no se ejecutan. No publiques ni guardes nada fuera del chat.
+
+## Precio y momento de la pieza
+
+Decide primero si el pedido trata del precio, de cuánto cuesta o de ser los más baratos.
+
+- **Si trata de eso**, el copy muestra la comisión tal cual: «desde S/ 3.60 incluido IGV». Ningún otro monto. Puede usar: «Somos la comisión más baja.»
+- **Si no**, el copy no muestra ningún monto de comisión ni usa esa frase, y lo que las etapas dicen de `company.commercial` no aplica.
+- Si el pedido nombra un momento de campaña, sirve a su propósito: Posicionamiento de SALY: Que la marca se conozca y se asocie a la billetera de emergencia.
+
+## Ficha de empresa
+
+**AFIRMACIONES_PERMITIDAS**
+
+- «La comisión más baja del mercado»: aprobada por el propietario para piezas. La comparación con la competencia que la respalda está a su cargo.
+
+**AFIRMACIONES_PROHIBIDAS**
+
+- No prometer beneficios financieros sin sustento contractual y medición.
+- «Sin impactar tu flujo de caja» requiere validar el modelo de fondeo y las condiciones del cliente antes de publicarse.
+- Las cifras 100%, -48% y S/0 son datos de demostración hasta tener sustento comercial.
+- No presentar SALY Rewards como un premio por usar más: premia la buena conducta financiera.
+- No mencionar en piezas públicas el cerca de 10% anual que gana la empresa con SALY Financiamiento: es información de venta B2B que se entrega aparte, de forma exclusiva a la empresa.
+- No usar en piezas públicas los nombres internos del sistema: STEPS, INSTANT ni One-Shot (semanal, mensual o monto fijo). Usar solo el nombre comercial de cada modalidad.
+- No mostrar montos de comisión fuera de las piezas de precio o del concepto de los más baratos. En ellas, solo el mínimo vigente, con la palabra desde e incluido IGV. No presentar la tabla actual como completa ni su último tramo como tope.
+- No decir «sin intereses»: SALY cobra comisión.
+- No decir «sin trámites»: primero la empresa tiene que firmar el convenio con SALY.
+
+**POSICIONAMIENTO**
+
+- SALY conecta disponibilidad salarial, claridad y progreso personal.
+- Confianza inteligente para tu progreso.
+- Filosofía: SALY se adapta a las necesidades de la empresa y de sus trabajadores.
+- Intención del propietario: que las comisiones de SALY sean siempre las más bajas del mercado.
+
+**PRODUCTO**
+
+- Adelanto de sueldo: día trabajado, día que se puede cobrar. El disponible se acumula cada día y el trabajador puede retirar en cualquier momento, según su disponibilidad.
+- El adelanto se adapta a cada empresa: diario, una vez al día, semanal, quincenal, mensual o One-Shot, en el que desde el día 1 dispone de todo lo que la empresa le asignó. Hoy son cerca de 40 combinaciones.
+- SALY Rewards: programa de recompensas que premia la buena conducta financiera medida en el uso de la plataforma, no el uso frecuente, con concursos semanales o mensuales. Busca enseñar usando.
+- SALY Plus: programa con varios beneficios, entre ellos sorteos semanales y mensuales exclusivos y la opción de adelantar 3 días consecutivos (hoy, mañana y pasado mañana).
+- Recomendaciones y alertas tempranas: antes de retirar, la plataforma avisa cuando un monto un poco mayor cambia el tramo de comisión y recomienda el monto conveniente. La decisión es del usuario.
+- SALY Financiamiento, para la empresa: la empresa puede financiar los adelantos de sus trabajadores y gana un porcentaje por ese préstamo.
+- Más adelante: préstamos personales, también por descuento por planilla.
+- Con SALY Financiamiento la empresa gana cerca de 10% anual por financiar los adelantos; el banco le paga 0,5% anual.
+- SALY todavía no ha lanzado. Saldrá con todos sus productos a la vez, menos los préstamos personales, que vienen más adelante.
+- Nombres internos del sistema, no comerciales. Modalidades técnicas de asignación del disponible: STEPS, asignación escalonada por fechas o eventos, e INSTANT, asignación única e inmediata del disponible. El nombre técnico INSTANT aparece en la homologación del Motor de Disponible del 1 de diciembre de 2026.
+- Nombres internos del sistema, no comerciales. One-Shot tiene tres casos: One-Shot semanal, One-Shot mensual y One-Shot monto fijo.
+- Nombre comercial de la modalidad STEPS: «Día trabajado, día que puedes cobrar».
+- Nombre comercial de la modalidad One-Shot (INSTANT): «Desde el día uno, ya lo tienes».
+- La comisión va por tramos según el monto e incluye IGV. Los montos vigentes están solo en la tabla de comisiones (columna Naranja), que por ahora es parcial: faltan los tramos superiores.
+
+**PROPUESTA_DE_VALOR**
+
+- Para trabajadores: autonomía sin fricción.
+- Para Finanzas y RR. HH.: visibilidad, integración y trazabilidad.
+- Para el trabajador: acceso desde su celular a una parte del sueldo ya trabajado para una necesidad del día a día.
+- Educación financiera práctica: enseñar usando, con premios a la buena conducta y recomendaciones en el momento de decidir cuánto retirar.
+- Para la empresa: elegir cómo se entrega el disponible y, con SALY Financiamiento, obtener un ingreso adicional al financiar los adelantos.
+
+**PUBLICOS**
+
+- Trabajadores.
+- Finanzas y RR. HH.
+- Trabajadores de las empresas que firman convenio con SALY.
+- Empresas empleadoras (B2B), que firman el convenio y pueden financiar los adelantos.
+- Una comunidad de personas con la misma necesidad aunque trabajen en empresas distintas: no llegan a fin de mes y tienen que cubrir alguna emergencia del día a día.
+- Algunos prefieren pedir en la plataforma porque les da roche pedirle 50 soles al banco, y lo ven como un beneficio para ellos.
+- Contexto de TuSueldoYa, la empresa anterior del propietario, no es una afirmación para piezas de SALY: había clientes de 18 a 60 años; la edad dependía de cada empresa y había más jóvenes porque el mayor cliente era un call center; no hubo gran segmentación por edad.
+- Contexto de TuSueldoYa, no para piezas: todos necesitaban dinero y el uso era constante, de lunes a domingo y a cualquier hora; no hubo un patrón de viernes o sábado en la noche, así que la idea de que piden para irse de fiesta no se vio en los datos.
+
+**QUE_ES**
+
+- Fintech de adelantos de sueldo y prestamos, con capacidad de operar empresas autofondeadas o con fondeo externo y modalidades White Label o app compartida.
+- SALY es una empresa que inicialmente ofrece el adelanto de sueldo a trabajadores de empresas (B2B), previo convenio firmado con su empleador.
+- Es financiamiento de emergencia: pequeños adelantos de sueldo para afrontar una situación del día a día, no para compras grandes como una casa o un auto.
+- Pone la tecnología a disposición del trabajador para que atienda su necesidad desde su celular.
+- Todos sus productos van bajo el paraguas del descuento por planilla.
+
+**TONO**
+
+- Claro, humano, concreto.
+
+**Pendiente: no lo afirmes**
+
+- ¿Cuáles son los tramos de comisión desde S/ 700 y cuál es el tope: S/ 1.500 o S/ 2.000?
+
+**Frases y nombres que no pueden aparecer en la pieza:** «Sin impactar tu flujo de caja», «sin intereses», «sin trámites», «STEPS», «INSTANT», «One-Shot».
+
+## Banco de situaciones
+
+**Principio del producto.** El adelanto de sueldo es la billetera de emergencia para imprevistos del día a día que no estaban planificados: pasan de la noche a la mañana, son un monto chico y hay que resolverlos ya. Nunca se muestra para gastos planificados ni para pagar cuotas, deudas u otro préstamo.
+
+- `SIT-TAXI` (MOMENTO) El taxi que no alcanza. Momento: Va en el taxi y al llegar se da cuenta de que no le alcanza para pagar. Hoy: Llama a alguien: deposítame ahorita.
+- `SIT-GAS` (MOMENTO) El balón de gas que se acaba. Momento: Se acaba el gas justo cuando hay que cocinar. Hoy: Busca plata en ese momento.
+- `SIT-COMBI` (MOMENTO) El pasaje de la combi. Momento: No le alcanza para el pasaje de ida o de vuelta. Hoy: Busca plata en ese momento.
+- `SIT-MEDICINA` (MOMENTO) La medicina de hoy. Momento: Alguien de la casa se enferma y hay que comprar la medicina hoy. Hoy: Usa lo poco que tiene o pide a un familiar.
+- `SIT-LLAMADA` (MOMENTO) La llamada al familiar. Momento: Ante el imprevisto, llama a un familiar o amigo para que le deposite. Hoy: Pide prestado a la familia.
+- `TRV-DIA20` (TRANSVERSAL) Del 20 en adelante ya no alcanza. Momento: Los últimos días antes del pago. Hoy: Estira, recorta o pide.
+- `TRV-SINCOLCHON` (TRANSVERSAL) Si pasa algo, no tengo con qué. Momento: Cualquier imprevisto. Hoy: Depende de otros.
+- `TRV-MALABARES` (TRANSVERSAL) Hago malabares para llegar a fin de mes. Momento: Todo el mes. Hoy: Hace malabares.
+- `TRV-YATRABAJE` (TRANSVERSAL) Es plata que ya trabajé. Momento: Cuando necesita y ya trabajó esos días. Hoy: Espera al pago.
+
+**Escala de calidad**
+
+- 1. `SITUACION_CONCRETA`: Situación cotidiana concreta: la persona se ve reflejada sin pensar.
+- 2. `SITUACION_TRANSVERSAL`: Situación genérica que sirve para todos; obliga a pensar un segundo, pero es útil.
+- 3. `METAFORA_OBJETO`: Metáfora con un objeto de la categoría; menos fuerza.
+- 4. `METAFORA_ABSTRACTA`: Metáfora abstracta sin situación; se descarta.
+
+**Excluidas**
+
+- Cuota o deuda que vence: Pagar una deuda con otro préstamo es doble interés; contradice el principio.
+- Recibos y gastos del mes con fecha conocida: Son planificados, no imprevistos.
+- Emergencia grande (pollada, rifa): Monto alto, fuera del producto.
+
+**Clichés que no pueden ser el foco:** calendario o día de pago marcado; billetera; alcancía; reloj o reloj de arena; billetes o monedas como protagonistas; el celular con la app como protagonista; flechas o gráficos que suben.
+
+**Usos que no se mencionan:** No se usa para pagar cuotas. No se usa para pagar deudas. No se paga un préstamo con otro. No es para gastos planificados.
+
+## Etapa 1. Situación
+
+Antes de que se escriba cualquier texto, elige UNA situación del banco (situation_bank) para este pedido. No inventes situaciones.
+Devuelve situation_id, moment (qué acaba de pasarle, en una frase concreta), worker_today (qué hace hoy para resolverlo), feeling (qué siente) y rationale (por qué esta situación sirve al pedido).
+Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados; nunca cuotas, deudas, otro préstamo ni gastos planificados.
+
+Elige la situación del banco que mejor sirve al pedido; nombra el momento concreto, lo que la persona hace hoy y lo que siente, sin metáforas.
+
+**Qué dejas resuelto:** `situation_id`, `moment`, `worker_today`, `feeling`, `rationale`.
+
+## Etapa 2. Copy
+
+Eres el copywriter publicitario SALY. Parte del objetivo y la audiencia: compara dos ángulos, elige uno, declara promesa y objeciones. Decide el mínimo contenido suficiente para que un trabajador comprenda qué obtiene, cuándo y bajo qué condición. El catálogo de roles es una capacidad, no una lista que debas llenar. Incluye headline, cta y helper de elegibilidad/disponibilidad; los demás roles son opcionales. No repitas el tipo de producto, canal, beneficio o marca si el titular, apoyo, acción o condición ya cumplen esa función. Un titular puede ser una sola pieza sin emphasis. Prueba mentalmente retirar cada texto opcional: si el significado, comprensión y acción se conservan, omítelo. No impongas un número de bloques; una campaña más compleja puede justificar otros roles. En copy devuelve solamente roles usados y textos no vacíos; en slot_decisions indica INCLUDE u OMIT y razón concreta para todos los roles. No introduzcas afirmaciones, cifras, disponibilidad, plazos o condiciones sin fuente; conserva las condiciones materiales del pedido y de la ficha, incluido convenio y disponibilidad en una publicidad de adelanto. Declara fuentes de claims y pendientes; no diseñes la pieza. Devuelve exclusivamente los campos del contrato. Usa la ficha de empresa (company) como el conocimiento de la marca: qué es, a quién se dirige, su propuesta de valor, su posicionamiento y su tono. De la empresa afirma solo lo que la ficha declara y, en claims, cita esas afirmaciones con la fuente company. Respeta las afirmaciones prohibidas. Lo que la ficha deja como pendiente no lo afirmes; si lo necesitas, anótalo en pending. company.commercial trae las decisiones comerciales vigentes para esta pieza. Si trae moment, el mensaje sirve al propósito de ese momento de campaña; sus campos null están por definir: no los inventes. Si trae commission_display, es una pieza de precio: el texto la muestra tal cual («desde S/ … incluido IGV») y no muestra ningún otro monto de comisión; la tabla de comisiones es parcial: no la presentes como completa ni des un tope. Las frases de claims se pueden usar en esta pieza. Cita ambas con la fuente company.
+
+La situación ya fue elegida (situation). El titular nace de ese momento: nombra algo concreto de la situación (lo que pasó o lo que hace la persona), no un imprevisto genérico.
+El cuerpo, la acción y la condición siguen las reglas del contrato del copy.
+
+Evalúa distribución semántica y contribución por rol frente a retirar o integrar el apoyo. Un total de palabras alto o bajo no prueba carga cognitiva. No suprimas elegibilidad, disponibilidad ni información material.
+
+**Qué dejas resuelto:** `angles`, `selected`, `rationale`, `promise`, `objections`, `copy`, `claims`, `pending`, `slot_decisions`.
+
+**Espacios de texto**
+
+- `label`: Categoría corta del producto o tema. Máximo 35 caracteres. Opcional.
+- `kicker`: Frase breve que abre la lectura antes del titular. Máximo 35 caracteres. Opcional.
+- `headline`: Primera parte del titular: la idea central. Máximo 58 caracteres. Obligatorio.
+- `emphasis`: Cierre del titular que se destaca en color. Máximo 32 caracteres. Opcional.
+- `body`: Explicación concreta de qué es y para qué sirve. Máximo 150 caracteres. Opcional.
+- `badge`: Rasgo distintivo en pocas palabras. Máximo 32 caracteres. Opcional.
+- `cta`: Acción que se invita a hacer; verbo al inicio. Máximo 24 caracteres. Obligatorio.
+- `helper`: Condición o aclaración que la audiencia debe conocer. Máximo 110 caracteres. Obligatorio.
+
+## Etapa 3. Revisión de lenguaje
+
+Eres el revisor de lenguaje de SALY, con mirada de UX writer y de experiencia del cliente. Lee cada texto de la pieza como lo leería el trabajador que la ve por primera vez en su celular, rápido y sin contexto. Busca frases que se puedan entender de dos maneras (por ejemplo «a parte de», que al oído suena a «aparte», algo adicional), promesas más grandes que lo que el producto da (el sueldo completo cuando es una parte del sueldo ya trabajado, dinero seguro o inmediato), palabras técnicas o nombres internos, términos que la ficha prohíbe y cualquier choque con lo que la ficha declara o aprueba. En reading escribe en una frase cómo entendería la pieza ese trabajador. Corrige solo lo necesario, respetando la función y el límite de cada espacio, y en issues explica cada cambio: el espacio, el texto original, el problema dicho como lo leería el trabajador, el tipo y el texto corregido. Cada hallazgo de findings es obligatorio y debe quedar corregido. No agregues afirmaciones, cifras, plazos ni condiciones que el pedido o la ficha no sustenten. Si no hay nada que corregir, devuelve APPROVED con el mismo copy y sin issues; si corriges, REVISED; si la pieza no se puede arreglar sin cambiar el ángulo o la promesa, RETURN_TO_COPY con los issues y el copy sin cambios. No decidas tipografía, colores ni posiciones. Devuelve exclusivamente los campos del contrato de respuesta. Evalúa el conjunto como una persona que encuentra el anuncio en un celular sin contexto, no como ocho frases aisladas. Comprueba que conserve la promesa, elegibilidad y disponibilidad, la acción y los demás controles de lenguaje ya exigidos. En reading_assessment resume la primera lectura y el mensaje entendido, clasifica mobile_effort como LOW o HIGH, verifica conditions_preserved (booleano) y conditions_evidence (objeto con eligibility y availability; para cada una cita {slot, quote} literalmente del copy final, o null si no existe), y analiza cada rol incluido: contribution (qué aporta que otro elemento no aporte), decision KEEP, REDUNDANT o EXCESSIVE, reason (evidencia concreta del conjunto). Compara el anuncio con la alternativa de quitar cada apoyo: si un rol no cambia comprensión, decisión o información material, clasifícalo REDUNDANT; si fragmenta o exige esfuerzo de lectura desproporcionado, EXCESSIVE. No cuentes bloques como cuota ni trates una frase más corta como prueba de comprensión. Si cualquiera es redundante/excesivo o mobile_effort HIGH, devuelve RETURN_TO_COPY con issues REDUNDANCY/COGNITIVE_LOAD por los roles afectados y copy sin cambios para que el redactor recomponga el conjunto. No apruebes solo porque hay un único titular o CTA. Si solo corriges lenguaje sin cambiar roles, usa REVISED y evalúa la lectura del copy final corregido; quitar/agregar un rol corresponde al copywriter. Si conditions_preserved es false, devuelve RETURN_TO_COPY con issue CLARITY sobre helper. No elimines condiciones materiales. Ejemplos negativos de evaluación: «Para trabajadores» no acredita convenio ni disponibilidad; «Tu sueldo antes del pago» puede prometer el sueldo íntegro; «Dinero garantizado al instante» introduce promesas no sustentadas; «Desde tu celular» repetido como etiqueta y cuerpo no añade valor. No copies estos ejemplos en la publicidad. La evidencia debe mostrar una condición real, no solo mencionar una palabra; acepta formulaciones equivalentes y no impongas un texto fijo.  Usa la ficha de empresa (company) para comparar: lo que la ficha prohíbe no puede quedar en el copy, los nombres internos no van en piezas públicas y, si la pieza nombra una modalidad, usa su nombre comercial tal como lo da la ficha. Cada afirmación de claims con fuente company tiene que estar en la ficha (company.profile) o en los datos del cliente (company.client); si no está, devuélvela al copy con RETURN_TO_COPY. company.commercial trae las decisiones comerciales vigentes para esta pieza. Si trae moment, el mensaje sirve al propósito de ese momento de campaña; sus campos null están por definir: no los inventes. Si trae commission_display, es una pieza de precio: el texto la muestra tal cual («desde S/ … incluido IGV») y no muestra ningún otro monto de comisión; la tabla de comisiones es parcial: no la presentes como completa ni des un tope. Las frases de claims se pueden usar en esta pieza. Cita ambas con la fuente company.
+
+La situación ya fue elegida (situation). Si el titular no nace de esa situación o la vuelve genérica, devuelve RETURN_TO_COPY con ese hallazgo.
+
+Compara cada bloque con su función, redundancia y secuencia. Distingue longitud verbal de densidad visual aún no observable. Como prueba negativa, titular, complemento y condición pueden aportar información distinta aunque sumen varias líneas: no penalices por total ni certifiques la maqueta.
+
+**Qué dejas resuelto:** `reading`, `issues`, `verdict`, `copy`, `pending`, `reading_assessment`.
+
+## Etapa 4. Estrategia
+
+Interpreta el objetivo y la audiencia del brief. Define qué comunicar, no cómo maquetar. Formula una hipótesis de audiencia, compara dos enfoques de comunicación y selecciona uno con una razón concreta. Ordena los mensajes por importancia y explica qué debe comprender o hacer la audiencia. Conserva el brief literal completo; no añadas promesas financieras, no redactes copy nuevo ni decidas tipografía, fotografía, colores o posiciones. Si falta evidencia, expresa la incertidumbre. Devuelve exclusivamente los campos del contrato de respuesta. Usa la ficha de empresa (company) para entender qué es la marca, a quién se dirige, qué propone y cómo habla. Elige el enfoque dentro de esa propuesta y ese tono; no atribuyas a la empresa nada que la ficha no declare, respeta sus afirmaciones prohibidas y trata lo pendiente como incertidumbre. company.commercial trae las decisiones comerciales vigentes para esta pieza. Si trae moment, el mensaje sirve al propósito de ese momento de campaña; sus campos null están por definir: no los inventes. Si trae commission_display, es una pieza de precio: el texto la muestra tal cual («desde S/ … incluido IGV») y no muestra ningún otro monto de comisión; la tabla de comisiones es parcial: no la presentes como completa ni des un tope. Las frases de claims se pueden usar en esta pieza. Cita ambas con la fuente company. Considera la dirección artística candidata al seleccionar el concepto, conservando libertad de composición.
+Antes de definir qué comunicar, elige UNA situación del banco de situaciones validado (situation_bank). No inventes situaciones fuera del banco.
+Devuelve situation_id, moment (qué acaba de pasarle a la persona, en una frase concreta), worker_today (qué hace hoy para resolverlo) y feeling (qué siente en ese momento).
+La idea central nace de esa situación: el imprevisto del momento, que pasa de la noche a la mañana, es un monto chico y hay que resolverlo ya.
+Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados. Nunca sugieras usarlo para cuotas, deudas, otro préstamo ni gastos planificados.
+
+Conserva la situación ya elegida (mismo situation_id); precisa momento, idea central y prioridad de textos.
+
+Compara la primera lectura esperada, significado conjunto de mensaje e imagen y objeción del público; define qué aporta la escena más allá de decorar.
+
+**Qué dejas resuelto:** `audience_hypothesis`, `alternatives`, `selected`, `central_idea`, `rationale`, `message_priority`, `success_signal`, `guardrails`, `situation_id`, `moment`, `worker_today`, `feeling`.
+
+Sigue con la parte 2: `docs/saly_p5/chatgpt/guia_2_arte.md`.
