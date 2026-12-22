@@ -8,10 +8,12 @@
     "output_type": {"type": "string"},
     "deliverable_created": {
       "type": "object",
-      "required": ["screen_definition", "component_tree", "layout_grid", "visual_hierarchy", "state_map", "token_map", "spacing_typography", "density_rules", "risk_controls", "prompt_constraints"],
+      "required": ["screen_definition", "component_tree", "states", "layout_grid", "visual_hierarchy", "state_map", "token_map", "spacing_typography", "density_rules", "risk_controls", "prompt_constraints"],
       "properties": {
         "screen_definition": {"type": "object"},
+        "states": {"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"object","required":["component_id","state"],"properties":{"component_id":{"type":"string","pattern":"\\S"},"state":{"type":"string","pattern":"\\S"}}}},
         "component_tree": {
+          "minItems": 1,
           "type": "array",
           "items": {
             "type": "object",
