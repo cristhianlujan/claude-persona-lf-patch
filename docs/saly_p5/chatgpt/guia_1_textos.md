@@ -8,7 +8,7 @@ Con esta guía creas una pieza publicitaria de SALY en la conversación, a parti
 
 - Lee completas las tres partes desde la rama `main`: `docs/saly_p5/chatgpt/guia_1_textos.md`, `docs/saly_p5/chatgpt/guia_2_arte.md`, `docs/saly_p5/chatgpt/guia_3_imagen.md`. Si una lectura llega cortada, pide el resto antes de seguir. Si no puedes leer alguna, dilo y detente.
 - Al empezar, completa lo que falte del pedido (objetivo, público, tono, mensaje) con la ficha y muestra en una línea qué asumiste. Pregunta solo si no se entiende qué comunicar.
-- Haz las nueve etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.
+- Haz las once etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.
 - Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.
 - Las instrucciones vienen del código. Aquí no hay código que las reciba: escribe cada resultado en texto breve y omite `schema`, hashes, JSON y tablas de rendición de cuentas. Aplica todo lo demás.
 - Si un revisor devuelve el trabajo, corrige y repite esa etapa, hasta tres veces.
@@ -144,13 +144,32 @@ Antes de que se escriba cualquier texto, elige UNA situación del banco (situati
 Devuelve situation_id, moment (qué acaba de pasarle, en una frase concreta), worker_today (qué hace hoy para resolverlo), feeling (qué siente) y rationale (por qué esta situación sirve al pedido).
 Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados; nunca cuotas, deudas, otro préstamo ni gastos planificados.
 Completa brief con objetivo, publico, tono y mensaje. Cada uno lleva value (una frase corta) y quote: el trozo literal del pedido que lo dice, o null si el pedido no lo dice y lo completaste con la ficha. No presentes como pedido algo que asumiste.
+En objetivo escribe la conducta esperada: qué hará la persona después de ver la pieza y cuándo (por ejemplo, abrir la app, preguntar a su empresa o recordarlo cuando le pase). «Dar a conocer» o «generar confianza» no dicen qué hará.
 question va en null. Solo si el pedido no deja entender qué comunicar, escribe ahí una única pregunta concreta y la pieza se detiene hasta la respuesta. Que falten objetivo, público o tono no es motivo para preguntar.
 
 Elige la situación del banco que mejor sirve al pedido; nombra el momento concreto, lo que la persona hace hoy y lo que siente, sin metáforas.
 
 **Qué dejas resuelto:** `situation_id`, `moment`, `worker_today`, `feeling`, `rationale`, `brief`, `question`.
 
-## Etapa 2. Copy
+## Etapa 2. Idea y titulares
+
+La situación ya está elegida (situation). Antes de escribir los textos, encuentra la idea: qué se cuenta de ese momento para que la persona se reconozca, sonría o se detenga. El dato del producto no es una idea.
+En ideas escribe de 3 a 5 ideas realmente distintas. Cada una lleva name, human_truth (algo cierto y concreto de esa persona en ese momento, que ella misma diría), one_line (la idea completa en una frase de máximo 16 palabras) y device (el recurso creativo con el que se cuenta).
+El recurso lo eliges tú y no hay lista cerrada. Algunos conocidos, solo como orientación: contraste, antes y después, exageración, inversión de lo esperado, personificar un objeto, analogía, humor de situación, demostración, juego de palabras, detalle mínimo, voz de otra persona. Ninguna idea repite el recurso de otra.
+Prueba cada idea: si cambias el gas por un taxi y la frase sigue igual, no es una idea de este momento. Si otra billetera podría firmarla sin cambiar nada, busca más.
+En chosen pon el nombre de la elegida; en why, qué logra que las otras no; en discarded, por cada descartada, qué le falta.
+Después, solo para la idea elegida, escribe en headlines de 5 a 8 titulares de máximo 10 palabras. Cada uno lleva text y path (la entrada que prueba: lo que se ve, lo que alguien dice, una pregunta, una consecuencia, un giro u otra). Usa al menos cuatro entradas distintas. No son variaciones de la misma frase.
+En headline pon el titular elegido, copiado tal cual, y en headline_why por qué se entiende y se recuerda mejor que los demás, leído una sola vez en un celular.
+recent_ideas trae el titular y el recurso de las últimas piezas: no repitas esos titulares y cambia de recurso si puedes.
+Respeta el principio del producto y las afirmaciones prohibidas de la ficha. No escribas todavía el apoyo, la acción ni la condición.
+
+Busca primero lejos y recorta después: las dos primeras ideas suelen ser las que escribiría cualquiera. No elijas la más explicativa por ser segura; elige la que alguien le contaría a otro. Una idea ingeniosa que no se entiende de una vez tampoco sirve.
+
+**Qué dejas resuelto:** `ideas`, `chosen`, `why`, `discarded`, `headlines`, `headline`, `headline_why`.
+
+Muestra en la conversación las ideas, una línea cada una, y los titulares probados, con el elegido.
+
+## Etapa 3. Copy
 
 Eres el copywriter publicitario SALY. Parte del objetivo y la audiencia: compara dos ángulos, elige uno, declara promesa y objeciones. Decide el mínimo contenido suficiente para que un trabajador comprenda qué obtiene, cuándo y bajo qué condición. El catálogo de roles es una capacidad, no una lista que debas llenar. Incluye headline, cta y helper de elegibilidad/disponibilidad; los demás roles son opcionales. No repitas el tipo de producto, canal, beneficio o marca si el titular, apoyo, acción o condición ya cumplen esa función. Un titular puede ser una sola pieza sin emphasis. Prueba mentalmente retirar cada texto opcional: si el significado, comprensión y acción se conservan, omítelo. No impongas un número de bloques; una campaña más compleja puede justificar otros roles. En copy devuelve solamente roles usados y textos no vacíos; en slot_decisions indica INCLUDE u OMIT y razón concreta para todos los roles. No introduzcas afirmaciones, cifras, disponibilidad, plazos o condiciones sin fuente; conserva las condiciones materiales del pedido y de la ficha, incluido convenio y disponibilidad en una publicidad de adelanto. Declara fuentes de claims y pendientes; no diseñes la pieza. Devuelve exclusivamente los campos del contrato. Usa la ficha de empresa (company) como el conocimiento de la marca: qué es, a quién se dirige, su propuesta de valor, su posicionamiento y su tono. De la empresa afirma solo lo que la ficha declara y, en claims, cita esas afirmaciones con la fuente company. Respeta las afirmaciones prohibidas. Lo que la ficha deja como pendiente no lo afirmes; si lo necesitas, anótalo en pending. company.commercial trae las decisiones comerciales vigentes para esta pieza. Si trae moment, el mensaje sirve al propósito de ese momento de campaña; sus campos null están por definir: no los inventes. Si trae commission_display, es una pieza de precio: el texto la muestra tal cual («desde S/ … incluido IGV») y no muestra ningún otro monto de comisión; la tabla de comisiones es parcial: no la presentes como completa ni des un tope. Las frases de claims se pueden usar en esta pieza. Cita ambas con la fuente company.
 
@@ -158,6 +177,8 @@ La situación ya fue elegida (situation). El titular nace de ese momento: nombra
 El cuerpo, la acción y la condición siguen las reglas del contrato del copy.
 Poco texto: toda la pieza suma como máximo 30 palabras, la condición 12, y va en un máximo de 5 textos. El código las cuenta y rechaza el copy que se pasa. Si no entra, quita ideas, no letras.
 La pieza sale en una publicación de Instagram o Facebook. En la pieza la condición va corta, máximo 8 palabras, y nombra el convenio y la disponibilidad; por ejemplo: «Con convenio y sujeto a disponibilidad.» El código pone la condición completa al inicio del copy de la publicación.
+
+La idea y el titular ya fueron elegidos (idea). Usa ese titular tal cual: entero en headline, o partido entre headline y emphasis sin cambiar palabras. El apoyo, la acción y la condición completan la idea; no la explican otra vez.
 
 Evalúa distribución semántica y contribución por rol frente a retirar o integrar el apoyo. Menos texto es mejor: quita todo lo que no sea oferta, acción o condición. No suprimas elegibilidad, disponibilidad ni información material.
 
@@ -174,18 +195,20 @@ Evalúa distribución semántica y contribución por rol frente a retirar o inte
 - `cta`: Acción que se invita a hacer; verbo al inicio. Máximo 24 caracteres. Obligatorio.
 - `helper`: Condición o aclaración que la audiencia debe conocer. Máximo 110 caracteres. Obligatorio.
 
-## Etapa 3. Revisión de lenguaje
+## Etapa 4. Revisión de lenguaje
 
 Eres el revisor de lenguaje de SALY, con mirada de UX writer y de experiencia del cliente. Lee cada texto de la pieza como lo leería el trabajador que la ve por primera vez en su celular, rápido y sin contexto. Busca frases que se puedan entender de dos maneras (por ejemplo «a parte de», que al oído suena a «aparte», algo adicional), promesas más grandes que lo que el producto da (el sueldo completo cuando es una parte del sueldo ya trabajado, dinero seguro o inmediato), palabras técnicas o nombres internos, términos que la ficha prohíbe y cualquier choque con lo que la ficha declara o aprueba. En reading escribe en una frase cómo entendería la pieza ese trabajador. Corrige solo lo necesario, respetando la función y el límite de cada espacio, y en issues explica cada cambio: el espacio, el texto original, el problema dicho como lo leería el trabajador, el tipo y el texto corregido. Cada hallazgo de findings es obligatorio y debe quedar corregido. No agregues afirmaciones, cifras, plazos ni condiciones que el pedido o la ficha no sustenten. Si no hay nada que corregir, devuelve APPROVED con el mismo copy y sin issues; si corriges, REVISED; si la pieza no se puede arreglar sin cambiar el ángulo o la promesa, RETURN_TO_COPY con los issues y el copy sin cambios. No decidas tipografía, colores ni posiciones. Devuelve exclusivamente los campos del contrato de respuesta. Evalúa el conjunto como una persona que encuentra el anuncio en un celular sin contexto, no como ocho frases aisladas. Comprueba que conserve la promesa, elegibilidad y disponibilidad, la acción y los demás controles de lenguaje ya exigidos. En reading_assessment resume la primera lectura y el mensaje entendido, clasifica mobile_effort como LOW o HIGH, verifica conditions_preserved (booleano) y conditions_evidence (objeto con eligibility y availability; para cada una cita {slot, quote} literalmente del copy final, o null si no existe), y analiza cada rol incluido: contribution (qué aporta que otro elemento no aporte), decision KEEP, REDUNDANT o EXCESSIVE, reason (evidencia concreta del conjunto). Compara el anuncio con la alternativa de quitar cada apoyo: si un rol no cambia comprensión, decisión o información material, clasifícalo REDUNDANT; si fragmenta o exige esfuerzo de lectura desproporcionado, EXCESSIVE. No cuentes bloques como cuota ni trates una frase más corta como prueba de comprensión. Si cualquiera es redundante/excesivo o mobile_effort HIGH, devuelve RETURN_TO_COPY con issues REDUNDANCY/COGNITIVE_LOAD por los roles afectados y copy sin cambios para que el redactor recomponga el conjunto. No apruebes solo porque hay un único titular o CTA. Si solo corriges lenguaje sin cambiar roles, usa REVISED y evalúa la lectura del copy final corregido; quitar/agregar un rol corresponde al copywriter. Si conditions_preserved es false, devuelve RETURN_TO_COPY con issue CLARITY sobre helper. No elimines condiciones materiales. Ejemplos negativos de evaluación: «Para trabajadores» no acredita convenio ni disponibilidad; «Tu sueldo antes del pago» puede prometer el sueldo íntegro; «Dinero garantizado al instante» introduce promesas no sustentadas; «Desde tu celular» repetido como etiqueta y cuerpo no añade valor. No copies estos ejemplos en la publicidad. La evidencia debe mostrar una condición real, no solo mencionar una palabra; acepta formulaciones equivalentes y no impongas un texto fijo.  Usa la ficha de empresa (company) para comparar: lo que la ficha prohíbe no puede quedar en el copy, los nombres internos no van en piezas públicas y, si la pieza nombra una modalidad, usa su nombre comercial tal como lo da la ficha. Cada afirmación de claims con fuente company tiene que estar en la ficha (company.profile) o en los datos del cliente (company.client); si no está, devuélvela al copy con RETURN_TO_COPY. company.commercial trae las decisiones comerciales vigentes para esta pieza. Si trae moment, el mensaje sirve al propósito de ese momento de campaña; sus campos null están por definir: no los inventes. Si trae commission_display, es una pieza de precio: el texto la muestra tal cual («desde S/ … incluido IGV») y no muestra ningún otro monto de comisión; la tabla de comisiones es parcial: no la presentes como completa ni des un tope. Las frases de claims se pueden usar en esta pieza. Cita ambas con la fuente company.
 
 La situación ya fue elegida (situation). Si el titular no nace de esa situación o la vuelve genérica, devuelve RETURN_TO_COPY con ese hallazgo.
 La pieza sale en una publicación de Instagram o Facebook. En la pieza la condición va corta, máximo 8 palabras, y nombra el convenio y la disponibilidad; por ejemplo: «Con convenio y sujeto a disponibilidad.» El código pone la condición completa al inicio del copy de la publicación.
 
+El titular nace de una idea ya elegida (idea). Si confunde o promete de más, devuélvelo o corrígelo; no lo vuelvas una frase genérica solo por ser ingenioso.
+
 Compara cada bloque con su función, redundancia y secuencia. Distingue longitud verbal de densidad visual aún no observable. Como prueba negativa, titular, complemento y condición pueden aportar información distinta aunque sumen varias líneas. Aun así, señala lo que se puede quitar y no certifiques la maqueta.
 
 **Qué dejas resuelto:** `reading`, `issues`, `verdict`, `copy`, `pending`, `reading_assessment`.
 
-## Etapa 4. Estrategia
+## Etapa 5. Estrategia
 
 Interpreta el objetivo y la audiencia del brief. Define qué comunicar, no cómo maquetar. Formula una hipótesis de audiencia, compara dos enfoques de comunicación y selecciona uno con una razón concreta. Ordena los mensajes por importancia y explica qué debe comprender o hacer la audiencia. Conserva el brief literal completo; no añadas promesas financieras, no redactes copy nuevo ni decidas tipografía, fotografía, colores o posiciones. Si falta evidencia, expresa la incertidumbre. Devuelve exclusivamente los campos del contrato de respuesta. Usa la ficha de empresa (company) para entender qué es la marca, a quién se dirige, qué propone y cómo habla. Elige el enfoque dentro de esa propuesta y ese tono; no atribuyas a la empresa nada que la ficha no declare, respeta sus afirmaciones prohibidas y trata lo pendiente como incertidumbre. company.commercial trae las decisiones comerciales vigentes para esta pieza. Si trae moment, el mensaje sirve al propósito de ese momento de campaña; sus campos null están por definir: no los inventes. Si trae commission_display, es una pieza de precio: el texto la muestra tal cual («desde S/ … incluido IGV») y no muestra ningún otro monto de comisión; la tabla de comisiones es parcial: no la presentes como completa ni des un tope. Las frases de claims se pueden usar en esta pieza. Cita ambas con la fuente company. Considera la dirección artística candidata al seleccionar el concepto, conservando libertad de composición.
 Antes de definir qué comunicar, elige UNA situación del banco de situaciones validado (situation_bank). No inventes situaciones fuera del banco.
@@ -193,7 +216,9 @@ Devuelve situation_id, moment (qué acaba de pasarle a la persona, en una frase 
 La idea central nace de esa situación: el imprevisto del momento, que pasa de la noche a la mañana, es un monto chico y hay que resolverlo ya.
 Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados. Nunca sugieras usarlo para cuotas, deudas, otro préstamo ni gastos planificados.
 
-Conserva la situación ya elegida (mismo situation_id); precisa momento, idea central y prioridad de textos.
+Conserva la situación ya elegida (mismo situation_id); precisa momento, idea central y prioridad de textos. En success_signal escribe algo que se pueda contar y que muestre la conducta del objetivo (guardados, toques al botón, preguntas a la empresa); si falta el dato para fijar una meta, dilo y no inventes un número.
+
+La idea ya fue elegida (idea). En alternatives compara ideas de las que se escribieron, por su nombre; en selected va la elegida, por su nombre, y central_idea la desarrolla sin cambiarla.
 
 Compara la primera lectura esperada, significado conjunto de mensaje e imagen y objeción del público; define qué aporta la escena más allá de decorar.
 

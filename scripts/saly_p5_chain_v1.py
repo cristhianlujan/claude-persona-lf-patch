@@ -238,6 +238,16 @@ def _layout():
     return vars(m)
 
 
+def _idea():
+    import saly_p5_idea_v1 as m
+    return m
+
+
+def _cold():
+    import saly_p5_cold_read_v1 as m
+    return m
+
+
 def _sit():
     import saly_creative_situations_v1 as m
     return vars(m)
@@ -309,12 +319,24 @@ def replay(state):
         if chosen["question"] is not None:
             require(not a and not state["attempts"], "P5_SITUATION_FIRST")
             return {"stage": "NEEDS_ANSWER", "question": chosen["question"]}
+        idea = None
+        if state.get("idea_first"):
+            # The idea before the words: nothing is written until one is chosen among real alternatives.
+            ir = _idea().idea_packet(chosen, next(s for s in sit_bank["situations"] if s["id"] == chosen["situation_id"]),
+                                        identity.get("company"), cr["payload"]["order"], state["prior_layouts"], seal)
+            if state.get("idea_response") is None:
+                require(not a and not state["attempts"] and not state.get("copy_history"), "P5_IDEA_FIRST")
+                return {"stage": "IDEA", "request": ir}
+            idea = _idea().accept_idea(ir, state["idea_response"], chosen, sit_bank)
+
+        def idea_extra(stage):
+            return {"idea_context": _idea().idea_context(idea, stage, seal)} if idea else {}
 
         def sit_extra(stage):
             if stage in ("ART_BLUEPRINT", "SPECIALIZED_REVIEW"):
                 return {"output_compaction": _sit()["compact_context"](
                     stage, seal, identity.get("constraints", {}).get("cta_blocked_roles") or ())}
-            return {"situation_context": situation_context(chosen, sit_bank, stage, seal, state["request"])}
+            return {"situation_context": situation_context(chosen, sit_bank, stage, seal, state["request"]), **idea_extra(stage)}
         returns = state.get("judge_copy_returns") or []
         require(len(returns) <= _sit()["JUDGE_COPY_RETURN_MAX"], "P5_JUDGE_COPY_RETURN_LIMIT")
         for i, entry in enumerate(returns):
@@ -332,7 +354,7 @@ def replay(state):
             require(entry["finding"] == facet, "P5_JUDGE_COPY_RETURN_FINDING")
         judge = _judge_copy_packet(cr, returns)
     else:
-        judge = None
+        judge = idea = None
 
         def sit_extra(stage):
             return {}
@@ -355,6 +377,8 @@ def replay(state):
     if chosen is not None:
         from saly_creative_situations_v1 import accept_headline_from_situation
         accept_headline_from_situation(a["copy_response"]["copy"]["headline"], chosen, sit_bank)
+        if idea and not state.get("copy_history") and not state.get("judge_copy_returns"):
+            _idea().check_copy_uses_headline(a["copy_response"]["copy"], idea)
         _sit()["check_text_load"](a["copy_response"]["copy"], state["request"])
     if state["schema"] == OFFICIAL_STATE:
         check_official_copy(identity.get("company"), a["copy_response"])
@@ -374,11 +398,15 @@ def replay(state):
     strategy = accept_strategy(sr, a["strategy_response"])
     if chosen is not None:
         require(a["strategy_response"]["situation_id"] == chosen["situation_id"], "P5_STRATEGY_SITUATION_CHANGED")
+    if idea:
+        _idea().check_strategy(a["strategy_response"], idea)
     er = request_art_exploration(strategy, identity, skills=True, prior_families=p.get("prior_families"),
                                  situations=identity.get("situation_bank"))
     if "exploration_response" not in a:
-        return {"stage": "ART_EXPLORATION_V3", "request": er}
+        return {"stage": "ART_EXPLORATION_V3", "request": er, **(idea_extra("ART_EXPLORATION_V3") if idea else {})}
     exploration = accept_art_exploration(er, a["exploration_response"])
+    if idea:
+        _idea().check_territories(a["exploration_response"])
     sel = request_art_selection(strategy, identity, exploration)
     if "selection_response" not in a:
         return {"stage": "ART_SELECTION_V3", "request": sel}
@@ -411,12 +439,21 @@ def replay(state):
                 t for t in a["exploration_response"]["territories"] if t["name"] == picked))
             _sit()["check_proportion"](row["art_response"], a["language_review_response"]["copy"])
             _sit()["check_decisions_are_about_this_plan"](row["art_response"], a["language_review_response"]["copy"])
+        cold = None
+        if state.get("cold_read"):
+            cp = _cold().cold_read_packet(row["art_response"], a["language_review_response"]["copy"],
+                                          _layout()["check_choice"](layout, row["art_response"])["boxes"]["focus"], seal)
+            if "cold_read_response" not in row:
+                require("review_response" not in row, "P5_COLD_READ_FIRST")
+                return {"stage": "COLD_READ", "attempt": i + 1, "request": cp}
+            cold = _cold().accept_cold_read(cp, row["cold_read_response"])
         if "review_response" not in row:
             pending = review_blueprint_cycle(art, strategy, identity, history, specialized=True)
             return {"stage": "SPECIALIZED_REVIEW", "attempt": i + 1,
                     "request": pending["payload"]["review_request"], **sit_extra("SPECIALIZED_REVIEW"),
                     **({"measured_load": _sit()["measured_load"](row["art_response"], a["language_review_response"]["copy"])}
                        if chosen is not None else {}),
+                    **({"cold_read": _cold().for_judge(cold, chosen["brief"]["objetivo"]["value"])} if cold else {}),
                     **({"layout_options": {"instruction": _layout()["REVIEW"], "chosen": row["art_response"]["layout_choice"]["chosen"],
                                            "options": [{k: o[k] for k in ("name", "boxes", "traits", "measures")}
                                                        for o in layout["payload"]["options"]]}} if layout is not None else {})}
@@ -424,14 +461,16 @@ def replay(state):
             _sit()["check_review_is_about_this_plan"](
                 row["review_response"], row["art_response"], a["language_review_response"]["copy"])
             _sit()["check_review_reads_the_measures"](row["review_response"], row["art_response"])
+        if cold:
+            _cold().check_review_hears_it(row["review_response"], cold)
         cycle = review_blueprint_cycle(art, strategy, identity, history, row["review_response"],
                                        specialized=True)
         state_name = cycle["payload"]["state"]
         if state_name == "BLUEPRINT_REVIEW_PASS":
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_PASS")
             bound = bind_reviewed_identity(art, strategy, identity, cycle)
-            focus = _layout()["check_choice"](layout, row["art_response"])["boxes"]["focus"] if layout is not None else None
-            prompt = image_prompt(bound, flexible_copy=True, focus=focus) if state["schema"] in (FLEX_COPY_STATE, *COMPOSITION_STATES) else image_prompt(bound)
+            picked = _layout()["check_choice"](layout, row["art_response"]) if layout is not None else None
+            prompt = image_prompt(bound, flexible_copy=True, layout=picked) if state["schema"] in (FLEX_COPY_STATE, *COMPOSITION_STATES) else image_prompt(bound)
             return {"stage": "IMAGE_PROMPT", "result": prompt}
         if recovery and state_name == "BLUEPRINT_REVIEW_EXHAUSTED":
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_EXHAUSTED")
@@ -470,7 +509,22 @@ def _name(spec):
     return SLOT_NAMES[spec["copy_keys"][0]]
 
 
-def image_prompt(bound, *, flexible_copy=False, focus=None):
+def _planned_zones(specs, focus):
+    """Where each part must end up, for the generator and for the review of the finished image."""
+    zones = {}
+    split = any((s["copy_keys"] or [None])[0] == "emphasis" for s in specs.values())
+    for lid, s in specs.items():
+        if s["kind"] == "generated":
+            if focus:
+                zones[lid] = {"name": "Foco de la foto", "kind": "focus", "box": focus}
+        else:
+            layout = s["text_layout"] or {}
+            zones[lid] = {"name": "Botón" if s["kind"] == "cta" else "Titular" if s["copy_keys"] == ["headline"] and not split else _name(s), "kind": s["kind"], "box": s["box"],
+                          **({"size_px": layout["size_px"], "align": layout["align"]} if layout else {})}
+    return zones
+
+
+def image_prompt(bound, *, flexible_copy=False, layout=None):
     """Approved, identity-bound plan -> one prompt for GPT's native image generator."""
     p = bound["payload"]
     require(bound == seal(p) and p["state"] == "IDENTITY_BOUND_RESOURCES_PENDING"
@@ -507,10 +561,14 @@ def image_prompt(bound, *, flexible_copy=False, focus=None):
                      "No pongas franjas blancas ni desvanecidos a blanco detrás del texto, ni cortes la cabeza de la persona. "
                      "Respeta el contraste, el espacio negativo y la lectura móvil; usa franjas, tarjetas o botones solo si cumplen una función comunicativa.")
         lines.insert(7, "Lectura inicial: "+composition["plan"]["first_read"]+" Relación visual y verbal: "+composition["plan"]["text_image_relation"])
+    focus = layout["boxes"]["focus"] if layout else None
+    zones = _planned_zones(specs, focus) if layout else None
     texts = []
     for lid in order:
         s, b = specs[lid], bindings[lid]
         name = "Acción" if composition and s["kind"] == "cta" else _name(s)
+        if zones and s["kind"] == "text":
+            name = zones[lid]["name"]
         head = f"- {name} ({_where(s['box'])}): "
         if s["kind"] == "generated":
             colors = ", ".join(_hex(v) for v in b["colors"].values())
@@ -539,12 +597,16 @@ def image_prompt(bound, *, flexible_copy=False, focus=None):
         if composition and lid in composition["plan"]["overlays"]:
             overlay=composition["plan"]["overlays"][lid]
             lines.append("  Tratamiento de integración: "+overlay["contrast_plan"]+" "+overlay["focal_clearance"])
+    if zones and any(s["kind"] == "generated" for s in specs.values()):
+        lines.append("Zonas protegidas de la foto: deja lisas, de un solo tono y sin objetos, bordes ni sombras fuertes, "
+                     + "; ".join(_where(z["box"]) for z in zones.values() if z["kind"] in ("text", "cta", "logo")) + ".")
     lines += [
-        "Orden de lectura: " + ", ".join("acción" if composition and specs[i]["kind"]=="cta" else _name(specs[i]).lower() for i in reading) + ".",
+        "Orden de lectura: " + ", ".join("acción" if composition and specs[i]["kind"]=="cta" else (zones[i]["name"] if zones and i in zones else _name(specs[i])).lower() for i in reading) + ".",
         "Escribe cada texto exactamente como está entre comillas, con sus tildes y signos, una sola vez.",
         "No agregues ningún otro texto, cifra, monto, porcentaje, fecha, sello, marca, ícono, "
         "pantalla de celular ni interfaz. No redibujes el logo." +
-        (" El texto sobre la fotografía es opcional; si se integra, usa solo las zonas y tratamientos de contraste previstos. No añadas copy para rellenar ni ocultes el foco o condiciones." if composition else " No pongas texto encima de la fotografía."),
+        (" Pon cada texto en su lugar exacto; no añadas copy para rellenar ni ocultes el foco o condiciones." if zones else
+         " El texto sobre la fotografía es opcional; si se integra, usa solo las zonas y tratamientos de contraste previstos. No añadas copy para rellenar ni ocultes el foco o condiciones." if composition else " No pongas texto encima de la fotografía."),
     ]
     prompt = "\n".join(lines)
     leaked = [i for i in specs if i != "logo" and re.search(r"\b" + re.escape(i) + r"\b", prompt)]
@@ -563,7 +625,7 @@ def image_prompt(bound, *, flexible_copy=False, focus=None):
             and not checks["internal_names"], "P5_PROMPT_CHECK")
     logo = next(i for i, s in specs.items() if s["kind"] == "logo")
     return seal({"schema": PROMPT, "target": "GPT_NATIVE_IMAGE_GENERATOR", "prompt": prompt,
-                 "texts": texts, "logo_attachment": bindings[logo].get("resource_locator"), "checks": checks,
+                 "texts": texts, **({"planned_zones": zones, "reading_order": list(reading)} if zones else {}), "logo_attachment": bindings[logo].get("resource_locator"), "checks": checks,
                  **({"composition_check": deepcopy(composition["check"])} if composition else {}),
                  "bound_sha256": bound["sha256"], "render_executed": False, "effect_authority": False})
 
@@ -595,6 +657,7 @@ def start(text, *, recovery=False, flexible_copy=False, prior_families=None, sit
             from saly_creative_situations_v1 import BANK_PATH
             state["situation_bank_sha256"] = _read(BANK_PATH)[1]
             state["prior_layouts"] = _prior_layouts(prior_layouts)
+            state["idea_first"] = state["cold_read"] = True
         chain_packet(state)
         return state
     require(client_code is None, "P5_CLIENT_NEEDS_OFFICIAL_SOURCES")
@@ -609,6 +672,7 @@ def start(text, *, recovery=False, flexible_copy=False, prior_families=None, sit
         from saly_creative_situations_v1 import BANK_PATH
         state["situation_bank_sha256"] = _read(BANK_PATH)[1]
         state["prior_layouts"] = _prior_layouts(prior_layouts)
+        state["idea_first"] = state["cold_read"] = True
     if recovery or flexible_copy or prior_families is not None:
         state.update(copy_history=[], copy_correction=None)
     chain_packet(state)
@@ -621,8 +685,8 @@ def answer(state, response):
     trial = deepcopy(state)
     stage = pending["stage"]
     require(stage not in ("IMAGE_PROMPT", "BLOCKED", "NEEDS_ANSWER"), "P5_RUN_FINISHED")
-    if stage == "SITUATION":
-        trial["situation_response"] = deepcopy(response)
+    if stage in ("SITUATION", "IDEA"):
+        trial[stage.lower() + "_response"] = deepcopy(response)
         nxt = replay(trial)
         state.clear()
         state.update(trial)
@@ -655,6 +719,8 @@ def answer(state, response):
     elif stage == "ART_BLUEPRINT":
         trial["attempts"].append({"art_response": response})
         require(len(trial["attempts"]) <= BLUEPRINT_REVIEW_MAX_ATTEMPTS, "P5_ATTEMPT_LIMIT")
+    elif stage == "COLD_READ":
+        trial["attempts"][-1]["cold_read_response"] = deepcopy(response)
     elif stage == "SPECIALIZED_REVIEW":
         trial["attempts"][-1]["review_response"] = response
     elif stage == "LAYOUT_STUDY":
