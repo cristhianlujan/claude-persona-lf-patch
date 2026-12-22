@@ -2159,7 +2159,7 @@ class P5RunTest(unittest.TestCase):
         out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume,
             generate_image=forbidden, judge_image=forbidden, stop_before_image=True, flexible_copy=False)
         self.assertEqual(rc, 0, (out.get("code"), out.get("terminal"), visited))
-        self.assertEqual(visited, [s for s in executor.NATIVE_CHAT_ROLES if s != "SITUATION"])  # SITUATION is only on the opt-in situations route
+        self.assertEqual(visited, [s for s in executor.NATIVE_CHAT_ROLES if s not in ("SITUATION", "LAYOUT_STUDY")])  # both only on the opt-in situations route
         self.assertEqual(out["status"], "IMAGE_PROMPT_READY")
         self.assertEqual(out["state"]["answers"]["copy_response"]["copy"], authored["COPY"]["copy"])
         self.assertFalse(out["dispatch_attested"])
@@ -2350,7 +2350,30 @@ class P5RunTest(unittest.TestCase):
         a["COPY"]["copy"] = copy.deepcopy(texts)
         a["LANGUAGE_REVIEW"]["copy"] = copy.deepcopy(texts)
         self.write_measures(a["SPECIALIZED_REVIEW"], art)
+        self.study_layouts(a)
         return a, texts
+
+    @staticmethod
+    def study_layouts(a):
+        """Three layouts of the synthetic piece; the plan of the fixture comes from the first one."""
+        from saly_p5_layout_v1 import RESPONSE, measures
+        plan = {k: list(l["box"]) for l in a["ART_BLUEPRINT"]["layers"] for k in (["logo"] if l["kind"] == "logo" else l["copy_keys"])}
+        options = [
+            ("Titular sobre la calle", "El balón de gas nuevo queda en las manos, al centro, y el titular se apoya en la pared alta.",
+             "La hornilla encendida queda en segundo plano.", dict(plan, scene=[0, 0, 1080, 1060], focus=[120, 440, 840, 560])),
+            ("Columna junto a la olla", "La olla y la hornilla caen a la derecha; la cena sigue y los textos bajan en columna a su lado.",
+             "El titular se parte en más líneas.", {"scene": [0, 0, 1080, 1350], "focus": [600, 380, 420, 640], "logo": [64, 64, 154, 96],
+             "headline": [64, 400, 440, 260], "emphasis": [64, 670, 440, 180], "body": [64, 880, 440, 130], "cta": [64, 1040, 416, 88],
+             "helper": [64, 1150, 440, 100]}),
+            ("La válvula manda arriba", "Las manos sobre la válvula abren la pieza y el titular responde abajo, a la derecha del balón.",
+             "El beneficio se lee en segundo lugar.", {"scene": [0, 0, 1080, 1350], "focus": [120, 120, 500, 560], "logo": [860, 1210, 154, 90],
+             "headline": [380, 790, 636, 120], "emphasis": [380, 920, 636, 90], "body": [380, 1030, 636, 60], "cta": [600, 1105, 416, 88],
+             "helper": [300, 1220, 520, 76]})]
+        a["LAYOUT_STUDY"] = {"schema": RESPONSE, "options": [dict(zip(("name", "born_from", "gives_up", "boxes"), o)) for o in options]}
+        free = {o[0]: measures(o[3])["largest_free_pct"] for o in options}
+        a["ART_BLUEPRINT"]["layout_choice"] = {
+            "chosen": options[0][0], "reason": f"Las manos y el titular se leen juntos; deja {free[options[0][0]]} % libre.",
+            "discarded": {n: f"Libera {free[n]} % para la foto, pero el titular pierde fuerza." for n in list(free)[1:]}}
 
     @staticmethod
     def write_measures(review, art):
@@ -2650,7 +2673,12 @@ class P5RunTest(unittest.TestCase):
         narrow = copy.deepcopy(piece)
         next(l for l in narrow["ART_BLUEPRINT"]["layers"] if l["id"] == "scene")["box"] = [100, 325, 880, 620]
         narrow["ART_BLUEPRINT"]["composition_plan"]["overlays"] = {}
-        blocked(narrow, "SIT_SLIDE_STACKED_SCENE")
+        blocked(narrow, "LAYOUT_PLAN_IS_ANOTHER_LAYOUT")  # it left the studied layout
+        with self.assertRaisesRegex(ValueError, "SIT_SLIDE_STACKED_SCENE"):
+            check_ad_layout(narrow["ART_BLUEPRINT"], territory)
+        stacked = copy.deepcopy(a)
+        stacked["LAYOUT_STUDY"]["options"][0]["boxes"].update(scene=[100, 440, 880, 600], focus=[300, 460, 480, 560])
+        blocked(stacked, "LAYOUT_SLIDE_STACKED_SCENE")
         # A full photo behind the same centred stack is the same slide.
         full = copy.deepcopy(piece["ART_BLUEPRINT"])
         next(l for l in full["layers"] if l["id"] == "scene")["box"] = [0, 0, 1080, 1350]
@@ -2677,6 +2705,70 @@ class P5RunTest(unittest.TestCase):
         side["layers"] = [l for l in side["layers"] if l["kind"] != "generated"]
         check_ad_layout(side, territory)
         print("SALY_P5_SLIDE_GATE: PASS; REJECTED_PIECE_STOPPED; NO_IMAGE_SPENT; SIDE_AND_TYPE_ALLOWED")
+
+    def test_each_piece_composes_its_own_layout(self):
+        """Owner, 22/12/2026: a fixed set of layouts makes every piece look the same."""
+        from saly_p5_executor_v1 import run_native_chat_session
+        import saly_p5_layout_v1 as lay
+        a, _ = self.situation_fixture()
+        def session(change=lambda x: None, **extra):
+            answers = copy.deepcopy(a); change(answers); seen = []
+            def consume(pending):
+                seen.append(pending)
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            out, rc = run_native_chat_session(REQUEST, consume_stage=consume, stop_before_image=True, situations=True, **extra)
+            return out, rc, seen
+        def blocked(change, code, **extra):
+            out, rc, seen = session(change, **extra)
+            self.assertEqual(rc, 1)
+            self.assertIn(code, out.get("code", ""))
+            return seen
+        out, rc, seen = session()
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        self.assertIn("LAYOUT_STUDY", [p["stage"] for p in seen])
+        # The director sees every option measured, and so does the plan judge.
+        measured = next(p for p in seen if p["stage"] == "ART_BLUEPRINT")["request"]["payload"]["layout_decision"]["payload"]["options"]
+        self.assertTrue(all(o["measures"]["largest_free_pct"] and len(o["traits"]) == 7 for o in measured))
+        judged = next(p for p in seen if p["stage"] == "SPECIALIZED_REVIEW")["layout_options"]
+        self.assertEqual((len(judged["options"]), judged["chosen"]), (3, "Titular sobre la calle"))
+        self.assertNotIn("born_from", judged["options"][0])  # the author's reasons stay out of the review
+        self.assertIn("Lo primero que se mira en la foto", out["image_prompt"]["payload"]["prompt"])
+        # The next piece cannot repeat this one, and the record says exactly what to avoid.
+        self.assertEqual(out["layout_record"]["layout"], "Titular sobre la calle")
+        blocked(lambda x: None, "LAYOUT_REPEATS_A_RECENT_PIECE", prior_layouts=[out["layout_record"]])
+        self.assertEqual(session(prior_layouts=[])[1], 0)
+        # A small shift or the mirror image is not another layout.
+        options = [o["boxes"] for o in a["LAYOUT_STUDY"]["options"]]
+        nudged = {k: b if k == "scene" else [b[0], b[1] + 20, *b[2:]] for k, b in options[1].items()}
+        mirror = {k: [1080 - b[0] - b[2], *b[1:]] for k, b in options[1].items()}
+        self.assertTrue(lay.same_layout(options[1], nudged) and lay.same_layout(options[1], mirror))
+        def options_of(x):
+            return x["LAYOUT_STUDY"]["options"]
+        blocked(lambda x: options_of(x)[2].update(boxes=nudged), "LAYOUT_OPTIONS_ALIKE")
+        blocked(lambda x: options_of(x).pop(), "LAYOUT_STUDY_OPTIONS")
+        blocked(lambda x: options_of(x)[1].update(born_from="Porque una columna siempre funciona bien en redes."), "LAYOUT_NOT_BORN_FROM_THIS_PIECE")
+        blocked(lambda x: options_of(x)[1]["boxes"].update(focus=[64, 380, 600, 640]), "LAYOUT_TEXT_COVERS_THE_FOCUS")
+        blocked(lambda x: options_of(x)[1]["boxes"].update(emphasis=[64, 670, 440, 60]), "LAYOUT_TEXT_DOES_NOT_FIT")
+        # The choice reads the measures, and the plan is the layout that was chosen.
+        blocked(lambda x: x["ART_BLUEPRINT"]["layout_choice"].update(reason="Se ve mejor que las otras."), "LAYOUT_CHOICE_WITHOUT_MEASURE")
+        def other(x):
+            c = x["ART_BLUEPRINT"]["layout_choice"]
+            c["discarded"][c["chosen"]] = c["reason"]
+            c.update(chosen="Columna junto a la olla", reason=c["discarded"].pop("Columna junto a la olla"))
+        blocked(other, "LAYOUT_PLAN_IS_ANOTHER_LAYOUT")
+        # When the image sends the piece back to art, the layout is composed again for the new scene.
+        from saly_p5_executor_v1 import chat_return_to_art
+        back = chat_return_to_art(out["state"], run.seal({"state": "CORRECT", "review": {"criteria": {
+            "COMPOSITION": {"status": "DEFECT", "cause": "DESIGN"}}}}))
+        for key in ("exploration_response", "selection_response"):
+            back["answers"][key] = out["state"]["answers"][key]
+        self.assertEqual(run.replay(back)["stage"], "LAYOUT_STUDY")
+        # A run kept from before this stage replays without it.
+        old = copy.deepcopy(out["state"]); del old["prior_layouts"], old["answers"]["layout_response"]
+        old["attempts"] = []
+        self.assertEqual(run.replay(old)["stage"], "ART_BLUEPRINT")
+        self.assertNotIn("layout_decision", run.replay(old)["request"]["payload"])
+        print("SALY_P5_OWN_LAYOUT: PASS; NO_CATALOGUE; REAL_ALTERNATIVES; NOT_THE_LAST_PIECE; CHOSEN_WITH_MEASURES")
 
     def test_brief_is_completed_and_declared(self):
         """Owner, 22/12/2026: complete what the request lacks, say what was assumed, ask only when the message is unclear."""

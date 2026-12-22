@@ -233,6 +233,11 @@ def _judge_copy_packet(cr, returns):
                  "effect_authority": False})
 
 
+def _layout():
+    import saly_p5_layout_v1 as m
+    return vars(m)
+
+
 def _sit():
     import saly_creative_situations_v1 as m
     return vars(m)
@@ -384,6 +389,17 @@ def replay(state):
     # The harness path must give the very same blueprint request.
     require(blueprint == _bridge()["chain_blueprint"](packet, {k: a[k] for k in ANSWER_KEYS}),
             "P5_HARNESS_PATH_DRIFT")
+    layout = None
+    if "prior_layouts" in state:
+        from saly_p5_layout_v1 import study_packet, accept_study
+        territory = next(t for t in a["exploration_response"]["territories"] if t["name"] == a["selection_response"]["selected"])
+        study = study_packet(territory, a["language_review_response"]["copy"], state["prior_layouts"], seal)
+        if "layout_response" not in a:
+            require(not state["attempts"], "P5_LAYOUT_STUDY_FIRST")
+            return {"stage": "LAYOUT_STUDY", "request": study}
+        layout = accept_study(study, a["layout_response"], seal)
+        blueprint = request_blueprint(strategy, identity, enriched=True, anti_ai=True, advertising=True,
+                                      flexible_cta=True, concept_decision=decision, layout_decision=layout)
     history, cycle = [], None
     for i, row in enumerate(state["attempts"]):
         art = accept_blueprint(blueprint, row["art_response"], strategy, identity)
@@ -400,7 +416,10 @@ def replay(state):
             return {"stage": "SPECIALIZED_REVIEW", "attempt": i + 1,
                     "request": pending["payload"]["review_request"], **sit_extra("SPECIALIZED_REVIEW"),
                     **({"measured_load": _sit()["measured_load"](row["art_response"], a["language_review_response"]["copy"])}
-                       if chosen is not None else {})}
+                       if chosen is not None else {}),
+                    **({"layout_options": {"instruction": _layout()["REVIEW"], "chosen": row["art_response"]["layout_choice"]["chosen"],
+                                           "options": [{k: o[k] for k in ("name", "boxes", "traits", "measures")}
+                                                       for o in layout["payload"]["options"]]}} if layout is not None else {})}
         if chosen is not None:
             _sit()["check_review_is_about_this_plan"](
                 row["review_response"], row["art_response"], a["language_review_response"]["copy"])
@@ -411,7 +430,8 @@ def replay(state):
         if state_name == "BLUEPRINT_REVIEW_PASS":
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_PASS")
             bound = bind_reviewed_identity(art, strategy, identity, cycle)
-            prompt = image_prompt(bound, flexible_copy=True) if state["schema"] in (FLEX_COPY_STATE, *COMPOSITION_STATES) else image_prompt(bound)
+            focus = _layout()["check_choice"](layout, row["art_response"])["boxes"]["focus"] if layout is not None else None
+            prompt = image_prompt(bound, flexible_copy=True, focus=focus) if state["schema"] in (FLEX_COPY_STATE, *COMPOSITION_STATES) else image_prompt(bound)
             return {"stage": "IMAGE_PROMPT", "result": prompt}
         if recovery and state_name == "BLUEPRINT_REVIEW_EXHAUSTED":
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_EXHAUSTED")
@@ -450,7 +470,7 @@ def _name(spec):
     return SLOT_NAMES[spec["copy_keys"][0]]
 
 
-def image_prompt(bound, *, flexible_copy=False):
+def image_prompt(bound, *, flexible_copy=False, focus=None):
     """Approved, identity-bound plan -> one prompt for GPT's native image generator."""
     p = bound["payload"]
     require(bound == seal(p) and p["state"] == "IDENTITY_BOUND_RESOURCES_PENDING"
@@ -495,7 +515,8 @@ def image_prompt(bound, *, flexible_copy=False):
         if s["kind"] == "generated":
             colors = ", ".join(_hex(v) for v in b["colors"].values())
             lines.append(head + s["resource"] + " " + s["instruction"]
-                         + (" Colores de diseño previstos: "+colors+"; conserva los tonos naturales de la escena." if composition and colors else ""))
+                         + (" Colores de diseño previstos: "+colors+"; conserva los tonos naturales de la escena." if composition and colors else "")
+                         + (f" Lo primero que se mira en la foto (rostro, manos u objeto principal) queda {_where(focus)}, y nada lo tapa." if focus else ""))
         elif s["kind"] == "logo":
             lines.append(head + "usa la imagen del logo oficial de SALY adjunta tal cual, sin redibujarlo, "
                          "deformarlo ni cambiarle colores. " + s["instruction"])
@@ -547,9 +568,21 @@ def image_prompt(bound, *, flexible_copy=False):
                  "bound_sha256": bound["sha256"], "render_executed": False, "effect_authority": False})
 
 
+def layout_decision(state):
+    """The measured study of a finished plan, as its own blueprint request carries it."""
+    early = dict(deepcopy(state), attempts=[])
+    return replay(early)["request"]["payload"]["layout_decision"]
+
+
+def _prior_layouts(rows):
+    """Layouts of the latest pieces: the caller's, or the ones kept in the repository."""
+    return deepcopy(_layout()["check_history"](_layout()["load_history"]() if rows is None else rows))
+
+
 def start(text, *, recovery=False, flexible_copy=False, prior_families=None, situations=False,
-          official=False, client_code=None, piece_kind=None, moment=None):
+          official=False, client_code=None, piece_kind=None, moment=None, prior_layouts=None):
     # Opt-in candidate only; the deployed V1 executor and historical states are unchanged.
+    require(situations or prior_layouts is None, "P5_LAYOUTS_NEED_SITUATIONS")
     if official:
         require(prior_families is not None, "P5_OFFICIAL_NEEDS_COMPOSITION")
         from saly_p5_official_sources_v1 import load
@@ -561,6 +594,7 @@ def start(text, *, recovery=False, flexible_copy=False, prior_families=None, sit
         if situations:
             from saly_creative_situations_v1 import BANK_PATH
             state["situation_bank_sha256"] = _read(BANK_PATH)[1]
+            state["prior_layouts"] = _prior_layouts(prior_layouts)
         chain_packet(state)
         return state
     require(client_code is None, "P5_CLIENT_NEEDS_OFFICIAL_SOURCES")
@@ -574,6 +608,7 @@ def start(text, *, recovery=False, flexible_copy=False, prior_families=None, sit
         require(prior_families is not None, "P5_SITUATIONS_NEED_COMPOSITION")
         from saly_creative_situations_v1 import BANK_PATH
         state["situation_bank_sha256"] = _read(BANK_PATH)[1]
+        state["prior_layouts"] = _prior_layouts(prior_layouts)
     if recovery or flexible_copy or prior_families is not None:
         state.update(copy_history=[], copy_correction=None)
     chain_packet(state)
@@ -622,6 +657,8 @@ def answer(state, response):
         require(len(trial["attempts"]) <= BLUEPRINT_REVIEW_MAX_ATTEMPTS, "P5_ATTEMPT_LIMIT")
     elif stage == "SPECIALIZED_REVIEW":
         trial["attempts"][-1]["review_response"] = response
+    elif stage == "LAYOUT_STUDY":
+        trial["answers"]["layout_response"] = deepcopy(response)
     else:
         trial["answers"][{v: k for k, v in STAGE_NAMES.items()}[stage]] = response
     nxt = replay(trial)  # raises on the stage's own control
