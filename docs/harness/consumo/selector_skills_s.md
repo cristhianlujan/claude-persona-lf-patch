@@ -1,9 +1,21 @@
 # Selector de skills y fallos de lectura · S v1
 
-Candidato F/T04. La publicación requiere aprobación del dueño, Train y lectura posterior.
+F/T04. Selector publicado en #6419. La selección del proveedor por contrato queda pendiente de aprobación y Train.
 El selector opera sobre la ejecución del perfil. El tipo del objetivo procede de resolved_scope, no del tipo PERFIL del contenedor.
 
 ## API
+
+### Proveedor de family_reuse_catalog
+
+En public.lf_skill_selector_policy_v1, el campo applicability_contract.context_catalog identifica el catálogo. Para vincular otra skill se configura su política existente, sin editar la admisión. Ejemplo de fragmento del contrato
+
+```json
+{"context_catalog":"family_reuse_catalog","target_types":["PANTALLA","SCREEN"]}
+```
+
+La operación toma la unión de tipos declarados por las políticas habilitadas de ese catálogo. Si el tipo acreditado queda fuera de la unión, se devuelve SKIPPED con recibo. Si falta el tipo o no hay una política aplicable con una lista, se conserva la resolución canónica. Sin pantalla resuelta, el resultado es BLOCKED. El catálogo no autoriza una ejecución de skill.
+
+Para cambiar de proveedor, transferir la clave de catálogo y la lista de tipos en una misma operación gobernada. Desactivar o retirar la clave excluye la política. Para revertir, restaurar la definición de #6419 y retirar solo la clave incorporada. Mantener los demás campos, pines e historial. Tras Train cotejar la huella del lector, los contratos marcados y las primeras admisiones. El ensayo catalog_policy_pg17.sql cambia de proveedor, desactiva la política y conserva la prueba de SALY.
 
 - public.lf_profile_skill_invoke_selected_v1(execution_id, channel, skill_code, input, semantic_decision). Tras comprobar la selección, contrasta scope.target_type con applicability_contract.target_types de lf_skill_selector_policy_v1. En reanudación prima la evidencia de input_validate. La lista es opcional para skills sin restricción. Gobernanza admite PANTALLA y SCREEN. Una segunda skill del ensayo admite DOC. Se conservan las restricciones anteriores por evidencia.
 - public.lf_profile_execution_context_admission_v1(execution_id). Fuera del ámbito de pantalla emite family_reuse_catalog con SKIPPED, reason, target_type y family_closure_verified=false. Una pantalla sin resolver devuelve SCREEN_NOT_RESOLVED con acción. Reproducir un paso limpio conserva su evidencia.
@@ -22,11 +34,11 @@ Ejecutar skill_scope_pg17.sql desde run_pg17.py. Se prueban la migración, su re
 
 Tras el Train releer los contratos y los dos eventos EKB de HARNESS-SKILL-SCOPE-001 y HARNESS-SKILL-ROUTE-001. En la próxima recurrencia comprobar D06 BLOCK, D07 OFFERED, CLAIMED y STEP_REVALIDATED con la misma ejecución, paso y presupuesto. Para una espera verificar el despacho del mismo sujeto y la escalada única al vencer. Si falla, detener la promoción y reconciliar el recibo. Para revertir después de publicar usar una migración sucesora con las cuatro definiciones previas, retirar solo la lista introducida y retirar el auxiliar tras verificar consumidores. Conservar recibos, pines y EKB.
 
-## Disposición propuesta al 21 de diciembre de 2026
+## Disposición histórica de #6432
 
 De 72 PASS con SCREEN_NOT_RESOLVED, 15 recibos de gobernanza debieron ser omisiones (6 MODULE, 7 PERFIL y 2 SKILL). Anotar la omisión mediante evidencia adicional. Conservar los resultados de Producto y Evidence. Tres errores J18 debieron detener el paso. Los tres están deprecados. Mantener esa disposición y reevaluar únicamente si se reactiva el objetivo en una ejecución sucesora.
 
-De los 54 restantes, 52 tienen tipo ajeno a pantalla sin fallo de skill registrado. Conservar el resultado con salvedad sobre el catálogo. Para 302CF290 y 4F357C91 falta tipo. Conservar la primera deprecada y revisar la fuente de la segunda antes de reutilizar ese PASS. No inferir cierre de familias de ninguno de los 72 recibos.
+De los 54 restantes, 52 tienen tipo ajeno a pantalla sin fallo de skill registrado. La clasificación de esas 52 es ERROR_TECNICO_NO_DETECTADO_EN_SU_MOMENTO por catálogo sin resolver. Consultar public.lf_eventos por el prefijo PROFILE.CONTEXT.S6419. sin alterar el paso original. Para 302CF290 y 4F357C91 falta tipo. Conservar la primera deprecada y revisar la fuente de la segunda antes de reutilizar ese PASS. No inferir cierre de familias de ninguno de los 72 recibos.
 
 | Ejecución | Perfil | Objetivo | Código del recibo de skill | Disposición actual |
 |---|---|---|---|---|

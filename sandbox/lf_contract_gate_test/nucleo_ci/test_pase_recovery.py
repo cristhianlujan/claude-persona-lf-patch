@@ -699,6 +699,21 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
                              ["plan_ref","plan_sha256","predecessors.1.unique","predecessors.1.receipt_sha256"])
             self.assertTrue(all(e["detail"]["action"] for e in errors))
             self.assertEqual(len(rows),1)
+            # Check the pinned plan itself independently from the declaration.
+            bad_plan=json.dumps({"stages":[{"id":"origin","depends_on":[]},
+                {"id":"origin","depends_on":[{},"missing"]}]}).encode()
+            bad_spec={**api["program_spec"](target_cfg),"plan_sha256":hashlib.sha256(bad_plan).hexdigest()}
+            bad_file={"type":"file","encoding":"base64","content":base64.b64encode(bad_plan).decode()}
+            with patch.object(second,"gh",return_value=bad_file) as fetch:
+                with self.assertRaisesRegex(RuntimeError,"^PROGRAM_PLAN_INVALID$") as plan_error:
+                    api["load_plan"](second,bad_spec)
+                fetch.assert_called_once()
+            findings=plan_error.exception.failures
+            self.assertEqual([f["domain"] for f in findings],
+                ["stages.1.id","stages.1.depends_on.0","stages.1.depends_on.1","stage_id"])
+            self.assertEqual(findings[-1]["code"],"PROGRAM_STAGE_UNKNOWN")
+            self.assertTrue(all(f["detail"]["action"] for f in findings))
+            self.assertEqual(len(rows),1)
             program2=api["verify_program_stage"](second,target_cfg,target_mandate)
             prior=helper["read_program_recovery_archive"](raw,art,run,exit_material,
                 program2["predecessors"][0],m["admitted_program_binding"](program2),target_mandate)
@@ -736,11 +751,15 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
                     old=runpy.run_path(str(previous))
                     with self.assertRaisesRegex(RuntimeError,"^PROGRAM_SPEC_INVALID$"):
                         old["program_spec"](malformed)
+                    with patch.object(second,"gh",return_value=bad_file):
+                        with self.assertRaisesRegex(RuntimeError,"^PROGRAM_PLAN_INVALID$"):
+                            old["load_plan"](second,bad_spec)
                     restored=old["verify_program_stage"](second,target_cfg,target_mandate)
                     self.assertEqual(restored,program2)
                     self.assertEqual(old["claim_program_stage"](second,restored),claimed)
                     self.assertEqual(len(rows),2)
                     self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),2)
+                    print("F12_INV_PLAN_PG17 failures=4 reads=1 rollback=BASE admission=2 inherited=2",flush=True)
                     print("F12_INV_PG17 failures=4 rollback=BASE admission=2 inherited=2",flush=True)
             port=p.Factory(second,eid,init,step,consumer,replay.psql,output,root)
             # Race two real PG sessions for the last inherited reservation.
@@ -789,6 +808,27 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
             # Actual read-only PASE event cannot skip program admission.
             with self.assertRaisesRegex(RuntimeError,"PASE_PROGRAM_SUCCESSOR_ADMISSION_ROUTE_REQUIRED"):
                 p.open_carrier(second,target_cfg,consumer)
+            # PG17 round-trip of the existing program input: ordinary recovery must never take it.
+            sql=r"""\set QUIET 1
+BEGIN;
+CREATE TEMP VIEW pase_declaration AS SELECT :'cfg'::jsonb AS cfg;
+SAVEPOINT valid_program;
+CREATE OR REPLACE TEMP VIEW pase_declaration AS
+ SELECT jsonb_set(jsonb_set(:'cfg'::jsonb,'{scope}','"invalid"'),'{steps,0,kind}','"invalid"') AS cfg;
+SELECT cfg FROM pase_declaration;
+ROLLBACK TO valid_program;
+SELECT cfg FROM pase_declaration;
+ROLLBACK;"""
+            saved=replay.psql(db2,sql.replace(":'cfg'",replay.sql_literal(json.dumps(target_cfg))))
+            damaged,restored_cfg=map(json.loads,saved.stdout.splitlines())
+            for declaration,expected_domains in ((damaged,["route","scope","kind"]),(restored_cfg,["route"])):
+                with self.assertRaisesRegex(RuntimeError,"^PASE_PROGRAM_SUCCESSOR_ADMISSION_ROUTE_REQUIRED$") as stopped:
+                    p.open_carrier(second,declaration,consumer)
+                self.assertEqual([x["domain"] for x in stopped.exception.failures],expected_domains)
+            self.assertEqual(restored_cfg,target_cfg)
+            self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),3)
+            self.assertEqual(len(rows),2)
+            print("F12_PASE_ADMISSION_PG17 failures=3 rollback=identical route=preserved attempts=3",flush=True)
             print("LF_PROGRAM_D07_EXTERNAL_PASE_PG17=2_INHERITED; THIRD_REVALIDATED; FOURTH_REFUSED; UNIQUE_ADMISSION_FIXTURE; NO_GLOBAL_CLOSURE",flush=True)
 
 

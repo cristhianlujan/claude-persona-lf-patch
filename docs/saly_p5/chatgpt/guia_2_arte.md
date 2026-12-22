@@ -73,7 +73,6 @@ Lienzo: 1080 × 1350 px, vertical 4:5, para redes sociales.
 ### Familias de composición
 
 - `FULL_BLEED`: Escena de lienzo completo.
-- `BANDS`: Foto ancha entre titular arriba y acción abajo.
 - `SPLIT`: Foto parcial lateral, titular fuera de su área.
 - `TYPE_LED`: Sin recurso generado, tipografía protagonista.
 - `EDITORIAL`: Otra composición, incluida integración parcial.
@@ -373,12 +372,14 @@ Después desarrolla exactamente dos territorios a partir de dos títulos del poo
 La idea es la situación, no una metáfora: level debe ser SITUACION_CONCRETA (situación de tipo MOMENTO) o SITUACION_TRANSVERSAL (situación transversal). Una metáfora solo puede ser un recurso de ejecución dentro de una situación, nunca la idea.
 El foco visual no puede ser una imagen obvia de la categoría (category_cliches). Una SITUACION_CONCRETA muestra a la persona en su momento.
 Respeta el principio del producto: nunca cuotas, deudas, otro préstamo ni gastos planificados.
+En image_adds di qué cuenta la escena que el titular no dice: la salida, el alivio, una consecuencia o una tensión que se ve. Mostrar otra vez el problema del titular no cuenta. Lo que escribas ahí tiene que verse después en la escena del plano.
+La familia BANDS (foto entre un bloque de texto arriba y otro abajo) no se admite en esta ruta: se lee como una diapositiva.
 
 Contrasta las alternativas por distribución de masa, foco, relación texto-imagen y narrativa, no solo por familia nominal. No repitas una estructura por inercia ni conviertas una composición distinta en obligación.
 
 **Qué dejas resuelto:** `territories`, `title_pool`.
 
-**Cada territorio define:** `name`, `concept`, `approach`, `benefit`, `risk`, `counterfactual`, `narrative`, `visual_structure`, `focal_element`, `knowledge_basis`, `atlas_dimensions`, `advertising_basis`, `composition_intent`, `from_title`, `situation_id`, `level`, `moment_shown`, `person_visible`.
+**Cada territorio define:** `name`, `concept`, `approach`, `benefit`, `risk`, `counterfactual`, `narrative`, `visual_structure`, `focal_element`, `knowledge_basis`, `atlas_dimensions`, `advertising_basis`, `composition_intent`, `from_title`, `situation_id`, `level`, `moment_shown`, `person_visible`, `image_adds`.
 
 ## Etapa 6. Selección
 
@@ -420,6 +421,12 @@ La selección ya está fijada. Desarrolla solo concept_decision.selected_concept
 Para escribir menos: puedes omitir artistic_vision.territories (el código los copia tal cual de la Fase A) y, en direction_bindings, layer_excerpt cuando sea idéntico a source_excerpt (el código lo copia).
 La acción va como botón: cta_treatment FILLED (verde acción con texto blanco) u OUTLINE (contorno y texto verde acción, sobre un fondo claro y legible), según la dirección de marca; nunca en coral ni en lima, ni solo texto (EDITORIAL).
 La condición legal (helper) va más chica que el cuerpo y sin más peso que el cuerpo: es la letra legal, no otro párrafo.
+La pieza es un anuncio, no una diapositiva. El código rechaza el plano, antes de gastar en la imagen, si:
+- la escena queda como franja o bloque aparte: el titular, el cuerpo o la acción debe ir sobre la escena o a su lado;
+- logo, textos y botón van todos centrados en el mismo eje;
+- el logo queda a menos de un cuarto de su alto del texto o botón más cercano;
+- la escena no muestra lo que el territorio prometió en image_adds.
+El texto sobre la foto se apoya en una zona tranquila de la propia escena, nunca en una franja blanca ni en un desvanecido a blanco.
 
 Compara escala relativa de titular, apoyo, CTA, firma, condición, foto y acentos; explica si el espacio negativo y la forma de marca sirven al concepto. Separa densidad verbal, visual y cromática. Los colores se seleccionan por función en el DS anclado: lima adicional preferente cuando aporta, no obligatorio ni reemplazo de verde oficial; secundarios según servicio. No impongas cuotas. Prueba negativa: una foto continua con logo, columna de texto, CTA y curva puede seguir pareciendo una diapositiva si los pesos compiten.
 
