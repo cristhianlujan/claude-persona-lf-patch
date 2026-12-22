@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-pass-para-autorizar",
+  "paths": {
+    "docs/saly/formalizacion_reglas/pass_para_autorizar.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-pass-para-autorizar.json": "CHANGESET_MANIFEST"
+  }
+}
