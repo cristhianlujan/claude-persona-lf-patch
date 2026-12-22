@@ -2,7 +2,7 @@
 
 ## Alcance
 
-El ensayo en PostgreSQL 17 aislado usa el receptor de #6083 y su generador de casos. La petición se identifica como ZZT-P5C-SINGLE. Se inscribe la ejecución con fixture:owner, se envían dos solicitudes concurrentes con identificadores distintos y se presenta el resultado del único paquete obtenido. El segundo intento debe informar plazo y acción. El contenedor se descarta al terminar. Para revertir se retira solo el caso P5c y su referencia, sin cambiar la ruta de producción.
+El ensayo en PostgreSQL 17 aislado usa el receptor de #6083 y su generador de casos. La petición se identifica como ZZT-P5B-P5C-SINGLE. Se inscribe la ejecución con fixture:owner, se envían dos solicitudes concurrentes con identificadores distintos y se presenta el resultado del único paquete obtenido. El segundo intento debe informar plazo y acción. El contenedor se descarta al terminar. Para revertir se retira solo el caso P5c y su referencia, sin cambiar la ruta de producción.
 
 ## Lectura
 

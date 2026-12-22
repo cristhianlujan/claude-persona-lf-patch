@@ -159,11 +159,10 @@ def qualify(root, query):
         and legacy.get("action") and query("""SELECT count(*) FROM private.lf_harness_dispatch_v1
         WHERE execution_id='ZZT-P5B-LEGACY-END' AND status='SUPERSEDED' AND claimed_by IS NULL;""").strip()=="1",legacy)
     # P5c: one fresh eligible dispatch, two simultaneous consumers, one receipt.
-    pilot="ZZT-P5C-SINGLE"
+    pilot="ZZT-P5B-P5C-SINGLE"
     setup(pilot)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        attempts=[pool.submit(claim,pilot,r) for r in ("9201","9202")]
-        replies=[task.result() for task in attempts]
+    replies=race(external(pilot,"fixture:p5b","9201"),external(pilot,"fixture:p5b","9202"))
+    print("P5C_PG17_ATTEMPTS "+json.dumps([{k:v.get(k) for k in ("outcome","code","deadline","action")} for v in replies]),flush=True)
     winners=[v for v in replies if v.get("outcome")=="CLAIMED"]
     losers=[v for v in replies if v.get("outcome")=="WAIT"]
     chk("pilot_race",len(winners)==len(losers)==1 and losers[0].get("deadline") and losers[0].get("action"),replies)
