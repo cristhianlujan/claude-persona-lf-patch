@@ -76,7 +76,7 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 | 6.2 Situación y estrategia | 100% | `ECPRV` | situación elegida del banco; la estrategia no puede cambiarla | decidir objetivo y tipo de CTA aquí (momentos de campaña) |
 | 6.3 Copy y revisión de lenguaje | 100% | `ECPRV` | - | - |
 | 6.4 Exploración y selección de arte | 80% | `ECPR·` | - | - |
-| 6.5 Plano (blueprint) | 80% | `ECPR·` | - | ejecutar según medio |
+| 6.5 Plano (blueprint) | 80% | `ECPR·` | la pieza del gas del 22/12 fue rechazada por parecer una diapositiva; su plano pasaba y ahora se detiene | ejecutar según medio |
 | 6.6 Corrección acotada y vuelta al copy | 60% | `ECP··` | juez del plano puede devolver al copy (2 vueltas) en la ruta de situaciones | verlo en una corrida |
 | 6.8 Vuelta desde el juez de imagen al copy o la estrategia | 0% | `·····` | el juez de imagen solo vuelve a la exploración de arte; ni main ni PR 6171 vuelven al copy desde la imagen | permitir corregir copy o estrategia |
 | 6.9 Al llegar al tope, entregar el mejor intento | 60% | `ECP··` | al agotar las 3 imágenes entrega la de menos fallas, marcada no aprobada; el plano agotado aún no | mejor intento cuando se agota el plano |
@@ -86,7 +86,7 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
-| 7.1 Controles deterministas | 100% | `ECPRV` | situación, CTA, legal, sellos | medio, objetivo, tamaños por medio |
+| 7.1 Controles deterministas | 100% | `ECPRV` | situación, CTA, legal, sellos; plano tipo diapositiva detenido antes de la imagen | medio, objetivo, tamaños por medio |
 | 7.2 Juez creativo con modelo | 80% | `ECPR·` | 30 criterios, 50 s de 231 | solo criterios creativos |
 | 7.3 Calibración del juez | 0% | `·····` | corrida 02: 38/38 aprobado sin observaciones | set de piezas buenas y malas para calibrar |
 | 7.5 Juez del plano con el oficio usado | 60% | `ECP··` | solo en corridas con fuentes oficiales | corrida real |
@@ -100,7 +100,7 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
 | 8.1 Prompt de imagen | 80% | `ECPR·` | - | - |
-| 8.2 Generación de imagen | 40% | `EC···` | nativa en su ChatGPT; corridas con stop_before_image | corrida completa con imagen |
+| 8.2 Generación de imagen | 40% | `EC···` | nativa en su ChatGPT; corridas con stop_before_image; se lanza con una frase y la guía docs/saly_p5/chatgpt | corrida completa con imagen |
 | 8.3 QA de imagen y texto visible | 60% | `ECP··` | preguntas de QA; OCR Tesseract | QA en corrida real |
 | 8.4 Render determinista por medio (impreso, QR) | 0% | `·····` | render determinista existe solo para pantallas de app (saly.creative_renders_v1: 7 layouts de app) | render para piezas publicitarias |
 | 8.5 Extracción determinista desde fuente oficial | 0% | `·····` | ver inventario_fuentes_v1 | leer de tabla, nada en archivos ni código |

@@ -24,7 +24,7 @@ BANK_PATH = "sandbox_runs/saly_v04_final/saly_p5_situation_bank_v1.json"
 LEVELS = {"SITUACION_CONCRETA": 1, "SITUACION_TRANSVERSAL": 2, "METAFORA_OBJETO": 3, "METAFORA_ABSTRACTA": 4}
 ALLOWED_IDEA_LEVELS = ("SITUACION_CONCRETA", "SITUACION_TRANSVERSAL")
 # Added to the existing territory fields; focal_element, concept and narrative already exist.
-SITUATION_TERRITORY_FIELDS = ("from_title", "situation_id", "level", "moment_shown", "person_visible")
+SITUATION_TERRITORY_FIELDS = ("from_title", "situation_id", "level", "moment_shown", "person_visible", "image_adds")
 MIN_TITLES = 8
 MAX_TITLE_WORDS = 10
 MIN_TITLE_SITUATIONS = 3
@@ -38,7 +38,9 @@ EXPLORATION_SITUATION = """Primero escribe title_pool: al menos 8 títulos corto
 Después desarrolla exactamente dos territorios a partir de dos títulos del pool, de dos situaciones distintas. Cada territorio declara from_title, situation_id, level, moment_shown (qué se ve que acaba de pasar) y person_visible.
 La idea es la situación, no una metáfora: level debe ser SITUACION_CONCRETA (situación de tipo MOMENTO) o SITUACION_TRANSVERSAL (situación transversal). Una metáfora solo puede ser un recurso de ejecución dentro de una situación, nunca la idea.
 El foco visual no puede ser una imagen obvia de la categoría (category_cliches). Una SITUACION_CONCRETA muestra a la persona en su momento.
-Respeta el principio del producto: nunca cuotas, deudas, otro préstamo ni gastos planificados."""
+Respeta el principio del producto: nunca cuotas, deudas, otro préstamo ni gastos planificados.
+En image_adds di qué cuenta la escena que el titular no dice: la salida, el alivio, una consecuencia o una tensión que se ve. Mostrar otra vez el problema del titular no cuenta. Lo que escribas ahí tiene que verse después en la escena del plano.
+La familia BANDS (foto entre un bloque de texto arriba y otro abajo) no se admite en esta ruta: se lee como una diapositiva."""
 
 
 def _norm(text):
@@ -134,6 +136,10 @@ def accept_exploration_situations(response, bank):
         _require(not hits, "SIT_FOCAL_CLICHE:" + ",".join(hits))
         hits = brand_hits(" ".join(str(t.get(k, "")) for k in ("concept", "narrative", "moment_shown", "from_title")), bank)
         _require(not hits, "SIT_BRAND_PRINCIPLE:" + ",".join(hits))
+        _require((t.get("composition_intent") or {}).get("family") != "BANDS", "SIT_SLIDE_FAMILY")
+        _require(_note(t.get("image_adds")), "SIT_IMAGE_ADDS_EMPTY")
+        _require(not any(_near_same(t["image_adds"], t[k]) for k in ("from_title", "moment_shown")),
+                 "SIT_IMAGE_REPEATS_THE_PROBLEM")
         levels.append(LEVELS[t["level"]])
     _require(ts[0]["situation_id"] != ts[1]["situation_id"], "SIT_TERRITORIES_SAME_SITUATION")
     return {"situations": [t["situation_id"] for t in ts], "levels": levels,
@@ -240,8 +246,8 @@ Si una falla es del texto (titular, cuerpo, acción o condición) y no del plano
 
 def compact_context(stage, seal, cta_blocked_roles=()):
     cta = CTA_AND_LEGAL_LIME_BLOCKED if "lime" in cta_blocked_roles else CTA_AND_LEGAL
-    note = {"ART_BLUEPRINT": BLUEPRINT_COMPACT + "\n" + cta,
-            "SPECIALIZED_REVIEW": REVIEW_COMPACT + "\n" + cta}[stage]
+    note = {"ART_BLUEPRINT": BLUEPRINT_COMPACT + "\n" + cta + "\n" + AD_LAYOUT,
+            "SPECIALIZED_REVIEW": REVIEW_COMPACT + "\n" + cta + "\n" + AD_LAYOUT_REVIEW}[stage]
     return seal({"schema": "SALY_P5_OUTPUT_COMPACTION_V1", "stage": stage, "instruction": note,
                  "effect_authority": False})
 
@@ -303,7 +309,17 @@ CTA_AND_LEGAL_LIME_BLOCKED = CTA_AND_LEGAL.replace(
     ", OUTLINE (contorno", " u OUTLINE (contorno").replace(" o ACCENT_FILLED (lima con texto navy)", "").replace(
     "nunca solo texto (EDITORIAL)", "nunca en coral ni en lima, ni solo texto (EDITORIAL)")
 
+# Owner, 22/12/2026: a real piece came back as a slide. These rules stop it on the plan, before any image is made.
+AD_LAYOUT = """La pieza es un anuncio, no una diapositiva. El código rechaza el plano, antes de gastar en la imagen, si:
+- la escena queda como franja o bloque aparte: el titular, el cuerpo o la acción debe ir sobre la escena o a su lado;
+- logo, textos y botón van todos centrados en el mismo eje;
+- el logo queda a menos de un cuarto de su alto del texto o botón más cercano;
+- la escena no muestra lo que el territorio prometió en image_adds.
+El texto sobre la foto se apoya en una zona tranquila de la propia escena, nunca en una franja blanca ni en un desvanecido a blanco."""
+AD_LAYOUT_REVIEW = """Si la escena solo ilustra el problema del titular, o la pieza se lee por bloques de arriba hacia abajo como una diapositiva, ADJUST en slide_pattern o text_image_relation con la capa y la acción."""
+
 IMAGE_QA_EXTRA = {
+    "AD_NOT_SLIDE": "¿Se lee como un anuncio y no como una diapositiva: sin franjas blancas ni desvanecidos detrás del texto, sin cabezas cortadas, y con la escena y el texto trabajando juntos?",
     "ACTION_VISIBLE": "¿La acción se ve como botón con forma propia y se distingue del resto del texto?",
     "LEGAL_SECONDARY": "¿La condición legal se lee como letra legal: más chica y con menos peso que el cuerpo, sin competir con él?",
 }
@@ -320,3 +336,50 @@ def check_cta_and_legal(art_response):
         _require(legal["text_layout"]["size_px"] < body["text_layout"]["size_px"]
                  and legal["font_weight"] <= body["font_weight"], "SIT_LEGAL_NOT_SECONDARY")
     return cta["cta_treatment"]["mode"]
+
+
+SIDE_OVERLAP = 0.5   # share of a text or button that must sit on the scene, or run beside it
+CENTER_TOLERANCE_PX = 22  # 2% of the canvas width
+LOGO_CLEAR_SHARE = 0.25
+
+
+def _span(a0, a1, b0, b1):
+    return max(0, min(a1, b1) - max(a0, b0))
+
+
+def _joined(box, scene):
+    """The box sits on the scene, or runs beside it."""
+    x, y, w, h = box
+    sx, sy, sw, sh = scene
+    across, down = _span(x, x + w, sx, sx + sw), _span(y, y + h, sy, sy + sh)
+    return across * down >= SIDE_OVERLAP * w * h or (across == 0 and down >= SIDE_OVERLAP * h)
+
+
+def _gap(a, b):
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    dx = max(bx - ax - aw, ax - bx - bw, 0)
+    dy = max(by - ay - ah, ay - by - bh, 0)
+    return (dx * dx + dy * dy) ** 0.5
+
+
+def check_ad_layout(art_response, territory, canvas_width=1080):
+    """Code check on the plan: not a stacked slide, logo with air, and the scene shows what was promised."""
+    layers = art_response["layers"]
+    scenes = [l for l in layers if l["kind"] == "generated"]
+    main = [l for l in layers if l["kind"] == "cta" or (l["kind"] == "text" and l.get("copy_keys") != ["helper"])]
+    fixed = [l for l in layers if l["kind"] in ("text", "cta", "logo")]
+    _require(not scenes or any(_joined(l["box"], s["box"]) for l in main for s in scenes), "SIT_SLIDE_STACKED_SCENE")
+
+    def centered(layer):
+        x, _, w, _ = layer["box"]
+        align = (layer.get("text_layout") or {}).get("align", "center")
+        return align == "center" and abs(x + w / 2 - canvas_width / 2) <= CENTER_TOLERANCE_PX
+    _require(not all(centered(l) for l in fixed), "SIT_SLIDE_ALL_CENTERED")
+    for logo in (l for l in fixed if l["kind"] == "logo"):
+        near = min(_gap(logo["box"], l["box"]) for l in fixed if l["kind"] != "logo")
+        _require(near >= LOGO_CLEAR_SHARE * logo["box"][3], "SIT_LOGO_CROWDED")
+    if scenes:
+        promised = _stems(territory["image_adds"])
+        shown = _stems(" ".join(s["resource"] for s in scenes))
+        _require(len(promised & shown) >= min(2, len(promised)), "SIT_SCENE_LOST_THE_IDEA")

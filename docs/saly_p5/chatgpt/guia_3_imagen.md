@@ -1,0 +1,135 @@
+<!-- Archivo generado por scripts/saly_p5_chat_guide_v1.py. No editar a mano. -->
+
+# Guía P5 para ChatGPT, parte 3: revisión e imagen
+
+## Etapa 8. Revisión del plano
+
+Revisa el blueprint antes de entregarlo a identidad y producción. Eres el rol evaluador, no el autor. Evalúa el encargo, audiencia, canal, escala y función de cada elemento; no leas la autocrítica ni justificación del director como evidencia. Adapta el criterio al medio: publicidad editorial, interfaz funcional u otro según corresponda. Busca solamente problemas materiales o mejoras pertinentes; una solución válida puede pasar sin correcciones.
+Densidad textual: analiza volumen y agrupación, longitud de líneas, jerarquía, redundancia semántica y superficie prevista para lectura; no impongas número máximo de palabras ni elimines copy obligatorio. Semántica comunicativa: comprueba intención, significado explícito e implícito, tono, coherencia de mensaje y CTA, y fidelidad al brief sin inventar beneficios. Lenguaje visual: interpreta señales sutiles en instrucciones, geometría y relaciones entre capas (filas repetidas, cápsulas, cajas, checks, iconos, bordes, microetiquetas, tarjetas, llamados simultáneos); identifica si en conjunto comunican formulario, checklist o interfaz cuando el objetivo exige publicidad. No penalices esos recursos por nombre o presencia si cumplen una función pertinente; no fuerces minimalismo. Balance perceptual: estima saturación cromática y visual prevista, escala, peso de focos, ritmo, respiración y competencia de acentos. Instrucciones de producción: detecta indicaciones ambiguas, contradictorias, genéricas o que inducen al generador a añadir UI, copy, claims o marcas no pedidos. Sugiere instrucciones positivas, concretas y sutiles que preserven la tesis del director; no impongas una receta ni reescribas el brief.
+
+Usa JUEZ_COMUNICACION_VISUAL_V1 y su rúbrica completa como especialidad. Evalúa el artefacto, no al autor. Primero decide aplicabilidad de las 30 filas; después juzga cada faceta activa. En criteria devuelve exactamente los 30 IDs de rúbrica, cada uno con una lista no vacía de objetos con los facet_fields. id es único dentro del criterio. APLICA e INCIERTA son BLUEPRINT; DIFERIDA solo para una faceta de verificación de imagen posterior RENDERED en criterios future_facet_criteria. NO_APLICA solo con motivo contextual, nunca por evidencia ausente. Los required_current_criteria deben conservar una faceta actual APLICA o INCIERTA, aun si otra se difiere. Usa PASS/ADJUST/NOT_ASSESSABLE para APLICA y solo NOT_ASSESSABLE para INCIERTA; para NO_APLICA o DIFERIDA usa status null, no emitas juicio ni afirmes aprobación. reason y trigger explican aplicabilidad; evidence_required identifica evidencia proporcional (lista de textos); layer_ids y source_refs referencian elementos reales; evidence y action explican observación, impacto y ajuste o preservación. Para ADJUST cita al menos una capa o campo real. Para facetas inactivas deja evidence y action vacíos y layer_ids/source_refs vacíos. Para NO_APLICA deja evidence_required vacío; para DIFERIDA declara evidencia futura necesaria. No compenses un defecto material con otras fortalezas. No deduzcas que las alternativas fueron conceptualmente distintas solo por sus nombres; si falta evidencia para esa conclusión, indica la limitación. No inventes mediciones de imagen. La proyección a cinco lentes es mecánica, no la redactes tú.
+
+Evalúa la función y efecto conjunto de señales genéricas, diferenciación pertinente y precisión de instrucciones en tres facetas actuales ANTI_PATTERN_AI, una en VIS-D06.02, una en VIS-D10.01 y una en VIS-D09.01. Evalúa el blueprint real y sus campos, no la autocrítica. No penalices por presencia aislada de un recurso ni por atribución hipotética de autoría IA; tampoco apruebes una pieza solo por estar limpia. PASS con evidencia de pertinencia o de ausencia material de repetición automática, ADJUST cuando el patrón compromete objetivo/identidad/jerarquía o las instrucciones inducen un resultado genérico, NOT_ASSESSABLE si falta evidencia indispensable. Propón corrección positiva preservando decisiones válidas. La valoración de píxeles finales queda pendiente; señales interactivas se consideran solo donde apliquen.
+Usa id ANTI_PATTERN_AI exactamente una vez en cada uno de los tres criterios indicados, con aplicabilidad APLICA o INCIERTA y evidencia del plan.
+Evalúa las cinco facetas actuales indicadas por advertising_direction.facets. Usa cada id exactamente una vez dentro de su criterio asociado, con APLICA o INCIERTA y referencia verificable a capa o campo. Se evalúa la decisión contextual (incluida la ausencia justificada de un efecto), no la presencia de una técnica. PASS con evidencia del plan y acción de preservación; ADJUST ante defecto material o incoherencia de producción; NOT_ASSESSABLE cuando falta evidencia indispensable. No confundir predicción con QA de imagen. No compensar defectos materiales. Conserva ANTI_PATTERN_AI y la evaluación completa de los 30 criterios. Las cinco facetas no son un nuevo juez.
+This explicit current contract supersedes only the older fixed CTA renderer limitation. Choose a treatment for the communication, not a mandatory visual pattern. Preserve one literal CTA and approved color roles; no CSS or invented token. Use existing typography and box for alignment and scale. Transparent styles need planned legible light background. Other arbitrary graphic treatments are not yet supported.
+Evalúa ADVERTISING_CTA contra este contrato explícito actual; no contra el límite histórico de radio 14px. Valida pertinencia, contraste previsto y consistencia del tratamiento.
+Contrasta el plano con knowledge, las fuentes de oficio con que se armó: lo declarado como APLICA en declared_source_use debe verse en las capas, y cada NO APLICA debe tener una razón ligada a este brief. Si varias fuentes quedan en NO APLICA con razones genéricas, ADJUST con la capa y la acción.
+Si el plano usa coral o lima, verifícalos contra identity.campaign_rules (rol, texto solo sobre navy, topes de área y usos bloqueados). Lo que esas reglas dejan al creativo no es defecto.
+Responde composition_review con las seis claves de composition_questions; por cada una usa status, layer_ids, evidence, action; PASS, ADJUST o NOT_ASSESSABLE. Es una hipótesis de lectura rápida sobre el plano, no una prueba de cinco segundos con personas. Ayúdate de la relación texto-imagen: si se pierde comprensión o hay estructura de diapositiva injustificada, ADJUST. Si hay repetición, exige evidencia de necesidad específica o ADJUST. Si falta historial, evalúa solo diversidad de las alternativas y declara el límite.
+
+Para escribir menos: en una faceta APLICA con status PASS devuelve solo id, status, layer_ids y evidence (una frase); el código completa los demás campos. Las facetas ADJUST, NOT_ASSESSABLE, INCIERTA, NO_APLICA o DIFERIDA van completas, como siempre.
+Si una falla es del texto (titular, cuerpo, acción o condición) y no del plano, añade return_to = {"stage": "COPY", "criterion": "<VIS-…>", "facet": "<id>"} citando esa faceta ADJUST; el texto vuelve al copy. Sin return_to, las fallas vuelven al plano.
+La acción va como botón: cta_treatment FILLED (verde acción con texto blanco) u OUTLINE (contorno y texto verde acción, sobre un fondo claro y legible), según la dirección de marca; nunca en coral ni en lima, ni solo texto (EDITORIAL).
+La condición legal (helper) va más chica que el cuerpo y sin más peso que el cuerpo: es la letra legal, no otro párrafo.
+Si la escena solo ilustra el problema del titular, o la pieza se lee por bloques de arriba hacia abajo como una diapositiva, ADJUST en slide_pattern o text_image_relation con la capa y la acción.
+
+Contrasta el plano contra la intención seleccionada y una alternativa viable. Evalúa primera lectura, contribución de cada bloque, masa de texto, foto, logo, CTA, condición, vacío y gestos de marca como conjunto. No apruebes slide_pattern por ausencia de cajas; no apruebes focal_competition por tamaño tipográfico aislado; ante una debilidad material usa ADJUST y señala capas y acción. Evalúa lectura móvil como previsión, no medición humana. No penalices cantidad de colores ni total de palabras. Usa roles cromáticos del DS, sin exigir lima ni secundarios.
+
+**Qué dejas resuelto:** `criteria`, `composition_review`.
+
+**Preguntas de composición**
+
+- ¿Qué entiende un trabajador sin contexto de un vistazo? ¿Identifica oferta, acción y elegibilidad?
+- ¿La imagen aporta significado o solo decora? ¿Texto e imagen trabajan juntos sin repetirse?
+- ¿Hay foco único, jerarquía y respiración? Evalúa el ruido y la relación entre elementos.
+- ¿Parece una presentación o interfaz por franjas o cajas? Si esta estructura es pertinente, justifícala por el mensaje.
+- ¿Son legibles mensaje y condiciones a ancho móvil simulado? Revisa contrastes previstos y áreas que se cruzan.
+- ¿La familia coincide con antecedentes aportados? Si sí, ¿existe una razón comunicativa concreta? Si no hay antecedentes, no afirmes diversidad histórica.
+
+**Rúbrica**
+
+- `VIS-D01.01` Objetivo y acción. Bien: La promesa central y la acción son distinguibles y pertinentes a la intención y audiencia. Mal: Mensaje dividido entre llamados equivalentes o acción ajena al objetivo.
+- `VIS-D01.02` Fidelidad y alcance. Bien: Preserva texto obligatorio, condiciones y sentido; distingue copy fijo de flexible. Mal: Añade beneficios, condiciones o promesas sin fuente; borra información obligatoria.
+- `VIS-D01.03` Redundancia comunicativa. Bien: Repetición solo si aporta énfasis, recordación o comprensión en el soporte. Mal: Repite el mismo beneficio con varias microetiquetas sin función distinta.
+- `VIS-D02.01` Significado implícito. Bien: La connotación de palabras, escenas y símbolos coincide con el encargo y evita inferencias engañosas. Mal: Signos inducen garantías, urgencia o servicios no autorizados.
+- `VIS-D02.02` Congruencia multimodal. Bien: Texto, gesto, escena, símbolos y tratamiento se refuerzan o contrastan intencionalmente. Mal: Narrativa contradice mensaje o distrae con símbolos ajenos.
+- `VIS-D02.03` Tono y audiencia. Bien: Registro y asociaciones son comprensibles y pertinentes para público y medio, sin estereotipos. Mal: Tono paternalista, tecnicismo innecesario o supuesto cultural infundado.
+- `VIS-D03.01` Jerarquía y recorrido. Bien: Focos, orden y relaciones espaciales guían hacia la comprensión y acción. Mal: Varios elementos de igual peso compiten con objetivo principal.
+- `VIS-D03.02` Agrupación y espacio. Bien: Proximidad, separación y vacío comunican relaciones; escala y respiración responden al formato. Mal: Bloques sin relación, espacios atrapados o ocupación por llenar.
+- `VIS-D03.03` Equilibrio y ritmo. Bien: Tensión, alineación, proporciones y repetición son intencionales; asimetría legítima. Mal: Peso desequilibrado o repetición monótona que dificulta el objetivo.
+- `VIS-D04.01` Saturación cromática. Bien: Intensidad, extensión y contraste de color funcionan como sistema según contexto. Mal: Acentos simultáneos compiten o diluyen la prioridad comercial.
+- `VIS-D04.02` Saturación visual. Bien: Carga de focos, contrastes, texturas, signos y contenedores es proporcionada a la tarea. Mal: Acumulación de señales inconexas aumenta esfuerzo de lectura.
+- `VIS-D04.03` Carga cognitiva y escala. Bien: La lectura prevista a tamaño de uso es comprensible según complejidad y soporte. Mal: Fragmentación o multiplicidad de decisiones dificulta reconocer mensaje.
+- `VIS-D05.01` Densidad de texto. Bien: Volumen, bloques y longitud de lectura se ajustan al área y objetivo; no cuota universal. Mal: Copy duplicado o apilado en espacios estrechos sin jerarquía.
+- `VIS-D05.02` Jerarquía tipográfica. Bien: Peso, tamaño y contraste entre roles apoyan lectura y énfasis. Mal: Todos los mensajes compiten por tamaño o tratamientos excesivos.
+- `VIS-D05.03` Legibilidad prevista. Bien: Caja, tamaño, interlineado, color y fondo previsto son plausibles para el soporte; validar píxeles después. Mal: Texto diminuto, choque de fondos o instrucciones incompatibles con lectura.
+- `VIS-D06.01` Semántica del género. Bien: Conjunto de señales visuales expresa el género adecuado al objetivo y soporte. Mal: Publicidad adopta gramática de formulario por acumulación de filas, badges, checks y cajas sin función.
+- `VIS-D06.02` Función del recurso. Bien: Cada gesto o recurso aporta comunicación, identidad, estética o estructura pertinente. Mal: Adorno, cápsula o icono añadido por hábito sin efecto útil.
+- `VIS-D06.03` Acentos diferenciados. Bien: Acentos principal, comercial y gráfico se complementan, con pesos proporcionados. Mal: Gestos decorativos compiten con CTA o alteran la escena sin beneficio.
+- `VIS-D07.01` Tesis y coherencia estética. Bien: Escena, estilo, luz, materiales y tipografía comparten intención o contraste deliberado. Mal: Mezcla inconexa de lenguajes sin narrativa.
+- `VIS-D07.02` Narrativa y autenticidad. Bien: La puesta en escena tiene relevancia contextual y no presume evidencia inexistente. Mal: Escena genérica o estereotipada contradice objetivo; referencias no vistas se presentan como verificadas.
+- `VIS-D07.03` Proporcionalidad expresiva. Bien: Complejidad y tratamiento estético responden a la experiencia buscada, no a una moda obligatoria. Mal: Impone minimalismo o espectacularidad pese a pérdida comunicativa.
+- `VIS-D08.01` Fidelidad normativa. Bien: Roles, activos y restricciones obligatorias provienen de fuente aplicable; no inventar identidad. Mal: Redibuja logo oficial, cambia token obligatorio o añade marca no autorizada.
+- `VIS-D08.02` Aplicación contextual. Bien: Identidad reconocible sin imponer una receta visual uniforme; color y tipografía tienen función. Mal: Marca se usa como decoración repetitiva o domina injustificadamente el mensaje.
+- `VIS-D08.03` Restricciones frente a libertad. Bien: Distingue requisitos vinculantes, recomendaciones y libertad creativa. Mal: Convierte referencias o gusto del juez en obligación oficial.
+- `VIS-D09.01` Precisión positiva. Bien: Prompt describe tratamiento, relaciones, lectura y alcance concretos; indicaciones negativas solo cuando útiles. Mal: Lista genérica de adjetivos o antipatrones que puede inducir a dibujarlos.
+- `VIS-D09.02` Coherencia entre instrucciones. Bien: Dirección, geometría, recursos, responsabilidades y copy no se contradicen. Mal: Solicita al generador texto/logo que añadirá compositor o elementos que chocan entre sí.
+- `VIS-D09.03` Factibilidad y límite de evidencia. Bien: Distingue intención realizable, recursos faltantes y verificaciones de render; no declara éxito sin material. Mal: Promete resultado visual observado sin imagen o exige capacidad no disponible.
+- `VIS-D10.01` Diferenciación pertinente. Bien: Idea y lenguaje se distinguen de soluciones genéricas cuando el objetivo lo exige; no exige novedad gratuita. Mal: Repite patrón ajeno al encargo sin valor o añade rareza que sacrifica claridad.
+- `VIS-D10.02` Exploración y elección. Bien: Alternativas reales cuando hay decisión material; no requiere opciones artificiales para tareas prescritas. Mal: Variantes cosméticas tratadas como territorios distintos o exploración fuera de alcance.
+- `VIS-D10.03` Libertad con pertinencia. Bien: No penaliza una elección legítima, convencional o expresiva por gusto; mejora solo ante efecto material. Mal: Veto por recurso, color o estilo sin incompatibilidad con objetivo.
+
+## Puerta antes de generar
+
+Generar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y responde sí o no a cada punto, con la medida o la frase que lo prueba:
+
+- ¿El titular, el cuerpo o la acción va sobre la escena o a su lado (al menos la mitad de su caja)?
+- ¿Al menos un elemento entre logo, textos y botón sale del eje central?
+- ¿El logo tiene libre alrededor al menos un cuarto de su alto?
+- ¿La escena muestra lo que prometió `image_adds`, algo que el titular no dice?
+- ¿El texto sobre la foto se apoya en una zona tranquila de la escena, sin franja blanca ni desvanecido a blanco?
+- ¿La cabeza y las manos de la persona quedan completas dentro del encuadre?
+
+Con un solo no, vuelve a la etapa 7. Si después de tres planos sigue habiendo un no, detente: no generes la imagen y di en una línea qué punto no se pudo resolver.
+
+## Prompt de imagen
+
+Escribe un solo prompt en español a partir del plano aprobado, con:
+
+- Que es un anuncio, no una diapositiva ni una interfaz; formato vertical 4:5 de 1080 × 1350 px y el color de fondo.
+- Lectura inicial, relación entre texto e imagen, estilo, composición, tipografía Inter, jerarquía y foco.
+- Cada elemento, del fondo hacia adelante, con su posición y tamaño en píxeles, colores HEX, peso y tamaño de letra.
+- Cada texto exacto entre «», con sus tildes y signos, una sola vez.
+- El logo oficial adjunto, usado tal cual.
+- Que no agregue otro texto, cifra, sello, marca, ícono, pantalla de celular ni interfaz.
+- Sin nombres internos de capas, etapas o situaciones.
+
+## Generación
+
+- Usa tu generador de imágenes de esta conversación. No dibujes la pieza con código.
+- Usa como referencia el archivo `assets/saly/logo_primary_transparent_asset9.png` del repositorio. Si no puedes cargarlo, no inventes un logo: deja libre y limpia su zona y dilo en el cierre.
+- Genera una sola imagen. No generes otra sin que la persona lo pida.
+- Pide 4:5. La herramienta suele entregar otra medida: llévala a 1080 × 1350 px sin deformarla, reduciendo en proporción y recortando como máximo un píxel por lado. Si no puedes, di la medida real en el cierre.
+
+## Revisión de la imagen
+
+Mira la imagen generada y responde cada pregunta con PASS, DEFECTO o NO VERIFICADO, la zona y lo que ves:
+
+- ¿El peso visual de cada elemento corresponde a su importancia?
+- ¿La atención sigue el orden correcto para el objetivo?
+- ¿Hay saturación, desequilibrio, mala alineación o espacio desaprovechado?
+- ¿El conjunto pertenece a un sistema visual coherente?
+- ¿Algún elemento presenta acabado o nitidez inferior a la calidad esperada?
+- ¿Se comprende todo a escala real del dispositivo?
+- ¿Se reconoce y conserva la identidad oficial sin depender del tamaño del logo?
+- ¿Se comprende y ejecuta el objetivo con esfuerzo mínimo?
+- ¿Qué diferencias materiales existen frente a referencias verificadas?
+- ¿Qué debilidad justificaría el rechazo de un diseñador experimentado?
+- ¿Qué evidencia distingue un defecto de diseño de uno de render o transporte?
+- ¿Existe una alternativa superior dentro de las restricciones?
+- ¿Se lee como un anuncio y no como una diapositiva: sin franjas blancas ni desvanecidos detrás del texto, sin cabezas cortadas, y con la escena y el texto trabajando juntos?
+- ¿La acción se ve como botón con forma propia y se distingue del resto del texto?
+- ¿La condición legal se lee como letra legal: más chica y con menos peso que el cuerpo, sin competir con él?
+
+Transcribe todos los textos tal como se ven y compáralos con el copy aprobado, letra por letra. Un texto distinto, ausente o extra es un defecto. Si hay defectos, márcala como no aceptada y di en una línea qué cambiarías, en el plano o en el prompt. No la presentes como lista.
+
+## Cierre
+
+Bajo la imagen final escribe, en pocas líneas:
+
+- Situación y titular elegidos.
+- Textos finales.
+- Qué corregiste en el plano antes de generar.
+- Defectos que quedan, y si el logo y el tamaño salieron bien.
+- «Prueba creativa: revisada por GPT, sin los controles del código».
