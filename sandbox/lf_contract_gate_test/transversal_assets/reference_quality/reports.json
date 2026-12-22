@@ -1,0 +1,40 @@
+[
+  {
+    "type": "process_map",
+    "version": 1,
+    "execution": "EXEC-PROFILE-GATE2-1EAA3F0DBC0BB13999E8DB10",
+    "input": "Evaluar y simplificar el proceso operativo LF B2B_CARGAS / UPLOAD_BATCH, reconstruir el mapa AS-IS de estados, responsables y excepciones y revisar las reglas de campos obligatorios de pantalla. Emitir dictamen documental sin cambiar datos, código ni reglas.",
+    "raw": "{\"risks\": [\"Falta owner acreditado. No promover definiciones candidatas. La solicitud de módulo omite código de pantalla para verificar obligatoriedad.\"], \"status\": \"RETURN_TO_ORCHESTRATOR\", \"process\": {\"as_is\": \"RUN-80D3D0B422BA65F62A39 documenta 7 pantallas y 16 transiciones candidatas. Borrador → archivo cargado → validando → validado → autoaprobado o pendiente de aprobación. La revisión permite aprobar, rechazar o devolver para recarga. Aprobado o autoaprobado → procesando → procesado, con observaciones o con errores. Es posible cancelar antes de validar.\", \"nodes\": [], \"impact\": [\"Operador y aprobador requieren confirmar responsabilidad por excepción.\"], \"metrics\": [\"Recargas por lote devuelto y tiempo hasta validación.\"], \"decisions\": [], \"objective\": \"Reducir recaptura en UPLOAD_BATCH sin perder trazabilidad.\", \"owner_role\": \"Pendiente de designación funcional. Los permisos de pantalla no acreditan al responsable.\", \"transitions\": [], \"reversal_plan\": [\"Conservar el circuito actual si la corrección pierde historial.\"], \"reuse_assessment\": \"Reutilizar REUPLOAD y la trazabilidad del lote. Proponer una sola presentación de errores antes de reenviar. Conservar permiso, auditoría e idempotencia.\"}, \"business\": \"LF\", \"handoffs\": [], \"scenarios\": [{\"id\": \"C0\", \"status\": \"PLANNED\", \"expected\": \"Procesar tras aprobación válida\", \"scenario\": \"Nominal\", \"receipt_refs\": []}, {\"id\": \"C1\", \"status\": \"PLANNED\", \"expected\": \"Detener el lote\", \"scenario\": \"Rechazo\", \"receipt_refs\": []}, {\"id\": \"C2\", \"status\": \"PLANNED\", \"expected\": \"Reutilizar el lote en recarga\", \"scenario\": \"Devolución\", \"receipt_refs\": []}, {\"id\": \"C3\", \"status\": \"PLANNED\", \"expected\": \"Evitar segundo procesamiento\", \"scenario\": \"Duplicado\", \"receipt_refs\": []}, {\"id\": \"C4\", \"status\": \"PLANNED\", \"expected\": \"Conciliar antes de reintentar\", \"scenario\": \"Timeout\", \"receipt_refs\": []}], \"evidence_map\": [{\"supports\": [\"process.as_is\"], \"source_ref\": \"references/upload_batch_readback.json#/screens\"}, {\"supports\": [\"process.as_is\"], \"source_ref\": \"references/upload_batch_readback.json#/transitions\"}, {\"supports\": [\"process.as_is\"], \"source_ref\": \"references/upload_batch_readback.json#/receipts/0\"}], \"verification_plan\": [\"Acreditar owner y contrastar permisos y estados con fuentes vigentes. Revisar Wizard B2B-CARGA-002 por separado.\"]}",
+    "sha256": "013a6dd38717760c8441ea9f0845cb721e319ca9201b5bb09d1ec308aeef62a8",
+    "scope": "c6dcc99a7765a13a6b6b532478b18846e59a4ef143196f522f2d5ca021233c60",
+    "receipt": "actions://cristhianlujan/claude-persona-lf-patch/runs/50467547120/artifact/profile-native-output-50467547120/profile-semantic-judge.json",
+    "review": {
+      "verdict": "PASS_REVIEWED_CURRENT_CONTEXT",
+      "blocking_codes": [],
+      "candidate_sha256": "013a6dd38717760c8441ea9f0845cb721e319ca9201b5bb09d1ec308aeef62a8",
+      "unsupported_claims": [],
+      "scope_packet_sha256": "c6dcc99a7765a13a6b6b532478b18846e59a4ef143196f522f2d5ca021233c60"
+    },
+    "flow": 0,
+    "screen": null
+  },
+  {
+    "type": "process_map",
+    "version": 1,
+    "execution": "EXEC-PROFILE-GATE2-F79FFA032C404D2616236445",
+    "input": "Evaluar y simplificar el proceso operativo LF B2B_CARGAS / UPLOAD_BATCH en la pantalla B2B-CARGA-002 Wizard de nueva carga. Reconstruir estados, responsables y excepciones y revisar las reglas de campos obligatorios de esta pantalla como control del proceso. Dictamen documental READ_ONLY sin cambiar datos, código ni reglas.",
+    "raw": "{\"risks\": [\"No hay responsable funcional acreditado. No generalizar obligatoriedad por etiqueta ni activar reglas candidatas.\"], \"status\": \"RETURN_TO_ORCHESTRATOR\", \"process\": {\"as_is\": \"RUN-1CD1B2A5E74E1721CF4B documenta 7 pantallas y 16 transiciones candidatas. Borrador → archivo cargado → validando → validado → autoaprobado o pendiente de aprobación. La revisión permite aprobar, rechazar o devolver para recarga. Aprobado o autoaprobado → procesando → procesado, con observaciones o con errores. Es posible cancelar antes de validar. RUN-1954376AE806B5059A8D registra 43 reglas de B2B-CARGA-002 (34 vigentes y 9 candidatas). En 73 vínculos campo-pantalla hay 20 obligatorios explícitos, 17 opcionales explícitos y 36 sin anulación local.\", \"nodes\": [], \"impact\": [\"Operador y aprobador requieren confirmar responsabilidad por excepción.\"], \"metrics\": [\"Recargas por lote devuelto y tiempo hasta validación.\"], \"decisions\": [], \"objective\": \"Reducir recaptura en UPLOAD_BATCH sin perder trazabilidad.\", \"owner_role\": \"Pendiente de designación funcional. Los permisos de pantalla no acreditan al responsable.\", \"transitions\": [], \"reversal_plan\": [\"Conservar el circuito actual si la corrección pierde historial.\"], \"reuse_assessment\": \"Reutilizar REUPLOAD y la trazabilidad del lote. Proponer una sola presentación de errores antes de reenviar. Conservar permiso, auditoría e idempotencia. Agrupar errores por contexto y código de campo. installment_amount es opcional en IMPORT_OFFERS y obligatorio en IMPORT_INSTALLMENTS.\"}, \"business\": \"LF\", \"handoffs\": [], \"scenarios\": [{\"id\": \"C0\", \"status\": \"PLANNED\", \"expected\": \"Procesar tras aprobación válida\", \"scenario\": \"Nominal\", \"receipt_refs\": []}, {\"id\": \"C1\", \"status\": \"PLANNED\", \"expected\": \"Detener el lote\", \"scenario\": \"Rechazo\", \"receipt_refs\": []}, {\"id\": \"C2\", \"status\": \"PLANNED\", \"expected\": \"Reutilizar el lote en recarga\", \"scenario\": \"Devolución\", \"receipt_refs\": []}, {\"id\": \"C3\", \"status\": \"PLANNED\", \"expected\": \"Evitar segundo procesamiento\", \"scenario\": \"Duplicado\", \"receipt_refs\": []}, {\"id\": \"C4\", \"status\": \"PLANNED\", \"expected\": \"Conciliar antes de reintentar\", \"scenario\": \"Timeout\", \"receipt_refs\": []}], \"evidence_map\": [{\"supports\": [\"process.as_is\"], \"source_ref\": \"references/upload_batch_readback.json#/screens\"}, {\"supports\": [\"process.as_is\"], \"source_ref\": \"references/upload_batch_readback.json#/transitions\"}, {\"supports\": [\"process.as_is\"], \"source_ref\": \"references/upload_batch_readback.json#/receipts/1\"}, {\"supports\": [\"process.reuse_assessment\"], \"source_ref\": \"references/upload_batch_readback.json#/screen_links\"}, {\"supports\": [\"process.as_is\"], \"source_ref\": \"references/upload_batch_readback.json#/receipts/2\"}], \"verification_plan\": [\"Confirmar owner y reglas base para 36 vínculos sin anulación. Probar plantillas de ofertas y cronograma por separado.\"]}",
+    "sha256": "3cb2359f938c0b2f642438a7632cecfcfc348b39a7e1fd69dd0f3c226e351b83",
+    "scope": "4890e0982c12862df69ce883b315a0031f81d62228bb3b2ba0ae127b9c1e115c",
+    "receipt": "actions://cristhianlujan/claude-persona-lf-patch/runs/50467584482/artifact/profile-native-output-50467584482/profile-semantic-judge.json",
+    "review": {
+      "verdict": "PASS_REVIEWED_CURRENT_CONTEXT",
+      "blocking_codes": [],
+      "candidate_sha256": "3cb2359f938c0b2f642438a7632cecfcfc348b39a7e1fd69dd0f3c226e351b83",
+      "unsupported_claims": [],
+      "scope_packet_sha256": "4890e0982c12862df69ce883b315a0031f81d62228bb3b2ba0ae127b9c1e115c"
+    },
+    "flow": 2,
+    "screen": 1
+  }
+]
