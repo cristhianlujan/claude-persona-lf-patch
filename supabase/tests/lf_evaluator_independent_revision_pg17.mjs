@@ -813,32 +813,48 @@ export async function run(pgliteDist, fixturePath) {
       assert.equal(await value("SELECT public.lf_operation_revision_sha256_v2($1) value",[op]),orig.revision_sha256_v2);
       assert.deepEqual((await read()).invalidated_steps,[]);
       const leaf=()=>query("UPDATE public.lf_operation_step_contracts SET resolver_ref='changed_leaf' WHERE operation_code=$1 AND step_order=40",[op]);
-      await leaf();
-      const leafDiff=await read();
-      assert.equal(leafDiff.validation_report.verdict,'PASS',JSON.stringify(leafDiff));
-      assert.deepEqual(leafDiff.invalidated_steps,[{step_order:40,step_id:'leaf',reason:'DIRECT'}]);
-      assert.notEqual((await current()).revision_sha256_v2,orig.revision_sha256_v2);
-      assert.deepEqual(await pin(),before);
-      console.log('R04_PG17_PASS leaf_only');
-      await query("UPDATE public.lf_operation_step_contracts SET resolver_ref='resolver_leaf' WHERE operation_code=$1 AND step_order=40",[op]);
-      await query("UPDATE public.lf_operation_step_contracts SET resolver_ref='changed_root' WHERE operation_code=$1 AND step_order=10",[op]);
-      assert.deepEqual((await read()).invalidated_steps,[{step_order:10,step_id:'root',reason:'DIRECT'},{step_order:30,step_id:'middle',reason:'DEPENDENCY'},{step_order:40,step_id:'leaf',reason:'DEPENDENCY'}]);
-      assert.equal((await current()).step_pins['20'].revision_sha256,orig.step_pins['20'].revision_sha256);
-      console.log('R04_PG17_PASS root_descendants_only');
-      assert.deepEqual(await pin(),before);
-      assert.notEqual(await hashV1(),oldHash);
-      assert.deepEqual(await snapshot(),existing);
-      console.log('R04_PG17_PASS historical_revision_stable');
-      const unpinned=await value("SELECT private.creator_step_invalidated_v1('R04_NO_EXECUTION') value");
-      assert.equal(unpinned.validation_report.verdict,'FAIL');
-      assert.deepEqual(unpinned.invalidated_steps,[]);
-      await query("UPDATE public.lf_operation_step_contracts SET input_required='[{\"key\":\"missing\",\"from_step\":999,\"major\":1}]' WHERE operation_code=$1 AND step_order=40",[op]);
-      const bad=await read();assert.equal(bad.validation_report.verdict,'FAIL');
-      assert.deepEqual(bad.invalidated_steps,[]);
-      assert.ok(bad.validation_report.failures.some(f=>f.code==='LF_CREATOR_PRODUCER_NOT_FOUND'));
-      assert.ok(bad.validation_report.failures.every(f=>f.action));
-      assert.equal(await value("SELECT has_function_privilege('service_role','public.lf_creator_pinned_context_v2(text)','EXECUTE') value"),false);
-      console.log('R04_PG17_PASS no_fabricated_pin_fail_closed');
+      // Exercise reversal against the actual initial state, without guessing the old resolver.
+      const restored = async () => {
+        assert.equal(await hashV1(),oldHash);
+        assert.deepEqual(await current(),orig);
+        assert.deepEqual(await pin(),before);
+        assert.deepEqual(await snapshot(),existing);
+        assert.deepEqual((await read()).invalidated_steps,[]);
+      };
+      await db.exec('BEGIN; SAVEPOINT before_leaf;');
+      try {
+        await leaf();
+        const leafDiff=await read();
+        assert.equal(leafDiff.validation_report.verdict,'PASS',JSON.stringify(leafDiff));
+        assert.deepEqual(leafDiff.invalidated_steps,[{step_order:40,step_id:'leaf',reason:'DIRECT'}]);
+        assert.notEqual((await current()).revision_sha256_v2,orig.revision_sha256_v2);
+        assert.deepEqual(await pin(),before);
+        console.log('R04_PG17_PASS leaf_only');
+        await db.exec('ROLLBACK TO before_leaf;');
+        await restored();
+        await query("UPDATE public.lf_operation_step_contracts SET resolver_ref='changed_root' WHERE operation_code=$1 AND step_order=10",[op]);
+        assert.deepEqual((await read()).invalidated_steps,[{step_order:10,step_id:'root',reason:'DIRECT'},{step_order:30,step_id:'middle',reason:'DEPENDENCY'},{step_order:40,step_id:'leaf',reason:'DEPENDENCY'}]);
+        assert.equal((await current()).step_pins['20'].revision_sha256,orig.step_pins['20'].revision_sha256);
+        console.log('R04_PG17_PASS root_descendants_only');
+        assert.deepEqual(await pin(),before);
+        assert.notEqual(await hashV1(),oldHash);
+        assert.deepEqual(await snapshot(),existing);
+        console.log('R04_PG17_PASS historical_revision_stable');
+        const unpinned=await value("SELECT private.creator_step_invalidated_v1('R04_NO_EXECUTION') value");
+        assert.equal(unpinned.validation_report.verdict,'FAIL');
+        assert.deepEqual(unpinned.invalidated_steps,[]);
+        await query("UPDATE public.lf_operation_step_contracts SET input_required='[{\"key\":\"missing\",\"from_step\":999,\"major\":1}]' WHERE operation_code=$1 AND step_order=40",[op]);
+        const bad=await read();assert.equal(bad.validation_report.verdict,'FAIL');
+        assert.deepEqual(bad.invalidated_steps,[]);
+        assert.ok(bad.validation_report.failures.some(f=>f.code==='LF_CREATOR_PRODUCER_NOT_FOUND'));
+        assert.ok(bad.validation_report.failures.every(f=>f.action));
+        assert.equal(await value("SELECT has_function_privilege('service_role','public.lf_creator_pinned_context_v2(text)','EXECUTE') value"),false);
+        console.log('R04_PG17_PASS no_fabricated_pin_fail_closed');
+      } finally {
+        await db.exec('ROLLBACK;');
+      }
+      await restored();
+      console.log('F12_CUT_PG17 rollback=2/2 v1=unchanged v2=restored history=unchanged no_cutover=true');
     }
     const {runWaitAgeQualification}=await import("./lf_ci_wait_age_qualification_pg17.mjs");
     await runWaitAgeQualification({db,query,value,train,migrationsDir});
