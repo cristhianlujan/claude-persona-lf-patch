@@ -54,6 +54,67 @@ Las 12 agrupaciones resumen el mapa A–O de §4 sin sustituir sus bloques, tram
 | 1EAA3F0DBC0BB13999E8DB10 y F79FFA032C404D2616236445 | COMPLETED · 11/11 cada una | Dos report_output de Procesos con PASS_REVIEWED_CURRENT_CONTEXT. |
 | 823C0D7FD408B8505EABE2B9 y EXEC-SKILL-3994225C17920EDD | COMPLETED · 11/11 y 17/17 | Reparador y actualización de Procesos. #6192 y #6198. No cierra el padre 7017. |
 
+### SALY · módulos
+
+Lista abierta al 22 de diciembre de 2026. Cada chat actualiza su fila con evidencia del módulo. R2 formaliza las reglas por negocio. El dictamen de un mapa no acredita la publicación de sus reglas.
+
+#### Módulos existentes
+
+| Módulo | Chat | Procesos | Reglas candidatas | Juicio | Publicación de reglas |
+|---|---|---|---|---|---|
+| Carga masiva | Avance de activación | Mapa de 3 flujos completado (#6518, #6519) | 56 en el mapa, 26 con prefijo CMO en el Núcleo | PASS del mapa. Juicio de reglas CMO pendiente | Pendiente |
+| Login B2B | Avance de activación | Propuesta revisada (#6487) | 41 contratos propuestos (#6496) | Quality Pack devolvió la propuesta para corregir (#6497) | Pendiente |
+| Tesorería | Principal · seguimiento | Módulo existente, cierre de Procesos por verificar | 95 TES en el Núcleo | 3 reglas con PASS, 92 sin juicio registrado | Pendiente |
+
+#### Módulos que faltaban
+
+| Orden | Módulo | Estado en el Núcleo | Lo que ya existe | Falta | Depende de |
+|---|---|---|---|---|---|
+| 1 | Alta individual | Nuevo, en EMPRESAS | CMO-026, ONB-013 a 016 y 031, D-23, CONF-02 (L07) | Reglas propias, proceso y pantalla | Carga masiva (mismos campos y CHECKER) |
+| 1 | Mantenimiento y reactivación de trabajadores | Nuevo, en EMPRESAS | CMO-004, CONF-02, D-23 (botón que solo activa) | Reglas propias, proceso y pantalla | Alta individual |
+| 1 | Baja individual | Nuevo, en EMPRESAS | D-04, D-23, D-36, ONB-017, TES-043/087/088/099, HOME-D07 | Motivos de baja, permiso, abono en estado incierto, pantalla | Tesorería y motor de abonos |
+| 2 | Baja masiva | Nuevo, en EMPRESAS | CMO-026; la baja autorizada prevalece sobre una actualización masiva (L07) | Plantilla, motivos por fila, reporte, pantalla | Baja individual y carga masiva |
+| 2 | Búsqueda de trabajadores | Nuevo, en EMPRESAS | D-23 | Filtros, datos visibles por permiso, exportación, pantalla | Permisos y empresa activa |
+| 2 | Registro de empresas y corporaciones | Nuevo, ADMINISTRACION | HOME-D06, D-08, pantalla candidata Configuración de empresa v0.1, saly.client_companies y company_profiles (ver si sirven) | Reglas de alta, cambios, suspensión y activación; proceso | Producto y parámetros por empresa |
+| 2 | Usuarios, roles y permisos | Nuevo, ADMINISTRACION | TES-003/058/068, RGL-013, D-27 | Catálogo de permisos por acción y de roles por portal | Login |
+| 3 | Mantenimiento de producto | Nuevo, ADMINISTRACION | DEC-011, DEC-049, RGL-014, commercial_rules, commission_tiers | Alta, versión, vigencia y asignación a empresas; pantalla | Empresas y parámetros |
+| 3 | Ofertas | Nuevo | Sin reglas SALY; LF B2B-OFERTA-001 solo referencia | Definición de negocio del dueño | Producto |
+| 3 | Mantenimiento de parámetros | Nuevo como módulo; ONB-030 ya gobierna | saly.config_global (81), MAB-009, TES-056/058/074 a 077/096 | Inventario por dueño, quién edita, vigencia, historial; pantalla | Usuarios y permisos |
+
+También para la cola: gestión de adelantos, bandeja de autorizaciones, pagos y conciliación (HOME-D08), reportes (D-03, D-36), notificaciones (D-08).
+
+#### Frentes
+
+| Frente | Chat | Cola |
+|---|---|---|
+| 1. Carga masiva y Login | Avance de activación | Reconciliar 26 del Núcleo con 56 del L07 y #5000; luego Login (41 contratos) |
+| 2. Trabajadores | Análisis de procesos SALY | Alta individual, mantenimiento y reactivación, baja individual, baja masiva, búsqueda |
+| 3. Administración | este chat | Empresas y corporaciones, usuarios y permisos, notificaciones |
+| 4. Producto y parámetros | Documentar módulos SALY | Inventario y mantenimiento de parámetros, producto, ofertas (cuando el dueño la defina) |
+| 5. Reglas devueltas | R2 | 17 devueltas; respaldo de 20 de tesorería; adelantos, pagos y reportes |
+
+Fuente de ambas tablas y de la cola adicional: `formalizacion_reglas/orden_gpt_ruta_por_negocio.md`, facilitada por el dueño el 22 de diciembre de 2026. «Este chat» identifica a Consolidación, ahora frente 3. El orden indica prioridad, no avance. Notificaciones se sigue en la cola adicional.
+
+**Ruta de reglas.** #6588 ya se publicó. R2 puede dar de alta nodos y familias, proponer y juzgar por negocio. La publicación de reglas SALY requiere la decisión del dueño. Registrar por separado el avance de Procesos, las candidatas, el juicio y el recibo de publicación. El estado de los módulos existentes se contrasta con `saly.nucleo_reglas` y `saly.nucleo_juicios`.
+
+#### Seguimiento por frente · 22 de diciembre de 2026
+
+Las dos tablas de la orden se conservan como línea de partida. Este corte distingue el resultado de Procesos del juicio de las reglas. No se acredita publicación de reglas SALY en estos paquetes.
+
+| Frente y módulo | Procesos | Candidatas y fuente | Juicio y siguiente acción |
+|---|---|---|---|
+| 1 · Carga masiva | Mapa previo #6518 y #6519 | #6617 relaciona 56 códigos con 26 del Núcleo y propone 44 registros | R2 verifica las equivalencias antes de juzgar |
+| 1 · Login B2B | 41 contratos | #6617 responde seis observaciones | Falta nuevo dictamen de Quality Pack |
+| 2 · Trabajadores | 5/5 con 11/11 | Alta #6603, mantenimiento y reactivación #6605, baja individual #6606, baja masiva #6607 y búsqueda #6609 | Paquetes para R2. El PASS de Procesos no promueve reglas |
+| 3 · Empresas y corporaciones | 11/11 · 8D73A0A0 | #6613 y HOME-D06 cotejada con L01 | PASS de Procesos. Falta cotejar Configuración de empresa v0.1 |
+| 3 · Usuarios, roles y permisos | 11/11 · 0D02B57F | #6613 · TES-003 y TES-058 | PASS de Procesos. Precisar permisos por acción |
+| 3 · Notificaciones por empresa | 11/11 · AB5691F2 | #6613 · D-08 cotejada con adenda v4.2 | PASS de Procesos. Resolver referencia TES-098 |
+| 3 · Bandeja de autorizaciones | Recorrido documental #6665 | HOME-D02 opción B y HOME-D06 | Falta precisar la autoridad y el vencimiento de excepciones |
+| 4 · Parámetros y producto | Cierre del perfil por acreditar en cada PR | Inventario #6608, mantenimiento de parámetros #6610 y de producto #6611 | R2 contrasta las propuestas con fuentes y vigencias |
+| 4 · Ofertas | Propuesta #6645 | Verificar alcance de empresas y trabajadores con el dueño | Sin publicación autorizada |
+| 5 · R2 y Tesorería | Ruta de #6588 verificada en #6615 | 17 devoluciones y respaldo de 20 TES en la cola original | Confirmar resolución por regla antes de actualizar los totales |
+| 5 · Adelantos, pagos y reportes | Adelantos 11/11 en #6657 | Excepciones y saldo extraordinario documentados | Verificar los recibos de pagos y conciliación y de reportes por separado |
+
 ## 1. Cómo retomar desde un chat nuevo (procedimiento)
 
 1. Consulta el [índice de versiones](INDEX.md). Lee este documento completo y el Issue "Plan maestro Harness" (estado vivo).
@@ -191,8 +252,10 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 | Frente | Estado | Siguiente acción |
 |---|---|---|
+| F/T05 · SALY · Administración | Frente 3 · [Empresas y corporaciones](consumo/saly_admin_empresas_corporaciones.md), [usuarios, roles y permisos](consumo/saly_admin_usuarios_roles_permisos.md) y [notificaciones por empresa](consumo/saly_admin_notificaciones_empresa.md). | Procesos 3/3 con 11/11. Cotejar pantalla de configuración. R2 formaliza tras la revisión de fuentes y dependencias. |
 | N/T04 · R2 evento | #6614 · Separar el informe de la auditoría operativa de reglas. | Tras Train, comprobar recibos y versiones antes de continuar con las devueltas. |
-| N/T04 · R2 A | [Reglas por negocio](consumo/reglas_como_datos.md) · candidato. Lote OIDC, catálogo y revisión por negocio. | Auditoría técnica y Train. Parte B pendiente de publicación e instrucción expresa del dueño. |
+| N/T04 · R2 A | [Reglas por negocio](consumo/reglas_como_datos.md) · #6588 publicado en 0b219724. Train 50987858941 COMPLETED. Propuesta v3 en plataforma y v2 en lf_ops y saly. Readback de las cuatro puertas en 3/3. | Verificar tres fichas EKB y una recurrencia. Frente 5 revisa devueltas y contrasta las fuentes de Tesorería. Sin promoción de SALY. |
+| F/T05 · [SALY · módulos](#saly--módulos) | Lista abierta por módulo y chat. | Verificar cada etapa y formalizar las reglas por R2. |
 | F/T05 · UI Architect | LF 54B2E3FF y SALY 5E34C91F con 11/11, PASS del paso 70 y recibo READY. Contrato compartido #6448. | Auditar las cuatro fichas EKB y verificar sus eventos tras Train en #6045. |
 | F/T05 · [Calidad profesional](consumo/calidad_profesional.md) | Paso 70 candidato con conectividad y cobertura por arista. | Auditar PG17 y tramitar EKB por Train. |
 | F/T04 · 07 Aprendizaje D07 | Candidato. Órdenes SQL de CI y paso con receta EKB y delta revalidado. | Verificar PASE y readback posterior al Train con recurrencia real. |

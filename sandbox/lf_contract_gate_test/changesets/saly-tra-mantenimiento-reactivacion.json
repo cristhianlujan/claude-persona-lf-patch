@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-tra-mantenimiento-reactivacion",
+  "paths": {
+    "docs/saly/trabajadores/mantenimiento_reactivacion.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-tra-mantenimiento-reactivacion.json": "CHANGESET_MANIFEST"
+  }
+}
