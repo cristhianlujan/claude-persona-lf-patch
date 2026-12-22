@@ -877,6 +877,24 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
             "skills": [],
         }
 
+    def test_same_profile_preserves_request_business_in_both_lanes(self):
+        for mode in ("GPT_NATIVE", "CLAUDE_NATIVE"):
+            for business in ("LF", "SALY", "FUTURE_TEST", None, "", " ", 3, ["LF"]):
+                with self.subTest(mode=mode, business=business):
+                    text = f"Revisar la navegación del portal de {business}"
+                    stage = {"schema_version": "LF_ROUTER_STAGE1_V2", "texto_original": text,
+                             "negocio_codigo": business, "downstream_execution_allowed": False}
+                    self.event["issue"]["body"] = json.dumps({
+                        "schema_version": "LF_PROFILE_RUN_FROM_PHRASE_V1",
+                        "request_text": text, "executor_mode": mode, "stage1_decision": stage,
+                        "profile_semantic_decision": {"decision": "SELECTED",
+                            "selected_profile_code": "PERFIL-UI-ARCHITECT"}})
+                    if isinstance(business, str) and business.strip():
+                        self.assertEqual(self.check()["stage1_decision"], stage)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "PROFILE_PHRASE_SEMANTIC_INVALID"):
+                            self.check()
+
     def test_native_phrase_issue_parser_preserves_text_no_gate2(self):
         literal = ("Probar la carga masiva B2B (pantalla B2B-CARGA-002, "
                    "wizard de nueva carga; relacionadas B2B-CARGA-001 y "
