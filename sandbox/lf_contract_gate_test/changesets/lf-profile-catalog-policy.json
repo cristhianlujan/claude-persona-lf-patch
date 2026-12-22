@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-profile-catalog-policy",
+  "paths": {
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "docs/harness/PLAN_MAESTRO.md": "INPUT_GOVERNANCE",
+    "docs/harness/consumo/selector_skills_s.md": "INPUT_GOVERNANCE",
+    "sandbox/lf_contract_gate_test/nucleo_ci/catalog_policy_pg17.sql": "RUNTIME_TESTING",
+    "supabase/migrations/20261222010511_lf_profile_catalog_policy_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-catalog-policy.json": "CHANGESET_MANIFEST"
+  }
+}
