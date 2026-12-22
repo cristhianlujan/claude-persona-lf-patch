@@ -1,0 +1,107 @@
+{
+  "skill_code": "DATA_IMPACT_REVIEW",
+  "review_id": "ABONO-SALY-RELANZADO",
+  "as_of": "2026-12-22",
+  "business": "SALY",
+  "status": "REVIEW_READY_WITH_FINDINGS",
+  "problems": [],
+  "findings": [
+    {
+      "id": "DIR-01",
+      "kind": "DOUBLE_COUNT",
+      "source_refs": [
+        "fixture/propuesta.descuentos",
+        "fixture/propuesta.solicitudes"
+      ],
+      "statement": "adelantado puede contar varias veces la misma fila de propuesta.solicitudes, por la unión con propuesta.descuentos.",
+      "query": "saldo-pendiente-por-empleado",
+      "measure": "adelantado"
+    },
+    {
+      "id": "DIR-02",
+      "kind": "DOUBLE_COUNT",
+      "source_refs": [
+        "fixture/propuesta.descuentos",
+        "fixture/propuesta.solicitudes"
+      ],
+      "statement": "descontado puede contar varias veces la misma fila de propuesta.descuentos, por la unión con propuesta.solicitudes.",
+      "query": "saldo-pendiente-por-empleado",
+      "measure": "descontado"
+    },
+    {
+      "id": "DIR-03",
+      "kind": "CONSUMERS_NOT_VERIFIED",
+      "source_refs": [],
+      "statement": "No se revisaron consumidores en: DATABASE, CODE, REPORTS, ANALYTICS."
+    },
+    {
+      "id": "DIR-04",
+      "kind": "DUPLICATES_POSSIBLE",
+      "source_refs": [
+        "fixture/emitir_abono",
+        "fixture/propuesta.ordenes_abono"
+      ],
+      "statement": "emitir_abono puede crear dos filas para el mismo solicitud_id, intento. No hay una clave única que lo impida."
+    },
+    {
+      "id": "DIR-05",
+      "kind": "BALANCE_RACE",
+      "source_refs": [
+        "fixture/emitir_abono",
+        "fixture/propuesta.ordenes_abono"
+      ],
+      "statement": "Dos ejecuciones simultáneas de emitir_abono pueden usar el mismo saldo, porque nada lo reserva.",
+      "writer": "emitir_abono"
+    },
+    {
+      "id": "DIR-06",
+      "kind": "UNCERTAIN_OUTCOME",
+      "source_refs": [
+        "fixture/emitir_abono",
+        "fixture/propuesta.ordenes_abono"
+      ],
+      "statement": "emitir_abono mueve dinero y no dice qué hacer si el proveedor no confirma el resultado.",
+      "writer": "emitir_abono"
+    },
+    {
+      "id": "DIR-07",
+      "kind": "NO_COMPENSATION",
+      "source_refs": [
+        "fixture/emitir_abono",
+        "fixture/propuesta.ordenes_abono"
+      ],
+      "statement": "emitir_abono mueve dinero y no dice cómo corregir un movimiento ya realizado, incluso después del cierre.",
+      "writer": "emitir_abono"
+    },
+    {
+      "id": "DIR-08",
+      "kind": "INEXACT_AMOUNT",
+      "source_refs": [
+        "fixture/propuesta.ordenes_abono"
+      ],
+      "statement": "propuesta.ordenes_abono.importe guarda un importe en double precision, que redondea."
+    }
+  ],
+  "queries": [
+    {
+      "query": "saldo-pendiente-por-empleado",
+      "rows_can_repeat": [
+        "propuesta.descuentos",
+        "propuesta.solicitudes"
+      ],
+      "relations": [
+        "propuesta.solicitudes",
+        "propuesta.descuentos"
+      ]
+    }
+  ],
+  "consumers": [],
+  "effective_access": [],
+  "limitations": [
+    "Analiza la estructura entregada; no ejecuta la consulta ni el cambio.",
+    "Solo conoce los consumidores entregados. Los no revisados quedan como NOT_VERIFIED.",
+    "Un riesgo de repetición indica que puede ocurrir con esta estructura, no que ya ocurrió."
+  ],
+  "no_write": true,
+  "runtime_verified": false
+}

@@ -19,6 +19,8 @@ import urllib.parse
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+# The workflow runs this file directly, so the repository root is not importable.
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 import saly_p5_executor_v1  # noqa: E402
 
 EDGE_URL = os.environ["LF_PROFILE_EDGE_URL"].rstrip("/")
@@ -4050,9 +4052,19 @@ def main(request=None, parent_handoff=None):
                 target_path, profile_output,
                 result.get("result") if isinstance(result.get("result"), dict) else None,
             )
+            # The skill receipts come from the governed bridge response for this
+            # execution. The Issue and the RAW never supply evidence content.
+            bridge = result.get("result") if isinstance(result.get("result"), dict) else {}
+            receipts = bridge.get("late_skill_execution_receipts")
+            readers = {}
+            if evidence_manifest is None and receipts:
+                from scripts.lf_profile_native_context import receipt_reader
+                readers["source_readers"] = {"read_step": receipt_reader(receipts),
+                                             "read_artifact": lambda *_: None,
+                                             "read_blob": lambda *_: None}
             validation, raw_ref, validator_ref = run_bound_validator(
                 target_path, source.get("profile_code"), profile_output, evidence_manifest,
-                execution_id,
+                execution_id, **readers,
             )
         except ValueError as exc:
             print(json.dumps({"phase":"STEP50_EFFECT_PRECHECK_OR_BOUND_VALIDATOR","code":str(exc)}))

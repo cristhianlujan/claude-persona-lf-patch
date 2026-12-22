@@ -1,0 +1,589 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "LF",
+  "analysis_step": "A5",
+  "as_of": "2026-12-22",
+  "request_summary": "Comparar qué datos necesita cada opción para decidir cuándo pedir el código por correo.",
+  "activation": {
+    "decision": "ACTIVATED",
+    "signals": [
+      "INTEGRITY",
+      "HISTORY",
+      "ANALYTICS"
+    ],
+    "reason": "Cada opción depende de fechas guardadas sobre el equipo o la contraseña."
+  },
+  "affected_objects": [
+    {
+      "id": "T1",
+      "object": "lf_ops.equipos_ejemplo",
+      "kind": "TABLE",
+      "one_row_is": "Una confianza concedida, no un equipo",
+      "use": "WRITES",
+      "impact": "CHANGES",
+      "reason": "Guarda vencimiento, último uso y revocación.",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EQUIPOS"
+      ]
+    },
+    {
+      "id": "T2",
+      "object": "lf_ops.empresas.duracion_equipo_dias",
+      "kind": "PARAMETER",
+      "one_row_is": "Una duración por empresa",
+      "use": "READS",
+      "impact": "UNCHANGED",
+      "reason": "El máximo de 90 días ya existe como opción.",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/DURACION"
+      ]
+    },
+    {
+      "id": "T3",
+      "object": "EJ_INGRESO_CORRECTO",
+      "kind": "EVENT",
+      "one_row_is": "Un acceso completado",
+      "use": "WRITES",
+      "impact": "MAY_BREAK",
+      "reason": "No registra si se pidió código.",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EVENTO"
+      ]
+    }
+  ],
+  "measures": [
+    {
+      "id": "M1",
+      "name": "Accesos con código",
+      "counts": "Accesos completados en los que se pidió código",
+      "excludes": "Por definir si cuenta los intentos abandonados",
+      "timezone": "Zona de la empresa",
+      "state": "NEEDS_DEFINITION",
+      "definition_refs": []
+    }
+  ],
+  "lens_review": [
+    {
+      "id": "L1",
+      "lens": "GRAIN",
+      "result": "NO_RISK",
+      "reason": "Cada fila es una confianza concedida y la decisión no suma filas.",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EQUIPOS"
+      ]
+    },
+    {
+      "id": "L2",
+      "lens": "MISSING_ROWS",
+      "result": "RISK",
+      "reason": "El último uso puede estar vacío y la regla de 30 días lo necesita.",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EQUIPOS"
+      ]
+    },
+    {
+      "id": "L3",
+      "lens": "TIME",
+      "result": "NOT_VERIFIED",
+      "reason": "Falta definir si 3 meses significa meses de calendario o 90 días.",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EJ-R01"
+      ]
+    },
+    {
+      "id": "L4",
+      "lens": "CONCURRENCY",
+      "result": "RISK",
+      "reason": "Dos confirmaciones a la vez pueden crear dos confianzas vigentes.",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EQUIPOS"
+      ]
+    },
+    {
+      "id": "L5",
+      "lens": "EXISTING_DATA",
+      "result": "RISK",
+      "reason": "Cambiar la duración de la empresa no acorta los vencimientos ya guardados.",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EQUIPOS",
+        "fixtures/portal_equipos/input.json#/facts/DURACION"
+      ]
+    },
+    {
+      "id": "L6",
+      "lens": "REVERSAL",
+      "result": "NO_RISK",
+      "reason": "Las opciones no borran datos. El vencimiento se puede volver a calcular desde la fecha de validación.",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EQUIPOS"
+      ]
+    },
+    {
+      "id": "L7",
+      "lens": "HISTORY",
+      "result": "RISK",
+      "reason": "No se guarda cuándo cambió la contraseña ni si el acceso pidió código.",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/CONTRASENA",
+        "fixtures/portal_equipos/input.json#/facts/EVENTO"
+      ]
+    },
+    {
+      "id": "L8",
+      "lens": "HIDDEN_CONSUMER",
+      "result": "RISK",
+      "reason": "La base de datos no tiene otros usos de la tabla. Falta revisar código, reportes y analytics.",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/CONTEO-EQUIPOS"
+      ]
+    },
+    {
+      "id": "L9",
+      "lens": "PERFORMANCE",
+      "result": "NOT_VERIFIED",
+      "reason": "Existe un índice por empresa, usuario y vencimiento. Falta el volumen esperado.",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EQUIPOS"
+      ]
+    },
+    {
+      "id": "L10",
+      "lens": "EFFECTIVE_ACCESS",
+      "result": "NOT_APPLICABLE",
+      "reason": "Las opciones no cambian permisos. El permiso actual se entrega a Seguridad.",
+      "source_refs": []
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "kind": "DATA_NOT_STORED",
+      "lens": "HISTORY",
+      "basis": "STRUCTURE",
+      "statement": "La opción de los 3 meses necesita la fecha del último cambio de contraseña y esa fecha no está en la base de datos.",
+      "example": "Un usuario cambió su contraseña ayer y otro hace un año. Para el sistema los dos casos son iguales.",
+      "severity": "HIGH",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/CONTRASENA",
+        "fixtures/portal_equipos/input.json#/facts/EJ-R01"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "PART",
+      "blocked_part": "La condición basada en la antigüedad de la contraseña.",
+      "skill_finding_refs": []
+    },
+    {
+      "id": "F2",
+      "kind": "EMPTY_VALUE",
+      "lens": "MISSING_ROWS",
+      "basis": "STRUCTURE",
+      "statement": "Un equipo sin último uso no permite saber si pasaron 30 días.",
+      "example": "Un equipo se valida y no vuelve a entrar. Su último uso queda vacío y la comparación no responde ni sí ni no.",
+      "severity": "MEDIUM",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EQUIPOS",
+        "fixtures/portal_equipos/input.json#/facts/EJ-R02",
+        "fixtures/portal_equipos/input.json#/facts/PARAMETRO"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "PART",
+      "blocked_part": "El cálculo de los 30 días.",
+      "skill_finding_refs": []
+    },
+    {
+      "id": "F3",
+      "kind": "MISSING_CONSTRAINT",
+      "lens": "EXISTING_DATA",
+      "basis": "STRUCTURE",
+      "statement": "La base de datos acepta cualquier vencimiento posterior a la validación. El máximo de 90 días depende del programa.",
+      "example": "La empresa baja la duración de 90 a 30 días. Un equipo validado ayer conserva su vencimiento de 90.",
+      "severity": "MEDIUM",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EQUIPOS",
+        "fixtures/portal_equipos/input.json#/facts/DURACION"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "PART",
+      "blocked_part": "El vencimiento máximo.",
+      "skill_finding_refs": []
+    },
+    {
+      "id": "F4",
+      "kind": "DUPLICATE_RISK",
+      "lens": "CONCURRENCY",
+      "basis": "STRUCTURE",
+      "statement": "Un mismo equipo puede tener varias confianzas vigentes y la tabla no permite reconocerlas como el mismo equipo.",
+      "example": "El usuario confirma el código dos veces seguidas. Se crean dos confianzas, se revoca una y la otra sigue vigente.",
+      "severity": "MEDIUM",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EQUIPOS",
+        "fixtures/portal_equipos/input.json#/facts/EJ-R04"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "PART",
+      "blocked_part": "La revocación por equipo.",
+      "skill_finding_refs": []
+    },
+    {
+      "id": "F5",
+      "kind": "NOT_MEASURABLE",
+      "lens": "HISTORY",
+      "basis": "STRUCTURE",
+      "statement": "El evento de acceso completado no registra si se pidió código, así que no se podrá medir el efecto de la decisión.",
+      "example": "Después del cambio hay 1000 accesos y ningún dato dice en cuántos se pidió código.",
+      "severity": "LOW",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EVENTO"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "NOTHING",
+      "blocked_part": "Ninguna",
+      "skill_finding_refs": [
+        "DIR-02",
+        "DIR-03",
+        "DIR-04"
+      ]
+    },
+    {
+      "id": "F6",
+      "kind": "UNVERIFIED",
+      "lens": "HIDDEN_CONSUMER",
+      "basis": "STRUCTURE",
+      "statement": "Falta revisar si algún programa ya escribe o lee estos registros.",
+      "example": "Un servicio calcula el vencimiento con otra duración.",
+      "severity": "LOW",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/CONTEO-EQUIPOS"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "NOTHING",
+      "blocked_part": "Ninguna",
+      "skill_finding_refs": [
+        "DIR-01"
+      ]
+    }
+  ],
+  "option_review": [
+    {
+      "id": "O1",
+      "option": "Conservar el código cuando la contraseña cumple 3 meses",
+      "on_current_rows": "No hay equipos registrados. Tampoco existe la fecha que la regla necesita.",
+      "on_new_rows": "Requiere guardar la fecha desde ahora o pedirla al proveedor de identidad. Los usuarios actuales quedarían sin fecha.",
+      "reversal": "EASY",
+      "how_to_reverse": "Dejar de usar la fecha.",
+      "verdict": "NEEDS_EVIDENCE",
+      "failing_refs": [
+        "F1"
+      ],
+      "rule_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EJ-R01"
+      ],
+      "reason": "No se puede calcular con los datos actuales. Falta saber si el proveedor de identidad entrega la fecha."
+    },
+    {
+      "id": "O2",
+      "option": "Pedir el código solo en equipos no confiables, con vencimiento máximo de 90 días",
+      "on_current_rows": "Sin efecto: no hay equipos registrados.",
+      "on_new_rows": "Usa fechas que la tabla ya guarda. Falta cubrir el vencimiento máximo, el último uso vacío y las confianzas repetidas.",
+      "reversal": "EASY",
+      "how_to_reverse": "Cambiar la duración y volver a calcular el vencimiento desde la validación.",
+      "verdict": "VIABLE",
+      "failing_refs": [
+        "F2",
+        "F3",
+        "F4"
+      ],
+      "rule_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EJ-R02",
+        "fixtures/portal_equipos/input.json#/facts/EJ-R04"
+      ],
+      "reason": "Los datos necesarios existen si se cumplen C1 a C3. Que sea la opción correcta lo deciden Seguridad y el dueño."
+    },
+    {
+      "id": "O3",
+      "option": "Confiar en el equipo para siempre después del primer código",
+      "on_current_rows": "Sin efecto: no hay equipos registrados.",
+      "on_new_rows": "Obliga a guardar una fecha ficticia, porque el vencimiento es obligatorio.",
+      "reversal": "COSTLY",
+      "how_to_reverse": "Recalcular el vencimiento de todos los equipos y avisar a los usuarios.",
+      "verdict": "DISCARD",
+      "failing_refs": [
+        "F3"
+      ],
+      "rule_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EJ-R04"
+      ],
+      "reason": "La regla publicada exige que la confianza venza."
+    }
+  ],
+  "conditions": [
+    {
+      "id": "C1",
+      "kind": "INTEGRITY",
+      "statement": "Impedir en la base de datos un vencimiento mayor a 90 días desde la validación, y decidir qué pasa con los vigentes al reducir la duración.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "finding_refs": [
+        "F3"
+      ],
+      "verification_signal": "Guardar 91 días se rechaza. Al bajar la duración a 30, un equipo validado hace 40 días recibe un desafío.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C2",
+      "kind": "INTEGRITY",
+      "statement": "Si el último uso está vacío, contar los 30 días desde la validación.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "finding_refs": [
+        "F2"
+      ],
+      "verification_signal": "Un equipo validado hace 31 días y nunca usado recibe un desafío.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C3",
+      "kind": "INTEGRITY",
+      "statement": "Reemplazar la confianza anterior al crear una nueva para el mismo equipo, en una sola operación. Exige poder identificar el equipo, algo que hoy la tabla no permite.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "finding_refs": [
+        "F4"
+      ],
+      "verification_signal": "Dos confirmaciones simultáneas dejan una sola confianza vigente.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C4",
+      "kind": "METRIC",
+      "statement": "Registrar si se pidió código, sin datos personales.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "finding_refs": [
+        "F5"
+      ],
+      "verification_signal": "Cada acceso completado indica sí o no.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C5",
+      "kind": "INTEGRITY",
+      "statement": "Registrar el último uso autenticado por usuario y dispositivo.",
+      "origin": "EXISTING_RULE",
+      "rule_refs": [
+        "fixtures/portal_equipos/input.json#/facts/EJ-R02"
+      ],
+      "finding_refs": [
+        "F2"
+      ],
+      "verification_signal": "Después de un acceso válido cambia solo el registro de ese equipo.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    }
+  ],
+  "contributions": [
+    {
+      "id": "K1",
+      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "topic": "Permiso real sobre los equipos",
+      "fact": "Los roles anon, authenticated y service_role no pueden consultar la tabla. El dueño recibe todas las filas.",
+      "source_refs": [
+        "fixtures/portal_equipos/input.json#/facts/PERMISOS"
+      ],
+      "skill_finding_refs": []
+    }
+  ],
+  "owner_questions": [
+    {
+      "id": "Q1",
+      "question": "¿Quieres medir cuántos accesos piden código después del cambio?",
+      "why_owner": "Define una métrica nueva y qué cuenta.",
+      "choices": [
+        {
+          "choice": "Sí, medirlo desde el primer día",
+          "consequence": "Permite comparar antes y después. Requiere ampliar el evento de acceso."
+        },
+        {
+          "choice": "No medirlo por ahora",
+          "consequence": "El cambio sale antes y su efecto no se podrá demostrar."
+        }
+      ],
+      "recommendation": "Recomiendo medirlo, porque los accesos anteriores no se podrán reconstruir.",
+      "finding_refs": [
+        "M1",
+        "F5"
+      ]
+    }
+  ],
+  "fronts": [],
+  "skill_runs": [
+    {
+      "skill_code": "DATA_IMPACT_REVIEW",
+      "receipt_ref": "fixtures/portal_equipos/input.json#/skill_output",
+      "result_status": "REVIEW_READY_WITH_FINDINGS",
+      "used_for": "Comprobar filas actuales, métrica y permiso real."
+    }
+  ],
+  "manual_review": [],
+  "disagreements": [],
+  "exclusions": [],
+  "evidence_map": [
+    {
+      "source_ref": "fixtures/portal_equipos/input.json#/facts/CONTRASENA",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "quote": "Ninguna columna de lf_ops ni de auth guarda la fecha",
+      "supports": [
+        "F1",
+        "O1"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_equipos/input.json#/facts/EQUIPOS",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "quote": "last_used_at admite vacío",
+      "supports": [
+        "F2",
+        "F3",
+        "F4"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_equipos/input.json#/facts/PARAMETRO",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "VIGENTE",
+      "quote": "vale 30 días sin uso",
+      "supports": [
+        "F2",
+        "C2"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_equipos/input.json#/facts/DURACION",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "quote": "admite 7, 15, 30, 60 o 90 días",
+      "supports": [
+        "F3",
+        "T2"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_equipos/input.json#/facts/CONTEO-EQUIPOS",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "OBSERVADO",
+      "quote": "0 equipos registrados",
+      "supports": [
+        "F6",
+        "O2"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_equipos/input.json#/facts/EVENTO",
+      "business": "LF",
+      "revision": "2026-08-11",
+      "state": "CANDIDATO",
+      "quote": "Parámetros permitidos: action, event, module_code, screen_code, status",
+      "supports": [
+        "F5",
+        "T3"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_equipos/input.json#/facts/PERMISOS",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "quote": "no pueden consultar la tabla",
+      "supports": [
+        "K1"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_equipos/input.json#/facts/EJ-R01",
+      "business": "LF",
+      "revision": "43af1f46410c2a9d6f6a65ff9a8a63f4ba6aae7148c477f9adfa563709fdf0bc",
+      "state": "PUBLICADA",
+      "quote": "meses desde cambio de contraseña alcanzan EJEMPLO/MESES_CONTRASENA",
+      "supports": [
+        "F1",
+        "O1"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_equipos/input.json#/facts/EJ-R02",
+      "business": "LF",
+      "revision": "e7f98c38e4ac187ad95e08f25004398750832d6215ad718018c0b5bf3c106af3",
+      "state": "PUBLICADA",
+      "quote": "exigir OTP correo antes de sesión operativa",
+      "supports": [
+        "F2",
+        "C5"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_equipos/input.json#/facts/EJ-R04",
+      "business": "LF",
+      "revision": "3eacc8ec0aebe984b53e4e651c54562e5caf1c4fe6421648636c847296aaf879",
+      "state": "PUBLICADA",
+      "quote": "vencimiento, cambio de contraseña, usuario DISABLED o revocación autorizada terminan confianza",
+      "supports": [
+        "F4",
+        "O3"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_equipos/input.json#/skill_output",
+      "business": "LF",
+      "revision": "prueba local, no es una ejecución gobernada",
+      "state": "RECIBO",
+      "quote": "REVIEW_READY_WITH_FINDINGS",
+      "supports": [
+        "DIR-01",
+        "DIR-02",
+        "DIR-03",
+        "DIR-04"
+      ]
+    }
+  ],
+  "risks": [
+    "No se revisó el proveedor de identidad. Podría guardar la fecha de cambio de contraseña.",
+    "La tabla está vacía. No prueba cómo se comportará con usuarios reales."
+  ],
+  "handoffs": [
+    {
+      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "needs": "Conservar F1 a F6. Buscar qué programa crea, renueva y revoca los registros."
+    },
+    {
+      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "needs": "Usar F1 y F4 al comparar las opciones, y recibir K1."
+    },
+    {
+      "to": "PERFIL-QUALITY-PACK",
+      "needs": "Revisión por alguien distinto del productor."
+    }
+  ]
+}
