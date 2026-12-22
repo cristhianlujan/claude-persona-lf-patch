@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-tra-busqueda",
+  "paths": {
+    "docs/saly/trabajadores/busqueda.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-tra-busqueda.json": "CHANGESET_MANIFEST"
+  }
+}
