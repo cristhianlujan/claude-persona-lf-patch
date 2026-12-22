@@ -238,7 +238,12 @@ no_repair["repair_disposition"] = {
     "material_repair_justified": False,
     "verification": disposition_verification("Exact-current readback continues to prove the historical defect is absent and no repair is justified."),
 }
-no_repair["causal_chain"] = []
+no_repair["causal_chain"] = [{
+    "statement": "The current readback shows the historical failure no longer occurs.",
+    "status": "OBSERVED",
+    "evidence_refs": ["fixture://history/defect", "fixture://current/readback"],
+    "missing_evidence": [],
+}]
 no_repair["recurrence_evidence"] = []
 no_repair["residual_risks"] = []
 no_repair["blocking_codes"] = []
@@ -252,7 +257,31 @@ no_repair_gate = runtime_validate.validate(no_repair, evidence)
 assert no_repair_gate["status"] == "PASS", ("v04_no_repair_runtime", no_repair_gate)
 no_repair_utility = runtime_semantic_utility.evaluate(no_repair, no_repair_gate, evidence)
 assert no_repair_utility["status"] == "PASS", ("v04_no_repair_semantic_utility", no_repair_utility)
-assert no_repair["causal_chain"] == []
+assert len(no_repair["causal_chain"]) == 1
+immaterial = copy.deepcopy(no_repair)
+immaterial["repair_disposition"]["decision"] = "NOT_MATERIAL"
+immaterial["repair_disposition"]["rationale"] = "Readback rules out a material effect on the decision."
+immaterial["causal_chain"][0]["statement"] = "The observation does not affect the current decision."
+assert_schema_valid(immaterial, "supported non-material disposition")
+assert runtime_validate.validate(immaterial, evidence)["valid"]
+for missing in (False, True):
+    incomplete = copy.deepcopy(no_repair)
+    if missing:
+        del incomplete["causal_chain"]
+        del incomplete["closure_proof"]
+        closure_code = "SRCR_CLOSURE_PROOF_REQUIRED"
+    else:
+        incomplete["causal_chain"] = []
+        incomplete["closure_proof"]["proof_obligations"] = []
+        closure_code = "SRCR_PROOF_OBLIGATIONS_REQUIRED"
+    assert_schema_invalid(incomplete, "missing or empty disposition evidence")
+    codes = runtime_validate.validate(incomplete, evidence)["blocking_codes"]
+    assert {"CAUSAL_CHAIN_INSUFFICIENT", closure_code}.issubset(codes), codes
+
+unsupported = copy.deepcopy(no_repair)
+unsupported["causal_chain"][0]["evidence_refs"] = []
+assert_schema_invalid(unsupported, "unsupported disposition link")
+assert_runtime_code(unsupported, evidence, "DISPOSITION_LINK_UNSUPPORTED", "unsupported disposition link")
 assert no_repair["recurrence_evidence"] == []
 
 missing_verification = copy.deepcopy(no_repair)
