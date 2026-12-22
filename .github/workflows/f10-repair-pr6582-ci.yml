@@ -91,14 +91,14 @@ jobs:
                       'SANDBOX-CONSTRUCTION-001': 'RUN-SANDBOX-CONSTRUCTION-001-CANDIDATE-48333572682'}
           failures = []
           summary = {}
-          for side in ('combined',):
+          for side in ('base', 'combined'):
               folder = Path('ci-' + side) / 'profiles' / slug
               sha = meter.tree_sha256(folder)
               spec = importlib.util.spec_from_file_location('validator_' + side, folder / 'validators/runtime_validate.py')
               validator = importlib.util.module_from_spec(spec)
               spec.loader.exec_module(validator)
               schema = Draft7Validator(json.loads((folder / 'schemas/output.schema.json').read_text()))
-              ids = ['SANDBOX-CONSTRUCTION-001'] if side == 'sandbox' else group + ['WEB-001', 'SANDBOX-CONSTRUCTION-001']
+              ids = ['SANDBOX-CONSTRUCTION-001'] if side == 'sandbox' else group + ['WEB-001'] + (['SANDBOX-CONSTRUCTION-001'] if side == 'combined' else [])
               rows = []
               for cid in ids:
                   rid = controls.get(cid, cid + '-c30fae84a48e')
@@ -115,7 +115,8 @@ jobs:
                   record = dict(rows[-1], schema_version='PROFILE_OPERATIONAL_RUN_V1', profile_slug=slug,
                                 output_sha256=meter.canonical_sha256(output), conditions='Isolated composite CI replay only')
                   record['validator']['mode_schema_valid'] = valid
-                  (root / slug / 'runs' / (record['run_id']+'.json')).write_text(json.dumps(record))
+                  if side != 'base' or cid == 'WEB-001':
+                      (root / slug / 'runs' / (record['run_id']+'.json')).write_text(json.dumps(record))
                   print(side, cid, source['output_sha256'], result['valid'], valid, result.get('blocking_codes', [])[:8])
               measured = meter.measure({k: cases[k] for k in ids}, rows, sha)
               for cid, entry in measured.items():
