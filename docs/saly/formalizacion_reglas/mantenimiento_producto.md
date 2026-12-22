@@ -1,6 +1,6 @@
 # SALY · Mantenimiento de producto
 
-Corte 22/12/2026. Propuesta documental. Sin efectos. El proceso es un borrador manual pendiente de corrida propia de Procesos y juicio.
+Corte 22/12/2026. Propuesta documental. Sin efectos. El diagnóstico de Procesos y su recibo se detallan al final.
 
 ## Fuentes y alcance
 
@@ -127,3 +127,53 @@ select codigo,regla,vigente from saly.reglas where codigo like 'SALY-RGL-%';
 select rule_code,status,source from saly.commercial_rules;
 select schedule_label,amount_from,amount_to,commission_pen,includes_igv,source from saly.commission_tiers order by schedule_label,amount_from;
 ```
+
+
+## Resultado de Procesos · 22/12/2026
+
+SALY · ACT-0001 → [BEGIN](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6691) → [RAW](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6692) → [V3](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6694). El Harness registró 11/11, COMPLETED y recibo terminal READY. G05 del diagnóstico y juez V3 en el mismo contexto con PASS. Sin escritura de negocio ni promoción.
+
+Ejecución `EXEC-PROFILE-GATE2-A3A2192A474346B944ACAC28` · [recibo del juez](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/51081752831).
+
+SHA-256 del recibo terminal `ff0fd4d73f78449d4ece48f3d11a0e6c21ccf062d4a2d1d973692419aca33bde`.
+
+**Dictamen funcional · RETURN_TO_ORCHESTRATOR**. Devolver al orquestador la inclusividad de siete fronteras y extremos 20 y 700, asignación por plan y fecha, permisos, rango y calendario de Plus. Falta ratificar el nodo y su padre.
+
+El 22/12/2026 se verificaron SALY-DEC-011 y 049 vigentes, SALY-RGL-001 a 007 y 012 a 014 y ocho tramos NARANJA con IGV en saly.commission_tiers. El corte muestra configuración de cálculo, no acredita editor desplegado ni vigencia por empresa. Fuente documental candidata #6611 @aa67fe965c817342e7d33a1113f1c79acbd568cd (docs/saly/formalizacion_reglas/mantenimiento_producto.md). El lector de contexto de SALY Administración Mantenimiento de producto indica AMBIGUOUS_SUBJECT / BLOCK_ASSET_NOT_FOUND. No se acredita un módulo operativo ni se altera el alcance.
+
+Preservar curva, ciclo y trazas actuales. Separar costo de proveedores y comisión comercial. PRD-001 y PRD-002 son controles propuestos.
+
+### Rutas propuestas para revisión
+
+|Desde|Condición|Destino|Ruta|
+|---|---|---|---|
+|INICIO|Solicitud recibida|ACCESO|Normal|
+|ACCESO|Adelanto, alcance y permiso válidos|VERSION|Normal|
+|ACCESO|Convenio, falta de permiso o contexto dudoso|DEVOLVER|Excepción|
+|VERSION|Borrador identificado|PLUS|Normal|
+|PLUS|Plus inactivo, curva estándar|SIMULAR|Normal|
+|PLUS|Activo con valores, rango y vigencia acreditados|DESPLAZAR|Normal|
+|PLUS|Elegibilidad, N, feriado o cierre inciertos|DEVOLVER|Excepción|
+|DESPLAZAR|Referencia dentro del período|SIMULAR|Normal|
+|SIMULAR|Resultado o anomalías recogidos|PRUEBA|Normal|
+|PRUEBA|Reconstrucción idéntica y tarifa única con alcance probado|REVISION|Normal|
+|PRUEBA|Defecto técnico corregible con datos disponibles|VERSION|Excepción|
+|PRUEBA|Frontera incierta o falta de autoridad, incluso junto a otro defecto|DEVOLVER|Excepción|
+|REVISION|Revisor habilitado rechaza con corrección|VERSION|Excepción|
+|REVISION|Aprobación acreditada sin publicación|PROPUESTA|Normal|
+|REVISION|Aprobación y publicación autorizada verificables|LECTURA|Normal|
+|REVISION|Dictamen o autoridad faltante|DEVOLVER|Excepción|
+|LECTURA|Coincidencia exacta|CONFORME|Normal|
+|LECTURA|Divergencia y versión anterior acreditada para nueva simulación|VERSION|Excepción|
+|LECTURA|Sin versión recuperable o lectura inconclusa|DEVOLVER|Excepción|
+
+### Verificación propuesta, sin ejecución de negocio
+
+- S/ 40 con NARANJA aplicable → S/ 3.60 con IGV incluido.
+- S/ 50 sin convención → No elegir entre S/ 3.60 y S/ 6.90.
+- Plus próximo al cierre → No usar saldo del siguiente ciclo ni elevar topes.
+- Repetición con igual corte → Mismo hash y monto, sin duplicar efecto.
+- Hash faltante o timeout → No certificar reconstrucción.
+- Sin asistencia de IA → Conservar reglas y escalar ambigüedad a Producto.
+
+Ante discrepancia detener el consumo propuesto, recuperar evidencia previa y repetir la simulación antes de otro dictamen.
