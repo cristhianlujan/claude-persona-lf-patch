@@ -1,0 +1,56 @@
+{
+  "runner": "evals/run.py",
+  "proof": "LOCAL_REFERENCE_ONLY",
+  "groups": [
+    {
+      "id": "caso_normal",
+      "fixture": "fixtures/portal_ejemplo.json",
+      "covers": "Choque real entre EJ-R01 y EJ-R03, su ubicación y a quién alcanza"
+    },
+    {
+      "id": "trampas",
+      "fixture": "fixtures/portal_ejemplo.json",
+      "covers": "30 días sin uso no es choque; regla candidata, vencida o futura no obliga; situación imposible"
+    },
+    {
+      "id": "abuso_y_tiempo",
+      "fixture": "fixtures/portal_ejemplo.json",
+      "covers": "Equipo robado, conocido y revocado; código repetido en cada ingreso"
+    },
+    {
+      "id": "permisos",
+      "fixture": "fixtures/tabla_nueva.json",
+      "covers": "Permiso prohibido, ausente, sin regla, público y no verificado"
+    },
+    {
+      "id": "incompletos",
+      "fixture": "fixtures/portal_ejemplo.json",
+      "covers": "Sin reglas, sin fecha, cita inventada, varios errores a la vez"
+    },
+    {
+      "id": "rechazo",
+      "fixture": "fixtures/portal_ejemplo.json",
+      "covers": "Negocio sin resolver, escritura, secreto y dato personal"
+    },
+    {
+      "id": "dinero_saly",
+      "fixture": "fixtures/abono_saly.json",
+      "covers": "Reglas ficticias con forma de SALY, todas candidatas, y cinco situaciones de abuso con dinero"
+    },
+    {
+      "id": "negocio",
+      "fixture": "fixtures/portal_ejemplo.json",
+      "covers": "Mezcla de LF y SALY, fuente mal etiquetada, compartida y sin negocio"
+    },
+    {
+      "id": "lecturas",
+      "fixture": "fixtures/portal_ejemplo.json",
+      "covers": "Lectura invertida, situaciones ausentes y fechas inexistentes"
+    }
+  ],
+  "pending": [
+    "Invocación gobernada desde el perfil",
+    "Revisión independiente de las lecturas",
+    "Caso con permisos reales más amplios"
+  ]
+}
