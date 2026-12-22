@@ -1204,7 +1204,7 @@ def record_skill_creation_checkpoint(request, reply, http_status, success, *, tr
     return True
 
 
-def record_incomplete_continuation(execution_id, profile_code, phase, next_step, required_input, parent_handoff=None):
+def record_incomplete_continuation(execution_id, profile_code, phase, next_step, required_input, parent_handoff=None, owner_wait=None):
     """Persist a bounded cursor, never report an incomplete governed execution as success.
 
     This does not run a semantic model or open a new route. The LF agent that
@@ -1232,6 +1232,10 @@ def record_incomplete_continuation(execution_id, profile_code, phase, next_step,
         "next_action": "PRODUCE_REAL_REQUIRED_INPUT_AND_RESUME_GOVERNED",
         "owner_reauthorization_required": False,
     }
+    if owner_wait is not None:
+        checkpoint.update({key: owner_wait[key] for key in (
+            "step_id", "skill_code", "owner_question", "decision", "until", "next_action")})
+        checkpoint.update(user_action_required=True, terminal_response_allowed=False)
     # This is an executable handoff to the model already running in the
     # owning conversation, not a user-facing terminal response or a new model
     # dispatch. Preserve the existing checkpoint and transport contract.
@@ -1262,7 +1266,9 @@ def record_incomplete_continuation(execution_id, profile_code, phase, next_step,
         json.dumps(checkpoint, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
         encoding="utf-8",
     )
-    print(json.dumps(checkpoint, ensure_ascii=False, sort_keys=True))
+    # The owner question belongs in the existing continuation artifact only.
+    print(json.dumps({k: v for k, v in checkpoint.items() if k != "owner_question"},
+                     ensure_ascii=False, sort_keys=True))
     # Nonzero is deliberate: an incomplete 9/11 run must never make CI green.
     return 1
 
@@ -3907,6 +3913,8 @@ def main(request=None, parent_handoff=None):
             print(json.dumps({"phase":"SELECTED_SKILL_PREPARE_RETRY",
                 "http_status":code,"code":result.get("code")}))
             return 1
+        if result.get("phase") == "HUMAN_DECISION_REQUIRED":
+            break
         if blocked_terminal:
             terminal_blocked_replayed = True
             bridge_result = result.get("result") if isinstance(result.get("result"), dict) else {}
@@ -3932,6 +3940,15 @@ def main(request=None, parent_handoff=None):
         return 1
 
     phase = result.get("phase")
+    if phase == "HUMAN_DECISION_REQUIRED":
+        wait = result.get("result") or {}
+        if (result.get("execution_id") == execution_id and wait.get("execution_id") == execution_id
+                and wait.get("decision") == "ESPERAR" and wait.get("until")
+                and wait.get("owner_question") and wait.get("step_id") in ("input_validate", "context_admission")
+                and wait.get("skill_code") and wait.get("next_action")):
+            return record_incomplete_continuation(
+                execution_id, source.get("profile_code"), phase, "skill_selection",
+                "OWNER_BUSINESS_DECISION", owner_wait=wait)
     if phase == "SKILL_SELECTION_REQUIRED":
         plan = result.get("result", {}).get("operation_plan")
         if (result.get("execution_id") != execution_id or not isinstance(plan, dict)
