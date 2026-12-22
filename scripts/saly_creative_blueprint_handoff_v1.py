@@ -329,7 +329,13 @@ def validate_ad_composition(response, packet):
     plan = response["composition_plan"]
     fields(plan, " ".join(p["plan_fields"]), "ART_COMPOSITION_PLAN_FIELDS")
     family = observed_composition_family(response["layers"])
-    require(plan["family"] == intent["family"] == family, "ART_COMPOSITION_FAMILY_DRIFT")
+    intended = intent["family"]
+    if "layout_decision" in packet:
+        # The studied layout decides the kind of piece; the exploration only noted a first intention.
+        from saly_p5_layout_v1 import check_choice
+        check_choice(packet["layout_decision"], response)
+        intended = family
+    require(plan["family"] == intended == family, "ART_COMPOSITION_FAMILY_DRIFT")
     require(note(plan["first_read"]) and note(plan["text_image_relation"]), "ART_COMPOSITION_PLAN_EMPTY")
     layers = response["layers"]
     overlays = {l["id"]: sorted(s["id"] for s in layers if s["kind"] == "generated" and _boxes_overlap(l["box"],s["box"]))
@@ -705,7 +711,7 @@ def skills_concept_route(strategy, identity, exploration_response=None, selectio
         return {"state":"AWAITING_SELECTION_RESPONSE","request":sr}
     return {"state":"CONCEPT_SELECTED","decision":accept_art_selection(sr,selection_response)}
 
-def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, advertising=False, flexible_cta=False, concept_decision=None):
+def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, advertising=False, flexible_cta=False, concept_decision=None, layout_decision=None):
     require(not flexible_cta or advertising, "CTA_FLEX_ADVERTISING_REQUIRED")
     require(not anti_ai or enriched, "ANTI_AI_ENRICHED_REQUIRED")
     require(not advertising or (enriched and anti_ai), "ADVERTISING_DIRECTION_REQUIRES_ANTI_AI")
@@ -779,11 +785,16 @@ def request_blueprint(strategy, identity, *, enriched=False, anti_ai=False, adve
                  "declara scene_layers (IDs ordenados), contrast_plan y focal_clearance concretos. No cubras texto con la escena. Reserva espacio negativo natural o soporte tonal legible; "
                  "mantén el sujeto focal despejado. Un CTA editorial, franja o contorno es válido si favorece el medio. No conviertas la pieza en una interfaz. Si no hay cruces, overlays es {}.")
         payload["instruction"] += "\nLa selección ya está fijada. Desarrolla solo concept_decision.selected_concept. Conserva literalmente concept, exploration, los territorios y selección de artistic_vision. No maquetes la alternativa descartada. Justifica cada dimensión por su función específica."
+    if layout_decision is not None:
+        require(layout_decision==seal(layout_decision["payload"]) and "composition_policy" in payload,"BLUEPRINT_LAYOUT_DECISION")
+        payload["layout_decision"]=deepcopy(layout_decision)
+        payload["response_fields"] += ["layout_choice"]
+        payload["instruction"] += "\n"+layout_decision["payload"]["instruction"]
     return seal(payload)
 
 def accept_blueprint(packet, response, strategy, identity):
     enriched = packet["payload"].get("schema") == "SALY_ART_BLUEPRINT_REQUEST_V2"
-    require(packet == request_blueprint(strategy, identity, enriched=enriched, anti_ai="anti_pattern_ai" in packet["payload"], advertising="advertising_direction" in packet["payload"], flexible_cta="cta_treatment_contract" in packet["payload"], concept_decision=packet["payload"].get("concept_decision")), "BLUEPRINT_PACKET_CHANGED")
+    require(packet == request_blueprint(strategy, identity, enriched=enriched, anti_ai="anti_pattern_ai" in packet["payload"], advertising="advertising_direction" in packet["payload"], flexible_cta="cta_treatment_contract" in packet["payload"], concept_decision=packet["payload"].get("concept_decision"), layout_decision=packet["payload"].get("layout_decision")), "BLUEPRINT_PACKET_CHANGED")
     p = packet["payload"]
     fields(response, " ".join(p["response_fields"]), "BLUEPRINT_RESPONSE_FIELDS")
     require(response["schema"] == ("SALY_ART_BLUEPRINT_RESPONSE_V2" if enriched else "SALY_ART_BLUEPRINT_RESPONSE_V1") and response["request_sha256"] == packet["sha256"], "BLUEPRINT_RESPONSE_BINDING")
@@ -1075,7 +1086,7 @@ def review_blueprint_cycle(artifact, strategy, identity, history, response=None,
     require(not anti_ai or specialized, "ANTI_AI_SPECIALIZED_REVIEW_REQUIRED")
     advertising = "advertising_direction" in artifact["payload"].get("effective_request", {}).get("payload", {})
     flexible_cta = "cta_treatment_contract" in artifact["payload"].get("effective_request", {}).get("payload", {})
-    request = request_blueprint(strategy, identity, enriched=True, anti_ai=anti_ai, advertising=advertising, flexible_cta=flexible_cta, concept_decision=artifact["payload"].get("effective_request",{}).get("payload",{}).get("concept_decision"))
+    request = request_blueprint(strategy, identity, enriched=True, anti_ai=anti_ai, advertising=advertising, flexible_cta=flexible_cta, concept_decision=artifact["payload"].get("effective_request",{}).get("payload",{}).get("concept_decision"), layout_decision=artifact["payload"].get("effective_request",{}).get("payload",{}).get("layout_decision"))
     require(artifact == accept_blueprint(request, artifact["payload"]["art_response"], strategy, identity),
             "BLUEPRINT_ARTIFACT_DRIFT")
     previous = None
@@ -1152,7 +1163,7 @@ def bind_identity_snapshot(artifact, strategy, identity, *, preventive_review=No
     anti_ai = "anti_pattern_ai" in p.get("effective_request", {}).get("payload", {})
     advertising = "advertising_direction" in p.get("effective_request", {}).get("payload", {})
     flexible_cta = "cta_treatment_contract" in p.get("effective_request", {}).get("payload", {})
-    request = request_blueprint(strategy, identity, enriched=enriched, anti_ai=anti_ai, advertising=advertising, flexible_cta=flexible_cta, concept_decision=p.get("effective_request",{}).get("payload",{}).get("concept_decision"))
+    request = request_blueprint(strategy, identity, enriched=enriched, anti_ai=anti_ai, advertising=advertising, flexible_cta=flexible_cta, concept_decision=p.get("effective_request",{}).get("payload",{}).get("concept_decision"), layout_decision=p.get("effective_request",{}).get("payload",{}).get("layout_decision"))
     require(artifact == accept_blueprint(request, p["art_response"], strategy, identity), "BLUEPRINT_ARTIFACT_DRIFT")
     require(not anti_ai or reviewed_cycle is not None, "ANTI_AI_REVIEW_CYCLE_REQUIRED")
     checked_cycle = None if reviewed_cycle is None else verify_review_cycle(artifact, strategy, identity, reviewed_cycle)

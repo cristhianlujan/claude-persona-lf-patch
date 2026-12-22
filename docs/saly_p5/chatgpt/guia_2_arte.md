@@ -393,7 +393,34 @@ Justifica la selección frente a la alternativa descartada en esos mismos ejes. 
 
 **Qué dejas resuelto:** `comparison`, `selected`, `selection_reason`, `rejection_reasons`, `anti_pattern_check`.
 
-## Etapa 7. Plano
+## Etapa 7. Distribución
+
+Antes de dibujar el plano, compón tú las distribuciones de esta pieza: al menos tres, hasta seis. No hay plantillas ni un catálogo del que elegir, y ninguna distribución es la correcta por costumbre.
+Cada opción nace de algo de esta escena y de estos textos: hacia dónde mira o se mueve la persona, de dónde viene la luz, qué lugar queda vacío, cuánto mide el titular, qué debe sentirse primero. Escribe esa causa en born_from, con las cosas concretas de la escena, y en gives_up lo que esa opción pierde.
+Puedes cambiar todo: dónde está el foco y qué tan grande o recortado se ve, si la foto llena el lienzo o solo una parte, o si no hay foto; si el titular es una línea ancha, una columna o un bloque; por dónde entra el ojo y por dónde sale; si los textos van juntos o separados, y en qué borde se apoyan. Al menos una opción debe ser la que no harías por costumbre.
+En boxes escribe [x, y, ancho, alto] en píxeles para cada clave de box_keys. scene es la foto completa y focus es lo que debe mirarse dentro de ella (rostro, manos u objeto); si no hay foto, las dos van en null.
+El código mide cada opción y rechaza el estudio si:
+- dos opciones se parecen: deben cambiar al menos tres de estos siete rasgos y no solo unos píxeles: lugar del foco, lugar de los textos, forma del titular, borde de apoyo, orden, cantidad de grupos y tipo de pieza;
+- una opción repite la distribución de una de las últimas piezas (recent_layouts);
+- un texto, el botón o el logo tapan más del 10 % del foco, se cruzan entre sí o quedan a menos del 4 % del ancho de un borde;
+- un texto no cabe en su caja ni con el tamaño mínimo (titular 70 px, los demás 28 px);
+- la foto queda como franja o bloque aparte: al menos el titular, el apoyo o la acción va sobre ella o a su lado;
+- born_from podría ser de otra pieza.
+No elijas todavía: eso se decide en el plano, con las medidas de todas a la vista.
+
+Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregúntate dónde caería el ojo sin textos; luego decide qué hacen los textos con esa mirada: la esperan, la guían o la contradicen a propósito. Prueba tamaños, recortes y vacíos distintos antes de escribir las cajas.
+
+**Qué dejas resuelto:** `options`.
+
+**Cada opción define:** `name`, `born_from`, `gives_up`, `boxes`.
+
+**Últimas piezas, que no se repiten:**
+
+- Gas, 22/12/2026: foco medio derecha, textos arriba centro, titular en línea ancha, apoyo en borde izquierdo, orden headline > body > cta > focus, grupos de texto: 2, tipo FULL_BLEED
+
+Aquí no hay código que mida: calcula tú, por cada opción, el área de los textos, el mayor espacio libre, las distancias entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Muestra las opciones en pocas líneas.
+
+## Etapa 8. Plano
 
 Actúa como director de arte senior. Tu trabajo es resolver la comunicación mediante una visión visual propia, no rellenar una retícula.
 Primero desarrolla la idea y la experiencia perceptiva; explora territorios realmente distintos, combina conocimientos, cuestiona convenciones, compara beneficios y riesgos, considera alternativas contrafactuales y refina. La geometría se decide después de concebir la pieza.
@@ -417,6 +444,9 @@ Geometría: ninguna capa generada se pinta encima de texto, CTA o logo con el qu
 Respeta identity.art_direction (fuente única v0.4.9). Elige backdrop_role de sus cuatro roles admitidos. El texto sobre fotografía es opcional; no añadas copy para rellenar zonas.
 Composición publicitaria: construye la familia elegida conforme a sus rasgos observables. No fijes una rejilla de título, fotografía y pie por costumbre. En composition_plan declara family, first_read, text_image_relation y overlays: por cada capa de texto, CTA o logo que cruce una escena, declara scene_layers (IDs ordenados), contrast_plan y focal_clearance concretos. No cubras texto con la escena. Reserva espacio negativo natural o soporte tonal legible; mantén el sujeto focal despejado. Un CTA editorial, franja o contorno es válido si favorece el medio. No conviertas la pieza en una interfaz. Si no hay cruces, overlays es {}.
 La selección ya está fijada. Desarrolla solo concept_decision.selected_concept. Conserva literalmente concept, exploration, los territorios y selección de artistic_vision. No maquetes la alternativa descartada. Justifica cada dimensión por su función específica.
+La distribución sale de layout_decision, el estudio de esta misma pieza con lo que el código midió en cada opción. Elige una y dibuja el plano desde ella; puedes afinar cajas y tamaños, no cambiarla por otra. Manda sobre la familia que anotó la exploración.
+En layout_choice devuelve chosen (el nombre), reason (por qué sirve más a esta idea) y discarded (un motivo por cada opción que dejas). Cada motivo cita con su número al menos una medida de esa opción; el código rechaza el plano si falta.
+Elige por la idea y por cómo se recorre la pieza, no por la que tenga más aire. En la escena describe el lugar del foco que eligió la distribución.
 
 Para escribir menos: puedes omitir artistic_vision.territories (el código los copia tal cual de la Fase A) y, en direction_bindings, layer_excerpt cuando sea idéntico a source_excerpt (el código lo copia).
 La acción va como botón: cta_treatment FILLED (verde acción con texto blanco) u OUTLINE (contorno y texto verde acción, sobre un fondo claro y legible), según la dirección de marca; nunca en coral ni en lima, ni solo texto (EDITORIAL).
@@ -439,7 +469,7 @@ El texto sobre la foto se apoya en una zona tranquila de la propia escena, nunca
 
 Compara escala relativa de titular, apoyo, CTA, firma, condición, foto y acentos; explica si el espacio negativo y la forma de marca sirven al concepto. Separa densidad verbal, visual y cromática. Los colores se seleccionan por función en el DS anclado: lima adicional preferente cuando aporta, no obligatorio ni reemplazo de verde oficial; secundarios según servicio. No impongas cuotas. Prueba negativa: una foto continua con logo, columna de texto, CTA y curva puede seguir pareciendo una diapositiva si los pesos compiten.
 
-**Qué dejas resuelto:** `concept`, `exploration`, `rationale`, `direction`, `backdrop_role`, `layers`, `self_critique`, `artistic_vision`, `reading_order`, `direction_bindings`, `atlas_application`, `advertising_facets`, `anti_pattern_review`, `composition_plan`.
+**Qué dejas resuelto:** `concept`, `exploration`, `rationale`, `direction`, `backdrop_role`, `layers`, `self_critique`, `artistic_vision`, `reading_order`, `direction_bindings`, `atlas_application`, `advertising_facets`, `anti_pattern_review`, `composition_plan`, `layout_choice`.
 
 **Cada capa define:** `id`, `kind`, `box`, `instruction`, `copy_keys`, `color_roles`, `font_weight`, `text_layout`, `resource`. Tipos: `text`, `cta`, `logo`, `generated`. Texto: `size_px`, `line_height_px`, `tracking_px`, `align`, `vertical_align`, `wrap`.
 
