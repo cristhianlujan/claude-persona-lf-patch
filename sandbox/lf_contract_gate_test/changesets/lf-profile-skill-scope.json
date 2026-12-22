@@ -1,0 +1,12 @@
+{
+  "solution_ref": "lf-profile-skill-scope",
+  "paths": {
+    "docs/harness/PLAN_MAESTRO.md": "INPUT_GOVERNANCE",
+    "docs/harness/consumo/selector_skills_s.md": "INPUT_GOVERNANCE",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/skill_scope_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/skill_scope_sources_pg17.sql": "RUNTIME_TESTING",
+    "supabase/migrations/20261221235941_lf_profile_skill_scope_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-skill-scope.json": "CHANGESET_MANIFEST"
+  }
+}
