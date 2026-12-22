@@ -736,6 +736,19 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
             self.assertFalse(read["material"]["effect_authority"])
             self.assertEqual(len(rows),2)
             self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),2)
+            # Two authenticated exits from one producer cannot cover a missing dependency.
+            duplicate={**program2["_spec"],"predecessors":[target_cfg["predecessors"][0],
+                       {"exit_comment_id":3,"receipt_sha256":receipt_sha}]}
+            join={"external":{"depends_on":["origin","other"]}}
+            def verify_join(module):
+                with patch.object(second,"gh",side_effect=[rows[0],{**rows[0],"id":3}]):
+                    with self.assertRaisesRegex(RuntimeError,"^PROGRAM_PREDECESSOR_DUPLICATE_PRODUCER$") as rejected:
+                        module["verify_predecessors"](second,duplicate,join,program2["_identity"])
+                return rejected.exception
+            join_errors=verify_join(api).failures
+            self.assertEqual([e["code"] for e in join_errors],
+                ["PROGRAM_PREDECESSOR_DUPLICATE_PRODUCER","PROGRAM_PREDECESSOR_REQUIRED"])
+            self.assertTrue(all(e["detail"]["action"] for e in join_errors))
             # Replay the previous declaration reader from PASE's trusted base on this same PG17 admission.
             import os
             base=os.environ.get("LF_RECOVERY_TEST_BASE")
@@ -749,6 +762,7 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
                     (root/common).parent.mkdir(parents=True,exist_ok=True)
                     (root/common).write_text(replay.git("show",f"{base}:{common}"),encoding="utf-8")
                     old=runpy.run_path(str(previous))
+                    verify_join(old)
                     with self.assertRaisesRegex(RuntimeError,"^PROGRAM_SPEC_INVALID$"):
                         old["program_spec"](malformed)
                     with patch.object(second,"gh",return_value=bad_file):
@@ -759,6 +773,7 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
                     self.assertEqual(old["claim_program_stage"](second,restored),claimed)
                     self.assertEqual(len(rows),2)
                     self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),2)
+                    print("F12_JOIN_PG17 failures=2 rollback=BASE admission=2 inherited=2",flush=True)
                     print("F12_INV_PLAN_PG17 failures=4 reads=1 rollback=BASE admission=2 inherited=2",flush=True)
                     print("F12_INV_PG17 failures=4 rollback=BASE admission=2 inherited=2",flush=True)
             port=p.Factory(second,eid,init,step,consumer,replay.psql,output,root)
