@@ -25,6 +25,37 @@ import saly_p5_image_check_v1 as image_check  # noqa: E402
 FOLDER = "docs/saly_p5/chatgpt/"
 FILES = ("guia_1_textos.md", "guia_2_arte.md", "guia_3_imagen.md")
 LOGO = "assets/saly/logo_primary_transparent_asset9.png"
+LOGO_OUTLINE = "sandbox_runs/saly_v04_final/saly_p5_logo_outline_v1.json"
+# ChatGPT redrew the logo in the first two real images, 22/12/2026. It can read text and run code, so the guide
+# carries the outline of the official file and the few lines that place it.
+LOGO_CODE = '''from PIL import Image, ImageDraw
+
+def cerrar(entrada, salida, caja):
+    """caja = [x, y, ancho] del logo en el plano de 1080 x 1350."""
+    pieza = Image.open(entrada).convert("RGB")
+    if abs(pieza.width / pieza.height - 0.8) > 0.01:
+        raise ValueError(f"No es 4:5, mide {pieza.size}. No la recortes ni la estires: genera otra en 4:5.")
+    k = max(1080 / pieza.width, 1350 / pieza.height)
+    pieza = pieza.resize((round(pieza.width * k), round(pieza.height * k)), Image.LANCZOS)
+    x0, y0 = (pieza.width - 1080) // 2, (pieza.height - 1350) // 2
+    pieza = pieza.crop((x0, y0, x0 + 1080, y0 + 1350))
+    ancho, alto = TAMANO
+    s = 4 * caja[2] / ancho
+    logo = Image.new("RGBA", (round(ancho * s), round(alto * s)), (0, 0, 0, 0))
+    lapiz = ImageDraw.Draw(logo)
+    for color, hueco, puntos in PARTES:
+        xy = [tuple(float(v) * s for v in p.split(",")) for p in puntos.split()]
+        lapiz.polygon(xy, fill=(0, 0, 0, 0) if hueco else color)
+    logo = logo.resize((caja[2], round(caja[2] * alto / ancho)), Image.LANCZOS)
+    pieza.paste(logo, (caja[0], caja[1]), logo)
+    pieza.save(salida)'''
+
+
+def logo_code():
+    """The outline of the official logo and the code that puts it on the piece, as text."""
+    d = json.loads((ROOT / LOGO_OUTLINE).read_text(encoding="utf-8"))
+    parts = "\n".join(f"    ({p['color']!r}, {p['hole']}, {p['points']!r})," for p in d["parts"])
+    return f"TAMANO = ({d['size'][0]}, {d['size'][1]})\nPARTES = [\n{parts}\n]\n\n{LOGO_CODE}"
 PRICE = "PIEZA_DE_PRECIO"
 STAGES = ("SITUATION", "IDEA", "COPY", "LANGUAGE_REVIEW", "STRATEGY", "ART_EXPLORATION_V3", "ART_SELECTION_V3",
           "LAYOUT_STUDY", "ART_BLUEPRINT", "COLD_READ", "SPECIALIZED_REVIEW")
@@ -169,6 +200,7 @@ def build():
     from saly_language_review_v1 import prohibited_terms
     from saly_p5_official_sources_v1 import load
     from saly_p5_executor_v1 import _qa_questions
+    from saly_creative_cognition_v44 import MAX_ATTEMPTS
     import saly_creative_situations_v1 as sit
     seen = packets()
     p = {k: v["request"]["payload"] for k, v in seen.items()}
@@ -264,7 +296,8 @@ def build():
             "¿El logo tiene libre alrededor al menos un cuarto de su alto?",
             "¿La escena muestra lo que prometió `image_adds`, algo que el titular no dice?",
             "¿El texto sobre la foto se apoya en una zona tranquila de la escena, sin franja blanca ni desvanecido a blanco?",
-            "¿La cabeza y las manos de la persona quedan completas dentro del encuadre?"])
+            "¿La cabeza y las manos de la persona quedan completas dentro del encuadre?",
+            "Señal: tapa los textos. ¿Qué se ve en la escena que muestra que lo que faltaba volvió? Sin esa señal, alguien puede preguntar para qué necesita el producto."])
         + "\n\nCon un solo no, vuelve a la etapa 9. Si después de tres planos sigue habiendo un no, detente: no generes "
         "la imagen y di en una línea qué punto no se pudo resolver.",
         "## Prompt de imagen\n\nEscribe un solo prompt en español a partir del plano aprobado, con:\n\n" + _bullets([
@@ -274,22 +307,30 @@ def build():
             "Una línea de zonas protegidas de la foto: el lugar en píxeles de cada texto, del botón y del logo, que deben quedar "
             "lisos, de un solo tono y sin objetos ni bordes; y el lugar del foco, que nada tapa.",
             "Cada texto exacto entre «», con sus tildes y signos, una sola vez.",
-            "El logo oficial adjunto, usado tal cual.",
+            "La zona del logo vacía y lisa: el generador no dibuja el logo ni escribe «Saly» en ninguna parte. Tú lo pones después.",
+            "Que todos los textos usen la misma familia de letra y que todas las líneas de un texto se apoyen en el mismo borde: di cuál.",
+            "Qué se ve en segundo plano que muestra que lo que faltaba volvió, con su lugar.",
+            "Que los objetos guarden tamaños creíbles entre sí: lo servido cabe en su recipiente.",
             "Que respete posiciones y tamaños, sin agregar formas, curvas, ondas ni franjas que no estén en el plano.",
             "Que no agregue otro texto, cifra, sello, marca, ícono, pantalla de celular ni interfaz.",
             "Sin nombres internos de capas, etapas o situaciones."]),
         "## Generación\n\n" + _bullets([
-            "Usa tu generador de imágenes de esta conversación. No dibujes la pieza con código.",
-            f"Usa como referencia el archivo `{LOGO}` del repositorio. Si no puedes cargarlo, no inventes un logo: "
-            "deja libre y limpia su zona y dilo en el cierre.",
-            "Genera una sola imagen. No generes otra sin que la persona lo pida.",
-            "Pide 4:5. La herramienta suele entregar otra medida: llévala a 1080 × 1350 px sin deformarla, reduciendo en "
-            "proporción y recortando como máximo un píxel por lado. Si no puedes, di la medida real en el cierre."]),
+            "Usa tu generador de imágenes de esta conversación para la foto, los textos y el botón, en una sola imagen. No los dibujes con código.",
+            "Pide 4:5 y deja libre la zona del logo.",
+            "Después ejecuta en tu herramienta de código el bloque de abajo sobre esa imagen: la lleva a 1080 × 1350 px y pone el logo "
+            "oficial en su lugar. Copia los puntos tal cual, sin redondear ni resumir. Si el generador dibujó un logo en esa zona, "
+            "es un defecto: genera de nuevo, no lo tapes.",
+            "Si no tienes herramienta de código o no puedes abrir la imagen generada, dilo con esas palabras, adjunta al generador "
+            f"el archivo `{LOGO}` y marca el logo como NO VERIFICADO.",
+            f"Revisa la pieza ya cerrada, no la imagen sin logo. Tienes hasta {MAX_ATTEMPTS} imágenes por pieza: si la revisión encuentra un "
+            "defecto, corrige y genera otra sin pedir permiso. No entregues como lista una imagen con defectos."])
+        + "\n\n```python\n" + logo_code() + "\n\n# cerrar(\"generada.png\", \"pieza.png\", [x, y, ancho])\n```",
         "## Revisión de la imagen\n\nMira la imagen generada y responde cada pregunta con PASS, DEFECTO o NO VERIFICADO, "
         "la zona y lo que ves:\n\n" + _bullets(_qa_questions(True).values()),
         "Compara la imagen con el plano, parte por parte: escribe para el foco, el logo, cada texto y el botón "
         "[x, y, ancho, alto] como quedó y como estaba planeado. Es un defecto si falta, si se corrió más de "
-        f"{round(image_check.MOVED_MAX * 100)} % del lado del lienzo o si creció más de {image_check.SIZE_RANGE[1]:g} veces.".replace("1.6", "1,6"),
+        f"{round(image_check.MOVED_MAX * 100)} % del lado del lienzo o si creció más de {image_check.SIZE_RANGE[1]:g} veces. "
+        "Si toda la pieza subió o bajó junta, en el mismo orden y sin acercarse a los bordes, descuenta ese movimiento: mira qué parte se separó de las demás.".replace("1.6", "1,6"),
         "Mide el contraste de cada texto con su fondo sobre los píxeles de la imagen, con código si lo tienes: al menos 4,5 a 1, "
         f"o 3 a 1 si el texto mide {round(image_check.LARGE_TEXT_PX * 1080 / image_check.PHONE_WIDTH)} px o más en la pieza. "
         "Si no puedes medirlo, escribe NO VERIFICADO, no PASS.",
@@ -300,14 +341,16 @@ def build():
         "Transcribe todos los textos tal como se ven y compáralos con el copy aprobado, letra por letra. Un texto distinto, "
         "ausente o extra es un defecto. Si hay defectos, márcala como no aceptada y di en una línea qué cambiarías, en el "
         "plano o en el prompt. No la presentes como lista.",
-        "Si la persona pide corregirla, cambia una sola cosa por intento: el defecto más grave (falta una parte, texto que no se "
-        "lee, lugar equivocado, primera mirada equivocada, en ese orden). Conserva lo que ya estaba bien y di qué se arregló y "
+        "Corrige tú, sin esperar a la persona: un cambio principal por intento, el defecto más grave (falta una parte, texto que no se "
+        "lee, la foto no cuenta la historia, letra o borde equivocado, lugar equivocado, primera mirada equivocada, en ese orden). Si la foto "
+        "no cuenta la historia, vuelve a la etapa 9 y cambia la escena; no repitas el mismo prompt. Conserva lo que ya estaba bien y di qué se arregló y "
         "qué empeoró frente a la imagen anterior.",
         "## Cierre\n\nBajo la imagen final escribe, en pocas líneas:\n\n" + _bullets([
             "Situación y titular elegidos.", "Textos finales.",
             "Copy de la publicación, si es para Instagram o Facebook: la condición completa primero y luego los textos aprobados.",
             "Distribución elegida y por qué, en una línea.",
-            "Qué corregiste en el plano antes de generar.",
+            "Qué corregiste en el plano antes de generar, cuántas imágenes generaste y qué cambió en cada una.",
+            "Logo: puesto con el código, o NO VERIFICADO y por qué.",
             "Medidas: palabras, bloques, segundo texto frente al titular y ancho del logo.",
             "Defectos, del más grave al más leve. El tamaño del lienzo va al final, como nota de entrega: no decide el veredicto.",
             "«Prueba creativa: revisada por GPT, sin los controles del código»."])]) + "\n"
