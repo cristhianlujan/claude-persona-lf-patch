@@ -1,8 +1,8 @@
 # Plan de P5: árbol de frentes
 
-Medido el 21/12/2026 sobre la rama del PR 6171 (sin fusionar). Cada hoja tiene 5 controles: E existe, C la cadena P5 lo usa, P tiene prueba automática, R se vio en una corrida real, V lo validó Cristhian o lo respalda una fuente. Avance de hoja = controles en sí / 5; rama = promedio de sus hojas.
+Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P5 a los datos aprobados. Cada hoja tiene 5 controles: E existe, C la cadena P5 lo usa, P tiene prueba automática, R se vio en una corrida real, V lo validó Cristhian o lo respalda una fuente. Avance de hoja = controles en sí / 5; rama = promedio de sus hojas.
 
-**Total: 48% (81 hojas).**
+**Total: 49% (81 hojas).**
 
 ## 1 Entrada y entendimiento del pedido — 15%
 
@@ -17,17 +17,17 @@ Medido el 21/12/2026 sobre la rama del PR 6171 (sin fusionar). Cada hoja tiene 5
 
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
-| 2.1 Fuente única en base de datos | 60% | `ECP··` | P5 V5 lee copia sellada de Supabase (55 aprobados SALY-001), md5 igual a producción; coral no llega; lima e info pendientes | que llegue el coral; aprobar pendientes en Supabase (tu sí); corrida real |
+| 2.1 Fuente única en base de datos | 60% | `ECP··` | P5 lee la copia sellada de Supabase (57 aprobados SALY-001, con coral y lima), md5 igual a producción el 21/12; info y borde de Rewards pendientes | aprobar pendientes en Supabase (tu sí); corrida real |
 | 2.2 Lectura determinista sin modelo | 100% | `ECPRV` | identity_context lee y sella el archivo de tokens sin modelo | lo mismo desde la base |
 | 2.3 Identidad por canal o medio | 0% | `·····` | base: 164 elementos todos GLOBAL; visual.standard_activations 0; brandbook solo app, web, deck, social | reglas de identidad por medio |
 | 2.4 Logos y activos | 100% | `ECPRV` | saly.brand_assets 8 logos aprobados; verified_logo_locator | elegir logo según fondo y medio |
 | 2.5 Sello y aviso de cambios | 100% | `ECPRV` | P5_IDENTITY_SOURCE_CHANGED | - |
-| 2.7 Coral de campaña en la paleta de P5 | 80% | `ECP·V` | migración aprueba coral y lima; P5 los toma con la copia post-aprobación (probado); hoy la copia de producción aún no los trae | tu sí al tren y volver a exportar la copia |
+| 2.7 Coral de campaña en la paleta de P5 | 80% | `ECP·V` | coral y lima aprobados en Supabase (PR 6171) y ya en la copia que lee P5 | corrida real |
 | 2.6 Extracción determinista desde fuente oficial | 60% | `ECP··` | saly_p5_official_sources_v1 + permiso de lectura (PR 6280) | refresco automático de la copia; ROLE_MAP y estructura aún en código/archivo |
-| 2.8 Reglas de uso completas de coral y lima (definición de marca) | 80% | `ECP·V` | reglas livianas en la migración (usage_rule); juez las recibe; CTA bloqueado; 33/33 y 5/5 | tu sí al tren; corrida real |
+| 2.8 Reglas de uso completas de coral y lima (definición de marca) | 80% | `ECP·V` | reglas en Supabase; viajan a todas las etapas y el juez las recibe; el CTA no ofrece ni acepta coral ni lima | corrida real |
 | 2.9 Encargo a GPT: paletas sobre imágenes de ejemplo | 20% | `E····` | encargo listo (6 combinaciones, la 6.ª contraejemplo) | que lo lances en tu ChatGPT y lo revises |
 
-## 3 Enriquecimiento — 65%
+## 3 Enriquecimiento — 70%
 
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
@@ -37,8 +37,8 @@ Medido el 21/12/2026 sobre la rama del PR 6171 (sin fusionar). Cada hoja tiene 5
 | 3.4 Objetivo comercial | 20% | `E····` | orden v2 dice 'organizar un gasto cotidiano'; en la ruta P5 el objetivo se reemplaza por el texto del pedido | objetivo por pieza alineado al principio |
 | 3.5 Extracción determinista desde fuente oficial | 60% | `ECP··` | ficha y cliente desde Supabase (copia sellada, PR 6280) | refresco automático; brief y objetivo siguen saliendo del texto |
 | 3.6 Datos del cliente con convenio (B2B) | 60% | `ECP··` | saly.client_companies: Colegio Alto Huarango simulado, 37 datos (PR 6277); llega a todas las etapas | corrida real; comprobar que se usa (7.7) |
-| 3.7 Comisión con IGV desde tabla (columna naranja) | 60% | `E·P·V` | saly.commission_tiers (8 tramos, desde S/ 3.60) y regla de cuándo mostrar: pieza de precio o concepto 'los más baratos'; 5/5 | tu sí al tren; que P5 lea la tabla y la muestre solo cuando aplique |
-| 3.8 Momentos de campaña en tabla (dos niveles) | 60% | `E·P·V` | saly.campaign_moments: mercado (posicionamiento, adquisición B2B) y empresa cliente (intriga, lanzamiento, uso, aprendizaje, fidelización); formatos, CTA, tono y mensaje PENDIENTE | definir lo pendiente por momento; que P5 lo use en la entrada del pedido |
+| 3.7 Comisión con IGV desde tabla (columna naranja) | 80% | `ECP·V` | P5 lee saly.commission_tiers y muestra «desde S/ 3.60 incluido IGV» solo con piece_kind de precio o de los más baratos; ningún otro monto pasa | corrida real; actualizar la ficha, que aún trae los montos y la prohibición anteriores |
+| 3.8 Momentos de campaña en tabla (dos niveles) | 80% | `ECP·V` | P5 recibe el propósito del momento con moment; los de empresa cliente exigen el cliente | definir formatos, CTA, tono y mensaje por momento; adquisición B2B espera el público empresa (16.3) |
 
 ## 4 Conocimiento del oficio publicitario — 50%
 
@@ -50,11 +50,11 @@ Medido el 21/12/2026 sobre la rama del PR 6171 (sin fusionar). Cada hoja tiene 5
 | 4.4 Dirección de arte y diagramación | 80% | `ECPR·` | plano con facetas; brandbook §7 fija un solo retrato | jerarquía y diagramación por medio |
 | 4.5 Medios y formatos | 20% | `E····` | investigado 21/12: afiche, volante, WhatsApp, post en redes y banner en la app primero; díptico o tríptico, inserto en boleta, roll-up y email después; cada uno con forma propia | conocimiento y diseño propio por formato; formatos en tabla |
 | 4.6 CTA | 80% | `ECP·V` | CTA como botón (FILLED, ACCENT_FILLED, OUTLINE); coral y lima bloqueados en el CTA, y con las reglas aprobadas ni el contrato ni la instrucción ofrecen el botón lima | tipos por medio en tabla; probar en corrida |
-| 4.7 Legal y claims | 80% | `ECP·V` | legal secundario en código; claim 'comisión más baja' en tabla commercial_rules | que P5 lea los claims de la tabla |
+| 4.7 Legal y claims | 80% | `ECP·V` | legal secundario en código; claim de comisión leído de commercial_rules, solo en piezas de precio | sustento de la comparación con la competencia |
 | 4.9 Oficio en el copy y la estrategia | 0% | `·····` | las 6 fuentes de oficio solo llegan a las 3 etapas de arte; traza_v2 | dar oficio al copy y a la estrategia |
 | 4.10 Comprobar que el oficio se aplicó, no solo que se declaró | 60% | `ECP··` | el juez del plano recibe las fuentes y lo declarado (APLICA/NO APLICA) y devuelve si hay varias NO APLICA genéricas | verlo en una corrida; sin regla dura a propósito |
 | 4.8 Extracción determinista desde fuente oficial | 0% | `·····` | ver inventario_fuentes_v1 | leer de tabla, nada en archivos ni código |
-| 4.11 WhatsApp de SALY para impresos desde tabla | 60% | `E·P·V` | saly.commercial_rules WHATSAPP_CTA_IMPRESO = 965 647 454 | tu sí al tren; que P5 lo lea; QR |
+| 4.11 WhatsApp de SALY para impresos desde tabla | 60% | `E·P·V` | saly.commercial_rules WHATSAPP_CTA_IMPRESO = 965 647 454, en la copia que lee P5; no se envía a la pieza digital | usarlo en el formato impreso; QR |
 | 4.12 Variedad de CTA por formato | 60% | `EC··V` | OUTLINE suma a FILLED y ACCENT_FILLED en la ruta de situaciones | reglas por formato en tabla; prueba |
 
 ## 5 Transporte y optimización — 43%
@@ -114,13 +114,13 @@ Medido el 21/12/2026 sobre la rama del PR 6171 (sin fusionar). Cada hoja tiene 5
 | 9.3 Aprendizaje de errores | 40% | `E·P··` | saly.visual_learning_proposals_v44 0 filas; errores_ocurrencias 0 | registrar y aprender de rechazos |
 | 9.4 Extracción determinista desde fuente oficial | 0% | `·····` | ver inventario_fuentes_v1 | leer de tabla, nada en archivos ni código |
 
-## 10 Gobierno y entrega — 73%
+## 10 Gobierno y entrega — 100%
 
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
 | 10.1 CI y pruebas | 100% | `ECPRV` | main 9f30713; PR 6280 con CI 44/44 | - |
-| 10.2 PR y Merge Train | 60% | `ECP··` | PR 6171 en borrador; una sola migración (colores + momentos y comisión); 110/110 local | tu sí al tren |
-| 10.3 PR 6171 al día con main | 60% | `ECP··` | main c2e579c unido sin conflictos en P5 | CI verde en la cabeza nueva |
+| 10.2 PR y Merge Train | 100% | `ECPRV` | PR 6171 fusionado por el tren el 21/12 (2567809) y migración 20261221233847 aplicada y leída de vuelta | - |
+| 10.3 PR 6171 al día con main | 100% | `ECPRV` | PR 6171 fusionado con CI verde | - |
 
 ## 11 Variedad y memoria entre piezas — 40%
 
@@ -194,4 +194,4 @@ Su decisión (21/12): primero cerrar P5, después integrar con la fábrica digit
 
 ---
 
-Cómo se mide: `saly_p5/arbol_frentes_v1/arbol_v7.py` en la carpeta del canal, sobre la rama del PR 6171. Las tablas nuevas (momentos, comisión, reglas comerciales) y la aprobación de coral y lima entran a Supabase solo cuando pase el Merge Train.
+Cómo se mide: `saly_p5/arbol_frentes_v1/arbol_v7.py` en la carpeta del canal, sobre la rama del PR 6171; las hojas 2.1, 2.7, 2.8, 3.7, 3.8, 4.7, 4.11, 10.2 y 10.3 se actualizaron después del merge.

@@ -16,7 +16,8 @@ from copy import deepcopy
 from saly_creative_contract_v4 import require, canonical
 from saly_company_profile_v1 import check_context
 from saly_copywriter_v1 import (SLOT_LIMITS, SLOT_ROLES, RISKY, FIGURE, _order, _support, _text,
-                                valid_slots, FLEX_COPY_REQUEST, FLEX_REQUIRED_SLOTS)
+                                valid_slots, FLEX_COPY_REQUEST, FLEX_REQUIRED_SLOTS,
+                                COMMERCIAL_GUIDE, figure_supported)
 
 REVIEW_REQUEST = "SALY_CREATIVE_LANGUAGE_REVIEW_REQUEST_V1"
 REVIEW_RESPONSE = "SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1"
@@ -156,6 +157,8 @@ def review_packet(order, texts, promise, company=None, *, flexible=False, claims
         if claims_source_check:
             packet["instruction"] += " " + CLAIMS_SOURCE_GUIDE
             packet["claims_source_check"] = True
+        if "commercial" in company:
+            packet["instruction"] += " " + COMMERCIAL_GUIDE
     return {"payload": packet, "sha256": hashlib.sha256(canonical(packet)).hexdigest()}
 
 
@@ -242,7 +245,7 @@ def accept_language_review(packet, response, *, allow_return=False):
         require(re.search(pattern, written) is None or re.search(pattern, support) is not None,
                 "LANGUAGE_REVIEW_RISKY_CLAIM:" + pattern)
     for figure in re.findall(FIGURE, written):
-        require(figure.strip() in support, "LANGUAGE_REVIEW_UNSUPPORTED_FIGURE:" + figure.strip())
+        require(figure_supported(figure, support, p.get("company")), "LANGUAGE_REVIEW_UNSUPPORTED_FIGURE:" + figure.strip())
     brief = {"objective": p["order"]["objective"], "audience": p["order"]["audience"], **deepcopy(after)}
     return {"state": "LANGUAGE_REVIEW_ACCEPTED", "request_sha256": packet["sha256"],
             "verdict": response["verdict"], "brief": brief, "review_response": deepcopy(response),
