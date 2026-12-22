@@ -4,7 +4,7 @@ Borrador de análisis del 22/12/2026. Pendiente de PERFIL-PROCESS-ARCHITECT, G05
 
 ## AS-IS y fuentes
 
-D-23 protege el DNI. La modificación de datos y la reactivación son acciones distintas. CONF-02 sin texto localizado.
+D-23 protege el DNI. La modificación de datos y la reactivación son acciones distintas. [Antecedente #6329](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6329) cita CONF-02 junto con otras fuentes para identidad, exclusividad y corrección de DNI. Sin texto primario aislado de CONF-02. No trasladar estados intermedios del antecedente ni asumir que el máximo de correo B2C aplica a B2B.
 
 Lectura de saly.nucleo_regla_versiones por código y versión. Reutilizar estas referencias sin recrearlas.
 
