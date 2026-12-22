@@ -16,7 +16,7 @@ import re
 from pathlib import Path
 
 from saly_creative_situations_v1 import (
-    _covered, _joined, _lines, _near_same, _note, _pct, _require, _stems, HEADLINE_MIN, MARGIN_MIN, TEXT_MIN)
+    check_edge_and_gaps, _covered, _joined, _lines, _near_same, _note, _pct, _require, _stems, HEADLINE_MIN, MARGIN_MIN, TEXT_MIN)
 
 ROOT = Path(__file__).resolve().parents[1]
 HISTORY_PATH = "sandbox_runs/saly_v04_final/saly_p5_layout_history_v1.json"
@@ -43,6 +43,8 @@ El código mide cada opción y rechaza el estudio si:
 - una opción repite la distribución de una de las últimas piezas (recent_layouts);
 - un texto, el botón o el logo tapan más del 10 % del foco, se cruzan entre sí o quedan a menos del 4 % del ancho de un borde;
 - un texto no cabe en su caja ni con el tamaño mínimo (titular 70 px, los demás 28 px);
+- titular, apoyo, botón y condición no comparten un mismo borde (izquierdo, derecho o eje central, el que pida la escena), con 8 px de tolerancia; solo sale de él lo que va al lado de otro texto en la misma fila;
+- el espacio no crece entre grupos: el apoyo va más cerca del titular que del botón, y nunca hay menos de 24 px entre dos textos;
 - la foto queda como franja o bloque aparte: al menos el titular, el apoyo o la acción va sobre ella o a su lado;
 - born_from podría ser de otra pieza.
 Una columna de foto al lado de una columna de textos se lee como diapositiva aunque la foto llene el lienzo: el texto y el foco deben tocarse en algo, una mirada, un gesto, una línea o una luz que lleve de uno al otro.
@@ -205,6 +207,7 @@ def _check_boxes(name, boxes, keys, canvas):
     _require(_family(boxes) != "BANDS", "LAYOUT_SLIDE_BANDS:" + name)
     _require(not boxes["scene"] or any(_joined(boxes[k], boxes["scene"]) for k in fixed if k not in ("logo", "helper")),
              "LAYOUT_SLIDE_STACKED_SCENE:" + name)
+    check_edge_and_gaps([{"key": k, "box": b, "align": None} for k, b in _texts(boxes).items()], canvas)
 
 
 def _check_texts_fit(name, boxes, copy, canvas):
