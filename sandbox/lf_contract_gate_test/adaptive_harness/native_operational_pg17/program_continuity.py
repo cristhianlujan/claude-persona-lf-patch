@@ -205,10 +205,15 @@ def verify_predecessors(receiver, spec, stages, identity):
                          "stage_id": prev, "local_mandate": material.get("local_mandate")})
     # Two exits from the same producing stage/PR are not two predecessors.
     keys=[stage_key(identity["program_sha256"],v) for v in verified]
-    require(len(keys)==len(set(keys)), "PROGRAM_PREDECESSOR_DUPLICATE_PRODUCER")
+    report = _program_report("program-predecessors")
+    report.check("producers", len(keys)==len(set(keys)), "PROGRAM_PREDECESSOR_DUPLICATE_PRODUCER",
+                 {"action": "Keep one exit per producing stage and pull request."})
     covered = {v["stage_id"] for v in verified}
     continuation = spec["stage_id"] in covered
-    require(continuation or set(stage["depends_on"]) <= covered, "PROGRAM_PREDECESSOR_REQUIRED")
+    report.check("dependencies", continuation or set(stage["depends_on"]) <= covered,
+                 "PROGRAM_PREDECESSOR_REQUIRED",
+                 {"action": "Supply verified exits for every missing dependency or a same-stage continuation."})
+    report.raise_if_failed()
     return verified
 
 
