@@ -97,6 +97,24 @@ Fuente de ambas tablas y de la cola adicional: `formalizacion_reglas/orden_gpt_r
 
 **Ruta de reglas.** #6588 ya se publicó. R2 puede dar de alta nodos y familias, proponer y juzgar por negocio. La publicación de reglas SALY requiere la decisión del dueño. Registrar por separado el avance de Procesos, las candidatas, el juicio y el recibo de publicación. El estado de los módulos existentes se contrasta con `saly.nucleo_reglas` y `saly.nucleo_juicios`.
 
+#### Seguimiento por frente · 22 de diciembre de 2026
+
+Las dos tablas de la orden se conservan como línea de partida. Este corte distingue el resultado de Procesos del juicio de las reglas. No se acredita publicación de reglas SALY en estos paquetes.
+
+| Frente y módulo | Procesos | Candidatas y fuente | Juicio y siguiente acción |
+|---|---|---|---|
+| 1 · Carga masiva | Mapa previo #6518 y #6519 | #6617 relaciona 56 códigos con 26 del Núcleo y propone 44 registros | R2 verifica las equivalencias antes de juzgar |
+| 1 · Login B2B | 41 contratos | #6617 responde seis observaciones | Falta nuevo dictamen de Quality Pack |
+| 2 · Trabajadores | 5/5 con 11/11 | Alta #6603, mantenimiento y reactivación #6605, baja individual #6606, baja masiva #6607 y búsqueda #6609 | Paquetes para R2. El PASS de Procesos no promueve reglas |
+| 3 · Empresas y corporaciones | 11/11 · 8D73A0A0 | #6613 y HOME-D06 cotejada con L01 | PASS de Procesos. Falta cotejar Configuración de empresa v0.1 |
+| 3 · Usuarios, roles y permisos | 11/11 · 0D02B57F | #6613 · TES-003 y TES-058 | PASS de Procesos. Precisar permisos por acción |
+| 3 · Notificaciones por empresa | 11/11 · AB5691F2 | #6613 · D-08 cotejada con adenda v4.2 | PASS de Procesos. Resolver referencia TES-098 |
+| 3 · Bandeja de autorizaciones | Recorrido documental #6665 | HOME-D02 opción B y HOME-D06 | Falta precisar la autoridad y el vencimiento de excepciones |
+| 4 · Parámetros y producto | Cierre del perfil por acreditar en cada PR | Inventario #6608, mantenimiento de parámetros #6610 y de producto #6611 | R2 contrasta las propuestas con fuentes y vigencias |
+| 4 · Ofertas | Propuesta #6645 | Verificar alcance de empresas y trabajadores con el dueño | Sin publicación autorizada |
+| 5 · R2 y Tesorería | Ruta de #6588 verificada en #6615 | 17 devoluciones y respaldo de 20 TES en la cola original | Confirmar resolución por regla antes de actualizar los totales |
+| 5 · Adelantos, pagos y reportes | Adelantos 11/11 en #6657 | Excepciones y saldo extraordinario documentados | Verificar los recibos de pagos y conciliación y de reportes por separado |
+
 ## 1. Cómo retomar desde un chat nuevo (procedimiento)
 
 1. Consulta el [índice de versiones](INDEX.md). Lee este documento completo y el Issue "Plan maestro Harness" (estado vivo).
@@ -234,7 +252,8 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 | Frente | Estado | Siguiente acción |
 |---|---|---|
-| N/T04 · R2 A | [Reglas por negocio](consumo/reglas_como_datos.md) · candidato. Lote OIDC, catálogo y revisión por negocio. | Auditoría técnica y Train. Parte B pendiente de publicación e instrucción expresa del dueño. |
+| N/T04 · R2 evento | #6614 · Separar el informe de la auditoría operativa de reglas. | Tras Train, comprobar recibos y versiones antes de continuar con las devueltas. |
+| N/T04 · R2 A | [Reglas por negocio](consumo/reglas_como_datos.md) · #6588 publicado en 0b219724. Train 50987858941 COMPLETED. Propuesta v3 en plataforma y v2 en lf_ops y saly. Readback de las cuatro puertas en 3/3. | Verificar tres fichas EKB y una recurrencia. Frente 5 revisa devueltas y contrasta las fuentes de Tesorería. Sin promoción de SALY. |
 | F/T05 · [SALY · módulos](#saly--módulos) | Lista abierta por módulo y chat. | Verificar cada etapa y formalizar las reglas por R2. |
 | F/T05 · UI Architect | LF 54B2E3FF y SALY 5E34C91F con 11/11, PASS del paso 70 y recibo READY. Contrato compartido #6448. | Auditar las cuatro fichas EKB y verificar sus eventos tras Train en #6045. |
 | F/T05 · [Calidad profesional](consumo/calidad_profesional.md) | Paso 70 candidato con conectividad y cobertura por arista. | Auditar PG17 y tramitar EKB por Train. |
