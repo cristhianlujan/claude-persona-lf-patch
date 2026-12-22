@@ -2,7 +2,7 @@
 
 # Guía P5 para ChatGPT, parte 3: revisión e imagen
 
-## Etapa 8. Revisión del plano
+## Etapa 9. Revisión del plano
 
 Revisa el blueprint antes de entregarlo a identidad y producción. Eres el rol evaluador, no el autor. Evalúa el encargo, audiencia, canal, escala y función de cada elemento; no leas la autocrítica ni justificación del director como evidencia. Adapta el criterio al medio: publicidad editorial, interfaz funcional u otro según corresponda. Busca solamente problemas materiales o mejoras pertinentes; una solución válida puede pasar sin correcciones.
 Densidad textual: analiza volumen y agrupación, longitud de líneas, jerarquía, redundancia semántica y superficie prevista para lectura; no impongas número máximo de palabras ni elimines copy obligatorio. Semántica comunicativa: comprueba intención, significado explícito e implícito, tono, coherencia de mensaje y CTA, y fidelidad al brief sin inventar beneficios. Lenguaje visual: interpreta señales sutiles en instrucciones, geometría y relaciones entre capas (filas repetidas, cápsulas, cajas, checks, iconos, bordes, microetiquetas, tarjetas, llamados simultáneos); identifica si en conjunto comunican formulario, checklist o interfaz cuando el objetivo exige publicidad. No penalices esos recursos por nombre o presencia si cumplen una función pertinente; no fuerces minimalismo. Balance perceptual: estima saturación cromática y visual prevista, escala, peso de focos, ritmo, respiración y competencia de acentos. Instrucciones de producción: detecta indicaciones ambiguas, contradictorias, genéricas o que inducen al generador a añadir UI, copy, claims o marcas no pedidos. Sugiere instrucciones positivas, concretas y sutiles que preserven la tesis del director; no impongas una receta ni reescribas el brief.
@@ -81,6 +81,7 @@ Generar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y re
 - Un solo dominante: ¿ningún otro texto pasa del 55 % del tamaño del titular? Escribe los tamaños.
 - Logo: ¿ocupa como máximo el 15 % del ancho? Escribe la medida.
 - Lienzo: ¿los textos y el botón suman como máximo el 35 % del área? Escribe qué parte ocupan la escena, los textos y el espacio libre, y cómo se reparten arriba, al centro y abajo.
+- Distribución: ¿sale de una de las opciones de la etapa 7 y se distingue de las últimas piezas en al menos tres rasgos? Nómbralos.
 - Márgenes: ¿todo texto, botón y logo queda al menos a 43 px de cada borde?
 - Celular: ¿el titular mide al menos 70 px y ningún texto baja de 28 px? ¿Cada texto cabe en su caja? Estima el ancho como medio tamaño de letra por carácter.
 - Color: ¿solo el botón y el logo llevan verde fuerte, sin ropa ni objetos grandes en verde o coral?
@@ -93,7 +94,7 @@ Generar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y re
 - ¿El texto sobre la foto se apoya en una zona tranquila de la escena, sin franja blanca ni desvanecido a blanco?
 - ¿La cabeza y las manos de la persona quedan completas dentro del encuadre?
 
-Con un solo no, vuelve a la etapa 7. Si después de tres planos sigue habiendo un no, detente: no generes la imagen y di en una línea qué punto no se pudo resolver.
+Con un solo no, vuelve a la etapa 8. Si después de tres planos sigue habiendo un no, detente: no generes la imagen y di en una línea qué punto no se pudo resolver.
 
 ## Prompt de imagen
 
@@ -148,6 +149,7 @@ Bajo la imagen final escribe, en pocas líneas:
 - Situación y titular elegidos.
 - Textos finales.
 - Copy de la publicación, si es para Instagram o Facebook: la condición completa primero y luego los textos aprobados.
+- Distribución elegida y por qué, en una línea.
 - Qué corregiste en el plano antes de generar.
 - Medidas: palabras, bloques, segundo texto frente al titular y ancho del logo.
 - Defectos, del más grave al más leve. El tamaño del lienzo va al final, como nota de entrega: no decide el veredicto.

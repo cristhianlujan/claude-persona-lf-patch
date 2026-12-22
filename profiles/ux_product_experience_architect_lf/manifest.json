@@ -1,0 +1,23 @@
+{
+  "schema_version": "lf-profile-pack-manifest/v1",
+  "profile_pack_id": "UX_PRODUCT_EXPERIENCE_ARCHITECT_LF_V0_1",
+  "profile_slug": "ux_product_experience_architect_lf",
+  "operation": "CREACION_PERFIL_LF",
+  "document_status": "CANDIDATO",
+  "operational_status": "READ_ONLY",
+  "runtime": "NO_HABILITADO",
+  "automatic_impact": "BLOQUEADO",
+  "source_authority": [
+    "public.lf_activos/PERFIL-UX-PRODUCT-EXPERIENCE-ARCHITECT-LF-20260531",
+    "profiles/ux_product_experience_architect_lf/SKILL.md"
+  ],
+  "files": [
+    "SKILL.md",
+    "contracts/runtime_binding.json",
+    "examples/good_output.json",
+    "manifest.json",
+    "schemas/output.schema.json",
+    "validators/runtime_output.py",
+    "validators/validate_pack.py"
+  ]
+}
