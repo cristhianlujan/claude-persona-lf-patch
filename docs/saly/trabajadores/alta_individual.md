@@ -1,0 +1,98 @@
+# SALY · Trabajadores · Alta individual
+
+Borrador de análisis del 22/12/2026. Pendiente de PERFIL-PROCESS-ARCHITECT, G05 y juicio del mismo contexto. Sin cambios operativos.
+
+## AS-IS y fuentes
+
+CMO-007/009 describen plantillas masivas. No hay evidencia de obligatoriedad equivalente en alta individual. CONF-02 sin texto localizado.
+
+Lectura de saly.nucleo_regla_versiones por código y versión. Reutilizar estas referencias sin recrearlas.
+
+- SALY-CMO-026 v1 · CANDIDATA · D-23. Portal dispone de carga individual, mantenimiento y baja masiva e individual con variantes como la carga; detalle fuera de alcance. Definición de negocio; binding runtime pendiente.
+- SALY-ONB-013 v1 · CANDIDATA · ONB-20261125. Permitir alta individual, carga masiva o botón Activar, sujeto a aclaración de elegibilidad. Bloquear incumplimiento descrito por el hecho lógico; binding runtime pendiente.
+- SALY-ONB-014 v1 · CANDIDATA · ONB-20261125. Enviar reactivación a CHECKER. Bloquear incumplimiento descrito por el hecho lógico; binding runtime pendiente.
+- SALY-ONB-015 v1 · CANDIDATA · ONB-20261125. Autoaprobar reactivación iniciada por CHECKER. Bloquear incumplimiento descrito por el hecho lógico; binding runtime pendiente.
+- SALY-ONB-016 v1 · CANDIDATA · ONB-20261130-FINAL. Reactivación RRHH autorizada tras término contractual exige onboarding aplicable, contrato y autorización de descuento independientes nuevos y firma nueva. Preservar anterior cerrado, no duplicar identidad ni habilitar transacciones automáticamente.
+- SALY-ONB-031 v1 · CANDIDATA · ONB-20261130-FINAL. Baja no inicia por sí misma; consumir autorización RRHH, canales 013, MAKER/CHECKER 014/015 y estado activo elegible 010. Rechazo previo requiere resolución acreditada y autoridad; no levantar seguridad ni habilitar por mera carga.
+
+Contraste en repo con [vectores CMO](../../../sandbox/lf_contract_gate_test/nucleo_ci/saly_nucleo_carga_masiva_vectores_v1.json) y [ONB](../../../sandbox/lf_contract_gate_test/nucleo_ci/saly_nucleo_onboarding_vectores_v1.json). En saly.nucleo_nodos existen EMPRESAS y CARGA_MASIVA. No se acreditó pantalla propia, tabla operativa de trabajadores ni función de este flujo en el esquema saly. Una definición candidata no prueba ejecución.
+
+## TO-BE propuesto
+
+Identificar empresa y documento → distinguir nuevo, activo o baja → validar datos y evidencia → registrar alta nueva o derivar reactivación acreditada. Activo existente se atiende en mantenimiento.
+
+Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
+
+## Candidata para R2 · SALY-TRA-001
+
+- Condición propuesta cuando tra_identidad_duplicada es verdadero. Se intenta crear una segunda identidad para el mismo vínculo identificado.
+- Efecto BLOQUEAR. Rechazar y usar mantenimiento o reactivación según la situación previa.
+- Parámetros de evaluación — empresa, tipo y número documental, situación previa.
+- Autoridad propuesta del dueño SALY. Derivación para revisión a partir de las referencias citadas, sin aprobación de la formulación.
+- Casos de prueba propuestos
+  - nuevo válido → aprobar alta
+  - baja sin autorización y rechazo sin resolver → rechazar por ambos motivos
+  - activo existente → evitar duplicado
+
+## Catálogo candidato de #6588
+
+Fragmento catalogo para proponer en saly, con versión inicial 0 y hash nulo. R2 debe verificar ausencia de colisiones, autoridad, pruebas y ficha antes del envío. Sin promoción.
+
+```json
+{
+  "nodos": [
+    {
+      "codigo": "TRA_ALTA_INDIVIDUAL",
+      "padre": "EMPRESAS",
+      "nivel": "MODULO",
+      "nota": "Alta individual"
+    }
+  ],
+  "familias": [
+    {
+      "codigo": "TRA_ALTA_INDIVIDUAL",
+      "dominio": "NEGOCIO",
+      "origen": "NUEVA",
+      "descripcion": "Trabajadores del portal SALY — Alta individual",
+      "estado": "EN_FORMACION",
+      "tipo": "NEGOCIO",
+      "min_pruebas": 2
+    }
+  ],
+  "hechos": [
+    {
+      "codigo": "tra_identidad_duplicada",
+      "tipo_dato": "boolean",
+      "unidad": "ninguna",
+      "descripcion": "Se intenta crear una segunda identidad para el mismo vínculo identificado"
+    }
+  ],
+  "vocabulario": [
+    {
+      "familia": "TRA_ALTA_INDIVIDUAL",
+      "hecho": "tra_identidad_duplicada",
+      "origen": "CURADO"
+    }
+  ],
+  "casuisticas": [
+    {
+      "familia": "TRA_ALTA_INDIVIDUAL",
+      "naturaleza": "CONDUCTA",
+      "codigo": "INCUMPLIMIENTO",
+      "descripcion": "Se intenta crear una segunda identidad para el mismo vínculo identificado",
+      "forma": "TODAS"
+    }
+  ]
+}
+```
+
+## Pantallas y vacíos
+
+Por diseñar o localizar en el inventario B2B — Formulario de alta con coincidencia y resumen de motivos. Sin edición web.
+
+Campos del formulario individual. Ejemplo: extranjero sin CCI, obligatorio en CMO-009 solo para la plantilla masiva. Mientras esté indefinido aplica rechazo con motivos.
+
+## Autoauditoría y aprendizaje pendiente de EKB
+
+- Error a evitar — atribuir ejecución a una referencia de diseño. Corregir contrastando versión, estado y evidencia de consumo.
+- Práctica — conservar las versiones citadas al evaluar alta individual y separar la evidencia actual del proceso propuesto.
