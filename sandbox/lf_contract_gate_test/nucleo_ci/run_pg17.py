@@ -513,6 +513,9 @@ def replay_paths(relevant):
     if any(p.endswith(('_lf_profile_skill_scope_v1.sql','/skill_scope_pg17.sql','/skill_scope_sources_pg17.sql')) for p in relevant):
         candidate, = MIG.glob('*_lf_profile_skill_scope_v1.sql')
         paths[candidate.name] = candidate
+    if any(p.endswith("/saly_ad_piece_context_pg17.sql") for p in relevant):
+        candidate, = MIG.glob("*_lf_saly_ad_piece_context_v1.sql")
+        paths[candidate.name] = candidate
     # D07c.3 projection regression consumes the exact published P3b
     # transition. Replay the source even when only the test/consumer changes.
     if any(path.endswith(("_lf_d07_ekb_order_v1.sql", "/d07_ekb_pg17.sql", "/d07_return_pg17.py", "/d06_p3b_transition_pg17.sql", "_lf_d06_live_validation_v1.sql",
@@ -1118,6 +1121,24 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                     print("SALY_MODULE_CONTEXT_PG17_PASS", flush=True)
                 finally:
                     psql(name, f"DROP DATABASE {db}")
+                continue
+            if path.name.endswith("_lf_saly_ad_piece_context_v1.sql"):
+                # Real predecessor, real candidate, and the module cases again on top of the candidate.
+                predecessor, = MIG.glob("*_lf_saly_module_context_v1.sql")
+                module_setup, module_cases = (HERE / "saly_module_context_pg17.sql").read_text().split("-- CANDIDATE")
+                setup, cases = (HERE / "saly_ad_piece_context_pg17.sql").read_text().split("-- CANDIDATE")
+                for label, checks in (("AD_PIECE", cases), ("MODULE_REGRESSION", module_cases)):
+                    db = "ad_piece_" + uuid.uuid4().hex
+                    psql(name, f"CREATE DATABASE {db}")
+                    try:
+                        psql(name, module_setup, database=db)
+                        psql(name, predecessor.read_text(), database=db)
+                        psql(name, setup, database=db)
+                        psql(name, path.read_text(), database=db)
+                        psql(name, checks, database=db)
+                        print(f"SALY_AD_PIECE_CONTEXT_PG17_PASS {label}", flush=True)
+                    finally:
+                        psql(name, f"DROP DATABASE {db}")
                 continue
             if path.name.endswith("_lf_profile_revision_compatibility_v1.sql"):
                 # All preimages and the real guarded migration run in a fresh PG17 database.
