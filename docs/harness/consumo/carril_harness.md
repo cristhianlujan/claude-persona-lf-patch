@@ -1194,3 +1194,15 @@ El mismo lector resuelve el alcance `PIEZA_PUBLICITARIA` del negocio SALY, solo 
 El servidor no guarda la imagen. `artifact_identity` queda como `DECLARED_IN_SEALED_REQUEST_NOT_SERVER_VERIFIED`: quien ejecuta el perfil debe calcular el SHA-256 del archivo que mira y compararlo antes del juicio. `moment_state` conserva `NOT_DECLARED` o `PENDIENTE` cuando el momento falta o no está definido. Leer las fuentes con los lectores indicados antes del juicio. El contexto no aprueba la pieza ni da autoridad de cambio.
 
 Bloqueos: `BLOCK_SALY_AD_PIECE_SCOPE` (formato, ejecución o permiso de efecto), `BLOCK_SALY_AD_PIECE_MOMENT` (código no registrado) y `BLOCK_SALY_AD_PIECE_SOURCE_SET` (lista todas las fuentes ausentes). El límite de contexto sigue vigente.
+
+### D06 · Admisión con evidencia normativa (candidato en espera)
+
+**API** `public.lf_execution_admit_v1(p_execution_id text, p_facts jsonb)`. Conserva la respuesta y la autoridad existentes. El cliente no aporta hechos normativos, IDs del ledger ni decisiones.
+
+**Entrada y ciclo de vida.** Solo en la primera admisión sin adopción, el contrato activo único de plataforma declara `allowed.lifecycle.normative_binding.producer_capability`. Al menos un evento de la etapa capturada requiere salidas tipadas con resolutor vigente y contrato de paso fijado. El orquestador debe haber reservado al productor y a un actor EVIDENCE_LEDGER distinto, ambos en el mismo plan. Cada despacho identifica al productor en `dispatch_scope.producer_execution_id` y `producer_capability_code`. El orquestador conserva la responsabilidad de cerrar sus actores.
+
+**Salida.** La admisión vincula las dos capacidades mediante `fn_lf_capability_bind_from_orchestrator_v1` y relee versión y manifiesto. Guarda los dos recibos en `RULE_PACKAGE/GLOBAL → normative_reference_snapshot.normative_binding` antes de sellar el snapshot. Ante contexto cruzado, despacho ausente o binding fallido revierte la transacción. Corregir la reserva y los despachos en origen. Repetir una admisión fijada devuelve sus pines. Reversión por Train restaurando la definición previa de admisión sin borrar evidencia.
+
+**Límite comprobado al 22 de diciembre.** Ningún contrato activo declara la vinculación. De 43 reglas FIJA globales vigentes, 42 son UNBOUND. VERSIONED_CONTRACT_BOUNDARY v3 exige hechos en E4 para PRODUCE y COMPLETE. Los 568 recibos fueron ENTER o RETRY. El resolutor de modo sin efectos exige un contrato que declare explícitamente su alcance. El perfil carece de esas declaraciones y de predecesor. El criterio global del Núcleo conserva UNDETERMINED cuando quedan reglas sin resolver y no se encontró violación. No usar ausencia de evidencia como cumplimiento.
+
+**Pruebas pendientes de integración.** Primera admisión completa con dos despachos auténticos, rechazo de plan cruzado sin persistencia parcial, reanudación con pines idénticos y prueba de VIOLATION → D07 → reintento en el mismo ID. Esta entrega no activa contratos ni cambia el registrador.
