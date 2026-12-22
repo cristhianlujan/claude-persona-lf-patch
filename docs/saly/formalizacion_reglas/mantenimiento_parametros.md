@@ -1,6 +1,6 @@
 # SALY · Mantenimiento de parámetros
 
-Corte 22/12/2026. Propuesta documental. Sin efectos. El proceso es un borrador manual pendiente de corrida propia de Procesos y juicio.
+Corte 22/12/2026. Propuesta documental. Sin efectos. El diagnóstico de Procesos y su recibo se detallan al final.
 
 ## Fuentes y alcance
 
@@ -123,3 +123,49 @@ order by 1,2,5;
 select regla,version,autoridad,descripcion,estado from saly.nucleo_regla_versiones
 where regla ~ '^SALY-(ONB-030|MAB-009|TES-0(56|58|7[4567]|96))$';
 ```
+
+
+## Resultado de Procesos · 22/12/2026
+
+SALY · ACT-0001 → [BEGIN](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6687) → [RAW](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6689) → [V3](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6690). El Harness registró 11/11, COMPLETED y recibo terminal READY. G05 del diagnóstico y juez V3 en el mismo contexto con PASS. Sin escritura de negocio ni promoción.
+
+Ejecución `EXEC-PROFILE-GATE2-A833158570D5BA9A8247AD16` · [recibo del juez](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/51080974513).
+
+SHA-256 del recibo terminal `b574aea60a1f6978a8bebfb9e378ff5f71fb6560e2180cc3b7ec7c485b2b2634`.
+
+**Dictamen funcional · RETURN_TO_ORCHESTRATOR**. Faltan revisor y publicador, alcance de tarifas y gastos, recibo histórico, padre del módulo y fecha para operaciones en curso. Devolver al orquestador sin alta.
+
+En saly.config_global el corte del 22/12/2026 muestra MAX_REAPERTURAS y RETENCION_EVIDENCIA_ANIOS en TESORERIA y dos temporizadores en MOTOR_ABONOS. Se consulta por clave, ámbito e inicio. No se prueba editor, catálogo de tarifas ni auditoría de actor y motivo. Fuente documental candidata #6610 @7f6476de97f1c45212ba75068c6ac5e4b12b12f6 (docs/saly/formalizacion_reglas/mantenimiento_parametros.md). El lector de contexto de SALY Administración Mantenimiento de parámetros indica AMBIGUOUS_SUBJECT / BLOCK_ASSET_NOT_FOUND. No se acredita un módulo operativo ni se altera el alcance.
+
+Usar inventario y versiones existentes. Las referencias candidatas SALY-MAB-009, TES-058, TES-096 y ONB-030 delimitan permisos y consumo. PAR-001 y PAR-002 son controles propuestos.
+
+### Rutas propuestas para revisión
+
+|Desde|Condición|Destino|Ruta|
+|---|---|---|---|
+|CONSULTA|Petición de cambio|PERMISO|Normal|
+|CONSULTA|Solo consulta, sin propuesta ni efecto|FIN_CONSULTA|Normal|
+|PERMISO|Permiso explícito de edición en el ámbito|BORRADOR|Normal|
+|PERMISO|Sin autorización exacta|OBSERVADO|Excepción|
+|BORRADOR|Solicitud presentada|VALIDAR|Normal|
+|VALIDAR|Sin defectos|REVISION|Normal|
+|VALIDAR|Tipo, unidad, rango, autoridad, base o inicio inválido o sin evidencia|RECARGAR|Excepción|
+|RECARGAR|Corrección con base actual y evidencia nueva|BORRADOR|Normal|
+|RECARGAR|Sin corrección o abandono|OBSERVADO|Excepción|
+|REVISION|Aprobación acreditada sin publicación comprobable|PENDIENTE|Normal|
+|REVISION|Aprobación y publicación futura acreditadas por separado|LECTURA|Normal|
+|REVISION|Rechazo, autoridad o fecha aplicable incierta|OBSERVADO|Excepción|
+|LECTURA|Coincidencia completa, si el inicio es futuro mantener versión vigente|VERIFICADO|Normal|
+|LECTURA|Diferencia, timeout o prueba incompleta|OBSERVADO|Excepción|
+
+### Verificación propuesta, sin ejecución de negocio
+
+- Administrador habilitado y base vigente → Elevar al revisor sin activar.
+- Consulta intenta editar → Denegar.
+- Base obsoleta e inicio repetido → Informar ambos motivos y recargar.
+- Vigencia futura → Conservar versión aplicable previa.
+- Timeout de lectura → Aislar y verificar sin repetir publicación.
+- Reapertura al máximo de TES-096 → Bloquear, bajo el máximo seguir validando.
+- Sin IA → Mantener validación y juicio humano.
+
+Si la lectura difiere, aislar la operación, conservar referencia previa y solicitar rectificación con nueva fecha al responsable habilitado.
