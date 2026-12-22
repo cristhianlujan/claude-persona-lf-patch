@@ -347,6 +347,7 @@ def replay(state):
     if chosen is not None:
         from saly_creative_situations_v1 import accept_headline_from_situation
         accept_headline_from_situation(a["copy_response"]["copy"]["headline"], chosen, sit_bank)
+        _sit()["check_text_load"](a["copy_response"]["copy"])
     if state["schema"] == OFFICIAL_STATE:
         check_official_copy(identity.get("company"), a["copy_response"])
         check_commission_shown(identity.get("company"), a["copy_response"]["copy"])
@@ -356,6 +357,8 @@ def replay(state):
     reviewed = accept_language_review(lr, a["language_review_response"])
     require(a["language_review_response"]["verdict"] != "RETURN_TO_COPY", "P5_RETURNED_TO_COPY")
     check_commission_shown(identity.get("company"), a["language_review_response"]["copy"])
+    if chosen is not None:
+        _sit()["check_text_load"](a["language_review_response"]["copy"])
     sr = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"),
                          identity.get("situation_bank"))
     if "strategy_response" not in a:
@@ -390,7 +393,9 @@ def replay(state):
         if "review_response" not in row:
             pending = review_blueprint_cycle(art, strategy, identity, history, specialized=True)
             return {"stage": "SPECIALIZED_REVIEW", "attempt": i + 1,
-                    "request": pending["payload"]["review_request"], **sit_extra("SPECIALIZED_REVIEW")}
+                    "request": pending["payload"]["review_request"], **sit_extra("SPECIALIZED_REVIEW"),
+                    **({"measured_load": _sit()["measured_load"](row["art_response"], a["language_review_response"]["copy"])}
+                       if chosen is not None else {})}
         if chosen is not None:
             _sit()["check_review_is_about_this_plan"](
                 row["review_response"], row["art_response"], a["language_review_response"]["copy"])

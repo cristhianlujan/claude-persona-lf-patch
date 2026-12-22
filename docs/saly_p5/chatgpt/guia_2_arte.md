@@ -425,7 +425,10 @@ La pieza es un anuncio, no una diapositiva. El código rechaza el plano, antes d
 - la escena queda como franja o bloque aparte: el titular, el cuerpo o la acción debe ir sobre la escena o a su lado;
 - logo, textos y botón van todos centrados en el mismo eje;
 - el logo queda a menos de un cuarto de su alto del texto o botón más cercano;
-- la escena no muestra lo que el territorio prometió en image_adds.
+- la escena no muestra lo que el territorio prometió en image_adds;
+- algún texto fuera del titular pasa del 55 % del tamaño del titular: solo hay un dominante;
+- el logo ocupa más del 15 % del ancho de la pieza: firma, no compite;
+- la escena lleva ropa u objetos grandes en verde: compiten con el botón y el logo.
 El texto sobre la foto se apoya en una zona tranquila de la propia escena, nunca en una franja blanca ni en un desvanecido a blanco.
 
 Compara escala relativa de titular, apoyo, CTA, firma, condición, foto y acentos; explica si el espacio negativo y la forma de marca sirven al concepto. Separa densidad verbal, visual y cromática. Los colores se seleccionan por función en el DS anclado: lima adicional preferente cuando aporta, no obligatorio ni reemplazo de verde oficial; secundarios según servicio. No impongas cuotas. Prueba negativa: una foto continua con logo, columna de texto, CTA y curva puede seguir pareciendo una diapositiva si los pesos compiten.

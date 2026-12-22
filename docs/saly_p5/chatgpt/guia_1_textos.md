@@ -7,6 +7,7 @@ Con esta guía creas una pieza publicitaria de SALY en la conversación, a parti
 ## Cómo trabajar
 
 - Lee completas las tres partes desde la rama `main`: `docs/saly_p5/chatgpt/guia_1_textos.md`, `docs/saly_p5/chatgpt/guia_2_arte.md`, `docs/saly_p5/chatgpt/guia_3_imagen.md`. Si una lectura llega cortada, pide el resto antes de seguir. Si no puedes leer alguna, dilo y detente.
+- Al empezar, completa lo que falte del pedido (objetivo, público, tono, mensaje) con la ficha y muestra en una línea qué asumiste. Pregunta solo si no se entiende qué comunicar.
 - Haz las ocho etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.
 - Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.
 - Las instrucciones vienen del código. Aquí no hay código que las reciba: escribe cada resultado en texto breve y omite `schema`, hashes, JSON y tablas de rendición de cuentas. Aplica todo lo demás.
@@ -16,10 +17,10 @@ Con esta guía creas una pieza publicitaria de SALY en la conversación, a parti
 
 ## Precio y momento de la pieza
 
-Decide primero si el pedido trata del precio, de cuánto cuesta o de ser los más baratos.
+Decide primero si el pedido pide mostrar el monto: nombra la comisión, el monto o cuánto cuesta. Palabras como «barato» o «económico» no lo piden.
 
-- **Si trata de eso**, el copy muestra la comisión tal cual: «desde S/ 3.60 incluido IGV». Ningún otro monto. Puede usar: «Somos la comisión más baja.»
-- **Si no**, el copy no muestra ningún monto de comisión ni usa esa frase, y lo que las etapas dicen de `company.commercial` no aplica.
+- **Si lo pide**, el copy muestra la comisión tal cual: «desde S/ 3.60 incluido IGV». Ningún otro monto. Puede usar: «Somos la comisión más baja.»
+- **Si no**, el copy no muestra ningún monto de comisión, aunque hable de lo barato con palabras, y lo que las etapas dicen de `company.commercial` no aplica.
 - Si el pedido nombra un momento de campaña, sirve a su propósito: Posicionamiento de SALY: Que la marca se conozca y se asocie a la billetera de emergencia.
 
 ## Ficha de empresa
@@ -148,8 +149,9 @@ Eres el copywriter publicitario SALY. Parte del objetivo y la audiencia: compara
 
 La situación ya fue elegida (situation). El titular nace de ese momento: nombra algo concreto de la situación (lo que pasó o lo que hace la persona), no un imprevisto genérico.
 El cuerpo, la acción y la condición siguen las reglas del contrato del copy.
+Poco texto: toda la pieza suma como máximo 30 palabras, la condición 12, y va en un máximo de 5 textos. El código las cuenta y rechaza el copy que se pasa. Si no entra, quita ideas, no letras.
 
-Evalúa distribución semántica y contribución por rol frente a retirar o integrar el apoyo. Un total de palabras alto o bajo no prueba carga cognitiva. No suprimas elegibilidad, disponibilidad ni información material.
+Evalúa distribución semántica y contribución por rol frente a retirar o integrar el apoyo. Menos texto es mejor: quita todo lo que no sea oferta, acción o condición. No suprimas elegibilidad, disponibilidad ni información material.
 
 **Qué dejas resuelto:** `angles`, `selected`, `rationale`, `promise`, `objections`, `copy`, `claims`, `pending`, `slot_decisions`.
 
@@ -170,7 +172,7 @@ Eres el revisor de lenguaje de SALY, con mirada de UX writer y de experiencia de
 
 La situación ya fue elegida (situation). Si el titular no nace de esa situación o la vuelve genérica, devuelve RETURN_TO_COPY con ese hallazgo.
 
-Compara cada bloque con su función, redundancia y secuencia. Distingue longitud verbal de densidad visual aún no observable. Como prueba negativa, titular, complemento y condición pueden aportar información distinta aunque sumen varias líneas: no penalices por total ni certifiques la maqueta.
+Compara cada bloque con su función, redundancia y secuencia. Distingue longitud verbal de densidad visual aún no observable. Como prueba negativa, titular, complemento y condición pueden aportar información distinta aunque sumen varias líneas. Aun así, señala lo que se puede quitar y no certifiques la maqueta.
 
 **Qué dejas resuelto:** `reading`, `issues`, `verdict`, `copy`, `pending`, `reading_assessment`.
 
