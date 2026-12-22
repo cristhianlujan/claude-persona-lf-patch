@@ -37,7 +37,7 @@ Decide primero si el pedido pide mostrar el monto: nombra la comisión, el monto
 - No presentar SALY Rewards como un premio por usar más: premia la buena conducta financiera.
 - No mencionar en piezas públicas el cerca de 10% anual que gana la empresa con SALY Financiamiento: es información de venta B2B que se entrega aparte, de forma exclusiva a la empresa.
 - No usar en piezas públicas los nombres internos del sistema: STEPS, INSTANT ni One-Shot (semanal, mensual o monto fijo). Usar solo el nombre comercial de cada modalidad.
-- No mostrar montos de comisión fuera de las piezas de precio o del concepto de los más baratos. En ellas, solo el mínimo vigente, con la palabra desde e incluido IGV. No presentar la tabla actual como completa ni su último tramo como tope.
+- No mostrar montos de comisión, salvo que el pedido pida el monto. En ese caso, solo el mínimo vigente, con la palabra desde e incluido IGV. No presentar la tabla actual como completa ni su último tramo como tope.
 - No decir «sin intereses»: SALY cobra comisión.
 - No decir «sin trámites»: primero la empresa tiene que firmar el convenio con SALY.
 
