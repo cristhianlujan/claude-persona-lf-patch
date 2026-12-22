@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-native-receipt-reader-v1",
+  "paths": {
+    "scripts/lf_profile_native_resume.py": "SERVICE_RUNTIME",
+    "scripts/lf_profile_native_context.py": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_native_receipt_reader.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-native-receipt-reader-v1.json": "CHANGESET_MANIFEST"
+  }
+}

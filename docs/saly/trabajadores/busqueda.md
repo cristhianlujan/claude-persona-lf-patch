@@ -12,17 +12,19 @@ Lectura de saly.nucleo_regla_versiones por código y versión. Reutilizar estas 
 
 - SALY-CMO-004 v2 · CANDIDATA · CMO-DEC-20261201. CMO no modifica tipo/número documental, nombres, apellidos, nacimiento, contacto validado ni datos bancarios del colaborador. La empresa mantiene exclusivamente campos laborales y económicos autorizados por esquema versionado; en discrepancia consume ONB-004/028 y conserva historial. Bloquear cualquier intento de alterar los campos excluidos. Binding pendiente.
 - SALY-CMO-026 v2 · CANDIDATA · D-23. Portal dispone de carga individual, mantenimiento y baja masiva e individual con variantes como la carga; detalle fuera de alcance. Definición de negocio; binding runtime pendiente. La existencia de estos canales no autoriza dar de baja ni reactivar en la carga de altas.
-- SALY-ONB-031 v1 · CANDIDATA · ONB-20261130-FINAL. Baja no inicia por sí misma; consumir autorización RRHH, canales 013, MAKER/CHECKER 014/015 y estado activo elegible 010. Rechazo previo requiere resolución acreditada y autoridad; no levantar seguridad ni habilitar por mera carga.
+- SALY-ONB-031 v2 · CANDIDATA · Baja no inicia por sí misma; consumir autorización RRHH, canales 013, MAKER/CHECKER 014/015 y estado activo elegible 010. Rechazo previo requiere resolución acreditada y autoridad; no levantar seguridad ni habilitar por mera carga. La autorización de reactivación no elude la nueva evidencia contractual de ONB-016.
 
 Contraste en repo con [vectores CMO](../../../sandbox/lf_contract_gate_test/nucleo_ci/saly_nucleo_carga_masiva_vectores_v1.json) y [ONB](../../../sandbox/lf_contract_gate_test/nucleo_ci/saly_nucleo_onboarding_vectores_v1.json). En saly.nucleo_nodos existen EMPRESAS y CARGA_MASIVA. No se acreditó pantalla propia, tabla operativa de trabajadores ni función de este flujo en el esquema saly. Una definición candidata no prueba ejecución.
 
 ## TO-BE propuesto
 
-Delimitar empresa y permiso acreditado → consultar criterio permitido → mostrar coincidencias autorizadas o resultado vacío → seleccionar vínculo sin cambiarlo.
+Propuesta por validar. Delimitar empresa y permiso acreditado → consultar criterio permitido → mostrar coincidencias autorizadas o resultado vacío → seleccionar vínculo sin cambiarlo.
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
 
-### Recorrido evaluado
+### Recorrido revisado tras la auditoría
+
+El recibo, el SHA y la medición del paso 50 corresponden al [mapa anterior](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/38f02e96c46ccfe651ee5b28611f53da99415cbe/docs/saly/trabajadores/busqueda.md). Esta revisión documental conserva la numeración. No se volvió a ejecutar el perfil.
 
 Una consulta válida sin coincidencias termina correctamente sin seleccionar un vínculo. APROBADO se refiere a la consulta, no al trabajador.
 
@@ -30,22 +32,26 @@ Una consulta válida sin coincidencias termina correctamente sin seleccionar un 
 |---|---|---|
 | VALIDAR | Empresa, autoridad, identidad o datos insuficientes o caso indefinido. Corregir o acreditar. Acumular los motivos y acciones de corrección. | RECHAZADO |
 | START | Recibir datos y evidencia sin alterar el vínculo | VALIDAR |
-| CONSULTAR | Resultado incierto o ámbito no verificable. Verificar autorización y repetir consulta. Acumular los motivos y acciones de corrección. | RECHAZADO |
-| VALIDAR | Permiso y ámbito de lectura acreditados, criterio admitido | CONSULTAR |
-| CONSULTAR | Cero coincidencias verificadas | SIN_COINCIDENCIAS |
-| SIN_COINCIDENCIAS | Mostrar resultado vacío y terminar sin selección | APROBADO |
-| CONSULTAR | Una o más coincidencias autorizadas | CON_COINCIDENCIAS |
-| CON_COINCIDENCIAS | Mostrar lista y permitir selección sin mutación | ELEGIR |
-| ELEGIR | Selección ajena al conjunto autorizado. Restablecer consulta. Acumular los motivos y acciones de corrección. | RECHAZADO |
-| ELEGIR | Se elige un vínculo autorizado | SELECCIONAR |
-| SELECCIONAR | Mostrar ficha en modo lectura | APROBADO |
-| ELEGIR | El usuario cierra sin seleccionar. Sin cambios. | APROBADO |
+| CONSULTAR | Propuesta sin validar. Resultado incierto o ámbito no verificable. Verificar autorización y repetir consulta. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| VALIDAR | Propuesta sin validar. Permiso y ámbito de lectura acreditados, criterio admitido | CONSULTAR |
+| CONSULTAR | Propuesta sin validar. Cero coincidencias verificadas | SIN_COINCIDENCIAS |
+| SIN_COINCIDENCIAS | Propuesta sin validar. Mostrar resultado vacío y terminar sin selección | APROBADO |
+| CONSULTAR | Propuesta sin validar. Una o más coincidencias autorizadas | CON_COINCIDENCIAS |
+| CON_COINCIDENCIAS | Propuesta sin validar. Mostrar lista y permitir selección sin mutación | ELEGIR |
+| ELEGIR | Propuesta sin validar. Selección ajena al conjunto autorizado. Restablecer consulta. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| ELEGIR | Propuesta sin validar. Se elige un vínculo autorizado | SELECCIONAR |
+| SELECCIONAR | Propuesta sin validar. Mostrar ficha en modo lectura | APROBADO |
+| ELEGIR | Propuesta sin validar. El usuario cierra sin seleccionar. Sin cambios. | APROBADO |
 
 Las actividades no son estados del registro. Las únicas salidas terminales son APROBADO y RECHAZADO.
 
-### Verificación de rutas
+**Solo 1–2 tienen sustento en el recuento de Calidad.** Las filas 3–12 son hipótesis de diseño, incluidos los ejemplos inferiores. Si falta definición, rechazar con todos los motivos. La [adenda D-23 §8](https://drive.google.com/open?id=1hXEEO2BoPpCdvVlrhwuVn3mLs16OBOeG) acredita empleados cargados y estados en Administración. No define el buscador, sus permisos ni sus salidas.
 
-[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). **Autoauditoría T05 ⑤ · 6/6** sobre el paso 50 persistido. 9 nodos y 12/12 aristas cotejadas por origen, condición y destino.
+**Salida transversal omitida en la fila 9**. Desde cualquier punto, incluida una ficha autorizada, intento de escritura → RECHAZADO con todos los motivos, sin cambios y con remisión al canal correspondiente (SALY-TRA-005 v1, candidata). La selección ajena es otra hipótesis. La salida transversal se documenta aparte y no aumenta el denominador.
+
+### Verificación histórica y escenarios de la revisión
+
+[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). **Medición estructural histórica T05 ⑤ · 6/6** sobre el paso 50 persistido. 9 nodos y 12/12 aristas cotejadas por origen, condición y destino.
 
 Un conjunto vacío termina sin seleccionar. Solo una lista con coincidencias conduce a la selección opcional. No se infieren permisos de CMO-004/026.
 

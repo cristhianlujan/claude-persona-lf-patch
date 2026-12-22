@@ -16,7 +16,7 @@ Lectura de saly.nucleo_regla_versiones por código y versión. Reutilizar estas 
 - SALY-TES-065 v1 · CANDIDATA · D-04. Si el abono en tránsito ya salió, cerrar la transacción y conservar el tratamiento de baja y conciliación según corresponda. Esto no autoriza por sí solo el cierre con usuario ya de baja fuera de reconciliación. El cierre de la transacción en tránsito no elimina la obligación de reabrir por abono menor según SALY-TES-039; no amplía la excepción de baja.
 - SALY-TES-066 v1 · CANDIDATA · D-04. Si el adelanto todavía no se abonó, se cancela, se notifica al usuario y se realiza la baja.
 - SALY-TES-067 v1 · CANDIDATA · D-04. Si el adelanto ya se abonó, se realiza la baja y el adelanto permanece vigente para conciliación.
-- SALY-TES-087 v2 · CANDIDATA · D-39. Bloquear cierre de solicitud con usuario de baja salvo reconciliación de abono realizado pero rechazado (D-04) o complemento de abono menor ya realizado según TES-099 (D-39); no habilitar nuevos adelantos.
+- SALY-TES-087 v3 · PUBLICADA · Bloquear cierre de solicitud con usuario de baja salvo reconciliación de abono realizado pero rechazado (D-04) o complemento de abono menor ya realizado según TES-099 (D-39); no habilitar nuevos adelantos. La baja no permite cerrar solicitudes ajenas a las excepciones expresas.
 - SALY-TES-088 v1 · CANDIDATA · D-04. En el flujo excepcional de reconciliación se contempla alta temporal por abono después del cierre y baja automática nuevamente, con registro de toda la secuencia.
 - SALY-TES-099 v1 · CANDIDATA · D-39. Completar la diferencia de un abono menor aun si el trabajador está de baja, según TES-039, sin revertir ni sustituir el original. La excepción se limita al complemento de un abono ya efectuado; no habilita nuevos adelantos.
 
@@ -28,7 +28,9 @@ Confirmar autorización y fecha → distinguir abono. Sin abono cancelar y notif
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
 
-### Recorrido evaluado
+### Recorrido revisado tras la auditoría
+
+El recibo, el SHA y la medición del paso 50 corresponden al [mapa anterior](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/38f02e96c46ccfe651ee5b28611f53da99415cbe/docs/saly/trabajadores/baja_individual.md). Esta revisión documental conserva la numeración. No se volvió a ejecutar el perfil.
 
 El momento de la salida de fondos determina el tratamiento. Una vez cerrado el vínculo solo aplican las dos excepciones documentadas.
 
@@ -37,8 +39,8 @@ El momento de la salida de fondos determina el tratamiento. Una vez cerrado el v
 | VALIDAR | Empresa, autoridad, identidad o datos insuficientes o caso indefinido. Corregir o acreditar. Acumular los motivos y acciones de corrección. | RECHAZADO |
 | START | Recibir datos y evidencia sin alterar el vínculo | VALIDAR |
 | VALIDAR | Baja autorizada con fecha efectiva y vínculo aún activo | ABONO |
-| POST_BAJA | Cierre ordinario o nuevo adelanto tras baja. Bloquear y exigir evidencia de excepción. Acumular los motivos y acciones de corrección. | RECHAZADO |
-| VALIDAR | Vínculo ya de baja y solicitud de cierre excepcional | POST_BAJA |
+| POST_BAJA | Nuevo adelanto o cierre fuera de las dos excepciones acreditadas. Bloquear, detallar todos los motivos y remitir solo los abonos excepcionales a conciliación o complemento. | RECHAZADO |
+| VALIDAR | Vínculo ya de baja y solicitud de cierre, conciliación, complemento o nuevo adelanto. Clasificar sin exigir excepción previa. | POST_BAJA |
 | POST_BAJA | Abono realizado pero rechazado acreditado, D-04 y TES-088 | RECONCILIAR |
 | RECONCILIAR | Reconciliar. Si procede alta temporal por abono posterior al cierre, registrar secuencia y volver a dar de baja automáticamente | APROBADO |
 | POST_BAJA | Abono menor acreditado según TES-099 | COMPLEMENTAR |
@@ -55,11 +57,13 @@ El momento de la salida de fondos determina el tratamiento. Una vez cerrado el v
 
 Las actividades no son estados del registro. Las únicas salidas terminales son APROBADO y RECHAZADO.
 
-### Verificación de rutas
+Prueba de recorrido con TES-087 v3 en saly.nucleo_regla_versiones. Cierre ordinario o adelanto nuevo → 2, 5, 4. Solo un abono ya realizado y rechazado sigue 6–7 o uno menor sigue 8–9. Ninguna excepción permite un adelanto nuevo.
 
-[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). **Autoauditoría T05 ⑤ · 6/6** sobre el paso 50 persistido. 12 nodos y 18/18 aristas cotejadas por origen, condición y destino.
+### Verificación histórica y escenarios de la revisión
 
-TES-065/066/067 separan tránsito, falta de abono y deuda conciliable. TES-087 v2 distingue reconciliación excepcional del complemento TES-099.
+[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). **Medición estructural histórica T05 ⑤ · 6/6** sobre el paso 50 persistido. 12 nodos y 18/18 aristas cotejadas por origen, condición y destino.
+
+TES-065/066/067 separan tránsito, falta de abono y deuda conciliable. TES-087 v3 distingue reconciliación excepcional del complemento TES-099.
 
 Se verificaron fuentes y límites del AS-IS, candidata con acción correctiva, dos terminales con motivos acumulados, conectividad desde el inicio hasta una salida, decisiones enlazadas con rechazo por defecto y rutas diferenciadas. Los escenarios de negocio son propuestas sin ejecución productiva.
 

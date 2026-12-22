@@ -15,7 +15,7 @@ Lectura de saly.nucleo_regla_versiones por código y versión. Reutilizar estas 
 - SALY-ONB-014 v1 · CANDIDATA · ONB-20261125. Enviar reactivación a CHECKER. Bloquear incumplimiento descrito por el hecho lógico; binding runtime pendiente.
 - SALY-ONB-015 v1 · CANDIDATA · ONB-20261125. Autoaprobar reactivación iniciada por CHECKER. Bloquear incumplimiento descrito por el hecho lógico; binding runtime pendiente.
 - SALY-ONB-016 v1 · CANDIDATA · ONB-20261130-FINAL. Reactivación RRHH autorizada tras término contractual exige onboarding aplicable, contrato y autorización de descuento independientes nuevos y firma nueva. Preservar anterior cerrado, no duplicar identidad ni habilitar transacciones automáticamente.
-- SALY-ONB-031 v1 · CANDIDATA · ONB-20261130-FINAL. Baja no inicia por sí misma; consumir autorización RRHH, canales 013, MAKER/CHECKER 014/015 y estado activo elegible 010. Rechazo previo requiere resolución acreditada y autoridad; no levantar seguridad ni habilitar por mera carga.
+- SALY-ONB-031 v2 · CANDIDATA · Baja no inicia por sí misma; consumir autorización RRHH, canales 013, MAKER/CHECKER 014/015 y estado activo elegible 010. Rechazo previo requiere resolución acreditada y autoridad; no levantar seguridad ni habilitar por mera carga. La autorización de reactivación no elude la nueva evidencia contractual de ONB-016.
 
 Contraste en repo con [vectores CMO](../../../sandbox/lf_contract_gate_test/nucleo_ci/saly_nucleo_carga_masiva_vectores_v1.json) y [ONB](../../../sandbox/lf_contract_gate_test/nucleo_ci/saly_nucleo_onboarding_vectores_v1.json). En saly.nucleo_nodos existen EMPRESAS y CARGA_MASIVA. No se acreditó pantalla propia, tabla operativa de trabajadores ni función de este flujo en el esquema saly. Una definición candidata no prueba ejecución.
 
@@ -25,7 +25,9 @@ Identificar empresa y documento → distinguir nuevo, activo o baja → validar 
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
 
-### Recorrido evaluado
+### Recorrido revisado tras la auditoría
+
+El recibo, el SHA y la medición del paso 50 corresponden al [mapa anterior](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/38f02e96c46ccfe651ee5b28611f53da99415cbe/docs/saly/trabajadores/alta_individual.md). Esta revisión documental conserva la numeración. No se volvió a ejecutar el perfil.
 
 La confirmación expresa de alta nueva es distinta de la autoaprobación de una reactivación.
 
@@ -34,15 +36,15 @@ La confirmación expresa de alta nueva es distinta de la autoaprobación de una 
 | VALIDAR | Empresa, autoridad, identidad o datos insuficientes o caso indefinido. Corregir o acreditar. Acumular los motivos y acciones de corrección. | RECHAZADO |
 | START | Recibir datos y evidencia sin alterar el vínculo | VALIDAR |
 | ALTA_NUEVA | Sin permiso o confirmación válida. Reunir evidencia. Acumular los motivos y acciones de corrección. | RECHAZADO |
-| VALIDAR | Nuevo elegible sin vínculo activo. Mismos campos que carga, sin banco, cuenta ni CCI. | ALTA_NUEVA |
+| VALIDAR | Identidad cierta y alta nueva elegible sin vínculo activo ni baja temporal excluyente en otra empresa. Mismos campos que carga, sin banco, cuenta ni CCI. | ALTA_NUEVA |
 | ALTA_NUEVA | Preparador con CHECKER confirma expresamente dentro de ventana | CONFIRMA_CHECKER |
 | CONFIRMA_CHECKER | Conservar preparación y confirmación como dos eventos | APROBADO |
 | ALTA_NUEVA | Solo MAKER y aprobación expresa por CHECKER de empresa | ALTA_MAKER |
 | ALTA_MAKER | Aplicar confirmación acreditada de alta nueva | APROBADO |
-| VALIDAR | Activo existente. No duplicar, dirigir a mantenimiento. | RECHAZADO |
+| VALIDAR | Activo propio duplicado → mantenimiento. Activo o baja temporal excluyente en otra empresa → bloquear sin identificarla. Informar todos los motivos y acciones. | RECHAZADO |
 | REACTIVAR | Rol no acreditado o rechazo anterior sin resolución. Acreditar autorización. Acumular los motivos y acciones de corrección. | RECHAZADO |
-| VALIDAR | Vínculo de baja, solicitud explícita por canal habilitado, RRHH, elegibilidad y resolución previa acreditadas. Sin reactivar por mera carga. | REACTIVAR |
-| REVISION_CHECKER | CHECKER deniega o falta evidencia de aprobación. Corregir y acreditar. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| VALIDAR | Baja propia identificada, solicitud explícita por canal habilitado, RRHH, elegibilidad y rechazo previo resuelto si aplica. Sin vínculo excluyente activo o temporal en otra empresa. | REACTIVAR |
+| REVISION_CHECKER | Denegación expresa o decisión final sin evidencia válida. Acreditar o corregir todos los motivos sin alterar el vínculo. | RECHAZADO |
 | REACTIVAR | MAKER inicia y remite a CHECKER según ONB-014 | REVISION_CHECKER |
 | REVISION_CHECKER | CHECKER aprueba expresamente la solicitud de MAKER | CONTRATO |
 | REACTIVAR | CHECKER inicia reactivación según ONB-015 | AUTO_CHECKER |
@@ -50,14 +52,18 @@ La confirmación expresa de alta nueva es distinta de la autoaprobación de una 
 | CONTRATO | Falta contrato, autorización de descuento o firma exigible. Renovar evidencia. Acumular los motivos y acciones de corrección. | RECHAZADO |
 | CONTRATO | Tras término contractual con onboarding aplicable, nuevo contrato, autorización independiente y firma nueva | NUEVO_VINCULO |
 | NUEVO_VINCULO | Preservar contrato cerrado sin duplicar identidad ni habilitar retiros | APROBADO |
-| CONTRATO | Sin término contractual y con elegibilidad y demás requisitos acreditados | VINCULO_ELEGIBLE |
-| VINCULO_ELEGIBLE | Conservar historia y restricciones de seguridad | APROBADO |
+| CONTRATO | Sin término acreditado y sin base para determinar el vínculo o el requisito contractual de Activar. Identificar la evidencia faltante. | VERIFICAR_FALTANTES |
+| VERIFICAR_FALTANTES | Caso indefinido. Conservar historia y restricciones, comunicar todos los motivos y exigir definición y evidencia antes de reintentar. | RECHAZADO |
 
 Las actividades no son estados del registro. Las únicas salidas terminales son APROBADO y RECHAZADO.
 
-### Verificación de rutas
+SALY-CMO-058 v2 y CMO-046 exigen verificar identidad y exclusividad en alta y reactivación. Revalidar antes de impactar con reserva atómica y evidencia en BD. Si hay conflicto o incertidumbre, aplicar la fila 1 solo al registro afectado, sin revelar la otra empresa. Es un requisito documental, no una implementación.
 
-[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). **Autoauditoría T05 ⑤ · 6/6** sobre el paso 50 persistido. 13 nodos y 21/21 aristas cotejadas por origen, condición y destino.
+[Adenda SALY v4.2 §8, D-23](https://drive.google.com/open?id=1hXEEO2BoPpCdvVlrhwuVn3mLs16OBOeG), 19:58 y 20:03. La solicitud de MAKER espera la decisión, sin dictamen intermedio del registro. Si no hay CHECKER, contactar a SALY. Alta individual o carga para reactivar exige nuevo onboarding, contrato y revalidación de identidad. La exigencia contractual del botón Activar queda abierta. ONB-016 cubre el término contractual y ONB-031 v2 no permite eludirlo. Las filas 20–21 aplican el rechazo por indefinición del dueño, sin inferir restitución.
+
+### Verificación histórica y escenarios de la revisión
+
+[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). **Medición estructural histórica T05 ⑤ · 6/6** sobre el paso 50 persistido. 13 nodos y 21/21 aristas cotejadas por origen, condición y destino.
 
 ONB-014 y ONB-015 separan MAKER con revisión de CHECKER de la autoaprobación por CHECKER. La confirmación expresa de alta nueva se resuelve en otra decisión.
 
@@ -69,7 +75,7 @@ Se verificaron fuentes y límites del AS-IS, candidata con acción correctiva, d
 | Solo MAKER y aprobación expresa por CHECKER de empresa | Aplicar confirmación acreditada de alta nueva |
 | CHECKER inicia reactivación según ONB-015 | Autoaprobar solo la reactivación iniciada por CHECKER |
 | Tras término contractual con onboarding aplicable, nuevo contrato, autorización independiente y firma nueva | Preservar contrato cerrado sin duplicar identidad ni habilitar retiros |
-| Sin término contractual y con elegibilidad y demás requisitos acreditados | Conservar historia y restricciones de seguridad |
+| Activar sin base contractual definida | RECHAZADO con motivos, sin restablecer vínculo |
 | MAKER sin conformidad CHECKER | RECHAZADO sin reactivar |
 
 ## Candidata para R2 · SALY-TRA-001
@@ -162,7 +168,7 @@ La diferencia de canal se limita a capturar una ficha en vez de subir un archivo
 - Alta individual — nuevo válido → aprobar alta | baja sin autorización y rechazo sin resolver → rechazar por ambos motivos | activo existente → evitar duplicado
 - Mantenimiento y reactivación — contacto ya validado → rechazar edición y derivar a Onboarding | DNI incorrecto → baja y alta correcta | edición que reactiva y altera DNI → devolver ambos motivos
 - Baja individual — sin abono → cancelar y notificar | abonado → conservar deuda | abono menor → completar diferencia sin nuevo adelanto | falta fecha y estado de abono → ambos motivos
-- Baja masiva — baja autorizada + actualización en cualquier orden → prevalece baja | lote validado por otro rol → aprobación | OPERADOR_INTEGRAL → no derivar por esa causa
+- Baja masiva — baja autorizada + actualización en cualquier orden → prevalece baja | lote validado por otro rol → aprobación | OPERADOR_INTEGRAL por sí solo → sin permiso automático de impacto
 - Búsqueda — consulta autorizada → lectura sin cambio | consulta que reactiva → rechazo | ámbito no acreditado → rechazo sin exponer datos
 
 Fuentes por recuperar — texto primario de CONF-02 y HOME-D07. Ejemplos de impacto: validación de contacto en alta y visibilidad del inicio tras baja. No se atribuyen decisiones sin evidencia.

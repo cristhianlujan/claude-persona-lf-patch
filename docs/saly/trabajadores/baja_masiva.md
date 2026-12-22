@@ -24,7 +24,9 @@ Identificar filas → validar todas las causas por fila → separar resultado de
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
 
-### Recorrido evaluado
+### Recorrido revisado tras la auditoría
+
+El recibo, el SHA y la medición del paso 50 corresponden al [mapa anterior](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/38f02e96c46ccfe651ee5b28611f53da99415cbe/docs/saly/trabajadores/baja_masiva.md). Esta revisión documental conserva la numeración. No se volvió a ejecutar el perfil.
 
 La autorización del lote no sustituye el tratamiento individual del abono. Un fallo de autorización impide aplicar el lote sin recalificar las filas.
 
@@ -32,11 +34,11 @@ La autorización del lote no sustituye el tratamiento individual del abono. Un f
 |---|---|---|
 | VALIDAR | Empresa, autoridad, identidad o datos insuficientes o caso indefinido. Corregir o acreditar. Acumular los motivos y acciones de corrección. | RECHAZADO |
 | START | Recibir datos y evidencia sin alterar el vínculo | VALIDAR |
-| LOTE | No hay autorización válida. No aplicar el lote. Corregir permisos sin cambiar dictámenes de fila. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| APROBACION_LOTE | Denegación expresa o decisión final sin recibo válido. Bloquear aplicación, comunicar todos los motivos y solicitar corrección sin recalificar filas. | RECHAZADO |
 | VALIDAR | Lote ya validado y canal propio de baja. La baja autorizada prevalece sobre actualización. | LOTE |
-| LOTE | Cargador sin OPERADOR ni OPERADOR_INTEGRAL y aprobación del lote acreditada | APROBACION_LOTE |
-| APROBACION_LOTE | Verificar el recibo de aprobación antes del impacto por vínculo | ABONO |
-| LOTE | OPERADOR u OPERADOR_INTEGRAL con autoridad verificada, sin derivación por esa causa | ABONO |
+| LOTE | Lote validado, cargador sin OPERADOR ni OPERADOR_INTEGRAL. Derivar antes de recibir decisión. | APROBACION_LOTE |
+| APROBACION_LOTE | Aprobación expresa acreditada para ese mismo lote y autoridad verificada. Comprobar el recibo antes del tratamiento por vínculo. | ABONO |
+| LOTE | Se intenta aplicar directamente con solo OPERADOR u OPERADOR_INTEGRAL. Sin autoridad SALY expresa, impedir impacto, informar motivos y exigir sustento sin recalificar filas. | RECHAZADO |
 | VALIDAR | Actualización masiva incompatible con baja autorizada. Preservar baja y rechazar la actualización. | RECHAZADO |
 | ABONO | Situación incierta. Conciliar evidencia de salida antes de reintentar. Acumular los motivos y acciones de corrección. | RECHAZADO |
 | ABONO | Adelanto pendiente sin salida de fondos, TES-066 | SIN_ABONO |
@@ -50,9 +52,11 @@ La autorización del lote no sustituye el tratamiento individual del abono. Un f
 
 Las actividades no son estados del registro. Las únicas salidas terminales son APROBADO y RECHAZADO.
 
-### Verificación de rutas
+Mandato del dueño SALY-A, 22/12/2026 01:16 Lima. «Lote ya validado cargado por alguien sin rol OPERADOR/OPERADOR_INTEGRAL pasa a aprobación». La espera ocurre en APROBACION_LOTE sin cambiar dictámenes. Las filas 3 y 7 rechazan la solicitud de aplicación, sin afectar filas validadas. La 7 sustituye el acceso directo por rechazo ante indefinición. Queda abierta la vía positiva para esos roles. Ni LF ni CMO-021/026 autorizan omitir la aprobación en baja.
 
-[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). **Autoauditoría T05 ⑤ · 6/6** sobre el paso 50 persistido. 11 nodos y 17/17 aristas cotejadas por origen, condición y destino.
+### Verificación histórica y escenarios de la revisión
+
+[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). **Medición estructural histórica T05 ⑤ · 6/6** sobre el paso 50 persistido. 11 nodos y 17/17 aristas cotejadas por origen, condición y destino.
 
 La autorización de lote precede al tratamiento por vínculo. Cancelar y notificar sin abono y conservar deuda con abono son rutas distintas.
 
@@ -60,7 +64,7 @@ Se verificaron fuentes y límites del AS-IS, candidata con acción correctiva, d
 
 | Caso | Resultado esperado |
 |---|---|
-| Cargador sin OPERADOR ni OPERADOR_INTEGRAL y aprobación del lote acreditada | Verificar el recibo de aprobación antes del impacto por vínculo |
+| Lote validado sin ambos roles y decisión pendiente | Derivar y esperar sin impacto. Solo salir por 3 o 6 al recibir decisión |
 | Adelanto pendiente sin salida de fondos, TES-066 | Cancelar, notificar al trabajador y realizar baja con historial |
 | Abono en tránsito con salida acreditada, TES-065 | Cerrar transacción en tránsito antes de baja y conservar conciliación y eventual reapertura |
 | Abono firme realizado, TES-067 | Realizar baja y mantener deuda vigente para conciliación |
@@ -76,7 +80,7 @@ Se verificaron fuentes y límites del AS-IS, candidata con acción correctiva, d
 - Casos de prueba propuestos
   - baja autorizada + actualización en cualquier orden → prevalece baja
   - lote validado por otro rol → aprobación
-  - OPERADOR_INTEGRAL → no derivar por esa causa
+  - OPERADOR_INTEGRAL por sí solo → sin permiso automático de impacto
 
 ## Catálogo candidato de #6588
 
