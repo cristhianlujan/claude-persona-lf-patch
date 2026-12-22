@@ -42,3 +42,9 @@ EKB pendiente por ESCRITURA_BASE_CONOCIMIENTO_LF y PRE_EKB_GATE con deduplicaci�
 
 - Error de evaluación propuesto PROFILE-MAP-EMPTY. Inferir cobertura por PASS oculta 0/16 filas al aceptar relato sin contraste estructurado. Comparar filas contra fuente y volver a medir tras corregir.
 - Práctica PROFILE-QUALITY-BOUND. Para evitar mezclar mandatos, fijar entrada, alcance, fuente y candidato. Repetir la prueba de integridad y comprobar nota nula ante deriva.
+
+## UI Architect · entrega focalizada
+
+El perfil compartido recibe una tarea de interfaz por negocio. Para una decisión focalizada o una especificación de producción, el paso 50 entrega `deliverable_created.component_tree` y `deliverable_created.states`. Cada fila de estado identifica un componente del árbol mediante `component_id`. El esquema comprueba la forma. En la revisión se contrasta la relación, el texto y las acciones con las fuentes del pedido. Si faltan insumos esenciales, conservar el retorno por insumos y distinguirlo de una especificación.
+
+Tras G05 y el paso 60, aplicar el juicio existente en el mismo contexto con las huellas del candidato y del alcance. Para una entrada exclusiva por Router, registrar `NOT_TESTED`, `not_applicable` y `applicability=ROUTER_ONLY` en los campos correspondientes. Verificar el paso 70 y el recibo terminal. Ante cancelación del transporte, releer el último paso y retomar su contrato con el mismo ID cuando la cola lo permita. No abrir otro BEGIN.
