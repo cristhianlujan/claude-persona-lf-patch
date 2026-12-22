@@ -3184,6 +3184,35 @@ class RecoveryLedgerPG17(unittest.TestCase):
                 return json.loads(result.stdout)
 
         first_name,command=open_container()
+        # Existing exit fixture, replayed through a transaction on the same isolated PG17.
+        sample=ExitGate("test_clean")
+        sample.setUp()
+        replay=subprocess.run(command+["-v","receipt="+json.dumps(sample.final)],input="""
+BEGIN;
+CREATE TEMP VIEW exit_sample AS SELECT :'receipt'::jsonb AS data;
+SELECT data FROM exit_sample;
+SAVEPOINT original;
+CREATE OR REPLACE TEMP VIEW exit_sample AS
+ SELECT jsonb_set(jsonb_set(jsonb_set(:'receipt'::jsonb,'{execution,lease,held}','true'),
+        '{contracts_consumed}','1'),'{attempts,0,identity_verifiable}','false') AS data;
+SELECT data FROM exit_sample;
+ROLLBACK TO original;
+SELECT data FROM exit_sample;
+ROLLBACK;
+""",capture_output=True,text=True,timeout=30,check=True)
+        original,altered,restored=map(json.loads,replay.stdout.splitlines())
+        sample.final=original
+        expected_exit=sample.verify()
+        sample.final=altered
+        with self.assertRaisesRegex(RuntimeError,"^NATIVE_TERMINAL_EXECUTION_NOT_CLOSED$") as err:
+            sample.verify()
+        self.assertEqual([x["domain"] for x in err.exception.failures],
+                         ["execution","contracts","step.0.contract"])
+        self.assertTrue(all(x["detail"]["action"] for x in err.exception.failures))
+        self.assertEqual(restored,original)
+        sample.final=restored
+        self.assertEqual(sample.verify(),expected_exit)
+        print("F12_EXIT_PG17 failures=3 rollback=identical authority=false",flush=True)
         first=Receiver(command,"first")
         first.repo="fixture/recovery"; first.branch="fixture-branch"
         first.pr_number=int(uuid.uuid4().int % 1_000_000)+1
