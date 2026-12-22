@@ -2330,8 +2330,8 @@ class P5RunTest(unittest.TestCase):
                 row["color_roles"] = ["cta", "on_cta"]
                 row["instruction"] = "Botón verde acción con texto blanco, forma propia y clara."
         # Boxes and sizes hold on the whole canvas: margins, phone size and text that fits.
-        boxes = {"logo": [72, 48, 240, 90], "body": [70, 1080, 450, 90], "action": [600, 1080, 416, 88],
-                 "helper": [70, 1210, 940, 76]}
+        boxes = {"logo": [72, 48, 240, 90], "body": [56, 1080, 450, 90], "action": [600, 1080, 416, 88],
+                 "helper": [56, 1210, 940, 76]}
         for row in art["layers"]:
             row["box"] = boxes.get(row["id"], row["box"])
             if row["id"] == "headline":
@@ -2344,10 +2344,10 @@ class P5RunTest(unittest.TestCase):
                                ("ADVERTISING_CTA", "Botón verde con texto blanco bajo la escena.")):
             art["advertising_facets"][name]["decision"] = decision
         texts = dict(texts, headline="Se acabó el gas a media olla", body="Pide tu adelanto antes del día de pago.",
-                     helper="Con convenio y sujeto a disponibilidad.")
+                     helper="Si tu empresa tiene convenio. Sujeto a disponibilidad.")
         a["LANGUAGE_REVIEW"]["reading_assessment"]["conditions_evidence"] = {
-            "eligibility": {"slot": "helper", "quote": "Con convenio"},
-            "availability": {"slot": "helper", "quote": "sujeto a disponibilidad"}}
+            "eligibility": {"slot": "helper", "quote": "Si tu empresa tiene convenio."},
+            "availability": {"slot": "helper", "quote": "Sujeto a disponibilidad."}}
         a["COPY"]["copy"] = copy.deepcopy(texts)
         a["LANGUAGE_REVIEW"]["copy"] = copy.deepcopy(texts)
         self.write_measures(a["SPECIALIZED_REVIEW"], art)
@@ -2393,11 +2393,11 @@ class P5RunTest(unittest.TestCase):
             ("Columna junto a la olla", "La olla y la hornilla caen a la derecha; la cena sigue y los textos bajan en columna a su lado.",
              "El titular se parte en más líneas.", {"scene": [0, 0, 1080, 1350], "focus": [600, 380, 420, 640], "logo": [64, 64, 154, 96],
              "headline": [64, 400, 440, 260], "emphasis": [64, 670, 440, 180], "body": [64, 880, 440, 130], "cta": [64, 1040, 416, 88],
-             "helper": [64, 1150, 440, 100]}),
+             "helper": [64, 1156, 440, 100]}),
             ("La válvula manda arriba", "Las manos sobre la válvula abren la pieza y el titular responde abajo, a la derecha del balón.",
-             "El beneficio se lee en segundo lugar.", {"scene": [0, 0, 1080, 1350], "focus": [120, 120, 500, 560], "logo": [860, 1210, 154, 90],
-             "headline": [380, 790, 636, 120], "emphasis": [380, 920, 636, 90], "body": [380, 1030, 636, 60], "cta": [600, 1105, 416, 88],
-             "helper": [300, 1220, 520, 76]})]
+             "El beneficio se lee en segundo lugar.", {"scene": [0, 0, 1080, 1350], "focus": [120, 120, 500, 560], "logo": [860, 64, 154, 90],
+             "headline": [380, 790, 636, 120], "emphasis": [380, 920, 636, 90], "body": [380, 1036, 636, 60], "cta": [600, 1126, 416, 88],
+             "helper": [496, 1240, 520, 66]})]
         a["LAYOUT_STUDY"] = {"schema": RESPONSE, "options": [dict(zip(("name", "born_from", "gives_up", "boxes"), o)) for o in options]}
         free = {o[0]: measures(o[3])["largest_free_pct"] for o in options}
         a["ART_BLUEPRINT"]["layout_choice"] = {
@@ -3046,6 +3046,65 @@ class P5RunTest(unittest.TestCase):
             image_adds=x["ART_EXPLORATION_V3"]["territories"][0]["image_adds"]), "SIT_TERRITORIES_SAME_SCENE")
         print("SALY_P5_PROPORTION_GATE: PASS; WHOLE_CANVAS_MEASURED; NO_IMAGE_SPENT")
 
+    def test_the_action_can_be_done_today(self):
+        """UX review, 22/12/2026: before the launch the button cannot ask for something that needs an account."""
+        import saly_creative_situations_v1 as sit
+        from saly_p5_executor_v1 import run_native_chat_session
+        a, texts = self.situation_fixture()
+        def session(request, cta):
+            answers, seen = copy.deepcopy(a), []
+            for key in ("COPY", "LANGUAGE_REVIEW"):
+                answers[key]["copy"]["cta"] = cta
+            next(l for l in answers["ART_BLUEPRINT"]["layers"] if l["kind"] == "cta")["text_layout"]["size_px"] = 30
+            answers["SPECIALIZED_REVIEW"] = json.loads(json.dumps(answers["SPECIALIZED_REVIEW"], ensure_ascii=False).replace("Conoce SALY", cta))
+            def consume(pending):
+                seen.append(pending)
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            out, _ = run_native_chat_session(request, consume_stage=consume, stop_before_image=True, situations=True)
+            return out, next(p for p in seen if p["stage"] == "COPY")
+        for cta in ("Revisa tu disponible", "Descarga la app", "Pide tu adelanto"):
+            self.assertEqual(session(REQUEST, cta)[0]["code"], "SIT_ACTION_NOT_POSSIBLE_YET", cta)
+        out, asked = session(REQUEST, "Pregunta en tu empresa")
+        self.assertEqual(out["status"], "IMAGE_PROMPT_READY", out.get("code"))
+        self.assertIn(sit.ACTION_BEFORE_LAUNCH, asked["situation_context"]["payload"]["instruction"])
+        # The launch piece may ask to use SALY, and so may every piece once the profile stops saying it is not out.
+        company = asked["request"]["payload"]["company"]
+        sit.check_action_is_possible({"cta": "Revisa tu disponible"}, company, "Crea la pieza de lanzamiento de SALY")
+        self.assertTrue(sit.before_launch(company, REQUEST))
+        out_now = copy.deepcopy(company)
+        for rows in out_now["profile"]["fields"].values():
+            for row in rows:
+                row["statement"] = row["statement"].replace("SALY todavía no ha lanzado", "SALY ya se lanzó")
+        self.assertFalse(sit.before_launch(out_now, REQUEST))
+        sit.check_action_is_possible({"cta": "Pide SALY en tu empresa"}, company, REQUEST)
+        print("SALY_P5_ACTION_GATE: PASS; ACTION_POSSIBLE_TODAY")
+
+    def test_texts_share_one_edge_and_group_by_space(self):
+        """UI review, 22/12/2026: the second real image had one text on another edge and even gaps."""
+        import saly_creative_situations_v1 as sit
+        a, _ = self.situation_fixture()
+        good = a["ART_BLUEPRINT"]
+        self.assertEqual(sit.check_text_edge(good), ["left"])
+        def layer(plan, name):
+            return next(l for l in plan["layers"] if l["id"] == name)
+        off = copy.deepcopy(good); layer(off, "helper")["box"][0] += 14
+        with self.assertRaisesRegex(ValueError, "SIT_TEXTS_WITHOUT_ONE_EDGE"):
+            sit.check_text_edge(off)
+        turned = copy.deepcopy(good); layer(turned, "helper")["text_layout"]["align"] = "right"
+        with self.assertRaisesRegex(ValueError, "SIT_TEXTS_WITHOUT_ONE_EDGE"):
+            sit.check_text_edge(turned)
+        def column(x, body, cta, align="right"):
+            return [{"key": "headline", "box": [x, 200, 460, 200], "align": align}, {"key": "body", "box": [x, body, 460, 100], "align": align},
+                    {"key": "cta", "box": [x + 60, cta, 400, 88], "align": None}, {"key": "helper", "box": [x, 1200, 460, 76], "align": align}]
+        for x in (43, 300, 560):  # the place stays free
+            self.assertEqual(sit.check_edge_and_gaps(column(x, 432, 580)), ["right"])
+        with self.assertRaisesRegex(ValueError, "SIT_TEXTS_TOO_CLOSE:headline:body"):
+            sit.check_edge_and_gaps(column(560, 421, 580))
+        with self.assertRaisesRegex(ValueError, "SIT_GAPS_BREAK_THE_GROUPS"):
+            sit.check_edge_and_gaps(column(560, 460, 590))
+        sit.check_edge_and_gaps(column(560, 700, 840))  # a body placed far from the headline on purpose is another group
+        print("SALY_P5_EDGE_GATE: PASS; ONE_EDGE; SPACE_GROWS_BETWEEN_GROUPS")
+
     def test_legal_goes_where_the_medium_allows(self):
         """Owner, 22/12/2026: short condition in the piece and the full one in the Instagram or Facebook post copy."""
         import saly_creative_situations_v1 as sit
@@ -3072,7 +3131,7 @@ class P5RunTest(unittest.TestCase):
         full["LANGUAGE_REVIEW"]["reading_assessment"]["conditions_evidence"] = {
             "eligibility": {"slot": "helper", "quote": "Para trabajadores de empresas con convenio."},
             "availability": {"slot": "helper", "quote": "Sujeto a disponibilidad."}}
-        full["ART_BLUEPRINT"]["layers"] = [dict(l, box=[70, 1210, 940, 76]) if l["id"] == "helper" else l
+        full["ART_BLUEPRINT"]["layers"] = [dict(l, box=[56, 1210, 940, 76]) if l["id"] == "helper" else l
                                            for l in full["ART_BLUEPRINT"]["layers"]]
         out, rc, seen = session(REQUEST + " Es un afiche.", full)
         self.assertIsNone(out["post_copy"])
@@ -3659,6 +3718,16 @@ class P5RunTest(unittest.TestCase):
         self.assertTrue((run.ROOT/guide.LOGO).is_file())
         self.assertIn("**El botón nunca usa:** `coral`, `lime`.",two)
         self.assertEqual(three.count("`VIS-D"),30)
+        # UX and UI review, 22/12/2026: one rule per subject, half the reading, and nothing that only code can use.
+        self.assertLess(sum(len(t.split()) for t in text.values()),10500)
+        for gone in ("No impongas un número de bloques","acción editorial","CTA editorial","compositor","title_pool","source_use","layer_excerpt","This explicit"):
+            for n in guide.FILES: self.assertNotIn(gone,text[n],n)
+        for kept in ("30 palabras","máximo 8 palabras","Pregunta en tu empresa","Si tu empresa tiene convenio. Sujeto a disponibilidad."): self.assertIn(kept,one)
+        for kept in ("55 %","15 %","35 %","70 px","28 px","43 px","Un solo borde","24 px"): self.assertIn(kept,two)
+        # Owner, 22/12/2026: the piece was shown and closed without its logo until the person asked for it.
+        for kept in ("es un borrador sin logo","sin ese archivo no hay entrega","sin preguntar ni esperar a que te lo pidan","Solo con `pieza.png` a la vista"): self.assertIn(kept,three)
+        import saly_p5_chat_text_v1 as chat
+        with self.assertRaisesRegex(ValueError,"P5_CHAT_TEXT_REVIEW:COPY"): chat.chat_text("COPY","otra instrucción")
         # A request field nobody classified stops the build instead of being dropped in silence.
         from unittest.mock import patch
         with patch.object(guide,"STATIC",guide.STATIC-{"slots"}), self.assertRaisesRegex(ValueError,"P5_CHAT_GUIDE_UNKNOWN_FIELD:COPY:slots"):
