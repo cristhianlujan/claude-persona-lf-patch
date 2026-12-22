@@ -2991,6 +2991,23 @@ class P5RunTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"OFFICIAL_SOURCE_DIGEST:commercial"): official.validate_snapshot(bad)
         print("SALY_V5_COMMERCIAL: PASS; COMMISSION_FROM_TABLE; ONLY_PRICING; MOMENT_PURPOSE; EXACT_AMOUNT")
 
+    def test_chat_guide_is_current(self):
+        """The ChatGPT guide on main is exactly what the stage requests carry now."""
+        import saly_p5_chat_guide_v1 as guide
+        self.assertEqual(guide.stale(),[],"Run: python3 scripts/saly_p5_chat_guide_v1.py write")
+        text={n:(run.ROOT/guide.FOLDER/n).read_text(encoding="utf-8") for n in guide.FILES}
+        one,two,three=(text[n] for n in guide.FILES)
+        for n in guide.FILES: self.assertIn(guide.FOLDER+n,one)
+        self.assertIn("«desde S/ 3.60 incluido IGV»",one)
+        for old in ("3,90","6,90"): self.assertNotIn(old,one)
+        self.assertTrue((run.ROOT/guide.LOGO).is_file())
+        self.assertIn("**El botón nunca usa:** `coral`, `lime`.",two)
+        self.assertEqual(three.count("`VIS-D"),30)
+        # A request field nobody classified stops the build instead of being dropped in silence.
+        from unittest.mock import patch
+        with patch.object(guide,"STATIC",guide.STATIC-{"slots"}), self.assertRaisesRegex(ValueError,"P5_CHAT_GUIDE_UNKNOWN_FIELD:COPY:slots"):
+            guide.packets()
+
     def test_negative_advertising_copy_examples(self):
         """Negative commercial examples, anchored to the actual text; no artistic quota."""
         from saly_language_review_v1 import review_packet, accept_language_review, FLEX_REVIEW_RESPONSE
