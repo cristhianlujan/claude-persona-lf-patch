@@ -367,8 +367,8 @@ atlas_dimensions: lista de ids de atlas_dimensions que este territorio activa. I
 advertising_basis: objeto con las cinco facetas de advertising_direction.guidance.facets; cada valor dice cómo este territorio resolvería esa faceta.
 Usa anti_pattern_ai para no proponer territorios con señales de imagen genérica de IA. Los dos territorios no pueden copiar la misma justificación.
 Publicidad, no maqueta de interfaz. Compara dos familias compositivas distintas (descriptores, no plantillas). Explica la relación semántica entre texto e imagen, qué se entiende de un vistazo y cómo diriges la mirada. Contrasta antecedentes declarados; no repitas franjas por defecto. Considera texto sobre espacios fotográficos tranquilos o fuera de la fotografía, según la idea, y una acción editorial si conviene. No inventes métricas de atención, resultados de personas ni nuevas promesas.
-Primero escribe title_pool: al menos 8 títulos cortos (máximo 10 palabras), cada uno con el situation_id del banco del que nace. Usa al menos 3 situaciones distintas y haz que los títulos sean realmente distintos entre sí. No desarrolles todavía.
-Después desarrolla exactamente dos territorios a partir de dos títulos del pool, de dos situaciones distintas. Cada territorio declara from_title, situation_id, level, moment_shown (qué se ve que acaba de pasar) y person_visible.
+Primero escribe title_pool: al menos 8 títulos cortos (máximo 10 palabras), cada uno con el situation_id del banco del que nace. Haz que los títulos sean realmente distintos entre sí. No desarrolles todavía.
+Después desarrolla exactamente dos territorios a partir de dos títulos distintos del pool, los dos de la situación que ya eligió la estrategia. Son dos escenas distintas de ese mismo momento: cambian lo que se ve, el foco y lo que aporta la imagen. El código rechaza el territorio de otra situación y el que repite la escena del otro. Cada territorio declara from_title, situation_id, level, moment_shown (qué se ve que acaba de pasar) y person_visible.
 La idea es la situación, no una metáfora: level debe ser SITUACION_CONCRETA (situación de tipo MOMENTO) o SITUACION_TRANSVERSAL (situación transversal). Una metáfora solo puede ser un recurso de ejecución dentro de una situación, nunca la idea.
 El foco visual no puede ser una imagen obvia de la categoría (category_cliches). Una SITUACION_CONCRETA muestra a la persona en su momento.
 Respeta el principio del producto: nunca cuotas, deudas, otro préstamo ni gastos planificados.
@@ -428,7 +428,13 @@ La pieza es un anuncio, no una diapositiva. El código rechaza el plano, antes d
 - la escena no muestra lo que el territorio prometió en image_adds;
 - algún texto fuera del titular pasa del 55 % del tamaño del titular: solo hay un dominante;
 - el logo ocupa más del 15 % del ancho de la pieza: firma, no compite;
-- la escena lleva ropa u objetos grandes en verde: compiten con el botón y el logo.
+- la escena lleva ropa u objetos grandes en verde, del tono que sea, o en coral: compiten con el botón y el logo;
+- un texto, botón o logo queda a menos del 4 % del ancho del lienzo de cualquier borde (43 px en 1080);
+- el titular mide menos del 6,5 % del ancho del lienzo (70 px en 1080) o algún texto menos del 2,6 % (28 px en 1080): en un celular se vería de menos de 10 px;
+- los textos y el botón suman más del 35 % del área del lienzo;
+- un texto no cabe en su caja con su tamaño e interlínea;
+- una decisión de advertising_facets habla de cosas que este plano no tiene.
+Decide las proporciones mirando el lienzo completo, no caja por caja: qué parte ocupan la escena, los textos y el espacio libre, y cómo se reparten arriba, al centro y abajo.
 El texto sobre la foto se apoya en una zona tranquila de la propia escena, nunca en una franja blanca ni en un desvanecido a blanco.
 
 Compara escala relativa de titular, apoyo, CTA, firma, condición, foto y acentos; explica si el espacio negativo y la forma de marca sirven al concepto. Separa densidad verbal, visual y cromática. Los colores se seleccionan por función en el DS anclado: lima adicional preferente cuando aporta, no obligatorio ni reemplazo de verde oficial; secundarios según servicio. No impongas cuotas. Prueba negativa: una foto continua con logo, columna de texto, CTA y curva puede seguir pareciendo una diapositiva si los pesos compiten.

@@ -50,7 +50,7 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 | 4.4 Dirección de arte y diagramación | 80% | `ECPR·` | plano con facetas; brandbook §7 fija un solo retrato | jerarquía y diagramación por medio |
 | 4.5 Medios y formatos | 20% | `E····` | investigado 21/12: afiche, volante, WhatsApp, post en redes y banner en la app primero; díptico o tríptico, inserto en boleta, roll-up y email después; cada uno con forma propia | conocimiento y diseño propio por formato; formatos en tabla |
 | 4.6 CTA | 80% | `ECP·V` | CTA como botón (FILLED, ACCENT_FILLED, OUTLINE); coral y lima bloqueados en el CTA, y con las reglas aprobadas ni el contrato ni la instrucción ofrecen el botón lima | tipos por medio en tabla; probar en corrida |
-| 4.7 Legal y claims | 80% | `ECP·V` | legal secundario en código; claim de comisión leído de commercial_rules, solo en piezas de precio | sustento de la comparación con la competencia |
+| 4.7 Legal y claims | 80% | `ECP·V` | legal secundario en código; corto en la pieza y completo en el copy de Instagram o Facebook, dentro en los demás medios; claim de comisión leído de commercial_rules, solo en piezas de precio | sustento de la comparación con la competencia |
 | 4.9 Oficio en el copy y la estrategia | 0% | `·····` | las 6 fuentes de oficio solo llegan a las 3 etapas de arte; traza_v2 | dar oficio al copy y a la estrategia |
 | 4.10 Comprobar que el oficio se aplicó, no solo que se declaró | 60% | `ECP··` | el juez del plano recibe las fuentes y lo declarado (APLICA/NO APLICA) y devuelve si hay varias NO APLICA genéricas | verlo en una corrida; sin regla dura a propósito |
 | 4.8 Extracción determinista desde fuente oficial | 0% | `·····` | ver inventario_fuentes_v1 | leer de tabla, nada en archivos ni código |
@@ -86,7 +86,7 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
-| 7.1 Controles deterministas | 100% | `ECPRV` | situación, CTA, legal, sellos; plano tipo diapositiva detenido antes de la imagen; carga de texto, logo y segundo dominante medidos | medio, objetivo, tamaños por medio |
+| 7.1 Controles deterministas | 100% | `ECPRV` | situación, CTA, legal, sellos; plano tipo diapositiva detenido antes de la imagen; carga de texto, logo y segundo dominante medidos; proporción medida sobre todo el lienzo, márgenes, tamaño en celular y texto que cabe en su caja | medio, objetivo, tamaños por medio |
 | 7.2 Juez creativo con modelo | 80% | `ECPR·` | 30 criterios, 50 s de 231 | solo criterios creativos |
 | 7.3 Calibración del juez | 60% | `ECP··` | el código rechaza una revisión que cita otra pieza o que no nombra este plano; calibrado con 3 casos | set mayor de piezas buenas y malas; corrida real |
 | 7.5 Juez del plano con el oficio usado | 60% | `ECP··` | solo en corridas con fuentes oficiales | corrida real |
