@@ -462,7 +462,7 @@
    }
   },
   "company_profile": {
-   "jsonb_md5": "0a7ce01ee4af8476c660432556f88cd3",
+   "jsonb_md5": "5e94b2c778234878efad4c029c9fcc90",
    "reader": "saly.company_profile_v1",
    "value": {
     "company_name": "Saly",
@@ -507,9 +507,9 @@
        "status": "CONFIRMED"
       },
       {
-       "source": "Regla provisional: tabla de comisiones pendiente, 17/12/2026",
-       "statement": "No mostrar montos de comisión en piezas mientras la tabla completa de comisiones esté pendiente.",
-       "status": "SOURCED"
+       "source": "Decisión del propietario, 21/12/2026: saly.commercial_rules, tabla parcial",
+       "statement": "No mostrar montos de comisión fuera de las piezas de precio o del concepto de los más baratos. En ellas, solo el mínimo vigente, con la palabra desde e incluido IGV. No presentar la tabla actual como completa ni su último tramo como tope.",
+       "status": "CONFIRMED"
       },
       {
        "source": "Dictado del propietario, 17/12/2026",
@@ -611,8 +611,8 @@
        "status": "CONFIRMED"
       },
       {
-       "source": "Dictado del propietario, 17/12/2026",
-       "statement": "Las comisiones tienen todo un rango de tramos, para montos hasta S/ 1.500 o S/ 2.000 (tope por confirmar). S/ 3,90 hasta S/ 50 y S/ 6,90 desde S/ 51 son solo parte de esa tabla.",
+       "source": "Decisión del propietario, 21/12/2026: saly.commission_tiers, tabla parcial",
+       "statement": "La comisión va por tramos según el monto e incluye IGV. Los montos vigentes están solo en la tabla de comisiones (columna Naranja), que por ahora es parcial: faltan los tramos superiores.",
        "status": "CONFIRMED"
       }
      ],
@@ -723,13 +723,13 @@
     "pending": [
      {
       "field": "PRODUCTO",
-      "question": "¿Cuál es la tabla completa de comisiones y su tope: S/ 1.500 o S/ 2.000?"
+      "question": "¿Cuáles son los tramos de comisión desde S/ 700 y cuál es el tope: S/ 1.500 o S/ 2.000?"
      }
     ],
     "project_code": "SALY-001",
-    "provenance": "Semilla v1: saly.proyecto.objetivo, SALY_BRANDBOOK_v1.md (base v0.4.6) y dictado del propietario del 17/12/2026; los campos PENDING esperan su confirmación.",
+    "provenance": "Versión v3: copia de v2 con la regla de mostrar la comisión sin comillas, porque las comillas marcan frases prohibidas. La tabla llega hasta S/ 700 y es un punto de partida, no la tabla completa.",
     "schema": "SALY_COMPANY_PROFILE_V1",
-    "version_label": "v1"
+    "version_label": "v3"
    }
   },
   "identity_approved": {

@@ -2932,6 +2932,18 @@ class P5RunTest(unittest.TestCase):
             r=copy.deepcopy(a["COPY"]); r["copy"]["body"]=copy_text
             r["request_sha256"]=run.replay(s)["request"]["sha256"]; run.answer(s,r); return s
         shown="Comisión desde S/ 3.60 incluido IGV."
+        # The profile agrees with the table: no older amount, no blanket ban, and the table is partial.
+        profile=official.load()[0]["sources"]["company_profile"]["value"]
+        text=json.dumps(profile,ensure_ascii=False)
+        self.assertEqual(profile["version_label"],"v3")
+        # Quoted phrases are the ones a piece may not say; the required "desde" is not one of them.
+        from saly_company_profile_v1 import company_context
+        from saly_language_review_v1 import prohibited_terms
+        self.assertEqual({q for k,q in prohibited_terms(company_context(profile,source=official.SOURCE_LABEL)) if k=="PROHIBITED"},
+                         {"Sin impactar tu flujo de caja","sin intereses","sin trámites"})
+        for old in ("3,90","6,90","mientras la tabla completa"): self.assertNotIn(old,text)
+        self.assertIn("parcial",profile["fields"]["PRODUCTO"][13]["statement"])
+        self.assertIn("desde S/ 700",profile["pending"][0]["question"])
         # Without a declared piece kind nothing commercial travels and the amount is refused.
         plain=run.start(REQUEST,prior_families=[],official=True)
         packet=run.chain_packet(plain)["payload"]
