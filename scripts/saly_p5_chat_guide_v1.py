@@ -55,6 +55,8 @@ def packets():
         seen[pending["stage"]] = pending
         response = deepcopy(answers[pending["stage"]])
         response["request_sha256"] = pending["request"]["sha256"]
+        for item in response.get("brief", {}).values():
+            item["quote"] = None  # the walk's request is one word; nothing in it can be quoted
         return response
 
     out, code = executor.run_native_chat_session("Pieza", consume_stage=consume, stop_before_image=True,

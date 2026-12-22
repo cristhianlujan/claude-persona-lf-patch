@@ -696,6 +696,7 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
     """
     import uuid
     from saly_creative_cognition_v44 import MAX_ATTEMPTS, native_image_normalize
+    from saly_creative_situations_v1 import assumed
     if not callable(consume_stage) or (not stop_before_image and
             not all(callable(x) for x in (generate_image, judge_image))):
         return _blocked("SALY_P5_CHAT_SESSION", "P5_CHAT_CONSUMER_UNAVAILABLE"), 1
@@ -709,7 +710,9 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                 "trace": deepcopy(trace), "state": deepcopy(state),
                 "image_qa_history": deepcopy(history), "dispatch_attested": False,
                 "independent_judge_attested": False, "storage_written": False,
-                "operation_closed": False, "effect_authority": False, **extra}
+                "operation_closed": False, "effect_authority": False,
+                **({"assumed": assumed(state["situation_response"])} if (state or {}).get("situation_response") else {}),
+                **extra}
 
     try:
         chain.require(flexible_copy is None or type(flexible_copy) is bool, "P5_CHAT_COPY_MODE")
@@ -733,7 +736,7 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             while cognitive_used < 40:
                 pending = chain.replay(state)
                 stage = pending["stage"]
-                if stage == "BLOCKED":
+                if stage in ("BLOCKED", "NEEDS_ANSWER"):
                     return pending
                 if stage == "IMAGE_PROMPT":
                     trace.append({"stage":stage,"role":"DETERMINISTIC_PROMPT_BUILDER",
@@ -781,6 +784,8 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             raise ValueError("P5_CHAT_COGNITIVE_LIMIT")
 
         planned=plan()
+        if planned["stage"] == "NEEDS_ANSWER":
+            return result("NEEDS_ANSWER",question=planned["question"]),1
         if planned["stage"] == "BLOCKED":
             return result("BLOCKED",terminal=planned["result"]),1
         prompt=planned["result"]
