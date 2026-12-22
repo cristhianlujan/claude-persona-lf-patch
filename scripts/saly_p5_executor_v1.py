@@ -443,6 +443,56 @@ CHAT_COGNITIVE_GUIDANCE = {
     "SPECIALIZED_REVIEW": "Contrasta el plano contra la intención seleccionada y una alternativa viable. Evalúa primera lectura, contribución de cada bloque, masa de texto, foto, logo, CTA, condición, vacío y gestos de marca como conjunto. No apruebes slide_pattern por ausencia de cajas; no apruebes focal_competition por tamaño tipográfico aislado; ante una debilidad material usa ADJUST y señala capas y acción. Evalúa lectura móvil como previsión, no medición humana. No penalices cantidad de colores ni total de palabras. Usa roles cromáticos del DS, sin exigir lima ni secundarios."
 }
 
+TRANSPORT_MIN_CHARS = 1000
+
+
+def compact_transport(packet):
+    """Copy of a consumer packet where a large block that repeats is replaced by a pointer to its first copy.
+
+    Only what travels to the model shrinks. The sealed request, its hash and every control keep the full
+    content: the answer is still checked against the canonical request.
+    """
+    out = deepcopy(packet)
+    first, replaced = {}, []
+
+    def walk(node, path):
+        for key, value in (node.items() if isinstance(node, dict) else enumerate(node)):
+            if not isinstance(value, (dict, list, str)):
+                continue
+            text = json.dumps(value, ensure_ascii=False, sort_keys=True)
+            if len(text) < TRANSPORT_MIN_CHARS:
+                continue
+            here = f"{path}/{key}"
+            if text in first:
+                node[key] = {"same_as": first[text]}
+                replaced.append({"path": here, "same_as": first[text], "chars": len(text)})
+                continue
+            first[text] = here
+            if not isinstance(value, str):
+                walk(value, here)
+    walk(out["request"]["payload"], "")
+    if replaced:
+        out["transport"] = {"schema": "SALY_P5_COMPACT_TRANSPORT_V1",
+                            "note": "same_as indica que ese bloque es idéntico al de la ruta citada de esta misma solicitud.",
+                            "replaced": replaced, "saved_chars": sum(r["chars"] for r in replaced)}
+    return out
+
+
+def expand_transport(packet):
+    """Inverse of compact_transport: the packet with every pointer filled again."""
+    out = deepcopy(packet)
+    for row in (out.pop("transport", None) or {}).get("replaced", []):
+        def at(path):
+            node, keys = out["request"]["payload"], path.strip("/").split("/")
+            for key in keys[:-1]:
+                node = node[int(key) if isinstance(node, list) else key]
+            return node, int(keys[-1]) if isinstance(node, list) else keys[-1]
+        source, key = at(row["same_as"])
+        target, last = at(row["path"])
+        target[last] = deepcopy(source[key])
+    return out
+
+
 def chat_cognitive_context(pending, previous_qa=None):
     """Sealed additive instruction, not a new role or altered canonical packet."""
     stage = pending["stage"]
@@ -700,7 +750,9 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                 event = {"stage":stage,"role":role,"request_sha256":request["sha256"],
                          "state":"CONSUMER_REQUESTED"}
                 trace.append(event)
-                consumer_packet=deepcopy(pending)
+                consumer_packet=compact_transport(pending)
+                if "transport" in consumer_packet:
+                    event["transport_saved_chars"]=consumer_packet["transport"]["saved_chars"]
                 if enhanced:
                     guidance=chat_cognitive_context(pending,previous_qa)
                     consumer_packet["cognitive_context"]=guidance

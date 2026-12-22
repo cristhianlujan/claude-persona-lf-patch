@@ -2540,6 +2540,46 @@ class P5RunTest(unittest.TestCase):
         self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
         print("SALY_V5_CTA_AND_LEGAL: PASS; BUTTON_REQUIRED; LEGAL_SECONDARY; IMAGE_QA_ASKS_BOTH; V4_UNCHANGED")
 
+    def test_repeated_blocks_travel_once(self):
+        """The model gets each large block once; the sealed request is rebuilt byte by byte."""
+        from saly_p5_executor_v1 import run_native_chat_session, expand_transport
+        a, _ = self.situation_fixture()
+        saved = {}
+        def consume(pending):
+            full = expand_transport(pending)["request"]
+            self.assertEqual(run.seal(full["payload"]), full)
+            if "transport" in pending:
+                saved[pending["stage"]] = pending["transport"]["saved_chars"]
+                self.assertLess(len(json.dumps(pending["request"])), len(json.dumps(full)))
+            r = copy.deepcopy(a[pending["stage"]]); r["request_sha256"] = full["sha256"]; return r
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume, stop_before_image=True, situations=True)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        self.assertEqual(set(saved), {"ART_EXPLORATION_V3", "ART_SELECTION_V3", "ART_BLUEPRINT"})
+        self.assertGreater(min(saved.values()), 15000)
+        print("SALY_P5_COMPACT_TRANSPORT: PASS; SEALED_REQUEST_REBUILT; SAVED", sum(saved.values()))
+
+    def test_review_of_another_piece_is_refused(self):
+        """A judge that approves without naming this plan does not open the way to the image."""
+        from saly_creative_situations_v1 import check_review_is_about_this_plan as check
+        a, texts = self.situation_fixture()
+        art, review = a["ART_BLUEPRINT"], a["SPECIALIZED_REVIEW"]
+        check(review, art, texts)
+        with self.assertRaisesRegex(ValueError, "SIT_REVIEW_QUOTES_ANOTHER_PIECE:Conoce SALY"):
+            check(review, art, dict(texts, cta="Pide tu adelanto"))
+        stamp = copy.deepcopy(review)
+        for rows in stamp["criteria"].values():
+            for row in rows:
+                row["evidence"] = "Cumple correctamente con los lineamientos solicitados."
+        with self.assertRaisesRegex(ValueError, "SIT_REVIEW_NOT_ABOUT_THIS_PLAN"):
+            check(stamp, art, texts)
+        from saly_p5_executor_v1 import run_native_chat_session
+        def consume(pending):
+            r = copy.deepcopy(stamp if pending["stage"] == "SPECIALIZED_REVIEW" else a[pending["stage"]])
+            r["request_sha256"] = pending["request"]["sha256"]; return r
+        out, rc = run_native_chat_session(REQUEST, consume_stage=consume, stop_before_image=True, situations=True)
+        self.assertEqual((rc, out["code"]), (1, "SIT_REVIEW_NOT_ABOUT_THIS_PLAN"))
+        print("SALY_P5_REVIEW_NAMES_THE_PLAN: PASS; OTHER_PIECE_REFUSED; RUBBER_STAMP_REFUSED")
+
     def test_slide_like_piece_stops_before_the_image(self):
         """Owner, 22/12/2026: this real piece came back as a slide. The plan must be refused, with no image spent."""
         from saly_creative_situations_v1 import check_ad_layout
@@ -2663,7 +2703,8 @@ class P5RunTest(unittest.TestCase):
         payload=out["result"]["payload"]
         self.assertNotIn("No pongas texto encima",payload["prompt"])
         self.assertIn("Base cromática #00C853",payload["prompt"])
-        self.assertIn("Formas orgánicas amplias",payload["prompt"])
+        self.assertNotIn("Formas orgánicas amplias",payload["prompt"])
+        self.assertIn("No agregues formas, curvas, ondas ni franjas",payload["prompt"])
         self.assertIn("#7C3AED",payload["prompt"])
         self.assertIn("#EFF8FF",payload["prompt"])
         self.assertIn("texto sobre la fotografía es opcional",payload["prompt"])
