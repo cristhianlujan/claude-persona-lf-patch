@@ -917,10 +917,10 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
             common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
             report = common["ValidationReport"](("sources", "repeat", "delta", "rollback"), name="docx-index")
             report.check("sources", "DEMO | OPERATION" in before and "DEMO_RULE | REGLA" in before
-                         and "demo.md | 1 |" in before and "Sin vínculo" in before,
+                         and "demo.md | 1 |" in before and " | Sin vínculo | " in before,
                          "DOCX_FIXTURE_SOURCES", {"action": "Project both registry and rule version metadata."})
             report.check("repeat", before == again, "DOCX_FIXTURE_ORDER", {"action": "Restore stable ordering."})
-            report.check("delta", "delta.md | 2 |" in updated and "Sin vínculo" not in updated,
+            report.check("delta", "delta.md | 2 |" in updated and " | Sin vínculo | " not in updated,
                          "DOCX_FIXTURE_DELTA", {"action": "Read the guide of the selected revision."})
             report.check("rollback", restored == before, "DOCX_FIXTURE_ROLLBACK",
                          {"action": "Restore the previous guide and regenerate."})
