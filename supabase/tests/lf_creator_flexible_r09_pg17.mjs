@@ -87,6 +87,41 @@ try {
  const metric=()=>v("SELECT private.lf_skill_subscription_metrics_v1($1,$2) value",[profile,channel]);
  // Compare timestamps through the same PostgreSQL JSON serialization as the metric, preserving exact precision.
  const rows=async()=> (await q("SELECT to_jsonb(l) AS material FROM public.lf_profile_skill_late_receipt_v1 l WHERE receipt_kind='SUBSCRIPTION_OBSERVED' ORDER BY parent_execution_id")).map(x=>x.material);
+ // Effective wildcard through the native bridge. Keep the original no-match regression.
+ await q("BEGIN");
+ await add('UNIVERSAL_A','CAPABILITY');
+ await q("UPDATE public.lf_skill_selection_registry_v1 SET descriptor=jsonb_set(descriptor,'{tags}','[\"UNIVERSAL\"]') WHERE skill_code='UNIVERSAL_A'");
+ await q("INSERT INTO public.lf_skill_selector_policy_v1 VALUES($1,'*',ARRAY[$2],$3,ARRAY['READ_ONLY'],'SEMANTIC_OPTIONAL',true,$4::jsonb,'fixture',false)",
+   [bridgeProfile,channel,op,JSON.stringify({subscription:{channels:[channel],allowed_effects:['READ_ONLY'],domains:['CAPABILITY'],tags:['UNIVERSAL']}})]);
+ const liveMetrics=()=>v("SELECT private.lf_skill_subscription_metrics_v1($1,$2) value",[bridgeProfile,channel]);
+ const resolved=await v("SELECT private.skill_resolve_v1($1,$2,'{}'::jsonb) value",[bridgeProfile,channel]);
+ assert.equal(resolved.validation_report.verdict,'PASS');
+ assert.deepEqual(resolved.skills.filter(x=>x.reason==='SUBSCRIPTION').map(x=>x.skill_code),['UNIVERSAL_A']);
+ assert.deepEqual((await liveMetrics()).historical_subscriptions,[]);
+ const effective=await bridge();
+ assert.equal(effective.status,'SKILL_SELECTION_REQUIRED');
+ const obs={profile_code:bridgeProfile,channel,skill_code:'UNIVERSAL_A',reason:'SUBSCRIPTION',policy_skill_code:'*',
+   descriptor_version:'LF_SKILL_SELECTION_DESCRIPTOR_V1',descriptor_revision:'rev1',source_ref:'fixture://descriptor'};
+ assert.deepEqual(effective.operation_plan.selection_receipt.subscription_observations,[obs]);
+ const saved=await rows();
+ assert.equal(saved.length,1);
+ assert.equal(saved[0].parent_execution_id,bridgeId);
+ assert.deepEqual(saved[0].selection_receipt,obs);
+ assert.equal(saved[0].invocation_status,'NOT_INVOKED');
+ assert.ok(saved[0].recorded_at);
+ const readback=await liveMetrics();
+ assert.equal(readback.status,'READY');
+ assert.equal(readback.effect_authority,false);
+ assert.equal(readback.subscription_count,1);
+ assert.equal(readback.skills.find(x=>x.skill_code===obs.skill_code).first_seen_at,saved[0].recorded_at);
+ assert.deepEqual(readback.historical_subscriptions,[{skill_code:obs.skill_code,first_seen_at:saved[0].recorded_at,
+   descriptor_revision:obs.descriptor_revision,descriptor_version:obs.descriptor_version,currently_subscribed:true}]);
+ assert.equal((await bridge()).status,'SKILL_SELECTION_REQUIRED');
+ assert.deepEqual(await rows(),saved);
+ await q("ROLLBACK");
+ assert.deepEqual(await rows(),[]);
+ assert.equal((await liveMetrics()).subscription_count,0);
+ console.log('R09_UNIVERSAL_PASS CAPABILITY UNIVERSAL observed=1 subscribed=1 retry_rows=1 invoked=0 rollback=0');
  const plan=()=>v("SELECT public.lf_profile_execution_plan_for_run_v1('run1',NULL) value");
  const decision={selected_skill_codes:[],reason:'fixture explicit none'};
  const bind=(id)=>v("SELECT public.lf_profile_skill_selection_run_bind_v1($1,$2::jsonb,$1) value",[id,JSON.stringify(decision)]);
