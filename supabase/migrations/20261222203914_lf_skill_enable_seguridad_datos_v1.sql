@@ -2,11 +2,11 @@
 -- La comparación la calcula la sesión nativa con runtime/review.py; PostgreSQL no ejecuta Python.
 -- El manejador comprueba lo que recibe contra el núcleo y el catálogo, y lo declara así en su salida.
 BEGIN;
--- Lectura directa de un objeto: columnas, reglas de integridad, filas y permisos por fila. No devuelve datos de las filas.
+-- Lectura directa de un objeto: columnas, reglas de integridad y permisos por fila. No lee ni cuenta filas.
 CREATE FUNCTION private.lf_skill_object_facts_v1(p_object regclass)
  RETURNS text LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog'
 AS $facts$
-DECLARE c record; o text; n bigint; v text;
+DECLARE c record; o text; v text;
 BEGIN
  SELECT relkind,relrowsecurity,relforcerowsecurity,relnamespace::regnamespace::text||'.'||relname AS nombre INTO c FROM pg_class WHERE oid=p_object;
  IF c.relkind NOT IN ('r','p','v','m') THEN RETURN NULL; END IF;
@@ -20,8 +20,7 @@ BEGIN
   SELECT string_agg(pg_get_constraintdef(oid),'; ' ORDER BY contype,conname) INTO v FROM pg_constraint WHERE conrelid=p_object;
   o:=o||'Restricciones: '||coalesce(v,'ninguna')||'. Seguridad por filas '||CASE WHEN c.relrowsecurity THEN 'activa' ELSE 'inactiva' END||CASE WHEN c.relforcerowsecurity THEN ' y forzada. ' ELSE ' y no forzada. ' END;
  END IF;
- EXECUTE format('SELECT count(*) FROM (SELECT 1 FROM %s LIMIT 100001) z',p_object) INTO n;
- RETURN o||'Filas: '||CASE WHEN n>100000 THEN 'más de 100000' ELSE n::text END||'.';
+ RETURN btrim(o);
 END $facts$;
 REVOKE ALL ON FUNCTION private.lf_skill_object_facts_v1(regclass) FROM PUBLIC,anon,authenticated;
 CREATE FUNCTION private.lf_skill_native_review_accept_v1(p_skill text,p_blob text,p_input jsonb)
