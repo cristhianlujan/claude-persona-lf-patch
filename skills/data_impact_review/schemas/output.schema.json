@@ -1,0 +1,300 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DATA_IMPACT_REVIEW output",
+  "type": "object",
+  "required": [
+    "skill_code",
+    "review_id",
+    "as_of",
+    "business",
+    "status",
+    "problems",
+    "findings",
+    "queries",
+    "consumers",
+    "effective_access",
+    "limitations",
+    "no_write",
+    "runtime_verified"
+  ],
+  "properties": {
+    "skill_code": {
+      "type": "string",
+      "enum": [
+        "DATA_IMPACT_REVIEW"
+      ]
+    },
+    "review_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "as_of": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "business": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "LF",
+        "SALY",
+        null
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "REVIEW_READY",
+        "REVIEW_READY_WITH_FINDINGS",
+        "NEEDS_SOURCE_CONTEXT",
+        "RETURN_TO_WORKER",
+        "BLOCKED_SCOPE"
+      ]
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "where",
+          "action"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "where": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "source_refs",
+          "statement"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ROWS_LOST",
+              "ROWS_OUTSIDE_BASE",
+              "DOUBLE_COUNT",
+              "COUNTS_EMPTY_ROWS",
+              "TIME_BOUNDARY",
+              "CONSUMER_AFFECTED",
+              "CONSUMERS_NOT_VERIFIED",
+              "EXISTING_ROWS_FAIL",
+              "EXISTING_ROWS_NOT_VERIFIED",
+              "WRITER_MUST_COMPLY",
+              "NO_REVERSAL",
+              "DUPLICATES_POSSIBLE",
+              "METRIC_WITHOUT_DEFINITION",
+              "METRIC_NOT_MEASURABLE",
+              "EVENT_NOT_CURRENT",
+              "ACCESS_DIFFERS",
+              "JOIN_DIFFERS_FROM_KEY",
+              "BALANCE_RACE",
+              "UNCERTAIN_OUTCOME",
+              "NO_COMPENSATION",
+              "NOT_RECONCILED",
+              "INEXACT_AMOUNT"
+            ]
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "statement": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "measure": {
+            "type": "string"
+          },
+          "change": {
+            "type": "string"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "observed_affected": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "observed_total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "writer": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "queries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "query",
+          "rows_can_repeat",
+          "relations"
+        ],
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "rows_can_repeat": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "relations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "consumers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "object",
+          "kind",
+          "change",
+          "depth",
+          "path",
+          "effect"
+        ],
+        "properties": {
+          "object": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "change": {
+            "type": "string"
+          },
+          "depth": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "AFFECTED",
+              "POSSIBLE",
+              "NOT_AFFECTED"
+            ]
+          }
+        }
+      }
+    },
+    "effective_access": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "subject",
+          "relation",
+          "action",
+          "effective",
+          "source_ref"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "effective": {
+            "type": "string",
+            "enum": [
+              "DENIED",
+              "NO_ROWS",
+              "SOME_ROWS",
+              "ALL_ROWS"
+            ]
+          },
+          "source_ref": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "no_write": {
+      "type": "boolean",
+      "enum": [
+        true
+      ]
+    },
+    "runtime_verified": {
+      "type": "boolean",
+      "enum": [
+        false
+      ]
+    }
+  },
+  "additionalProperties": false
+}

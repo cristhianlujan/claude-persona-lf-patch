@@ -1,0 +1,495 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "SALY",
+  "analysis_step": "A5",
+  "as_of": "2026-12-22",
+  "request_summary": "Definir cuándo Tesorería puede volver a enviar un abono sin respuesta del proveedor.",
+  "activation": {
+    "decision": "ACTIVATED",
+    "signals": [
+      "MONEY_MOVEMENT",
+      "EXTERNAL_PROVIDER"
+    ],
+    "reason": "Un segundo envío puede entregar dinero dos veces."
+  },
+  "assets": [
+    {
+      "id": "P1",
+      "what": "Dinero de los adelantos",
+      "harm_if_lost": "La misma obligación se paga dos veces y puede no recuperarse."
+    },
+    {
+      "id": "P2",
+      "what": "Evidencia de quién envió y quién confirmó",
+      "harm_if_lost": "No se puede explicar una pérdida ni asignar responsabilidad."
+    }
+  ],
+  "accesses": [
+    {
+      "id": "X1",
+      "subject": "Usuario de Tesorería",
+      "action": "Reenviar y confirmar el mismo abono",
+      "resource": "Orden de abono",
+      "decision": "UNDETERMINED",
+      "rule_refs": [
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-01"
+      ]
+    }
+  ],
+  "abuse_cases": [
+    {
+      "id": "B1",
+      "moment": "REPEATED_REQUEST",
+      "attacker_has": "Permiso de Tesorería",
+      "path": "Reenvía por otro canal un abono que el banco sí procesó.",
+      "barrier_left": "Ninguna que obligue hoy: la regla que lo cubre es candidata.",
+      "detection": "Dos movimientos del banco para la misma obligación.",
+      "harm": "Doble desembolso.",
+      "severity": "HIGH",
+      "rule_refs": [
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-02"
+      ]
+    },
+    {
+      "id": "B2",
+      "moment": "SELF_APPROVAL",
+      "attacker_has": "Una cuenta con todos los permisos",
+      "path": "Crea, envía y confirma el abono sin otra persona.",
+      "barrier_left": "Ninguna. La regla candidata lo admite de forma expresa.",
+      "detection": "Revisión posterior de abonos con un solo actor.",
+      "harm": "Desvío de dinero con apariencia normal.",
+      "severity": "HIGH",
+      "rule_refs": [
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-01"
+      ]
+    },
+    {
+      "id": "B3",
+      "moment": "DESTINATION_CHANGE",
+      "attacker_has": "Acceso a los datos del trabajador",
+      "path": "Cambia la cuenta destino antes del reenvío.",
+      "barrier_left": "Ninguna que obligue hoy: la regla que lo cubre es candidata.",
+      "detection": "Cambio de cuenta poco antes de un abono.",
+      "harm": "El dinero llega a un tercero.",
+      "severity": "HIGH",
+      "rule_refs": [
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-04"
+      ]
+    },
+    {
+      "id": "B4",
+      "moment": "FORMER_USER",
+      "attacker_has": "Sesión abierta de un trabajador dado de baja",
+      "path": "Pide un adelanto o aprovecha uno pendiente.",
+      "barrier_left": "Ninguna que obligue hoy: la regla que lo cubre es candidata.",
+      "detection": "Movimiento posterior a la fecha de baja.",
+      "harm": "Deuda sin planilla de donde descontar.",
+      "severity": "HIGH",
+      "rule_refs": [
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-05"
+      ]
+    },
+    {
+      "id": "B5",
+      "moment": "UNAUTHORIZED_ADJUSTMENT",
+      "attacker_has": "Permiso para cerrar solicitudes",
+      "path": "Registra como pérdida o condona una deuda que sí se podía cobrar.",
+      "barrier_left": "Ninguna que obligue hoy: la regla que lo cubre es candidata.",
+      "detection": "Pérdidas sin aprobador distinto.",
+      "harm": "Condonación encubierta.",
+      "severity": "HIGH",
+      "rule_refs": [
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-06"
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "C1",
+      "statement": "Consultar el resultado y revalidar lo acreditado en todos los canales antes de cualquier reenvío.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "verification_signal": "Con un abono ya acreditado, el reenvío se rechaza y no crea otra orden.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C2",
+      "statement": "Exigir una segunda persona cuando el reenvío supera un importe definido por el dueño.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "verification_signal": "La misma cuenta no puede enviar y confirmar por encima de ese importe.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C3",
+      "statement": "Volver a comprobar titular, baja y cuenta destino en el momento del envío.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "verification_signal": "Un cambio de cuenta o una baja posteriores a la solicitud detienen el abono.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C4",
+      "statement": "Registrar aprobador, motivo e importe de toda pérdida o condonación.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "verification_signal": "Una pérdida sin aprobador no se puede cerrar.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    }
+  ],
+  "audit_events": [
+    {
+      "id": "U1",
+      "event": "Reenvío de un abono",
+      "must_record": [
+        "quién lo pidió",
+        "quién lo confirmó",
+        "resultado consultado",
+        "importe ya acreditado",
+        "canal"
+      ],
+      "must_not_record": [
+        "número completo de cuenta",
+        "credenciales del proveedor"
+      ],
+      "origin": "PROPOSED",
+      "rule_refs": []
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "kind": "GAP",
+      "statement": "Ninguna regla publicada obliga hoy a revalidar lo acreditado antes de reenviar un abono incierto.",
+      "situation": "El proveedor no responde y Tesorería reenvía.",
+      "severity": "HIGH",
+      "owner": "PERFIL-SECURITY-ARCHITECT-LF",
+      "sides": [
+        {
+          "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-02",
+          "says": "Antes de autorizar, reservar o emitir cualquier nueva orden de abono automático o manual de la misma obligación, revalidar el importe acumulado acreditado de todos los canales bajo la exclusión financiera de la obligación. Bloquear cuando el acumulado acreditado cubra o supere el importe autorizado o el importe de la orden propuesta supere el faltante confirmado.",
+          "authority": "MAB-OBS15-20261203"
+        },
+        {
+          "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-03",
+          "says": "Un abono de resultado incierto permanece en proceso, se consulta y escala; nunca se reenvía por otro canal mientras siga incierto.",
+          "authority": "MAB-D41-20261130"
+        }
+      ],
+      "state": "OPEN",
+      "owner_decision_refs": [],
+      "blocks": "PART",
+      "blocked_part": "El reenvío de abonos.",
+      "skill_finding_refs": [
+        "SAR-02",
+        "SAR-03",
+        "SAR-07"
+      ]
+    },
+    {
+      "id": "F2",
+      "kind": "GAP",
+      "statement": "La regla candidata deja que una sola persona gestione y confirme el abono.",
+      "situation": "La misma cuenta crea, reenvía y confirma.",
+      "severity": "HIGH",
+      "owner": "PERFIL-SECURITY-ARCHITECT-LF",
+      "sides": [
+        {
+          "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-01",
+          "says": "Una sola persona con todos los permisos requeridos puede gestionar y confirmar el abono sin depender de una segunda persona; esto no limita la cantidad de usuarios autorizados de Tesorería.",
+          "authority": "D-05"
+        }
+      ],
+      "state": "OPEN",
+      "owner_decision_refs": [],
+      "blocks": "PART",
+      "blocked_part": "La confirmación del reenvío.",
+      "skill_finding_refs": [
+        "SAR-01",
+        "SAR-08"
+      ]
+    },
+    {
+      "id": "F3",
+      "kind": "GAP",
+      "statement": "La titularidad confirmada antes del abono figura solo en una regla candidata.",
+      "situation": "La cuenta destino cambia entre la solicitud y el reenvío.",
+      "severity": "HIGH",
+      "owner": "PERFIL-SECURITY-ARCHITECT-LF",
+      "sides": [
+        {
+          "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-04",
+          "says": "ruta automática solo con titularidad confirmada o cruce incorporado autorizado, abono solo tras confirmación efectiva.",
+          "authority": "ONB-20261130-L3"
+        }
+      ],
+      "state": "OPEN",
+      "owner_decision_refs": [],
+      "blocks": "PART",
+      "blocked_part": "El envío a la cuenta destino.",
+      "skill_finding_refs": [
+        "SAR-04",
+        "SAR-09"
+      ]
+    },
+    {
+      "id": "F4",
+      "kind": "GAP",
+      "statement": "El bloqueo de nuevos adelantos para un usuario de baja figura solo en una regla candidata.",
+      "situation": "El trabajador es dado de baja y conserva una sesión.",
+      "severity": "HIGH",
+      "owner": "PERFIL-SECURITY-ARCHITECT-LF",
+      "sides": [
+        {
+          "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-05",
+          "says": "Bloquear cierre de solicitud con usuario de baja salvo reconciliación de abono realizado pero rechazado (D-04) o complemento de abono menor ya realizado según SALY-EJ-10 (D-39); no habilitar nuevos adelantos.",
+          "authority": "D-39"
+        }
+      ],
+      "state": "OPEN",
+      "owner_decision_refs": [],
+      "blocks": "PART",
+      "blocked_part": "Las solicitudes de usuarios de baja.",
+      "skill_finding_refs": [
+        "SAR-05",
+        "SAR-10"
+      ]
+    },
+    {
+      "id": "F5",
+      "kind": "GAP",
+      "statement": "Registrar una pérdida con motivo y aprobador figura solo en una regla candidata.",
+      "situation": "Una deuda se cierra sin que otra persona lo apruebe.",
+      "severity": "MEDIUM",
+      "owner": "PERFIL-SECURITY-ARCHITECT-LF",
+      "sides": [
+        {
+          "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-06",
+          "says": "Si no se recupera, registrar pérdida, motivo y aprobador. Validación legal obligatoria antes de habilitar cualquier descuento o baja de este flujo; valor del tope no definido.",
+          "authority": "D-38"
+        }
+      ],
+      "state": "OPEN",
+      "owner_decision_refs": [],
+      "blocks": "PART",
+      "blocked_part": "El cierre de deudas como pérdida.",
+      "skill_finding_refs": [
+        "SAR-06",
+        "SAR-11"
+      ]
+    }
+  ],
+  "option_review": [
+    {
+      "id": "O1",
+      "option": "Reenviar el abono de inmediato por otro canal.",
+      "effect": "WEAKENS",
+      "verdict": "NEEDS_OWNER",
+      "gains": "El trabajador recibe antes si el primer envío falló.",
+      "loses": "Si el primer envío llegó, el dinero sale dos veces.",
+      "failing_refs": [
+        "B1"
+      ],
+      "rule_refs": [
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-03"
+      ],
+      "reason": "La regla que lo prohíbe es candidata. No se puede descartar como si ya obligara, y se recomienda no aceptarlo."
+    },
+    {
+      "id": "O2",
+      "option": "Consultar primero, y enviar solo el faltante confirmado.",
+      "effect": "UNDETERMINED",
+      "verdict": "NEEDS_OWNER",
+      "gains": "Evita el segundo desembolso.",
+      "loses": "El trabajador espera mientras el resultado siga incierto.",
+      "failing_refs": [
+        "B2",
+        "B3"
+      ],
+      "rule_refs": [
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-02"
+      ],
+      "reason": "Coincide con las reglas candidatas. Falta publicarlas y decidir la segunda persona."
+    }
+  ],
+  "owner_questions": [
+    {
+      "id": "Q1",
+      "question": "¿Se publican las reglas de abono antes de programar el reenvío?",
+      "why_owner": "Hoy son candidatas, así que nada obliga a cumplirlas en el sistema.",
+      "choices": [
+        {
+          "choice": "Sí, publicarlas primero",
+          "consequence": "El reenvío se construye con reglas que obligan."
+        },
+        {
+          "choice": "Programar con las candidatas",
+          "consequence": "El trabajo avanza y puede rehacerse si cambian."
+        }
+      ],
+      "recommendation": "Recomiendo publicarlas primero, porque el error entrega dinero real.",
+      "finding_refs": [
+        "F1",
+        "F3",
+        "F4",
+        "F5",
+        "C1",
+        "C3",
+        "C4",
+        "U1"
+      ]
+    },
+    {
+      "id": "Q2",
+      "question": "¿Una sola persona puede reenviar y confirmar un abono?",
+      "why_owner": "La regla candidata lo admite. Cambia cuánto riesgo interno acepta la empresa.",
+      "choices": [
+        {
+          "choice": "Sí, con revisión posterior",
+          "consequence": "Más rapidez. Un desvío se descubre después de salir el dinero."
+        },
+        {
+          "choice": "Exigir una segunda persona desde cierto importe",
+          "consequence": "Frena un desvío grande y agrega un paso en esos casos."
+        }
+      ],
+      "recommendation": "Recomiendo la segunda persona desde un importe que defina el dueño.",
+      "finding_refs": [
+        "F2",
+        "C2"
+      ]
+    }
+  ],
+  "fronts": [],
+  "skill_runs": [
+    {
+      "skill_code": "SECURITY_ACCESS_REVIEW",
+      "receipt_ref": "fixtures/abono_saly/input.json#/skill_output",
+      "result_status": "REVIEW_READY_WITH_FINDINGS",
+      "used_for": "Comprobar qué reglas obligan y qué abuso queda sin control."
+    }
+  ],
+  "manual_review": [],
+  "disagreements": [],
+  "exclusions": [
+    {
+      "ref": "DATA_EXIT",
+      "reason": "El pedido no cambia qué datos recibe el proveedor; si el reenvío usa otro canal, volver a revisarlo."
+    }
+  ],
+  "evidence_map": [
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-01",
+      "business": "SALY",
+      "revision": "89721b4416b49a03da9076a4fa71aa85badc8510bd018ffe57af47a6e9b75dfc",
+      "state": "CANDIDATA",
+      "quote": "sin depender de una segunda persona",
+      "supports": [
+        "F2",
+        "B2"
+      ]
+    },
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-02",
+      "business": "SALY",
+      "revision": "8b114d9238ccdd0228a0a4939a45da282921419a59a865c6fec54c1737f39b2e",
+      "state": "CANDIDATA",
+      "quote": "revalidar el importe acumulado acreditado de todos los canales",
+      "supports": [
+        "F1",
+        "B1",
+        "O2"
+      ]
+    },
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-03",
+      "business": "SALY",
+      "revision": "ec0f1d06ceacad492f2e8668d9755d291176a7cf61759b9ef67dff1b60b285df",
+      "state": "CANDIDATA",
+      "quote": "nunca se reenvía por otro canal mientras siga incierto",
+      "supports": [
+        "F1",
+        "O1"
+      ]
+    },
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-04",
+      "business": "SALY",
+      "revision": "565c85fdac3fee2d4e949606eb0a0537b0409024f0e07b103ea6d6f2c60514e4",
+      "state": "CANDIDATA",
+      "quote": "abono solo tras confirmación efectiva",
+      "supports": [
+        "F3",
+        "B3"
+      ]
+    },
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-05",
+      "business": "SALY",
+      "revision": "00508642d3760313c9379a6ba4ef84af414a23cd1ec46fe3e9746f571316893d",
+      "state": "CANDIDATA",
+      "quote": "no habilitar nuevos adelantos",
+      "supports": [
+        "F4",
+        "B4"
+      ]
+    },
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-06",
+      "business": "SALY",
+      "revision": "4cea64c14980d305724a7cd6649fbca8cd416c243d4d8b4f121c10bc050d71fd",
+      "state": "CANDIDATA",
+      "quote": "registrar pérdida, motivo y aprobador",
+      "supports": [
+        "F5",
+        "B5"
+      ]
+    },
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/skill_output",
+      "business": "SALY",
+      "revision": "prueba local, no es una ejecución gobernada",
+      "state": "RECIBO",
+      "quote": "REVIEW_READY_WITH_FINDINGS",
+      "supports": [
+        "SAR-01",
+        "SAR-02",
+        "SAR-03",
+        "SAR-04",
+        "SAR-05",
+        "SAR-06",
+        "SAR-07",
+        "SAR-08",
+        "SAR-09",
+        "SAR-10",
+        "SAR-11"
+      ]
+    }
+  ],
+  "risks": [
+    "El 22 de diciembre de 2026 el motor de abonos de SALY no tenía ninguna regla publicada.",
+    "No existe todavía una tabla de abonos en SALY; nada de esto se probó en el sistema."
+  ],
+  "handoffs": [
+    {
+      "to": "PERFIL-PROCESS-ARCHITECT-LF",
+      "needs": "Definir qué ocurre con la solicitud mientras el abono está incierto."
+    },
+    {
+      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "needs": "Conservar F1 a F5 y las dos preguntas. No programar el reenvío como regla vigente."
+    },
+    {
+      "to": "PERFIL-DATA-ARCHITECT-LF",
+      "needs": "Garantizar que dos envíos simultáneos no usen el mismo saldo."
+    },
+    {
+      "to": "PERFIL-QUALITY-PACK",
+      "needs": "Revisión por alguien distinto del productor."
+    }
+  ]
+}
