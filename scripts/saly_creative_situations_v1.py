@@ -169,12 +169,16 @@ def select_by_scale(territories, bank):
 # the chosen situation, and the strategy keeps that same situation.
 SITUATION_REQUEST = "SALY_P5_SITUATION_REQUEST_V1"
 SITUATION_RESPONSE = "SALY_P5_SITUATION_RESPONSE_V1"
-SITUATION_FIELDS = ["schema", "request_sha256", "situation_id", "moment", "worker_today", "feeling", "rationale"]
+SITUATION_FIELDS = ["schema", "request_sha256", "situation_id", "moment", "worker_today", "feeling", "rationale",
+                    "brief", "question"]
+BRIEF_KEYS = ("objetivo", "publico", "tono", "mensaje")
 SITUATION_ROLE = "NATIVE_GPT_CREATIVE_STRATEGIST"
 
 SITUATION_FIRST = """Antes de que se escriba cualquier texto, elige UNA situación del banco (situation_bank) para este pedido. No inventes situaciones.
 Devuelve situation_id, moment (qué acaba de pasarle, en una frase concreta), worker_today (qué hace hoy para resolverlo), feeling (qué siente) y rationale (por qué esta situación sirve al pedido).
-Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados; nunca cuotas, deudas, otro préstamo ni gastos planificados."""
+Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados; nunca cuotas, deudas, otro préstamo ni gastos planificados.
+Completa brief con objetivo, publico, tono y mensaje. Cada uno lleva value (una frase corta) y quote: el trozo literal del pedido que lo dice, o null si el pedido no lo dice y lo completaste con la ficha. No presentes como pedido algo que asumiste.
+question va en null. Solo si el pedido no deja entender qué comunicar, escribe ahí una única pregunta concreta y la pieza se detiene hasta la respuesta. Que falten objetivo, público o tono no es motivo para preguntar."""
 
 COPY_FROM_SITUATION = """La situación ya fue elegida (situation). El titular nace de ese momento: nombra algo concreto de la situación (lo que pasó o lo que hace la persona), no un imprevisto genérico.
 El cuerpo, la acción y la condición siguen las reglas del contrato del copy.
@@ -202,7 +206,25 @@ def accept_situation(packet, response, bank, seal):
     _require(isinstance(response, dict) and set(response) == set(SITUATION_FIELDS), "SIT_FIRST_FIELDS")
     _require(response["schema"] == SITUATION_RESPONSE and response["request_sha256"] == packet["sha256"], "SIT_FIRST_BINDING")
     _require(_note(response["rationale"]), "SIT_FIRST_RATIONALE")
+    check_brief(p["order"]["objective"], response)
     return accept_strategy_situation(response, bank)
+
+
+def check_brief(request_text, response):
+    """What the request says is quoted from it; the rest is declared as assumed. A question needs an unclear message."""
+    brief, question = response["brief"], response["question"]
+    _require(isinstance(brief, dict) and set(brief) == set(BRIEF_KEYS), "SIT_BRIEF_FIELDS")
+    for key, item in brief.items():
+        _require(isinstance(item, dict) and set(item) == {"value", "quote"} and _note(item["value"]), "SIT_BRIEF_ITEM:" + key)
+        _require(item["quote"] is None or (isinstance(item["quote"], str) and len(item["quote"].split()) > 0
+                 and item["quote"].casefold() in request_text.casefold()), "SIT_BRIEF_QUOTE_NOT_IN_REQUEST:" + key)
+    _require(question is None or (_note(question) and question.count("?") == 1), "SIT_BRIEF_QUESTION")
+    _require(question is None or brief["mensaje"]["quote"] is None, "SIT_BRIEF_QUESTION_NOT_NEEDED")
+
+
+def assumed(response):
+    """The line shown to the person at the start: what the request did not say."""
+    return {k: response["brief"][k]["value"] for k in BRIEF_KEYS if response["brief"][k]["quote"] is None}
 
 
 def situation_context(response, bank, stage, seal):
@@ -212,6 +234,7 @@ def situation_context(response, bank, stage, seal):
             "STRATEGY": "Conserva la situación ya elegida (mismo situation_id); precisa momento, idea central y prioridad de textos."}[stage]
     return seal({"schema": "SALY_P5_SITUATION_CONTEXT_V1", "stage": stage, "instruction": note,
                  "situation": {k: response[k] for k in ("situation_id", "moment", "worker_today", "feeling")},
+                 "brief": {k: response["brief"][k]["value"] for k in BRIEF_KEYS},
                  "bank_row": deepcopy_row(sit), "effect_authority": False})
 
 

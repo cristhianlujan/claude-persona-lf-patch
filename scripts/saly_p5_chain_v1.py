@@ -301,6 +301,9 @@ def replay(state):
             return {"stage": "SITUATION", "request": sp}
         accept_situation(sp, state["situation_response"], sit_bank, seal)
         chosen = state["situation_response"]
+        if chosen["question"] is not None:
+            require(not a and not state["attempts"], "P5_SITUATION_FIRST")
+            return {"stage": "NEEDS_ANSWER", "question": chosen["question"]}
 
         def sit_extra(stage):
             if stage in ("ART_BLUEPRINT", "SPECIALIZED_REVIEW"):
@@ -579,7 +582,7 @@ def answer(state, response):
     pending = replay(state)
     trial = deepcopy(state)
     stage = pending["stage"]
-    require(stage not in ("IMAGE_PROMPT", "BLOCKED"), "P5_RUN_FINISHED")
+    require(stage not in ("IMAGE_PROMPT", "BLOCKED", "NEEDS_ANSWER"), "P5_RUN_FINISHED")
     if stage == "SITUATION":
         trial["situation_response"] = deepcopy(response)
         nxt = replay(trial)

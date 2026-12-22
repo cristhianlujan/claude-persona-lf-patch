@@ -256,7 +256,8 @@ def commercial_context(snapshot, piece_kind=None, moment=None):
         row = next((m for m in data["moments"] if m["code"] == moment), None)
         require(row is not None, "OFFICIAL_MOMENT_NOT_FOUND")
     applicable = [r for r in data["rules"] if piece_kind in r["applies_when"]]
-    shown = any(r["kind"] == "DISPLAY_RULE" for r in applicable)
+    # Owner, 22/12/2026: the amount is shown only when the request asks for it, not in "the cheapest" pieces.
+    shown = piece_kind == "PIEZA_DE_PRECIO" and any(r["kind"] == "DISPLAY_RULE" for r in applicable)
     lowest = min((t["commission"] for t in data["tiers"]), key=Decimal)
     return validate_commercial_context({
         "piece_kind": piece_kind, "moment": deepcopy(row),
