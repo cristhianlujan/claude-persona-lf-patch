@@ -115,6 +115,7 @@ Generar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y re
 - ¿La escena muestra lo que prometió `image_adds`, algo que el titular no dice?
 - ¿El texto sobre la foto se apoya en una zona tranquila de la escena, sin franja blanca ni desvanecido a blanco?
 - ¿La cabeza y las manos de la persona quedan completas dentro del encuadre?
+- Señal: tapa los textos. ¿Qué se ve en la escena que muestra que lo que faltaba volvió? Sin esa señal, alguien puede preguntar para qué necesita el producto.
 
 Con un solo no, vuelve a la etapa 9. Si después de tres planos sigue habiendo un no, detente: no generes la imagen y di en una línea qué punto no se pudo resolver.
 
@@ -127,17 +128,57 @@ Escribe un solo prompt en español a partir del plano aprobado, con:
 - Cada elemento, del fondo hacia adelante, con su posición y tamaño en píxeles, colores HEX, peso y tamaño de letra.
 - Una línea de zonas protegidas de la foto: el lugar en píxeles de cada texto, del botón y del logo, que deben quedar lisos, de un solo tono y sin objetos ni bordes; y el lugar del foco, que nada tapa.
 - Cada texto exacto entre «», con sus tildes y signos, una sola vez.
-- El logo oficial adjunto, usado tal cual.
+- La zona del logo vacía y lisa: el generador no dibuja el logo ni escribe «Saly» en ninguna parte. Tú lo pones después.
+- Que todos los textos usen la misma familia de letra y que todas las líneas de un texto se apoyen en el mismo borde: di cuál.
+- Qué se ve en segundo plano que muestra que lo que faltaba volvió, con su lugar.
+- Que los objetos guarden tamaños creíbles entre sí: lo servido cabe en su recipiente.
 - Que respete posiciones y tamaños, sin agregar formas, curvas, ondas ni franjas que no estén en el plano.
 - Que no agregue otro texto, cifra, sello, marca, ícono, pantalla de celular ni interfaz.
 - Sin nombres internos de capas, etapas o situaciones.
 
 ## Generación
 
-- Usa tu generador de imágenes de esta conversación. No dibujes la pieza con código.
-- Usa como referencia el archivo `assets/saly/logo_primary_transparent_asset9.png` del repositorio. Si no puedes cargarlo, no inventes un logo: deja libre y limpia su zona y dilo en el cierre.
-- Genera una sola imagen. No generes otra sin que la persona lo pida.
-- Pide 4:5. La herramienta suele entregar otra medida: llévala a 1080 × 1350 px sin deformarla, reduciendo en proporción y recortando como máximo un píxel por lado. Si no puedes, di la medida real en el cierre.
+- Usa tu generador de imágenes de esta conversación para la foto, los textos y el botón, en una sola imagen. No los dibujes con código.
+- Pide 4:5 y deja libre la zona del logo.
+- Después ejecuta en tu herramienta de código el bloque de abajo sobre esa imagen: la lleva a 1080 × 1350 px y pone el logo oficial en su lugar. Copia los puntos tal cual, sin redondear ni resumir. Si el generador dibujó un logo en esa zona, es un defecto: genera de nuevo, no lo tapes.
+- Si no tienes herramienta de código o no puedes abrir la imagen generada, dilo con esas palabras, adjunta al generador el archivo `assets/saly/logo_primary_transparent_asset9.png` y marca el logo como NO VERIFICADO.
+- Revisa la pieza ya cerrada, no la imagen sin logo. Tienes hasta 3 imágenes por pieza: si la revisión encuentra un defecto, corrige y genera otra sin pedir permiso. No entregues como lista una imagen con defectos.
+
+```python
+TAMANO = (686, 430)
+PARTES = [
+    ('#090E3A', False, '439,5 475,5 479,8 479,265 472,269 443,269 436,264 436,8'),
+    ('#090E3A', False, '90,10 111,11 136,18 164,35 173,45 176,53 152,76 144,77 129,61 118,55 101,50 78,52 63,61 57,69 54,83 58,96 65,104 78,112 136,129 157,140 175,159 184,185 182,217 178,229 168,245 153,258 134,267 102,273 67,271 43,263 21,248 2,224 8,215 31,198 37,199 46,212 57,222 71,229 88,233 107,232 118,229 127,224 138,210 140,193 131,177 108,165 67,152 37,138 21,122 12,100 12,69 16,55 24,41 37,28 56,17'),
+    ('#090E3A', False, '283,73 311,73 326,76 338,81 351,91 357,90 357,81 361,76 395,76 399,79 400,263 398,267 362,269 357,265 357,253 352,251 339,262 320,270 300,273 273,271 258,266 239,255 224,240 214,225 207,209 202,187 202,160 210,129 220,111 237,92 262,78'),
+    ('#090E3A', False, '513,75 537,75 543,78 578,174 591,203 597,200 640,79 643,76 650,75 686,77 686,85 683,86 680,92 661,146 645,182 634,216 592,316 582,330 573,338 550,348 520,348 514,346 511,341 512,313 516,309 535,309 550,303 562,289 570,268 569,257 499,85 499,77'),
+    ('#090E3A', True, '291,111 273,117 253,136 244,159 244,182 253,207 267,223 279,230 290,233 309,233 331,225 348,208 353,199 357,183 357,160 350,138 335,121 311,111'),
+    ('#08930E', False, '211,332 219,332 225,335 243,352 269,371 291,382 321,389 359,389 384,383 416,366 455,334 471,336 480,347 480,355 455,383 408,411 388,419 370,423 324,425 294,421 269,412 249,402 219,380 200,361 195,352 198,340'),
+]
+
+from PIL import Image, ImageDraw
+
+def cerrar(entrada, salida, caja):
+    """caja = [x, y, ancho] del logo en el plano de 1080 x 1350."""
+    pieza = Image.open(entrada).convert("RGB")
+    if abs(pieza.width / pieza.height - 0.8) > 0.01:
+        raise ValueError(f"No es 4:5, mide {pieza.size}. No la recortes ni la estires: genera otra en 4:5.")
+    k = max(1080 / pieza.width, 1350 / pieza.height)
+    pieza = pieza.resize((round(pieza.width * k), round(pieza.height * k)), Image.LANCZOS)
+    x0, y0 = (pieza.width - 1080) // 2, (pieza.height - 1350) // 2
+    pieza = pieza.crop((x0, y0, x0 + 1080, y0 + 1350))
+    ancho, alto = TAMANO
+    s = 4 * caja[2] / ancho
+    logo = Image.new("RGBA", (round(ancho * s), round(alto * s)), (0, 0, 0, 0))
+    lapiz = ImageDraw.Draw(logo)
+    for color, hueco, puntos in PARTES:
+        xy = [tuple(float(v) * s for v in p.split(",")) for p in puntos.split()]
+        lapiz.polygon(xy, fill=(0, 0, 0, 0) if hueco else color)
+    logo = logo.resize((caja[2], round(caja[2] * alto / ancho)), Image.LANCZOS)
+    pieza.paste(logo, (caja[0], caja[1]), logo)
+    pieza.save(salida)
+
+# cerrar("generada.png", "pieza.png", [x, y, ancho])
+```
 
 ## Revisión de la imagen
 
@@ -160,8 +201,12 @@ Mira la imagen generada y responde cada pregunta con PASS, DEFECTO o NO VERIFICA
 - ¿Se lee como un anuncio y no como una diapositiva: sin franjas blancas ni desvanecidos detrás del texto, sin cabezas cortadas, y con la escena y el texto trabajando juntos?
 - ¿La acción se ve como botón con forma propia y se distingue del resto del texto?
 - ¿La condición legal se lee como letra legal: más chica y con menos peso que el cuerpo, sin competir con él?
+- Pon la zona del logo, ampliada, al lado del logo oficial. ¿Coinciden el grosor de las letras, la separación entre ellas y el ancho y la curva de la sonrisa? Que se parezca no basta: un logo redibujado es un defecto.
+- ¿Todos los textos usan la misma familia de letra pedida, y cada línea se apoya en el borde que fijó el plano? Nombra la línea que empieza o termina en otro borde.
+- Tapa los textos: ¿qué objeto o gesto muestra que el problema del titular ocurrió y se resolvió? Destápalos: ¿alguien preguntaría para qué necesita el producto si en la foto ya está todo bien?
+- ¿Los tamaños y la física son creíbles entre sí: lo que se sirvió cabe en su recipiente, las manos agarran de verdad, nada flota ni se funde con otra cosa?
 
-Compara la imagen con el plano, parte por parte: escribe para el foco, el logo, cada texto y el botón [x, y, ancho, alto] como quedó y como estaba planeado. Es un defecto si falta, si se corrió más de 8 % del lado del lienzo o si creció más de 1,6 veces.
+Compara la imagen con el plano, parte por parte: escribe para el foco, el logo, cada texto y el botón [x, y, ancho, alto] como quedó y como estaba planeado. Es un defecto si falta, si se corrió más de 8 % del lado del lienzo o si creció más de 1,6 veces. Si toda la pieza subió o bajó junta, en el mismo orden y sin acercarse a los bordes, descuenta ese movimiento: mira qué parte se separó de las demás.
 
 Mide el contraste de cada texto con su fondo sobre los píxeles de la imagen, con código si lo tienes: al menos 4,5 a 1, o 3 a 1 si el texto mide 66 px o más en la pieza. Si no puedes medirlo, escribe NO VERIFICADO, no PASS.
 
@@ -171,7 +216,7 @@ Empieza por la carga y la competencia, con números: palabras, bloques, tamaño 
 
 Transcribe todos los textos tal como se ven y compáralos con el copy aprobado, letra por letra. Un texto distinto, ausente o extra es un defecto. Si hay defectos, márcala como no aceptada y di en una línea qué cambiarías, en el plano o en el prompt. No la presentes como lista.
 
-Si la persona pide corregirla, cambia una sola cosa por intento: el defecto más grave (falta una parte, texto que no se lee, lugar equivocado, primera mirada equivocada, en ese orden). Conserva lo que ya estaba bien y di qué se arregló y qué empeoró frente a la imagen anterior.
+Corrige tú, sin esperar a la persona: un cambio principal por intento, el defecto más grave (falta una parte, texto que no se lee, la foto no cuenta la historia, letra o borde equivocado, lugar equivocado, primera mirada equivocada, en ese orden). Si la foto no cuenta la historia, vuelve a la etapa 9 y cambia la escena; no repitas el mismo prompt. Conserva lo que ya estaba bien y di qué se arregló y qué empeoró frente a la imagen anterior.
 
 ## Cierre
 
@@ -181,7 +226,8 @@ Bajo la imagen final escribe, en pocas líneas:
 - Textos finales.
 - Copy de la publicación, si es para Instagram o Facebook: la condición completa primero y luego los textos aprobados.
 - Distribución elegida y por qué, en una línea.
-- Qué corregiste en el plano antes de generar.
+- Qué corregiste en el plano antes de generar, cuántas imágenes generaste y qué cambió en cada una.
+- Logo: puesto con el código, o NO VERIFICADO y por qué.
 - Medidas: palabras, bloques, segundo texto frente al titular y ancho del logo.
 - Defectos, del más grave al más leve. El tamaño del lienzo va al final, como nota de entrega: no decide el veredicto.
 - «Prueba creativa: revisada por GPT, sin los controles del código».
