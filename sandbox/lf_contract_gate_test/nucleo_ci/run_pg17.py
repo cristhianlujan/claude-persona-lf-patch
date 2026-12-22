@@ -939,6 +939,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
         if any(path.endswith("/pase_recovery.py") for path in relevant):
+            import json as delta_json
             recovery=runpy.run_path(str(HERE/"pase_recovery.py"))
             with tempfile.TemporaryDirectory(prefix="pase-delta-") as tmp:
                 root=pathlib.Path(tmp)
@@ -959,7 +960,7 @@ ROLLBACK TO original;
 SELECT row_to_json(s) FROM delta_sample s;
 ROLLBACK;
 """ % delta).stdout
-                before,damaged,restored=[json.loads(row) for row in output.splitlines() if row.startswith("{")]
+                before,damaged,restored=[delta_json.loads(row) for row in output.splitlines() if row.startswith("{")]
                 def apply_sample(snapshot):
                     source.write_text(snapshot["src"],encoding="utf-8")
                     return adapter.apply({},{"delta_ref":snapshot["ref"],"changed_paths":[source.name]},None)
