@@ -68,30 +68,34 @@ Lista abierta al 22 de diciembre de 2026. Cada chat actualiza su fila con eviden
 
 #### Módulos que faltaban
 
-| Módulo | Chat | Procesos | Reglas candidatas | Juicio | Publicación de reglas |
+| Orden | Módulo | Estado en el Núcleo | Lo que ya existe | Falta | Depende de |
 |---|---|---|---|---|---|
-| Baja individual | SALY-A | Pendiente | Pendiente | Pendiente | Pendiente |
-| Baja masiva | SALY-A | Pendiente | Pendiente | Pendiente | Pendiente |
-| Adición individual | SALY-A | Pendiente | Pendiente | Pendiente | Pendiente |
-| Búsqueda de trabajadores | SALY-A | Pendiente | Pendiente | Pendiente | Pendiente |
-| Registro de empresas y corporaciones | Administración | Pendiente | Pendiente | Pendiente | Pendiente |
-| Usuarios, roles y permisos | Administración | Pendiente | Pendiente | Pendiente | Pendiente |
-| Notificaciones por empresa | Administración | Pendiente | Pendiente | Pendiente | Pendiente |
-| Mantenimiento de producto | SALY-B | Pendiente | Pendiente | Pendiente | Pendiente |
-| Ofertas | Dueño · definición | Alcance por definir | Pendiente | Pendiente | Pendiente |
-| Todos los mantenimientos de parámetros | SALY-B | Inventario pendiente | Pendiente | Pendiente | Pendiente |
+| 1 | Alta individual | Nuevo, en EMPRESAS | CMO-026, ONB-013 a 016 y 031, D-23, CONF-02 (L07) | Reglas propias, proceso y pantalla | Carga masiva (mismos campos y CHECKER) |
+| 1 | Mantenimiento y reactivación de trabajadores | Nuevo, en EMPRESAS | CMO-004, CONF-02, D-23 (botón que solo activa) | Reglas propias, proceso y pantalla | Alta individual |
+| 1 | Baja individual | Nuevo, en EMPRESAS | D-04, D-23, D-36, ONB-017, TES-043/087/088/099, HOME-D07 | Motivos de baja, permiso, abono en estado incierto, pantalla | Tesorería y motor de abonos |
+| 2 | Baja masiva | Nuevo, en EMPRESAS | CMO-026; la baja autorizada prevalece sobre una actualización masiva (L07) | Plantilla, motivos por fila, reporte, pantalla | Baja individual y carga masiva |
+| 2 | Búsqueda de trabajadores | Nuevo, en EMPRESAS | D-23 | Filtros, datos visibles por permiso, exportación, pantalla | Permisos y empresa activa |
+| 2 | Registro de empresas y corporaciones | Nuevo, ADMINISTRACION | HOME-D06, D-08, pantalla candidata Configuración de empresa v0.1, saly.client_companies y company_profiles (ver si sirven) | Reglas de alta, cambios, suspensión y activación; proceso | Producto y parámetros por empresa |
+| 2 | Usuarios, roles y permisos | Nuevo, ADMINISTRACION | TES-003/058/068, RGL-013, D-27 | Catálogo de permisos por acción y de roles por portal | Login |
+| 3 | Mantenimiento de producto | Nuevo, ADMINISTRACION | DEC-011, DEC-049, RGL-014, commercial_rules, commission_tiers | Alta, versión, vigencia y asignación a empresas; pantalla | Empresas y parámetros |
+| 3 | Ofertas | Nuevo | Sin reglas SALY; LF B2B-OFERTA-001 solo referencia | Definición de negocio del dueño | Producto |
+| 3 | Mantenimiento de parámetros | Nuevo como módulo; ONB-030 ya gobierna | saly.config_global (81), MAB-009, TES-056/058/074 a 077/096 | Inventario por dueño, quién edita, vigencia, historial; pantalla | Usuarios y permisos |
 
-#### Frentes que pueden empezar ya
+También para la cola: gestión de adelantos, bandeja de autorizaciones, pagos y conciliación (HOME-D08), reportes (D-03, D-36), notificaciones (D-08).
 
-| Frente | Alcance | Chat responsable |
+#### Frentes
+
+| Frente | Chat | Cola |
 |---|---|---|
-| 1 | Carga masiva y Login | Avance de activación |
-| 2 · Trabajadores | Baja individual, baja masiva, adición individual y búsqueda de trabajadores | SALY-A |
-| 3 · Administración | Empresas y corporaciones, usuarios y permisos, notificaciones por empresa | Administración (Consolidación) |
-| 4 · Producto y parámetros | Mantenimiento de producto y mantenimientos de parámetros | SALY-B |
-| 5 · Reglas devueltas | Resolver devoluciones y formalizar las reglas por negocio | R2 |
+| 1. Carga masiva y Login | Avance de activación | Reconciliar 26 del Núcleo con 56 del L07 y #5000; luego Login (41 contratos) |
+| 2. Trabajadores | Análisis de procesos SALY | Alta individual, mantenimiento y reactivación, baja individual, baja masiva, búsqueda |
+| 3. Administración | este chat | Empresas y corporaciones, usuarios y permisos, notificaciones |
+| 4. Producto y parámetros | Documentar módulos SALY | Inventario y mantenimiento de parámetros, producto, ofertas (cuando el dueño la defina) |
+| 5. Reglas devueltas | R2 | 17 devueltas; respaldo de 20 de tesorería; adelantos, pagos y reportes |
 
-Ofertas queda fuera de los frentes activos hasta que el dueño defina su alcance. Fuentes del registro y los juicios en Supabase, `saly.nucleo_reglas` y `saly.nucleo_juicios`. Los recuentos de mapas y del registro no se suman. Añadir nuevas filas sin reemplazar el historial y citar el recibo de la versión publicada en SALY.
+Fuente de ambas tablas y de la cola adicional: `formalizacion_reglas/orden_gpt_ruta_por_negocio.md`, facilitada por el dueño el 22 de diciembre de 2026. «Este chat» identifica a Consolidación, ahora frente 3. El orden indica prioridad, no avance. Notificaciones se sigue en la cola adicional.
+
+**Ruta de reglas.** #6588 ya se publicó. R2 puede dar de alta nodos y familias, proponer y juzgar por negocio. La publicación de reglas SALY requiere la decisión del dueño. Registrar por separado el avance de Procesos, las candidatas, el juicio y el recibo de publicación. El estado de los módulos existentes se contrasta con `saly.nucleo_reglas` y `saly.nucleo_juicios`.
 
 ## 1. Cómo retomar desde un chat nuevo (procedimiento)
 
