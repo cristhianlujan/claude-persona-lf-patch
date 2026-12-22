@@ -48,3 +48,19 @@ Fuente complementaria del dueño, `ADENDA_DECISIONES_NEGOCIO_SALY_2026-11-24_v4.
 | Empresa sin Checker | Derivar el cambio a SALY. No concederlo por defecto. |
 
 **Pendientes.** Confirmar quién asigna y revoca por portal, la precedencia de permisos en conflicto y el efecto de una baja sobre sesiones abiertas. La matriz es un entregable de análisis. R2 debe citar el juicio y el recibo de cada versión antes de marcarla publicada. Revertir una propuesta recuperando la matriz anterior, sin borrar el historial.
+
+## Procesos · SALY · 22 de diciembre de 2026
+
+`EXEC-PROFILE-GATE2-0D02B57F4363FBFC46DE9AF2` · COMPLETED · 11/11 pasos con evidencia. Entrada #6640, [mapa y validación](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6655), revisión #6661 y [cierre](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/51009090640). PASS_REVIEWED_CURRENT_CONTEXT con el mismo productor y sin llamada adicional. Resultado documental, sin publicación de reglas.
+
+| Decisión | Continuación | Devolución con motivo |
+|---|---|---|
+| AMBITO | Vínculo y autoridad acreditados en ese portal y empresa | Si falta cualquiera, documentar el alcance ausente y excluir la asignación |
+| ACCION | Acción acreditada dentro de límites | Acción sin permiso o fuera de límites, devolver con motivo |
+
+Casos previstos para revisión, sin ejecución operativa.
+
+- Cambio autorizado dentro del portal → Documentar diferencia y evidencia.
+- Consulta solicita ajuste sin permiso → Observar ACCION.
+- Identidad en otra empresa → Observar AMBITO.
+- Repetición del alta → Comparar con asignación previa, sin duplicar.

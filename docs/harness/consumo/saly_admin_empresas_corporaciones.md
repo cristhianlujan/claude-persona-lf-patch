@@ -33,7 +33,7 @@ Paquete documental 1 de 3 · 22 de diciembre de 2026 · Frente 3. Propuesta para
 
 ## Cambios de estado y dependencias
 
-La orden del dueño remite a HOME-D06 y a la pantalla candidata **Configuración de empresa v0.1**. Se deben cotejar sus campos con el original antes de declararlos obligatorios. D-08 delimita la configuración de notificaciones. El módulo propuesto pertenece a ADMINISTRACION y depende de Producto y de los parámetros por empresa. El portal EMPRESAS no es la autoridad de alta.
+La orden del dueño remite a HOME-D06 y a la pantalla candidata **Configuración de empresa v0.1**. HOME-D06 se cotejó con L01. La pantalla original sigue sin localizar y sus campos no se declaran obligatorios. D-08 delimita la configuración de notificaciones. El módulo propuesto pertenece a ADMINISTRACION y depende de Producto y de los parámetros por empresa. El portal EMPRESAS no es la autoridad de alta.
 
 | Operación propuesta | Evidencia y caso por resolver |
 |---|---|
@@ -45,3 +45,26 @@ La orden del dueño remite a HOME-D06 y a la pantalla candidata **Configuración
 ## Decisiones y ciclo de vida
 
 El dueño debe definir la identidad fiscal por jurisdicción, si una empresa puede pertenecer a varias corporaciones y qué efecto tiene terminar un convenio. Localizar la fuente operativa antes de proponer campos obligatorios. Formalizar por R2 con evidencia y juicio por regla. Publicación solo con recibo SALY. Para corregir el paquete, conservar la revisión anterior y sustituir únicamente el apartado afectado.
+
+## Cotejo con Drive
+
+[HOME-D06, decisión final en L01](https://docs.google.com/document/d/1oYXtZyq3wrFxWx3w5P8Xo0YSX27SYOogWYFZ5lCSBpg/edit?usp=drivesdk). RR. HH. parte de todas las empresas autorizadas de la corporación y puede seleccionar una sola. Cada operación reciente y su detalle identifican la empresa de origen. Restablecer el alcance, recalcular permisos y limpiar los datos previos al cambiar de corporación son propuestas técnicas.
+
+[D-08, adenda v4.2 §7](https://docs.google.com/document/d/1hXEEO2BoPpCdvVlrhwuVn3mLs16OBOeG/edit?usp=drivesdk&ouid=108327621156335707815&rtpof=true&sd=true) acredita la pestaña por empresa y la consulta global. No acredita el diseño de Configuración de empresa v0.1. Falta el original para comparar rótulos, campos obligatorios y acciones. El selector de Home no prueba un alta.
+
+## Procesos · SALY · 22 de diciembre de 2026
+
+`EXEC-PROFILE-GATE2-8D73A0A0E69CC43DB27319B5` · COMPLETED · 11/11 pasos con evidencia. Entrada #6639, [mapa y validación](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6648), revisión #6660 y [cierre](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/51008912410). PASS_REVIEWED_CURRENT_CONTEXT con el mismo productor y sin llamada adicional. Resultado documental, sin publicación de reglas.
+
+| Decisión | Continuación | Devolución con motivo |
+|---|---|---|
+| ALCANCE | Identidad y alcance acreditados | Empresa no autorizada, coincidencia ambigua o fuente simulada. Pedir fuente operativa y separar coincidencias. |
+| RESPALDO | Se acredita cada condición aplicable | Convenio dudoso, producto no vigente o efecto de suspensión no definido. Elevar al dueño todos los motivos. |
+
+Casos previstos para revisión, sin ejecución operativa.
+
+- Dos empresas autorizadas de tres → Mostrar solo dos y su origen.
+- Solicitud repetida → Identificar coincidencia, no duplicar.
+- Cambio de grupo → Recalcular la vista sin ampliar acceso.
+- Convenio no disponible → Indicar el documento faltante y no activar.
+- Suspensión con abono enviado → Preservar la operación y escalar el efecto pendiente.

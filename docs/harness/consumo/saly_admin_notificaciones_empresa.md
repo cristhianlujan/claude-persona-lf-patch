@@ -36,3 +36,21 @@ La adenda `ADENDA_DECISIONES_NEGOCIO_SALY_2026-11-24_v4.0.md`, §7, distingue la
 | Falta un destino o se repite un evento | Documentar la excepción. No asumir un canal alternativo ni declarar entrega. |
 
 **Pendientes para R2.** Aclarar la referencia TES-098, acreditar el origen de destinatarios y definir el tratamiento de configuración ausente, los canales, plazos y límites de reintento. No iniciar una espera operativa. Para corregir la propuesta, comparar la versión anterior y restituir sus referencias sin reenviar mensajes. El juicio y la publicación requieren evidencia separada.
+
+[Adenda v4.2 §7, D-08](https://docs.google.com/document/d/1hXEEO2BoPpCdvVlrhwuVn3mLs16OBOeG/edit?usp=drivesdk&ouid=108327621156335707815&rtpof=true&sd=true). Solo SALY configura las notificaciones por empresa, incluida la copia oculta. La vista global es de consulta. La edición exclusivamente desde la pestaña y el detalle de auditoría figuran como supuestos sin probar.
+
+## Procesos · SALY · 22 de diciembre de 2026
+
+`EXEC-PROFILE-GATE2-AB5691F2E8B8784EAC4CAD19` · COMPLETED · 11/11 pasos con evidencia. Entrada #6641, [mapa y validación](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6659), revisión #6664 y [cierre](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/51009394666). PASS_REVIEWED_CURRENT_CONTEXT con el mismo productor y sin llamada adicional. Resultado documental, sin publicación de reglas.
+
+| Decisión | Continuación | Devolución con motivo |
+|---|---|---|
+| AUTORIDAD | Operador autorizado para esa empresa y acción | Sin permiso de edición conservar vista de consulta y documentar motivo |
+| ALCANCE | Cada destino está respaldado por empresa y evento | Ante destino ajeno o fuente incompleta excluir envío y escalar la diferencia |
+
+Casos previstos para revisión, sin ejecución operativa.
+
+- Rechazo con destinatarios acreditados → Documentar aviso a ambas partes.
+- Consulta intenta editar → Observar AUTORIDAD.
+- Copia oculta de otra empresa → Observar ALCANCE.
+- Webhook repetido → Conciliar entrega, sin repetir abono.
