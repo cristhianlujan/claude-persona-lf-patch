@@ -18,7 +18,7 @@ import json
 import re
 import runpy
 import sys
-from copy import deepcopy
+from saly_json_copy_v1 import deepcopy
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
