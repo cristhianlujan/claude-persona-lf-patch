@@ -391,6 +391,9 @@ def replay(state):
             pending = review_blueprint_cycle(art, strategy, identity, history, specialized=True)
             return {"stage": "SPECIALIZED_REVIEW", "attempt": i + 1,
                     "request": pending["payload"]["review_request"], **sit_extra("SPECIALIZED_REVIEW")}
+        if chosen is not None:
+            _sit()["check_review_is_about_this_plan"](
+                row["review_response"], row["art_response"], a["language_review_response"]["copy"])
         cycle = review_blueprint_cycle(art, strategy, identity, history, row["review_response"],
                                        specialized=True)
         state_name = cycle["payload"]["state"]
@@ -466,7 +469,8 @@ def image_prompt(bound, *, flexible_copy=False):
         lines.insert(2,"Color: aplica los roles cromáticos del diseño según su función, conserva la identidad SALY, el contraste del logo y de la acción. No impongas cuotas ni un número fijo de colores.")
     if composition and "art_direction" in p["identity_source"]:
         ad=p["identity_source"]["art_direction"]["direction"]
-        lines.extend(["Dirección publicitaria: "+ad[k] for k in ("composition","photography","color","freedom")])
+        lines.extend(["Dirección publicitaria: "+ad[k] for k in ("photography","color")])
+        lines.append("Respeta las posiciones, los tamaños y los pesos de esta lista. No agregues formas, curvas, ondas ni franjas que no estén en ella.")
     if composition:
         lines.insert(1, "Construye un anuncio, no una diapositiva ni una interfaz. Integra los recursos visuales previstos, el texto y la acción como una composición con un foco claro. "
                      "No pongas franjas blancas ni desvanecidos a blanco detrás del texto, ni cortes la cabeza de la persona. "
