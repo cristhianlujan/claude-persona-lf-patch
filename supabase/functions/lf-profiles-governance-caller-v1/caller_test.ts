@@ -105,6 +105,8 @@ function goodAllowlist(): Record<string, unknown> {
 }
 
 type HarnessOptions = {
+  phraseBusiness?: string;
+  admittedBusiness?: string;
   env?: Record<string, string>;
   claims?: JwtPayload;
   allowlistStatus?: number;
@@ -227,6 +229,19 @@ function harness(options: HarnessOptions = {}) {
         if (selectionAccepted) nativePrepareStatus = "NATIVE_MODEL_INPUT_READY";
         return new Response(JSON.stringify({ status: selectionAccepted ? "BOUND" : "BLOCKED" }), { status: 200 });
       }
+      if (options.phraseBusiness && url.endsWith("/lf_router_pipeline_context_begin_v2")) {
+        return Response.json({status:"STAGE1_REQUIRED", context_token:"stage"});
+      }
+      if (options.phraseBusiness && url.endsWith("/lf_router_pipeline_context_stage1_submit_v2")) {
+        return Response.json({status:"NEXT_TRANSITION_READY", context_token:"next",
+          stage1_validation:{valid:options.phraseBusiness !== "DISABLED"}});
+      }
+      if (options.phraseBusiness && url.endsWith("/lf_router_pipeline_context_profile_semantic_submit_v2")) {
+        return Response.json({schema_version:"LF_ROUTER_EXECUTION_PIPELINE_V1",
+          status:"GATE2_DERIVED_PENDING_GOVERNED_ADMISSION", transport_mode:"CONTEXT_TRANSPORT",
+          stage1_payload:{negocio_codigo:options.phraseBusiness},
+          semantic_validation:{status:"VALID", selected_profile_code:"PERFIL-UX-DESIGN-LF"}});
+      }
       if (url.endsWith("/rest/v1/rpc/lf_router_pipeline_context_profile_admit_v2")) {
         return new Response(JSON.stringify({
           status: "PROFILE_HANDOFF_READY", write_performed: false, execution_id: null,
@@ -236,7 +251,7 @@ function harness(options: HarnessOptions = {}) {
             operation_code: "EJECUCION_PERFIL_LF",
             effect_authority: false, profile_code: "PERFIL-UX-DESIGN-LF",
             request_sha256: "a".repeat(64), fingerprint_sha256: "b".repeat(64),
-            channel: "PRODUCTO", business: "LF",
+            channel: "PRODUCTO", business: options.admittedBusiness ?? "LF",
           },
           next_action: "EJECUCION_PERFIL_LF_BEGIN_REQUIRED",
         }), { status: 200 });
@@ -646,6 +661,29 @@ Deno.test("Router is derivation only: no direct call or intermediary starts a pr
       assertEquals(response.status, 410);
       assertEquals(payload.code, "ROUTER_PROFILE_DIRECT_OR_INTERMEDIATE_CALL_RETIRED");
       assertEquals(h.calls.length, 0);
+    }
+  }
+});
+
+Deno.test("CP2: phrase business follows request through Gate2 and admission before any write", async () => {
+  for (const [business, gate, admitted, status] of [
+    ["LF","LF","LF",200], ["SALY","SALY","SALY",200], ["OTHER","OTHER","OTHER",200],
+    ["SALY","LF","LF",409], ["LF","LF","SALY",409], ["SALY","LF","SALY",409],
+    ["DISABLED","DISABLED","DISABLED",409], [" ","LF","LF",400],
+  ] as const) {
+    const h = harness({claims:NATIVE_CONTINUATION_CLAIMS, phraseBusiness:gate, admittedBusiness:admitted});
+    const text = "Revisar el portal de " + business;
+    const stage = {schema_version:"LF_ROUTER_STAGE1_V2", texto_original:text,
+      downstream_execution_allowed:false, es_operacion:true, negocio_codigo:business};
+    const {response} = await invoke(h, {action:"profile_native_begin_from_phrase_v1",
+      request_text:text, stage1_decision:stage, executor_mode:"CLAUDE_NATIVE",
+      profile_semantic_decision:{decision:"SELECTED",selected_profile_code:"PERFIL-UX-DESIGN-LF"}});
+    assertEquals(response.status,status);
+    const writes = h.calls.filter(c=>c.url.endsWith("/lf_profile_execution_begin_from_handoff_v1"));
+    assertEquals(writes.length,status===200 ? 1 : 0);
+    if (status===200) {
+      assertEquals(h.calls.find(c=>c.url.endsWith("/lf_router_pipeline_context_stage1_submit_v2"))?.body?.p_stage1,stage);
+      assertEquals((writes[0].body?.p_handoff as Record<string,unknown>).business,business);
     }
   }
 });

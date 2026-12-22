@@ -1162,7 +1162,7 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
           if (stage.schema_version !== "LF_ROUTER_STAGE1_V2" ||
               stage.texto_original !== requestText ||
               stage.downstream_execution_allowed !== false ||
-              stage.negocio_codigo !== "LF" ||
+              typeof stage.negocio_codigo !== "string" || !stage.negocio_codigo.trim() ||
               stage.es_operacion !== true ||
               judge.decision !== "SELECTED" ||
               typeof judge.selected_profile_code !== "string" ||
@@ -1236,6 +1236,16 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
         // Preserve the EXACT admission handoff for the profile operation. Do not regenerate it
         // through after_gate2_v1 (that creates a different issued_at/fingerprint).
         const handoff = admission.router_profile_handoff as Record<string, unknown>;
+        // Stage 1 belongs to the literal request. Only Router can authorize its business.
+        const requestStage = (action === PROFILE_PHRASE_BEGIN_ACTION
+          ? body.stage1_decision : envelope.stage1_payload) as Record<string, unknown> | undefined;
+        const business = requestStage?.negocio_codigo;
+        if (typeof business !== "string" || !business.trim() ||
+            (envelope.stage1_payload as Record<string, unknown> | undefined)?.negocio_codigo !== business ||
+            handoff.business !== business) {
+          return json({ outcome: "BLOCKED", code: "PROFILE_REQUEST_BUSINESS_MISMATCH",
+            next_action: "REBUILD_STAGE1_FROM_LITERAL_REQUEST_AND_READMIT" }, 409);
+        }
         const profile = handoff.profile_code;
         const requestSha = handoff.request_sha256;
         if (handoff.schema_version !== "LF_ROUTER_PROFILE_EXECUTION_HANDOFF_V1" ||
