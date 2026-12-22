@@ -56,23 +56,42 @@ Las 12 agrupaciones resumen el mapa A–O de §4 sin sustituir sus bloques, tram
 
 ### SALY · módulos
 
-Lista abierta. Cada chat actualiza su fila con evidencia del módulo. **R2** lleva la formalización de reglas de todos los módulos. Un PASS de Procesos o de una regla individual no acredita la publicación del módulo.
+Lista abierta al 22 de diciembre de 2026. Cada chat actualiza su fila con evidencia del módulo. R2 formaliza las reglas por negocio. El dictamen de un mapa no acredita la publicación de sus reglas.
+
+#### Módulos existentes
 
 | Módulo | Chat | Procesos | Reglas candidatas | Juicio | Publicación de reglas |
 |---|---|---|---|---|---|
-| Carga masiva | Principal | Mapa de 3 flujos completado (#6518, #6519) | 56 en el mapa, 26 con prefijo CMO en el Núcleo | PASS del mapa. Juicio de reglas CMO pendiente | Pendiente |
-| Login B2B | Principal | Propuesta revisada (#6487) | 41 contratos propuestos (#6496) | Quality Pack devolvió la propuesta para corregir (#6497) | Pendiente |
-| Tesorería | Principal | Módulo existente, cierre de Procesos por verificar | 95 TES en el Núcleo | 3 reglas con PASS, 92 sin juicio registrado | Pendiente |
+| Carga masiva | Avance de activación | Mapa de 3 flujos completado (#6518, #6519) | 56 en el mapa, 26 con prefijo CMO en el Núcleo | PASS del mapa. Juicio de reglas CMO pendiente | Pendiente |
+| Login B2B | Avance de activación | Propuesta revisada (#6487) | 41 contratos propuestos (#6496) | Quality Pack devolvió la propuesta para corregir (#6497) | Pendiente |
+| Tesorería | Principal · seguimiento | Módulo existente, cierre de Procesos por verificar | 95 TES en el Núcleo | 3 reglas con PASS, 92 sin juicio registrado | Pendiente |
+
+#### Módulos que faltaban
+
+| Módulo | Chat | Procesos | Reglas candidatas | Juicio | Publicación de reglas |
+|---|---|---|---|---|---|
 | Baja individual | SALY-A | Pendiente | Pendiente | Pendiente | Pendiente |
 | Baja masiva | SALY-A | Pendiente | Pendiente | Pendiente | Pendiente |
 | Adición individual | SALY-A | Pendiente | Pendiente | Pendiente | Pendiente |
-| Búsqueda de trabajadores | SALY-B | Pendiente | Pendiente | Pendiente | Pendiente |
-| Registro de empresas y corporaciones | SALY-B | Pendiente | Pendiente | Pendiente | Pendiente |
+| Búsqueda de trabajadores | SALY-A | Pendiente | Pendiente | Pendiente | Pendiente |
+| Registro de empresas y corporaciones | Administración | Pendiente | Pendiente | Pendiente | Pendiente |
+| Usuarios, roles y permisos | Administración | Pendiente | Pendiente | Pendiente | Pendiente |
+| Notificaciones por empresa | Administración | Pendiente | Pendiente | Pendiente | Pendiente |
 | Mantenimiento de producto | SALY-B | Pendiente | Pendiente | Pendiente | Pendiente |
-| Ofertas | SALY-B | Pendiente | Pendiente | Pendiente | Pendiente |
-| Todos los mantenimientos de parámetros | SALY-B | Inventariar tablas y pantallas para separar módulos | Pendiente | Pendiente | Pendiente |
+| Ofertas | Dueño · definición | Alcance por definir | Pendiente | Pendiente | Pendiente |
+| Todos los mantenimientos de parámetros | SALY-B | Inventario pendiente | Pendiente | Pendiente | Pendiente |
 
-Corte del 22 de diciembre de 2026. Fuentes de registro y juicio en Supabase, `saly.nucleo_reglas` y `saly.nucleo_juicios`. Los recuentos del mapa y del registro tienen alcances distintos y no se suman. Para incorporar un módulo, añadir una fila con el chat responsable y actualizar cada etapa por separado. Para publicar, citar el recibo de la versión en SALY.
+#### Frentes que pueden empezar ya
+
+| Frente | Alcance | Chat responsable |
+|---|---|---|
+| 1 | Carga masiva y Login | Avance de activación |
+| 2 · Trabajadores | Baja individual, baja masiva, adición individual y búsqueda de trabajadores | SALY-A |
+| 3 · Administración | Empresas y corporaciones, usuarios y permisos, notificaciones por empresa | Administración (Consolidación) |
+| 4 · Producto y parámetros | Mantenimiento de producto y mantenimientos de parámetros | SALY-B |
+| 5 · Reglas devueltas | Resolver devoluciones y formalizar las reglas por negocio | R2 |
+
+Ofertas queda fuera de los frentes activos hasta que el dueño defina su alcance. Fuentes del registro y los juicios en Supabase, `saly.nucleo_reglas` y `saly.nucleo_juicios`. Los recuentos de mapas y del registro no se suman. Añadir nuevas filas sin reemplazar el historial y citar el recibo de la versión publicada en SALY.
 
 ## 1. Cómo retomar desde un chat nuevo (procedimiento)
 
