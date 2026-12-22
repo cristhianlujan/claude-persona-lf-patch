@@ -1,0 +1,11 @@
+{
+  "paths": {
+    "sandbox/lf_contract_gate_test/changesets/profile-operational-capture-dadddff283dbc9a39dc2.json": "CHANGESET_MANIFEST",
+    "skills/profile_creator/operational_cases/systemic_root_cause_repair_lf/runs/RUN-WEB-001-BASE-2825d59ceead6095028b.json": "RUNTIME_TESTING",
+    "skills/profile_creator/operational_cases/systemic_root_cause_repair_lf/runs/RUN-WEB-001-CANDIDATE-87e01553973555946a0a.json": "RUNTIME_TESTING",
+    "skills/profile_creator/operational_cases/systemic_root_cause_repair_lf/runs/RUN-resolved-incident-empty-CANDIDATE-7fce0cfe78eb32c81329.json": "RUNTIME_TESTING",
+    "skills/profile_creator/operational_cases/systemic_root_cause_repair_lf/runs/RUN-resolved-incident-supported-CANDIDATE-5531b93325d1460c9d17.json": "RUNTIME_TESTING",
+    "skills/profile_creator/operational_cases/systemic_root_cause_repair_lf/runs/RUN-resolved-incident-unproven-CANDIDATE-f01d49db0e4d96f694fc.json": "RUNTIME_TESTING"
+  },
+  "solution_ref": "profile-operational-capture-dadddff283dbc9a39dc2"
+}

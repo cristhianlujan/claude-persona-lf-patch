@@ -11,7 +11,7 @@ readings that the reviewer must resolve. It does not render or approve the piece
 import hashlib
 import re
 import unicodedata
-from copy import deepcopy
+from saly_json_copy_v1 import deepcopy
 
 from saly_creative_contract_v4 import require, canonical
 from saly_company_profile_v1 import check_context

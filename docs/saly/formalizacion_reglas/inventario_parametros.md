@@ -1,6 +1,6 @@
 # SALY · Inventario de parámetros
 
-Corte 22/12/2026. Propuesta documental. Sin efectos. El proceso es un borrador manual pendiente de corrida propia de Procesos y juicio.
+Corte 22/12/2026. Propuesta documental. Sin efectos. El diagnóstico de Procesos y su recibo se detallan al final.
 
 ## Fuentes y alcance
 
@@ -223,3 +223,44 @@ order by 1,2,5;
 select regla,version,autoridad,descripcion,estado from saly.nucleo_regla_versiones
 where regla ~ '^SALY-(ONB-030|MAB-009|TES-0(56|58|7[4567]|96))$';
 ```
+
+
+## Resultado de Procesos · 22/12/2026
+
+SALY · ACT-0001 → [BEGIN](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6684) → [RAW](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6685) → [V3](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6686). El Harness registró 11/11, COMPLETED y recibo terminal READY. G05 del diagnóstico y juez V3 en el mismo contexto con PASS. Sin escritura de negocio ni promoción.
+
+Ejecución `EXEC-PROFILE-GATE2-92DEB8937A827247EF1F7937` · [recibo del juez](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/51079883366).
+
+SHA-256 del recibo terminal `b1479f547e59b49556ba247f058113853513cad763c7d48ce44247acc6350c5c`.
+
+**Dictamen funcional · RETURN_TO_ORCHESTRATOR**. Faltan alta y padre confirmados del módulo, 27 dueños, permisos por acción y alcance transversal. Devolver al orquestador para designación y evidencia. Ninguna alta ni edición autorizada.
+
+Lectura del 22/12/2026 en saly.config_global y saly.nucleo_parametros por scope y config_key: 81 versiones, 78 claves, 51 con PRODUCTO y 27 sin dueño. 49 filas con hecho. Hoy se cruza inventario, catálogo e historia en lectura. No se acreditó una pantalla administrativa ni permiso de edición individual. Fuente documental candidata #6608 @36d1ed3af2fa16dd8b491ec9e8f4f4b3f1a4733a (docs/saly/formalizacion_reglas/inventario_parametros.md). El contexto del paso 40 preserva SALY Administración Inventario de parámetros. El lector da AMBIGUOUS_SUBJECT / BLOCK_ASSET_NOT_FOUND. ADELANTO existe como ámbito, no consta INVENTARIO_PARAMETROS como módulo, padre propuesto sin ratificar. No se deduce cobertura efectiva.
+
+Reutilizar historial y catálogo. Mantener visibles los huecos y separar versión REAL observada de vigencia autorizada. SALY-ONB-030, MAB-009 y TES-058 son referencias candidatas con alcance limitado. INV-001/002 son propuestas.
+
+### Rutas propuestas para revisión
+
+|Desde|Condición|Destino|Ruta|
+|---|---|---|---|
+|SOLICITUD|Petición recibida|ACCESO|Normal|
+|ACCESO|Lectura acreditada para el ámbito|CRUCE|Normal|
+|ACCESO|Sin permiso o ámbito no verificable|DENEGADO|Excepción|
+|CRUCE|Corte o incidencia de lectura registrado|VALIDAR|Normal|
+|VALIDAR|Todas las filas conciliadas y fuentes completas|LISTADO|Normal|
+|VALIDAR|Uno o más rechazos, datos ausentes o conflicto|REVISAR|Excepción|
+|REVISAR|Revisión realizada o pendiente registrada|ESTADO|Normal|
+|ESTADO|Corrección acreditada con nueva revisión, refrescar corte y reevaluar afectados|CRUCE|Normal|
+|ESTADO|No hay revisión nueva verificable|OBSERVADO|Excepción|
+
+### Verificación propuesta, sin ejecución de negocio
+
+- Lectura válida y clave con dueño y fuente → Mostrar historia sin inferir edición.
+- Dos versiones del mismo par → Dos filas históricas, una clave.
+- Ámbito no autorizado → Denegar sin revelar contenido.
+- Sin dueño y dos defectos de origen → Conservar todos los motivos y no usar la fila.
+- Corte interrumpido o timeout → Conservar último corte sin certificar el parcial.
+- Nuevo soporte para un rechazo → Revisar solo afectados y conservar historial.
+- Asistencia de IA ausente → Mismos controles deterministas, duda a responsable.
+
+Ante divergencia, Analista retira el listado propuesto y conserva el corte anterior y motivos. No hay mutación que revertir.

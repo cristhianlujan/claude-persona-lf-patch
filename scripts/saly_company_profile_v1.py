@@ -3,7 +3,7 @@
 The table is the source. The harness has no database connection, so a run carries a
 snapshot exported from the same read function, bound by its hash. No writes here.
 """
-from copy import deepcopy
+from saly_json_copy_v1 import deepcopy
 from hashlib import sha256
 import json
 import re

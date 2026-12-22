@@ -1,0 +1,122 @@
+origen,tipo,destino,justificación #6517
+SALY-CMO-001,CTX,SALY-CMO-006,Los dos modelos son detalle de alcance del objeto carga.
+SALY-CMO-001,CTX,SALY-CMO-025,Capacidad de archivo no define el objeto de carga.
+SALY-CMO-006,CTX,SALY-CMO-034,Presentación de los dos modelos; no condiciona su definición.
+SALY-CMO-007,NORM,SALY-CMO-008,El esquema nacional admite exclusivamente DNI.
+SALY-CMO-007,NORM,SALY-CMO-038,Las columnas económicas se derivan de catálogo versionado.
+SALY-CMO-007,HANDOFF,SALY-CMO-041,La plantilla entrega sus columnas a validación por fila.
+SALY-CMO-008,NORM,SALY-CMO-042,Formato DNI debe respetar catálogo documental; 042 no depende de esta rama específica.
+SALY-CMO-009,NORM,SALY-CMO-011,"Género opcional y no vinculante, cuando está permitido."
+SALY-CMO-009,NORM,SALY-CMO-012,El modelo de excepciones consume catálogo de documento.
+SALY-CMO-009,NORM,SALY-CMO-038,Modalidad y versión determinan columnas económicas.
+SALY-CMO-009,EXT,SALY-ONB-003,No usar RENIEC nacional indiscriminadamente en extranjeros; autoridad ONB.
+SALY-CMO-009,NORM,SALY-ONB-018,"Sólo identidad propia y fuente de identidad autorizada, condicional a rama."
+SALY-CMO-011,CTX,SALY-CMO-009,Limita el campo género al contexto modelo 2; no define por sí el modelo completo.
+SALY-CMO-012,CTX,SALY-CMO-042,"Formatos son refinamiento de tipos de documento, no condición para enumerarlos."
+SALY-CMO-025,CTX,SALY-CMO-040,"Recepción íntegra es uso operativo del límite, no su definición."
+SALY-CMO-034,NORM,SALY-CMO-006,Los paneles y selección representan los modelos definidos.
+SALY-CMO-035,NORM,SALY-CMO-038,Plantilla originada en configuración autorizada y versionada.
+SALY-CMO-036,HANDOFF,SALY-CMO-041,Comentario de cabecera informa las validaciones exigibles por fila.
+SALY-CMO-037,NORM,SALY-CMO-042,Los desplegables documentales consumen catálogo validado.
+SALY-CMO-037,NORM,SALY-CMO-043,Los desplegables de contacto consumen país/catálogo habilitados cuando aplican.
+SALY-CMO-037,NORM,SALY-CMO-044,Los desplegables económicos consumen esquema/valores autorizados cuando aplican.
+SALY-CMO-038,EXT,SALY-RGL-002,Motor RGL es único dueño del tope; CMO no ejecuta devengo.
+SALY-CMO-038,EXT,SALY-RGL-009,"VARIABLE_UPLOAD es canal diferente, no parte de la carga maestra."
+SALY-CMO-038,EXT,SALY-RGL-010,Ajuste correctivo variable permanece fuera de CMO.
+SALY-CMO-038,HANDOFF,SALY-RGL-012,Consumir versión/hash de configuración y trazabilidad; no ejecutar cálculo.
+SALY-CMO-039,HANDOFF,SALY-CMO-040,Mostrar causas/resultados del contrato de recepción.
+SALY-CMO-040,NORM,SALY-CMO-025,Recepción verifica límite de archivo configurado.
+SALY-CMO-041,NORM,SALY-CMO-038,Obligatoriedad de campos económicos depende del esquema.
+SALY-CMO-042,CTX,SALY-CMO-008,El catálogo distingue contexto nacional sólo DNI; no depende de validación de fila.
+SALY-CMO-042,NORM,SALY-CMO-012,Aplicar formatos únicamente para los tipos documentales admitidos.
+SALY-CMO-043,CTX,SALY-CMO-031,El contacto inicial tiene finalidad ONB; formato no acredita titularidad.
+SALY-CMO-044,NORM,SALY-CMO-009,"Cuando modelo 2, el género es opcional y no se amplía identidad."
+SALY-CMO-044,NORM,SALY-CMO-038,El esquema versionado determina requisitos económicos y campos.
+SALY-CMO-044,EXT,SALY-RGL-002,Delegar cap al motor RGL y no replicar cálculo.
+SALY-CMO-044,EXT,SALY-RGL-009,Separar flujo de datos variables por ciclo.
+SALY-CMO-044,EXT,SALY-RGL-010,Corrección de variable fuera de CMO.
+SALY-CMO-044,HANDOFF,SALY-RGL-012,"Consumo de versión/hash requerido como interfaz, sin cálculo CMO."
+SALY-CMO-045,HANDOFF,SALY-CMO-046,Los duplicados son observaciones que alimentan clasificación.
+SALY-CMO-002,NORM,SALY-CMO-046,Alta/actualización conforme a clasificación y nunca baja.
+SALY-CMO-002,NORM,SALY-CMO-058,Exclusividad determina elegibilidad y actualización autorizada.
+SALY-CMO-003,HANDOFF,SALY-CMO-046,Clasificación SIN_CAMBIOS permite conservar sin recarga.
+SALY-CMO-004,NORM,SALY-ONB-004,Respetar matriz de fuentes y permisos de campo.
+SALY-CMO-004,NORM,SALY-ONB-028,"En discrepancia, consumir corrección autorizada."
+SALY-CMO-005,NORM,SALY-ONB-004,Documento e identidad no se reescriben por carga.
+SALY-CMO-005,NORM,SALY-ONB-028,Discrepancia deriva a corrección autorizada.
+SALY-CMO-005,EXT,SALY-TES-067,"Si existe adelanto abonado, preservar obligación conciliable; no ejecutar Tesorería."
+SALY-CMO-005,EXT,SALY-TES-087,Excepciones de cierre con baja son autoridad TES.
+SALY-CMO-005,EXT,SALY-TES-088,No activar alta temporal de reconciliación por CMO.
+SALY-CMO-013,NORM,SALY-ONB-018,Controles de evidencia de identidad del modelo destino.
+SALY-CMO-013,NORM,SALY-ONB-028,"Si discrepancia, suspender y consumir autoridad ONB."
+SALY-CMO-014,HANDOFF,SALY-CMO-046,Clasificación identifica fila y flujo para el historial de origen.
+SALY-CMO-015,NORM,SALY-CMO-028,Cambios deben conservar campos de auditoría.
+SALY-CMO-015,NORM,SALY-CMO-029,Cambio sujeto a circuito de autorización.
+SALY-CMO-015,NORM,SALY-ONB-004,Mantener fuentes y titularidad de campos.
+SALY-CMO-016,NORM,SALY-CMO-015,Requisitos del modelo destino y preservación identidad.
+SALY-CMO-016,NORM,SALY-CMO-029,Autorización CHECKER propia del cambio.
+SALY-CMO-016,NORM,SALY-ONB-018,Rama de reuso de identidad propia acreditada; residual extranjero requiere autoridad.
+SALY-CMO-016,NORM,SALY-ONB-028,Ambigüedad o discrepancia da HOLD y revisión autorizada.
+SALY-CMO-016,NORM,SALY-ONB-049,No crear validación biométrica/cobro fuera de orden y autoridad; revisión candidata.
+SALY-CMO-017,NORM,SALY-CMO-015,Preservar identificador y requisitos del destino.
+SALY-CMO-017,NORM,SALY-CMO-029,Aplicar autorización del cambio de modelo.
+SALY-CMO-017,NORM,SALY-ONB-003,"Sólo DNI/nacional cuando corresponda, sin extrapolar a extranjero."
+SALY-CMO-017,NORM,SALY-ONB-004,No eliminar datos de identidad autorizados.
+SALY-CMO-017,NORM,SALY-ONB-018,Reusar únicamente evidencia admitida por la autoridad ONB.
+SALY-CMO-031,HANDOFF,SALY-CMO-043,"Contacto inicial validado por sintaxis, no titularidad."
+SALY-CMO-031,NORM,SALY-ONB-004,No precargar ni alterar contacto validado.
+SALY-CMO-031,NORM,SALY-ONB-028,"Cambios y discrepancias consumen ONB, no duplicar OTP."
+SALY-CMO-046,NORM,SALY-CMO-058,"Exclusividad determina alta, actualización u observación."
+SALY-CMO-046,NORM,SALY-ONB-018,Identidad previa válida y ruta competente condicionan clasificación donde aplique.
+SALY-CMO-046,NORM,SALY-ONB-028,Resolver discrepancia o derivación por autoridad ONB; no reactivar directo.
+SALY-CMO-058,HANDOFF,SALY-CMO-046,"Clasificación consume la decisión de exclusividad, no al revés."
+SALY-CMO-058,NORM,SALY-ONB-028,"Si identidad/estado ambiguo, suspender y consumir autoridad competente."
+SALY-CMO-047,HANDOFF,SALY-CMO-046,Totales se derivan del resultado de clasificación mutuamente excluyente.
+SALY-CMO-048,HANDOFF,SALY-CMO-041,Reporte consume errores de obligatoriedad/campo.
+SALY-CMO-048,HANDOFF,SALY-CMO-046,Reporte consume clasificación de fila.
+SALY-CMO-049,NORM,SALY-CMO-047,Confirmación exige al menos una fila ejecutable y resumen conciliado.
+SALY-CMO-049,HANDOFF,SALY-CMO-053,Confirmación emite snapshot; no presuponer sello previo.
+SALY-CMO-053,NORM,SALY-CMO-047,Sello exige conciliación y ejecutables.
+SALY-CMO-053,NORM,SALY-CMO-049,"Sello sólo tras decisión de confirmar válidos, no al regresar."
+SALY-CMO-018,NORM,SALY-CMO-019,Registrar creación y aprobación automática una sola vez.
+SALY-CMO-018,CTX,SALY-CMO-020,Ruta alternativa sin CHECKER; no exige ambas a la vez.
+SALY-CMO-018,NORM,SALY-CMO-053,Autorizar sólo identidad de snapshot exacta.
+SALY-CMO-019,NORM,SALY-CMO-053,Creación y autoaprobación referencian snapshot exacto.
+SALY-CMO-020,NORM,SALY-CMO-021,Pendiente sólo puede resolverse por CHECKER.
+SALY-CMO-020,NORM,SALY-CMO-023,La rama pendiente está sujeta a TTL terminal.
+SALY-CMO-021,NORM,SALY-CMO-053,Decisión se vincula al snapshot exacto.
+SALY-CMO-022,CTX,SALY-CMO-020,Contactar soporte por falta de perfil es canal distinto.
+SALY-CMO-028,HANDOFF,SALY-CMO-029,Auditoría recibe la decisión del circuito de autorización.
+SALY-CMO-029,NORM,SALY-CMO-018,Rama con CHECKER usa autoaprobación vigente.
+SALY-CMO-029,NORM,SALY-CMO-019,Autoaprobación conserva trazabilidad.
+SALY-CMO-029,NORM,SALY-CMO-020,Rama sin CHECKER sólo pendiente.
+SALY-CMO-029,NORM,SALY-CMO-021,Autorización posterior exclusiva CHECKER.
+SALY-CMO-029,CTX,SALY-CMO-022,Contacto con soporte cuando corresponda; no concede autorización.
+SALY-CMO-029,NORM,SALY-CMO-023,Pendiente de cambio sujeto a expiración configurada.
+SALY-CMO-023,NORM,SALY-CMO-053,"Expirar/decidir solicitud vinculada a snapshot, no expirar aprobación válida."
+SALY-CMO-033,HANDOFF,SALY-CMO-023,Banner consume pendientes y TTL persistidos.
+SALY-CMO-033,EXT,SALY-TES-094,No extender CHECKER B2B a Tesorería.
+SALY-CMO-050,NORM,SALY-CMO-021,Rechazo exclusivo por CHECKER propio.
+SALY-CMO-050,NORM,SALY-CMO-023,Rechazo sólo pendiente y antes de expiración.
+SALY-CMO-051,HANDOFF,SALY-CMO-053,Mostrar exclusivamente detalle del snapshot autorizado.
+SALY-CMO-052,HANDOFF,SALY-CMO-018,Notificación consume resultado autorizado.
+SALY-CMO-052,HANDOFF,SALY-CMO-023,Notificación consume evento de expiración.
+SALY-CMO-052,HANDOFF,SALY-CMO-050,Notificación consume rechazo y motivo.
+SALY-CMO-024,NORM,SALY-CMO-027,"Impacto asíncrono con reserva, checkpoint y reconciliación."
+SALY-CMO-024,NORM,SALY-CMO-032,Procesamiento por sublotes usa parámetros configurados.
+SALY-CMO-024,NORM,SALY-CMO-040,No autorizar impacto de archivo incompleto.
+SALY-CMO-024,NORM,SALY-CMO-053,Requiere snapshot exacto para impacto autorizado.
+SALY-CMO-024,HANDOFF,SALY-CMO-054,Procesamiento emite eventos a estado/avance.
+SALY-CMO-032,NORM,SALY-CMO-025,Capacidad sublote no redefine límite total archivo.
+SALY-CMO-032,CTX,SALY-CMO-027,Contrato de ejecución idempotente usa parámetros de sublote.
+SALY-CMO-027,NORM,SALY-CMO-053,Prohibir impacto sin recibo de autorización exacta del snapshot.
+SALY-CMO-027,NORM,SALY-CMO-058,Revalidar/reservar exclusividad antes de impacto.
+SALY-CMO-054,HANDOFF,SALY-CMO-024,Estado consume eventos persistidos de proceso.
+SALY-CMO-054,HANDOFF,SALY-CMO-027,Estado final exige recibos y conciliación de resultados.
+SALY-CMO-054,HANDOFF,SALY-CMO-032,Avance usa trabajo derivado del archivo; no expone sublotes.
+SALY-CMO-055,HANDOFF,SALY-CMO-054,Historial lista estados derivados de eventos.
+SALY-CMO-056,HANDOFF,SALY-CMO-047,Detalle consume totales de clasificación sin doble conteo.
+SALY-CMO-056,HANDOFF,SALY-CMO-053,Detalle conserva identidad y autorización del snapshot.
+SALY-CMO-056,HANDOFF,SALY-CMO-054,Detalle consume resultados/estados reconstruibles.
+SALY-CMO-057,HANDOFF,SALY-CMO-048,Descargar reporte de observaciones con alcance autorizado.
+SALY-CMO-057,HANDOFF,SALY-CMO-055,Descargas se vinculan a carga propia visible y permisos.
