@@ -740,6 +740,28 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
             import os
             base=os.environ.get("LF_RECOVERY_TEST_BASE")
             if base:
+                runtime=(p.RUNTIME/"runner.py").relative_to(p.ROOT)
+                if str(runtime) in replay.git("diff","--name-only",base,head).splitlines():
+                    ledger=m["recovery_attempts_readback"]
+                    live=ledger(second,eid,[],details=True)
+                    broken={**live,"scope_count":0,"prior_verified":0}
+                    with patch.object(second,"sql",return_value=broken) as query:
+                        with self.assertRaisesRegex(RuntimeError,"^NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED$") as failure:
+                            ledger(second,eid,[])
+                        query.assert_called_once()
+                    self.assertEqual([f["domain"] for f in failure.exception.failures],["local","prior"])
+                    self.assertTrue(all(f["detail"]["action"] for f in failure.exception.failures))
+                    baseline=root/runtime
+                    baseline.parent.mkdir(parents=True,exist_ok=True)
+                    baseline.write_text(replay.git("show",f"{base}:{runtime}"),encoding="utf-8")
+                    common=Path("sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py")
+                    (root/common).parent.mkdir(parents=True,exist_ok=True)
+                    (root/common).write_text(replay.git("show",f"{base}:{common}"),encoding="utf-8")
+                    restored=runpy.run_path(str(baseline))["recovery_attempts_readback"]
+                    self.assertEqual(restored(second,eid,[],details=True),live)
+                    self.assertEqual(restored(second,eid,[]),2)
+                    self.assertEqual(len(rows),2)
+                    print("F12_ATTEMPTS_PG17 failures=2 reads=1 rollback=BASE inherited=2",flush=True)
                 relative=(p.RUNTIME/"program_continuity.py").relative_to(p.ROOT)
                 if str(relative) in replay.git("diff","--name-only",base,head).splitlines():
                     previous=root/relative
