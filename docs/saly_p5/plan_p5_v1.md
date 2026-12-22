@@ -2,7 +2,7 @@
 
 Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P5 a los datos aprobados. Cada hoja tiene 5 controles: E existe, C la cadena P5 lo usa, P tiene prueba automática, R se vio en una corrida real, V lo validó Cristhian o lo respalda una fuente. Avance de hoja = controles en sí / 5; rama = promedio de sus hojas.
 
-**Total: 49% (81 hojas).**
+**Total: 51% (81 hojas).**
 
 ## 1 Entrada y entendimiento del pedido — 15%
 
@@ -57,7 +57,7 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 | 4.11 WhatsApp de SALY para impresos desde tabla | 60% | `E·P·V` | saly.commercial_rules WHATSAPP_CTA_IMPRESO = 965 647 454, en la copia que lee P5; no se envía a la pieza digital | usarlo en el formato impreso; QR |
 | 4.12 Variedad de CTA por formato | 60% | `EC··V` | OUTLINE suma a FILLED y ACCENT_FILLED en la ruta de situaciones | reglas por formato en tabla; prueba |
 
-## 5 Transporte y optimización — 43%
+## 5 Transporte y optimización — 53%
 
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
@@ -65,7 +65,7 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 | 5.2 Salidas compactas | 100% | `ECPRV` | plano y juez compactos en la ruta de situaciones | - |
 | 5.3 Reglas revisadas en código | 80% | `ECP·V` | FORBIDDEN, RISKY y contabilidad de oficio en código | pasar más reglas a código |
 | 5.4 Medir tiempo y consumo | 80% | `EC·RV` | tiempo por etapa en la corrida; 6 s + 5,2 s/KB | prueba automática del presupuesto de tiempo |
-| 5.6 Ficha y cliente una sola vez por paquete | 0% | `·····` | en exploración, selección y plano van dos veces: 17 KB repetidos por etapa; traza_v2 | enviarlos una vez |
+| 5.6 Ficha y cliente una sola vez por paquete | 60% | `ECP··` | lo repetido viaja una vez: 21.866 caracteres menos por etapa en exploración, selección y plano | verlo en una corrida real |
 | 5.5 Extracción determinista desde fuente oficial | 0% | `·····` | ver inventario_fuentes_v1 | leer de tabla, nada en archivos ni código |
 
 ## 6 Etapas creativas — 64%
@@ -82,13 +82,13 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 | 6.9 Al llegar al tope, entregar el mejor intento | 60% | `ECP··` | al agotar las 3 imágenes entrega la de menos fallas, marcada no aprobada; el plano agotado aún no | mejor intento cuando se agota el plano |
 | 6.7 Extracción determinista desde fuente oficial | 0% | `·····` | ver inventario_fuentes_v1 | leer de tabla, nada en archivos ni código |
 
-## 7 Juez y controles — 45%
+## 7 Juez y controles — 52%
 
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
 | 7.1 Controles deterministas | 100% | `ECPRV` | situación, CTA, legal, sellos; plano tipo diapositiva detenido antes de la imagen | medio, objetivo, tamaños por medio |
 | 7.2 Juez creativo con modelo | 80% | `ECPR·` | 30 criterios, 50 s de 231 | solo criterios creativos |
-| 7.3 Calibración del juez | 0% | `·····` | corrida 02: 38/38 aprobado sin observaciones | set de piezas buenas y malas para calibrar |
+| 7.3 Calibración del juez | 60% | `ECP··` | el código rechaza una revisión que cita otra pieza o que no nombra este plano; calibrado con 3 casos | set mayor de piezas buenas y malas; corrida real |
 | 7.5 Juez del plano con el oficio usado | 60% | `ECP··` | solo en corridas con fuentes oficiales | corrida real |
 | 7.6 Revisión de estrategia y concepto | 0% | `·····` | nadie revisa estrategia, exploración ni selección | juez o control para la idea |
 | 7.7 Comprobar que se usaron los datos del cliente | 60% | `ECP··` | el copy B2B debe nombrar al cliente | uso de más datos del cliente que el nombre |
@@ -99,7 +99,7 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
-| 8.1 Prompt de imagen | 80% | `ECPR·` | - | - |
+| 8.1 Prompt de imagen | 80% | `ECPR·` | ya no pide al generador variar la composición ni agregar curvas fuera del plano | - |
 | 8.2 Generación de imagen | 40% | `EC···` | nativa en su ChatGPT; corridas con stop_before_image; se lanza con una frase y la guía docs/saly_p5/chatgpt | corrida completa con imagen |
 | 8.3 QA de imagen y texto visible | 60% | `ECP··` | preguntas de QA; OCR Tesseract | QA en corrida real |
 | 8.4 Render determinista por medio (impreso, QR) | 0% | `·····` | render determinista existe solo para pantallas de app (saly.creative_renders_v1: 7 layouts de app) | render para piezas publicitarias |

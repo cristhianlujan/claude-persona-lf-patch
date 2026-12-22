@@ -316,7 +316,8 @@ AD_LAYOUT = """La pieza es un anuncio, no una diapositiva. El código rechaza el
 - el logo queda a menos de un cuarto de su alto del texto o botón más cercano;
 - la escena no muestra lo que el territorio prometió en image_adds.
 El texto sobre la foto se apoya en una zona tranquila de la propia escena, nunca en una franja blanca ni en un desvanecido a blanco."""
-AD_LAYOUT_REVIEW = """Si la escena solo ilustra el problema del titular, o la pieza se lee por bloques de arriba hacia abajo como una diapositiva, ADJUST en slide_pattern o text_image_relation con la capa y la acción."""
+AD_LAYOUT_REVIEW = """Si la escena solo ilustra el problema del titular, o la pieza se lee por bloques de arriba hacia abajo como una diapositiva, ADJUST en slide_pattern o text_image_relation con la capa y la acción.
+La evidence nombra lo que este plano tiene: sus textos, su escena, sus medidas. Lo que cites entre « » debe estar en el plano o en el copy. El código rechaza una revisión que podría ser de otra pieza."""
 
 IMAGE_QA_EXTRA = {
     "AD_NOT_SLIDE": "¿Se lee como un anuncio y no como una diapositiva: sin franjas blancas ni desvanecidos detrás del texto, sin cabezas cortadas, y con la escena y el texto trabajando juntos?",
@@ -383,3 +384,26 @@ def check_ad_layout(art_response, territory, canvas_width=1080):
         promised = _stems(territory["image_adds"])
         shown = _stems(" ".join(s["resource"] for s in scenes))
         _require(len(promised & shown) >= min(2, len(promised)), "SIT_SCENE_LOST_THE_IDEA")
+
+
+# Calibrated 22/12/2026 on three reviews: one written for its plan (1 of 38 rows below the share) and the same
+# review placed on two other plans (12 and 15 of 38). A rubber stamp must not send a piece to the image.
+REVIEW_ROW_SHARE = 0.2
+REVIEW_FOREIGN_MAX = 0.25
+
+
+def check_review_is_about_this_plan(review_response, art_response, copy):
+    """Code check on the plan judge: its approvals quote and name this plan, not another one or one stock sentence."""
+    plan = json.dumps([art_response, copy], ensure_ascii=False)
+    passed = [r for rows in review_response["criteria"].values() for r in rows if r.get("status") == "PASS"]
+    for row in passed:
+        for quote in re.findall("«([^»]+)»", str(row.get("evidence"))):
+            _require(json.dumps(quote, ensure_ascii=False)[1:-1] in plan, "SIT_REVIEW_QUOTES_ANOTHER_PIECE:" + quote[:60])
+    named = _stems(json.dumps([art_response["layers"], art_response["direction"], art_response["concept"], copy],
+                              ensure_ascii=False))
+    foreign = 0
+    for row in passed:
+        words = _stems(str(row.get("evidence")))
+        repeated = sum(r.get("evidence") == row.get("evidence") for r in passed) > 3
+        foreign += repeated or len(words & named) < REVIEW_ROW_SHARE * max(1, len(words))
+    _require(not passed or foreign <= REVIEW_FOREIGN_MAX * len(passed), "SIT_REVIEW_NOT_ABOUT_THIS_PLAN")

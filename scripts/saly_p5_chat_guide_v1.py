@@ -60,6 +60,7 @@ def packets():
     out, code = executor.run_native_chat_session("Pieza", consume_stage=consume, stop_before_image=True,
                                                  situations=True, piece_kind=PRICE)
     chain.require(code == 0 and tuple(seen) == STAGES, "P5_CHAT_GUIDE_WALK:" + str(out.get("code")))
+    seen = {stage: executor.expand_transport(pending) for stage, pending in seen.items()}
     for stage, pending in seen.items():
         unknown = set(pending["request"]["payload"]) - STATIC - DYNAMIC
         chain.require(not unknown, "P5_CHAT_GUIDE_UNKNOWN_FIELD:" + stage + ":" + ",".join(sorted(unknown)))
@@ -223,6 +224,7 @@ def build():
             "Cada elemento, del fondo hacia adelante, con su posición y tamaño en píxeles, colores HEX, peso y tamaño de letra.",
             "Cada texto exacto entre «», con sus tildes y signos, una sola vez.",
             "El logo oficial adjunto, usado tal cual.",
+            "Que respete posiciones y tamaños, sin agregar formas, curvas, ondas ni franjas que no estén en el plano.",
             "Que no agregue otro texto, cifra, sello, marca, ícono, pantalla de celular ni interfaz.",
             "Sin nombres internos de capas, etapas o situaciones."]),
         "## Generación\n\n" + _bullets([
