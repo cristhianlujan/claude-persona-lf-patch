@@ -253,6 +253,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 | Frente | Estado | Siguiente acción |
 |---|---|---|
 | F/T05 · SALY · Administración | Frente 3 · [Empresas y corporaciones](consumo/saly_admin_empresas_corporaciones.md), [usuarios, roles y permisos](consumo/saly_admin_usuarios_roles_permisos.md) y [notificaciones por empresa](consumo/saly_admin_notificaciones_empresa.md). | Procesos 3/3 con 11/11. Cotejar pantalla de configuración. R2 formaliza tras la revisión de fuentes y dependencias. |
+| F/T05 · SALY · [Bandeja de autorizaciones](consumo/saly_bandeja_autorizaciones.md) | HOME-D02 opción B y HOME-D06 contrastadas en Drive. | R2 contrasta CMO con #6617. Dueño define la autoridad y caducidad de las excepciones. |
 | N/T04 · R2 evento | #6614 · Separar el informe de la auditoría operativa de reglas. | Tras Train, comprobar recibos y versiones antes de continuar con las devueltas. |
 | F/T05 · Procesos SALY Trabajadores | EKB candidata de alta y mantenimiento. Tres fichas y una recurrencia del juicio en contexto. | Train y lectura por fuente de cuatro eventos. |
 | N/T04 · R2 A | [Reglas por negocio](consumo/reglas_como_datos.md) · #6588 publicado en 0b219724. Train 50987858941 COMPLETED. Propuesta v3 en plataforma y v2 en lf_ops y saly. Readback de las cuatro puertas en 3/3. | Verificar tres fichas EKB y una recurrencia. Frente 5 revisa devueltas y contrasta las fuentes de Tesorería. Sin promoción de SALY. |
