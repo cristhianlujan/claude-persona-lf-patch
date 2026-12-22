@@ -194,7 +194,7 @@ SITUATION_FIRST = """Antes de que se escriba cualquier texto, elige UNA situaci�
 Devuelve situation_id, moment (qué acaba de pasarle, en una frase concreta), worker_today (qué hace hoy para resolverlo), feeling (qué siente) y rationale (por qué esta situación sirve al pedido).
 Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados; nunca cuotas, deudas, otro préstamo ni gastos planificados.
 Completa brief con objetivo, publico, tono y mensaje. Cada uno lleva value (una frase corta) y quote: el trozo literal del pedido que lo dice, o null si el pedido no lo dice y lo completaste con la ficha. No presentes como pedido algo que asumiste.
-En objetivo escribe la conducta esperada: qué hará la persona después de ver la pieza y cuándo (por ejemplo, abrir la app, preguntar a su empresa o recordarlo cuando le pase). «Dar a conocer» o «generar confianza» no dicen qué hará.
+En objetivo escribe la conducta esperada: qué hará la persona después de ver la pieza y cuándo (por ejemplo, preguntar en su empresa, guardar la publicación o recordarlo cuando le pase), y dónde la hará. «Dar a conocer» o «generar confianza» no dicen qué hará. Mira en la ficha si SALY ya se lanzó: si todavía no, la conducta es algo que hoy se puede hacer sin tener una cuenta.
 question va en null. Solo si el pedido no deja entender qué comunicar, escribe ahí una única pregunta concreta y la pieza se detiene hasta la respuesta. Que falten objetivo, público o tono no es motivo para preguntar."""
 
 COPY_FROM_SITUATION = """La situación ya fue elegida (situation). El titular nace de ese momento: nombra algo concreto de la situación (lo que pasó o lo que hace la persona), no un imprevisto genérico.
@@ -209,9 +209,33 @@ INSIDE_MEDIA = re.compile(r"\b(?:afiches?|volantes?|impres[oa]s?|flyers?|diptico
                           r"whatsapp|historias?|stor(?:y|ies)|reels?|tiktok|correo|email)\b")
 LEGAL_NOTE = {
     "SHORT_AND_POST": f"La pieza sale en una publicación de Instagram o Facebook. En la pieza la condición va corta, máximo {HELPER_WORDS_FEED} "
-                      "palabras, y nombra el convenio y la disponibilidad; por ejemplo: «Con convenio y sujeto a disponibilidad.» "
-                      "El código pone la condición completa al inicio del copy de la publicación.",
+                      "palabras, y nombra el convenio y la disponibilidad; por ejemplo: «Si tu empresa tiene convenio. Sujeto a disponibilidad.» "
+                      "Dice quién puede usarlo con palabras del trabajador. El código pone la condición completa al inicio del copy de la publicación.",
     "INSIDE": f"Este medio no lleva copy junto a la pieza: la condición completa va dentro, en máximo {HELPER_WORDS_MAX} palabras."}
+
+
+# UX review, 22/12/2026: «Revisa tu disponible» asked for something nobody can do yet, and the button drawn on a post
+# cannot be touched. The profile says whether SALY is out; until then the action asks for something possible today.
+NOT_LAUNCHED = re.compile(r"\bsaly\b.{0,20}\bno (?:se )?ha (?:sido )?lanza", re.I)
+LAUNCH_PIECE = re.compile(r"\b(?:lanzamiento|ya (?:se )?(?:lanzo|esta disponible))\b")
+NEEDS_ACCOUNT = re.compile(r"\b(?:descarga|instala|abre|entra|ingresa|inicia|registrate|afiliate|activa|retira|cobra|pide|solicita|"
+                           r"adelanta|saca|usa|recibe)\b|\b(?:disponible|saldo|app|cuenta)\b")
+ACTION_BEFORE_LAUNCH = ("SALY todavía no se lanza y el botón dibujado en una publicación no se puede tocar: la acción pide algo que el trabajador "
+                        "puede hacer hoy y dice dónde, por ejemplo «Pregunta en tu empresa». No pidas revisar el disponible, abrir o descargar "
+                        "la app, registrarse, retirar ni pedir el adelanto, y no digas que ya se puede usar.")
+
+
+def before_launch(company, request_text):
+    """True while the company profile says SALY is not out, unless the request is the launch piece itself."""
+    rows = [r["statement"] for f in ((company or {}).get("profile") or {}).get("fields", {}).values() for r in f]
+    return any(NOT_LAUNCHED.search(_norm(t)) for t in rows) and not LAUNCH_PIECE.search(_norm(request_text))
+
+
+def check_action_is_possible(copy, company, request_text):
+    """Code check on the copy: before the launch the action cannot need an account or the app."""
+    action = _norm(copy.get("cta", ""))
+    _require(not before_launch(company, request_text) or "empresa" in action or not NEEDS_ACCOUNT.search(action),
+             "SIT_ACTION_NOT_POSSIBLE_YET")
 
 
 def legal_placement(request_text):
@@ -269,13 +293,15 @@ def assumed(response):
     return {k: response["brief"][k]["value"] for k in BRIEF_KEYS if response["brief"][k]["quote"] is None}
 
 
-def situation_context(response, bank, stage, seal, request_text):
+def situation_context(response, bank, stage, seal, request_text, company=None):
     """Context handed to COPY, LANGUAGE_REVIEW and STRATEGY next to their own sealed request."""
     sit = _by_id(bank)[response["situation_id"]]
     note = {"COPY": COPY_FROM_SITUATION, "LANGUAGE_REVIEW": REVIEW_WITH_SITUATION,
             "STRATEGY": "Conserva la situación ya elegida (mismo situation_id); precisa momento, idea central y prioridad de textos. En success_signal escribe algo que se pueda contar y que muestre la conducta del objetivo (guardados, toques al botón, preguntas a la empresa); si falta el dato para fijar una meta, dilo y no inventes un número."}[stage]
     if stage != "STRATEGY":
         note += "\n" + LEGAL_NOTE[legal_placement(request_text)]
+        if before_launch(company, request_text):
+            note += "\n" + ACTION_BEFORE_LAUNCH
     return seal({"schema": "SALY_P5_SITUATION_CONTEXT_V1", "stage": stage, "instruction": note,
                  "situation": {k: response[k] for k in ("situation_id", "moment", "worker_today", "feeling")},
                  "brief": {k: response["brief"][k]["value"] for k in BRIEF_KEYS},
@@ -390,6 +416,8 @@ AD_LAYOUT = """La pieza es un anuncio, no una diapositiva. El código rechaza el
 - el titular mide menos del 6,5 % del ancho del lienzo (70 px en 1080) o algún texto menos del 2,6 % (28 px en 1080): en un celular se vería de menos de 10 px;
 - los textos y el botón suman más del 35 % del área del lienzo;
 - un texto no cabe en su caja con su tamaño e interlínea;
+- titular, apoyo, botón y condición no comparten un mismo borde, izquierdo, derecho o eje central, con 8 px de tolerancia; queda fuera de esa regla lo que va al lado de otro en la misma fila;
+- hay menos de 24 px entre dos textos seguidos, o el apoyo queda más lejos del titular que el botón del apoyo: el espacio crece entre grupos y no dentro de ellos;
 - una decisión de advertising_facets habla de cosas que este plano no tiene.
 Decide las proporciones mirando el lienzo completo, no caja por caja: qué parte ocupan la escena, los textos y el espacio libre, y cómo se reparten arriba, al centro y abajo.
 El texto sobre la foto se apoya en una zona tranquila de la propia escena, nunca en una franja blanca ni en un desvanecido a blanco."""
@@ -407,7 +435,7 @@ IMAGE_QA_EXTRA = {
     # First two real images of the gas piece, 22/12/2026: these four defects passed the review.
     "LOGO_FAITHFUL": "Pon la zona del logo, ampliada, al lado del logo oficial. ¿Coinciden el grosor de las letras, la separación entre ellas y el ancho y la curva de la sonrisa? Que se parezca no basta: un logo redibujado es un defecto.",
     "TYPE_AND_EDGE": "¿Todos los textos usan la misma familia de letra pedida, y cada línea se apoya en el borde que fijó el plano? Nombra la línea que empieza o termina en otro borde.",
-    "STORY_VISIBLE": "Tapa los textos: ¿qué objeto o gesto muestra que el problema del titular ocurrió y se resolvió? Destápalos: ¿alguien preguntaría para qué necesita el producto si en la foto ya está todo bien?",
+    "STORY_VISIBLE": "Tapa los textos: ¿qué objeto o gesto muestra que el problema del titular ocurrió y se resolvió? Destápalos: ¿alguien preguntaría para qué necesita el producto si en la foto ya está todo bien? ¿Alguna frase del titular dice que sigue pasando algo que en la foto ya se resolvió?",
     "REAL_SCALE": "¿Los tamaños y la física son creíbles entre sí: lo que se sirvió cabe en su recipiente, las manos agarran de verdad, nada flota ni se funde con otra cosa?",
 }
 
@@ -554,6 +582,59 @@ def check_proportion(art_response, copy, canvas=(1080, 1350)):
         _require(lines is not None and lines * l["text_layout"]["line_height_px"] <= l["box"][3],
                  "SIT_TEXT_DOES_NOT_FIT:" + l["id"])
     _require(seen["text_area_pct"] <= 100 * TEXT_AREA_MAX, "SIT_TEXT_FILLS_THE_CANVAS")
+
+
+# UI review, 22/12/2026: in the second real image three texts leaned on the right edge and one on the left, 21 px from the
+# headline and 32 px from the button. Which edge is used stays free; the tolerance and the gap are ours, not a norm.
+EDGE_TOLERANCE = 0.0075   # share of the width: 8 px on 1080
+TEXT_GAP_MIN = 0.0222     # 24 px on 1080
+APART = 0.08              # share of the height from which two texts are separate groups on purpose
+ACTION_KEYS = ("cta", "helper")
+EDGES = {"left": lambda b: b[0], "center": lambda b: b[0] + b[2] / 2, "right": lambda b: b[0] + b[2]}
+
+
+def _rows(items):
+    """Texts from top to bottom; what runs beside the first text of a row does not count."""
+    rows = []
+    for item in sorted(items, key=lambda i: (i["box"][1], i["box"][0])):
+        b = item["box"]
+        beside = next((i for i, r in enumerate(rows) if _span(b[1], b[1] + b[3], r["box"][1], r["box"][1] + r["box"][3])
+                       >= SIDE_OVERLAP * min(b[3], r["box"][3])), None)
+        if beside is None:
+            rows.append(item)
+        elif b[0] < rows[beside]["box"][0]:
+            rows[beside] = item
+    return rows
+
+
+def check_edge_and_gaps(items, canvas=(1080, 1350)):
+    """Code check: one edge for the stacked texts, and space that grows between groups, not inside them.
+
+    items: {"key", "box", "align"}; align None when the edge the text leans on is not decided yet.
+    """
+    width, height = canvas
+    rows = _rows(items)
+    shared = [e for e, at in EDGES.items() if all(r["align"] in (None, e) for r in rows)
+              and max(at(r["box"]) for r in rows) - min(at(r["box"]) for r in rows) <= EDGE_TOLERANCE * width]
+    _require(bool(shared), "SIT_TEXTS_WITHOUT_ONE_EDGE")
+    inside, to_action = [], None
+    for a, b in zip(rows, rows[1:]):
+        gap = b["box"][1] - a["box"][1] - a["box"][3]
+        if {a["key"], b["key"]} == {"headline", "emphasis"}:
+            continue  # one title in two parts
+        _require(gap >= TEXT_GAP_MIN * width, f"SIT_TEXTS_TOO_CLOSE:{a['key']}:{b['key']}")
+        if a["key"] not in ACTION_KEYS and b["key"] not in ACTION_KEYS and gap <= APART * height:
+            inside.append(gap)
+        elif a["key"] not in ACTION_KEYS and b["key"] == "cta":
+            to_action = gap
+    _require(not inside or to_action is None or max(inside) <= to_action, "SIT_GAPS_BREAK_THE_GROUPS")
+    return shared
+
+
+def check_text_edge(art_response, canvas=(1080, 1350)):
+    return check_edge_and_gaps([{"key": l["copy_keys"][0], "box": l["box"],
+                                 "align": None if l["kind"] == "cta" else l["text_layout"]["align"]}
+                                for l in art_response["layers"] if l["kind"] in ("text", "cta")], canvas)
 
 
 def check_decisions_are_about_this_plan(art_response, copy):

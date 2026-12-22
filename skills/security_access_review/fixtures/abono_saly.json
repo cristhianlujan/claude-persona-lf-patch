@@ -1,0 +1,199 @@
+{
+  "review_id": "ABONO-SALY-RELANZADO",
+  "business": "SALY",
+  "effect": "READ_ONLY",
+  "as_of": "2026-12-22",
+  "fixture_note": "Caso ficticio construido para pruebas. Nombres, códigos, conteos y estados son de ejemplo; no describen un sistema en uso.",
+  "signals": [
+    "MONEY_MOVEMENT"
+  ],
+  "dimensions": {},
+  "derivations": [],
+  "sources": [
+    {
+      "ref": "saly.nucleo_regla_versiones/SALY-EJ-01@2",
+      "business": "SALY",
+      "revision": "89721b4416b49a03da9076a4fa71aa85badc8510bd018ffe57af47a6e9b75dfc",
+      "status": "CANDIDATA",
+      "valid_from": "2026-12-22",
+      "valid_to": null,
+      "authority": "D-05",
+      "layer": "AMBOS",
+      "statement": "Una sola persona con todos los permisos requeridos puede gestionar y confirmar el abono sin depender de una segunda persona; esto no limita la cantidad de usuarios autorizados de Tesorería."
+    },
+    {
+      "ref": "saly.nucleo_regla_versiones/SALY-EJ-02@1",
+      "business": "SALY",
+      "revision": "8b114d9238ccdd0228a0a4939a45da282921419a59a865c6fec54c1737f39b2e",
+      "status": "CANDIDATA",
+      "valid_from": "2026-12-22",
+      "valid_to": null,
+      "authority": "MAB-OBS15-20261203",
+      "layer": "AMBOS",
+      "statement": "Antes de autorizar, reservar o emitir cualquier nueva orden de abono automático o manual de la misma obligación, revalidar el importe acumulado acreditado de todos los canales bajo la exclusión financiera de la obligación. Bloquear cuando el acumulado acreditado cubra o supere el importe autorizado o el importe de la orden propuesta supere el faltante confirmado.",
+      "statement_is_excerpt": true
+    },
+    {
+      "ref": "saly.nucleo_regla_versiones/SALY-EJ-03@1",
+      "business": "SALY",
+      "revision": "ec0f1d06ceacad492f2e8668d9755d291176a7cf61759b9ef67dff1b60b285df",
+      "status": "CANDIDATA",
+      "valid_from": "2026-12-22",
+      "valid_to": null,
+      "authority": "MAB-D41-20261130",
+      "layer": "AMBOS",
+      "statement": "Un abono de resultado incierto permanece en proceso, se consulta y escala; nunca se reenvía por otro canal mientras siga incierto."
+    },
+    {
+      "ref": "saly.nucleo_regla_versiones/SALY-EJ-04@1",
+      "business": "SALY",
+      "revision": "565c85fdac3fee2d4e949606eb0a0537b0409024f0e07b103ea6d6f2c60514e4",
+      "status": "CANDIDATA",
+      "valid_from": "2026-12-22",
+      "valid_to": null,
+      "authority": "ONB-20261130-L3",
+      "layer": "AMBOS",
+      "statement": "ruta automática solo con titularidad confirmada o cruce incorporado autorizado, abono solo tras confirmación efectiva.",
+      "statement_is_excerpt": true
+    },
+    {
+      "ref": "saly.nucleo_regla_versiones/SALY-EJ-05@2",
+      "business": "SALY",
+      "revision": "00508642d3760313c9379a6ba4ef84af414a23cd1ec46fe3e9746f571316893d",
+      "status": "CANDIDATA",
+      "valid_from": "2026-12-22",
+      "valid_to": null,
+      "authority": "D-39",
+      "layer": "AMBOS",
+      "statement": "Bloquear cierre de solicitud con usuario de baja salvo reconciliación de abono realizado pero rechazado (D-04) o complemento de abono menor ya realizado según SALY-EJ-10 (D-39); no habilitar nuevos adelantos."
+    },
+    {
+      "ref": "saly.nucleo_regla_versiones/SALY-EJ-06@1",
+      "business": "SALY",
+      "revision": "4cea64c14980d305724a7cd6649fbca8cd416c243d4d8b4f121c10bc050d71fd",
+      "status": "CANDIDATA",
+      "valid_from": "2026-12-22",
+      "valid_to": null,
+      "authority": "D-38",
+      "layer": "AMBOS",
+      "statement": "Si no se recupera, registrar pérdida, motivo y aprobador. Validación legal obligatoria antes de habilitar cualquier descuento o baja de este flujo; valor del tope no definido.",
+      "statement_is_excerpt": true
+    }
+  ],
+  "readings": [
+    {
+      "id": "UNA-PERSONA",
+      "source_ref": "saly.nucleo_regla_versiones/SALY-EJ-01@2",
+      "kind": "CONTROL",
+      "control": "SEGUNDA_PERSONA",
+      "decision": "NOT_REQUIRE",
+      "subjects": [
+        "TESORERIA"
+      ],
+      "when": {},
+      "quote": "puede gestionar y confirmar el abono sin depender de una segunda persona"
+    },
+    {
+      "id": "REVALIDAR",
+      "source_ref": "saly.nucleo_regla_versiones/SALY-EJ-02@1",
+      "kind": "CONTROL",
+      "control": "REVALIDAR_LO_ACREDITADO",
+      "decision": "REQUIRE",
+      "subjects": [
+        "TESORERIA"
+      ],
+      "when": {},
+      "quote": "revalidar el importe acumulado acreditado de todos los canales"
+    },
+    {
+      "id": "INCIERTO",
+      "source_ref": "saly.nucleo_regla_versiones/SALY-EJ-03@1",
+      "kind": "CONTROL",
+      "control": "CONSULTAR_ANTES_DE_REENVIAR",
+      "decision": "REQUIRE",
+      "subjects": [
+        "TESORERIA"
+      ],
+      "when": {},
+      "quote": "permanece en proceso, se consulta y escala"
+    },
+    {
+      "id": "TITULAR",
+      "source_ref": "saly.nucleo_regla_versiones/SALY-EJ-04@1",
+      "kind": "CONTROL",
+      "control": "TITULARIDAD_CONFIRMADA",
+      "decision": "REQUIRE",
+      "subjects": [
+        "TESORERIA"
+      ],
+      "when": {},
+      "quote": "abono solo tras confirmación efectiva"
+    },
+    {
+      "id": "BAJA",
+      "source_ref": "saly.nucleo_regla_versiones/SALY-EJ-05@2",
+      "kind": "CONTROL",
+      "control": "IMPEDIR_ADELANTO_DE_USUARIO_DE_BAJA",
+      "decision": "REQUIRE",
+      "subjects": [
+        "TESORERIA"
+      ],
+      "when": {},
+      "quote": "Bloquear cierre de solicitud con usuario de baja"
+    },
+    {
+      "id": "PERDIDA",
+      "source_ref": "saly.nucleo_regla_versiones/SALY-EJ-06@1",
+      "kind": "CONTROL",
+      "control": "APROBADOR_DE_LA_PERDIDA",
+      "decision": "REQUIRE",
+      "subjects": [
+        "TESORERIA"
+      ],
+      "when": {},
+      "quote": "registrar pérdida, motivo y aprobador"
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "abono-relanzado-sin-respuesta",
+      "moment": "REPEATED_REQUEST",
+      "subject": "TESORERIA",
+      "control": "REVALIDAR_LO_ACREDITADO",
+      "adverse": true,
+      "state": {}
+    },
+    {
+      "id": "misma-persona-solicita-y-confirma",
+      "moment": "SELF_APPROVAL",
+      "subject": "TESORERIA",
+      "control": "SEGUNDA_PERSONA",
+      "adverse": true,
+      "state": {}
+    },
+    {
+      "id": "cuenta-destino-cambiada",
+      "moment": "DESTINATION_CHANGE",
+      "subject": "TESORERIA",
+      "control": "TITULARIDAD_CONFIRMADA",
+      "adverse": true,
+      "state": {}
+    },
+    {
+      "id": "trabajador-de-baja-con-sesion",
+      "moment": "FORMER_USER",
+      "subject": "TESORERIA",
+      "control": "IMPEDIR_ADELANTO_DE_USUARIO_DE_BAJA",
+      "adverse": true,
+      "state": {}
+    },
+    {
+      "id": "deuda-condonada-sin-aprobador",
+      "moment": "UNAUTHORIZED_ADJUSTMENT",
+      "subject": "TESORERIA",
+      "control": "APROBADOR_DE_LA_PERDIDA",
+      "adverse": true,
+      "state": {}
+    }
+  ]
+}

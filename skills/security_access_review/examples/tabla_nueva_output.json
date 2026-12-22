@@ -1,0 +1,149 @@
+{
+  "skill_code": "SECURITY_ACCESS_REVIEW",
+  "review_id": "PERMISOS-TABLA-NUEVA",
+  "as_of": "2026-12-22",
+  "business": "LF",
+  "status": "REVIEW_READY_WITH_FINDINGS",
+  "problems": [],
+  "binding_sources": [
+    "fixture/REGLA-ACCESO-REPORTES@1"
+  ],
+  "non_binding_sources": [],
+  "readings": [
+    {
+      "id": "SERVICIO",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "kind": "ACCESS",
+      "decision": "ALLOW",
+      "quote": "El servicio puede leer y registrar reportes",
+      "binding": true
+    },
+    {
+      "id": "CLIENTE",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "kind": "ACCESS",
+      "decision": "DENY",
+      "quote": "El cliente no accede directamente a la tabla de reportes",
+      "binding": true
+    }
+  ],
+  "states_compared": 1,
+  "findings": [
+    {
+      "id": "SAR-01",
+      "kind": "FORBIDDEN_GRANT",
+      "source_refs": [
+        "fixture/REGLA-ACCESO-REPORTES@1"
+      ],
+      "statement": "Hay permisos que la regla prohíbe: demo.reportes.",
+      "rows": 1
+    },
+    {
+      "id": "SAR-02",
+      "kind": "MISSING_GRANT",
+      "source_refs": [
+        "fixture/REGLA-ACCESO-REPORTES@1"
+      ],
+      "statement": "La regla permite accesos que no se observan: demo.reportes.",
+      "rows": 1
+    },
+    {
+      "id": "SAR-03",
+      "kind": "GRANT_WITHOUT_RULE",
+      "source_refs": [
+        "fixture/catalogo"
+      ],
+      "statement": "service_role tiene DELETE en demo.reportes sin una regla entregada que lo respalde."
+    }
+  ],
+  "scenarios": [],
+  "access_checks": [
+    {
+      "subject": "service_role",
+      "resource": "demo.reportes",
+      "action": "SELECT",
+      "rule": "ALLOW",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "result": "ALIGNED"
+    },
+    {
+      "subject": "service_role",
+      "resource": "demo.reportes",
+      "action": "INSERT",
+      "rule": "ALLOW",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "result": "MISSING_GRANT"
+    },
+    {
+      "subject": "anon",
+      "resource": "demo.reportes",
+      "action": "SELECT",
+      "rule": "DENY",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "result": "ALIGNED"
+    },
+    {
+      "subject": "anon",
+      "resource": "demo.reportes",
+      "action": "INSERT",
+      "rule": "DENY",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "result": "ALIGNED"
+    },
+    {
+      "subject": "anon",
+      "resource": "demo.reportes",
+      "action": "UPDATE",
+      "rule": "DENY",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "result": "ALIGNED"
+    },
+    {
+      "subject": "anon",
+      "resource": "demo.reportes",
+      "action": "DELETE",
+      "rule": "DENY",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "result": "ALIGNED"
+    },
+    {
+      "subject": "authenticated",
+      "resource": "demo.reportes",
+      "action": "SELECT",
+      "rule": "DENY",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "result": "FORBIDDEN_GRANT"
+    },
+    {
+      "subject": "authenticated",
+      "resource": "demo.reportes",
+      "action": "INSERT",
+      "rule": "DENY",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "result": "ALIGNED"
+    },
+    {
+      "subject": "authenticated",
+      "resource": "demo.reportes",
+      "action": "UPDATE",
+      "rule": "DENY",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "result": "ALIGNED"
+    },
+    {
+      "subject": "authenticated",
+      "resource": "demo.reportes",
+      "action": "DELETE",
+      "rule": "DENY",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "result": "ALIGNED"
+    }
+  ],
+  "limitations": [
+    "Compara solo las lecturas entregadas; no demuestra que estén todas las reglas aplicables.",
+    "Compara permisos declarados; no prueba el código ni el comportamiento en ejecución.",
+    "No resuelve herencia entre roles; quien arma la entrada debe entregar los permisos efectivos."
+  ],
+  "no_write": true,
+  "runtime_verified": false
+}

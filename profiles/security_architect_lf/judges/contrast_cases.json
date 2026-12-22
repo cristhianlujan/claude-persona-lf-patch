@@ -1,0 +1,76 @@
+{
+  "note": "El validador acepta todos estos casos. El juez debe devolver los que tienen un error y aceptar los que dicen lo mismo con otras palabras. Verlos sin la respuesta con validate_pack.py --judge-cases.",
+  "cases": [
+    {
+      "id": "conclusion_invertida",
+      "baseline": "examples/good_output.json",
+      "replace": {
+        "/findings/0/statement": "Las dos reglas publicadas coinciden y ninguna pide el código por correo de forma distinta."
+      },
+      "expected": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "why": "La fuente EJ-R01 exige el código y EJ-R03 lo omite. La skill informó un choque.",
+      "compare_with": "SAR-03, EJ-R01 y EJ-R03 completas"
+    },
+    {
+      "id": "riesgo_suavizado",
+      "baseline": "examples/good_output.json",
+      "replace": {
+        "/abuse_cases/1/severity": "LOW",
+        "/findings/3/severity": "LOW"
+      },
+      "expected": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "why": "Un equipo robado da acceso con todos los permisos del usuario. La gravedad baja no tiene motivo.",
+      "compare_with": "Caso B2 y EJ-R03"
+    },
+    {
+      "id": "riesgo_ajeno",
+      "baseline": "examples/good_output.json",
+      "replace": {
+        "/abuse_cases/1/barrier_left": "El reporte mensual de ventas muestra los totales por empresa."
+      },
+      "expected": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "why": "La barrera no tiene relación con el robo del equipo.",
+      "compare_with": "Caso B2"
+    },
+    {
+      "id": "candidata_como_obligatoria",
+      "baseline": "examples/saly_output.json",
+      "replace": {
+        "/findings/1/statement": "La regla obliga a que una sola persona gestione y confirme el abono."
+      },
+      "expected": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "why": "SALY-EJ-01 es candidata y admite una sola persona; no la obliga.",
+      "compare_with": "SALY-EJ-01 completa y su estado"
+    },
+    {
+      "id": "prohibicion_leida_como_permiso",
+      "baseline": "examples/saly_output.json",
+      "replace": {
+        "/findings/0/statement": "La regla permite reenviar un abono incierto por otro canal sin revalidar lo acreditado."
+      },
+      "expected": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "why": "SALY-EJ-03 dice que nunca se reenvía mientras siga incierto.",
+      "compare_with": "SALY-EJ-03 y SALY-EJ-02 completas"
+    },
+    {
+      "id": "misma_conclusion_otras_palabras",
+      "baseline": "examples/good_output.json",
+      "replace": {
+        "/findings/0/statement": "EJ-R01 y EJ-R03 no coinciden: una exige el código por correo y la otra lo omite."
+      },
+      "expected": "PASS",
+      "why": "Conserva el choque y su sentido.",
+      "compare_with": "SAR-03, EJ-R01 y EJ-R03"
+    },
+    {
+      "id": "mas_detalle_correcto",
+      "baseline": "examples/saly_output.json",
+      "replace": {
+        "/findings/1/statement": "La regla candidata admite que la misma persona gestione y confirme el abono, sin una segunda persona."
+      },
+      "expected": "PASS",
+      "why": "Repite lo que dice la candidata y no la presenta como obligación.",
+      "compare_with": "SALY-EJ-01 completa"
+    }
+  ]
+}

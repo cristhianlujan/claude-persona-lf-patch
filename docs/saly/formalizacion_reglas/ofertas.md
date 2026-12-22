@@ -151,13 +151,13 @@ select codigo, clave from saly.nucleo_reglas where clave ~* 'oferta|promoci|desc
 
 ## Procesos · 22/12/2026
 
-[Entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6696) → [Mapa y validación](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6706) → [Solicitud de revisión V3](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6712)
+[Entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6696) → [Mapa y validación](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6706) → [Solicitud de revisión V3](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6712) → [Recibo de cierre](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/51106198442)
 
-Ejecución `EXEC-PROFILE-GATE2-D52289F5A1CB3F5017711EC8` · 9/11 · IN_PROGRESS. El paso 60 aprobó la validación determinista. SHA-256 del candidato `0c013369ee003d79a9a8728e1139edfedf1a6c701ef487ff00db466399853930`.
+Ejecución `EXEC-PROFILE-GATE2-D52289F5A1CB3F5017711EC8` · 11/11 · COMPLETED · READY. El paso 60 aprobó la validación determinista. SHA-256 del candidato `0c013369ee003d79a9a8728e1139edfedf1a6c701ef487ff00db466399853930`.
 
-El [intento de continuación](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/51084116617) se detuvo antes del paso 70 por PROFILE_CONTINUATION_RPC_REJECTED. El registro de Supabase indicó REPAIR_PROFILE_NOT_CURRENT. Tras verificar el descriptor del Reparador en CURRENT, reanudar la misma ejecución mediante #6712 y comprobar los pasos 70 y 80 y el recibo terminal. No publicar mientras esté pendiente.
+Tras la integración de #6716 y la verificación del descriptor CURRENT, la misma ejecución completó la revisión en contexto del paso 70 y el informe del paso 80. El Router confirmó el retorno y el cierre. SHA-256 del recibo terminal `2005e3e3b40ddb64f2e9c4c1de313cbebf538a3eb6b3249bd820577fa05a7f71`.
 
-**Resultado provisional · RETURN_TO_ORCHESTRATOR**. Faltan responsables y permisos, criterio de segmentación, límites horarios, prioridad o acumulación, costo y aceptación. Devolver al dueño antes de implementar.
+**Dictamen funcional · RETURN_TO_ORCHESTRATOR**. Faltan responsables y permisos, criterio de segmentación, límites horarios, prioridad o acumulación, costo y aceptación. Devolver al dueño antes de implementar.
 
 ### Situación observada
 
