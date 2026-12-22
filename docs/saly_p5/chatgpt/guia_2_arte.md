@@ -376,6 +376,8 @@ En image_adds di qué cuenta la escena que el titular no dice: la salida, el ali
 La familia BANDS (foto entre un bloque de texto arriba y otro abajo) no se admite en esta ruta: se lee como una diapositiva.
 
 Los dos territorios cuentan la misma idea elegida (idea) con dos recursos creativos distintos. En approach empieza con «Recurso: nombre.» y sigue con cómo se ve ese recurso en la foto. Uno puede usar el recurso de la idea; el otro, no. Dos encuadres del mismo recurso no son dos territorios.
+Cambia el recurso, no la idea: los dos conservan su verdad humana y su tono. Si la idea hace sonreír, la foto también; un gesto neutro de alivio la apaga. Si el titular pregunta o deja algo abierto, la foto lo responde de un vistazo y ese objeto o gesto es el foco.
+En image_adds nombra lo que se ve, un objeto o un gesto; el código rechaza una posibilidad, una sensación o una consecuencia sin nada que mirar.
 
 Contrasta las alternativas por distribución de masa, foco, relación texto-imagen y narrativa, no solo por familia nominal. No repitas una estructura por inercia ni conviertas una composición distinta en obligación.
 
@@ -390,6 +392,8 @@ Usa knowledge_basis, atlas_dimensions y advertising_basis de cada territorio com
 Antes de fijar el territorio, revisa anti_pattern_ai: en anti_pattern_check lista las señales (signal_id de anti_pattern_ai.guidance.signals) que el territorio elegido podría disparar por su escena, luz, personas, materiales o texto, con el riesgo concreto en esta pieza y el tratamiento que lo evita. El tratamiento no puede repetir el riesgo.
 Compara la comprensión inicial, la relación texto-imagen y las familias. Si la familia aparece en antecedentes, explica por qué repetirla aporta algo al objetivo; si no, elige otra.
 Elige primero por la escala del dueño: una situación concreta en la que la persona se ve reflejada sin pensar gana a una situación transversal. Solo entre territorios del mismo nivel decide por los otros criterios.
+
+La idea elegida (idea) manda en la comparación: en message_fit di qué territorio conserva su verdad humana y su tono, y con qué parte de la foto. Si el titular pregunta o deja algo abierto, gana el que lo responde de un vistazo. No elijas una escena correcta que perdió la gracia de la idea.
 
 Justifica la selección frente a la alternativa descartada en esos mismos ejes. Declara límites de historial; una estructura sin tarjetas no demuestra creatividad.
 
@@ -408,6 +412,8 @@ El código mide cada opción y rechaza el estudio si:
 - un texto no cabe en su caja ni con el tamaño mínimo (titular 70 px, los demás 28 px);
 - la foto queda como franja o bloque aparte: al menos el titular, el apoyo o la acción va sobre ella o a su lado;
 - born_from podría ser de otra pieza.
+Una columna de foto al lado de una columna de textos se lee como diapositiva aunque la foto llene el lienzo: el texto y el foco deben tocarse en algo, una mirada, un gesto, una línea o una luz que lleve de uno al otro.
+largest_empty_pct es la mayor zona sin foco, textos ni logo. Si es grande, di en gives_up para qué sirve ese vacío; si no ayuda a leer ni a mirar, agranda el foco o el titular.
 No elijas todavía: eso se decide en el plano, con las medidas de todas a la vista.
 
 Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregúntate dónde caería el ojo sin textos; luego decide qué hacen los textos con esa mirada: la esperan, la guían o la contradicen a propósito. Prueba tamaños, recortes y vacíos distintos antes de escribir las cajas.
@@ -420,7 +426,7 @@ Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregún
 
 - Gas, 22/12/2026: foco medio derecha, textos arriba centro, titular en línea ancha, apoyo en borde izquierdo, orden headline > body > cta > focus, grupos de texto: 2, tipo FULL_BLEED
 
-Aquí no hay código que mida: calcula tú, por cada opción, el área de los textos, el mayor espacio libre, las distancias entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Muestra las opciones en pocas líneas.
+Aquí no hay código que mida: calcula tú, por cada opción, el área de los textos, el mayor espacio libre, la mayor zona sin foco ni textos, las distancias entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Muestra las opciones en pocas líneas.
 
 ## Etapa 9. Plano
 
