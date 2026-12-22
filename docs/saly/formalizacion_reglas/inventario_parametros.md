@@ -108,7 +108,7 @@ Cada hecho expresa una anomalía. Si es falso continúa el resto de controles. S
 
 ## Inventario por dueño
 
-81 versiones, 80 pares únicos. PRODUCTO consta en 51 versiones, 30 sin vínculo de dueño. 49 tienen hecho asociado. Inicio UTC. H es historia sustituida. R identifica último REAL observado, sin certificar autorización. Editor ND significa sin permiso individual acreditado. MAB-009 habilita al administrador para tarifas y bancos, no concede edición de los temporizadores. TES-058 tampoco acredita edición de límites. Se omiten valores operativos.
+81 versiones, 78 pares únicos (51 de PRODUCTO y 27 sin dueño identificado). PRODUCTO consta en 51 versiones, 30 sin vínculo de dueño. 49 tienen hecho asociado. Inicio UTC. H es historia sustituida. R identifica último REAL observado, sin certificar autorización. Editor ND significa sin permiso individual acreditado. MAB-009 habilita al administrador para tarifas y bancos, no concede edición de los temporizadores. TES-058 tampoco acredita edición de límites. Se omiten valores operativos.
 
 |Dueño|Ámbito|Clave|Tipo|Inicio UTC|Versión|Editor|Hecho|
 |---|---|---|---|---|---|---|---|
@@ -170,27 +170,27 @@ Cada hecho expresa una anomalía. Si es falso continúa el resto de controles. S
 |Pendiente|CREATIVE_FACTORY_LF|EXECUTION_WINDOW_SECONDS|INTEGER|2026-11-28 16:54:38.779474+00|R|ND|—|
 |Pendiente|CREATIVE_FACTORY_LF|PROMPT_SEAL_AGENT_REFS|JSON|2026-11-28 16:54:38.779474+00|R|ND|—|
 |Pendiente|CREATIVE_FACTORY_SALY|FROZEN_ORDER_IDS|JSON|2026-11-29 22:41:49.100583+00|R|ND|—|
-|Pendiente|NUCLEO|AMBITOS_BACKEND|JSON|2026-11-21 01:11:39.148905+00|R|ND|—|
-|Pendiente|NUCLEO|AMBITOS_PANTALLA|JSON|2026-11-21 01:11:39.148905+00|R|ND|—|
-|Pendiente|NUCLEO|EFECTOS_CONDUCTA|JSON|2026-11-21 01:11:39.148905+00|R|ND|—|
-|Pendiente|NUCLEO|EFECTOS_DEFINICION|JSON|2026-11-21 01:11:39.148905+00|R|ND|—|
-|Pendiente|NUCLEO|LITERALES_PERMITIDOS|JSON|2026-11-21 01:11:39.148905+00|R|ND|—|
+|Pendiente|NUCLEO|AMBITOS_BACKEND|JSON|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
+|Pendiente|NUCLEO|AMBITOS_PANTALLA|JSON|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
+|Pendiente|NUCLEO|EFECTOS_CONDUCTA|JSON|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
+|Pendiente|NUCLEO|EFECTOS_DEFINICION|JSON|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
+|Pendiente|NUCLEO|LITERALES_PERMITIDOS|JSON|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
 |Pendiente|NUCLEO|PLAZO_IMPLEMENTACION_DIAS|INTEGER|2026-11-21 01:11:39.148905+00|H FICTICIO|ND|—|
 |Pendiente|NUCLEO|PLAZO_IMPLEMENTACION_DIAS|INTEGER|2026-11-21 04:21:31.672122+00|R|ND|—|
-|Pendiente|NUCLEO_EVAL|DIAS_FRESCURA|INTEGER|2026-11-21 01:11:39.148905+00|R|ND|—|
-|Pendiente|NUCLEO_EVAL|FAMILIAS_SIEMPRE_MANUAL|JSON|2026-11-21 01:11:39.148905+00|R|ND|—|
+|Pendiente|NUCLEO_EVAL|DIAS_FRESCURA|INTEGER|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
+|Pendiente|NUCLEO_EVAL|FAMILIAS_SIEMPRE_MANUAL|JSON|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
 |Pendiente|NUCLEO_EVAL|FAMILIAS_SIEMPRE_MANUAL|JSON|2026-11-21 04:21:31.672122+00|R|ND|—|
-|Pendiente|NUCLEO_EVAL|FRESCURA_VENCIDA|DECIMAL|2026-11-21 01:11:39.148905+00|R|ND|—|
-|Pendiente|NUCLEO_EVAL|PESO_CALIDAD|INTEGER|2026-11-21 01:11:39.148905+00|R|ND|—|
-|Pendiente|NUCLEO_EVAL|PESO_FRESCURA|INTEGER|2026-11-21 01:11:39.148905+00|R|ND|—|
-|Pendiente|NUCLEO_EVAL|PESO_JUICIO|INTEGER|2026-11-21 01:11:39.148905+00|R|ND|—|
-|Pendiente|NUCLEO_EVAL|PESO_PROFUNDIDAD|INTEGER|2026-11-21 01:11:39.148905+00|R|ND|—|
-|Pendiente|NUCLEO_EVAL|PESO_SEMANTICA|INTEGER|2026-11-21 01:11:39.148905+00|R|ND|—|
-|Pendiente|NUCLEO_EVAL|TIPOS_SIEMPRE_MANUAL|JSON|2026-11-21 01:11:39.148905+00|R|ND|—|
+|Pendiente|NUCLEO_EVAL|FRESCURA_VENCIDA|DECIMAL|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
+|Pendiente|NUCLEO_EVAL|PESO_CALIDAD|INTEGER|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
+|Pendiente|NUCLEO_EVAL|PESO_FRESCURA|INTEGER|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
+|Pendiente|NUCLEO_EVAL|PESO_JUICIO|INTEGER|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
+|Pendiente|NUCLEO_EVAL|PESO_PROFUNDIDAD|INTEGER|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
+|Pendiente|NUCLEO_EVAL|PESO_SEMANTICA|INTEGER|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
+|Pendiente|NUCLEO_EVAL|TIPOS_SIEMPRE_MANUAL|JSON|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
 |Pendiente|NUCLEO_EVAL|TIPOS_SIEMPRE_MANUAL|JSON|2026-11-21 04:21:31.672122+00|R|ND|—|
-|Pendiente|NUCLEO_EVAL|UMBRAL_AUTO|INTEGER|2026-11-21 01:11:39.148905+00|R|ND|—|
-|Pendiente|NUCLEO_EVAL|UMBRAL_DIMENSION|DECIMAL|2026-11-21 01:11:39.148905+00|R|ND|—|
-|Pendiente|NUCLEO_EVAL|UMBRAL_MANUAL|INTEGER|2026-11-21 01:11:39.148905+00|R|ND|—|
+|Pendiente|NUCLEO_EVAL|UMBRAL_AUTO|INTEGER|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
+|Pendiente|NUCLEO_EVAL|UMBRAL_DIMENSION|DECIMAL|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
+|Pendiente|NUCLEO_EVAL|UMBRAL_MANUAL|INTEGER|2026-11-21 01:11:39.148905+00|H REAL|ND|—|
 |Pendiente|TESORERIA|MAX_REAPERTURAS|INTEGER|2026-12-01 01:15:38.746823+00|R|ND|—|
 |Pendiente|TESORERIA|RETENCION_EVIDENCIA_ANIOS|INTEGER|2026-12-01 01:15:38.746823+00|R|ND|—|
 
@@ -203,6 +203,7 @@ Cada hecho expresa una anomalía. Si es falso continúa el resto de controles. S
 ## Lectura reproducible
 
 ```sql
+select count(*) versiones,count(distinct (scope,config_key)) claves from saly.config_global;
 select c.scope,c.config_key,c.value_type,c.value_status,c.valid_from,p.dueno,p.hecho
 from saly.config_global c left join saly.nucleo_parametros p using(scope,config_key)
 order by 1,2,5;
