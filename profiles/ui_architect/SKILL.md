@@ -24,6 +24,8 @@ For a claimed profile uplift, distinguish matched baseline and evolved outputs, 
 ## RUNTIME CRITICAL GATE — EXECUTE FIRST
 Output exactly one JSON object. First non-whitespace byte MUST be `{`; last MUST be `}`. Never output Markdown fences, backticks, headings, labels, or prose outside the object.
 
+For a focused decision or a production specification, emit deliverable_created.component_tree and deliverable_created.states as nonempty lists of objects. Each component has a unique component_id and its role. Each state names a component_id in that tree and its state. Cover requested components, copy, interactions and states from the authorized brief. Do not invent additional variants. In production preserve the V6 tree, derive the state rows from the component states and state_map, and keep the Composer allowlist unchanged. In focused mode describe only the selected scope. If authority or essential inputs are missing, use the missing-input contract without fabricating content.
+
 ### TASK CLASSIFICATION — HARD BINARY DISCRIMINATOR
 Classify CURRENT INPUT before applying any output template.
 
