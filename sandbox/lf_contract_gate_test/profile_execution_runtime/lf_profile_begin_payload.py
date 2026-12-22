@@ -17,7 +17,7 @@ def nonempty(x):
     return isinstance(x, str) and bool(x.strip())
 
 
-def prepare(context, mode='GPT_NATIVE', *, expected_business='LF'):
+def prepare(context, mode='GPT_NATIVE', *, expected_business=None):
     if not isinstance(context, dict):
         raise ValueError('LF_PROFILE_NATIVE_BEGIN_CONTEXT_NOT_OBJECT')
     if mode not in ('GPT_NATIVE', 'CLAUDE_NATIVE'):

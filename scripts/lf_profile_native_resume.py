@@ -342,7 +342,8 @@ def governed_request():
             or not isinstance(stage1,dict) or len(json.dumps(stage1)) > 12000
             or stage1.get("schema_version") != "LF_ROUTER_STAGE1_V2"
             or stage1.get("texto_original") != text
-            or stage1.get("negocio_codigo") != "LF"
+            or not isinstance(stage1.get("negocio_codigo"), str)
+            or not stage1["negocio_codigo"].strip()
             or stage1.get("downstream_execution_allowed") is not False
             or not isinstance(semantic,dict) or len(json.dumps(semantic)) > 12000
             or semantic.get("decision") != "SELECTED"
