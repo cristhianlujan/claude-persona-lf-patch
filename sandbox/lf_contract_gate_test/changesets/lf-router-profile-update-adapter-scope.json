@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-router-profile-update-adapter-scope",
+  "paths": {
+    "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION",
+    "docs/harness/consumo/profile_update_apply_root.md": "DOCUMENTATION",
+    "supabase/migrations/20261222040924_lf_router_profile_update_adapter_scope_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-router-profile-update-adapter-scope.json": "CHANGESET_MANIFEST"
+  }
+}

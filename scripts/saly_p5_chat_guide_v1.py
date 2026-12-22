@@ -187,6 +187,12 @@ def build():
             "En la conversación muestra una línea por etapa con la decisión tomada. Al final entrega la imagen y el cierre de la parte 3.",
             "No digas que la pieza pasó los controles del código, porque aquí no se ejecutan. No publiques ni guardes nada fuera del chat."]),
         "## Precio y momento de la pieza", _commercial(snapshot),
+        "## Dónde va la condición legal\n\n" + _bullets([
+            "Si el pedido no nombra un medio, la pieza es una publicación de Instagram o Facebook. " + sit.LEGAL_NOTE["SHORT_AND_POST"].split(". ", 1)[1].replace(
+                "El código pone la condición completa al inicio del copy de la publicación.",
+                f"El copy de la publicación, que entregas al final, empieza con la condición completa: «{sit.LEGAL_FULL}»"),
+            "Si es afiche, volante, impreso, banner, correo, WhatsApp, historia, reel o TikTok: la condición completa va dentro de la pieza, "
+            f"en máximo {sit.HELPER_WORDS_MAX} palabras."]),
         "## Ficha de empresa", _company(company["profile"]),
         "**Frases y nombres que no pueden aparecer en la pieza:** " + ", ".join("«" + t + "»" for t in terms) + ".",
         "## Banco de situaciones", _bank(p["SITUATION"]["situation_bank"]),
@@ -216,11 +222,16 @@ def build():
             "**Rúbrica**\n\n" + _rubric(p["SPECIALIZED_REVIEW"])]),
         "## Puerta antes de generar\n\nGenerar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y responde "
         "sí o no a cada punto, con la medida o la frase que lo prueba:\n\n" + _bullets([
-            f"Carga: ¿la pieza suma como máximo {sit.WORDS_MAX} palabras, la condición {sit.HELPER_WORDS_MAX} y hay como máximo "
+            f"Carga: ¿la pieza suma como máximo {sit.WORDS_MAX} palabras, la condición {sit.HELPER_WORDS_MAX} ({sit.HELPER_WORDS_FEED} en Instagram o Facebook) y hay como máximo "
             f"{sit.TEXTS_MAX} textos? Cuenta y escribe los números. Una cifra en otro tamaño cuenta como otro texto.",
             "Un solo dominante: ¿ningún otro texto pasa del 55 % del tamaño del titular? Escribe los tamaños.",
             "Logo: ¿ocupa como máximo el 15 % del ancho? Escribe la medida.",
-            "Verde: ¿solo el botón y el logo llevan verde fuerte, sin ropa ni objetos grandes de ese color?",
+            f"Lienzo: ¿los textos y el botón suman como máximo el {round(100 * sit.TEXT_AREA_MAX)} % del área? Escribe qué parte "
+            "ocupan la escena, los textos y el espacio libre, y cómo se reparten arriba, al centro y abajo.",
+            "Márgenes: ¿todo texto, botón y logo queda al menos a 43 px de cada borde?",
+            "Celular: ¿el titular mide al menos 70 px y ningún texto baja de 28 px? ¿Cada texto cabe en su caja? "
+            "Estima el ancho como medio tamaño de letra por carácter.",
+            "Color: ¿solo el botón y el logo llevan verde fuerte, sin ropa ni objetos grandes en verde o coral?",
             "Botón: ¿queda libre, sin tocar a la persona ni los objetos de la escena?",
             "Historia: ¿alguien que no conoce SALY entiende cómo se resolvió el problema al ver la escena y el titular juntos?",
             "¿El titular, el cuerpo o la acción va sobre la escena o a su lado (al menos la mitad de su caja)?",
@@ -256,7 +267,9 @@ def build():
         "ausente o extra es un defecto. Si hay defectos, márcala como no aceptada y di en una línea qué cambiarías, en el "
         "plano o en el prompt. No la presentes como lista.",
         "## Cierre\n\nBajo la imagen final escribe, en pocas líneas:\n\n" + _bullets([
-            "Situación y titular elegidos.", "Textos finales.", "Qué corregiste en el plano antes de generar.",
+            "Situación y titular elegidos.", "Textos finales.",
+            "Copy de la publicación, si es para Instagram o Facebook: la condición completa primero y luego los textos aprobados.",
+            "Qué corregiste en el plano antes de generar.",
             "Medidas: palabras, bloques, segundo texto frente al titular y ancho del logo.",
             "Defectos, del más grave al más leve. El tamaño del lienzo va al final, como nota de entrega: no decide el veredicto.",
             "«Prueba creativa: revisada por GPT, sin los controles del código»."])]) + "\n"
