@@ -430,8 +430,8 @@ def replay(state):
         if state_name == "BLUEPRINT_REVIEW_PASS":
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_PASS")
             bound = bind_reviewed_identity(art, strategy, identity, cycle)
-            focus = _layout()["check_choice"](layout, row["art_response"])["boxes"]["focus"] if layout is not None else None
-            prompt = image_prompt(bound, flexible_copy=True, focus=focus) if state["schema"] in (FLEX_COPY_STATE, *COMPOSITION_STATES) else image_prompt(bound)
+            picked = _layout()["check_choice"](layout, row["art_response"]) if layout is not None else None
+            prompt = image_prompt(bound, flexible_copy=True, layout=picked) if state["schema"] in (FLEX_COPY_STATE, *COMPOSITION_STATES) else image_prompt(bound)
             return {"stage": "IMAGE_PROMPT", "result": prompt}
         if recovery and state_name == "BLUEPRINT_REVIEW_EXHAUSTED":
             require(i == len(state["attempts"]) - 1, "P5_ANSWER_AFTER_EXHAUSTED")
@@ -470,7 +470,22 @@ def _name(spec):
     return SLOT_NAMES[spec["copy_keys"][0]]
 
 
-def image_prompt(bound, *, flexible_copy=False, focus=None):
+def _planned_zones(specs, focus):
+    """Where each part must end up, for the generator and for the review of the finished image."""
+    zones = {}
+    split = any((s["copy_keys"] or [None])[0] == "emphasis" for s in specs.values())
+    for lid, s in specs.items():
+        if s["kind"] == "generated":
+            if focus:
+                zones[lid] = {"name": "Foco de la foto", "kind": "focus", "box": focus}
+        else:
+            layout = s["text_layout"] or {}
+            zones[lid] = {"name": "Botón" if s["kind"] == "cta" else "Titular" if s["copy_keys"] == ["headline"] and not split else _name(s), "kind": s["kind"], "box": s["box"],
+                          **({"size_px": layout["size_px"], "align": layout["align"]} if layout else {})}
+    return zones
+
+
+def image_prompt(bound, *, flexible_copy=False, layout=None):
     """Approved, identity-bound plan -> one prompt for GPT's native image generator."""
     p = bound["payload"]
     require(bound == seal(p) and p["state"] == "IDENTITY_BOUND_RESOURCES_PENDING"
@@ -507,10 +522,14 @@ def image_prompt(bound, *, flexible_copy=False, focus=None):
                      "No pongas franjas blancas ni desvanecidos a blanco detrás del texto, ni cortes la cabeza de la persona. "
                      "Respeta el contraste, el espacio negativo y la lectura móvil; usa franjas, tarjetas o botones solo si cumplen una función comunicativa.")
         lines.insert(7, "Lectura inicial: "+composition["plan"]["first_read"]+" Relación visual y verbal: "+composition["plan"]["text_image_relation"])
+    focus = layout["boxes"]["focus"] if layout else None
+    zones = _planned_zones(specs, focus) if layout else None
     texts = []
     for lid in order:
         s, b = specs[lid], bindings[lid]
         name = "Acción" if composition and s["kind"] == "cta" else _name(s)
+        if zones and s["kind"] == "text":
+            name = zones[lid]["name"]
         head = f"- {name} ({_where(s['box'])}): "
         if s["kind"] == "generated":
             colors = ", ".join(_hex(v) for v in b["colors"].values())
@@ -539,12 +558,16 @@ def image_prompt(bound, *, flexible_copy=False, focus=None):
         if composition and lid in composition["plan"]["overlays"]:
             overlay=composition["plan"]["overlays"][lid]
             lines.append("  Tratamiento de integración: "+overlay["contrast_plan"]+" "+overlay["focal_clearance"])
+    if zones and any(s["kind"] == "generated" for s in specs.values()):
+        lines.append("Zonas protegidas de la foto: deja lisas, de un solo tono y sin objetos, bordes ni sombras fuertes, "
+                     + "; ".join(_where(z["box"]) for z in zones.values() if z["kind"] in ("text", "cta", "logo")) + ".")
     lines += [
-        "Orden de lectura: " + ", ".join("acción" if composition and specs[i]["kind"]=="cta" else _name(specs[i]).lower() for i in reading) + ".",
+        "Orden de lectura: " + ", ".join("acción" if composition and specs[i]["kind"]=="cta" else (zones[i]["name"] if zones and i in zones else _name(specs[i])).lower() for i in reading) + ".",
         "Escribe cada texto exactamente como está entre comillas, con sus tildes y signos, una sola vez.",
         "No agregues ningún otro texto, cifra, monto, porcentaje, fecha, sello, marca, ícono, "
         "pantalla de celular ni interfaz. No redibujes el logo." +
-        (" El texto sobre la fotografía es opcional; si se integra, usa solo las zonas y tratamientos de contraste previstos. No añadas copy para rellenar ni ocultes el foco o condiciones." if composition else " No pongas texto encima de la fotografía."),
+        (" Pon cada texto en su lugar exacto; no añadas copy para rellenar ni ocultes el foco o condiciones." if zones else
+         " El texto sobre la fotografía es opcional; si se integra, usa solo las zonas y tratamientos de contraste previstos. No añadas copy para rellenar ni ocultes el foco o condiciones." if composition else " No pongas texto encima de la fotografía."),
     ]
     prompt = "\n".join(lines)
     leaked = [i for i in specs if i != "logo" and re.search(r"\b" + re.escape(i) + r"\b", prompt)]
@@ -563,7 +586,7 @@ def image_prompt(bound, *, flexible_copy=False, focus=None):
             and not checks["internal_names"], "P5_PROMPT_CHECK")
     logo = next(i for i, s in specs.items() if s["kind"] == "logo")
     return seal({"schema": PROMPT, "target": "GPT_NATIVE_IMAGE_GENERATOR", "prompt": prompt,
-                 "texts": texts, "logo_attachment": bindings[logo].get("resource_locator"), "checks": checks,
+                 "texts": texts, **({"planned_zones": zones, "reading_order": list(reading)} if zones else {}), "logo_attachment": bindings[logo].get("resource_locator"), "checks": checks,
                  **({"composition_check": deepcopy(composition["check"])} if composition else {}),
                  "bound_sha256": bound["sha256"], "render_executed": False, "effect_authority": False})
 

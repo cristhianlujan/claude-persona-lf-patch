@@ -20,6 +20,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import saly_p5_chain_v1 as chain  # noqa: E402
+import saly_p5_image_check_v1 as image_check  # noqa: E402
 
 FOLDER = "docs/saly_p5/chatgpt/"
 FILES = ("guia_1_textos.md", "guia_2_arte.md", "guia_3_imagen.md")
@@ -256,6 +257,8 @@ def build():
             "Que es un anuncio, no una diapositiva ni una interfaz; formato vertical 4:5 de 1080 × 1350 px y el color de fondo.",
             "Lectura inicial, relación entre texto e imagen, estilo, composición, tipografía Inter, jerarquía y foco.",
             "Cada elemento, del fondo hacia adelante, con su posición y tamaño en píxeles, colores HEX, peso y tamaño de letra.",
+            "Una línea de zonas protegidas de la foto: el lugar en píxeles de cada texto, del botón y del logo, que deben quedar "
+            "lisos, de un solo tono y sin objetos ni bordes; y el lugar del foco, que nada tapa.",
             "Cada texto exacto entre «», con sus tildes y signos, una sola vez.",
             "El logo oficial adjunto, usado tal cual.",
             "Que respete posiciones y tamaños, sin agregar formas, curvas, ondas ni franjas que no estén en el plano.",
@@ -270,12 +273,22 @@ def build():
             "proporción y recortando como máximo un píxel por lado. Si no puedes, di la medida real en el cierre."]),
         "## Revisión de la imagen\n\nMira la imagen generada y responde cada pregunta con PASS, DEFECTO o NO VERIFICADO, "
         "la zona y lo que ves:\n\n" + _bullets(_qa_questions(True).values()),
+        "Compara la imagen con el plano, parte por parte: escribe para el foco, el logo, cada texto y el botón "
+        "[x, y, ancho, alto] como quedó y como estaba planeado. Es un defecto si falta, si se corrió más de "
+        f"{round(image_check.MOVED_MAX * 100)} % del lado del lienzo o si creció más de {image_check.SIZE_RANGE[1]:g} veces.".replace("1.6", "1,6"),
+        "Mide el contraste de cada texto con su fondo sobre los píxeles de la imagen, con código si lo tienes: al menos 4,5 a 1, "
+        f"o 3 a 1 si el texto mide {round(image_check.LARGE_TEXT_PX * 1080 / image_check.PHONE_WIDTH)} px o más en la pieza. "
+        "Si no puedes medirlo, escribe NO VERIFICADO, no PASS.",
+        "Di qué tres partes se miran primero, en orden, y si coincide con el orden del plano.",
         "Empieza por la carga y la competencia, con números: palabras, bloques, tamaño del segundo texto frente al titular, "
         "ancho del logo y qué compite. No escribas PASS sin la medida o el hecho que lo prueba. Si algo se puede quitar sin "
         "perder la oferta, la acción o la condición, es un defecto.",
         "Transcribe todos los textos tal como se ven y compáralos con el copy aprobado, letra por letra. Un texto distinto, "
         "ausente o extra es un defecto. Si hay defectos, márcala como no aceptada y di en una línea qué cambiarías, en el "
         "plano o en el prompt. No la presentes como lista.",
+        "Si la persona pide corregirla, cambia una sola cosa por intento: el defecto más grave (falta una parte, texto que no se "
+        "lee, lugar equivocado, primera mirada equivocada, en ese orden). Conserva lo que ya estaba bien y di qué se arregló y "
+        "qué empeoró frente a la imagen anterior.",
         "## Cierre\n\nBajo la imagen final escribe, en pocas líneas:\n\n" + _bullets([
             "Situación y titular elegidos.", "Textos finales.",
             "Copy de la publicación, si es para Instagram o Facebook: la condición completa primero y luego los textos aprobados.",

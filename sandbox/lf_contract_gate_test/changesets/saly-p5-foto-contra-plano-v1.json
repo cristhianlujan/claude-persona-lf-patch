@@ -1,0 +1,13 @@
+{
+  "solution_ref": "saly-p5-foto-contra-plano-v1",
+  "paths": {
+    "docs/saly_p5/chatgpt/guia_3_imagen.md": "DOCUMENTATION",
+    "docs/saly_p5/plan_p5_v1.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-p5-foto-contra-plano-v1.json": "CHANGESET_MANIFEST",
+    "scripts/saly_p5_chain_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_p5_chat_guide_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_p5_executor_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_p5_image_check_v1.py": "SERVICE_RUNTIME",
+    "scripts/test_saly_p5_chain_v1.py": "RUNTIME_TESTING"
+  }
+}

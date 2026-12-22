@@ -257,6 +257,8 @@ def native_image_qa_request(handoff, logo_bytes, image_bytes, situations=False):
     source_sha = normalization["source_sha256"]
     chain.require(logo_receipt["payload"]["logo_sha256"] not in (image_sha, source_sha), "P5_NATIVE_IMAGE_IS_LOGO")
     prompt = p["image_prompt"]["payload"]
+    import saly_p5_image_check_v1 as image_check
+    zones = prompt.get("planned_zones")
     tech = chain.seal({"schema": "SALY_P5_NATIVE_IMAGE_TECHNICAL_V1", "image_sha256": image_sha,
                        "size_bytes": len(final_bytes), "dimensions": dimensions,
                        "source_image_sha256": source_sha, "normalization": chain.seal(normalization),
@@ -275,9 +277,11 @@ def native_image_qa_request(handoff, logo_bytes, image_bytes, situations=False):
                                       "transcribe los textos visibles y registra cualquier literal extra o ausente. "
                                       "No afirmes que el generador recibió el prompt exacto o el logo solo por la imagen. "
                                       "Si no puedes inspeccionar un criterio, usa UNVERIFIED. No autorices publicación." +
-                                      (" Comprueba en el PNG la lectura inicial, el significado conjunto de texto e imagen, foco competidor, apariencia de diapositiva, contraste de cruces y condiciones a ancho móvil. Evalúa en los criterios HIERARCHY, COMPOSITION, LEGIBILITY, USABILITY y OPTIMIZATION; no simules mediciones con personas. El historial de familias es solamente declarado." if "composition_check" in prompt else ""),
+                                      (" Comprueba en el PNG la lectura inicial, el significado conjunto de texto e imagen, foco competidor, apariencia de diapositiva, contraste de cruces y condiciones a ancho móvil. Evalúa en los criterios HIERARCHY, COMPOSITION, LEGIBILITY, USABILITY y OPTIMIZATION; no simules mediciones con personas. El historial de familias es solamente declarado." if "composition_check" in prompt else "") +
+                                      (image_check.INSTRUCTION if zones else ""),
+                       **({"planned_zones": deepcopy(zones), "reading_order": deepcopy(prompt["reading_order"])} if zones else {}),
                        "response_fields": ["schema", "request_sha256", "image_sha256", "criteria",
-                                           "observed_texts", "unexpected_texts"],
+                                           "observed_texts", "unexpected_texts", *(image_check.FIELDS if zones else ())],
                        "effect_authority": False})
 
 
@@ -300,12 +304,21 @@ def native_image_qa_accept(handoff, logo_bytes, image_bytes, request, response, 
         defects.append("COPY_LITERAL_MISMATCH")
     if not p["technical"]["payload"]["dimensions_match"]:
         defects.append("IMAGE_DIMENSIONS_MISMATCH")
+    plan_check = None
+    if "planned_zones" in p:
+        import saly_p5_image_check_v1 as image_check
+        from saly_creative_cognition_v44 import native_image_normalize
+        image_check.check_fields(response, p["planned_zones"], p["technical"]["payload"]["dimensions"])
+        plan_check = image_check.compare(p["planned_zones"], p["reading_order"], response,
+                                         native_image_normalize(image_bytes, handoff["payload"]["dimensions"])[0])
+        defects += [f["code"] for f in plan_check]
     return chain.seal({"schema": "SALY_P5_NATIVE_IMAGE_QA_RECEIPT_V1",
                        "state": "CORRECT" if defects else "REVIEW_ACCEPTED_CANDIDATE",
                        "execution_id": p["execution_id"], "checkpoint_seq": p["checkpoint_seq"],
                        "handoff_sha256": p["handoff_sha256"], "request_sha256": request["sha256"],
                        "image_sha256": p["image_sha256"], "technical": deepcopy(p["technical"]),
                        "review": deepcopy(response), "unresolved": sorted(set(defects)),
+                       **({"plan_check": plan_check} if plan_check is not None else {}),
                        "next_action": "CORRECT_IMAGE" if defects else "VERIFY_NATIVE_DISPATCH_AND_PERSISTENCE",
                        "dispatch_attested": False, "independent_judge_attested": False,
                        "operation_closed": False, "effect_authority": False})
@@ -520,6 +533,15 @@ def chat_image_recovery_route(receipt):
     return "CORRECT_RENDER"
 
 
+MEASURED_FIRST = ("MISSING", "NO_TEXT_THERE", "CONTRAST", "PLACEMENT", "FIRST_READ")
+
+
+def attempt_progress(before, after):
+    """What the new attempt fixed and what it broke, so a correction is judged by its effect."""
+    old, new = set(before["payload"]["unresolved"]), set(after["payload"]["unresolved"])
+    return {"fixed": sorted(old - new), "still_open": sorted(old & new), "new": sorted(new - old)}
+
+
 def chat_render_correction_prompt(base_prompt, receipt):
     """Materialize the existing QA actions for this render, not new creative rules."""
     chain.require(base_prompt == chain.seal(base_prompt["payload"]), "P5_NATIVE_PROMPT_SEAL")
@@ -541,7 +563,13 @@ def chat_render_correction_prompt(base_prompt, receipt):
                        + ". Textos extra: " + json.dumps(review["unexpected_texts"], ensure_ascii=False))
     if "IMAGE_DIMENSIONS_MISMATCH" in qa["unresolved"]:
         actions.append("- Ajustar el formato a las dimensiones ya indicadas en el plano.")
+    # Measured on the pixels or on the plan: these go first, the gravest on top.
+    measured = sorted(qa.get("plan_check") or [], key=lambda f: MEASURED_FIRST.index(f["code"].split(":")[0]))
+    actions[:0] = [f'- {f["finding"]} Acción de mejora: {f["action"]}' for f in measured]
     chain.require(bool(actions), "P5_CHAT_RENDER_CORRECTION_CONTEXT")
+    if "plan_check" in qa and len(actions) > 1:
+        actions = ["Cambio principal de este intento, el que decide si la pieza sirve:", actions[0],
+                   "Solo si no altera lo anterior ni lo que ya estaba bien:", *actions[1:]]
     payload = deepcopy(base_prompt["payload"])
     payload["prompt"] += (
         "\n\nRecuperación del render anterior (hallazgos de esta pieza, no reglas nuevas de marca)."
@@ -559,7 +587,9 @@ def best_image_attempt(history, attempts_bytes):
     def open_findings(row):
         criteria = row["qa_receipt"]["payload"]["review"]["criteria"]
         return sorted(k for k, v in criteria.items() if v["status"] != "PASS")
-    scored = [(len(open_findings(row)), i) for i, row in enumerate(history)]
+    def measured(row):
+        return row["qa_receipt"]["payload"].get("plan_check") or []
+    scored = [(len(open_findings(row)) + len(measured(row)), i) for i, row in enumerate(history)]
     _, best = min(scored)
     row = history[best]
     criteria = row["qa_receipt"]["payload"]["review"]["criteria"]
@@ -570,6 +600,7 @@ def best_image_attempt(history, attempts_bytes):
             "open_findings": {k: {"status": criteria[k]["status"], "region": criteria[k]["region"],
                                   "observation": criteria[k]["observation"], "correction": criteria[k]["correction"]}
                               for k in open_findings(row)},
+            **({"measured_findings": deepcopy(measured(row))} if measured(row) else {}),
             "accepted": False, "effect_authority": False}
 
 
@@ -842,6 +873,8 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             history.append(row)
             attempts_bytes.append(final_bytes)
             qa_event.update(qa_sha256=receipt["sha256"], state=receipt["payload"]["state"])
+            if prior is not None:
+                qa_event["compared_with_previous"] = attempt_progress(prior, receipt)
             if receipt["payload"]["state"] == "REVIEW_ACCEPTED_CANDIDATE":
                 delivery = prepare_chat_delivery(sid, state, trace, history, source_bytes, final_bytes)
                 return result("READY_FOR_CHAT_DELIVERY", image_prompt=prompt, image_qa=receipt,

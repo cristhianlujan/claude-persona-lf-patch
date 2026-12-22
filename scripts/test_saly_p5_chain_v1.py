@@ -3120,8 +3120,7 @@ class P5RunTest(unittest.TestCase):
             r = copy.deepcopy(a[stage]); r["request_sha256"] = pending["request"]["sha256"]; return r
         def generate(h, _):
             handoffs.append(h)
-            sink = BytesIO(); Image.new("RGB", (1080,1350), (220+len(handoffs),230,240)).save(sink, format="PNG")
-            return sink.getvalue()
+            return self.draw_piece(h["payload"]["image_prompt"]["payload"]["planned_zones"], (220+len(handoffs),230,240))
         def judge(q, _, __):
             x = q["payload"]
             criteria = {k: dict(status="PASS", observation="Bloque conforme, no ajustar.",
@@ -3136,7 +3135,8 @@ class P5RunTest(unittest.TestCase):
                     region="Firma y CTA", observation="Escala superior al plano.",
                     correction="Recuperar el tamaño relativo previsto de firma y CTA.")
             return dict(schema="SALY_P5_NATIVE_IMAGE_QA_RESPONSE_V1", request_sha256=q["sha256"], image_sha256=x["image_sha256"],
-                criteria=criteria, observed_texts=x["expected_texts"], unexpected_texts=["Texto extra"] if len(handoffs)==1 else [])
+                criteria=criteria, observed_texts=x["expected_texts"], unexpected_texts=["Texto extra"] if len(handoffs)==1 else [],
+                observed_boxes={k: list(z["box"]) for k, z in x["planned_zones"].items()}, seen_order=x["reading_order"][:3])
         def logo(h, _):
             return seal({"logo_sha256":h["payload"]["logo_attachment"]["sha256"]})
         with patch.object(executor, "native_logo_preflight", side_effect=logo):
@@ -3167,6 +3167,70 @@ class P5RunTest(unittest.TestCase):
             executor.prepare_chat_delivery(out["session_id"], out["state"], out["trace"], altered,
                                            out["source_image_bytes"], out["final_image_bytes"])
         print("SALY_V5_RENDER_QA_RECOVERY: PASS; EXACT_FINDINGS_IN_EFFECTIVE_PROMPT; SAME_PLAN; LITERAL_COPY; DELIVERY_REPLAY")
+
+    @staticmethod
+    def draw_piece(zones, paper, ink=(8, 22, 49), moved=None, noise=False):
+        """A synthetic finished image: letters and shapes where the plan put them, no photo."""
+        from io import BytesIO
+        from PIL import Image, ImageDraw, ImageFont
+        image = Image.effect_noise((1080, 1350), 90).convert("RGB") if noise else Image.new("RGB", (1080, 1350), paper)
+        pen = ImageDraw.Draw(image)
+        for name, z in zones.items():
+            x, y, w, h = (moved or {}).get(name, z["box"])
+            if z["kind"] in ("cta", "logo"):
+                pen.rounded_rectangle((x, y, x + w, y + h), 20, fill=(0, 130, 0))
+            if z["kind"] in ("cta", "text"):
+                pen.text((x + (24 if z["kind"] == "cta" else 0), y), "Hola gas", font=ImageFont.load_default(z["size_px"]),
+                         fill=(255, 255, 255) if z["kind"] == "cta" else ink)
+        sink = BytesIO(); image.save(sink, format="PNG")
+        return sink.getvalue()
+
+    def test_finished_image_is_measured_against_its_plan(self):
+        """Owner, 22/12/2026: the review of the photo was opinion; place and contrast are measured now."""
+        import saly_p5_image_check_v1 as check
+        import saly_p5_executor_v1 as executor
+        text = {"kind": "text", "align": "left"}
+        zones = {"scene": {"name": "Foco de la foto", "kind": "focus", "box": [250, 70, 720, 680]},
+                 "logo": {"name": "Logo", "kind": "logo", "box": [64, 64, 154, 96]},
+                 "headline": {"name": "Titular", "box": [64, 830, 952, 228], "size_px": 104, **text},
+                 "action": {"name": "Botón", "kind": "cta", "align": "center", "box": [644, 1110, 372, 88], "size_px": 36},
+                 "helper": {"name": "Condición", "box": [64, 1262, 952, 40], "size_px": 28, **text}}
+        order = ["scene", "headline", "action", "helper", "logo"]
+        seen = {k: list(z["box"]) for k, z in zones.items()}
+        # Tight boxes, as a judge would write them: the letters fill only part of the planned box.
+        seen.update(headline=[64, 850, 430, 90], helper=[64, 1266, 120, 30])
+        def codes(png, **change):
+            answer = {"observed_boxes": dict(seen, **change.pop("boxes", {})), "seen_order": change.pop("order", order[:3])}
+            check.check_fields(answer, zones, [1080, 1350])
+            return [f["code"] for f in check.compare(zones, order, answer, png)]
+        paper = (245, 245, 240)
+        self.assertEqual(codes(self.draw_piece(zones, paper)), [])
+        self.assertEqual(codes(self.draw_piece(zones, paper, ink=(170, 170, 170))), ["CONTRAST:headline", "CONTRAST:helper"])
+        # Grey that is enough for the big headline is not enough for the small condition.
+        self.assertEqual(codes(self.draw_piece(zones, paper, ink=(130, 130, 130))), ["CONTRAST:helper"])
+        self.assertIn("CONTRAST:helper", codes(self.draw_piece(zones, paper, ink=(90, 90, 90), noise=True)))
+        up = [64, 200, 952, 228]
+        self.assertEqual(codes(self.draw_piece(zones, paper, moved={"headline": up}), boxes={"headline": [64, 220, 430, 90]}), ["PLACEMENT:headline"])
+        # A place the judge invents is found on the pixels, and a part that is missing has to be said.
+        self.assertIn("NO_TEXT_THERE:headline", codes(self.draw_piece(zones, paper, moved={"headline": up})))
+        self.assertEqual(codes(self.draw_piece(zones, paper), boxes={"logo": None}), ["MISSING:logo"])
+        self.assertEqual(codes(self.draw_piece(zones, paper), order=["logo", "scene", "headline"]), ["FIRST_READ:logo"])
+        for bad in ({"boxes": {"logo": [900, 64, 400, 96]}}, {"order": ["logo"]}, {"order": ["x", "logo", "scene"]}):
+            with self.assertRaisesRegex(ValueError, "P5_IMAGE_"):
+                codes(self.draw_piece(zones, paper), **bad)
+        # The correction starts with the gravest measured finding, and the next attempt says what it changed.
+        answer = {"observed_boxes": dict(seen, logo=None), "seen_order": ["logo", "scene", "headline"]}
+        found = check.compare(zones, order, answer, self.draw_piece(zones, paper, ink=(170, 170, 170)))
+        receipt = run.seal({"state": "CORRECT", "unresolved": sorted(f["code"] for f in found), "plan_check": found,
+                            "review": {"criteria": {}, "observed_texts": [], "unexpected_texts": []}})
+        prompt = executor.chat_render_correction_prompt(run.seal({"prompt": "Base", "texts": []}), receipt)["payload"]["prompt"]
+        self.assertLess(prompt.index("Cambio principal"), prompt.index("Logo no aparece"))
+        self.assertLess(prompt.index("Logo no aparece"), prompt.index("contraste de"))
+        self.assertLess(prompt.index("contraste de"), prompt.index("Lo primero que se mira"))
+        after = run.seal({"unresolved": ["CONTRAST:helper", "PLACEMENT:action"]})
+        self.assertEqual(executor.attempt_progress(receipt, after), {"fixed": ["CONTRAST:headline", "FIRST_READ:logo", "MISSING:logo"],
+                                                                    "still_open": ["CONTRAST:helper"], "new": ["PLACEMENT:action"]})
+        print("SALY_P5_IMAGE_AGAINST_PLAN: PASS; PLACE; CONTRAST_ON_PIXELS; FIRST_READ; GRAVEST_FIRST")
 
     def test_official_sources_generic_and_client(self):
         """V5 reads profile, identity, logo and client from the Supabase export; no model runs."""

@@ -99,9 +99,9 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
-| 8.1 Prompt de imagen | 80% | `ECPR·` | ya no pide al generador variar la composición ni agregar curvas fuera del plano | - |
+| 8.1 Prompt de imagen | 80% | `ECPR·` | ya no pide al generador variar la composición ni agregar curvas fuera del plano; dice qué zonas de la foto deben quedar lisas | - |
 | 8.2 Generación de imagen | 40% | `EC···` | nativa en su ChatGPT; corridas con stop_before_image; se lanza con una frase y la guía docs/saly_p5/chatgpt | corrida completa con imagen |
-| 8.3 QA de imagen y texto visible | 60% | `ECP··` | preguntas de QA; OCR Tesseract | QA en corrida real |
+| 8.3 QA de imagen y texto visible | 60% | `ECP··` | preguntas de QA; OCR Tesseract; lugar y tamaño de cada parte contra el plano, contraste medido en los píxeles y primera mirada (scripts/saly_p5_image_check_v1.py); la corrección empieza por lo más grave y compara con el intento anterior | corrida real con imagen |
 | 8.4 Render determinista por medio (impreso, QR) | 0% | `·····` | render determinista existe solo para pantallas de app (saly.creative_renders_v1: 7 layouts de app) | render para piezas publicitarias |
 | 8.5 Extracción determinista desde fuente oficial | 0% | `·····` | ver inventario_fuentes_v1 | leer de tabla, nada en archivos ni código |
 
