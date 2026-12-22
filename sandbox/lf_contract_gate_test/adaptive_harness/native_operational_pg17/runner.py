@@ -2127,8 +2127,13 @@ def resolve_consumed_successor(receiver, eid, settled, steps):
         e=rb.get("execution",{}); o=rb.get("offer",{})
         require(e.get("execution_id")==eid and e.get("effect_authority") is False,
                 "NATIVE_SUCCESSOR_CANONICAL_READBACK_INVALID")
-        require(e.get("cursor_step")==expected,"NATIVE_SUCCESSOR_CANONICAL_CURSOR_MISMATCH")
-        require(e.get("lease",{}).get("held") is False,"NATIVE_SUCCESSOR_PREVIOUS_LEASE_HELD")
+        helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
+        report=runpy.run_path(str(helper))["ValidationReport"](name="native-successor")
+        report.check("cursor",e.get("cursor_step")==expected,"NATIVE_SUCCESSOR_CANONICAL_CURSOR_MISMATCH",
+                     {"action":"Reconcile the canonical cursor with the next step of the consumed receipt."})
+        report.check("lease",e.get("lease",{}).get("held") is False,"NATIVE_SUCCESSOR_PREVIOUS_LEASE_HELD",
+                     {"action":"Verify release of the previous lease before resuming the successor."})
+        report.raise_if_failed()
         return e,o
     e,o=verify(read())
     if expected is None:
