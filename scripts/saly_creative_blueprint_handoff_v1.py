@@ -502,7 +502,7 @@ def request_art_exploration(strategy,identity,*,skills=False,prior_families=None
             "Contrasta antecedentes declarados; no repitas franjas por defecto. Considera texto sobre espacios fotográficos tranquilos o fuera de la fotografía, según la idea, y una acción editorial si conviene. "
             "No inventes métricas de atención, resultados de personas ni nuevas promesas.")
     if situations is not None:
-        # Opt-in candidate (V5 situations): titles first, two territories from two situations.
+        # Opt-in candidate (V5 situations): titles first, then two scenes of the situation the strategy fixed.
         from saly_creative_situations_v1 import EXPLORATION_SITUATION, SITUATION_TERRITORY_FIELDS, load_bank
         require(skills and prior_families is not None and situations == load_bank()
                 and strategy.get("situation_bank") == situations, "ART_SITUATION_ROUTE_REQUIRED")
@@ -542,7 +542,7 @@ def accept_art_exploration(packet,response):
             and sum(not _near_same(ts[0][k],ts[1][k]) for k in CONCEPT_AXES)>=2,"ART_CONCEPT_INSUFFICIENT_DISTINCTION")
     if "situation_bank" in p:
         from saly_creative_situations_v1 import accept_exploration_situations
-        accept_exploration_situations(response, p["situation_bank"])
+        accept_exploration_situations(response, p["situation_bank"], p["strategy"]["strategy"]["situation_id"])
     return seal({"state":"ART_EXPLORATION_ACCEPTED","request_sha256":packet["sha256"],
                  "response":response,"selected":None,"layers_generated":False,"effect_authority":False,
                  **({"composition_policy": deepcopy(p["composition_policy"])} if "composition_policy" in p else {}),
