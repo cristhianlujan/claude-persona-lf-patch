@@ -1,0 +1,43 @@
+{
+  "skill_code": "SECURITY_ACCESS_REVIEW",
+  "version": "v0.1",
+  "business_scope": [
+    "LF",
+    "SALY"
+  ],
+  "operation": "CREACION_SKILL_LF",
+  "status": "CANDIDATO",
+  "operational_status": "READ_ONLY",
+  "runtime": "NO_HABILITADO",
+  "automatic_impact": "BLOQUEADO",
+  "effect": "READ_ONLY",
+  "terminal_outcome": "INFORMATION_ONLY",
+  "creation_execution": null,
+  "registered": false,
+  "intended_consumer": "PERFIL-SECURITY-ARCHITECT-LF",
+  "qualification": "PENDING",
+  "files": [
+    "README.md",
+    "SKILL.md",
+    "adapters/source_resolution.md",
+    "checklists/preflight.md",
+    "contracts/main_contract.md",
+    "contracts/source_trace.json",
+    "evals/eval_matrix.json",
+    "evals/run.py",
+    "examples/abono_saly_output.json",
+    "examples/blocked_output.json",
+    "examples/portal_ejemplo_output.json",
+    "examples/tabla_nueva_output.json",
+    "fixtures/abono_saly.json",
+    "fixtures/portal_ejemplo.json",
+    "fixtures/tabla_nueva.json",
+    "handoffs/to_security_architect.md",
+    "judges/mini_judge.md",
+    "manifest.json",
+    "runtime/review.py",
+    "schemas/input.schema.json",
+    "schemas/output.schema.json",
+    "validators/validate_pack.py"
+  ]
+}

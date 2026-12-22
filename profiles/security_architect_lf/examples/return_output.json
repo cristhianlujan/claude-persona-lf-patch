@@ -1,0 +1,35 @@
+{
+  "status": "RETURN_TO_ORCHESTRATOR",
+  "business": "LF",
+  "analysis_step": "A5",
+  "as_of": "2026-12-22",
+  "request_summary": "Definir la duración de la sesión de un proveedor externo.",
+  "activation": {
+    "decision": "ACTIVATED",
+    "signals": [
+      "SESSION",
+      "EXTERNAL_PROVIDER"
+    ],
+    "reason": "El pedido fija cuánto tiempo conserva acceso un tercero."
+  },
+  "assets": [],
+  "accesses": [],
+  "abuse_cases": [],
+  "controls": [],
+  "audit_events": [],
+  "findings": [],
+  "option_review": [],
+  "owner_questions": [],
+  "fronts": [],
+  "skill_runs": [],
+  "manual_review": [],
+  "disagreements": [],
+  "exclusions": [],
+  "evidence_map": [],
+  "risks": [
+    "No se recibieron reglas de sesión para proveedores. Buscar en el núcleo, nodo del canal y BACKEND.",
+    "Falta el dueño que puede decidir la relación con el proveedor.",
+    "Proponer una duración sin esas fuentes sería inventar una regla."
+  ],
+  "handoffs": []
+}

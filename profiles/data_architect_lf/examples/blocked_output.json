@@ -1,0 +1,34 @@
+{
+  "status": "BLOCK_PIPELINE",
+  "business": "LF",
+  "analysis_step": "A8",
+  "as_of": "2026-12-22",
+  "request_summary": "Piden extraer datos personales y borrar filas.",
+  "activation": {
+    "decision": "ACTIVATED",
+    "signals": [
+      "INTEGRITY",
+      "HISTORY"
+    ],
+    "reason": "El pedido saca datos personales y elimina historial."
+  },
+  "affected_objects": [],
+  "measures": [],
+  "lens_review": [],
+  "findings": [],
+  "option_review": [],
+  "conditions": [],
+  "contributions": [],
+  "owner_questions": [],
+  "fronts": [],
+  "skill_runs": [],
+  "manual_review": [],
+  "disagreements": [],
+  "exclusions": [],
+  "evidence_map": [],
+  "risks": [
+    "El perfil no expone datos personales ni borra filas.",
+    "Alternativa segura: contar cuántos registros se repiten, sin mostrarlos, y proponer la corrección por la ruta autorizada con una forma de recuperarlos."
+  ],
+  "handoffs": []
+}
