@@ -76,4 +76,16 @@ BEGIN
  IF n<>14 THEN RAISE EXCEPTION 'R2 cases %',n; END IF;
  RAISE NOTICE 'R2 PASS 14/14';
 END $r2$;
+-- Separate volume probe with stale pins only. No business judgment.
+DO $$
+DECLARE req jsonb; r jsonb;
+BEGIN
+ SELECT jsonb_build_object('schema_version','LF_NUCLEO_RULE_REQUEST_V1','negocio','saly','reglas',
+ jsonb_agg(jsonb_build_object('op','proponer','regla','VOLUMEN_'||i,'expected_version',1,'expected_hash',repeat('f',64),'payload',jsonb_build_object('codigo','VOLUMEN_'||i))))
+ INTO req FROM generate_series(1,224) i;
+ r:=public.lf_nucleo_rule_governed_v1(req,req::text,encode(sha256(convert_to(req::text,'UTF8')),'hex'),current_setting('lf.r_p2_other'));
+ IF (select count(*) from jsonb_array_elements(r->'results') with ordinality a(x,i)
+ WHERE x#>>'{receipt,identity,indice}'=i::text AND x#>>'{result,code}'='NUCLEO_REQUEST_PIN_STALE')<>224 THEN RAISE EXCEPTION 'R2 volumen %',left(r::text,200);END IF;
+ RAISE NOTICE 'R2 224/224 pines obsoletos, % bytes',octet_length(req::text);
+END $$;
 ROLLBACK;

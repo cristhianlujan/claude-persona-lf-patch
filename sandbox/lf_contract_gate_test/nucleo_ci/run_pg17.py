@@ -2077,6 +2077,11 @@ INSERT INTO transversal.decision_log VALUES
                 # The admitted port owns continuation and independent revalidation.
                 replay.check_returncode()
             if r2_business:
+                legacy = (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text()
+                old = psql(name, legacy.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(), 1))
+                print("R2 legacy", old.stderr, flush=True)
+                if "R_P2_PG17_PASS 12/12" not in old.stderr:
+                    raise RuntimeError("R2_LEGACY: restaurar compatibilidad con P2 y repetir sus 12 casos")
                 source = (ROOT / "supabase/tests/lf_nucleo_rule_business_pg17.sql").read_text()
                 probe = psql(name, source.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(10), 1))
                 print(probe.stderr, flush=True)
