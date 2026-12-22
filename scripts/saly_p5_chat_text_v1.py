@@ -56,7 +56,7 @@ Para cada territorio escribe:
 - Foco: el objeto o gesto que se mira primero. No puede ser uno de los clichés de la parte 1. Si el titular pregunta o deja algo abierto, el foco lo responde de un vistazo.
 - `image_adds`: qué se ve en la foto que el titular no dice. Nombra un objeto o un gesto, no una sensación. Repetir el problema no cuenta.
 - La señal de que lo que faltaba volvió, en segundo plano; con el gas, la hornilla encendida o el balón recién puesto.
-- Cómo trabajan juntos foto y texto, y por dónde entra y sale la mirada. Si la idea hace sonreír, la foto también.
+- Cómo trabajan juntos foto y texto, y por dónde entra y sale la mirada. Si la idea hace sonreír, la foto también. Lee el titular mirando la escena: ninguna frase puede negar lo que se ve.
 - Beneficio, riesgo y qué se perdería con lo contrario.
 - Qué decisión concreta sale del conocimiento de arte de arriba y qué señal de imagen genérica podría aparecer.
 

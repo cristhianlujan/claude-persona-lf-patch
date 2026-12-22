@@ -10,6 +10,7 @@
     "scripts/saly_p5_chat_text_v1.py": "SERVICE_RUNTIME",
     "scripts/saly_p5_layout_v1.py": "SERVICE_RUNTIME",
     "scripts/test_saly_p5_chain_v1.py": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/saly_p5_layout_history_v1.json": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/saly-p5-mejoras-ux-ui-v1.json": "CHANGESET_MANIFEST"
   }
 }

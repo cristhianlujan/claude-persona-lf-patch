@@ -3724,6 +3724,8 @@ class P5RunTest(unittest.TestCase):
             for n in guide.FILES: self.assertNotIn(gone,text[n],n)
         for kept in ("30 palabras","máximo 8 palabras","Pregunta en tu empresa","Si tu empresa tiene convenio. Sujeto a disponibilidad."): self.assertIn(kept,one)
         for kept in ("55 %","15 %","35 %","70 px","28 px","43 px","Un solo borde","24 px"): self.assertIn(kept,two)
+        # Owner, 22/12/2026: the piece was shown and closed without its logo until the person asked for it.
+        for kept in ("es un borrador sin logo","sin ese archivo no hay entrega","sin preguntar ni esperar a que te lo pidan","Solo con `pieza.png` a la vista"): self.assertIn(kept,three)
         import saly_p5_chat_text_v1 as chat
         with self.assertRaisesRegex(ValueError,"P5_CHAT_TEXT_REVIEW:COPY"): chat.chat_text("COPY","otra instrucción")
         # A request field nobody classified stops the build instead of being dropped in silence.

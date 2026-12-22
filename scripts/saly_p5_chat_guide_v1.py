@@ -298,7 +298,7 @@ def build():
             "Estima el ancho como medio tamaño de letra por carácter.",
             "Color: ¿solo el botón y el logo llevan verde fuerte, sin ropa ni objetos grandes en verde o coral?",
             "Botón: ¿queda libre, sin tocar a la persona ni los objetos de la escena?",
-            "Historia: ¿alguien que no conoce SALY entiende cómo se resolvió el problema al ver la escena y el titular juntos?",
+            "Historia: ¿alguien que no conoce SALY entiende cómo se resolvió el problema al ver la escena y el titular juntos? Lee cada frase del titular mirando la foto: si dice que algo sigue pasando y la foto muestra que ya pasó, se contradicen. Cambia el momento de la foto o vuelve a la etapa 2.",
             "Idea: ¿la foto conserva la verdad humana y el tono de la idea elegida en la etapa 2? Si el titular pregunta o deja algo abierto, ¿qué objeto o gesto de la foto lo responde, y es el foco?",
             "Columnas: ¿la pieza se lee como una sola imagen, y no como una columna de foto junto a una de textos? Di qué une el foco con el texto.",
             "Vacío: ¿cuánto mide la mayor zona sin foco, textos ni logo, y para qué sirve? Si no ayuda a leer ni a mirar, la respuesta es no.",
@@ -329,15 +329,18 @@ def build():
             "Que respete posiciones y tamaños, sin agregar formas, curvas, ondas ni franjas que no estén en el plano.",
             "Que no agregue otro texto, cifra, sello, marca, ícono, pantalla de celular ni interfaz.",
             "Sin nombres internos de capas, etapas o situaciones."]),
-        "## Generación\n\n" + _bullets([
+        "## Generación\n\nLa imagen que sale del generador es un borrador sin logo. La pieza es el archivo `pieza.png` que devuelve el código de "
+        "abajo, y sin ese archivo no hay entrega: no escribas el cierre, no digas que terminaste y no pongas el logo en verde.\n\n" + _bullets([
+            "Antes de cada generación escribe esta línea: «Lo que sale ahora es un borrador sin logo; enseguida le pongo el logo y lo reviso. Si me "
+            "detengo ahí, escribe: sigue».",
             "Usa tu generador de imágenes de esta conversación para la foto, los textos y el botón, en una sola imagen. No los dibujes con código.",
             "Pide 4:5 y deja libre la zona del logo.",
-            "Después ejecuta en tu herramienta de código el bloque de abajo sobre esa imagen: la lleva a 1080 × 1350 px y pone el logo "
+            "Apenas tengas la imagen, sin preguntar ni esperar a que te lo pidan, ejecuta en tu herramienta de código el bloque de abajo sobre ella: la lleva a 1080 × 1350 px y pone el logo "
             "oficial en su lugar. Copia los puntos tal cual, sin redondear ni resumir. Si el generador dibujó un logo en esa zona, "
             "es un defecto: genera de nuevo, no lo tapes.",
-            "Si no tienes herramienta de código o no puedes abrir la imagen generada, dilo con esas palabras, adjunta al generador "
+            "Única excepción: si no tienes herramienta de código o no puedes abrir la imagen generada, dilo con esas palabras, adjunta al generador "
             f"el archivo `{LOGO}` y marca el logo como NO VERIFICADO.",
-            f"Revisa la pieza ya cerrada, no la imagen sin logo. Tienes hasta {MAX_ATTEMPTS} imágenes por pieza: si la revisión encuentra un "
+            f"Muestra `pieza.png` y revisa esa, no el borrador. Tienes hasta {MAX_ATTEMPTS} imágenes por pieza: si la revisión encuentra un "
             "defecto, corrige y genera otra sin pedir permiso. No entregues como lista una imagen con defectos."])
         + "\n\n```python\n" + logo_code() + "\n\n# cerrar(\"generada.png\", \"pieza.png\", [x, y, ancho])\n```",
         "## Revisión de la imagen\n\nMira la imagen generada y responde cada pregunta con PASS, DEFECTO o NO VERIFICADO, "
@@ -360,12 +363,13 @@ def build():
         "lee, la foto no cuenta la historia, letra o borde equivocado, lugar equivocado, primera mirada equivocada, en ese orden). Si la foto "
         "no cuenta la historia, vuelve a la etapa 9 y cambia la escena; no repitas el mismo prompt. Conserva lo que ya estaba bien y di qué se arregló y "
         "qué empeoró frente a la imagen anterior.",
-        "## Cierre\n\nBajo la imagen final escribe, en pocas líneas:\n\n" + _bullets([
+        "## Cierre\n\nSolo con `pieza.png` a la vista. Bajo ella escribe, en pocas líneas:\n\n" + _bullets([
             "Situación y titular elegidos.", "Acción: qué pide, dónde se hace y si SALY ya se lanzó, según la ficha.", "Textos finales.",
             "Copy de la publicación, si es para Instagram o Facebook: la condición completa primero y luego los textos aprobados.",
             "Distribución elegida y por qué, en una línea.",
             "Qué corregiste en el plano antes de generar, cuántas imágenes generaste y qué cambió en cada una.",
-            "Logo: puesto con el código, o NO VERIFICADO y por qué.",
+            "Logo: puesto con el código en esta misma entrega, puesto recién cuando la persona lo pidió, o NO VERIFICADO y por qué.",
+            "Letra: busca con tu herramienta de código si tiene instalada la familia Inter y di sí o no; di también si la letra de la imagen es Inter o NO VERIFICADO.",
             "Medidas: palabras, bloques, segundo texto frente al titular y ancho del logo.",
             "Defectos, del más grave al más leve. El tamaño del lienzo va al final, como nota de entrega: no decide el veredicto.",
             "«Prueba creativa: revisada por GPT, sin los controles del código»."])]) + "\n"

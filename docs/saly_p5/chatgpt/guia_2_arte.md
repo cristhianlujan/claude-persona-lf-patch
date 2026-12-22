@@ -137,7 +137,7 @@ Para cada territorio escribe:
 - Foco: el objeto o gesto que se mira primero. No puede ser uno de los clichés de la parte 1. Si el titular pregunta o deja algo abierto, el foco lo responde de un vistazo.
 - `image_adds`: qué se ve en la foto que el titular no dice. Nombra un objeto o un gesto, no una sensación. Repetir el problema no cuenta.
 - La señal de que lo que faltaba volvió, en segundo plano; con el gas, la hornilla encendida o el balón recién puesto.
-- Cómo trabajan juntos foto y texto, y por dónde entra y sale la mirada. Si la idea hace sonreír, la foto también.
+- Cómo trabajan juntos foto y texto, y por dónde entra y sale la mirada. Si la idea hace sonreír, la foto también. Lee el titular mirando la escena: ninguna frase puede negar lo que se ve.
 - Beneficio, riesgo y qué se perdería con lo contrario.
 - Qué decisión concreta sale del conocimiento de arte de arriba y qué señal de imagen genérica podría aparecer.
 
@@ -184,6 +184,8 @@ Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregún
 **Últimas piezas, que no se repiten:**
 
 - Gas, 22/12/2026: foco medio derecha, textos arriba centro, titular en línea ancha, apoyo en borde izquierdo, orden headline > body > cta > focus, grupos de texto: 2, tipo FULL_BLEED
+- Gas, arroz, 22/12/2026: foco medio centro, textos abajo centro, titular en línea ancha, apoyo en borde derecho, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
+- Gas, tallarines, 22/12/2026: foco arriba centro, textos abajo centro, titular en línea ancha, apoyo en borde izquierdo, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
 
 Aquí no hay código que mida: calcula tú, por cada opción, el área de los textos, el mayor espacio libre, la mayor zona sin foco ni textos, las distancias entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Muestra las opciones en pocas líneas.
 
