@@ -29,9 +29,12 @@ ALTER TABLE public.lf_activos ADD codigo_activo text, ADD tipo_activo text, ADD 
 ALTER TABLE public.lf_qualification_receipts ADD qualification_id uuid,ADD subject_type text,ADD subject_code text,ADD revision_sha256 text,ADD source_execution_id text,ADD lifecycle_state_code text,ADD qualified_at timestamptz,ADD invalidated_at timestamptz, ADD qualification_input jsonb,ADD independent_review_ref jsonb,ADD qualification_authority text,ADD suite_run_ids uuid[], ADD suite_set_fingerprint text;
 CREATE TABLE private.lf_evidence_ledger_v1(receipt_id uuid,receipt_payload jsonb,subject_sha256 text,subject_ref text,receipt_kind text,verification_state text);
 
+CREATE TABLE plataforma.config_global(scope text, config_key text, config_value text, value_type text,
+ value_status text, description text, valid_from timestamptz default now());
 -- FUNCTIONS
 DO $test$
 DECLARE v jsonb; j jsonb; bad jsonb; r jsonb; good jsonb;
+ sample jsonb; review jsonb; output_doc jsonb; hash text; result70 jsonb;
 BEGIN
 ASSERT (SELECT proowner='lf_governance_owner_v3'::regrole FROM pg_proc
  WHERE oid='private.fn_lf_typed_evidence_payload_valid_v3(text,jsonb)'::regprocedure);
@@ -52,6 +55,41 @@ ASSERT r->>'status'='CLEAN_CONTEXT_EVAL_VERIFIED' AND r->>'effect_authority'='tr
 FOREACH bad IN ARRAY ARRAY[good-'review_mode',good||'{"review_mode":"INDEPENDENT_EVAL_CONTEXT"}',good||'{"candidate_sha256":"drift"}',good-'judge_v3_evidence',jsonb_set(good,'{judge_v3_evidence,decision_checks,evidence_supported,result}','false'),good||'{"model_call_count":1}',good||'{"reviewer_is_producer":false}'] LOOP
  ASSERT public.lf_profile_step70_clean_eval_context_verify_v1('run',bad)->>'status'='BLOCKED', left((bad-'result'-'judge_v3_evidence')::text,620);
 END LOOP;
+-- The same upstream verdict must fail for each unmodified historical candidate.
+UPDATE public.lf_operation_execution SET target_code='PERFIL-PROCESS-ARCHITECT-LF' WHERE execution_id='run';
+FOR sample IN SELECT jsonb_array_elements(-- QUALITY_SAMPLES
+) LOOP
+ output_doc:=(sample->>'raw')::jsonb;
+ hash:=encode(sha256(convert_to(output_doc::text,'UTF8')),'hex');
+ ASSERT sample->>'sha256' IS NULL OR hash=sample->>'sha256',sample->>'execution';
+ UPDATE public.lf_operation_execution_steps SET evidence_payload=jsonb_build_object(
+   'raw_output_sha256',hash,'candidate_digest','sha256:'||hash,'profile_output',output_doc)
+   WHERE execution_id='run' AND step_id='execute_profile';
+ UPDATE public.lf_operation_execution_steps SET evidence_payload=evidence_payload||
+   jsonb_build_object('scope_authority_packet',jsonb_build_object('authorized_requirements',
+     jsonb_build_array(jsonb_build_object('statement',sample->>'input'))))
+   WHERE execution_id='run' AND step_id='input_validate';
+ review:=replace(good::text,repeat('a',64),hash)::jsonb;
+ result70:=public.lf_profile_execution_trust_validation_v2('run','semantic_judge',
+   jsonb_build_object('semantic_judge_result',review,'unsupported_claims','[]'::jsonb,
+                      'semantic_review_receipt_ref','fixture'));
+ r:=public.lf_profile_step70_clean_eval_context_verify_v1('run',review);
+ IF sample->'expected'='[]'::jsonb THEN
+   ASSERT result70->>'valid'='true' AND r->>'status'='CLEAN_CONTEXT_EVAL_VERIFIED',result70::text||r::text;
+ ELSE
+   ASSERT result70->>'valid'='false' AND r->>'status'='BLOCKED',result70::text||r::text;
+   ASSERT NOT EXISTS (SELECT FROM jsonb_array_elements_text(sample->'expected') x(code)
+       WHERE NOT ((result70#>'{details,hard_fails}') ? ('DELIVERABLE_REQUIRED:'||code))),
+       (sample->>'execution')||result70::text;
+   IF sample->>'execution' IN ('15_of_16','duplicate_16') THEN
+     ASSERT (result70#>'{details,hard_fails}')='["DELIVERABLE_REQUIRED:graph.reference_edges"]'::jsonb,result70::text;
+   END IF;
+ END IF;
+END LOOP;
+UPDATE public.lf_operation_execution SET target_code='profile' WHERE execution_id='run';
+UPDATE public.lf_operation_execution_steps SET evidence_payload=jsonb_build_object(
+ 'raw_output_sha256',repeat('a',64),'candidate_digest','sha256:'||repeat('a',64))
+ WHERE execution_id='run' AND step_id='execute_profile';
 j:='{"schema_version":"LF_NUCLEO_RULE_REQUEST_V1","op":"juzgar","regla":"RULE_TEST","expected_version":1,"payload":{"regla":"RULE_TEST","veredicto":"PASS","puntajes":{"C1":{"puntaje":1}},"juez":"GPT","modo":"CONTEXTO_ACTUAL","revisor_es_productor":true,"llamadas_modelo":0,"evidencia_ref":"fixture"}}';
 j:=j||jsonb_build_object('expected_hash',repeat('a',64));
 j:=jsonb_set(j,'{payload,hash_evaluado}',j->'expected_hash');

@@ -1,0 +1,44 @@
+# Calidad profesional · comparación v1
+
+Uso aislado desde la raíz con Python 3. El comparador local conserva los veredictos históricos. La migración candidata aplica a nuevos juicios.
+
+```sh
+python3 -I sandbox/lf_contract_gate_test/transversal_assets/reference_quality/compare.py
+python3 -I sandbox/lf_contract_gate_test/transversal_assets/reference_quality/test_compare.py
+```
+
+## Contrato
+
+`compare(pack, case, record, source: bytes)` recibe datos de confianza versionados en el repositorio. El paquete fija tipo, versión, ruta y SHA-256 de una fuente JSON. Cada caso fija ejecución, entrada literal, citas y destino, campos materiales, expectativas (expresión regular o conjunto exacto de filas) y patrones de error. Usar expresiones revisadas. Los informes conservan el texto JSONB de execute_profile, SHA-256 y alcance de report_output y el resultado y referencia de semantic_judge. Reproducir desde public.lf_operation_execution_steps por execution_id y step_id. Verificar el hash de profile_output::text en UTF-8. La referencia histórica agregada procede del blob 8d9cd35c138e8ed0d67e64f008c6ec8180bf81f8 de main. El pin del perfil identifica el mandato. La referencia posterior sirve para evaluación retrospectiva.
+
+Devuelve score, counts [aciertos,total], findings con dominio, código y corrección y verdict. El paquete por tipo declara mandatory.collections y mandatory.expected para todos sus casos. En process_map son obligatorias las listas no vacías de nodos, transiciones y decisiones y la coincidencia exacta del mapa con las 16 filas de referencia. Cualquier incumplimiento obligatorio produce FAIL y 0/100 sin promediar. blockers enumera las causas y counts conserva el diagnóstico. Solo en ausencia de bloqueos se ponderan los cuatro criterios al 25 %. La presencia de nodos y decisiones no acredita su corrección semántica. Un vínculo inválido anula la nota. G05 primero. Solo con judgment=true y conformidad determinista se consulta el resultado existente para el mismo candidato y alcance. Sin recibo compatible se devuelve fallo. Ninguna llamada externa. La salida de consola es informativa.
+
+## Readback del piloto
+
+| Caso | Citas | Campos | Esperado | Errores descartados | Nota |
+|---|---|---|---|---|---|
+| 1EAA3F0D | 3/3 | 7/10 | 7/8 | 5/5 | FAIL 0 |
+| F79FFA03 | 5/5 | 7/10 | 9/10 | 5/5 | FAIL 0 |
+
+Ambos explican el flujo pero dejan vacíos nodes, decisions y transitions. La completitud mide presencia y la exactitud contrasta las 16 filas [código, origen, destino] de la fuente, todas ausentes. Son criterios del mapa solicitado, sin cambiar el esquema operativo. Mantener el carácter candidato y acreditar el responsable antes de promover. El primer caso debe reconocer que falta pantalla. El segundo distingue 34 reglas vigentes y 9 candidatas, y la obligatoriedad variable por contexto. Cobertura de citas mide enlaces explícitos. Los patrones solo detectan errores enumerados y pueden omitir paráfrasis. El puntaje de casos con distinto alcance no establece un ranking.
+
+## Hallazgo para Frente 07 y semantic_judge
+
+En ambas ejecuciones, output_validate y semantic_judge registraron server_validated en assertions_checked. El resultado del juez conservado en reports.json trae blocking_codes vacío y PASS_REVIEWED_CURRENT_CONTEXT para una devolución RETURN_TO_ORCHESTRATOR. El relato menciona 16 transiciones pero no entrega el mapa. El paso aceptó esa devolución sin exigir la cobertura estructural solicitada. La ponderación inicial del piloto también diluyó el defecto. Para el juez existente, tratar la falta de componentes obligatorios como bloqueo previo al juicio y devolver los campos pendientes al productor. En validate_pack.py la rama distinta de READY_FOR_REVIEW retorna antes de validate_graph. Esto admite una devolución válida sin demostrar que el flujo se entregó.
+
+## Paso 70 · API del juez existente
+
+lf_profile_execution_trust_validation_v2(execution_id, semantic_judge, evidence_payload) consulta el último valor REAL y vigente de plataforma.config_global en NUCLEO con clave DELIVERABLE_REQUIRED:<target_code>. El perfil registrado determina el tipo de salida. El contrato JSON de process_map v2 declara collections con rutas separadas por puntos. La migración proyecta los obligatorios por tipo del caso. El paso 70 verifica campos con contenido, identificadores únicos, inicio y fin, referencias de origen y destino, alcance desde el inicio y camino hasta un final. UNION elimina ciclos repetidos. Cada nodo DECISION requiere un registro, regla, dos destinos distintos como mínimo y salida por defecto existente. Los códigos graph.nodes, graph.transitions, graph.connectivity y graph.decisions identifican el defecto.
+
+La configuración references se selecciona por el identificador del asunto en el mandato autorizado de input_validate. Para UPLOAD_BATCH, graph.reference_edges compara el multiconjunto de pares [origen, destino] con las 16 aristas del readback. Una arista duplicada no sustituye otra. Los códigos TR_LOAD son de la fuente. El contrato de salida expone from y to. Los demás procesos reciben la comprobación estructural sin exigirles 16 transiciones. Una solicitud que no mencione el identificador configurado queda sin comparación específica. La prueba 15/16 retira TR_LOAD_CANCEL_UPLOADED, conservando conectividad y decisiones. El control positivo 16/16 usa la topología histórica con metadatos sintéticos de prueba. El control usa profile_output persistido en execute_profile, nunca listas aportadas por el revisor. Por cada colección ausente, vacía o con elementos sin objeto útil devuelve DELIVERABLE_REQUIRED:<ruta> en details.hard_fails, valid=false y acción de corrección. El verificador existente bloquea el PASS. Se conservan las demás comprobaciones del paso y el juez del mismo contexto.
+
+Alta y sucesión mediante nueva versión de configuración con valid_from posterior. Retiro mediante contrato vacío sin type por Train. Sin contrato se conserva el comportamiento anterior. Reversión completa mediante restauración de la definición previa y retiro del dato. Prueba transaccional en profile_judge_pg17.sql con los dos JSONB históricos verificados por hash y examples/good_output.json de Procesos. Se usa el recibo de prueba ya existente con cada hash, sin ejecutar modelos ni reabrir operaciones.
+
+## Ciclo y aprendizaje
+
+Proponer datos por tipo, fijar fuente, ejecutar pruebas, revisar y versionar por PR. Conservar históricos y retirar de la selección al sustituir. Reversión por retirada del paquete. Sin espera ni promoción automática. La prueba quote reutiliza el contrato sin cambios de código.
+
+EKB pendiente por ESCRITURA_BASE_CONOCIMIENTO_LF y PRE_EKB_GATE con deduplicación y readback vía Train. Evidencia en reports.json y cases.json de ambas ejecuciones.
+
+- Error de evaluación propuesto PROFILE-MAP-EMPTY. Inferir cobertura por PASS oculta 0/16 filas al aceptar relato sin contraste estructurado. Comparar filas contra fuente y volver a medir tras corregir.
+- Práctica PROFILE-QUALITY-BOUND. Para evitar mezclar mandatos, fijar entrada, alcance, fuente y candidato. Repetir la prueba de integridad y comprobar nota nula ante deriva.
