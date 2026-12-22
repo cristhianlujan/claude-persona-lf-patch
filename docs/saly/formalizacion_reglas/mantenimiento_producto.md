@@ -114,7 +114,7 @@ Corte de commission_tiers, fuente OWNER_VOICE_DECISION:2026-12-21:SALY_COMMISSIO
 
 ## Vacíos para el dueño
 
-- ¿Qué tramo incluye el extremo compartido? Para S/ 50 figuran límites compatibles con S/ 3.60 y S/ 6.90. No inferir inclusividad.
+- ¿Qué tramo incluye el extremo compartido? Para S/ 50 figuran límites compatibles con S/ 3.60 y S/ 6.90. No inferir inclusividad. Los siete extremos compartidos son S/ 50, 100, 200, 300, 400, 500 y 600. El dueño debe fijar el lado inclusivo y confirmar si los extremos exteriores S/ 20 y S/ 700 son elegibles. Para cada límite probar el propio importe y el valor representable inmediatamente anterior y posterior. El importe de comisión ya incluye IGV. No agregarlo de nuevo.
 - ¿Cómo se asigna el tarifario por empresa, plan y fecha? Ejemplo de dos planes con NARANJA en la misma empresa. created_at no demuestra vigencia contractual.
 - ¿Quién edita, aprueba y publica el producto? Ejemplo de modificar N para una sola empresa. Planeamiento define límites, falta acreditar rango y permisos de publicación.
 - ¿Cómo se cuenta un N que cae en feriado o supera el cierre? Ejemplo de último día hábil del ciclo. No usar saldo del siguiente período.
