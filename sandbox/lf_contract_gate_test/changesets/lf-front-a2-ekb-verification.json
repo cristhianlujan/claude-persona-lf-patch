@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-front-a2-ekb-verification",
+  "paths": {
+    "supabase/migrations/20261218180730_lf_front_a2_ekb_verified_findings_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d07_return_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-front-a2-ekb-verification.json": "CHANGESET_MANIFEST"
+  }
+}

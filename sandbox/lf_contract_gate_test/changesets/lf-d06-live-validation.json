@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-d06-live-validation",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/d06_live_validation_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d06_live_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d07_return_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-d06-live-validation.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20261217213147_lf_d06_live_validation_v1.sql": "MIGRATION"
+  }
+}

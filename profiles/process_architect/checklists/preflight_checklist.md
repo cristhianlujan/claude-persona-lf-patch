@@ -10,3 +10,4 @@
 - [ ] Métricas con unidad, fuente, dueño y ventana de observación.
 - [ ] Simulación respaldada por recibo si se declara ejecutada.
 - [ ] Handoff independiente y propuesta de promoción bajo operación oficial.
+- [ ] Verificar coherencia entre fallback y ruta, autoridad ausente sin hechos inventados, y cobertura de cada caso por una prueba local real. Separar prueba de referencia de invocación nativa. Si falla, retornar al productor con código y archivo.

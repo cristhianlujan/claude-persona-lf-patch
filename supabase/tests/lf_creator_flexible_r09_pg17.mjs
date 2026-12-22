@@ -20,6 +20,11 @@ try {
  CREATE TABLE public.lf_skill_selection_registry_v1(skill_code text primary key references public.lf_skill_catalog_v1,descriptor jsonb,source_kind text,source_ref text,source_revision text,descriptor_status text,stale_reason text);
  CREATE TABLE public.lf_skill_selector_policy_v1(profile_code text,skill_code text references public.lf_skill_catalog_v1,channels text[],required_operation text,allowed_effects text[],selection_mode text,enabled boolean,applicability_contract jsonb,policy_evidence_ref text,owner_decision_required boolean,primary key(profile_code,skill_code,required_operation));
  CREATE TABLE public.lf_operation_execution(execution_id text primary key,operation_code text,status text,target_code text,target_type text,target_repo text,target_path text,manifest jsonb,updated_at timestamptz,updated_by_execution_id text);
+ -- No stale handoff or loader error is exercised in the valid shortlist case.
+ ALTER TABLE public.lf_operation_execution ADD COLUMN created_at timestamptz DEFAULT now();
+ CREATE TABLE public.lf_operation_contracts(operation_code text, status text, allowed jsonb);
+ CREATE FUNCTION private.lf_existing_profile_read_v1(text,jsonb,jsonb) RETURNS boolean
+ LANGUAGE sql STABLE AS $f$ SELECT false $f$;
  CREATE TABLE public.lf_activos(codigo_activo text,tipo_activo text,archived_at timestamptz,metadata jsonb);
  -- Isolated prerequisites only: the bridge, plan and selector are the exact
  -- original/candidate implementations, not mocked. Preexisting clean steps

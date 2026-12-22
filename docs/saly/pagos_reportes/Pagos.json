@@ -1,0 +1,315 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "SALY",
+  "process": {
+    "objective": "Consultar obligaciones de la empresa y documentar pagos realizados sin ejecutar transferencias ni autorizar una conciliación interna.",
+    "owner_role": "Dueño funcional SALY. Empresa autorizada para su ámbito. Producto resuelve parámetros y permisos.",
+    "as_is": "SALY Home B2B L01 HOME-D08 aprobó consulta de importes a pagar y carga de información de pagos. No acredita una pantalla operativa, periodos, formato, importes o roles. Fuente Drive 1oYXtZyq3wrFxWx3w5P8Xo0YSX27SYOogWYFZ5lCSBpg. Corte documental 22/12/2026.",
+    "reuse_assessment": "Reutilizar D-36 para cierre y contrastar saly.nucleo_regla_versiones TES-047, 057 y 067 candidatas. TES-056 y 100 son controles bancarios internos. TES-057 describe Excel de planilla y no fija el formato del portal. EKB PROFILE-PROCESS-MODULE-CONTEXT-001. No inferir permisos por corporación.",
+    "nodes": [
+      {
+        "id": "INICIO",
+        "kind": "START",
+        "actor": "Empresa",
+        "mode": "HUMAN",
+        "effect": "NONE",
+        "reason": "Abrir Pagos y conciliación",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "ACCESO",
+        "kind": "DECISION",
+        "actor": "Autorización",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Verificar empresa y periodo",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "CONSULTA",
+        "kind": "ACTIVITY",
+        "actor": "Portal",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Presentar obligación con referencia y corte",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "INTENCION",
+        "kind": "DECISION",
+        "actor": "Portal",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Distinguir consulta y carga",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "CAPTURA",
+        "kind": "ACTIVITY",
+        "actor": "Empresa",
+        "mode": "HUMAN",
+        "effect": "NONE",
+        "reason": "Entregar información del pago",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "VALIDAR",
+        "kind": "DECISION",
+        "actor": "Validación",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Evaluar cada registro y acumular motivos",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "RESULTADO",
+        "kind": "DECISION",
+        "actor": "Cobranza",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Consultar recibo de aplicación por referencia",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "RECHAZO",
+        "kind": "END",
+        "actor": "Empresa",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Mostrar todas las causas y corregir en otro envío",
+        "fallback": "Finalizar sin nuevas mutaciones"
+      },
+      {
+        "id": "CORREGIR",
+        "kind": "END",
+        "actor": "Producto",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Resolver fuente o alcance antes de otra operación",
+        "fallback": "Finalizar sin nuevas mutaciones"
+      },
+      {
+        "id": "REVISAR",
+        "kind": "END",
+        "actor": "Cobranza",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Reconciliar la referencia sin duplicar efecto",
+        "fallback": "Finalizar sin nuevas mutaciones"
+      },
+      {
+        "id": "FIN",
+        "kind": "END",
+        "actor": "Empresa",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Ver la evidencia disponible",
+        "fallback": "Finalizar sin nuevas mutaciones"
+      }
+    ],
+    "transitions": [
+      {
+        "from": "INICIO",
+        "to": "ACCESO",
+        "condition": "Solicita una consulta",
+        "route": "NORMAL"
+      },
+      {
+        "from": "ACCESO",
+        "to": "CONSULTA",
+        "condition": "Permiso y fuente vigentes",
+        "route": "NORMAL"
+      },
+      {
+        "from": "ACCESO",
+        "to": "CORREGIR",
+        "condition": "Falta alcance, periodo o fuente",
+        "route": "EXCEPTION"
+      },
+      {
+        "from": "CONSULTA",
+        "to": "INTENCION",
+        "condition": "Importes disponibles",
+        "route": "NORMAL"
+      },
+      {
+        "from": "INTENCION",
+        "to": "FIN",
+        "condition": "Solo consulta",
+        "route": "NORMAL"
+      },
+      {
+        "from": "INTENCION",
+        "to": "CAPTURA",
+        "condition": "Carga autorizada y formato resuelto",
+        "route": "NORMAL"
+      },
+      {
+        "from": "INTENCION",
+        "to": "CORREGIR",
+        "condition": "Acción no reconocida, ambigua o sin autorización",
+        "route": "EXCEPTION"
+      },
+      {
+        "from": "CAPTURA",
+        "to": "VALIDAR",
+        "condition": "Existe envío identificado",
+        "route": "NORMAL"
+      },
+      {
+        "from": "VALIDAR",
+        "to": "RESULTADO",
+        "condition": "APROBADO por datos y controles completos",
+        "route": "NORMAL"
+      },
+      {
+        "from": "VALIDAR",
+        "to": "RECHAZO",
+        "condition": "RECHAZADO por motivos o indefinición",
+        "route": "EXCEPTION"
+      },
+      {
+        "from": "RESULTADO",
+        "to": "FIN",
+        "condition": "Resultado único con constancia de conciliación",
+        "route": "NORMAL"
+      },
+      {
+        "from": "RESULTADO",
+        "to": "REVISAR",
+        "condition": "Sin constancia, discrepancia o concurrencia",
+        "route": "EXCEPTION"
+      }
+    ],
+    "decisions": [
+      {
+        "node_id": "ACCESO",
+        "rule_ref": "inline://output#/process/impact/0",
+        "default_to": "CORREGIR"
+      },
+      {
+        "node_id": "INTENCION",
+        "rule_ref": "inline://output#/process/impact/1",
+        "default_to": "CORREGIR"
+      },
+      {
+        "node_id": "VALIDAR",
+        "rule_ref": "inline://output#/process/impact/2",
+        "default_to": "RECHAZO"
+      },
+      {
+        "node_id": "RESULTADO",
+        "rule_ref": "inline://output#/process/impact/3",
+        "default_to": "REVISAR"
+      }
+    ],
+    "impact": [
+      "HOME-D08. Antes de mostrar datos verificar identidad, permiso de consulta, empresa efectiva y periodo resuelto por la fuente. Si falta alguno denegar y explicar la corrección sin revelar otra empresa.",
+      "HOME-D08. Consulta termina sin escritura. Registro exige permiso independiente y formato acreditado. Ante ausencia o solapamiento detener sin publicar datos.",
+      "Propuesta. Validar por registro empresa, referencia, periodo, monto contra fuente autorizada y duplicidad. Todas las causas comprobables juntas. Sin causal y con datos suficientes APROBADO para remisión, en otro caso RECHAZADO sin impacto. No marcar la deuda pagada.",
+      "TES-057 y D-36. Separar la aceptación de datos de la aplicación interna. Solo constancia inequívoca permite mostrar conciliación. Reintento idéntico recupera el recibo. Diferencia o falta de respuesta exige conciliar antes de repetir."
+    ],
+    "reversal_plan": [
+      "Suspender la entrega afectada y conservar la versión y las referencias. Reconciliar el último recibo antes de reintentar con la misma identidad. Una corrección funcional requiere versión nueva sin alterar el historial."
+    ],
+    "metrics": [
+      "Registros con todos los motivos informados sobre rechazados",
+      "Aplicaciones duplicadas por referencia",
+      "Diferencias sin recibo de resolución"
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "PAY-1",
+      "scenario": "Consulta sin permiso de carga",
+      "expected": "Leer solo la empresa autorizada sin enviar información",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "PAY-2",
+      "scenario": "Otra empresa, periodo inválido y monto ausente",
+      "expected": "RECHAZADO con tres motivos sin exponer datos ajenos",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "PAY-3",
+      "scenario": "Repetición exacta concurrente",
+      "expected": "Recuperar un solo recibo, sin segunda aplicación",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "PAY-4",
+      "scenario": "Descuento de 1800 sobre 2118 según ejemplo TES-057",
+      "expected": "Diferencia 318 a contrastar con Cobranza. No declarar saldo cero ni parametrizar desde el ejemplo",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "PAY-5",
+      "scenario": "Baja posterior al abono",
+      "expected": "Mantener referencia conciliable según TES-067",
+      "status": "PLANNED",
+      "receipt_refs": []
+    }
+  ],
+  "evidence_map": [
+    {
+      "source_ref": "inline://output#/process/as_is",
+      "supports": [
+        "process.as_is"
+      ]
+    },
+    {
+      "source_ref": "inline://output#/process/reuse_assessment",
+      "supports": [
+        "process.reuse_assessment"
+      ]
+    },
+    {
+      "source_ref": "inline://output#/process/impact/0",
+      "supports": [
+        "process.impact.0",
+        "process.transitions",
+        "process.decisions"
+      ]
+    },
+    {
+      "source_ref": "inline://output#/process/impact/1",
+      "supports": [
+        "process.impact.1",
+        "process.transitions",
+        "process.decisions"
+      ]
+    },
+    {
+      "source_ref": "inline://output#/process/impact/2",
+      "supports": [
+        "process.impact.2",
+        "process.transitions",
+        "process.decisions"
+      ]
+    },
+    {
+      "source_ref": "inline://output#/process/impact/3",
+      "supports": [
+        "process.impact.3",
+        "process.transitions",
+        "process.decisions"
+      ]
+    }
+  ],
+  "risks": [
+    "Roles, periodos, formato y fuente de obligaciones no acreditados. Definirlos antes de implementar.",
+    "Un recibo de carga no prueba un abono bancario."
+  ],
+  "verification_plan": [
+    "Ejecutar los escenarios en datos sintéticos aislados y comprobar los totales contra las fuentes de la empresa.",
+    "Probar acceso cruzado, repetición de una entrega y resultados simultáneos. Detener ante ambigüedad y registrar todas las causas verificables."
+  ],
+  "handoffs": [
+    "PERFIL-QUALITY-PACK"
+  ]
+}

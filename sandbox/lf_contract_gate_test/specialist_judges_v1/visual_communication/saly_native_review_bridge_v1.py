@@ -20,6 +20,9 @@ from saly_creative_blueprint_handoff_v1 import (
     review_blueprint_cycle, seal, BLUEPRINT_REVIEW_MAX_ATTEMPTS,
 )
 from saly_visual_director_v44 import strategy_packet, accept_strategy
+from saly_copywriter_v1 import copy_packet, accept_copy
+from saly_language_review_v1 import language_review_packet, accept_language_review
+from saly_company_profile_v1 import company_context
 
 BASE = "sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/"
 PLAN = BASE + "saly_native_review_plan_v1.json"
@@ -28,6 +31,15 @@ BRIDGE = BASE + "saly_native_review_bridge_v1.py"
 SCHEMA = "SALY_NATIVE_REVIEW_CARRIER_V1"
 ACCEPTANCE = "Recibo especializado íntegro, reproducible y vinculado al intento autorizado."
 STAGES = {f"saly_review_{i}": i for i in range(1, 4)}
+CHAIN_ORDER = "SALY_OBJECTIVE_CHAIN_ORDER_V1"
+CHAIN_REQUEST = "SALY_OBJECTIVE_CHAIN_REQUEST_V1"
+CHAIN_STAGES = ("STRATEGY", "ART_EXPLORATION_V3", "ART_SELECTION_V3",
+                "ART_BLUEPRINT", "SPECIALIZED_REVIEW")
+# Objective-only order: native GPT writes the texts first, reviews their language as the
+# worker would read them, then the same chain follows.
+COPY_CHAIN_ORDER = "SALY_OBJECTIVE_CHAIN_ORDER_V2"
+COPY_CHAIN_REQUEST = "SALY_OBJECTIVE_CHAIN_REQUEST_V2"
+COPY_CHAIN_STAGES = ("COPY", "LANGUAGE_REVIEW") + CHAIN_STAGES
 
 
 def require(ok, code):
@@ -61,9 +73,17 @@ def source_request(receiver, task, spec):
                 "SALY_NATIVE_SOURCE_PIN")
         raw.append(content)
     source = json.loads(raw[0])
+    if source.get("schema_version") == COPY_CHAIN_ORDER:
+        # Objective-only order: no brief texts exist yet; the chain starts at the copy step.
+        return copy_chain_request(source, identity_context(
+            raw[1], hashlib.sha256(raw[1]).hexdigest(), logo_asset=source.get("logo_asset")))
     # Only the public brief and strategy are consumed; never a historical verdict.
     brief = source["brief"]
     strategy_req = strategy_packet(brief, [1080, 1350])
+    if source.get("schema_version") == CHAIN_ORDER:
+        # Chained order: native GPT answers every stage, starting at strategy.
+        return chain_request(source, strategy_req, identity_context(
+            raw[1], hashlib.sha256(raw[1]).hexdigest(), logo_asset=source.get("logo_asset")))
     strategy = accept_strategy(strategy_req, {**source["strategy_response_unbound"],
                                              "request_sha256": strategy_req["sha256"]})
     staged = source.get("schema_version") in ("SALY_STAGED_CREATION_PROBE_V2", "SALY_SKILLS_CREATION_PROBE_V3")
@@ -86,6 +106,78 @@ def source_request(receiver, task, spec):
                              advertising=True, flexible_cta=True, concept_decision=decision)
 
 
+def chain_request(source, strategy_req, identity):
+    require(set(source) == {"schema_version", "scope", "brief", "logo_asset", "effect_authority"}
+            and source["effect_authority"] is False and isinstance(source["logo_asset"], dict)
+            and not any(k.endswith("_unbound") for k in source), "SALY_CHAIN_ORDER_FIELDS")
+    return seal({"schema": CHAIN_REQUEST, "stages": list(CHAIN_STAGES),
+                 "strategy_request": strategy_req, "identity": identity,
+                 "effect_authority": False})
+
+
+def copy_chain_request(source, identity, *, flexible_copy=False, prior_families=None):
+    base = {"schema_version", "scope", "commercial_order", "logo_asset", "effect_authority"}
+    official = base | {"company_profile", "official_sources_sha256"}
+    require((set(source) in (base, base | {"company_profile"})
+             or official <= set(source) <= official | {"client_company", "commercial_context"})
+            and source["effect_authority"] is False and isinstance(source["logo_asset"], dict),
+            "SALY_COPY_CHAIN_ORDER_FIELDS")
+    company = None
+    if "company_profile" in source:
+        # Snapshot exported from saly.company_profile_v1 (and saly.client_company_v1 for a B2B
+        # piece); the harness has no database link.
+        label = "SUPABASE_EXPORT_SNAPSHOT" if "official_sources_sha256" in source else "PINNED_EXPORT_OFFLINE"
+        company = company_context(source["company_profile"], source=label, client=source.get("client_company"),
+                                  commercial=source.get("commercial_context"))
+        identity = {**identity, "company": company}
+    return seal({"schema": COPY_CHAIN_REQUEST, "stages": list(COPY_CHAIN_STAGES),
+                 "copy_request": copy_packet(source["commercial_order"], [1080, 1350], company, flexible=flexible_copy),
+                 "identity": identity, "effect_authority": False,
+                 **({"prior_families": list(prior_families)} if prior_families is not None else {})})
+
+
+def is_chain(packet):
+    return packet.get("payload", {}).get("schema") in (CHAIN_REQUEST, COPY_CHAIN_REQUEST)
+
+
+def chain_blueprint(packet, chain):
+    """Replay every native stage in order; no stage may be supplied from a file."""
+    require(is_chain(packet) and packet == seal(packet["payload"]), "SALY_CHAIN_REQUEST_SEAL")
+    p = packet["payload"]
+    stages = {"strategy_response", "exploration_response", "selection_response"}
+    copy_first = p["schema"] == COPY_CHAIN_REQUEST
+    require(isinstance(chain, dict)
+            and set(chain) == (stages | {"copy_response", "language_review_response"} if copy_first else stages),
+            "SALY_CHAIN_STAGES_REQUIRED")
+    identity = p["identity"]
+    if copy_first:
+        # Native GPT reviews the language of the texts it just wrote; the strategy request is
+        # derived from the reviewed texts.
+        written = accept_copy(p["copy_request"], chain["copy_response"])
+        reviewed = accept_language_review(language_review_packet(p["copy_request"], written),
+                                          chain["language_review_response"])
+        strategy_request = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"),
+                                           identity.get("situation_bank"))
+    else:
+        strategy_request = p["strategy_request"]
+    strategy = accept_strategy(strategy_request, chain["strategy_response"])
+    er = request_art_exploration(strategy, identity, skills=True, prior_families=p.get("prior_families"),
+                                 situations=identity.get("situation_bank"))
+    exploration = accept_art_exploration(er, chain["exploration_response"])
+    sr = request_art_selection(strategy, identity, exploration)
+    decision = accept_art_selection(sr, chain["selection_response"])
+    require(decision["payload"].get("decision_version") == "V3", "SALY_CHAIN_SKILLS_ROUTE_REQUIRED")
+    return request_blueprint(strategy, identity, enriched=True, anti_ai=True,
+                             advertising=True, flexible_cta=True, concept_decision=decision)
+
+
+def blueprint_packet(packet, artifact):
+    if not is_chain(packet):
+        return packet
+    require(isinstance(artifact, dict) and "chain" in artifact, "SALY_CHAIN_STAGES_REQUIRED")
+    return chain_blueprint(packet, artifact["chain"])
+
+
 def replay(packet, cycle):
     require(isinstance(cycle, dict) and set(cycle) == {"payload", "sha256"}
             and cycle == seal(cycle["payload"]), "SALY_NATIVE_CYCLE_SEAL")
@@ -105,34 +197,39 @@ def replay(packet, cycle):
     return p
 
 
-def envelope(packet, cycle, program_sha256):
-    return {"schema": SCHEMA, "program_sha256": program_sha256,
-            "request_sha256": packet["sha256"], "cycle": cycle,
-            "effect_authority": False}
+def envelope(packet, cycle, program_sha256, chain=None):
+    out = {"schema": SCHEMA, "program_sha256": program_sha256,
+           "request_sha256": packet["sha256"], "cycle": cycle,
+           "effect_authority": False}
+    if is_chain(packet):
+        out["chain"] = chain
+    return out
 
 
 def evaluate_artifact(packet, artifact, *, program_sha256, attempt, prior=None):
     require(isinstance(artifact, dict)
-            and artifact == envelope(packet, artifact.get("cycle"), program_sha256)
+            and artifact == envelope(packet, artifact.get("cycle"), program_sha256, artifact.get("chain"))
             and re.fullmatch(r"[a-f0-9]{64}", program_sha256 or "") is not None,
             "SALY_NATIVE_PROGRAM_OR_REQUEST_DRIFT")
     require(type(attempt) is int and 1 <= attempt <= BLUEPRINT_REVIEW_MAX_ATTEMPTS,
             "SALY_NATIVE_ATTEMPT_LIMIT")
-    p = replay(packet, artifact["cycle"])
+    art_packet = blueprint_packet(packet, artifact)
+    p = replay(art_packet, artifact["cycle"])
     require(p["attempt"] == attempt, "SALY_NATIVE_ATTEMPT_DRIFT")
     if attempt == 1:
         require(prior is None, "SALY_NATIVE_ORIGIN_HAS_PREDECESSOR")
     else:
-        require(isinstance(prior, dict) and prior == envelope(packet, prior.get("cycle"), program_sha256),
+        require(isinstance(prior, dict) and prior == envelope(packet, prior.get("cycle"), program_sha256, prior.get("chain"))
+                and prior.get("chain") == artifact.get("chain"),
                 "SALY_NATIVE_PREDECESSOR_REQUIRED")
-        previous = replay(packet, prior["cycle"])
+        previous = replay(art_packet, prior["cycle"])
         require(previous["state"] == "RETURN_TO_ART_DIRECTION",
                 "SALY_NATIVE_PREDECESSOR_TERMINAL")
         require(previous["attempt"] == attempt - 1
                 and previous["history"] == p["history"][:-1]
                 and previous["receipts"] == p["receipts"][:-1],
                 "SALY_NATIVE_HISTORY_DRIFT")
-    return {"schema": SCHEMA, "program_sha256": program_sha256,
+    out = {"schema": SCHEMA, "program_sha256": program_sha256,
             "request_sha256": packet["sha256"], "attempt": p["attempt"],
             "state": p["state"], "cycle_sha256": artifact["cycle"]["sha256"],
             "artifact_sha256": seal(artifact)["sha256"],
@@ -140,6 +237,10 @@ def evaluate_artifact(packet, artifact, *, program_sha256, attempt, prior=None):
             "last_receipt_sha256": p["receipts"][-1]["sha256"],
             "remaining_attempts": p["remaining_attempts"],
             "effect_authority": False}
+    if is_chain(packet):
+        out["chain_stages"] = list(packet["payload"]["stages"])
+        out["blueprint_request_sha256"] = art_packet["sha256"]
+    return out
 
 
 def read_previous(receiver, predecessor, program, mandate, read_predecessor):
@@ -211,8 +312,8 @@ def prepare_step(receiver, steps, parent_steps, program, mandate, read_predecess
         predecessor = predecessors[0]
         require(predecessor["stage_id"] == f"saly_review_{attempt-1}", "SALY_NATIVE_PREDECESSOR_STAGE")
         candidate, summary, prior = read_previous(receiver, predecessor, program, mandate, read_predecessor)
-        p = replay(packet, prior["cycle"])
-        require(prior == envelope(packet, prior["cycle"], program["program_sha256"])
+        p = replay(blueprint_packet(packet, prior), prior["cycle"])
+        require(prior == envelope(packet, prior["cycle"], program["program_sha256"], prior.get("chain"))
                 and summary["request_sha256"] == packet["sha256"]
                 and summary["cycle_sha256"] == prior["cycle"]["sha256"]
                 and summary["attempt"] == p["attempt"] == attempt-1

@@ -1,0 +1,9 @@
+{
+  "solution_ref": "saly-client-companies-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/changesets/saly-client-companies-v1.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20261221040000_lf_saly_client_companies_v1.sql": "MIGRATION",
+    "supabase/tests/saly_client_companies_v1_rollback.sql": "RUNTIME_TESTING",
+    "sandbox_runs/saly_v04_final/clients/logo_prueba_alto_huarango.png": "RUNTIME_TESTING"
+  }
+}

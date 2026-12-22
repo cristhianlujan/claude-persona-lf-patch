@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-profile-update-contract-v03",
+  "paths": {
+    "sandbox/lf_contract_gate_test/profile_update_contract/contract_v03.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_update_contract/test_contract.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-update-contract-v03.json": "CHANGESET_MANIFEST"
+  }
+}

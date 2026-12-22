@@ -1,0 +1,40 @@
+{
+  "business": "LF",
+  "module_code": "TEST_MODULE",
+  "entity_type": "TEST_ENTITY",
+  "source_refs": [
+    {
+      "ref": "fixture://screens",
+      "sha256": "9f28f73bd52b8fa829fd7e33f1e55321ae6e241a88cf07164b528328bb0cd7ab"
+    },
+    {
+      "ref": "fixture://transitions",
+      "sha256": "4108c61329657930672105974c9b2a7092a91627b0f04616e8700203cf30fd8e"
+    }
+  ],
+  "screens": [
+    {
+      "codigo": "TEST_SCREEN",
+      "nombre": "Synthetic screen",
+      "descripcion": "Synthetic fixture only",
+      "estado": "CANDIDATO",
+      "allowed_profiles": [
+        "TEST_OPERATOR"
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "transition_code": "TEST_T01",
+      "entity_type": "TEST_ENTITY",
+      "from_state_code": "TEST_START",
+      "to_state_code": "TEST_END",
+      "action_code": "TEST_ACTION",
+      "required_permission_code": "TEST_PERMISSION",
+      "requires_comment": false,
+      "requires_idempotency_key": true,
+      "audit_required": true,
+      "status": "CANDIDATO"
+    }
+  ]
+}

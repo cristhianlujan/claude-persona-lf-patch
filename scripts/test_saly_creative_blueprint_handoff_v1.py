@@ -1,6 +1,7 @@
 """Structural integration tests. Fixture responses are not creative or semantic approval."""
 import copy
 import json
+import os
 import runpy
 from unittest.mock import patch
 import unittest
@@ -433,6 +434,64 @@ class BlueprintTest(unittest.TestCase):
         layer["cta_treatment"]=spec if spec is not None else {"mode":mode,"radius_px":0,"padding_x_px":0,"stroke_px":2 if mode=="OUTLINE" else 0}
         layer["color_roles"]=roles if roles is not None else (["cta","on_cta"] if mode in ("FILLED","STRIP") else ["cta"])
         return accept_blueprint(req,response,self.strategy,self.identity)
+
+    def test_v049_advertising_direction_end_to_end(self):
+        from cta_treatment import appearance
+        _, response = self.enriched_fixture()
+        raw = (ROOT / "sandbox_runs/saly_v04_final/saly_design_tokens_v049.w3c.json").read_bytes()
+        identity = identity_context(raw, sha256(raw).hexdigest())
+        direction = identity["art_direction"]
+        self.assertEqual(len(set(identity["colors"].values())), 17)
+        self.assertNotIn("coral", identity["colors"])
+        self.assertEqual(identity["colors"]["lime"], "#B8F227")
+        self.assertEqual(identity["colors"]["ink"], "#0F1E2E")
+        # Campaign data must be present before the strategist can approve its response.
+        request = strategy_packet(self.strategy["brief"], [1080,1350], art_direction=direction)
+        result = copy.deepcopy(self.strategy["strategy"])
+        result["request_sha256"] = request["sha256"]
+        strategy = accept_strategy(request, result)
+        self.assertEqual(strategy["art_direction"], direction)
+        with self.assertRaisesRegex(ValueError, "ART_DIRECTION_BINDING_DRIFT"):
+            request_blueprint(self.strategy, identity, enriched=True, anti_ai=True, advertising=True)
+        self.identity, self.strategy = identity, strategy
+        packet = request_blueprint(strategy, identity, enriched=True, anti_ai=True,
+                                   advertising=True, flexible_cta=True)
+        self.assertEqual(packet["payload"]["identity"]["art_direction"], direction)
+        response["request_sha256"] = packet["sha256"]
+        response["backdrop_role"] = "brand"
+        action = next(layer for layer in response["layers"] if layer["kind"] == "cta")
+        action["cta_treatment"] = {"mode":"ACCENT_FILLED","radius_px":35,"padding_x_px":10,"stroke_px":0}
+        action["color_roles"] = ["lime","ink"]
+        artifact = accept_blueprint(packet, response, strategy, identity)
+        resource = artifact["payload"]["native_resource_requests"][0]["payload"]
+        self.assertEqual(resource["art_direction"], direction)
+        self.assertIn(direction["direction"]["composition"], resource["prompt"])
+        cycle = review_blueprint_cycle(artifact, strategy, identity, [],
+            self.advertising_response(artifact, []), specialized=True)
+        self.assertEqual(cycle["payload"]["state"], "BLUEPRINT_REVIEW_PASS")
+        self.assertEqual(cycle["payload"]["review_request"]["payload"]["identity"]["art_direction"], direction)
+        bound = bind_reviewed_identity(artifact, strategy, identity, cycle)
+        self.assertEqual(bound["payload"]["identity_source"]["art_direction"], direction)
+        self.assertEqual(verify_reviewed_render_binding(bound), bound)
+        colors = bound["payload"]["bindings"][-1]["colors"]
+        self.assertEqual(colors, {"lime":"#B8F227","ink":"#0F1E2E"})
+        _, foreground, style = appearance(action["cta_treatment"], action["box"], action["text_layout"],
+                                          colors, identity["colors"], allow_accent=True)
+        self.assertEqual(foreground, "#0F1E2E")
+        self.assertEqual(style["background"], "rgb(184, 242, 39)")
+        with self.assertRaisesRegex(ValueError, "CTA_TREATMENT_MODE"):
+            appearance(action["cta_treatment"], action["box"], action["text_layout"], colors, identity["colors"])
+        self.assertFalse(bound["payload"]["effect_authority"])
+
+    def test_v049_predecessor_remains_compatible(self):
+        from supabase_manifest_resolver import palette
+        manifest = json.loads(self.raw)
+        original = palette({"manifest": manifest})
+        self.assertIn("coral", original)
+        self.assertNotIn("art_direction", self.identity)
+        candidate = json.loads((ROOT / "sandbox_runs/saly_v04_final/saly_design_tokens_v049.w3c.json").read_bytes())
+        self.assertEqual(palette({"manifest": candidate}), original)
+        self.assertEqual(candidate["color"], manifest["color"])
 
     def test_flexible_cta_modes_bound_to_judged_blueprint(self):
         for mode in ("FILLED","STRIP","OUTLINE","EDITORIAL"):
@@ -898,6 +957,432 @@ class BlueprintTest(unittest.TestCase):
         self.assertEqual(bound["payload"]["state"],"IDENTITY_BOUND_RESOURCES_PENDING")
         self.assertEqual(verify_reviewed_render_binding(bound),bound)
         self.assertEqual([b["layer"] for b in bound["payload"]["bindings"]],[l["id"] for l in fresh["art_response_unbound"]["layers"]])
+
+    def test_objective_chain_order_runs_every_stage_through_harness(self):
+        # Harness entry for P5: the order carries only the brief and the logo; native GPT must
+        # answer strategy, exploration V3 and selection V3 before the art director and the judge.
+        from types import SimpleNamespace
+        from saly_creative_blueprint_handoff_v1 import (request_art_exploration,accept_art_exploration,
+            request_art_selection,accept_art_selection)
+        from saly_review_bundle_v1 import pack, unpack, canonical
+        order="sandbox_runs/saly_v04_final/saly_p5_chain_order_v1.json"
+        identity_path="sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json"
+        v3=json.loads((ROOT/"sandbox_runs/saly_v04_final/social_blueprint_skills_creation_probe_v3.json").read_bytes())
+        source=json.loads((ROOT/order).read_bytes())
+        self.assertFalse(any(k.endswith("_unbound") for k in source))
+        bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
+        receiver=SimpleNamespace(repo="owner/repo",head="a"*40)
+        task={"source_sha256":{f"github://{receiver.repo}@{receiver.head}/{p}":sha256((ROOT/p).read_bytes()).hexdigest() for p in (order,identity_path)}}
+        fn=bridge["source_request"]
+        trace=[]
+        with patch.dict(fn.__globals__,{"git_bytes":lambda r,p,s:(ROOT/p).read_bytes()}):
+            packet=fn(receiver,task,{"request_path":order,"identity_path":identity_path})
+            # The legacy probe route is unchanged.
+            legacy=fn(receiver,{"source_sha256":{**task["source_sha256"],
+                f"github://{receiver.repo}@{receiver.head}/sandbox_runs/saly_v04_final/social_blueprint_skills_creation_probe_v3.json":
+                sha256((ROOT/"sandbox_runs/saly_v04_final/social_blueprint_skills_creation_probe_v3.json").read_bytes()).hexdigest()}},
+                {"request_path":"sandbox_runs/saly_v04_final/social_blueprint_skills_creation_probe_v3.json","identity_path":identity_path})
+        self.assertEqual(legacy["payload"]["schema"],"SALY_ART_BLUEPRINT_REQUEST_V2")
+        p=packet["payload"]
+        self.assertEqual(p["schema"],"SALY_OBJECTIVE_CHAIN_REQUEST_V1")
+        self.assertEqual(p["stages"],["STRATEGY","ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT","SPECIALIZED_REVIEW"])
+        self.assertEqual(p["strategy_request"],strategy_packet(source["brief"],[1080,1350]))
+        idn=p["identity"]
+        # Native GPT walks the chain: each answer binds the request produced by the previous stage.
+        sr=p["strategy_request"]; trace.append(sr["payload"]["schema"])
+        strategy_response={**v3["strategy_response_unbound"],"request_sha256":sr["sha256"]}
+        strategy=accept_strategy(sr,strategy_response)
+        er=request_art_exploration(strategy,idn,skills=True); trace.append(er["payload"]["schema"])
+        exploration_response={**v3["exploration_response_unbound"],"request_sha256":er["sha256"]}
+        sel=request_art_selection(strategy,idn,accept_art_exploration(er,exploration_response)); trace.append(sel["payload"]["schema"])
+        selection_response={**v3["selection_response_unbound"],"request_sha256":sel["sha256"]}
+        chain={"strategy_response":strategy_response,"exploration_response":exploration_response,"selection_response":selection_response}
+        blueprint=bridge["chain_blueprint"](packet,chain); trace.append(blueprint["payload"]["schema"])
+        self.assertEqual(blueprint["payload"]["concept_decision"]["payload"]["decision_version"],"V3")
+        art=accept_blueprint(blueprint,{**v3["art_response_unbound"],"request_sha256":blueprint["sha256"]},strategy,idn)
+        self.strategy,self.identity=strategy,idn
+        first=review_blueprint_cycle(art,strategy,idn,[],self.advertising_response(art,[],defect="ADVERTISING_CTA"),specialized=True)
+        trace.append(first["payload"]["review_request"]["payload"]["schema"])
+        history=first["payload"]["history"]
+        second=review_blueprint_cycle(art,strategy,idn,history,self.advertising_response(art,history),specialized=True)
+        self.assertEqual([first["payload"]["state"],second["payload"]["state"]],["RETURN_TO_ART_DIRECTION","BLUEPRINT_REVIEW_PASS"])
+        one=bridge["envelope"](packet,first,"a"*64,chain)
+        two=bridge["envelope"](packet,second,"a"*64,chain)
+        r1=bridge["evaluate_artifact"](packet,json.loads(json.dumps(one)),program_sha256="a"*64,attempt=1)
+        r2=bridge["evaluate_artifact"](packet,json.loads(json.dumps(two)),program_sha256="a"*64,attempt=2,prior=one)
+        self.assertEqual((r1["state"],r2["state"]),("RETURN_TO_ART_DIRECTION","BLUEPRINT_REVIEW_PASS"))
+        self.assertEqual(r2["request_sha256"],packet["sha256"])
+        self.assertEqual(r2["blueprint_request_sha256"],blueprint["sha256"])
+        self.assertEqual(r2["chain_stages"],p["stages"])
+        # Bundle transport keeps the chain.
+        restored=unpack(json.loads(canonical(pack(two))))
+        self.assertEqual(restored,two)
+        self.assertEqual(bridge["evaluate_artifact"](packet,restored,program_sha256="a"*64,attempt=2,prior=one)["state"],"BLUEPRINT_REVIEW_PASS")
+        # No stage may be skipped, reused from a file or answered against another request.
+        bad=dict(one); del bad["chain"]
+        with self.assertRaises(ValueError): bridge["evaluate_artifact"](packet,bad,program_sha256="a"*64,attempt=1)
+        skip={k:v for k,v in chain.items() if k!="exploration_response"}
+        with self.assertRaisesRegex(ValueError,"SALY_CHAIN_STAGES_REQUIRED"): bridge["chain_blueprint"](packet,skip)
+        wrong=copy.deepcopy(chain); wrong["strategy_response"]["request_sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"STRATEGY_RESPONSE_BINDING"): bridge["chain_blueprint"](packet,wrong)
+        v2=request_art_exploration(strategy,idn)
+        wrong=copy.deepcopy(chain); wrong["exploration_response"]["request_sha256"]=v2["sha256"]
+        with self.assertRaises(ValueError): bridge["chain_blueprint"](packet,wrong)
+        other=copy.deepcopy(chain); other["strategy_response"]["rationale"]+=" Variante."
+        drift=bridge["envelope"](packet,second,"a"*64,other)
+        with self.assertRaises(ValueError): bridge["evaluate_artifact"](packet,drift,program_sha256="a"*64,attempt=2,prior=one)
+        with self.assertRaisesRegex(ValueError,"SALY_CHAIN_ORDER_FIELDS"):
+            bridge["chain_request"]({**source,"strategy_response_unbound":{}},sr,idn)
+        self.assertEqual(trace,["SALY_CREATIVE_STRATEGY_REQUEST_V1","SALY_ART_EXPLORATION_REQUEST_V3",
+            "SALY_ART_SELECTION_REQUEST_V3","SALY_ART_BLUEPRINT_REQUEST_V2",trace[4]])
+        # The harness's second attempt reads the first one back through the chain.
+        B=bridge
+        plan=(ROOT/B["PLAN"]).read_bytes()
+        cand={"candidate_sha":"c"*40,"verified":True,"effect_authority":False,"branch_updated":False,
+              "changed_paths":[B["OUTPUT"]],"specialized_review":r1}
+        def read_predecessor(receiver,program,mandate,pred,include_receipt):
+            return {"receipt":{"history":[{"verified_candidate_artifact":cand,
+                "receipt":{"candidate_artifact":cand,"state":"CONSUMED"},"specialized_review_artifact":one}]}}
+        step={"specialized_review":{"schema":B["SCHEMA"],"request_path":order,"identity_path":identity_path},
+              "kind":"BUILD_CANDIDATE","allowed_paths":[B["OUTPUT"]],"criteria":[B["ACCEPTANCE"]],
+              "source_paths":[B["PLAN"],B["BRIDGE"],order,identity_path,"scripts/saly_creative_blueprint_handoff_v1.py"],
+              "source_sha256":task["source_sha256"]}
+        program={"plan_path":B["PLAN"],"stage_id":"saly_review_2","closes_stage":True,"plan_sha256":sha256(plan).hexdigest(),
+                 "predecessors":[{"stage_id":"saly_review_1","exit_comment_id":7}],"entry_stage":False,"program_sha256":"a"*64}
+        prep=B["prepare_step"]
+        with patch.dict(prep.__globals__,{"git_bytes":lambda r,p,s:(ROOT/p).read_bytes()}):
+            prior=prep(receiver,[step],None,program,{},read_predecessor)
+        self.assertEqual(prior,one)
+        self.assertEqual(step["specialized_review"]["request_sha256"],packet["sha256"])
+        self.assertEqual(step["specialized_review"]["prior"]["cycle_sha256"],first["sha256"])
+        print("SALY_P5_CHAIN_TRACE="+json.dumps({"stages":trace,"states":[r1["state"],r2["state"]],
+            "request_sha256":packet["sha256"],"blueprint_request_sha256":blueprint["sha256"]}))
+
+    def test_objective_only_order_writes_copy_then_runs_every_stage(self):
+        # P5 from the commercial objective alone: native GPT writes the texts first (COPY), then the
+        # same chain runs strategy, exploration V3, selection V3, blueprint and specialized review.
+        # The native answers below are fixtures written for the test, not GPT output.
+        from types import SimpleNamespace
+        from saly_copywriter_v1 import accept_copy, SLOT_LIMITS
+        from saly_creative_blueprint_handoff_v1 import (request_art_exploration,accept_art_exploration,
+            request_art_selection,accept_art_selection)
+        from saly_review_bundle_v1 import pack, unpack, canonical
+        order="sandbox_runs/saly_v04_final/saly_p5_objective_order_v2.json"
+        identity_path="sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json"
+        v3=json.loads((ROOT/"sandbox_runs/saly_v04_final/social_blueprint_skills_creation_probe_v3.json").read_bytes())
+        source=json.loads((ROOT/order).read_bytes())
+        self.assertEqual(set(source["commercial_order"]),{"objective","audience"})
+        self.assertNotIn("brief",source)
+        bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
+        receiver=SimpleNamespace(repo="owner/repo",head="a"*40)
+        task={"source_sha256":{f"github://{receiver.repo}@{receiver.head}/{p}":sha256((ROOT/p).read_bytes()).hexdigest() for p in (order,identity_path)}}
+        fn=bridge["source_request"]
+        with patch.dict(fn.__globals__,{"git_bytes":lambda r,p,s:(ROOT/p).read_bytes()}):
+            packet=fn(receiver,task,{"request_path":order,"identity_path":identity_path})
+        p=packet["payload"]
+        self.assertEqual(p["schema"],"SALY_OBJECTIVE_CHAIN_REQUEST_V2")
+        self.assertEqual(p["stages"],["COPY","LANGUAGE_REVIEW","STRATEGY","ART_EXPLORATION_V3","ART_SELECTION_V3","ART_BLUEPRINT","SPECIALIZED_REVIEW"])
+        cr=p["copy_request"]; idn=p["identity"]; trace=[cr["payload"]["schema"]]
+        self.assertEqual(cr["payload"]["order"],source["commercial_order"])
+        self.assertEqual({k:v["max_chars"] for k,v in cr["payload"]["slots"].items()},SLOT_LIMITS)
+        copy_response={"schema":"SALY_CREATIVE_COPY_RESPONSE_V1","request_sha256":cr["sha256"],
+            "angles":["Organizar un gasto del día a día antes del pago","Usar lo que ya trabajaste cuando lo necesitas"],
+            "selected":"Organizar un gasto del día a día antes del pago",
+            "rationale":"El objetivo habla de un gasto cotidiano; partir del gasto conecta con la audiencia sin prometer disponibilidad.",
+            "promise":"Puedes pedir una parte del sueldo que ya trabajaste para organizar un gasto antes de tu fecha de pago.",
+            "objections":["¿Es un préstamo con intereses?","¿Siempre estará disponible?"],
+            "copy":{"label":"Adelanto de sueldo","kicker":"Antes de tu pago","headline":"Ese gasto del día",
+                "emphasis":"tiene otra salida.","body":"Pide una parte del sueldo que ya trabajaste para organizar un gasto cotidiano antes de tu fecha de pago.",
+                "badge":"Sueldo ya trabajado","cta":"Conoce SALY","helper":"Sujeto a disponibilidad según tu planilla."},
+            "claims":[{"claim":"Es una parte del sueldo ya trabajado","source":"objective"},
+                      {"claim":"Está sujeto a disponibilidad","source":"objective"}],
+            "pending":["Costo del adelanto: el pedido no lo da y no se menciona."]}
+        written=accept_copy(cr,copy_response)
+        self.assertEqual(written["brief"],{**source["commercial_order"],**copy_response["copy"]})
+        # Native GPT reads the texts as the worker would; nothing to correct here.
+        from saly_language_review_v1 import language_review_packet, accept_language_review
+        lr=language_review_packet(cr,written); trace.append(lr["payload"]["schema"])
+        self.assertEqual(lr["payload"]["findings"],[])
+        review_response={"schema":"SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1","request_sha256":lr["sha256"],
+            "reading":"Un trabajador entiende que puede pedir una parte de lo ya trabajado para un gasto antes de cobrar.",
+            "issues":[],"verdict":"APPROVED","copy":dict(copy_response["copy"]),"pending":[]}
+        reviewed=accept_language_review(lr,review_response)
+        self.assertEqual(reviewed["brief"],written["brief"])
+        # Strategy receives the reviewed texts native GPT just wrote, not texts from a file.
+        sr=strategy_packet(reviewed["brief"],[1080,1350]); trace.append(sr["payload"]["schema"])
+        strategy_response={**v3["strategy_response_unbound"],"request_sha256":sr["sha256"]}
+        strategy=accept_strategy(sr,strategy_response)
+        er=request_art_exploration(strategy,idn,skills=True); trace.append(er["payload"]["schema"])
+        exploration_response={**v3["exploration_response_unbound"],"request_sha256":er["sha256"]}
+        sel=request_art_selection(strategy,idn,accept_art_exploration(er,exploration_response)); trace.append(sel["payload"]["schema"])
+        selection_response={**v3["selection_response_unbound"],"request_sha256":sel["sha256"]}
+        chain={"copy_response":copy_response,"language_review_response":review_response,"strategy_response":strategy_response,
+               "exploration_response":exploration_response,"selection_response":selection_response}
+        blueprint=bridge["chain_blueprint"](packet,chain); trace.append(blueprint["payload"]["schema"])
+        self.assertEqual(blueprint["payload"]["strategy"]["brief"],written["brief"])
+        art=accept_blueprint(blueprint,{**v3["art_response_unbound"],"request_sha256":blueprint["sha256"]},strategy,idn)
+        self.strategy,self.identity=strategy,idn
+        first=review_blueprint_cycle(art,strategy,idn,[],self.advertising_response(art,[],defect="ADVERTISING_CTA"),specialized=True)
+        trace.append(first["payload"]["review_request"]["payload"]["schema"])
+        history=first["payload"]["history"]
+        second=review_blueprint_cycle(art,strategy,idn,history,self.advertising_response(art,history),specialized=True)
+        one=bridge["envelope"](packet,first,"a"*64,chain); two=bridge["envelope"](packet,second,"a"*64,chain)
+        r1=bridge["evaluate_artifact"](packet,json.loads(json.dumps(one)),program_sha256="a"*64,attempt=1)
+        r2=bridge["evaluate_artifact"](packet,json.loads(json.dumps(two)),program_sha256="a"*64,attempt=2,prior=one)
+        self.assertEqual((r1["state"],r2["state"]),("RETURN_TO_ART_DIRECTION","BLUEPRINT_REVIEW_PASS"))
+        self.assertEqual(r2["chain_stages"],p["stages"])
+        self.assertEqual(r2["blueprint_request_sha256"],blueprint["sha256"])
+        restored=unpack(json.loads(canonical(pack(two))))
+        self.assertEqual(restored,two)
+        # The copy and language-review stages cannot be skipped or answered against another request.
+        for skipped in ("copy_response","language_review_response"):
+            with self.assertRaisesRegex(ValueError,"SALY_CHAIN_STAGES_REQUIRED"):
+                bridge["chain_blueprint"](packet,{k:v for k,v in chain.items() if k!=skipped})
+        wrong=copy.deepcopy(chain); wrong["copy_response"]["request_sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"COPY_RESPONSE_BINDING"): bridge["chain_blueprint"](packet,wrong)
+        # Changing a written text changes the review request, so the old review answer no longer binds.
+        wrong=copy.deepcopy(chain); wrong["copy_response"]["copy"]["kicker"]="Otra frase"
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_RESPONSE_BINDING"): bridge["chain_blueprint"](packet,wrong)
+        # Changing the reviewed copy changes the strategy request, so the old strategy answer no longer binds.
+        wrong=copy.deepcopy(chain); wrong["language_review_response"]["copy"]["kicker"]="Otra frase"
+        wrong["language_review_response"].update(verdict="REVISED",issues=[{"slot":"kicker","original":"Antes de tu pago",
+            "problem":"Prueba de cambio.","kind":"CLARITY","revised":"Otra frase"}])
+        with self.assertRaisesRegex(ValueError,"STRATEGY_RESPONSE_BINDING"): bridge["chain_blueprint"](packet,wrong)
+        # Mechanical claim guards: promises and figures the order does not support are refused.
+        for slot,text,code in (("helper","Aprobación garantizada para todos.","COPY_RISKY_CLAIM"),
+                               ("badge","Hasta S/ 500","COPY_UNSUPPORTED_FIGURE"),
+                               ("body","Dinero al instante en tu cuenta.","COPY_RISKY_CLAIM"),
+                               ("cta","x"*25,"COPY_SLOT_TEXT:cta")):
+            bad=copy.deepcopy(copy_response); bad["copy"][slot]=text
+            with self.assertRaisesRegex(ValueError,code): accept_copy(cr,bad)
+        bad=copy.deepcopy(copy_response); bad["claims"]=[{"claim":"Sin costo","source":"facts"}]
+        with self.assertRaisesRegex(ValueError,"COPY_CLAIM_SOURCE_MISSING"): accept_copy(cr,bad)
+        with self.assertRaisesRegex(ValueError,"SALY_COPY_CHAIN_ORDER_FIELDS"):
+            bridge["copy_chain_request"]({**source,"brief":{}},idn)
+        self.assertEqual(trace,["SALY_CREATIVE_COPY_REQUEST_V1","SALY_CREATIVE_LANGUAGE_REVIEW_REQUEST_V1",
+            "SALY_CREATIVE_STRATEGY_REQUEST_V1","SALY_ART_EXPLORATION_REQUEST_V3","SALY_ART_SELECTION_REQUEST_V3",
+            "SALY_ART_BLUEPRINT_REQUEST_V2",trace[6]])
+        print("SALY_P5_COPY_CHAIN_TRACE="+json.dumps({"stages":trace,"states":[r1["state"],r2["state"]],
+            "copy":copy_response["copy"],"request_sha256":packet["sha256"],
+            "blueprint_request_sha256":blueprint["sha256"]},ensure_ascii=False))
+
+    def test_company_profile_reaches_copy_strategy_and_director(self):
+        # The order carries the SALY profile exported from saly.company_profile_v1 (test replica).
+        # Copy, strategy and every art-direction stage receive it; the native answers are fixtures.
+        from types import SimpleNamespace
+        from saly_copywriter_v1 import accept_copy
+        from saly_company_profile_v1 import company_context, validate_profile
+        from saly_creative_blueprint_handoff_v1 import (request_art_exploration,accept_art_exploration,
+            request_art_selection,accept_art_selection)
+        from saly_review_bundle_v1 import pack, unpack, canonical
+        order="sandbox_runs/saly_v04_final/saly_p5_objective_order_v2_company.json"
+        identity_path="sandbox_runs/saly_v04_final/saly_design_tokens_v048.w3c.json"
+        v3=json.loads((ROOT/"sandbox_runs/saly_v04_final/social_blueprint_skills_creation_probe_v3.json").read_bytes())
+        source=json.loads((ROOT/order).read_bytes())
+        profile=validate_profile(source["company_profile"])
+        self.assertEqual((profile["project_code"],profile["version_label"]),("SALY-001","v1"))
+        self.assertEqual([x["field"] for x in profile["pending"]],["PRODUCTO"])
+        bridge=runpy.run_path(str(ROOT/"sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py"))
+        receiver=SimpleNamespace(repo="owner/repo",head="a"*40)
+        task={"source_sha256":{f"github://{receiver.repo}@{receiver.head}/{p}":sha256((ROOT/p).read_bytes()).hexdigest() for p in (order,identity_path)}}
+        fn=bridge["source_request"]
+        with patch.dict(fn.__globals__,{"git_bytes":lambda r,p,s:(ROOT/p).read_bytes()}):
+            packet=fn(receiver,task,{"request_path":order,"identity_path":identity_path})
+        p=packet["payload"]; idn=p["identity"]; cr=p["copy_request"]
+        company=company_context(profile,source="PINNED_EXPORT_OFFLINE")
+        self.assertEqual(idn["company"],company)
+        self.assertEqual(cr["payload"]["company"],company)
+        self.assertIn("ficha de empresa",cr["payload"]["instruction"])
+        copy_response={"schema":"SALY_CREATIVE_COPY_RESPONSE_V1","request_sha256":cr["sha256"],
+            "angles":["Organizar un gasto del día a día antes del pago","Autonomía sin fricción con lo que ya trabajaste"],
+            "selected":"Organizar un gasto del día a día antes del pago",
+            "rationale":"El objetivo habla de un gasto cotidiano y la ficha pide un tono claro y humano.",
+            "promise":"Puedes pedir una parte del sueldo que ya trabajaste para organizar un gasto antes de tu fecha de pago.",
+            "objections":["¿Es un préstamo con intereses?","¿Siempre estará disponible?"],
+            "copy":{"label":"Adelanto de sueldo","kicker":"Antes de tu pago","headline":"Ese gasto del día",
+                "emphasis":"tiene otra salida.","body":"Pide una parte del sueldo que ya trabajaste para organizar un gasto cotidiano antes de tu fecha de pago.",
+                "badge":"Sueldo ya trabajado","cta":"Conoce SALY","helper":"Sujeto a disponibilidad según tu planilla."},
+            "claims":[{"claim":"Es una parte del sueldo ya trabajado","source":"objective"},
+                      {"claim":"SALY es una fintech de adelantos de sueldo","source":"company"}],
+            "pending":["Condiciones del adelanto: la ficha las tiene pendientes y no se mencionan."]}
+        written=accept_copy(cr,copy_response)
+        from saly_language_review_v1 import language_review_packet, accept_language_review
+        lr=language_review_packet(cr,written)
+        self.assertEqual(lr["payload"]["company"],company)
+        review_response={"schema":"SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1","request_sha256":lr["sha256"],
+            "reading":"Se entiende como una parte del sueldo ya trabajado para un gasto antes de cobrar.",
+            "issues":[],"verdict":"APPROVED","copy":dict(copy_response["copy"]),"pending":[]}
+        accept_language_review(lr,review_response)
+        sr=strategy_packet(written["brief"],[1080,1350],idn["company"])
+        self.assertEqual(sr["payload"]["company"],company)
+        self.assertNotEqual(sr["sha256"],strategy_packet(written["brief"],[1080,1350])["sha256"])
+        strategy_response={**v3["strategy_response_unbound"],"request_sha256":sr["sha256"]}
+        strategy=accept_strategy(sr,strategy_response)
+        er=request_art_exploration(strategy,idn,skills=True)
+        self.assertEqual(er["payload"]["identity"]["company"],company)
+        exploration_response={**v3["exploration_response_unbound"],"request_sha256":er["sha256"]}
+        sel=request_art_selection(strategy,idn,accept_art_exploration(er,exploration_response))
+        selection_response={**v3["selection_response_unbound"],"request_sha256":sel["sha256"]}
+        chain={"copy_response":copy_response,"language_review_response":review_response,"strategy_response":strategy_response,
+               "exploration_response":exploration_response,"selection_response":selection_response}
+        blueprint=bridge["chain_blueprint"](packet,chain)
+        self.assertEqual(blueprint["payload"]["identity"]["company"],company)
+        art=accept_blueprint(blueprint,{**v3["art_response_unbound"],"request_sha256":blueprint["sha256"]},strategy,idn)
+        self.strategy,self.identity=strategy,idn
+        first=review_blueprint_cycle(art,strategy,idn,[],self.advertising_response(art,[],defect="ADVERTISING_CTA"),specialized=True)
+        self.assertEqual(first["payload"]["review_request"]["payload"]["identity"]["company"],company)
+        history=first["payload"]["history"]
+        second=review_blueprint_cycle(art,strategy,idn,history,self.advertising_response(art,history),specialized=True)
+        one=bridge["envelope"](packet,first,"a"*64,chain); two=bridge["envelope"](packet,second,"a"*64,chain)
+        r1=bridge["evaluate_artifact"](packet,json.loads(json.dumps(one)),program_sha256="a"*64,attempt=1)
+        r2=bridge["evaluate_artifact"](packet,json.loads(json.dumps(two)),program_sha256="a"*64,attempt=2,prior=one)
+        self.assertEqual((r1["state"],r2["state"]),("RETURN_TO_ART_DIRECTION","BLUEPRINT_REVIEW_PASS"))
+        self.assertEqual(unpack(json.loads(canonical(pack(two)))),two)
+        # Without a profile, "company" is not a claim source.
+        bad=copy.deepcopy(copy_response)
+        plain=bridge["copy_chain_request"]({k:v for k,v in source.items() if k!="company_profile"},
+                                           {k:v for k,v in idn.items() if k!="company"})["payload"]["copy_request"]
+        bad["request_sha256"]=plain["sha256"]
+        with self.assertRaisesRegex(ValueError,"COPY_CLAIMS"): accept_copy(plain,bad)
+        # A profile with a field neither stated nor asked, or a pending row with text, is refused.
+        broken=copy.deepcopy(source); del broken["company_profile"]["fields"]["AFIRMACIONES_PERMITIDAS"]
+        with self.assertRaisesRegex(ValueError,"COMPANY_PROFILE_FIELD_MISSING"): bridge["copy_chain_request"](broken,{k:v for k,v in idn.items() if k!="company"})
+        broken=copy.deepcopy(source); broken["company_profile"]["pending"][0]["statement"]="Hasta S/ 500"
+        with self.assertRaisesRegex(ValueError,"COMPANY_PROFILE_PENDING"): bridge["copy_chain_request"](broken,{k:v for k,v in idn.items() if k!="company"})
+        # Editing the profile carried by the packet breaks the copy and strategy bindings.
+        forged=copy.deepcopy(cr); forged["payload"]["company"]["profile"]["fields"]["TONO"][0]["statement"]="Urgente."
+        with self.assertRaisesRegex(ValueError,"COMPANY_PROFILE_CONTEXT_DRIFT"): accept_copy(forged,copy_response)
+        forged=copy.deepcopy(sr); forged["payload"]["company"]["profile_sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"COMPANY_PROFILE_CONTEXT_DRIFT"): accept_strategy(forged,strategy_response)
+        # Figures listed as demo data in the profile are still not allowed in the copy.
+        bad=copy.deepcopy(copy_response); bad["copy"]["badge"]="-48% en costos"
+        with self.assertRaisesRegex(ValueError,"COPY_UNSUPPORTED_FIGURE"): accept_copy(cr,bad)
+        print("SALY_P5_COMPANY_CHAIN_TRACE="+json.dumps({"profile_sha256":company["profile_sha256"],
+            "states":[r1["state"],r2["state"]],"request_sha256":packet["sha256"],
+            "blueprint_request_sha256":blueprint["sha256"]},ensure_ascii=False))
+
+    def test_language_review_reads_copy_as_the_worker(self):
+        # Texts Cristhian pasted on 17/12 (titular, complemento, CTA, condición); kicker and badge come
+        # from the concept he pasted, the label is the product. The review answers are fixtures written
+        # in the reviewer role for the test, not GPT output; the mechanical readings are code.
+        from saly_copywriter_v1 import copy_packet, accept_copy
+        from saly_company_profile_v1 import company_context
+        from saly_language_review_v1 import language_review_packet, accept_language_review, findings
+        source=json.loads((ROOT/"sandbox_runs/saly_v04_final/saly_p5_objective_order_v2_company.json").read_bytes())
+        company=company_context(source["company_profile"],source="PINNED_EXPORT_OFFLINE")
+        order={"objective":"Comunicar que los trabajadores de empresas con convenio pueden acceder a parte de su sueldo ya trabajado antes del día de pago.",
+               "audience":"Trabajadores de empresas con convenio con SALY."}
+        before={"label":"Adelanto de sueldo","kicker":"Tu esfuerzo de hoy","headline":"Tu sueldo,",
+            "emphasis":"antes del día de pago.","body":"Accede a parte de lo que ya trabajaste.",
+            "badge":"Disponible hoy","cta":"Solicítalo en la app SALY",
+            "helper":"Disponible para trabajadores de empresas con convenio."}
+        cr=copy_packet(order,[1080,1350],company)
+        response={"schema":"SALY_CREATIVE_COPY_RESPONSE_V1","request_sha256":cr["sha256"],
+            "angles":["Tu esfuerzo de hoy, disponible hoy","Antes del día de pago"],"selected":"Tu esfuerzo de hoy, disponible hoy",
+            "rationale":"Concepto pegado por el propietario.","promise":"Accede a parte de lo que ya trabajaste antes del día de pago.",
+            "objections":["¿Es un préstamo?"],"copy":before,
+            "claims":[{"claim":"Trabajadores de empresas con convenio","source":"objective"}],"pending":[]}
+        # His CTA has 25 characters; the slot takes 24, so the copy step already refuses it.
+        with self.assertRaisesRegex(ValueError,"COPY_SLOT_TEXT:cta"): accept_copy(cr,response)
+        before["cta"]="Pídelo en la app SALY"
+        written=accept_copy(cr,response)
+        lr=language_review_packet(cr,written)
+        self.assertEqual([(f["slot"],f["code"]) for f in lr["payload"]["findings"]],
+                         [("body","AMBIGUOUS_A_PARTE"),("headline","WHOLE_SALARY_PROMISE")])
+        def answer(verdict,issues,texts):
+            return {"schema":"SALY_CREATIVE_LANGUAGE_REVIEW_RESPONSE_V1","request_sha256":lr["sha256"],
+                    "reading":"Un trabajador lo lee rápido en su celular.","issues":issues,"verdict":verdict,
+                    "copy":texts,"pending":[]}
+        def issue(slot,kind,problem,revised):
+            return {"slot":slot,"original":before[slot],"problem":problem,"kind":kind,"revised":revised}
+        after={**before,"headline":"Una parte de tu sueldo,","body":"Accede a una parte de lo que ya trabajaste.",
+               "badge":"Sueldo ya trabajado"}
+        good=[issue("headline","OVERPROMISE","«Tu sueldo, antes del día de pago» se lee como el sueldo completo; SALY adelanta una parte de lo ya trabajado.",after["headline"]),
+              issue("body","AMBIGUITY","«a parte de» se oye como «aparte», como si fuera algo adicional al sueldo.",after["body"]),
+              issue("badge","OVERPROMISE","«Disponible hoy» se lee como dinero seguro hoy; la ficha dice que se retira según la disponibilidad.",after["badge"])]
+        # Approving, or fixing only one reading, leaves a mechanical reading unanswered.
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_FINDING_IGNORED:AMBIGUOUS_A_PARTE"):
+            accept_language_review(lr,answer("APPROVED",[],before))
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_FINDING_IGNORED:AMBIGUOUS_A_PARTE"):
+            accept_language_review(lr,answer("REVISED",[good[0]],{**before,"headline":after["headline"]}))
+        # A correction that keeps the problem, or a change without its reason, is refused.
+        still=issue("body","AMBIGUITY","Se cambia el orden.","Accede aparte a lo que ya trabajaste.")
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_FINDING_LEFT:AMBIGUOUS_A_PARTE"):
+            accept_language_review(lr,answer("REVISED",[good[0],still],{**after,"badge":before["badge"],"body":still["revised"]}))
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_UNEXPLAINED_CHANGE"):
+            accept_language_review(lr,answer("REVISED",good[:2],after))
+        # Words the profile rules out of public pieces cannot come in through the review.
+        for slot,text,code in (("helper","Sin intereses, para trabajadores con convenio.","PROHIBITED:sin intereses"),
+                               ("label","Modalidad STEPS","INTERNAL_NAME:STEPS"),
+                               ("badge","Sin trámites","PROHIBITED:sin trámites")):
+            bad={**after,slot:text}; extra=[i for i in good if i["slot"]!=slot]+[issue(slot,"CLARITY","Prueba.",text)]
+            with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_FINDING_LEFT:"+code):
+                accept_language_review(lr,answer("REVISED",extra,bad))
+        bad={**after,"badge":"Hasta S/ 500"}
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_UNSUPPORTED_FIGURE"):
+            accept_language_review(lr,answer("REVISED",good[:2]+[issue("badge","CLARITY","Prueba.","Hasta S/ 500")],bad))
+        # Sending it back to the copy step stops the chain; a tampered request is refused.
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_RETURNED_TO_COPY"):
+            accept_language_review(lr,answer("RETURN_TO_COPY",[issue(s_,"OVERPROMISE","Ángulo a revisar.",before[s_]) for s_ in ("headline","body")],before))
+        forged=copy.deepcopy(lr); forged["payload"]["findings"]=[]
+        with self.assertRaisesRegex(ValueError,"LANGUAGE_REVIEW_PACKET_CHANGED"):
+            accept_language_review(forged,answer("APPROVED",[],before))
+        reviewed=accept_language_review(lr,answer("REVISED",good,after))
+        self.assertEqual(reviewed["verdict"],"REVISED")
+        self.assertEqual(reviewed["brief"],{**order,**after})
+        self.assertEqual(findings(after,[]),[])
+        self.assertNotEqual(strategy_packet(reviewed["brief"],[1080,1350],company)["sha256"],
+                            strategy_packet(written["brief"],[1080,1350],company)["sha256"])
+        print("SALY_LANGUAGE_REVIEW_TRACE="+json.dumps({"findings":[f["code"] for f in lr["payload"]["findings"]],
+            "changes":[{"slot":i["slot"],"before":i["original"],"after":i["revised"]} for i in good]},ensure_ascii=False))
+
+    def test_company_profile_verified_once_per_fingerprint(self):
+        # The run reads the profile once; later stages compare against the verified copy and
+        # only re-validate when the context changes. A change is still refused.
+        import saly_company_profile_v1 as cp
+        source=json.loads((ROOT/"sandbox_runs/saly_v04_final/saly_p5_objective_order_v2_company.json").read_bytes())
+        cp._VERIFIED.clear()
+        ctx=cp.company_context(source["company_profile"],source="PINNED_EXPORT_OFFLINE")
+        full=[]
+        real=cp.company_context
+        def counted(*a,**k):
+            full.append(1); return real(*a,**k)
+        with patch.object(cp,"company_context",counted):
+            for _ in range(5): self.assertIs(cp.check_context(ctx),ctx)
+            self.assertEqual(len(full),1)
+            self.assertIs(cp.check_context(copy.deepcopy(ctx)).__class__,dict)
+            self.assertEqual(len(full),1)
+            # Changing the profile in place, or keeping the fingerprint with other text, is refused.
+            ctx["profile"]["fields"]["TONO"][0]["statement"]="Urgente."
+            with self.assertRaisesRegex(ValueError,"COMPANY_PROFILE_CONTEXT_DRIFT"): cp.check_context(ctx)
+            self.assertEqual(len(full),2)
+            forged=copy.deepcopy(ctx); forged["profile_sha256"]="0"*64
+            with self.assertRaisesRegex(ValueError,"COMPANY_PROFILE_CONTEXT_DRIFT"): cp.check_context(forged)
+        # A new sealed version has a new fingerprint and is verified on its own.
+        v2=copy.deepcopy(source["company_profile"]); v2["version_label"]="v2"
+        c2=cp.company_context(v2,source="PINNED_EXPORT_OFFLINE")
+        self.assertNotEqual(c2["profile_sha256"],ctx["profile_sha256"])
+        self.assertIs(cp.check_context(c2),c2)
+        self.assertIn(c2["profile_sha256"],cp._VERIFIED)
+        for i in range(cp._VERIFIED_MAX+3):
+            p=copy.deepcopy(source["company_profile"]); p["version_label"]=f"v{i+10}"
+            cp.check_context(cp.company_context(p,source="PINNED_EXPORT_OFFLINE"))
+        self.assertLessEqual(len(cp._VERIFIED),cp._VERIFIED_MAX)
+
+    @unittest.skipUnless(os.environ.get("SALY_COMPANY_PROFILE_PG") == "1", "needs a replica with the profile migration")
+    def test_company_profile_read_from_database_matches_order_snapshot(self):
+        import psycopg2
+        from saly_company_profile_v1 import resolve_company_profile, company_context
+        conn=psycopg2.connect("")
+        try:
+            resolved=resolve_company_profile(conn,"SALY-001")
+        finally:
+            conn.close()
+        source=json.loads((ROOT/"sandbox_runs/saly_v04_final/saly_p5_objective_order_v2_company.json").read_bytes())
+        pinned=company_context(source["company_profile"],source="PINNED_EXPORT_OFFLINE")
+        self.assertEqual(resolved["source"],"SUPABASE_COMPANY_PROFILE")
+        self.assertEqual(resolved["profile_sha256"],pinned["profile_sha256"])
+        print("SALY_COMPANY_PROFILE_DB_SHA256="+resolved["profile_sha256"])
 
     def test_native_review_roundtrip_preserves_artifact_and_receipt(self):
         bridge, packet, rows = self.native_review_fixture()

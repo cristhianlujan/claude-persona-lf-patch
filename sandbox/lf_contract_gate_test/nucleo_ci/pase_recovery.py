@@ -306,16 +306,28 @@ def load_consumer():
 def open_carrier(receiver,config,consumer):
     """Use the exact owner event, registered policy and existing admission."""
     m["require_current"](receiver,"NATIVE_HEAD_CHANGED")
-    require("program" not in config and "predecessors" not in config,
-            "PASE_PROGRAM_SUCCESSOR_ADMISSION_ROUTE_REQUIRED")
-    require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT"
-            and "parent_steps" not in config and len(config.get("steps",[]))==1,
-            "NATIVE_OPERATION_CONFIG_INVALID")
-    steps=config["steps"]
-    require(steps[0].get("kind")=="BUILD_CANDIDATE"
-            and steps[0].get("governed_source_operation")=="ACTUALIZACION_DB_LF"
-            and all(m["governed_migration_source"](p) for p in steps[0].get("allowed_paths",[])),
-            "NATIVE_CANDIDATE_SCOPE_INVALID")
+    helper=ROOT/"sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"
+    report=runpy.run_path(str(helper))["ValidationReport"](name="pase-recovery-admission")
+    report.check("route","program" not in config and "predecessors" not in config,
+                 "PASE_PROGRAM_SUCCESSOR_ADMISSION_ROUTE_REQUIRED",
+                 {"action":"Use the existing program successor admission route."})
+    steps=config.get("steps") or []
+    config_code="NATIVE_OPERATION_CONFIG_INVALID"
+    report.check("scope",config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+                 config_code,{"action":"Use the non-effect public sandbox scope."})
+    report.check("parent_steps","parent_steps" not in config,
+                 config_code,{"action":"Remove parent steps from ordinary PASE recovery."})
+    if report.check("steps",isinstance(steps,list) and len(steps)==1,config_code,{"action":"Supply one candidate step."}):
+        step=steps[0] if isinstance(steps[0],dict) else {}
+        code="NATIVE_CANDIDATE_SCOPE_INVALID"
+        report.check("kind",step.get("kind")=="BUILD_CANDIDATE",code,
+                     {"action":"Use the candidate build step."})
+        report.check("operation",step.get("governed_source_operation")=="ACTUALIZACION_DB_LF",code,
+                     {"action":"Use the governed database update operation."})
+        for i,path in enumerate(step.get("allowed_paths",[])):
+            report.check(f"allowed_paths.{i}",m["governed_migration_source"](path),code,
+                         {"action":"Use the exact governed migration path."})
+    report.raise_if_failed()
     mandate=m["direct_mandate_identity"](receiver,config)
     m["prepare_steps"](receiver,ROOT,steps)
     eid="EXEC-NATIVE-"+receiver.run

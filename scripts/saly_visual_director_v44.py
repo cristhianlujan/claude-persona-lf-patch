@@ -2,7 +2,7 @@
 The packets guide decisions before rendering; they do not award a quality score.
 The native chat reads actual source images and returns concrete composition decisions.
 """
-from copy import deepcopy
+from saly_json_copy_v1 import deepcopy
 from saly_creative_contract_v4 import require, canonical
 
 DIRECTOR="""Primero identifica la decisión que debe tomar el usuario. Organiza los elementos por relación funcional, no por el orden de una lista de componentes. Distingue información de contexto, decisión y acción. Antes de fijar posiciones, plantea dos estructuras realmente distintas: qué elemento cambia de protagonismo, qué grupos se acercan/separan, cómo cambia el recorrido y qué coste tiene cada opción. Elige según el objetivo, no por parecido con una pantalla de referencia. Usa el espacio para expresar relaciones; no para llenar por llenar. No cambies textos, estado, identidad, dispositivo ni restricciones. Una referencia enseña una relación, no autoriza copiar su contenido. PRODUCTION conserva receta, componentes y restricciones solicitadas; EXPLORE compone desde los requisitos, no desde un Home completo. Elabora una decisión concreta que el motor pueda ejecutar y señala la limitación del motor si no permite una alternativa válida."""
@@ -43,9 +43,10 @@ def judge_packet(spec,png,receipt,source_refs):
 
 
 STRATEGY = """Interpreta el objetivo y la audiencia del brief. Define qué comunicar, no cómo maquetar. Formula una hipótesis de audiencia, compara dos enfoques de comunicación y selecciona uno con una razón concreta. Ordena los mensajes por importancia y explica qué debe comprender o hacer la audiencia. Conserva el brief literal completo; no añadas promesas financieras, no redactes copy nuevo ni decidas tipografía, fotografía, colores o posiciones. Si falta evidencia, expresa la incertidumbre. Devuelve exclusivamente los campos del contrato de respuesta."""
+STRATEGY_COMPANY_GUIDE = """Usa la ficha de empresa (company) para entender qué es la marca, a quién se dirige, qué propone y cómo habla. Elige el enfoque dentro de esa propuesta y ese tono; no atribuyas a la empresa nada que la ficha no declare, respeta sus afirmaciones prohibidas y trata lo pendiente como incertidumbre."""
 
 
-def strategy_packet(brief, dimensions):
+def strategy_packet(brief, dimensions, company=None, art_direction=None, situations=None):
     """Receive the validated SOCIAL brief from the existing candidate runner."""
     import hashlib
     require(isinstance(brief, dict) and bool(brief.get('objective')) and bool(brief.get('audience')),
@@ -58,13 +59,40 @@ def strategy_packet(brief, dimensions):
               'response_fields': ['schema', 'request_sha256', 'audience_hypothesis',
                                   'alternatives', 'selected', 'central_idea', 'rationale',
                                   'message_priority', 'success_signal', 'guardrails']}
+    if company is not None:
+        # Company profile read from saly.company_profile_v1; without it the packet is unchanged.
+        from saly_company_profile_v1 import check_context
+        packet['instruction'] = STRATEGY + ' ' + STRATEGY_COMPANY_GUIDE
+        packet['company'] = deepcopy(check_context(company))
+        if 'client' in packet['company']:
+            packet['instruction'] += (' La pieza es B2B para los trabajadores de company.client, la empresa con convenio:'
+                                      ' elige el concepto pensando en su personal, sus situaciones y sus canales internos;'
+                                      ' SALY es la marca principal y el cliente acompaña.')
+        if 'commercial' in packet['company']:
+            from saly_copywriter_v1 import COMMERCIAL_GUIDE
+            packet['instruction'] += ' ' + COMMERCIAL_GUIDE
+    if art_direction is not None:
+        require(isinstance(art_direction, dict) and art_direction.get("channel") == "SOCIAL"
+                and art_direction.get("scope") == "CANDIDATE_NON_EFFECT"
+                and art_direction.get("effect_authority") is False, "STRATEGY_ART_DIRECTION_SCOPE")
+        packet["art_direction"] = deepcopy(art_direction)
+        packet["instruction"] += " Considera la dirección artística candidata al seleccionar el concepto, conservando libertad de composición."
+    if situations is not None:
+        # Opt-in candidate: the idea starts from an owner-validated situation.
+        from saly_creative_situations_v1 import STRATEGY_SITUATION, load_bank
+        require(situations == load_bank(), "STRATEGY_SITUATION_BANK_DRIFT")
+        packet["situation_bank"] = deepcopy(situations)
+        packet["instruction"] += "\n" + STRATEGY_SITUATION
+        packet["response_fields"] = packet["response_fields"] + ["situation_id", "moment", "worker_today", "feeling"]
     return {'payload': packet, 'sha256': hashlib.sha256(canonical(packet)).hexdigest()}
 
 
 def accept_strategy(packet, response):
     """Accept a real native-chat response; validate structure, not semantic truth."""
     payload = packet['payload']
-    require(packet == strategy_packet(payload['brief'], payload['dimensions']), 'STRATEGY_PACKET_CHANGED')
+    require(packet == strategy_packet(payload['brief'], payload['dimensions'], payload.get('company'), payload.get('art_direction'),
+                                      payload.get('situation_bank')),
+            'STRATEGY_PACKET_CHANGED')
     require(isinstance(response, dict) and set(response) == set(payload['response_fields']),
             'STRATEGY_RESPONSE_FIELDS')
     require(response['schema'] == 'SALY_CREATIVE_STRATEGY_RESPONSE_V1'
@@ -81,10 +109,19 @@ def accept_strategy(packet, response):
             and len(order) == len(copy_keys) and set(order) == copy_keys, 'STRATEGY_COPY_PRIORITY')
     require(isinstance(response['guardrails'], list) and bool(response['guardrails'])
             and all(isinstance(x, str) and x.strip() for x in response['guardrails']), 'STRATEGY_GUARDRAILS')
-    return {'state': 'STRATEGY_RESPONSE_ACCEPTED', 'request_sha256': packet['sha256'],
-            'brief': deepcopy(payload['brief']), 'strategy': deepcopy(response),
-            'next_stage': 'ART_DIRECTION', 'art_direction_executed': False,
-            'render_executed': False, 'effect_authority': False}
+    accepted = {'state': 'STRATEGY_RESPONSE_ACCEPTED', 'request_sha256': packet['sha256'],
+                'brief': deepcopy(payload['brief']), 'strategy': deepcopy(response),
+                'next_stage': 'ART_DIRECTION', 'art_direction_executed': False,
+                'render_executed': False, 'effect_authority': False}
+    if 'company' in payload:
+        accepted['company'] = deepcopy(payload['company'])
+    if 'art_direction' in payload:
+        accepted['art_direction'] = deepcopy(payload['art_direction'])
+    if 'situation_bank' in payload:
+        from saly_creative_situations_v1 import accept_strategy_situation
+        accept_strategy_situation(response, payload['situation_bank'])
+        accepted['situation_bank'] = deepcopy(payload['situation_bank'])
+    return accepted
 
 
 ART_SOCIAL = """Recibe la estrategia ya aceptada, sin reescribirla. Define dos conceptos visuales realmente distintos para comunicarla: jerarquía, recorrido, intención fotográfica y composición. Elige uno y justifica su adecuación al objetivo. Propón decisiones ejecutables dentro de las capacidades del motor, conservando todo el brief. No confundas intención fotográfica con una imagen disponible: declara explícitamente las limitaciones y los recursos que necesitarías. No generes imágenes, no apliques tokens ni declares calidad visual verificada. Devuelve solo los campos solicitados."""
@@ -95,7 +132,7 @@ def social_art_packet(strategy, dimensions, capabilities):
     require(isinstance(strategy, dict) and strategy.get('state') == 'STRATEGY_RESPONSE_ACCEPTED', 'ART_STRATEGY_REQUIRED')
     brief = strategy['brief']
     require('direction' not in brief, 'ART_PREDETERMINED_DIRECTION')
-    prior = strategy_packet(brief, dimensions)
+    prior = strategy_packet(brief, dimensions, strategy.get('company'), strategy.get('art_direction'), strategy.get('situation_bank'))
     require(accept_strategy(prior, strategy['strategy']) == strategy, 'ART_STRATEGY_CHANGED')
     payload = {'schema': 'SALY_SOCIAL_ART_REQUEST_V1', 'role': 'NATIVE_GPT_CREATIVE_DIRECTOR',
                'instruction': ART_SOCIAL, 'strategy': deepcopy(strategy), 'channel': 'SOCIAL',

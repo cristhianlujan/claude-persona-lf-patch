@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-f12-inv-join",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/program_continuity.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-f12-inv-join.json": "CHANGESET_MANIFEST"
+  }
+}

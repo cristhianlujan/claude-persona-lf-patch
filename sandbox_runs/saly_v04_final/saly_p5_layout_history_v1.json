@@ -1,0 +1,55 @@
+{
+  "schema": "SALY_P5_LAYOUT_HISTORY_V1",
+  "note": "Distribuciones de las últimas piezas de P5, de la más antigua a la más reciente. La próxima pieza debe cambiar al menos tres rasgos frente a cada una. La fila la entrega layout_record al terminar una corrida.",
+  "pieces": [
+    {
+      "piece": "Gas, 22/12/2026",
+      "layout": "Titular arriba y textos a la izquierda",
+      "boxes": {
+        "scene": [
+          0,
+          0,
+          1080,
+          1350
+        ],
+        "focus": [
+          560,
+          500,
+          440,
+          560
+        ],
+        "logo": [
+          64,
+          64,
+          154,
+          96
+        ],
+        "headline": [
+          64,
+          216,
+          952,
+          228
+        ],
+        "body": [
+          64,
+          500,
+          480,
+          150
+        ],
+        "cta": [
+          64,
+          700,
+          372,
+          88
+        ],
+        "helper": [
+          64,
+          1246,
+          952,
+          40
+        ]
+      }
+    }
+  ],
+  "effect_authority": false
+}

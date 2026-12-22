@@ -1,0 +1,77 @@
+name: SALY P5 executor PG17 (isolated)
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/saly-p5-executor-pg17.yml'
+      - 'scripts/saly_p5_chain_v1.py'
+      - 'scripts/saly_creative_situations_v1.py'
+      - 'scripts/test_saly_creative_situations_v1.py'
+      - 'sandbox_runs/saly_v04_final/saly_p5_situation_bank_v1.json'
+      - 'scripts/saly_visual_director_v44.py'
+      - 'scripts/saly_creative_blueprint_handoff_v1.py'
+      - 'sandbox/lf_contract_gate_test/specialist_judges_v1/visual_communication/saly_native_review_bridge_v1.py'
+      - 'skills/creative_factory/SKILL.md'
+      - 'scripts/test_saly_p5_chain_v1.py'
+      - 'scripts/saly_p5_executor_v1.py'
+      - 'scripts/lf_profile_native_resume.py'
+      - 'supabase/migrations/*_lf_saly_p5_executor_v1.sql'
+      - 'supabase/tests/saly_p5_executor_substrate_pg17.sql'
+      - 'supabase/functions/lf-profiles-governance-caller-v1/**'
+      - 'supabase/functions/lf-saly-creative-render-gateway-v1/**'
+      - 'sandbox/lf_contract_gate_test/saly_p5_executor/**'
+      - 'sandbox_runs/saly_v04_final/saly_p5_run_v1_convenio_state.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pg17-disposable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      SALY_P5_TEST_DB: saly_p5_executor_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Guard disposable PostgreSQL 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = '127.0.0.1'
+          test "$(psql -X -qAt -v ON_ERROR_STOP=1 -c 'SHOW server_version_num;' | cut -c1-2)" = '17'
+      - name: Install existing pinned visual runtime dependency
+        run: python3 -m pip install Pillow==12.3.0
+      - name: Stage controls (P5 chain unit tests)
+        working-directory: scripts
+        run: python3 -m unittest -v test_saly_p5_chain_v1
+      - name: Situation-first candidate controls (V5 situations)
+        working-directory: scripts
+        run: python3 -m unittest -v test_saly_creative_situations_v1
+      - name: Migration with ROLLBACK and direct carrier; legacy Issue refusal
+        run: python3 sandbox/lf_contract_gate_test/saly_p5_executor/run_saly_p5_executor_pg17.py
+      - name: Edge transport and caller OIDC routing
+        run: |
+          deno check supabase/functions/lf-saly-creative-render-gateway-v1/index.ts
+          deno test supabase/functions/lf-saly-creative-render-gateway-v1/record_bytes_v1_test.ts
+          deno check supabase/functions/lf-profiles-governance-caller-v1/index.ts
+          deno test supabase/functions/lf-profiles-governance-caller-v1/saly_p5_executor_test.ts
+          deno test --allow-env --allow-net supabase/functions/lf-profiles-governance-caller-v1/caller_test.ts

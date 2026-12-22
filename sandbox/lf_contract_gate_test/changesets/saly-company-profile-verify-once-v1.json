@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-company-profile-verify-once-v1",
+  "paths": {
+    "scripts/saly_company_profile_v1.py": "RUNTIME_TESTING",
+    "scripts/test_saly_creative_blueprint_handoff_v1.py": "RUNTIME_TESTING"
+  }
+}

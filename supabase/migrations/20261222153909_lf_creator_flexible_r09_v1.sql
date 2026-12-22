@@ -3,7 +3,7 @@ BEGIN;
 DO $guard$
 BEGIN
  IF md5(pg_get_functiondef('public.lf_profile_skill_selection_run_bind_v1(text,jsonb,text)'::regprocedure)) <> '5d1ad8fb94209b96f2bd17a2d4b87520'
- OR md5(pg_get_functiondef('public.lf_profile_native_bridge_prepare_v1(text,text,text,text)'::regprocedure)) <> '86bc35cfc0b545b626196bd2709857c7'
+ OR md5(pg_get_functiondef('public.lf_profile_native_bridge_prepare_v1(text,text,text,text)'::regprocedure)) <> '42073f20e996f72485b4c82ce084581a'
  OR strpos(pg_get_functiondef('public.lf_profile_skill_selection_prepare_context_v1(text,text,jsonb,jsonb)'::regprocedure),
           'v_resolution:=private.skill_resolve_v1')=0 THEN
   RAISE EXCEPTION 'R09_SOURCE_DRIFT' USING HINT='Reconcile the exact R06 and selection writer sources before materialization';
@@ -329,6 +329,7 @@ DECLARE
   v_skill_plan jsonb;
   v_subscription_report jsonb;
   v_skill_item jsonb;
+  v_route jsonb;
   v_skill_result jsonb;
   v_skill_findings jsonb:='[]'::jsonb;
   v_skill_receipts jsonb:='[]'::jsonb;
@@ -375,7 +376,8 @@ BEGIN
     v_handoff->>'literal_request',
     e.target_code
   );
-  IF coalesce((v_valid->>'valid')::boolean,false) IS NOT TRUE THEN
+  IF (coalesce((v_valid->>'valid')::boolean,false) IS NOT TRUE
+      AND NOT private.lf_existing_profile_read_v1(p_execution_id,v_handoff,v_valid)) THEN
     RETURN jsonb_build_object(
       'status','BLOCKED',
       'blocking_code','BLOCK_PROFILE_NATIVE_BRIDGE_HANDOFF_INVALID',
@@ -417,6 +419,10 @@ BEGIN
       ),
       v_actor
     );
+    IF v_step->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' THEN
+      RETURN v_step||jsonb_build_object('status','BLOCKED','blocking_code',
+        coalesce(v_step->>'code','STEP_RECORDER_NOT_CLEAN'),'router_reentry_required',false);
+    END IF;
   ELSIF v_existing<>'STEP_PASS_WITH_EVIDENCE' THEN
     RETURN jsonb_build_object(
       'status','BLOCKED',
@@ -442,6 +448,10 @@ BEGIN
       ),
       v_actor
     );
+    IF v_step->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' THEN
+      RETURN v_step||jsonb_build_object('status','BLOCKED','blocking_code',
+        coalesce(v_step->>'code','STEP_RECORDER_NOT_CLEAN'),'router_reentry_required',false);
+    END IF;
   ELSIF v_existing<>'STEP_PASS_WITH_EVIDENCE' THEN
     RETURN jsonb_build_object(
       'status','BLOCKED',
@@ -457,14 +467,31 @@ BEGIN
     AND status='STEP_PASS_WITH_EVIDENCE';
 
   IF v_input IS NULL THEN
-    v_input:=public.lf_profile_execution_input_validate_v1(
+    BEGIN
+      v_input:=public.lf_profile_execution_input_validate_v1(
       p_execution_id,
       v_handoff->>'literal_request',
       v_source_ref,
       v_handoff
     );
+    EXCEPTION
+      WHEN query_canceled OR lock_not_available THEN
+        v_input:=jsonb_build_object('status','BLOCKED','blocking_code','STEP_LOADER_TIMEOUT');
+      WHEN serialization_failure OR deadlock_detected THEN RAISE;
+      WHEN OTHERS THEN
+        v_input:=jsonb_build_object('status','BLOCKED','blocking_code','STEP_LOADER_EXCEPTION','sqlstate',SQLSTATE);
+    END;
 
-    IF v_input->>'status'<>'READY' THEN
+    IF coalesce(v_input->>'status','BLOCKED') IN ('BLOCKED','FAILED','ERROR','TIMEOUT')
+       AND e.manifest->'gate2_auto_materialized'='true'::jsonb
+       AND e.manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
+       AND EXISTS (SELECT 1 FROM public.lf_operation_contracts oc
+        WHERE oc.operation_code=e.operation_code AND oc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')
+        AND (oc.allowed#>'{lifecycle,recorder}') @> '{"mode":"ENFORCED","scope":"GATE2_OIDC"}'::jsonb
+        AND e.created_at >= (oc.allowed#>>'{lifecycle,recorder,from}')::timestamptz) THEN
+      RETURN private.lf_record_loader_failure_v1(p_execution_id,'input_validate',v_actor,v_input);
+    END IF;
+    IF v_input->>'status' IS DISTINCT FROM 'READY' THEN
       IF v_input->>'status'='SCREEN_SELECTION_REQUIRED'
          AND v_input->>'next_action'='RUN_SCREEN_SEMANTIC_SELECTION_AND_SUBMIT'
          AND jsonb_typeof(v_input->'screen_selection_request')='object'
@@ -548,15 +575,10 @@ BEGIN
         'status','READY',
         'skills',v_skill_plan#>'{selection_receipt,required_skills}',
         'selection_mode','REQUIRED_POLICY_WITH_OPTIONAL_DEFERRED');
-    ELSIF v_skill_plan->>'status'<>'READY' THEN
-      v_skill_findings:=v_skill_findings||jsonb_build_array(jsonb_build_object(
-        'skill_code','SKILL_POLICY_SELECTION',
-        'status','SKILL_FAILED_AS_FINDING',
-        'blocking_code',coalesce(v_skill_plan->>'blocking_code','SKILL_POLICY_NOT_READY'),
-        'remediation_action','REPAIR_PROFILE_SKILL_POLICY_AND_RERUN_SKILL',
-        'continuation_allowed',true,'production_authorized',false,
-        'policy_receipt',v_skill_plan));
-      v_skill_plan:=jsonb_build_object('status','READY','skills','[]'::jsonb);
+    ELSIF v_skill_plan->>'status' IS DISTINCT FROM 'READY' OR jsonb_typeof(v_skill_plan->'skills') IS DISTINCT FROM 'array' THEN
+      RETURN private.lf_profile_skill_route_v1(p_execution_id,'input_validate',v_actor,'SKILL_POLICY_SELECTION',
+        CASE WHEN v_skill_plan->>'status' IN ('BUSINESS_DECISION_REQUIRED','HUMAN_DECISION_REQUIRED') THEN v_skill_plan
+          ELSE jsonb_build_object('status','BLOCKED','blocking_code',coalesce(v_skill_plan->>'blocking_code','SKILL_POLICY_NOT_READY')) END);
     END IF;
     FOR v_skill_item IN SELECT x FROM jsonb_array_elements(v_skill_plan->'skills') x LOOP
       v_skill_code:=v_skill_item->>'skill_code';
@@ -607,36 +629,26 @@ BEGIN
             'next_action','INVOKE_SELECTED_SKILL_RUNTIME_AND_RETRY_SAME_BRIDGE',
             'router_reentry_required',false);
         END IF;
-        v_skill_result:=jsonb_build_object('status','SKILL_FAILED_AS_FINDING',
+        v_skill_result:=jsonb_build_object('status','BLOCKED',
           'blocking_code',coalesce(v_ig_ticket->>'code','SKILL_RUNTIME_TICKET_NOT_AUTHORIZED'),
           'ticket_status',v_ig_ticket->>'status','skill_code',v_skill_code,
           'attempt_count',v_ig_ticket->'attempt_count',
           'remediation_action','INVESTIGATE_SKILL_RUNTIME_AND_RECURATE_SOURCES_GOVERNED',
-          'continuation_allowed',true,'production_authorized',false);
+          'continuation_allowed',false,'production_authorized',false);
       END IF;
       v_skill_receipts:=v_skill_receipts||jsonb_build_array(jsonb_build_object(
         'skill_code',v_skill_code,'result',v_skill_result));
+      v_route:=private.lf_profile_skill_route_v1(p_execution_id,'input_validate',v_actor,v_skill_code,v_skill_result);
+      IF v_route IS NOT NULL THEN RETURN v_route; END IF;
+      IF v_skill_result->>'status'='SKIPPED' THEN CONTINUE; END IF;
+
       IF v_skill_code='INPUT_GOVERNANCE_CONTEXT_PACK' THEN
         v_skill_ig:=coalesce(v_skill_result#>'{output,input_governance}',
           v_skill_result->'input_governance','{}'::jsonb);
-        IF v_skill_result->>'status' NOT IN ('READY','COMPLETED','SKIPPED','PASS') THEN
-          -- IG is only a policy-selected READ_ONLY skill; its failure is a
-          -- finding, not a success claim or a gate for Step45/50/70/80.
-          v_skill_ig:=v_skill_ig||jsonb_build_object(
-            'status','BLOCKED',
-            'blocking_code',coalesce(v_skill_result->>'blocking_code',
-                                     v_skill_result->>'status','IG_SKILL_NOT_READY'),
-            'continuation_allowed',true,
-            'remediation_action',coalesce(v_skill_result->>'remediation_action',
-              'RECURATE_IG_FROM_CURRENT_CANONICAL_SOURCES'),
-            'production_authorized',false,'promotion_authorized',false);
-        END IF;
       END IF;
       IF v_skill_result->>'status' NOT IN ('READY','COMPLETED','SKIPPED','PASS') THEN
         v_skill_findings:=v_skill_findings||jsonb_build_array(jsonb_build_object(
-           'skill_code',v_skill_code,'status','SKILL_FAILED_AS_FINDING',
-           'blocking_code',coalesce(v_skill_result->>'blocking_code',
-                                     v_skill_result->>'status','SKILL_FAILED'),
+           'skill_code',v_skill_code,'status','OBSERVATION',
            'continuation_allowed',true,
            'remediation_action',coalesce(v_skill_result->>'remediation_action',
              'REVIEW_SKILL_SOURCE_POLICY_AND_RETRY_GOVERNED'),
@@ -687,13 +699,17 @@ BEGIN
       v_input,
       v_actor
     );
+    IF v_step->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' THEN
+      RETURN v_step||jsonb_build_object('status','BLOCKED','blocking_code',
+        coalesce(v_step->>'code','STEP_RECORDER_NOT_CLEAN'),'router_reentry_required',false);
+    END IF;
 
   END IF;
 
   -- Reconcile a semantic choice made after Step40 was persisted, before Step50.
   -- The old Step40 PASS is never rewritten. The new receipt is append-only.
   v_late:=public.lf_profile_skill_reconcile_late_v1(p_execution_id);
-  IF v_late->>'status'='SKILL_RUNTIME_REQUIRED' THEN RETURN v_late; END IF;
+  IF v_late->>'status' IN ('SKILL_RUNTIME_REQUIRED','HUMAN_DECISION_REQUIRED') OR v_late ? 'd07_step_recovery' OR v_late ? 'owner_question' THEN RETURN v_late; END IF;
   IF v_late->>'status'<>'READY' THEN
     RETURN jsonb_build_object('status','BLOCKED',
       'blocking_code',coalesce(v_late->>'blocking_code','SKILL_LATE_RECONCILIATION_INVALID'),
@@ -707,8 +723,25 @@ BEGIN
     AND status='STEP_PASS_WITH_EVIDENCE';
 
   IF v_context IS NULL THEN
-    v_base_context:=public.lf_profile_execution_context_admission_v1(p_execution_id);
-    IF v_base_context->>'status'<>'READY' THEN
+    BEGIN
+      v_base_context:=public.lf_profile_execution_context_admission_v1(p_execution_id);
+    EXCEPTION
+      WHEN query_canceled OR lock_not_available THEN
+        v_base_context:=jsonb_build_object('status','BLOCKED','blocking_code','STEP_LOADER_TIMEOUT');
+      WHEN serialization_failure OR deadlock_detected THEN RAISE;
+      WHEN OTHERS THEN
+        v_base_context:=jsonb_build_object('status','BLOCKED','blocking_code','STEP_LOADER_EXCEPTION','sqlstate',SQLSTATE);
+    END;
+    IF coalesce(v_base_context->>'status','BLOCKED') IN ('BLOCKED','FAILED','ERROR','TIMEOUT')
+       AND e.manifest->'gate2_auto_materialized'='true'::jsonb
+       AND e.manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
+       AND EXISTS (SELECT 1 FROM public.lf_operation_contracts oc
+        WHERE oc.operation_code=e.operation_code AND oc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')
+        AND (oc.allowed#>'{lifecycle,recorder}') @> '{"mode":"ENFORCED","scope":"GATE2_OIDC"}'::jsonb
+        AND e.created_at >= (oc.allowed#>>'{lifecycle,recorder,from}')::timestamptz) THEN
+      RETURN private.lf_record_loader_failure_v1(p_execution_id,'context_admission',v_actor,v_base_context);
+    END IF;
+    IF v_base_context->>'status' IS DISTINCT FROM 'READY' THEN
       RETURN jsonb_build_object(
         'status','BLOCKED',
         'blocking_code',coalesce(
@@ -719,12 +752,29 @@ BEGIN
       );
     END IF;
 
-    v_context:=public.lf_profile_execution_channel_context_v1(
+    BEGIN
+      v_context:=public.lf_profile_execution_channel_context_v1(
       p_execution_id,
       v_base_context,
       v_handoff
     );
-    IF v_context->>'status'<>'READY' THEN
+    EXCEPTION
+      WHEN query_canceled OR lock_not_available THEN
+        v_context:=jsonb_build_object('status','BLOCKED','blocking_code','STEP_LOADER_TIMEOUT');
+      WHEN serialization_failure OR deadlock_detected THEN RAISE;
+      WHEN OTHERS THEN
+        v_context:=jsonb_build_object('status','BLOCKED','blocking_code','STEP_LOADER_EXCEPTION','sqlstate',SQLSTATE);
+    END;
+    IF coalesce(v_context->>'status','BLOCKED') IN ('BLOCKED','FAILED','ERROR','TIMEOUT')
+       AND e.manifest->'gate2_auto_materialized'='true'::jsonb
+       AND e.manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
+       AND EXISTS (SELECT 1 FROM public.lf_operation_contracts oc
+        WHERE oc.operation_code=e.operation_code AND oc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')
+        AND (oc.allowed#>'{lifecycle,recorder}') @> '{"mode":"ENFORCED","scope":"GATE2_OIDC"}'::jsonb
+        AND e.created_at >= (oc.allowed#>>'{lifecycle,recorder,from}')::timestamptz) THEN
+      RETURN private.lf_record_loader_failure_v1(p_execution_id,'context_admission',v_actor,v_context);
+    END IF;
+    IF v_context->>'status' IS DISTINCT FROM 'READY' THEN
       RETURN jsonb_build_object(
         'status','BLOCKED',
         'blocking_code',coalesce(
@@ -742,6 +792,10 @@ BEGIN
       v_context,
       v_actor
     );
+    IF v_step->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' THEN
+      RETURN v_step||jsonb_build_object('status','BLOCKED','blocking_code',
+        coalesce(v_step->>'code','STEP_RECORDER_NOT_CLEAN'),'router_reentry_required',false);
+    END IF;
   END IF;
 
   SELECT evidence_payload INTO v_baseline

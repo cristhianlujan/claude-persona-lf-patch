@@ -40,9 +40,7 @@ def merged_disposition(receiver):
         if old==new:
             return True
         comparison=receiver.gh(f"repos/{receiver.repo}/compare/{old}...{new}")
-        return (comparison.get("status") in ("ahead","identical")
-                and comparison.get("behind_by")==0
-                and (comparison.get("merge_base_commit") or {}).get("sha")==old)
+        return ancestry_report(comparison,old,new).passed
     if not ancestor(receiver.head,head["sha"]) or not ancestor(merged,"main"):
         return None
     return {"state":"SUPERSEDED_BY_MERGE","pr_number":receiver.pr_number,
@@ -841,10 +839,41 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
         return bound,{**proof,"incident":bound,
                       "source_incident_sha256":hashlib.sha256(compact(raw).encode()).hexdigest()}
     incident,proof=bind_observation(incident)
+    order=incident["observations"].get("d06_repair_order")
+    def consult(incident):
+        if not order:
+            return None
+        helper=Path(__file__).resolve().parents[2]/"transversal_assets/d07_ci_repair_order.py"
+        lookup=runpy.run_path(str(helper))["lookup_ci_knowledge"]
+        require(scope["cursor"]==order["step_id"],"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+        codes=[action["code"] for action in order["actions"]]
+        codes.extend(item["code"] for item in order["source"]["read_failures"]
+                     if isinstance(item.get("code"),str) and item["code"].strip())
+        diagnostic=incident["observations"].get("error_code")
+        if diagnostic:
+            codes.append(diagnostic)
+        knowledge=lookup(receiver,eid,scope["cursor"],codes,incident["observations"].get("root_cause_family"))
+        exact=[hit for hit in knowledge["results"] if hit["basis"]!="FAMILY"]
+        if exact:
+            judge=getattr(adapter,"evaluate_knowledge",None)
+            require(callable(judge),"GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED")
+            for hit in exact:
+                decision=judge(incident,dict(hit))
+                require(isinstance(decision,dict) and type(decision.get("applicable")) is bool
+                        and isinstance(decision.get("reason"),str) and decision["reason"].strip(),
+                        "GOVERNANCE_APPROVAL_D07_EKB_APPLICABILITY_REQUIRED")
+                hit["applicability"]={"applicable":decision["applicable"],"reason":decision["reason"]}
+        knowledge["error_sha256"]=incident["error_sha256"]
+        knowledge["transition_receipt_sha256"]=order["transition_receipt_sha256"]
+        return knowledge
 
     def pin(key,payload):
         require_current(receiver,"NATIVE_HEAD_CHANGED")
-        rb=receiver.sql("""WITH ins AS (
+        # Take the execution lock in a separate statement. READ COMMITTED
+        # then sees any pin committed by the previous holder before NOT EXISTS.
+        rb=receiver.sql("""BEGIN ISOLATION LEVEL READ COMMITTED;
+          SELECT FROM public.lf_operation_execution WHERE execution_id=:'eid' FOR UPDATE;
+          WITH ins AS (
           INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
           SELECT e.execution_id,'ARTIFACT',:'key',private.lf_canonical_sha256_v1(:'payload'::jsonb),
             :'payload'::jsonb,p.stage
@@ -858,7 +887,8 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             AND NOT EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 x
                  WHERE x.execution_id=e.execution_id AND x.pin_key=:'key')
           RETURNING pin_sha256,pin_payload)
-          SELECT coalesce((SELECT jsonb_build_object('sha256',pin_sha256,'payload',pin_payload) FROM ins),'{}'::jsonb);""",
+          SELECT coalesce((SELECT jsonb_build_object('sha256',pin_sha256,'payload',pin_payload) FROM ins),'{}'::jsonb);
+          COMMIT;""",
           eid,"",key=key,payload=compact(payload),run_id=receiver.run,
           mandate=compact(mandate),revision=scope["revision"])
         require(rb.get("payload")==payload and re.fullmatch(r"[0-9a-f]{64}",rb.get("sha256","")),
@@ -875,7 +905,10 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
         def __init__(self):
             self.active=None
             self.proofs={incident["artifact_sha256"]:proof}
+            self.knowledge=None
         def inspect(self,inc,key):
+            if key=="incident" and (not self.knowledge or self.knowledge["error_sha256"]!=inc["error_sha256"]):
+                self.knowledge=consult(inc)
             return adapter.inspect(inc,key)
         @property
         def investigation_limit(self):
@@ -907,19 +940,24 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 last=previous["proof"]["last_failures"].get("external:"+init.get("mandate_role","child"))
             return {"verified":True,"mandate":mandate_sha,
                     "attempts_used":rb["attempts_used"]+rb["inherited_attempts_used"],"last_failure":last}
+        def planning_graph(self,graph):
+            recipes=[hit for hit in (self.knowledge or {}).get("results",[])
+                     if hit["basis"]!="FAMILY" and hit["applicability"]["applicable"]
+                     and all(isinstance(hit.get(k),str) and hit[k].strip() for k in ("prevention","validation"))]
+            return dict(graph,ekb_guidance=json.loads(compact(recipes))) if recipes else graph
         def repair_candidates(self,inc,graph):
             require_current(receiver,"NATIVE_HEAD_CHANGED")
             discover=getattr(adapter,"repair_candidates",None)
             qualify=getattr(adapter,"qualify_repair_candidate",None)
-            return discover(inc,graph) if callable(discover) and callable(qualify) else None
+            return discover(inc,self.planning_graph(graph)) if callable(discover) and callable(qualify) else None
         def qualify_repair_candidate(self,inc,graph,option):
             require_current(receiver,"NATIVE_HEAD_CHANGED")
-            result=adapter.qualify_repair_candidate(inc,graph,option,scope)
+            result=adapter.qualify_repair_candidate(inc,self.planning_graph(graph),option,scope)
             if isinstance(result,dict) and result.get("outcome")=="PASS":
                 self.verify_plan_scope(inc,result.get("proposal"))
             return result
         def plan(self,inc,graph):
-            return self.verify_plan_scope(inc,adapter.plan(inc,graph,scope))
+            return self.verify_plan_scope(inc,adapter.plan(inc,self.planning_graph(graph),scope))
         def verify_plan_scope(self,inc,plan):
             require(isinstance(plan,dict) and plan.get("authority_verified") is True
                     and plan.get("authority_ref")==scope["revision"]
@@ -931,6 +969,11 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                     "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
             return plan
         def reserve(self,inc,plan,history):
+            recipes=self.planning_graph({}).get("ekb_guidance")
+            if recipes:
+                selected=[h for h in recipes if h["knowledge_sha256"]==plan.get("ekb_sha256")]
+                if len(selected)==1:
+                    self.knowledge["selected"]={**selected[0],"delta_ref":plan["delta_ref"]}
             require(self.active is None,"NATIVE_REPAIR_CONTRACT_NOT_PINNED")
             latest=self.attempts_readback(inc["mandate"])
             require(latest==history and consumer["bounded_recovery_settings"](policy,
@@ -964,6 +1007,9 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                 result={**result,"incident":next_inc}
             return result
         def record(self,record):
+            knowledge=self.knowledge
+            if knowledge is not None:
+                record["ekb"]=knowledge
             if self.active is not None:
                 key,digest=self.active
                 evidence={"error_sha256":record["incident"]["error_sha256"],
@@ -974,6 +1020,9 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                     "revalidation":record.get("revalidation"),"learning_promoted":False,
                     "effect_authority":False}
                 ref="pg17://"+eid+"/receipt/"+digest
+                if knowledge is not None:
+                    evidence["ekb_sha256"]=hashlib.sha256(compact(knowledge).encode()).hexdigest()
+                    evidence["transition_receipt_sha256"]=order["transition_receipt_sha256"]
                 # Existing Learning Engine candidate surface; no EKB promotion.
                 learning=consumer["prepare_learning"]({"state":"JUDGMENT_CONSISTENT","verdict":"FAIL",
                       "recovery_evidence":evidence},ref)
@@ -993,6 +1042,11 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
                                        "contract_sha256":hashlib.sha256(compact(learning).encode()).hexdigest(),
                                        "status":"CANDIDATE_ONLY","evidence_ref":ref},
                            "effect_authority":False}
+                if knowledge is not None:
+                    projected["ekb_sha256"]=evidence["ekb_sha256"]
+                    if "selected" in knowledge:
+                        projected["ekb_used"]={k:knowledge["selected"][k]
+                                               for k in ("code","knowledge_sha256","delta_ref")}
                 record["receipt_ref"]="pg17://"+eid+"/receipt/"+pin(
                     "native-external-result:"+key.partition(":")[2],
                     {"reservation_sha256":digest,"record":projected,"effect_authority":False})
@@ -1018,6 +1072,88 @@ def receive_external_incident(incident, *, observer=None, admitted=None):
         admitted["init"],admitted["consumer"],incident,admitted["adapter"],
         admitted.get("prior_child"))
 
+
+def consume_d06_ci_repair_order(admitted,request,transition,order):
+    """Use only an already admitted, compatible external recovery port.
+
+    Do not adapt a product OIDC identity into a sandbox SQL receiver. In
+    particular a stalled/nonterminal CI cannot be treated as a terminal
+    material failure. The existing engine owns attempt reservation and charge.
+    """
+    helper=Path(__file__).resolve().parents[2]/"transversal_assets/d07_ci_repair_order.py"
+    project=runpy.run_path(str(helper))["project_ci_repair_order"]
+    require(isinstance(order,dict) and order==project(request,transition),"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    receiver=admitted["receiver"]; eid=admitted["execution_id"]; init=admitted["init"]
+    consumer=admitted["consumer"]; adapter=admitted["adapter"]
+    require(eid==order["execution_id"] and init.get("admission",{}).get("outcome")=="ADMITTED",
+            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    require_current(receiver,"NATIVE_HEAD_CHANGED")
+    # Full authoritative receipt, not a client hash or a caller assertion.
+    material={k:v for k,v in transition.items() if k!="receipt_sha256"}
+    read=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('verified',true,
+       'receipt_sha256',r.receipt_sha256,'decision_material',r.decision_material)
+       FROM private.lf_execution_transition_receipts_v1 r
+       WHERE r.execution_id=:'eid' AND r.step_id=:'cursor'
+         AND r.seq=(SELECT max(x.seq) FROM private.lf_execution_transition_receipts_v1 x
+           WHERE x.execution_id=:'eid' AND x.step_id=:'cursor')
+         AND r.decision='REPAIR' AND r.receipt_sha256=:'receipt'
+         AND r.receipt_sha256=private.lf_sha256_jsonb_v1(r.decision_material)
+         AND r.decision_material=:'material'::jsonb
+         AND r.decision_material#>>'{d06_ci,receipt_sha256}'=private.lf_sha256_jsonb_v1(
+              (r.decision_material->'d06_ci')-'receipt_sha256')),'{}'::jsonb);""",
+       eid,order["step_id"],receipt=order["transition_receipt_sha256"],material=compact(material))
+    require(read=={"verified":True,"receipt_sha256":order["transition_receipt_sha256"],
+                   "decision_material":material},"NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    # The existing material repair engine cannot accept a synthetic terminal
+    # observation. Only an adapter that can derive and verify the original
+    # artifact and causal incident from this source is eligible.
+    subject=order["source"]["expected_subject"]
+    require(isinstance(subject,dict) and subject.get("head_sha")==receiver.head
+            and subject.get("repository")==receiver.repo and subject.get("pr")==receiver.pr_number
+            and type(subject.get("run_attempt")) is int and subject["run_attempt"]>0,
+            "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    derive=getattr(adapter,"ci_incident",None)
+    require(callable(derive) and order["source"]["source_verified"] is True
+            and order["source"]["g05_verified"] is True,
+            "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
+    incident=derive(order)
+    require(isinstance(incident,dict) and incident.get("mandate") in (init["direct_mandate"]["mandate_sha256"],"unadmitted:"+receiver.head)
+            and incident.get("observations",{}).get("d06_repair_order")==order,
+            "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    observed=incident["observations"]
+    failed_jobs=[a for a in order["actions"] if a.get("job_id") is not None]
+    require(observed.get("head_sha")==receiver.head and str(observed.get("run_id"))==order["run_id"]
+            and type(observed.get("run_attempt")) is int and observed["run_attempt"]==subject["run_attempt"]
+            and (not failed_jobs or any(a["job_id"]==observed.get("job_id")
+                 and a.get("conclusion")==observed.get("conclusion") for a in failed_jobs)),
+            "NATIVE_REPAIR_CAUSE_EVIDENCE_REQUIRED")
+    result=receive_external_incident(incident,admitted=admitted)
+    # Never accept a local PASS as a D06 transition. Verify the existing D07
+    # pin after the engine's actual material repair and independent revalidation.
+    rb={"state":result.get("state"),"order":order,"effect_authority":False,
+        "budget":result.get("budget"),"stop_readback":result.get("stop_readback")}
+    rb["ekb"]=result.get("ekb")
+    if result.get("state")=="REVALIDATED":
+        ref=result.get("receipt_ref",""); prefix="pg17://"+eid+"/receipt/"
+        require(ref.startswith(prefix) and re.fullmatch(r"[a-f0-9]{64}",ref[len(prefix):]),
+                "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
+        receipt=receiver.sql("""SELECT coalesce((SELECT p.pin_payload FROM private.lf_execution_pins_v1 p
+           WHERE p.execution_id=:'eid' AND p.pin_key LIKE 'native-external-result:%'
+             AND p.pin_sha256=:'receipt' AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)),'{}'::jsonb);""",
+           eid,order["step_id"],receipt=ref[len(prefix):])
+        validation=result.get("revalidation") or {}
+        if (rb["ekb"] or {}).get("selected"):
+            rb["ekb_used"]=receipt.get("record",{}).get("ekb_used")
+        require(receipt.get("effect_authority") is False
+                and rb["ekb"] and receipt.get("record",{}).get("ekb_sha256")==hashlib.sha256(compact(rb["ekb"]).encode()).hexdigest()
+                and receipt.get("record",{}).get("state")=="REVALIDATED"
+                and receipt.get("record",{}).get("revalidation",{}).get("outcome")=="PASS"
+                and receipt.get("record",{}).get("revalidation",{}).get("artifact_sha256")==validation.get("artifact_sha256")
+                and validation.get("verified") is True and validation.get("terminal") is True,
+                "NATIVE_REPAIR_RECEIPT_NOT_PERSISTED")
+        rb.update(receipt_ref=ref,receipt=receipt,
+                  budget_readback=recovery_attempts_readback(receiver,eid,[],admitted.get("prior_child"),details=True))
+    return rb
 
 def resolve_refusal(receiver,native_dispatch,consumer,handoff,settled,original,entry):
     """Consume a new, refusal-bound recovery contract before a legal retry."""
@@ -1212,22 +1348,30 @@ def collect_claim_responses(receiver, public, posted, owner, canonical, canonica
 
 
 def poll_native_comments(receiver, deadline):
-    """Retry only transient, read-only polling failures; never replay a POST."""
+    return bounded_native_read(receiver,deadline,receiver.comments,"NATIVE_COMMENT_READ",guard_first=True)
+
+
+def bounded_native_read(receiver,deadline,read,label,*,guard_first=False):
+    """Only for idempotent GETs. Never replay a dispatch or reserve a repair."""
     delays=(1,2)
     for attempt in range(len(delays)+1):
         if time.monotonic()>=deadline:
             raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
-        require_current(receiver,"NATIVE_HEAD_CHANGED")
+        if guard_first or attempt:
+            require_current(receiver,"NATIVE_HEAD_CHANGED")
+            if attempt and time.monotonic()>=deadline:
+                raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
         try:
-            return receiver.comments()
+            return read()
         except RuntimeError as exc:
             if str(exc) not in {
+                "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:500",
                 "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:502",
                 "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503",
                 "NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:504",
             } or attempt>=len(delays) or time.monotonic()+delays[attempt]>=deadline:
                 raise
-            print("NATIVE_COMMENT_READ_TRANSIENT_RETRY="+compact({
+            print(label+"_TRANSIENT_RETRY="+compact({
                 "code":str(exc),"retry":attempt+1,"effect_authority":False}),flush=True)
             time.sleep(delays[attempt])
 
@@ -1526,34 +1670,40 @@ def saly_review_bridge():
 
 def terminal_readback(final, history, steps, eid, offer):
     """Fail closed on incomplete or foreign canonical work; do not infer closure from CI."""
+    helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
+    report=runpy.run_path(str(helper))["ValidationReport"](name="native-terminal")
     e=final["execution"]
-    require(e.get("execution_id")==eid and e.get("status")==e.get("state")==e.get("closed_state")=="COMPLETED"
+    report.check("execution",e.get("execution_id")==eid and e.get("status")==e.get("state")==e.get("closed_state")=="COMPLETED"
             and e.get("resumable") is False and e.get("continuation",{}).get("decision")=="NOT_CONTINUABLE"
-            and e.get("lease",{}).get("held") is False,"NATIVE_TERMINAL_EXECUTION_NOT_CLOSED")
-    require(offer.get("state")=="NO_OPEN_DISPATCH" and offer.get("code")=="EXECUTION_STATUS_COMPLETED",
-            "NATIVE_TERMINAL_OFFER_NOT_CLOSED")
+            and e.get("lease",{}).get("held") is False,
+                 "NATIVE_TERMINAL_EXECUTION_NOT_CLOSED",{"action":"Reconcile the execution identity, terminal state, continuation and released lease."})
+    report.check("offer",offer.get("state")=="NO_OPEN_DISPATCH" and offer.get("code")=="EXECUTION_STATUS_COMPLETED",
+                 "NATIVE_TERMINAL_OFFER_NOT_CLOSED",{"action":"Reconcile the final offer with the closed execution."})
     expected=[s["step_id"] for s in steps]
-    require(final.get("contracts_issued")==final.get("contracts_consumed")==len(expected)==len(history)
-            and e.get("steps_clean")==e.get("steps_total")==len(expected),"NATIVE_TERMINAL_CONTRACTS_PENDING")
+    report.check("contracts",final.get("contracts_issued")==final.get("contracts_consumed")==len(expected)==len(history)
+            and e.get("steps_clean")==e.get("steps_total")==len(expected),
+                 "NATIVE_TERMINAL_CONTRACTS_PENDING",{"action":"Reconcile issued, consumed and clean step counts."})
     dispatches=final.get("dispatches") or []
     attempts=final.get("attempts") or []
     repairs=[r for h in history for r in h.get("repairs",[])]
-    require(len(dispatches)==len(expected) and len(attempts)==len(expected)+len(repairs)
+    report.check("ledger",len(dispatches)==len(expected) and len(attempts)==len(expected)+len(repairs)
             and e.get("ledger",{}).get("attempts")==len(attempts),
-            "NATIVE_TERMINAL_LEDGER_COUNT_MISMATCH")
+                 "NATIVE_TERMINAL_LEDGER_COUNT_MISMATCH",{"action":"Reconcile dispatches and attempts with the step and repair history."})
     repair_pins=final.get("repair_pins") or []
-    require(len(repair_pins)==2*len(repairs),"NATIVE_TERMINAL_REPAIR_PIN_COUNT_MISMATCH")
+    report.check("repair_count",len(repair_pins)==2*len(repairs),
+                 "NATIVE_TERMINAL_REPAIR_PIN_COUNT_MISMATCH",{"action":"Restore both pins for each repair."})
     by_key={p["key"]:p for p in repair_pins}
-    require(len(by_key)==len(repair_pins),"NATIVE_TERMINAL_REPAIR_PIN_DUPLICATE")
-    attempt_index=0
+    report.check("repair_keys",len(by_key)==len(repair_pins),
+                 "NATIVE_TERMINAL_REPAIR_PIN_DUPLICATE",{"action":"Reconcile duplicate repair keys."})
+    remaining=iter(attempts)
     for i,(h,d,step) in enumerate(zip(history,dispatches,expected)):
-        for repair in h.get("repairs",[]):
-            failed=attempts[attempt_index]; attempt_index+=1
+        for j,repair in enumerate(h.get("repairs",[])):
+            failed=next(remaining,{})
             rb=repair["binding"]; refused=repair["refusal"]; rr=repair["receipt"]
             key=repair_key(rb)
             p=by_key.get(key,{})
             rp=by_key.get("native-repair-consumed:"+str(rb["dispatch_id"])+":"+str(rb["repair_refusal_id"]),{})
-            require(repair.get("state")=="CONSUMED" and rb.get("execution_id")==eid
+            report.check(f"step.{i}.repair.{j}",repair.get("state")=="CONSUMED" and rb.get("execution_id")==eid
                     and rb.get("dispatch_id")==d.get("dispatch_id") and rb.get("cursor_step")==step
                     and rb.get("contract_pin_sha256")==h["binding"].get("contract_pin_sha256")
                     and rb.get("dispatch_claim_sha256")==h["binding"].get("dispatch_claim_sha256")
@@ -1566,17 +1716,17 @@ def terminal_readback(final, history, steps, eid, offer):
                     and p.get("payload")==repair.get("contract") and p.get("verified") is True
                     and rp.get("sha256")==repair.get("receipt_sha256") and rp.get("payload")==rr
                     and rp.get("verified") is True,
-                    "NATIVE_TERMINAL_REPAIR_READBACK_MISMATCH")
-        a=attempts[attempt_index]; attempt_index+=1
+                         "NATIVE_TERMINAL_REPAIR_READBACK_MISMATCH",{"action":"Reconcile the repair, failed attempt, binding and verified pins."})
+        a=next(remaining,{})
         b=h["binding"]; r=h["receipt"]
         if h.get("repairs"):
             last=h["repairs"][-1]["receipt"]
-            require(r.get("native_judgment_sha256")==last.get("corrected_judgment_sha256")
+            report.check(f"step.{i}.judgment",r.get("native_judgment_sha256")==last.get("corrected_judgment_sha256")
                     and r.get("evidence_ref")==last.get("response_ref")
                     and isinstance(last.get("corrected_judgment_sha256"),str)
                     and re.fullmatch(r"[0-9a-f]{64}",last["corrected_judgment_sha256"]),
-                    "NATIVE_TERMINAL_REPAIR_CORRECTED_JUDGMENT_MISMATCH")
-        require(b.get("execution_id")==r.get("execution_id")==d.get("execution_id")==eid
+                         "NATIVE_TERMINAL_REPAIR_CORRECTED_JUDGMENT_MISMATCH",{"action":"Recover the corrected judgment and evidence reference."})
+        report.check(f"step.{i}.contract",b.get("execution_id")==r.get("execution_id")==d.get("execution_id")==eid
                 and b.get("dispatch_id")==r.get("dispatch_id")==d.get("dispatch_id")
                 and b.get("cursor_step")==r.get("step_id")==d.get("cursor_step")==a.get("step_id")==step
                 and b.get("lease_fence")==r.get("lease_fence")
@@ -1588,7 +1738,8 @@ def terminal_readback(final, history, steps, eid, offer):
                 and h.get("native_response_ref")==r.get("evidence_ref")
                 and isinstance(r.get("receipt_sha256"),str) and re.fullmatch(r"[0-9a-f]{64}",r["receipt_sha256"])
                 and r.get("next_cursor")== (expected[i+1] if i+1<len(expected) else None),
-                "NATIVE_TERMINAL_CONTRACT_READBACK_MISMATCH")
+                     "NATIVE_TERMINAL_CONTRACT_READBACK_MISMATCH",{"action":"Reconcile the dispatch, binding, attempt and receipt at this position."})
+    report.raise_if_failed()
     return {"state":"TERMINAL_READBACK_VERIFIED","execution_id":eid,"contracts_consumed":len(expected),
             "next_cursor":None,"open_dispatches":0,"lease_held":False,"effect_authority":False,
             "repair_contracts_consumed":len(repairs),"scope":"LOCAL_PINNED_OPERATION_ONLY",
@@ -1737,11 +1888,12 @@ def publish_exit_continuation(receiver, receipt, receipt_path, local_mandate, pr
 def failure_checkpoint(receiver,eid,history,offer,reason):
     # The DB is disposable: an observed cursor is evidence, not a promise of resumability.
     readback=None
-    try:
-        readback=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
-          'offer',private.lf_native_sandbox_offer_v1(:'eid'));""",eid,"")
-    except Exception:
-        pass
+    if eid is not None:
+        try:
+            readback=receiver.sql("""SELECT jsonb_build_object('execution',public.lf_harness_execution_state_v1(:'eid'),
+              'offer',private.lf_native_sandbox_offer_v1(:'eid'));""",eid,"")
+        except Exception:
+            pass
     return {"state":"NATIVE_OPERATION_NOT_COMPLETED","execution_id":eid,"history":history,
             "reason":reason,"head_sha":receiver.head,"run_id":receiver.run,"effect_authority":False,
             "exit_gate":{"state":"NONTERMINAL_OR_UNVERIFIED","reason":reason,
@@ -1854,6 +2006,8 @@ def admit_operation(receiver,eid,op,steps,continuation_template,binding,scope,ma
       "run_id":receiver.run,"observed_facts":observed,"native_parent_binding":binding}
     if mandate is not None:
         manifest["direct_mandate"]=mandate
+        if "pr_number" in mandate:
+            manifest["pr_number"]=mandate["pr_number"]
     program_binding=admitted_program_binding(program)
     if program_binding is not None:
         require(mandate is None or program_binding["consumer_mandate_sha256"]==mandate["mandate_sha256"],
@@ -1973,8 +2127,13 @@ def resolve_consumed_successor(receiver, eid, settled, steps):
         e=rb.get("execution",{}); o=rb.get("offer",{})
         require(e.get("execution_id")==eid and e.get("effect_authority") is False,
                 "NATIVE_SUCCESSOR_CANONICAL_READBACK_INVALID")
-        require(e.get("cursor_step")==expected,"NATIVE_SUCCESSOR_CANONICAL_CURSOR_MISMATCH")
-        require(e.get("lease",{}).get("held") is False,"NATIVE_SUCCESSOR_PREVIOUS_LEASE_HELD")
+        helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
+        report=runpy.run_path(str(helper))["ValidationReport"](name="native-successor")
+        report.check("cursor",e.get("cursor_step")==expected,"NATIVE_SUCCESSOR_CANONICAL_CURSOR_MISMATCH",
+                     {"action":"Reconcile the canonical cursor with the next step of the consumed receipt."})
+        report.check("lease",e.get("lease",{}).get("held") is False,"NATIVE_SUCCESSOR_PREVIOUS_LEASE_HELD",
+                     {"action":"Verify release of the previous lease before resuming the successor."})
+        report.raise_if_failed()
         return e,o
     e,o=verify(read())
     if expected is None:
@@ -2070,14 +2229,31 @@ def tracking_correction_valid(prior,mandate):
     correction=prior.get("tracking_transport_correction",{})
     ledger=proof.get("ledger_readback",{})
     fields=("repository","branch","pr_number","scope")
-    return (isinstance(source,dict) and isinstance(mandate,dict)
-            and all(source.get(k)==mandate.get(k) for k in fields)
+    if not isinstance(source,dict) or not isinstance(mandate,dict) or not isinstance(correction,dict):
+        return False
+    reason=correction.get("reason")
+    tracking_changed=source.get("tracking_issue")!=mandate.get("tracking_issue")
+    expected={"source_mandate":source,"target_mandate":mandate,
+              "reason":reason,"effect_authority":False}
+    if reason=="NATIVE_MANDATE_CONFIG_ZERO_USE_CORRECTION":
+        expected.update(source_run_id=prior.get("source_run_id"),archive_digest=prior.get("archive_digest"))
+        reason_valid=(not tracking_changed
+                      and type(ledger.get("scope_count")) is int and ledger["scope_count"]==1
+                      and all(type(ledger.get(k)) is int and ledger[k]==0 for k in ("prior_count","prior_verified"))
+                      and isinstance(prior.get("source_run_id"),str)
+                      and re.fullmatch(r"[1-9][0-9]*",prior["source_run_id"]) is not None
+                      and isinstance(prior.get("archive_digest"),str)
+                      and re.fullmatch(r"sha256:[a-f0-9]{64}",prior["archive_digest"]) is not None
+                      and all(isinstance(x.get("mandate_sha256"),str)
+                              and re.fullmatch(r"[a-f0-9]{64}",x["mandate_sha256"]) is not None
+                              for x in (source,mandate)))
+    else:
+        reason_valid=reason=="NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED" and tracking_changed
+    return (all(source.get(k)==mandate.get(k) for k in fields)
             and type(source.get("tracking_issue")) is int
             and type(mandate.get("tracking_issue")) is int
-            and source["tracking_issue"]!=mandate["tracking_issue"]
             and source.get("mandate_sha256")!=mandate.get("mandate_sha256")
-            and correction=={"source_mandate":source,"target_mandate":mandate,
-                "reason":"NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED","effect_authority":False}
+            and reason_valid and correction==expected
             and "program_transfer" not in prior and "program_binding" not in proof
             and proof.get("attempts_used")==0 and proof.get("last_failures")=={}
             and proof.get("prior_archive_digest") is None
@@ -2087,8 +2263,11 @@ def tracking_correction_valid(prior,mandate):
             and proof.get("effect_authority") is False and prior.get("effect_authority") is False)
 
 
-def qualify_tracking_transport_correction(prior,mandate):
-    """Verify positive terminal proof from read_recovery_archive(include_receipt=True)."""
+def qualify_tracking_transport_correction(prior,mandate,*,config_correction=None):
+    """Verify positive terminal proof from read_recovery_archive(include_receipt=True).
+    Explicit configuration reconciliation retains the admitted archive and its
+    zero-use ledger; it is not a pre-admission classification.
+    """
     receipt=prior.get("receipt",{})
     gate=receipt.get("exit_gate",{})
     canonical=gate.get("canonical_readback") or {}
@@ -2097,10 +2276,27 @@ def qualify_tracking_transport_correction(prior,mandate):
     offer=offered.get("offer") or {}
     proof=prior["proof"]
     code="NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED"
+    actual_reason=code
+    if config_correction is not None:
+        code="NATIVE_MANDATE_CONFIG_ZERO_USE_CORRECTION"
+        actual_reason=receipt.get("reason")
+        require(config_correction=={"source_mandate_sha256":proof["mandate"].get("mandate_sha256"),
+                    "target_mandate_sha256":mandate.get("mandate_sha256"),
+                    "source_run_id":prior.get("source_run_id"),"archive_digest":prior.get("archive_digest")}
+                and proof["mandate"].get("tracking_issue")==mandate.get("tracking_issue")
+                and isinstance(actual_reason,str) and bool(actual_reason)
+                and actual_reason!="NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED"
+                and execution.get("effect_authority") is False
+                and execution.get("closed_state")=="ACTIVE"
+                and gate.get("parent_completion_attested") is False
+                and type(execution.get("lease",{}).get("fence")) is int
+                and type(execution.get("ledger",{}).get("attempts")) is int
+                and type(execution.get("steps_clean")) is int,
+                "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
     require(receipt.get("state")=="NATIVE_OPERATION_NOT_COMPLETED"
-            and receipt.get("reason")==code and receipt.get("history")==[]
+            and receipt.get("reason")==actual_reason and receipt.get("history")==[]
             and receipt.get("execution_id")==proof["local_parent_execution_id"]==execution.get("execution_id")
-            and gate.get("state")=="NONTERMINAL_OR_UNVERIFIED" and gate.get("reason")==code
+            and gate.get("state")=="NONTERMINAL_OR_UNVERIFIED" and gate.get("reason")==actual_reason
             and gate.get("terminal_response_allowed") is False
             and gate.get("durable_resume_attested") is False
             and execution.get("status")=="IN_PROGRESS"
@@ -2116,6 +2312,9 @@ def qualify_tracking_transport_correction(prior,mandate):
     result={k:v for k,v in prior.items() if k!="receipt"}
     result["tracking_transport_correction"]={"source_mandate":proof["mandate"],
         "target_mandate":mandate,"reason":code,"effect_authority":False}
+    if config_correction is not None:
+        result["tracking_transport_correction"].update(source_run_id=prior["source_run_id"],
+                                                       archive_digest=prior["archive_digest"])
     require(tracking_correction_valid(result,mandate),"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
     return result
 
@@ -2248,6 +2447,34 @@ def terminal_actions_job_log(receiver,job):
         print("LF_PASE_TERMINAL_LOG_TRANSPORT="+type(exc).__name__,flush=True)
         return None
 
+def observe_bootstrap_failure(receiver,run,job,logs):
+    """Hand a proven pre-admission failure to D07 without an admitted port."""
+    require(job.get("run_id")==run["id"] and job.get("head_sha")==run["head_sha"]
+            and run.get("run_attempt")==1 and job.get("run_attempt",1)==1
+            and run.get("status")==job.get("status")=="completed" and job.get("conclusion")=="failure"
+            and logs,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+    ref=f"https://github.com/{receiver.repo}/actions/runs/{run['id']}/job/{job['id']}"
+    digest=hashlib.sha256(logs).hexdigest()
+    codes=re.findall(rb"RuntimeError: ([A-Z][A-Z_0-9]+)\s*$",logs,re.M)
+    incident=recovery_incident(mandate="unadmitted:"+run["head_sha"],origin="GitHub Actions",
+        literal=codes[-1].decode() if codes else "Pre-admission setup failed",
+        artifact_sha256=digest,evidence_ref=ref,
+        observations={"run_id":run["id"],"run_attempt":run["run_attempt"],"job_id":job["id"],
+                      "head_sha":run["head_sha"],"terminal_log_sha256":digest,"conclusion":job["conclusion"],
+                      "admission_started":False,"attempts_charged":False})
+
+    class Observer:
+        def inspect(self,inc,key):
+            return {"key":key,"state":"FAILED","dependencies_complete":False,
+                    "dependencies":[],"evidence_ref":inc["evidence_ref"]}
+        def attempts_readback(self,mandate):
+            return {"verified":False,"mandate":mandate,"reason":"Pre-admission observation only"}
+        def record(self,record):
+            print("LF_RECOVERY_INCIDENT="+compact(record),flush=True)
+
+    return receive_external_incident(incident,observer=Observer())
+
+
 def verified_pase_bootstrap_failure(receiver,run,job):
     if not (run.get("status")=="completed" and job.get("status")=="completed"
             and job.get("conclusion")=="failure"
@@ -2271,12 +2498,62 @@ def verified_pase_bootstrap_failure(receiver,run,job):
     if not pase_setup_failure_before_admission(source.stdout,logs.decode("utf-8","replace"),run["id"]):
         print("LF_PASE_PRE_ADMISSION_PROOF terminal_trace_unverified=true run_id="+str(run["id"]),flush=True)
         return False
+    observe_bootstrap_failure(receiver,run,job,logs)
     print("LF_PASE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
           "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
           "admission_started":False,"attempts_charged":False}),flush=True)
     return True
 
-def native_setup_failure_before_admission(source,log):
+def historical_transport_lines(load_source):
+    """Rebuild only the historical receiver script. Do not execute its code."""
+    import ast
+    import tempfile
+    if load_source is None:
+        return {}
+    script="scripts/lf_profile_native_resume.py"
+    patch="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch"
+    workflow=load_source(".github/workflows/saly-creative-order-create-pg17.yml")
+    original=load_source(script)
+    delta=load_source(patch)
+    if not (workflow and original and delta):
+        return {}
+    commands=[line.strip() for line in workflow.splitlines()]
+    apply="git apply "+patch
+    if (commands.count(apply)!=1 or commands.index(apply)==0
+            or commands[commands.index(apply)-1]!="git apply --check "+patch
+            or [l for l in delta.splitlines() if l.startswith("diff --git ")]!=[f"diff --git a/{script} b/{script}"]):
+        return {}
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            target=Path(folder)/script
+            target.parent.mkdir()
+            target.write_bytes(original.encode("utf-8"))
+            result=subprocess.run(["git","apply","--no-index","--include="+script,"-"],
+                cwd=folder,input=delta.encode("utf-8"),capture_output=True,timeout=30,check=False,
+                env=os.environ.copy())
+            if result.returncode or target.is_symlink() or not target.is_file():
+                return {}
+            materialized=target.read_text(encoding="utf-8")
+        if materialized==original:
+            return {}
+        tree=ast.parse(materialized)
+        lines=materialized.splitlines()
+        # Bind each statement to its actual lexical owner, including module scope.
+        locations={}
+        def visit(node,scope):
+            if isinstance(node,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):
+                scope=scope+(node.name,)
+            if isinstance(node,ast.stmt) and node.lineno==node.end_lineno:
+                locations[node.lineno]=(scope,lines[node.lineno-1].strip())
+            for child in ast.iter_child_nodes(node):
+                visit(child,scope)
+        visit(tree,())
+        return locations
+    except (OSError,subprocess.SubprocessError,SyntaxError,UnicodeError):
+        return {}
+
+
+def native_setup_failure_before_admission(source,log,load_source=None):
     """Prove the old native runner failed before either parent or child admission."""
     import ast
     try:
@@ -2320,8 +2597,11 @@ def native_setup_failure_before_admission(source,log):
             return False
         # Bind the multiline historical guard to exact terminal source proof.
         # Only the two known pre-admission prepare_steps call sites qualify.
-        code="NATIVE_STEP_CONFIG_INVALID"
-        if re.search(r'(?m)^(?:\S+Z\s+)?RuntimeError: '+code+r'\s*$',log):
+        prepare_codes=("NATIVE_STEP_CONFIG_INVALID","NATIVE_SOURCE_WORKTREE_MISMATCH")
+        prepare_terminal=re.sub(r'(?m)^\S+Z[ \t]+','',log).rsplit("Traceback (most recent call last):",1)[-1]
+        code=next((c for c in prepare_codes if re.search(
+            r'(?m)^RuntimeError: '+c+r'[ \t]*$',prepare_terminal)),None)
+        if code is not None:
             normalized=re.sub(r'(?m)^\S+Z[ \t]+','',log)
             traceback=normalized.rsplit("Traceback (most recent call last):",1)[-1]
             terminal=re.search(r'(?m)^RuntimeError: '+code+r'[ \t]*$',traceback)
@@ -2356,6 +2636,13 @@ def native_setup_failure_before_admission(source,log):
             if len(sites)!=1 or len(guards)!=1 or call_line>=min(admissions):
                 return False
             guard=guards[0]
+            # Positive historical pre-admission proof only; never waive source integrity.
+            if code=="NATIVE_SOURCE_WORKTREE_MISMATCH" and (
+                    guard.lineno!=guard.end_lineno or
+                    lines[guard.lineno-1].strip()!='require(p.read_bytes()==committed,"NATIVE_SOURCE_WORKTREE_MISMATCH")'
+                    or any(marker in log for marker in ("NATIVE_OPERATIONAL_PUBLISHED=",
+                                                        "LF_NATIVE_PROGRAM_STAGE_ADMITTED="))):
+                return False
             if re.search(r'(?m)^(?:Traceback \(most recent call last\):|RuntimeError:)',traceback[terminal.end():]):
                 return False
             return (bool(frame("require","raise RuntimeError(code)"))
@@ -2369,13 +2656,69 @@ def native_setup_failure_before_admission(source,log):
         normalized=re.sub(r'(?m)^\S+Z[ \t]+','',log)
         if "Traceback (most recent call last):" in normalized:
             final_stack=normalized.rsplit("Traceback (most recent call last):",1)[-1]
+            # Only the pinned ancestry GET before admission may explain a missing
+            # archive. Neither a generic HTTP error nor a failed mutation qualifies.
+            transport=re.search(r'(?m)^RuntimeError: NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:(500|502|503|504)[ \t]*\n##\[error\]Process completed with exit code 1\.[ \t]*$',final_stack)
+            if transport:
+                if normalized.count("Traceback (most recent call last):")!=1 or any(
+                        marker in log for marker in ("NATIVE_OPERATIONAL_PUBLISHED=",
+                            "LF_NATIVE_PROGRAM_STAGE_ADMITTED=","LF_NATIVE_DISPATCH_REQUEST_V1")):
+                    return False
+                prior=frame("_run","prior=previous_recovery_receipt(receiver,mandate)")
+                if not prior or prior>=min(admissions):
+                    return False
+                original='compare=receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")'
+                expected=[("run","return _run(receiver,native_dispatch)"),
+                          ("_run","prior=previous_recovery_receipt(receiver,mandate)")]
+                if frame("previous_recovery_receipt",original):
+                    expected.append(("previous_recovery_receipt",original))
+                else:
+                    nested=[node for node in funcs["read_ancestry"].body
+                            if isinstance(node,ast.FunctionDef) and node.name=="compare_get"]
+                    if len(nested)!=1:
+                        return False
+                    funcs["compare_get"]=nested[0]
+                    call='bounded_native_read(receiver,deadline,compare_get,"NATIVE_ANCESTRY_READ")'
+                    expected.extend([("previous_recovery_receipt","compare=read_ancestry(receiver,old)"),
+                        ("read_ancestry",("return " if frame("read_ancestry","return "+call) else "result=")+call)])
+                    if frame("bounded_native_read",'require_current(receiver,"NATIVE_HEAD_CHANGED")'):
+                        expected.extend([("bounded_native_read",'require_current(receiver,"NATIVE_HEAD_CHANGED")'),
+                                         ("require_current","if receiver.head_current():")])
+                    else:
+                        expected.extend([("bounded_native_read","return read()"),
+                            ("compare_get",'return receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")')])
+                stack=final_stack[:transport.start()]
+                rows=[x.strip() for x in stack.splitlines()
+                      if x.strip() and not re.fullmatch(r'[~^]+',x.strip())]
+                script="scripts/lf_profile_native_resume.py"
+                path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
+                sequence=[(script,"<module>","sys.exit(main())"),
+                          (script,"main",'return adapter["run"](receiver,native_dispatch=receiver)')]
+                sequence.extend((path,fn,stmt) for fn,stmt in expected)
+                if expected[-1][0]=="require_current":
+                    sequence.append((script,"head_current",'p = self.gh(f"repos/{self.repo}/pulls/{self.pr_number}")'))
+                sequence.append((script,"gh",'raise RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:"+(code.group(1) if code else "COMMAND_FAILED"))'))
+                if len(rows)!=2*len(sequence):
+                    return False
+                locations=historical_transport_lines(load_source)
+                scopes={"<module>":(),"main":("main",),"gh":("GitHubIssueDispatchReceiver","gh"),
+                        "head_current":("GitHubIssueDispatchReceiver","head_current")}
+                for i,(file,fn,stmt) in enumerate(sequence):
+                    match=re.fullmatch(r'File "[^"]+/'+re.escape(file)+r'", line ([1-9]\d*), in '+re.escape(fn),rows[2*i])
+                    if not match or rows[2*i+1]!=stmt or (file==path and frame(fn,stmt)!=int(match[1])):
+                        return False
+                    if file==script and locations.get(int(match[1]))!=(scopes[fn],stmt):
+                        return False
+                return not re.search(r'(?m)^(?:RuntimeError:|##\[error\])',final_stack[transport.end():])
             terminal=re.search(r'(?m)^RuntimeError: NATIVE_HEAD_CHANGED[ \t]*$',final_stack)
             if terminal is not None:
                 records=list(re.finditer(
                     r'(?m)^[ \t]*File "[^"\n]+/sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner\.py", line (\d+), in (\w+)[ \t]*$',
                     final_stack[:terminal.start()]))
                 expected=[("run","return _run(receiver,native_dispatch)"),
-                    ("_run","prior=previous_recovery_receipt(receiver,mandate)"),
+                    ("_run",("prior=previous_recovery_receipt(receiver,mandate,config_correction=config_correction)"
+                             if len(records)==4 and frame("_run","prior=previous_recovery_receipt(receiver,mandate,config_correction=config_correction)")==int(records[1].group(1))
+                             else "prior=previous_recovery_receipt(receiver,mandate)")),
                     ("previous_recovery_receipt",'require_current(receiver,"NATIVE_HEAD_CHANGED")'),
                     ("require_current","raise RuntimeError(code)")]
                 return ([x.group(2) for x in records]==[x[0] for x in expected]
@@ -2387,6 +2730,8 @@ def native_setup_failure_before_admission(source,log):
         checks=(("require_current(receiver,\"NATIVE_OPERATION_CONFIG_INVALID\")",
                  "require_current","NATIVE_OPERATION_CONFIG_INVALID"),
                 ("prior=previous_recovery_receipt(receiver,mandate)",
+                 "previous_recovery_receipt","ARTIFACT_CARRIER_SCOPE_UNATTESTED"),
+                ("prior=previous_recovery_receipt(receiver,mandate,config_correction=config_correction)",
                  "previous_recovery_receipt","ARTIFACT_CARRIER_SCOPE_UNATTESTED"),
                 ("verify_native_tracking_issue(receiver)",
                  "verify_native_tracking_issue","NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED"),
@@ -2422,10 +2767,13 @@ def native_setup_failure_before_admission(source,log):
                 return False
             if re.search(r'File "[^"\n]+", line \d+, in require\s*\n',last):
                 return bool(frame("require","raise RuntimeError(code)"))
-            chained=re.search(r'line '+str(inner)+r', in previous_recovery_receipt\s*\n[ \t]*raise RuntimeError\(code\) from exc[ \t]*\n'
+            allowed={"raise RuntimeError(code) from exc","raise RuntimeError(code) from correction_exc"}
+            if not 0<inner<=len(lines) or lines[inner-1].strip() not in allowed:
+                return False
+            chained=re.search(r'line '+str(inner)+r', in previous_recovery_receipt\s*\n[ \t]*'
+                              +re.escape(lines[inner-1].strip())+r'[ \t]*\n'
                               r'(?:[ \t]*[~^]+[ \t]*\n)*RuntimeError: '+re.escape(code)+r'[ \t]*$',last,re.M)
-            return (0<inner<=len(lines) and lines[inner-1].strip()=="raise RuntimeError(code) from exc"
-                    and chained is not None)
+            return chained is not None
         return False
     except (SyntaxError,KeyError,ValueError,TypeError):
         return False
@@ -2507,6 +2855,85 @@ def native_specialized_dependency_failure_before_admission(source, log, load_sou
         return False
 
 
+def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
+    """Recognize only the reviewed tracking subprocess, before runner startup.
+
+    Called only for an absent archive after PR, ancestry and job validation.
+    The workflow applies a patch before importing the receiver. Pin all three
+    inputs together: new revisions require independent review of their frames.
+    """
+    if (run.get("event") != "pull_request" or recovery_channel(run) != "native"
+            or run.get("status") != "completed" or run.get("conclusion") != "failure"
+            or job.get("status") != "completed" or job.get("conclusion") != "failure"
+            or run.get("run_attempt") != 1 or job.get("run_attempt") != 1
+            or job.get("run_id") != run.get("id") or job.get("head_sha") != run.get("head_sha")
+            or job.get("name") != "LF Harness isolated active native issue receiver"
+            or type(pr_number) is not int or pr_number <= 0
+            or not re.fullmatch("[0-9a-f]{40}", run.get("head_sha") or "")):
+        return False
+    if any(marker in log for marker in (
+            "NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=", "NATIVE_PG17_CONSUMED=",
+            "NATIVE_CLAIM_TRANSPORT=", "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=",
+            "LF_RECOVERY_INCIDENT=", "NATIVE_PG17_PARENT_TERMINAL=",
+            "LF_NATIVE_PROGRAM_STAGE_ADMITTED=", "NATIVE_OPERATIONAL_PUBLISHED=")):
+        return False
+    lines = [line.strip() for line in re.sub(r"(?m)^\S+Z[ \t]+", "", log).splitlines()]
+    start = "Traceback (most recent call last):"
+    if lines.count(start) != 1 or sum("##[error]" in line for line in lines) != 1:
+        return False
+    # Pin the exact source and reviewed patched traceback for each revision.
+    transport = "scripts/lf_profile_native_resume.py"
+    source = load_source(transport)
+    if not source:
+        return False
+    frames = {
+        "cedc50b6bc6857f8619f1b62a869f11b07b146929755719f46050b19fc666fe4": (2175, 2220),
+        "d906ba36324bac05047d84467e6f5558774732f6e6b0e56b3259b79ef44b64dc": (2175, 2220),
+        "7ff5b29cf2923a9f279639db858d878657645e0a5ed7ef0c2f99d0ebd74f9cd1": (2174, 2219),
+        # A3 parser adds only the recorded-step claim route; patch checked.
+        "287effb71f46101881c70a8a6979bef6a7388bb9ad06c7a0dccd095df526c21b": (2181, 2226),
+        # phase4_checkpoint adds four lines before the same patched receiver.
+        "a53726814eb65bf23fdb19184df09fa1ac904471d58ad4d4cf2246ee89c03bef": (2185, 2230),
+        # Process Architect #6314 adds 14 lines before the patched receiver.
+        "153213234f3e0a2756ed25292cf4698e7321e5c66535d159feb84789c833657c": (2199, 2244),
+        "b6c42bfe18cbb1cbcfa45247954a92829992fe2ab01188ede78da598dfcf75a0": (2156, 2201),
+        # S · owner question checkpoint. Verified after native_resume_candidate.patch.
+        "2141e8015d363db6d80f0adce86c91e7101bb5f504e9e67739ec5f6eca763be4": (2162, 2207),
+        "4dacff34264b8c55e726c5fb507e41a64bfcd38eba6a2a74d72760336b7d1172": (2163, 2208),
+        # R2 A: frames verified after native_resume_candidate.patch.
+        "749a261ff876ac45328e0ea646b6f129afefad44a83a5cb67a21396008848183": (2180, 2225),
+        "013c7731e8724ff2a8cbad4304968b352302693f81cf973034b01e09b9dfe803": (2145, 2190),
+    }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
+    if frames is None:
+        return False
+    pos = lines.index(start)
+    if lines[pos:pos+8] != [
+            start, 'File "<stdin>", line 3, in <module>',
+            f'File "{transport}", line {frames[0]}, in from_environment',
+            'return cls()',
+            f'File "{transport}", line {frames[1]}, in __init__',
+            'raise ValueError("NATIVE_ISSUE_EVENT_BINDING_INVALID") from None',
+            'ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID',
+            '##[error]Process completed with exit code 1.']:
+        return False
+    for key, expected in (("HEAD_SHA:", run["head_sha"]), ("ACTIVE_PR:", str(pr_number)),
+                          ("LF_COST_MODE:", "ZERO_COST_ONLY"), ("TRACKING_ISSUE:", "")):
+        if [line[len(key):].strip() for line in lines[:pos] if line.startswith(key)] != [expected]:
+            return False
+    pins = {
+        ".github/workflows/saly-creative-order-create-pg17.yml":
+            "fc49641005e8875218ad5f7b0a9e79a20a0c6d00a7b7d3fb447dc4915fa1cbd1",
+        "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch":
+            "55129fda659b74776b4f612ffa872d1fc6fa35db548aca94186a271d0d26d8a9",
+    }
+    for path, digest in pins.items():
+        source = load_source(path)
+        accepted = digest if isinstance(digest,tuple) else (digest,)
+        if not source or hashlib.sha256(source.encode("utf-8")).hexdigest() not in accepted:
+            return False
+    return True
+
+
 def verified_native_bootstrap_failure(receiver,run,job):
     """Use positive pre-admission proof, never infer from missing logs."""
     if native_cancelled_before_runner_assignment(run,job):
@@ -2524,7 +2951,7 @@ def verified_native_bootstrap_failure(receiver,run,job):
     root=Path(__file__).resolve().parents[4]
     path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
     source=subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
-                          capture_output=True,text=True,timeout=30,check=False)
+                          capture_output=True,encoding="utf-8",timeout=30,check=False)
     if source.returncode!=0:
         return False
     logs=terminal_actions_job_log(receiver,job)
@@ -2533,11 +2960,13 @@ def verified_native_bootstrap_failure(receiver,run,job):
     decoded = logs.decode("utf-8","replace")
     def historical_source(path):
         fetched = subprocess.run(["git","show",run["head_sha"]+":"+path],cwd=root,
-                                 capture_output=True,text=True,timeout=30,check=False)
+                                 capture_output=True,encoding="utf-8",timeout=30,check=False)
         return fetched.stdout if fetched.returncode==0 else None
-    if not (native_setup_failure_before_admission(source.stdout,decoded)
-            or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)):
+    if not (native_setup_failure_before_admission(source.stdout,decoded,historical_source)
+            or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)
+            or native_tracking_bootstrap_failure(decoded,historical_source,run,job,receiver.pr_number)):
         return False
+    observe_bootstrap_failure(receiver,run,job,logs)
     print("LF_NATIVE_PRE_ADMISSION_SETUP_FAILURE="+compact({"run_id":run["id"],"job_id":job["id"],
           "head_sha":run["head_sha"],"terminal_log_sha256":hashlib.sha256(logs).hexdigest(),
           "admission_started":False,"attempts_charged":False}),flush=True)
@@ -2690,7 +3119,111 @@ def prior_runs_of_current_pr(runs,pr_created_at,current_run):
             and isinstance(r.get("created_at"),str) and r["created_at"]>=pr_created_at]
 
 
-def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correction=None):
+def ancestry_report(result,old,head):
+    """Validate the consumed compare fields before interpreting ancestry."""
+    helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
+    report=runpy.run_path(str(helper))["ValidationReport"](name="native-ancestry")
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    def check(field,ok,expected):
+        return report.check(field,ok,code,{"expected":expected,"action":"Reconcile the pinned GitHub comparison."})
+    data=result if check("response",type(result) is dict,"object") else {}
+    status=data.get("status")
+    behind=data.get("behind_by")
+    base=data.get("merge_base_commit")
+    sha=base.get("sha") if check("merge_base_commit",type(base) is dict,"object") else None
+    valid_status=check("status",type(status) is str and status in ("ahead","identical","behind","diverged"),
+                       "ahead, identical, behind or diverged")
+    valid_count=check("behind_by",type(behind) is int and behind>=0,"nonnegative JSON integer")
+    valid_sha=check("merge_base_commit.sha",type(sha) is str and re.fullmatch(r"[0-9a-f]{40}",sha),
+                    "full lowercase commit SHA")
+    if valid_status:
+        positive=status in ("ahead","identical")
+        if valid_count:
+            check("status/behind_by",(behind==0)==positive,"zero only for ahead or identical")
+        if valid_sha:
+            check("status/merge_base_commit.sha",(sha==old)==positive,"base SHA only for ahead or identical")
+        # Merge reconciliation can also compare a SHA with a symbolic ref.
+        if type(head) is str and re.fullmatch(r"[0-9a-f]{40}",head):
+            check("status/head",(head==old)==(status=="identical"),"identical iff both pins match")
+            if valid_sha and not positive:
+                check("status/head_base",(sha==head)==(status=="behind"),"HEAD is the base only when behind")
+    if report.passed and status in ("behind","diverged"):
+        report.check("ancestry",False,code,{"status":status,"action":"Reconcile divergent history without transferring authority."})
+    return report
+
+
+def read_ancestry(receiver,old):
+    identity=(receiver.repo,receiver.pr_number,receiver.head,receiver.run)
+    attempts=0
+    validation=None
+    def compare_get():
+        nonlocal attempts
+        require(identity==(receiver.repo,receiver.pr_number,receiver.head,receiver.run),"NATIVE_HEAD_CHANGED")
+        attempts+=1
+        return receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")
+    started=time.monotonic()
+    deadline=started+30
+    limit=native_wait_policy()["wait_limit"]
+    if limit is not None:
+        deadline=min(deadline,limit)
+    try:
+        result=bounded_native_read(receiver,deadline,compare_get,"NATIVE_ANCESTRY_READ")
+        require(time.monotonic()<deadline,"NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
+        require(identity==(receiver.repo,receiver.pr_number,receiver.head,receiver.run),"NATIVE_HEAD_CHANGED")
+        validation=ancestry_report(result,old,identity[2])
+        validation.raise_if_failed()
+        return result
+    except (RuntimeError,subprocess.TimeoutExpired,OSError,ValueError,AttributeError,TypeError) as exc:
+        if str(exc)=="SUPERSEDED_BY_MERGE":
+            raise
+        reason=str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__
+        # No admission, SQL cursor or archive yet. Keep the checkpoint in the
+        # terminal job log read by verified_native_bootstrap_failure. Never
+        # publish an unadmitted receipt as a recovery archive.
+        repo,pr,head,run=identity
+        planned=f"repos/{repo}/compare/{old}...{head}"
+        # Attribute the exception to the actual frame, never to a GET that
+        # was merely scheduled. Do not log raw responses or exception locals.
+        operation,failed="compare",planned
+        tb=exc.__traceback__
+        while tb:
+            if tb.tb_frame.f_code is getattr(require_current,"__code__",None):
+                operation,failed="head_current",f"repos/{repo}/pulls/{pr}"
+            if tb.tb_frame.f_code is getattr(merged_disposition,"__code__",None):
+                operation,failed="merged_disposition",None
+            tb=tb.tb_next
+        if reason=="NATIVE_RESPONSE_TIMEOUT_NONTERMINAL":
+            operation,failed="deadline",None
+        elif reason=="NATIVE_HEAD_CHANGED" or not attempts:
+            operation,failed="identity",None
+        checkpoint=failure_checkpoint(receiver,None,[],None,reason)
+        checkpoint.update(head_sha=head,run_id=run)
+        gate=checkpoint["exit_gate"]
+        gate["next_action"]="RECONCILE_LIVE_BINDING_OR_REENTER_AUTHORIZED_NATIVE_CARRIER"
+        if validation is not None and not validation.passed:
+            checkpoint["validation_report"]=validation.result()
+            kind="DIVERGENT_ANCESTRY" if validation.failures[0]["domain"]=="ancestry" else "INVALID_RESPONSE"
+        elif isinstance(exc,(ValueError,AttributeError,TypeError)):
+            kind="INVALID_RESPONSE"
+        elif operation in ("identity","deadline"):
+            kind=operation.upper()
+        else:
+            kind="TRANSPORT_FAILURE"
+        checkpoint["wait_readback"]={
+            "failure_kind":kind,
+            "binding":{"repository":repo,"pr_number":pr,"head_sha":head,"run_id":run,"base_sha":old},
+            "method":"GET","planned_path":planned,"path":failed,"failed_operation":operation,
+            "response_error":type(exc).__name__ if isinstance(exc,ValueError) else None,
+            "attempts":attempts,"elapsed_ms":round((time.monotonic()-started)*1000),
+            "deadline_monotonic":deadline,"carrier_wait_limit":limit,
+            "window_ms":max(0,round((deadline-started)*1000)),"automatic_retry":False,
+            "repair_attempts_charged":0,"remaining_repair_budget":None,
+            "next_action":gate["next_action"],"effect_authority":False,"terminal_response_allowed":False}
+        print("LF_NATIVE_PRE_ADMISSION_CHECKPOINT="+compact(checkpoint),flush=True)
+        raise
+
+
+def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correction=None,config_correction=None):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
     started=time.monotonic()
@@ -2760,9 +3293,9 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
                 and selected[0].get("head_sha")==run.get("head_sha")
                 and selected[0].get("run_id")==run["id"],code)
         old=run["head_sha"]
-        compare=receiver.gh(f"repos/{receiver.repo}/compare/{old}...{receiver.head}")
-        require(compare.get("status") in ("ahead","identical") and compare.get("behind_by")==0
-                and compare.get("merge_base_commit",{}).get("sha")==old,code)
+        # Keep this historical frame stable. read_ancestry now validates the
+        # full contract inside its checkpoint boundary before returning.
+        compare=read_ancestry(receiver,old)
         artifacts=all_rows(f"{root}/runs/{run['id']}/artifacts?per_page=100","artifacts")
         found=[a for a in artifacts if a.get("name")=="lf-native-issue-receiver-receipt"]
         if not found:
@@ -2788,12 +3321,23 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
         try:
             prior=helper["read_recovery_archive"](downloaded.stdout,found[0],run,mandate)
         except (ValueError,KeyError,TypeError,OSError) as exc:
-            if tracking_correction is None or channel!="native" or selected[0].get("conclusion")!="failure":
+            source=tracking_correction
+            declared=None
+            if (config_correction is not None and str(run["id"])==config_correction["source_run_id"]
+                    and found[0].get("digest")==config_correction["archive_digest"]):
+                source={**mandate,"mandate_sha256":config_correction["source_mandate_sha256"]}
+                declared=config_correction
+            if source is None or channel!="native" or selected[0].get("conclusion")!="failure":
                 raise RuntimeError(code) from exc
             try:
                 original=helper["read_recovery_archive"](downloaded.stdout,found[0],run,
-                    tracking_correction,include_receipt=True)
-                prior=qualify_tracking_transport_correction(original,mandate)
+                    source,include_receipt=True)
+                prior=qualify_tracking_transport_correction(original,mandate,config_correction=declared)
+                if declared is not None:
+                    print("LF_NATIVE_ZERO_USE_CONFIG_RECONCILED="+compact({
+                        "source_run_id":prior["source_run_id"],"archive_digest":prior["archive_digest"],
+                        "correction":prior["tracking_transport_correction"],"attempts_used":prior["proof"]["attempts_used"],
+                        "historical_approvals_transfer":False,"effect_authority":False}),flush=True)
             except (ValueError,KeyError,TypeError,OSError,RuntimeError) as correction_exc:
                 raise RuntimeError(code) from correction_exc
         again=receiver.gh(f"{root}/runs/{run['id']}")
@@ -2802,6 +3346,10 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
         require(again.get("head_sha")==old and again.get("run_attempt")==1
                 and again.get("status")=="completed" and recovery_channel(again)==channel,code)
         archives.append(prior)
+    if config_correction is not None:
+        require(any(a.get("tracking_transport_correction",{}).get("reason")=="NATIVE_MANDATE_CONFIG_ZERO_USE_CORRECTION"
+                    and a.get("source_run_id")==config_correction["source_run_id"]
+                    and a.get("archive_digest")==config_correction["archive_digest"] for a in archives),code)
     result=consolidate_recovery_archives(archives,initial)
     print("LF_NATIVE_HISTORY_TIMING="+compact({
         "eligible_runs":len(older),"verified_archives":len(archives),
@@ -2961,7 +3509,12 @@ def bind_prior_recovery(receiver,eid,mandate,prior):
           (NOT (:'prior'::jsonb ? 'program_transfer')
            AND (:'prior'::jsonb)#>'{tracking_transport_correction,target_mandate}'=e.manifest->'direct_mandate'
            AND (:'prior'::jsonb)#>'{tracking_transport_correction,source_mandate}'=(:'prior'::jsonb)#>'{proof,mandate}'
-           AND (:'prior'::jsonb)#>>'{tracking_transport_correction,reason}'='NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED'
+           AND ((:'prior'::jsonb)#>>'{tracking_transport_correction,reason}'='NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED'
+             OR ((:'prior'::jsonb)#>>'{tracking_transport_correction,reason}'='NATIVE_MANDATE_CONFIG_ZERO_USE_CORRECTION'
+               AND (((:'prior'::jsonb)#>'{proof,mandate}')-'mandate_sha256'::text)=((e.manifest->'direct_mandate')-'mandate_sha256'::text)
+               AND (:'prior'::jsonb)#>>'{proof,mandate,mandate_sha256}'<>e.manifest#>>'{direct_mandate,mandate_sha256}'
+               AND (:'prior'::jsonb)#>'{tracking_transport_correction,source_run_id}'=(:'prior'::jsonb)->'source_run_id'
+               AND (:'prior'::jsonb)#>'{tracking_transport_correction,archive_digest}'=(:'prior'::jsonb)->'archive_digest'))
            AND (:'prior'::jsonb)#>'{tracking_transport_correction,effect_authority}'='false'::jsonb
            AND (:'prior'::jsonb)#>'{proof,attempts_used}'='0'::jsonb
            AND (:'prior'::jsonb)#>'{proof,last_failures}'='{}'::jsonb
@@ -3099,14 +3652,19 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
           OR (NOT (p.pin_payload ? 'program_transfer')
               AND p.pin_payload#>'{tracking_transport_correction,target_mandate}'=e.manifest->'direct_mandate'
               AND p.pin_payload#>'{tracking_transport_correction,source_mandate}'=p.pin_payload#>'{proof,mandate}'
-              AND p.pin_payload#>>'{tracking_transport_correction,reason}'='NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED'
+              AND ((p.pin_payload#>>'{tracking_transport_correction,reason}'='NATIVE_TRACKING_ISSUE_NOT_AUTHORIZED'
+                     AND p.pin_payload#>>'{proof,mandate,tracking_issue}'<>e.manifest#>>'{direct_mandate,tracking_issue}')
+                   OR (p.pin_payload#>>'{tracking_transport_correction,reason}'='NATIVE_MANDATE_CONFIG_ZERO_USE_CORRECTION'
+                     AND p.pin_payload#>>'{proof,mandate,tracking_issue}'=e.manifest#>>'{direct_mandate,tracking_issue}'
+                     AND p.pin_payload#>>'{proof,mandate,mandate_sha256}'<>e.manifest#>>'{direct_mandate,mandate_sha256}'
+                     AND p.pin_payload#>'{tracking_transport_correction,source_run_id}'=p.pin_payload->'source_run_id'
+                     AND p.pin_payload#>'{tracking_transport_correction,archive_digest}'=p.pin_payload->'archive_digest'))
               AND p.pin_payload#>'{tracking_transport_correction,effect_authority}'='false'::jsonb
               AND p.pin_payload#>'{proof,attempts_used}'='0'::jsonb
               AND p.pin_payload#>'{proof,last_failures}'='{}'::jsonb
               AND p.pin_payload#>'{proof,prior_archive_digest}'='null'::jsonb
               AND ((p.pin_payload#>'{proof,mandate}')-'tracking_issue'::text-'mandate_sha256'::text)
-                  =((e.manifest->'direct_mandate')-'tracking_issue'::text-'mandate_sha256'::text)
-              AND p.pin_payload#>>'{proof,mandate,tracking_issue}'<>e.manifest#>>'{direct_mandate,tracking_issue}')
+                  =((e.manifest->'direct_mandate')-'tracking_issue'::text-'mandate_sha256'::text))
           OR (p.pin_payload#>'{program_transfer,target_mandate}'=e.manifest->'direct_mandate'
             AND p.pin_payload#>'{program_transfer,program_binding}'=e.manifest->'native_program_binding'
             AND p.pin_payload#>'{program_transfer,effect_authority}'='false'::jsonb
@@ -3170,20 +3728,29 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
       'prior_verified',(SELECT count(*) FROM prior WHERE verified IS TRUE),
       'prior_recovery',(SELECT payload FROM prior WHERE verified IS TRUE LIMIT 1)) FROM repair;""",
       eid,"",child=child,run_id=receiver.run)
-    require(isinstance(rb,dict) and rb.get("scope_count")== (2 if prior_child is not None else 1)
+    helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
+    report=runpy.run_path(str(helper))["ValidationReport"](name="native-recovery-attempts")
+    report.check("local",isinstance(rb,dict) and rb.get("scope_count")== (2 if prior_child is not None else 1)
             and type(rb.get("total")) is int and rb.get("verified")==rb["total"]
             and type(rb.get("attempts_used")) is int and type(rb.get("rejudges")) is int
             and rb["attempts_used"]>=0 and rb["rejudges"]>=0
             and rb["attempts_used"]+rb["rejudges"]==rb["total"],
-            "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED")
-    prior_count=rb.get("prior_count",0)
-    previous=rb.get("prior_recovery")
-    require(type(prior_count) is int and prior_count in (0,1)
-            and rb.get("prior_verified",0)==prior_count
-            and (prior_count==0)==(previous is None),
-            "ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+            "NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED",
+            {"action":"Verify the admitted scope, repair pins and rejudge totals."})
+    if isinstance(rb,dict):
+        prior_count=rb.get("prior_count",0)
+        previous=rb.get("prior_recovery")
+        report.check("prior",type(prior_count) is int and prior_count in (0,1)
+                and rb.get("prior_verified",0)==prior_count
+                and (prior_count==0)==(previous is None),
+                "ARTIFACT_CARRIER_SCOPE_UNATTESTED",
+                {"action":"Reconcile the verified predecessor count and receipt."})
+    report.raise_if_failed()
     inherited=previous["proof"]["attempts_used"] if previous else 0
-    require(type(inherited) is int and 0<=inherited<=3,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+    report.check("inherited",type(inherited) is int and 0<=inherited<=3,
+                 "ARTIFACT_CARRIER_SCOPE_UNATTESTED",
+                 {"action":"Recover the original verified attempt count without resetting it."})
+    report.raise_if_failed()
     rb["inherited_attempts_used"]=inherited
     return rb if details else rb["attempts_used"]+inherited
 
@@ -3209,6 +3776,19 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         # the existing checkpoint boundary, so a failure leaves a recovery receipt.
         if before_dispatch is not None:
             before_dispatch()
+        d06_ci=None
+        # Additive P3 candidate binding. The policy and exact admitted operation
+        # determine whether CI is applicable; legacy work without the candidate
+        # source retains its original gate. No production path is installed.
+        ci_module=init["modular_configuration"]["snapshot"]["policy_payload"]["modules"].get("ci")
+        candidate=Path(__file__).resolve().parents[2]/"transversal_assets/d06_live_ci.py"
+        if candidate.is_file() and isinstance(ci_module,dict) and ci_module.get("activation")!="DISABLED":
+            d06_ci=runpy.run_path(str(candidate))["consume_live_ci"](receiver,eid,init,native_wait_policy())
+            if d06_ci["receipt"].get("decision") not in ("LEGACY","PERMITIR"):
+                error=RuntimeError("D06_CI_CONTINUATION_REQUIRED:"+compact(d06_ci["receipt"]))
+                error.wait_evidence={"next_action":(d06_ci["receipt"].get("wait") or {}).get("next_action")
+                    or "RECOVER_AUTHORIZED_CONTINUATION","d06_ci":d06_ci}
+                raise error
         while offer["state"]=="OPEN":
             o=offer["offer"]; did=o["dispatch_id"]; cursor=o["cursor_step"]
             binding={"execution_id":eid,"dispatch_id":did,"cursor_step":cursor,"head_sha":receiver.head,
@@ -3259,6 +3839,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 evidence={"native_judgment":ans,"native_receipt":{"dispatch_id":did,"lease_fence":bind["lease_fence"],
                     "contract_pin_sha256":bind["contract_pin_sha256"],"dispatch_claim_sha256":bind["dispatch_claim_sha256"],
                     "response_ref":ref,"judgment_sha256":digest,"native_owner_verified":True,"independence_attested":False}}
+                if d06_ci is not None:
+                    evidence["d06_ci_receipts"]=d06_ci["records"]
                 if "repair_receipt" in answer:
                     require(answer["repair_receipt"]["corrected_judgment_sha256"]==digest,
                             "NATIVE_REPAIR_CORRECTED_DIGEST_MISMATCH")
@@ -3283,6 +3865,10 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
                 print("NATIVE_PG17_CONSUMED="+compact(settled),flush=True)
                 history[-1].update({"native_response_ref":ref,"receipt":settled})
                 if settled["state"]=="CONSUMED":
+                    if d06_ci is not None:
+                        read=receiver.sql("SELECT evidence_payload->'d06_ci_receipts' FROM public.lf_operation_execution_steps WHERE execution_id=:'eid' AND step_id=:'cursor';",eid,cursor)
+                        require(read==d06_ci["records"],"D06_CI_LEASED_RECORDER_READBACK_MISMATCH")
+                        history[-1]["d06_ci_recorder_readback"]=read
                     if "repair_receipt" in answer:
                         proof=answer["repair_receipt"].get("recovery_evidence")
                         if isinstance(proof,dict):
@@ -3327,6 +3913,8 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
          "admission":init["admission"],"modular_configuration":snapshot,"head_sha":receiver.head,"run_id":receiver.run,
          "independent_judge_attested":False,"official_edge_oidc_attested":False,"effect_authority":False,
          "production_write":False,"paid_model_api_calls":0,"schema_projection":True}
+        if d06_ci is not None:
+            receipt["d06_ci"]=d06_ci
         continuity=recovery_continuity_checkpoint(receiver,eid,history,prior_child,init)
         if continuity is not None:
             receipt["recovery_continuity"]=continuity
@@ -3432,6 +4020,19 @@ def _run(receiver,native_dispatch):
                 and "program" not in config and "parent_steps" not in config,
                 "NATIVE_OPERATION_CONFIG_INVALID")
         tracking_correction=direct_mandate_identity(receiver,config,tracking_issue=old_issue)
+    config_correction=config.get("mandate_config_correction")
+    if "mandate_config_correction" in config:
+        require(isinstance(config_correction,dict)
+                and set(config_correction)=={"source_mandate_sha256","target_mandate_sha256","source_run_id","archive_digest"}
+                and all(isinstance(v,str) for v in config_correction.values())
+                and re.fullmatch(r"[a-f0-9]{64}",config_correction["source_mandate_sha256"])
+                and config_correction["target_mandate_sha256"]==mandate["mandate_sha256"]
+                and config_correction["source_mandate_sha256"]!=mandate["mandate_sha256"]
+                and re.fullmatch(r"[1-9][0-9]*",config_correction["source_run_id"])
+                and re.fullmatch(r"sha256:[a-f0-9]{64}",config_correction["archive_digest"])
+                and tracking_correction is None and not any(k in config for k in ("program","predecessors","parent_steps"))
+                and all(isinstance(s,dict) and s.get("kind","EVALUATE")=="EVALUATE" for s in steps),
+                "NATIVE_OPERATION_CONFIG_INVALID")
     local_mandate=mandate
     # Generic staged-program successor admission (no-op without "program").
     # Read-only verification now; consumption is recorded only once the local
@@ -3477,10 +4078,12 @@ def _run(receiver,native_dispatch):
         elif tracking_correction is not None:
             prior=previous_recovery_receipt(receiver,mandate,tracking_correction=tracking_correction)
             require(prior is not None,"ARTIFACT_CARRIER_SCOPE_UNATTESTED")
+        elif config_correction is not None:
+            prior=previous_recovery_receipt(receiver,mandate,config_correction=config_correction)
         else:
             prior=previous_recovery_receipt(receiver,mandate)
     else:
-        require(tracking_correction is None and (program is None or not program["predecessors"]),
+        require(config_correction is None and tracking_correction is None and (program is None or not program["predecessors"]),
                 "NATIVE_REPAIR_AUTHORITY_UNVERIFIED")
         # The existing single switch preserves the old carrier without any
         # new archive read or inherited retry authority.

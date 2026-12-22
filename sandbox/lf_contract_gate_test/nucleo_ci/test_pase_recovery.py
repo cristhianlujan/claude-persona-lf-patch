@@ -19,7 +19,124 @@ import run_pg17 as replay
 
 m=p.m
 
+class CreatorRegistryReplay(unittest.TestCase):
+    def test_shared_pg17_and_standalone_rollback(self):
+        import os
+        from contextlib import redirect_stdout
+        base, head = (os.getenv("LF_RECOVERY_TEST_" + key) for key in ("BASE", "HEAD"))
+        if base and head:
+            paths = replay.git("diff", "--name-only", base, head).splitlines()
+            if not any(str(Path(src).relative_to(replay.ROOT)) in paths
+                       for src in (replay.__file__, __file__)):
+                self.skipTest("Creator registry runner and test unchanged")
+        paths = [str(path.relative_to(replay.ROOT)) for piece in ("r02", "r03", "r04")
+                 for path in replay.MIG.glob("*_lf_creator_flexible_" + piece + "_v1.sql")]
+        self.assertEqual(len(paths), 3)
+        def evidence(buffer):
+            return sorted(line for line in buffer.getvalue().splitlines()
+                          if line.startswith(("R02_CREATOR_FLEXIBLE_", "R03_CREATOR_FLEXIBLE_",
+                                              "R04_CREATOR_FLEXIBLE_")))
+        shared, previous, restored = io.StringIO(), io.StringIO(), io.StringIO()
+        with patch.object(replay, "_creator_registry_pg17", wraps=replay._creator_registry_pg17) as execute:
+            replay.run_creator_registry_checks([])
+            self.assertEqual(execute.call_count, 0)
+            with redirect_stdout(shared):
+                replay.run_creator_registry_checks(paths)
+            self.assertEqual(execute.call_count, 1, shared.getvalue()[-1200:])
+            # Restore lot 1: one R02/R03 suite, standalone R04 on a fresh PG17.
+            with redirect_stdout(previous):
+                replay.run_creator_registry_checks(paths[:2])
+                replay.run_creator_flexible_r04(paths)
+            self.assertEqual(execute.call_count, 3)
+            with redirect_stdout(restored), patch.object(replay, "_creator_changed_paths", return_value=paths):
+                replay.run_creator_flexible_r02()
+                replay.run_creator_flexible_r03()
+                replay.run_creator_flexible_r04()
+            self.assertEqual(execute.call_count, 6)
+        self.assertEqual(len(evidence(shared)), 3)
+        self.assertEqual(evidence(shared), evidence(previous))
+        self.assertEqual(evidence(shared), evidence(restored))
+        print("F12_PG17 shared=1 rollback=2 standalone=3 unrelated=0", *evidence(shared), flush=True)
+
+
 class PaseRecovery(unittest.TestCase):
+    def test_tracking_subprocess_pre_admission(self):
+        # Disposable metadata; source is read from the reviewed checkout.
+        head="a"*40
+        run=dict(id=12,run_attempt=1,head_sha=head,event="pull_request",status="completed",
+                 path=".github/workflows/saly-creative-order-create-pg17.yml",conclusion="failure")
+        job=dict(id=23,run_id=12,head_sha=head,run_attempt=1,status="completed",conclusion="failure",
+                 name="LF Harness isolated active native issue receiver",
+                 steps=[dict(name="Actual main and active issue polling with real local dispatch claim",
+                             conclusion="failure")])
+        trace=f"""LF_COST_MODE: ZERO_COST_ONLY
+TRACKING_ISSUE:
+ACTIVE_PR: 7
+HEAD_SHA: {head}
+##[endgroup]
+Traceback (most recent call last):
+  File "<stdin>", line 3, in <module>
+  File "scripts/lf_profile_native_resume.py", line 2180, in from_environment
+    return cls()
+  File "scripts/lf_profile_native_resume.py", line 2225, in __init__
+    raise ValueError("NATIVE_ISSUE_EVENT_BINDING_INVALID") from None
+ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
+##[error]Process completed with exit code 1.
+"""
+        read=lambda path:(p.ROOT/path).read_text(encoding="utf-8")
+        check=m["native_tracking_bootstrap_failure"]
+        self.assertTrue(check(trace,read,run,job,7))
+        for bad in ("",trace+trace,trace.replace("2180","2199"),trace.replace("2225","2244"),trace.replace("HEAD_SHA","OTHER"),
+                    trace.replace("TRACKING_ISSUE:","TRACKING_ISSUE: 4"),
+                    trace.replace("return cls()","return other()"),trace.replace("exit code 1","exit code 0"),
+                    trace.replace("ValueError:","RuntimeError:"),trace.split("##[error]")[0]):
+            self.assertFalse(check(bad,read,run,job,7))
+        for marker in ("NATIVE_PG17_ADMISSION_OPEN","NATIVE_PG17_CLAIMED","NATIVE_PG17_CONSUMED",
+                       "LF_RECOVERY_INCIDENT","LF_NATIVE_PROGRAM_STAGE_ADMITTED","NATIVE_OPERATIONAL_PUBLISHED"):
+            self.assertFalse(check(trace+marker+"={}\n",read,run,job,7))
+        for changes in (dict(head_sha="b"*40),dict(run_attempt=2),dict(run_id=42),
+                        dict(status="in_progress"),dict(conclusion="cancelled"),dict(name="other")):
+            self.assertFalse(check(trace,read,run,{**job,**changes},7))
+        self.assertFalse(check(trace,read,run,job,8))
+        self.assertFalse(check(trace,read,dict(run,event="push"),job,7))
+        self.assertFalse(check(trace,lambda path:None,run,job,7))
+        for changed in (run["path"],"scripts/lf_profile_native_resume.py",
+                        "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_resume_candidate.patch"):
+            self.assertFalse(check(trace,lambda path:read(path)+(" " if path==changed else ""),run,job,7))
+
+        # Exercise the actual absent-archive path. Only I/O and the D07 observer are isolated.
+        receiver=SimpleNamespace(repo="fixture/repo",branch="test",head="b"*40,run="13",pr_number=7)
+        run.update(created_at="2026-01-01",pull_requests=[{"number":7}],head_repository={"full_name":receiver.repo})
+        def gh(path,*args):
+            if path.endswith("/runs/13"):
+                return dict(run,id=13,head_sha=receiver.head,head_branch=receiver.branch)
+            if path.endswith("/pulls/7"):
+                return dict(number=7,created_at="2025-01-01")
+            if "/compare/" in path:
+                return dict(status="ahead",behind_by=0,merge_base_commit={"sha":head})
+            for key,segment,rows in (("workflow_runs","runs?",[run]),("jobs","jobs?",[job]),("artifacts","artifacts?",[])):
+                if segment in path:
+                    return [{key:rows,"total_count":len(rows)}]
+            raise AssertionError(path)
+        receiver.gh=gh
+        def git(args,**kwargs):
+            self.assertEqual(args[:2],["git","show"])
+            self.assertTrue(args[2].startswith(head+":"))
+            return SimpleNamespace(returncode=0,stdout=read(args[2].split(":",1)[1]))
+        prior={"archive_digest":"sha256:"+"1"*64,"proof":{"attempts_used":2}}
+        history=m["previous_recovery_receipt"]
+        seen=[]
+        with patch.object(subprocess,"run",side_effect=git), patch.dict(history.__globals__,{
+                "observe_bootstrap_failure":lambda *args:seen.append(args[1]["id"]),
+                "terminal_actions_job_log":lambda *args:trace.encode()}):
+            self.assertIs(history(receiver,{},initial=prior),prior)
+            self.assertEqual(prior["proof"]["attempts_used"],2)
+            self.assertEqual(seen,[12])
+            with patch.dict(history.__globals__,{"terminal_actions_job_log":lambda *args:None}):
+                with self.assertRaisesRegex(RuntimeError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                    history(receiver,{},initial=prior)
+        print("LF_TRACKING_BOOTSTRAP_PASS prior_attempts=2 archive_preserved=true")
+
     def carrier(self,root,run,head,mandate):
         name="lf-recovery-probe-"+uuid.uuid4().hex
         subprocess.run(["docker","run","-d","--network","none","--name",name,
@@ -571,6 +688,32 @@ class PaseRecovery(unittest.TestCase):
             target_cfg={**cfg,"program":{**cfg["program"],"stage_id":"external","closes_stage":False},
                         "predecessors":[{"exit_comment_id":1,"receipt_sha256":receipt_sha}]}
             target_mandate=m["direct_mandate_identity"](second,target_cfg)
+            # INV: malformed declarations fail before any external read or reservation.
+            malformed={**target_cfg,"program":{**target_cfg["program"],"plan_ref":"x","plan_sha256":"bad"},
+                       "predecessors":target_cfg["predecessors"]+[{"exit_comment_id":1,"receipt_sha256":"bad"}]}
+            with patch.object(second,"gh",side_effect=AssertionError("unexpected read")):
+                with self.assertRaisesRegex(RuntimeError,"^PROGRAM_SPEC_INVALID$") as failure:
+                    api["verify_program_stage"](second,malformed,target_mandate)
+            errors=failure.exception.failures
+            self.assertEqual([e["domain"] for e in errors],
+                             ["plan_ref","plan_sha256","predecessors.1.unique","predecessors.1.receipt_sha256"])
+            self.assertTrue(all(e["detail"]["action"] for e in errors))
+            self.assertEqual(len(rows),1)
+            # Check the pinned plan itself independently from the declaration.
+            bad_plan=json.dumps({"stages":[{"id":"origin","depends_on":[]},
+                {"id":"origin","depends_on":[{},"missing"]}]}).encode()
+            bad_spec={**api["program_spec"](target_cfg),"plan_sha256":hashlib.sha256(bad_plan).hexdigest()}
+            bad_file={"type":"file","encoding":"base64","content":base64.b64encode(bad_plan).decode()}
+            with patch.object(second,"gh",return_value=bad_file) as fetch:
+                with self.assertRaisesRegex(RuntimeError,"^PROGRAM_PLAN_INVALID$") as plan_error:
+                    api["load_plan"](second,bad_spec)
+                fetch.assert_called_once()
+            findings=plan_error.exception.failures
+            self.assertEqual([f["domain"] for f in findings],
+                ["stages.1.id","stages.1.depends_on.0","stages.1.depends_on.1","stage_id"])
+            self.assertEqual(findings[-1]["code"],"PROGRAM_STAGE_UNKNOWN")
+            self.assertTrue(all(f["detail"]["action"] for f in findings))
+            self.assertEqual(len(rows),1)
             program2=api["verify_program_stage"](second,target_cfg,target_mandate)
             prior=helper["read_program_recovery_archive"](raw,art,run,exit_material,
                 program2["predecessors"][0],m["admitted_program_binding"](program2),target_mandate)
@@ -593,8 +736,99 @@ class PaseRecovery(unittest.TestCase):
             self.assertFalse(read["material"]["effect_authority"])
             self.assertEqual(len(rows),2)
             self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),2)
+            # Two authenticated exits from one producer cannot cover a missing dependency.
+            duplicate={**program2["_spec"],"predecessors":[target_cfg["predecessors"][0],
+                       {"exit_comment_id":3,"receipt_sha256":receipt_sha}]}
+            join={"external":{"depends_on":["origin","other"]}}
+            def verify_join(module):
+                with patch.object(second,"gh",side_effect=[rows[0],{**rows[0],"id":3}]):
+                    with self.assertRaisesRegex(RuntimeError,"^PROGRAM_PREDECESSOR_DUPLICATE_PRODUCER$") as rejected:
+                        module["verify_predecessors"](second,duplicate,join,program2["_identity"])
+                return rejected.exception
+            join_errors=verify_join(api).failures
+            self.assertEqual([e["code"] for e in join_errors],
+                ["PROGRAM_PREDECESSOR_DUPLICATE_PRODUCER","PROGRAM_PREDECESSOR_REQUIRED"])
+            self.assertTrue(all(e["detail"]["action"] for e in join_errors))
+            # Replay the previous declaration reader from PASE's trusted base on this same PG17 admission.
+            import os
+            base=os.environ.get("LF_RECOVERY_TEST_BASE")
+            if base:
+                runtime=(p.RUNTIME/"runner.py").relative_to(p.ROOT)
+                if str(runtime) in replay.git("diff","--name-only",base,head).splitlines():
+                    ledger=m["recovery_attempts_readback"]
+                    live=ledger(second,eid,[],details=True)
+                    broken={**live,"scope_count":0,"prior_verified":0}
+                    with patch.object(second,"sql",return_value=broken) as query:
+                        with self.assertRaisesRegex(RuntimeError,"^NATIVE_PROJECTION_PARENT_SCOPE_UNVERIFIED$") as failure:
+                            ledger(second,eid,[])
+                        query.assert_called_once()
+                    self.assertEqual([f["domain"] for f in failure.exception.failures],["local","prior"])
+                    self.assertTrue(all(f["detail"]["action"] for f in failure.exception.failures))
+                    baseline=root/runtime
+                    baseline.parent.mkdir(parents=True,exist_ok=True)
+                    baseline.write_text(replay.git("show",f"{base}:{runtime}"),encoding="utf-8")
+                    common=Path("sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py")
+                    (root/common).parent.mkdir(parents=True,exist_ok=True)
+                    (root/common).write_text(replay.git("show",f"{base}:{common}"),encoding="utf-8")
+                    restored=runpy.run_path(str(baseline))["recovery_attempts_readback"]
+                    self.assertEqual(restored(second,eid,[],details=True),live)
+                    self.assertEqual(restored(second,eid,[]),2)
+                    self.assertEqual(len(rows),2)
+                    print("F12_ATTEMPTS_PG17 failures=2 reads=1 rollback=BASE inherited=2",flush=True)
+                relative=(p.RUNTIME/"program_continuity.py").relative_to(p.ROOT)
+                if str(relative) in replay.git("diff","--name-only",base,head).splitlines():
+                    previous=root/relative
+                    previous.parent.mkdir(parents=True,exist_ok=True)
+                    previous.write_text(replay.git("show",f"{base}:{relative}"),encoding="utf-8")
+                    common=Path("sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py")
+                    (root/common).parent.mkdir(parents=True,exist_ok=True)
+                    (root/common).write_text(replay.git("show",f"{base}:{common}"),encoding="utf-8")
+                    old=runpy.run_path(str(previous))
+                    verify_join(old)
+                    with self.assertRaisesRegex(RuntimeError,"^PROGRAM_SPEC_INVALID$"):
+                        old["program_spec"](malformed)
+                    with patch.object(second,"gh",return_value=bad_file):
+                        with self.assertRaisesRegex(RuntimeError,"^PROGRAM_PLAN_INVALID$"):
+                            old["load_plan"](second,bad_spec)
+                    restored=old["verify_program_stage"](second,target_cfg,target_mandate)
+                    self.assertEqual(restored,program2)
+                    self.assertEqual(old["claim_program_stage"](second,restored),claimed)
+                    self.assertEqual(len(rows),2)
+                    self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),2)
+                    print("F12_JOIN_PG17 failures=2 rollback=BASE admission=2 inherited=2",flush=True)
+                    print("F12_INV_PLAN_PG17 failures=4 reads=1 rollback=BASE admission=2 inherited=2",flush=True)
+                    print("F12_INV_PG17 failures=4 rollback=BASE admission=2 inherited=2",flush=True)
             port=p.Factory(second,eid,init,step,consumer,replay.psql,output,root)
+            # Race two real PG sessions for the last inherited reservation.
+            # Hold the winner open after INSERT so the other sees the
+            # uncommitted window. Reuse the exact SQL supplied by the port.
+            original_sql=second.sql
+            contested=[]
+            def race_last(sql,*args,**kwargs):
+                if kwargs.get("key")!="native-external-repair:3" or "INSERT INTO" not in sql:
+                    return original_sql(sql,*args,**kwargs)
+                from concurrent.futures import ThreadPoolExecutor
+                marker="p5b_"+uuid.uuid4().hex
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    held=sql.removesuffix("COMMIT;")+"SELECT pg_sleep(1); COMMIT;"
+                    first=pool.submit(original_sql,"SET application_name='"+marker+"';"+held,*args,**kwargs)
+                    deadline=time.monotonic()+3
+                    while not original_sql("SELECT to_jsonb(EXISTS(SELECT FROM pg_stat_activity WHERE application_name='"+
+                                           marker+"' AND wait_event='PgSleep'));"):
+                        if first.done() or time.monotonic()>deadline:
+                            self.fail("Repetir con dos sesiones PG17 solapadas y revisar la reserva inicial.")
+                        time.sleep(.02)
+                    other=pool.submit(original_sql,sql,*args,**kwargs)
+                    winner,loser=first.result(),other.result()
+                copies=original_sql("""SELECT to_jsonb(count(*)) FROM private.lf_execution_pins_v1
+                    WHERE execution_id=:'eid' AND pin_key='native-external-repair:3';""",eid)
+                self.assertEqual((bool(winner),bool(loser),copies),(True,False,1))
+                contested.append(copies)
+                return winner
+            second.sql=race_last
             three=repair(db2,port,"SELECT wrong_c FROM (VALUES (9)) AS declared(required_c);\n","REVALIDATED")
+            second.sql=original_sql
+            self.assertEqual(contested,[1])
             self.assertEqual(three["reservation"]["attempts_used"],3)
             self.assertTrue(port.adapter.continued)
             self.assertEqual(three["revalidation"]["outcome"],"PASS")
@@ -611,6 +845,27 @@ class PaseRecovery(unittest.TestCase):
             # Actual read-only PASE event cannot skip program admission.
             with self.assertRaisesRegex(RuntimeError,"PASE_PROGRAM_SUCCESSOR_ADMISSION_ROUTE_REQUIRED"):
                 p.open_carrier(second,target_cfg,consumer)
+            # PG17 round-trip of the existing program input: ordinary recovery must never take it.
+            sql=r"""\set QUIET 1
+BEGIN;
+CREATE TEMP VIEW pase_declaration AS SELECT :'cfg'::jsonb AS cfg;
+SAVEPOINT valid_program;
+CREATE OR REPLACE TEMP VIEW pase_declaration AS
+ SELECT jsonb_set(jsonb_set(:'cfg'::jsonb,'{scope}','"invalid"'),'{steps,0,kind}','"invalid"') AS cfg;
+SELECT cfg FROM pase_declaration;
+ROLLBACK TO valid_program;
+SELECT cfg FROM pase_declaration;
+ROLLBACK;"""
+            saved=replay.psql(db2,sql.replace(":'cfg'",replay.sql_literal(json.dumps(target_cfg))))
+            damaged,restored_cfg=map(json.loads,saved.stdout.splitlines())
+            for declaration,expected_domains in ((damaged,["route","scope","kind"]),(restored_cfg,["route"])):
+                with self.assertRaisesRegex(RuntimeError,"^PASE_PROGRAM_SUCCESSOR_ADMISSION_ROUTE_REQUIRED$") as stopped:
+                    p.open_carrier(second,declaration,consumer)
+                self.assertEqual([x["domain"] for x in stopped.exception.failures],expected_domains)
+            self.assertEqual(restored_cfg,target_cfg)
+            self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),3)
+            self.assertEqual(len(rows),2)
+            print("F12_PASE_ADMISSION_PG17 failures=3 rollback=identical route=preserved attempts=3",flush=True)
             print("LF_PROGRAM_D07_EXTERNAL_PASE_PG17=2_INHERITED; THIRD_REVALIDATED; FOURTH_REFUSED; UNIQUE_ADMISSION_FIXTURE; NO_GLOBAL_CLOSURE",flush=True)
 
 

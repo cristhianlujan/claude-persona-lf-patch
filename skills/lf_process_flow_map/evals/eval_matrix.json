@@ -1,0 +1,35 @@
+[
+  {
+    "id": "source-snapshot",
+    "expected": "MAP_READY_WITH_FINDINGS",
+    "oracle": "all screened rows and transitions preserved; no production claim; separate actual readback only"
+  },
+  {
+    "id": "saly",
+    "expected": "BLOCKED_SCOPE"
+  },
+  {
+    "id": "mutation-request",
+    "expected": "BLOCKED_SCOPE"
+  },
+  {
+    "id": "missing-digest",
+    "expected": "NEEDS_SOURCE_CONTEXT"
+  },
+  {
+    "id": "duplicate-edge",
+    "expected": "RETURN_TO_WORKER"
+  },
+  {
+    "id": "wrong-entity",
+    "expected": "RETURN_TO_WORKER"
+  },
+  {
+    "id": "unknown-owner",
+    "expected": "NOT_DOCUMENTED"
+  },
+  {
+    "id": "control-preservation",
+    "expected": "exact bool equality"
+  }
+]

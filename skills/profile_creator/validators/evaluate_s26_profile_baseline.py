@@ -53,8 +53,74 @@ def _declares_callable(path: Path, callable_name: object) -> bool:
 _SKILL_SCHEMA_REF_RE = re.compile(r"schemas/([A-Za-z0-9_.-]+\.schema\.json)")
 
 
+def _pack_schema_authority(root: Path, files: list[str]) -> dict[str, Any] | None:
+    """Corroborate a declared inventory, never select a runtime mode or run pack code."""
+    def read(rel: str) -> str:
+        path = root / rel
+        if path.resolve() != root.resolve() / rel or not path.is_file():
+            raise ValueError(rel)
+        return path.read_text(encoding="utf-8")
+
+    def inventory(items: list[str]) -> bool:
+        if not isinstance(items, list) or not all(isinstance(p, str) for p in items):
+            return False
+        return (sorted(p for p in items if p.endswith(".schema.json")) == paths
+                and {"SKILL.md", "contracts/main_contract.md", "validators/validate_pack.py"} <= set(items))
+
+    paths = ["schemas/" + name for name in files]
+    try:
+        manifest = json.loads(read("manifest.json"))
+        if (manifest.get("schema_version") != "lf-profile-pack-manifest/v1"
+                or manifest.get("profile_slug") != root.name or not inventory(manifest.get("files"))):
+            return None
+        tree = ast.parse(read("validators/validate_pack.py"))
+        literals = {}
+        for name in ("REQUIRED", "STATUSES"):
+            writes = [n for n in ast.walk(tree) if isinstance(n, ast.Name)
+                      and isinstance(n.ctx, ast.Store) and n.id == name]
+            if len(writes) != 1:
+                return None
+            assignment = next(n for n in tree.body if isinstance(n, ast.Assign) and n.targets == writes)
+            literals[name] = ast.literal_eval(assignment.value)
+        if not inventory(literals["REQUIRED"]):
+            return None
+        statuses = literals["STATUSES"]
+        if not isinstance(statuses, set) or not statuses or not all(isinstance(v, str) for v in statuses):
+            return None
+        for rel in ("SKILL.md", "contracts/main_contract.md"):
+            tokens = set(re.findall(r"\b[A-Z][A-Z0-9_]+\b", read(rel)))
+            if not statuses <= tokens:
+                return None
+        # Every schema must actually require a decision declared by both sources.
+        covered = set()
+        for rel in paths:
+            schema = json.loads(read(rel))
+            if schema.get("type") != "object" or not isinstance(schema.get("required"), list):
+                return None
+            matches = []
+            for key in schema["required"]:
+                field = schema["properties"][key]
+                if "enum" in field and "const" in field:
+                    return None
+                values = field.get("enum", [field.get("const")])
+                if isinstance(values, list) and values and set(values) <= statuses:
+                    matches.append(set(values))
+            if len(matches) != 1:
+                return None
+            covered.update(matches[0])
+        if covered != statuses:
+            return None
+    except (OSError, ValueError, TypeError, SyntaxError, AttributeError, KeyError, StopIteration, RecursionError):
+        return None
+    return {"status": "DERIVED_FROM_PACK", "schemas": files,
+            "source": "manifest.json + validators/validate_pack.py + SKILL.md + contracts/main_contract.md",
+            "requires_semantic_confirmation": True}
+
+
 def schema_authority_derivation(profile_dir: Path) -> dict[str, Any] | None:
-    """Return a derivation record when the profile's own SKILL.md enumerates exactly its schema files.
+    """Derive the schema inventory from exact skill references or corroborated pack declarations.
+
+    A partial or conflicting skill inventory never falls back to the pack.
 
     Deterministic and conservative: no binding, several schemas and no runtime_output.schema.json normally
     block (the binding is the thing a write would create). When the SKILL.md of the profile references every
@@ -73,6 +139,8 @@ def schema_authority_derivation(profile_dir: Path) -> dict[str, Any] | None:
         refs = sorted(set(_SKILL_SCHEMA_REF_RE.findall(skill.read_text(encoding="utf-8"))))
     except (OSError, UnicodeDecodeError):
         return None
+    if not refs:
+        return _pack_schema_authority(profile_dir, files)
     if refs != files:
         return None
     return {"status": "DERIVED_FROM_SKILL", "schemas": files, "source": "SKILL.md",
@@ -207,6 +275,7 @@ def evaluate(repo_root: Path, profile_slug: str, seed: str | None = None, dynami
     schema_code = (
         "PASS" if schema_pass else
         "RUNTIME_SCHEMA_EXPLICIT_BINDING_REQUIRED" if schema_authority_required else
+        "RUNTIME_SCHEMA_BINDING_DERIVED_FROM_PACK" if (authority_derivation or {}).get("status") == "DERIVED_FROM_PACK" else
         "RUNTIME_SCHEMA_BINDING_DERIVED_FROM_SKILL" if authority_derivation is not None else
         "RUNTIME_SCHEMA_DESCRIPTOR_MISSING_EXPLICIT_RUNTIME_OUTPUT_AVAILABLE" if explicit_runtime else
         "RUNTIME_SCHEMA_NOT_BOUND"

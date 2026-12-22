@@ -30,7 +30,21 @@ Intención literal, negocio y canal resueltos por Router, objetivo y alcance, ow
 6. Diseñar y, si existe sandbox autorizado, simular caso nominal, transición, rechazo, duplicación, timeout y degradación de IA. Distinguir escenarios ejecutados de los planificados.
 7. Preparar handoffs para diseño técnico, QA y revisión independiente. Adjuntar evidencia y separar promoción de diseño. Revisar métricas tras una operación autorizada, proponer una corrección y elevar el aprendizaje verificable a EKB.
 
+## Continuidad y decisiones concurrentes (solo cuando aplican)
+
+- Derivar de las fuentes las identidades, estados, invariantes de exclusividad y continuidad exigidos. Si existe una reserva u operación única, recuperar esa misma identidad después de una interrupción en **cada carril aplicable**, incluido el manual. No crear una reserva adicional ni borrar evidencia. Distinguir recuperar, transferir y crear.
+- Para transferir entre carriles mutuamente excluyentes, exigir cese confirmado del titular anterior, identidad e historial preservados y titularidad exclusiva confirmada antes de habilitar el siguiente. Ante cese o identidad no verificables, suspender la actuación y devolver con motivo; no dar por liberada la reserva.
+- Explicitar condiciones excluyentes de cada decisión y su ruta sin coincidencia. Si recuperar y transferir son simultáneamente factibles, aplicar únicamente una precedencia sustentada por autoridad; si no existe, derivar la decisión pendiente al owner sin activar ambos carriles. No inventar prioridades de negocio. Aplicar el mismo control al cierre o devolución y a la interrupción de cualquier carril: evaluar en un punto de decisión con estado/checkpoint confirmado. Si las condiciones coinciden o no se puede determinar un único resultado, preservar identidad e historial y suspender/escalar al owner; no confirmar cierre ni iniciar recuperación mientras exista ambigüedad.
+- Cubrir interrupción automática y manual, recuperación de identidad, cesión sin cese, concurrencia de reintentos y condiciones solapadas cuando sean pertinentes. Documentar invariantes, resultados esperados y evidencia requerida; no declarar ejecución de escenarios planificados. Backend decide cómo implementar la atomicidad; esta sección no concede permiso de ejecución ni crea reglas de negocio nuevas.
+
 ## Outputs
+
+En el paso 50, antes del relato, materializa el mapa de cada flujo solicitado en el objeto process. Trabaja sobre la revisión congelada de fuentes y conserva sus identificadores. Si la fuente permite reconstruir el AS-IS, entrégalo incluso al devolver una duda de negocio al orquestador.
+
+- nodes representa cada estado una vez. Identifica inicio, finales y decisiones con actor, modo, efecto, motivo y manejo de fallos sustentados. Distingue permisos de responsables acreditados.
+- transitions contiene una fila por ruta documentada con from, to, condition y route. Conserva diferencias de condición, reintentos, excepciones y ciclos. Comprueba ambos sentidos entre mapa y fuente, incluidas multiplicidades y rutas ausentes. Nunca uses una cantidad fija como objetivo.
+- decisions enlaza cada nodo DECISION con node_id, rule_ref presente en evidence_map y default_to sustentado entre sus salidas. Comprueba exclusividad, excepciones, procedencia y plazo. Si la fuente no determina el destino por defecto, documenta el vacío y solicita la decisión por el canal autorizado. Nunca inventes un destino para completar la colección.
+- Verifica que cada nodo sea alcanzable y tenga camino a un final. Si faltan datos materiales, identifica la fuente y la corrección necesaria en risks, suspende handoffs y devuelve según Failure behavior. Conserva los hechos verificables sin presentar un mapa parcial como completo.
 
 Entregar un contrato interno conforme a `schemas/output.schema.json` y `validators/validate_pack.py`, con diseño funcional, evidencia, riesgos, plan de verificación y próxima acción. Estados `READY_FOR_REVIEW`, `RETURN_TO_ORCHESTRATOR`, `RETURN_TO_WORKER_FOR_SELF_REPAIR` y `BLOCK_PIPELINE`.
 

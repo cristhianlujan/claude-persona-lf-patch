@@ -1,6 +1,7 @@
 import {CP2_PREFLIGHT_ACTION, CP2_EXECUTE_ACTION, Cp2Fault, executeCp2} from "./cp2_edge_bridge.ts";
-import { PROFILE_CONTINUATION_ACTIONS, handleProfileContinuation } from "./profile_continuation.ts";
+import { PROFILE_CONTINUATION_ACTIONS, handleProfileContinuation, withVerifiedRpc } from "./profile_continuation.ts";
 import { NUCLEO_RULE_ACTION, handleNucleoRule } from "./nucleo_rule.ts";
+import { SALY_P5_ACTIONS } from "./saly_p5_executor.ts";
 import {validateLfIgTransport,IG_RPC_REQUIRED,IG_RUNTIME_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
 export const OIDC_ISSUER = "https://token.actions.githubusercontent.com";
 export const OIDC_AUDIENCE = "lf-profiles-governance-caller-v1";
@@ -65,6 +66,7 @@ export type CallerConfig = {
   profileCreatorSlug: string;
   recurationTimeoutMs: number;
   defaultTimeoutMs: number;
+  githubInstallationToken?: string;
 };
 
 type OidcIdentity = {
@@ -193,6 +195,8 @@ export function loadConfig(getEnv: EnvGetter): CallerConfig {
     profileCreatorSlug,
     recurationTimeoutMs: parseTimeout(recurationTimeoutRaw, "LF_CALLER_RECURATION_TIMEOUT_MS", 149000),
     defaultTimeoutMs: parseTimeout(defaultTimeoutRaw, "LF_CALLER_DEFAULT_TIMEOUT_MS", 149000),
+    // Existing server secret names; never accept a token from the Issue body.
+    ...((getEnv("GITHUB_TOKEN") ?? getEnv("GH_TOKEN"))?.trim() ? {githubInstallationToken:(getEnv("GITHUB_TOKEN") ?? getEnv("GH_TOKEN"))!.trim()} : {}),
   };
 }
 
@@ -833,7 +837,8 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
       }
       const isRecurationIdentity = identity.scope === "INPUT_GOVERNANCE_RECURATION_ONLY";
       const isNativeContinuationIdentity = identity.scope === "PROFILE_NATIVE_CONTINUATION_ONLY";
-      const isNativeContinuationAction = action === NUCLEO_RULE_ACTION || (PROFILE_CONTINUATION_ACTIONS as readonly string[]).includes(action);
+      const isSalyP5Action = (SALY_P5_ACTIONS as readonly string[]).includes(action);
+      const isNativeContinuationAction = action === NUCLEO_RULE_ACTION || isSalyP5Action || (PROFILE_CONTINUATION_ACTIONS as readonly string[]).includes(action);
       const isProfileNativeBeginAction = action === PROFILE_NATIVE_BEGIN_ACTION || action === PROFILE_PHRASE_BEGIN_ACTION;
       if (isNativeContinuationIdentity && !isNativeContinuationAction && !isProfileNativeBeginAction) {
         return json({ outcome: "BLOCKED", code: "NATIVE_CONTINUATION_OIDC_ACTION_SCOPE_MISMATCH" }, 403);
@@ -888,6 +893,10 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
           if(!response.ok)throw new Error("NUCLEO_RPC_REJECTED");
           return await response.json();
         },json);
+      }
+      if (isSalyP5Action) {
+        // P5 must not traverse the legacy profile workflow transport.
+        return json({ outcome: "BLOCKED", code: "SALY_P5_ISSUE_TRANSPORT_RETIRED" }, 410);
       }
       if (isNativeContinuationAction) {
         return await handleProfileContinuation(
@@ -1153,7 +1162,7 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
           if (stage.schema_version !== "LF_ROUTER_STAGE1_V2" ||
               stage.texto_original !== requestText ||
               stage.downstream_execution_allowed !== false ||
-              stage.negocio_codigo !== "LF" ||
+              typeof stage.negocio_codigo !== "string" || !stage.negocio_codigo.trim() ||
               stage.es_operacion !== true ||
               judge.decision !== "SELECTED" ||
               typeof judge.selected_profile_code !== "string" ||
@@ -1272,6 +1281,16 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
         if (!/^[1-9][0-9]{0,19}$/.test(runId)) {
           return json({ outcome: "BLOCKED", code: "PROFILE_NATIVE_OIDC_RUN_ID_INVALID" }, 401);
         }
+        // Stage 1 belongs to the literal request. Only Router can authorize its business.
+        const requestStage = (action === PROFILE_PHRASE_BEGIN_ACTION
+          ? body.stage1_decision : envelope.stage1_payload) as Record<string, unknown> | undefined;
+        const business = requestStage?.negocio_codigo;
+        if (typeof business !== "string" || !business.trim() ||
+            (envelope.stage1_payload as Record<string, unknown> | undefined)?.negocio_codigo !== business ||
+            handoff.business !== business) {
+          return json({ outcome: "BLOCKED", code: "PROFILE_REQUEST_BUSINESS_MISMATCH",
+            next_action: "REBUILD_STAGE1_FROM_LITERAL_REQUEST_AND_READMIT" }, 409);
+        }
         const identityFrame = JSON.stringify([
           "LF_PROFILE_NATIVE_WORKFLOW_RUN_ID_V1", config.repository, runId, profile, requestSha,
         ]);
@@ -1281,7 +1300,11 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
         const executionId = "EXEC-PROFILE-GATE2-" + identityHex.slice(0, 24).toUpperCase();
         const idempotencyKey = "router-profile-gate2-run-v1:" + identityHex;
         // The existing EJECUCION_PERFIL_LF writer owns all INSERT/step recording.
-        const response = await deps.fetchFn(
+        const beginFetch = withVerifiedRpc(config, deps.fetchFn, {
+          method: identity.method, repository: config.repository, workflow_ref: identity.workflowRef,
+          run_id: runId, workflow_sha: workflowSha,
+        });
+        const response = await beginFetch(
           `${config.supabaseUrl}/rest/v1/rpc/lf_profile_execution_begin_from_handoff_v1`,
           { method: "POST", headers: {
               apikey: config.serviceRoleKey, authorization: `Bearer ${config.serviceRoleKey}`,
