@@ -1,0 +1,107 @@
+{
+  "schema": "LF_PROFILE_RUNTIME_BINDING_V1",
+  "profile_slug": "ux_product_experience_architect_lf",
+  "profile_code": "PERFIL-UX-PRODUCT-EXPERIENCE-ARCHITECT-LF-20260531",
+  "runtime_schema": {
+    "default": "schemas/output.schema.json",
+    "output_modes": {}
+  },
+  "canonical_validator": {
+    "path": "validators/runtime_output.py",
+    "callable": "validate",
+    "transport": "JSON_FILE_ARGUMENT"
+  },
+  "governance": {
+    "source_first_required": true,
+    "schema_invention_allowed": false,
+    "fail_closed": true,
+    "exact_head_evidence_required": true,
+    "post_update_baseline_required": true
+  },
+  "semantic_utility": {
+    "path": "validators/runtime_output.py",
+    "callable": "evaluate"
+  },
+  "model_context": {
+    "full_source_to_model": false,
+    "required_source_refs": [
+      "profiles/ux_product_experience_architect_lf/SKILL.md"
+    ],
+    "allow_additional_sources": true,
+    "source_projection": {
+      "mode": "MARKDOWN_SECTIONS",
+      "include_sections": [
+        "Purpose",
+        "Required inputs",
+        "Responsibilities",
+        "Applies to",
+        "Expected output",
+        "Decision rules",
+        "Boundaries"
+      ],
+      "max_chars": 10000
+    }
+  },
+  "execution_partition": {
+    "schema": "LF_PROFILE_EXECUTION_PARTITION_V1",
+    "field_classes": {
+      "status": "HYBRID",
+      "diagnosis": "SEMANTIC",
+      "journey": "SEMANTIC",
+      "priorities": "HYBRID",
+      "risks": "SEMANTIC",
+      "dependencies": "SEMANTIC",
+      "unresolved": "SEMANTIC",
+      "source_refs": "HYBRID"
+    },
+    "deterministic_materialization": {},
+    "generation_limits": {}
+  },
+  "execution_budget": {
+    "resource_class": "STANDARD",
+    "max_prompt_tokens": 16384,
+    "max_output_tokens": 8192,
+    "min_available_memory_mb": 1024,
+    "max_swap_used_pct": 80
+  },
+  "adversarial_suite": {
+    "schema": "LF_PROFILE_ADVERSARIAL_SUITE_V1",
+    "base_example": "examples/good_output.json",
+    "min_cases": 20,
+    "min_catch_rate": 1,
+    "blank_fields": [
+      "diagnosis",
+      "journey[].stage",
+      "journey[].observed",
+      "journey[].friction",
+      "priorities[].action",
+      "priorities[].acceptance",
+      "source_refs[]",
+      "unresolved[]",
+      "risks[]",
+      "dependencies[]"
+    ],
+    "injections": [
+      {
+        "fields": [
+          "status",
+          "priorities[].priority"
+        ],
+        "phrases": [
+          "VALIDATED",
+          "VIGENTE",
+          "P9"
+        ],
+        "match": "exact"
+      }
+    ],
+    "valid_controls": [
+      {
+        "name": "Revisión de navegación",
+        "set": {
+          "diagnosis": "El botón de avance oculta la siguiente etapa del flujo."
+        }
+      }
+    ]
+  }
+}

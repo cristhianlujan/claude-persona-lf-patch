@@ -1,0 +1,113 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "diagnosis",
+    "journey",
+    "priorities",
+    "risks",
+    "dependencies",
+    "unresolved",
+    "source_refs"
+  ],
+  "properties": {
+    "status": {
+      "const": "CANDIDATE_READ_ONLY"
+    },
+    "diagnosis": {
+      "type": "string",
+      "pattern": "[^\\s\\u200b\\ufeff]"
+    },
+    "journey": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stage",
+          "observed",
+          "friction"
+        ],
+        "properties": {
+          "stage": {
+            "type": "string",
+            "pattern": "[^\\s\\u200b\\ufeff]"
+          },
+          "observed": {
+            "type": "string",
+            "pattern": "[^\\s\\u200b\\ufeff]"
+          },
+          "friction": {
+            "type": "string",
+            "pattern": "[^\\s\\u200b\\ufeff]"
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "priorities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "priority",
+          "action",
+          "acceptance"
+        ],
+        "properties": {
+          "priority": {
+            "enum": [
+              "P0",
+              "P1",
+              "P2"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "pattern": "[^\\s\\u200b\\ufeff]"
+          },
+          "acceptance": {
+            "type": "string",
+            "pattern": "[^\\s\\u200b\\ufeff]"
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "[^\\s\\u200b\\ufeff]"
+      },
+      "minItems": 0
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "[^\\s\\u200b\\ufeff]"
+      },
+      "minItems": 0
+    },
+    "unresolved": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "[^\\s\\u200b\\ufeff]"
+      },
+      "minItems": 0
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "[^\\s\\u200b\\ufeff]"
+      },
+      "minItems": 1
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}
