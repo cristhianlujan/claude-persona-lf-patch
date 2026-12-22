@@ -191,6 +191,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 | Frente | Estado | Siguiente acción |
 |---|---|---|
+| F/T05 · UI Architect | LF 54B2E3FF y SALY 5E34C91F con 11/11, PASS del paso 70 y recibo READY. Contrato compartido #6448. | Auditar las cuatro fichas EKB y verificar sus eventos tras Train en #6045. |
 | F/T05 · [Calidad profesional](consumo/calidad_profesional.md) | Paso 70 candidato con conectividad y cobertura por arista. | Auditar PG17 y tramitar EKB por Train. |
 | F/T04 · 07 Aprendizaje D07 | Candidato. Órdenes SQL de CI y paso con receta EKB y delta revalidado. | Verificar PASE y readback posterior al Train con recurrencia real. |
 | F/T06 · Consolidación 12 · EKB | Candidato. Cinco fichas y una recurrencia de los lotes de consolidación. | Train y lectura de fichas y eventos por fuente en #6045. |
@@ -202,8 +203,10 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 | F/T06 · Lote 7 INV | [Cierre nativo](consumo/consolidacion_inv_cierre.md) candidato | Contrastar tres fallos independientes y reversión del recibo en PG17. |
 | F/T04 · S · Selector de skills | #6419 publicado. Recalificación 6/6 con 11 pasos limpios por ejecución. [API e inventario](consumo/selector_skills_s.md). | Proveedor del catálogo por política en revisión. Tras Train verificar la función y los contratos. |
 | F/T04 · Fallo de paso D06 y D07 | Candidato. Registro de validaciones y fallos de carga en preparación GATE2. | Tras Train verificar E6FDA4B8 en context_admission, orden, plazo y presupuesto. Despertador separado. |
+| F/T06 · INV predecesores | [Unión de etapas](consumo/consolidacion_inv_union.md) candidata | Verificar productor duplicado, cobertura y reversión de la admisión en PG17. |
 | F/T04 · D06 GATE2 | Candidato. BEGIN comparte el transporte OIDC y SHA-256 de #6295. | Verificar el Edge publicado y el recibo router en una ejecución nueva. D07 y exigibilidad pendientes. |
 | F/T06 · Lote 8 INV | [Admisión de recuperación PASE](consumo/consolidacion_inv_pase.md) candidata | Verificar ruta, alcance y tipo de paso, con la misma reserva tras reversión. |
+| F/T06 · INV recuperación | [Presupuesto de intentos](consumo/consolidacion_inv_intentos.md) candidato | Verificar dos diagnósticos en una lectura y reversión a BASE en PG17. |
 
 **Aplicación de R-02 en cada construcción.** Definir la compatibilidad antes del piloto. Una vez validada y aprobada la capacidad, queda disponible para todos los componentes que cumplan el contrato, sin duplicar código, desarrollar una variante ni repetir la aprobación por cada incorporación. Cada ejecución conserva sus permisos, validaciones y evidencias propias. El histórico permanece intacto.
 
