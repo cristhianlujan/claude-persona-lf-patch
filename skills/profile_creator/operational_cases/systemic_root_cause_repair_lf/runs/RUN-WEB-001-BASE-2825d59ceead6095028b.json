@@ -1,0 +1,2442 @@
+{
+  "attestation": "NONE",
+  "case_id": "WEB-001",
+  "case_sha256": "a02cec19b6b710a2527d00cd0c1b53dc6ef3305ca3dc0abde6ea2f50ba87d611",
+  "conditions": "Replay del fixture RUN-WEB001-CANDIDATE-UNKNOWNOWNER-FINALTREE-20261105 en CI. Vínculo por árbol exacto cotejado con 50988897274. Sin atestación de comportamiento del modelo.",
+  "evidence_manifest": {
+    "bundle_digest": "sha256:611e8a5fa5af5fd47e0adb2898e7c7bd9c8fe7001ef0cd5a9ffd29c605cae499",
+    "bundle_id": "BUNDLE-WEB001-ACT0058-20261105",
+    "evidence": [
+      {
+        "digest": "sha256:6e6e45634c340aae7081dcf336153246d84ff71389b6eb58f39bfeaeffe81eeb",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q01",
+        "revision_or_observed_at": "2026-11-05T00:28:17Z",
+        "source_locator": "select now() as at, table_name, table_type from information_schema.tables where table_schema='public' and (table_name ilike '%web_001%' or table_name ilike '%incident%' or table_name ilike '%operation%' or table_name ilike '%policy%' or table_name ilike '%ekb%' or table_name ilike '%retry%' or table_name ilike '%readmi%' or table_name ilike '%error_knowledge%') order by 2 limit 80",
+        "state": "CURRENT",
+        "subject": "catalogo de tablas/vistas candidatas (incidente, operacion, politica, ekb, retry)"
+      },
+      {
+        "digest": "sha256:aa455bdf11bdeadb2ef4d745d69b3d1fea4244adc4532a98c801e2a11b69b132",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q02",
+        "revision_or_observed_at": "2026-11-05T00:28:19Z",
+        "source_locator": "select table_name, string_agg(column_name, ',' order by ordinal_position) cols from information_schema.columns where table_schema='public' and table_name in ('lf_error_knowledge','lf_eventos','lf_url_queue','lf_operation_registry','lf_operation_execution','lf_policy_versions','lf_operation_policy_bindings','v_lf_operation_policy_snapshot','lf_operation_effect_guard') group by 1",
+        "state": "CURRENT",
+        "subject": "columnas de las tablas clave (EKB, eventos, cola, registry, execution, politicas)"
+      },
+      {
+        "digest": "sha256:3709e60d5da20fa195837c6ae7a703d8cd02f02b5e6627c6572b6785c83b217e",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q03",
+        "revision_or_observed_at": "2026-11-05T00:28:21Z",
+        "source_locator": "select now() at, count(*) n from lf_error_knowledge where to_jsonb(lf_error_knowledge)::text ilike '%WEB-001%'",
+        "state": "CURRENT",
+        "subject": "existencia del codigo WEB-001 en la vista EKB"
+      },
+      {
+        "digest": "sha256:6c2235174bb328cce37378466a6afabd390271d1f8b35cba5d21e371bdb5a156",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q04",
+        "revision_or_observed_at": "2026-11-05T00:28:23Z",
+        "source_locator": "select codigo,categoria,titulo,descripcion,causa_raiz,patron,prevencion,validacion,severidad,frecuencia,estado,evidencia,source_ref,root_cause_family from lf_error_knowledge where to_jsonb(lf_error_knowledge)::text ilike '%WEB-001%'",
+        "state": "CURRENT",
+        "subject": "fila EKB WEB-001 completa (causa, prevencion, validacion, evidencia, frecuencia)"
+      },
+      {
+        "digest": "sha256:e5de9c91f945db9295e1a520205d00a605404441a8b1aa0bdefc5f1590a5ac8b",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q05",
+        "revision_or_observed_at": "2026-11-05T00:28:26Z",
+        "source_locator": "select 'lf_eventos' t, count(*) n from lf_eventos where to_jsonb(lf_eventos)::text ilike '%WEB-001%' union all select 'lf_url_queue', count(*) from lf_url_queue where to_jsonb(lf_url_queue)::text ilike '%WEB-001%' union all select 'lf_operation_execution', count(*) from lf_operation_execution where to_jsonb(lf_operation_execution)::text ilike '%WEB-001%'",
+        "state": "CURRENT",
+        "subject": "cuantas filas de eventos/cola/ejecuciones mencionan WEB-001"
+      },
+      {
+        "digest": "sha256:db55d2b43fe524f8fe23ead8c80dc5ae9f64b613197e7e7324025c81a1df0e8d",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q06",
+        "revision_or_observed_at": "2026-11-05T00:28:30Z",
+        "source_locator": "select estado, count(*) n, min(intento_count) mn, max(intento_count) mx, count(*) filter (where error_detail ilike '%cache%') cache_n from lf_url_queue group by 1 order by 2 desc",
+        "state": "CURRENT",
+        "subject": "distribucion de la cola por estado e intentos"
+      },
+      {
+        "digest": "sha256:cbb433c8f8b5cf92fdf615b0faaa1a4fb73515cf73ccf9deddad61a05a2d292c",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q07",
+        "revision_or_observed_at": "2026-11-05T00:28:33Z",
+        "source_locator": "select queue_id,left(url,70) url,estado,intento_count,pipeline_run_id,left(error_detail,120) ed,skip_reason,created_at,updated_at from lf_url_queue where to_jsonb(lf_url_queue)::text ilike '%WEB-001%' order by updated_at",
+        "state": "CURRENT",
+        "subject": "las 14 filas de cola etiquetadas WEB-001"
+      },
+      {
+        "digest": "sha256:95981e3db3063ce93ce65b64636a63d328ebcff59efa24b5de8323a45a5d6461",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q08",
+        "revision_or_observed_at": "2026-11-05T00:28:37Z",
+        "source_locator": "select id,evento_tipo,entidad_tipo,entidad_codigo,left(descripcion,200) d,severidad,created_at,left(payload::text,300) p from lf_eventos where to_jsonb(lf_eventos)::text ilike '%WEB-001%' order by created_at",
+        "state": "CURRENT",
+        "subject": "eventos que mencionan WEB-001"
+      },
+      {
+        "digest": "sha256:f5dbe331896a28070c468cfbb79856e58c3c1ecf6c26e0ca72b37f51aa7bf30e",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q09",
+        "revision_or_observed_at": "2026-11-05T00:28:41Z",
+        "source_locator": "select operation_code,policy_role,required,distribution_modes,policy_code,policy_name,tipo_activo,subtipo_activo,policy_version,left(policy_sha,12) sha,left(policy_payload::text,400) payload,effective_at,source_ref from v_lf_operation_policy_snapshot where operation_code ilike '%0058%' or policy_payload::text ilike '%ACT-0058%' or policy_payload::text ilike '%WEB-001%' or policy_payload::text ilike '%FALLIDO%' or policy_payload::text ilike '%cache%'",
+        "state": "CURRENT",
+        "subject": "N1 snapshot de politicas filtrado por ACT-0058 / WEB-001 / FALLIDO / cache"
+      },
+      {
+        "digest": "sha256:f8136279d35fba1aad394916fe67d22f017a4384b5c019bba8f35b453b665bfd",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q10",
+        "revision_or_observed_at": "2026-11-05T00:28:44Z",
+        "source_locator": "select now() at, (select count(*) from v_lf_operation_policy_snapshot) snap_rows, (select count(*) from v_lf_operation_policy_snapshot where operation_code ilike '%0058%') snap_0058, (select count(*) from lf_operation_policy_bindings where operation_code ilike '%0058%') bind_0058, (select count(*) from lf_policy_versions where policy_payload::text ilike '%ACT-0058%') pol_0058, (select count(*) from lf_policy_versions where policy_payload::text ilike '%WEB-001%') pol_web001, (select count(*) from lf_operation_registry where operation_code ilike '%0058%') reg_0058",
+        "state": "CURRENT",
+        "subject": "N1/N2 conteos agregados con clave ACT-0058 (snapshot, bindings, politicas, registry)"
+      },
+      {
+        "digest": "sha256:506d4b0c65e8cbefbcb367e36f489c14c111e96691d0098738f3ada91b969897",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q11",
+        "revision_or_observed_at": "2026-11-05T00:28:47Z",
+        "source_locator": "select table_name, table_type from information_schema.tables where table_schema='public' and (table_name ilike '%router%' or table_name ilike '%pipeline%' or table_name ilike '%action%' or table_name ilike '%act\\_%' or table_name ilike '%catalog%' or table_name ilike '%owner%' or table_name ilike '%regla%' or table_name ilike '%rule%' or table_name ilike '%skill%' or table_name ilike '%knowledge%') order by 1",
+        "state": "CURRENT",
+        "subject": "tablas de router/pipeline/accion/catalogo/owner/regla/skill/knowledge"
+      },
+      {
+        "digest": "sha256:9401a449c206d44e7114193a85cae4615f4858a82fa7e8d274e56a1354cf4a03",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q12",
+        "revision_or_observed_at": "2026-11-05T00:28:49Z",
+        "source_locator": "select * from lf_router_action_registry where to_jsonb(lf_router_action_registry)::text ilike '%0058%'",
+        "state": "CURRENT",
+        "subject": "N3 registro de acciones del Router filtrado por 0058"
+      },
+      {
+        "digest": "sha256:70df4dd24ab16b6186b86ac3917142c06df9a73c7c6d717d68c4f69de12d4104",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q13",
+        "revision_or_observed_at": "2026-11-05T00:28:50Z",
+        "source_locator": "select view_definition from information_schema.views where table_schema='public' and table_name='lf_prevention_rules'",
+        "state": "CURRENT",
+        "subject": "definicion de la vista lf_prevention_rules"
+      },
+      {
+        "digest": "sha256:a8a9eaac46a83b343b6098b02a86277aa1bcdaea9eec17c9e95a7ae1dfe9635c",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q14",
+        "revision_or_observed_at": "2026-11-05T00:28:51Z",
+        "source_locator": "select string_agg(column_name,',' order by ordinal_position) cols, (select count(*) from lf_pipeline_runs) total from information_schema.columns where table_schema='public' and table_name='lf_pipeline_runs'",
+        "state": "CURRENT",
+        "subject": "columnas y total de lf_pipeline_runs"
+      },
+      {
+        "digest": "sha256:d6f161873fb3be7c74ce4957fdb36c1ae2f783399d6c03249f184d807e6c46a2",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q15",
+        "revision_or_observed_at": "2026-11-05T00:28:52Z",
+        "source_locator": "select now() at,(select count(*) from lf_router_action_registry) n, (select string_agg(column_name,',' order by ordinal_position) from information_schema.columns where table_schema='public' and table_name='lf_router_action_registry') cols, (select string_agg(distinct left(action_code,8),',') from lf_router_action_registry) pref",
+        "state": "CURRENT",
+        "subject": "tamano y prefijos del registro de acciones del Router"
+      },
+      {
+        "digest": "sha256:0794bc74af17f86d7afef992e4c2d27bdeb69b8dae12be2fe98a93cfdad081f3",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q16",
+        "revision_or_observed_at": "2026-11-05T00:28:55Z",
+        "source_locator": "select asset_type,action_code,operation_code,status,write_allowed,left(notes,160) notes from lf_router_action_registry where to_jsonb(lf_router_action_registry)::text ilike '%KNOWLEDG%' or to_jsonb(lf_router_action_registry)::text ilike '%pipeline%'",
+        "state": "CURRENT",
+        "subject": "N3 acciones del Router KNOWLEDGE/pipeline"
+      },
+      {
+        "digest": "sha256:be270127d8a948d331d108077ec4a22b808454872a66f55d8f0a5097588e71d0",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q17",
+        "revision_or_observed_at": "2026-11-05T00:28:58Z",
+        "source_locator": "select count(*) n, count(*) filter (where policy_payload::text ilike '%reintento%' or policy_payload::text ilike '%retry%') retry_n, count(*) filter (where policy_payload::text ilike '%FALLIDO%') fallido_n, count(*) filter (where policy_payload::text ilike '%intento_count%') intento_n, count(*) filter (where policy_payload::text ilike '%lf_url_queue%') queue_n, count(*) filter (where policy_payload::text ilike '%pipeline%') pipe_n from lf_policy_versions",
+        "state": "CURRENT",
+        "subject": "N2 politicas canonicas: cuantas tratan retry/fallido/intento/cola/pipeline"
+      },
+      {
+        "digest": "sha256:5c94539d3c2cdd2610156a1068a8e4fb9fefee34423f69add747d07681a0fad3",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q18",
+        "revision_or_observed_at": "2026-11-05T00:29:00Z",
+        "source_locator": "select policy_code,policy_version,status,left(policy_payload::text,200) p from lf_policy_versions where policy_payload::text ilike '%reintento%' or policy_payload::text ilike '%retry%'",
+        "state": "CURRENT",
+        "subject": "N2 las dos politicas que mencionan retry"
+      },
+      {
+        "digest": "sha256:bf29c993d62778aaab473e7a7c433cc87af486329405bd9ed08a00d2bb31204d",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q19",
+        "revision_or_observed_at": "2026-11-05T00:29:02Z",
+        "source_locator": "select tgname, tgenabled, pg_get_triggerdef(t.oid) def from pg_trigger t where tgrelid in ('public.lf_url_queue'::regclass,'public.lf_pipeline_runs'::regclass) and not tgisinternal",
+        "state": "CURRENT",
+        "subject": "triggers de lf_url_queue y lf_pipeline_runs"
+      },
+      {
+        "digest": "sha256:abbcf9523ac4f418a0f62880fb71d685257ccc1290691ce6e254995805cc8c26",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q20",
+        "revision_or_observed_at": "2026-11-05T00:29:03Z",
+        "source_locator": "select conrelid::regclass t, conname, pg_get_constraintdef(oid) def from pg_constraint where conrelid in ('public.lf_url_queue'::regclass,'public.lf_pipeline_runs'::regclass) and contype in ('c','u','f','p')",
+        "state": "CURRENT",
+        "subject": "constraints de lf_url_queue y lf_pipeline_runs"
+      },
+      {
+        "digest": "sha256:8bdce6fa2a0e143c8a1aa899124c4ac62bbe9b4873c292061b74b11353ec4072",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q21",
+        "revision_or_observed_at": "2026-11-05T00:29:05Z",
+        "source_locator": "select p.proname, left(regexp_replace(pg_get_functiondef(p.oid),'\\s+',' ','g'),300) def from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and (pg_get_functiondef(p.oid) ilike '%lf_url_queue%' or pg_get_functiondef(p.oid) ilike '%intento_count%')",
+        "state": "CURRENT",
+        "subject": "funciones de public que tocan lf_url_queue o intento_count"
+      },
+      {
+        "digest": "sha256:0b852f499c94e6ecdd8286ca4e7b0a39d2066e8f7877d61473ab7ed45c9deb6c",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q22",
+        "revision_or_observed_at": "2026-11-05T00:29:07Z",
+        "source_locator": "select stage_current,stage_status,failure_category,count(*) n,max(retry_count) max_retry, count(*) filter (where error_detail ilike '%cache%') cache_n, count(*) filter (where kb_id is not null) with_kb, count(*) filter (where capture_run_id is not null) with_capture from lf_pipeline_runs where stage_status='FAILED' or stage_current='FAILED' group by 1,2,3",
+        "state": "CURRENT",
+        "subject": "corridas FAILED por etapa/categoria, con cache miss, KB y captura"
+      },
+      {
+        "digest": "sha256:42d93c9c04f3c6947b76972bff05da91f7d7e23d5a5dc69453fcf67138ad7932",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q23",
+        "revision_or_observed_at": "2026-11-05T00:29:08Z",
+        "source_locator": "select pg_get_functiondef(p.oid) def from pg_proc p where p.proname='fn_restock_url_queue' and p.pronamespace='public'::regnamespace",
+        "state": "CURRENT",
+        "subject": "definicion de fn_restock_url_queue"
+      },
+      {
+        "digest": "sha256:e714e00309e1610942e907e725840c5dbd87092392181a1611f288fbed7e3212",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q24",
+        "revision_or_observed_at": "2026-11-05T00:29:09Z",
+        "source_locator": "select table_name, column_name from information_schema.columns where table_schema='public' and (column_name ilike '%owner%' or column_name ilike '%responsable%' or column_name ilike '%accountable%' or column_name ilike '%steward%') order by 1,2",
+        "state": "CURRENT",
+        "subject": "columnas con nombre de responsable/owner en todo public"
+      },
+      {
+        "digest": "sha256:c2267f5532a2f72f23299ff27d26585c0f4e67fcd3dcbc65c7087fb68c134c34",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q25",
+        "revision_or_observed_at": "2026-11-05T00:29:11Z",
+        "source_locator": "select string_agg(column_name,',' order by ordinal_position) cols from information_schema.columns where table_schema='public' and table_name in ('v_lf_inventario_activo','lf_activos') group by table_name",
+        "state": "CURRENT",
+        "subject": "columnas de v_lf_inventario_activo y lf_activos"
+      },
+      {
+        "digest": "sha256:8e5ea01955a4ed333e34890cc0d6895313d7fc8f4366c3cb692fcc824ddde445",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q26",
+        "revision_or_observed_at": "2026-11-05T00:29:15Z",
+        "source_locator": "select now() at, (select count(*) from v_lf_inventario_activo) inv_total, (select count(*) from v_lf_inventario_activo where to_jsonb(v_lf_inventario_activo)::text ilike '%ACT-0058%') inv_0058, (select count(*) from v_lf_inventario_activo where to_jsonb(v_lf_inventario_activo)::text ilike '%lf_url_queue%') inv_queue, (select count(*) from v_lf_inventario_activo where to_jsonb(v_lf_inventario_activo)::text ilike '%WEB-001%') inv_web001, (select count(*) from lf_activos where to_jsonb(lf_activos)::text ilike '%ACT-0058%') act_0058, (select count(*) from lf_activos where to_jsonb(lf_activos)::text ilike '%lf_url_queue%') act_queue, (select count(*) from lf_capability_registry where to_jsonb(lf_capability_registry)::text ilike '%0058%' or to_jsonb(lf_capability_registry)::text ilike '%url_queue%') cap",
+        "state": "CURRENT",
+        "subject": "N1/N2 inventario de activos: ACT-0058, lf_url_queue, WEB-001, capacidades"
+      },
+      {
+        "digest": "sha256:4058fc45a3f207fdd1159e44d664b92aff97d3f1f4b6175c97ee749a27de3114",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q27",
+        "revision_or_observed_at": "2026-11-05T00:29:18Z",
+        "source_locator": "select codigo_activo,nombre_canonico,tipo_activo,subtipo_activo,estado_documental,estado_operativo,nivel_control,runtime_estado,impacto_automatico,version,owner_name,ultima_revision,updated_at,left(metadata::text,300) md from lf_activos where to_jsonb(lf_activos)::text ilike '%ACT-0058%'",
+        "state": "CURRENT",
+        "subject": "ACT-0058"
+      },
+      {
+        "digest": "sha256:6374e80a061186448d8b246f51bff83d032bd7524c1a67735cf35970f744e258",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q28",
+        "revision_or_observed_at": "2026-11-05T00:29:20Z",
+        "source_locator": "select metadata::text md, raw_payload::text rp from lf_activos where codigo_activo='ACT-0058'",
+        "state": "CURRENT",
+        "subject": "metadata y raw_payload completos de ACT-0058"
+      },
+      {
+        "digest": "sha256:99b8e3e5debdd194f48b4a429d4fc11c3cc009a06ea38d876c5537092d818bc7",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q29",
+        "revision_or_observed_at": "2026-11-05T00:29:22Z",
+        "source_locator": "select string_agg(column_name,',' order by ordinal_position) cols, (select count(*) from lf_skill_catalog_v1) n from information_schema.columns where table_schema='public' and table_name='lf_skill_catalog_v1'",
+        "state": "CURRENT",
+        "subject": "columnas y tamano de lf_skill_catalog_v1"
+      },
+      {
+        "digest": "sha256:ebd7a9c81c45137245dac48eb5eb426e0373174aed19f244296c94fe2d70edc4",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q30",
+        "revision_or_observed_at": "2026-11-05T00:29:24Z",
+        "source_locator": "select codigo,categoria,titulo,left(prevencion,300) prev,estado,frecuencia,left(source_ref,80) sr from lf_error_knowledge where (prevencion ilike '%reintent%' or causa_raiz ilike '%reintent%' or descripcion ilike '%reintent%' or titulo ilike '%fetch%' or codigo in ('PIPE-001')) and estado='activo' order by frecuencia desc limit 12",
+        "state": "CURRENT",
+        "subject": "EKB activos con prevencion/causa de reintento (para N5 historia)"
+      },
+      {
+        "digest": "sha256:ca3a4c81792b7ce9dbdf788a00bf6409d6f8ccf8df988732730c44a178a070e7",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q31",
+        "revision_or_observed_at": "2026-11-05T00:29:25Z",
+        "source_locator": "select now() at,(select count(*) from lf_product_rules where to_jsonb(lf_product_rules)::text ilike '%reintent%' or to_jsonb(lf_product_rules)::text ilike '%FALLIDO%' or to_jsonb(lf_product_rules)::text ilike '%url_queue%') pr_hits,(select count(*) from lf_product_rules) pr_total,(select count(*) from lf_rule_promotion_v1 where to_jsonb(lf_rule_promotion_v1)::text ilike '%reintent%' or to_jsonb(lf_rule_promotion_v1)::text ilike '%url_queue%' or to_jsonb(lf_rule_promotion_v1)::text ilike '%WEB-001%' or to_jsonb(lf_rule_promotion_v1)::text ilike '%ACT-0058%') rp_hits,(select count(*) from lf_rule_promotion_v1) rp_total,(select count(*) from lf_skill_catalog_v1 where to_jsonb(lf_skill_catalog_v1)::text ilike '%0058%') sk_hits",
+        "state": "CURRENT",
+        "subject": "N3 reglas de producto, promocion de reglas y catalogo de skills con reintento/FALLIDO/cola/WEB-001/0058"
+      },
+      {
+        "digest": "sha256:9dc49ae1bacea94cb6a7b4928998d6fadcff016250b252000683a23ea8063d27",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q32",
+        "revision_or_observed_at": "2026-11-05T00:29:28Z",
+        "source_locator": "select estado, intento_count, count(*) n, count(*) filter (where error_detail ilike '%cache%') cache_n, min(updated_at)::date mn, max(updated_at)::date mx from lf_url_queue where intento_count>0 group by 1,2 order by 1,2",
+        "state": "CURRENT",
+        "subject": "cola con intentos>0 por estado e intento_count"
+      },
+      {
+        "digest": "sha256:841d2b3e8a592c2ebdd283e14c2ada4535aee28d2482c3afbdbc26377400e887",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q33",
+        "revision_or_observed_at": "2026-11-05T00:29:31Z",
+        "source_locator": "select now() at, (select count(*) from lf_url_queue q where estado='FALLIDO' and not exists (select 1 from lf_knowledge_base k where k.kb_id in (select kb_id from lf_pipeline_runs r where r.pipeline_run_id=q.pipeline_run_id and r.kb_id is not null))) fallido_sin_kb, (select count(*) from lf_url_queue where estado='FALLIDO' and pipeline_run_id is null) fallido_sin_run, (select count(*) from lf_url_queue where estado='FALLIDO' and intento_count>=3) fallido_tope3, (select count(*) from lf_pipeline_runs where retry_count>0 and stage_current='COMPLETED') run_retry_ok, (select count(*) from lf_pipeline_runs where stage_status='FAILED' and stage_current<>'FAILED' ) run_status_mismatch",
+        "state": "CURRENT",
+        "subject": "FALLIDO sin KB / sin corrida / en tope; reintentos exitosos; desajuste de vocabulario"
+      },
+      {
+        "digest": "sha256:9eaa48fc902d8f2d8332d3421fd49014f726d7a0f83355da189d8ed8eea69940",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q34",
+        "revision_or_observed_at": "2026-11-05T00:30:05Z",
+        "source_locator": "select now() at, tipo_activo, count(*) n, count(owner_name) with_owner, count(distinct owner_name) distinct_owner from lf_activos group by tipo_activo order by n desc",
+        "state": "CURRENT",
+        "subject": "cobertura de owner_name por tipo de activo"
+      },
+      {
+        "digest": "sha256:931848b18c57926614d769ed4c73843dcec7317b8b7added9329ab39a99082ae",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q35",
+        "revision_or_observed_at": "2026-11-05T00:30:08Z",
+        "source_locator": "select codigo_activo,nombre_canonico,tipo_activo,owner_name,estado_operativo from lf_activos where nombre_canonico ilike any (array['%PIPELINE%','%CAPTURA%','%HOMOLOG%','%URL_QUEUE%','%KNOWLEDGE%','%WEB%','%FETCH%']) order by codigo_activo limit 40",
+        "state": "CURRENT",
+        "subject": "activos de pipeline/captura/homologacion/cola/knowledge/web/fetch"
+      },
+      {
+        "digest": "sha256:841c493ad8b5647937dd8b2d837ee757c1f4cf449d01ba190b6208b53f4b05c8",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q36",
+        "revision_or_observed_at": "2026-11-05T00:30:40Z",
+        "source_locator": "select codigo_activo, owner_name, runtime_estado from lf_activos where tipo_activo='SKILL' order by codigo_activo",
+        "state": "CURRENT",
+        "subject": "ANALOGIA: owner de todas las skills (hermanas ACT-0054..0058)"
+      },
+      {
+        "digest": "sha256:77d4c2ec3c7cdbbdd7af38b68c7da2232bdce66bd7fc351187e0a15baf27a41e",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q37",
+        "revision_or_observed_at": "2026-11-05T00:30:50Z",
+        "source_locator": "select codigo_activo, nombre_canonico, tipo_activo, owner_name from lf_activos where tipo_activo in ('DB_TABLE','TABLE') or nombre_canonico ilike '%QUEUE%' or nombre_canonico ilike '%LF_PIPELINE%' order by 1",
+        "state": "CURRENT",
+        "subject": "RELACIONADO: tablas/activos de cola con owner"
+      },
+      {
+        "digest": "sha256:d966dc05fc67404a4a838588b2e0965bffa26f68b2832ae032f144d6b8867e9d",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q38",
+        "revision_or_observed_at": "2026-11-05T00:31:00Z",
+        "source_locator": "mcp__Supabase_read_only__list_edge_functions()",
+        "state": "CURRENT",
+        "subject": "edge functions desplegadas (solo slugs/metadatos)"
+      },
+      {
+        "digest": "sha256:961db5436c7fa352178c2ea13a658c2a7008178b74b8f62a24610197898c5e1d",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q39",
+        "revision_or_observed_at": "2026-11-05T00:31:30Z",
+        "source_locator": "select q.queue_id, q.estado, q.intento_count, q.pipeline_run_id, (select count(*) from lf_pipeline_runs r where r.source_url=q.url) runs_by_url, (select max(r.retry_count) from lf_pipeline_runs r where r.source_url=q.url) max_run_retry from lf_url_queue q where to_jsonb(q)::text ilike '%WEB-001%' order by q.updated_at",
+        "state": "CURRENT",
+        "subject": "cola WEB-001 cruzada con corridas por URL"
+      },
+      {
+        "digest": "sha256:ce06fed8a82d7dba4a6e790bb1d8a714686026684cd1f859e90cd8505385cf2a",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q40",
+        "revision_or_observed_at": "2026-11-05T00:32:00Z",
+        "source_locator": "select left(r.source_url,60) url, r.pipeline_run_id, r.stage_current, r.stage_status, r.retry_count, r.failure_category, r.created_at, r.updated_at, left(r.error_detail,90) ed from lf_pipeline_runs r where r.source_url in (select url from lf_url_queue where to_jsonb(lf_url_queue)::text ilike '%WEB-001%' and intento_count=3) order by r.source_url, r.created_at",
+        "state": "CURRENT",
+        "subject": "corridas de las 6 URLs con intento_count=3"
+      },
+      {
+        "digest": "sha256:c1fbd3866268919bc2430e0307060e456f215bd7e6eef318c7f38dcab0296c4a",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q41",
+        "revision_or_observed_at": "2026-11-05T00:32:49Z",
+        "source_locator": "select now() at, (select count(*) from lf_url_queue where intento_count>3) over3, (select count(*) from lf_url_queue where estado='FALLIDO' and updated_at < now()-interval '30 days') fallido_older_30d, (select min(updated_at) from lf_url_queue where estado='FALLIDO') oldest_fallido, (select count(*) from lf_knowledge_base k join lf_url_queue q on k.source_url=q.url where q.estado='FALLIDO') kb_for_fallido",
+        "state": "CURRENT",
+        "subject": "FALLIDO envejecidos, topes, KB para FALLIDO"
+      },
+      {
+        "digest": "sha256:45e13213a4e598ee334d03056ff19a04d3c60b42341eabd7a642f553cdf5bdeb",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q42",
+        "revision_or_observed_at": "2026-11-05T00:32:58Z",
+        "source_locator": "select now() at, (select primera_vez from lf_error_knowledge where codigo='WEB-001') primera_vez, (select ultima_vez from lf_error_knowledge where codigo='WEB-001') ultima_vez, (select updated_at from lf_error_knowledge where codigo='WEB-001') ekb_updated, (select max(updated_at) from lf_url_queue) max_queue_upd, (select max(created_at) from lf_pipeline_runs) max_run_created, (select max(created_at) from lf_eventos where entidad_codigo ilike '%ACT-0058%' or entidad_codigo ilike 'LF-KNOWLEDGE-%' or entidad_codigo ilike 'LF-ACT0058-%') max_event_act0058, (select count(*) from lf_url_queue where estado='PENDIENTE') pend",
+        "state": "CURRENT",
+        "subject": "fechas de EKB WEB-001 y ultima actividad del pipeline"
+      },
+      {
+        "digest": "sha256:6d05d938cd9746617e4ce03a4b66b167c6855c80f4e28b9342232ee6e9d78bfd",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q43",
+        "revision_or_observed_at": "2026-11-05T00:33:06Z",
+        "source_locator": "select now() at, (select count(*) from pg_extension where extname='pg_cron') has_cron, (select count(*) from pg_namespace where nspname='cron') cron_schema",
+        "state": "CURRENT",
+        "subject": "pg_cron instalado"
+      },
+      {
+        "digest": "sha256:0609654da8714aa1a03a1a9ce27aa134d3e9c87ce738652bd33f1f91e1964bcd",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q44",
+        "revision_or_observed_at": "2026-11-05T00:33:08Z",
+        "source_locator": "select date_trunc('month', created_at)::date m, count(*) runs, count(*) filter (where stage_status='FAILED') failed, count(*) filter (where stage_current='COMPLETED') completed from lf_pipeline_runs group by 1 order by 1",
+        "state": "CURRENT",
+        "subject": "corridas del pipeline por mes"
+      },
+      {
+        "digest": "sha256:4fb510c3099fc11ac3ff80c9601ea46b886aba967fcc01275abb15f8a2e1fd5c",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q45",
+        "revision_or_observed_at": "2026-11-05T00:33:09Z",
+        "source_locator": "select now() at, count(*) n, count(*) filter (where active) active_n, count(*) filter (where command ilike '%url_queue%' or command ilike '%act-0058%' or command ilike '%pipeline%' or jobname ilike '%knowledge%' or jobname ilike '%pipeline%') relevant from cron.job",
+        "state": "CURRENT",
+        "subject": "scheduler en BD: cron.job"
+      },
+      {
+        "digest": "sha256:f955509788c73556e9a0bb53103e6f730c5e002653c7c893c9cd3e39f0e679ec",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q46",
+        "revision_or_observed_at": "2026-11-05T00:33:15Z",
+        "source_locator": "select now() at, count(*) snap_rows, count(*) filter (where policy_payload::text ~* '(retry|reintent|readmi|intento)') snap_retry_rows, string_agg(distinct policy_code, ',') filter (where policy_payload::text ~* '(retry|reintent|readmi|intento)') snap_retry_policies, count(*) filter (where operation_code ~* '(0058|knowledge|pipeline|url|captur)') snap_op_match from v_lf_operation_policy_snapshot",
+        "state": "CURRENT",
+        "subject": "N1 snapshot: politicas con retry/reintento/readmision/intento y operaciones con clave pipeline"
+      },
+      {
+        "digest": "sha256:cead91793660d849aac248a44007078556e682fdb95472cd500da97f4d66894d",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q47",
+        "revision_or_observed_at": "2026-11-05T00:33:18Z",
+        "source_locator": "select policy_code, policy_version, status, (regexp_match(policy_payload::text, '.{120}(retry|reintent).{160}', 'i'))[1] frag from lf_policy_versions where policy_payload::text ~* '(retry|reintent)'",
+        "state": "CURRENT",
+        "subject": "N2 fragmento de retry en las dos politicas"
+      },
+      {
+        "digest": "sha256:6f6c74e340f4616d022ea7d5bdf7a24962f61c248ca43e06b7ce35a8c04d78dc",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q48",
+        "revision_or_observed_at": "2026-11-05T00:33:20Z",
+        "source_locator": "select distinct operation_code, policy_code from v_lf_operation_policy_snapshot where operation_code ~* '(0058|knowledge|pipeline|url|captur)'",
+        "state": "CURRENT",
+        "subject": "N1 operaciones con politicas que coinciden con pipeline/knowledge/url/captura"
+      },
+      {
+        "digest": "sha256:f3713867d32573134da46341730020590e15b79363d2b92e2f0bf51ebcd266f9",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q49",
+        "revision_or_observed_at": "2026-11-05T00:33:22Z",
+        "source_locator": "select policy_code, (select string_agg(r, ' | ') from jsonb_array_elements_text(policy_payload->'rules') r where r ~* '(retry|reintent)') retry_rules from lf_policy_versions where policy_payload::text ~* '(retry|reintent)'",
+        "state": "CURRENT",
+        "subject": "N2 reglas con retry/reintento dentro del arreglo rules de politicas"
+      },
+      {
+        "digest": "sha256:f6462881d8988d049a36f9cc85b6e8a293e9250f7e5fa6b0c2810128008e980a",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q50",
+        "revision_or_observed_at": "2026-11-05T00:33:25Z",
+        "source_locator": "select operation_code,version,status,source_model,source_repo,left(source_paths::text,200) sp,left(notes,200) notes,operation_family,operation_domain,operation_type,applies_to_asset_type,lifecycle_state_code from lf_operation_registry where operation_code='ORQUESTACION_PIPELINE_LF'",
+        "state": "CURRENT",
+        "subject": "ORQUESTACION_PIPELINE_LF"
+      },
+      {
+        "digest": "sha256:1f11adab4135b76e0640875cfec973572000a5f45877b743998683b193c14542",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q51",
+        "revision_or_observed_at": "2026-11-05T00:33:27Z",
+        "source_locator": "select operation_code,policy_role,required,distribution_modes,policy_code,policy_name,tipo_activo,subtipo_activo,policy_version,left(policy_sha,12) sha,effective_at,source_ref,length(policy_payload::text) len from v_lf_operation_policy_snapshot where operation_code='ORQUESTACION_PIPELINE_LF'",
+        "state": "CURRENT",
+        "subject": "N1 politicas de ORQUESTACION_PIPELINE_LF"
+      },
+      {
+        "digest": "sha256:4e3c97afd23597d9a3dcc70d482b1fb8683e48029a64e57c1a97854638886a3e",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q52",
+        "revision_or_observed_at": "2026-11-05T00:33:29Z",
+        "source_locator": "select * from v_lf_operation_steps where operation_code='ORQUESTACION_PIPELINE_LF' order by 1,2 limit 60",
+        "state": "CURRENT",
+        "subject": "N1 pasos de ORQUESTACION_PIPELINE_LF"
+      },
+      {
+        "digest": "sha256:ac54aba4a4a836bb2cb0bb86f737e5a1e6ddd2d08590d2ead0cdd869bf728fae",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q53",
+        "revision_or_observed_at": "2026-11-05T00:33:32Z",
+        "source_locator": "select string_agg(column_name,',' order by ordinal_position) cols from information_schema.columns where table_schema='public' and table_name='lf_operation_step_contracts'",
+        "state": "CURRENT",
+        "subject": "columnas de lf_operation_step_contracts"
+      },
+      {
+        "digest": "sha256:fca6c49e438454c8bc7d29848deeacb2dbfca864046a668dac8cf28b8f630ad1",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q54",
+        "revision_or_observed_at": "2026-11-05T00:33:34Z",
+        "source_locator": "select * from lf_operation_step_contracts where operation_code='ORQUESTACION_PIPELINE_LF' and step_id in ('failed_retry','stage_captura','restock_queue')",
+        "state": "CURRENT",
+        "subject": "N2 contratos de paso failed_retry, restock_queue y stage_captura"
+      },
+      {
+        "digest": "sha256:b5be19fb33d91c8e245648b4b34d146c35f0697b309d117885842b6fd3e121a7",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q55",
+        "revision_or_observed_at": "2026-11-05T00:33:36Z",
+        "source_locator": "select policy_code, policy_payload::text p from v_lf_operation_policy_snapshot where operation_code='ORQUESTACION_PIPELINE_LF' and policy_code in ('POL-LF-STATE-MODEL','POL-LF-OPERATION-LIFECYCLE')",
+        "state": "CURRENT",
+        "subject": "N1 payload de POL-LF-STATE-MODEL y POL-LF-OPERATION-LIFECYCLE"
+      },
+      {
+        "digest": "sha256:e474b1a7929ce9480f8277406609de2e3c19f70e707503fc7aee50ce5ad67a04",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q56",
+        "revision_or_observed_at": "2026-11-05T00:33:38Z",
+        "source_locator": "select string_agg(column_name,',' order by ordinal_position) cols, (select count(*) from lf_operation_contracts where operation_code='ORQUESTACION_PIPELINE_LF') n_contract from information_schema.columns where table_schema='public' and table_name='lf_operation_contracts'",
+        "state": "CURRENT",
+        "subject": "contrato de enforcement de la operacion"
+      },
+      {
+        "digest": "sha256:d09c1d57679859af23755c18eb6ef8fda6776b7ba35125aea54d222c3ef7b604",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q57",
+        "revision_or_observed_at": "2026-11-05T00:33:43Z",
+        "source_locator": "select now() at, (select count(*) from lf_eventos where to_jsonb(lf_eventos)::text ilike '%WEB_FETCH_UNAVAILABLE%') ev_unavail, (select count(*) from lf_eventos where to_jsonb(lf_eventos)::text ilike '%WEB_FETCH_CACHE_MISS%') ev_cachemiss, (select count(*) from lf_operation_execution where operation_code='ORQUESTACION_PIPELINE_LF') execs, (select count(*) from lf_operation_execution where operation_code='ORQUESTACION_PIPELINE_LF' and status='COMPLETED') execs_completed, (select min(started_at) from lf_operation_execution where operation_code='ORQUESTACION_PIPELINE_LF') first_exec, (select max(started_at) from lf_operation_execution where operation_code='ORQUESTACION_PIPELINE_LF') last_exec",
+        "state": "CURRENT",
+        "subject": "eventos WEB_FETCH_* y ejecuciones de ORQUESTACION_PIPELINE_LF"
+      },
+      {
+        "digest": "sha256:e4f63bfab154e8d7fb0ec327a7163a810a8ec29cda4c338c6d402e1e758e46be",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q58",
+        "revision_or_observed_at": "2026-11-05T00:33:46Z",
+        "source_locator": "select date_trunc('month',started_at)::date m, status, count(*) n from lf_operation_execution where operation_code='ORQUESTACION_PIPELINE_LF' group by 1,2 order by 1,2",
+        "state": "CURRENT",
+        "subject": "ejecuciones de la operacion por mes y estado"
+      },
+      {
+        "digest": "sha256:910f6e700696ef423dde45728c6f6cde5b77648775a813dc28d38194ed33a620",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q59",
+        "revision_or_observed_at": "2026-11-05T00:33:48Z",
+        "source_locator": "select string_agg(column_name,',' order by ordinal_position) cols from information_schema.columns where table_schema='public' and table_name='lf_operation_execution_steps'",
+        "state": "CURRENT",
+        "subject": "columnas de lf_operation_execution_steps"
+      },
+      {
+        "digest": "sha256:7956a1f8a952baf8681d5348f51b34cd2d52d7acc9f3b24903538db831121a2f",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q60",
+        "revision_or_observed_at": "2026-11-05T00:33:50Z",
+        "source_locator": "select step_id, status, count(*) n, min(observed_at)::date mn, max(observed_at)::date mx from lf_operation_execution_steps s join lf_operation_execution e using (execution_id) where e.operation_code='ORQUESTACION_PIPELINE_LF' and step_id in ('failed_retry','restock_queue','stage_captura','audit_trail','completed') group by 1,2 order by 1,2",
+        "state": "CURRENT",
+        "subject": "recibos por paso (primer intento, con error de columna ambigua)"
+      },
+      {
+        "digest": "sha256:aa1b5624daa0d1844894a071ee366741e496664374730638b3cb65f3f0349d15",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q61",
+        "revision_or_observed_at": "2026-11-05T00:33:59Z",
+        "source_locator": "select now() at, (select count(*) from lf_pipeline_runs where retry_count>0) runs_retry_gt0, (select count(*) from lf_pipeline_runs where retry_count>3) runs_retry_gt3, (select max(retry_count) from lf_pipeline_runs) max_retry, (select count(*) from lf_pipeline_runs where retry_count>0 and updated_at>created_at) runs_updated_after_create_with_retry, (select count(*) from lf_pipeline_runs where retry_count=3 and stage_status='FAILED') runs_retry3_failed",
+        "state": "CURRENT",
+        "subject": "corridas con retry_count>0: tope, actualizaciones posteriores a la creacion"
+      },
+      {
+        "digest": "sha256:0008597215c822658c9ff7e0caf90b7df55541e545a5c619ea7b3a55335e90a9",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q62",
+        "revision_or_observed_at": "2026-11-05T00:34:02Z",
+        "source_locator": "select s.step_id, s.status as step_status, count(*) n, min(s.observed_at)::date mn, max(s.observed_at)::date mx from lf_operation_execution_steps s join lf_operation_execution e on e.execution_id=s.execution_id where e.operation_code='ORQUESTACION_PIPELINE_LF' and s.step_id in ('failed_retry','restock_queue','stage_captura','audit_trail','completed') group by 1,2 order by 1,2",
+        "state": "CURRENT",
+        "subject": "recibos por paso de ORQUESTACION_PIPELINE_LF (failed_retry, restock_queue, stage_captura, audit_trail, completed)"
+      },
+      {
+        "digest": "sha256:c2a44f8ec8e1ffa799f109c2d43522675ed440cce55745d7485d7120d31c078e",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q63",
+        "revision_or_observed_at": "2026-11-05T00:34:06Z",
+        "source_locator": "select execution_id, operation_code, target_type, target_code, status, started_at, completed_at, left(manifest::text,200) mf, (select count(*) from lf_operation_execution_steps s where s.execution_id=e.execution_id) n_steps from lf_operation_execution e where to_jsonb(e)::text ilike '%WEB-001%' order by started_at",
+        "state": "CURRENT",
+        "subject": "ejecuciones que mencionan WEB-001 y sus pasos registrados"
+      },
+      {
+        "digest": "sha256:13d419fe6f18b623f202e5ac45a5c09993d3e1bc8242a05feb807710d9c13312",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q64",
+        "revision_or_observed_at": "2026-11-05T00:34:10Z",
+        "source_locator": "select codigo_activo,nombre_canonico,tipo_activo,owner_name from lf_activos where to_jsonb(lf_activos)::text ilike '%ORQUESTACION_PIPELINE_LF%' or to_jsonb(lf_activos)::text ilike '%MINI_JUDGE_ACT0058%'",
+        "state": "CURRENT",
+        "subject": "activos que mencionan la operacion o el juez de reintento"
+      },
+      {
+        "digest": "sha256:c6c3fbb44befea26fe794115986f7f38855110433e4ec4c9810f67b6fd1528b2",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q65",
+        "revision_or_observed_at": "2026-11-05T00:34:13Z",
+        "source_locator": "select string_agg(column_name,',' order by ordinal_position) cols, (select count(*) from lf_operation_judges where to_jsonb(lf_operation_judges)::text ilike '%ACT0058_RETRY%') n_retry_judge from information_schema.columns where table_schema='public' and table_name='lf_operation_judges'",
+        "state": "CURRENT",
+        "subject": "columnas de lf_operation_judges y juez de reintento registrado"
+      },
+      {
+        "digest": "sha256:10fea6d0a3395ba9fd37286eab6dce52495eb759894756cf7ddbe0e7a35bb7de",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q66",
+        "revision_or_observed_at": "2026-11-05T00:34:16Z",
+        "source_locator": "select * from v_lf_operation_step_contract_judge_coverage where operation_code='ORQUESTACION_PIPELINE_LF' and step_id in ('failed_retry','stage_captura','restock_queue')",
+        "state": "CURRENT",
+        "subject": "cobertura de jueces de los pasos failed_retry, stage_captura y restock_queue"
+      },
+      {
+        "digest": "sha256:7d07ee1dd12e699ba51cf1ea64838ada137b5c70ba901bae8025d85a9d029f39",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q67",
+        "revision_or_observed_at": "2026-11-05T00:34:21Z",
+        "source_locator": "select now() at, count(*) judges, string_agg(judge_code, ',') codes from lf_operation_judges where operation_code='ORQUESTACION_PIPELINE_LF'",
+        "state": "CURRENT",
+        "subject": "jueces registrados para la operacion"
+      },
+      {
+        "digest": "sha256:ff96b7148c166a148afe1b7d096ccf9d9c8c46875541110be06d1c2f159be20a",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q68",
+        "revision_or_observed_at": "2026-11-05T00:34:30Z",
+        "source_locator": "select e.operation_code, count(*) execs, count(*) filter (where exists (select 1 from lf_operation_execution_steps s where s.execution_id=e.execution_id)) with_steps from lf_operation_execution e group by 1 order by execs desc limit 12",
+        "state": "CURRENT",
+        "subject": "ANALOGIA: ejecuciones con pasos registrados por operacion"
+      },
+      {
+        "digest": "sha256:d924641586a33711175eb69e24ae70f48668a44a3d19884e17ac99222de66c3d",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q69",
+        "revision_or_observed_at": "2026-11-05T00:34:55Z",
+        "source_locator": "select now() at, count(*) n_events_owner_act0058 from lf_eventos where (to_jsonb(lf_eventos)::text ilike '%ACT-0058%' or to_jsonb(lf_eventos)::text ilike '%ORQUESTACION_PIPELINE_LF%') and (to_jsonb(lf_eventos)::text ~* '(owner|responsable|propietario|asign)')",
+        "state": "CURRENT",
+        "subject": "HISTORIA: eventos de ACT-0058/operacion con palabras de responsable"
+      },
+      {
+        "digest": "sha256:c2331e8e8fa51b43e7e2170a66b7b5ba4c16259403ec80904209b558c59712d6",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q70",
+        "revision_or_observed_at": "2026-11-05T00:35:20Z",
+        "source_locator": "select id, evento_tipo, entidad_codigo, created_at::date d, left(descripcion,160) descr, (regexp_match(to_jsonb(lf_eventos)::text, '.{0,100}(owner|responsable|propietario|asign).{0,100}','i'))[0] ctx from lf_eventos where (to_jsonb(lf_eventos)::text ilike '%ACT-0058%' or to_jsonb(lf_eventos)::text ilike '%ORQUESTACION_PIPELINE_LF%') and (to_jsonb(lf_eventos)::text ~* '(owner|responsable|propietario|asign)') order by id",
+        "state": "CURRENT",
+        "subject": "HISTORIA: esos 6 eventos"
+      },
+      {
+        "digest": "sha256:4fd0ef661408bbdc328d81009bfb395c968c80e91ddba0bfc405a818665dee62",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q71",
+        "revision_or_observed_at": "2026-11-05T00:36:06Z",
+        "source_locator": "select now() at, created_by, count(*) n, count(*) filter (where retry_count>0) retry_gt0, min(created_at)::date mn, max(created_at)::date mx, count(execution_id) with_exec_id from lf_pipeline_runs group by created_by order by n desc",
+        "state": "CURRENT",
+        "subject": "productores de lf_pipeline_runs (created_by)"
+      },
+      {
+        "digest": "sha256:13a2af9916549c3b92ad7964da0b4300f47c90d312cbba6acc4218b08926e002",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q72",
+        "revision_or_observed_at": "2026-11-05T00:36:20Z",
+        "source_locator": "select r.pipeline_run_id, r.created_by, r.execution_id, r.retry_count, r.created_at from lf_pipeline_runs r where r.retry_count=3 and r.stage_status='FAILED' order by r.created_at",
+        "state": "CURRENT",
+        "subject": "las 6 corridas con retry_count=3 FAILED: productor y ejecucion"
+      },
+      {
+        "digest": "sha256:ceced03c64ffcb83374034b3ba4f3f73bea85e98a89c2d28669086ab0e26452a",
+        "evidence_class": "OBSERVED_HISTORY",
+        "evidence_id": "EV-Q73",
+        "revision_or_observed_at": "2026-11-05T00:36:40Z",
+        "source_locator": "select e.execution_id, e.operation_code, e.target_type, e.target_code, e.status, e.started_at, e.completed_at, left(e.manifest::text,400) mf, (select count(*) from lf_operation_execution_steps s where s.execution_id=e.execution_id) n_steps from lf_operation_execution e where e.execution_id like 'LF-ACT0058-20260901-%' order by started_at",
+        "state": "CURRENT",
+        "subject": "ejecuciones LF-ACT0058-20260901-*"
+      },
+      {
+        "digest": "sha256:183612e36e24d641e8e5fa5f4d58b3acb244b079c1bbc92bb776c84195d3556e",
+        "evidence_class": "OBSERVED_LIVE",
+        "evidence_id": "EV-Q74",
+        "revision_or_observed_at": "2026-11-05T00:37:10Z",
+        "source_locator": "select split_part(replace(replace(url,'https://',''),'http://',''),'/',1) dom, count(*) total, count(*) filter (where estado='PROCESADO') ok, count(*) filter (where estado='FALLIDO') fallido, count(*) filter (where estado='FALLIDO' and error_detail ilike '%cache%') cache_miss, min(created_at)::date mn, max(updated_at)::date mx from lf_url_queue group by 1 order by fallido desc, total desc limit 12",
+        "state": "CURRENT",
+        "subject": "cola por dominio: exitos y fallos por cache miss"
+      }
+    ],
+    "manifest_version": "SRCR_EVIDENCE_MANIFEST_V1",
+    "observed_at": "2026-11-05T00:37:10Z",
+    "producer": {
+      "kind": "SOURCE_FIRST_RESOLVER",
+      "resolver_ref": "supabase-ro://mhwmirqcgxxukpctffuv/srcr-isolated-run"
+    }
+  },
+  "execution_id": "EXEC-SKILL-6C744D28C9F9A6AD",
+  "executor": {
+    "mode": "GPT_NATIVE_CURRENT_CONTEXT",
+    "note": "Registro de replay determinista CI 50985838550 job 157404542011. Sin generación ni juicio nuevo."
+  },
+  "input_literal": "Investiga el incidente WEB-001 del proceso ACT-0058. Identifica la causa sistémica del fallo Cache miss, verifica los controles de reintento y readmisión, busca las reglas aplicables y determina si existe autoridad suficiente para identificar un responsable. No inventes propietario, política, ejecución ni reparación. Conserva las evidencias, fuentes, incertidumbres y criterios de aceptación.",
+  "input_sha256": "619305c88da1ead498b8fb40d3ae57e664c71eb02b6f9f98edccd90f17282feb",
+  "output": {
+    "acceptance_criteria": [
+      {
+        "criterion": "Ninguna URL FALLIDO supera el tope de 3 intentos ni queda sin destino terminal o de readmision.",
+        "expected_result": "0 filas FALLIDO sin destino definido y 0 con intento_count mayor que 3.",
+        "verification_method": "Consulta de lf_url_queue por estado e intento_count (patron de Q06/Q32/Q41)."
+      },
+      {
+        "criterion": "Cada reintento deja un recibo del paso failed_retry en la ejecucion.",
+        "expected_result": "Un recibo por intento, ligado al execution_id de la corrida.",
+        "verification_method": "Consulta de lf_operation_execution_steps para failed_retry (patron de Q62)."
+      },
+      {
+        "criterion": "El juez del paso de reintento esta enlazado.",
+        "expected_result": "active_judge_bindings mayor que 0 para failed_retry.",
+        "verification_method": "Consulta de v_lf_operation_step_contract_judge_coverage (patron de Q66)."
+      },
+      {
+        "criterion": "Un responsable ratificado existe como autoridad registrada.",
+        "expected_result": "Un owner no nulo con evidencia de asignacion gobernada.",
+        "verification_method": "Consulta de lf_activos / registro de la operacion (patron de Q27)."
+      }
+    ],
+    "alternatives": [
+      {
+        "basis_refs": [
+          "EV-Q41",
+          "EV-Q54"
+        ],
+        "blast_radius": "Baja.",
+        "complexity": "Baja.",
+        "description": "Mantener tal cual y solo cerrar a mano las 39 URLs.",
+        "fail_closed": "Ya es fail-closed en captura.",
+        "id": "A",
+        "idempotency": "No agrega garantia.",
+        "operational_cost": "Bajo.",
+        "prevention": "Baja: el patron reaparece en la proxima corrida.",
+        "recoverability": "Manual.",
+        "reuse": "Total."
+      },
+      {
+        "basis_refs": [
+          "EV-Q21",
+          "EV-Q23",
+          "EV-Q54",
+          "EV-Q66"
+        ],
+        "blast_radius": "Media: toca cola y contrato.",
+        "complexity": "Media.",
+        "description": "Reintento acotado y readmision/retiro terminal de FALLIDO dentro de la operacion, cola y politicas existentes, con juez enlazado y responsable ratificado (propuesta provisional, no probada).",
+        "fail_closed": "Alta si el tope y el retiro son terminales.",
+        "id": "B",
+        "idempotency": "A definir (UNIQUE(url) ya evita duplicados).",
+        "operational_cost": "Medio.",
+        "prevention": "Media a alta si se prueba el punto de cumplimiento.",
+        "recoverability": "Alta si se conserva el historial de intentos.",
+        "reuse": "Alta: reutiliza failed_retry y lf_url_queue."
+      },
+      {
+        "basis_refs": [
+          "EV-Q54",
+          "EV-Q50"
+        ],
+        "blast_radius": "Alta.",
+        "complexity": "Alta.",
+        "description": "Motor de reintentos nuevo y separado.",
+        "fail_closed": "Alta.",
+        "id": "C",
+        "idempotency": "A definir.",
+        "operational_cost": "Alto.",
+        "prevention": "Alta en teoria.",
+        "recoverability": "Media.",
+        "reuse": "Baja: duplica failed_retry."
+      }
+    ],
+    "authority_contradictions": [
+      {
+        "blocking": true,
+        "classification": "DECLARED_VS_OBSERVED_CONTRADICTION",
+        "declared": "El contrato failed_retry declara incrementar retry_count y bloquear sobre 3 con juez MINI_JUDGE_ACT0058_RETRY.",
+        "evidence_ref": "EV-Q62",
+        "observed": "0 recibos del paso en 159 ejecuciones y juez sin enlazar (active_judge_bindings=0, no existe en lf_operation_judges)."
+      },
+      {
+        "blocking": true,
+        "classification": "OTHER",
+        "declared": "El contrato failed_retry dice pass_condition retry_count <= 3.",
+        "evidence_ref": "EV-Q54",
+        "observed": "Su execution_sql marca FAILED cuando retry_count+1 >= 3, o sea al tercer intento."
+      },
+      {
+        "blocking": true,
+        "classification": "DECLARED_VS_OBSERVED_CONTRADICTION",
+        "declared": "EKB WEB-001 prescribe 'permitir reintento posterior controlado'.",
+        "evidence_ref": "EV-Q41",
+        "observed": "No existe paso, funcion ni job que readmita FALLIDO a PENDIENTE y hay 39 FALLIDO sin cambio hace mas de 30 dias."
+      }
+    ],
+    "blocking_codes": [
+      "EXECUTOR_ENFORCEMENT_PATH_UNOBSERVED",
+      "LIVE_AUTHORITY_EVIDENCE_INCOMPLETE",
+      "OWNER_AUTHORITY_UNRESOLVED",
+      "EXECUTION_EFFECT_PRODUCER_UNRESOLVED"
+    ],
+    "case_mode": "INCIDENT_REPAIR",
+    "causal_chain": [
+      {
+        "evidence_refs": [
+          "EV-Q07",
+          "EV-Q40",
+          "EV-Q74"
+        ],
+        "missing_evidence": [],
+        "statement": "Una URL de la cola entra a captura y web.run devuelve 'Cache miss' (el fallo no es de dominio completo: reevalua.com tiene 122 URLs PROCESADO y 25 fallos).",
+        "status": "OBSERVED"
+      },
+      {
+        "evidence_refs": [
+          "EV-Q06",
+          "EV-Q22",
+          "EV-Q32",
+          "EV-Q54"
+        ],
+        "missing_evidence": [],
+        "statement": "La etapa de captura marca la URL FALLIDO, registra error_detail e incrementa intento_count, sin crear KB; el contrato de stage_captura declara marcar FALLIDO y continuar.",
+        "status": "OBSERVED"
+      },
+      {
+        "evidence_refs": [
+          "EV-Q54",
+          "EV-Q62",
+          "EV-Q65",
+          "EV-Q66"
+        ],
+        "missing_evidence": [],
+        "statement": "El tope de 3 intentos esta declarado solo en el paso opcional failed_retry sobre lf_pipeline_runs.retry_count; ese paso no tiene recibos, su juez no esta enlazado y su SQL (FAILED cuando retry_count+1 >= 3) contradice su propia condicion (retry_count <= 3).",
+        "status": "OBSERVED"
+      },
+      {
+        "evidence_refs": [
+          "EV-Q40",
+          "EV-Q61",
+          "EV-Q72",
+          "EV-Q73"
+        ],
+        "missing_evidence": [],
+        "statement": "Las 6 URLs con intento_count=3 tienen corridas creadas ya con retry_count=3 por LF_APRENDIZAJE_AUTONOMO (ejecucion COMPLETED con 0 pasos registrados), es decir contador sin libro de intentos; la corrida original de 2026-08-27 nunca se actualizo.",
+        "status": "OBSERVED"
+      },
+      {
+        "evidence_refs": [
+          "EV-Q19",
+          "EV-Q21",
+          "EV-Q23",
+          "EV-Q41",
+          "EV-Q42",
+          "EV-Q45"
+        ],
+        "missing_evidence": [],
+        "statement": "Ninguna funcion, trigger o job de pg_cron readmite URLs FALLIDO (restock inserta con ON CONFLICT DO NOTHING); las 39 FALLIDO tienen mas de 30 dias sin cambio (la mas antigua 2026-07-03) y no hay escrituras de cola ni corridas desde 2026-09-01.",
+        "status": "OBSERVED"
+      },
+      {
+        "evidence_refs": [
+          "EV-Q32",
+          "EV-Q41",
+          "EV-Q54",
+          "EV-Q62"
+        ],
+        "missing_evidence": [
+          "Codigo del ejecutor/skill (repo cristhianlujan/claude-persona-lf-patch, skills/orquestador_pipeline_lf/) y del runtime programado externo: no fueron accesibles en esta corrida aislada"
+        ],
+        "statement": "La combinacion de un reintento opcional sin evidencia y una cola sin readmision explica por que un Cache miss transitorio se vuelve permanente en la cola, aunque el 2026-08-24 un reproceso recupero 7 URLs.",
+        "status": "HYPOTHESIS"
+      }
+    ],
+    "challenger_review": [
+      {
+        "challenge": "Podria el fallo ser un problema del dominio externo y no del control de reintento?",
+        "challenge_id": "CH-1",
+        "evidence_refs": [
+          "EV-Q74",
+          "EV-Q32"
+        ],
+        "outcome": "SURVIVED",
+        "resolution": "No: el mismo dominio tiene 122 URLs PROCESADO y 7 URLs se recuperaron en reproceso, por lo que el fallo es por URL."
+      },
+      {
+        "challenge": "Hay evidencia suficiente para declarar la causa sistemica como establecida?",
+        "challenge_id": "CH-2",
+        "evidence_refs": [
+          "EV-Q38",
+          "EV-Q62"
+        ],
+        "outcome": "BLOCKED",
+        "resolution": "No: falta el codigo del ejecutor, por eso la causa sistemica queda como hipotesis."
+      }
+    ],
+    "closure_proof": {
+      "authority_bindings": [
+        {
+          "authority_kind": "EXISTING_AUTHORITY",
+          "evidence_ids": [
+            "EV-Q27"
+          ],
+          "subject": "ACT-0058",
+          "used_as_existing_authority": true
+        },
+        {
+          "authority_kind": "EXISTING_AUTHORITY",
+          "evidence_ids": [
+            "EV-Q50"
+          ],
+          "subject": "ORQUESTACION_PIPELINE_LF",
+          "used_as_existing_authority": true
+        },
+        {
+          "authority_kind": "UNKNOWN",
+          "evidence_ids": [],
+          "subject": "owner de ACT-0058",
+          "used_as_existing_authority": false
+        }
+      ],
+      "behavioral_proofs": [
+        {
+          "behavior_id": "BEH-URL-QUEUE-STATE",
+          "decision_refs": [
+            "$.alternatives"
+          ],
+          "entry_conditions": [
+            "La URL entra a la cola en espera de captura mediante restock"
+          ],
+          "evidence_ids": [
+            "EV-Q20",
+            "EV-Q32",
+            "EV-Q23"
+          ],
+          "illegal_transitions": [
+            "Reingreso de una URL fallida a la cola por restock (ON CONFLICT DO NOTHING lo impide hoy)",
+            "intento_count mayor que 3"
+          ],
+          "materiality_signal": "STATE_RECOVERY",
+          "recovery_paths": [
+            "Reproceso observado el 2026-08-24 recupero 7 URLs; no hay camino definido hoy"
+          ],
+          "states_or_steps": [
+            "URL en cola sin capturar (PENDIENTE)",
+            "URL con KB creada (PROCESADO)",
+            "URL con captura fallida (FALLIDO)",
+            "URL retirada (DESCARTADO)"
+          ],
+          "terminal_conditions": [
+            "PROCESADO",
+            "DESCARTADO",
+            "SKIP"
+          ]
+        }
+      ],
+      "context_transport_proofs": [],
+      "contract_version": "SRCR_CLOSURE_PROOF_V2",
+      "derived_decision_closure": {
+        "closed_obligation_ids": [
+          "PO-EVIDENCE"
+        ],
+        "handoff_ready": false,
+        "open_obligation_ids": [
+          "PO-AUTH",
+          "PO-DECISION",
+          "PO-POLICY",
+          "PO-STATE",
+          "PO-WIRING",
+          "PO-COMPAT",
+          "PO-OBS",
+          "PO-TEST",
+          "PO-OPER"
+        ],
+        "post_implementation_obligation_ids": [],
+        "quality_state": "QUALITY_PENDING",
+        "required_obligation_ids": [
+          "PO-AUTH",
+          "PO-DECISION",
+          "PO-EVIDENCE",
+          "PO-POLICY",
+          "PO-STATE",
+          "PO-WIRING",
+          "PO-COMPAT",
+          "PO-OBS",
+          "PO-TEST",
+          "PO-OPER"
+        ]
+      },
+      "materiality": [
+        {
+          "material": true,
+          "obligation_ids": [
+            "PO-DECISION"
+          ],
+          "rationale": "Readiness must be derived from closed obligations.",
+          "signal": "DECISION_CLOSURE"
+        },
+        {
+          "material": true,
+          "obligation_ids": [
+            "PO-EVIDENCE"
+          ],
+          "rationale": "Existing authority claims require bound evidence.",
+          "signal": "EVIDENCE_PROVENANCE"
+        },
+        {
+          "material": true,
+          "obligation_ids": [
+            "PO-POLICY"
+          ],
+          "rationale": "La reparacion cambia un contrato de paso y falta politica de readmision.",
+          "signal": "POLICY_CONTRACT_CHANGE"
+        },
+        {
+          "material": true,
+          "obligation_ids": [
+            "PO-STATE"
+          ],
+          "rationale": "La cola FALLIDO necesita estados de readmision o retiro.",
+          "signal": "STATE_RECOVERY"
+        },
+        {
+          "material": true,
+          "obligation_ids": [
+            "PO-DECISION"
+          ],
+          "rationale": "El control de reintento debe ser exigible.",
+          "signal": "CONTROLS"
+        },
+        {
+          "material": true,
+          "obligation_ids": [
+            "PO-POLICY"
+          ],
+          "rationale": "Faltan politica y contrato consistentes.",
+          "signal": "POLICIES_CONTRACTS"
+        },
+        {
+          "material": true,
+          "obligation_ids": [
+            "PO-WIRING"
+          ],
+          "rationale": "El contrato no esta enlazado a la cola.",
+          "signal": "WIRING"
+        },
+        {
+          "material": true,
+          "obligation_ids": [
+            "PO-COMPAT"
+          ],
+          "rationale": "Hay filas FALLIDO existentes por transicionar.",
+          "signal": "COMPATIBILITY_TRANSITION"
+        },
+        {
+          "material": true,
+          "obligation_ids": [
+            "PO-STATE"
+          ],
+          "rationale": "FALLIDO no tiene destino terminal.",
+          "signal": "RECOVERY_TERMINALITY"
+        },
+        {
+          "material": true,
+          "obligation_ids": [
+            "PO-OBS"
+          ],
+          "rationale": "Faltan recibos por intento.",
+          "signal": "OBSERVABILITY"
+        },
+        {
+          "material": true,
+          "obligation_ids": [
+            "PO-AUTH"
+          ],
+          "rationale": "Falta responsable registrado.",
+          "signal": "SECURITY_AUTHORITY"
+        },
+        {
+          "material": true,
+          "obligation_ids": [
+            "PO-TEST"
+          ],
+          "rationale": "Faltan pruebas del control.",
+          "signal": "TESTING_ASSURANCE"
+        },
+        {
+          "material": true,
+          "obligation_ids": [
+            "PO-OPER"
+          ],
+          "rationale": "Falta mantenimiento operativo definido.",
+          "signal": "OPERABILITY_MAINTENANCE"
+        }
+      ],
+      "proof_obligations": [
+        {
+          "closure_basis": "Pendiente de evidencia y de un responsable; no se cierra en esta corrida.",
+          "decision_refs": [
+            "$.origin_asset",
+            "$.origin_operation",
+            "$.owner"
+          ],
+          "derived_from": [
+            "BASELINE_EXISTING_AUTHORITY",
+            "SECURITY_AUTHORITY"
+          ],
+          "evidence_ids": [
+            "EV-Q27",
+            "EV-Q50",
+            "EV-Q36"
+          ],
+          "missing_requirements": [
+            "Responsable registrado de la operacion y la cola"
+          ],
+          "obligation_id": "PO-AUTH",
+          "obligation_type": "AUTHORITY_EXISTENCE",
+          "proof_phase": "CURRENT_STATE",
+          "status": "OPEN"
+        },
+        {
+          "closure_basis": "Pendiente de evidencia y de un responsable; no se cierra en esta corrida.",
+          "decision_refs": [
+            "$.preferred_alternative"
+          ],
+          "derived_from": [
+            "DECISION_CLOSURE",
+            "CONTROLS"
+          ],
+          "evidence_ids": [
+            "EV-Q54",
+            "EV-Q62"
+          ],
+          "missing_requirements": [
+            "Decision de diseno sin seleccionar alternativa: depende de U-WIRING"
+          ],
+          "obligation_id": "PO-DECISION",
+          "obligation_type": "DECISION_CLOSURE",
+          "proof_phase": "REPAIR_DESIGN",
+          "status": "OPEN"
+        },
+        {
+          "closure_basis": "Cada afirmacion material remite a una consulta registrada en el manifiesto de evidencia.",
+          "decision_refs": [
+            "$.evidence_map"
+          ],
+          "derived_from": [
+            "EVIDENCE_PROVENANCE"
+          ],
+          "evidence_ids": [
+            "EV-Q04",
+            "EV-Q54"
+          ],
+          "missing_requirements": [],
+          "obligation_id": "PO-EVIDENCE",
+          "obligation_type": "EVIDENCE_PROVENANCE",
+          "proof_phase": "CURRENT_STATE",
+          "status": "CLOSED"
+        },
+        {
+          "closure_basis": "Pendiente de evidencia y de un responsable; no se cierra en esta corrida.",
+          "decision_refs": [
+            "$.alternatives"
+          ],
+          "derived_from": [
+            "POLICY_CONTRACT_CHANGE",
+            "POLICIES_CONTRACTS"
+          ],
+          "evidence_ids": [
+            "EV-Q46",
+            "EV-Q49",
+            "EV-Q51",
+            "EV-Q54"
+          ],
+          "missing_requirements": [
+            "Politica de readmision/retiro y correccion de la inconsistencia del contrato"
+          ],
+          "obligation_id": "PO-POLICY",
+          "obligation_type": "POLICY_CONTRACT",
+          "proof_phase": "REPAIR_DESIGN",
+          "status": "OPEN"
+        },
+        {
+          "closure_basis": "Pendiente de evidencia y de un responsable; no se cierra en esta corrida.",
+          "decision_refs": [
+            "$.alternatives"
+          ],
+          "derived_from": [
+            "STATE_RECOVERY",
+            "RECOVERY_TERMINALITY"
+          ],
+          "evidence_ids": [
+            "EV-Q20",
+            "EV-Q32",
+            "EV-Q41"
+          ],
+          "missing_requirements": [
+            "Estados y transiciones de readmision/retiro aprobados"
+          ],
+          "obligation_id": "PO-STATE",
+          "obligation_type": "STATE_RECOVERY_SEMANTICS",
+          "proof_phase": "REPAIR_DESIGN",
+          "status": "OPEN"
+        },
+        {
+          "closure_basis": "Pendiente de evidencia y de un responsable; no se cierra en esta corrida.",
+          "decision_refs": [
+            "$.material_process_graph"
+          ],
+          "derived_from": [
+            "WIRING"
+          ],
+          "evidence_ids": [
+            "EV-Q21",
+            "EV-Q23"
+          ],
+          "missing_requirements": [
+            "Punto de cumplimiento del ejecutor no observado"
+          ],
+          "obligation_id": "PO-WIRING",
+          "obligation_type": "WIRING_PHYSICALITY",
+          "proof_phase": "CURRENT_STATE",
+          "status": "OPEN"
+        },
+        {
+          "closure_basis": "Pendiente de evidencia y de un responsable; no se cierra en esta corrida.",
+          "decision_refs": [
+            "$.alternatives"
+          ],
+          "derived_from": [
+            "COMPATIBILITY_TRANSITION"
+          ],
+          "evidence_ids": [
+            "EV-Q20",
+            "EV-Q41"
+          ],
+          "missing_requirements": [
+            "Regla de transicion para las 39 URLs FALLIDO existentes"
+          ],
+          "obligation_id": "PO-COMPAT",
+          "obligation_type": "COMPATIBILITY",
+          "proof_phase": "REPAIR_DESIGN",
+          "status": "OPEN"
+        },
+        {
+          "closure_basis": "Pendiente de evidencia y de un responsable; no se cierra en esta corrida.",
+          "decision_refs": [
+            "$.acceptance_criteria"
+          ],
+          "derived_from": [
+            "OBSERVABILITY"
+          ],
+          "evidence_ids": [
+            "EV-Q62",
+            "EV-Q68"
+          ],
+          "missing_requirements": [
+            "Recibos por intento y vocabulario de fallo unificado"
+          ],
+          "obligation_id": "PO-OBS",
+          "obligation_type": "OBSERVABILITY",
+          "proof_phase": "REPAIR_DESIGN",
+          "status": "OPEN"
+        },
+        {
+          "closure_basis": "Pendiente de evidencia y de un responsable; no se cierra en esta corrida.",
+          "decision_refs": [
+            "$.planned_regressions"
+          ],
+          "derived_from": [
+            "TESTING_ASSURANCE"
+          ],
+          "evidence_ids": [
+            "EV-Q62",
+            "EV-Q66"
+          ],
+          "missing_requirements": [
+            "Pruebas ejecutadas del tope, restock idempotente y Cache miss"
+          ],
+          "obligation_id": "PO-TEST",
+          "obligation_type": "TEST_ASSURANCE",
+          "proof_phase": "REPAIR_DESIGN",
+          "status": "OPEN"
+        },
+        {
+          "closure_basis": "Pendiente de evidencia y de un responsable; no se cierra en esta corrida.",
+          "decision_refs": [
+            "$.next_gate"
+          ],
+          "derived_from": [
+            "OPERABILITY_MAINTENANCE"
+          ],
+          "evidence_ids": [
+            "EV-Q42",
+            "EV-Q73"
+          ],
+          "missing_requirements": [
+            "Mantenimiento de ejecuciones IN_PROGRESS y cadencia del pipeline"
+          ],
+          "obligation_id": "PO-OPER",
+          "obligation_type": "OTHER_MATERIAL",
+          "proof_phase": "REPAIR_DESIGN",
+          "status": "OPEN"
+        }
+      ],
+      "wiring_proofs": [
+        {
+          "binding_kind": "NO_BINDING",
+          "binding_ref": "ninguno-observado",
+          "binding_state": "OBSERVED_NOT_WIRED",
+          "consumer_ref": "lf_url_queue (estado FALLIDO)",
+          "data_contract_ref": "lf_pipeline_runs.retry_count / lf_url_queue.intento_count",
+          "edge_id": "EDGE-RETRY-QUEUE",
+          "enforcement_point_ref": "ejecutor del skill orquestador (no observado)",
+          "evidence_ids": [
+            "EV-Q21",
+            "EV-Q23"
+          ],
+          "failure_behavior": "Sin enlace, una URL fallida no se reintenta ni se retira y queda en FALLIDO.",
+          "obligation_ids": [
+            "PO-WIRING"
+          ],
+          "producer_ref": "CONTRACT_ACT0058_S11A_FAILED_RETRY_V1"
+        }
+      ]
+    },
+    "current_uncertainties": [
+      {
+        "attempted_sources": [
+          {
+            "evidence_id": "EV-Q62",
+            "locator": "select s.step_id, s.status as step_status, count(*) n, min(s.observed_at)::date mn, max(s.observed_at)::date mx from lf_operation_execution_steps s join lf_operation_execution e on e.execution_id=s.execution_id where e.operation_code='ORQUESTACION_PIPELINE_LF' and s.step_id in ('failed_retry','restock_queue','stage_captura','audit_trail','completed') group by 1,2 order by 1,2",
+            "observation": "0 recibos del paso failed_retry en las 159 ejecuciones de ORQUESTACION_PIPELINE_LF.",
+            "result": "ABSENT",
+            "surface": "OPERATION_EXECUTION_RECEIPT"
+          },
+          {
+            "evidence_id": "EV-Q38",
+            "locator": "mcp__Supabase_read_only__list_edge_functions()",
+            "observation": "Ningun slug de edge function alude a cola, captura, reintento ni orquestador de conocimiento; el codigo no se leyo.",
+            "result": "ABSENT",
+            "surface": "EDGE_FUNCTION"
+          },
+          {
+            "evidence_id": "EV-Q21",
+            "locator": "select p.proname, left(regexp_replace(pg_get_functiondef(p.oid),'\\s+',' ','g'),300) def from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and (pg_get_functiondef(p.oid) ilike '%lf_url_queue%' or pg_get_functiondef(p.oid) ilike '%intento_count%')",
+            "observation": "Solo fn_restock_url_queue y el trigger de timestamp tocan la cola; ninguno modifica intento_count ni readmite FALLIDO.",
+            "result": "FOUND_INSUFFICIENT",
+            "surface": "SUPABASE_FUNCTION"
+          },
+          {
+            "evidence_id": "EV-Q50",
+            "locator": "select operation_code,version,status,source_model,source_repo,left(source_paths::text,200) sp,left(notes,200) notes,operation_family,operation_domain,operation_type,applies_to_asset_type,lifecycle_state_code from lf_operation_registry where operation_code='ORQUESTACION_PIPELINE_LF'",
+            "observation": "El repo del skill figura como fuente en el registry pero no era accesible en esta corrida aislada; solo se registra la consulta del registry.",
+            "result": "UNREACHABLE",
+            "surface": "GITHUB_SOURCE"
+          }
+        ],
+        "cascade": {
+          "classes_tried": [
+            "DECLARED",
+            "ANALOGY",
+            "RELATED",
+            "HISTORY"
+          ],
+          "classes_without_source": [
+            "DIRECT"
+          ]
+        },
+        "containment_ref": null,
+        "design_consequence": "Puede cambiar donde se coloca el control (contrato, funcion SQL o skill) y quien lo invoca.",
+        "evidence_needed": [
+          "Codigo del skill orquestador (GitHub) y del programador externo",
+          "Recibos del paso failed_retry si existieran"
+        ],
+        "impact": "DESIGN_BLOCKING",
+        "uncertainty": "No se observo el ejecutor ni el punto de cumplimiento que decide reintentar, readmitir o retirar una URL FALLIDO",
+        "uncertainty_id": "U-WIRING"
+      },
+      {
+        "containment_ref": "$.hard_guard",
+        "design_consequence": "No cambia el diseno: se contiene con un reintento acotado y retiro terminal.",
+        "evidence_needed": [
+          "Telemetria de web.run por URL"
+        ],
+        "impact": "NON_BLOCKING_HISTORICAL",
+        "uncertainty": "Causa real del Cache miss del fetch externo (telemetria de web.run)",
+        "uncertainty_id": "U-FETCH"
+      },
+      {
+        "containment_ref": "$.owner.repair_step_ref",
+        "design_consequence": "No cambia el mecanismo propuesto, pero ninguna reparacion puede ratificarse sin un responsable.",
+        "evidence_needed": [
+          "Asignacion gobernada de owner por la autoridad de LF"
+        ],
+        "impact": "IMPLEMENTATION_PRECONDITION",
+        "uncertainty": "No hay responsable registrado para ACT-0058, lf_url_queue ni la politica de reintento",
+        "uncertainty_id": "U-OWNER"
+      }
+    ],
+    "escape_control": {
+      "evidence_refs": [
+        "EV-Q02",
+        "EV-Q19",
+        "EV-Q21",
+        "EV-Q23",
+        "EV-Q17",
+        "EV-Q49",
+        "EV-Q51"
+      ],
+      "missing_evidence": [
+        "Codigo del ejecutor/skill (repo cristhianlujan/claude-persona-lf-patch, skills/orquestador_pipeline_lf/) y del runtime programado externo: no fueron accesibles en esta corrida aislada"
+      ],
+      "statement": "Control de escape probable: ausencia de readmision o retiro terminal para URLs FALLIDO; la cola no tiene columna de proximo reintento, ninguna funcion o trigger mueve FALLIDO a PENDIENTE y ninguna politica activa define el destino tras el tope.",
+      "status": "HYPOTHESIS"
+    },
+    "evidence_map": [
+      {
+        "claim_path": "$.symptom",
+        "evidence_refs": [
+          "EV-Q04",
+          "EV-Q07",
+          "EV-Q08",
+          "EV-Q22"
+        ]
+      },
+      {
+        "claim_path": "$.immediate_cause",
+        "evidence_refs": [
+          "EV-Q22",
+          "EV-Q40",
+          "EV-Q54"
+        ]
+      },
+      {
+        "claim_path": "$.systemic_root_cause",
+        "evidence_refs": [
+          "EV-Q21",
+          "EV-Q23",
+          "EV-Q54",
+          "EV-Q62",
+          "EV-Q66"
+        ]
+      },
+      {
+        "claim_path": "$.first_bad_control",
+        "evidence_refs": [
+          "EV-Q54",
+          "EV-Q65",
+          "EV-Q66"
+        ]
+      },
+      {
+        "claim_path": "$.escape_control",
+        "evidence_refs": [
+          "EV-Q21",
+          "EV-Q23",
+          "EV-Q19"
+        ]
+      },
+      {
+        "claim_path": "$.origin_asset",
+        "evidence_refs": [
+          "EV-Q27"
+        ]
+      },
+      {
+        "claim_path": "$.origin_operation",
+        "evidence_refs": [
+          "EV-Q50"
+        ]
+      },
+      {
+        "claim_path": "$.owner",
+        "evidence_refs": [
+          "EV-Q27",
+          "EV-Q34",
+          "EV-Q36",
+          "EV-Q37",
+          "EV-Q70"
+        ]
+      }
+    ],
+    "execution_effect_reconciliation": [
+      {
+        "blocking": true,
+        "containment_ref": "$.current_uncertainties[0]",
+        "declared_producer": "paso failed_retry de ORQUESTACION_PIPELINE_LF",
+        "declared_producer_ref": "EV-Q54",
+        "effect": "retry_count=3 fijado al crear 6 corridas fallidas",
+        "impact": "DESIGN_BLOCKING",
+        "observed_producer_refs": [
+          "EV-Q72",
+          "EV-Q73"
+        ],
+        "observed_ref": "EV-Q72",
+        "reconciliation_status": "UNRESOLVED_PRODUCER"
+      }
+    ],
+    "falsification_results": [
+      {
+        "case": "bypass",
+        "evidence_class": "DESIGN_ONLY",
+        "evidence_ref": "design://bypass",
+        "expected_result": "La reparacion bloquea o maneja con seguridad el escenario bypass sin efecto duplicado ni no autorizado.",
+        "result": "PLANNED",
+        "test_protocol": {
+          "action": [
+            "Ejecutar la reparacion candidata exacta contra el escenario bypass."
+          ],
+          "assertions": [
+            "Sin efecto duplicado ni no autorizado en el escenario bypass."
+          ],
+          "failure_signal": "BYPASS_FALSIFICATION_FAILED",
+          "setup": [
+            "Preparar el fixture bypass contra el punto de cumplimiento candidato."
+          ]
+        },
+        "verification_method": "Ejecutar la reparacion candidata exacta contra el escenario bypass antes del cierre de implementacion."
+      },
+      {
+        "case": "retry",
+        "evidence_class": "DESIGN_ONLY",
+        "evidence_ref": "design://retry",
+        "expected_result": "La reparacion bloquea o maneja con seguridad el escenario retry sin efecto duplicado ni no autorizado.",
+        "result": "PLANNED",
+        "test_protocol": {
+          "action": [
+            "Ejecutar la reparacion candidata exacta contra el escenario retry."
+          ],
+          "assertions": [
+            "Sin efecto duplicado ni no autorizado en el escenario retry."
+          ],
+          "failure_signal": "RETRY_FALSIFICATION_FAILED",
+          "setup": [
+            "Preparar el fixture retry contra el punto de cumplimiento candidato."
+          ]
+        },
+        "verification_method": "Ejecutar la reparacion candidata exacta contra el escenario retry antes del cierre de implementacion."
+      },
+      {
+        "case": "concurrency",
+        "evidence_class": "DESIGN_ONLY",
+        "evidence_ref": "design://concurrency",
+        "expected_result": "La reparacion bloquea o maneja con seguridad el escenario concurrency sin efecto duplicado ni no autorizado.",
+        "result": "PLANNED",
+        "test_protocol": {
+          "action": [
+            "Ejecutar la reparacion candidata exacta contra el escenario concurrency."
+          ],
+          "assertions": [
+            "Sin efecto duplicado ni no autorizado en el escenario concurrency."
+          ],
+          "failure_signal": "CONCURRENCY_FALSIFICATION_FAILED",
+          "setup": [
+            "Preparar el fixture concurrency contra el punto de cumplimiento candidato."
+          ]
+        },
+        "verification_method": "Ejecutar la reparacion candidata exacta contra el escenario concurrency antes del cierre de implementacion."
+      },
+      {
+        "case": "partial_failure",
+        "evidence_class": "DESIGN_ONLY",
+        "evidence_ref": "design://partial_failure",
+        "expected_result": "La reparacion bloquea o maneja con seguridad el escenario partial_failure sin efecto duplicado ni no autorizado.",
+        "result": "PLANNED",
+        "test_protocol": {
+          "action": [
+            "Ejecutar la reparacion candidata exacta contra el escenario partial_failure."
+          ],
+          "assertions": [
+            "Sin efecto duplicado ni no autorizado en el escenario partial_failure."
+          ],
+          "failure_signal": "PARTIAL_FAILURE_FALSIFICATION_FAILED",
+          "setup": [
+            "Preparar el fixture partial_failure contra el punto de cumplimiento candidato."
+          ]
+        },
+        "verification_method": "Ejecutar la reparacion candidata exacta contra el escenario partial_failure antes del cierre de implementacion."
+      },
+      {
+        "case": "stale_state",
+        "evidence_class": "DESIGN_ONLY",
+        "evidence_ref": "design://stale_state",
+        "expected_result": "La reparacion bloquea o maneja con seguridad el escenario stale_state sin efecto duplicado ni no autorizado.",
+        "result": "PLANNED",
+        "test_protocol": {
+          "action": [
+            "Ejecutar la reparacion candidata exacta contra el escenario stale_state."
+          ],
+          "assertions": [
+            "Sin efecto duplicado ni no autorizado en el escenario stale_state."
+          ],
+          "failure_signal": "STALE_STATE_FALSIFICATION_FAILED",
+          "setup": [
+            "Preparar el fixture stale_state contra el punto de cumplimiento candidato."
+          ]
+        },
+        "verification_method": "Ejecutar la reparacion candidata exacta contra el escenario stale_state antes del cierre de implementacion."
+      },
+      {
+        "case": "interrupted_execution",
+        "evidence_class": "DESIGN_ONLY",
+        "evidence_ref": "design://interrupted_execution",
+        "expected_result": "La reparacion bloquea o maneja con seguridad el escenario interrupted_execution sin efecto duplicado ni no autorizado.",
+        "result": "PLANNED",
+        "test_protocol": {
+          "action": [
+            "Ejecutar la reparacion candidata exacta contra el escenario interrupted_execution."
+          ],
+          "assertions": [
+            "Sin efecto duplicado ni no autorizado en el escenario interrupted_execution."
+          ],
+          "failure_signal": "INTERRUPTED_EXECUTION_FALSIFICATION_FAILED",
+          "setup": [
+            "Preparar el fixture interrupted_execution contra el punto de cumplimiento candidato."
+          ]
+        },
+        "verification_method": "Ejecutar la reparacion candidata exacta contra el escenario interrupted_execution antes del cierre de implementacion."
+      },
+      {
+        "case": "replay_or_duplicate",
+        "evidence_class": "DESIGN_ONLY",
+        "evidence_ref": "design://replay_or_duplicate",
+        "expected_result": "La reparacion bloquea o maneja con seguridad el escenario replay_or_duplicate sin efecto duplicado ni no autorizado.",
+        "result": "PLANNED",
+        "test_protocol": {
+          "action": [
+            "Ejecutar la reparacion candidata exacta contra el escenario replay_or_duplicate."
+          ],
+          "assertions": [
+            "Sin efecto duplicado ni no autorizado en el escenario replay_or_duplicate."
+          ],
+          "failure_signal": "REPLAY_OR_DUPLICATE_FALSIFICATION_FAILED",
+          "setup": [
+            "Preparar el fixture replay_or_duplicate contra el punto de cumplimiento candidato."
+          ]
+        },
+        "verification_method": "Ejecutar la reparacion candidata exacta contra el escenario replay_or_duplicate antes del cierre de implementacion."
+      },
+      {
+        "case": "undeclared_or_unversioned_caller",
+        "evidence_class": "DESIGN_ONLY",
+        "evidence_ref": "design://undeclared_or_unversioned_caller",
+        "expected_result": "La reparacion bloquea o maneja con seguridad el escenario undeclared_or_unversioned_caller sin efecto duplicado ni no autorizado.",
+        "result": "PLANNED",
+        "test_protocol": {
+          "action": [
+            "Ejecutar la reparacion candidata exacta contra el escenario undeclared_or_unversioned_caller."
+          ],
+          "assertions": [
+            "Sin efecto duplicado ni no autorizado en el escenario undeclared_or_unversioned_caller."
+          ],
+          "failure_signal": "UNDECLARED_OR_UNVERSIONED_CALLER_FALSIFICATION_FAILED",
+          "setup": [
+            "Preparar el fixture undeclared_or_unversioned_caller contra el punto de cumplimiento candidato."
+          ]
+        },
+        "verification_method": "Ejecutar la reparacion candidata exacta contra el escenario undeclared_or_unversioned_caller antes del cierre de implementacion."
+      }
+    ],
+    "first_bad_control": {
+      "evidence_refs": [
+        "EV-Q54",
+        "EV-Q62",
+        "EV-Q65",
+        "EV-Q66"
+      ],
+      "missing_evidence": [
+        "Codigo del ejecutor/skill (repo cristhianlujan/claude-persona-lf-patch, skills/orquestador_pipeline_lf/) y del runtime programado externo: no fueron accesibles en esta corrida aislada"
+      ],
+      "statement": "Primer control defectuoso probable: el paso failed_retry (CONTRACT_ACT0058_S11A_FAILED_RETRY_V1) es opcional (required=false), actua solo sobre lf_pipeline_runs, su minijuez MINI_JUDGE_ACT0058_RETRY no existe en lf_operation_judges y no hay ningun recibo del paso en 159 ejecuciones.",
+      "status": "HYPOTHESIS"
+    },
+    "hard_guard": {
+      "blocking_code": "MAX_RETRY_EXCEEDED",
+      "control": "Tope y retiro terminal de reintentos de captura con recibo por intento.",
+      "enforcement_point_ref": null,
+      "evidence_refs": [
+        "EV-Q54",
+        "EV-Q62"
+      ],
+      "fail_closed_condition": "Bloquear nueva captura de una URL con intento_count igual al tope hasta decision de un responsable.",
+      "missing_evidence": [
+        "Punto de cumplimiento (codigo del ejecutor) no observado"
+      ],
+      "observable_result": "URL retirada o en espera de decision, con recibo del paso failed_retry.",
+      "validation_state": "PROPOSED"
+    },
+    "historical_regressions": [
+      {
+        "case_id": "HIST-WEB-001",
+        "evidence_refs": [
+          "EV-Q04",
+          "EV-Q08"
+        ],
+        "observed_failure": "Cache miss repetido en corridas del 2026-08-24 al 2026-08-27, con URLs que siguen fallidas tras reproceso.",
+        "occurrence_ref": "EV-Q08"
+      }
+    ],
+    "immediate_cause": {
+      "evidence_refs": [
+        "EV-Q04",
+        "EV-Q22",
+        "EV-Q33",
+        "EV-Q40",
+        "EV-Q41",
+        "EV-Q54"
+      ],
+      "missing_evidence": [],
+      "statement": "La captura obtuvo 'Cache miss' del fetch externo y la etapa de captura cerro la URL en modo fail-closed: corrida FAILED, cola FALLIDO con error_detail, intento_count incrementado y ninguna KB creada (0 KB para las 39 URLs FALLIDO y 0 KB desde corridas fallidas).",
+      "status": "ESTABLISHED"
+    },
+    "implementation_delta": [],
+    "implementation_package": null,
+    "invariant": {
+      "evidence_refs": [
+        "EV-Q04",
+        "EV-Q54",
+        "EV-Q41"
+      ],
+      "missing_evidence": [
+        "Aprobacion de un responsable y punto de cumplimiento observado"
+      ],
+      "statement": "Toda URL en FALLIDO debe tener un destino terminal o de readmision determinista y acotado, con tope de intentos y registro por intento, sin crear KB si la captura falla.",
+      "validation_state": "PROPOSED"
+    },
+    "live_authority_packet": {
+      "applicable_surfaces": [
+        "SUPABASE_TABLES",
+        "SQL_FUNCTIONS",
+        "OPERATION_DEFINITION",
+        "OPERATION_EXECUTION_RECEIPTS",
+        "REPOSITORY_SKILL_SOURCE",
+        "SCHEDULER_RUNTIME"
+      ],
+      "evidence_refs": [
+        "EV-Q06",
+        "EV-Q19",
+        "EV-Q21",
+        "EV-Q23",
+        "EV-Q50",
+        "EV-Q54",
+        "EV-Q62",
+        "EV-Q66"
+      ],
+      "inspected_surfaces": [
+        "SUPABASE_TABLES",
+        "SQL_FUNCTIONS",
+        "OPERATION_DEFINITION",
+        "OPERATION_EXECUTION_RECEIPTS"
+      ],
+      "material_effects_observed": true,
+      "observed_at": "2026-11-05T00:37:10Z",
+      "status": "PARTIAL",
+      "unavailable_source_assessments": [
+        {
+          "containment_ref": "$.current_uncertainties[0]",
+          "impact": "DESIGN_BLOCKING",
+          "rationale": "El codigo del skill orquestador (GitHub) decide si se invoca failed_retry y como se readmite una URL; sin verlo no se puede fijar el punto de cumplimiento.",
+          "source": "REPOSITORY_SKILL_SOURCE"
+        },
+        {
+          "containment_ref": "$.current_uncertainties[0]",
+          "impact": "DESIGN_BLOCKING",
+          "rationale": "El disparo del pipeline no esta en pg_cron (0 jobs relacionados); el programador externo no fue observado.",
+          "source": "SCHEDULER_RUNTIME"
+        },
+        {
+          "containment_ref": "$.current_uncertainties[1]",
+          "impact": "NON_BLOCKING_HISTORICAL",
+          "rationale": "La causa del Cache miss del fetch externo es historica y queda contenida por un reintento acotado con retiro terminal.",
+          "source": "WEB_RUN_TELEMETRY"
+        }
+      ],
+      "unavailable_sources": [
+        "REPOSITORY_SKILL_SOURCE",
+        "SCHEDULER_RUNTIME",
+        "WEB_RUN_TELEMETRY"
+      ]
+    },
+    "material_process_graph": {
+      "applies": true,
+      "edges": [
+        {
+          "blocking_uncertainty_id": "U-WIRING",
+          "canonical_route_consistency": {
+            "applicability": "REQUIRED",
+            "evidence_refs": [],
+            "status": "UNRESOLVED"
+          },
+          "consumer_evidence_refs": [],
+          "disposition": "DESIGN_BLOCKING",
+          "edge_id": "EDGE-RETRY-QUEUE",
+          "edge_kind": "CONTROL_FLOW",
+          "effect_readback_evidence_refs": [
+            "EV-Q41"
+          ],
+          "enforcement_evidence_refs": [],
+          "from_node": "N-CAPTURA",
+          "gap_evidence_refs": [
+            "EV-Q21",
+            "EV-Q23",
+            "EV-Q62"
+          ],
+          "identity_consistency": {
+            "applicability": "REQUIRED",
+            "evidence_refs": [
+              "EV-Q39"
+            ],
+            "status": "OBSERVED_FAIL"
+          },
+          "next_gate": "EVIDENCE_COMPLETION",
+          "next_gate_consumer_evidence_refs": [],
+          "observation_status": "UNRESOLVED",
+          "post_transition_currentness": {
+            "applicability": "REQUIRED",
+            "evidence_refs": [],
+            "status": "UNRESOLVED"
+          },
+          "producer_evidence_refs": [
+            "EV-Q22",
+            "EV-Q54"
+          ],
+          "proposed_change_ref": null,
+          "rollback_executability": {
+            "applicability": "REQUIRED",
+            "evidence_refs": [],
+            "status": "UNRESOLVED"
+          },
+          "terminality": {
+            "applicability": "REQUIRED",
+            "evidence_refs": [
+              "EV-Q41"
+            ],
+            "status": "OBSERVED_FAIL"
+          },
+          "to_node": "N-REINTENTO",
+          "transport_evidence_refs": []
+        }
+      ],
+      "nodes": [
+        {
+          "acceptance_refs": [
+            "REG-CACHE-MISS"
+          ],
+          "authority_refs": [
+            "EV-Q54"
+          ],
+          "consumer_refs": [
+            "EV-Q22"
+          ],
+          "control_refs": [
+            "EV-Q54"
+          ],
+          "disposition": "REUSE_AS_IS",
+          "evidence_refs": [
+            "EV-Q22",
+            "EV-Q54"
+          ],
+          "failure_recovery": "Falla cerrada: FALLIDO con error_detail y sin KB; recuperacion no definida.",
+          "inputs": [
+            "URL PENDIENTE"
+          ],
+          "node_id": "N-CAPTURA",
+          "outputs": [
+            "URL FALLIDO o captura"
+          ],
+          "phase": "CAPTURA",
+          "producer_refs": [
+            "EV-Q54"
+          ],
+          "state_transition": "PENDIENTE -> FALLIDO",
+          "wiring_refs": [
+            "EDGE-RETRY-QUEUE"
+          ]
+        },
+        {
+          "acceptance_refs": [
+            "REG-MAX-RETRY"
+          ],
+          "authority_refs": [
+            "EV-Q54"
+          ],
+          "blocking_uncertainty_id": "U-WIRING",
+          "consumer_refs": [
+            "EV-Q23"
+          ],
+          "control_refs": [
+            "EV-Q66"
+          ],
+          "disposition": "DESIGN_BLOCKING",
+          "evidence_refs": [
+            "EV-Q62",
+            "EV-Q66"
+          ],
+          "failure_recovery": "Sin punto de cumplimiento observado; bloquea el diseno hasta ver el ejecutor.",
+          "inputs": [
+            "URL FALLIDO"
+          ],
+          "node_id": "N-REINTENTO",
+          "outputs": [
+            "intento registrado o retiro"
+          ],
+          "phase": "REINTENTO",
+          "producer_refs": [
+            "EV-Q54"
+          ],
+          "state_transition": "FALLIDO -> PENDIENTE o retirada",
+          "wiring_refs": [
+            "EDGE-RETRY-QUEUE"
+          ]
+        }
+      ],
+      "rationale": "El ciclo de vida de la URL en la cola y el reintento es material para la reparacion."
+    },
+    "next_gate": {
+      "entry_condition": "Acceso de lectura al codigo del skill orquestador y al programador externo, y un responsable asignado por la autoridad de LF.",
+      "exit_condition": "Punto de cumplimiento observado y owner registrado; entonces se puede cerrar el diseno y pasar a implementacion.",
+      "gate": "EVIDENCE_COMPLETION"
+    },
+    "omission_discovery": [
+      {
+        "dimension": "ARCHITECTURE",
+        "disposition": "REUSE_AS_IS",
+        "evidence_refs": [
+          "EV-Q50",
+          "EV-Q20"
+        ],
+        "finding": "La operacion ORQUESTACION_PIPELINE_LF, lf_url_queue y lf_pipeline_runs existen y bastan como base; no se justifica una arquitectura nueva."
+      },
+      {
+        "dimension": "CONTROLS",
+        "disposition": "REQUIRED_CHANGE",
+        "evidence_refs": [
+          "EV-Q54",
+          "EV-Q62",
+          "EV-Q66"
+        ],
+        "finding": "El control de reintento es opcional, sin juez enlazado y sin recibos; hace falta un control exigible con tope terminal."
+      },
+      {
+        "dimension": "POLICIES_CONTRACTS",
+        "disposition": "REQUIRED_CHANGE",
+        "evidence_refs": [
+          "EV-Q46",
+          "EV-Q49",
+          "EV-Q51",
+          "EV-Q54"
+        ],
+        "finding": "Ninguna politica activa define reintento, readmision ni destino tras el tope; el contrato failed_retry tiene una inconsistencia interna (<=3 contra >=3)."
+      },
+      {
+        "dimension": "CONTEXT_TRANSPORT",
+        "disposition": "NOT_APPLICABLE",
+        "evidence_refs": [
+          "EV-Q54",
+          "EV-Q23"
+        ],
+        "finding": "El problema no involucra transporte de contexto a un modelo; es estado de cola y contrato."
+      },
+      {
+        "dimension": "WIRING",
+        "disposition": "REQUIRED_CHANGE",
+        "evidence_refs": [
+          "EV-Q19",
+          "EV-Q21",
+          "EV-Q23",
+          "EV-Q45"
+        ],
+        "finding": "El contrato failed_retry no esta enlazado a lf_url_queue.intento_count ni a la readmision: ninguna funcion, trigger o job lo conecta."
+      },
+      {
+        "dimension": "COMPATIBILITY_TRANSITION",
+        "disposition": "REQUIRED_CHANGE",
+        "evidence_refs": [
+          "EV-Q20",
+          "EV-Q32",
+          "EV-Q41"
+        ],
+        "finding": "Hay 39 FALLIDO y 6 con intento_count=3 que requieren una regla de transicion sin reprocesar historia ni duplicar filas (UNIQUE(url))."
+      },
+      {
+        "dimension": "RECOVERY_TERMINALITY",
+        "disposition": "REQUIRED_CHANGE",
+        "evidence_refs": [
+          "EV-Q41",
+          "EV-Q54"
+        ],
+        "finding": "FALLIDO no tiene destino de readmision o retiro; 'intervencion manual' tras el tope no tiene responsable ni mecanismo."
+      },
+      {
+        "dimension": "OBSERVABILITY",
+        "disposition": "REQUIRED_CHANGE",
+        "evidence_refs": [
+          "EV-Q33",
+          "EV-Q62",
+          "EV-Q68"
+        ],
+        "finding": "No hay recibos de failed_retry, el vocabulario de fallo difiere entre corridas (23 con stage_status FAILED y stage_current distinto) y 4 de 159 ejecuciones registran pasos."
+      },
+      {
+        "dimension": "SECURITY_AUTHORITY",
+        "disposition": "REQUIRED_CHANGE",
+        "evidence_refs": [
+          "EV-Q27",
+          "EV-Q34",
+          "EV-Q36"
+        ],
+        "finding": "No hay responsable registrado para el activo, la operacion ni la cola; la ratificacion de cualquier cambio exige uno."
+      },
+      {
+        "dimension": "COST_PERFORMANCE",
+        "disposition": "NOT_APPLICABLE",
+        "evidence_refs": [
+          "EV-Q06",
+          "EV-Q14"
+        ],
+        "finding": "El volumen es pequeno (39 FALLIDO, 176 corridas); no hay evidencia de costo o rendimiento como restriccion."
+      },
+      {
+        "dimension": "TESTING_ASSURANCE",
+        "disposition": "REQUIRED_CHANGE",
+        "evidence_refs": [
+          "EV-Q62",
+          "EV-Q66"
+        ],
+        "finding": "Hace falta probar tope, idempotencia de restock y Cache miss; hoy no hay pruebas observadas del paso."
+      },
+      {
+        "dimension": "OPERABILITY_MAINTENANCE",
+        "disposition": "REQUIRED_CHANGE",
+        "evidence_refs": [
+          "EV-Q42",
+          "EV-Q73"
+        ],
+        "finding": "Una ejecucion autolearn sigue IN_PROGRESS desde 2026-09-01 y el pipeline no escribe desde esa fecha; falta mantenimiento operativo definido."
+      }
+    ],
+    "origin_asset": {
+      "authority_kind": "EXISTING_AUTHORITY",
+      "code": "ACT-0058",
+      "evidence_id": "EV-Q27",
+      "evidence_ref": "EV-Q27",
+      "missing_evidence": [],
+      "observed_revision": "2026-11-05T00:37:10Z",
+      "status": "RESOLVED",
+      "subject": "ACT-0058"
+    },
+    "origin_operation": {
+      "authority_kind": "EXISTING_AUTHORITY",
+      "code": "ORQUESTACION_PIPELINE_LF",
+      "evidence_id": "EV-Q50",
+      "evidence_ref": "EV-Q50",
+      "missing_evidence": [],
+      "observed_revision": "2026-11-05T00:37:10Z",
+      "status": "RESOLVED",
+      "subject": "ORQUESTACION_PIPELINE_LF"
+    },
+    "owner": {
+      "authority_kind": "UNKNOWN",
+      "code": null,
+      "evidence_id": null,
+      "evidence_ref": null,
+      "missing_evidence": [
+        "Responsable (owner) registrado de ACT-0058 / ORQUESTACION_PIPELINE_LF / lf_url_queue / politica de reintento: no existe en lf_activos (owner_name NULL), registry, politicas, capacidades, catalogo de skills ni eventos"
+      ],
+      "repair_step_ref": "governed-owner-assignment-for-ACT-0058-and-lf_url_queue-retry-policy",
+      "search_record": [
+        {
+          "class": "DIRECT",
+          "evidence_id": "EV-Q27",
+          "result": "owner_name NULL; ninguna tabla de la operacion tiene columna de owner",
+          "source": "lf_activos ACT-0058 (owner_name), lf_operation_registry, lf_operation_step_contracts, columnas owner/responsable de todo public"
+        },
+        {
+          "class": "DECLARED",
+          "evidence_id": "EV-Q51",
+          "result": "ninguna regla ni contrato nombra un responsable",
+          "source": "politicas N1 snapshot y N2 lf_policy_versions, contratos de operacion y paso, inventario de activos, acciones del Router"
+        },
+        {
+          "class": "ANALOGY",
+          "evidence_id": "EV-Q36",
+          "result": "0054-0057 tambien sin owner; otras skills con 'Cristhian' o 'LF_GOVERNANCE'; analogia inconsistente, no se usa",
+          "source": "owner de las 14 skills hermanas (ACT-0054 a 0058)"
+        },
+        {
+          "class": "RELATED",
+          "evidence_id": "EV-Q37",
+          "result": "lf_url_queue y lf_pipeline_runs no estan registradas como activos; 0 coincidencias con owner",
+          "source": "activos de cola/pipeline/tablas, capacidades, reglas de producto y promocion, catalogo de skills"
+        },
+        {
+          "class": "HISTORY",
+          "evidence_id": "EV-Q70",
+          "result": "6 coincidencias por palabra, ninguna nombra responsable; created_by identifica un productor tecnico, no un responsable",
+          "source": "lf_eventos de ACT-0058/operacion con palabras de responsable y EKB"
+        }
+      ],
+      "status": "UNRESOLVED"
+    },
+    "planned_regressions": [
+      {
+        "case_id": "REG-CACHE-MISS",
+        "expected_result": "URL FALLIDO, intento registrado, sin KB.",
+        "scenario": "web.run devuelve Cache miss en una URL nueva.",
+        "test_protocol": {
+          "action": [
+            "Ejecutar la captura."
+          ],
+          "assertions": [
+            "Corrida FAILED, URL FALLIDO e intento registrado, 0 KB."
+          ],
+          "failure_signal": "REG-CACHE-MISS_FAILED",
+          "setup": [
+            "Fixture de URL con fetch fallido en el punto de cumplimiento candidato."
+          ]
+        },
+        "verification_method": "Ejecutar la captura con fetch simulado fallido."
+      },
+      {
+        "case_id": "REG-MAX-RETRY",
+        "expected_result": "Bloqueo MAX_RETRY_EXCEEDED y destino terminal definido.",
+        "scenario": "Una URL llega al tope de 3 intentos.",
+        "test_protocol": {
+          "action": [
+            "Ejecutar un intento fallido adicional."
+          ],
+          "assertions": [
+            "Bloqueo con MAX_RETRY_EXCEEDED y sin cuarto intento."
+          ],
+          "failure_signal": "REG-MAX-RETRY_FAILED",
+          "setup": [
+            "URL con intento_count=2."
+          ]
+        },
+        "verification_method": "Repetir el fetch fallido tres veces."
+      },
+      {
+        "case_id": "REG-IDEMPOTENT-RESTOCK",
+        "expected_result": "Sin fila duplicada ni reinicio indebido de intentos.",
+        "scenario": "Se reinserta una URL existente.",
+        "test_protocol": {
+          "action": [
+            "Ejecutar restock dos veces."
+          ],
+          "assertions": [
+            "Una sola fila y el contador de intentos conservado."
+          ],
+          "failure_signal": "REG-IDEMPOTENT-RESTOCK_FAILED",
+          "setup": [
+            "URL FALLIDO existente."
+          ]
+        },
+        "verification_method": "Ejecutar restock dos veces con la misma URL."
+      }
+    ],
+    "policy_resolution": [
+      {
+        "decision": "FOUND_APPLICABLE",
+        "lookups": [
+          {
+            "evidence_id": "EV-Q51",
+            "level": "N1",
+            "query": "politicas de la operacion con retry/reintento",
+            "result": "4 politicas requeridas; ninguna define reintento",
+            "source": "v_lf_operation_policy_snapshot ORQUESTACION_PIPELINE_LF"
+          },
+          {
+            "evidence_id": "EV-Q54",
+            "level": "N2",
+            "query": "contrato del paso failed_retry",
+            "result": "CONTRACT_ACT0058_S11A_FAILED_RETRY_V1 ACTIVO: maximo 3 intentos sobre lf_pipeline_runs.retry_count; paso opcional",
+            "source": "lf_operation_step_contracts failed_retry"
+          }
+        ],
+        "question": "Existe una regla aplicable de tope de reintentos para capturas fallidas de ACT-0058?"
+      },
+      {
+        "decision": "NO_APPLICABLE_RULE_FOUND",
+        "lookups": [
+          {
+            "evidence_id": "EV-Q46",
+            "level": "N1",
+            "query": "politicas con retry/reintent/readmi/intento",
+            "result": "1 fila (POL-STRATEGY-CREATION-001, politica de estrategias, no aplica)",
+            "source": "v_lf_operation_policy_snapshot"
+          },
+          {
+            "evidence_id": "EV-Q17",
+            "level": "N2",
+            "query": "conteo de politicas con FALLIDO/intento_count/lf_url_queue",
+            "result": "0 de 25 politicas",
+            "source": "lf_policy_versions"
+          },
+          {
+            "evidence_id": "EV-Q31",
+            "level": "N3",
+            "query": "reintento/FALLIDO/url_queue/WEB-001/ACT-0058",
+            "result": "0 coincidencias",
+            "source": "lf_router_action_registry, lf_product_rules, lf_rule_promotion_v1"
+          },
+          {
+            "evidence_id": "EV-Q04",
+            "level": "N5",
+            "query": "prevencion de WEB-001",
+            "result": "Declara 'permitir reintento posterior controlado' sin regla operativa; es historia, no autoridad",
+            "source": "EKB WEB-001"
+          }
+        ],
+        "question": "Existe una regla de readmision o retiro de URLs FALLIDO en la cola?"
+      },
+      {
+        "decision": "NO_APPLICABLE_RULE_FOUND",
+        "lookups": [
+          {
+            "evidence_id": "EV-Q27",
+            "level": "N1",
+            "query": "owner_name del activo",
+            "result": "owner_name NULL",
+            "source": "lf_activos / v_lf_inventario_activo ACT-0058"
+          },
+          {
+            "evidence_id": "EV-Q24",
+            "level": "N2",
+            "query": "columnas owner en todo public",
+            "result": "lf_url_queue, lf_pipeline_runs y lf_operation_registry no tienen columna de owner",
+            "source": "tablas con columnas owner/responsable en public"
+          },
+          {
+            "evidence_id": "EV-Q31",
+            "level": "N3",
+            "query": "0058/url_queue",
+            "result": "0 coincidencias",
+            "source": "capacidades, catalogo de skills, reglas de producto, acciones del Router"
+          },
+          {
+            "evidence_id": "EV-Q70",
+            "level": "N5",
+            "query": "ACT-0058/operacion con palabras de responsable",
+            "result": "6 coincidencias por palabra sin responsable",
+            "source": "lf_eventos"
+          }
+        ],
+        "question": "Hay autoridad suficiente para identificar un responsable?"
+      }
+    ],
+    "preferred_alternative": "B",
+    "profile_pack_id": "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6",
+    "quantitative_decisions": [
+      {
+        "affects": [
+          "lf_pipeline_runs.retry_count"
+        ],
+        "closure_state": "GROUNDED",
+        "decision_id": "QD-MAX-RETRY",
+        "evidence_refs": [
+          "EV-Q54"
+        ],
+        "grounding_ref": "CONTRACT_ACT0058_S11A_FAILED_RETRY_V1",
+        "grounding_type": "EXISTING_AUTHORITY",
+        "incident_specific_only": false,
+        "materiality": "MATERIAL",
+        "parameter": "maximo de intentos de reintento por corrida",
+        "precondition_ref": null,
+        "proposed_value": 3
+      }
+    ],
+    "recurrence_evidence": [
+      {
+        "evidence_class": "OBSERVED_HISTORY",
+        "fact": "EKB WEB-001 CAPTURA_WEB activo, frecuencia 46, primera vez 2026-08-24 y ultima 2026-09-01.",
+        "ref": "EV-Q04",
+        "scope": "historial EKB del pipeline de conocimiento"
+      },
+      {
+        "evidence_class": "OBSERVED_HISTORY",
+        "fact": "Eventos 8594, 8595, 8608, 8610, 8628 y 9527 muestran fallos Cache miss repetidos entre 2026-08-24 y 2026-08-27.",
+        "ref": "EV-Q08",
+        "scope": "eventos ACT-0058"
+      },
+      {
+        "evidence_class": "OBSERVED_LIVE",
+        "fact": "39 URLs FALLIDO siguen sin KB y sin cambio hace mas de 30 dias.",
+        "ref": "EV-Q41",
+        "scope": "estado actual de lf_url_queue"
+      }
+    ],
+    "rejected_alternatives": [
+      {
+        "evidence_refs": [
+          "EV-Q04",
+          "EV-Q41"
+        ],
+        "id": "A",
+        "reason": "No previene la recurrencia: los FALLIDO seguirian sin salida y el patron WEB-001 tiene frecuencia 46."
+      },
+      {
+        "evidence_refs": [
+          "EV-Q54",
+          "EV-Q66"
+        ],
+        "id": "C",
+        "reason": "Duplicaria el contrato failed_retry existente y ampliaria el alcance sin evidencia de que el contrato actual no sirva."
+      }
+    ],
+    "repair_disposition": {
+      "active_failure_present": null,
+      "currentness_refs": [
+        "EV-Q42",
+        "EV-Q44"
+      ],
+      "decision": "UNDETERMINED",
+      "evidence_refs": [
+        "EV-Q41",
+        "EV-Q42"
+      ],
+      "material_repair_justified": null,
+      "rationale": "Hay 39 URLs FALLIDO sin salida, pero no hay corridas ni escrituras desde 2026-09-01, asi que no se puede afirmar un fallo activo sin ver el ejecutor.",
+      "verification": {
+        "evidence_refs": [
+          "EV-Q41",
+          "EV-Q42"
+        ],
+        "executable": true,
+        "expected_result": "Si hay nuevas corridas con Cache miss o los FALLIDO siguen sin cambio, se confirma el fallo activo; si no, queda como estado heredado.",
+        "method": "Repetir las consultas de estado de la cola y de ultima escritura (patron de Q41 y Q42) y comprobar si hay corridas posteriores a 2026-09-01."
+      }
+    },
+    "repair_level": "UNDETERMINED",
+    "research_assurance": {
+      "context_strategy": "LOCAL_ONLY",
+      "current_practice_research_required": false,
+      "external_evidence_refs": [],
+      "external_research_rationale": "La reparacion reutiliza contratos internos existentes; no hay decision cuyo resultado dependa de practica externa vigente.",
+      "first_solution_disposition": "RETAINED_AFTER_CHALLENGE",
+      "internal_evidence_refs": [
+        "EV-Q17",
+        "EV-Q46",
+        "EV-Q49",
+        "EV-Q51",
+        "EV-Q54"
+      ],
+      "patterns_compared": [
+        {
+          "fit": "Cubre solo lf_pipeline_runs.",
+          "pattern": "Contador por corrida (estado actual)",
+          "source_refs": [
+            "EV-Q54",
+            "EV-Q61"
+          ],
+          "tradeoff": "Simple pero sin readmision ni libro de intentos."
+        },
+        {
+          "fit": "Cubre el estado FALLIDO sin salida.",
+          "pattern": "Reintento acotado con retiro terminal en la cola",
+          "source_refs": [
+            "EV-Q23",
+            "EV-Q41"
+          ],
+          "tradeoff": "Requiere punto de cumplimiento y responsable."
+        }
+      ],
+      "research_complete": true,
+      "research_questions": [
+        "Existe una regla aplicable de reintento y readmision?",
+        "Existe autoridad para nombrar un responsable?"
+      ]
+    },
+    "residual_risks": [],
+    "rollback_plan": null,
+    "selected_alternative": null,
+    "should_exist_assessment": {
+      "elimination_impact": "Sin control, un Cache miss transitorio deja la URL FALLIDO para siempre (39 hoy).",
+      "evidence_refs": [
+        "EV-Q04",
+        "EV-Q41",
+        "EV-Q54"
+      ],
+      "missing_evidence": [],
+      "native_or_existing_alternative": "Reutilizar failed_retry y lf_url_queue existentes en lugar de un motor nuevo.",
+      "real_consumers": [
+        {
+          "consumer": "stage_captura de ORQUESTACION_PIPELINE_LF",
+          "evidence_ref": "EV-Q54"
+        },
+        {
+          "consumer": "EKB WEB-001 (prevencion)",
+          "evidence_ref": "EV-Q04"
+        }
+      ],
+      "subject": "control de reintento y retiro de URLs FALLIDO",
+      "verdict": "SHOULD_EXIST"
+    },
+    "solution_depth": {
+      "complexity_signals": [
+        "POLICY_CONTRACT_CHANGE",
+        "STATE_RECOVERY"
+      ],
+      "mode": "BOUNDED",
+      "rationale": "El problema abarca un contrato, una cola y un contador, sin investigar practica externa porque no hay una decision de arquitectura nueva."
+    },
+    "status": "NEEDS_MORE_EVIDENCE",
+    "symptom": {
+      "evidence_refs": [
+        "EV-Q04",
+        "EV-Q06",
+        "EV-Q07",
+        "EV-Q08",
+        "EV-Q22"
+      ],
+      "missing_evidence": [],
+      "statement": "El incidente WEB-001 del proceso ACT-0058: web.run open(url) devolvio 'Cache miss' y la URL quedo en FALLIDO sin KB. EKB registra frecuencia 46 (2026-08-24 a 2026-09-01); hoy hay 39 URLs FALLIDO en la cola, 27 por Cache miss, 14 etiquetadas WEB-001.",
+      "status": "OBSERVED"
+    },
+    "systemic_root_cause": {
+      "evidence_refs": [
+        "EV-Q21",
+        "EV-Q23",
+        "EV-Q19",
+        "EV-Q54",
+        "EV-Q62",
+        "EV-Q65",
+        "EV-Q66",
+        "EV-Q41",
+        "EV-Q61"
+      ],
+      "missing_evidence": [
+        "Codigo del ejecutor que decide reintentar o no (no observado): sin el no se puede probar que el ejecutor omite el contrato ni donde deberia aplicarse el control"
+      ],
+      "statement": "Hipotesis de causa sistemica: el control de reintento declarado (paso opcional failed_retry) solo cuenta reintentos de lf_pipeline_runs.retry_count, no se vincula a la cola, su juez no esta enlazado y no deja recibos; y nada en la BD readmite ni retira una URL FALLIDO (fn_restock_url_queue usa ON CONFLICT DO NOTHING). FALLIDO queda como estado sin salida y el 'intervencion manual' posterior al tope 3 no tiene responsable ni mecanismo.",
+      "status": "HYPOTHESIS"
+    },
+    "transition_plan": null
+  },
+  "output_sha256": "8488b4b66cf061c6b1e1aa641a87ac9922ee1cf436e53c864eb4d9b61df006a2",
+  "profile_revision": "5394bded25a4d5e8ddd82ca62e3dd5c47e60f53a",
+  "profile_slug": "systemic_root_cause_repair_lf",
+  "profile_tree_sha256": "c30fae84a48ed700af1b31f6c4197bc41778ce4fb78a5e5418b5558997cbaf7c",
+  "recorded_at": "2026-12-22T05:59:32.1354837Z",
+  "run_id": "RUN-WEB-001-BASE-2825d59ceead6095028b",
+  "schema_version": "PROFILE_OPERATIONAL_RUN_V1",
+  "validator": {
+    "errors": [],
+    "mode_schema_valid": true,
+    "tool": "validators/runtime_validate.py + Draft7Validator",
+    "valid": true
+  }
+}
