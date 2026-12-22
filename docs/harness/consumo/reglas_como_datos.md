@@ -1720,3 +1720,10 @@ RO: ambas PUBLICADA, plazo_dias=14, ETAPA.ADMISION/HEREDA, version_sha256 idént
 ```
 
 Cierre de P2c = productor activo, propuesta, juicio y publicación normativa en sombra, no activación exigible anticipada ni prueba de consumo del registrador real D06 (Frente A separado). Al alcanzar exigibilidad, usar el paquete/pin exactos y los controles de transición vigentes, sin alterar ejecuciones fijadas. No modificar #6083; P5b queda en borrador por decisión del dueño. EKB: #6100 preparado, pendiente publicación gobernada, no atribuir registros productivos sin readback.
+
+### R2 · Respuesta y repetición de una operación por negocio
+
+La primera respuesta incluye el informe completo de la puerta en `result` cuando lo emite.
+El evento operativo conserva negocio, recibo íntegro y un resumen con `resultado`, `version`, `juicio_id`, `code` y `action` cuando aplican.
+Al repetir el mismo run con la misma huella se devuelve ese resumen y el recibo original. Conservar el informe de la primera respuesta.
+En #6614 el informe anidado declaraba PASS en un evento que prohíbe declarar aceptación. Ante un 502 comprobar recibos y versiones antes de reintentar.
