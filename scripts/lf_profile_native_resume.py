@@ -407,15 +407,32 @@ def governed_request():
     # same native lane. Edge binds the OIDC run as authority and hashes the request; the body cannot.
     if isinstance(data, dict) and data.get("schema_version") == "LF_NUCLEO_RULE_REQUEST_V1":
         helper = runpy.run_path(str(Path(__file__).resolve().parents[1] / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
-        report = helper["ValidationReport"](["envelope", "operation", "rule", "version", "hash", "payload"], name="nucleo_rule_issue")
-        report.check("envelope", set(data) == {"schema_version","op","regla","expected_version","expected_hash","payload"}, "NUCLEO_REQUEST_SCHEMA_INVALID", "Corregir campos del Issue.")
-        report.check("operation", data.get("op") in ("proponer","promover","deprecar","juzgar"), "NUCLEO_REQUEST_OP_INVALID", "Usar la puerta autorizada.")
-        report.check("rule", isinstance(data.get("regla"),str) and bool(re.fullmatch(r"[A-Z][A-Z0-9_-]{1,159}",data["regla"])), "NUCLEO_REQUEST_RULE_INVALID", "Indicar código de regla.")
-        version = data.get("expected_version")
-        report.check("version", type(version) is int and 0 <= version <= 999999999, "NUCLEO_REQUEST_VERSION_INVALID", "Indicar revisión vigente.")
-        h = data.get("expected_hash")
-        report.check("hash", (version==0 and h is None) or (type(version) is int and version>0 and isinstance(h,str) and bool(re.fullmatch(r"[0-9a-f]{64}",h))), "NUCLEO_REQUEST_HASH_INVALID", "Recuperar hash de paquete vigente.")
-        report.check("payload", isinstance(data.get("payload"),dict) and len(json.dumps(data,ensure_ascii=False).encode("utf-8"))<=65536, "NUCLEO_REQUEST_PAYLOAD_INVALID", "Enviar objeto de puerta dentro del límite.")
+        batch = "reglas" in data
+        domains = ["envelope", "negocio", "payload"]
+        if not batch:
+            domains.extend(["operation", "rule", "version", "hash"])
+        report = helper["ValidationReport"](domains, name="nucleo_rule_issue")
+        report.check("negocio", data.get("negocio", "plataforma") in ("plataforma", "lf_ops", "saly"),
+                     "NUCLEO_BUSINESS_INVALID", "Indicar plataforma, lf_ops o saly.")
+        fields = set(data) - {"negocio"}
+        bounded = len(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) <= 65536
+        if batch:
+            # The RPC owns per-row G05 and recovery. A bad row cannot suppress its siblings.
+            report.check("envelope", fields == {"schema_version", "reglas"},
+                         "NUCLEO_REQUEST_SCHEMA_INVALID", "Indicar un negocio para todo el lote.")
+            report.check("payload", bounded and isinstance(data["reglas"], list) and bool(data["reglas"]),
+                         "NUCLEO_REQUEST_PAYLOAD_INVALID", "Enviar una lista no vacía dentro del límite.")
+        else:
+            report.check("envelope", fields - {"catalogo"} == {"schema_version","op","regla","expected_version","expected_hash","payload"},
+                         "NUCLEO_REQUEST_SCHEMA_INVALID", "Corregir campos del Issue.")
+            report.check("operation", data.get("op") in ("proponer","promover","deprecar","juzgar"), "NUCLEO_REQUEST_OP_INVALID", "Usar la puerta autorizada.")
+            report.check("rule", isinstance(data.get("regla"),str) and bool(re.fullmatch(r"[A-Z][A-Z0-9_-]{1,159}",data["regla"])), "NUCLEO_REQUEST_RULE_INVALID", "Indicar código de regla.")
+            version = data.get("expected_version")
+            report.check("version", type(version) is int and 0 <= version <= 999999999, "NUCLEO_REQUEST_VERSION_INVALID", "Indicar revisión vigente.")
+            h = data.get("expected_hash")
+            report.check("hash", (version==0 and h is None) or (type(version) is int and version>0 and isinstance(h,str) and bool(re.fullmatch(r"[0-9a-f]{64}",h))), "NUCLEO_REQUEST_HASH_INVALID", "Recuperar hash de paquete vigente.")
+            report.check("payload", isinstance(data.get("payload"), dict) and bounded,
+                         "NUCLEO_REQUEST_PAYLOAD_INVALID", "Enviar objeto de puerta dentro del límite.")
         report.raise_if_failed()
         return {"kind":"NUCLEO_RULE","payload":data}
     if isinstance(data, dict) and data.get("schema_version") == "LF_HARNESS_LIFECYCLE_REQUEST_V1":
@@ -3301,12 +3318,28 @@ def main(request=None, parent_handoff=None):
     if isinstance(request, dict) and request.get("kind") == "NUCLEO_RULE":
         code, reply = call_json(EDGE_URL, {"action":"nucleo_rule_governed_v1","request":request["payload"]}, headers)
         response = reply if isinstance(reply,dict) else {}
-        receipt = response.get("receipt")
-        valid = (code == 200 and response.get("outcome") == "OK" and isinstance(receipt,dict)
-                 and receipt.get("op")==request["payload"]["op"] and receipt.get("regla")==request["payload"]["regla"]
-                 and receipt.get("identity",{}).get("run_id")==os.environ.get("GITHUB_RUN_ID")
-                 and receipt.get("identity",{}).get("workflow_sha")==os.environ.get("GITHUB_SHA")
-                 and isinstance(receipt.get("receipt_sha256"),str) and bool(re.fullmatch(r"[0-9a-f]{64}",receipt["receipt_sha256"])))
+        payload = request["payload"]
+        rows = payload.get("reglas", [payload])
+        results = response.get("results") if "reglas" in payload else [response]
+        valid = (code == 200 and response.get("outcome") == "OK"
+                 and isinstance(results, list) and len(results) == len(rows))
+        for index, (row, result) in enumerate(zip(rows, results if isinstance(results, list) else []), 1):
+            receipt = result.get("receipt") if isinstance(result, dict) else None
+            if not isinstance(receipt, dict) or not isinstance(receipt.get("identity"), dict):
+                valid = False
+                continue
+            identity = receipt["identity"]
+            matches = (isinstance(row, dict) and receipt.get("op") == row.get("op")
+                       and receipt.get("regla") == row.get("regla"))
+            rejected = (receipt.get("op") == "rechazo_fila" and receipt.get("disposition") == "RECHAZADA"
+                        and receipt.get("regla") is None and "reglas" in payload)
+            valid &= bool((matches or rejected)
+                          and identity.get("negocio") == payload.get("negocio", "plataforma")
+                          and identity.get("indice") == index
+                          and identity.get("run_id") == os.environ.get("GITHUB_RUN_ID")
+                          and identity.get("workflow_sha") == os.environ.get("GITHUB_SHA")
+                          and isinstance(receipt.get("receipt_sha256"), str)
+                          and re.fullmatch(r"[0-9a-f]{64}", receipt["receipt_sha256"]))
         audit = {"phase":"NUCLEO_RULE","http_status":code,"verified":valid,"reply":response}
         (Path.cwd()/"profile-native-continuation.json").write_text(json.dumps(audit,ensure_ascii=False,sort_keys=True)+"\n",encoding="utf-8")
         print(json.dumps(audit,ensure_ascii=False,sort_keys=True))
