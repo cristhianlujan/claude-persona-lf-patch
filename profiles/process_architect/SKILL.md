@@ -39,6 +39,13 @@ Intención literal, negocio y canal resueltos por Router, objetivo y alcance, ow
 
 ## Outputs
 
+En el paso 50, antes del relato, materializa el mapa de cada flujo solicitado en el objeto process. Trabaja sobre la revisión congelada de fuentes y conserva sus identificadores. Si la fuente permite reconstruir el AS-IS, entrégalo incluso al devolver una duda de negocio al orquestador.
+
+- nodes representa cada estado una vez. Identifica inicio, finales y decisiones con actor, modo, efecto, motivo y manejo de fallos sustentados. Distingue permisos de responsables acreditados.
+- transitions contiene una fila por ruta documentada con from, to, condition y route. Conserva diferencias de condición, reintentos, excepciones y ciclos. Comprueba ambos sentidos entre mapa y fuente, incluidas multiplicidades y rutas ausentes. Nunca uses una cantidad fija como objetivo.
+- decisions enlaza cada nodo DECISION con node_id, rule_ref presente en evidence_map y default_to sustentado entre sus salidas. Comprueba exclusividad, excepciones, procedencia y plazo. Si la fuente no determina el destino por defecto, documenta el vacío y solicita la decisión por el canal autorizado. Nunca inventes un destino para completar la colección.
+- Verifica que cada nodo sea alcanzable y tenga camino a un final. Si faltan datos materiales, identifica la fuente y la corrección necesaria en risks, suspende handoffs y devuelve según Failure behavior. Conserva los hechos verificables sin presentar un mapa parcial como completo.
+
 Entregar un contrato interno conforme a `schemas/output.schema.json` y `validators/validate_pack.py`, con diseño funcional, evidencia, riesgos, plan de verificación y próxima acción. Estados `READY_FOR_REVIEW`, `RETURN_TO_ORCHESTRATOR`, `RETURN_TO_WORKER_FOR_SELF_REPAIR` y `BLOCK_PIPELINE`.
 
 ## Failure behavior
