@@ -341,7 +341,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | D07h | Migrar `terminal_readback` de D07 al helper `validation_report` | — | PENDIENTE | D07 sin corridas | Su propio PR |
 | CUT | Corte de `lf_operation_revision_sha256` de v1 a v2 | — | PENDIENTE (decide el dueño, por dato) | R04 | [Lote 5 · reversión PG17 de R04](consumo/cut_reversion.md) candidata. Sin corte productivo |
 | M1/M2 | Mejora 1 (medición honesta por intento) y mejora 2 (cápsula de políticas desde el manifest) | — | PENDIENTE | — | Ver `estado_del_arte_2026_brechas` |
-| INV | [Origen y delta de PASE](consumo/consolidacion_inv_pase_delta.md) en revisión. Código duro por migrar a reglas: `require(...)` de D06/D07, controles de PASE, admisión directa e integral (absorbe #5935), hashes fijos del Creator, plazos a `nucleo_parametros` | — | PENDIENTE | P3 | [Lote 6 · etapas](consumo/consolidacion_inv_etapas.md) candidato tras #6413. Una familia por PR. |
+| INV | Código duro por migrar a reglas: `require(...)` de D06/D07, controles de PASE, admisión directa e integral (absorbe #5935), hashes fijos del Creator, plazos a `nucleo_parametros` | — | PENDIENTE | P3 | [Lote 6 · etapas](consumo/consolidacion_inv_etapas.md) candidato tras #6413. Una familia por PR. |
 
 Deudas anotadas:
 - Los CHECK con lista literal de `subject_type` (se resuelven en R07).
