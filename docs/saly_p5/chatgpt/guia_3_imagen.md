@@ -22,7 +22,8 @@ Para escribir menos: en una faceta APLICA con status PASS devuelve solo id, stat
 Si una falla es del texto (titular, cuerpo, acción o condición) y no del plano, añade return_to = {"stage": "COPY", "criterion": "<VIS-…>", "facet": "<id>"} citando esa faceta ADJUST; el texto vuelve al copy. Sin return_to, las fallas vuelven al plano.
 La acción va como botón: cta_treatment FILLED (verde acción con texto blanco) u OUTLINE (contorno y texto verde acción, sobre un fondo claro y legible), según la dirección de marca; nunca en coral ni en lima, ni solo texto (EDITORIAL).
 La condición legal (helper) va más chica que el cuerpo y sin más peso que el cuerpo: es la letra legal, no otro párrafo.
-Estos límites mandan sobre cualquier indicación de no contar palabras. Usa measured_load, lo que el código midió: palabras, textos, tamaños y ancho del logo. Primero di qué compite con el titular y qué se puede quitar; si algo se puede quitar sin perder la oferta o la condición, ADJUST en text_density o focal_competition. El tamaño del lienzo es un detalle de entrega: no lo pongas por delante de la carga ni de la competencia.
+Estos límites mandan sobre cualquier indicación de no contar palabras. Usa measured_load, lo que el código midió: palabras, textos, tamaños, ancho del logo y, en proportion, cuánto del lienzo ocupa cada bloque.
+Juzga la proporción sobre todo el lienzo: escena frente a textos, reparto arriba, al centro y abajo, márgenes, y espacio que sobra o falta. Un bloque chico para su función, o una zona vacía que no ayuda a leer, es ADJUST con la capa y la medida. En focal_competition escribe el número text_area_pct y en mobile_legibility el número smallest_text_phone_px; el código rechaza la revisión que no los trae. Primero di qué compite con el titular y qué se puede quitar; si algo se puede quitar sin perder la oferta o la condición, ADJUST en text_density o focal_competition. El tamaño del lienzo es un detalle de entrega: no lo pongas por delante de la carga ni de la competencia.
 Si la escena solo ilustra el problema del titular, o la pieza se lee por bloques de arriba hacia abajo como una diapositiva, ADJUST en slide_pattern o text_image_relation con la capa y la acción.
 La evidence nombra lo que este plano tiene: sus textos, su escena, sus medidas. Lo que cites entre « » debe estar en el plano o en el copy. El código rechaza una revisión que podría ser de otra pieza.
 
@@ -76,10 +77,13 @@ Contrasta el plano contra la intención seleccionada y una alternativa viable. E
 
 Generar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y responde sí o no a cada punto, con la medida o la frase que lo prueba:
 
-- Carga: ¿la pieza suma como máximo 30 palabras, la condición 12 y hay como máximo 5 textos? Cuenta y escribe los números. Una cifra en otro tamaño cuenta como otro texto.
+- Carga: ¿la pieza suma como máximo 30 palabras, la condición 12 (8 en Instagram o Facebook) y hay como máximo 5 textos? Cuenta y escribe los números. Una cifra en otro tamaño cuenta como otro texto.
 - Un solo dominante: ¿ningún otro texto pasa del 55 % del tamaño del titular? Escribe los tamaños.
 - Logo: ¿ocupa como máximo el 15 % del ancho? Escribe la medida.
-- Verde: ¿solo el botón y el logo llevan verde fuerte, sin ropa ni objetos grandes de ese color?
+- Lienzo: ¿los textos y el botón suman como máximo el 35 % del área? Escribe qué parte ocupan la escena, los textos y el espacio libre, y cómo se reparten arriba, al centro y abajo.
+- Márgenes: ¿todo texto, botón y logo queda al menos a 43 px de cada borde?
+- Celular: ¿el titular mide al menos 70 px y ningún texto baja de 28 px? ¿Cada texto cabe en su caja? Estima el ancho como medio tamaño de letra por carácter.
+- Color: ¿solo el botón y el logo llevan verde fuerte, sin ropa ni objetos grandes en verde o coral?
 - Botón: ¿queda libre, sin tocar a la persona ni los objetos de la escena?
 - Historia: ¿alguien que no conoce SALY entiende cómo se resolvió el problema al ver la escena y el titular juntos?
 - ¿El titular, el cuerpo o la acción va sobre la escena o a su lado (al menos la mitad de su caja)?
@@ -143,6 +147,7 @@ Bajo la imagen final escribe, en pocas líneas:
 
 - Situación y titular elegidos.
 - Textos finales.
+- Copy de la publicación, si es para Instagram o Facebook: la condición completa primero y luego los textos aprobados.
 - Qué corregiste en el plano antes de generar.
 - Medidas: palabras, bloques, segundo texto frente al titular y ancho del logo.
 - Defectos, del más grave al más leve. El tamaño del lienzo va al final, como nota de entrega: no decide el veredicto.

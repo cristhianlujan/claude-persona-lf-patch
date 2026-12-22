@@ -1,0 +1,8 @@
+{
+  "solution_ref": "saly-commission-on-request-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/changesets/saly-commission-on-request-v1.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20261222040838_lf_saly_commission_on_request_v1.sql": "MIGRATION",
+    "supabase/tests/saly_commission_on_request_v1_rollback.sql": "RUNTIME_TESTING"
+  }
+}
