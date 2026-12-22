@@ -68,6 +68,9 @@ def strategy_packet(brief, dimensions, company=None, art_direction=None, situati
             packet['instruction'] += (' La pieza es B2B para los trabajadores de company.client, la empresa con convenio:'
                                       ' elige el concepto pensando en su personal, sus situaciones y sus canales internos;'
                                       ' SALY es la marca principal y el cliente acompaña.')
+        if 'commercial' in packet['company']:
+            from saly_copywriter_v1 import COMMERCIAL_GUIDE
+            packet['instruction'] += ' ' + COMMERCIAL_GUIDE
     if art_direction is not None:
         require(isinstance(art_direction, dict) and art_direction.get("channel") == "SOCIAL"
                 and art_direction.get("scope") == "CANDIDATE_NON_EFFECT"

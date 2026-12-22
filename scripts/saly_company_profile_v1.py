@@ -55,7 +55,7 @@ def validate_profile(profile):
     return deepcopy(profile)
 
 
-def company_context(profile, *, source, client=None):
+def company_context(profile, *, source, client=None, commercial=None):
     """What the chain carries: the profile, where it came from and its hash.
 
     A B2B piece also carries the client company read from saly.client_company_v1; a SIMULATED
@@ -68,6 +68,10 @@ def company_context(profile, *, source, client=None):
     if client is not None:
         from saly_p5_official_sources_v1 import validate_client
         context["client"] = validate_client(client)
+    if commercial is not None:
+        # Owner decisions read from the commercial tables, only what this piece may use.
+        from saly_p5_official_sources_v1 import validate_commercial_context
+        context["commercial"] = validate_commercial_context(commercial)
     return context
 
 
@@ -82,10 +86,19 @@ _VERIFIED_MAX = 8
 
 def _fingerprint(context):
     # Profile hash alone without a client; profile and client facts hash with one.
-    client = context.get("client")
-    if not isinstance(client, dict):
-        return context.get("profile_sha256")
-    return str(context.get("profile_sha256")) + ":" + str(client.get("facts_sha256"))
+    client, commercial = context.get("client"), context.get("commercial")
+    key = str(context.get("profile_sha256"))
+    if isinstance(client, dict):
+        key += ":" + str(client.get("facts_sha256"))
+    if commercial is not None:
+        key += "|" + sha256(canonical(commercial)).hexdigest()
+    return key
+
+
+def commercial_figure(context):
+    """The only commission amount a piece may show, or None."""
+    shown = ((context or {}).get("commercial") or {}).get("commission_display")
+    return re.search(r"\d+\.\d{2}", shown).group() if shown else None
 
 
 def check_context(context):
@@ -93,9 +106,9 @@ def check_context(context):
     if known is not None and context == known:
         return context
     base = {"source", "profile_sha256", "profile", "effect_authority"}
-    require(isinstance(context, dict) and set(context) in (base, base | {"client"})
+    require(isinstance(context, dict) and base <= set(context) <= base | {"client", "commercial"}
             and context == company_context(context["profile"], source=context["source"],
-                                           client=context.get("client")),
+                                           client=context.get("client"), commercial=context.get("commercial")),
             "COMPANY_PROFILE_CONTEXT_DRIFT")
     if len(_VERIFIED) >= _VERIFIED_MAX:
         _VERIFIED.pop(next(iter(_VERIFIED)))

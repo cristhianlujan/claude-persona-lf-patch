@@ -5,6 +5,7 @@
   "queries": {
    "brand_logo": "select jsonb_build_object('asset_id',b.id,'code',b.code,'version_number',b.version_number,'filename',b.name,'provider',b.file_provider,'file_id',b.external_file_id,'sha256',b.sha256,'approval_status',b.approval_status,'approval_reference',b.approval_reference,'source','saly.brand_assets')::text from saly.brand_assets b join saly.proyecto p on p.id=b.project_id where p.codigo='SALY-001' and b.code='logo.primary.transparent' and b.approval_status='APPROVED' and b.valid_from<=now() and (b.valid_to is null or now()<b.valid_to) order by b.version_number desc limit 1",
    "client_codes": "select coalesce(jsonb_agg(distinct c.client_code order by c.client_code),'[]'::jsonb)::text from saly.client_companies c join saly.proyecto p on p.id=c.project_id where p.codigo='SALY-001' and c.state='SEALED'",
+   "commercial": "select jsonb_build_object('moments',(select coalesce(jsonb_agg(jsonb_build_object('code',m.moment_code,'level',m.level,'name',m.name,'purpose',m.purpose,'formats',m.formats,'cta_types',m.cta_types,'tone',m.tone,'main_message',m.main_message,'definition_status',m.definition_status) order by m.level,m.ordinal),'[]'::jsonb) from saly.campaign_moments m where m.project_id=p.id),'tiers',(select coalesce(jsonb_agg(jsonb_build_object('schedule',t.schedule_label,'from',t.amount_from::text,'to',t.amount_to::text,'commission',t.commission_pen::text,'includes_igv',t.includes_igv) order by t.schedule_label,t.amount_from),'[]'::jsonb) from saly.commission_tiers t where t.project_id=p.id),'rules',(select coalesce(jsonb_agg(jsonb_build_object('code',r.rule_code,'kind',r.kind,'statement',r.statement,'applies_when',r.applies_when,'source',r.source) order by r.rule_code),'[]'::jsonb) from saly.commercial_rules r where r.project_id=p.id and r.status='ACTIVE'))::text from saly.proyecto p where p.codigo='SALY-001'",
    "company_profile": "select saly.company_profile_v1('SALY-001')::text",
    "identity_approved": "select coalesce(jsonb_agg(jsonb_build_object('code',element_code,'family',family,'version',version_number,'channel',channel_code,'value',value_json->'value') order by element_code),'[]'::jsonb)::text from saly.v_identity_current where project_code='SALY-001'",
    "identity_pending": "select coalesce(jsonb_agg(jsonb_build_object('code',e.code,'status',e.status,'approval',v.approval_status,'version',v.version_number,'channel',v.channel_code,'value',v.value_json->'value','usage_rule',v.metadata->'usage_rule') order by e.code),'[]'::jsonb)::text from saly.identity_elements e join saly.proyecto p on p.id=e.project_id join saly.identity_versions v on v.element_id=e.id where p.codigo='SALY-001' and e.code = any(array['candidate.saly_p4_v046.color.campaign.coral_humano','candidate.saly_p4_v046.color.campaign.lima_electrico','candidate.saly_p4_v046.color.ecosystem.info.icon','candidate.saly_p4_v046.color.ecosystem.info.surface','candidate.saly_p4_v046.color.ecosystem.saly_rewards.border','candidate.saly_p4_v046.font.weight.500']) and v.version_number=(select max(x.version_number) from saly.identity_versions x where x.element_id=e.id and x.channel_code=v.channel_code and x.audience_code=v.audience_code)"
@@ -286,6 +287,180 @@
     }
    }
   },
+  "commercial": {
+   "jsonb_md5": "ce756c6225c0187ccb71c44e471abb6e",
+   "reader": "saly.campaign_moments+commission_tiers+commercial_rules",
+   "value": {
+    "moments": [
+     {
+      "code": "INTRIGA_INTERNA",
+      "cta_types": null,
+      "definition_status": "PENDIENTE",
+      "formats": null,
+      "level": "EMPRESA_CLIENTE",
+      "main_message": null,
+      "name": "Intriga interna",
+      "purpose": "Generar expectativa antes del lanzamiento en la empresa.",
+      "tone": null
+     },
+     {
+      "code": "LANZAMIENTO",
+      "cta_types": null,
+      "definition_status": "PENDIENTE",
+      "formats": null,
+      "level": "EMPRESA_CLIENTE",
+      "main_message": null,
+      "name": "Lanzamiento / activación",
+      "purpose": "Que los trabajadores se enteren y se registren.",
+      "tone": null
+     },
+     {
+      "code": "USO",
+      "cta_types": null,
+      "definition_status": "PENDIENTE",
+      "formats": null,
+      "level": "EMPRESA_CLIENTE",
+      "main_message": null,
+      "name": "Uso",
+      "purpose": "Que los trabajadores que ya lo tienen lo usen ante un imprevisto.",
+      "tone": null
+     },
+     {
+      "code": "APRENDIZAJE",
+      "cta_types": null,
+      "definition_status": "PENDIENTE",
+      "formats": null,
+      "level": "EMPRESA_CLIENTE",
+      "main_message": null,
+      "name": "Aprendizaje",
+      "purpose": "Enseñar cómo usar SALY.",
+      "tone": null
+     },
+     {
+      "code": "FIDELIZACION",
+      "cta_types": null,
+      "definition_status": "PENDIENTE",
+      "formats": null,
+      "level": "EMPRESA_CLIENTE",
+      "main_message": null,
+      "name": "Fidelización",
+      "purpose": "Que sigan usándolo y lo recomienden.",
+      "tone": null
+     },
+     {
+      "code": "POSICIONAMIENTO",
+      "cta_types": null,
+      "definition_status": "PENDIENTE",
+      "formats": null,
+      "level": "MERCADO",
+      "main_message": null,
+      "name": "Posicionamiento de SALY",
+      "purpose": "Que la marca se conozca y se asocie a la billetera de emergencia.",
+      "tone": null
+     },
+     {
+      "code": "ADQUISICION_B2B",
+      "cta_types": null,
+      "definition_status": "PENDIENTE",
+      "formats": null,
+      "level": "MERCADO",
+      "main_message": null,
+      "name": "Adquisición B2B",
+      "purpose": "Conseguir empresas cliente que firmen convenio.",
+      "tone": null
+     }
+    ],
+    "rules": [
+     {
+      "applies_when": [
+       "PIEZA_DE_PRECIO",
+       "CONCEPTO_MAS_BARATOS"
+      ],
+      "code": "COMISION_MAS_BAJA",
+      "kind": "CLAIM",
+      "source": "OWNER_VOICE_DECISION:2026-12-21T17:34-05:00:SALY_LOWEST_COMMISSION_CLAIM",
+      "statement": "Somos la comisión más baja."
+     },
+     {
+      "applies_when": [
+       "PIEZA_DE_PRECIO",
+       "CONCEPTO_MAS_BARATOS"
+      ],
+      "code": "MOSTRAR_COMISION_CON_IGV",
+      "kind": "DISPLAY_RULE",
+      "source": "OWNER_VOICE_DECISION:2026-12-21T17:34-05:00:SALY_COMMISSION_DISPLAY",
+      "statement": "Mostrar la comisión incluido IGV desde la tabla NARANJA, con el mínimo como «desde S/ 3.60»."
+     },
+     {
+      "applies_when": [
+       "CTA_IMPRESO"
+      ],
+      "code": "WHATSAPP_CTA_IMPRESO",
+      "kind": "CONTACT_CHANNEL",
+      "source": "OWNER_VOICE_DECISION:2026-12-21:SALY_PRINT_CTA_WHATSAPP",
+      "statement": "965 647 454"
+     }
+    ],
+    "tiers": [
+     {
+      "commission": "3.60",
+      "from": "20.00",
+      "includes_igv": true,
+      "schedule": "NARANJA",
+      "to": "50.00"
+     },
+     {
+      "commission": "6.90",
+      "from": "50.00",
+      "includes_igv": true,
+      "schedule": "NARANJA",
+      "to": "100.00"
+     },
+     {
+      "commission": "10.60",
+      "from": "100.00",
+      "includes_igv": true,
+      "schedule": "NARANJA",
+      "to": "200.00"
+     },
+     {
+      "commission": "13.90",
+      "from": "200.00",
+      "includes_igv": true,
+      "schedule": "NARANJA",
+      "to": "300.00"
+     },
+     {
+      "commission": "17.60",
+      "from": "300.00",
+      "includes_igv": true,
+      "schedule": "NARANJA",
+      "to": "400.00"
+     },
+     {
+      "commission": "20.90",
+      "from": "400.00",
+      "includes_igv": true,
+      "schedule": "NARANJA",
+      "to": "500.00"
+     },
+     {
+      "commission": "33.42",
+      "from": "500.00",
+      "includes_igv": true,
+      "schedule": "NARANJA",
+      "to": "600.00"
+     },
+     {
+      "commission": "41.77",
+      "from": "600.00",
+      "includes_igv": true,
+      "schedule": "NARANJA",
+      "to": "700.00"
+     }
+    ]
+   }
+  },
   "company_profile": {
    "jsonb_md5": "0a7ce01ee4af8476c660432556f88cd3",
    "reader": "saly.company_profile_v1",
@@ -558,7 +733,7 @@
    }
   },
   "identity_approved": {
-   "jsonb_md5": "dbef897c57dc7c7f16dc72a1f3879621",
+   "jsonb_md5": "4ca091f57c36b6dd3b0a01150c182124",
    "reader": "saly.v_identity_current",
    "value": [
     {
@@ -969,6 +1144,38 @@
     },
     {
      "channel": "GLOBAL",
+     "code": "candidate.saly_p4_v046.color.campaign.coral_humano",
+     "family": "COLOR",
+     "value": {
+      "alpha": 1,
+      "colorSpace": "srgb",
+      "components": [
+       0.94901961,
+       0.41960784,
+       0.32156863
+      ],
+      "hex": "#F26B52"
+     },
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
+     "code": "candidate.saly_p4_v046.color.campaign.lima_electrico",
+     "family": "COLOR",
+     "value": {
+      "alpha": 1,
+      "colorSpace": "srgb",
+      "components": [
+       0.72156863,
+       0.94901961,
+       0.15294118
+      ],
+      "hex": "#B8F227"
+     },
+     "version": 2
+    },
+    {
+     "channel": "GLOBAL",
      "code": "color.action.primary.bg",
      "family": "COLOR",
      "value": "#008200",
@@ -984,15 +1191,52 @@
    ]
   },
   "identity_pending": {
-   "jsonb_md5": "3e8560fc84a544461e26700ce3f44f81",
+   "jsonb_md5": "1f3d75e4647c1c3c50b14206c25cfd3c",
    "reader": "saly.identity_elements+identity_versions",
    "value": [
     {
-     "approval": "CANDIDATE",
+     "approval": "APPROVED",
      "channel": "GLOBAL",
      "code": "candidate.saly_p4_v046.color.campaign.coral_humano",
-     "status": "DRAFT",
-     "usage_rule": null,
+     "status": "ACTIVE",
+     "usage_rule": {
+      "allowed_usage": [
+       "Palabra o frase corta resaltada sobre navy",
+       "Subrayado, trazo o sello junto al titular",
+       "Ícono o forma con significado sobre blanco",
+       "Detalle decorativo sobre fondos claros"
+      ],
+      "blocked_usage": [
+       "Texto sobre blanco o fondos claros",
+       "Texto blanco sobre coral",
+       "CTA o botón de acción",
+       "Montos, alertas, errores o deudas",
+       "Pegado al verde de marca, al verde CTA o al lima",
+       "Fondo de la pieza o bloque dominante"
+      ],
+      "combined_max_area_pct": 15,
+      "creative_freedom": [
+       "Si usa este acento o no",
+       "Dónde va y cuántas veces, dentro del tope",
+       "Con qué otros colores aprobados lo combina",
+       "El tono de la pieza"
+      ],
+      "max_area_pct": 10,
+      "meaningful_graphic_on": [
+       "candidate.saly_ds_v1.color.ink.navy.900",
+       "candidate.saly_ds_v1.color.surface.white"
+      ],
+      "rule_text": "Coral: acento cálido de la persona y su momento. Como texto solo sobre navy, y lo que va encima del coral en navy. Hasta 10% de la pieza (15% junto con el lima). Nunca en el CTA, en montos, alertas o deudas, ni pegado al verde o al lima. El creativo decide si lo usa, dónde y cuánto, y lo justifica.",
+      "scope": "PUBLICIDAD_CAMPANA",
+      "semantic_role": "Acento cálido de campaña: la persona y su momento cotidiano.",
+      "text_on": [
+       "candidate.saly_ds_v1.color.ink.navy.900"
+      ],
+      "text_over_it": [
+       "candidate.saly_ds_v1.color.ink.navy.900"
+      ],
+      "when_to_use": "Para resaltar lo clave de la pieza (la palabra, el momento o el gesto). El creativo lo justifica en el plano; si el color puede cambiarse sin cambiar lo que comunica, es decoración y no debe dominar."
+     },
      "value": {
       "alpha": 1,
       "colorSpace": "srgb",
@@ -1003,14 +1247,50 @@
       ],
       "hex": "#F26B52"
      },
-     "version": 1
+     "version": 2
     },
     {
-     "approval": "CANDIDATE",
+     "approval": "APPROVED",
      "channel": "GLOBAL",
      "code": "candidate.saly_p4_v046.color.campaign.lima_electrico",
-     "status": "DRAFT",
-     "usage_rule": null,
+     "status": "ACTIVE",
+     "usage_rule": {
+      "allowed_usage": [
+       "Palabra o frase corta resaltada sobre navy",
+       "Banda, sticker o etiqueta con texto navy encima",
+       "Subrayado o trazo sobre navy",
+       "Detalle decorativo pequeño sobre fondos claros"
+      ],
+      "blocked_usage": [
+       "Texto sobre blanco o fondos claros",
+       "Ícono o forma con significado sobre fondos claros",
+       "Texto blanco sobre lima",
+       "CTA o botón de acción",
+       "Pegado al verde de marca o al coral",
+       "Fondo de la pieza o bloque dominante"
+      ],
+      "combined_max_area_pct": 15,
+      "creative_freedom": [
+       "Si usa este acento o no",
+       "Dónde va y cuántas veces, dentro del tope",
+       "Con qué otros colores aprobados lo combina",
+       "El tono de la pieza"
+      ],
+      "max_area_pct": 10,
+      "meaningful_graphic_on": [
+       "candidate.saly_ds_v1.color.ink.navy.900"
+      ],
+      "rule_text": "Lima: acento de energía, siempre con navy. Como texto solo sobre navy, y lo que va encima del lima en navy. Hasta 10% de la pieza (15% junto con el coral); nunca fondo dominante. Nunca en el CTA ni pegado al verde o al coral. El creativo decide si lo usa, dónde y cuánto, y lo justifica.",
+      "scope": "PUBLICIDAD_CAMPANA",
+      "semantic_role": "Acento de energía de campaña, siempre acompañado del navy.",
+      "text_on": [
+       "candidate.saly_ds_v1.color.ink.navy.900"
+      ],
+      "text_over_it": [
+       "candidate.saly_ds_v1.color.ink.navy.900"
+      ],
+      "when_to_use": "Para resaltar lo clave de la pieza (la palabra, el momento o el gesto). El creativo lo justifica en el plano; si el color puede cambiarse sin cambiar lo que comunica, es decoración y no debe dominar."
+     },
      "value": {
       "alpha": 1,
       "colorSpace": "srgb",
@@ -1021,7 +1301,7 @@
       ],
       "hex": "#B8F227"
      },
-     "version": 1
+     "version": 2
     },
     {
      "approval": "CANDIDATE",
