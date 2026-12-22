@@ -261,7 +261,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | R05 | Reglas CREATOR_STEP en MODULO.CREATOR (acíclico, juez obligatorio, retirar solo con sucesor) | ruta de reglas | PENDIENTE | P2j, R03 | Orden §9.2 |
 | R07 | Motor de creación genérico con recetas (R07a, R07b, R07c) | — | PENDIENTE | P2j, R06, R08 | Orden §9.3 |
 | D07h | Migrar `terminal_readback` de D07 al helper `validation_report` | — | PENDIENTE | D07 sin corridas | Su propio PR |
-| CUT | Corte de `lf_operation_revision_sha256` de v1 a v2 | — | PENDIENTE (decide el dueño, por dato) | R04 | Proponer con evidencia |
+| CUT | Corte de `lf_operation_revision_sha256` de v1 a v2 | — | PENDIENTE (decide el dueño, por dato) | R04 | [Lote 5 · reversión PG17 de R04](consumo/cut_reversion.md) candidata. Sin corte productivo |
 | M1/M2 | Mejora 1 (medición honesta por intento) y mejora 2 (cápsula de políticas desde el manifest) | — | PENDIENTE | — | Ver `estado_del_arte_2026_brechas` |
 | INV | Código duro por migrar a reglas: `require(...)` de D06/D07, controles de PASE, admisión directa e integral (absorbe #5935), hashes fijos del Creator, plazos a `nucleo_parametros` | — | PENDIENTE | P3 | Una familia por PR |
 
