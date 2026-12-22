@@ -1,0 +1,2094 @@
+{
+  "negocio": "saly",
+  "estado": "CANDIDATO_DOCUMENTAL",
+  "contratos": [
+    {
+      "id": "A01",
+      "domain": "AUTHZ",
+      "sources": [
+        "M4C-C01",
+        "S22Z-C01"
+      ],
+      "title": "Acción operativa B2B",
+      "trigger": "Resolver permiso de portal antes de sesión, o intento posterior de recurso/acción protegida",
+      "effect_if_violated": "DENY; autenticación sola no autoriza",
+      "dependencies": "D02; TES-002/068/069; catálogo RBAC y transiciones",
+      "producer_role": "Servicio autorización",
+      "boundary": "TES-069 es excepción de acceso al dominio, no bypass de MFA ni de permiso de recurso",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A01.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Resolver permiso de portal antes de sesión, o intento posterior de recurso/acción protegida",
+          "producer": "Servicio autorización",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A01.V01",
+          "description": "identidad no verificada o inactiva al resolver acceso de portal o intentar acción operativa",
+          "producer": "Servicio autorización",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A01.V02",
+          "description": "permiso efectivo del portal solicitado ausente ANTES de emitir sesión; para acción operativa, recurso/acción/transición sin permiso",
+          "producer": "Servicio autorización",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A01.V03",
+          "description": "intento de acción que requiere empresa y no cuenta con scope autorizado",
+          "producer": "Servicio autorización",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "PORTAL_SCOPE"
+      ]
+    },
+    {
+      "id": "A02",
+      "domain": "AUTHZ",
+      "sources": [
+        "M4C-C02",
+        "S22V-C01",
+        "S22Z-C01"
+      ],
+      "title": "Scope empresa y cambio",
+      "trigger": "Consulta, mutación o cambio empresa",
+      "effect_if_violated": "DENY; conservar contexto anterior válido; sin contexto no acceder",
+      "dependencies": "D02; A01; catálogo empresa/acción; modelo multiempresa",
+      "producer_role": "Autorización/tenant",
+      "boundary": "No trasladar B2B_ADMIN_LF ni sus IDs; TES-058 roles de tesorería no son roles SALY Empresas",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A02.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Consulta, mutación o cambio empresa",
+          "producer": "Autorización/tenant",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A02.V01",
+          "description": "empresa fuera de conjunto asignado por servidor",
+          "producer": "Autorización/tenant",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A02.V02",
+          "description": "cliente/URL/header/body tratados como autoridad",
+          "producer": "Autorización/tenant",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A02.V03",
+          "description": "cambio sin confirmación, recálculo permisos/menú y refresh de datos/alertas",
+          "producer": "Autorización/tenant",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A02.V04",
+          "description": "recurso sin contrato tenant pretende acceso",
+          "producer": "Autorización/tenant",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A02.V05",
+          "description": "se inventa modelo físico",
+          "producer": "Autorización/tenant",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "COMPANY"
+      ]
+    },
+    {
+      "id": "A03",
+      "domain": "AUTHZ",
+      "sources": [
+        "S16-C04",
+        "S22V-C01"
+      ],
+      "title": "Destino final permitido",
+      "trigger": "Tras sesión autenticada y empresa resuelta",
+      "effect_if_violated": "DENY si no hay destino; si solicitado inválido usar únicamente orden canónico permitido",
+      "dependencies": "A01 A02; catálogo de rutas/menú",
+      "producer_role": "Servidor de rutas",
+      "boundary": "No diseñar Home ni inventar rutas/orden SALY",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A03.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Tras sesión autenticada y empresa resuelta",
+          "producer": "Servidor de rutas",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A03.V01",
+          "description": "destino solicitado no autorizado y fallback canónico autorizado inexistente o indeterminado",
+          "producer": "Servidor de rutas",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A03.V02",
+          "description": "destino EFECTIVO arbitrario, no habilitado o no autorizado (solicitud no autorizada por sí sola no impide fallback válido)",
+          "producer": "Servidor de rutas",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A03.V03",
+          "description": "menú, destino efectivo u orden de fallback decididos sólo en cliente",
+          "producer": "Servidor de rutas",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "DESTINATION"
+      ]
+    },
+    {
+      "id": "A04",
+      "domain": "SEGURIDAD",
+      "sources": [
+        "M4C-C05",
+        "S22C-C04"
+      ],
+      "title": "Custodia de credenciales",
+      "trigger": "Tratamiento de contraseña",
+      "effect_if_violated": "BLOQUEAR exposición; permitir envío transitorio seguro",
+      "dependencies": "IdP y frontera servidor; A34",
+      "producer_role": "Frontera autenticación",
+      "boundary": "Sin asumir binding real",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A04.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Tratamiento de contraseña",
+          "producer": "Frontera autenticación",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A04.V01",
+          "description": "contraseña almacenada en tabla funcional, log, analytics, replay o payload de diseño",
+          "producer": "Frontera autenticación",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A04.V02",
+          "description": "transmisión fuera de canal/IdP autorizado",
+          "producer": "Frontera autenticación",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "CREDENTIAL"
+      ]
+    },
+    {
+      "id": "A05",
+      "domain": "UI",
+      "sources": [
+        "M4C-C06",
+        "M4C-C07",
+        "S21-C01"
+      ],
+      "title": "Formulario de credenciales",
+      "trigger": "Render/toggle/teclado/submit de Login",
+      "effect_if_violated": "RECHAZAR diseño; no decidir autenticación",
+      "dependencies": "A04; UI QA",
+      "producer_role": "UI",
+      "boundary": "HTML: campos visibles, aviso existe; probar comportamiento sin acceso real",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A05.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Render/toggle/teclado/submit de Login",
+          "producer": "UI",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A05.V01",
+          "description": "toggle cambia valor, pierde texto o emite secreto",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A05.V02",
+          "description": "impide pegado/autocomplete username/current-password o desmonta input para autofill",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A05.V03",
+          "description": "aviso Caps Lock no coincide con foco+estado o bloquea/envía/cuenta intento",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "LOGIN"
+      ]
+    },
+    {
+      "id": "A06",
+      "domain": "SEGURIDAD",
+      "sources": [
+        "S5-C14"
+      ],
+      "title": "Validación de entrada",
+      "trigger": "Consulta o evaluación de credencial/identificador",
+      "effect_if_violated": "BLOQUEAR consulta",
+      "dependencies": "A04; A34",
+      "producer_role": "API/servidor",
+      "boundary": "Validación cliente complementaria",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A06.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Consulta o evaluación de credencial/identificador",
+          "producer": "API/servidor",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A06.V01",
+          "description": "formato no validado servidor antes de consulta",
+          "producer": "API/servidor",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A06.V02",
+          "description": "consulta no parametrizada",
+          "producer": "API/servidor",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A06.V03",
+          "description": "rechazo registra PII cruda",
+          "producer": "API/servidor",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "ADMIT"
+      ]
+    },
+    {
+      "id": "A07",
+      "domain": "CONDICIONAL",
+      "sources": [
+        "M4C-C08",
+        "S16-C03"
+      ],
+      "title": "Divulgación progresiva",
+      "trigger": "Sólo si un futuro diseño adopta disclosure",
+      "effect_if_violated": "RECHAZAR variante; no habilitar disclosure por esta corrida",
+      "dependencies": "A05; decisión UX",
+      "producer_role": "UI",
+      "boundary": "N/A para v0.11 dos campos visibles; preservar como condición futura",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A07.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Sólo si un futuro diseño adopta disclosure",
+          "producer": "UI",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A07.V01",
+          "description": "avanzar correo dispara red/auth",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A07.V02",
+          "description": "envío duplicado por viewport",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A07.V03",
+          "description": "no conserva correo editable, contraseña, foco o aria-live",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "LOGIN"
+      ]
+    },
+    {
+      "id": "A08",
+      "domain": "AUTH",
+      "sources": [
+        "S22L-C04",
+        "S13-C17"
+      ],
+      "title": "Estados autoritativos",
+      "trigger": "Transición de autenticación o render de sus estados",
+      "effect_if_violated": "BLOQUEAR transición; mostrar outcome seguro",
+      "dependencies": "A09 A10 A16; catálogo de estados/transiciones",
+      "producer_role": "Servidor auth/UI",
+      "boundary": "No copiar identificadores LF; catálogos pendientes",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A08.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Transición de autenticación o render de sus estados",
+          "producer": "Servidor auth/UI",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A08.V01",
+          "description": "cliente impone transición o segunda máquina de negocio",
+          "producer": "Servidor auth/UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A08.V02",
+          "description": "estado UI efímero registrado como dominio",
+          "producer": "Servidor auth/UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A08.V03",
+          "description": "resultado AUTHENTICATED/MFA_REQUIRED/error no corresponde al servidor",
+          "producer": "Servidor auth/UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A08.V04",
+          "description": "disclosure local produce red antes de submit",
+          "producer": "Servidor auth/UI",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "CREDENTIAL"
+      ]
+    },
+    {
+      "id": "A09",
+      "domain": "AUTH",
+      "sources": [
+        "M4C-C04",
+        "S5-C23"
+      ],
+      "title": "Anti-enumeración Login",
+      "trigger": "Fallo de credencial, cuenta inexistente/restringida",
+      "effect_if_violated": "RESPUESTA genérica; outcomes MFA/rate limit/indisponibilidad diferenciados sin revelar cuenta",
+      "dependencies": "A11 A14 A33; mensaje autorizado",
+      "producer_role": "Servidor auth",
+      "boundary": "No confundir error de servicio con credencial",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A09.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Fallo de credencial, cuenta inexistente/restringida",
+          "producer": "Servidor auth",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A09.V01",
+          "description": "mensaje o tiempo observable distingue existencia, estado o factor fallido",
+          "producer": "Servidor auth",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "CREDENTIAL"
+      ]
+    },
+    {
+      "id": "A10",
+      "domain": "AUTH",
+      "sources": [
+        "S2-C09",
+        "S12-C15"
+      ],
+      "title": "Frontera autenticación y timeout",
+      "trigger": "Validar credencial/origen de identidad",
+      "effect_if_violated": "FAIL_CLOSED; SERVICE_UNAVAILABLE si técnico",
+      "dependencies": "A04 A06 A08; IdP/timeout policy",
+      "producer_role": "Servidor/IdP",
+      "boundary": "No seleccionar proveedor por LF",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A10.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Validar credencial/origen de identidad",
+          "producer": "Servidor/IdP",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A10.V01",
+          "description": "credencial evaluada fuera de frontera servidor autorizada",
+          "producer": "Servidor/IdP",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A10.V02",
+          "description": "sesión o acceso sin identidad verificada",
+          "producer": "Servidor/IdP",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A10.V03",
+          "description": "timeout o error técnico permite acceso o se etiqueta credencial inválida",
+          "producer": "Servidor/IdP",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "CREDENTIAL"
+      ]
+    },
+    {
+      "id": "A11",
+      "domain": "SEGURIDAD",
+      "sources": [
+        "S17-C01"
+      ],
+      "title": "Gate de seguridad de acceso",
+      "trigger": "Certificación previa a activación",
+      "effect_if_violated": "NO_CERTIFICAR",
+      "dependencies": "QA seguridad; A06 A13 A15",
+      "producer_role": "QA/seguridad",
+      "boundary": "Control de publicación, no regla del motor ni nueva política",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A11.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Certificación previa a activación",
+          "producer": "QA/seguridad",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A11.V01",
+          "description": "sin evidencia DDoS/agotamiento, payload, inyección, XSS, SSRF, clickjacking, CORS, TLS/headers, replay o supply chain/SBOM",
+          "producer": "QA/seguridad",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "ADMIT"
+      ]
+    },
+    {
+      "id": "A12",
+      "domain": "SEGURIDAD",
+      "sources": [
+        "S19-C11",
+        "S2-C07",
+        "S22AB-C04"
+      ],
+      "title": "Política de tasa y abuso",
+      "trigger": "Evaluación de volumen/riesgo",
+      "effect_if_violated": "BLOQUEAR o suspender según política; sin umbral inventado",
+      "dependencies": "política rate limit SALY; A13 A14",
+      "producer_role": "Servidor riesgo",
+      "boundary": "Decisión funcional: 5 solicitudes/15 min por dispositivo, bloqueo 15 min; valores iniciales parametrizados, binding B2B no demostrado. No equiparar IP, cuenta ni dispositivo; dimensionar agregados.",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A12.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Evaluación de volumen/riesgo",
+          "producer": "Servidor riesgo",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A12.V01",
+          "description": "máximo/ventana/burst local o sin referencia central",
+          "producer": "Servidor riesgo",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A12.V02",
+          "description": "IP/red equiparada a contador por cuenta",
+          "producer": "Servidor riesgo",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A12.V03",
+          "description": "bloqueo definitivo por una señal",
+          "producer": "Servidor riesgo",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A12.V04",
+          "description": "calibración NAT/CGNAT no probada al certificar",
+          "producer": "Servidor riesgo",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A12.V05",
+          "description": "protección de dispositivo omite límite y bloqueo aprobados para B2B o introduce parámetros ajenos",
+          "producer": "Servidor riesgo",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "ADMIT"
+      ]
+    },
+    {
+      "id": "A13",
+      "domain": "SEGURIDAD",
+      "sources": [
+        "S21-C02"
+      ],
+      "title": "Bloqueo escalonado de cuenta",
+      "trigger": "ADMIT: consulta previa de bloqueo; CREDENTIAL: resultado confirmado de comparación de contraseña",
+      "effect_if_violated": "HOLD/BLOQUEAR; sólo resultado servidor",
+      "dependencies": "A12; 8 parámetros LF lockout, sin equivalencia SALY",
+      "producer_role": "Servidor autenticación",
+      "boundary": "No importar valores LF; revisar política central SALY",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A13.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: ADMIT: consulta previa de bloqueo; CREDENTIAL: resultado confirmado de comparación de contraseña",
+          "producer": "Servidor autenticación",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A13.V01",
+          "description": "en resultado CREDENTIAL confirmado, incremento por evento distinto de contraseña incorrecta confirmada, o falta incremento exactamente una vez por fallo confirmado",
+          "producer": "Servidor autenticación",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A13.V02",
+          "description": "en ADMIT no se consulta bloqueo activo autoritativo antes de comparar; en CREDENTIAL el sujeto/ventana/tramo no es autoritativo o se aplican múltiples tramos",
+          "producer": "Servidor autenticación",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A13.V03",
+          "description": "umbral/duración/reinicio no coincide política; ancla no es último bloqueo confirmado",
+          "producer": "Servidor autenticación",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "ADMIT",
+        "CREDENTIAL"
+      ]
+    },
+    {
+      "id": "A14",
+      "domain": "SEGURIDAD",
+      "sources": [
+        "S2-C08"
+      ],
+      "title": "Antibot por riesgo",
+      "trigger": "Intento de autenticación",
+      "effect_if_violated": "DENY antes de credencial; desafío según política",
+      "dependencies": "A12; proveedor y política anti-bot",
+      "producer_role": "Servidor riesgo",
+      "boundary": "Turnstile homologado funcionalmente, sin activación ni binding real acreditados.",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A14.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Intento de autenticación",
+          "producer": "Servidor riesgo",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A14.V01",
+          "description": "no existe control invisible activo",
+          "producer": "Servidor riesgo",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A14.V02",
+          "description": "desafío visible sin señal de riesgo/fallo de control invisible",
+          "producer": "Servidor riesgo",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "ADMIT"
+      ]
+    },
+    {
+      "id": "A15",
+      "domain": "MFA",
+      "sources": [
+        "S2-C06",
+        "S2-C12",
+        "S19-C09",
+        "S22A-C01",
+        "S22AB-C03"
+      ],
+      "title": "MFA requerido por política",
+      "trigger": "Factor primario verificado y usuario humano",
+      "effect_if_violated": "MFA_REQUIRED hasta OTP correo válido; HOLD si política no resuelta",
+      "dependencies": "D01; A10 A16 A17; política MFA; MFA_DEVICE_IDLE_DAYS y MFA_PASSWORD_AGE_MONTHS no vinculados SALY",
+      "producer_role": "Servidor auth/riesgo",
+      "boundary": "No replicar lista 1..6, AAL2 nativo ni enrolamiento TOTP LF",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A15.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Factor primario verificado y usuario humano",
+          "producer": "Servidor auth/riesgo",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A15.V01",
+          "description": "backend no resuelve requisito por política central",
+          "producer": "Servidor auth/riesgo",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A15.V02",
+          "description": "nuevo/desconocido/inactivo/credencial antigua o señal reglada exige MFA y no se verificó",
+          "producer": "Servidor auth/riesgo",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A15.V03",
+          "description": "factor no autorizado o desafío sin contexto",
+          "producer": "Servidor auth/riesgo",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A15.V04",
+          "description": "perfil administrativo exento por nombre o sesión operativa antes de MFA",
+          "producer": "Servidor auth/riesgo",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "MFA_POLICY"
+      ]
+    },
+    {
+      "id": "A16",
+      "domain": "MFA",
+      "sources": [
+        "S21-C07",
+        "S22A-C02",
+        "S22AB-C06",
+        "S22AB-C03"
+      ],
+      "title": "Confianza dispositivo",
+      "trigger": "Evaluar confianza, logout, revocación o actividad",
+      "effect_if_violated": "DENY/HOLD; revocar lo exigido; exigir MFA aplicable",
+      "dependencies": "D01 D04 D08; A15 A26 A32; trust store/política",
+      "producer_role": "Servidor confianza",
+      "boundary": "Sin copiar B2B_USER_UPDATE; umbral pendiente",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A16.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Evaluar confianza, logout, revocación o actividad",
+          "producer": "Servidor confianza",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A16.V01",
+          "description": "reconocimiento/último uso no verificado por usuario+dispositivo",
+          "producer": "Servidor confianza",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A16.V02",
+          "description": "actividad de otro dispositivo renueva confianza",
+          "producer": "Servidor confianza",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A16.V03",
+          "description": "nuevo/inactivo/revocado/estado DISABLED/cambio clave o riesgo elude MFA/revocación",
+          "producer": "Servidor confianza",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A16.V04",
+          "description": "revocación manual sin permiso/confirmación o sesión afectada no termina",
+          "producer": "Servidor confianza",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A16.V05",
+          "description": "logout ordinario elimina confianza válida",
+          "producer": "Servidor confianza",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "MFA_POLICY",
+        "LOGOUT"
+      ]
+    },
+    {
+      "id": "A17",
+      "domain": "MFA",
+      "sources": [
+        "S22AB-C04"
+      ],
+      "title": "Desafío MFA correo",
+      "trigger": "MFA exigido por política D01",
+      "effect_if_violated": "DENY acceso hasta verificación; normalizar entrega",
+      "dependencies": "D01; A15 A18 A29; IdP, Brevo autorizado; A18 A27 A29 (ciclo OTP transversal)",
+      "producer_role": "Servidor OTP",
+      "boundary": "No prueba de credenciales, inicio ni proveedor real",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A17.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: MFA exigido por política D01",
+          "producer": "Servidor OTP",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A17.V01",
+          "description": "desafío MFA no generado/validado servidor o no ligado a sesión de pre-auth, sujeto y operación; código expirado/consumido admitido, falta consumo único, reenvío cambia OTP/TTL o reemisión fuera de política",
+          "producer": "Servidor OTP",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A17.V02",
+          "description": "MFA por canal distinto a correo registrado mediante Brevo sin autoridad",
+          "producer": "Servidor OTP",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A17.V03",
+          "description": "se exponen OTP, credencial o payload proveedor",
+          "producer": "Servidor OTP",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A17.V04",
+          "description": "se confunde aceptación API con entrega",
+          "producer": "Servidor OTP",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "MFA_VERIFY"
+      ]
+    },
+    {
+      "id": "A18",
+      "domain": "SEGURIDAD",
+      "sources": [
+        "S22B-C06",
+        "S22C-C04",
+        "S22AA-C06"
+      ],
+      "title": "Eventos de entrega fiables",
+      "trigger": "Evento de proveedor OTP",
+      "effect_if_violated": "RECHAZAR evento; conservar ACCEPTED_PENDING_DELIVERY hasta evidencia",
+      "dependencies": "A17 A23 A29 A34; contrato webhook y auditoría",
+      "producer_role": "Integración OTP",
+      "boundary": "No importar tabla o provider_id LF",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A18.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Evento de proveedor OTP",
+          "producer": "Integración OTP",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A18.V01",
+          "description": "webhook sin HTTPS/autenticación secret manager; IP es secundaria",
+          "producer": "Integración OTP",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A18.V02",
+          "description": "API aceptada se etiqueta entregada",
+          "producer": "Integración OTP",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A18.V03",
+          "description": "evento sin correlación/operación/proveedor/messageId/tipo/estado/tiempo, o falta registro append-only de aceptación API de envío o evento webhook autenticado",
+          "producer": "Integración OTP",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A18.V04",
+          "description": "duplicado genera efecto o se modifica un evento registrado o se registra OTP/PII/payload crudo",
+          "producer": "Integración OTP",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "MFA_VERIFY",
+        "RECOVERY_SEND",
+        "RECOVERY_VERIFY"
+      ]
+    },
+    {
+      "id": "A19",
+      "domain": "EXCLUIDA",
+      "sources": [
+        "S22Z-C08"
+      ],
+      "title": "MFA contingencia asistida LF",
+      "trigger": "Sólo si dueño aprueba explícitamente una contingencia MFA SALY",
+      "effect_if_violated": "NO HABILITAR; D01 correo; D06 no se aplica a MFA",
+      "dependencies": "D01; decisión de producto si se solicita contingencia",
+      "producer_role": "Producto/soporte",
+      "boundary": "No activar Intico ni extender D06 de recuperación al MFA",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A19.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Sólo si dueño aprueba explícitamente una contingencia MFA SALY",
+          "producer": "Producto/soporte",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A19.V01",
+          "description": "intenta SMS automático o cliente lo activa",
+          "producer": "Producto/soporte",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A19.V02",
+          "description": "no hay fallo de entrega confirmado, identidad/permiso soporte ni auditoría",
+          "producer": "Producto/soporte",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "MFA_VERIFY"
+      ]
+    },
+    {
+      "id": "A20",
+      "domain": "RECOVERY",
+      "sources": [
+        "S8-C23",
+        "S22C-C02"
+      ],
+      "title": "Inicio recuperación separado",
+      "trigger": "Solicitud recuperar contraseña",
+      "effect_if_violated": "DENY efectos; respuesta normalizada y desafío restringido",
+      "dependencies": "D06; A06 A21 A23",
+      "producer_role": "Servidor recuperación/UI",
+      "boundary": "HTML muestra acción y formulario separado; no acredita runtime",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A20.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Solicitud recuperar contraseña",
+          "producer": "Servidor recuperación/UI",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A20.V01",
+          "description": "acción no visible o se mezcla con login",
+          "producer": "Servidor recuperación/UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A20.V02",
+          "description": "correo no validado; se recogen datos ajenos a operación",
+          "producer": "Servidor recuperación/UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A20.V03",
+          "description": "desafío no servidor o concede sesión desde solicitud",
+          "producer": "Servidor recuperación/UI",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "RECOVERY_SEND"
+      ]
+    },
+    {
+      "id": "A21",
+      "domain": "RECOVERY",
+      "sources": [
+        "S7-C10",
+        "S22AA-C06",
+        "S22AA-C07",
+        "S22BA-448-1",
+        "S22D-C01"
+      ],
+      "title": "Anti-enumeración recuperación",
+      "trigger": "Solicitud, reenvío o fallo de proveedor",
+      "effect_if_violated": "RESPUESTA normalizada; envío efectivo sólo si elegible",
+      "dependencies": "A20 A23 A29 A33",
+      "producer_role": "Servidor recuperación",
+      "boundary": "No usar UI/canal alterno para inferir existencia",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A21.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Solicitud, reenvío o fallo de proveedor",
+          "producer": "Servidor recuperación",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A21.V01",
+          "description": "mensaje, espera o navegación distingue cuenta elegible",
+          "producer": "Servidor recuperación",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A21.V02",
+          "description": "cuota depende de existencia de cuenta",
+          "producer": "Servidor recuperación",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "RECOVERY_SEND"
+      ]
+    },
+    {
+      "id": "A22",
+      "domain": "RECOVERY",
+      "sources": [
+        "S22AA-C06"
+      ],
+      "title": "Aislamiento OTP recuperación",
+      "trigger": "Emisión y verificación PASSWORD_RECOVERY",
+      "effect_if_violated": "DENY; OTP válido sólo habilita grant A24",
+      "dependencies": "D05 D06; A23 A24 A29",
+      "producer_role": "Servidor OTP",
+      "boundary": "Un OTP válido de canal elegido, no doble OTP ONB",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A22.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Emisión y verificación PASSWORD_RECOVERY",
+          "producer": "Servidor OTP",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A22.V01",
+          "description": "operación se confunde con MFA o crea sesión",
+          "producer": "Servidor OTP",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A22.V02",
+          "description": "OTP no generado/validado servidor, se registra secreto",
+          "producer": "Servidor OTP",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A22.V03",
+          "description": "canal elegido no ligado sujeto/desafío/operación",
+          "producer": "Servidor OTP",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "RECOVERY_SEND",
+        "RECOVERY_VERIFY"
+      ]
+    },
+    {
+      "id": "A23",
+      "domain": "RECOVERY",
+      "sources": [
+        "S22AA-C07"
+      ],
+      "title": "Canal alternativo y relojes de recuperación",
+      "trigger": "Solicitud de email o celular, selección, fallback o reenvío",
+      "effect_if_violated": "DENY efecto; conservar respuesta normalizada y resolver política antes de emitir",
+      "dependencies": "D06; A20 A21 A22 A27 A29; AUTH.OTP_*; ONB-040/041 referencia acotada; A18 A27 A29",
+      "producer_role": "Servidor OTP y política",
+      "boundary": "60 s reenvío B2B aprobado funcionalmente vs 45 s REAL SALY general; resolver ámbito sin alterar ONB. Ausente OTP_PHONE_FALLBACK_WAIT_SECONDS, proveedor y condición de contingencia pendientes.",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A23.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Solicitud de email o celular, selección, fallback o reenvío",
+          "producer": "Servidor OTP y política",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A23.V01",
+          "description": "correo registrado obligatorio no disponible o Brevo no es canal de correo por defecto; se selecciona celular no registrado o medio sin autoridad",
+          "producer": "Servidor OTP y política",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A23.V02",
+          "description": "obliga doble OTP, permite desafíos simultáneos al cambiar canal, o reinicia cuota",
+          "producer": "Servidor OTP y política",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A23.V03",
+          "description": "fallback WhatsApp→SMS sin trigger/espera autorizados o con envío previo incierto",
+          "producer": "Servidor OTP y política",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A23.V04",
+          "description": "contador/reenvío local o hardcode; TTL/intervalo no respetan política autoritativa o acepta código vencido",
+          "producer": "Servidor OTP y política",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "RECOVERY_SEND",
+        "RECOVERY_VERIFY"
+      ]
+    },
+    {
+      "id": "A24",
+      "domain": "RECOVERY",
+      "sources": [
+        "S22BA-448-1",
+        "S22AA-C06"
+      ],
+      "title": "Grant de actualización",
+      "trigger": "OTP recuperación válido, acceso al reset",
+      "effect_if_violated": "DENY; grant opaco de un uso con TTL parametrizado",
+      "dependencies": "D05; A22 A23 A25 A26; grant store",
+      "producer_role": "Servidor recuperación",
+      "boundary": "10 min inicial aprobado, clave SALY no acreditada",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A24.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: OTP recuperación válido, acceso al reset",
+          "producer": "Servidor recuperación",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A24.V01",
+          "description": "grant ausente/vencido/consumido, no opaco o no ligado a sujeto/operación, OTP no verificado servidor, emisión antes de verificar, payload de contraseña previo a verificación",
+          "producer": "Servidor recuperación",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A24.V02",
+          "description": "scope distinto a PASSWORD_UPDATE_ONLY o satisface MFA/Home",
+          "producer": "Servidor recuperación",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A24.V03",
+          "description": "recarga extiende grant",
+          "producer": "Servidor recuperación",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "GRANT"
+      ]
+    },
+    {
+      "id": "A25",
+      "domain": "RECOVERY",
+      "sources": [
+        "S22C-C03"
+      ],
+      "title": "Nueva contraseña y confirmación",
+      "trigger": "Render y validación de reset",
+      "effect_if_violated": "RECHAZAR antes de modificar; backend autoridad",
+      "dependencies": "D07; A04 A24 A26; AUTH.PASSWORD_*; ONB-051 sólo referencia",
+      "producer_role": "Servidor/UX",
+      "boundary": "HTML más laxo; rechazo comprometidas aprobado D07, mecanismo y alfabeto de restricciones aún pendientes.",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A25.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Render y validación de reset",
+          "producer": "Servidor/UX",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A25.V01",
+          "description": "falta máscara/pegado/autocomplete new-password o toggle seguro",
+          "producer": "Servidor/UX",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A25.V02",
+          "description": "confirmación no exacta, guía no refleja política central",
+          "producer": "Servidor/UX",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A25.V03",
+          "description": "no cumple mínimo largo/mayúscula/minúscula/número/especial",
+          "producer": "Servidor/UX",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A25.V04",
+          "description": "contraseña comprometida o prohibida según política aplicable, o se expone secreto",
+          "producer": "Servidor/UX",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "PASSWORD"
+      ]
+    },
+    {
+      "id": "A26",
+      "domain": "RECOVERY",
+      "sources": [
+        "S22E-C01",
+        "S7-C09"
+      ],
+      "title": "Cambio clave y revocación global",
+      "trigger": "Solicitud autorizada de cambio de contraseña, por recuperación o normal autenticada",
+      "effect_if_violated": "HOLD ante incertidumbre; confirmado consume grant y revoca sesiones/confianza todos portales",
+      "dependencies": "D04 D05 D07; A24 A25 A16 A32; IdP/grant/session revocation",
+      "producer_role": "Servidor identidad y sesiones",
+      "boundary": "Flujo login modela recuperación; cambio normal solo contrato transversal D07, no se agrega interfaz ni ruta fuera de alcance. No inferir atomicidad del IdP: checkpoint y reconciliación, no éxito incierto.",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A26.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Solicitud autorizada de cambio de contraseña, por recuperación o normal autenticada",
+          "producer": "Servidor identidad y sesiones",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A26.V01",
+          "description": "en recuperación grant PASSWORD_UPDATE_ONLY ausente, inválido o consumido; en cambio normal no hay autorización servidor de usuario autenticado; política/confirmación/proveedor no autorizado en cualquiera",
+          "producer": "Servidor identidad y sesiones",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A26.V02",
+          "description": "se confirma éxito sin checkpoint de cambio y revocaciones verificadas; concurrencia/grant reclamado por otro intento o resultado incierto se vuelve a ejecutar a ciegas",
+          "producer": "Servidor identidad y sesiones",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A26.V03",
+          "description": "grant de recuperación no invalidado, o tras CUALQUIER cambio confirmado conserva sesión activa o dispositivo confiable de la identidad en cualquiera de TODOS los portales SALY (D04)",
+          "producer": "Servidor identidad y sesiones",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A26.V04",
+          "description": "se reutiliza recuperación como sesión o no exige nuevo login completo tras cambio",
+          "producer": "Servidor identidad y sesiones",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A26.V05",
+          "description": "revocación elimina o altera operaciones ya confirmadas, o no rechaza tokens/refresh afectados",
+          "producer": "Servidor identidad y sesiones",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "RESET_COMMIT"
+      ]
+    },
+    {
+      "id": "A27",
+      "domain": "RECOVERY",
+      "sources": [
+        "S7-C06",
+        "S22D-C01",
+        "S22AA-C07"
+      ],
+      "title": "Reenvío sin ampliar desafío",
+      "trigger": "Evento de ciclo OTP MFA o recuperación: verificar, reenviar, reemitir o cambiar canal autorizado",
+      "effect_if_violated": "DENY reemisión inválida; no reinicio",
+      "dependencies": "A17 A22 A23 A29; política OTP por operación y autoridad de canal",
+      "producer_role": "Servidor OTP",
+      "boundary": "Cambio autorizado de canal distinto de reenvío ordinario",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A27.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Evento de ciclo OTP MFA o recuperación: verificar, reenviar, reemitir o cambiar canal autorizado",
+          "producer": "Servidor OTP",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A27.V01",
+          "description": "En MFA o recuperación, reenviar cambia el código vigente con intentos disponibles, extiende el plazo, mezcla operaciones o habilita dos desafíos simultáneos",
+          "producer": "Servidor OTP",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A27.V02",
+          "description": "OTP expirado o consumido reutilizable; verificación exitosa no consume exactamente una vez",
+          "producer": "Servidor OTP",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A27.V03",
+          "description": "reenvío/reemisión/cambio de canal reinicia intentos/cuotas o reemisión fuera de política",
+          "producer": "Servidor OTP",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "MFA_VERIFY",
+        "RECOVERY_SEND",
+        "RECOVERY_VERIFY"
+      ]
+    },
+    {
+      "id": "A28",
+      "domain": "EXCLUIDA",
+      "sources": [
+        "S19-C10"
+      ],
+      "title": "Recuperación asistida LF",
+      "trigger": "Sólo con definición SALY del flujo soporte asistido",
+      "effect_if_violated": "NO HABILITAR asistida por analogía; escalar al dueño si se solicita",
+      "dependencies": "D06; owner; no TEMP_KEY_TTL_HOURS SALY",
+      "producer_role": "Producto/soporte",
+      "boundary": "Botón ayuda no crea proceso de recuperación asistida",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A28.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Sólo con definición SALY del flujo soporte asistido",
+          "producer": "Producto/soporte",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A28.V01",
+          "description": "no existe permiso efectivo, verificación, clave temporal única, expiración o invalidación previa",
+          "producer": "Producto/soporte",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A28.V02",
+          "description": "actualización correo+clave no atómica",
+          "producer": "Producto/soporte",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "RECOVERY_SEND"
+      ]
+    },
+    {
+      "id": "A29",
+      "domain": "SEGURIDAD",
+      "sources": [
+        "S22D-C01",
+        "S22AB-C04"
+      ],
+      "title": "Cuotas por operación OTP",
+      "trigger": "Emisión, reenvío, verificación o cambio canal",
+      "effect_if_violated": "DENY fuera de política; preservar límites por sujeto/operación y no mezclar onboarding",
+      "dependencies": "D06; A12 A17 A22 A23 A27; política block global por operación",
+      "producer_role": "Servidor OTP/riesgo",
+      "boundary": "AUTH OTP global de ONB no se exporta sin alcance; no usar IP como identidad",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A29.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Emisión, reenvío, verificación o cambio canal",
+          "producer": "Servidor OTP/riesgo",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A29.V01",
+          "description": "consume/bloquea contador de otra operación OTP/correo transaccional; no separa entrega, verificación y reemisión",
+          "producer": "Servidor OTP/riesgo",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A29.V02",
+          "description": "sujeto recuperación no estable derivado servidor (HMAC correo canónico)",
+          "producer": "Servidor OTP/riesgo",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A29.V03",
+          "description": "IP causa autónoma de bloqueo de operación OTP",
+          "producer": "Servidor OTP/riesgo",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A29.V04",
+          "description": "fallo técnico de proveedor contado como código incorrecto, o cambio de canal/reenvío reinicia límite; segundo control y recuperación conservan mismo OTP vigente, TTL e intentos al reenviar",
+          "producer": "Servidor OTP/riesgo",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "MFA_VERIFY",
+        "RECOVERY_SEND",
+        "RECOVERY_VERIFY"
+      ]
+    },
+    {
+      "id": "A30",
+      "domain": "CONDICIONAL",
+      "sources": [
+        "S22C-C01",
+        "S22AB-C03"
+      ],
+      "title": "Frontera desacoplada de identidad",
+      "trigger": "Diseño de integración técnica y habilitación",
+      "effect_if_violated": "NO CERTIFICAR diseño técnico ni activar",
+      "dependencies": "A10; ADR/decisión IdP SALY",
+      "producer_role": "Backend/arquitectura",
+      "boundary": "Next.js/Spring/Cognito de LF no exigibles por analogía",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A30.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Diseño de integración técnica y habilitación",
+          "producer": "Backend/arquitectura",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A30.V01",
+          "description": "cliente depende del contrato IdP antes de decisión/pruebas",
+          "producer": "Backend/arquitectura",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A30.V02",
+          "description": "se afirma binding o tecnología LF como elegida SALY",
+          "producer": "Backend/arquitectura",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "CERTIFICACION"
+      ]
+    },
+    {
+      "id": "A31",
+      "domain": "SESSION",
+      "sources": [
+        "S5-C07"
+      ],
+      "title": "Vigencia de sesión y aviso",
+      "trigger": "Solicitud protegida, inactividad/expiración",
+      "effect_if_violated": "DENY acceso vencido; aviso/revalidación conforme política",
+      "dependencies": "D03 D08; A10 A15 A32; política sesión SALY",
+      "producer_role": "Servidor sesiones",
+      "boundary": "Sin valores LF ni temporizadores autoritativos en UI",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A31.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Solicitud protegida, inactividad/expiración",
+          "producer": "Servidor sesiones",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A31.V01",
+          "description": "tiempos/aviso no resueltos desde política por servidor y ámbito",
+          "producer": "Servidor sesiones",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A31.V02",
+          "description": "actividad automática prolonga sesión, refresh de expirada/revocada, o se acepta petición protegida con sesión no vigente",
+          "producer": "Servidor sesiones",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A31.V03",
+          "description": "aviso pierde control servidor; se procesa otro evento simultáneo o indeterminado como petición autorizada",
+          "producer": "Servidor sesiones",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "SESSION_CONTROL"
+      ]
+    },
+    {
+      "id": "A32",
+      "domain": "SESSION",
+      "sources": [
+        "S5-C08"
+      ],
+      "title": "Exclusividad, rotación y cierre",
+      "trigger": "Inicio completo, refresh, logout local/global",
+      "effect_if_violated": "DENY/HOLD transición incierta; sólo nuevo login completo sustituye mismo portal; logout solicitado revoca ámbito",
+      "dependencies": "D03 D08 D04; A10 A15 A16 A31",
+      "producer_role": "Servidor sesiones",
+      "boundary": "D03 limita exclusividad a portal financiero SALY; D08 logout voluntario autorizado por el propio usuario se limita al portal actual o TODOS los portales SALY; conserva confianza.",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A32.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Inicio completo, refresh, logout local/global",
+          "producer": "Servidor sesiones",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A32.V01",
+          "description": "más de una sesión operativa mismo usuario/portal financiero SALY",
+          "producer": "Servidor sesiones",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A32.V02",
+          "description": "intento fallido/MFA pendiente revoca previa o nuevo acceso revoca portal distinto",
+          "producer": "Servidor sesiones",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A32.V03",
+          "description": "refresh/rotación/fixation viola política o resultado de revocación incierto reporta éxito",
+          "producer": "Servidor sesiones",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A32.V04",
+          "description": "logout voluntario no autorizado por el propio usuario o afecta ámbito distinto del solicitado (solo portal actual o todos los portales SALY, D08); borra confianza válida",
+          "producer": "Servidor sesiones",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A32.V05",
+          "description": "reemplazo confirmado no informa cierre por nuevo acceso en dispositivo anterior, omite auditoría o pierde protección de operaciones en curso",
+          "producer": "Servidor sesiones",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "SESSION_ISSUE",
+        "SESSION_CONTROL",
+        "LOGOUT"
+      ]
+    },
+    {
+      "id": "A33",
+      "domain": "TRANSVERSAL",
+      "sources": [
+        "S12-C04",
+        "S12-C05",
+        "S12-C16",
+        "S11-C04",
+        "S20-C01",
+        "S7-C11",
+        "S9-C18",
+        "S22BA-448-1"
+      ],
+      "title": "Errores seguros y correlados",
+      "trigger": "Respuesta error o registro de ocurrencia",
+      "effect_if_violated": "RECHAZAR registro/exposición; outcome amigable y anti-enumeración prevalecen",
+      "dependencies": "A09 A21 A34; catálogo de errores SALY, retención",
+      "producer_role": "Servidor errores/UI",
+      "boundary": "No exigir prefijo LF_ ni copiar catálogo; sin contexto evitar identificantes",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A33.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Respuesta error o registro de ocurrencia",
+          "producer": "Servidor errores/UI",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A33.V01",
+          "description": "registro cliente, correlación/trace/error_id canónico ausentes según catálogo",
+          "producer": "Servidor errores/UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A33.V02",
+          "description": "servicio/timeout reclasificado como credencial",
+          "producer": "Servidor errores/UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A33.V03",
+          "description": "exposición de SQL, tablas, stack, infraestructura, motivo sensible, PII o alias técnico",
+          "producer": "Servidor errores/UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A33.V04",
+          "description": "error operativo sin acción/referencia segura; mensaje no autorizado",
+          "producer": "Servidor errores/UI",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "CREDENTIAL"
+      ]
+    },
+    {
+      "id": "A34",
+      "domain": "TRANSVERSAL",
+      "sources": [
+        "S10-C03",
+        "S10-C04",
+        "S8-C15",
+        "S8-C18",
+        "S8-C19"
+      ],
+      "title": "Auditoría seguridad inmutable",
+      "trigger": "Ocurrencia de evento de seguridad obligatorio en flujo; requiere registro aun si el evento/aplicación de efecto falla",
+      "effect_if_violated": "RECHAZAR evento inseguro; no confirmar efecto sin evidencia exigida",
+      "dependencies": "A18 A33; ONB-035/059 sólo patrón; retención y escritor SALY",
+      "producer_role": "Auditoría servidor",
+      "boundary": "CMO-019/TES-089 específicos, no generalizar",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A34.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Ocurrencia de evento de seguridad obligatorio en flujo; requiere registro aun si el evento/aplicación de efecto falla",
+          "producer": "Auditoría servidor",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A34.V01",
+          "description": "escritor no autorizado o cliente",
+          "producer": "Auditoría servidor",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A34.V02",
+          "description": "falta evento de seguridad obligatorio o sus datos de correlación, actor/empresa si resueltos, tiempo/metadata redactada",
+          "producer": "Auditoría servidor",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A34.V03",
+          "description": "Se altera o elimina evidencia, se duplica el efecto de un evento repetido o se usa analítica en lugar del registro oficial",
+          "producer": "Auditoría servidor",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A34.V04",
+          "description": "secreto/OTP/token/PII cruda registrada",
+          "producer": "Auditoría servidor",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "CREDENTIAL",
+        "MFA_VERIFY",
+        "RECOVERY_SEND",
+        "RECOVERY_VERIFY",
+        "RESET_COMMIT",
+        "SESSION_ISSUE",
+        "SESSION_CONTROL",
+        "LOGOUT"
+      ]
+    },
+    {
+      "id": "A35",
+      "domain": "UI",
+      "sources": [
+        "S19-C12",
+        "S22B-C05"
+      ],
+      "title": "Destinos legales y soporte",
+      "trigger": "Acción pública del login",
+      "effect_if_violated": "RECHAZAR configuración UI",
+      "dependencies": "catálogo público B2B; UX/legal",
+      "producer_role": "UI/servidor rutas",
+      "boundary": "HTML botones presentes, no acredita destinos",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A35.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Acción pública del login",
+          "producer": "UI/servidor rutas",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A35.V01",
+          "description": "enlace no visible o no canónico/externo hardcode/solo B2C",
+          "producer": "UI/servidor rutas",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A35.V02",
+          "description": "destino requiere autenticación o habilita acción operativa",
+          "producer": "UI/servidor rutas",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "LOGIN"
+      ]
+    },
+    {
+      "id": "A36",
+      "domain": "UI",
+      "sources": [
+        "S22AB-C02",
+        "S22K-C04"
+      ],
+      "title": "Activos marca trazables",
+      "trigger": "Consumo logo light/dark",
+      "effect_if_violated": "NO CERTIFICAR diseño",
+      "dependencies": "catálogo SALY marca; A41",
+      "producer_role": "UI/Brand",
+      "boundary": "No trasladar brand_asset_id LF",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A36.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Consumo logo light/dark",
+          "producer": "UI/Brand",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A36.V01",
+          "description": "logo redibujado/generado, deprecado o fuera de variante autorizada",
+          "producer": "UI/Brand",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A36.V02",
+          "description": "binario/catálogo oficial no verificable",
+          "producer": "UI/Brand",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "LOGIN"
+      ]
+    },
+    {
+      "id": "A37",
+      "domain": "UI",
+      "sources": [
+        "S11-C20",
+        "S11-C21"
+      ],
+      "title": "Design tokens canónicos",
+      "trigger": "Definición de pantalla/componente",
+      "effect_if_violated": "RECHAZAR definición",
+      "dependencies": "design system SALY y catálogo token",
+      "producer_role": "UI",
+      "boundary": "No modificar HTML ni reglas Núcleo por esta obligación",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A37.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Definición de pantalla/componente",
+          "producer": "UI",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A37.V01",
+          "description": "sin token canónico/equivalente o nuevo sin registro",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A37.V02",
+          "description": "HEX/RGB/medidas directas como autoridad fuera catálogo o evidencia histórica",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "LOGIN"
+      ]
+    },
+    {
+      "id": "A38",
+      "domain": "UI",
+      "sources": [
+        "S11-C22",
+        "S13-C01",
+        "S22J-C03"
+      ],
+      "title": "Tema claro/oscuro",
+      "trigger": "Render, cierre o promoción de tema",
+      "effect_if_violated": "NO CERTIFICAR/activar tema",
+      "dependencies": "A37 A40; QA contraste",
+      "producer_role": "UI",
+      "boundary": "HTML tiene 3 opciones, no QA ni token canonical comprobado",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A38.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Render, cierre o promoción de tema",
+          "producer": "UI",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A38.V01",
+          "description": "falta variantes light/dark",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A38.V02",
+          "description": "preferencia explícita no prevalece sobre sistema, sin señal no light, aparece antes resolver",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A38.V03",
+          "description": "dark promovido sin tokens vigentes ni QA contraste/foco/status/tablas/modales",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "LOGIN"
+      ]
+    },
+    {
+      "id": "A39",
+      "domain": "UI",
+      "sources": [
+        "S11-C23"
+      ],
+      "title": "Responsive",
+      "trigger": "Cierre pantalla",
+      "effect_if_violated": "NO CERTIFICAR",
+      "dependencies": "A37; catálogo responsive, QA viewport",
+      "producer_role": "UI",
+      "boundary": "No inventar breakpoints",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A39.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Cierre pantalla",
+          "producer": "UI",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A39.V01",
+          "description": "no contempla desktop/tablet/móvil según tokens vigentes",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A39.V02",
+          "description": "breakpoints arbitrarios sin autoridad",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "LOGIN"
+      ]
+    },
+    {
+      "id": "A40",
+      "domain": "UI",
+      "sources": [
+        "S8-C03",
+        "S8-C04"
+      ],
+      "title": "Accesibilidad de controles y estados",
+      "trigger": "Render/interacción",
+      "effect_if_violated": "RECHAZAR UI",
+      "dependencies": "A05 A38 A39; QA accesibilidad",
+      "producer_role": "UI",
+      "boundary": "No se ejecutó QA visual",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A40.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Render/interacción",
+          "producer": "UI",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A40.V01",
+          "description": "sin foco visible, teclado, etiqueta o área táctil autorizada",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A40.V02",
+          "description": "estado sólo depende de color",
+          "producer": "UI",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "LOGIN"
+      ]
+    },
+    {
+      "id": "A41",
+      "domain": "UI",
+      "sources": [
+        "S22M-C01"
+      ],
+      "title": "Evidencia visual vigente",
+      "trigger": "Cierre QA/consumo de evidencia",
+      "effect_if_violated": "NO CERTIFICAR",
+      "dependencies": "A36 A37 A38 A39 A40; catálogo artefactos",
+      "producer_role": "UI/QA",
+      "boundary": "HTML recuperado v1 Library hash b0cc70bf…; prototipo local, no catálogo current ni QA",
+      "decision_if_no_violation": "NO_VIOLATION_NOT_PERMISSION",
+      "unknown": "HOLD_OR_NO_CERTIFICATION",
+      "facts": [
+        {
+          "fact": "A41.APPLICABLE",
+          "description": "Evento servidor determinado que coincide con: Cierre QA/consumo de evidencia",
+          "producer": "UI/QA",
+          "binding": "UNRESOLVED",
+          "unknown": "HOLD_OR_NO_CERTIFICATION"
+        },
+        {
+          "fact": "A41.V01",
+          "description": "artefacto no current, binario no resoluble o checksum no coincide",
+          "producer": "UI/QA",
+          "binding": "UNRESOLVED"
+        },
+        {
+          "fact": "A41.V02",
+          "description": "candidato visual se equipara a vigente/final",
+          "producer": "UI/QA",
+          "binding": "UNRESOLVED"
+        }
+      ],
+      "node_ids": [
+        "CERTIFICACION"
+      ]
+    }
+  ],
+  "pruebas_pendientes": [
+    {
+      "id": "S01",
+      "scenario": "Credencial válida + política no requiere MFA + portal/empresa/ruta autorizados",
+      "expected": "Home permitido solo con sesión operativa y permiso efectivo",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S02",
+      "scenario": "Credencial válida + MFA obligatorio incluido administrador",
+      "expected": "No sesión antes de OTP válido, sin excepción por administrador",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S03",
+      "scenario": "Credencial incorrecta / cuenta inexistente/restringida",
+      "expected": "Respuesta indistinguible, no revela cuenta; contabilización solo cuando corresponde",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S04",
+      "scenario": "Turnstile/rate limit no válido o política no disponible",
+      "expected": "Denegación segura antes de credenciales",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S05",
+      "scenario": "Timeout/IdP indisponible",
+      "expected": "SERVICE_UNAVAILABLE, no credencial inválida ni sesión",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S06",
+      "scenario": "Dos accesos correctos simultáneos al mismo portal",
+      "expected": "Exactamente una sesión operativa; revocación anterior y aviso, no doble titularidad",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S07",
+      "scenario": "Intento fallido/MFA pendiente con sesión existente",
+      "expected": "No revocar sesión existente",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S08",
+      "scenario": "Acceso a otro portal del mismo usuario",
+      "expected": "Permisos independientes; no expulsar otro portal",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S09",
+      "scenario": "Empresa inyectada por URL/body/header o acción sin permiso",
+      "expected": "Denegar; no datos ni menú indebidos",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S10",
+      "scenario": "Varias empresas autorizadas, cambio válido",
+      "expected": "Recalcular permisos y menú, invalidar datos previos, rotar conforme política",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S11",
+      "scenario": "No existe ruta autorizada o catálogo no resuelto",
+      "expected": "No Home protegido; acceso no habilitado y soporte solo con URL acreditada",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S12",
+      "scenario": "Vencimiento/ID revocado o reemplazado durante refresh",
+      "expected": "Servidor rechaza; no reactivar, no prolongar con polling",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S13",
+      "scenario": "Recuperación correo vs celular alternativo",
+      "expected": "Un OTP válido; desafío anterior inválido; cuota no se reinicia por cambio",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S14",
+      "scenario": "Cuenta no elegible o proveedor falla",
+      "expected": "Respuesta y navegación no enumeran, aceptación no significa entrega",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S15",
+      "scenario": "Reenvío código vigente/agotado/expirado",
+      "expected": "Sin extensión ni reinicio; nueva emisión solo conforme política",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S16",
+      "scenario": "OTP recuperación válido usado para entrar al Home",
+      "expected": "Solo PASSWORD_UPDATE_ONLY, no satisface MFA ni sesión operativa",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S17",
+      "scenario": "Grant vencido, reutilizado, de sujeto distinto o recargado",
+      "expected": "No cambiar contraseña; nuevo flujo conforme política",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S18",
+      "scenario": "Contraseña inválida/confirmación distinta, configuración central ausente",
+      "expected": "No actualizar ni mutar secreto; guía dinámica",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S19",
+      "scenario": "Cambio confirmado vs resultado incierto",
+      "expected": "Confirmado revoca sesiones y confianza de todos portales; incierto suspende y reconcilia sin falso éxito",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S20",
+      "scenario": "Logout actual vs global",
+      "expected": "Revoca ámbito solicitado, conserva confianza válida",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S21",
+      "scenario": "Evento de error/auditoría sin correlación o con OTP/contraseña/PII cruda",
+      "expected": "Rechazar registro inválido; no sustituir por analytics",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "S22",
+      "scenario": "Tema/responsive/error/URL de soporte no verificado",
+      "expected": "No certificar UI ni enlaces; preservar blueprint y QA separado",
+      "status": "PLANNED",
+      "receipt_refs": []
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-tra-baja-masiva",
+  "paths": {
+    "docs/saly/trabajadores/baja_masiva.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-tra-baja-masiva.json": "CHANGESET_MANIFEST"
+  }
+}
