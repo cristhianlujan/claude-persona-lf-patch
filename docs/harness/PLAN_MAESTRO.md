@@ -197,6 +197,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 | F/T04 · Contexto de módulo SALY | #6376 publicado. Producto 11/11, 524 BLOCK → 526 DISPATCHED → 534 STEP_REVALIDATED, 9065 DONE. | Verificar recibo EKB de la recuperación por Train. |
 | F/T04 · Autoridad de esquemas S26 | #6382 confirmó 3/15 y autoridad no resuelta. | Tras Train medir el árbol original y exigir vínculo, prueba y confirmación semántica antes del cierre. |
 | F/T06 · Consolidación 12 | [Inventario](CONSOLIDACION_INVENTARIO.md) #6373 y [lotes 1 y 2](consumo/consolidacion.md) #6399 y #6407 publicados. [Lote 3 INV](consumo/consolidacion_inv_programa.md) candidato | Comprobar todos los fallos de declaración, primer código y reversión sobre admisión PG17. |
+| F/T04 · S · Selector de skills | Candidato. Aplicabilidad por tipo, observación, D06/D07 y espera con plazo. [API e inventario](consumo/selector_skills_s.md). | Revisión del dueño y Train. Verificar EKB y primera recurrencia en el mismo paso. |
 | F/T04 · Fallo de paso D06 y D07 | Candidato. Registro de validaciones y fallos de carga en preparación GATE2. | Tras Train verificar E6FDA4B8 en context_admission, orden, plazo y presupuesto. Despertador separado. |
 | F/T04 · D06 GATE2 | Candidato. BEGIN comparte el transporte OIDC y SHA-256 de #6295. | Verificar el Edge publicado y el recibo router en una ejecución nueva. D07 y exigibilidad pendientes. |
 
