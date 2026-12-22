@@ -1,7 +1,7 @@
 """Candidate handoff adapter: strategy -> existing visual blueprint -> identity.
 No new renderer, model invocation, asset production or quality approval.
 """
-from copy import deepcopy
+from saly_json_copy_v1 import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
