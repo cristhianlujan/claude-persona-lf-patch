@@ -987,10 +987,19 @@ def validate(payload, evidence_manifest=None):
     chain = payload.get("causal_chain")
     audit_mode = _v05_case_mode(payload) == "ARCHITECTURE_AUDIT"
     # An architecture audit has no single incident to explain; one evidence-bound gap link is enough.
-    min_chain = 0 if status == "NO_REPAIR_REQUIRED" else (1 if audit_mode else 3)
+    # A disposition still needs evidence, even if no new intervention is justified.
+    no_repair = status == "NO_REPAIR_REQUIRED"
+    min_chain = 1 if no_repair or audit_mode else 3
     if not isinstance(chain, list) or len(chain) < min_chain:
-        errors.append(_error("CAUSAL_CHAIN_INSUFFICIENT", "$.causal_chain"))
-    else:
+        errors.append(_error("CAUSAL_CHAIN_INSUFFICIENT", "$.causal_chain",
+                             f"Supply at least {min_chain} documented link(s) or obtain the missing evidence."))
+    if isinstance(chain, list):
+        if no_repair and chain and not any(
+            isinstance(link, dict) and link.get("status") in ("OBSERVED", "ESTABLISHED")
+            and link.get("evidence_refs") for link in chain
+        ):
+            errors.append(_error("DISPOSITION_LINK_UNSUPPORTED", "$.causal_chain",
+                                 "Cite an observed or established link supporting the disposition."))
         for idx, item in enumerate(chain):
             errors.extend(_claim_errors(f"causal_chain[{idx}]", item))
 

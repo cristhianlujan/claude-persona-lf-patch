@@ -224,7 +224,8 @@ def validate_v03_closure(candidate: Any, evidence_manifest: Any) -> tuple[list[d
     errors, evidence_by_id = _validate_manifest_shape(evidence_manifest)
     proof = candidate.get("closure_proof")
     if not isinstance(proof, dict):
-        errors.append(_err("SRCR_CLOSURE_PROOF_REQUIRED", "$.closure_proof"))
+        errors.append(_err("SRCR_CLOSURE_PROOF_REQUIRED", "$.closure_proof",
+                           "Provide closure proof with obligations derived from materiality."))
         return errors, {"applies": True}
 
     contract_version = proof.get("contract_version")
@@ -247,9 +248,10 @@ def validate_v03_closure(candidate: Any, evidence_manifest: Any) -> tuple[list[d
     required_types, system_material_signals = derive_required_obligation_types(candidate)
 
     obligations = proof.get("proof_obligations")
-    if not isinstance(obligations, list):
+    if not isinstance(obligations, list) or not obligations:
         obligations = []
-        errors.append(_err("SRCR_PROOF_OBLIGATIONS_REQUIRED", "$.closure_proof.proof_obligations"))
+        errors.append(_err("SRCR_PROOF_OBLIGATIONS_REQUIRED", "$.closure_proof.proof_obligations",
+                           "List the applicable obligations and bind each to evidence or an explicit gap."))
 
     obligation_by_id: dict[str, dict] = {}
     for idx, row in enumerate(obligations):
