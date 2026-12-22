@@ -309,7 +309,7 @@ def replay(state):
             if stage in ("ART_BLUEPRINT", "SPECIALIZED_REVIEW"):
                 return {"output_compaction": _sit()["compact_context"](
                     stage, seal, identity.get("constraints", {}).get("cta_blocked_roles") or ())}
-            return {"situation_context": situation_context(chosen, sit_bank, stage, seal)}
+            return {"situation_context": situation_context(chosen, sit_bank, stage, seal, state["request"])}
         returns = state.get("judge_copy_returns") or []
         require(len(returns) <= _sit()["JUDGE_COPY_RETURN_MAX"], "P5_JUDGE_COPY_RETURN_LIMIT")
         for i, entry in enumerate(returns):
@@ -350,7 +350,7 @@ def replay(state):
     if chosen is not None:
         from saly_creative_situations_v1 import accept_headline_from_situation
         accept_headline_from_situation(a["copy_response"]["copy"]["headline"], chosen, sit_bank)
-        _sit()["check_text_load"](a["copy_response"]["copy"])
+        _sit()["check_text_load"](a["copy_response"]["copy"], state["request"])
     if state["schema"] == OFFICIAL_STATE:
         check_official_copy(identity.get("company"), a["copy_response"])
         check_commission_shown(identity.get("company"), a["copy_response"]["copy"])
@@ -361,7 +361,7 @@ def replay(state):
     require(a["language_review_response"]["verdict"] != "RETURN_TO_COPY", "P5_RETURNED_TO_COPY")
     check_commission_shown(identity.get("company"), a["language_review_response"]["copy"])
     if chosen is not None:
-        _sit()["check_text_load"](a["language_review_response"]["copy"])
+        _sit()["check_text_load"](a["language_review_response"]["copy"], state["request"])
     sr = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"),
                          identity.get("situation_bank"))
     if "strategy_response" not in a:
@@ -393,6 +393,8 @@ def replay(state):
             picked = a["selection_response"]["selected"]
             _sit()["check_ad_layout"](row["art_response"], next(
                 t for t in a["exploration_response"]["territories"] if t["name"] == picked))
+            _sit()["check_proportion"](row["art_response"], a["language_review_response"]["copy"])
+            _sit()["check_decisions_are_about_this_plan"](row["art_response"], a["language_review_response"]["copy"])
         if "review_response" not in row:
             pending = review_blueprint_cycle(art, strategy, identity, history, specialized=True)
             return {"stage": "SPECIALIZED_REVIEW", "attempt": i + 1,
@@ -402,6 +404,7 @@ def replay(state):
         if chosen is not None:
             _sit()["check_review_is_about_this_plan"](
                 row["review_response"], row["art_response"], a["language_review_response"]["copy"])
+            _sit()["check_review_reads_the_measures"](row["review_response"], row["art_response"])
         cycle = review_blueprint_cycle(art, strategy, identity, history, row["review_response"],
                                        specialized=True)
         state_name = cycle["payload"]["state"]

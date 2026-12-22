@@ -2270,7 +2270,7 @@ class P5RunTest(unittest.TestCase):
             worker_today="Llama a un familiar para que le preste algo hasta el pago.",
             feeling="Apuro y algo de vergüenza de tener que pedir.")
         t1, t2 = a["ART_EXPLORATION_V3"]["territories"]
-        old = {t1["name"]: "El balón que no espera", t2["name"]: "El taxi que no alcanza"}
+        old = {t1["name"]: "El balón que no espera", t2["name"]: "La olla vuelve a hervir"}
         t1.update(name="El balón que no espera", from_title="El balón que no espera", situation_id="SIT-GAS",
             level="SITUACION_CONCRETA", person_visible=True,
             concept="El gas se acaba con la olla en la hornilla y se resuelve en ese mismo momento.",
@@ -2278,13 +2278,14 @@ class P5RunTest(unittest.TestCase):
             moment_shown="El balón vacío junto a la olla tapada.",
             focal_element="Las manos sobre la válvula del balón de gas.",
             image_adds="El balón nuevo ya conectado y la hornilla encendida: la cena sigue.")
-        t2.update(name="El taxi que no alcanza", from_title="Deposítame ahorita, estoy en el taxi", situation_id="SIT-TAXI",
+        # The strategy fixed the situation: the second territory is another scene of the same moment.
+        t2.update(name="La olla vuelve a hervir", from_title="La olla puesta y sin gas", situation_id="SIT-GAS",
             level="SITUACION_CONCRETA", person_visible=True,
-            concept="Al llegar a destino, el taxímetro marca más de lo que la persona lleva encima.",
-            narrative="En lugar de llamar para pedir, resuelve desde su celular y baja tranquila.",
-            moment_shown="El conductor espera mientras la persona revisa el bolsillo.",
-            focal_element="El gesto de la pasajera frente al conductor que espera.",
-            image_adds="La pasajera baja tranquila con el celular en la mano y la puerta abierta.")
+            concept="La familia ya está a la mesa y la comida llega aunque el gas se acabó.",
+            narrative="La hija prueba el guiso mientras su mamá guarda el celular y se sienta.",
+            moment_shown="La mesa servida a medias y todos mirando hacia la cocina.",
+            focal_element="La primera cucharada de la hija en la mesa.",
+            image_adds="Toda la familia comiendo junta, con el plato servido y caliente.")
         a["ART_EXPLORATION_V3"]["title_pool"] = [
             {"title": "El balón que no espera", "situation_id": "SIT-GAS"},
             {"title": "La olla puesta y sin gas", "situation_id": "SIT-GAS"},
@@ -2327,10 +2328,37 @@ class P5RunTest(unittest.TestCase):
                 row["cta_treatment"] = {"mode": "FILLED", "radius_px": 44, "padding_x_px": 32, "stroke_px": 0}
                 row["color_roles"] = ["cta", "on_cta"]
                 row["instruction"] = "Botón verde acción con texto blanco, forma propia y clara."
-        texts = dict(texts, headline="Se acabó el gas a media olla", body="Pide tu adelanto antes del día de pago.")
+        # Boxes and sizes hold on the whole canvas: margins, phone size and text that fits.
+        boxes = {"logo": [72, 48, 240, 90], "body": [70, 1080, 450, 90], "action": [600, 1080, 416, 88],
+                 "helper": [70, 1210, 940, 76]}
+        for row in art["layers"]:
+            row["box"] = boxes.get(row["id"], row["box"])
+            if row["id"] == "headline":
+                row["text_layout"]["size_px"] = 68
+            if row["id"] == "helper":
+                row["text_layout"].update(size_px=28, line_height_px=36)
+        for name, decision in (("VISUAL_INTEGRATION", "La escena sostiene el titular a la izquierda."),
+                               ("SPATIAL_DEPTH", "La mano y el fruto adelante, la calle al fondo."),
+                               ("SELECTIVE_FOCUS", "Las manos y el rostro con definición; la calle pierde detalle."),
+                               ("ADVERTISING_CTA", "Botón verde con texto blanco bajo la escena.")):
+            art["advertising_facets"][name]["decision"] = decision
+        texts = dict(texts, headline="Se acabó el gas a media olla", body="Pide tu adelanto antes del día de pago.",
+                     helper="Con convenio y sujeto a disponibilidad.")
+        a["LANGUAGE_REVIEW"]["reading_assessment"]["conditions_evidence"] = {
+            "eligibility": {"slot": "helper", "quote": "Con convenio"},
+            "availability": {"slot": "helper", "quote": "sujeto a disponibilidad"}}
         a["COPY"]["copy"] = copy.deepcopy(texts)
         a["LANGUAGE_REVIEW"]["copy"] = copy.deepcopy(texts)
+        self.write_measures(a["SPECIALIZED_REVIEW"], art)
         return a, texts
+
+    @staticmethod
+    def write_measures(review, art):
+        """The judge writes the two measures of the plan it reviews."""
+        from saly_creative_situations_v1 import measured_proportion
+        seen = measured_proportion(art)
+        for question, key in (("focal_competition", "text_area_pct"), ("mobile_legibility", "smallest_text_phone_px")):
+            review["composition_review"][question]["evidence"] = f"Fixture contractual: {key} {seen[key]}; no inspección humana."
 
     def test_situation_route_v5_candidate(self):
         """V5 situation route through the real chain controls; answers are synthetic, not GPT."""
@@ -2394,16 +2422,16 @@ class P5RunTest(unittest.TestCase):
         out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(cal), stop_before_image=True, situations=True)
         self.assertEqual(rc, 1)
         self.assertIn("SIT_FOCAL_CLICHE:CL-CALENDARIO", out.get("code", ""))
-        # Selection must follow the owner's scale: a concrete situation beats a transversal one.
+        # The situation was fixed before the copy: a territory of another one is refused, whatever its level.
         scale = copy.deepcopy(a)
         scale["ART_EXPLORATION_V3"]["title_pool"].append({"title": "Es plata que ya trabajé", "situation_id": "TRV-YATRABAJE"})
         scale["ART_EXPLORATION_V3"]["territories"][1].update(from_title="Es plata que ya trabajé", situation_id="TRV-YATRABAJE",
             level="SITUACION_TRANSVERSAL", person_visible=False)
-        scale["ART_SELECTION_V3"]["selected"] = "El taxi que no alcanza"
+        scale["ART_SELECTION_V3"]["selected"] = "La olla vuelve a hervir"
         scale["ART_SELECTION_V3"]["rejection_reasons"] = {"El balón que no espera": "Caso negativo: elige el nivel inferior."}
         out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(scale), stop_before_image=True, situations=True)
         self.assertEqual(rc, 1)
-        self.assertIn("ART_SITUATION_SCALE_SELECTION", out.get("code", ""))
+        self.assertIn("SIT_TERRITORY_CHANGES_THE_SITUATION", out.get("code", ""))
         # The default V4 route is unchanged.
         out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(v4), stop_before_image=True)
         self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
@@ -2707,7 +2735,7 @@ class P5RunTest(unittest.TestCase):
         good = a["ART_BLUEPRINT"]
         check_ad_layout(good, territory)
         self.assertEqual(set(measured_load(good, texts)),
-                         {"texts", "headline_px", "second_text_share", "logo_width_share", "words", "words_max"})
+                         {"texts", "headline_px", "second_text_share", "logo_width_share", "words", "words_max", "proportion"})
         figure = copy.deepcopy(good)
         layer(figure, "body")["text_layout"]["size_px"] = layer(figure, "headline")["text_layout"]["size_px"]
         with self.assertRaisesRegex(ValueError, "SIT_TEXT_COMPETES_WITH_HEADLINE"):
@@ -2721,6 +2749,103 @@ class P5RunTest(unittest.TestCase):
         layer(apron["ART_BLUEPRINT"], "scene")["resource"] += " Lleva un mandil de cocina verde."
         blocked(apron, "SIT_SCENE_COMPETES_IN_GREEN")
         print("SALY_P5_LOAD_GATE: PASS; LOADED_PIECE_STOPPED; NO_IMAGE_SPENT")
+
+    def test_proportion_is_judged_on_the_whole_canvas(self):
+        """Owner, 22/12/2026: the plan and its review must weigh the blocks against the whole canvas."""
+        import saly_creative_situations_v1 as sit
+        from saly_p5_executor_v1 import run_native_chat_session
+        a, texts = self.situation_fixture()
+        good = a["ART_BLUEPRINT"]
+        def layer(plan, name):
+            return next(l for l in plan["layers"] if l["id"] == name)
+        seen = sit.measured_proportion(good)
+        self.assertEqual((seen["scene_pct"], seen["smallest_text_phone_px"]), (78.5, 10.1))
+        self.assertEqual(set(seen["blocks_by_third_pct"]), {"top", "middle", "bottom"})
+        self.assertEqual(sit._covered([[0, 0, 10, 10], [5, 0, 10, 10]], 0, 0, 100, 100), 150)
+        def refused(change, code):
+            plan = copy.deepcopy(good); change(plan)
+            with self.assertRaisesRegex(ValueError, code):
+                sit.check_proportion(plan, texts)
+        sit.check_proportion(good, texts)
+        refused(lambda p: layer(p, "helper").update(box=[20, 1210, 940, 76]), "SIT_TOO_CLOSE_TO_THE_EDGE:helper")
+        refused(lambda p: layer(p, "helper")["text_layout"].update(size_px=24), "SIT_TEXT_SMALL_ON_PHONE:helper")
+        refused(lambda p: layer(p, "body")["box"].__setitem__(2, 200), "SIT_TEXT_DOES_NOT_FIT:body")
+        refused(lambda p: layer(p, "headline")["text_layout"].update(size_px=90), "SIT_TEXT_DOES_NOT_FIT:headline")
+        refused(lambda p: layer(p, "body").update(box=[70, 500, 950, 500]), "SIT_TEXT_FILLS_THE_CANVAS")
+        def small(p):
+            for name in ("headline", "emphasis"):
+                layer(p, name)["text_layout"]["size_px"] = 60
+        refused(small, "SIT_HEADLINE_SMALL_FOR_CANVAS")
+        # The same shares hold on another canvas: nothing is a memorised pixel position.
+        double = copy.deepcopy(good)
+        for l in double["layers"]:
+            l["box"] = [2 * v for v in l["box"]]
+            for k in ("size_px", "line_height_px"):
+                if l["text_layout"]:
+                    l["text_layout"][k] *= 2
+            if l.get("cta_treatment"):
+                l["cta_treatment"]["padding_x_px"] *= 2
+        sit.check_proportion(double, texts, (2160, 2700))
+        self.assertEqual({k: v for k, v in sit.measured_proportion(double, (2160, 2700)).items() if k != "canvas"},
+                         {k: v for k, v in seen.items() if k != "canvas"})
+        # Through the real chain, with no image spent.
+        def blocked(change, code):
+            answers = copy.deepcopy(a); change(answers); images = []
+            def consume(pending):
+                if pending["stage"] == "SPECIALIZED_REVIEW":
+                    self.assertEqual(pending["measured_load"]["proportion"]["canvas"], [1080, 1350])
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            out, rc = run_native_chat_session(REQUEST, consume_stage=consume, situations=True,
+                                              generate_image=lambda *x, **k: images.append(1), judge_image=lambda *x, **k: None)
+            self.assertEqual((rc, images), (1, []))
+            self.assertIn(code, out.get("code", ""))
+        blocked(lambda x: layer(x["ART_BLUEPRINT"], "helper")["text_layout"].update(size_px=24), "SIT_TEXT_SMALL_ON_PHONE:helper")
+        blocked(lambda x: x["SPECIALIZED_REVIEW"]["composition_review"]["mobile_legibility"].update(evidence="Se lee bien en el celular."),
+                "SIT_REVIEW_WITHOUT_MEASURE:mobile_legibility")
+        blocked(lambda x: x["ART_BLUEPRINT"]["advertising_facets"]["GRAPHIC_NARRATIVE"].update(
+            status="APLICA", layers=["scene"], decision="El conductor espera junto al taxímetro encendido."), "SIT_DECISION_OF_ANOTHER_PIECE")
+        for color, code in (("color esmeralda", "GREEN"), ("coral apagado", "CORAL")):
+            blocked(lambda x: layer(x["ART_BLUEPRINT"], "scene").update(
+                resource=layer(x["ART_BLUEPRINT"], "scene")["resource"] + f" Lleva un polo {color}."), "SIT_SCENE_COMPETES_IN_" + code)
+        blocked(lambda x: x["ART_EXPLORATION_V3"]["territories"][1].update(
+            image_adds=x["ART_EXPLORATION_V3"]["territories"][0]["image_adds"]), "SIT_TERRITORIES_SAME_SCENE")
+        print("SALY_P5_PROPORTION_GATE: PASS; WHOLE_CANVAS_MEASURED; NO_IMAGE_SPENT")
+
+    def test_legal_goes_where_the_medium_allows(self):
+        """Owner, 22/12/2026: short condition in the piece and the full one in the Instagram or Facebook post copy."""
+        import saly_creative_situations_v1 as sit
+        from saly_p5_executor_v1 import run_native_chat_session
+        a, texts = self.situation_fixture()
+        def session(request, answers):
+            seen = []
+            def consume(pending):
+                seen.append(pending)
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            return (*run_native_chat_session(request, consume_stage=consume, stop_before_image=True, situations=True), seen)
+        out, rc, seen = session(REQUEST, a)
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        self.assertTrue(out["post_copy"].startswith(sit.LEGAL_FULL))
+        self.assertLessEqual(len(sit.LEGAL_FULL), 125)
+        self.assertIn(texts["body"], out["post_copy"])
+        self.assertIn(sit.LEGAL_NOTE["SHORT_AND_POST"], seen[1]["situation_context"]["payload"]["instruction"])
+        full = copy.deepcopy(a)
+        for key in ("COPY", "LANGUAGE_REVIEW"):
+            full[key]["copy"]["helper"] = "Para trabajadores de empresas con convenio. Sujeto a disponibilidad."
+        out, rc, _ = session(REQUEST, full)
+        self.assertEqual((rc, out["code"]), (1, "SIT_LEGAL_TOO_LONG:9/8"))
+        # A medium with no post copy keeps the full condition inside, and no post text is offered.
+        full["LANGUAGE_REVIEW"]["reading_assessment"]["conditions_evidence"] = {
+            "eligibility": {"slot": "helper", "quote": "Para trabajadores de empresas con convenio."},
+            "availability": {"slot": "helper", "quote": "Sujeto a disponibilidad."}}
+        full["ART_BLUEPRINT"]["layers"] = [dict(l, box=[70, 1210, 940, 76]) if l["id"] == "helper" else l
+                                           for l in full["ART_BLUEPRINT"]["layers"]]
+        out, rc, seen = session(REQUEST + " Es un afiche.", full)
+        self.assertIsNone(out["post_copy"])
+        self.assertIn(sit.LEGAL_NOTE["INSIDE"], seen[1]["situation_context"]["payload"]["instruction"])
+        self.assertNotIn("SIT_LEGAL", out.get("code") or "")
+        for medium in ("volante", "historia de Instagram", "WhatsApp", "banner"):
+            self.assertEqual(sit.legal_placement("Una pieza para " + medium), "INSIDE")
+        print("SALY_P5_LEGAL_BY_MEDIUM: PASS; FEED_SHORT_PLUS_POST; OTHERS_INSIDE")
 
     def test_integrated_composition_candidate(self):
         """Real stage controls on synthetic answers; no independent cognitive result."""
