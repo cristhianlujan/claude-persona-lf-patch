@@ -261,7 +261,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 | F/T05 · UI Architect | LF 54B2E3FF y SALY 5E34C91F con 11/11, PASS del paso 70 y recibo READY. Contrato compartido #6448. | Auditar las cuatro fichas EKB y verificar sus eventos tras Train en #6045. |
 | F/T05 · [Calidad profesional](consumo/calidad_profesional.md) | Paso 70 candidato con conectividad y cobertura por arista. | Auditar PG17 y tramitar EKB por Train. |
 | F/T04 · 07 Aprendizaje D07 | Candidato. Órdenes SQL de CI y paso con receta EKB y delta revalidado. | Verificar PASE y readback posterior al Train con recurrencia real. |
-| F/T06 · Consolidación 12 · EKB | Candidato. Cinco fichas y una recurrencia de los lotes de consolidación. | Train y lectura de fichas y eventos por fuente en #6045. Recurrencias de DOCX e INV y aprendizajes de D06 y PG17 pendientes de lectura por fuente. |
+| F/T06 · Consolidación 12 · EKB | Candidato. Cinco fichas y una recurrencia de los lotes de consolidación. | Train y lectura de fichas y eventos por fuente en #6045. |
 | F/T04 · Sucesión GATE2 | #6368 publicado. #6369 llegó al contexto y #6370 al modelo. | Mantener pines al continuar. |
 | F/T04 · Contexto de módulo SALY | #6376 publicado. Producto 11/11, 524 BLOCK → 526 DISPATCHED → 534 STEP_REVALIDATED, 9065 DONE. | Verificar recibo EKB de la recuperación por Train. |
 | F/T04 · Contexto de pieza publicitaria SALY | Candidato. UX y UI se detuvieron en context_admission con BLOCK_PRODUCT_CHANNEL_CONTEXT_NOT_RESOLVED (#6427, #6429) porque el lector no reconoce piezas de P5. | Tras Train ejecutar UI con negocio SALY y verificar READY en context_admission. UX requiere además su runtime binding para el paso 50. |
