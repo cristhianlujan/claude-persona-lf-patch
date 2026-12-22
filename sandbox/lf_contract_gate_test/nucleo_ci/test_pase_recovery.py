@@ -688,6 +688,17 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
             target_cfg={**cfg,"program":{**cfg["program"],"stage_id":"external","closes_stage":False},
                         "predecessors":[{"exit_comment_id":1,"receipt_sha256":receipt_sha}]}
             target_mandate=m["direct_mandate_identity"](second,target_cfg)
+            # INV: malformed declarations fail before any external read or reservation.
+            malformed={**target_cfg,"program":{**target_cfg["program"],"plan_ref":"x","plan_sha256":"bad"},
+                       "predecessors":target_cfg["predecessors"]+[{"exit_comment_id":1,"receipt_sha256":"bad"}]}
+            with patch.object(second,"gh",side_effect=AssertionError("unexpected read")):
+                with self.assertRaisesRegex(RuntimeError,"^PROGRAM_SPEC_INVALID$") as failure:
+                    api["verify_program_stage"](second,malformed,target_mandate)
+            errors=failure.exception.failures
+            self.assertEqual([e["domain"] for e in errors],
+                             ["plan_ref","plan_sha256","predecessors.1.unique","predecessors.1.receipt_sha256"])
+            self.assertTrue(all(e["detail"]["action"] for e in errors))
+            self.assertEqual(len(rows),1)
             program2=api["verify_program_stage"](second,target_cfg,target_mandate)
             prior=helper["read_program_recovery_archive"](raw,art,run,exit_material,
                 program2["predecessors"][0],m["admitted_program_binding"](program2),target_mandate)
@@ -710,6 +721,27 @@ ValueError: NATIVE_ISSUE_EVENT_BINDING_INVALID
             self.assertFalse(read["material"]["effect_authority"])
             self.assertEqual(len(rows),2)
             self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),2)
+            # Replay the previous declaration reader from PASE's trusted base on this same PG17 admission.
+            import os
+            base=os.environ.get("LF_RECOVERY_TEST_BASE")
+            if base:
+                relative=(p.RUNTIME/"program_continuity.py").relative_to(p.ROOT)
+                if str(relative) in replay.git("diff","--name-only",base,head).splitlines():
+                    previous=root/relative
+                    previous.parent.mkdir(parents=True,exist_ok=True)
+                    previous.write_text(replay.git("show",f"{base}:{relative}"),encoding="utf-8")
+                    common=Path("sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py")
+                    (root/common).parent.mkdir(parents=True,exist_ok=True)
+                    (root/common).write_text(replay.git("show",f"{base}:{common}"),encoding="utf-8")
+                    old=runpy.run_path(str(previous))
+                    with self.assertRaisesRegex(RuntimeError,"^PROGRAM_SPEC_INVALID$"):
+                        old["program_spec"](malformed)
+                    restored=old["verify_program_stage"](second,target_cfg,target_mandate)
+                    self.assertEqual(restored,program2)
+                    self.assertEqual(old["claim_program_stage"](second,restored),claimed)
+                    self.assertEqual(len(rows),2)
+                    self.assertEqual(m["recovery_attempts_readback"](second,eid,[]),2)
+                    print("F12_INV_PG17 failures=4 rollback=BASE admission=2 inherited=2",flush=True)
             port=p.Factory(second,eid,init,step,consumer,replay.psql,output,root)
             # Race two real PG sessions for the last inherited reservation.
             # Hold the winner open after INSERT so the other sees the
