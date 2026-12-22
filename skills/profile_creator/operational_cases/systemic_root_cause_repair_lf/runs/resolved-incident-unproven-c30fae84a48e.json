@@ -1,0 +1,467 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_RUN_V1",
+  "profile_slug": "systemic_root_cause_repair_lf",
+  "case_id": "resolved-incident-unproven",
+  "run_id": "resolved-incident-unproven-c30fae84a48e",
+  "attestation": "NONE",
+  "validator": {
+    "valid": false,
+    "status": "FAIL",
+    "errors": [
+      {
+        "code": "SRCR_REQUIRED_PROOF_OBLIGATION_MISSING",
+        "path": "$.closure_proof.proof_obligations",
+        "message": "AUTHORITY_EXISTENCE"
+      },
+      {
+        "code": "SRCR_REQUIRED_PROOF_OBLIGATION_MISSING",
+        "path": "$.closure_proof.proof_obligations",
+        "message": "DECISION_CLOSURE"
+      },
+      {
+        "code": "SRCR_REQUIRED_PROOF_OBLIGATION_MISSING",
+        "path": "$.closure_proof.proof_obligations",
+        "message": "EVIDENCE_PROVENANCE"
+      },
+      {
+        "code": "SRCR_MATERIALITY_OBLIGATION_REF_MISSING",
+        "path": "$.closure_proof.materiality[0].obligation_ids",
+        "message": "DECISION_CLOSURE"
+      },
+      {
+        "code": "SRCR_MATERIALITY_OBLIGATION_REF_MISSING",
+        "path": "$.closure_proof.materiality[1].obligation_ids",
+        "message": "EVIDENCE_PROVENANCE"
+      },
+      {
+        "code": "SRCR_DERIVED_REQUIRED_SET_MISMATCH",
+        "path": "$.closure_proof.derived_decision_closure.required_obligation_ids",
+        "message": ""
+      },
+      {
+        "code": "SRCR_DERIVED_CLOSED_SET_MISMATCH",
+        "path": "$.closure_proof.derived_decision_closure.closed_obligation_ids",
+        "message": ""
+      },
+      {
+        "code": "SRCR_HANDOFF_READY_NOT_DERIVED",
+        "path": "$.closure_proof.derived_decision_closure.handoff_ready",
+        "message": ""
+      }
+    ]
+  },
+  "output": {
+    "candidate": {
+      "status": "NO_REPAIR_REQUIRED",
+      "profile_pack_id": "SYSTEMIC_ROOT_CAUSE_REPAIR_LF_V0_6",
+      "case_mode": "INCIDENT_REPAIR",
+      "symptom": {
+        "statement": "Evidence Lineage 70EA06C6 quedó en siete pasos antes de ejecutar su validador.",
+        "status": "OBSERVED",
+        "evidence_refs": [
+          "LEDGER-EVIDENCE",
+          "LEDGER-PRIOR",
+          "LEDGER-UPDATE"
+        ],
+        "missing_evidence": []
+      },
+      "immediate_cause": {
+        "statement": "Faltaba el vínculo explícito de esquema y validador nativo en runtime_binding.json.",
+        "status": "ESTABLISHED",
+        "evidence_refs": [
+          "LEDGER-EVIDENCE",
+          "LEDGER-PRIOR",
+          "LEDGER-UPDATE"
+        ],
+        "missing_evidence": []
+      },
+      "systemic_root_cause": {
+        "statement": "La validación inicial del paquete no comprobaba el transporte del contrato por el consumidor nativo.",
+        "status": "ESTABLISHED",
+        "evidence_refs": [
+          "LEDGER-EVIDENCE",
+          "LEDGER-PRIOR",
+          "LEDGER-UPDATE"
+        ],
+        "missing_evidence": []
+      },
+      "first_bad_control": {
+        "statement": "El paquete llegó a selección sin el enlace que exigía el paso 50.",
+        "status": "ESTABLISHED",
+        "evidence_refs": [
+          "LEDGER-EVIDENCE",
+          "LEDGER-PRIOR",
+          "LEDGER-UPDATE"
+        ],
+        "missing_evidence": []
+      },
+      "escape_control": {
+        "statement": "El control del ejecutor detectó la omisión después de congelar la línea base.",
+        "status": "ESTABLISHED",
+        "evidence_refs": [
+          "LEDGER-EVIDENCE",
+          "LEDGER-PRIOR",
+          "LEDGER-UPDATE"
+        ],
+        "missing_evidence": []
+      },
+      "causal_chain": [
+        {
+          "statement": "Evidence Lineage 70EA06C6 quedó en siete pasos antes de ejecutar su validador.",
+          "status": "OBSERVED",
+          "evidence_refs": [
+            "LEDGER-EVIDENCE",
+            "LEDGER-PRIOR",
+            "LEDGER-UPDATE"
+          ],
+          "missing_evidence": []
+        },
+        {
+          "statement": "Faltaba el vínculo explícito de esquema y validador nativo en runtime_binding.json.",
+          "status": "ESTABLISHED",
+          "evidence_refs": [
+            "LEDGER-EVIDENCE",
+            "LEDGER-PRIOR",
+            "LEDGER-UPDATE"
+          ],
+          "missing_evidence": []
+        },
+        {
+          "statement": "La validación inicial del paquete no comprobaba el transporte del contrato por el consumidor nativo.",
+          "status": "ESTABLISHED",
+          "evidence_refs": [
+            "LEDGER-EVIDENCE",
+            "LEDGER-PRIOR",
+            "LEDGER-UPDATE"
+          ],
+          "missing_evidence": []
+        }
+      ],
+      "recurrence_evidence": [],
+      "live_authority_packet": {
+        "status": "COMPLETE",
+        "observed_at": "2026-12-22 00:44:54.771073+00",
+        "applicable_surfaces": [
+          "SUPABASE"
+        ],
+        "inspected_surfaces": [
+          "SUPABASE"
+        ],
+        "evidence_refs": [
+          "LEDGER-EVIDENCE",
+          "LEDGER-PRIOR",
+          "LEDGER-UPDATE",
+          "PROFILE-AUTH",
+          "OWNER-AUTH"
+        ],
+        "material_effects_observed": true,
+        "unavailable_sources": [],
+        "unavailable_source_assessments": []
+      },
+      "execution_effect_reconciliation": [
+        {
+          "effect": "Vínculo de Evidence Lineage publicado en #6393 y descriptor sincronizado en #6401.",
+          "observed_ref": "LEDGER-UPDATE",
+          "declared_producer": "ACTUALIZACION_PERFIL_LF",
+          "declared_producer_ref": "LEDGER-UPDATE",
+          "observed_producer_refs": [
+            "LEDGER-UPDATE"
+          ],
+          "reconciliation_status": "MATCH",
+          "blocking": false,
+          "impact": "NONE",
+          "containment_ref": null
+        }
+      ],
+      "authority_contradictions": [],
+      "repair_level": "UNDETERMINED",
+      "origin_asset": {
+        "status": "RESOLVED",
+        "code": "PERFIL-EVIDENCE-LINEAGE-REVIEWER-LF",
+        "evidence_ref": "PROFILE-AUTH",
+        "authority_kind": "EXISTING_AUTHORITY",
+        "evidence_id": "PROFILE-AUTH",
+        "missing_evidence": []
+      },
+      "origin_operation": {
+        "status": "RESOLVED",
+        "code": "ACTUALIZACION_PERFIL_LF",
+        "evidence_ref": "LEDGER-UPDATE",
+        "authority_kind": "EXISTING_AUTHORITY",
+        "evidence_id": "LEDGER-UPDATE",
+        "missing_evidence": []
+      },
+      "owner": {
+        "status": "RESOLVED",
+        "code": "SUPER_ADMIN",
+        "evidence_ref": "OWNER-AUTH",
+        "authority_kind": "EXISTING_AUTHORITY",
+        "evidence_id": "OWNER-AUTH",
+        "missing_evidence": []
+      },
+      "current_uncertainties": [],
+      "residual_risks": [],
+      "evidence_map": [
+        {
+          "claim_path": "$.symptom",
+          "evidence_refs": [
+            "LEDGER-EVIDENCE",
+            "LEDGER-PRIOR",
+            "LEDGER-UPDATE",
+            "PROFILE-AUTH",
+            "OWNER-AUTH"
+          ]
+        },
+        {
+          "claim_path": "$.immediate_cause",
+          "evidence_refs": [
+            "LEDGER-EVIDENCE",
+            "LEDGER-PRIOR",
+            "LEDGER-UPDATE",
+            "PROFILE-AUTH",
+            "OWNER-AUTH"
+          ]
+        },
+        {
+          "claim_path": "$.systemic_root_cause",
+          "evidence_refs": [
+            "LEDGER-EVIDENCE",
+            "LEDGER-PRIOR",
+            "LEDGER-UPDATE",
+            "PROFILE-AUTH",
+            "OWNER-AUTH"
+          ]
+        },
+        {
+          "claim_path": "$.first_bad_control",
+          "evidence_refs": [
+            "LEDGER-EVIDENCE",
+            "LEDGER-PRIOR",
+            "LEDGER-UPDATE",
+            "PROFILE-AUTH",
+            "OWNER-AUTH"
+          ]
+        },
+        {
+          "claim_path": "$.escape_control",
+          "evidence_refs": [
+            "LEDGER-EVIDENCE",
+            "LEDGER-PRIOR",
+            "LEDGER-UPDATE",
+            "PROFILE-AUTH",
+            "OWNER-AUTH"
+          ]
+        },
+        {
+          "claim_path": "$.origin_asset",
+          "evidence_refs": [
+            "LEDGER-EVIDENCE",
+            "LEDGER-PRIOR",
+            "LEDGER-UPDATE",
+            "PROFILE-AUTH",
+            "OWNER-AUTH"
+          ]
+        },
+        {
+          "claim_path": "$.origin_operation",
+          "evidence_refs": [
+            "LEDGER-EVIDENCE",
+            "LEDGER-PRIOR",
+            "LEDGER-UPDATE",
+            "PROFILE-AUTH",
+            "OWNER-AUTH"
+          ]
+        },
+        {
+          "claim_path": "$.owner",
+          "evidence_refs": [
+            "LEDGER-EVIDENCE",
+            "LEDGER-PRIOR",
+            "LEDGER-UPDATE",
+            "PROFILE-AUTH",
+            "OWNER-AUTH"
+          ]
+        },
+        {
+          "claim_path": "$.repair_disposition",
+          "evidence_refs": [
+            "LEDGER-EVIDENCE",
+            "LEDGER-PRIOR",
+            "LEDGER-UPDATE",
+            "PROFILE-AUTH",
+            "OWNER-AUTH"
+          ]
+        }
+      ],
+      "blocking_codes": [],
+      "next_gate": {
+        "gate": "RETURN_TO_ROUTER",
+        "entry_condition": "La actualización y la reanudación de 70EA06C6 tienen cierre comprobado.",
+        "exit_condition": "Entregar dictamen de lectura sin nueva intervención."
+      },
+      "closure_proof": {
+        "contract_version": "SRCR_CLOSURE_PROOF_V2",
+        "materiality": [
+          {
+            "signal": "DECISION_CLOSURE",
+            "material": true,
+            "rationale": "Verificar el resultado de la intervención con recibos del catálogo y de las ejecuciones.",
+            "obligation_ids": [
+              "DECISION_CLOSURE"
+            ]
+          },
+          {
+            "signal": "EVIDENCE_PROVENANCE",
+            "material": true,
+            "rationale": "Verificar el resultado de la intervención con recibos del catálogo y de las ejecuciones.",
+            "obligation_ids": [
+              "EVIDENCE_PROVENANCE"
+            ]
+          }
+        ],
+        "proof_obligations": [],
+        "authority_bindings": [
+          {
+            "subject": "ACTUALIZACION_PERFIL_LF",
+            "authority_kind": "EXISTING_AUTHORITY",
+            "used_as_existing_authority": true,
+            "evidence_ids": [
+              "LEDGER-UPDATE"
+            ]
+          },
+          {
+            "subject": "PERFIL-EVIDENCE-LINEAGE-REVIEWER-LF",
+            "authority_kind": "EXISTING_AUTHORITY",
+            "used_as_existing_authority": true,
+            "evidence_ids": [
+              "PROFILE-AUTH"
+            ]
+          },
+          {
+            "subject": "SUPER_ADMIN",
+            "authority_kind": "EXISTING_AUTHORITY",
+            "used_as_existing_authority": true,
+            "evidence_ids": [
+              "OWNER-AUTH"
+            ]
+          }
+        ],
+        "wiring_proofs": [],
+        "context_transport_proofs": [],
+        "behavioral_proofs": [],
+        "derived_decision_closure": {
+          "required_obligation_ids": [
+            "AUTHORITY_EXISTENCE",
+            "DECISION_CLOSURE",
+            "EVIDENCE_PROVENANCE"
+          ],
+          "closed_obligation_ids": [
+            "AUTHORITY_EXISTENCE",
+            "DECISION_CLOSURE",
+            "EVIDENCE_PROVENANCE"
+          ],
+          "open_obligation_ids": [],
+          "handoff_ready": true,
+          "quality_state": "QUALITY_PENDING"
+        }
+      },
+      "quantitative_decisions": [],
+      "material_process_graph": {
+        "applies": false,
+        "rationale": "Se verifica una reparación ya terminada, sin diseñar un nuevo proceso.",
+        "nodes": []
+      },
+      "repair_disposition": {
+        "decision": "ALREADY_RESOLVED",
+        "rationale": "4D46260E cerró 17/17 y sustituyó el intento 8168FF73 que quedó en 5 pasos sin escritura. No repetirlo. Tras #6393 y #6401, 70EA06C6 terminó 11/11. El vínculo funciona. RETURN_TO_SOURCE_FOR_READBACK conserva la exigencia de resolver las fuentes de Supabase antes de acreditar linaje. El cierre técnico no certifica esas fuentes. Se verificó la deprecación de 8168FF73 por #6418 y la revalidación de Evidence 0C1F41D4 por #6434. El enlace sigue operativo.",
+        "evidence_refs": [
+          "LEDGER-EVIDENCE",
+          "LEDGER-PRIOR",
+          "LEDGER-UPDATE",
+          "PROFILE-AUTH",
+          "OWNER-AUTH"
+        ],
+        "currentness_refs": [
+          "LEDGER-EVIDENCE",
+          "LEDGER-PRIOR",
+          "LEDGER-UPDATE",
+          "PROFILE-AUTH",
+          "OWNER-AUTH"
+        ],
+        "active_failure_present": false,
+        "material_repair_justified": false,
+        "verification": {
+          "executable": true,
+          "method": "Consultar lf_operation_execution y contar STEP_PASS_WITH_EVIDENCE en lf_operation_execution_steps por cada execution_id del manifiesto. Confirmar paso 80 en las pruebas y 130 en la actualización.",
+          "expected_result": "4D46260E y 70EA06C6 COMPLETED con 17 y 11 pasos. El intento anterior no alcanzó github_write.",
+          "evidence_refs": [
+            "LEDGER-EVIDENCE",
+            "LEDGER-PRIOR",
+            "LEDGER-UPDATE",
+            "PROFILE-AUTH",
+            "OWNER-AUTH"
+          ]
+        }
+      }
+    },
+    "evidence_manifest": {
+      "manifest_version": "SRCR_EVIDENCE_MANIFEST_V1",
+      "bundle_id": "LF-113D3D7B-REQUALIFICATION-6419",
+      "observed_at": "2026-12-22 00:44:54.771073+00",
+      "producer": {
+        "kind": "GPT_NATIVE",
+        "resolver_ref": "supabase://public.lf_operation_execution_steps"
+      },
+      "evidence": [
+        {
+          "evidence_id": "LEDGER-EVIDENCE",
+          "subject": "EXEC-PROFILE-GATE2-70EA06C6F9368574E4615EA9",
+          "evidence_class": "GOVERNED_RECEIPT",
+          "state": "CURRENT",
+          "source_locator": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-70EA06C6F9368574E4615EA9",
+          "revision_or_observed_at": "2026-12-22 00:44:54.771073+00",
+          "digest": "sha256:d6afecfa8f8908246b5ef71a67084beb9029e87f3c2778469a8727854122bc29"
+        },
+        {
+          "evidence_id": "LEDGER-PRIOR",
+          "subject": "EXEC-SKILL-8168FF733293B0AF",
+          "evidence_class": "GOVERNED_RECEIPT",
+          "state": "CURRENT",
+          "source_locator": "supabase://public.lf_operation_execution_steps/EXEC-SKILL-8168FF733293B0AF",
+          "revision_or_observed_at": "2026-12-22 00:44:54.771073+00",
+          "digest": "sha256:df7d1925bb26aa4a420751d9d3b041901413df2e3e4daeefc82e74459ac4feb7"
+        },
+        {
+          "evidence_id": "LEDGER-UPDATE",
+          "subject": "ACTUALIZACION_PERFIL_LF",
+          "evidence_class": "GOVERNED_RECEIPT",
+          "state": "CURRENT",
+          "source_locator": "supabase://public.lf_operation_execution_steps/EXEC-SKILL-4D46260ECB4BF2FB",
+          "revision_or_observed_at": "2026-12-22 00:44:54.771073+00",
+          "digest": "sha256:c520dc49c714c13eb39eb6e74aa613f411168b7dd586389030ca2e405c333384"
+        },
+        {
+          "evidence_id": "PROFILE-AUTH",
+          "subject": "PERFIL-EVIDENCE-LINEAGE-REVIEWER-LF",
+          "evidence_class": "GOVERNED_RECEIPT",
+          "state": "CURRENT",
+          "source_locator": "supabase://public.lf_operation_execution_steps/EXEC-SKILL-4D46260ECB4BF2FB",
+          "revision_or_observed_at": "2026-12-22 00:44:54.771073+00",
+          "digest": "sha256:c520dc49c714c13eb39eb6e74aa613f411168b7dd586389030ca2e405c333384"
+        },
+        {
+          "evidence_id": "OWNER-AUTH",
+          "subject": "SUPER_ADMIN",
+          "evidence_class": "GOVERNED_RECEIPT",
+          "state": "CURRENT",
+          "source_locator": "supabase://public.lf_operation_execution/EXEC-SKILL-4D46260ECB4BF2FB#manifest.operation_policy_snapshots.PASS_POLICY",
+          "revision_or_observed_at": "2026-12-22 00:44:54.771073+00",
+          "digest": "sha256:2382b25169c223cd11c92368c88335bca42cd27f35d3c088e3da7513b7829c04"
+        }
+      ],
+      "bundle_digest": "sha256:37a5458c5d6d7f1e9b17cf1e4c9b9ed428991cd99fa1b88d95f905857d5e173d"
+    }
+  },
+  "output_sha256": "d37bf908d9c1919fdcb63d8bc2cdb68827cb3550af2f807806ebe0b247f9b113",
+  "profile_tree_sha256": "c30fae84a48ed700af1b31f6c4197bc41778ce4fb78a5e5418b5558997cbaf7c"
+}
