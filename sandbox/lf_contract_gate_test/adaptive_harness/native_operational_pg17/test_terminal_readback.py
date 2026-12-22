@@ -3213,6 +3213,31 @@ ROLLBACK;
         sample.final=restored
         self.assertEqual(sample.verify(),expected_exit)
         print("F12_EXIT_PG17 failures=3 rollback=identical authority=false",flush=True)
+        successor=SuccessorReadback("test_existing_offer")
+        successor.setUp()
+        snapshot={"execution":successor.active,"offer":successor.open}
+        probe=subprocess.run(command+["-v","snapshot="+json.dumps(snapshot)],input="""
+BEGIN;
+CREATE TEMP VIEW successor_sample AS SELECT :'snapshot'::jsonb AS data;
+SELECT data FROM successor_sample;
+SAVEPOINT before_damage;
+CREATE OR REPLACE TEMP VIEW successor_sample AS
+ SELECT jsonb_set(jsonb_set(:'snapshot'::jsonb,'{execution,cursor_step}','"inspect"'),
+                  '{execution,lease,held}','true') AS data;
+SELECT data FROM successor_sample;
+ROLLBACK TO before_damage;
+SELECT data FROM successor_sample;
+ROLLBACK;
+""",capture_output=True,text=True,timeout=30,check=True)
+        before,damaged,after=map(json.loads,probe.stdout.splitlines())
+        self.assertEqual(successor.call([before]),(successor.open,0))
+        with self.assertRaisesRegex(RuntimeError,"^NATIVE_SUCCESSOR_CANONICAL_CURSOR_MISMATCH$") as problem:
+            successor.call([damaged])
+        self.assertEqual([f["domain"] for f in problem.exception.failures],["cursor","lease"])
+        self.assertTrue(all(f["detail"]["action"] for f in problem.exception.failures))
+        self.assertEqual(after,before)
+        self.assertEqual(successor.call([after]),(successor.open,0))
+        print("F12_SUCCESSOR_PG17 failures=2 rollback=identical enqueues=0",flush=True)
         first=Receiver(command,"first")
         first.repo="fixture/recovery"; first.branch="fixture-branch"
         first.pr_number=int(uuid.uuid4().int % 1_000_000)+1

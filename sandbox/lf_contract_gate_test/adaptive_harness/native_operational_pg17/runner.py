@@ -2127,8 +2127,13 @@ def resolve_consumed_successor(receiver, eid, settled, steps):
         e=rb.get("execution",{}); o=rb.get("offer",{})
         require(e.get("execution_id")==eid and e.get("effect_authority") is False,
                 "NATIVE_SUCCESSOR_CANONICAL_READBACK_INVALID")
-        require(e.get("cursor_step")==expected,"NATIVE_SUCCESSOR_CANONICAL_CURSOR_MISMATCH")
-        require(e.get("lease",{}).get("held") is False,"NATIVE_SUCCESSOR_PREVIOUS_LEASE_HELD")
+        helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
+        report=runpy.run_path(str(helper))["ValidationReport"](name="native-successor")
+        report.check("cursor",e.get("cursor_step")==expected,"NATIVE_SUCCESSOR_CANONICAL_CURSOR_MISMATCH",
+                     {"action":"Reconcile the canonical cursor with the next step of the consumed receipt."})
+        report.check("lease",e.get("lease",{}).get("held") is False,"NATIVE_SUCCESSOR_PREVIOUS_LEASE_HELD",
+                     {"action":"Verify release of the previous lease before resuming the successor."})
+        report.raise_if_failed()
         return e,o
     e,o=verify(read())
     if expected is None:
@@ -2895,6 +2900,8 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         # S · owner question checkpoint. Verified after native_resume_candidate.patch.
         "2141e8015d363db6d80f0adce86c91e7101bb5f504e9e67739ec5f6eca763be4": (2162, 2207),
         "4dacff34264b8c55e726c5fb507e41a64bfcd38eba6a2a74d72760336b7d1172": (2163, 2208),
+        # R2 A: frames verified after native_resume_candidate.patch.
+        "749a261ff876ac45328e0ea646b6f129afefad44a83a5cb67a21396008848183": (2180, 2225),
         "013c7731e8724ff2a8cbad4304968b352302693f81cf973034b01e09b9dfe803": (2145, 2190),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
