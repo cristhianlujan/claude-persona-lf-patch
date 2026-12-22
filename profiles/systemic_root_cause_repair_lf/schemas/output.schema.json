@@ -4830,6 +4830,16 @@
       },
       "then": {
         "properties": {
+          "causal_chain": {
+            "minItems": 1,
+            "contains": {
+              "properties": {
+                "status": {"enum": ["OBSERVED", "ESTABLISHED"]},
+                "evidence_refs": {"minItems": 1}
+              },
+              "required": ["status", "evidence_refs"]
+            }
+          },
           "selected_alternative": {
             "type": "null"
           },
