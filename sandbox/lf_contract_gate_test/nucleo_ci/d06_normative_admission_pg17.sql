@@ -81,7 +81,7 @@ BEGIN
    jsonb_build_object('kind','RULE_PACKAGE','key','GLOBAL','sha256',pkg->>'hash')));
 END $old$;
 INSERT INTO public.lf_operation_execution SELECT id,'P','IN_PROGRESS',jsonb_build_object('orchestrator_execution_id','orch','plan_digest',repeat('d',64),'capability_code','FACT') FROM unnest(ARRAY['old','new','cross','fail','legacy']) id;
-INSERT INTO public.lf_execution_pins_v1(execution_id,pin_kind,pin_sha256) VALUES('old','OPERATION_REVISION','immutable');
+INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_sha256) VALUES('old','OPERATION_REVISION','immutable');
 INSERT INTO public.lf_capability_current VALUES('FACT',1,repeat('1',64)),('EVIDENCE_LEDGER',1,repeat('2',64));
 INSERT INTO private.lf_evidence_resolver_registry_v1 VALUES(true,'TRUSTED_PROVIDER_BOUND','readback');
 INSERT INTO private.lf_orchestrator_dispatch_receipts_v1(orchestrator_execution_id,consumer_execution_id,plan_digest,capability_code,dispatch_scope)

@@ -1,0 +1,206 @@
+{
+  "review_id": "PORTAL-EJEMPLO-VENCIMIENTO-90-DIAS",
+  "business": "LF",
+  "effect": "READ_ONLY",
+  "as_of": "2026-12-22",
+  "fixture_note": "Caso ficticio construido para pruebas. Nombres, códigos, conteos y estados son de ejemplo; no describen un sistema en uso.",
+  "relations": [
+    {
+      "name": "lf_ops.equipos_ejemplo",
+      "source_ref": "pg_catalog/lf_ops.equipos_ejemplo",
+      "columns": {
+        "trusted_device_id": {
+          "nullable": false
+        },
+        "company_id": {
+          "nullable": false
+        },
+        "user_id": {
+          "nullable": false
+        },
+        "validated_at": {
+          "nullable": false
+        },
+        "expires_at": {
+          "nullable": false
+        },
+        "last_used_at": {
+          "nullable": true
+        },
+        "revoked_at": {
+          "nullable": true
+        },
+        "revoked_by_user_id": {
+          "nullable": true
+        }
+      },
+      "unique_keys": [
+        [
+          "trusted_device_id"
+        ]
+      ],
+      "foreign_keys": [],
+      "business": "LF"
+    },
+    {
+      "name": "lf_ops.empresas",
+      "source_ref": "pg_catalog/lf_ops.empresas",
+      "columns": {
+        "company_id": {
+          "nullable": false
+        },
+        "company_code": {
+          "nullable": false
+        },
+        "timezone": {
+          "nullable": false
+        },
+        "duracion_equipo_dias": {
+          "nullable": false
+        }
+      },
+      "unique_keys": [
+        [
+          "company_id"
+        ],
+        [
+          "company_code"
+        ]
+      ],
+      "foreign_keys": [],
+      "business": "LF"
+    }
+  ],
+  "changes": [
+    {
+      "relation": "lf_ops.equipos_ejemplo",
+      "action": "ADD_CHECK",
+      "columns": [
+        "validated_at",
+        "expires_at"
+      ],
+      "detail": "El vencimiento no supera 90 días desde la validación",
+      "reversal": "Retirar la condición; no cambia filas"
+    }
+  ],
+  "row_facts": [
+    {
+      "relation": "lf_ops.equipos_ejemplo",
+      "kind": "FAILS_ADD_CHECK",
+      "columns": [
+        "validated_at",
+        "expires_at"
+      ],
+      "affected": 0,
+      "total": 0
+    }
+  ],
+  "dependents": [],
+  "consumers_checked": [
+    "DATABASE"
+  ],
+  "events": [
+    {
+      "code": "EJ_INGRESO_CORRECTO",
+      "status": "CANDIDATO",
+      "parameters": [
+        "action",
+        "event",
+        "module_code",
+        "screen_code",
+        "status"
+      ],
+      "source_ref": "lf_ops.analytics_eventos_definicion/EJ_INGRESO_CORRECTO",
+      "business": "LF"
+    },
+    {
+      "code": "EJEMPLO_LOGIN_FAILED",
+      "status": "CANDIDATO",
+      "parameters": [
+        "action",
+        "event",
+        "module_code",
+        "screen_code",
+        "status"
+      ],
+      "source_ref": "lf_ops.analytics_eventos_definicion/EJEMPLO_LOGIN_FAILED",
+      "business": "LF"
+    }
+  ],
+  "metrics": [
+    {
+      "id": "accesos_con_codigo",
+      "definition_ref": null,
+      "events": [
+        "EJ_INGRESO_CORRECTO"
+      ],
+      "needs": [
+        "second_factor_requested"
+      ]
+    }
+  ],
+  "access": [
+    {
+      "subject": "anon",
+      "relation": "lf_ops.equipos_ejemplo",
+      "action": "SELECT",
+      "source_ref": "pg_catalog/lf_ops.equipos_ejemplo",
+      "schema_usage": false,
+      "granted": false,
+      "is_owner": false,
+      "bypass_rls": false,
+      "rls": true,
+      "force_rls": false,
+      "policies": [
+        {
+          "permissive": true,
+          "allows": "NONE"
+        }
+      ]
+    },
+    {
+      "subject": "authenticated",
+      "relation": "lf_ops.equipos_ejemplo",
+      "action": "SELECT",
+      "source_ref": "pg_catalog/lf_ops.equipos_ejemplo",
+      "schema_usage": true,
+      "granted": false,
+      "is_owner": false,
+      "bypass_rls": false,
+      "rls": true,
+      "force_rls": false,
+      "policies": [
+        {
+          "permissive": true,
+          "allows": "NONE"
+        }
+      ]
+    },
+    {
+      "subject": "service_role",
+      "relation": "lf_ops.equipos_ejemplo",
+      "action": "SELECT",
+      "source_ref": "pg_catalog/lf_ops.equipos_ejemplo",
+      "schema_usage": true,
+      "granted": false,
+      "is_owner": false,
+      "bypass_rls": true,
+      "rls": true,
+      "force_rls": false,
+      "policies": []
+    },
+    {
+      "subject": "postgres",
+      "relation": "lf_ops.equipos_ejemplo",
+      "action": "SELECT",
+      "source_ref": "pg_catalog/lf_ops.equipos_ejemplo",
+      "schema_usage": true,
+      "granted": true,
+      "is_owner": true,
+      "bypass_rls": true,
+      "rls": true,
+      "force_rls": false,
+      "policies": []
+    }
+  ]
+}
