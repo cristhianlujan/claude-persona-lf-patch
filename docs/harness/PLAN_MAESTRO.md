@@ -2,7 +2,7 @@
 
 **Fuente única de verdad** para continuar la construcción desde cualquier chat (Claude o GPT) sin reinterpretar. Este documento manda sobre conversaciones, handoffs y notas sueltas. Si algo de aquí contradice un chat, gana este documento; si está desactualizado, se corrige en un PR antes de seguir.
 
-- Última actualización: 2026-12-21 17:29 Lima (UTC−5).
+- Última actualización: 2026-12-21 19:47 Lima (UTC−5).
 - Estado vivo (qué está en curso hoy): Issue **#6045 "Plan maestro Harness"** (fijado).
 - Repo: `cristhianlujan/claude-persona-lf-patch`. Supabase: proyecto `mhwmirqcgxxukpctffuv`.
 - Anexos en este repo:
@@ -195,6 +195,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 | F/T04 · 07 Aprendizaje D07 | Candidato. Órdenes SQL de CI y paso con receta EKB y delta revalidado. | Verificar PASE y readback posterior al Train con recurrencia real. |
 | F/T04 · Sucesión GATE2 | #6368 publicado. #6369 llegó al contexto y #6370 al modelo. | Mantener pines al continuar. |
 | F/T04 · Contexto de módulo SALY | #6376 publicado. Producto 11/11, 524 BLOCK → 526 DISPATCHED → 534 STEP_REVALIDATED, 9065 DONE. | Verificar recibo EKB de la recuperación por Train. |
+| F/T04 · Contexto de pieza publicitaria SALY | Candidato. UX y UI se detuvieron en context_admission con BLOCK_PRODUCT_CHANNEL_CONTEXT_NOT_RESOLVED (#6427, #6429) porque el lector no reconoce piezas de P5. | Tras Train ejecutar UI con negocio SALY y verificar READY en context_admission. UX requiere además su runtime binding para el paso 50. |
 | F/T04 · Autoridad de esquemas S26 | #6382 confirmó 3/15 y autoridad no resuelta. | Tras Train medir el árbol original y exigir vínculo, prueba y confirmación semántica antes del cierre. |
 | F/T06 · Consolidación 12 | [Inventario](CONSOLIDACION_INVENTARIO.md) #6373 y [lotes 1 y 2](consumo/consolidacion.md) #6399 y #6407 publicados. [Lote 3 INV](consumo/consolidacion_inv_programa.md) candidato | Comprobar todos los fallos de declaración, primer código y reversión sobre admisión PG17. |
 | F/T04 · S · Selector de skills | Candidato. Aplicabilidad por tipo, observación, D06/D07 y espera con plazo. [API e inventario](consumo/selector_skills_s.md). | Revisión del dueño y Train. Verificar EKB y primera recurrencia en el mismo paso. |

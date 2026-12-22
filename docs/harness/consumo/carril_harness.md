@@ -1186,3 +1186,11 @@ ORDER BY 1,2;
 El lector de canal verifica el handoff persistido de solo lectura. Un alcance MODULE con el formato «módulo, fuentes FAMILIA/FAMILIA» resuelve el inventario de candidatas en saly.nucleo_reglas y saly.nucleo_regla_versiones. Para reproducir cada snapshot_sha256 ordenar por código y aplicar SHA-256 UTF-8 a la matriz jsonb de código, estado, versión y hash. Leer las versiones de esa misma huella antes del juicio. La pertenencia al inventario no acredita conformidad, pertenencia a la muestra ni autoridad de cambio.
 
 Ante versión ausente o duplicada reconciliar el origen. Ante deriva recuperar el alcance original. El límite de contexto sigue vigente. Verificar el recibo en lf_eventos y el retorno D06 en el cursor original, sin renovar orden ni plazo.
+
+### Contexto de pieza publicitaria SALY en Producto
+
+El mismo lector resuelve el alcance `PIEZA_PUBLICITARIA` del negocio SALY, solo lectura. `target_hint` lleva el archivo y su huella: «`<archivo>.png, sha256 <64 hex>`», y opcionalmente «`, momento <CÓDIGO>`» con un código de `saly.campaign_moments`. El recibo entrega la huella de la pieza, el logo vigente y cinco fuentes con conteo y `snapshot_sha256`: ficha de empresa, identidad vigente, momentos, reglas comerciales activas y tramos de comisión.
+
+El servidor no guarda la imagen. `artifact_identity` queda como `DECLARED_IN_SEALED_REQUEST_NOT_SERVER_VERIFIED`: quien ejecuta el perfil debe calcular el SHA-256 del archivo que mira y compararlo antes del juicio. `moment_state` conserva `NOT_DECLARED` o `PENDIENTE` cuando el momento falta o no está definido. Leer las fuentes con los lectores indicados antes del juicio. El contexto no aprueba la pieza ni da autoridad de cambio.
+
+Bloqueos: `BLOCK_SALY_AD_PIECE_SCOPE` (formato, ejecución o permiso de efecto), `BLOCK_SALY_AD_PIECE_MOMENT` (código no registrado) y `BLOCK_SALY_AD_PIECE_SOURCE_SET` (lista todas las fuentes ausentes). El límite de contexto sigue vigente.
