@@ -869,7 +869,11 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
 
     def pin(key,payload):
         require_current(receiver,"NATIVE_HEAD_CHANGED")
-        rb=receiver.sql("""WITH ins AS (
+        # Take the execution lock in a separate statement. READ COMMITTED
+        # then sees any pin committed by the previous holder before NOT EXISTS.
+        rb=receiver.sql("""BEGIN ISOLATION LEVEL READ COMMITTED;
+          SELECT FROM public.lf_operation_execution WHERE execution_id=:'eid' FOR UPDATE;
+          WITH ins AS (
           INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
           SELECT e.execution_id,'ARTIFACT',:'key',private.lf_canonical_sha256_v1(:'payload'::jsonb),
             :'payload'::jsonb,p.stage
@@ -883,7 +887,8 @@ def admitted_external_recovery(receiver,eid,init,consumer,incident,adapter,prior
             AND NOT EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 x
                  WHERE x.execution_id=e.execution_id AND x.pin_key=:'key')
           RETURNING pin_sha256,pin_payload)
-          SELECT coalesce((SELECT jsonb_build_object('sha256',pin_sha256,'payload',pin_payload) FROM ins),'{}'::jsonb);""",
+          SELECT coalesce((SELECT jsonb_build_object('sha256',pin_sha256,'payload',pin_payload) FROM ins),'{}'::jsonb);
+          COMMIT;""",
           eid,"",key=key,payload=compact(payload),run_id=receiver.run,
           mandate=compact(mandate),revision=scope["revision"])
         require(rb.get("payload")==payload and re.fullmatch(r"[0-9a-f]{64}",rb.get("sha256","")),
@@ -2879,6 +2884,7 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         "a53726814eb65bf23fdb19184df09fa1ac904471d58ad4d4cf2246ee89c03bef": (2185, 2230),
         # Process Architect #6314 adds 14 lines before the patched receiver.
         "153213234f3e0a2756ed25292cf4698e7321e5c66535d159feb84789c833657c": (2199, 2244),
+        "b6c42bfe18cbb1cbcfa45247954a92829992fe2ab01188ede78da598dfcf75a0": (2156, 2201),
         "013c7731e8724ff2a8cbad4304968b352302693f81cf973034b01e09b9dfe803": (2145, 2190),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
