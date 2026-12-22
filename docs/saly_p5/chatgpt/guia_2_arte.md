@@ -378,6 +378,7 @@ La familia BANDS (foto entre un bloque de texto arriba y otro abajo) no se admit
 Los dos territorios cuentan la misma idea elegida (idea) con dos recursos creativos distintos. En approach empieza con «Recurso: nombre.» y sigue con cómo se ve ese recurso en la foto. Uno puede usar el recurso de la idea; el otro, no. Dos encuadres del mismo recurso no son dos territorios.
 Cambia el recurso, no la idea: los dos conservan su verdad humana y su tono. Si la idea hace sonreír, la foto también; un gesto neutro de alivio la apaga. Si el titular pregunta o deja algo abierto, la foto lo responde de un vistazo y ese objeto o gesto es el foco.
 En image_adds nombra lo que se ve, un objeto o un gesto; el código rechaza una posibilidad, una sensación o una consecuencia sin nada que mirar.
+La escena enseña también, en segundo plano, que lo que faltaba volvió: con el gas, la hornilla encendida o el balón recién puesto. Sin esa señal, una foto feliz no explica para qué sirve el producto.
 
 Contrasta las alternativas por distribución de masa, foco, relación texto-imagen y narrativa, no solo por familia nominal. No repitas una estructura por inercia ni conviertas una composición distinta en obligación.
 
