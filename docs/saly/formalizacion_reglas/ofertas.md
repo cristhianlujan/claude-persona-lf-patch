@@ -1,6 +1,6 @@
 # SALY · Ofertas
 
-Propuesta documental dependiente de [Producto #6611](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6611). Proceso preliminar pendiente de la corrida propia de Procesos. Sin efectos.
+Propuesta documental dependiente de [Producto #6611](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6611). El diagnóstico de Procesos y sus evidencias se detallan al final. Sin efectos.
 
 ## Decisión del dueño y fuentes
 
@@ -148,3 +148,72 @@ select rule_code, statement from saly.commercial_rules where rule_code='MOSTRAR_
 select schedule_label, amount_from, amount_to, commission_pen, includes_igv from saly.commission_tiers order by 1,2;
 select codigo, clave from saly.nucleo_reglas where clave ~* 'oferta|promoci|descuento|beneficio';
 ```
+
+## Procesos · 22/12/2026
+
+[Entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6696) → [Mapa y validación](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6706) → [Solicitud de revisión V3](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6712) → [Recibo de cierre](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/51106198442)
+
+Ejecución `EXEC-PROFILE-GATE2-D52289F5A1CB3F5017711EC8` · 11/11 · COMPLETED · READY. El paso 60 aprobó la validación determinista. SHA-256 del candidato `0c013369ee003d79a9a8728e1139edfedf1a6c701ef487ff00db466399853930`.
+
+Tras la integración de #6716 y la verificación del descriptor CURRENT, la misma ejecución completó la revisión en contexto del paso 70 y el informe del paso 80. El Router confirmó el retorno y el cierre. SHA-256 del recibo terminal `2005e3e3b40ddb64f2e9c4c1de313cbebf538a3eb6b3249bd820577fa05a7f71`.
+
+**Dictamen funcional · RETURN_TO_ORCHESTRATOR**. Faltan responsables y permisos, criterio de segmentación, límites horarios, prioridad o acumulación, costo y aceptación. Devolver al dueño antes de implementar.
+
+### Situación observada
+
+SALY al 22/12/2026. SALY-DEC-011 limita el MVP a adelantos. DEC-049 y RGL-014 delimitan Plus. MOSTRAR_COMISION_CON_IGV y ocho tramos NARANJA de saly.commission_tiers con IGV sustentan la base. La búsqueda por clave en saly.nucleo_reglas devolvió TES-030 y TES-085 sobre descuentos, sin probar promociones. No se acreditó gestión operativa de Ofertas. El paso 40 conserva el módulo sin resolver. Fuente candidata #6645 @f398ca24aa0de813ab17562aa42a505c6198e500 (docs/saly/formalizacion_reglas/ofertas.md), decisión SALY-B del 22/12 a las 03:12 Lima. El lector devolvió AMBIGUOUS_SUBJECT / BLOCK_ASSET_NOT_FOUND. ADELANTO existe, OFERTAS no consta por código en saly.nucleo_nodos. El padre queda por ratificar.
+
+Reusar versión de Producto #6611 y trazas de simulación. Un módulo y dos públicos. OFE-001 a 003 se proponen sin alta.
+
+### Rutas propuestas por fila
+
+La aprobación comercial de una empresa y la elegibilidad de un trabajador se evalúan por separado. Al consultar y antes de confirmar, repetir CORTE con las versiones y el instante de cada evaluación. Si la causa de un cambio no se puede acreditar, detener la propuesta y devolver el caso al responsable.
+
+|Desde|Condición|Destino|Ruta|
+|---|---|---|---|
+|INICIO|Solicitud identificada|ACCESO|Normal|
+|ACCESO|Permiso y versión del MVP acreditados|BORRADOR|Normal|
+|ACCESO|Sin permiso, versión o alcance cierto|DEVOLVER|Excepción|
+|BORRADOR|Fila preparada|TIPO|Normal|
+|TIPO|Comercial empresarial|EMPRESA|Normal|
+|TIPO|Beneficio individual|TRABAJADOR|Normal|
+|TIPO|Público sin identificar o contradictorio|DEVOLVER|Excepción|
+|EMPRESA|Contraste comercial realizado|VALIDAR|Normal|
+|TRABAJADOR|Contraste individual realizado|VALIDAR|Normal|
+|VALIDAR|Todos los controles conformes|REVISION|Normal|
+|VALIDAR|Solo defectos corregibles de la fila, conservar las aprobadas|BORRADOR|Excepción|
+|VALIDAR|Falta decisión, incluso junto a defectos, o coinciden ofertas sin prioridad|DEVOLVER|Excepción|
+|REVISION|Rechazo acreditado con correcciones|BORRADOR|Excepción|
+|REVISION|Aprobada sin publicación|PROPUESTA|Normal|
+|REVISION|Aprobada y publicada por autoridad comprobada|CORTE|Normal|
+|REVISION|Decisión, autoridad o estado inciertos|DEVOLVER|Excepción|
+|CORTE|Requisitos acreditados y cálculo reproducible sin cambio|ELEGIBLE|Normal|
+|CORTE|Inelegibilidad comprobada con base vigente única|BASE|Excepción|
+|CORTE|Diferencia de cálculo no explicada por pérdida de elegibilidad, conflicto, falta de evidencia o interrupción|DEVOLVER|Excepción|
+
+### Controles y recuperación
+
+|Decisión|Comprobación|Si no se puede resolver|
+|---|---|---|
+|ACCESO|Paso 1 de #6645 y DEC-011. Probar alcance, versión y permisos.|DEVOLVER|
+|TIPO|Paso 2 y OFE-001. Verificar público único sin herencia entre empresa y trabajador.|DEVOLVER|
+|VALIDAR|Paso 3 y OFE-001/002/003. Verificar vigencia, convenio, plan, topes de Plus y tarifa sin sumar IGV de nuevo. Escalar cruces no reglados.|DEVOLVER|
+|REVISION|Paso 4. Reconstruir decisión por fila y verificar revisor y publicación por separado.|DEVOLVER|
+|CORTE|Pasos 5 y 6. Comparar corte, condiciones, versiones y cálculo. Si vence, exigir base cierta y nueva conformidad.|DEVOLVER|
+
+Si se interrumpe la revisión o difiere el cálculo, suspender y reconstruir con las mismas versiones, fila y corte. Sin evidencia devolver al responsable sin duplicar ni sustituir decisiones.
+
+### Escenarios propuestos, sin ejecución de negocio
+
+|Caso|Resultado esperado|
+|---|---|
+|Empresa válida y trabajador fuera de segmento y plazo|Conservar aprobación empresarial y ambos motivos de rechazo individual|
+|Trabajador elegible sin oferta empresarial|Evaluar su propio beneficio|
+|Vencimiento comprobado entre consulta y confirmación|Mostrar base verificada y pedir nueva conformidad|
+|Dos beneficios sin prioridad|Escalar sin acumular|
+|Reintento tras timeout manual o automático|Recuperar la misma fila sin duplicar ni presumir aprobación|
+|Plus que eleva el máximo|Observar la fila sin aplicar|
+|Sin asistencia de IA|Mantener controles deterministas y revisión humana|
+|Extremo horario sin convención|Solicitar decisión antes de atribuir vigencia|
+
+Indicadores propuestos para una futura operación autorizada. Medir la proporción de decisiones reconstruibles y contar las filas con elegibilidad contradictoria.
