@@ -2,7 +2,7 @@
 
 Corte 21/12/2026 Lima · main c17912e1ddbef00147592793c0e53fa5103dcae3 (#6368) · Supabase mhwmirqcgxxukpctffuv · [plan §0, 6–8](PLAN_MAESTRO.md) · [#6045](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045).
 
-**Actualización DOCX.** Para consultar versiones se retira el uso del recuento manual de este corte. Consultar el [índice generado](INDEX.md) y su [contrato de lectura](consumo/indice_docx.md). Las filas siguientes conservan la evidencia original.
+**Actualización DOCX.** Para consultar versiones se retira el uso del recuento manual de este corte. Consultar el [índice generado](INDEX.md) y su [contrato de lectura](consumo/indice_docx.md). Las filas siguientes conservan la evidencia original. Para verificar a quién corresponde cada vínculo, consultar [propietarios y procedencia](consumo/docx_propietarios.md).
 
 **Decisión del paso 1.** Conservar producción. No hay retiro acreditado por este estudio. Una coincidencia de código identifica dependencia estática, no tráfico. Se separan sustitutos disponibles, composiciones y destinos pendientes. No se infiere el cierre de E6FDA4B8 ni 70EA06C6 del merge de #6368.
 
