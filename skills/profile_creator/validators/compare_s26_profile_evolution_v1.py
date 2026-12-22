@@ -166,7 +166,22 @@ def compare(trusted_root: Path, slug: str, base_dir: Path, candidate_dir: Path,
     if operational.get("scope_expansion_problems"):
         result["blocking_codes"].append("SCOPE_EXPANSION_DECLARATION_INVALID")
     if operational.get("scope_expansion"):
-        if any(item["status"] != "STRUCTURAL_CHECKS_MET" for item in operational["scope_expansion"]):
+        # measure() selects UPDATE_REQUIRED before SCOPE_EXPANSION_REVIEW_REQUIRED.
+        # A paired repair of the entire existing contract cannot also admit a
+        # new responsibility. Keep its unobserved declaration pending, visible
+        # and outside the score. Never defer a failed or partially measured trial.
+        expansion = operational["scope_expansion"]
+        repaired_existing = (
+            bool(operational["improved_checks"])
+            and operational["candidate_passed"] == operational["checks_total"]
+            and not operational["scope_expansion_unmeasured_existing_cases"]
+            and not operational.get("problems")
+            and not operational.get("scope_expansion_problems")
+            and all(item["status"] == "UNMEASURED" for item in expansion)
+        )
+        if repaired_existing:
+            operational["deferred_scope_expansion"] = [item["case_id"] for item in expansion]
+        elif any(item["status"] != "STRUCTURAL_CHECKS_MET" for item in expansion):
             result["blocking_codes"].append("SCOPE_EXPANSION_CANDIDATE_CHECKS_INCOMPLETE")
         if operational.get("scope_expansion_regression_evidence_missing"):
             result["blocking_codes"].append("SCOPE_EXPANSION_EXISTING_REGRESSION_UNMEASURED")
