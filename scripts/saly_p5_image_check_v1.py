@@ -17,6 +17,9 @@ LARGE_TEXT_PX = 24        # on the phone
 CONTRAST_TEXT, CONTRAST_LARGE = 4.5, 3.0
 MOVED_MAX = 0.08          # of the canvas side, between centres
 SIZE_RANGE = (0.6, 1.6)   # of the planned height or width
+TOGETHER_MAX = 0.12       # the whole piece may slide this much of the height and stay the same composition
+TOGETHER_SPREAD = 0.05
+MARGIN = 0.03             # a little under the 4 % of the plan: this only decides if the slide still has air
 MIN_INK = 0.005           # less ink than this in the box means there is no text there
 FIELDS = ("observed_boxes", "seen_order")
 
@@ -81,6 +84,24 @@ def contrast(image, box):
     return round(_ratio(clear[len(clear) // 2], dark[3 * len(dark) // 4]), 1)
 
 
+def slid_together(zones, observed, scale, canvas):
+    """Pixels that the whole piece moved up or down as one, or 0 when its parts moved apart.
+
+    Real gas image, 22/12/2026: everything sat about 115 px lower, in order and with air, and each part was
+    reported as misplaced. What a person notices is a part that leaves the others.
+    """
+    pairs = [(b, zones[k]["box"]) for k, b in observed.items() if b]
+    if len(pairs) < 4:
+        return 0
+    low = max((b[1] + b[3]) * scale for b, _ in pairs)
+    high = min(b[1] * scale for b, _ in pairs)
+    moves = sorted((b[1] + b[3] / 2) * scale - p[1] - p[3] / 2 for b, p in pairs)
+    shift = moves[len(moves) // 2]
+    apart = sum(abs(m - shift) > TOGETHER_SPREAD * canvas[1] for m in moves)
+    edge = MARGIN * canvas[0]
+    return shift if apart <= 1 and abs(shift) <= TOGETHER_MAX * canvas[1] and high >= edge and low <= canvas[1] - edge else 0
+
+
 def compare(zones, reading_order, response, image_bytes, canvas=(1080, 1350)):
     """Every difference with the plan that a person would notice, with its measure and what to do."""
     from PIL import Image
@@ -88,6 +109,7 @@ def compare(zones, reading_order, response, image_bytes, canvas=(1080, 1350)):
     with Image.open(BytesIO(image_bytes)) as image:
         image.load()
         sx, sy = canvas[0] / image.width, canvas[1] / image.height
+        slid = slid_together(zones, response["observed_boxes"], sy, canvas)
         for name, zone in zones.items():
             seen, plan, label = response["observed_boxes"][name], zone["box"], zone["name"]
             where = f"desde x {plan[0]}, y {plan[1]}, de {plan[2]} × {plan[3]} px"
@@ -95,12 +117,13 @@ def compare(zones, reading_order, response, image_bytes, canvas=(1080, 1350)):
                 found.append({"code": "MISSING:" + name, "finding": f"{label} no aparece.", "action": f"Incluir {label.lower()} {where}."})
                 continue
             b = [seen[0] * sx, seen[1] * sy, seen[2] * sx, seen[3] * sy]
-            moved = max(abs(b[0] + b[2] / 2 - plan[0] - plan[2] / 2) / canvas[0], abs(b[1] + b[3] / 2 - plan[1] - plan[3] / 2) / canvas[1])
+            at = b[1] - slid  # its place among the others
+            moved = max(abs(b[0] + b[2] / 2 - plan[0] - plan[2] / 2) / canvas[0], abs(at + b[3] / 2 - plan[1] - plan[3] / 2) / canvas[1])
             # A text fills only part of its box, so its place is judged by the edge it leans on and by its middle height.
             if zone["kind"] == "text":
                 edge = {"left": b[0] - plan[0], "right": b[0] + b[2] - plan[0] - plan[2]}.get(
                     zone["align"], b[0] + b[2] / 2 - plan[0] - plan[2] / 2)
-                over = max(plan[1] - b[1], b[1] + b[3] - plan[1] - plan[3], 0)
+                over = max(plan[1] - at, at + b[3] - plan[1] - plan[3], 0)
                 moved = max(abs(edge) / canvas[0], over / canvas[1])
                 resized = b[2] > SIZE_RANGE[1] * plan[2] or b[3] > SIZE_RANGE[1] * plan[3]
             else:
