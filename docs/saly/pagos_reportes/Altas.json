@@ -1,0 +1,161 @@
+{
+  "estado": "BORRADOR_DOCUMENTAL_NO_ENVIAR",
+  "contrato_destino": "LF_NUCLEO_RULE_REQUEST_V1",
+  "negocio": "saly",
+  "propuestas": [
+    {
+      "nivel": 1,
+      "pendientes": [
+        "Contrastar equivalencias, códigos y vocabulario, sin reservar identificadores",
+        "Resolver autoridad, tipo de origen y solicitante con la ruta vigente",
+        "Resolver parámetros y captura del hecho antes de enviar"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-PCE-001",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-PCE-001",
+          "clave": "pce_ambito",
+          "familia": "PAGOS_EMPRESA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "PAGOS_EMPRESA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Alcance de pagos de empresa",
+          "descripcion": "Limitar el alcance empresarial a consultar obligaciones e informar pagos de colaboradores. Excluir operaciones bancarias internas.",
+          "efecto": "BLOQUEAR",
+          "autoridad": null,
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "DOCUMENTO",
+            "ref": "HOME-D08",
+            "solicitante": null
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "pce_accion_fuera_de_alcance"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "pce_accion_fuera_de_alcance": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "pce_accion_fuera_de_alcance": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "pce_accion_fuera_de_alcance",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Limitar el alcance empresarial a consultar obligaciones e informar pagos de colaboradores. Excluir operaciones bancarias internas. Verdadero si se incumple. Binding pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "PAGOS_EMPRESA",
+              "hecho": "pce_accion_fuera_de_alcance",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "pendientes": [
+        "Contrastar equivalencias, códigos y vocabulario, sin reservar identificadores",
+        "Resolver autoridad, tipo de origen y solicitante con la ruta vigente",
+        "Resolver parámetros y captura del hecho antes de enviar"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-RPE-001",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-RPE-001",
+          "clave": "rpe_ambito",
+          "familia": "REPORTES_EMPRESA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "REPORTES_EMPRESA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Selección de evidencia por persona y rango",
+          "descripcion": "Solicitar uno o varios DNI de la empresa y ambas fechas. Aplicar el rango al resumen, sin recortar contratos desde afiliación. Consumir TES-084, 085 y 086.",
+          "efecto": "BLOQUEAR",
+          "autoridad": null,
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "DOCUMENTO",
+            "ref": "D-03",
+            "solicitante": null
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "rpe_seleccion_invalida"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "rpe_seleccion_invalida": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "rpe_seleccion_invalida": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "rpe_seleccion_invalida",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Solicitar uno o varios DNI de la empresa y ambas fechas. Aplicar el rango al resumen, sin recortar contratos desde afiliación. Consumir TES-084, 085 y 086. Verdadero si se incumple. Binding pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "REPORTES_EMPRESA",
+              "hecho": "rpe_seleccion_invalida",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
