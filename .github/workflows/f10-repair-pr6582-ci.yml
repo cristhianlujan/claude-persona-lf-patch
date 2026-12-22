@@ -44,7 +44,24 @@ jobs:
           mkdir -p ci-combined/profiles
           cp -R "ci-sandbox/$profile" ci-combined/profiles/
           git diff --no-index --relative -- "ci-base/$profile" "ci-candidate/$profile" >changes.diff || test "$?" = 1
-          git apply -C1 -p2 --directory=ci-combined changes.diff
+          git apply -C1 -p2 --directory=ci-combined --exclude='*/schemas/output.schema.json' changes.diff
+          git apply -C1 -p2 --directory=ci-combined --include='*/schemas/output.schema.json' --ignore-space-change changes.diff
+          python - <<'PY'
+          import json, pathlib
+          def rule(side):
+              obj = json.loads(pathlib.Path('ci-' + side + '/profiles/systemic_root_cause_repair_lf/schemas/output.schema.json').read_text())
+              def walk(o):
+                  if isinstance(o,dict):
+                      if o.get('if',{}).get('properties',{}).get('status',{}).get('const') == 'NO_REPAIR_REQUIRED' and 'causal_chain' in o.get('then',{}).get('properties',{}):
+                          yield o['then']['properties']['causal_chain']
+                      for x in o.values(): yield from walk(x)
+                  elif isinstance(o,list):
+                      for x in o: yield from walk(x)
+              rules=list(walk(obj))
+              assert len(rules)==1
+              return rules[0]
+          assert rule('candidate') == rule('combined')
+          PY
           test "$(grep -c '^diff --git ' changes.diff)" = 6
       - name: Measure temporary composite only
         run: |
