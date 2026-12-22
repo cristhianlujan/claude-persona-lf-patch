@@ -4,7 +4,7 @@ Borrador de análisis del 22/12/2026. Pendiente de PERFIL-PROCESS-ARCHITECT, G05
 
 ## AS-IS y fuentes
 
-CMO-007/009 describen plantillas masivas. No hay evidencia de obligatoriedad equivalente en alta individual. CONF-02 sin texto localizado.
+CMO-007/009 describen plantillas masivas. No hay evidencia de obligatoriedad equivalente en alta individual. [Antecedente #6329](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6329) cita CONF-02 junto con otras fuentes para identidad, exclusividad y corrección de DNI. Sin texto primario aislado de CONF-02. No trasladar estados intermedios del antecedente ni asumir que el máximo de correo B2C aplica a B2B.
 
 Lectura de saly.nucleo_regla_versiones por código y versión. Reutilizar estas referencias sin recrearlas.
 
@@ -92,7 +92,18 @@ Por diseñar o localizar en el inventario B2B — Formulario de alta con coincid
 
 Campos del formulario individual. Ejemplo: extranjero sin CCI, obligatorio en CMO-009 solo para la plantilla masiva. Mientras esté indefinido aplica rechazo con motivos.
 
+## Vacíos agrupados del frente
+
+- Alta individual — nuevo válido → aprobar alta | baja sin autorización y rechazo sin resolver → rechazar por ambos motivos | activo existente → evitar duplicado
+- Mantenimiento y reactivación — correo válido sin cambio de situación → aprobar | DNI incorrecto → baja y alta correcta | edición que reactiva y altera DNI → devolver ambos motivos
+- Baja individual — sin abono → cancelar y notificar | abonado → conservar deuda | abono menor → completar diferencia sin nuevo adelanto | falta fecha y estado de abono → ambos motivos
+- Baja masiva — baja autorizada + actualización en cualquier orden → prevalece baja | lote validado por otro rol → aprobación | OPERADOR_INTEGRAL → no derivar por esa causa
+- Búsqueda — consulta autorizada → lectura sin cambio | consulta que reactiva → rechazo | ámbito no acreditado → rechazo sin exponer datos
+
+Fuentes por recuperar — texto primario de CONF-02 y HOME-D07. Ejemplos de impacto: validación de contacto en alta y visibilidad del inicio tras baja. No se atribuyen decisiones sin evidencia.
+
 ## Autoauditoría y aprendizaje pendiente de EKB
 
+- Incidente de transporte — intento inicial de clonación local fallido. La ruta nativa exige usar directamente el conector GitHub. Se recuperó la fuente por conector sin reintentar Git local.
 - Error a evitar — atribuir ejecución a una referencia de diseño. Corregir contrastando versión, estado y evidencia de consumo.
 - Práctica — conservar las versiones citadas al evaluar alta individual y separar la evidencia actual del proceso propuesto.
