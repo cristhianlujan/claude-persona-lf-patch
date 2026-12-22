@@ -1,0 +1,3414 @@
+{
+  "estado": "BORRADOR_DOCUMENTAL_NO_ENVIAR",
+  "contrato_destino": "LF_NUCLEO_RULE_REQUEST_V1",
+  "negocio": "saly",
+  "autoridades_para_primera_fila_si_faltan": [
+    {
+      "codigo": "CMO-DEC-20261201",
+      "tipo": "DECISION_DUENO",
+      "descripcion": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial"
+    }
+  ],
+  "propuestas": [
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [
+        "SALY-ONB-004",
+        "SALY-ONB-028"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "Releer la huella con la puerta autorizada antes de proponer."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-004",
+        "expected_version": 1,
+        "expected_hash": "ad184b625b982a5630b4760e100f57ecc1f6991a8f8f9cd7eeddc84d4d4fe30c",
+        "payload": {
+          "tipo": "REVISION",
+          "codigo": "SALY-CMO-004",
+          "clave": "cmo_dni_inmutable",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "DNI y propiedad de campos",
+          "descripcion": "CMO no modifica tipo/número documental, nombres, apellidos, nacimiento, contacto validado ni datos bancarios del colaborador. La empresa mantiene exclusivamente campos laborales y económicos autorizados por esquema versionado; en discrepancia consume ONB-004/028 y conserva historial. Bloquear cualquier intento de alterar los campos excluidos. Binding pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_4_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_4_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_4_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ],
+          "version_anterior": 1,
+          "hash_anterior": "fac023cd0a6cfc0d69e4707a4090a5c63c1919ee22b5f4748a0566f8460e2564",
+          "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_4_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-004. CMO no modifica tipo/número documental, nombres, apellidos, nacimiento, contacto validado ni datos bancarios del colaborador. La empresa mantiene exclusivamente campos laborales y económicos autorizados por esquema versionado; en discrepancia consume ONB-004/028 y conserva historial. Bloquear cualquier intento de alterar los campos excluidos. Binding pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_4_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [
+        "SALY-ONB-004",
+        "SALY-ONB-028"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "Recuperar ficha completa, AST y pruebas del registro y revalidar el delta. No sustituirlos por texto.",
+        "Releer la huella con la puerta autorizada antes de proponer."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-005",
+        "expected_version": 1,
+        "expected_hash": "2ef755d51dd8410f271aa9bf95a5676881d918eaa37d6205ff292aaf3602eacf",
+        "payload": {
+          "tipo": "REVISION",
+          "codigo": "SALY-CMO-005",
+          "version_anterior": 1,
+          "hash_anterior": "0ed1f1c807c6f335bbc8365de4e7e8b078e4dee16d2cf82b4d4a496428f47b0f",
+          "descripcion": "No corregir DNI reescribiendo identidad. Discrepancia bloquea esa fila y activa corrección autorizada RRHH/ONB. Baja por ruta propia confirmada; cierre contractual fecha efectiva y preservación de historial. Alta nueva con documento correcto, elegibilidad y aprobación de RRHH/CHECKER, sin transferir contrato, saldo o deuda. Adelanto ya abonado permanece conciliable conforme D-04/TES-067; excepción TES-087/088 sólo Tesorería, no activar por CMO. Si estado/obligación/corrección no acreditados, mantener sin impacto/derivar. No cancelar ni condonar deuda por carga."
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "Recuperar ficha completa, AST y pruebas del registro y revalidar el delta. No sustituirlos por texto.",
+        "Releer la huella con la puerta autorizada antes de proponer."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-011",
+        "expected_version": 1,
+        "expected_hash": "38f216b310382968d3f6dc8ed502b99256a5b50d4c93f70619326886761d16e9",
+        "payload": {
+          "tipo": "REVISION",
+          "codigo": "SALY-CMO-011",
+          "version_anterior": 1,
+          "hash_anterior": "7a69c1d4f29b2f03fe245cdec6e939ece89e44e50d80207b207871fbfbdad876",
+          "descripcion": "Conservar opción de género M/F opcional del modelo 2 según CMO-011 v1. Vacío no causa rechazo por sí solo. No exigir, derivar ni inferir género por documento/nombre; no alterar identidad verificada. Si el esquema autorizado de empresa/ONB no contempla campo, no solicitarlo; no ampliar lista ni finalidad sin autoridad. El dato opcional no habilita una transacción."
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [
+        "SALY-ONB-018",
+        "SALY-ONB-028"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "Recuperar ficha completa, AST y pruebas del registro y revalidar el delta. No sustituirlos por texto.",
+        "Releer la huella con la puerta autorizada antes de proponer."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-013",
+        "expected_version": 1,
+        "expected_hash": "02bfc200f30a76ad9d707fc76ca90e2b164e693723c2e58aab4dc929e8eb87de",
+        "payload": {
+          "tipo": "REVISION",
+          "codigo": "SALY-CMO-013",
+          "version_anterior": 1,
+          "hash_anterior": "07c946b67ac2669cab17580eb2f137bbd66ebd60a46ed97e85d06a820e41c7db",
+          "descripcion": "DNI admitido en modelo de excepciones cumple todos los controles de destino ONB, sin exenciones ni duplicación de biometría. Si una evidencia previa no permite resolver procedencia, suspender la fila y consumir la autoridad ONB. Binding pendiente."
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "Releer la huella con la puerta autorizada antes de proponer."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-025",
+        "expected_version": 1,
+        "expected_hash": "ff8fa160eddefd5eb8c0477e6015fa03c6897aedb237507dd014478671f4bc6b",
+        "payload": {
+          "tipo": "REVISION",
+          "codigo": "SALY-CMO-025",
+          "clave": "cmo_meta_archivo",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "DEFINICION",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Meta configurable de archivo",
+          "descripcion": "Meta inicial de 10000 empleados por archivo mediante CARGA_MASIVA.FILE_MAX_ROWS; reducir a 5000 o 3000 si pruebas reales lo justifican. No confundir archivo con sublote. Valores iniciales no son SLA certificado. Binding runtime pendiente.",
+          "efecto": "DEFINIR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_25_definicion_conforme"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "VALOR_TIPICO",
+              "entrada": {
+                "cmo_cierre_25_definicion_conforme": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "VALOR_BORDE",
+              "entrada": {
+                "cmo_cierre_25_definicion_conforme": false
+              },
+              "esperado": false
+            }
+          ],
+          "version_anterior": 1,
+          "hash_anterior": "1392e2af00b13cc5262669fe002236db8bf6abe45c7ef4343e6a8a769713fbc2",
+          "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_25_definicion_conforme",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-025. Meta inicial de 10000 empleados por archivo mediante CARGA_MASIVA.FILE_MAX_ROWS; reducir a 5000 o 3000 si pruebas reales lo justifican. No confundir archivo con sublote. Valores iniciales no son SLA certificado. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_25_definicion_conforme",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-028",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-028",
+          "clave": "cmo_cierre_28",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Auditoría cambio de flujo",
+          "descripcion": "Registrar flujo anterior y nuevo, solicitante/autorizador, fecha/hora de ambos eventos, estado y nombres de campos agregados o eliminados sin valores en auditoría; preservar trazabilidad e historial. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_28_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_28_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_28_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_28_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-028. Registrar flujo anterior y nuevo, solicitante/autorizador, fecha/hora de ambos eventos, estado y nombres de campos agregados o eliminados sin valores en auditoría; preservar trazabilidad e historial. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_28_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [
+        "SALY-ONB-004",
+        "SALY-ONB-028"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-031",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-031",
+          "clave": "cmo_cierre_31",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Contacto inicial sin exposición",
+          "descripcion": "Correo y celular de empresa son datos iniciales para Onboarding, no mostrar ni precargar en registro. Correo personal o corporativo sin distinción. Colaborador ingresa y valida contacto elegido; prevalece contacto validado. Cambios y discrepancias consumen ONB-004/028, no duplicar OTP. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_31_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_31_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_31_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_31_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-031. Correo y celular de empresa son datos iniciales para Onboarding, no mostrar ni precargar en registro. Correo personal o corporativo sin distinción. Colaborador ingresa y valida contacto elegido; prevalece contacto validado. Cambios y discrepancias consumen ONB-004/028, no duplicar OTP. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_31_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-033",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-033",
+          "clave": "cmo_cierre_33",
+          "familia": "AUTORIZACIONES_EMPRESAS",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "EMPRESAS",
+          "modo": "HEREDA",
+          "dueno": "PRODUCTO",
+          "titulo": "Alerta transversal de vencimientos CHECKER",
+          "descripcion": "Mostrar banner no descartable a CHECKER vigente de empresa propia mientras existan solicitudes PENDIENTES DE AUTORIZACIÓN de su empresa: total, próximas a vencer, tiempo hasta vencimiento más cercano, acceso a bandeja ordenada; umbrales iniciales configurables 24h/6h. Al vencer notificar y exigir nueva carga; no reactivar expirada. No extender TES-094 ni exponer otra empresa. Binding pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_33_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_33_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_33_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_33_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-033. Mostrar banner no descartable a CHECKER vigente de empresa propia mientras existan solicitudes PENDIENTES DE AUTORIZACIÓN de su empresa: total, próximas a vencer, tiempo hasta vencimiento más cercano, acceso a bandeja ordenada; umbrales iniciales configurables 24h/6h. Al vencer notificar y exigir nueva carga; no reactivar expirada. No extender TES-094 ni exponer otra empresa. Binding pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "AUTORIZACIONES_EMPRESAS",
+              "hecho": "cmo_cierre_33_incumplimiento",
+              "origen": "CURADO"
+            }
+          ],
+          "familias": [
+            {
+              "codigo": "AUTORIZACIONES_EMPRESAS",
+              "dominio": "NEGOCIO",
+              "origen": "NUEVA",
+              "descripcion": "Alertas transversales del portal B2B",
+              "estado": "ACTIVA",
+              "tipo": "NEGOCIO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-036",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-036",
+          "clave": "cmo_cierre_36",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Instrucciones por columna",
+          "descripcion": "Cada cabecera Excel incluye comentario explicativo de campo, obligatoriedad, formato y restricciones aplicables; distinguir campos obligatorios y opcionales. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_36_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_36_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_36_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_36_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-036. Cada cabecera Excel incluye comentario explicativo de campo, obligatoriedad, formato y restricciones aplicables; distinguir campos obligatorios y opcionales. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_36_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-038",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-038",
+          "clave": "cmo_cierre_38",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "DEFINICION",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Plantilla dinámica homologada al motor",
+          "descripcion": "Consumir catálogo empresarial versionado y hash RGL-012. Para base salarial, existen ocho combinaciones CONF-03/03A: porcentaje general o individual solo; monto general o individual solo; porcentaje general/individual combinado con monto general/individual. SUELDO si existe porcentaje; PORCENTAJE sólo si individual; MONTO_MAXIMO sólo si individual. Curvas LINEAR/STEPS/INSTANT no agregan columnas. Aplicar tope más restrictivo por RGL-002, no duplicar motor. VARIABLE_UPLOAD por empleado/ciclo es canal periódico aparte RGL-009; correcciones RGL-010. Sin modalidad, catálogo o versión exacta no emitir esquema definitivo. Binding pendiente.",
+          "efecto": "DEFINIR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_38_definicion_conforme"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "VALOR_TIPICO",
+              "entrada": {
+                "cmo_cierre_38_definicion_conforme": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "VALOR_BORDE",
+              "entrada": {
+                "cmo_cierre_38_definicion_conforme": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_38_definicion_conforme",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-038. Consumir catálogo empresarial versionado y hash RGL-012. Para base salarial, existen ocho combinaciones CONF-03/03A: porcentaje general o individual solo; monto general o individual solo; porcentaje general/individual combinado con monto general/individual. SUELDO si existe porcentaje; PORCENTAJE sólo si individual; MONTO_MAXIMO sólo si individual. Curvas LINEAR/STEPS/INSTANT no agregan columnas. Aplicar tope más restrictivo por RGL-002, no duplicar motor. VARIABLE_UPLOAD por empleado/ciclo es canal periódico aparte RGL-009; correcciones RGL-010. Sin modalidad, catálogo o versión exacta no emitir esquema definitivo. Binding pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_38_definicion_conforme",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-039",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-039",
+          "clave": "cmo_cierre_39",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Errores de recepción",
+          "descripcion": "Mostrar error comprensible por formato no admitido, archivo vacío, dañado, límite excedido, modelo incorrecto, conexión interrumpida o fallo servidor; ofrecer reintento cuando proceda. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_39_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_39_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_39_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_39_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-039. Mostrar error comprensible por formato no admitido, archivo vacío, dañado, límite excedido, modelo incorrecto, conexión interrumpida o fallo servidor; ofrecer reintento cuando proceda. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_39_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-043",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-043",
+          "clave": "cmo_cierre_43",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Validación de contacto",
+          "descripcion": "Acumular errores de contacto. Contacto inicial personal o corporativo: sintaxis central, máximo 100 caracteres en B2B conforme conformidad del dueño, compartiendo parámetro con B2C por enlace explícito, sin duplicación. Celular país seleccionado explícitamente y habilitado por catálogo; referencia inicial PE +51 con nacional 9 dígitos iniciados en 9. No país por defecto, no inferir por nacionalidad; otros países sin fila autorizada HOLD sólo esa fila. No OTP en CMO ni sobreescritura de contacto validado; formato no acredita titularidad. Sin catálogo/binding, rechazar la fila con todos los motivos, sin efecto.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_43_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_43_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_43_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_43_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-043. Acumular errores de contacto. Contacto inicial personal o corporativo: sintaxis central, máximo 100 caracteres en B2B conforme conformidad del dueño, compartiendo parámetro con B2C por enlace explícito, sin duplicación. Celular país seleccionado explícitamente y habilitado por catálogo; referencia inicial PE +51 con nacional 9 dígitos iniciados en 9. No país por defecto, no inferir por nacionalidad; otros países sin fila autorizada HOLD sólo esa fila. No OTP en CMO ni sobreescritura de contacto validado; formato no acredita titularidad. Sin catálogo/binding, rechazar la fila con todos los motivos, sin efecto."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_43_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-045",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-045",
+          "clave": "cmo_cierre_45",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Duplicados intrarchivo",
+          "descripcion": "Rechazar todas las ocurrencias repetidas. Detectar documentos repetidos dentro del Excel en ámbito de empresa y tipo documental; rechazar todas las filas duplicadas, continuar con independientes. No sobrescribir por orden arbitrario. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_45_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_45_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_45_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_45_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-045. Rechazar todas las ocurrencias repetidas. Detectar documentos repetidos dentro del Excel en ámbito de empresa y tipo documental; rechazar todas las filas duplicadas, continuar con independientes. No sobrescribir por orden arbitrario. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_45_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-047",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-047",
+          "clave": "cmo_cierre_47",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Resumen de validación",
+          "descripcion": "Recibidas = aprobadas + rechazadas. Aprobadas = altas + actualizaciones + sin cambios. Confirmar solo altas y actualizaciones autorizables. Contar cada rechazo una vez, aunque acumule motivos. Sin ejecutables no hay solicitud.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_47_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_47_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_47_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_47_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-047. Recibidas = aprobadas + rechazadas. Aprobadas = altas + actualizaciones + sin cambios. Confirmar solo altas y actualizaciones autorizables. Contar cada rechazo una vez, aunque acumule motivos. Sin ejecutables no hay solicitud."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_47_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-048",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-048",
+          "clave": "cmo_cierre_48",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Reporte de errores Excel",
+          "descripcion": "Exportar todos los motivos de cada fila rechazada. Permitir descargar reporte con fila, campo, motivo y descripción del error, incluyendo todos los motivos por registro, sujeto a permisos de empresa. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_48_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_48_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_48_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_48_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-048. Exportar todos los motivos de cada fila rechazada. Permitir descargar reporte con fila, campo, motivo y descripción del error, incluyendo todos los motivos por registro, sujeto a permisos de empresa. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_48_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-051",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-051",
+          "clave": "cmo_cierre_51",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Detalle para autorización",
+          "descripcion": "Mostrar a CHECKER autorizado detalle y resumen de solicitud antes de aprobar o rechazar; proteger alcance de empresa. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_51_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_51_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_51_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_51_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-051. Mostrar a CHECKER autorizado detalle y resumen de solicitud antes de aprobar o rechazar; proteger alcance de empresa. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_51_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-052",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-052",
+          "clave": "cmo_cierre_52",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Notificación al solicitante",
+          "descripcion": "Notificar al solicitante resultado de autorización, rechazo o expiración de su carga. Canal concreto sujeto a configuración autorizada. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_52_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_52_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_52_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_52_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-052. Notificar al solicitante resultado de autorización, rechazo o expiración de su carga. Canal concreto sujeto a configuración autorizada. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_52_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-054",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-054",
+          "clave": "cmo_cierre_54",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Estados y progreso",
+          "descripcion": "Progreso del lote separado del resultado de cada fila. Estado/avance se deriva de eventos y totales persistidos: Validando, Pendiente, Procesando, Completada, Completada con observaciones, Fallida, Rechazada, Expirada y Cancelada. Mantener no terminal si quedan elegibles sin resultado o con recibo incierto; exponer causa/acción de reconciliación técnica sin inventar nuevo estado de interfaz ni falso progreso. Cerrar sólo al reconciliar todos los elegibles; no repetir éxito. No mostrar sublotes internos. Binding pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_54_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_54_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_54_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_54_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-054. Progreso del lote separado del resultado de cada fila. Estado/avance se deriva de eventos y totales persistidos: Validando, Pendiente, Procesando, Completada, Completada con observaciones, Fallida, Rechazada, Expirada y Cancelada. Mantener no terminal si quedan elegibles sin resultado o con recibo incierto; exponer causa/acción de reconciliación técnica sin inventar nuevo estado de interfaz ni falso progreso. Cerrar sólo al reconciliar todos los elegibles; no repetir éxito. No mostrar sublotes internos. Binding pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_54_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-055",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-055",
+          "clave": "cmo_cierre_55",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Historial y filtros",
+          "descripcion": "Listar todas las cargas propias autorizadas a consultar, con ID, fecha/hora, modelo, usuario, estado y totales; filtros fecha, estado, modelo y usuario; paginación configurable. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_55_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_55_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_55_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_55_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-055. Listar todas las cargas propias autorizadas a consultar, con ID, fecha/hora, modelo, usuario, estado y totales; filtros fecha, estado, modelo y usuario; paginación configurable. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_55_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-056",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-056",
+          "clave": "cmo_cierre_56",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Detalle y auditoría de historial",
+          "descripcion": "Detalle e historial concilian por carga: recibidas, altas/actualizaciones elegibles, sin cambios, rechazadas con todos los motivos, derivaciones como subconjunto de rechazadas, éxitos aplicados, fallos confirmados y pendientes de reconciliación; conservar actor, autorización, versión y referencias de resultado/eventos. Diferenciar rechazo inicial de resultado de procesamiento para evitar doble conteo. No borrar historial por operaciones del portal, respetar retención/empresa autorizada. Binding pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_56_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_56_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_56_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_56_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-056. Detalle e historial concilian por carga: recibidas, altas/actualizaciones elegibles, sin cambios, rechazadas con todos los motivos, derivaciones como subconjunto de rechazadas, éxitos aplicados, fallos confirmados y pendientes de reconciliación; conservar actor, autorización, versión y referencias de resultado/eventos. Diferenciar rechazo inicial de resultado de procesamiento para evitar doble conteo. No borrar historial por operaciones del portal, respetar retención/empresa autorizada. Binding pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_56_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-057",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-057",
+          "clave": "cmo_cierre_57",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Descargas de historial",
+          "descripcion": "Permitir descargar archivo original y reporte de errores de cargas propias según permisos y retención; no exponer archivos de otra empresa. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_57_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_57_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_57_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_57_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-057. Permitir descargar archivo original y reporte de errores de cargas propias según permisos y retención; no exponer archivos de otra empresa. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_57_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 1,
+      "prerrequisitos_por_revisar": [
+        "SALY-ONB-028"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "AST histórico solo cubre vínculo activo. Incorporar baja temporal y revalidación de concurrencia antes de enviar."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-058",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-058",
+          "clave": "saly_vinculo_laboral_activo_unico",
+          "familia": "VINCULO_LABORAL",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "EMPRESAS",
+          "modo": "HEREDA",
+          "dueno": "PRODUCTO",
+          "titulo": "Exclusividad de vínculo laboral activo",
+          "descripcion": "Otra empresa activa o baja temporal excluyente impide el alta. Exclusividad de una persona con un vínculo laboral excluyente en SALY, incluso baja temporal; no inferir que la temporal libera el vínculo. Bloquear alta/activación en otra empresa, rechazar sólo fila afectada y no revelar empresa ajena. Mismo vínculo activo permite actualización de campos autorizados; baja definitiva exige ONB y validaciones. Identidad/estado indeterminado suspende. Revalidar antes del impacto y exigir reserva atómica y evidencia de exclusividad en BD (no afirmar implementada). Conservar historial laboral/financiero, aplicar a alta masiva/individual/reactivación; login consume resolución de vínculo único. Binding pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, 01/12/2026 Lima: decisión explícita del dueño, una empresa activa por persona, y conformidad de controles de exclusividad",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "y",
+            "izq": {
+              "op": "=",
+              "izq": {
+                "hecho": "cmo_058_intenta_alta_o_activacion"
+              },
+              "der": {
+                "lit": true
+              }
+            },
+            "der": {
+              "op": "=",
+              "izq": {
+                "hecho": "cmo_058_otro_vinculo_activo"
+              },
+              "der": {
+                "lit": true
+              }
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_058_intenta_alta_o_activacion": true,
+                "cmo_058_otro_vinculo_activo": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_058_intenta_alta_o_activacion": true,
+                "cmo_058_otro_vinculo_activo": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_058_intenta_alta_o_activacion",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "La operación intenta incorporar o activar a una persona en una empresa SALY; incluye alta masiva, individual y reactivación. Binding runtime pendiente."
+            },
+            {
+              "codigo": "cmo_058_otro_vinculo_activo",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "La identidad de la persona, resuelta por tipo y número de documento normalizados y correspondencias acreditadas, mantiene vínculo laboral ACTIVO con otra empresa SALY; independiente de habilitación transaccional. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "VINCULO_LABORAL",
+              "hecho": "cmo_058_intenta_alta_o_activacion",
+              "origen": "CURADO"
+            },
+            {
+              "familia": "VINCULO_LABORAL",
+              "hecho": "cmo_058_otro_vinculo_activo",
+              "origen": "CURADO"
+            }
+          ],
+          "familias": [
+            {
+              "codigo": "VINCULO_LABORAL",
+              "dominio": "NEGOCIO",
+              "origen": "NUEVA",
+              "descripcion": "Exclusividad del vínculo laboral activo en portal Empresas",
+              "estado": "ACTIVA",
+              "tipo": "NEGOCIO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 2,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-011",
+        "SALY-CMO-012",
+        "SALY-CMO-038",
+        "SALY-ONB-018"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "Releer la huella con la puerta autorizada antes de proponer."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-009",
+        "expected_version": 1,
+        "expected_hash": "eee8726c4b3d46c6d81085d4132326a45633599732a80958a6c770bb2abb893d",
+        "payload": {
+          "tipo": "REVISION",
+          "codigo": "SALY-CMO-009",
+          "clave": "cmo_extranjero_campos",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "DEFINICION",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Modelo extranjero y excepciones, esquema dinámico",
+          "descripcion": "Modelo 2: documento tipo/número, correo, celular, fecha inicio planilla; código empleado opcional; columnas económicas exclusivamente por modalidad versionada CMO-038. No pedir banco/cuenta/CCI ni nombres, apellidos o fecha nacimiento como datos de empresa: se obtienen en ONB de fuente de identidad autorizada. Género opcional conforme CMO-011, no vinculante para identidad, sujeto a permisos y no sobreescribe dato autorizado. No asumir extracción/precedencia extranjera; si falta fuente o esquema vigente, bloquear rama dependiente y conservar evidencia de la validación. No repetir biometría en carga.",
+          "efecto": "DEFINIR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_9_definicion_conforme"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "VALOR_TIPICO",
+              "entrada": {
+                "cmo_cierre_9_definicion_conforme": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "VALOR_BORDE",
+              "entrada": {
+                "cmo_cierre_9_definicion_conforme": false
+              },
+              "esperado": false
+            }
+          ],
+          "version_anterior": 1,
+          "hash_anterior": "2b5e681b3f377a435466a5be01f3b558eef88818205881b406e505ddf394c2fc",
+          "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_9_definicion_conforme",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-009. Modelo 2: documento tipo/número, correo, celular, fecha inicio planilla; código empleado opcional; columnas económicas exclusivamente por modalidad versionada CMO-038. No pedir banco/cuenta/CCI ni nombres, apellidos o fecha nacimiento como datos de empresa: se obtienen en ONB de fuente de identidad autorizada. Género opcional conforme CMO-011, no vinculante para identidad, sujeto a permisos y no sobreescribe dato autorizado. No asumir extracción/precedencia extranjera; si falta fuente o esquema vigente, bloquear rama dependiente y conservar evidencia de la validación. No repetir biometría en carga."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_9_definicion_conforme",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 2,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-025"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-032",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-032",
+          "clave": "cmo_cierre_32",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "DEFINICION",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Partición configurable",
+          "descripcion": "Sublote inicial 1000 registros, archivo inicial 10000, reintentos adicionales iniciales 3 mediante configuración CARGA_MASIVA.BATCH_ROWS, FILE_MAX_ROWS y MAX_RETRIES; cantidad de sublotes derivada del archivo. Procesar asíncrono, medir PostgreSQL y ajustar; no acreditar SLA a partir de SQLite local. Binding runtime pendiente.",
+          "efecto": "DEFINIR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_32_definicion_conforme"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "VALOR_TIPICO",
+              "entrada": {
+                "cmo_cierre_32_definicion_conforme": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "VALOR_BORDE",
+              "entrada": {
+                "cmo_cierre_32_definicion_conforme": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_32_definicion_conforme",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-032. Sublote inicial 1000 registros, archivo inicial 10000, reintentos adicionales iniciales 3 mediante configuración CARGA_MASIVA.BATCH_ROWS, FILE_MAX_ROWS y MAX_RETRIES; cantidad de sublotes derivada del archivo. Procesar asíncrono, medir PostgreSQL y ajustar; no acreditar SLA a partir de SQLite local. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_32_definicion_conforme",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 2,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-006"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-034",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-034",
+          "clave": "cmo_cierre_34",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Presentar modelos",
+          "descripcion": "Mostrar antes de seleccionar archivo dos paneles con título y descripción: nacionales y extranjeros/excepciones; permitir seleccionar el modelo aplicable. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_34_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_34_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_34_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_34_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-034. Mostrar antes de seleccionar archivo dos paneles con título y descripción: nacionales y extranjeros/excepciones; permitir seleccionar el modelo aplicable. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_34_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 2,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-038"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-035",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-035",
+          "clave": "cmo_cierre_35",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Descarga de plantilla",
+          "descripcion": "Descargar Excel independiente por modelo desde su panel, generado con configuración de empresa autorizada y versión correspondiente; no usar archivos de otra empresa. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_35_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_35_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_35_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_35_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-035. Descargar Excel independiente por modelo desde su panel, generado con configuración de empresa autorizada y versión correspondiente; no usar archivos de otra empresa. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_35_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 2,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-025"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-040",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-040",
+          "clave": "cmo_cierre_40",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Integridad y reintento de subida",
+          "descripcion": "No procesar ni generar autorización si archivo no recibido íntegramente. Reintento de transporte idempotente; seleccionar nuevo archivo crea carga independiente. Verificar versión, modelo y estructura en servidor. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_40_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_40_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_40_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_40_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-040. No procesar ni generar autorización si archivo no recibido íntegramente. Reintento de transporte idempotente; seleccionar nuevo archivo crea carga independiente. Verificar versión, modelo y estructura en servidor. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_40_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 2,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-038"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-041",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-041",
+          "clave": "cmo_cierre_41",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Campos requeridos y formato",
+          "descripcion": "Validar todos los campos y devolver motivos juntos. Validar por fila obligatoriedad y tipo de cada columna según plantilla vigente; opcionales vacíos no generan error. Registrar campo y causa de incumplimiento; validar en servidor. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_41_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_41_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_41_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_41_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-041. Validar todos los campos y devolver motivos juntos. Validar por fila obligatoriedad y tipo de cada columna según plantilla vigente; opcionales vacíos no generan error. Registrar campo y causa de incumplimiento; validar en servidor. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_41_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 2,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-012"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-042",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-042",
+          "clave": "cmo_cierre_42",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Validación de documento",
+          "descripcion": "Rechazar documento inválido. DNI texto 8 dígitos ASCII, ceros intactos; CE 9–12 y pasaporte 5–20 letras ASCII/dígitos según configuración y borradores homologados funcionalmente; sin truncar ni eliminar caracteres. PTP texto 9 dígitos ASCII en alcance planilla T-Registro, según SUNAT; no equiparar CPP, no certificar vigencia ni identidad. Modelo nacional sólo DNI; extranjero/excepción según tipo permitido. Todos los formatos dependen del catálogo/versionado y binding central. Sin tipo o binding, rechazar la fila con todos los motivos, sin efecto.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_42_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_42_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_42_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_42_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-042. Rechazar documento inválido. DNI texto 8 dígitos ASCII, ceros intactos; CE 9–12 y pasaporte 5–20 letras ASCII/dígitos según configuración y borradores homologados funcionalmente; sin truncar ni eliminar caracteres. PTP texto 9 dígitos ASCII en alcance planilla T-Registro, según SUNAT; no equiparar CPP, no certificar vigencia ni identidad. Modelo nacional sólo DNI; extranjero/excepción según tipo permitido. Todos los formatos dependen del catálogo/versionado y binding central. Sin tipo o binding, rechazar la fila con todos los motivos, sin efecto."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_42_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 2,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-058",
+        "SALY-ONB-018",
+        "SALY-ONB-028"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-046",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-046",
+          "clave": "cmo_cierre_46",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Clasificación de registros",
+          "descripcion": "APROBADO con acción alta, actualización permitida o sin cambios. RECHAZADO con todos los motivos ante duplicado, identidad incierta, vínculo excluyente o reactivación fuera de carga. Derivar esta última a ONB sin impacto automático. La baja temporal conserva exclusividad.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_46_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_46_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_46_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_46_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-046. APROBADO con acción alta, actualización permitida o sin cambios. RECHAZADO con todos los motivos ante duplicado, identidad incierta, vínculo excluyente o reactivación fuera de carga. Derivar esta última a ONB sin impacto automático. La baja temporal conserva exclusividad."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_46_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 2,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-047"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-049",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-049",
+          "clave": "cmo_cierre_49",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Confirmación o regreso",
+          "descripcion": "Confirmar solo aprobadas con impacto. Antes de confirmar, usuario elige continuar válidos o regresar/cancelar para corregir y volver a subir completo. Regresar no impacta empleados. Cada nuevo archivo tiene identificador, validación, autorización e historial propios. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_49_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_49_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_49_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_49_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-049. Confirmar solo aprobadas con impacto. Antes de confirmar, usuario elige continuar válidos o regresar/cancelar para corregir y volver a subir completo. Regresar no impacta empleados. Cada nuevo archivo tiene identificador, validación, autorización e historial propios. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_49_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 3,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-009",
+        "SALY-CMO-038"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-044",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-044",
+          "clave": "cmo_cierre_44",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Validación laboral y económica",
+          "descripcion": "Acumular errores laborales y económicos. Contrato funcional: validar fecha de inicio planilla coherente con vínculo y código empleado opcional. Seleccionar esquema único versionado por empresa conforme CONF-03/03A. Sueldo positivo sólo si requerido; valor porcentaje/monto sólo en campos individuales requeridos usando unidades y rango definidos por su binding de empresa, generales desde configuración; columnas no aplicables no se solicitan. Si coexisten, RGL-002 aplica el menor antes de devengo y carga no replica cálculo. Monto fijo no se confunde con tope salarial; VARIABLE_UPLOAD usa canal/ciclo propio y corrección sin sobrescritura. Si falta esquema, versión/hash, unidad, rango o dato exigible: impedir generación/aplicación de la modalidad afectada; no interpretar el default 1 de motor como máximo, no hardcodear. Género únicamente opcional según CMO-009/011 y esquema autorizado; no solicitar fecha de nacimiento como dato de empresa, ni inferir identidad; preservar propiedad de datos ONB.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_44_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_44_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_44_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_44_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-044. Acumular errores laborales y económicos. Contrato funcional: validar fecha de inicio planilla coherente con vínculo y código empleado opcional. Seleccionar esquema único versionado por empresa conforme CONF-03/03A. Sueldo positivo sólo si requerido; valor porcentaje/monto sólo en campos individuales requeridos usando unidades y rango definidos por su binding de empresa, generales desde configuración; columnas no aplicables no se solicitan. Si coexisten, RGL-002 aplica el menor antes de devengo y carga no replica cálculo. Monto fijo no se confunde con tope salarial; VARIABLE_UPLOAD usa canal/ciclo propio y corrección sin sobrescritura. Si falta esquema, versión/hash, unidad, rango o dato exigible: impedir generación/aplicación de la modalidad afectada; no interpretar el default 1 de motor como máximo, no hardcodear. Género únicamente opcional según CMO-009/011 y esquema autorizado; no solicitar fecha de nacimiento como dato de empresa, ni inferir identidad; preservar propiedad de datos ONB."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_44_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 3,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-047",
+        "SALY-CMO-049"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-053",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-053",
+          "clave": "cmo_cierre_53",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Inmutabilidad de solicitud pendiente",
+          "descripcion": "Confirmar y sellar snapshot inmutable con ID de carga, modelo, datos de filas, config versión/hash y resumen. La aprobación se vincula a esa identidad. Prohibir modificaciones del snapshot pendiente/autorizado; cambio de archivo o incompatibilidad de configuración requiere nuevo circuito, versión/identidad y autorización; conservar historial. Revalidar vigencia y vínculo antes de impacto, no ejecutar con aprobación antigua. Binding pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_53_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_53_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_53_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_53_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-053. Confirmar y sellar snapshot inmutable con ID de carga, modelo, datos de filas, config versión/hash y resumen. La aprobación se vincula a esa identidad. Prohibir modificaciones del snapshot pendiente/autorizado; cambio de archivo o incompatibilidad de configuración requiere nuevo circuito, versión/identidad y autorización; conservar historial. Revalidar vigencia y vínculo antes de impacto, no ejecutar con aprobación antigua. Binding pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_53_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 4,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-008",
+        "SALY-CMO-038"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "Releer la huella con la puerta autorizada antes de proponer."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-007",
+        "expected_version": 1,
+        "expected_hash": "2d3f877f9307f9c4f60f0695d7aa216e2e7249d1e27ae05081b0c6f8d5b38873",
+        "payload": {
+          "tipo": "REVISION",
+          "codigo": "SALY-CMO-007",
+          "clave": "cmo_nacional_campos",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "DEFINICION",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Modelo nacional, esquema dinámico",
+          "descripcion": "Modelo 1 sólo DNI: tipo/número documento, correo, celular y fecha inicio planilla obligatorios; código empleado opcional. Agregar SUELDO, PORCENTAJE y/o MONTO_MAXIMO exclusivamente conforme a modalidad empresarial versionada y ocho combinaciones CMO-038. No solicitar datos bancarios ni identidad obtenida vía ONB. Suspender descarga definitiva si falta catálogo/versión. Binding pendiente.",
+          "efecto": "DEFINIR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_7_definicion_conforme"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "VALOR_TIPICO",
+              "entrada": {
+                "cmo_cierre_7_definicion_conforme": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "VALOR_BORDE",
+              "entrada": {
+                "cmo_cierre_7_definicion_conforme": false
+              },
+              "esperado": false
+            }
+          ],
+          "version_anterior": 1,
+          "hash_anterior": "582d826de6aefb4ccce6e0c0079aa8fd8603c3de5945327c79d26de120eefb65",
+          "motivo_revision": "Conformidad posterior; preservar identidad e historial."
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_7_definicion_conforme",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-007. Modelo 1 sólo DNI: tipo/número documento, correo, celular y fecha inicio planilla obligatorios; código empleado opcional. Agregar SUELDO, PORCENTAJE y/o MONTO_MAXIMO exclusivamente conforme a modalidad empresarial versionada y ocho combinaciones CMO-038. No solicitar datos bancarios ni identidad obtenida vía ONB. Suspender descarga definitiva si falta catálogo/versión. Binding pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_7_definicion_conforme",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 4,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-053"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "Releer la huella con la puerta autorizada antes de proponer."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-023",
+        "expected_version": 1,
+        "expected_hash": "7657c18bf9bce43e7ef16b22be221e59834c33ff7ac4c415674e7f301e360a40",
+        "payload": {
+          "tipo": "REVISION",
+          "codigo": "SALY-CMO-023",
+          "clave": "cmo_caducidad",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Caducidad pendiente",
+          "descripcion": "Expirar automáticamente sólo solicitud PENDIENTE cuando el tiempo de servidor alcance CHECKER_B2B.PENDING_TTL_HOURS (inicial 48h configurable). Aprobar o rechazar sólo antes del límite, por CHECKER vigente de la misma empresa, sobre snapshot y decisión únicos. EXPIRADA es terminal sin impacto; no resucitar. La autorización válida obtenida antes del límite no caduca por este TTL durante procesamiento. Cancelación expresa es distinta. Binding pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_23_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_23_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_23_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ],
+          "version_anterior": 1,
+          "hash_anterior": "676cbcbefb325e4af86871b1ae892d657e35dcbec864dac61014b39c9bc710b3",
+          "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_23_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-023. Expirar automáticamente sólo solicitud PENDIENTE cuando el tiempo de servidor alcance CHECKER_B2B.PENDING_TTL_HOURS (inicial 48h configurable). Aprobar o rechazar sólo antes del límite, por CHECKER vigente de la misma empresa, sobre snapshot y decisión únicos. EXPIRADA es terminal sin impacto; no resucitar. La autorización válida obtenida antes del límite no caduca por este TTL durante procesamiento. Cancelación expresa es distinta. Binding pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_23_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 4,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-053",
+        "SALY-CMO-058"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-027",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-027",
+          "clave": "cmo_cierre_27",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Recuperación de fallos de sublotes",
+          "descripcion": "Procesar asincrónicamente por sublote con transacción, reserva idempotente y checkpoint. COMMIT acreditado implica conservar éxito sin repetir; NO_COMMIT confirmado permite reintentar bajo la misma carga/fila/reserva, hasta MAX_RETRIES inicial 3 adicionales. Al agotarse, marcar fallo confirmado sólo si hay evidencia NO_COMMIT. Recibo ausente o UNKNOWN conserva reserva/checkpoint y queda no terminal para reconciliación técnica; no reintentar a ciegas ni liberar. Cesión manual/automática sólo tras cese del titular, sin ejecución concurrente. Archivo corregido es nueva carga y autorización. Sin autorización exacta no impactar. Binding pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_27_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_27_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_27_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_27_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-027. Procesar asincrónicamente por sublote con transacción, reserva idempotente y checkpoint. COMMIT acreditado implica conservar éxito sin repetir; NO_COMMIT confirmado permite reintentar bajo la misma carga/fila/reserva, hasta MAX_RETRIES inicial 3 adicionales. Al agotarse, marcar fallo confirmado sólo si hay evidencia NO_COMMIT. Recibo ausente o UNKNOWN conserva reserva/checkpoint y queda no terminal para reconciliación técnica; no reintentar a ciegas ni liberar. Cesión manual/automática sólo tras cese del titular, sin ejecución concurrente. Archivo corregido es nueva carga y autorización. Sin autorización exacta no impactar. Binding pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_27_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 4,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-042",
+        "SALY-CMO-043",
+        "SALY-CMO-044"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-037",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-037",
+          "clave": "cmo_cierre_37",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Catálogos en plantilla",
+          "descripcion": "Ofrecer listas desplegables en columnas con catálogo aplicable. Validación del servidor prevalece; no confiar solo en Excel. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_37_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_37_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_37_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_37_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-037. Ofrecer listas desplegables en columnas con catálogo aplicable. Validación del servidor prevalece; no confiar solo en Excel. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_37_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 5,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-019",
+        "SALY-CMO-053"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "Releer la huella con la puerta autorizada antes de proponer."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-018",
+        "expected_version": 1,
+        "expected_hash": "21022cbaa10ce22566e976b356e9c603abebb700c8d3d73af35455c433e3a962",
+        "payload": {
+          "tipo": "REVISION",
+          "codigo": "SALY-CMO-018",
+          "clave": "cmo_checker_automatico",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Checker automático",
+          "descripcion": "El CHECKER vigente de la misma empresa puede confirmar resumen con ejecutables, sobre snapshot íntegro e inmutable; registrar creación y autoaprobación una sola vez según CMO-019. Sólo después del recibo de autorización con ID/versión/hash exactos se permite impacto asíncrono. Sin CHECKER propio, aplicar CMO-020 a 023. Binding pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_18_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_18_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_18_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ],
+          "version_anterior": 1,
+          "hash_anterior": "d4ed808966f88ba99ba9240a81d0026d079fa192ea562624e830adbc73be98e6",
+          "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_18_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-018. El CHECKER vigente de la misma empresa puede confirmar resumen con ejecutables, sobre snapshot íntegro e inmutable; registrar creación y autoaprobación una sola vez según CMO-019. Sólo después del recibo de autorización con ID/versión/hash exactos se permite impacto asíncrono. Sin CHECKER propio, aplicar CMO-020 a 023. Binding pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_18_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 5,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-027",
+        "SALY-CMO-032",
+        "SALY-CMO-040",
+        "SALY-CMO-053"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "Releer la huella con la puerta autorizada antes de proponer."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-024",
+        "expected_version": 1,
+        "expected_hash": "695141e2e179f0cb6281a0f22aef373fa387b65f1bf744a12b4afa38cb0f47a2",
+        "payload": {
+          "tipo": "REVISION",
+          "codigo": "SALY-CMO-024",
+          "clave": "cmo_lotizacion",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Procesamiento asíncrono por servidor",
+          "descripcion": "Objeto: carga de empleados, no adelantos. Subir Excel completo a almacenamiento privado desde portal SALY; procesar asíncronamente tras recepción íntegra, validar y preparar staging; impactar solo tras autorización. Cerrar navegador no interrumpe trabajo; mostrar avance y resultado. CMO-027/032/039/040/054. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_24_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_24_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_24_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ],
+          "version_anterior": 1,
+          "hash_anterior": "4f427da26700af580ca6a72b3a42c56869acbe5566269c4f2f0286e818afdefd",
+          "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_24_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-024. Objeto: carga de empleados, no adelantos. Subir Excel completo a almacenamiento privado desde portal SALY; procesar asíncronamente tras recepción íntegra, validar y preparar staging; impactar solo tras autorización. Cerrar navegador no interrumpe trabajo; mostrar avance y resultado. CMO-027/032/039/040/054. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_24_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 5,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-021",
+        "SALY-CMO-023"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-050",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-050",
+          "clave": "cmo_cierre_50",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Rechazo CHECKER",
+          "descripcion": "CHECKER autorizado puede rechazar solicitud pendiente de su empresa con motivo registrado; no impactar empleados. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Proyecto SALY Carga masiva, conformidades dueño 01/12/2026: revisión 9 etapas, plantillas dinámicas, errores, autorizaciones, historial",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_50_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_50_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_50_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_50_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-050. CHECKER autorizado puede rechazar solicitud pendiente de su empresa con motivo registrado; no impactar empleados. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_50_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 6,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-018",
+        "SALY-CMO-019",
+        "SALY-CMO-020",
+        "SALY-CMO-021",
+        "SALY-CMO-023"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote"
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-029",
+        "expected_version": 0,
+        "expected_hash": null,
+        "payload": {
+          "tipo": "NUEVA",
+          "codigo": "SALY-CMO-029",
+          "clave": "cmo_cierre_29",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Autorización cambio de flujo",
+          "descripcion": "Reutilizar CMO-018/019/020/021/022/023: con CHECKER autorizado de empresa, automático; sin CHECKER, pendiente hasta autorización exclusiva CHECKER, caducidad configurable. No cambiar antes de autorización. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_29_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_29_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_29_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ]
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_29_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-029. Reutilizar CMO-018/019/020/021/022/023: con CHECKER autorizado de empresa, automático; sin CHECKER, pendiente hasta autorización exclusiva CHECKER, caducidad configurable. No cambiar antes de autorización. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_29_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 7,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-028",
+        "SALY-CMO-029",
+        "SALY-ONB-004"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "Releer la huella con la puerta autorizada antes de proponer."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-015",
+        "expected_version": 1,
+        "expected_hash": "cd67ca152fafc4120cce55afa220b5ecc8572a0dd49cf3f8d568f8f82c3c1206",
+        "payload": {
+          "tipo": "REVISION",
+          "codigo": "SALY-CMO-015",
+          "clave": "cmo_cambio_flujo",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Cambio de flujo",
+          "descripcion": "Exigir requisitos del modelo destino según configuración y fuente de identidad autorizada. Mantener documento, identificador, historial, contacto validado y cuenta; no habilitar transacciones automáticamente. Aplicar CMO-028/029. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_15_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_15_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_15_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ],
+          "version_anterior": 1,
+          "hash_anterior": "4caf7a7fc1d958b1868d906ea9e2200b67e4094fcb30402639df1354e5cf451b",
+          "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_15_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-015. Exigir requisitos del modelo destino según configuración y fuente de identidad autorizada. Mantener documento, identificador, historial, contacto validado y cuenta; no habilitar transacciones automáticamente. Aplicar CMO-028/029. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_15_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 8,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-015",
+        "SALY-CMO-029",
+        "SALY-ONB-018",
+        "SALY-ONB-028",
+        "SALY-ONB-049"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "Releer la huella con la puerta autorizada antes de proponer."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-016",
+        "expected_version": 1,
+        "expected_hash": "ed33fbb620b5500506bc04f7eac475bfdf55d779887d326d17ded63c1adb3176",
+        "payload": {
+          "tipo": "REVISION",
+          "codigo": "SALY-CMO-016",
+          "clave": "cmo_nacional_a_extranjero",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Nacional a excepción",
+          "descripcion": "Cambio de modelo con CHECKER conserva DNI, documento estable, identidad, historial y controles del destino. Nacional o extranjero/excepción con evidencia propia de identidad exitosa vigente, vinculada al mismo documento/persona y sin discrepancia: reutilizarla. Si no existe o caducó: ruta RENIEC cuando corresponde a nacional, o escaneo autorizado cuando corresponde a extranjero/excepción. Si hay ambigüedad, discrepancia o documento distinto: HOLD y revisión ONB-028; no tomar como ausencia simple. No nuevo cobro biométrico por reutilización, ni usar RRHH como fuente de identidad. Consumir la revisión de ONB-018/049 una vez formalizada. Si documento no puede pasar validación biométrica nacional, mostrar el mensaje previo: Este número de documento no puede pasar por la validación biométrica. Debe continuar por el flujo de excepciones. No dispensar controles del destino ni revalidar biometría por carga masiva.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_16_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_16_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_16_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ],
+          "version_anterior": 1,
+          "hash_anterior": "b3eae421903611c2ccaf710540f78f617e399ba6ce81937a798326689adddd59",
+          "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_16_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-016. Cambio de modelo con CHECKER conserva DNI, documento estable, identidad, historial y controles del destino. Nacional o extranjero/excepción con evidencia propia de identidad exitosa vigente, vinculada al mismo documento/persona y sin discrepancia: reutilizarla. Si no existe o caducó: ruta RENIEC cuando corresponde a nacional, o escaneo autorizado cuando corresponde a extranjero/excepción. Si hay ambigüedad, discrepancia o documento distinto: HOLD y revisión ONB-028; no tomar como ausencia simple. No nuevo cobro biométrico por reutilización, ni usar RRHH como fuente de identidad. Consumir la revisión de ONB-018/049 una vez formalizada. Si documento no puede pasar validación biométrica nacional, mostrar el mensaje previo: Este número de documento no puede pasar por la validación biométrica. Debe continuar por el flujo de excepciones. No dispensar controles del destino ni revalidar biometría por carga masiva."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_16_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "nivel": 8,
+      "prerrequisitos_por_revisar": [
+        "SALY-CMO-015",
+        "SALY-CMO-029",
+        "SALY-ONB-003",
+        "SALY-ONB-004",
+        "SALY-ONB-018"
+      ],
+      "pendientes": [
+        "Verificar autoridad y proponente en la ruta vigente",
+        "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
+        "Releer la huella con la puerta autorizada antes de proponer."
+      ],
+      "fila_borrador": {
+        "op": "proponer",
+        "regla": "SALY-CMO-017",
+        "expected_version": 1,
+        "expected_hash": "8f1939abfc1a82c675fde54b80367cc574bb60a554fdd233bd298aa1680f60a2",
+        "payload": {
+          "tipo": "REVISION",
+          "codigo": "SALY-CMO-017",
+          "clave": "cmo_extranjero_a_nacional",
+          "familia": "CARGA_MASIVA",
+          "naturaleza": "CONDUCTA",
+          "clase": "BACKEND",
+          "alcance": "CARGA_MASIVA",
+          "modo": "SOLO_AQUI",
+          "dueno": "PRODUCTO",
+          "titulo": "Excepción a nacional",
+          "descripcion": "Solo con DNI y requisitos del destino; retirar de la vista activa los campos de empresa no aplicables sin borrar historial ni datos de identidad autorizados, contacto validado o cuenta del colaborador. Identidad según ONB-003/004/018. Conservar documento e identificador. Binding runtime pendiente.",
+          "efecto": "BLOQUEAR",
+          "autoridad": "CMO-DEC-20261201",
+          "impacto": "REVISAR",
+          "origen": {
+            "tipo": "CHAT",
+            "ref": "Conformidades del dueño en proyecto SALY - Carga masiva, 01/12/2026 Lima: datos bancarios, cambio flujo, alerta CHECKER, sublotes y arquitectura",
+            "solicitante": "DUENO"
+          },
+          "condicion": {
+            "op": "=",
+            "izq": {
+              "hecho": "cmo_cierre_17_incumplimiento"
+            },
+            "der": {
+              "lit": true
+            }
+          },
+          "pruebas": [
+            {
+              "casuistica": "SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_17_incumplimiento": true
+              },
+              "esperado": true
+            },
+            {
+              "casuistica": "NO_SE_CUMPLE",
+              "entrada": {
+                "cmo_cierre_17_incumplimiento": false
+              },
+              "esperado": false
+            }
+          ],
+          "version_anterior": 1,
+          "hash_anterior": "7595e05629919198d3dc79f1be2b36888976b4fb7cafd3c9343d49b9fa550293",
+          "motivo_revision": "Conformidad posterior del dueño; conservar historia"
+        },
+        "catalogo": {
+          "hechos": [
+            {
+              "codigo": "cmo_cierre_17_incumplimiento",
+              "tipo_dato": "boolean",
+              "unidad": "ninguna",
+              "descripcion": "Incumplimiento documentado de SALY-CMO-017. Solo con DNI y requisitos del destino; retirar de la vista activa los campos de empresa no aplicables sin borrar historial ni datos de identidad autorizados, contacto validado o cuenta del colaborador. Identidad según ONB-003/004/018. Conservar documento e identificador. Binding runtime pendiente."
+            }
+          ],
+          "vocabulario": [
+            {
+              "familia": "CARGA_MASIVA",
+              "hecho": "cmo_cierre_17_incumplimiento",
+              "origen": "CURADO"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

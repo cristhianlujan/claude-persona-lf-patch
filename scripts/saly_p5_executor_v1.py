@@ -15,6 +15,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import saly_p5_chain_v1 as chain  # noqa: E402
+from saly_p5_cold_read_v1 import GUIDANCE as COLD_READ_GUIDANCE, hide_author_reasons  # noqa: E402
+from saly_p5_idea_v1 import DEVICE as IDEA_DEVICE, GUIDANCE as IDEA_GUIDANCE  # noqa: E402
 
 RUN_SCHEMA = "LF_SALY_P5_RUN_REQUEST_V1"
 STEP_SCHEMA = "LF_SALY_P5_STEP_REQUEST_V1"
@@ -257,6 +259,8 @@ def native_image_qa_request(handoff, logo_bytes, image_bytes, situations=False):
     source_sha = normalization["source_sha256"]
     chain.require(logo_receipt["payload"]["logo_sha256"] not in (image_sha, source_sha), "P5_NATIVE_IMAGE_IS_LOGO")
     prompt = p["image_prompt"]["payload"]
+    import saly_p5_image_check_v1 as image_check
+    zones = prompt.get("planned_zones")
     tech = chain.seal({"schema": "SALY_P5_NATIVE_IMAGE_TECHNICAL_V1", "image_sha256": image_sha,
                        "size_bytes": len(final_bytes), "dimensions": dimensions,
                        "source_image_sha256": source_sha, "normalization": chain.seal(normalization),
@@ -275,9 +279,11 @@ def native_image_qa_request(handoff, logo_bytes, image_bytes, situations=False):
                                       "transcribe los textos visibles y registra cualquier literal extra o ausente. "
                                       "No afirmes que el generador recibió el prompt exacto o el logo solo por la imagen. "
                                       "Si no puedes inspeccionar un criterio, usa UNVERIFIED. No autorices publicación." +
-                                      (" Comprueba en el PNG la lectura inicial, el significado conjunto de texto e imagen, foco competidor, apariencia de diapositiva, contraste de cruces y condiciones a ancho móvil. Evalúa en los criterios HIERARCHY, COMPOSITION, LEGIBILITY, USABILITY y OPTIMIZATION; no simules mediciones con personas. El historial de familias es solamente declarado." if "composition_check" in prompt else ""),
+                                      (" Comprueba en el PNG la lectura inicial, el significado conjunto de texto e imagen, foco competidor, apariencia de diapositiva, contraste de cruces y condiciones a ancho móvil. Evalúa en los criterios HIERARCHY, COMPOSITION, LEGIBILITY, USABILITY y OPTIMIZATION; no simules mediciones con personas. El historial de familias es solamente declarado." if "composition_check" in prompt else "") +
+                                      (image_check.INSTRUCTION if zones else ""),
+                       **({"planned_zones": deepcopy(zones), "reading_order": deepcopy(prompt["reading_order"])} if zones else {}),
                        "response_fields": ["schema", "request_sha256", "image_sha256", "criteria",
-                                           "observed_texts", "unexpected_texts"],
+                                           "observed_texts", "unexpected_texts", *(image_check.FIELDS if zones else ())],
                        "effect_authority": False})
 
 
@@ -300,12 +306,21 @@ def native_image_qa_accept(handoff, logo_bytes, image_bytes, request, response, 
         defects.append("COPY_LITERAL_MISMATCH")
     if not p["technical"]["payload"]["dimensions_match"]:
         defects.append("IMAGE_DIMENSIONS_MISMATCH")
+    plan_check = None
+    if "planned_zones" in p:
+        import saly_p5_image_check_v1 as image_check
+        from saly_creative_cognition_v44 import native_image_normalize
+        image_check.check_fields(response, p["planned_zones"], p["technical"]["payload"]["dimensions"])
+        plan_check = image_check.compare(p["planned_zones"], p["reading_order"], response,
+                                         native_image_normalize(image_bytes, handoff["payload"]["dimensions"])[0])
+        defects += [f["code"] for f in plan_check]
     return chain.seal({"schema": "SALY_P5_NATIVE_IMAGE_QA_RECEIPT_V1",
                        "state": "CORRECT" if defects else "REVIEW_ACCEPTED_CANDIDATE",
                        "execution_id": p["execution_id"], "checkpoint_seq": p["checkpoint_seq"],
                        "handoff_sha256": p["handoff_sha256"], "request_sha256": request["sha256"],
                        "image_sha256": p["image_sha256"], "technical": deepcopy(p["technical"]),
                        "review": deepcopy(response), "unresolved": sorted(set(defects)),
+                       **({"plan_check": plan_check} if plan_check is not None else {}),
                        "next_action": "CORRECT_IMAGE" if defects else "VERIFY_NATIVE_DISPATCH_AND_PERSISTENCE",
                        "dispatch_attested": False, "independent_judge_attested": False,
                        "operation_closed": False, "effect_authority": False})
@@ -420,6 +435,7 @@ STAGE_RETRY_LIMIT = 2  # situations route: same-stage retries with the control's
 
 NATIVE_CHAT_ROLES = {
     "SITUATION": "NATIVE_GPT_CREATIVE_STRATEGIST",
+    "IDEA": "NATIVE_GPT_CREATIVE_STRATEGIST",
     "COPY": "NATIVE_GPT_COPYWRITER",
     "LANGUAGE_REVIEW": "NATIVE_GPT_UX_WRITER",
     "STRATEGY": "NATIVE_GPT_CREATIVE_STRATEGIST",
@@ -427,6 +443,7 @@ NATIVE_CHAT_ROLES = {
     "ART_SELECTION_V3": "NATIVE_GPT_ART_DIRECTOR",
     "LAYOUT_STUDY": "NATIVE_GPT_ART_DIRECTOR",
     "ART_BLUEPRINT": "NATIVE_GPT_ART_DIRECTOR",
+    "COLD_READ": "NATIVE_GPT_COLD_READER",
     "SPECIALIZED_REVIEW": "NATIVE_GPT_VISUAL_JUDGE",
 }
 
@@ -435,6 +452,7 @@ NATIVE_CHAT_ROLES = {
 # remain unchanged; the native role receives a sealed complementary context.
 CHAT_COGNITIVE_GUIDANCE = {
     "SITUATION": "Elige la situación del banco que mejor sirve al pedido; nombra el momento concreto, lo que la persona hace hoy y lo que siente, sin metáforas.",
+    "IDEA": IDEA_GUIDANCE,
     "COPY": "Evalúa distribución semántica y contribución por rol frente a retirar o integrar el apoyo. Menos texto es mejor: quita todo lo que no sea oferta, acción o condición. No suprimas elegibilidad, disponibilidad ni información material.",
     "LANGUAGE_REVIEW": "Compara cada bloque con su función, redundancia y secuencia. Distingue longitud verbal de densidad visual aún no observable. Como prueba negativa, titular, complemento y condición pueden aportar información distinta aunque sumen varias líneas. Aun así, señala lo que se puede quitar y no certifiques la maqueta.",
     "STRATEGY": "Compara la primera lectura esperada, significado conjunto de mensaje e imagen y objeción del público; define qué aporta la escena más allá de decorar.",
@@ -442,6 +460,7 @@ CHAT_COGNITIVE_GUIDANCE = {
     "ART_SELECTION_V3": "Justifica la selección frente a la alternativa descartada en esos mismos ejes. Declara límites de historial; una estructura sin tarjetas no demuestra creatividad.",
     "LAYOUT_STUDY": "Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregúntate dónde caería el ojo sin textos; luego decide qué hacen los textos con esa mirada: la esperan, la guían o la contradicen a propósito. Prueba tamaños, recortes y vacíos distintos antes de escribir las cajas.",
     "ART_BLUEPRINT": "Compara escala relativa de titular, apoyo, CTA, firma, condición, foto y acentos; explica si el espacio negativo y la forma de marca sirven al concepto. Separa densidad verbal, visual y cromática. Los colores se seleccionan por función en el DS anclado: lima adicional preferente cuando aporta, no obligatorio ni reemplazo de verde oficial; secundarios según servicio. No impongas cuotas. Prueba negativa: una foto continua con logo, columna de texto, CTA y curva puede seguir pareciendo una diapositiva si los pesos compiten.",
+    "COLD_READ": COLD_READ_GUIDANCE,
     "SPECIALIZED_REVIEW": "Contrasta el plano contra la intención seleccionada y una alternativa viable. Evalúa primera lectura, contribución de cada bloque, masa de texto, foto, logo, CTA, condición, vacío y gestos de marca como conjunto. No apruebes slide_pattern por ausencia de cajas; no apruebes focal_competition por tamaño tipográfico aislado; ante una debilidad material usa ADJUST y señala capas y acción. Evalúa lectura móvil como previsión, no medición humana. No penalices cantidad de colores. La carga de texto sí cuenta: cita las medidas. Usa roles cromáticos del DS, sin exigir lima ni secundarios."
 }
 
@@ -520,6 +539,15 @@ def chat_image_recovery_route(receipt):
     return "CORRECT_RENDER"
 
 
+MEASURED_FIRST = ("MISSING", "NO_TEXT_THERE", "CONTRAST", "PLACEMENT", "FIRST_READ")
+
+
+def attempt_progress(before, after):
+    """What the new attempt fixed and what it broke, so a correction is judged by its effect."""
+    old, new = set(before["payload"]["unresolved"]), set(after["payload"]["unresolved"])
+    return {"fixed": sorted(old - new), "still_open": sorted(old & new), "new": sorted(new - old)}
+
+
 def chat_render_correction_prompt(base_prompt, receipt):
     """Materialize the existing QA actions for this render, not new creative rules."""
     chain.require(base_prompt == chain.seal(base_prompt["payload"]), "P5_NATIVE_PROMPT_SEAL")
@@ -541,7 +569,13 @@ def chat_render_correction_prompt(base_prompt, receipt):
                        + ". Textos extra: " + json.dumps(review["unexpected_texts"], ensure_ascii=False))
     if "IMAGE_DIMENSIONS_MISMATCH" in qa["unresolved"]:
         actions.append("- Ajustar el formato a las dimensiones ya indicadas en el plano.")
+    # Measured on the pixels or on the plan: these go first, the gravest on top.
+    measured = sorted(qa.get("plan_check") or [], key=lambda f: MEASURED_FIRST.index(f["code"].split(":")[0]))
+    actions[:0] = [f'- {f["finding"]} Acción de mejora: {f["action"]}' for f in measured]
     chain.require(bool(actions), "P5_CHAT_RENDER_CORRECTION_CONTEXT")
+    if "plan_check" in qa and len(actions) > 1:
+        actions = ["Cambio principal de este intento, el que decide si la pieza sirve:", actions[0],
+                   "Solo si no altera lo anterior ni lo que ya estaba bien:", *actions[1:]]
     payload = deepcopy(base_prompt["payload"])
     payload["prompt"] += (
         "\n\nRecuperación del render anterior (hallazgos de esta pieza, no reglas nuevas de marca)."
@@ -559,7 +593,9 @@ def best_image_attempt(history, attempts_bytes):
     def open_findings(row):
         criteria = row["qa_receipt"]["payload"]["review"]["criteria"]
         return sorted(k for k, v in criteria.items() if v["status"] != "PASS")
-    scored = [(len(open_findings(row)), i) for i, row in enumerate(history)]
+    def measured(row):
+        return row["qa_receipt"]["payload"].get("plan_check") or []
+    scored = [(len(open_findings(row)) + len(measured(row)), i) for i, row in enumerate(history)]
     _, best = min(scored)
     row = history[best]
     criteria = row["qa_receipt"]["payload"]["review"]["criteria"]
@@ -570,6 +606,7 @@ def best_image_attempt(history, attempts_bytes):
             "open_findings": {k: {"status": criteria[k]["status"], "region": criteria[k]["region"],
                                   "observation": criteria[k]["observation"], "correction": criteria[k]["correction"]}
                               for k in open_findings(row)},
+            **({"measured_findings": deepcopy(measured(row))} if measured(row) else {}),
             "accepted": False, "effect_authority": False}
 
 
@@ -616,7 +653,7 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
             pinned = row["creative_state"]
             checked = chain.replay(pinned)
             chain.require(checked["stage"] == "IMAGE_PROMPT" and pinned["schema"] == state["schema"] and pinned["schema"] in chain.COMPOSITION_STATES
-                          and all(pinned.get(k) == state.get(k) for k in ("request","sources","prior_families","copy_history","copy_correction","client_code","piece_kind","moment","prior_layouts"))
+                          and all(pinned.get(k) == state.get(k) for k in ("request","sources","prior_families","copy_history","copy_correction","client_code","piece_kind","moment","prior_layouts","situation_response","idea_first","idea_response","cold_read"))
                           and pinned.get("situation_bank_sha256") == state.get("situation_bank_sha256")
                           and all(pinned["answers"][k] == state["answers"][k] for k in chain.ANSWER_KEYS[:3]),
                           "P5_CHAT_DELIVERY_CREATIVE_STATE_DRIFT")
@@ -726,7 +763,13 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
         from saly_p5_layout_v1 import record
         art = state["attempts"][-1]["art_response"]
         study = chain.layout_decision(state)
-        return {"layout_record": record(study, art, state["request"])}
+        row = record(study, art, state["request"])
+        if state.get("idea_first"):
+            copy = state["answers"]["language_review_response"]["copy"]
+            territory = next(t for t in state["answers"]["exploration_response"]["territories"]
+                             if t["name"] == state["answers"]["selection_response"]["selected"])
+            row.update(headline=" ".join(copy[k] for k in ("headline", "emphasis") if k in copy), device=IDEA_DEVICE.match(territory["approach"])[1])
+        return {"layout_record": row}
 
     try:
         chain.require(flexible_copy is None or type(flexible_copy) is bool, "P5_CHAT_COPY_MODE")
@@ -767,7 +810,11 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                 event = {"stage":stage,"role":role,"request_sha256":request["sha256"],
                          "state":"CONSUMER_REQUESTED"}
                 trace.append(event)
-                consumer_packet=compact_transport(pending)
+                consumer_packet=compact_transport(hide_author_reasons(pending) if state.get("cold_read") else pending)
+                if stage == "COLD_READ":
+                    event.update(separate_context_requested=True, separate_context_attested=False)
+                if "hidden_author_reasons" in consumer_packet:
+                    event["hidden_author_reasons"]=list(consumer_packet["hidden_author_reasons"])
                 if "transport" in consumer_packet:
                     event["transport_saved_chars"]=consumer_packet["transport"]["saved_chars"]
                 if enhanced:
@@ -842,6 +889,8 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
             history.append(row)
             attempts_bytes.append(final_bytes)
             qa_event.update(qa_sha256=receipt["sha256"], state=receipt["payload"]["state"])
+            if prior is not None:
+                qa_event["compared_with_previous"] = attempt_progress(prior, receipt)
             if receipt["payload"]["state"] == "REVIEW_ACCEPTED_CANDIDATE":
                 delivery = prepare_chat_delivery(sid, state, trace, history, source_bytes, final_bytes)
                 return result("READY_FOR_CHAT_DELIVERY", image_prompt=prompt, image_qa=receipt,
