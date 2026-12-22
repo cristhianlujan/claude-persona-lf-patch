@@ -19,13 +19,13 @@
       "pendientes": [
         "Verificar autoridad y proponente en la ruta vigente",
         "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
-        "Obtener hash del paquete de la puerta del negocio. El hash de versión no lo sustituye."
+        "Releer la huella con la puerta autorizada antes de proponer."
       ],
       "fila_borrador": {
         "op": "proponer",
         "regla": "SALY-CMO-004",
         "expected_version": 1,
-        "expected_hash": "PENDIENTE_HASH_PAQUETE",
+        "expected_hash": "ad184b625b982a5630b4760e100f57ecc1f6991a8f8f9cd7eeddc84d4d4fe30c",
         "payload": {
           "tipo": "REVISION",
           "codigo": "SALY-CMO-004",
@@ -104,13 +104,13 @@
         "Verificar autoridad y proponente en la ruta vigente",
         "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
         "Recuperar ficha completa, AST y pruebas del registro y revalidar el delta. No sustituirlos por texto.",
-        "Obtener hash del paquete de la puerta del negocio. El hash de versión no lo sustituye."
+        "Releer la huella con la puerta autorizada antes de proponer."
       ],
       "fila_borrador": {
         "op": "proponer",
         "regla": "SALY-CMO-005",
         "expected_version": 1,
-        "expected_hash": "PENDIENTE_HASH_PAQUETE",
+        "expected_hash": "2ef755d51dd8410f271aa9bf95a5676881d918eaa37d6205ff292aaf3602eacf",
         "payload": {
           "tipo": "REVISION",
           "codigo": "SALY-CMO-005",
@@ -127,13 +127,13 @@
         "Verificar autoridad y proponente en la ruta vigente",
         "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
         "Recuperar ficha completa, AST y pruebas del registro y revalidar el delta. No sustituirlos por texto.",
-        "Obtener hash del paquete de la puerta del negocio. El hash de versión no lo sustituye."
+        "Releer la huella con la puerta autorizada antes de proponer."
       ],
       "fila_borrador": {
         "op": "proponer",
         "regla": "SALY-CMO-011",
         "expected_version": 1,
-        "expected_hash": "PENDIENTE_HASH_PAQUETE",
+        "expected_hash": "38f216b310382968d3f6dc8ed502b99256a5b50d4c93f70619326886761d16e9",
         "payload": {
           "tipo": "REVISION",
           "codigo": "SALY-CMO-011",
@@ -153,13 +153,13 @@
         "Verificar autoridad y proponente en la ruta vigente",
         "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
         "Recuperar ficha completa, AST y pruebas del registro y revalidar el delta. No sustituirlos por texto.",
-        "Obtener hash del paquete de la puerta del negocio. El hash de versión no lo sustituye."
+        "Releer la huella con la puerta autorizada antes de proponer."
       ],
       "fila_borrador": {
         "op": "proponer",
         "regla": "SALY-CMO-013",
         "expected_version": 1,
-        "expected_hash": "PENDIENTE_HASH_PAQUETE",
+        "expected_hash": "02bfc200f30a76ad9d707fc76ca90e2b164e693723c2e58aab4dc929e8eb87de",
         "payload": {
           "tipo": "REVISION",
           "codigo": "SALY-CMO-013",
@@ -175,13 +175,13 @@
       "pendientes": [
         "Verificar autoridad y proponente en la ruta vigente",
         "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
-        "Obtener hash del paquete de la puerta del negocio. El hash de versión no lo sustituye."
+        "Releer la huella con la puerta autorizada antes de proponer."
       ],
       "fila_borrador": {
         "op": "proponer",
         "regla": "SALY-CMO-025",
         "expected_version": 1,
-        "expected_hash": "PENDIENTE_HASH_PAQUETE",
+        "expected_hash": "ff8fa160eddefd5eb8c0477e6015fa03c6897aedb237507dd014478671f4bc6b",
         "payload": {
           "tipo": "REVISION",
           "codigo": "SALY-CMO-025",
@@ -1621,13 +1621,13 @@
       "pendientes": [
         "Verificar autoridad y proponente en la ruta vigente",
         "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
-        "Obtener hash del paquete de la puerta del negocio. El hash de versión no lo sustituye."
+        "Releer la huella con la puerta autorizada antes de proponer."
       ],
       "fila_borrador": {
         "op": "proponer",
         "regla": "SALY-CMO-009",
         "expected_version": 1,
-        "expected_hash": "PENDIENTE_HASH_PAQUETE",
+        "expected_hash": "eee8726c4b3d46c6d81085d4132326a45633599732a80958a6c770bb2abb893d",
         "payload": {
           "tipo": "REVISION",
           "codigo": "SALY-CMO-009",
@@ -2499,13 +2499,13 @@
       "pendientes": [
         "Verificar autoridad y proponente en la ruta vigente",
         "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
-        "Obtener hash del paquete de la puerta del negocio. El hash de versión no lo sustituye."
+        "Releer la huella con la puerta autorizada antes de proponer."
       ],
       "fila_borrador": {
         "op": "proponer",
         "regla": "SALY-CMO-007",
         "expected_version": 1,
-        "expected_hash": "PENDIENTE_HASH_PAQUETE",
+        "expected_hash": "2d3f877f9307f9c4f60f0695d7aa216e2e7249d1e27ae05081b0c6f8d5b38873",
         "payload": {
           "tipo": "REVISION",
           "codigo": "SALY-CMO-007",
@@ -2582,13 +2582,13 @@
       "pendientes": [
         "Verificar autoridad y proponente en la ruta vigente",
         "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
-        "Obtener hash del paquete de la puerta del negocio. El hash de versión no lo sustituye."
+        "Releer la huella con la puerta autorizada antes de proponer."
       ],
       "fila_borrador": {
         "op": "proponer",
         "regla": "SALY-CMO-023",
         "expected_version": 1,
-        "expected_hash": "PENDIENTE_HASH_PAQUETE",
+        "expected_hash": "7657c18bf9bce43e7ef16b22be221e59834c33ff7ac4c415674e7f301e360a40",
         "payload": {
           "tipo": "REVISION",
           "codigo": "SALY-CMO-023",
@@ -2827,13 +2827,13 @@
       "pendientes": [
         "Verificar autoridad y proponente en la ruta vigente",
         "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
-        "Obtener hash del paquete de la puerta del negocio. El hash de versión no lo sustituye."
+        "Releer la huella con la puerta autorizada antes de proponer."
       ],
       "fila_borrador": {
         "op": "proponer",
         "regla": "SALY-CMO-018",
         "expected_version": 1,
-        "expected_hash": "PENDIENTE_HASH_PAQUETE",
+        "expected_hash": "21022cbaa10ce22566e976b356e9c603abebb700c8d3d73af35455c433e3a962",
         "payload": {
           "tipo": "REVISION",
           "codigo": "SALY-CMO-018",
@@ -2913,13 +2913,13 @@
       "pendientes": [
         "Verificar autoridad y proponente en la ruta vigente",
         "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
-        "Obtener hash del paquete de la puerta del negocio. El hash de versión no lo sustituye."
+        "Releer la huella con la puerta autorizada antes de proponer."
       ],
       "fila_borrador": {
         "op": "proponer",
         "regla": "SALY-CMO-024",
         "expected_version": 1,
-        "expected_hash": "PENDIENTE_HASH_PAQUETE",
+        "expected_hash": "695141e2e179f0cb6281a0f22aef373fa387b65f1bf744a12b4afa38cb0f47a2",
         "payload": {
           "tipo": "REVISION",
           "codigo": "SALY-CMO-024",
@@ -3161,13 +3161,13 @@
       "pendientes": [
         "Verificar autoridad y proponente en la ruta vigente",
         "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
-        "Obtener hash del paquete de la puerta del negocio. El hash de versión no lo sustituye."
+        "Releer la huella con la puerta autorizada antes de proponer."
       ],
       "fila_borrador": {
         "op": "proponer",
         "regla": "SALY-CMO-015",
         "expected_version": 1,
-        "expected_hash": "PENDIENTE_HASH_PAQUETE",
+        "expected_hash": "cd67ca152fafc4120cce55afa220b5ecc8572a0dd49cf3f8d568f8f82c3c1206",
         "payload": {
           "tipo": "REVISION",
           "codigo": "SALY-CMO-015",
@@ -3248,13 +3248,13 @@
       "pendientes": [
         "Verificar autoridad y proponente en la ruta vigente",
         "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
-        "Obtener hash del paquete de la puerta del negocio. El hash de versión no lo sustituye."
+        "Releer la huella con la puerta autorizada antes de proponer."
       ],
       "fila_borrador": {
         "op": "proponer",
         "regla": "SALY-CMO-016",
         "expected_version": 1,
-        "expected_hash": "PENDIENTE_HASH_PAQUETE",
+        "expected_hash": "ed33fbb620b5500506bc04f7eac475bfdf55d779887d326d17ded63c1adb3176",
         "payload": {
           "tipo": "REVISION",
           "codigo": "SALY-CMO-016",
@@ -3335,13 +3335,13 @@
       "pendientes": [
         "Verificar autoridad y proponente en la ruta vigente",
         "Revisar prerrequisitos y recibo de catálogo antes de armar el lote",
-        "Obtener hash del paquete de la puerta del negocio. El hash de versión no lo sustituye."
+        "Releer la huella con la puerta autorizada antes de proponer."
       ],
       "fila_borrador": {
         "op": "proponer",
         "regla": "SALY-CMO-017",
         "expected_version": 1,
-        "expected_hash": "PENDIENTE_HASH_PAQUETE",
+        "expected_hash": "8f1939abfc1a82c675fde54b80367cc574bb60a554fdd233bd298aa1680f60a2",
         "payload": {
           "tipo": "REVISION",
           "codigo": "SALY-CMO-017",

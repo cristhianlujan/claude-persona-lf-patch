@@ -11,7 +11,7 @@
 | Diferencias de autoridad | D01–D08 conservadas. A18 registra entregas y A34 cubre toda la sesión y la recuperación | El usuario puede cerrar su sesión sin borrar confianza. Cambiar la contraseña sí revoca confianza |
 | Trazabilidad atómica | [Hechos.csv](Hechos.csv) identifica versión, hash LF, ruta de cada átomo, ámbito, cláusulas y límites. [Casos.csv](Casos.csv) conserva los 559 ordinales | S22V-C01 → A02.V03, S7-C09 → A26.V04 y S22D-C01 → A27.V01/V03. Comprobar también el índice inverso en [Login.json](Login.json) |
 | Lecturas inconsistentes | Un inventario con huellas por archivo separa la entrega original del candidato corregido | [Fuentes y versiones](README.md) y SHA256SUMS |
-| Procedencia GOV-037 | Separar la huella del registro Supabase de la del archivo. No atribuir al proveedor Git la lectura del registro | Abierto hasta que el proveedor autorizado resuelva ejecución, recibo y RAW. No hay certificación técnica |
+| Procedencia GOV-037 | Separar la huella del registro Supabase de la del archivo. No atribuir al proveedor Git la lectura del registro | [Archivo, ejecución y recibos verificados](Procedencia.md). Pendiente atestación del modelo. |
 
 ## Decisiones y pantallas
 

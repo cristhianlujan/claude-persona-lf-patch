@@ -2076,13 +2076,17 @@ INSERT INTO transversal.decision_log VALUES
                 # A repaired sandbox artifact is not an exact-HEAD PASE PASS.
                 # The admitted port owns continuation and independent revalidation.
                 replay.check_returncode()
-            if r2_business:
+            r2_event = path.name.endswith("_lf_nucleo_business_event_v1.sql")
+            if r2_business or r2_event:
                 legacy = (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text()
                 old = psql(name, legacy.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(), 1))
                 print("R2 legacy", old.stderr, flush=True)
                 if "R_P2_PG17_PASS 12/12" not in old.stderr:
                     raise RuntimeError("R2_LEGACY: restaurar compatibilidad con P2 y repetir sus 12 casos")
                 source = (ROOT / "supabase/tests/lf_nucleo_rule_business_pg17.sql").read_text()
+                if r2_event:
+                    contract = (ROOT / "supabase/tests/lf_nucleo_business_event_pg17.sql").read_text()
+                    source = source.replace("ROLLBACK;", contract + "\nROLLBACK;")
                 probe = psql(name, source.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(10), 1))
                 print(probe.stderr, flush=True)
                 if "R2 PASS 14/14" not in probe.stderr:
