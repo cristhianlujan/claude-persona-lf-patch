@@ -1,0 +1,62 @@
+{
+  "read_on": "2026-12-22",
+  "environment": "caso ficticio; las consultas de adapters/source_resolution.md se probaron en modo lectura",
+  "rules": [
+    {
+      "ref": "lf_ops.nucleo_regla_versiones",
+      "codes": [
+        "EJ-R01",
+        "EJ-R02",
+        "EJ-R03",
+        "EJ-R04",
+        "EJ-R05",
+        "EJ-R06"
+      ],
+      "version": 1,
+      "hashes_in": "fixtures/portal_ejemplo.json"
+    },
+    {
+      "ref": "lf_ops.politicas_seguridad",
+      "ids": [
+        9001,
+        9002
+      ]
+    }
+  ],
+  "parameters": [
+    {
+      "ref": "public.lf_global_config EJEMPLO/DIAS_SIN_USO",
+      "value": 30
+    },
+    {
+      "ref": "public.lf_global_config EJEMPLO/MESES_CONTRASENA",
+      "value": 3
+    }
+  ],
+  "lessons": [
+    {
+      "ref": "ekb://RLS-001",
+      "applied_in": "Distinguir ausencia de permisos de un defecto y probar el acceso propio y el ajeno"
+    },
+    {
+      "ref": "ekb://SEC-007",
+      "applied_in": "OWNER_BYPASSES_ROW_SECURITY"
+    },
+    {
+      "ref": "ekb://CARD-UPDATE-TRUST-NULL-FAIL-OPEN-001",
+      "applied_in": "Un dato ausente detiene la revisión; no se interpreta como permiso"
+    }
+  ],
+  "saly": {
+    "ref": "saly.nucleo_regla_versiones",
+    "read_on": "2026-12-22",
+    "rules": [
+      "SALY-EJ-01@2",
+      "SALY-EJ-02@1",
+      "SALY-EJ-03@1",
+      "SALY-EJ-04@1",
+      "SALY-EJ-05@2",
+      "SALY-EJ-06@1"
+    ]
+  }
+}

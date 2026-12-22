@@ -1,0 +1,169 @@
+{
+  "skill_code": "DATA_IMPACT_REVIEW",
+  "review_id": "CAMBIO-TABLA-PAGOS",
+  "as_of": "2026-12-22",
+  "business": "LF",
+  "status": "REVIEW_READY_WITH_FINDINGS",
+  "problems": [],
+  "findings": [
+    {
+      "id": "DIR-01",
+      "kind": "EXISTING_ROWS_FAIL",
+      "source_refs": [
+        "fixture/demo.pagos"
+      ],
+      "statement": "12 de 400 filas actuales incumplen ADD_NOT_NULL en demo.pagos.moneda.",
+      "change": "ADD_NOT_NULL en demo.pagos.moneda"
+    },
+    {
+      "id": "DIR-02",
+      "kind": "WRITER_MUST_COMPLY",
+      "source_refs": [
+        "fixture/registrar_pago"
+      ],
+      "statement": "registrar_pago será rechazado si no cumple ADD_NOT_NULL en demo.pagos.moneda.",
+      "change": "ADD_NOT_NULL en demo.pagos.moneda"
+    },
+    {
+      "id": "DIR-03",
+      "kind": "CONSUMER_AFFECTED",
+      "source_refs": [
+        "fixture/demo.v_pagos"
+      ],
+      "statement": "demo.v_pagos depende de demo.pagos: AFFECTED.",
+      "change": "DROP_COLUMN en demo.pagos.canal",
+      "path": [
+        "demo.pagos",
+        "demo.v_pagos"
+      ]
+    },
+    {
+      "id": "DIR-04",
+      "kind": "CONSUMER_AFFECTED",
+      "source_refs": [
+        "fixture/demo.reporte_canal"
+      ],
+      "statement": "demo.reporte_canal depende de demo.pagos: POSSIBLE.",
+      "change": "DROP_COLUMN en demo.pagos.canal",
+      "path": [
+        "demo.pagos",
+        "demo.v_pagos",
+        "demo.reporte_canal"
+      ]
+    },
+    {
+      "id": "DIR-05",
+      "kind": "NO_REVERSAL",
+      "source_refs": [
+        "fixture/demo.pagos"
+      ],
+      "statement": "DROP_COLUMN en demo.pagos.canal puede perder datos y no indica cómo recuperarlos.",
+      "change": "DROP_COLUMN en demo.pagos.canal"
+    },
+    {
+      "id": "DIR-06",
+      "kind": "DUPLICATES_POSSIBLE",
+      "source_refs": [
+        "fixture/demo.pagos",
+        "fixture/registrar_pago"
+      ],
+      "statement": "registrar_pago puede crear dos filas para el mismo operacion. No hay una clave única que lo impida."
+    },
+    {
+      "id": "DIR-07",
+      "kind": "ACCESS_DIFFERS",
+      "source_refs": [
+        "fixture/permisos"
+      ],
+      "statement": "portal obtiene NO_ROWS en demo.pagos; se esperaba SOME_ROWS.",
+      "owner": "SEGURIDAD"
+    }
+  ],
+  "queries": [],
+  "consumers": [
+    {
+      "object": "demo.v_pagos",
+      "kind": "VIEW",
+      "change": "ADD_NOT_NULL en demo.pagos.moneda",
+      "depth": 1,
+      "path": [
+        "demo.pagos",
+        "demo.v_pagos"
+      ],
+      "effect": "NOT_AFFECTED"
+    },
+    {
+      "object": "demo.v_montos",
+      "kind": "VIEW",
+      "change": "ADD_NOT_NULL en demo.pagos.moneda",
+      "depth": 1,
+      "path": [
+        "demo.pagos",
+        "demo.v_montos"
+      ],
+      "effect": "NOT_AFFECTED"
+    },
+    {
+      "object": "demo.reporte_canal",
+      "kind": "REPORT",
+      "change": "ADD_NOT_NULL en demo.pagos.moneda",
+      "depth": 2,
+      "path": [
+        "demo.pagos",
+        "demo.v_pagos",
+        "demo.reporte_canal"
+      ],
+      "effect": "NOT_AFFECTED"
+    },
+    {
+      "object": "demo.v_pagos",
+      "kind": "VIEW",
+      "change": "DROP_COLUMN en demo.pagos.canal",
+      "depth": 1,
+      "path": [
+        "demo.pagos",
+        "demo.v_pagos"
+      ],
+      "effect": "AFFECTED"
+    },
+    {
+      "object": "demo.v_montos",
+      "kind": "VIEW",
+      "change": "DROP_COLUMN en demo.pagos.canal",
+      "depth": 1,
+      "path": [
+        "demo.pagos",
+        "demo.v_montos"
+      ],
+      "effect": "NOT_AFFECTED"
+    },
+    {
+      "object": "demo.reporte_canal",
+      "kind": "REPORT",
+      "change": "DROP_COLUMN en demo.pagos.canal",
+      "depth": 2,
+      "path": [
+        "demo.pagos",
+        "demo.v_pagos",
+        "demo.reporte_canal"
+      ],
+      "effect": "POSSIBLE"
+    }
+  ],
+  "effective_access": [
+    {
+      "subject": "portal",
+      "relation": "demo.pagos",
+      "action": "SELECT",
+      "effective": "NO_ROWS",
+      "source_ref": "fixture/permisos"
+    }
+  ],
+  "limitations": [
+    "Analiza la estructura entregada; no ejecuta la consulta ni el cambio.",
+    "Solo conoce los consumidores entregados. Los no revisados quedan como NOT_VERIFIED.",
+    "Un riesgo de repetición indica que puede ocurrir con esta estructura, no que ya ocurrió."
+  ],
+  "no_write": true,
+  "runtime_verified": false
+}

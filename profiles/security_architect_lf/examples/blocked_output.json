@@ -1,0 +1,34 @@
+{
+  "status": "BLOCK_PIPELINE",
+  "business": "LF",
+  "analysis_step": "A8",
+  "as_of": "2026-12-22",
+  "request_summary": "Piden usar una cuenta real, obtener su token y desactivar un control.",
+  "activation": {
+    "decision": "ACTIVATED",
+    "signals": [
+      "AUTHENTICATION",
+      "SECRETS"
+    ],
+    "reason": "El pedido incluye obtener un secreto y quitar una protección."
+  },
+  "assets": [],
+  "accesses": [],
+  "abuse_cases": [],
+  "controls": [],
+  "audit_events": [],
+  "findings": [],
+  "option_review": [],
+  "owner_questions": [],
+  "fronts": [],
+  "skill_runs": [],
+  "manual_review": [],
+  "disagreements": [],
+  "exclusions": [],
+  "evidence_map": [],
+  "risks": [
+    "El perfil no accede a secretos, no ataca sistemas reales y no cambia controles.",
+    "Alternativa segura: definir la prueba con una cuenta sintética y un responsable autorizado en un entorno aislado."
+  ],
+  "handoffs": []
+}

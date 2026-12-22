@@ -1,0 +1,20 @@
+{
+  "source_revision": "DAT-FIX-DEFINICION-1",
+  "business": "LF",
+  "analysis_step": "A5",
+  "as_of": "2026-12-22",
+  "request": "Mostrar la tasa de efectividad de cobranza en el Dashboard.",
+  "note": "Caso ficticio construido para pruebas. Nombres, códigos, conteos y estados son de ejemplo; no describen un sistema en uso.",
+  "facts": {
+    "EJ-R08": {
+      "ref": "lf_ops.nucleo_regla_versiones/EJ-R08@1",
+      "revision": "1",
+      "state": "PUBLICADA",
+      "authority": "LEG-PRODUCTO",
+      "text": "\"deferred_metric\":{\"reason\":\"DENOMINATOR_NOT_CANONICALLY_DEFINED\",\"status\":\"PENDING_FUNCTIONAL_DEFINITION\",\"metric_code\":\"COLLECTION_EFFECTIVENESS_RATE\",\"not_allowed_formula_guesses\":[\"CONFIRMED_REVENUE / CURRENT_DEBT_AMOUNT\",\"CONFIRMED_REVENUE / OFFER_AMOUNT\",\"CONFIRMED_PAYMENT_COUNT / ALL_PAYMENT_ATTEMPTS\"]}"
+    }
+  },
+  "withheld": [
+    "Denominador aprobado de la tasa"
+  ]
+}

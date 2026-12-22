@@ -1,0 +1,95 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "LF",
+  "analysis_step": "A3",
+  "as_of": "2026-12-22",
+  "request_summary": "Preguntan quién debería leer los equipos de confianza.",
+  "activation": {
+    "decision": "ACTIVATED",
+    "signals": [
+      "ACCESS_FACTS"
+    ],
+    "reason": "Seguridad decide quién debe acceder y necesita el permiso actual."
+  },
+  "affected_objects": [
+    {
+      "id": "T1",
+      "object": "lf_ops.equipos_ejemplo",
+      "kind": "TABLE",
+      "one_row_is": "Una confianza concedida a un equipo",
+      "use": "READS",
+      "impact": "UNCHANGED",
+      "reason": "Solo se consulta su permiso.",
+      "source_refs": [
+        "fixtures/acceso/input.json#/facts/PERMISOS"
+      ]
+    }
+  ],
+  "measures": [],
+  "lens_review": [
+    {
+      "id": "L1",
+      "lens": "EFFECTIVE_ACCESS",
+      "result": "NOT_VERIFIED",
+      "reason": "El permiso actual está leído. Compararlo con la regla le corresponde a Seguridad.",
+      "source_refs": [
+        "fixtures/acceso/input.json#/facts/PERMISOS"
+      ]
+    }
+  ],
+  "findings": [],
+  "option_review": [],
+  "conditions": [],
+  "contributions": [
+    {
+      "id": "K1",
+      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "topic": "Permiso real sobre los equipos",
+      "fact": "Los roles anon, authenticated y service_role no pueden consultar la tabla. El dueño recibe todas las filas.",
+      "source_refs": [
+        "fixtures/acceso/input.json#/facts/PERMISOS"
+      ],
+      "skill_finding_refs": []
+    }
+  ],
+  "owner_questions": [],
+  "fronts": [],
+  "skill_runs": [],
+  "manual_review": [
+    {
+      "skill_code": "DATA_IMPACT_REVIEW",
+      "reason": "Solo se pide el permiso actual, ya leído en el catálogo.",
+      "compared_refs": [
+        "fixtures/acceso/input.json#/facts/PERMISOS"
+      ],
+      "not_calculated": "No se revisaron vistas que lean la tabla con permisos de su dueño."
+    }
+  ],
+  "disagreements": [],
+  "exclusions": [],
+  "evidence_map": [
+    {
+      "source_ref": "fixtures/acceso/input.json#/facts/PERMISOS",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "quote": "no pueden consultar la tabla",
+      "supports": [
+        "K1"
+      ]
+    }
+  ],
+  "risks": [
+    "Datos no recomienda quién debe acceder."
+  ],
+  "handoffs": [
+    {
+      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "needs": "Registrar que la pregunta queda con Seguridad."
+    },
+    {
+      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "needs": "Decidir según las reglas, con el dato K1."
+    }
+  ]
+}

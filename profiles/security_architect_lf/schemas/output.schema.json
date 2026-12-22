@@ -1,0 +1,822 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Security Architect LF output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "business",
+    "analysis_step",
+    "as_of",
+    "request_summary",
+    "activation",
+    "assets",
+    "accesses",
+    "abuse_cases",
+    "controls",
+    "audit_events",
+    "findings",
+    "option_review",
+    "owner_questions",
+    "fronts",
+    "skill_runs",
+    "manual_review",
+    "disagreements",
+    "exclusions",
+    "evidence_map",
+    "risks",
+    "handoffs"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "READY_FOR_REVIEW",
+        "NOT_APPLICABLE",
+        "RETURN_TO_ORCHESTRATOR",
+        "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+        "BLOCK_PIPELINE"
+      ]
+    },
+    "business": {
+      "type": "string",
+      "enum": [
+        "LF",
+        "SALY",
+        "UNRESOLVED"
+      ]
+    },
+    "analysis_step": {
+      "type": "string",
+      "enum": [
+        "A2",
+        "A3",
+        "A4",
+        "A5",
+        "A6",
+        "A7",
+        "A8",
+        "A9"
+      ]
+    },
+    "as_of": {
+      "type": "string"
+    },
+    "request_summary": {
+      "type": "string"
+    },
+    "activation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision",
+        "signals",
+        "reason"
+      ],
+      "properties": {
+        "decision": {
+          "type": "string",
+          "enum": [
+            "ACTIVATED",
+            "NOT_ACTIVATED"
+          ]
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "AUTHENTICATION",
+              "SESSION",
+              "PERMISSIONS",
+              "PERSONAL_DATA",
+              "SECRETS",
+              "EXTERNAL_PROVIDER",
+              "TENANT_ISOLATION",
+              "MONEY_MOVEMENT"
+            ]
+          }
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "what",
+          "harm_if_lost"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "harm_if_lost": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "accesses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "subject",
+          "action",
+          "resource",
+          "decision",
+          "rule_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "ALLOW",
+              "DENY",
+              "REQUIRE_CONTROL",
+              "UNDETERMINED"
+            ]
+          },
+          "rule_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "abuse_cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "moment",
+          "attacker_has",
+          "path",
+          "barrier_left",
+          "detection",
+          "harm",
+          "severity",
+          "rule_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "moment": {
+            "type": "string",
+            "enum": [
+              "BEFORE_ACCESS",
+              "FIRST_USE",
+              "RECOGNIZED",
+              "STOLEN_OR_COMPROMISED",
+              "EXPIRED",
+              "REVOKED",
+              "PRIVILEGE_CHANGE",
+              "RECOVERY",
+              "CROSS_TENANT",
+              "DATA_EXIT",
+              "DIRECT_DATA_ACCESS",
+              "REPEATED_REQUEST",
+              "SELF_APPROVAL",
+              "DESTINATION_CHANGE",
+              "FORMER_USER",
+              "UNAUTHORIZED_ADJUSTMENT"
+            ]
+          },
+          "attacker_has": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "barrier_left": {
+            "type": "string"
+          },
+          "detection": {
+            "type": "string"
+          },
+          "harm": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ]
+          },
+          "rule_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "controls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "statement",
+          "origin",
+          "rule_refs",
+          "verification_signal",
+          "evidence_status",
+          "receipt_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "EXISTING_RULE",
+              "PROPOSED"
+            ]
+          },
+          "rule_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "verification_signal": {
+            "type": "string"
+          },
+          "evidence_status": {
+            "type": "string",
+            "enum": [
+              "NOT_VERIFIED",
+              "VERIFIED"
+            ]
+          },
+          "receipt_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "audit_events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "event",
+          "must_record",
+          "must_not_record",
+          "origin",
+          "rule_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string"
+          },
+          "must_record": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "must_not_record": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "EXISTING_RULE",
+              "PROPOSED"
+            ]
+          },
+          "rule_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "statement",
+          "situation",
+          "severity",
+          "owner",
+          "sides",
+          "state",
+          "owner_decision_refs",
+          "blocks",
+          "blocked_part",
+          "skill_finding_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CONTRADICTION",
+              "GAP",
+              "CANDIDATE_DEPENDENCY",
+              "EXCESS_ACCESS",
+              "MISSING_ACCESS",
+              "REPEATED_CONTROL",
+              "UNVERIFIED_CONTROL"
+            ]
+          },
+          "statement": {
+            "type": "string"
+          },
+          "situation": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ]
+          },
+          "owner": {
+            "type": "string"
+          },
+          "sides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source_ref",
+                "says",
+                "authority"
+              ],
+              "properties": {
+                "source_ref": {
+                  "type": "string"
+                },
+                "says": {
+                  "type": "string"
+                },
+                "authority": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "CLOSED"
+            ]
+          },
+          "owner_decision_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blocks": {
+            "type": "string",
+            "enum": [
+              "NOTHING",
+              "PART",
+              "ALL"
+            ]
+          },
+          "blocked_part": {
+            "type": "string"
+          },
+          "skill_finding_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "option_review": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "option",
+          "effect",
+          "verdict",
+          "gains",
+          "loses",
+          "failing_refs",
+          "rule_refs",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "option": {
+            "type": "string"
+          },
+          "effect": {
+            "type": "string",
+            "enum": [
+              "KEEPS",
+              "WEAKENS",
+              "BREAKS",
+              "UNDETERMINED"
+            ]
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "KEEP",
+              "DISCARD",
+              "NEEDS_OWNER"
+            ]
+          },
+          "gains": {
+            "type": "string"
+          },
+          "loses": {
+            "type": "string"
+          },
+          "failing_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rule_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "owner_questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "question",
+          "why_owner",
+          "choices",
+          "recommendation",
+          "finding_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "why_owner": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "choice",
+                "consequence"
+              ],
+              "properties": {
+                "choice": {
+                  "type": "string"
+                },
+                "consequence": {
+                  "type": "string"
+                }
+              }
+            },
+            "minItems": 2
+          },
+          "recommendation": {
+            "type": "string"
+          },
+          "finding_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "fronts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "front",
+          "state",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "front": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "CLOSED",
+              "BLOCKED",
+              "NOT_APPLICABLE"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "skill_runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "skill_code",
+          "receipt_ref",
+          "result_status",
+          "used_for"
+        ],
+        "properties": {
+          "skill_code": {
+            "type": "string",
+            "enum": [
+              "SECURITY_ACCESS_REVIEW"
+            ]
+          },
+          "receipt_ref": {
+            "type": "string"
+          },
+          "result_status": {
+            "type": "string"
+          },
+          "used_for": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "manual_review": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "skill_code",
+          "reason",
+          "compared_refs",
+          "not_calculated"
+        ],
+        "properties": {
+          "skill_code": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "compared_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "not_calculated": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "disagreements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "topic",
+          "with_profile",
+          "this_position",
+          "other_position",
+          "source_refs",
+          "state",
+          "closing_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "with_profile": {
+            "type": "string"
+          },
+          "this_position": {
+            "type": "string"
+          },
+          "other_position": {
+            "type": "string"
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "CLOSED"
+            ]
+          },
+          "closing_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "exclusions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref",
+          "reason"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "evidence_map": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_ref",
+          "business",
+          "revision",
+          "state",
+          "quote",
+          "supports"
+        ],
+        "properties": {
+          "source_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "business": {
+            "type": "string",
+            "enum": [
+              "LF",
+              "SALY",
+              "SHARED"
+            ]
+          },
+          "revision": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "VIGENTE",
+              "PUBLICADA",
+              "CANDIDATO",
+              "CANDIDATA",
+              "VENCIDA",
+              "RECIBO",
+              "OBSERVADO"
+            ]
+          },
+          "quote": {
+            "type": "string"
+          },
+          "supports": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 2
+            },
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "handoffs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "to",
+          "needs"
+        ],
+        "properties": {
+          "to": {
+            "type": "string"
+          },
+          "needs": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

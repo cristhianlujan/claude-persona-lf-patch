@@ -1,0 +1,55 @@
+{
+  "read_on": "2026-12-22",
+  "environment": "caso ficticio; las consultas de adapters/source_resolution.md se probaron en modo lectura",
+  "structures": [
+    {
+      "ref": "pg_catalog/lf_ops.errores_ejemplo",
+      "observed": "valor de ejemplo; ver fixtures"
+    },
+    {
+      "ref": "pg_catalog/lf_ops.v_ejemplo_error_carga",
+      "observed": "valor de ejemplo; ver fixtures"
+    },
+    {
+      "ref": "pg_catalog/lf_ops.v_ejemplo_traza_error",
+      "observed": "valor de ejemplo; ver fixtures"
+    },
+    {
+      "ref": "pg_catalog/lf_ops.cargas_ejemplo",
+      "observed": "valor de ejemplo; ver fixtures"
+    },
+    {
+      "ref": "pg_catalog/lf_ops.equipos_ejemplo",
+      "observed": "valor de ejemplo; ver fixtures"
+    },
+    {
+      "ref": "lf_ops.analytics_eventos_definicion",
+      "observed": "valor de ejemplo; ver fixtures"
+    }
+  ],
+  "lessons": [
+    {
+      "ref": "ekb://SQL-006",
+      "applied_in": "EXISTING_ROWS_FAIL y EXISTING_ROWS_NOT_VERIFIED"
+    },
+    {
+      "ref": "ekb://RLS-001",
+      "applied_in": "El permiso real combina todas las capas"
+    },
+    {
+      "ref": "ekb://ARC-011",
+      "applied_in": "Consumidores en cadena y CONSUMERS_NOT_VERIFIED"
+    },
+    {
+      "ref": "ekb://PROGRAMMING-E2E-DUPLICATE-ATTEMPT-CONCURRENCY-001",
+      "applied_in": "DUPLICATES_POSSIBLE exige una clave única; comprobar antes de insertar no alcanza"
+    }
+  ],
+  "saly": {
+    "ref": "saly.nucleo_regla_versiones",
+    "read_on": "2026-12-22",
+    "rules": [
+      "SALY-EJ-07@1"
+    ]
+  }
+}
