@@ -1,0 +1,30 @@
+{
+  "status": "CANDIDATE_READ_ONLY",
+  "diagnosis": "La etiqueta genérica dificulta anticipar el destino del botón.",
+  "journey": [
+    {
+      "stage": "Revisión",
+      "observed": "La maqueta muestra «Siguiente».",
+      "friction": "El usuario desconoce si enviará el formulario."
+    }
+  ],
+  "priorities": [
+    {
+      "priority": "P0",
+      "action": "Usar «Revisar datos» para anticipar el destino.",
+      "acceptance": "El texto coincide con el título de la siguiente pantalla."
+    }
+  ],
+  "risks": [
+    "Envío percibido como definitivo."
+  ],
+  "dependencies": [
+    "Confirmar la ruta con Producto."
+  ],
+  "unresolved": [
+    "Falta observar el comportamiento implementado."
+  ],
+  "source_refs": [
+    "fixture://maqueta/formulario#avance"
+  ]
+}
