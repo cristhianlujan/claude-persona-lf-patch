@@ -16,7 +16,7 @@ Each source keeps the exact jsonb text digest the database returned, so `load` c
 snapshot was not edited by hand. Nothing here writes to the database. `check` re-exports and
 reports any drift between the database and the committed snapshot.
 """
-from copy import deepcopy
+from saly_json_copy_v1 import deepcopy
 from decimal import Decimal
 from hashlib import md5, sha256
 import json

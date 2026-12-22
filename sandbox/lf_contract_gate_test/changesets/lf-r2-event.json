@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-r2-event",
+  "paths": {
+    "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION",
+    "docs/harness/consumo/reglas_como_datos.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-r2-event.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20261222063500_lf_nucleo_business_event_v1.sql": "MIGRATION",
+    "supabase/tests/lf_nucleo_business_event_pg17.sql": "RUNTIME_TESTING"
+  }
+}

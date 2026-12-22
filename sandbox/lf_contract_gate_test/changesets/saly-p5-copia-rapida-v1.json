@@ -1,0 +1,14 @@
+{
+  "solution_ref": "saly-p5-copia-rapida-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/changesets/saly-p5-copia-rapida-v1.json": "CHANGESET_MANIFEST",
+    "scripts/saly_company_profile_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_copywriter_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_creative_blueprint_handoff_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_json_copy_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_language_review_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_p5_chain_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_p5_official_sources_v1.py": "SERVICE_RUNTIME",
+    "scripts/saly_visual_director_v44.py": "SERVICE_RUNTIME"
+  }
+}
