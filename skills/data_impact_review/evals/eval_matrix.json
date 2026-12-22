@@ -1,0 +1,56 @@
+{
+  "runner": "evals/run.py",
+  "proof": "LOCAL_REFERENCE_ONLY",
+  "groups": [
+    {
+      "id": "caso_normal",
+      "fixture": "fixtures/reporte_cargas.json",
+      "covers": "Filas perdidas, total inflado, cambio de día y consumidor de la vista"
+    },
+    {
+      "id": "trampas",
+      "fixture": "fixtures/reporte_cargas.json",
+      "covers": "Clave única con vacíos, dos tablas hijas, filtro que anula una unión opcional, conteo ausente"
+    },
+    {
+      "id": "login",
+      "fixture": "fixtures/portal_equipos.json",
+      "covers": "Filas actuales, métrica no medible y permiso real por capas"
+    },
+    {
+      "id": "cambio_de_tabla",
+      "fixture": "fixtures/cambio_tabla.json",
+      "covers": "Consumidores en cadena, filas que incumplen, reversa, doble escritura y permiso distinto"
+    },
+    {
+      "id": "incompletos",
+      "fixture": "fixtures/reporte_cargas.json",
+      "covers": "Sin estructura, sin fecha, referencias inexistentes, varios errores a la vez"
+    },
+    {
+      "id": "rechazo",
+      "fixture": "fixtures/reporte_cargas.json",
+      "covers": "Negocio sin resolver, escritura, filas, secreto y dato personal"
+    },
+    {
+      "id": "dinero_saly",
+      "fixture": "fixtures/abono_saly.json",
+      "covers": "Mismo saldo dos veces, resultado incierto, corrección, conciliación e importe que redondea"
+    },
+    {
+      "id": "negocio",
+      "fixture": "fixtures/reporte_cargas.json",
+      "covers": "Mezcla de LF y SALY, fuente mal etiquetada, compartida y sin negocio"
+    },
+    {
+      "id": "definiciones",
+      "fixture": "fixtures/abono_saly.json",
+      "covers": "Definición inventada, candidata o fuera de vigencia, unión a otra columna y fechas inexistentes"
+    }
+  ],
+  "pending": [
+    "Invocación gobernada desde el perfil",
+    "Revisión independiente de la traducción del SQL",
+    "Caso con volumen real y plan de ejecución"
+  ]
+}

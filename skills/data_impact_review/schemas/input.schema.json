@@ -1,0 +1,659 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DATA_IMPACT_REVIEW input",
+  "type": "object",
+  "required": [
+    "review_id",
+    "business",
+    "effect",
+    "as_of",
+    "relations"
+  ],
+  "properties": {
+    "review_id": {
+      "type": "string"
+    },
+    "business": {
+      "type": "string",
+      "enum": [
+        "LF",
+        "SALY"
+      ]
+    },
+    "effect": {
+      "type": "string",
+      "enum": [
+        "READ_ONLY"
+      ]
+    },
+    "as_of": {
+      "type": "string"
+    },
+    "fixture_note": {
+      "type": "string"
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "business",
+          "source_ref",
+          "columns"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source_ref": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "nullable"
+              ],
+              "properties": {
+                "nullable": {
+                  "type": "boolean"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "boolean",
+                  "description": "true si guarda dinero."
+                }
+              }
+            }
+          },
+          "unique_keys": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            }
+          },
+          "foreign_keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "from",
+                "columns",
+                "to",
+                "to_columns"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                },
+                "to": {
+                  "type": "string"
+                },
+                "to_columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                }
+              }
+            }
+          },
+          "business": {
+            "type": "string",
+            "enum": [
+              "LF",
+              "SALY",
+              "SHARED"
+            ]
+          }
+        }
+      },
+      "minItems": 1
+    },
+    "queries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "base"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "base": {
+            "type": "string"
+          },
+          "joins": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "left",
+                "relation",
+                "on"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "INNER",
+                    "LEFT"
+                  ]
+                },
+                "left": {
+                  "type": "string"
+                },
+                "relation": {
+                  "type": "string"
+                },
+                "on": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 2
+                  },
+                  "minItems": 1
+                }
+              }
+            }
+          },
+          "required_match": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Relaciones de una unión opcional que un filtro posterior vuelve obligatorias."
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "function",
+                "relation"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "function": {
+                  "type": "string",
+                  "enum": [
+                    "SUM",
+                    "COUNT",
+                    "AVG",
+                    "COUNT_DISTINCT",
+                    "MIN",
+                    "MAX"
+                  ]
+                },
+                "relation": {
+                  "type": "string"
+                },
+                "column": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "time_bucket": {
+            "type": "object",
+            "required": [
+              "relation",
+              "column",
+              "unit",
+              "required_timezone"
+            ],
+            "properties": {
+              "relation": {
+                "type": "string"
+              },
+              "column": {
+                "type": "string"
+              },
+              "unit": {
+                "type": "string"
+              },
+              "timezone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "required_timezone": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "relation",
+          "action",
+          "columns"
+        ],
+        "properties": {
+          "relation": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "ADD_COLUMN",
+              "DROP_COLUMN",
+              "RENAME_COLUMN",
+              "CHANGE_TYPE",
+              "ADD_NOT_NULL",
+              "ADD_CHECK",
+              "ADD_UNIQUE"
+            ]
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "detail": {
+            "type": "string"
+          },
+          "reversal": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "row_facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "relation",
+          "kind",
+          "columns",
+          "affected",
+          "total"
+        ],
+        "properties": {
+          "relation": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "NULL",
+              "OTHER_DAY",
+              "FAILS_ADD_NOT_NULL",
+              "FAILS_ADD_CHECK",
+              "FAILS_ADD_UNIQUE",
+              "FAILS_CHANGE_TYPE"
+            ]
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "affected": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "dependents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "object",
+          "kind",
+          "depends_on",
+          "source_ref"
+        ],
+        "properties": {
+          "object": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "depends_on": {
+            "type": "string"
+          },
+          "columns": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "null si no se sabe qué columnas usa."
+          },
+          "source_ref": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "consumers_checked": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "DATABASE",
+          "CODE",
+          "REPORTS",
+          "ANALYTICS"
+        ]
+      }
+    },
+    "writers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "relation",
+          "can_run_twice",
+          "source_ref"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "one_row_per": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "can_run_twice": {
+            "type": "boolean"
+          },
+          "source_ref": {
+            "type": "string"
+          },
+          "money": {
+            "type": "object",
+            "description": "Obligatorio cuando la escritura mueve dinero o consume un saldo.",
+            "required": [
+              "checks_a_limit",
+              "external_effect"
+            ],
+            "properties": {
+              "checks_a_limit": {
+                "type": "boolean"
+              },
+              "limit_guard": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "external_effect": {
+                "type": "boolean"
+              },
+              "unknown_outcome": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "compensation": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reconciles_with": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "business",
+          "status",
+          "parameters",
+          "source_ref"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source_ref": {
+            "type": "string"
+          },
+          "business": {
+            "type": "string",
+            "enum": [
+              "LF",
+              "SALY",
+              "SHARED"
+            ]
+          }
+        }
+      }
+    },
+    "metrics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "events",
+          "needs",
+          "definition_ref"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "definition_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "access": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "subject",
+          "relation",
+          "action",
+          "schema_usage",
+          "granted",
+          "is_owner",
+          "bypass_rls",
+          "rls",
+          "force_rls",
+          "policies",
+          "source_ref"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "schema_usage": {
+            "type": "boolean"
+          },
+          "granted": {
+            "type": "boolean"
+          },
+          "is_owner": {
+            "type": "boolean"
+          },
+          "bypass_rls": {
+            "type": "boolean"
+          },
+          "rls": {
+            "type": "boolean"
+          },
+          "force_rls": {
+            "type": "boolean"
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "permissive",
+                "allows"
+              ],
+              "properties": {
+                "permissive": {
+                  "type": "boolean"
+                },
+                "allows": {
+                  "type": "string",
+                  "enum": [
+                    "ALL",
+                    "SOME",
+                    "NONE"
+                  ]
+                }
+              }
+            }
+          },
+          "expected": {
+            "type": "string",
+            "enum": [
+              "DENIED",
+              "NO_ROWS",
+              "SOME_ROWS",
+              "ALL_ROWS"
+            ]
+          },
+          "source_ref": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "definitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "ref",
+          "business",
+          "status",
+          "valid_from",
+          "statement"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "business": {
+            "type": "string",
+            "enum": [
+              "LF",
+              "SALY",
+              "SHARED"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "valid_from": {
+            "type": "string"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "statement": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
