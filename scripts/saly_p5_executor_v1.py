@@ -581,6 +581,7 @@ def chat_return_to_art(state, receipt):
     trial=deepcopy(state)
     for key in ("exploration_response","selection_response"):
         trial["answers"].pop(key)
+    trial["answers"].pop("layout_response", None)  # it was composed for the scene that is being replaced
     trial["attempts"]=[]
     chain.require(chain.replay(trial)["stage"] == "ART_EXPLORATION_V3", "P5_CHAT_ART_RETURN_DRIFT")
     return trial

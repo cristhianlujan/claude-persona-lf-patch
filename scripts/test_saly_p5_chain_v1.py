@@ -2756,6 +2756,13 @@ class P5RunTest(unittest.TestCase):
             c["discarded"][c["chosen"]] = c["reason"]
             c.update(chosen="Columna junto a la olla", reason=c["discarded"].pop("Columna junto a la olla"))
         blocked(other, "LAYOUT_PLAN_IS_ANOTHER_LAYOUT")
+        # When the image sends the piece back to art, the layout is composed again for the new scene.
+        from saly_p5_executor_v1 import chat_return_to_art
+        back = chat_return_to_art(out["state"], run.seal({"state": "CORRECT", "review": {"criteria": {
+            "COMPOSITION": {"status": "DEFECT", "cause": "DESIGN"}}}}))
+        for key in ("exploration_response", "selection_response"):
+            back["answers"][key] = out["state"]["answers"][key]
+        self.assertEqual(run.replay(back)["stage"], "LAYOUT_STUDY")
         # A run kept from before this stage replays without it.
         old = copy.deepcopy(out["state"]); del old["prior_layouts"], old["answers"]["layout_response"]
         old["attempts"] = []
