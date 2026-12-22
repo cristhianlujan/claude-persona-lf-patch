@@ -2322,7 +2322,7 @@ class P5RunTest(unittest.TestCase):
                 row["cta_treatment"] = {"mode": "FILLED", "radius_px": 44, "padding_x_px": 32, "stroke_px": 0}
                 row["color_roles"] = ["cta", "on_cta"]
                 row["instruction"] = "Botón verde acción con texto blanco, forma propia y clara."
-        texts = dict(texts, headline="Se acabó el gas a media olla")
+        texts = dict(texts, headline="Se acabó el gas a media olla", body="Pide tu adelanto antes del día de pago.")
         a["COPY"]["copy"] = copy.deepcopy(texts)
         a["LANGUAGE_REVIEW"]["copy"] = copy.deepcopy(texts)
         return a, texts
@@ -2526,7 +2526,7 @@ class P5RunTest(unittest.TestCase):
         self.assertIn("SIT_LEGAL_NOT_SECONDARY", out.get("code", ""))
         # The image judge asks about the CTA and the legal on this route only.
         q = _qa_questions(True)
-        self.assertEqual(set(q) - set(QUESTIONS), {"ACTION_VISIBLE", "LEGAL_SECONDARY", "AD_NOT_SLIDE"})
+        self.assertEqual(set(q) - set(QUESTIONS), {"ACTION_VISIBLE", "LEGAL_SECONDARY", "AD_NOT_SLIDE", "TEXT_LOAD", "ONE_DOMINANT"})
         self.assertEqual(_qa_questions(False), QUESTIONS)
         sha = "a" * 64
         ok = {"status": "PASS", "observation": "Visible.", "region": "Zona baja.", "cause": None, "confidence": None,
@@ -2644,6 +2644,50 @@ class P5RunTest(unittest.TestCase):
         side["layers"] = [l for l in side["layers"] if l["kind"] != "generated"]
         check_ad_layout(side, territory)
         print("SALY_P5_SLIDE_GATE: PASS; REJECTED_PIECE_STOPPED; NO_IMAGE_SPENT; SIDE_AND_TYPE_ALLOWED")
+
+    def test_loaded_piece_stops_before_the_image(self):
+        """The loaded piece the owner refused on 22/12/2026 (37 words, big figure, big logo, green apron)."""
+        from saly_creative_situations_v1 import check_ad_layout, check_text_load, measured_load
+        from saly_p5_executor_v1 import run_native_chat_session
+        a, texts = self.situation_fixture()
+        def blocked(answers, code):
+            images = []
+            def consume(pending):
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            out, rc = run_native_chat_session(REQUEST, consume_stage=consume, situations=True,
+                                              generate_image=lambda *x, **k: images.append(1), judge_image=lambda *x, **k: None)
+            self.assertEqual((rc, images), (1, []))
+            self.assertIn(code, out.get("code", ""))
+        self.assertLessEqual(check_text_load(texts), 30)
+        extra = " Resuelve hoy el gasto que no esperabas y sigue con tu cena sin tener que llamar a nadie."
+        loaded = copy.deepcopy(a)
+        for key in ("COPY", "LANGUAGE_REVIEW"):
+            loaded[key]["copy"]["body"] += extra
+        blocked(loaded, "SIT_TOO_MANY_WORDS")
+        with self.assertRaisesRegex(ValueError, "SIT_LEGAL_TOO_LONG:14/12"):
+            check_text_load({"headline": "Uno", "helper": " ".join(["palabra"] * 14)})
+        with self.assertRaisesRegex(ValueError, "SIT_TOO_MANY_TEXTS:6/5"):
+            check_text_load({k: "uno" for k in "abcdef"})
+        territory = a["ART_EXPLORATION_V3"]["territories"][0]
+        def layer(plan, name):
+            return next(l for l in plan["layers"] if l["id"] == name)
+        good = a["ART_BLUEPRINT"]
+        check_ad_layout(good, territory)
+        self.assertEqual(set(measured_load(good, texts)),
+                         {"texts", "headline_px", "second_text_share", "logo_width_share", "words", "words_max"})
+        figure = copy.deepcopy(good)
+        layer(figure, "body")["text_layout"]["size_px"] = layer(figure, "headline")["text_layout"]["size_px"]
+        with self.assertRaisesRegex(ValueError, "SIT_TEXT_COMPETES_WITH_HEADLINE"):
+            check_ad_layout(figure, territory)
+        logo = copy.deepcopy(good)
+        x, y, _, _ = layer(logo, "logo")["box"]
+        layer(logo, "logo")["box"] = [x, y, 205, 131]
+        with self.assertRaisesRegex(ValueError, "SIT_LOGO_COMPETES|SIT_LOGO_CROWDED"):
+            check_ad_layout(logo, territory)
+        apron = copy.deepcopy(a)
+        layer(apron["ART_BLUEPRINT"], "scene")["resource"] += " Lleva un mandil de cocina verde."
+        blocked(apron, "SIT_SCENE_COMPETES_IN_GREEN")
+        print("SALY_P5_LOAD_GATE: PASS; LOADED_PIECE_STOPPED; NO_IMAGE_SPENT")
 
     def test_integrated_composition_candidate(self):
         """Real stage controls on synthetic answers; no independent cognitive result."""

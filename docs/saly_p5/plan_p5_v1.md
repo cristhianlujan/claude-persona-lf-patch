@@ -86,7 +86,7 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
-| 7.1 Controles deterministas | 100% | `ECPRV` | situación, CTA, legal, sellos; plano tipo diapositiva detenido antes de la imagen | medio, objetivo, tamaños por medio |
+| 7.1 Controles deterministas | 100% | `ECPRV` | situación, CTA, legal, sellos; plano tipo diapositiva detenido antes de la imagen; carga de texto, logo y segundo dominante medidos | medio, objetivo, tamaños por medio |
 | 7.2 Juez creativo con modelo | 80% | `ECPR·` | 30 criterios, 50 s de 231 | solo criterios creativos |
 | 7.3 Calibración del juez | 60% | `ECP··` | el código rechaza una revisión que cita otra pieza o que no nombra este plano; calibrado con 3 casos | set mayor de piezas buenas y malas; corrida real |
 | 7.5 Juez del plano con el oficio usado | 60% | `ECP··` | solo en corridas con fuentes oficiales | corrida real |
