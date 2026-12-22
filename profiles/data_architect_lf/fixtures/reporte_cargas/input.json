@@ -1,0 +1,179 @@
+{
+  "source_revision": "DAT-FIX-REPORTE-1",
+  "business": "LF",
+  "analysis_step": "A4",
+  "as_of": "2026-12-22",
+  "request": "Crear un reporte por empresa y día con los registros cargados y los errores.",
+  "note": "Caso ficticio construido para pruebas. Nombres, códigos, conteos y estados son de ejemplo; no describen un sistema en uso.",
+  "facts": {
+    "CARGAS": {
+      "ref": "pg_catalog/lf_ops.cargas_ejemplo",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "authority": "CATALOGO",
+      "text": "Una fila por carga, con clave única load_id. total_records guarda el total de registros de la carga. Un error puede apuntar a una carga; una carga puede tener muchos errores. Existe un índice por empresa, estado y fecha."
+    },
+    "ERRORES": {
+      "ref": "pg_catalog/lf_ops.errores_ejemplo",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "authority": "CATALOGO",
+      "text": "Una fila por error ocurrido. load_id admite vacío. occurred_at guarda fecha y hora con zona."
+    },
+    "CONTEO-ERRORES": {
+      "ref": "lf_ops.errores_ejemplo",
+      "revision": "lectura 2026-12-22",
+      "state": "OBSERVADO",
+      "authority": "CATALOGO",
+      "text": "325 errores. Los 325 no tienen carga. 71 cambian de día entre UTC y America/Lima."
+    },
+    "CONTEO-CARGAS": {
+      "ref": "lf_ops.cargas_ejemplo",
+      "revision": "lectura 2026-12-22",
+      "state": "OBSERVADO",
+      "authority": "CATALOGO",
+      "text": "0 cargas registradas."
+    },
+    "VISTA": {
+      "ref": "lf_ops.v_ejemplo_error_carga",
+      "revision": "lectura 2026-12-22",
+      "state": "OBSERVADO",
+      "authority": "CATALOGO",
+      "text": "La vista une cada error con su carga y devuelve 0 filas. v_ejemplo_relaciones lee esa vista y no muestra ninguna relación entre carga y error."
+    },
+    "ZONA": {
+      "ref": "pg_catalog/lf_ops.empresas.timezone",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "authority": "CATALOGO",
+      "text": "timezone tiene America/Lima como valor inicial."
+    },
+    "EJ-R08": {
+      "ref": "lf_ops.nucleo_regla_versiones/EJ-R08@1",
+      "revision": "1",
+      "state": "PUBLICADA",
+      "authority": "LEG-PRODUCTO",
+      "text": "Cada métrica o alerta solo se renderiza si existe fuente autoritativa; no se inventan saldos, liquidaciones, controversias o ratios desde datos de demostración."
+    }
+  },
+  "skill_output": {
+    "skill_code": "DATA_IMPACT_REVIEW",
+    "review_id": "REPORTE-CARGAS-Y-ERRORES",
+    "as_of": "2026-12-22",
+    "business": "LF",
+    "status": "REVIEW_READY_WITH_FINDINGS",
+    "problems": [],
+    "findings": [
+      {
+        "id": "DIR-01",
+        "kind": "ROWS_OUTSIDE_BASE",
+        "source_refs": [
+          "pg_catalog/lf_ops.errores_ejemplo"
+        ],
+        "statement": "Las filas de lf_ops.errores_ejemplo sin load_id no aparecen, porque la consulta parte de lf_ops.cargas_ejemplo.",
+        "query": "reporte-por-empresa-y-dia",
+        "relation": "lf_ops.errores_ejemplo",
+        "observed_affected": 325,
+        "observed_total": 325
+      },
+      {
+        "id": "DIR-02",
+        "kind": "DOUBLE_COUNT",
+        "source_refs": [
+          "pg_catalog/lf_ops.cargas_ejemplo",
+          "pg_catalog/lf_ops.errores_ejemplo"
+        ],
+        "statement": "total_registros puede contar varias veces la misma fila de lf_ops.cargas_ejemplo, por la unión con lf_ops.errores_ejemplo.",
+        "query": "reporte-por-empresa-y-dia",
+        "measure": "total_registros"
+      },
+      {
+        "id": "DIR-03",
+        "kind": "TIME_BOUNDARY",
+        "source_refs": [
+          "pg_catalog/lf_ops.errores_ejemplo"
+        ],
+        "statement": "El corte por día usa UTC y el negocio requiere America/Lima.",
+        "query": "reporte-por-empresa-y-dia",
+        "observed_affected": 71,
+        "observed_total": 325
+      },
+      {
+        "id": "DIR-04",
+        "kind": "ROWS_LOST",
+        "source_refs": [
+          "pg_catalog/lf_ops.cargas_ejemplo",
+          "pg_catalog/lf_ops.errores_ejemplo"
+        ],
+        "statement": "La consulta descarta filas de lf_ops.errores_ejemplo que no tienen pareja en lf_ops.cargas_ejemplo.",
+        "query": "lf_ops.v_ejemplo_error_carga",
+        "relation": "lf_ops.errores_ejemplo",
+        "observed_affected": 325,
+        "observed_total": 325
+      },
+      {
+        "id": "DIR-05",
+        "kind": "CONSUMER_AFFECTED",
+        "source_refs": [
+          "pg_catalog/lf_ops.v_ejemplo_relaciones"
+        ],
+        "statement": "lf_ops.v_ejemplo_relaciones lee lf_ops.v_ejemplo_error_carga y puede heredar sus hallazgos.",
+        "path": [
+          "lf_ops.v_ejemplo_error_carga",
+          "lf_ops.v_ejemplo_relaciones"
+        ]
+      },
+      {
+        "id": "DIR-06",
+        "kind": "CONSUMERS_NOT_VERIFIED",
+        "source_refs": [],
+        "statement": "No se revisaron consumidores en: CODE, REPORTS, ANALYTICS."
+      }
+    ],
+    "queries": [
+      {
+        "query": "reporte-por-empresa-y-dia",
+        "rows_can_repeat": [
+          "lf_ops.cargas_ejemplo",
+          "lf_ops.empresas"
+        ],
+        "relations": [
+          "lf_ops.cargas_ejemplo",
+          "lf_ops.empresas",
+          "lf_ops.errores_ejemplo"
+        ]
+      },
+      {
+        "query": "lf_ops.v_ejemplo_error_carga",
+        "rows_can_repeat": [
+          "lf_ops.cargas_ejemplo"
+        ],
+        "relations": [
+          "lf_ops.errores_ejemplo",
+          "lf_ops.cargas_ejemplo"
+        ]
+      }
+    ],
+    "consumers": [
+      {
+        "object": "lf_ops.v_ejemplo_relaciones",
+        "kind": "VIEW",
+        "change": "consulta lf_ops.v_ejemplo_error_carga",
+        "depth": 1,
+        "path": [
+          "lf_ops.v_ejemplo_error_carga",
+          "lf_ops.v_ejemplo_relaciones"
+        ],
+        "effect": "POSSIBLE"
+      }
+    ],
+    "effective_access": [],
+    "limitations": [
+      "Analiza la estructura entregada; no ejecuta la consulta ni el cambio.",
+      "Solo conoce los consumidores entregados. Los no revisados quedan como NOT_VERIFIED.",
+      "Un riesgo de repetición indica que puede ocurrir con esta estructura, no que ya ocurrió."
+    ],
+    "no_write": true,
+    "runtime_verified": false
+  }
+}
