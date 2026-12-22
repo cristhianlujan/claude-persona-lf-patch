@@ -1,0 +1,106 @@
+[
+  {
+    "regla": "SALY-TES-043",
+    "version": 1,
+    "titulo": "Cancelar pendientes al corte",
+    "descripcion": "Durante el día de corte de cada empresa se permite abonar; a medianoche cancelar automáticamente todos los adelantos pendientes como rechazado por corte; antes si ocurre baja según TES-066. No cancelar anticipadamente por corte durante el día.",
+    "hash": "5609e638e397e103c64fd739b1f67ec0ba37bc7eddb62fbfd54489aad144d184",
+    "estado": "CANDIDATA"
+  },
+  {
+    "regla": "SALY-TES-047",
+    "version": 1,
+    "titulo": "Conciliar y reportar cierre de corte",
+    "descripcion": "El corte precede al descuento. Si la empresa descuenta antes, conciliar antes; en el corte SALY envía automáticamente a la empresa el reporte de cierre con pendientes rechazados y pagados, incluso si hubo conciliación anticipada.",
+    "hash": "d134dd909ee9dd524219dba70b00bdf594b4cb56766aed869432aad762d65470",
+    "estado": "CANDIDATA"
+  },
+  {
+    "regla": "SALY-TES-056",
+    "version": 1,
+    "titulo": "Conciliación bancaria y discrepancias",
+    "descripcion": "Cruzar uno a uno por número de operación, monto y fecha. ITF, mantenimiento y comisiones bancarias propias del banco son gasto bancario, en lista configurable, y no cuentan como descuadre. Lo que no cruza queda como excepción; cerrar el día solo al resolverlas. Abono complementado se concilia según TES-100. Resultados contradictorios de proveedores se etiquetan exactamente Discrepancia, término compartido con el Motor según D-43.",
+    "hash": "2e376f8a6b9acf2196fb3318ff93e1262e8cdbd7df01fff2b634fb110abc874e",
+    "estado": "CANDIDATA"
+  },
+  {
+    "regla": "SALY-TES-057",
+    "version": 1,
+    "titulo": "Aplicar cobranza de planilla",
+    "descripcion": "Conciliar el Excel recibido de la empresa, consolidado por empleado o detalle uno a uno de lo descontado. Aplicar primero a adelantos más antiguos; si no alcanza, mantener diferencia como deuda del empleado para descuento por la misma empresa en siguiente planilla. Ejemplo: 20 adelantos de S/105.90 suman S/2118; descuento S/1800 deja S/318 pendiente.",
+    "hash": "8ce89c9321cbf4ee64692a62075a12220273641ec0ea11fdfb665bfefcf1a0f6",
+    "estado": "CANDIDATA"
+  },
+  {
+    "regla": "SALY-TES-067",
+    "version": 1,
+    "titulo": "Mantener deuda conciliable",
+    "descripcion": "Si el adelanto ya se abonó, se realiza la baja y el adelanto permanece vigente para conciliación.",
+    "hash": "6e34ddabbcd290a34dadbbb223cf0651d7bf41ef534878e37b91cab122dd0174",
+    "estado": "CANDIDATA"
+  },
+  {
+    "regla": "SALY-TES-079",
+    "version": 1,
+    "titulo": "Conservar voucher y correo",
+    "descripcion": "Conservar voucher y correo de confirmación de cada abono realizado como evidencia; el plazo de diez años de documentos del contrato no se extiende a vouchers bancarios. Conservar el voucher original y el adicional como evidencia de los respectivos abonos, sin sustituir el original. En el complemento, cada voucher evidencia su respectiva transacción ligada al mismo abono.",
+    "hash": "a3ea5861e172fde466d2144e1f067a5ed4c71b9b108d93f0f7bd073af1565cf8",
+    "estado": "CANDIDATA"
+  },
+  {
+    "regla": "SALY-TES-080",
+    "version": 2,
+    "titulo": "Entregar evidencia al empleador",
+    "descripcion": "Ante un reclamo SUNAFIL, entregar al empleador el paquete probatorio cuyo contenido se define en SALY-TES-084.",
+    "hash": "c6dad3d17d351845e619f4b3d4ec13bbdb679b773e581239c4722ce6bd6e2b52",
+    "estado": "CANDIDATA"
+  },
+  {
+    "regla": "SALY-TES-083",
+    "version": 1,
+    "titulo": "Retención de evidencia de abono",
+    "descripcion": "Conservar vouchers bancarios y correos de confirmación de abono durante el plazo parametrizado, valor inicial 5 años; validar con Legal antes de habilitar eliminación por vencimiento. No extender el plazo contractual de diez años ni definir mecanismo de eliminación.",
+    "hash": "04b32db9200822c9f36f1233fd8940877f52ee43e3edac3e7d94932968e5b851",
+    "estado": "CANDIDATA"
+  },
+  {
+    "regla": "SALY-TES-084",
+    "version": 1,
+    "titulo": "Contenido probatorio",
+    "descripcion": "El paquete contiene los contratos firmados desde la afiliación, el resumen de transacciones del período seleccionado y los correos de confirmación de cada abono como adjuntos.",
+    "hash": "1824675fa4a401e904c72bce20424ce22cfb4147a7799a8cf11bd6e88c3979eb",
+    "estado": "CANDIDATA"
+  },
+  {
+    "regla": "SALY-TES-085",
+    "version": 1,
+    "titulo": "Monto a descontar",
+    "descripcion": "En el resumen probatorio, monto a descontar: monto solicitado más comisión más IGV.",
+    "hash": "1bacc7ee5a14e8957eea78331ec5f10aa1d233a33ec820a257c2cd5ac8a696ff",
+    "estado": "CANDIDATA"
+  },
+  {
+    "regla": "SALY-TES-086",
+    "version": 1,
+    "titulo": "Nombre de archivo",
+    "descripcion": "El nombre de cada archivo debe contener ID del correo, DNI, número de solicitud y fecha.",
+    "hash": "a0d810119a891f03eabbafa79ece482e16bd27204f589232483851194b08e53f",
+    "estado": "CANDIDATA"
+  },
+  {
+    "regla": "SALY-TES-087",
+    "version": 2,
+    "titulo": "Excepciones de cierre con baja",
+    "descripcion": "Bloquear cierre de solicitud con usuario de baja salvo reconciliación de abono realizado pero rechazado (D-04) o complemento de abono menor ya realizado según TES-099 (D-39); no habilitar nuevos adelantos.",
+    "hash": "00508642d3760313c9379a6ba4ef84af414a23cd1ec46fe3e9746f571316893d",
+    "estado": "CANDIDATA"
+  },
+  {
+    "regla": "SALY-TES-100",
+    "version": 2,
+    "titulo": "Conciliar abono complementado",
+    "descripcion": "Conciliar por suma de transacciones ligadas a la misma solicitud (ej. S/300 + S/50 = S/350); además cruzar cada voucher contra su propio movimiento por número de operación, monto y fecha conforme a TES-056. Mantener trazabilidad individual.",
+    "hash": "e97ae93c1546b0e1b9f5709759fd334f949d78eb89956a0cff87cbcd66339733",
+    "estado": "CANDIDATA"
+  }
+]
