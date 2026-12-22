@@ -8,6 +8,7 @@
     "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
     "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION",
     "ops/runbook-profiles-lf.md": "DOCUMENTATION",
-    "sandbox/lf_contract_gate_test/changesets/lf-gate2-request-business.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-gate2-request-business.json": "CHANGESET_MANIFEST",
+    "services/profile_runtime_api/tests/test_runtime_output_mode.py": "SERVICE_RUNTIME"
   }
 }

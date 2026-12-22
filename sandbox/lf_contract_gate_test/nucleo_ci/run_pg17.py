@@ -56,7 +56,7 @@ def changed_core(base, head):
             diff = git("diff", "--unified=0", base, head, "--", path)
             # Include changed code even if a migration has a nonstandard name.
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
-                    or path.endswith(("_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql"))
+                    or path.endswith(("_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql"))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -475,6 +475,23 @@ def replay_fact_producer_d03_registry(path):
 
 
 def skill_scope_sql(path):
+    policy = ""
+    policy_cases = ""
+    if path.name.endswith("_lf_profile_catalog_policy_v1.sql"):
+        change = path.read_text()
+        policy_cases = (HERE / "catalog_policy_pg17.sql").read_text()
+        path, = MIG.glob("*_lf_profile_skill_scope_v1.sql")
+        policy = (change.replace("COMMIT;", "ROLLBACK;") + """
+DO $rollback$
+BEGIN
+ IF EXISTS (SELECT FROM lf_skill_selector_policy_v1 WHERE applicability_contract ? 'context_catalog')
+ OR (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc
+     WHERE oid='public.lf_profile_execution_context_admission_v1(text)'::regprocedure)
+     IS DISTINCT FROM '2c2a56f621e1aa3cb1900bc972db30b9e990b02d504f8a983ba9ad417733cc43' THEN
+   RAISE EXCEPTION 'Restore the original policy and context reader';
+ END IF;
+END $rollback$;
+""" + change)
     # Reuse the published recorder, D06 decision and D07 test port.
     failure, = MIG.glob("*_lf_d06_step_failure_v1.sql")
     source = failure.read_text()
@@ -487,11 +504,12 @@ def skill_scope_sql(path):
     bridge = start + "$function$".join(compat.read_text().split(start, 1)[1].split("$function$")[:2]) + "$function$;"
     deadline, = MIG.glob("*_lf_harness_deadline_cause_control_v1.sql")
     judge = "CREATE FUNCTION private.lf_harness_deadline_judge_v1("
+    cases = cases.replace("SELECT 1 AS skill_scope_pass;", policy_cases + "SELECT 1 AS skill_scope_pass;")
     cases = cases.replace("-- DEADLINE", judge + deadline.read_text().split(judge, 1)[1].split("END $function$;", 1)[0] + "END $function$;")
     return (setup + (HERE / "step_failure_preimages_pg17.sql").read_text() + "COMMIT;"
             + source + "BEGIN;" + bridge + ports + fixture + (HERE / "skill_scope_sources_pg17.sql").read_text() + "COMMIT;"
             + path.read_text().replace("COMMIT;", "ROLLBACK;") + "SELECT verify_scope_rollback();"
-            + path.read_text() + cases)
+            + path.read_text() + policy + cases)
 
 
 def replay_paths(relevant):
@@ -510,7 +528,10 @@ def replay_paths(relevant):
             if path.name.endswith("_lf_d07_ekb_order_v1.sql"):  # isolated replay before bootstrap
                 continue
             paths[path.name] = path
-    if any(p.endswith(('_lf_profile_skill_scope_v1.sql','/skill_scope_pg17.sql','/skill_scope_sources_pg17.sql')) for p in relevant):
+    if any(p.endswith(('_lf_profile_catalog_policy_v1.sql', '/catalog_policy_pg17.sql')) for p in relevant):
+        candidate, = MIG.glob('*_lf_profile_catalog_policy_v1.sql')
+        paths[candidate.name] = candidate
+    elif any(p.endswith(('_lf_profile_skill_scope_v1.sql','/skill_scope_pg17.sql','/skill_scope_sources_pg17.sql')) for p in relevant):
         candidate, = MIG.glob('*_lf_profile_skill_scope_v1.sql')
         paths[candidate.name] = candidate
     if any(p.endswith("/saly_ad_piece_context_pg17.sql") for p in relevant):
@@ -1154,7 +1175,7 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                 finally:
                     psql(name, f"DROP DATABASE {db}")
                 continue
-            if path.name.endswith("_lf_profile_skill_scope_v1.sql"):
+            if path.name.endswith(("_lf_profile_skill_scope_v1.sql", "_lf_profile_catalog_policy_v1.sql")):
                 db = "skill_scope_" + uuid.uuid4().hex
                 psql(name, f"CREATE DATABASE {db}")
                 try:
