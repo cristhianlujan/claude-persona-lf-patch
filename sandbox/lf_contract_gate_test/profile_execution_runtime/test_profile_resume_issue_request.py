@@ -75,6 +75,18 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.assertGreaterEqual(len(ctx.exception.failures),3)
         self.assertIn("NUCLEO_REQUEST_SCHEMA_INVALID",{x["code"] for x in ctx.exception.failures})
 
+    def test_nucleo_business_batch(self):
+        row = {"op":"proponer", "regla":"R_PROBE", "expected_version":0,
+               "expected_hash":None, "payload":{"codigo":"R_PROBE"}, "catalogo":{"nodos":[]}}
+        base = {"schema_version":"LF_NUCLEO_RULE_REQUEST_V1", "negocio":"saly"}
+        for data in ({**base, **row}, {**base, "reglas":[{}, row]}):
+            self.event["issue"]["body"] = json.dumps(data)
+            self.assertEqual(self.check(), {"kind":"NUCLEO_RULE","payload":data})
+        self.event["issue"]["body"] = json.dumps({**base,"negocio":"otro","reglas":[]})
+        with self.assertRaises(RuntimeError) as ctx:
+            self.check()
+        self.assertEqual(len(ctx.exception.failures), 2)
+
     def test_nucleo_judgement_issue_transport(self):
         data = {"schema_version":"LF_NUCLEO_RULE_REQUEST_V1","op":"juzgar",
                 "regla":"R_P2A_PROBE","expected_version":1,"expected_hash":"a"*64,

@@ -1,5 +1,65 @@
 # Reglas como datos — referencia de API y consumo
 
+## R2 A · API de reglas por negocio (candidata, 22/12/2026)
+
+**Entrada.** Issue abierto con un objeto JSON sin Markdown y etiqueta
+`lf-profile-resume-governed`. El workflow autorizado en main envía OIDC al
+caller, acción `nucleo_rule_governed_v1`. Edge conserva el objeto y calcula su
+huella. La RPC verifica identidad del dueño, firma, alcance, vigencia y preimagen.
+Se mantienen 60 000 caracteres en el Issue y 65 536 bytes en Edge. Dividir por
+tamaño y por negocio, con un run nuevo por lote. No enviar credenciales.
+
+| Campo | Contrato |
+|---|---|
+| schema_version | LF_NUCLEO_RULE_REQUEST_V1 |
+| negocio | plataforma (por omisión), lf_ops o saly. Un valor por Issue |
+| reglas | Lista no vacía en orden de ejecución. Para una sola regla también se admiten los campos de fila directamente en la raíz |
+| Fila | op, regla, expected_version, expected_hash, payload y opcionalmente catalogo para proponer |
+| Pin | 0 y null en alta. Para el resto usar versión y SHA-256 del **paquete** del negocio, obtenidos de la puerta o su recibo |
+| proponer | Ficha completa y pruebas según PROPUESTA vigente. Plataforma v3 conserva validation_report. lf_ops y saly v2 conservan controles y proyectan sus bloqueantes a ese informe |
+| juzgar | G05 primero. hash_evaluado igual al de paquete, regla, veredicto, puntajes de la rúbrica vigente, juez, modo CONTEXTO_ACTUAL, revisor_es_productor true, llamadas_modelo 0 y evidencia_ref |
+| promover | decision según contrato. Requiere mandato de publicación. Con nota de 85 o más puede publicar automáticamente. **SALY queda sin autorización** |
+| deprecar | autoridad vigente y motivo. La puerta usa la versión publicada vigente y su hash de versión |
+
+### Cómo agregar un módulo
+
+1. Leer el padre y el ámbito del negocio en nucleo_nodos y sus parámetros.
+   Adjuntar a la primera propuesta únicamente las altas necesarias. Las claves
+   siguientes son listas de objetos, en orden de inserción.
+
+| catalogo | Campos |
+|---|---|
+| nodos | codigo, padre, nota. Nivel MODULO |
+| familias | codigo, dominio, origen, descripcion, tipo, estado y min_pruebas (por defecto EN_FORMACION y 2) |
+| autoridades | codigo, tipo, descripcion con referencia a la decisión real |
+| hechos | codigo y campo_id, o tabla_ref y columna_ref, o tipo_dato, unidad y descripcion |
+| vocabulario | familia, hecho, origen |
+| casuisticas | familia, naturaleza, codigo, descripcion, forma opcional |
+
+2. Vincular alcance, familia, autoridad, condición, efecto y pruebas de la ficha.
+   Las guardas de cada tabla permanecen activas. Una colisión o propuesta
+   rechazada revierte sus altas. Las demás filas conservan su resultado.
+   El [ejemplo ejecutable PG17](../../../supabase/tests/lf_nucleo_rule_business_pg17.sql)
+   crea el mismo módulo ficticio en dos negocios y revierte la prueba completa.
+3. Recuperar el recibo y revisar la candidata antes de juzgar. Para corregir
+   origen usar `op=proponer` y `payload.tipo=REVISION` con ficha completa,
+   pruebas, version_anterior, hash_anterior (version_sha256), motivo_revision
+   y origen.proponente acreditado por la fuente de origen. Mantener solicitante.
+   Si falta autor real, recuperar la evidencia antes de enviar. El control 10
+   devuelve SIN_CAMBIOS si solo cambia origen. Incluir una aclaración sustentada
+   en la descripción o una prueba pertinente. Conservar historial y volver a
+   evaluar el paquete nuevo. No trasladar el juicio anterior.
+
+**Salida.** Una fila devuelve receipt y result. El lote devuelve results en el
+mismo orden, con receipt.identity.negocio e indice desde 1, identidad OIDC,
+request_sha256 del sobre, hashes de versión y paquete, disposition y receipt_sha256.
+El evento GOVERNANCE_AUDIT incluye negocio, recibo y resultado. Repetir el mismo
+run y sobre recupera los recibos originales. Otro contenido exige un run nuevo.
+OK confirma transporte. Revisar cada disposition y result.code/action antes de
+continuar. Una fila sin identidad válida recibe rechazo_fila y regla null.
+Negocio desconocido bloquea el sobre. Corregir el negocio antes de reenviar.
+Las referencias a juicios independientes más abajo son evidencia histórica.
+
 ## 0. Encabezado
 
 **Pieza:** Núcleo normativo / reglas como datos (PDP y PEP).  
