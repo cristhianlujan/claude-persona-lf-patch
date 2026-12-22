@@ -1,6 +1,8 @@
 # SALY · Trabajadores · Baja masiva
 
-Borrador de análisis del 22/12/2026. Pendiente de PERFIL-PROCESS-ARCHITECT, G05 y juicio del mismo contexto. Sin cambios operativos.
+Procesos SALY · 11/11 COMPLETED · EXEC-PROFILE-GATE2-F51AB0F1436EA919513FADCF · [entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6633) → [proceso y G05](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6634) → [juicio en contexto](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6635).
+
+Huella del candidato `4077872a91df445d6191f597dccc57059a639a38f65c1d1acc9418bdfb1a4035`. Sin ejecución de casos de negocio ni promoción.
 
 ## AS-IS y fuentes
 
@@ -21,6 +23,18 @@ Contraste en repo con [vectores CMO](../../../sandbox/lf_contract_gate_test/nucl
 Identificar filas → validar todas las causas por fila → separar resultado de registro y autorización del lote. Lote validado sin OPERADOR ni OPERADOR_INTEGRAL pasa a aprobación. Al aplicar, respetar baja autorizada frente a actualización y ejecutar tratamiento individual por vínculo.
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
+
+### Recorrido evaluado
+
+| Origen | Condición | Destino |
+|---|---|---|
+| START | Recibir solicitud con contexto disponible | CONTRASTAR |
+| CONTRASTAR | Evaluar incluso datos faltantes, conflictos y autoridad | DECIDIR |
+| DECIDIR | Sin motivos de rechazo. Registro válido y baja autorizada | BAJA |
+| BAJA | Resultado conforme a la ruta BAJA | APROBADO |
+| DECIDIR | Cualquier incumplimiento, conflicto no resuelto o caso indefinido. Preservar baja y rechazar actualización incompatible indicando la colisión. | RECHAZADO |
+
+Los nodos describen actividades. Solo APROBADO y RECHAZADO son resultados de registro.
 
 ## Candidata para R2 · SALY-TRA-004
 
@@ -91,7 +105,7 @@ Por diseñar o localizar en el inventario B2B — Carga de bajas, resumen por fi
 
 Lotes mixtos. Ejemplo: 99 registros válidos y uno rechazado, confirmar si los 99 se aplican juntos. Mientras esté indefinido aplica rechazo con motivos.
 
-## Autoauditoría y aprendizaje pendiente de EKB
+## Autoauditoría y aprendizaje para EKB
 
 - Error a evitar — atribuir ejecución a una referencia de diseño. Corregir contrastando versión, estado y evidencia de consumo.
 - Práctica — conservar las versiones citadas al evaluar baja masiva y separar la evidencia actual del proceso propuesto.
