@@ -1,0 +1,12 @@
+{
+  "solution_ref": "lf-f10-output-contracts",
+  "paths": {
+    "profiles/process_architect/SKILL.md": "PROFILE_CANDIDATE",
+    "profiles/ui_architect/SKILL.md": "PROFILE_CANDIDATE",
+    "profiles/ui_architect/schemas/ui_focused_decision.schema.json": "PROFILE_CANDIDATE",
+    "profiles/ui_architect/schemas/ui_production_spec.schema.json": "PROFILE_CANDIDATE",
+    "profiles/ui_architect/examples/runtime_valid_v6.json": "PROFILE_CANDIDATE",
+    "profiles/ui_architect/evals/test_required_collections.py": "PROFILE_CANDIDATE",
+    "sandbox/lf_contract_gate_test/changesets/lf-f10-output-contracts.json": "CHANGESET_MANIFEST"
+  }
+}
