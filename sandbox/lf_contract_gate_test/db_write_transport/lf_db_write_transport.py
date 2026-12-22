@@ -19,6 +19,8 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import hashlib
+from pathlib import Path
 from dataclasses import asdict, dataclass
 
 CAPABILITY_CODE = "DB_WRITE_TRANSPORT"
@@ -181,6 +183,93 @@ def select_route(
     )
 
 
+def prepare_source_candidate(packet: dict, source: bytes) -> dict:
+    """Bind a *proposal* to the observed ACT-0001 refusal, not effect authority.
+
+    Recover the already authorized PUBLIC_SOURCE_SANDBOX_NON_EFFECT work after
+    an intent/scope refusal. The separate Train admission remains the only
+    persistent-effect route; no label, execution, receipt, catalog match or
+    semantic attestation is manufactured here.
+
+    The exact candidate and owner scope are data for PR audit. This function
+    cannot attest the caller's authorization or source ancestry. Consumers must
+    read back the source, obtain the real audit/Train authority and revalidate.
+    """
+    errors = []
+    if not isinstance(packet, dict):
+        raise ValueError("SOURCE_CANDIDATE_PACKET_INVALID")
+    literal = packet.get("literal_request")
+    router = packet.get("router_result")
+    scope = packet.get("scope")
+    target = packet.get("target")
+    registry = packet.get("action_registry_readback")
+    router = router if isinstance(router, dict) else {}
+    scope = scope if isinstance(scope, dict) else {}
+    target = target if isinstance(target, dict) else {}
+    registry = registry if isinstance(registry, dict) else {}
+    literal_sha = hashlib.sha256(literal.encode("utf-8")).hexdigest() if isinstance(literal, str) and literal.strip() else None
+    if not literal_sha or router.get("request_sha256") != literal_sha:
+        errors.append("SOURCE_CANDIDATE_LITERAL_UNBOUND")
+    if (router.get("router") != ROUTER_AUTHORITY or router.get("status") != "BLOCKED"
+        or router.get("blocking_code") not in {
+            "BLOCK_SCOPE_SEMANTICS_UNATTESTED",
+            "BLOCK_EXPLICIT_TARGET_INTENT_ATTESTATION_REQUIRED",
+        } or router.get("operation_ready") is not False
+        or router.get("downstream_execution_allowed") is not False
+        or router.get("operation_code") is not None):
+        errors.append("SOURCE_CANDIDATE_REFUSAL_NOT_APPLICABLE")
+    allowed = scope.get("allowed")
+    forbidden = scope.get("forbidden")
+    def valid_refs(v):
+        return isinstance(v, list) and bool(v) and all(isinstance(x, str) and x.strip() for x in v)
+    if (not isinstance(scope.get("business"), str) or not scope["business"].strip()
+        or not isinstance(scope.get("authorization_ref"), str) or not scope["authorization_ref"].strip()
+        or not valid_refs(allowed) or not valid_refs(forbidden)):
+        errors.append("SOURCE_CANDIDATE_SCOPE_INCOMPLETE")
+    elif set(allowed) & set(forbidden):
+        errors.append("SOURCE_CANDIDATE_SCOPE_INCOMPLETE")
+    reported_business = router.get("negocio_codigo")
+    if reported_business and reported_business != scope.get("business"):
+        errors.append("SOURCE_CANDIDATE_BUSINESS_MISMATCH")
+    path = target.get("path")
+    match = re.fullmatch(r"supabase/migrations/(\d{14}_[a-zA-Z0-9][a-zA-Z0-9_]*\.sql)", path) if isinstance(path, str) else None
+    if (not match or target.get("type") != "MIGRATION"
+        or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", str(target.get("repository", "")))
+        or not re.fullmatch(r"[0-9a-f]{40}", str(target.get("base_head", "")))
+        or not isinstance(source, bytes) or not source
+        or target.get("source_sha256") != (hashlib.sha256(source).hexdigest() if isinstance(source, bytes) else None)):
+        errors.append("SOURCE_CANDIDATE_SOURCE_UNBOUND")
+    # Catalog eligibility is observed data, never semantic or effect permission.
+    if (registry.get("asset_type") != "MIGRATION" or registry.get("action_code") != "UPDATE"
+        or registry.get("operation_code") != ROUTER_OPERATION or registry.get("status") != "ACTIVE"
+        or registry.get("write_allowed") is not True
+        or registry.get("requires_existing_target") is not False
+        or registry.get("requires_missing_target") is not False):
+        errors.append("SOURCE_CANDIDATE_CATALOG_INAPPLICABLE")
+    if match and valid_refs(allowed) and path not in allowed:
+        errors.append("SOURCE_CANDIDATE_TARGET_OUTSIDE_SCOPE")
+    if match and valid_refs(forbidden) and any(path == x or (x.endswith("/") and path.startswith(x)) for x in forbidden):
+        errors.append("SOURCE_CANDIDATE_FORBIDDEN_TARGET")
+    result = {
+        "status": "SOURCE_CANDIDATE_BLOCKED" if errors else "SOURCE_CANDIDATE_PREPARED_NON_EFFECT",
+        "carrier": "PUBLIC_SOURCE_SANDBOX_NON_EFFECT",
+        "router_route": AGENT_ROUTE_REDIRECT,
+        "router_operation": None,
+        "scope_attested": False,
+        "route_authority": False,
+        "effect_authority": False,
+        "downstream_execution_allowed": False,
+        "merge_allowed": False,
+        "request_sha256": literal_sha,
+        "scope": scope,
+        "target": target,
+        "blocking_codes": errors,
+        "next_action": "CORRECT_CANDIDATE_EVIDENCE" if errors else "DRAFT_PR_EXACT_SCOPE_FOR_EXISTING_TRAIN_AUTHORITY",
+        "required_before_effect": TRAIN_STEPS,
+    }
+    return result
+
+
 def select_transport(target_type: str, migration_path: str | None = None) -> Decision:
     """TRAIN-INTERNAL executor selection. Agents must use ``select_route``."""
     target = (target_type or "").strip().upper()
@@ -302,6 +391,53 @@ def self_test() -> None:
             assert str(exc).startswith("UNSUPPORTED_TARGET_TYPE")
         else:
             raise AssertionError("unsupported target accepted")
+    # A refusal cannot be transformed into an approved Router operation. The
+    # candidate can be built for audit with zero effect through the existing lane.
+    import copy
+    literal = "Owner authorizes repair candidate, excludes web"
+    artifact = b"-- example proposal, no execution"
+    sha = hashlib.sha256(literal.encode()).hexdigest()
+    packet = {
+        "literal_request": literal,
+        "router_result": {"router": "ACT-0001", "status": "BLOCKED",
+            "blocking_code": "BLOCK_EXPLICIT_TARGET_INTENT_ATTESTATION_REQUIRED",
+            "request_sha256": sha, "operation_ready": False,
+            "downstream_execution_allowed": False, "operation_code": None},
+        "scope": {"business": "SALY", "authorization_ref": "owner-request:test",
+            "allowed": ["supabase/migrations/20261222120000_lf_test.sql"],
+            "forbidden": ["web/", "production"]},
+        "target": {"type": "MIGRATION", "repository": "owner/repo",
+            "path": "supabase/migrations/20261222120000_lf_test.sql",
+            "base_head": "a"*40, "source_sha256": hashlib.sha256(artifact).hexdigest()},
+        "action_registry_readback": {"asset_type": "MIGRATION", "action_code": "UPDATE",
+            "operation_code": "ACTUALIZACION_DB_LF", "status": "ACTIVE", "write_allowed": True,
+            "requires_existing_target": False, "requires_missing_target": False},
+    }
+    result = prepare_source_candidate(packet, artifact)
+    assert result["status"] == "SOURCE_CANDIDATE_PREPARED_NON_EFFECT"
+    assert not result["scope_attested"] and not result["route_authority"] and not result["effect_authority"]
+    assert not result["merge_allowed"] and not result["downstream_execution_allowed"]
+    assert result["router_operation"] is None
+    assert select_route("MIGRATION", packet["target"]["path"]).route == AGENT_ROUTE_REDIRECT
+    for field, value in (
+        ("request_sha256", "0"*64), ("operation_ready", True),
+        ("blocking_code", "BLOCK_ASSET_NOT_FOUND"), ("downstream_execution_allowed", True),
+        ("negocio_codigo", "LF"),
+    ):
+        bad = copy.deepcopy(packet)
+        bad["router_result"][field] = value
+        assert prepare_source_candidate(bad, artifact)["status"] == "SOURCE_CANDIDATE_BLOCKED", field
+    bad = copy.deepcopy(packet)
+    bad["scope"]["forbidden"].append(packet["target"]["path"])
+    assert prepare_source_candidate(bad, artifact)["blocking_codes"]
+    bad = copy.deepcopy(packet)
+    bad["scope"]["allowed"] = ["supabase/migrations/other.sql"]
+    assert prepare_source_candidate(bad, artifact)["blocking_codes"]
+    bad = copy.deepcopy(packet)
+    bad["action_registry_readback"]["requires_existing_target"] = True
+    assert prepare_source_candidate(bad, artifact)["blocking_codes"]
+    assert prepare_source_candidate(packet, b"changed")["blocking_codes"]
+    assert prepare_source_candidate(packet, artifact)["target"] == packet["target"]
     print("PASS_DB_WRITE_TRANSPORT_SELFTEST")
 
 
@@ -316,11 +452,22 @@ def main() -> int:
         action="store_true",
         help="Merge Train only: print the internal executor decision for an admitted migration.",
     )
+    parser.add_argument("--source-candidate-packet", help="Non-effect proposal JSON; not Router authority")
+    parser.add_argument("--source-candidate-file", help="Local exact candidate bytes")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.self_test:
         self_test()
         return 0
+    if args.source_candidate_packet or args.source_candidate_file:
+        if (not args.source_candidate_packet or not args.source_candidate_file
+            or args.train_internal or args.router_execution_id or args.router_operation
+            or args.target_type or args.migration_path):
+            parser.error("source candidate mode cannot request routing or execution authority")
+        packet = json.loads(Path(args.source_candidate_packet).read_text(encoding="utf-8"))
+        result = prepare_source_candidate(packet, Path(args.source_candidate_file).read_bytes())
+        print(json.dumps(result, sort_keys=True, separators=(",", ":")))
+        return 0 if not result["blocking_codes"] else 2
     if not args.target_type:
         parser.error("--target-type is required unless --self-test is used")
     if args.train_internal:
@@ -334,3 +481,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
