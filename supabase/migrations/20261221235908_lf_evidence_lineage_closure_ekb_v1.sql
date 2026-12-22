@@ -1,0 +1,64 @@
+BEGIN;
+SET LOCAL search_path TO public,pg_catalog;
+DO $guard$
+BEGIN
+ IF encode(sha256(convert_to(pg_get_functiondef('public.lf_write_pipeline_ekb_v1(text,jsonb,text)'::regprocedure),'UTF8')),'hex')
+ IS DISTINCT FROM 'ab007064d530ff88479add10411e8404c0de7107423bcc07f7db9251fef97b2a' THEN RAISE EXCEPTION 'Review current EKB writer and rebase before applying'; END IF;
+END $guard$;
+DO $learning$
+DECLARE
+ tr text; item jsonb; receipt jsonb; code0 text; expected text;
+ records jsonb := $lessons$[
+  {
+    "codigo": "PROFILE-NATIVE-RUNTIME-BINDING-GAP-001",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50926791400",
+    "pr": "#6393",
+    "source_context": "Evidence Lineage · cierre GATE2 · #6045",
+    "lote_origen": "HARNESS-EVIDENCE-LINEAGE",
+    "evidencia": "EXEC-PROFILE-GATE2-70EA06C6F9368574E4615EA9. Faltó runtime_binding.json al ejecutar el perfil. Tras #6387, actualización EXEC-SKILL-4D46260ECB4BF2FB 17/17, #6393 S26 3/15 a 15/15 R50924657928 y descriptor CURRENT por #6401. #6408 validó la salida y #6409 cerró 11/11 en la misma ejecución (R50926791400). RETURN_TO_SOURCE_FOR_READBACK: seis recibos 471–476 íntegros en lectura directa, sin acreditación independiente de Supabase. Verificar enlace, transporte y descriptor antes de reanudar. Un cierre técnico no equivale a PASS del linaje."
+  }
+]$lessons$::jsonb;
+BEGIN
+ SELECT execution_id INTO STRICT tr FROM public.lf_operation_execution e
+ WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+   AND e.target_repo='cristhianlujan/claude-persona-lf-patch'
+   AND e.target_code ~ '^[0-9]{14}_lf_evidence_lineage_closure_ekb_v1$'
+   AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+   AND e.manifest->>'producer'='lf-migration-merge-train'
+   AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
+ IF public.lf_router_downstream_authority_validate_v1(tr)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+ THEN RAISE EXCEPTION 'GOVERNANCE_APPROVAL_LINEAGE_EKB_TRAIN_REQUIRED' USING HINT='Recover the authorized Train execution for this migration.'; END IF;
+
+
+ FOR item IN SELECT r FROM jsonb_array_elements(records) r ORDER BY r->>'codigo'
+ LOOP
+   code0:=item->>'codigo';
+   expected:='RECURRENCE';
+   PERFORM pg_advisory_xact_lock(hashtextextended('lf-pipeline-ekb:'||code0,0));
+   -- El evento de la misma fuente prueba entrega previa, aun si otra
+   -- recurrencia actualizó posteriormente source_ref en la ficha.
+   IF NOT EXISTS (SELECT 1 FROM public.lf_eventos ev
+     WHERE ev.entidad_tipo='LF_PIPELINE_EKB' AND ev.entidad_codigo=code0
+       AND ev.payload->>'producer'='LF_PIPELINE_EKB_WRITER_V1'
+       AND ev.payload->>'source_ref'=item->>'source_ref') THEN
+     receipt:=public.lf_write_pipeline_ekb_v1('ESCRITURA_BASE_CONOCIMIENTO_LF',item,tr);
+     IF receipt->>'classification' IS DISTINCT FROM expected
+        OR receipt#>>'{readback,codigo}' IS DISTINCT FROM code0
+        OR receipt#>>'{readback,source_ref}' IS DISTINCT FROM item->>'source_ref'
+        OR receipt->>'event_id' IS NULL
+     THEN RAISE EXCEPTION 'GOVERNANCE_APPROVAL_LINEAGE_EKB_WRITER_REJECTED:%',code0
+       USING HINT='Reconciliar la ocurrencia con el recibo del escritor antes de reintentar.'; END IF;
+   END IF;
+   IF (SELECT count(*) FROM public.lf_error_knowledge k
+       JOIN public.lf_eventos ev ON ev.entidad_codigo=k.codigo AND ev.entidad_tipo='LF_PIPELINE_EKB'
+       WHERE k.codigo=code0 AND upper(k.estado) IN ('ACTIVO','ACTIVE')
+         AND strpos(k.evidencia,item->>'evidencia')>0
+         AND ev.payload->>'classification'=expected
+         AND ev.payload->>'producer'='LF_PIPELINE_EKB_WRITER_V1'
+         AND ev.payload->>'source_ref'=item->>'source_ref'
+         AND ev.payload->>'acceptance_declared'='false')<>1
+   THEN RAISE EXCEPTION 'API_DATA_CONTRACT_LINEAGE_EKB_READBACK_FAILED:%',code0
+     USING HINT='Verificar ficha activa, evidencia y evento único para esta fuente.'; END IF;
+ END LOOP;
+END $learning$;
+COMMIT;
