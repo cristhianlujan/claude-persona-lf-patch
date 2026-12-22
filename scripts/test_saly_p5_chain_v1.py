@@ -3123,7 +3123,7 @@ class P5RunTest(unittest.TestCase):
         # The profile agrees with the table: no older amount, no blanket ban, and the table is partial.
         profile=official.load()[0]["sources"]["company_profile"]["value"]
         text=json.dumps(profile,ensure_ascii=False)
-        self.assertEqual(profile["version_label"],"v3")
+        self.assertEqual(profile["version_label"],"v4")
         # Quoted phrases are the ones a piece may not say; the required "desde" is not one of them.
         from saly_company_profile_v1 import company_context
         from saly_language_review_v1 import prohibited_terms
