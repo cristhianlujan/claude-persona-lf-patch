@@ -54,6 +54,26 @@ Las 12 agrupaciones resumen el mapa A–O de §4 sin sustituir sus bloques, tram
 | 1EAA3F0DBC0BB13999E8DB10 y F79FFA032C404D2616236445 | COMPLETED · 11/11 cada una | Dos report_output de Procesos con PASS_REVIEWED_CURRENT_CONTEXT. |
 | 823C0D7FD408B8505EABE2B9 y EXEC-SKILL-3994225C17920EDD | COMPLETED · 11/11 y 17/17 | Reparador y actualización de Procesos. #6192 y #6198. No cierra el padre 7017. |
 
+### SALY · módulos
+
+Lista abierta. Cada chat actualiza su fila con evidencia del módulo. **R2** lleva la formalización de reglas de todos los módulos. Un PASS de Procesos o de una regla individual no acredita la publicación del módulo.
+
+| Módulo | Chat | Procesos | Reglas candidatas | Juicio | Publicación de reglas |
+|---|---|---|---|---|---|
+| Carga masiva | Principal | Mapa de 3 flujos completado (#6518, #6519) | 56 en el mapa, 26 con prefijo CMO en el Núcleo | PASS del mapa. Juicio de reglas CMO pendiente | Pendiente |
+| Login B2B | Principal | Propuesta revisada (#6487) | 41 contratos propuestos (#6496) | Quality Pack devolvió la propuesta para corregir (#6497) | Pendiente |
+| Tesorería | Principal | Módulo existente, cierre de Procesos por verificar | 95 TES en el Núcleo | 3 reglas con PASS, 92 sin juicio registrado | Pendiente |
+| Baja individual | SALY-A | Pendiente | Pendiente | Pendiente | Pendiente |
+| Baja masiva | SALY-A | Pendiente | Pendiente | Pendiente | Pendiente |
+| Adición individual | SALY-A | Pendiente | Pendiente | Pendiente | Pendiente |
+| Búsqueda de trabajadores | SALY-B | Pendiente | Pendiente | Pendiente | Pendiente |
+| Registro de empresas y corporaciones | SALY-B | Pendiente | Pendiente | Pendiente | Pendiente |
+| Mantenimiento de producto | SALY-B | Pendiente | Pendiente | Pendiente | Pendiente |
+| Ofertas | SALY-B | Pendiente | Pendiente | Pendiente | Pendiente |
+| Todos los mantenimientos de parámetros | SALY-B | Inventariar tablas y pantallas para separar módulos | Pendiente | Pendiente | Pendiente |
+
+Corte del 22 de diciembre de 2026. Fuentes de registro y juicio en Supabase, `saly.nucleo_reglas` y `saly.nucleo_juicios`. Los recuentos del mapa y del registro tienen alcances distintos y no se suman. Para incorporar un módulo, añadir una fila con el chat responsable y actualizar cada etapa por separado. Para publicar, citar el recibo de la versión en SALY.
+
 ## 1. Cómo retomar desde un chat nuevo (procedimiento)
 
 1. Consulta el [índice de versiones](INDEX.md). Lee este documento completo y el Issue "Plan maestro Harness" (estado vivo).
@@ -191,6 +211,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 | Frente | Estado | Siguiente acción |
 |---|---|---|
+| F/T05 · [SALY · módulos](#saly--módulos) | Lista abierta por módulo y chat. | Verificar cada etapa y formalizar las reglas por R2. |
 | F/T05 · UI Architect | LF 54B2E3FF y SALY 5E34C91F con 11/11, PASS del paso 70 y recibo READY. Contrato compartido #6448. | Auditar las cuatro fichas EKB y verificar sus eventos tras Train en #6045. |
 | F/T05 · [Calidad profesional](consumo/calidad_profesional.md) | Paso 70 candidato con conectividad y cobertura por arista. | Auditar PG17 y tramitar EKB por Train. |
 | F/T04 · 07 Aprendizaje D07 | Candidato. Órdenes SQL de CI y paso con receta EKB y delta revalidado. | Verificar PASE y readback posterior al Train con recurrencia real. |
