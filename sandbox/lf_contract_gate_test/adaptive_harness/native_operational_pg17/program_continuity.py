@@ -389,8 +389,13 @@ def acceptance_coverage(stage, config):
             for c in (step.get("criteria") or []) if isinstance(step, dict) else []:
                 if isinstance(c, str):
                     criteria.add(c)
-    missing = [a for a in acceptance if a not in criteria]
-    require(not missing, "PROGRAM_STAGE_ACCEPTANCE_NOT_COVERED")
+    missing = [i for i, item in enumerate(acceptance) if item not in criteria]
+    if missing:
+        report = _program_report("program-acceptance")
+        for index in missing:
+            report.check(f"acceptance.{index}", False, "PROGRAM_STAGE_ACCEPTANCE_NOT_COVERED",
+                         {"action": f"Include acceptance[{index}] verbatim in steps or parent_steps criteria."})
+        report.raise_if_failed()
     return len(acceptance)
 
 
