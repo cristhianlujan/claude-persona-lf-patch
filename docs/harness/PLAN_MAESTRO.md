@@ -198,7 +198,7 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 | F/T04 · Contexto de pieza publicitaria SALY | Candidato. UX y UI se detuvieron en context_admission con BLOCK_PRODUCT_CHANNEL_CONTEXT_NOT_RESOLVED (#6427, #6429) porque el lector no reconoce piezas de P5. | Tras Train ejecutar UI con negocio SALY y verificar READY en context_admission. UX requiere además su runtime binding para el paso 50. |
 | F/T04 · Autoridad de esquemas S26 | #6382 confirmó 3/15 y autoridad no resuelta. | Tras Train medir el árbol original y exigir vínculo, prueba y confirmación semántica antes del cierre. |
 | F/T06 · Consolidación 12 | [Inventario](CONSOLIDACION_INVENTARIO.md) #6373, [lotes 1 y 2](consumo/consolidacion.md) #6399 y #6407 y [lote 3 INV](consumo/consolidacion_inv_programa.md) #6413 publicados. Lote 4 DOCX candidato | [Índice](INDEX.md) generado desde L09 y Núcleo. Verificar reversión y completar vínculos por propietario. |
-| F/T04 · S · Selector de skills | Candidato. Aplicabilidad por tipo, observación, D06/D07 y espera con plazo. [API e inventario](consumo/selector_skills_s.md). | Revisión del dueño y Train. Verificar EKB y primera recurrencia en el mismo paso. |
+| F/T04 · S · Selector de skills | #6419 publicado. Recalificación 6/6 con 11 pasos limpios por ejecución. [API e inventario](consumo/selector_skills_s.md). | Proveedor del catálogo por política en revisión. Tras Train verificar la función y los contratos. |
 | F/T04 · Fallo de paso D06 y D07 | Candidato. Registro de validaciones y fallos de carga en preparación GATE2. | Tras Train verificar E6FDA4B8 en context_admission, orden, plazo y presupuesto. Despertador separado. |
 | F/T04 · D06 GATE2 | Candidato. BEGIN comparte el transporte OIDC y SHA-256 de #6295. | Verificar el Edge publicado y el recibo router en una ejecución nueva. D07 y exigibilidad pendientes. |
 
@@ -265,7 +265,7 @@ Estados: PUBLICADO · EN TRAIN · APROBADO (falta el Train) · EN REVISIÓN · P
 | D07h | Migrar `terminal_readback` de D07 al helper `validation_report` | — | PENDIENTE | D07 sin corridas | Su propio PR |
 | CUT | Corte de `lf_operation_revision_sha256` de v1 a v2 | — | PENDIENTE (decide el dueño, por dato) | R04 | [Lote 5 · reversión PG17 de R04](consumo/cut_reversion.md) candidata. Sin corte productivo |
 | M1/M2 | Mejora 1 (medición honesta por intento) y mejora 2 (cápsula de políticas desde el manifest) | — | PENDIENTE | — | Ver `estado_del_arte_2026_brechas` |
-| INV | Código duro por migrar a reglas: `require(...)` de D06/D07, controles de PASE, admisión directa e integral (absorbe #5935), hashes fijos del Creator, plazos a `nucleo_parametros` | — | PENDIENTE | P3 | Una familia por PR |
+| INV | Código duro por migrar a reglas: `require(...)` de D06/D07, controles de PASE, admisión directa e integral (absorbe #5935), hashes fijos del Creator, plazos a `nucleo_parametros` | — | PENDIENTE | P3 | [Lote 6 · etapas](consumo/consolidacion_inv_etapas.md) candidato tras #6413. Una familia por PR. |
 
 Deudas anotadas:
 - Los CHECK con lista literal de `subject_type` (se resuelven en R07).

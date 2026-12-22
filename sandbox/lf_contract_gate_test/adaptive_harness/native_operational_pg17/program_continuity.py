@@ -48,15 +48,19 @@ def require(ok, code):
         raise RuntimeError(code)
 
 
-def program_spec(config):
-    """Keep the first error code and report all independent declaration failures."""
-    if "program" not in config and "predecessors" not in config:
-        return None
+def _program_report(name):
     import runpy
     from pathlib import Path
 
     common = Path(__file__).resolve().parents[2] / "transversal_assets/validation_report/validation_report.py"
-    report = runpy.run_path(str(common))["ValidationReport"](name="program-spec")
+    return runpy.run_path(str(common))["ValidationReport"](name=name)
+
+
+def program_spec(config):
+    """Keep the first error code and report all independent declaration failures."""
+    if "program" not in config and "predecessors" not in config:
+        return None
+    report = _program_report("program-spec")
     spec_code = "PROGRAM_SPEC_INVALID"
     pred_code = "PROGRAM_PREDECESSOR_INVALID"
     p = config.get("program")
@@ -114,20 +118,41 @@ def load_plan(receiver, spec):
             "PROGRAM_PLAN_UNREADABLE")
     data = base64.b64decode(raw.get("content") or "")
     require(hashlib.sha256(data).hexdigest() == spec["plan_sha256"], "PROGRAM_PLAN_DIGEST_MISMATCH")
+    report = _program_report("program-plan")
+    invalid = "PROGRAM_PLAN_INVALID"
     try:
         plan = json.loads(data.decode("utf-8"))
     except ValueError:
-        raise RuntimeError("PROGRAM_PLAN_INVALID")
+        report.check("plan", False, invalid, {"action": "Supply UTF-8 JSON for the pinned plan."})
+        report.raise_if_failed()
     stages = plan.get("stages") if isinstance(plan, dict) else None
-    require(isinstance(stages, list) and stages, "PROGRAM_PLAN_INVALID")
+    if not report.check("stages", isinstance(stages, list) and stages, invalid,
+                        {"action": "Supply a nonempty list of stages."}):
+        report.raise_if_failed()
     index = {}
-    for s in stages:
-        require(isinstance(s, dict) and isinstance(s.get("id"), str) and s["id"] not in index
-                and isinstance(s.get("depends_on"), list)
-                and all(isinstance(d, str) for d in s["depends_on"]), "PROGRAM_PLAN_INVALID")
-        index[s["id"]] = s
-    require(all(d in index for s in stages for d in s["depends_on"]), "PROGRAM_PLAN_INVALID")
-    require(spec["stage_id"] in index, "PROGRAM_STAGE_UNKNOWN")
+    for i, stage in enumerate(stages):
+        domain = f"stages.{i}"
+        if not report.check(domain, isinstance(stage, dict), invalid,
+                            {"action": "Supply a stage object."}):
+            continue
+        key = stage.get("id")
+        if report.check(domain + ".id", isinstance(key, str) and key not in index, invalid,
+                        {"action": "Supply a unique string ID for the stage."}):
+            index[key] = stage
+    # Resolve forward references only after all declared IDs are known.
+    for i, stage in enumerate(stages):
+        if not isinstance(stage, dict):
+            continue
+        deps = stage.get("depends_on")
+        domain = f"stages.{i}.depends_on"
+        if report.check(domain, isinstance(deps, list), invalid,
+                        {"action": "Supply a list of dependencies, empty for an initial stage."}):
+            for j, dep in enumerate(deps):
+                report.check(f"{domain}.{j}", isinstance(dep, str) and dep in index, invalid,
+                             {"action": "Reference a declared stage by its string ID."})
+    report.check("stage_id", spec["stage_id"] in index, "PROGRAM_STAGE_UNKNOWN",
+                 {"action": "Select a stage declared in the pinned plan."})
+    report.raise_if_failed()
     return index
 
 
