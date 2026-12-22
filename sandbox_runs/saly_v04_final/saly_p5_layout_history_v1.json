@@ -49,6 +49,102 @@
           40
         ]
       }
+    },
+    {
+      "piece": "Gas, arroz, 22/12/2026",
+      "layout": "Plato arriba y textos a la derecha sobre la mesa",
+      "boxes": {
+        "scene": [
+          0,
+          0,
+          1080,
+          1350
+        ],
+        "focus": [
+          90,
+          360,
+          790,
+          400
+        ],
+        "logo": [
+          64,
+          1192,
+          150,
+          94
+        ],
+        "headline": [
+          192,
+          790,
+          824,
+          208
+        ],
+        "body": [
+          448,
+          1018,
+          568,
+          84
+        ],
+        "cta": [
+          606,
+          1136,
+          410,
+          88
+        ],
+        "helper": [
+          498,
+          1256,
+          518,
+          30
+        ]
+      }
+    },
+    {
+      "piece": "Gas, tallarines, 22/12/2026",
+      "layout": "Persona arriba y textos a la izquierda sobre la mesa",
+      "boxes": {
+        "scene": [
+          0,
+          0,
+          1080,
+          1350
+        ],
+        "focus": [
+          75,
+          30,
+          590,
+          740
+        ],
+        "logo": [
+          858,
+          1150,
+          150,
+          94
+        ],
+        "headline": [
+          66,
+          812,
+          815,
+          218
+        ],
+        "body": [
+          64,
+          1051,
+          905,
+          39
+        ],
+        "cta": [
+          61,
+          1129,
+          541,
+          79
+        ],
+        "helper": [
+          62,
+          1240,
+          598,
+          26
+        ]
+      }
     }
   ],
   "effect_authority": false
