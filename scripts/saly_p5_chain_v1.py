@@ -384,6 +384,9 @@ def replay(state):
         check_cta_blocked_roles(identity, row["art_response"])
         if chosen is not None:
             _sit()["check_cta_and_legal"](row["art_response"])
+            picked = a["selection_response"]["selected"]
+            _sit()["check_ad_layout"](row["art_response"], next(
+                t for t in a["exploration_response"]["territories"] if t["name"] == picked))
         if "review_response" not in row:
             pending = review_blueprint_cycle(art, strategy, identity, history, specialized=True)
             return {"stage": "SPECIALIZED_REVIEW", "attempt": i + 1,
@@ -466,6 +469,7 @@ def image_prompt(bound, *, flexible_copy=False):
         lines.extend(["Dirección publicitaria: "+ad[k] for k in ("composition","photography","color","freedom")])
     if composition:
         lines.insert(1, "Construye un anuncio, no una diapositiva ni una interfaz. Integra los recursos visuales previstos, el texto y la acción como una composición con un foco claro. "
+                     "No pongas franjas blancas ni desvanecidos a blanco detrás del texto, ni cortes la cabeza de la persona. "
                      "Respeta el contraste, el espacio negativo y la lectura móvil; usa franjas, tarjetas o botones solo si cumplen una función comunicativa.")
         lines.insert(7, "Lectura inicial: "+composition["plan"]["first_read"]+" Relación visual y verbal: "+composition["plan"]["text_image_relation"])
     texts = []

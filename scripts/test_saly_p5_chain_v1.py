@@ -2276,13 +2276,15 @@ class P5RunTest(unittest.TestCase):
             concept="El gas se acaba con la olla en la hornilla y se resuelve en ese mismo momento.",
             narrative="La trabajadora vuelve del turno, cambia el balón y la cena sigue sin interrupción.",
             moment_shown="El balón vacío junto a la olla tapada.",
-            focal_element="Las manos sobre la válvula del balón de gas.")
+            focal_element="Las manos sobre la válvula del balón de gas.",
+            image_adds="El balón nuevo ya conectado y la hornilla encendida: la cena sigue.")
         t2.update(name="El taxi que no alcanza", from_title="Deposítame ahorita, estoy en el taxi", situation_id="SIT-TAXI",
             level="SITUACION_CONCRETA", person_visible=True,
             concept="Al llegar a destino, el taxímetro marca más de lo que la persona lleva encima.",
             narrative="En lugar de llamar para pedir, resuelve desde su celular y baja tranquila.",
             moment_shown="El conductor espera mientras la persona revisa el bolsillo.",
-            focal_element="El gesto de la pasajera frente al conductor que espera.")
+            focal_element="El gesto de la pasajera frente al conductor que espera.",
+            image_adds="La pasajera baja tranquila con el celular en la mano y la puerta abierta.")
         a["ART_EXPLORATION_V3"]["title_pool"] = [
             {"title": "El balón que no espera", "situation_id": "SIT-GAS"},
             {"title": "La olla puesta y sin gas", "situation_id": "SIT-GAS"},
@@ -2311,6 +2313,9 @@ class P5RunTest(unittest.TestCase):
             "worker_today": "Llama a un familiar para que le preste algo hasta el pago.",
             "feeling": "Apuro y algo de vergüenza de tener que pedir.",
             "rationale": "Imprevisto del día, monto chico y hay que resolverlo ya."}
+        for row in art["layers"]:
+            if row["kind"] == "generated":
+                row["resource"] += " Detrás se ve el balón de gas recién conectado y la hornilla encendida."
         # The CTA is a button (brand direction) and the legal is smaller and not heavier than the body.
         for row in art["layers"]:
             if row["kind"] == "cta":
@@ -2521,7 +2526,7 @@ class P5RunTest(unittest.TestCase):
         self.assertIn("SIT_LEGAL_NOT_SECONDARY", out.get("code", ""))
         # The image judge asks about the CTA and the legal on this route only.
         q = _qa_questions(True)
-        self.assertEqual(set(q) - set(QUESTIONS), {"ACTION_VISIBLE", "LEGAL_SECONDARY"})
+        self.assertEqual(set(q) - set(QUESTIONS), {"ACTION_VISIBLE", "LEGAL_SECONDARY", "AD_NOT_SLIDE"})
         self.assertEqual(_qa_questions(False), QUESTIONS)
         sha = "a" * 64
         ok = {"status": "PASS", "observation": "Visible.", "region": "Zona baja.", "cause": None, "confidence": None,
@@ -2534,6 +2539,71 @@ class P5RunTest(unittest.TestCase):
         out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(v4), stop_before_image=True)
         self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
         print("SALY_V5_CTA_AND_LEGAL: PASS; BUTTON_REQUIRED; LEGAL_SECONDARY; IMAGE_QA_ASKS_BOTH; V4_UNCHANGED")
+
+    def test_slide_like_piece_stops_before_the_image(self):
+        """Owner, 22/12/2026: this real piece came back as a slide. The plan must be refused, with no image spent."""
+        from saly_creative_situations_v1 import check_ad_layout
+        from saly_p5_executor_v1 import run_native_chat_session
+        a, _ = self.situation_fixture()
+        def consume_with(answers):
+            def consume(pending):
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            return consume
+        def blocked(answers, code):
+            images = []
+            out, rc = run_native_chat_session(REQUEST, consume_stage=consume_with(answers), situations=True,
+                                              generate_image=lambda *x, **k: images.append(1), judge_image=lambda *x, **k: None)
+            self.assertEqual((rc, images), (1, []))
+            self.assertIn(code, out.get("code", ""))
+        # Boxes measured on the rejected image (1122 x 1402), scaled to 1080 x 1350.
+        measured = {"logo": [440, 16, 202, 130], "headline": [130, 155, 820, 78], "emphasis": [130, 236, 820, 78],
+                    "scene": [0, 325, 1080, 620], "body": [100, 975, 880, 135], "action": [256, 1137, 568, 98],
+                    "helper": [105, 1250, 870, 72]}
+        piece = copy.deepcopy(a)
+        for row in piece["ART_BLUEPRINT"]["layers"]:
+            row["box"] = measured[row["id"]]
+            if row["text_layout"]:
+                row["text_layout"]["align"] = "center"
+                if row["id"] in ("headline", "emphasis"):
+                    row["text_layout"].update(size_px=70, line_height_px=76)
+        territory = a["ART_EXPLORATION_V3"]["territories"][0]
+        with self.assertRaisesRegex(ValueError, "SIT_SLIDE_STACKED_SCENE"):
+            check_ad_layout(piece["ART_BLUEPRINT"], territory)
+        # The family that describes it is refused at the exploration, before any plan is written.
+        bands = copy.deepcopy(a)
+        bands["ART_EXPLORATION_V3"]["territories"][0]["composition_intent"]["family"] = "BANDS"
+        blocked(bands, "SIT_SLIDE_FAMILY")
+        # The same stack with a narrower photo passes as EDITORIAL, and the plan is still refused.
+        narrow = copy.deepcopy(piece)
+        next(l for l in narrow["ART_BLUEPRINT"]["layers"] if l["id"] == "scene")["box"] = [100, 325, 880, 620]
+        narrow["ART_BLUEPRINT"]["composition_plan"]["overlays"] = {}
+        blocked(narrow, "SIT_SLIDE_STACKED_SCENE")
+        # A full photo behind the same centred stack is the same slide.
+        full = copy.deepcopy(piece["ART_BLUEPRINT"])
+        next(l for l in full["layers"] if l["id"] == "scene")["box"] = [0, 0, 1080, 1350]
+        with self.assertRaisesRegex(ValueError, "SIT_SLIDE_ALL_CENTERED"):
+            check_ad_layout(full, territory)
+        next(l for l in full["layers"] if l["id"] == "body")["text_layout"]["align"] = "left"
+        with self.assertRaisesRegex(ValueError, "SIT_LOGO_CROWDED"):
+            check_ad_layout(full, territory)
+        # The scene must show what the idea promised, and the idea cannot be the headline's problem again.
+        lost = copy.deepcopy(a)
+        for row in lost["ART_BLUEPRINT"]["layers"]:
+            if row["kind"] == "generated":
+                row["resource"] = row["resource"].split(" Detrás se ve")[0]
+        blocked(lost, "SIT_SCENE_LOST_THE_IDEA")
+        same = copy.deepcopy(a)
+        t = same["ART_EXPLORATION_V3"]["territories"][0]
+        t["image_adds"] = t["moment_shown"]
+        blocked(same, "SIT_IMAGE_REPEATS_THE_PROBLEM")
+        # Text beside the scene and a text-only piece stay allowed.
+        side = copy.deepcopy(a["ART_BLUEPRINT"])
+        next(l for l in side["layers"] if l["id"] == "scene")["box"] = [540, 0, 540, 1350]
+        next(l for l in side["layers"] if l["id"] == "headline")["box"] = [56, 236, 470, 90]
+        check_ad_layout(side, territory)
+        side["layers"] = [l for l in side["layers"] if l["kind"] != "generated"]
+        check_ad_layout(side, territory)
+        print("SALY_P5_SLIDE_GATE: PASS; REJECTED_PIECE_STOPPED; NO_IMAGE_SPENT; SIDE_AND_TYPE_ALLOWED")
 
     def test_integrated_composition_candidate(self):
         """Real stage controls on synthetic answers; no independent cognitive result."""
