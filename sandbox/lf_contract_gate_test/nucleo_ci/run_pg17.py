@@ -474,6 +474,26 @@ def replay_fact_producer_d03_registry(path):
     print("NUCLEO_CI_COMPONENT_REGISTRY_EXACT_PG17_PASS sha256=" + source_sha, flush=True)
 
 
+def skill_scope_sql(path):
+    # Reuse the published recorder, D06 decision and D07 test port.
+    failure, = MIG.glob("*_lf_d06_step_failure_v1.sql")
+    source = failure.read_text()
+    setup, ports = (HERE / "step_failure_pg17.sql").read_text().split("-- SOURCE")
+    decision = source.split("-- BEGIN RECORDER FAILURE")[1].split("-- END RECORDER FAILURE")[0]
+    ports = ports.split("DO $test$")[0].replace("-- DECISION", decision)
+    fixture, cases = (HERE / "skill_scope_pg17.sql").read_text().split("-- CANDIDATE")
+    compat, = MIG.glob("*_lf_profile_revision_compatibility_v1.sql")
+    start = "CREATE OR REPLACE FUNCTION public.lf_profile_native_bridge_prepare_v1("
+    bridge = start + "$function$".join(compat.read_text().split(start, 1)[1].split("$function$")[:2]) + "$function$;"
+    deadline, = MIG.glob("*_lf_harness_deadline_cause_control_v1.sql")
+    judge = "CREATE FUNCTION private.lf_harness_deadline_judge_v1("
+    cases = cases.replace("-- DEADLINE", judge + deadline.read_text().split(judge, 1)[1].split("END $function$;", 1)[0] + "END $function$;")
+    return (setup + (HERE / "step_failure_preimages_pg17.sql").read_text() + "COMMIT;"
+            + source + "BEGIN;" + bridge + ports + fixture + (HERE / "skill_scope_sources_pg17.sql").read_text() + "COMMIT;"
+            + path.read_text().replace("COMMIT;", "ROLLBACK;") + "SELECT verify_scope_rollback();"
+            + path.read_text() + cases)
+
+
 def replay_paths(relevant):
     paths = {p.name: p for p in MIG.glob("*.sql") if CORE_NAME.fullmatch(p.name)}
     # This EKB transition updates an existing finding. Replay its real source
@@ -490,6 +510,9 @@ def replay_paths(relevant):
             if path.name.endswith("_lf_d07_ekb_order_v1.sql"):  # isolated replay before bootstrap
                 continue
             paths[path.name] = path
+    if any(p.endswith(('_lf_profile_skill_scope_v1.sql','/skill_scope_pg17.sql','/skill_scope_sources_pg17.sql')) for p in relevant):
+        candidate, = MIG.glob('*_lf_profile_skill_scope_v1.sql')
+        paths[candidate.name] = candidate
     # D07c.3 projection regression consumes the exact published P3b
     # transition. Replay the source even when only the test/consumer changes.
     if any(path.endswith(("_lf_d07_ekb_order_v1.sql", "/d07_ekb_pg17.sql", "/d07_return_pg17.py", "/d06_p3b_transition_pg17.sql", "_lf_d06_live_validation_v1.sql",
@@ -502,7 +525,12 @@ def replay_paths(relevant):
     if any(path.endswith(("/d06_live_pg17.py", "/d06_live_validation_pg17.sql")) for path in relevant):
         source, = MIG.glob("*_lf_d06_live_validation_v1.sql")
         paths[source.name] = source
-    recorded_replay = any(path.endswith("_lf_d07_recorded_step_recovery_v1.sql") for path in relevant)
+    # Pair the isolated failure port with the existing real claim/return campaign.
+    recorded_replay = any(path.endswith(("_lf_d07_recorded_step_recovery_v1.sql",
+                                         "_lf_profile_skill_scope_v1.sql")) for path in paths)
+    if recorded_replay:
+        recovery, = MIG.glob("*_lf_d07_recorded_step_recovery_v1.sql")
+        paths[recovery.name] = recovery
     occurrence_replay = any(path.endswith(("_lf_d06_recorder_occurrence_v1.sql", "/d06_recorder_shadow_pg17.py")) for path in relevant)
     if occurrence_replay:
         source, = MIG.glob("*_lf_d06_recorder_occurrence_v1.sql")
@@ -1102,6 +1130,15 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                     psql(name, path.read_text(), database=db)
                     psql(name, cases, database=db)
                     print("PROFILE_REVISION_COMPATIBILITY_PG17_PASS", flush=True)
+                finally:
+                    psql(name, f"DROP DATABASE {db}")
+                continue
+            if path.name.endswith("_lf_profile_skill_scope_v1.sql"):
+                db = "skill_scope_" + uuid.uuid4().hex
+                psql(name, f"CREATE DATABASE {db}")
+                try:
+                    psql(name, skill_scope_sql(path), database=db)
+                    print("SKILL_SCOPE_PG17_PASS", flush=True)
                 finally:
                     psql(name, f"DROP DATABASE {db}")
                 continue
