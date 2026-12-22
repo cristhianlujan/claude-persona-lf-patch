@@ -266,6 +266,14 @@ Se cuenta una vez cada resultado indicado en la fila. Son hitos de seguimiento d
 
 En `plataforma`, `lf_ops` y `saly`, partir de `nucleo_reglas`, tomar la versión mayor de `nucleo_regla_versiones` y el último juicio y evaluación de esa versión por fecha e ID. Exigir `juicio_id` coincidente y `hash_evaluado = hash_paquete` para los cierres. Se compararon recibos almacenados. La función de recálculo del paquete no está habilitada para la conexión de lectura. Las 47 reglas de plataforma tienen aplicación declarada (43 FIJA y 4 HEREDA). Hay 0 filas en `plataforma.nucleo_implementaciones`, por lo que esta consulta no acredita cumplimiento en cada nodo.
 
+**Evaluación normativa en ejecución · 0/1.** En el corte de Supabase, 1.159/1.159 filas de `private.lf_execution_transition_receipts_v1` tienen `normative_status = NOT_EVALUATED`. Falta una ejecución nueva con PASS o BLOCK normativo calculado y trazable a regla, versión y evidencia. El 11/11 del flujo y los 741 juicios del catálogo no acreditan este hito.
+
+**Lista cerrada.** Mantener los denominadores de este corte. La cola de este frente comprende T04 ⑤ R09, T04 ⑥ piloto P5c, D07h y las familias DOCX e INV de T06. El piloto no cierra P5d. El dueño aplazó el despertador y se reservó CUT. Registrar cada cierre con enlace a la prueba de GitHub o identificador verificable de Supabase.
+
+### Después
+
+Anotar aquí cualquier trabajo nuevo sin alterar los totales anteriores. Solo un fallo que impida completar un hito entra en la lista activa, junto a su evidencia.
+
 ### Estado por frente
 
 
@@ -275,6 +283,8 @@ En `plataforma`, `lf_ops` y `saly`, partir de `nucleo_reglas`, tomar la versión
 | N/T04 · R2 evento | #6618 publicado · 0d37530c. Separa el informe del evento operativo de #6614. | Cotejar cada decisión por regla y versión. |
 | N/T04 · R2 A | [Reglas por negocio](consumo/reglas_como_datos.md) · #6588 publicado en 0b219724. Train 50987858941 COMPLETED. Propuesta v3 en plataforma y v2 en lf_ops y saly. Readback de las cuatro puertas en 3/3. | #6615 publicado. Cuatro reglas SALY vigentes. Mantener separadas las candidatas y las decisiones del dueño. |
 | F/T05 · [SALY · módulos](#saly--módulos) | #6601 y #6613 publicados. Administración 3/3 con 11/11. | Actualizar cada etapa por módulo y formalizar por R2. |
+| F/T05 · SALY · [Bandeja de autorizaciones](consumo/saly_bandeja_autorizaciones.md) | #6665 publicado. HOME-D02 opción B y HOME-D06 contrastadas en Drive. | R2 contrasta CMO con #6617. Dueño define la autoridad y caducidad de las excepciones. |
+| F/T05 · Procesos SALY Trabajadores | #6632 publicado · EKB de alta y mantenimiento. Tres fichas y una recurrencia del juicio en contexto. | Verificar por fuente los cuatro eventos. |
 | F/T05 · UI Architect | #6448 y #6571 publicados. LF 54B2E3FF y SALY 5E34C91F con 11/11 y PASS. | [Cierre de UI](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7938768400) · 4/4 fichas activas, eventos 23424–23427. |
 | F/T05 · [Calidad profesional](consumo/calidad_profesional.md) | #6374 y #6423 publicados. Reparador LF y SALY 2/2. #6620 y #6650 en Train COMPLETED. | [Trabajadores](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490) requiere nuevas rutas. UX LF sigue bloqueado. |
 | F/T04 · 07 Aprendizaje D07 | #6375 publicado. D07-EKB-PLAN-OMISSION-001, D07-EKB-RECEIPT-DELTA-001 y D07-CHANGESET-ASSET-FAMILY-001 activas. | [Prueba de recurrencia](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7930336145) con receta y delta en la orden y su recibo. |
