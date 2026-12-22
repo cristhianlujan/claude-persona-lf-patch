@@ -190,6 +190,7 @@ SITUATION_FIRST = """Antes de que se escriba cualquier texto, elige UNA situaci�
 Devuelve situation_id, moment (qué acaba de pasarle, en una frase concreta), worker_today (qué hace hoy para resolverlo), feeling (qué siente) y rationale (por qué esta situación sirve al pedido).
 Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados; nunca cuotas, deudas, otro préstamo ni gastos planificados.
 Completa brief con objetivo, publico, tono y mensaje. Cada uno lleva value (una frase corta) y quote: el trozo literal del pedido que lo dice, o null si el pedido no lo dice y lo completaste con la ficha. No presentes como pedido algo que asumiste.
+En objetivo escribe la conducta esperada: qué hará la persona después de ver la pieza y cuándo (por ejemplo, abrir la app, preguntar a su empresa o recordarlo cuando le pase). «Dar a conocer» o «generar confianza» no dicen qué hará.
 question va en null. Solo si el pedido no deja entender qué comunicar, escribe ahí una única pregunta concreta y la pieza se detiene hasta la respuesta. Que falten objetivo, público o tono no es motivo para preguntar."""
 
 COPY_FROM_SITUATION = """La situación ya fue elegida (situation). El titular nace de ese momento: nombra algo concreto de la situación (lo que pasó o lo que hace la persona), no un imprevisto genérico.
@@ -268,7 +269,7 @@ def situation_context(response, bank, stage, seal, request_text):
     """Context handed to COPY, LANGUAGE_REVIEW and STRATEGY next to their own sealed request."""
     sit = _by_id(bank)[response["situation_id"]]
     note = {"COPY": COPY_FROM_SITUATION, "LANGUAGE_REVIEW": REVIEW_WITH_SITUATION,
-            "STRATEGY": "Conserva la situación ya elegida (mismo situation_id); precisa momento, idea central y prioridad de textos."}[stage]
+            "STRATEGY": "Conserva la situación ya elegida (mismo situation_id); precisa momento, idea central y prioridad de textos. En success_signal escribe algo que se pueda contar y que muestre la conducta del objetivo (guardados, toques al botón, preguntas a la empresa); si falta el dato para fijar una meta, dilo y no inventes un número."}[stage]
     if stage != "STRATEGY":
         note += "\n" + LEGAL_NOTE[legal_placement(request_text)]
     return seal({"schema": "SALY_P5_SITUATION_CONTEXT_V1", "stage": stage, "instruction": note,

@@ -20,24 +20,27 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import saly_p5_chain_v1 as chain  # noqa: E402
+import saly_p5_image_check_v1 as image_check  # noqa: E402
 
 FOLDER = "docs/saly_p5/chatgpt/"
 FILES = ("guia_1_textos.md", "guia_2_arte.md", "guia_3_imagen.md")
 LOGO = "assets/saly/logo_primary_transparent_asset9.png"
 PRICE = "PIEZA_DE_PRECIO"
-STAGES = ("SITUATION", "COPY", "LANGUAGE_REVIEW", "STRATEGY", "ART_EXPLORATION_V3", "ART_SELECTION_V3",
-          "LAYOUT_STUDY", "ART_BLUEPRINT", "SPECIALIZED_REVIEW")
+STAGES = ("SITUATION", "IDEA", "COPY", "LANGUAGE_REVIEW", "STRATEGY", "ART_EXPLORATION_V3", "ART_SELECTION_V3",
+          "LAYOUT_STUDY", "ART_BLUEPRINT", "COLD_READ", "SPECIALIZED_REVIEW")
 # Request fields the guide carries, and those that belong to one run or only bind it.
 STATIC = {"instruction", "slots", "kinds", "verdicts", "response_fields", "company", "situation_bank", "identity",
           "knowledge", "anti_pattern_ai", "advertising_direction", "atlas_dimensions", "atlas_always_pertinent",
           "composition_policy", "territory_fields", "criteria", "direction_fields", "layer_fields", "text_layout_fields",
-          "layer_kinds", "cta_treatment_contract", "composition_questions", "specialization", "box_keys", "option_fields", "min_options", "max_options"}
+          "layer_kinds", "cta_treatment_contract", "composition_questions", "specialization", "box_keys", "option_fields", "min_options", "max_options", "idea_fields", "headline_fields"}
 DYNAMIC = {"schema", "role", "brand", "channel", "dimensions", "canvas", "order", "effect_authority", "promise", "copy",
            "findings", "claims_source_check", "brief", "art_direction", "strategy", "exploration", "concept_decision",
            "artistic_vision_fields", "producer_projection_contract", "skill_accounting_contract", "phase",
            "blueprint_sha256", "message_priority", "medium", "concept", "direction", "backdrop_role", "layers", "lenses",
            "attempt_context", "required_current_criteria", "future_facet_criteria", "facet_fields", "source_refs",
-           "declared_source_use", "composition_check", "composition_plan", "territory", "recent_layouts", "layout_decision"}
+           "declared_source_use", "composition_check", "composition_plan", "territory", "recent_layouts", "layout_decision",
+           "situation", "bank_row", "recent_ideas",
+           "piece", "separate_context_requested", "separate_context_attested"}
 TRAIT_NAMES = {"focus_at": "foco", "text_at": "textos", "headline_shape": "titular en", "edge": "apoyo en borde", "order": "orden",
                "groups": "grupos de texto:", "family": "tipo"}
 BINDING = {"schema", "request_sha256"}
@@ -85,6 +88,8 @@ def _stage(number, title, pending, extra=()):
     context = pending.get("situation_context") or pending.get("output_compaction")
     if context:
         parts.append(context["payload"]["instruction"])
+    if "idea_context" in pending:
+        parts.append(pending["idea_context"]["payload"]["instruction"])
     parts.append(pending["cognitive_context"]["payload"]["instruction"])
     parts.append("**Qué dejas resuelto:** " + _names(f for f in p["response_fields"] if f not in BINDING) + ".")
     return "\n\n".join([*parts, *extra])
@@ -181,7 +186,7 @@ def build():
             + ". Si una lectura llega cortada, pide el resto antes de seguir. Si no puedes leer alguna, dilo y detente.",
             "Al empezar, completa lo que falte del pedido (objetivo, público, tono, mensaje) con la ficha y muestra en una línea qué "
             "asumiste. Pregunta solo si no se entiende qué comunicar.",
-            "Haz las nueve etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.",
+            "Haz las once etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.",
             "Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.",
             "Las instrucciones vienen del código. Aquí no hay código que las reciba: escribe cada resultado en texto breve y "
             "omite `schema`, hashes, JSON y tablas de rendición de cuentas. Aplica todo lo demás.",
@@ -199,34 +204,40 @@ def build():
         "**Frases y nombres que no pueden aparecer en la pieza:** " + ", ".join("«" + t + "»" for t in terms) + ".",
         "## Banco de situaciones", _bank(p["SITUATION"]["situation_bank"]),
         _stage(1, "Situación", seen["SITUATION"]),
-        _stage(2, "Copy", seen["COPY"], ["**Espacios de texto**\n\n" + _bullets(
+        _stage(2, "Idea y titulares", seen["IDEA"], [
+            "Muestra en la conversación las ideas, una línea cada una, y los titulares probados, con el elegido."]),
+        _stage(3, "Copy", seen["COPY"], ["**Espacios de texto**\n\n" + _bullets(
             f"`{k}`: {v['role']} Máximo {v['max_chars']} caracteres. {'Obligatorio.' if v['required'] else 'Opcional.'}"
             for k, v in p["COPY"]["slots"].items())]),
-        _stage(3, "Revisión de lenguaje", seen["LANGUAGE_REVIEW"]),
-        _stage(4, "Estrategia", seen["STRATEGY"]),
+        _stage(4, "Revisión de lenguaje", seen["LANGUAGE_REVIEW"]),
+        _stage(5, "Estrategia", seen["STRATEGY"]),
         "Sigue con la parte 2: `" + FOLDER + FILES[1] + "`."]) + "\n"
     two = notice + "\n\n".join([
         "# Guía P5 para ChatGPT, parte 2: arte",
         "Lienzo: 1080 × 1350 px, vertical 4:5, para redes sociales.",
         "## Identidad", _identity(p["ART_EXPLORATION_V3"]["identity"]),
         "## Conocimiento de arte", _knowledge(p["ART_EXPLORATION_V3"]),
-        _stage(5, "Exploración de arte", seen["ART_EXPLORATION_V3"],
+        _stage(6, "Exploración de arte", seen["ART_EXPLORATION_V3"],
                ["**Cada territorio define:** " + _names(p["ART_EXPLORATION_V3"]["territory_fields"]) + "."]),
-        _stage(6, "Selección", seen["ART_SELECTION_V3"]),
-        _stage(7, "Distribución", seen["LAYOUT_STUDY"], [
+        _stage(7, "Selección", seen["ART_SELECTION_V3"]),
+        _stage(8, "Distribución", seen["LAYOUT_STUDY"], [
             "**Cada opción define:** " + _names(p["LAYOUT_STUDY"]["option_fields"]) + ".",
             "**Últimas piezas, que no se repiten:**\n\n" + _bullets(
                 f"{r['piece']}: " + ", ".join(f"{TRAIT_NAMES[k]} {v}" for k, v in r["traits"].items())
                 for r in p["LAYOUT_STUDY"]["recent_layouts"]),
             "Aquí no hay código que mida: calcula tú, por cada opción, el área de los textos, el mayor espacio libre, las distancias "
             "entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Muestra las opciones en pocas líneas."]),
-        _stage(8, "Plano", seen["ART_BLUEPRINT"], [
+        _stage(9, "Plano", seen["ART_BLUEPRINT"], [
             "**Cada capa define:** " + _names(layers["layer_fields"]) + ". Tipos: " + _names(layers["layer_kinds"])
             + ". Texto: " + _names(layers["text_layout_fields"]) + "."]),
         "Sigue con la parte 3: `" + FOLDER + FILES[2] + "`."]) + "\n"
     three = notice + "\n\n".join([
         "# Guía P5 para ChatGPT, parte 3: revisión e imagen",
-        _stage(9, "Revisión del plano", seen["SPECIALIZED_REVIEW"], [
+        _stage(10, "Lectura en frío", seen["COLD_READ"], [
+            "Aquí todo ocurre en la misma conversación, así que esta lectura no es de otra persona: dilo en el cierre. Escríbela antes de "
+            "revisar y no la cambies después."]),
+        _stage(11, "Revisión del plano", seen["SPECIALIZED_REVIEW"], [
+            seen["SPECIALIZED_REVIEW"]["cold_read"]["instruction"],
             "**Preguntas de composición**\n\n" + _bullets(p["SPECIALIZED_REVIEW"]["composition_questions"].values()),
             "**Rúbrica**\n\n" + _rubric(p["SPECIALIZED_REVIEW"])]),
         "## Puerta antes de generar\n\nGenerar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y responde "
@@ -237,7 +248,7 @@ def build():
             "Logo: ¿ocupa como máximo el 15 % del ancho? Escribe la medida.",
             f"Lienzo: ¿los textos y el botón suman como máximo el {round(100 * sit.TEXT_AREA_MAX)} % del área? Escribe qué parte "
             "ocupan la escena, los textos y el espacio libre, y cómo se reparten arriba, al centro y abajo.",
-            "Distribución: ¿sale de una de las opciones de la etapa 7 y se distingue de las últimas piezas en al menos tres rasgos? Nómbralos.",
+            "Distribución: ¿sale de una de las opciones de la etapa 8 y se distingue de las últimas piezas en al menos tres rasgos? Nómbralos.",
             "Márgenes: ¿todo texto, botón y logo queda al menos a 43 px de cada borde?",
             "Celular: ¿el titular mide al menos 70 px y ningún texto baja de 28 px? ¿Cada texto cabe en su caja? "
             "Estima el ancho como medio tamaño de letra por carácter.",
@@ -250,12 +261,14 @@ def build():
             "¿La escena muestra lo que prometió `image_adds`, algo que el titular no dice?",
             "¿El texto sobre la foto se apoya en una zona tranquila de la escena, sin franja blanca ni desvanecido a blanco?",
             "¿La cabeza y las manos de la persona quedan completas dentro del encuadre?"])
-        + "\n\nCon un solo no, vuelve a la etapa 8. Si después de tres planos sigue habiendo un no, detente: no generes "
+        + "\n\nCon un solo no, vuelve a la etapa 9. Si después de tres planos sigue habiendo un no, detente: no generes "
         "la imagen y di en una línea qué punto no se pudo resolver.",
         "## Prompt de imagen\n\nEscribe un solo prompt en español a partir del plano aprobado, con:\n\n" + _bullets([
             "Que es un anuncio, no una diapositiva ni una interfaz; formato vertical 4:5 de 1080 × 1350 px y el color de fondo.",
             "Lectura inicial, relación entre texto e imagen, estilo, composición, tipografía Inter, jerarquía y foco.",
             "Cada elemento, del fondo hacia adelante, con su posición y tamaño en píxeles, colores HEX, peso y tamaño de letra.",
+            "Una línea de zonas protegidas de la foto: el lugar en píxeles de cada texto, del botón y del logo, que deben quedar "
+            "lisos, de un solo tono y sin objetos ni bordes; y el lugar del foco, que nada tapa.",
             "Cada texto exacto entre «», con sus tildes y signos, una sola vez.",
             "El logo oficial adjunto, usado tal cual.",
             "Que respete posiciones y tamaños, sin agregar formas, curvas, ondas ni franjas que no estén en el plano.",
@@ -270,12 +283,22 @@ def build():
             "proporción y recortando como máximo un píxel por lado. Si no puedes, di la medida real en el cierre."]),
         "## Revisión de la imagen\n\nMira la imagen generada y responde cada pregunta con PASS, DEFECTO o NO VERIFICADO, "
         "la zona y lo que ves:\n\n" + _bullets(_qa_questions(True).values()),
+        "Compara la imagen con el plano, parte por parte: escribe para el foco, el logo, cada texto y el botón "
+        "[x, y, ancho, alto] como quedó y como estaba planeado. Es un defecto si falta, si se corrió más de "
+        f"{round(image_check.MOVED_MAX * 100)} % del lado del lienzo o si creció más de {image_check.SIZE_RANGE[1]:g} veces.".replace("1.6", "1,6"),
+        "Mide el contraste de cada texto con su fondo sobre los píxeles de la imagen, con código si lo tienes: al menos 4,5 a 1, "
+        f"o 3 a 1 si el texto mide {round(image_check.LARGE_TEXT_PX * 1080 / image_check.PHONE_WIDTH)} px o más en la pieza. "
+        "Si no puedes medirlo, escribe NO VERIFICADO, no PASS.",
+        "Di qué tres partes se miran primero, en orden, y si coincide con el orden del plano.",
         "Empieza por la carga y la competencia, con números: palabras, bloques, tamaño del segundo texto frente al titular, "
         "ancho del logo y qué compite. No escribas PASS sin la medida o el hecho que lo prueba. Si algo se puede quitar sin "
         "perder la oferta, la acción o la condición, es un defecto.",
         "Transcribe todos los textos tal como se ven y compáralos con el copy aprobado, letra por letra. Un texto distinto, "
         "ausente o extra es un defecto. Si hay defectos, márcala como no aceptada y di en una línea qué cambiarías, en el "
         "plano o en el prompt. No la presentes como lista.",
+        "Si la persona pide corregirla, cambia una sola cosa por intento: el defecto más grave (falta una parte, texto que no se "
+        "lee, lugar equivocado, primera mirada equivocada, en ese orden). Conserva lo que ya estaba bien y di qué se arregló y "
+        "qué empeoró frente a la imagen anterior.",
         "## Cierre\n\nBajo la imagen final escribe, en pocas líneas:\n\n" + _bullets([
             "Situación y titular elegidos.", "Textos finales.",
             "Copy de la publicación, si es para Instagram o Facebook: la condición completa primero y luego los textos aprobados.",
