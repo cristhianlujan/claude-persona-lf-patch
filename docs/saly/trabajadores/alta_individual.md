@@ -57,7 +57,11 @@ Las actividades no son estados del registro. Las únicas salidas terminales son 
 
 ### Verificación de rutas
 
-[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). Se conservan los cinco criterios previos y se comprueba el sexto sobre las transiciones del paso 50. 13 nodos y 21 aristas. Escenarios de negocio propuestos, sin ejecución productiva.
+[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). **Autoauditoría T05 ⑤ · 6/6** sobre el paso 50 persistido. 13 nodos y 21/21 aristas cotejadas por origen, condición y destino.
+
+ONB-014 y ONB-015 separan MAKER con revisión de CHECKER de la autoaprobación por CHECKER. La confirmación expresa de alta nueva se resuelve en otra decisión.
+
+Se verificaron fuentes y límites del AS-IS, candidata con acción correctiva, dos terminales con motivos acumulados, conectividad desde el inicio hasta una salida, decisiones enlazadas con rechazo por defecto y rutas diferenciadas. Los escenarios de negocio son propuestas sin ejecución productiva.
 
 | Caso | Resultado esperado |
 |---|---|

@@ -1,6 +1,8 @@
 # SALY · Trabajadores · Baja individual
 
-**Mapa candidato · validación local.** Pendiente de ejecución de Procesos y juicio en contexto.
+**Procesos SALY · 11/11 · PASS en contexto** · EXEC-PROFILE-GATE2-8F1823631B58C809A59553E4
+
+[Pedido](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6783) → [Mapa y validación](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6786) → [Juicio](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6788). SHA-256 del candidato `4a42ecd65778a6b89f3223511b2d136bcbf9171cdc1375a2ab7d7362609ca834`.
 
 ## AS-IS y fuentes
 
@@ -26,7 +28,7 @@ Confirmar autorización y fecha → distinguir abono. Sin abono cancelar y notif
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
 
-### Recorrido propuesto
+### Recorrido evaluado
 
 El momento de la salida de fondos determina el tratamiento. Una vez cerrado el vínculo solo aplican las dos excepciones documentadas.
 
@@ -55,7 +57,11 @@ Las actividades no son estados del registro. Las únicas salidas terminales son 
 
 ### Verificación de rutas
 
-[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). Se conservan los cinco criterios previos y se comprueba el sexto sobre las transiciones candidatas locales. 12 nodos y 18 aristas. Escenarios de negocio propuestos, sin ejecución productiva.
+[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). **Autoauditoría T05 ⑤ · 6/6** sobre el paso 50 persistido. 12 nodos y 18/18 aristas cotejadas por origen, condición y destino.
+
+TES-065/066/067 separan tránsito, falta de abono y deuda conciliable. TES-087 v2 distingue reconciliación excepcional del complemento TES-099.
+
+Se verificaron fuentes y límites del AS-IS, candidata con acción correctiva, dos terminales con motivos acumulados, conectividad desde el inicio hasta una salida, decisiones enlazadas con rechazo por defecto y rutas diferenciadas. Los escenarios de negocio son propuestas sin ejecución productiva.
 
 | Caso | Resultado esperado |
 |---|---|

@@ -1,6 +1,8 @@
 # SALY · Trabajadores · Mantenimiento y reactivación
 
-**Mapa candidato · validación local.** [Ejecución 95E7FBB3](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6707) pendiente de continuidad.
+**Procesos SALY · 11/11 · PASS en contexto** · EXEC-PROFILE-GATE2-95E7FBB3C90EA175AB312843
+
+[Pedido](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6707) → [Mapa y validación](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6715) → [Juicio](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6780). SHA-256 del candidato `4e5e20435c309c581da40ed14491e275b17f060a03f94ca8b84c6165ace8770d`.
 
 ## AS-IS y fuentes
 
@@ -24,7 +26,7 @@ Seleccionar vínculo → comparar cambios → preservar identidad y contacto val
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
 
-### Recorrido propuesto
+### Recorrido evaluado
 
 La edición conserva la situación del trabajador. Solo una reactivación explícita llega a la decisión de rol.
 
@@ -52,7 +54,11 @@ Las actividades no son estados del registro. Las únicas salidas terminales son 
 
 ### Verificación de rutas
 
-[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). Se conservan los cinco criterios previos y se comprueba el sexto sobre las transiciones candidatas locales. 11 nodos y 17 aristas. Escenarios de negocio propuestos, sin ejecución productiva.
+[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). **Autoauditoría T05 ⑤ · 6/6** sobre el paso 50 persistido. 11 nodos y 17/17 aristas cotejadas por origen, condición y destino.
+
+La edición no activa. La reactivación de MAKER pasa por revisión. La de CHECKER pasa por autoaprobación. Ambas llegan al control contractual ONB-016.
+
+Se verificaron fuentes y límites del AS-IS, candidata con acción correctiva, dos terminales con motivos acumulados, conectividad desde el inicio hasta una salida, decisiones enlazadas con rechazo por defecto y rutas diferenciadas. Los escenarios de negocio son propuestas sin ejecución productiva.
 
 | Caso | Resultado esperado |
 |---|---|

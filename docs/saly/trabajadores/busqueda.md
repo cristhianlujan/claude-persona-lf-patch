@@ -1,6 +1,8 @@
 # SALY · Trabajadores · Búsqueda
 
-**Mapa candidato · validación local.** Pendiente de ejecución de Procesos y juicio en contexto.
+**Procesos SALY · 11/11 · PASS en contexto** · EXEC-PROFILE-GATE2-40D368EA44A4C6748904315E
+
+[Pedido](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6815) → [Mapa y validación](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6817) → [Juicio](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6819). SHA-256 del candidato `ed8ccfd820b6c1540426a722cbb5f3c86d53281bced3ee3f50083d9128f8ba50`.
 
 ## AS-IS y fuentes
 
@@ -20,7 +22,7 @@ Delimitar empresa y permiso acreditado → consultar criterio permitido → most
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
 
-### Recorrido propuesto
+### Recorrido evaluado
 
 Una consulta válida sin coincidencias termina correctamente sin seleccionar un vínculo. APROBADO se refiere a la consulta, no al trabajador.
 
@@ -43,7 +45,11 @@ Las actividades no son estados del registro. Las únicas salidas terminales son 
 
 ### Verificación de rutas
 
-[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). Se conservan los cinco criterios previos y se comprueba el sexto sobre las transiciones candidatas locales. 9 nodos y 12 aristas. Escenarios de negocio propuestos, sin ejecución productiva.
+[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). **Autoauditoría T05 ⑤ · 6/6** sobre el paso 50 persistido. 9 nodos y 12/12 aristas cotejadas por origen, condición y destino.
+
+Un conjunto vacío termina sin seleccionar. Solo una lista con coincidencias conduce a la selección opcional. No se infieren permisos de CMO-004/026.
+
+Se verificaron fuentes y límites del AS-IS, candidata con acción correctiva, dos terminales con motivos acumulados, conectividad desde el inicio hasta una salida, decisiones enlazadas con rechazo por defecto y rutas diferenciadas. Los escenarios de negocio son propuestas sin ejecución productiva.
 
 | Caso | Resultado esperado |
 |---|---|
