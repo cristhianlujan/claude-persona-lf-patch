@@ -1,0 +1,103 @@
+name: 'F10 CI · Reparador PR 6582 · 887e4a05'
+on:
+  push:
+    branches: ['ci/f10-repair-6582-887e4a05']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5394bded25a4d5e8ddd82ca62e3dd5c47e60f53a
+          path: ci-base
+          persist-credentials: false
+          sparse-checkout: |
+            profiles/systemic_root_cause_repair_lf
+            skills/profile_creator
+      - uses: actions/checkout@v4
+        with:
+          ref: 887e4a05d707ecf5d079f8a7db63640235ddbd75
+          path: ci-candidate
+          persist-credentials: false
+          sparse-checkout: |
+            profiles/systemic_root_cause_repair_lf
+            skills/profile_creator
+      - uses: actions/checkout@v4
+        with:
+          ref: 80678a4c1e34a00e5f6b009f3dfdf250ea8e63b7
+          path: ci-sandbox
+          persist-credentials: false
+          sparse-checkout: |
+            profiles/systemic_root_cause_repair_lf
+            skills/profile_creator
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check jsonschema==4.26.0
+      - name: Compare exact revisions with the 6547 cases
+        run: |
+          python -B - <<'PY'
+          import json, sys, importlib.util
+          from pathlib import Path
+          from jsonschema import Draft7Validator
+          
+          sys.dont_write_bytecode = True
+          sys.path.insert(0, str(Path('ci-base/skills/profile_creator/validators').resolve()))
+          import operational_coverage_v1 as meter
+          slug = 'systemic_root_cause_repair_lf'
+          root = Path('ci-base') / meter.OPERATIONAL_REL
+          cases, errors = meter.load_cases(root, slug)
+          samples, problems = meter.load_runs(root, slug, cases)
+          assert not errors + problems, errors + problems
+          catalog = {s['run_id']: s for s in samples}
+          group = ['resolved-incident-' + name for name in ('empty', 'supported', 'unproven')]
+          controls = {'WEB-001': 'RUN-WEB001-CANDIDATE-UNKNOWNOWNER-FINALTREE-20261105',
+                      'SANDBOX-CONSTRUCTION-001': 'RUN-SANDBOX-CONSTRUCTION-001-CANDIDATE-48333572682'}
+          failures = []
+          summary = {}
+          for side in ('base', 'candidate', 'sandbox'):
+              folder = Path('ci-' + side) / 'profiles' / slug
+              sha = meter.tree_sha256(folder)
+              spec = importlib.util.spec_from_file_location('validator_' + side, folder / 'validators/runtime_validate.py')
+              validator = importlib.util.module_from_spec(spec)
+              spec.loader.exec_module(validator)
+              schema = Draft7Validator(json.loads((folder / 'schemas/output.schema.json').read_text()))
+              ids = ['SANDBOX-CONSTRUCTION-001'] if side == 'sandbox' else group + ['WEB-001']
+              rows = []
+              for cid in ids:
+                  rid = controls.get(cid, cid + '-c30fae84a48e')
+                  source = catalog[rid]
+                  assert source['case_id'] == cid
+                  output = source['output']
+                  payload = output if cid in group else {'candidate': output, 'evidence_manifest': source['evidence_manifest']}
+                  result = validator.validate(payload['candidate'], payload['evidence_manifest'])
+                  valid = schema.is_valid(payload['candidate'])
+                  if valid != result['valid']:
+                      failures.append([side, cid, 'SCHEMA_VALIDATOR_MISMATCH'])
+                  rows.append(dict(case_id=cid, run_id=side+'-'+cid, profile_tree_sha256=sha, attestation='NONE',
+                                   output=output, validator=result))
+                  print(side, cid, source['output_sha256'], result['valid'], valid, result.get('blocking_codes', [])[:8])
+              measured = meter.measure({k: cases[k] for k in ids}, rows, sha)
+              for cid, entry in measured.items():
+                  checks = entry['checks']
+                  if not entry['measured'] or not checks:
+                      failures.append([side, cid, 'MISSING'])
+                  for key, ok in checks.items():
+                      expected = not (side == 'base' and cid == group[0] and key == 'expected_verdict')
+                      if ok != expected:
+                          failures.append([side, cid, key])
+              summary[side] = dict(tree=sha, checks={k: [sum(v['checks'].values()), len(v['checks'])] for k,v in measured.items()})
+              if meter.tree_sha256(folder) != sha:
+                  failures.append([side, 'TREE_CHANGED'])
+          print('CI_REPAIR_6582=' + json.dumps(summary,sort_keys=True))
+          print('FAILURES=' + json.dumps(failures))
+          sys.exit(int(bool(failures)))
+          PY
+      - name: Run existing profile suites
+        if: always()
+        run: |
+          python -B ci-candidate/profiles/systemic_root_cause_repair_lf/evals/v04_transversal_closure_cases.py
+          python -B ci-sandbox/profiles/systemic_root_cause_repair_lf/evals/sandbox_construction_cases.py
