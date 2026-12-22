@@ -288,7 +288,7 @@
    }
   },
   "commercial": {
-   "jsonb_md5": "ce756c6225c0187ccb71c44e471abb6e",
+   "jsonb_md5": "351bd709dcc6d1e2c1932b9f666ab3c0",
    "reader": "saly.campaign_moments+commission_tiers+commercial_rules",
    "value": {
     "moments": [
@@ -383,12 +383,11 @@
      },
      {
       "applies_when": [
-       "PIEZA_DE_PRECIO",
-       "CONCEPTO_MAS_BARATOS"
+       "PIEZA_DE_PRECIO"
       ],
       "code": "MOSTRAR_COMISION_CON_IGV",
       "kind": "DISPLAY_RULE",
-      "source": "OWNER_VOICE_DECISION:2026-12-21T17:34-05:00:SALY_COMMISSION_DISPLAY",
+      "source": "OWNER_DECISION:2026-12-21T22:44-05:00:SALY_COMMISSION_ONLY_ON_REQUEST",
       "statement": "Mostrar la comisión incluido IGV desde la tabla NARANJA, con el mínimo como «desde S/ 3.60»."
      },
      {
@@ -462,7 +461,7 @@
    }
   },
   "company_profile": {
-   "jsonb_md5": "5e94b2c778234878efad4c029c9fcc90",
+   "jsonb_md5": "00b70fb238ec3952f8f248c7237b8b2c",
    "reader": "saly.company_profile_v1",
    "value": {
     "company_name": "Saly",
@@ -507,8 +506,8 @@
        "status": "CONFIRMED"
       },
       {
-       "source": "Decisión del propietario, 21/12/2026: saly.commercial_rules, tabla parcial",
-       "statement": "No mostrar montos de comisión fuera de las piezas de precio o del concepto de los más baratos. En ellas, solo el mínimo vigente, con la palabra desde e incluido IGV. No presentar la tabla actual como completa ni su último tramo como tope.",
+       "source": "Decisión del propietario, 21/12/2026: monto solo a pedido; tabla parcial",
+       "statement": "No mostrar montos de comisión, salvo que el pedido pida el monto. En ese caso, solo el mínimo vigente, con la palabra desde e incluido IGV. No presentar la tabla actual como completa ni su último tramo como tope.",
        "status": "CONFIRMED"
       },
       {
@@ -727,9 +726,9 @@
      }
     ],
     "project_code": "SALY-001",
-    "provenance": "Versión v3: copia de v2 con la regla de mostrar la comisión sin comillas, porque las comillas marcan frases prohibidas. La tabla llega hasta S/ 700 y es un punto de partida, no la tabla completa.",
+    "provenance": "Versión v4: copia de v3; el monto de la comisión se muestra solo si el pedido lo pide. La tabla llega hasta S/ 700 y es un punto de partida, no la tabla completa.",
     "schema": "SALY_COMPANY_PROFILE_V1",
-    "version_label": "v3"
+    "version_label": "v4"
    }
   },
   "identity_approved": {
