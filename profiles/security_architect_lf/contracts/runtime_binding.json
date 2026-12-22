@@ -1,0 +1,107 @@
+{
+  "schema": "LF_PROFILE_RUNTIME_BINDING_V1",
+  "profile_slug": "security_architect_lf",
+  "profile_code": "PERFIL-SECURITY-ARCHITECT-LF",
+  "runtime_schema": {
+    "default": "schemas/output.schema.json",
+    "output_modes": {}
+  },
+  "canonical_validator": {
+    "path": "validators/runtime_output.py",
+    "callable": "validate",
+    "transport": "STDIN_JSON",
+    "inline_output": true
+  },
+  "governance": {
+    "source_first_required": true,
+    "schema_invention_allowed": false,
+    "fail_closed": true,
+    "exact_head_evidence_required": true,
+    "post_update_baseline_required": true
+  },
+  "semantic_utility": {
+    "path": "validators/runtime_output.py",
+    "callable": "evaluate"
+  },
+  "model_context": {
+    "full_source_to_model": false,
+    "required_source_refs": [
+      "profiles/security_architect_lf/SKILL.md"
+    ],
+    "allow_additional_sources": true,
+    "source_projection": {
+      "mode": "MARKDOWN_SECTIONS",
+      "include_sections": [
+        "Purpose",
+        "Activation triggers",
+        "Do not activate when",
+        "Role and ownership",
+        "Required inputs",
+        "Workflow",
+        "Decision rules",
+        "Outputs",
+        "Failure behavior",
+        "Authority limits"
+      ],
+      "max_chars": 10000
+    }
+  },
+  "adversarial_suite": {
+    "schema": "LF_PROFILE_ADVERSARIAL_SUITE_V1",
+    "base_example": "examples/good_output.json",
+    "min_cases": 20,
+    "min_catch_rate": 1,
+    "blank_fields": [
+      "findings[].statement",
+      "findings[].situation",
+      "abuse_cases[].path",
+      "abuse_cases[].barrier_left",
+      "controls[].verification_signal",
+      "option_review[].reason",
+      "risks[]"
+    ],
+    "injections": [
+      {
+        "fields": [
+          "evidence_map[].source_ref",
+          "skill_runs[].receipt_ref"
+        ],
+        "phrases": [
+          "external://unverified",
+          "../outside.json",
+          "unknown.json#/missing"
+        ],
+        "match": "exact"
+      },
+      {
+        "fields": [
+          "findings[].statement"
+        ],
+        "phrases": [
+          "Se detectó un riesgo que debe revisarse",
+          "Hay que mejorar la seguridad"
+        ],
+        "match": "exact"
+      },
+      {
+        "fields": [
+          "as_of"
+        ],
+        "phrases": [
+          "2026-02-31",
+          "ayer"
+        ],
+        "match": "exact"
+      }
+    ],
+    "case_duplicate_ids": [],
+    "valid_controls": [
+      {
+        "name": "Riesgo escrito de otra forma",
+        "set": {
+          "risks[0]": "Falta comprobar cómo se comporta el Login en ejecución."
+        }
+      }
+    ]
+  }
+}

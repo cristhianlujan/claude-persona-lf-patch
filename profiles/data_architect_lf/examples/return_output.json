@@ -1,0 +1,46 @@
+{
+  "status": "RETURN_TO_ORCHESTRATOR",
+  "business": "LF",
+  "analysis_step": "A5",
+  "as_of": "2026-12-22",
+  "request_summary": "Mostrar la tasa de efectividad de cobranza.",
+  "activation": {
+    "decision": "ACTIVATED",
+    "signals": [
+      "METRIC",
+      "REPORT"
+    ],
+    "reason": "El pedido publica una métrica nueva."
+  },
+  "affected_objects": [],
+  "measures": [],
+  "lens_review": [],
+  "findings": [],
+  "option_review": [],
+  "conditions": [],
+  "contributions": [],
+  "owner_questions": [],
+  "fronts": [],
+  "skill_runs": [],
+  "manual_review": [],
+  "disagreements": [],
+  "exclusions": [],
+  "evidence_map": [
+    {
+      "source_ref": "fixtures/sin_definicion/input.json#/facts/EJ-R08",
+      "business": "LF",
+      "revision": "1",
+      "state": "PUBLICADA",
+      "quote": "DENOMINATOR_NOT_CANONICALLY_DEFINED",
+      "supports": [
+        "falta el denominador"
+      ]
+    }
+  ],
+  "risks": [
+    "La regla EJ-R08 deja esta métrica pendiente porque no está definido sobre qué total se calcula.",
+    "La misma regla prohíbe adivinar la fórmula, por ejemplo recaudación entre deuda actual.",
+    "Falta que el dueño apruebe el denominador. Con esa definición se puede continuar."
+  ],
+  "handoffs": []
+}

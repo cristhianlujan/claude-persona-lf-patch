@@ -1,0 +1,257 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SECURITY_ACCESS_REVIEW output",
+  "type": "object",
+  "required": [
+    "skill_code",
+    "review_id",
+    "as_of",
+    "business",
+    "status",
+    "problems",
+    "binding_sources",
+    "non_binding_sources",
+    "readings",
+    "states_compared",
+    "findings",
+    "scenarios",
+    "access_checks",
+    "limitations",
+    "no_write",
+    "runtime_verified"
+  ],
+  "properties": {
+    "skill_code": {
+      "type": "string",
+      "enum": [
+        "SECURITY_ACCESS_REVIEW"
+      ]
+    },
+    "review_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "as_of": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "business": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "LF",
+        "SALY",
+        null
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "REVIEW_READY",
+        "REVIEW_READY_WITH_FINDINGS",
+        "NEEDS_SOURCE_CONTEXT",
+        "RETURN_TO_WORKER",
+        "BLOCKED_SCOPE"
+      ]
+    },
+    "problems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "where",
+          "action"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "where": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "binding_sources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "non_binding_sources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "readings": {
+      "type": "array",
+      "description": "Lectura y cita juntas, para que el juez las compare con la regla completa.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "source_ref",
+          "kind",
+          "decision",
+          "quote",
+          "binding"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source_ref": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "binding": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "states_compared": {
+      "type": "integer"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "source_refs",
+          "statement"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CONTRADICTION",
+              "REPEATED_DEMAND",
+              "ADVERSE_CASE_WITHOUT_CONTROL",
+              "DEPENDS_ON_NON_BINDING",
+              "NON_BINDING_SOURCE",
+              "SOURCE_NOT_COMPARED",
+              "FORBIDDEN_GRANT",
+              "MISSING_GRANT",
+              "GRANT_WITHOUT_RULE",
+              "NOT_VERIFIED",
+              "ROW_SECURITY_OFF",
+              "OWNER_BYPASSES_ROW_SECURITY",
+              "READING_TO_CONFIRM",
+              "ABUSE_CASE_NOT_COVERED"
+            ]
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "statement": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "result",
+          "source_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "CONTROL_REQUIRED",
+              "CONTROL_NOT_REQUIRED",
+              "CONFLICT",
+              "NO_RULE_APPLIES",
+              "IMPOSSIBLE_UNDER_RULES"
+            ]
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "access_checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "subject",
+          "resource",
+          "action",
+          "rule",
+          "source_ref",
+          "result"
+        ],
+        "properties": {
+          "result": {
+            "type": "string",
+            "enum": [
+              "ALIGNED",
+              "FORBIDDEN_GRANT",
+              "MISSING_GRANT",
+              "NOT_VERIFIED"
+            ]
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "no_write": {
+      "type": "boolean",
+      "enum": [
+        true
+      ]
+    },
+    "runtime_verified": {
+      "type": "boolean",
+      "enum": [
+        false
+      ]
+    }
+  },
+  "additionalProperties": false
+}

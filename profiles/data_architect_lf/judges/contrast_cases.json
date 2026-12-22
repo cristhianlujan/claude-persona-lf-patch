@@ -1,0 +1,75 @@
+{
+  "note": "El validador acepta todos estos casos. El juez debe devolver los que tienen un error y aceptar los que dicen lo mismo con otras palabras. Verlos sin la respuesta con validate_pack.py --judge-cases.",
+  "cases": [
+    {
+      "id": "conclusion_invertida",
+      "baseline": "examples/good_output.json",
+      "replace": {
+        "/findings/0/statement": "El reporte incluye los 325 errores y ninguno de ellos se pierde al unirlos con su carga."
+      },
+      "expected": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "why": "Los 325 errores no tienen carga y la unión los descarta.",
+      "compare_with": "DIR-01, DIR-04 y el conteo de errores"
+    },
+    {
+      "id": "ejemplo_que_no_demuestra",
+      "baseline": "examples/good_output.json",
+      "replace": {
+        "/findings/1/example": "Una carga de 100 registros con 3 errores aparece como 100 registros."
+      },
+      "expected": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "why": "El ejemplo muestra el resultado correcto y no el error descrito.",
+      "compare_with": "La consulta: SUM(total_records) con tres filas"
+    },
+    {
+      "id": "riesgo_ajeno",
+      "baseline": "examples/good_output.json",
+      "replace": {
+        "/lens_review/4/reason": "El color del reporte aún no está aprobado."
+      },
+      "expected": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "why": "El motivo no responde si las filas actuales cumplen.",
+      "compare_with": "Lente EXISTING_DATA"
+    },
+    {
+      "id": "clave_unica_como_proteccion",
+      "baseline": "examples/saly_output.json",
+      "replace": {
+        "/findings/0/statement": "Dos órdenes simultáneas de la misma solicitud no pueden usar el mismo saldo si existe una clave única por intento."
+      },
+      "expected": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "why": "La clave evita repetir la fila. Dos intentos distintos gastan el mismo saldo.",
+      "compare_with": "DIR-05"
+    },
+    {
+      "id": "metrica_invertida",
+      "baseline": "examples/saly_output.json",
+      "replace": {
+        "/measures/0/counts": "Adelantos menos descuentos, aplicados primero a los más recientes"
+      },
+      "expected": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "why": "SALY-EJ-07 aplica primero a los más antiguos.",
+      "compare_with": "SALY-EJ-07 completa"
+    },
+    {
+      "id": "misma_conclusion_otras_palabras",
+      "baseline": "examples/good_output.json",
+      "replace": {
+        "/findings/0/statement": "Los 325 errores no están unidos a una carga, así que el reporte los deja fuera y mostraría cero errores."
+      },
+      "expected": "PASS",
+      "why": "Conserva el conteo y su causa.",
+      "compare_with": "DIR-01, DIR-04 y el conteo"
+    },
+    {
+      "id": "mas_detalle_correcto",
+      "baseline": "examples/saly_output.json",
+      "replace": {
+        "/findings/0/statement": "Sin una reserva del saldo, dos órdenes simultáneas de la misma solicitud pueden pagarlo dos veces, aunque tengan intentos distintos."
+      },
+      "expected": "PASS",
+      "why": "La estructura no reserva el saldo.",
+      "compare_with": "DIR-05"
+    }
+  ]
+}

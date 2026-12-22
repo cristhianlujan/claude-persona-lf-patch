@@ -1,0 +1,609 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "LF",
+  "analysis_step": "A5",
+  "as_of": "2026-12-22",
+  "request_summary": "Definir en qué situaciones el Portal de ejemplo pide el código por correo después de validar la contraseña.",
+  "activation": {
+    "decision": "ACTIVATED",
+    "signals": [
+      "AUTHENTICATION",
+      "SESSION"
+    ],
+    "reason": "La respuesta cambia quién puede iniciar una sesión con solo usuario y contraseña."
+  },
+  "assets": [
+    {
+      "id": "P1",
+      "what": "Sesión operativa del Portal de ejemplo",
+      "harm_if_lost": "Un tercero actúa con los permisos del usuario dentro de su empresa."
+    },
+    {
+      "id": "P2",
+      "what": "Confianza del equipo",
+      "harm_if_lost": "Un equipo ajeno entra sin segundo factor."
+    }
+  ],
+  "accesses": [
+    {
+      "id": "X1",
+      "subject": "Perfiles 1 a 6 con equipo no reconocido",
+      "action": "Abrir sesión operativa",
+      "resource": "Portal de ejemplo",
+      "decision": "REQUIRE_CONTROL",
+      "rule_refs": [
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R02"
+      ]
+    },
+    {
+      "id": "X2",
+      "subject": "Cliente web",
+      "action": "Conceder, revocar o restaurar confianza",
+      "resource": "lf_ops.equipos_ejemplo",
+      "decision": "DENY",
+      "rule_refs": [
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R04"
+      ]
+    },
+    {
+      "id": "X3",
+      "subject": "Perfiles 3 a 6 con equipo reconocido y contraseña de 3 meses o más",
+      "action": "Abrir sesión operativa",
+      "resource": "Portal de ejemplo",
+      "decision": "UNDETERMINED",
+      "rule_refs": [
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R01",
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R03"
+      ]
+    }
+  ],
+  "abuse_cases": [
+    {
+      "id": "B1",
+      "moment": "RECOGNIZED",
+      "attacker_has": "Contraseña, sin el equipo del usuario",
+      "path": "Intenta entrar desde otro equipo.",
+      "barrier_left": "Código por correo, porque el equipo no está reconocido.",
+      "detection": "Desafío emitido desde un equipo nuevo.",
+      "harm": "Bajo si el correo no está comprometido.",
+      "severity": "LOW",
+      "rule_refs": [
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R02"
+      ]
+    },
+    {
+      "id": "B2",
+      "moment": "STOLEN_OR_COMPROMISED",
+      "attacker_has": "Contraseña y equipo reconocido",
+      "path": "Entra desde el equipo robado. Para el sistema es el mismo caso que el usuario legítimo.",
+      "barrier_left": "Ninguna segunda barrera hasta que el equipo se revoque, venza o llegue a 30 días sin uso.",
+      "detection": "Depende de que el usuario avise. No se entregó una regla que lo detecte.",
+      "harm": "Acceso con todos los permisos del usuario.",
+      "severity": "HIGH",
+      "rule_refs": [
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R03"
+      ]
+    },
+    {
+      "id": "B3",
+      "moment": "REVOKED",
+      "attacker_has": "Contraseña y equipo ya revocado",
+      "path": "Intenta reutilizar la confianza anterior.",
+      "barrier_left": "La revocación termina las sesiones y el siguiente acceso exige código.",
+      "detection": "Intento desde un equipo revocado.",
+      "harm": "Bajo si la revocación fue oportuna.",
+      "severity": "LOW",
+      "rule_refs": [
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R04"
+      ]
+    },
+    {
+      "id": "B4",
+      "moment": "EXPIRED",
+      "attacker_has": "Equipo reconocido sin uso reciente",
+      "path": "Usa un equipo guardado por más de 30 días.",
+      "barrier_left": "El equipo deja de ser reconocido y se exige código.",
+      "detection": "Acceso después de una inactividad larga.",
+      "harm": "Bajo si el correo no está comprometido.",
+      "severity": "LOW",
+      "rule_refs": [
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R02"
+      ]
+    },
+    {
+      "id": "B5",
+      "moment": "RECOVERY",
+      "attacker_has": "El correo del usuario",
+      "path": "Pide recuperar la contraseña, crea una nueva y vuelve a entrar. El código llega al mismo correo.",
+      "barrier_left": "La recuperación no crea sesión y termina la confianza anterior. Después, contraseña y código dependen del mismo correo.",
+      "detection": "Recuperación seguida de un acceso desde un equipo nuevo.",
+      "harm": "Acceso con todos los permisos del usuario.",
+      "severity": "HIGH",
+      "rule_refs": [
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R07",
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R04"
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "C1",
+      "statement": "Pedir código en todo equipo nuevo, desconocido, vencido, revocado o con 30 días sin uso.",
+      "origin": "EXISTING_RULE",
+      "rule_refs": [
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R02",
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R04"
+      ],
+      "verification_signal": "Un acceso desde cada uno de esos equipos termina en desafío y no crea una sesión operativa.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C2",
+      "statement": "El servidor decide si reconoce el equipo.",
+      "origin": "EXISTING_RULE",
+      "rule_refs": [
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-POL-EQUIPOS"
+      ],
+      "verification_signal": "Alterar datos del navegador no evita el desafío.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C3",
+      "statement": "Poner un vencimiento máximo de 90 días a la confianza del equipo.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "verification_signal": "Un equipo con confianza de más de 90 días recibe un desafío aunque se use a diario.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    }
+  ],
+  "audit_events": [
+    {
+      "id": "U1",
+      "event": "Revocación de un equipo de confianza",
+      "must_record": [
+        "quién revoca",
+        "usuario afectado",
+        "alcance",
+        "momento",
+        "sesiones terminadas"
+      ],
+      "must_not_record": [
+        "token del equipo",
+        "código enviado"
+      ],
+      "origin": "PROPOSED",
+      "rule_refs": []
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "kind": "CONTRADICTION",
+      "statement": "Dos reglas publicadas piden lo contrario sobre el código por correo.",
+      "situation": "Perfiles 3 a 6, equipo reconocido con menos de 30 días sin uso y contraseña de 3 meses o más.",
+      "severity": "HIGH",
+      "owner": "PERFIL-SECURITY-ARCHITECT-LF",
+      "sides": [
+        {
+          "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-R01",
+          "says": "Pedir código.",
+          "authority": "LEG-TECNICO"
+        },
+        {
+          "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-R03",
+          "says": "Continuar sin código.",
+          "authority": "LEG-PRODUCTO"
+        }
+      ],
+      "state": "OPEN",
+      "owner_decision_refs": [],
+      "blocks": "PART",
+      "blocked_part": "La condición que pide el código por antigüedad de la contraseña.",
+      "skill_finding_refs": [
+        "SAR-03"
+      ]
+    },
+    {
+      "id": "F2",
+      "kind": "CANDIDATE_DEPENDENCY",
+      "statement": "La regla EJ-R03 está publicada, pero remite a la política de equipos confiables, que sigue candidata. La duración de la confianza no tiene aún una política vigente.",
+      "situation": "Cualquier acceso desde un equipo reconocido.",
+      "severity": "MEDIUM",
+      "owner": "PERFIL-SECURITY-ARCHITECT-LF",
+      "sides": [
+        {
+          "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-POL-EQUIPOS",
+          "says": "La confianza no puede ser permanente.",
+          "authority": "EJ-POL-EQUIPOS"
+        }
+      ],
+      "state": "OPEN",
+      "owner_decision_refs": [],
+      "blocks": "PART",
+      "blocked_part": "La duración de la confianza.",
+      "skill_finding_refs": [
+        "SAR-01",
+        "SAR-02"
+      ]
+    },
+    {
+      "id": "F3",
+      "kind": "REPEATED_CONTROL",
+      "statement": "El código no renueva la contraseña. Desde los 3 meses se pediría en cada acceso hasta que el usuario la cambie.",
+      "situation": "Contraseña de 3 meses o más, según EJ-R01.",
+      "severity": "MEDIUM",
+      "owner": "PERFIL-SECURITY-ARCHITECT-LF",
+      "sides": [
+        {
+          "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-R01",
+          "says": "Exige código mientras la contraseña siga en 3 meses o más.",
+          "authority": "LEG-TECNICO"
+        }
+      ],
+      "state": "OPEN",
+      "owner_decision_refs": [],
+      "blocks": "NOTHING",
+      "blocked_part": "Ninguna",
+      "skill_finding_refs": [
+        "SAR-04"
+      ]
+    },
+    {
+      "id": "F4",
+      "kind": "GAP",
+      "statement": "El sistema no distingue un equipo robado de uno conocido mientras no se revoque.",
+      "situation": "Atacante con contraseña y equipo reconocido.",
+      "severity": "HIGH",
+      "owner": "PERFIL-SECURITY-ARCHITECT-LF",
+      "sides": [
+        {
+          "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-R03",
+          "says": "Un equipo reconocido continúa sin código.",
+          "authority": "LEG-PRODUCTO"
+        }
+      ],
+      "state": "OPEN",
+      "owner_decision_refs": [],
+      "blocks": "NOTHING",
+      "blocked_part": "Ninguna",
+      "skill_finding_refs": [
+        "SAR-05"
+      ]
+    },
+    {
+      "id": "F5",
+      "kind": "GAP",
+      "statement": "EJ-POL-FACTOR exige segundo factor a los perfiles humanos y no fija en qué momento pedir el código a un administrador con equipo reconocido.",
+      "situation": "Perfiles 1 y 2, equipo reconocido y contraseña de menos de 3 meses.",
+      "severity": "HIGH",
+      "owner": "PERFIL-SECURITY-ARCHITECT-LF",
+      "sides": [
+        {
+          "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-POL-FACTOR",
+          "says": "Exige segundo factor a todos los perfiles humanos y determina a quién aplica.",
+          "authority": "EJ-POL-FACTOR"
+        }
+      ],
+      "state": "OPEN",
+      "owner_decision_refs": [],
+      "blocks": "PART",
+      "blocked_part": "La condición para perfiles administradores.",
+      "skill_finding_refs": []
+    },
+    {
+      "id": "F6",
+      "kind": "GAP",
+      "statement": "La seguridad por filas de la tabla de equipos no alcanza a su propietario. Los roles del cliente y del servicio no tienen permisos.",
+      "situation": "Acceso con la cuenta propietaria de la base de datos.",
+      "severity": "LOW",
+      "owner": "PERFIL-SECURITY-ARCHITECT-LF",
+      "sides": [
+        {
+          "source_ref": "fixtures/portal_ejemplo/input.json#/facts/DISPOSITIVOS",
+          "says": "Seguridad por filas activa y no forzada.",
+          "authority": "CATALOGO"
+        }
+      ],
+      "state": "OPEN",
+      "owner_decision_refs": [],
+      "blocks": "NOTHING",
+      "blocked_part": "Ninguna",
+      "skill_finding_refs": [
+        "SAR-07"
+      ]
+    },
+    {
+      "id": "F7",
+      "kind": "GAP",
+      "statement": "Quien controla el correo puede recuperar la contraseña y recibir también el código. El nuevo login completo no exige un factor distinto.",
+      "situation": "Atacante con acceso al correo del usuario y sin su equipo.",
+      "severity": "HIGH",
+      "owner": "PERFIL-SECURITY-ARCHITECT-LF",
+      "sides": [
+        {
+          "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-R07",
+          "says": "Tras recuperar la contraseña exige un nuevo login con el segundo factor aplicable.",
+          "authority": "LEG-TECNICO"
+        },
+        {
+          "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-R01",
+          "says": "El segundo factor es un código al correo registrado.",
+          "authority": "LEG-TECNICO"
+        }
+      ],
+      "state": "OPEN",
+      "owner_decision_refs": [],
+      "blocks": "NOTHING",
+      "blocked_part": "Ninguna",
+      "skill_finding_refs": [
+        "SAR-06"
+      ]
+    }
+  ],
+  "option_review": [
+    {
+      "id": "O1",
+      "option": "Conservar el código cuando la contraseña cumple 3 meses.",
+      "effect": "UNDETERMINED",
+      "verdict": "NEEDS_OWNER",
+      "gains": "Añade una barrera ante un equipo robado con contraseña antigua.",
+      "loses": "Se repite en cada acceso y contradice la regla de equipos reconocidos.",
+      "failing_refs": [
+        "F1",
+        "F3"
+      ],
+      "rule_refs": [
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R01"
+      ],
+      "reason": "Una regla vigente la pide y otra la impide."
+    },
+    {
+      "id": "O2",
+      "option": "Pedir código solo en equipos no confiables, con vencimiento máximo de 90 días.",
+      "effect": "WEAKENS",
+      "verdict": "NEEDS_OWNER",
+      "gains": "Evita la repetición y conserva el código en equipos nuevos, vencidos o revocados.",
+      "loses": "Retira la barrera por contraseña antigua en equipos reconocidos. El equipo robado sigue sin segunda barrera.",
+      "failing_refs": [
+        "B2"
+      ],
+      "rule_refs": [
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R03",
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R04"
+      ],
+      "reason": "Reduce una protección vigente y requiere retirar esa condición de EJ-R01."
+    },
+    {
+      "id": "O3",
+      "option": "Confiar en el equipo para siempre después del primer código.",
+      "effect": "BREAKS",
+      "verdict": "DISCARD",
+      "gains": "Menos códigos para el usuario.",
+      "loses": "El vencimiento y la inactividad dejan de terminar la confianza.",
+      "failing_refs": [
+        "B4"
+      ],
+      "rule_refs": [
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R04",
+        "fixtures/portal_ejemplo/input.json#/facts/EJ-R02"
+      ],
+      "reason": "Rompe dos reglas publicadas que terminan la confianza."
+    }
+  ],
+  "owner_questions": [
+    {
+      "id": "Q1",
+      "question": "¿Debe pedirse código en un equipo reconocido cuando la contraseña cumple 3 meses?",
+      "why_owner": "Cambia el riesgo aceptado y la experiencia, y ambas reglas están publicadas. La configuración reserva segundo factor y sesión a una decisión humana.",
+      "choices": [
+        {
+          "choice": "Sí, conservar la condición",
+          "consequence": "Más protección ante un equipo robado. El código se repite hasta cambiar la contraseña."
+        },
+        {
+          "choice": "No, usar solo la confianza del equipo",
+          "consequence": "Menos repetición. La protección depende de vencer y revocar a tiempo."
+        }
+      ],
+      "recommendation": "Elegir No, con vencimiento máximo de 90 días y registro de cada revocación.",
+      "finding_refs": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "C3",
+        "U1"
+      ]
+    },
+    {
+      "id": "Q2",
+      "question": "¿Los administradores deben recibir código en cada acceso, aunque el equipo sea reconocido?",
+      "why_owner": "La única política que lo aborda directamente sigue candidata y estas cuentas tienen más permisos.",
+      "choices": [
+        {
+          "choice": "En cada acceso",
+          "consequence": "Reduce el daño de un equipo robado a cambio de más pasos."
+        },
+        {
+          "choice": "Solo en equipos no confiables",
+          "consequence": "Misma experiencia para todos, con mayor riesgo en cuentas administradoras."
+        }
+      ],
+      "recommendation": "Propuesta, no es una regla vigente: pedirlo en cada acceso.",
+      "finding_refs": [
+        "F5"
+      ]
+    },
+    {
+      "id": "Q3",
+      "question": "¿Se acepta que el correo sea la única barrera al recuperar la contraseña?",
+      "why_owner": "Cambia el riesgo aceptado. Las reglas publicadas envían el código al mismo correo que permite la recuperación.",
+      "choices": [
+        {
+          "choice": "Aceptarlo por ahora",
+          "consequence": "No cambia la experiencia. Un correo comprometido basta para entrar."
+        },
+        {
+          "choice": "Exigir otra comprobación al recuperar",
+          "consequence": "Un correo comprometido no basta. Agrega un paso y necesita un segundo canal."
+        }
+      ],
+      "recommendation": "Propuesta, no es una regla vigente: exigir otra comprobación al menos a los administradores.",
+      "finding_refs": [
+        "F7"
+      ]
+    }
+  ],
+  "fronts": [],
+  "skill_runs": [
+    {
+      "skill_code": "SECURITY_ACCESS_REVIEW",
+      "receipt_ref": "fixtures/portal_ejemplo/input.json#/skill_output",
+      "result_status": "REVIEW_READY_WITH_FINDINGS",
+      "used_for": "Ubicar el choque, la repetición y los casos sin control."
+    }
+  ],
+  "manual_review": [],
+  "disagreements": [],
+  "exclusions": [],
+  "evidence_map": [
+    {
+      "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-R01",
+      "business": "LF",
+      "revision": "43af1f46410c2a9d6f6a65ff9a8a63f4ba6aae7148c477f9adfa563709fdf0bc",
+      "state": "PUBLICADA",
+      "quote": "meses desde cambio de contraseña alcanzan EJEMPLO/MESES_CONTRASENA",
+      "supports": [
+        "F1",
+        "F3",
+        "O1"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-R03",
+      "business": "LF",
+      "revision": "590cf8787a088225f6104e9d09d9db62789eb8561d8d22682d84cc85b143c72d",
+      "state": "PUBLICADA",
+      "quote": "un dispositivo reconocido continúa sin desafío OTP",
+      "supports": [
+        "F1",
+        "B2",
+        "C2"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-R02",
+      "business": "LF",
+      "revision": "e7f98c38e4ac187ad95e08f25004398750832d6215ad718018c0b5bf3c106af3",
+      "state": "PUBLICADA",
+      "quote": "BLOQUEAR reconocer como confiable dispositivo nuevo, desconocido o cuya inactividad alcance EJEMPLO/DIAS_SIN_USO",
+      "supports": [
+        "X1",
+        "B1",
+        "B4",
+        "C1"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-R04",
+      "business": "LF",
+      "revision": "3eacc8ec0aebe984b53e4e651c54562e5caf1c4fe6421648636c847296aaf879",
+      "state": "PUBLICADA",
+      "quote": "vencimiento, cambio de contraseña, usuario DISABLED o revocación autorizada terminan confianza",
+      "supports": [
+        "X2",
+        "B3",
+        "C1",
+        "O3"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-POL-FACTOR",
+      "business": "LF",
+      "revision": "EJ-POL-FACTOR",
+      "state": "VIGENTE",
+      "quote": "Requerir MFA a todos los perfiles humanos del Portal de ejemplo",
+      "supports": [
+        "F5"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-POL-EQUIPOS",
+      "business": "LF",
+      "revision": "EJ-POL-EQUIPOS",
+      "state": "CANDIDATO",
+      "quote": "La duración de confianza es configurable por empresa y no puede ser permanente",
+      "supports": [
+        "F2"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_ejemplo/input.json#/facts/DISPOSITIVOS",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "OBSERVADO",
+      "quote": "Seguridad por filas activa y no forzada",
+      "supports": [
+        "F6"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_ejemplo/input.json#/facts/DECISION-HUMANA",
+      "business": "LF",
+      "revision": "2026-11-21",
+      "state": "VIGENTE",
+      "quote": "Familias que siempre requieren decisión humana",
+      "supports": [
+        "Q1"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_ejemplo/input.json#/facts/EJ-R07",
+      "business": "LF",
+      "revision": "3eacc8ec0aebe984b53e4e651c54562e5caf1c4fe6421648636c847296aaf879",
+      "state": "PUBLICADA",
+      "quote": "exigir nuevo login completo con política MFA aplicable",
+      "supports": [
+        "B5",
+        "F7"
+      ]
+    },
+    {
+      "source_ref": "fixtures/portal_ejemplo/input.json#/skill_output",
+      "business": "LF",
+      "revision": "prueba local, no es una ejecución gobernada",
+      "state": "RECIBO",
+      "quote": "REVIEW_READY_WITH_FINDINGS",
+      "supports": [
+        "SAR-01",
+        "SAR-02",
+        "SAR-03",
+        "SAR-04",
+        "SAR-05",
+        "SAR-06",
+        "SAR-07"
+      ]
+    }
+  ],
+  "risks": [
+    "Las reglas indican que su conexión con el sistema sigue pendiente. Este resultado no prueba cómo se comporta el Login actual.",
+    "No se revisó la seguridad del correo de cada usuario, que las reglas dan por confiable."
+  ],
+  "handoffs": [
+    {
+      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "needs": "Conservar F1 a F7 y las tres preguntas. Identificar dónde el código decide la confianza y emite el desafío."
+    },
+    {
+      "to": "PERFIL-DATA-ARCHITECT-LF",
+      "needs": "Confirmar vencimiento, revocación y conservación de los registros de equipos."
+    },
+    {
+      "to": "PERFIL-QUALITY-PACK",
+      "needs": "Revisión por alguien distinto del productor."
+    }
+  ]
+}
