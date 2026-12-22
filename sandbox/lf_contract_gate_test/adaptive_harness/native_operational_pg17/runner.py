@@ -2895,6 +2895,8 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         # S · owner question checkpoint. Verified after native_resume_candidate.patch.
         "2141e8015d363db6d80f0adce86c91e7101bb5f504e9e67739ec5f6eca763be4": (2162, 2207),
         "4dacff34264b8c55e726c5fb507e41a64bfcd38eba6a2a74d72760336b7d1172": (2163, 2208),
+        # R2 A: frames verified after native_resume_candidate.patch.
+        "749a261ff876ac45328e0ea646b6f129afefad44a83a5cb67a21396008848183": (2180, 2225),
         "013c7731e8724ff2a8cbad4304968b352302693f81cf973034b01e09b9dfe803": (2145, 2190),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
