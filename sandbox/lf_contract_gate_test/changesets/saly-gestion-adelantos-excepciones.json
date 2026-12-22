@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-gestion-adelantos-excepciones",
+  "paths": {
+    "docs/saly/gestion_adelantos/excepciones_saldo_extraordinario.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-gestion-adelantos-excepciones.json": "CHANGESET_MANIFEST"
+  }
+}

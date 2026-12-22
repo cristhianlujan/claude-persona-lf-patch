@@ -1,0 +1,315 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "SALY",
+  "process": {
+    "objective": "Separar la solicitud probatoria por personas de la distribución automática del cierre de la empresa.",
+    "owner_role": "Dueño funcional SALY. Empresa autorizada para su ámbito. Producto resuelve parámetros y permisos.",
+    "as_is": "Adenda SALY v4.2, Drive 1hXEEO2BoPpCdvVlrhwuVn3mLs16OBOeG, D-03 y D-36. Existen decisiones sobre contratos, movimientos, correos y corte. No acreditan una descarga implementada ni suficiencia jurídica.",
+    "reuse_assessment": "Reusar contratos de onboarding, movimientos, notificaciones y cierre por empresa. Referenciar saly.nucleo_regla_versiones SALY-TES-043 y 047 candidatas. Sin revisión legal extra ni segundo descuento.",
+    "nodes": [
+      {
+        "id": "INICIO",
+        "kind": "START",
+        "actor": "Portal",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Recibir evento identificado",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "ORIGEN",
+        "kind": "DECISION",
+        "actor": "Portal",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Distinguir origen y ámbito",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "PACK",
+        "kind": "DECISION",
+        "actor": "Evidencias",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Reunir contratos, resumen y correos",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "ARMAR",
+        "kind": "ACTIVITY",
+        "actor": "Evidencias",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Vincular adjunto por ID, DNI, solicitud y fecha",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "CIERRE",
+        "kind": "DECISION",
+        "actor": "Tesorería",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Verificar cierre antes del descuento ordinario",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "RESUMEN",
+        "kind": "ACTIVITY",
+        "actor": "Reportes",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Consolidar por referencia sin descontar",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "ENTREGA",
+        "kind": "DECISION",
+        "actor": "Distribución",
+        "mode": "DETERMINISTIC",
+        "effect": "NONE",
+        "reason": "Controlar destino y recibos",
+        "fallback": "Conservar evidencia sin aplicar efectos. Solicitar corrección al responsable del dato."
+      },
+      {
+        "id": "RECHAZO",
+        "kind": "END",
+        "actor": "Empresa",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Informar todos los motivos sin exponer terceros",
+        "fallback": "Finalizar sin nuevas mutaciones"
+      },
+      {
+        "id": "CORREGIR",
+        "kind": "END",
+        "actor": "Producto",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Corregir tipo o ámbito en origen",
+        "fallback": "Finalizar sin nuevas mutaciones"
+      },
+      {
+        "id": "REVISAR",
+        "kind": "END",
+        "actor": "Operaciones",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Reconciliar diferencias y conservar evidencia",
+        "fallback": "Finalizar sin nuevas mutaciones"
+      },
+      {
+        "id": "FIN",
+        "kind": "END",
+        "actor": "Empresa",
+        "mode": "NOT_APPLICABLE",
+        "effect": "NONE",
+        "reason": "Consultar recibo de entrega",
+        "fallback": "Finalizar sin nuevas mutaciones"
+      }
+    ],
+    "transitions": [
+      {
+        "from": "INICIO",
+        "to": "ORIGEN",
+        "condition": "Evento recibido",
+        "route": "NORMAL"
+      },
+      {
+        "from": "ORIGEN",
+        "to": "PACK",
+        "condition": "Empleador autorizado solicita evidencia propia",
+        "route": "NORMAL"
+      },
+      {
+        "from": "ORIGEN",
+        "to": "CIERRE",
+        "condition": "Cierre automático de empresa autenticado",
+        "route": "NORMAL"
+      },
+      {
+        "from": "ORIGEN",
+        "to": "CORREGIR",
+        "condition": "Ausente, ambiguo o sin permiso",
+        "route": "EXCEPTION"
+      },
+      {
+        "from": "PACK",
+        "to": "ARMAR",
+        "condition": "Personas, periodo y fuentes completos",
+        "route": "NORMAL"
+      },
+      {
+        "from": "PACK",
+        "to": "RECHAZO",
+        "condition": "Faltan datos, permiso o criterio unívoco",
+        "route": "EXCEPTION"
+      },
+      {
+        "from": "ARMAR",
+        "to": "ENTREGA",
+        "condition": "Paquete identificado",
+        "route": "NORMAL"
+      },
+      {
+        "from": "CIERRE",
+        "to": "RESUMEN",
+        "condition": "Pagados y rechazados identificados con conciliaciones previas",
+        "route": "NORMAL"
+      },
+      {
+        "from": "CIERRE",
+        "to": "REVISAR",
+        "condition": "Sin cierre definitivo o diferencias",
+        "route": "EXCEPTION"
+      },
+      {
+        "from": "RESUMEN",
+        "to": "ENTREGA",
+        "condition": "Reporte automático de la empresa",
+        "route": "NORMAL"
+      },
+      {
+        "from": "ENTREGA",
+        "to": "FIN",
+        "condition": "Entrega acreditada nueva o ya realizada",
+        "route": "NORMAL"
+      },
+      {
+        "from": "ENTREGA",
+        "to": "REVISAR",
+        "condition": "Destino incierto, discrepancia o sin recibo",
+        "route": "EXCEPTION"
+      }
+    ],
+    "decisions": [
+      {
+        "node_id": "ORIGEN",
+        "rule_ref": "inline://output#/process/impact/0",
+        "default_to": "CORREGIR"
+      },
+      {
+        "node_id": "PACK",
+        "rule_ref": "inline://output#/process/impact/1",
+        "default_to": "RECHAZO"
+      },
+      {
+        "node_id": "CIERRE",
+        "rule_ref": "inline://output#/process/impact/2",
+        "default_to": "REVISAR"
+      },
+      {
+        "node_id": "ENTREGA",
+        "rule_ref": "inline://output#/process/impact/3",
+        "default_to": "REVISAR"
+      }
+    ],
+    "impact": [
+      "D-03 y D-36. Separar disparador del empleador autorizado y evento automático verificado de la empresa. Si falta identidad o hay conflicto detener.",
+      "D-03. Exigir DNI propios, rango definido, criterio temporal y permiso. Recuperar contratos firmados desde afiliación, movimientos del intervalo y adjuntos por abono. No certificar integridad ante ausencia o ambigüedad.",
+      "D-36. Usar cierre confirmado a medianoche tras permitir abonos durante el día de corte o rechazo anterior por baja. Conciliar descuento temprano e informarlo una vez. No cambiar pagos desde Reportes.",
+      "Propuesta. Una entrega por identidad y versión al destino autorizado. Verificar trazabilidad, integridad y aislamiento. Reutilizar recibo de entrega idéntica. Resolver todo defecto antes de redistribuir."
+    ],
+    "reversal_plan": [
+      "Suspender la entrega afectada y conservar la versión y las referencias. Reconciliar el último recibo antes de reintentar con la misma identidad. Una corrección funcional requiere versión nueva sin alterar el historial."
+    ],
+    "metrics": [
+      "Abonos con adjunto inequívoco sobre abonos incluidos",
+      "Duplicados por cierre y empresa",
+      "Diferencia entre totales reportados y fuente del cierre"
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "REP-1",
+      "scenario": "Contrato anterior al rango seleccionado",
+      "expected": "Incluir contrato firmado desde afiliación y acotar solo movimientos",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "REP-2",
+      "scenario": "Dos DNI de empresas distintas",
+      "expected": "No exponer datos de otra empresa ni generar paquete mixto",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "REP-3",
+      "scenario": "Abono sin correo o con dos identificadores incompatibles",
+      "expected": "No declarar completo ni elegir arbitrariamente",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "REP-4",
+      "scenario": "Abono durante el corte, pendiente a medianoche y baja previa",
+      "expected": "Informar el pagado y los rechazos según causal sin volver a decidirlos",
+      "status": "PLANNED",
+      "receipt_refs": []
+    },
+    {
+      "id": "REP-5",
+      "scenario": "Descuento temprano y evento duplicado",
+      "expected": "Informar una vez y recuperar recibo sin descontar de nuevo",
+      "status": "PLANNED",
+      "receipt_refs": []
+    }
+  ],
+  "evidence_map": [
+    {
+      "source_ref": "inline://output#/process/as_is",
+      "supports": [
+        "process.as_is"
+      ]
+    },
+    {
+      "source_ref": "inline://output#/process/reuse_assessment",
+      "supports": [
+        "process.reuse_assessment"
+      ]
+    },
+    {
+      "source_ref": "inline://output#/process/impact/0",
+      "supports": [
+        "process.impact.0",
+        "process.transitions",
+        "process.decisions"
+      ]
+    },
+    {
+      "source_ref": "inline://output#/process/impact/1",
+      "supports": [
+        "process.impact.1",
+        "process.transitions",
+        "process.decisions"
+      ]
+    },
+    {
+      "source_ref": "inline://output#/process/impact/2",
+      "supports": [
+        "process.impact.2",
+        "process.transitions",
+        "process.decisions"
+      ]
+    },
+    {
+      "source_ref": "inline://output#/process/impact/3",
+      "supports": [
+        "process.impact.3",
+        "process.transitions",
+        "process.decisions"
+      ]
+    }
+  ],
+  "risks": [
+    "Falta decidir fecha de inclusión, múltiples correos, formato y autoridad de descarga.",
+    "Sin fuente de cierre y destinatario verificados no distribuir."
+  ],
+  "verification_plan": [
+    "Ejecutar los escenarios en datos sintéticos aislados y comprobar los totales contra las fuentes de la empresa.",
+    "Probar acceso cruzado, repetición de una entrega y resultados simultáneos. Detener ante ambigüedad y registrar todas las causas verificables."
+  ],
+  "handoffs": [
+    "PERFIL-QUALITY-PACK"
+  ]
+}

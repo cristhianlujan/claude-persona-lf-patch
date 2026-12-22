@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-tra-alta-individual",
+  "paths": {
+    "docs/saly/trabajadores/alta_individual.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/saly-tra-alta-individual.json": "CHANGESET_MANIFEST"
+  }
+}

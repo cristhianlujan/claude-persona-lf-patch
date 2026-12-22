@@ -45,13 +45,15 @@ El código mide cada opción y rechaza el estudio si:
 - un texto no cabe en su caja ni con el tamaño mínimo (titular 70 px, los demás 28 px);
 - la foto queda como franja o bloque aparte: al menos el titular, el apoyo o la acción va sobre ella o a su lado;
 - born_from podría ser de otra pieza.
+Una columna de foto al lado de una columna de textos se lee como diapositiva aunque la foto llene el lienzo: el texto y el foco deben tocarse en algo, una mirada, un gesto, una línea o una luz que lleve de uno al otro.
+largest_empty_pct es la mayor zona sin foco, textos ni logo. Si es grande, di en gives_up para qué sirve ese vacío; si no ayuda a leer ni a mirar, agranda el foco o el titular.
 No elijas todavía: eso se decide en el plano, con las medidas de todas a la vista."""
 
 CHOICE = """La distribución sale de layout_decision, el estudio de esta misma pieza con lo que el código midió en cada opción. Elige una y dibuja el plano desde ella; puedes afinar cajas y tamaños, no cambiarla por otra. Manda sobre la familia que anotó la exploración.
 En layout_choice devuelve chosen (el nombre), reason (por qué sirve más a esta idea) y discarded (un motivo por cada opción que dejas). Cada motivo cita con su número al menos una medida de esa opción; el código rechaza el plano si falta.
 Elige por la idea y por cómo se recorre la pieza, no por la que tenga más aire. En la escena describe el lugar del foco que eligió la distribución."""
 
-REVIEW = """layout_options trae todas las distribuciones que se estudiaron, con sus medidas, y la elegida. Compara: si otra sirve mejor al mensaje y a la primera lectura, es ADJUST en VIS-D03.01, VIS-D03.02 o VIS-D03.03, nombra la opción y la medida que lo muestra. No premies una distribución por ser distinta ni la castigues por ser poco común."""
+REVIEW = """layout_options trae todas las distribuciones que se estudiaron, con sus medidas, y la elegida. Compara: si otra sirve mejor al mensaje y a la primera lectura, es ADJUST en VIS-D03.01, VIS-D03.02 o VIS-D03.03, nombra la opción y la medida que lo muestra. largest_empty_pct es la mayor zona sin foco, textos ni logo: si no ayuda a leer ni a mirar, es ADJUST en VIS-D03.02 con esa medida. No premies una distribución por ser distinta ni la castigues por ser poco común."""
 
 COLUMNS, ROWS = ("izquierda", "centro", "derecha"), ("arriba", "medio", "abajo")
 
@@ -138,9 +140,9 @@ def same_layout(a, b, canvas=(1080, 1350)):
     return len(changed(a, b, canvas)) < TRAITS_APART or _shift(a, b, canvas) < SHIFT_APART
 
 
-def _free(boxes, canvas):
-    """Largest window of the canvas without text, button or logo."""
-    fixed = [b for k, b in boxes.items() if k not in ("scene", "focus")]
+def _free(boxes, canvas, skip=("scene", "focus")):
+    """Largest window of the canvas without text, button or logo; and without the focus when skip leaves it out."""
+    fixed = [b for k, b in boxes.items() if k not in skip]
     xs = sorted({0, canvas[0], *(v for b in fixed for v in (b[0], b[0] + b[2]))})
     ys = sorted({0, canvas[1], *(v for b in fixed for v in (b[1], b[1] + b[3]))})
     return max((x1 - x0) * (y1 - y0) for i, x0 in enumerate(xs) for x1 in xs[i + 1:] for j, y0 in enumerate(ys) for y1 in ys[j + 1:]
@@ -164,6 +166,7 @@ def measures(boxes, canvas=(1080, 1350)):
     out["gaps_px"] = {f"{a}_{b}": _apart(texts[a], texts[b]) for a, b in pairs if a in texts and b in texts}
     if boxes.get("focus"):
         out["focus_pct"] = _pct(boxes["focus"][2] * boxes["focus"][3], area)
+        out["largest_empty_pct"] = _pct(_free(boxes, canvas, ("scene",)), area)
         out["headline_to_focus_px"] = _apart(texts["headline"], boxes["focus"])
     return out
 
