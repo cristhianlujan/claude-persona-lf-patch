@@ -603,6 +603,8 @@ def image_prompt(bound, *, flexible_copy=False, layout=None):
     lines += [
         "Orden de lectura: " + ", ".join("acción" if composition and specs[i]["kind"]=="cta" else (zones[i]["name"] if zones and i in zones else _name(specs[i])).lower() for i in reading) + ".",
         "Escribe cada texto exactamente como está entre comillas, con sus tildes y signos, una sola vez.",
+        "Todas las líneas de un mismo texto se apoyan en el mismo borde, el que indica su alineación, y todos los textos usan la misma familia de letra.",
+        "Los objetos guardan tamaños creíbles entre sí: lo servido cabe en su recipiente y las manos agarran de verdad.",
         "No agregues ningún otro texto, cifra, monto, porcentaje, fecha, sello, marca, ícono, "
         "pantalla de celular ni interfaz. No redibujes el logo." +
         (" Pon cada texto en su lugar exacto; no añadas copy para rellenar ni ocultes el foco o condiciones." if zones else
