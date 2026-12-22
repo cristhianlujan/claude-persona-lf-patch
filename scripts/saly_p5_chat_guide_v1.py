@@ -143,7 +143,7 @@ def _knowledge(p):
         "### Señales de imagen genérica de IA\n\n" + _bullets(
             f"`{s['id']}` {s['signal']}: {s['interpretation']}" for s in p["anti_pattern_ai"]["guidance"]["signals"]),
         "### Familias de composición\n\n" + _bullets(
-            f"`{k}`: {v}" for k, v in p["composition_policy"]["family_definition"].items()),
+            f"`{k}`: {v}" for k, v in p["composition_policy"]["family_definition"].items() if k != "BANDS"),
         "### Fuentes de oficio\n\nSon conocimiento, no plantillas ni contratos.",
         *(f"#### {s['id']}\n\n{s['text'].strip()}" for s in p["knowledge"]["sources"])])
 
@@ -207,6 +207,16 @@ def build():
         _stage(8, "Revisión del plano", seen["SPECIALIZED_REVIEW"], [
             "**Preguntas de composición**\n\n" + _bullets(p["SPECIALIZED_REVIEW"]["composition_questions"].values()),
             "**Rúbrica**\n\n" + _rubric(p["SPECIALIZED_REVIEW"])]),
+        "## Puerta antes de generar\n\nGenerar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y responde "
+        "sí o no a cada punto, con la medida o la frase que lo prueba:\n\n" + _bullets([
+            "¿El titular, el cuerpo o la acción va sobre la escena o a su lado (al menos la mitad de su caja)?",
+            "¿Al menos un elemento entre logo, textos y botón sale del eje central?",
+            "¿El logo tiene libre alrededor al menos un cuarto de su alto?",
+            "¿La escena muestra lo que prometió `image_adds`, algo que el titular no dice?",
+            "¿El texto sobre la foto se apoya en una zona tranquila de la escena, sin franja blanca ni desvanecido a blanco?",
+            "¿La cabeza y las manos de la persona quedan completas dentro del encuadre?"])
+        + "\n\nCon un solo no, vuelve a la etapa 7. Si después de tres planos sigue habiendo un no, detente: no generes "
+        "la imagen y di en una línea qué punto no se pudo resolver.",
         "## Prompt de imagen\n\nEscribe un solo prompt en español a partir del plano aprobado, con:\n\n" + _bullets([
             "Que es un anuncio, no una diapositiva ni una interfaz; formato vertical 4:5 de 1080 × 1350 px y el color de fondo.",
             "Lectura inicial, relación entre texto e imagen, estilo, composición, tipografía Inter, jerarquía y foco.",
@@ -219,14 +229,16 @@ def build():
             "Usa tu generador de imágenes de esta conversación. No dibujes la pieza con código.",
             f"Usa como referencia el archivo `{LOGO}` del repositorio. Si no puedes cargarlo, no inventes un logo: "
             "deja libre y limpia su zona y dilo en el cierre.",
-            "Pide 4:5. Si la herramienta entrega otro tamaño, no estires la imagen y dilo en el cierre."]),
+            "Genera una sola imagen. No generes otra sin que la persona lo pida.",
+            "Pide 4:5. La herramienta suele entregar otra medida: llévala a 1080 × 1350 px sin deformarla, reduciendo en "
+            "proporción y recortando como máximo un píxel por lado. Si no puedes, di la medida real en el cierre."]),
         "## Revisión de la imagen\n\nMira la imagen generada y responde cada pregunta con PASS, DEFECTO o NO VERIFICADO, "
         "la zona y lo que ves:\n\n" + _bullets(_qa_questions(True).values()),
         "Transcribe todos los textos tal como se ven y compáralos con el copy aprobado, letra por letra. Un texto distinto, "
-        "ausente o extra es un defecto. Si hay defectos, corrige el prompt y genera de nuevo, con un máximo de tres imágenes. "
-        "Si es un defecto de diseño, vuelve a la etapa 5. Si las tres fallan, entrega la mejor y márcala como no aceptada.",
+        "ausente o extra es un defecto. Si hay defectos, márcala como no aceptada y di en una línea qué cambiarías, en el "
+        "plano o en el prompt. No la presentes como lista.",
         "## Cierre\n\nBajo la imagen final escribe, en pocas líneas:\n\n" + _bullets([
-            "Situación y titular elegidos.", "Textos finales.", "Cuántas imágenes generaste y qué corregiste.",
+            "Situación y titular elegidos.", "Textos finales.", "Qué corregiste en el plano antes de generar.",
             "Defectos que quedan, y si el logo y el tamaño salieron bien.",
             "«Prueba creativa: revisada por GPT, sin los controles del código»."])]) + "\n"
     return dict(zip(FILES, (one, two, three)))
