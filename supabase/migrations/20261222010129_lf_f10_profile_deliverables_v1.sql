@@ -6,7 +6,13 @@ DECLARE
   item record;
   current_value jsonb;
 BEGIN
-  IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc
+  -- El catálogo reducido solo materializa datos. Si hay consumidor, vínculo
+  -- de perfiles o contrato de Procesos, exigir la revisión exacta de #6374.
+  IF (to_regprocedure('public.lf_profile_execution_trust_validation_v2(text,text,jsonb)') IS NOT NULL
+      OR to_regclass('public.lf_operation_step_judge_bindings') IS NOT NULL
+      OR EXISTS (SELECT FROM plataforma.config_global WHERE scope='NUCLEO'
+        AND config_key='DELIVERABLE_REQUIRED:PERFIL-PROCESS-ARCHITECT-LF'))
+  AND (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc
       WHERE oid=to_regprocedure('public.lf_profile_execution_trust_validation_v2(text,text,jsonb)'))
      IS DISTINCT FROM '736ac79a698bc466742512e0d292d46efa158c88dbb9e33fc416d9454f03d778'
   THEN RAISE EXCEPTION 'F10: revisar el consumidor del paso 70 y repetir la prueba de compatibilidad'; END IF;
