@@ -1,8 +1,6 @@
 # SALY · Trabajadores · Búsqueda
 
-Procesos SALY · 11/11 COMPLETED · EXEC-PROFILE-GATE2-4716BC08240C597061734CBE · [entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6636) → [proceso y G05](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6637) → [juicio en contexto](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6638).
-
-Huella del candidato `809c3db38f27b3c4526005fd088537be9bff25fdc0f97fea1a29f0f7ad14b981`. Sin ejecución de casos de negocio ni promoción.
+**Mapa candidato · validación local.** Pendiente de ejecución de Procesos y juicio en contexto.
 
 ## AS-IS y fuentes
 
@@ -10,8 +8,8 @@ D-23 aparece como autoridad de CMO-004 y CMO-026. Esas referencias no definen fi
 
 Lectura de saly.nucleo_regla_versiones por código y versión. Reutilizar estas referencias sin recrearlas.
 
-- SALY-CMO-004 v1 · CANDIDATA · D-23. Permitir actualizar cualquier dato del empleado excepto el DNI. Bloquear incumplimiento descrito por el hecho lógico; binding runtime pendiente.
-- SALY-CMO-026 v1 · CANDIDATA · D-23. Portal dispone de carga individual, mantenimiento y baja masiva e individual con variantes como la carga; detalle fuera de alcance. Definición de negocio; binding runtime pendiente.
+- SALY-CMO-004 v2 · CANDIDATA · CMO-DEC-20261201. CMO no modifica tipo/número documental, nombres, apellidos, nacimiento, contacto validado ni datos bancarios del colaborador. La empresa mantiene exclusivamente campos laborales y económicos autorizados por esquema versionado; en discrepancia consume ONB-004/028 y conserva historial. Bloquear cualquier intento de alterar los campos excluidos. Binding pendiente.
+- SALY-CMO-026 v2 · CANDIDATA · D-23. Portal dispone de carga individual, mantenimiento y baja masiva e individual con variantes como la carga; detalle fuera de alcance. Definición de negocio; binding runtime pendiente. La existencia de estos canales no autoriza dar de baja ni reactivar en la carga de altas.
 - SALY-ONB-031 v1 · CANDIDATA · ONB-20261130-FINAL. Baja no inicia por sí misma; consumir autorización RRHH, canales 013, MAKER/CHECKER 014/015 y estado activo elegible 010. Rechazo previo requiere resolución acreditada y autoridad; no levantar seguridad ni habilitar por mera carga.
 
 Contraste en repo con [vectores CMO](../../../sandbox/lf_contract_gate_test/nucleo_ci/saly_nucleo_carga_masiva_vectores_v1.json) y [ONB](../../../sandbox/lf_contract_gate_test/nucleo_ci/saly_nucleo_onboarding_vectores_v1.json). En saly.nucleo_nodos existen EMPRESAS y CARGA_MASIVA. No se acreditó pantalla propia, tabla operativa de trabajadores ni función de este flujo en el esquema saly. Una definición candidata no prueba ejecución.
@@ -22,17 +20,37 @@ Delimitar empresa y permiso acreditado → consultar criterio permitido → most
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
 
-### Recorrido evaluado
+### Recorrido propuesto
 
-| Origen | Condición | Destino |
+Una consulta válida sin coincidencias termina correctamente sin seleccionar un vínculo. APROBADO se refiere a la consulta, no al trabajador.
+
+| Origen | Condición o acción | Destino |
 |---|---|---|
-| START | Recibir solicitud con contexto disponible | CONTRASTAR |
-| CONTRASTAR | Evaluar incluso datos faltantes, conflictos y autoridad | DECIDIR |
-| DECIDIR | Sin motivos de rechazo. Consulta delimitada con criterio y permiso acreditados | LEER |
-| LEER | Resultado conforme a la ruta LEER | APROBADO |
-| DECIDIR | Cualquier incumplimiento, conflicto no resuelto o caso indefinido. Rechazar la mutación y remitir al canal correspondiente. | RECHAZADO |
+| VALIDAR | Empresa, autoridad, identidad o datos insuficientes o caso indefinido. Corregir o acreditar. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| START | Recibir datos y evidencia sin alterar el vínculo | VALIDAR |
+| CONSULTAR | Resultado incierto o ámbito no verificable. Verificar autorización y repetir consulta. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| VALIDAR | Permiso y ámbito de lectura acreditados, criterio admitido | CONSULTAR |
+| CONSULTAR | Cero coincidencias verificadas | SIN_COINCIDENCIAS |
+| SIN_COINCIDENCIAS | Mostrar resultado vacío y terminar sin selección | APROBADO |
+| CONSULTAR | Una o más coincidencias autorizadas | CON_COINCIDENCIAS |
+| CON_COINCIDENCIAS | Mostrar lista y permitir selección sin mutación | ELEGIR |
+| ELEGIR | Selección ajena al conjunto autorizado. Restablecer consulta. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| ELEGIR | Se elige un vínculo autorizado | SELECCIONAR |
+| SELECCIONAR | Mostrar ficha en modo lectura | APROBADO |
+| ELEGIR | El usuario cierra sin seleccionar. Sin cambios. | APROBADO |
 
-Los nodos describen actividades. Solo APROBADO y RECHAZADO son resultados de registro.
+Las actividades no son estados del registro. Las únicas salidas terminales son APROBADO y RECHAZADO.
+
+### Verificación de rutas
+
+[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). Se conservan los cinco criterios previos y se comprueba el sexto sobre las transiciones candidatas locales. 9 nodos y 12 aristas. Escenarios de negocio propuestos, sin ejecución productiva.
+
+| Caso | Resultado esperado |
+|---|---|
+| Cero coincidencias verificadas | Mostrar resultado vacío y terminar sin selección |
+| Una o más coincidencias autorizadas | Mostrar lista y permitir selección sin mutación |
+| Se elige un vínculo autorizado | Mostrar ficha en modo lectura |
+| Selección fuera de alcance | RECHAZADO sin exposición de datos |
 
 ## Candidata para R2 · SALY-TRA-005
 
@@ -107,3 +125,9 @@ Criterios autorizados. Ejemplo: búsqueda por apellido parcial frente a document
 
 - Error a evitar — atribuir ejecución a una referencia de diseño. Corregir contrastando versión, estado y evidencia de consumo.
 - Práctica — conservar las versiones citadas al evaluar búsqueda y separar la evidencia actual del proceso propuesto.
+
+## Recibo histórico anterior a la corrección
+
+Procesos SALY · 11/11 COMPLETED · EXEC-PROFILE-GATE2-4716BC08240C597061734CBE · [entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6636) → [proceso y G05](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6637) → [juicio en contexto](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6638).
+
+Huella del candidato `809c3db38f27b3c4526005fd088537be9bff25fdc0f97fea1a29f0f7ad14b981`. Sin ejecución de casos de negocio ni promoción.

@@ -1,8 +1,8 @@
 # SALY · Trabajadores · Alta individual
 
-Procesos SALY · 11/11 COMPLETED · EXEC-PROFILE-GATE2-251644C47A118835EA0925F5 · [entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6616) → [proceso y G05](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6622) → [juicio en contexto](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6625).
+**Procesos SALY · 11/11 · PASS en contexto** · EXEC-PROFILE-GATE2-5D513D9442D31B375184E84C
 
-Huella del candidato `2e663b3c67fe7186518535c8d1dc832869291bcead852b9267fd8cb68e4f2af0`. Sin ejecución de casos de negocio ni promoción.
+[Pedido](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6697) → [Mapa y validación](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6700) → [Juicio](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6702). SHA-256 del candidato `ceb1b217d78e18c81a3c894937f1fd5bfcf42ec24ecf15b347c0d38f45bb446d`.
 
 ## AS-IS y fuentes
 
@@ -10,7 +10,7 @@ La decisión posterior del dueño alinea alta con carga masiva según el contras
 
 Lectura de saly.nucleo_regla_versiones por código y versión. Reutilizar estas referencias sin recrearlas.
 
-- SALY-CMO-026 v1 · CANDIDATA · D-23. Portal dispone de carga individual, mantenimiento y baja masiva e individual con variantes como la carga; detalle fuera de alcance. Definición de negocio; binding runtime pendiente.
+- SALY-CMO-026 v2 · CANDIDATA · D-23. Portal dispone de carga individual, mantenimiento y baja masiva e individual con variantes como la carga; detalle fuera de alcance. Definición de negocio; binding runtime pendiente. La existencia de estos canales no autoriza dar de baja ni reactivar en la carga de altas.
 - SALY-ONB-013 v1 · CANDIDATA · ONB-20261125. Permitir alta individual, carga masiva o botón Activar, sujeto a aclaración de elegibilidad. Bloquear incumplimiento descrito por el hecho lógico; binding runtime pendiente.
 - SALY-ONB-014 v1 · CANDIDATA · ONB-20261125. Enviar reactivación a CHECKER. Bloquear incumplimiento descrito por el hecho lógico; binding runtime pendiente.
 - SALY-ONB-015 v1 · CANDIDATA · ONB-20261125. Autoaprobar reactivación iniciada por CHECKER. Bloquear incumplimiento descrito por el hecho lógico; binding runtime pendiente.
@@ -27,17 +27,46 @@ Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con t
 
 ### Recorrido evaluado
 
-| Origen | Condición | Destino |
-|---|---|---|
-| START | Recibir solicitud con contexto disponible | CONTRASTAR |
-| CONTRASTAR | Evaluar incluso datos faltantes, conflictos y autoridad | DECIDIR |
-| DECIDIR | Sin motivos de rechazo. Identidad nueva elegible, datos completos y autorización acreditada | ALTA |
-| ALTA | Resultado conforme a la ruta ALTA | APROBADO |
-| DECIDIR | Sin motivos de rechazo. Vínculo de baja con todas las evidencias ONB-013 a 016 y 031 y autorización acreditada | REACTIVAR |
-| REACTIVAR | Resultado conforme a la ruta REACTIVAR | APROBADO |
-| DECIDIR | Cualquier incumplimiento, conflicto no resuelto o caso indefinido. Rechazar y usar mantenimiento o reactivación según la situación previa. | RECHAZADO |
+La confirmación expresa de alta nueva es distinta de la autoaprobación de una reactivación.
 
-Los nodos describen actividades. Solo APROBADO y RECHAZADO son resultados de registro.
+| Origen | Condición o acción | Destino |
+|---|---|---|
+| VALIDAR | Empresa, autoridad, identidad o datos insuficientes o caso indefinido. Corregir o acreditar. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| START | Recibir datos y evidencia sin alterar el vínculo | VALIDAR |
+| ALTA_NUEVA | Sin permiso o confirmación válida. Reunir evidencia. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| VALIDAR | Nuevo elegible sin vínculo activo. Mismos campos que carga, sin banco, cuenta ni CCI. | ALTA_NUEVA |
+| ALTA_NUEVA | Preparador con CHECKER confirma expresamente dentro de ventana | CONFIRMA_CHECKER |
+| CONFIRMA_CHECKER | Conservar preparación y confirmación como dos eventos | APROBADO |
+| ALTA_NUEVA | Solo MAKER y aprobación expresa por CHECKER de empresa | ALTA_MAKER |
+| ALTA_MAKER | Aplicar confirmación acreditada de alta nueva | APROBADO |
+| VALIDAR | Activo existente. No duplicar, dirigir a mantenimiento. | RECHAZADO |
+| REACTIVAR | Rol no acreditado o rechazo anterior sin resolución. Acreditar autorización. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| VALIDAR | Vínculo de baja, solicitud explícita por canal habilitado, RRHH, elegibilidad y resolución previa acreditadas. Sin reactivar por mera carga. | REACTIVAR |
+| REVISION_CHECKER | CHECKER deniega o falta evidencia de aprobación. Corregir y acreditar. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| REACTIVAR | MAKER inicia y remite a CHECKER según ONB-014 | REVISION_CHECKER |
+| REVISION_CHECKER | CHECKER aprueba expresamente la solicitud de MAKER | CONTRATO |
+| REACTIVAR | CHECKER inicia reactivación según ONB-015 | AUTO_CHECKER |
+| AUTO_CHECKER | Autoaprobar solo la reactivación iniciada por CHECKER | CONTRATO |
+| CONTRATO | Falta contrato, autorización de descuento o firma exigible. Renovar evidencia. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| CONTRATO | Tras término contractual con onboarding aplicable, nuevo contrato, autorización independiente y firma nueva | NUEVO_VINCULO |
+| NUEVO_VINCULO | Preservar contrato cerrado sin duplicar identidad ni habilitar retiros | APROBADO |
+| CONTRATO | Sin término contractual y con elegibilidad y demás requisitos acreditados | VINCULO_ELEGIBLE |
+| VINCULO_ELEGIBLE | Conservar historia y restricciones de seguridad | APROBADO |
+
+Las actividades no son estados del registro. Las únicas salidas terminales son APROBADO y RECHAZADO.
+
+### Verificación de rutas
+
+[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). Se conservan los cinco criterios previos y se comprueba el sexto sobre las transiciones del paso 50. 13 nodos y 21 aristas. Escenarios de negocio propuestos, sin ejecución productiva.
+
+| Caso | Resultado esperado |
+|---|---|
+| Preparador con CHECKER confirma expresamente dentro de ventana | Conservar preparación y confirmación como dos eventos |
+| Solo MAKER y aprobación expresa por CHECKER de empresa | Aplicar confirmación acreditada de alta nueva |
+| CHECKER inicia reactivación según ONB-015 | Autoaprobar solo la reactivación iniciada por CHECKER |
+| Tras término contractual con onboarding aplicable, nuevo contrato, autorización independiente y firma nueva | Preservar contrato cerrado sin duplicar identidad ni habilitar retiros |
+| Sin término contractual y con elegibilidad y demás requisitos acreditados | Conservar historia y restricciones de seguridad |
+| MAKER sin conformidad CHECKER | RECHAZADO sin reactivar |
 
 ## Candidata para R2 · SALY-TRA-001
 
@@ -110,7 +139,7 @@ La paridad de campos queda resuelta con #6617. Falta verificar la ventana config
 
 ## Contraste de alta individual con carga masiva
 
-Decisión del dueño del 22/12, 03:12 Lima. Alta individual comparte campos y CHECKER con la [carga revisada en #6617](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/635fac22/docs/saly/frente_1/Carga.md). El [catálogo CMO](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/635fac22/docs/saly/frente_1/CMO.csv) distingue versiones candidatas y revisiones. Esta precisión es posterior al recibo de Procesos citado arriba.
+Decisión del dueño del 22/12, 03:12 Lima. Alta individual comparte campos y CHECKER con la [carga revisada en #6617](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/635fac22/docs/saly/frente_1/Carga.md). El [catálogo CMO](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/635fac22/docs/saly/frente_1/CMO.csv) distingue versiones candidatas y revisiones. La corrección de rutas incorpora esta precisión.
 
 | Punto | Diferencia detectada | Criterio común para alta |
 |---|---|---|
@@ -127,7 +156,7 @@ La diferencia de canal se limita a capturar una ficha en vez de subir un archivo
 ## Vacíos agrupados del frente
 
 - Alta individual — nuevo válido → aprobar alta | baja sin autorización y rechazo sin resolver → rechazar por ambos motivos | activo existente → evitar duplicado
-- Mantenimiento y reactivación — correo válido sin cambio de situación → aprobar | DNI incorrecto → baja y alta correcta | edición que reactiva y altera DNI → devolver ambos motivos
+- Mantenimiento y reactivación — contacto ya validado → rechazar edición y derivar a Onboarding | DNI incorrecto → baja y alta correcta | edición que reactiva y altera DNI → devolver ambos motivos
 - Baja individual — sin abono → cancelar y notificar | abonado → conservar deuda | abono menor → completar diferencia sin nuevo adelanto | falta fecha y estado de abono → ambos motivos
 - Baja masiva — baja autorizada + actualización en cualquier orden → prevalece baja | lote validado por otro rol → aprobación | OPERADOR_INTEGRAL → no derivar por esa causa
 - Búsqueda — consulta autorizada → lectura sin cambio | consulta que reactiva → rechazo | ámbito no acreditado → rechazo sin exponer datos
@@ -139,3 +168,9 @@ Fuentes por recuperar — texto primario de CONF-02 y HOME-D07. Ejemplos de impa
 - Incidente de transporte — intento inicial de clonación local fallido. La ruta nativa exige usar directamente el conector GitHub. Se recuperó la fuente por conector sin reintentar Git local.
 - Error a evitar — atribuir ejecución a una referencia de diseño. Corregir contrastando versión, estado y evidencia de consumo.
 - Práctica — conservar las versiones citadas al evaluar alta individual y separar la evidencia actual del proceso propuesto.
+
+## Recibo histórico anterior a la corrección
+
+Procesos SALY · 11/11 COMPLETED · EXEC-PROFILE-GATE2-251644C47A118835EA0925F5 · [entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6616) → [proceso y G05](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6622) → [juicio en contexto](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6625).
+
+Huella del candidato `2e663b3c67fe7186518535c8d1dc832869291bcead852b9267fd8cb68e4f2af0`. Sin ejecución de casos de negocio ni promoción.

@@ -1,8 +1,6 @@
 # SALY · Trabajadores · Baja masiva
 
-Procesos SALY · 11/11 COMPLETED · EXEC-PROFILE-GATE2-F51AB0F1436EA919513FADCF · [entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6633) → [proceso y G05](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6634) → [juicio en contexto](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6635).
-
-Huella del candidato `4077872a91df445d6191f597dccc57059a639a38f65c1d1acc9418bdfb1a4035`. Sin ejecución de casos de negocio ni promoción.
+**Mapa candidato · validación local.** Pendiente de ejecución de Procesos y juicio en contexto.
 
 ## AS-IS y fuentes
 
@@ -10,8 +8,8 @@ CMO-002 separa actualización masiva de baja. El dueño fija precedencia y aprob
 
 Lectura de saly.nucleo_regla_versiones por código y versión. Reutilizar estas referencias sin recrearlas.
 
-- SALY-CMO-026 v1 · CANDIDATA · D-23. Portal dispone de carga individual, mantenimiento y baja masiva e individual con variantes como la carga; detalle fuera de alcance. Definición de negocio; binding runtime pendiente.
-- SALY-CMO-002 v1 · CANDIDATA · D-23. Agregar empleados nuevos y actualizar existentes; nunca dar de baja por esta carga. Bloquear incumplimiento descrito por el hecho lógico; binding runtime pendiente.
+- SALY-CMO-026 v2 · CANDIDATA · D-23. Portal dispone de carga individual, mantenimiento y baja masiva e individual con variantes como la carga; detalle fuera de alcance. Definición de negocio; binding runtime pendiente. La existencia de estos canales no autoriza dar de baja ni reactivar en la carga de altas.
+- SALY-CMO-002 v2 · CANDIDATA · D-23. Agregar empleados nuevos y actualizar existentes; nunca dar de baja por esta carga. Bloquear incumplimiento descrito por el hecho lógico; binding runtime pendiente. Una baja exige su canal propio, incluso si el archivo contiene actualizaciones del mismo vínculo.
 - SALY-ONB-017 v2 · CANDIDATA · ONB-20261130-FINAL. Ante baja confirmada, exigir cierre anterior con fecha efectiva de baja D-23 citada; preservar historial. Onboarding consume evidencia, no ejecuta baja.
 - SALY-TES-066 v1 · CANDIDATA · D-04. Si el adelanto todavía no se abonó, se cancela, se notifica al usuario y se realiza la baja.
 - SALY-TES-067 v1 · CANDIDATA · D-04. Si el adelanto ya se abonó, se realiza la baja y el adelanto permanece vigente para conciliación.
@@ -24,17 +22,44 @@ Identificar filas → validar todas las causas por fila → separar resultado de
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
 
-### Recorrido evaluado
+### Recorrido propuesto
 
-| Origen | Condición | Destino |
+La autorización del lote no sustituye el tratamiento individual del abono. Un fallo de autorización impide aplicar el lote sin recalificar las filas.
+
+| Origen | Condición o acción | Destino |
 |---|---|---|
-| START | Recibir solicitud con contexto disponible | CONTRASTAR |
-| CONTRASTAR | Evaluar incluso datos faltantes, conflictos y autoridad | DECIDIR |
-| DECIDIR | Sin motivos de rechazo. Registro válido y baja autorizada | BAJA |
-| BAJA | Resultado conforme a la ruta BAJA | APROBADO |
-| DECIDIR | Cualquier incumplimiento, conflicto no resuelto o caso indefinido. Preservar baja y rechazar actualización incompatible indicando la colisión. | RECHAZADO |
+| VALIDAR | Empresa, autoridad, identidad o datos insuficientes o caso indefinido. Corregir o acreditar. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| START | Recibir datos y evidencia sin alterar el vínculo | VALIDAR |
+| LOTE | No hay autorización válida. No aplicar el lote. Corregir permisos sin cambiar dictámenes de fila. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| VALIDAR | Lote ya validado y canal propio de baja. La baja autorizada prevalece sobre actualización. | LOTE |
+| LOTE | Cargador sin OPERADOR ni OPERADOR_INTEGRAL y aprobación del lote acreditada | APROBACION_LOTE |
+| APROBACION_LOTE | Verificar el recibo de aprobación antes del impacto por vínculo | ABONO |
+| LOTE | OPERADOR u OPERADOR_INTEGRAL con autoridad verificada, sin derivación por esa causa | ABONO |
+| VALIDAR | Actualización masiva incompatible con baja autorizada. Preservar baja y rechazar la actualización. | RECHAZADO |
+| ABONO | Situación incierta. Conciliar evidencia de salida antes de reintentar. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| ABONO | Adelanto pendiente sin salida de fondos, TES-066 | SIN_ABONO |
+| SIN_ABONO | Cancelar, notificar al trabajador y realizar baja con historial | APROBADO |
+| ABONO | Abono en tránsito con salida acreditada, TES-065 | TRANSITO |
+| TRANSITO | Cerrar transacción en tránsito antes de baja y conservar conciliación y eventual reapertura | APROBADO |
+| ABONO | Abono firme realizado, TES-067 | CONCILIACION |
+| CONCILIACION | Realizar baja y mantener deuda vigente para conciliación | APROBADO |
+| ABONO | Ausencia acreditada de adelanto y demás requisitos conformes | SIN_ADELANTO |
+| SIN_ADELANTO | Registrar baja y cierre con fecha efectiva preservando historial según ONB-017 | APROBADO |
 
-Los nodos describen actividades. Solo APROBADO y RECHAZADO son resultados de registro.
+Las actividades no son estados del registro. Las únicas salidas terminales son APROBADO y RECHAZADO.
+
+### Verificación de rutas
+
+[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). Se conservan los cinco criterios previos y se comprueba el sexto sobre las transiciones candidatas locales. 11 nodos y 17 aristas. Escenarios de negocio propuestos, sin ejecución productiva.
+
+| Caso | Resultado esperado |
+|---|---|
+| Cargador sin OPERADOR ni OPERADOR_INTEGRAL y aprobación del lote acreditada | Verificar el recibo de aprobación antes del impacto por vínculo |
+| Adelanto pendiente sin salida de fondos, TES-066 | Cancelar, notificar al trabajador y realizar baja con historial |
+| Abono en tránsito con salida acreditada, TES-065 | Cerrar transacción en tránsito antes de baja y conservar conciliación y eventual reapertura |
+| Abono firme realizado, TES-067 | Realizar baja y mantener deuda vigente para conciliación |
+| Ausencia acreditada de adelanto y demás requisitos conformes | Registrar baja y cierre con fecha efectiva preservando historial según ONB-017 |
+| Salida no verificable | RECHAZADO. Conciliar antes de repetir |
 
 ## Candidata para R2 · SALY-TRA-004
 
@@ -109,3 +134,9 @@ Lotes mixtos. Ejemplo: 99 registros válidos y uno rechazado, confirmar si los 9
 
 - Error a evitar — atribuir ejecución a una referencia de diseño. Corregir contrastando versión, estado y evidencia de consumo.
 - Práctica — conservar las versiones citadas al evaluar baja masiva y separar la evidencia actual del proceso propuesto.
+
+## Recibo histórico anterior a la corrección
+
+Procesos SALY · 11/11 COMPLETED · EXEC-PROFILE-GATE2-F51AB0F1436EA919513FADCF · [entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6633) → [proceso y G05](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6634) → [juicio en contexto](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6635).
+
+Huella del candidato `4077872a91df445d6191f597dccc57059a639a38f65c1d1acc9418bdfb1a4035`. Sin ejecución de casos de negocio ni promoción.

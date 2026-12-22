@@ -1,8 +1,6 @@
 # SALY · Trabajadores · Baja individual
 
-Procesos SALY · 11/11 COMPLETED · EXEC-PROFILE-GATE2-035E68E1535D0BCF13E07232 · [entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6629) → [proceso y G05](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6630) → [juicio en contexto](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6631).
-
-Huella del candidato `ed050e6f9351144f83fb5cd51a03ebcfbf839972a52dddbf0e5b998d21151c75`. Sin ejecución de casos de negocio ni promoción.
+**Mapa candidato · validación local.** Pendiente de ejecución de Procesos y juicio en contexto.
 
 ## AS-IS y fuentes
 
@@ -10,7 +8,7 @@ D-23 exige fecha efectiva. D-36 distingue corte de baja. D-04 contempla reconcil
 
 Lectura de saly.nucleo_regla_versiones por código y versión. Reutilizar estas referencias sin recrearlas.
 
-- SALY-CMO-026 v1 · CANDIDATA · D-23. Portal dispone de carga individual, mantenimiento y baja masiva e individual con variantes como la carga; detalle fuera de alcance. Definición de negocio; binding runtime pendiente.
+- SALY-CMO-026 v2 · CANDIDATA · D-23. Portal dispone de carga individual, mantenimiento y baja masiva e individual con variantes como la carga; detalle fuera de alcance. Definición de negocio; binding runtime pendiente. La existencia de estos canales no autoriza dar de baja ni reactivar en la carga de altas.
 - SALY-ONB-017 v2 · CANDIDATA · ONB-20261130-FINAL. Ante baja confirmada, exigir cierre anterior con fecha efectiva de baja D-23 citada; preservar historial. Onboarding consume evidencia, no ejecuta baja.
 - SALY-TES-043 v1 · CANDIDATA · D-36. Durante el día de corte de cada empresa se permite abonar; a medianoche cancelar automáticamente todos los adelantos pendientes como rechazado por corte; antes si ocurre baja según TES-066. No cancelar anticipadamente por corte durante el día.
 - SALY-TES-065 v1 · CANDIDATA · D-04. Si el abono en tránsito ya salió, cerrar la transacción y conservar el tratamiento de baja y conciliación según corresponda. Esto no autoriza por sí solo el cierre con usuario ya de baja fuera de reconciliación. El cierre de la transacción en tránsito no elimina la obligación de reabrir por abono menor según SALY-TES-039; no amplía la excepción de baja.
@@ -28,19 +26,46 @@ Confirmar autorización y fecha → distinguir abono. Sin abono cancelar y notif
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
 
-### Recorrido evaluado
+### Recorrido propuesto
 
-| Origen | Condición | Destino |
+El momento de la salida de fondos determina el tratamiento. Una vez cerrado el vínculo solo aplican las dos excepciones documentadas.
+
+| Origen | Condición o acción | Destino |
 |---|---|---|
-| START | Recibir solicitud con contexto disponible | CONTRASTAR |
-| CONTRASTAR | Evaluar incluso datos faltantes, conflictos y autoridad | DECIDIR |
-| DECIDIR | Sin motivos de rechazo. Baja acreditada, fecha efectiva y sin abono | SIN_ABONO |
-| SIN_ABONO | Resultado conforme a la ruta SIN_ABONO | APROBADO |
-| DECIDIR | Sin motivos de rechazo. Baja acreditada y fondos ya enviados | CON_ABONO |
-| CON_ABONO | Resultado conforme a la ruta CON_ABONO | APROBADO |
-| DECIDIR | Cualquier incumplimiento, conflicto no resuelto o caso indefinido. Rechazar con omisiones y recuperar fecha y evidencia del abono antes de reintentar. | RECHAZADO |
+| VALIDAR | Empresa, autoridad, identidad o datos insuficientes o caso indefinido. Corregir o acreditar. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| START | Recibir datos y evidencia sin alterar el vínculo | VALIDAR |
+| VALIDAR | Baja autorizada con fecha efectiva y vínculo aún activo | ABONO |
+| POST_BAJA | Cierre ordinario o nuevo adelanto tras baja. Bloquear y exigir evidencia de excepción. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| VALIDAR | Vínculo ya de baja y solicitud de cierre excepcional | POST_BAJA |
+| POST_BAJA | Abono realizado pero rechazado acreditado, D-04 y TES-088 | RECONCILIAR |
+| RECONCILIAR | Reconciliar. Si procede alta temporal por abono posterior al cierre, registrar secuencia y volver a dar de baja automáticamente | APROBADO |
+| POST_BAJA | Abono menor acreditado según TES-099 | COMPLEMENTAR |
+| COMPLEMENTAR | Completar solo diferencia sin revertir el original ni abrir nuevos adelantos | APROBADO |
+| ABONO | Situación incierta. Conciliar evidencia de salida antes de reintentar. Acumular los motivos y acciones de corrección. | RECHAZADO |
+| ABONO | Adelanto pendiente sin salida de fondos, TES-066 | SIN_ABONO |
+| SIN_ABONO | Cancelar, notificar al trabajador y realizar baja con historial | APROBADO |
+| ABONO | Abono en tránsito con salida acreditada, TES-065 | TRANSITO |
+| TRANSITO | Cerrar transacción en tránsito antes de baja y conservar conciliación y eventual reapertura | APROBADO |
+| ABONO | Abono firme realizado, TES-067 | CONCILIACION |
+| CONCILIACION | Realizar baja y mantener deuda vigente para conciliación | APROBADO |
+| ABONO | Ausencia acreditada de adelanto y demás requisitos conformes | SIN_ADELANTO |
+| SIN_ADELANTO | Registrar baja y cierre con fecha efectiva preservando historial según ONB-017 | APROBADO |
 
-Los nodos describen actividades. Solo APROBADO y RECHAZADO son resultados de registro.
+Las actividades no son estados del registro. Las únicas salidas terminales son APROBADO y RECHAZADO.
+
+### Verificación de rutas
+
+[Medición inicial 5/6](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490). Se conservan los cinco criterios previos y se comprueba el sexto sobre las transiciones candidatas locales. 12 nodos y 18 aristas. Escenarios de negocio propuestos, sin ejecución productiva.
+
+| Caso | Resultado esperado |
+|---|---|
+| Abono realizado pero rechazado acreditado, D-04 y TES-088 | Reconciliar. Si procede alta temporal por abono posterior al cierre, registrar secuencia y volver a dar de baja automáticamente |
+| Abono menor acreditado según TES-099 | Completar solo diferencia sin revertir el original ni abrir nuevos adelantos |
+| Adelanto pendiente sin salida de fondos, TES-066 | Cancelar, notificar al trabajador y realizar baja con historial |
+| Abono en tránsito con salida acreditada, TES-065 | Cerrar transacción en tránsito antes de baja y conservar conciliación y eventual reapertura |
+| Abono firme realizado, TES-067 | Realizar baja y mantener deuda vigente para conciliación |
+| Ausencia acreditada de adelanto y demás requisitos conformes | Registrar baja y cierre con fecha efectiva preservando historial según ONB-017 |
+| Salida no verificable | RECHAZADO. Conciliar antes de repetir |
 
 ## Candidata para R2 · SALY-TRA-003
 
@@ -116,3 +141,9 @@ Fecha futura. Ejemplo: hoy se autoriza una baja para fin de mes, instante de blo
 
 - Error a evitar — atribuir ejecución a una referencia de diseño. Corregir contrastando versión, estado y evidencia de consumo.
 - Práctica — conservar las versiones citadas al evaluar baja individual y separar la evidencia actual del proceso propuesto.
+
+## Recibo histórico anterior a la corrección
+
+Procesos SALY · 11/11 COMPLETED · EXEC-PROFILE-GATE2-035E68E1535D0BCF13E07232 · [entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6629) → [proceso y G05](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6630) → [juicio en contexto](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6631).
+
+Huella del candidato `ed050e6f9351144f83fb5cd51a03ebcfbf839972a52dddbf0e5b998d21151c75`. Sin ejecución de casos de negocio ni promoción.
