@@ -65,6 +65,14 @@ def evaluate(payload, contract_gate, evidence_manifest=None):
     if codes:
         return {"status": "FAIL", "blocking_codes": sorted(set(codes))}
 
+    if payload.get("case_mode") == "SANDBOX_CONSTRUCTION":
+        if payload.get("status") != "SANDBOX_CANDIDATE_READY":
+            return {"status": "FAIL", "blocking_codes": ["SANDBOX_CONSTRUCTION_NOT_READY"]}
+        if contract_gate.get("canonical_quality_accepted") is not False:
+            return {"status": "FAIL", "blocking_codes": ["UTILITY_FLOOR_CANNOT_INHERIT_QUALITY_ACCEPTANCE"]}
+        return {"status": "PASS", "blocking_codes": [], "canonical_quality_accepted": False,
+                "semantic_review_required": True, "official_admission_proven": False}
+
     status = payload.get("status")
     is_closure_pack = payload.get("profile_pack_id") in CLOSURE_PACK_IDS
     closure_summary = contract_gate.get("closure_summary")

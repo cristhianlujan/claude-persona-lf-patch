@@ -139,7 +139,8 @@
       "repair_disposition": "HYBRID",
       "quantitative_decisions": "HYBRID",
       "material_process_graph": "HYBRID",
-      "case_mode": "SEMANTIC"
+      "case_mode": "SEMANTIC",
+      "sandbox_construction": "HYBRID"
     },
     "deterministic_materialization": {},
     "generation_limits": {}

@@ -49,10 +49,11 @@
     "contracts/dynamic_method_catalog.v1.json",
     "validators/terminality_gate_v1.py",
     "evals/v07r1_terminality_gate_cases.py",
-    "contracts/governed_repair_execution_v1.md"
+    "contracts/governed_repair_execution_v1.md",
+    "evals/sandbox_construction_cases.py"
   ],
-  "method_revision": "SRCR_V0_7R1",
-  "method_revision_status": "CANONICAL_SOURCE_CANDIDATE_READ_ONLY",
+  "method_revision": "SRCR_V0_7R1_SANDBOX_CONSTRUCTION_CANDIDATE",
+  "method_revision_status": "CANDIDATE_ISOLATED_NOT_ACTIVE",
   "method_revision_source": "sandbox/lf_contract_gate_test/srcr_v07r1_candidate_20261007@dda7252f2cfcab21faa9fa7c778a35ba10e655a0",
   "governed_repair_write": {
     "default_mode": "READ_ONLY",
@@ -85,5 +86,13 @@
     "no_new_parent_run": true,
     "next_gate": "REPORT_TO_ROUTER_FOR_SEPARATE_QUALITY_AND_OWNER_DECISION",
     "effective_only_after": "MERGED_GOVERNED_MIGRATION_AND_EDGE_DEPLOY_READBACK"
+  },
+  "sandbox_construction": {
+    "case_mode": "SANDBOX_CONSTRUCTION",
+    "execution_step": "execute_profile",
+    "authority": "EXISTING_ROUTER_AND_CONTEXT_ADMISSION_REQUIRED",
+    "effect_boundary": "SANDBOX_ONLY",
+    "promotion_allowed": false,
+    "automatic_impact": false
   }
 }
