@@ -238,3 +238,32 @@ def resolved_evidence(execution, refs, *, read_artifact, read_step, read_blob):
         except (LookupError, OSError, ValueError):
             continue
     return result
+
+
+def receipt_reader(receipts):
+    """Reader over the skill receipts that the server returned for this same execution.
+
+    Pass only late_skill_execution_receipts from the governed bridge response,
+    never data from the Issue or the RAW. It serves the exact skill result and
+    the sources that the skill handler verified in the database.
+    """
+    contents = {}
+    for row in receipts if isinstance(receipts, list) else []:
+        if not isinstance(row, dict) or row.get("status") != "COMPLETED":
+            continue
+        run, output = row.get("skill_run_id"), row.get("result")
+        if not isinstance(run, str) or not run or not isinstance(output, dict):
+            continue
+        if isinstance(output.get("result"), dict):
+            contents[f"supabase://public/lf_skill_invocation_v1/{run}"] = output["result"]
+        sources = output.get("sources")
+        for ref, source in (sources.items() if isinstance(sources, dict) else ()):
+            if ref.startswith("supabase://") and isinstance(source, dict):
+                contents[ref] = source
+
+    def read(_execution, ref):
+        if ref not in contents:
+            return None
+        return json.dumps(contents[ref], ensure_ascii=False, sort_keys=True).encode("utf-8")
+
+    return read

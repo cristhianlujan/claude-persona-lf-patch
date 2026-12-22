@@ -1,9 +1,11 @@
 {
   "solution_ref": "lf-d06-normative-admission",
   "paths": {
-    "supabase/migrations/20261222161436_lf_d06_normative_admission_v1.sql": "MIGRATION",
     "sandbox/lf_contract_gate_test/nucleo_ci/d06_normative_admission_pg17.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-d06-normative-admission.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-d06-normative-admission.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20261222235908_lf_d06_normative_admission_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d06_normative_preimages_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d06_normative_recovery_pg17.sql": "RUNTIME_TESTING"
   }
 }

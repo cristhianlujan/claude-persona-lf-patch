@@ -97,7 +97,7 @@ BEGIN
  IF EXISTS(SELECT 1 FROM public.lf_capability_binding) THEN faults:=array_append(faults,'legacy'); END IF;
  INSERT INTO public.lf_operation_contracts VALUES('P','ACTIVE',repeat('e',64),
  jsonb_build_object('lifecycle',jsonb_build_object('domain','plataforma','normative_binding',jsonb_build_object('producer_capability','FACT'),
- 'events',jsonb_build_array(jsonb_build_object('step_id','s','step_contract_sha256',repeat('b',64),'producer_definition_sha256',repeat('a',64),'event_contract_sha256',repeat('c',64),
+ 'events',jsonb_build_array(jsonb_build_object('step_id','s','harness_action','PRODUCE','step_contract_sha256',repeat('b',64),'producer_definition_sha256',repeat('a',64),'event_contract_sha256',repeat('c',64),
  'normative_outputs','[{"output_code":"out","fact_resolver_refs":{"fact":"ref"},"resolver_id":"readback"}]'::jsonb)))));
  out0:=public.lf_execution_admit_v1('old');
  IF out0->>'idempotent' IS DISTINCT FROM 'true' OR (SELECT count(*) FROM private.lf_execution_pins_v1 WHERE execution_id='old')<>1 OR NOT EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id='old' AND pin_sha256='immutable') THEN faults:=array_append(faults,'old'); END IF;

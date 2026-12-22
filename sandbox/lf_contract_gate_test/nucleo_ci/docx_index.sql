@@ -37,6 +37,8 @@ SELECT $md$# Índice del Harness
 
 [Plan maestro](PLAN_MAESTRO.md) · [Reglas consolidadas](REGLAS_CONSOLIDADAS.md) · [Guías de consumo](consumo/) · [Arquitectura](arquitectura/)
 
+[Consulta de versiones y guías por consumidor](consumo/indice_docx.md#consumidores)
+
 Generado desde L09 y el Núcleo. [Consulta y regeneración](consumo/indice_docx.md). Una activación registrada no acredita vigencia. «Sin vínculo» indica que los datos no declaran una guía.
 
 $md$ || coalesce(string_agg('## ' || bloque,E'\n\n' ORDER BY grupo),'Sin registros.') AS indice

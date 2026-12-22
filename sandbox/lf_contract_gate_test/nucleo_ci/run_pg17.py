@@ -1087,7 +1087,7 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
         psql(name, fixture.read_text())
         # SALY legadas existen en producción pero no en la dependencia sintética base.
         # Sólo PG17 aislado: reproducir las 14 fuentes antes de las migraciones gobernadas.
-        if any(p.endswith(("/d06_normative_admission_pg17.sql", "_lf_d06_normative_admission_v1.sql")) for p in relevant):
+        if any(p.endswith(("/d06_normative_admission_pg17.sql", "/d06_normative_recovery_pg17.sql", "/d06_normative_preimages_pg17.sql", "_lf_d06_normative_admission_v1.sql")) for p in relevant):
             migration, = MIG.glob("*_lf_d06_normative_admission_v1.sql")
             sql = migration.read_text(encoding="utf-8")
             # Exercise the exact admission block. The EKB writer requires a real Train identity.
@@ -1100,6 +1100,11 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                 for part in (setup, sql[start:end], cases):
                     psql(name, part, database=db)
                 print("D06_NORMATIVE_ADMISSION_PG17_PASS isolated=true binding_double=true", flush=True)
+                shape, retry = (HERE / "d06_normative_recovery_pg17.sql").read_text().split("-- CASES")
+                sources = (HERE / "d06_normative_preimages_pg17.sql").read_text()
+                for part in (shape, sources, sql[end:sql.index("DO $learning$")], retry):
+                    result = psql(name, part, database=db)
+                print("D06_NORMATIVE_RETRY_PG17_PASS", result.stdout, flush=True)
             finally:
                 psql(name, f"DROP DATABASE {db}")
         replay = replay_paths(relevant)
