@@ -1,0 +1,885 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Data Architect LF output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "business",
+    "analysis_step",
+    "as_of",
+    "request_summary",
+    "activation",
+    "affected_objects",
+    "measures",
+    "lens_review",
+    "findings",
+    "option_review",
+    "conditions",
+    "contributions",
+    "owner_questions",
+    "fronts",
+    "skill_runs",
+    "manual_review",
+    "disagreements",
+    "exclusions",
+    "evidence_map",
+    "risks",
+    "handoffs"
+  ],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "READY_FOR_REVIEW",
+        "NOT_APPLICABLE",
+        "RETURN_TO_ORCHESTRATOR",
+        "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+        "BLOCK_PIPELINE"
+      ]
+    },
+    "business": {
+      "type": "string",
+      "enum": [
+        "LF",
+        "SALY",
+        "UNRESOLVED"
+      ]
+    },
+    "analysis_step": {
+      "type": "string",
+      "enum": [
+        "A2",
+        "A3",
+        "A4",
+        "A5",
+        "A6",
+        "A7",
+        "A8",
+        "A9"
+      ]
+    },
+    "as_of": {
+      "type": "string"
+    },
+    "request_summary": {
+      "type": "string"
+    },
+    "activation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision",
+        "signals",
+        "reason"
+      ],
+      "properties": {
+        "decision": {
+          "type": "string",
+          "enum": [
+            "ACTIVATED",
+            "NOT_ACTIVATED"
+          ]
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "SCHEMA_CHANGE",
+              "QUERY",
+              "INTEGRITY",
+              "HISTORY",
+              "MIGRATION",
+              "ANALYTICS",
+              "METRIC",
+              "REPORT",
+              "ACCESS_FACTS",
+              "MONEY"
+            ]
+          }
+        },
+        "reason": {
+          "type": "string"
+        }
+      }
+    },
+    "affected_objects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "object",
+          "kind",
+          "one_row_is",
+          "use",
+          "impact",
+          "reason",
+          "source_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "TABLE",
+              "VIEW",
+              "FUNCTION",
+              "REPORT",
+              "EVENT",
+              "PARAMETER"
+            ]
+          },
+          "one_row_is": {
+            "type": "string"
+          },
+          "use": {
+            "type": "string",
+            "enum": [
+              "READS",
+              "WRITES",
+              "DEFINES"
+            ]
+          },
+          "impact": {
+            "type": "string",
+            "enum": [
+              "CHANGES",
+              "MAY_BREAK",
+              "UNCHANGED",
+              "NOT_VERIFIED"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "measures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "counts",
+          "excludes",
+          "timezone",
+          "state",
+          "definition_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "counts": {
+            "type": "string"
+          },
+          "excludes": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "DEFINED",
+              "NEEDS_DEFINITION",
+              "NOT_MEASURABLE"
+            ]
+          },
+          "definition_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "lens_review": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "lens",
+          "result",
+          "reason",
+          "source_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lens": {
+            "type": "string",
+            "enum": [
+              "GRAIN",
+              "MISSING_ROWS",
+              "TIME",
+              "CONCURRENCY",
+              "EXISTING_DATA",
+              "REVERSAL",
+              "HISTORY",
+              "HIDDEN_CONSUMER",
+              "PERFORMANCE",
+              "EFFECTIVE_ACCESS",
+              "MONEY_FLOW"
+            ]
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "RISK",
+              "NO_RISK",
+              "NOT_APPLICABLE",
+              "NOT_VERIFIED"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "lens",
+          "basis",
+          "statement",
+          "example",
+          "severity",
+          "owner",
+          "source_refs",
+          "state",
+          "closing_refs",
+          "blocks",
+          "blocked_part",
+          "skill_finding_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ROW_LOSS",
+              "DOUBLE_COUNT",
+              "TIME_SHIFT",
+              "EMPTY_VALUE",
+              "BROKEN_CONSUMER",
+              "EXISTING_DATA_FAILS",
+              "MISSING_CONSTRAINT",
+              "DUPLICATE_RISK",
+              "NO_REVERSAL",
+              "DATA_NOT_STORED",
+              "NOT_MEASURABLE",
+              "SLOW_QUERY",
+              "SHARED_BALANCE",
+              "UNCERTAIN_OUTCOME",
+              "INEXACT_AMOUNT",
+              "UNVERIFIED"
+            ]
+          },
+          "lens": {
+            "type": "string",
+            "enum": [
+              "GRAIN",
+              "MISSING_ROWS",
+              "TIME",
+              "CONCURRENCY",
+              "EXISTING_DATA",
+              "REVERSAL",
+              "HISTORY",
+              "HIDDEN_CONSUMER",
+              "PERFORMANCE",
+              "EFFECTIVE_ACCESS",
+              "MONEY_FLOW"
+            ]
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "OBSERVED",
+              "STRUCTURE",
+              "RULE"
+            ]
+          },
+          "statement": {
+            "type": "string"
+          },
+          "example": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ]
+          },
+          "owner": {
+            "type": "string"
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "CLOSED"
+            ]
+          },
+          "closing_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blocks": {
+            "type": "string",
+            "enum": [
+              "NOTHING",
+              "PART",
+              "ALL"
+            ]
+          },
+          "blocked_part": {
+            "type": "string"
+          },
+          "skill_finding_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "option_review": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "option",
+          "on_current_rows",
+          "on_new_rows",
+          "reversal",
+          "how_to_reverse",
+          "verdict",
+          "failing_refs",
+          "rule_refs",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "option": {
+            "type": "string"
+          },
+          "on_current_rows": {
+            "type": "string"
+          },
+          "on_new_rows": {
+            "type": "string"
+          },
+          "reversal": {
+            "type": "string",
+            "enum": [
+              "EASY",
+              "COSTLY",
+              "IMPOSSIBLE",
+              "UNDETERMINED"
+            ]
+          },
+          "how_to_reverse": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "VIABLE",
+              "DISCARD",
+              "NEEDS_OWNER",
+              "NEEDS_EVIDENCE"
+            ]
+          },
+          "failing_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rule_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "conditions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "statement",
+          "origin",
+          "rule_refs",
+          "finding_refs",
+          "verification_signal",
+          "evidence_status",
+          "receipt_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "INTEGRITY",
+              "PERFORMANCE",
+              "RETENTION",
+              "MIGRATION",
+              "METRIC"
+            ]
+          },
+          "statement": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "EXISTING_RULE",
+              "PROPOSED"
+            ]
+          },
+          "rule_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "finding_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "verification_signal": {
+            "type": "string"
+          },
+          "evidence_status": {
+            "type": "string",
+            "enum": [
+              "NOT_VERIFIED",
+              "VERIFIED"
+            ]
+          },
+          "receipt_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "contributions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "to",
+          "topic",
+          "fact",
+          "source_refs",
+          "skill_finding_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "fact": {
+            "type": "string"
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "skill_finding_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "owner_questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "question",
+          "why_owner",
+          "choices",
+          "recommendation",
+          "finding_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "why_owner": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "choice",
+                "consequence"
+              ],
+              "properties": {
+                "choice": {
+                  "type": "string"
+                },
+                "consequence": {
+                  "type": "string"
+                }
+              }
+            },
+            "minItems": 2
+          },
+          "recommendation": {
+            "type": "string"
+          },
+          "finding_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "fronts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "front",
+          "state",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "front": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "CLOSED",
+              "BLOCKED",
+              "NOT_APPLICABLE"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "skill_runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "skill_code",
+          "receipt_ref",
+          "result_status",
+          "used_for"
+        ],
+        "properties": {
+          "skill_code": {
+            "type": "string",
+            "enum": [
+              "DATA_IMPACT_REVIEW"
+            ]
+          },
+          "receipt_ref": {
+            "type": "string"
+          },
+          "result_status": {
+            "type": "string"
+          },
+          "used_for": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "manual_review": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "skill_code",
+          "reason",
+          "compared_refs",
+          "not_calculated"
+        ],
+        "properties": {
+          "skill_code": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "compared_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "not_calculated": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "disagreements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "topic",
+          "with_profile",
+          "this_position",
+          "other_position",
+          "source_refs",
+          "state",
+          "closing_refs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "with_profile": {
+            "type": "string"
+          },
+          "this_position": {
+            "type": "string"
+          },
+          "other_position": {
+            "type": "string"
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "CLOSED"
+            ]
+          },
+          "closing_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "exclusions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref",
+          "reason"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "evidence_map": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_ref",
+          "business",
+          "revision",
+          "state",
+          "quote",
+          "supports"
+        ],
+        "properties": {
+          "source_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "business": {
+            "type": "string",
+            "enum": [
+              "LF",
+              "SALY",
+              "SHARED"
+            ]
+          },
+          "revision": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "VIGENTE",
+              "PUBLICADA",
+              "CANDIDATO",
+              "CANDIDATA",
+              "VENCIDA",
+              "ESTRUCTURA",
+              "OBSERVADO",
+              "RECIBO"
+            ]
+          },
+          "quote": {
+            "type": "string"
+          },
+          "supports": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 2
+            },
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "handoffs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "to",
+          "needs"
+        ],
+        "properties": {
+          "to": {
+            "type": "string"
+          },
+          "needs": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

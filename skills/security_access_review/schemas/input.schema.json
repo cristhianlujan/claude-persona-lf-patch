@@ -1,0 +1,365 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SECURITY_ACCESS_REVIEW input",
+  "type": "object",
+  "required": [
+    "review_id",
+    "business",
+    "effect",
+    "signals",
+    "as_of",
+    "sources",
+    "readings"
+  ],
+  "properties": {
+    "review_id": {
+      "type": "string"
+    },
+    "business": {
+      "type": "string",
+      "enum": [
+        "LF",
+        "SALY"
+      ]
+    },
+    "effect": {
+      "type": "string",
+      "enum": [
+        "READ_ONLY"
+      ]
+    },
+    "as_of": {
+      "type": "string"
+    },
+    "fixture_note": {
+      "type": "string"
+    },
+    "dimensions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "values"
+        ]
+      },
+      "description": "Cada condición: values, y cleared_by con source_ref y quote si se conoce qué la hace desaparecer."
+    },
+    "derivations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source_ref",
+          "quote",
+          "when",
+          "then"
+        ],
+        "properties": {
+          "source_ref": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "when": {
+            "type": "object"
+          },
+          "then": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "ref",
+          "business",
+          "revision",
+          "status",
+          "valid_from",
+          "authority",
+          "statement"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "valid_from": {
+            "type": "string"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "authority": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "statement_is_excerpt": {
+            "type": "boolean"
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "not_compared_reason": {
+            "type": "string"
+          },
+          "business": {
+            "type": "string",
+            "enum": [
+              "LF",
+              "SALY",
+              "SHARED"
+            ]
+          }
+        }
+      }
+    },
+    "readings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "source_ref",
+          "quote",
+          "kind",
+          "decision",
+          "subjects"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source_ref": {
+            "type": "string"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CONTROL",
+              "ACCESS"
+            ]
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "REQUIRE",
+              "NOT_REQUIRE",
+              "ALLOW",
+              "DENY"
+            ]
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "control": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "when": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "moment",
+          "subject",
+          "control",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "control": {
+            "type": "string"
+          },
+          "state": {
+            "type": "object"
+          },
+          "adverse": {
+            "type": "boolean"
+          },
+          "moment": {
+            "type": "string",
+            "enum": [
+              "BEFORE_ACCESS",
+              "FIRST_USE",
+              "RECOGNIZED",
+              "STOLEN_OR_COMPROMISED",
+              "EXPIRED",
+              "REVOKED",
+              "PRIVILEGE_CHANGE",
+              "RECOVERY",
+              "CROSS_TENANT",
+              "DATA_EXIT",
+              "DIRECT_DATA_ACCESS",
+              "REPEATED_REQUEST",
+              "SELF_APPROVAL",
+              "DESTINATION_CHANGE",
+              "FORMER_USER",
+              "UNAUTHORIZED_ADJUSTMENT"
+            ]
+          }
+        }
+      }
+    },
+    "observed_access": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "resource",
+              "source_ref"
+            ],
+            "properties": {
+              "resource": {
+                "type": "string"
+              },
+              "source_ref": {
+                "type": "string"
+              },
+              "owner": {
+                "type": "string"
+              },
+              "rls": {
+                "type": "boolean"
+              },
+              "force_rls": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "subject",
+              "resource",
+              "action",
+              "source_ref"
+            ],
+            "properties": {
+              "subject": {
+                "type": "string"
+              },
+              "resource": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "source_ref": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "signals": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "enum": [
+          "AUTHENTICATION",
+          "SESSION",
+          "PERMISSIONS",
+          "PERSONAL_DATA",
+          "SECRETS",
+          "EXTERNAL_PROVIDER",
+          "TENANT_ISOLATION",
+          "MONEY_MOVEMENT"
+        ]
+      }
+    },
+    "moments_not_applicable": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "moment",
+          "reason"
+        ],
+        "properties": {
+          "moment": {
+            "type": "string",
+            "enum": [
+              "BEFORE_ACCESS",
+              "FIRST_USE",
+              "RECOGNIZED",
+              "STOLEN_OR_COMPROMISED",
+              "EXPIRED",
+              "REVOKED",
+              "PRIVILEGE_CHANGE",
+              "RECOVERY",
+              "CROSS_TENANT",
+              "DATA_EXIT",
+              "DIRECT_DATA_ACCESS",
+              "REPEATED_REQUEST",
+              "SELF_APPROVAL",
+              "DESTINATION_CHANGE",
+              "FORMER_USER",
+              "UNAUTHORIZED_ADJUSTMENT"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
