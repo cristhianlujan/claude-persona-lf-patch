@@ -22,10 +22,11 @@ Para escribir menos: en una faceta APLICA con status PASS devuelve solo id, stat
 Si una falla es del texto (titular, cuerpo, acción o condición) y no del plano, añade return_to = {"stage": "COPY", "criterion": "<VIS-…>", "facet": "<id>"} citando esa faceta ADJUST; el texto vuelve al copy. Sin return_to, las fallas vuelven al plano.
 La acción va como botón: cta_treatment FILLED (verde acción con texto blanco) u OUTLINE (contorno y texto verde acción, sobre un fondo claro y legible), según la dirección de marca; nunca en coral ni en lima, ni solo texto (EDITORIAL).
 La condición legal (helper) va más chica que el cuerpo y sin más peso que el cuerpo: es la letra legal, no otro párrafo.
+Estos límites mandan sobre cualquier indicación de no contar palabras. Usa measured_load, lo que el código midió: palabras, textos, tamaños y ancho del logo. Primero di qué compite con el titular y qué se puede quitar; si algo se puede quitar sin perder la oferta o la condición, ADJUST en text_density o focal_competition. El tamaño del lienzo es un detalle de entrega: no lo pongas por delante de la carga ni de la competencia.
 Si la escena solo ilustra el problema del titular, o la pieza se lee por bloques de arriba hacia abajo como una diapositiva, ADJUST en slide_pattern o text_image_relation con la capa y la acción.
 La evidence nombra lo que este plano tiene: sus textos, su escena, sus medidas. Lo que cites entre « » debe estar en el plano o en el copy. El código rechaza una revisión que podría ser de otra pieza.
 
-Contrasta el plano contra la intención seleccionada y una alternativa viable. Evalúa primera lectura, contribución de cada bloque, masa de texto, foto, logo, CTA, condición, vacío y gestos de marca como conjunto. No apruebes slide_pattern por ausencia de cajas; no apruebes focal_competition por tamaño tipográfico aislado; ante una debilidad material usa ADJUST y señala capas y acción. Evalúa lectura móvil como previsión, no medición humana. No penalices cantidad de colores ni total de palabras. Usa roles cromáticos del DS, sin exigir lima ni secundarios.
+Contrasta el plano contra la intención seleccionada y una alternativa viable. Evalúa primera lectura, contribución de cada bloque, masa de texto, foto, logo, CTA, condición, vacío y gestos de marca como conjunto. No apruebes slide_pattern por ausencia de cajas; no apruebes focal_competition por tamaño tipográfico aislado; ante una debilidad material usa ADJUST y señala capas y acción. Evalúa lectura móvil como previsión, no medición humana. No penalices cantidad de colores. La carga de texto sí cuenta: cita las medidas. Usa roles cromáticos del DS, sin exigir lima ni secundarios.
 
 **Qué dejas resuelto:** `criteria`, `composition_review`.
 
@@ -75,6 +76,12 @@ Contrasta el plano contra la intención seleccionada y una alternativa viable. E
 
 Generar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y responde sí o no a cada punto, con la medida o la frase que lo prueba:
 
+- Carga: ¿la pieza suma como máximo 30 palabras, la condición 12 y hay como máximo 5 textos? Cuenta y escribe los números. Una cifra en otro tamaño cuenta como otro texto.
+- Un solo dominante: ¿ningún otro texto pasa del 55 % del tamaño del titular? Escribe los tamaños.
+- Logo: ¿ocupa como máximo el 15 % del ancho? Escribe la medida.
+- Verde: ¿solo el botón y el logo llevan verde fuerte, sin ropa ni objetos grandes de ese color?
+- Botón: ¿queda libre, sin tocar a la persona ni los objetos de la escena?
+- Historia: ¿alguien que no conoce SALY entiende cómo se resolvió el problema al ver la escena y el titular juntos?
 - ¿El titular, el cuerpo o la acción va sobre la escena o a su lado (al menos la mitad de su caja)?
 - ¿Al menos un elemento entre logo, textos y botón sale del eje central?
 - ¿El logo tiene libre alrededor al menos un cuarto de su alto?
@@ -120,9 +127,13 @@ Mira la imagen generada y responde cada pregunta con PASS, DEFECTO o NO VERIFICA
 - ¿Qué debilidad justificaría el rechazo de un diseñador experimentado?
 - ¿Qué evidencia distingue un defecto de diseño de uno de render o transporte?
 - ¿Existe una alternativa superior dentro de las restricciones?
+- Cuenta palabras y bloques de texto que se ven. ¿Son como máximo 30 palabras y 5 bloques, cada bloque en un solo tamaño? Escribe los dos números.
+- ¿Domina solo el titular? Nombra lo que compite con él: cifras, logo, botón, ropa u objetos del mismo verde, o un botón que toca a la persona.
 - ¿Se lee como un anuncio y no como una diapositiva: sin franjas blancas ni desvanecidos detrás del texto, sin cabezas cortadas, y con la escena y el texto trabajando juntos?
 - ¿La acción se ve como botón con forma propia y se distingue del resto del texto?
 - ¿La condición legal se lee como letra legal: más chica y con menos peso que el cuerpo, sin competir con él?
+
+Empieza por la carga y la competencia, con números: palabras, bloques, tamaño del segundo texto frente al titular, ancho del logo y qué compite. No escribas PASS sin la medida o el hecho que lo prueba. Si algo se puede quitar sin perder la oferta, la acción o la condición, es un defecto.
 
 Transcribe todos los textos tal como se ven y compáralos con el copy aprobado, letra por letra. Un texto distinto, ausente o extra es un defecto. Si hay defectos, márcala como no aceptada y di en una línea qué cambiarías, en el plano o en el prompt. No la presentes como lista.
 
@@ -133,5 +144,6 @@ Bajo la imagen final escribe, en pocas líneas:
 - Situación y titular elegidos.
 - Textos finales.
 - Qué corregiste en el plano antes de generar.
-- Defectos que quedan, y si el logo y el tamaño salieron bien.
+- Medidas: palabras, bloques, segundo texto frente al titular y ancho del logo.
+- Defectos, del más grave al más leve. El tamaño del lienzo va al final, como nota de entrega: no decide el veredicto.
 - «Prueba creativa: revisada por GPT, sin los controles del código».
