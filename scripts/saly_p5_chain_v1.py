@@ -243,6 +243,11 @@ def _idea():
     return m
 
 
+def _cold():
+    import saly_p5_cold_read_v1 as m
+    return m
+
+
 def _sit():
     import saly_creative_situations_v1 as m
     return vars(m)
@@ -434,12 +439,21 @@ def replay(state):
                 t for t in a["exploration_response"]["territories"] if t["name"] == picked))
             _sit()["check_proportion"](row["art_response"], a["language_review_response"]["copy"])
             _sit()["check_decisions_are_about_this_plan"](row["art_response"], a["language_review_response"]["copy"])
+        cold = None
+        if state.get("cold_read"):
+            cp = _cold().cold_read_packet(row["art_response"], a["language_review_response"]["copy"],
+                                          _layout()["check_choice"](layout, row["art_response"])["boxes"]["focus"], seal)
+            if "cold_read_response" not in row:
+                require("review_response" not in row, "P5_COLD_READ_FIRST")
+                return {"stage": "COLD_READ", "attempt": i + 1, "request": cp}
+            cold = _cold().accept_cold_read(cp, row["cold_read_response"])
         if "review_response" not in row:
             pending = review_blueprint_cycle(art, strategy, identity, history, specialized=True)
             return {"stage": "SPECIALIZED_REVIEW", "attempt": i + 1,
                     "request": pending["payload"]["review_request"], **sit_extra("SPECIALIZED_REVIEW"),
                     **({"measured_load": _sit()["measured_load"](row["art_response"], a["language_review_response"]["copy"])}
                        if chosen is not None else {}),
+                    **({"cold_read": _cold().for_judge(cold, chosen["brief"]["objetivo"]["value"])} if cold else {}),
                     **({"layout_options": {"instruction": _layout()["REVIEW"], "chosen": row["art_response"]["layout_choice"]["chosen"],
                                            "options": [{k: o[k] for k in ("name", "boxes", "traits", "measures")}
                                                        for o in layout["payload"]["options"]]}} if layout is not None else {})}
@@ -447,6 +461,8 @@ def replay(state):
             _sit()["check_review_is_about_this_plan"](
                 row["review_response"], row["art_response"], a["language_review_response"]["copy"])
             _sit()["check_review_reads_the_measures"](row["review_response"], row["art_response"])
+        if cold:
+            _cold().check_review_hears_it(row["review_response"], cold)
         cycle = review_blueprint_cycle(art, strategy, identity, history, row["review_response"],
                                        specialized=True)
         state_name = cycle["payload"]["state"]
@@ -641,7 +657,7 @@ def start(text, *, recovery=False, flexible_copy=False, prior_families=None, sit
             from saly_creative_situations_v1 import BANK_PATH
             state["situation_bank_sha256"] = _read(BANK_PATH)[1]
             state["prior_layouts"] = _prior_layouts(prior_layouts)
-            state["idea_first"] = True
+            state["idea_first"] = state["cold_read"] = True
         chain_packet(state)
         return state
     require(client_code is None, "P5_CLIENT_NEEDS_OFFICIAL_SOURCES")
@@ -656,7 +672,7 @@ def start(text, *, recovery=False, flexible_copy=False, prior_families=None, sit
         from saly_creative_situations_v1 import BANK_PATH
         state["situation_bank_sha256"] = _read(BANK_PATH)[1]
         state["prior_layouts"] = _prior_layouts(prior_layouts)
-        state["idea_first"] = True
+        state["idea_first"] = state["cold_read"] = True
     if recovery or flexible_copy or prior_families is not None:
         state.update(copy_history=[], copy_correction=None)
     chain_packet(state)
@@ -703,6 +719,8 @@ def answer(state, response):
     elif stage == "ART_BLUEPRINT":
         trial["attempts"].append({"art_response": response})
         require(len(trial["attempts"]) <= BLUEPRINT_REVIEW_MAX_ATTEMPTS, "P5_ATTEMPT_LIMIT")
+    elif stage == "COLD_READ":
+        trial["attempts"][-1]["cold_read_response"] = deepcopy(response)
     elif stage == "SPECIALIZED_REVIEW":
         trial["attempts"][-1]["review_response"] = response
     elif stage == "LAYOUT_STUDY":

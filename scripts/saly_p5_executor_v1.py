@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import saly_p5_chain_v1 as chain  # noqa: E402
+from saly_p5_cold_read_v1 import GUIDANCE as COLD_READ_GUIDANCE, hide_author_reasons  # noqa: E402
 from saly_p5_idea_v1 import DEVICE as IDEA_DEVICE, GUIDANCE as IDEA_GUIDANCE  # noqa: E402
 
 RUN_SCHEMA = "LF_SALY_P5_RUN_REQUEST_V1"
@@ -442,6 +443,7 @@ NATIVE_CHAT_ROLES = {
     "ART_SELECTION_V3": "NATIVE_GPT_ART_DIRECTOR",
     "LAYOUT_STUDY": "NATIVE_GPT_ART_DIRECTOR",
     "ART_BLUEPRINT": "NATIVE_GPT_ART_DIRECTOR",
+    "COLD_READ": "NATIVE_GPT_COLD_READER",
     "SPECIALIZED_REVIEW": "NATIVE_GPT_VISUAL_JUDGE",
 }
 
@@ -458,6 +460,7 @@ CHAT_COGNITIVE_GUIDANCE = {
     "ART_SELECTION_V3": "Justifica la selección frente a la alternativa descartada en esos mismos ejes. Declara límites de historial; una estructura sin tarjetas no demuestra creatividad.",
     "LAYOUT_STUDY": "Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregúntate dónde caería el ojo sin textos; luego decide qué hacen los textos con esa mirada: la esperan, la guían o la contradicen a propósito. Prueba tamaños, recortes y vacíos distintos antes de escribir las cajas.",
     "ART_BLUEPRINT": "Compara escala relativa de titular, apoyo, CTA, firma, condición, foto y acentos; explica si el espacio negativo y la forma de marca sirven al concepto. Separa densidad verbal, visual y cromática. Los colores se seleccionan por función en el DS anclado: lima adicional preferente cuando aporta, no obligatorio ni reemplazo de verde oficial; secundarios según servicio. No impongas cuotas. Prueba negativa: una foto continua con logo, columna de texto, CTA y curva puede seguir pareciendo una diapositiva si los pesos compiten.",
+    "COLD_READ": COLD_READ_GUIDANCE,
     "SPECIALIZED_REVIEW": "Contrasta el plano contra la intención seleccionada y una alternativa viable. Evalúa primera lectura, contribución de cada bloque, masa de texto, foto, logo, CTA, condición, vacío y gestos de marca como conjunto. No apruebes slide_pattern por ausencia de cajas; no apruebes focal_competition por tamaño tipográfico aislado; ante una debilidad material usa ADJUST y señala capas y acción. Evalúa lectura móvil como previsión, no medición humana. No penalices cantidad de colores. La carga de texto sí cuenta: cita las medidas. Usa roles cromáticos del DS, sin exigir lima ni secundarios."
 }
 
@@ -650,7 +653,7 @@ def prepare_chat_delivery(session_id, state, trace, history, source_bytes, final
             pinned = row["creative_state"]
             checked = chain.replay(pinned)
             chain.require(checked["stage"] == "IMAGE_PROMPT" and pinned["schema"] == state["schema"] and pinned["schema"] in chain.COMPOSITION_STATES
-                          and all(pinned.get(k) == state.get(k) for k in ("request","sources","prior_families","copy_history","copy_correction","client_code","piece_kind","moment","prior_layouts","situation_response","idea_first","idea_response"))
+                          and all(pinned.get(k) == state.get(k) for k in ("request","sources","prior_families","copy_history","copy_correction","client_code","piece_kind","moment","prior_layouts","situation_response","idea_first","idea_response","cold_read"))
                           and pinned.get("situation_bank_sha256") == state.get("situation_bank_sha256")
                           and all(pinned["answers"][k] == state["answers"][k] for k in chain.ANSWER_KEYS[:3]),
                           "P5_CHAT_DELIVERY_CREATIVE_STATE_DRIFT")
@@ -807,7 +810,11 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                 event = {"stage":stage,"role":role,"request_sha256":request["sha256"],
                          "state":"CONSUMER_REQUESTED"}
                 trace.append(event)
-                consumer_packet=compact_transport(pending)
+                consumer_packet=compact_transport(hide_author_reasons(pending) if state.get("cold_read") else pending)
+                if stage == "COLD_READ":
+                    event.update(separate_context_requested=True, separate_context_attested=False)
+                if "hidden_author_reasons" in consumer_packet:
+                    event["hidden_author_reasons"]=list(consumer_packet["hidden_author_reasons"])
                 if "transport" in consumer_packet:
                     event["transport_saved_chars"]=consumer_packet["transport"]["saved_chars"]
                 if enhanced:

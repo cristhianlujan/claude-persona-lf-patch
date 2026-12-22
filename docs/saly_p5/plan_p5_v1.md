@@ -89,8 +89,8 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 | 7.1 Controles deterministas | 100% | `ECPRV` | situación, CTA, legal, sellos; plano tipo diapositiva detenido antes de la imagen; carga de texto, logo y segundo dominante medidos; proporción medida sobre todo el lienzo, márgenes, tamaño en celular y texto que cabe en su caja; distribuciones que se parecen entre sí o a las últimas 5 piezas | medio, objetivo, tamaños por medio |
 | 7.2 Juez creativo con modelo | 80% | `ECPR·` | 30 criterios, 50 s de 231 | solo criterios creativos |
 | 7.3 Calibración del juez | 60% | `ECP··` | el código rechaza una revisión que cita otra pieza o que no nombra este plano; calibrado con 3 casos | set mayor de piezas buenas y malas; corrida real |
-| 7.5 Juez del plano con el oficio usado | 60% | `ECP··` | solo en corridas con fuentes oficiales | corrida real |
-| 7.6 Revisión de estrategia y concepto | 0% | `·····` | el código exige ideas, titulares y recursos distintos, y que la estrategia no cambie la idea; nadie juzga todavía si la idea es buena | juez o control para la idea |
+| 7.5 Juez del plano con el oficio usado | 60% | `ECP··` | solo en corridas con fuentes oficiales; antes, una lectura en frío que solo ve la pieza (scripts/saly_p5_cold_read_v1.py) y que el juez no puede contradecir con un PASS | corrida real; que otra conversación haga la lectura |
+| 7.6 Revisión de estrategia y concepto | 0% | `·····` | el código exige ideas, titulares y recursos distintos, y que la estrategia no cambie la idea; nadie juzga todavía si la idea es buena; quien elige el territorio ya no recibe las razones del autor | juez o control para la idea |
 | 7.7 Comprobar que se usaron los datos del cliente | 60% | `ECP··` | el copy B2B debe nombrar al cliente | uso de más datos del cliente que el nombre |
 | 7.8 Comprobar cada dato contra la ficha | 60% | `ECP··` | cifras con fuente empresa deben estar en la ficha o el cliente; lo no numérico lo revisa el modelo | datos no numéricos |
 | 7.4 Extracción determinista desde fuente oficial | 0% | `·····` | ver inventario_fuentes_v1 | leer de tabla, nada en archivos ni código |

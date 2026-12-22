@@ -2159,7 +2159,7 @@ class P5RunTest(unittest.TestCase):
         out, rc = executor.run_native_chat_session(REQUEST, consume_stage=consume,
             generate_image=forbidden, judge_image=forbidden, stop_before_image=True, flexible_copy=False)
         self.assertEqual(rc, 0, (out.get("code"), out.get("terminal"), visited))
-        self.assertEqual(visited, [s for s in executor.NATIVE_CHAT_ROLES if s not in ("SITUATION", "IDEA", "LAYOUT_STUDY")])  # only on the opt-in situations route
+        self.assertEqual(visited, [s for s in executor.NATIVE_CHAT_ROLES if s not in ("SITUATION", "IDEA", "LAYOUT_STUDY", "COLD_READ")])  # only on the opt-in situations route
         self.assertEqual(out["status"], "IMAGE_PROMPT_READY")
         self.assertEqual(out["state"]["answers"]["copy_response"]["copy"], authored["COPY"]["copy"])
         self.assertFalse(out["dispatch_attested"])
@@ -2352,6 +2352,9 @@ class P5RunTest(unittest.TestCase):
         self.write_measures(a["SPECIALIZED_REVIEW"], art)
         self.study_layouts(a)
         self.idea_first(a)
+        a["COLD_READ"] = {"schema": "SALY_P5_COLD_READ_RESPONSE_V1", "offers": "Que me adelanten algo de lo que ya trabajé.",
+                          "for_me": "Sí, si mi empresa tiene ese convenio.", "next_step": "Tocaría el botón para pedirlo.",
+                          "seen_order": ["foto", "headline", "cta"], "looks_like": "ANUNCIO", "misreads": [], "remove": None}
         return a, texts
 
     @staticmethod
@@ -2627,9 +2630,25 @@ class P5RunTest(unittest.TestCase):
         """The model gets each large block once; the sealed request is rebuilt byte by byte."""
         from saly_p5_executor_v1 import run_native_chat_session, expand_transport
         a, _ = self.situation_fixture()
-        saved = {}
+        saved, hidden, states = {}, {}, []
+        real = run.replay
+        def watched(state):
+            states.append(copy.deepcopy(state)); return real(state)
+        self.addCleanup(setattr, run, "replay", real)
+        run.replay = watched
         def consume(pending):
             full = expand_transport(pending)["request"]
+            if "hidden_author_reasons" in pending:
+                # Reviewers: the only difference with the sealed request is the reasons it names as hidden.
+                hidden[pending["stage"]] = pending["hidden_author_reasons"]
+                self.assertNotEqual(run.seal(full["payload"]), full)
+                canonical = run.replay(json.loads(json.dumps(states[-1])))["request"]
+                for path in pending["hidden_author_reasons"]:
+                    node, source, keys = full["payload"], canonical["payload"], path.split("/")
+                    for key in keys[:-1]:
+                        key = int(key) if key.isdigit() else key
+                        node, source = node[key], source[key]
+                    node[keys[-1]] = source[keys[-1]]
             self.assertEqual(run.seal(full["payload"]), full)
             if "transport" in pending:
                 saved[pending["stage"]] = pending["transport"]["saved_chars"]
@@ -2639,6 +2658,7 @@ class P5RunTest(unittest.TestCase):
         self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
         self.assertEqual(set(saved), {"ART_EXPLORATION_V3", "ART_SELECTION_V3", "ART_BLUEPRINT"})
         self.assertGreater(min(saved.values()), 15000)
+        self.assertEqual(set(hidden), {"LANGUAGE_REVIEW", "ART_SELECTION_V3", "SPECIALIZED_REVIEW"})
         print("SALY_P5_COMPACT_TRANSPORT: PASS; SEALED_REQUEST_REBUILT; SAVED", sum(saved.values()))
 
     def test_review_of_another_piece_is_refused(self):
@@ -2791,7 +2811,7 @@ class P5RunTest(unittest.TestCase):
             back["answers"][key] = out["state"]["answers"][key]
         self.assertEqual(run.replay(back)["stage"], "LAYOUT_STUDY")
         # A run kept from before this stage replays without it.
-        old = copy.deepcopy(out["state"]); del old["prior_layouts"], old["answers"]["layout_response"], old["idea_first"], old["idea_response"]
+        old = copy.deepcopy(out["state"]); del old["prior_layouts"], old["answers"]["layout_response"], old["idea_first"], old["idea_response"], old["cold_read"]
         old["attempts"] = []
         self.assertEqual(run.replay(old)["stage"], "ART_BLUEPRINT")
         self.assertNotIn("layout_decision", run.replay(old)["request"]["payload"])
@@ -2841,6 +2861,45 @@ class P5RunTest(unittest.TestCase):
         old = copy.deepcopy(out["state"]); del old["idea_first"], old["idea_response"]
         self.assertEqual(run.replay(old)["stage"], "IMAGE_PROMPT")
         print("SALY_P5_IDEA_FIRST: PASS; REAL_ALTERNATIVES; CHOSEN_HEADLINE_IS_WRITTEN; TWO_DEVICES; NOT_THE_LAST_ONE")
+
+    def test_someone_who_knows_nothing_reads_it_first(self):
+        """Owner, 22/12/2026: the reviewer knew the author's reasons and approved the intention."""
+        from saly_p5_executor_v1 import run_native_chat_session
+        a, texts = self.situation_fixture()
+        def session(**change):
+            answers = copy.deepcopy(a); answers["COLD_READ"].update(change); seen = []
+            def consume(pending):
+                seen.append(pending)
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            out, rc = run_native_chat_session(REQUEST, consume_stage=consume, stop_before_image=True, situations=True)
+            return out, rc, {p["stage"]: p for p in seen}
+        out, rc, seen = session()
+        self.assertEqual((rc, out["status"]), (0, "IMAGE_PROMPT_READY"), out.get("code"))
+        # The reader sees the piece and nothing about it.
+        packet = json.dumps(seen["COLD_READ"], ensure_ascii=False)
+        for known in (REQUEST, a["STRATEGY"]["central_idea"], a["IDEA"]["why"], a["ART_BLUEPRINT"]["layout_choice"]["reason"]):
+            self.assertNotIn(known, packet)
+        self.assertIn(texts["body"], packet)
+        event = next(e for e in out["trace"] if e["stage"] == "COLD_READ")
+        self.assertEqual((event["separate_context_requested"], event["separate_context_attested"]), (True, False))
+        # The reviewers no longer get the author's praise; the sealed request keeps it.
+        self.assertNotIn(a["STRATEGY"]["rationale"], json.dumps(seen["ART_SELECTION_V3"], ensure_ascii=False))
+        for t in a["ART_EXPLORATION_V3"]["territories"]:
+            self.assertNotIn(t["benefit"], json.dumps(seen["ART_SELECTION_V3"], ensure_ascii=False))
+        self.assertEqual(seen["LANGUAGE_REVIEW"]["hidden_author_reasons"], ["promise"])
+        self.assertEqual(seen["SPECIALIZED_REVIEW"]["cold_read"]["offers"], a["COLD_READ"]["offers"])
+        # The judge cannot approve what the reader contradicts.
+        serious = [{"quote": texts["body"], "reading": "Me dan todo mi sueldo hoy.", "serious": True}]
+        for change, code in (({"looks_like": "DIAPOSITIVA"}, "COLD_READ_IGNORED:slide_pattern"),
+                             ({"seen_order": ["logo", "headline", "foto"]}, "COLD_READ_IGNORED:focal_competition:logo"),
+                             ({"misreads": serious}, "COLD_READ_IGNORED:first_read"),
+                             ({"misreads": [dict(serious[0], quote="No está en la pieza")]}, "COLD_READ_MISREADS"),
+                             ({"offers": texts["body"]}, "COLD_READ_COPIES_THE_PIECE"), ({"seen_order": ["foto"]}, "COLD_READ_SEEN_ORDER")):
+            out, rc, _ = session(**change)
+            self.assertEqual(rc, 1)
+            self.assertIn(code, out.get("code", ""))
+        self.assertEqual(session(misreads=[dict(serious[0], serious=False)])[1], 0)
+        print("SALY_P5_COLD_READ: PASS; ONLY_THE_PIECE; REASONS_HIDDEN; JUDGE_CANNOT_IGNORE_IT; SEPARATE_CONTEXT_NOT_ATTESTED")
 
     def test_brief_is_completed_and_declared(self):
         """Owner, 22/12/2026: complete what the request lacks, say what was assumed, ask only when the message is unclear."""

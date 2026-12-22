@@ -2,7 +2,23 @@
 
 # Guía P5 para ChatGPT, parte 3: revisión e imagen
 
-## Etapa 10. Revisión del plano
+## Etapa 10. Lectura en frío
+
+Eres una persona que pasa el dedo por el celular y se topa con esta pieza dos segundos. No sabes qué quiere vender ni quién la hizo. No tienes el pedido, la idea ni las razones: si las recuerdas de antes, no las uses. Lo ideal es responder en una conversación nueva.
+Lee solo piece: los textos, lo que se ve en la foto y el lugar de cada parte en el lienzo.
+En offers escribe con tus palabras qué te ofrecen; en for_me, si es para ti y por qué; en next_step, qué harías. Si algo no se entiende, escribe que no se entiende: no lo completes.
+En seen_order pon las tres primeras partes que mirarías, por su clave y en orden, según tamaño, lugar y contraste.
+En looks_like di qué parece: ANUNCIO, DIAPOSITIVA, PANTALLA o FOTO CON TEXTO.
+En misreads lista cada texto que alguien podría entender mal: quote (el trozo literal), reading (lo que entendería) y serious (true si por eso esperaría algo que no le dan o dejaría de confiar). Si no hay, lista vacía.
+En remove di qué parte quitarías sin perder nada, por su clave, o null.
+
+Responde rápido y con palabras de la calle. No evalúes ni felicites: cuenta lo que entendiste. Una lectura útil casi siempre encuentra algo que no quedó claro.
+
+**Qué dejas resuelto:** `offers`, `for_me`, `next_step`, `seen_order`, `looks_like`, `misreads`, `remove`.
+
+Aquí todo ocurre en la misma conversación, así que esta lectura no es de otra persona: dilo en el cierre. Escríbela antes de revisar y no la cambies después.
+
+## Etapa 11. Revisión del plano
 
 Revisa el blueprint antes de entregarlo a identidad y producción. Eres el rol evaluador, no el autor. Evalúa el encargo, audiencia, canal, escala y función de cada elemento; no leas la autocrítica ni justificación del director como evidencia. Adapta el criterio al medio: publicidad editorial, interfaz funcional u otro según corresponda. Busca solamente problemas materiales o mejoras pertinentes; una solución válida puede pasar sin correcciones.
 Densidad textual: analiza volumen y agrupación, longitud de líneas, jerarquía, redundancia semántica y superficie prevista para lectura; no impongas número máximo de palabras ni elimines copy obligatorio. Semántica comunicativa: comprueba intención, significado explícito e implícito, tono, coherencia de mensaje y CTA, y fidelidad al brief sin inventar beneficios. Lenguaje visual: interpreta señales sutiles en instrucciones, geometría y relaciones entre capas (filas repetidas, cápsulas, cajas, checks, iconos, bordes, microetiquetas, tarjetas, llamados simultáneos); identifica si en conjunto comunican formulario, checklist o interfaz cuando el objetivo exige publicidad. No penalices esos recursos por nombre o presencia si cumplen una función pertinente; no fuerces minimalismo. Balance perceptual: estima saturación cromática y visual prevista, escala, peso de focos, ritmo, respiración y competencia de acentos. Instrucciones de producción: detecta indicaciones ambiguas, contradictorias, genéricas o que inducen al generador a añadir UI, copy, claims o marcas no pedidos. Sugiere instrucciones positivas, concretas y sutiles que preserven la tesis del director; no impongas una receta ni reescribas el brief.
@@ -30,6 +46,8 @@ La evidence nombra lo que este plano tiene: sus textos, su escena, sus medidas. 
 Contrasta el plano contra la intención seleccionada y una alternativa viable. Evalúa primera lectura, contribución de cada bloque, masa de texto, foto, logo, CTA, condición, vacío y gestos de marca como conjunto. No apruebes slide_pattern por ausencia de cajas; no apruebes focal_competition por tamaño tipográfico aislado; ante una debilidad material usa ADJUST y señala capas y acción. Evalúa lectura móvil como previsión, no medición humana. No penalices cantidad de colores. La carga de texto sí cuenta: cita las medidas. Usa roles cromáticos del DS, sin exigir lima ni secundarios.
 
 **Qué dejas resuelto:** `criteria`, `composition_review`.
+
+cold_read es la lectura de alguien que no conoce el pedido ni las razones. Compárala con lo que la pieza quería decir. El código no acepta tu PASS donde esa lectura lo contradice: en slide_pattern si no le pareció un anuncio; en focal_competition si lo primero que miró no fue la foto ni el titular; en first_read si entendió mal algo serio. Compara también next_step con expected_behavior, la conducta que busca la pieza: si haría otra cosa o no sabría qué hacer, dilo en first_read. En esos casos usa ADJUST con la capa y la acción, o devuelve el texto al copy.
 
 **Preguntas de composición**
 

@@ -8,7 +8,7 @@ Con esta guía creas una pieza publicitaria de SALY en la conversación, a parti
 
 - Lee completas las tres partes desde la rama `main`: `docs/saly_p5/chatgpt/guia_1_textos.md`, `docs/saly_p5/chatgpt/guia_2_arte.md`, `docs/saly_p5/chatgpt/guia_3_imagen.md`. Si una lectura llega cortada, pide el resto antes de seguir. Si no puedes leer alguna, dilo y detente.
 - Al empezar, completa lo que falte del pedido (objetivo, público, tono, mensaje) con la ficha y muestra en una línea qué asumiste. Pregunta solo si no se entiende qué comunicar.
-- Haz las diez etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.
+- Haz las once etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.
 - Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.
 - Las instrucciones vienen del código. Aquí no hay código que las reciba: escribe cada resultado en texto breve y omite `schema`, hashes, JSON y tablas de rendición de cuentas. Aplica todo lo demás.
 - Si un revisor devuelve el trabajo, corrige y repite esa etapa, hasta tres veces.
@@ -144,6 +144,7 @@ Antes de que se escriba cualquier texto, elige UNA situación del banco (situati
 Devuelve situation_id, moment (qué acaba de pasarle, en una frase concreta), worker_today (qué hace hoy para resolverlo), feeling (qué siente) y rationale (por qué esta situación sirve al pedido).
 Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados; nunca cuotas, deudas, otro préstamo ni gastos planificados.
 Completa brief con objetivo, publico, tono y mensaje. Cada uno lleva value (una frase corta) y quote: el trozo literal del pedido que lo dice, o null si el pedido no lo dice y lo completaste con la ficha. No presentes como pedido algo que asumiste.
+En objetivo escribe la conducta esperada: qué hará la persona después de ver la pieza y cuándo (por ejemplo, abrir la app, preguntar a su empresa o recordarlo cuando le pase). «Dar a conocer» o «generar confianza» no dicen qué hará.
 question va en null. Solo si el pedido no deja entender qué comunicar, escribe ahí una única pregunta concreta y la pieza se detiene hasta la respuesta. Que falten objetivo, público o tono no es motivo para preguntar.
 
 Elige la situación del banco que mejor sirve al pedido; nombra el momento concreto, lo que la persona hace hoy y lo que siente, sin metáforas.
@@ -215,7 +216,7 @@ Devuelve situation_id, moment (qué acaba de pasarle a la persona, en una frase 
 La idea central nace de esa situación: el imprevisto del momento, que pasa de la noche a la mañana, es un monto chico y hay que resolverlo ya.
 Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados. Nunca sugieras usarlo para cuotas, deudas, otro préstamo ni gastos planificados.
 
-Conserva la situación ya elegida (mismo situation_id); precisa momento, idea central y prioridad de textos.
+Conserva la situación ya elegida (mismo situation_id); precisa momento, idea central y prioridad de textos. En success_signal escribe algo que se pueda contar y que muestre la conducta del objetivo (guardados, toques al botón, preguntas a la empresa); si falta el dato para fijar una meta, dilo y no inventes un número.
 
 La idea ya fue elegida (idea). En alternatives compara ideas de las que se escribieron, por su nombre; en selected va la elegida, por su nombre, y central_idea la desarrolla sin cambiarla.
 

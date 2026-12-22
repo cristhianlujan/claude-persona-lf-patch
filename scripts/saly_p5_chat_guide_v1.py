@@ -27,7 +27,7 @@ FILES = ("guia_1_textos.md", "guia_2_arte.md", "guia_3_imagen.md")
 LOGO = "assets/saly/logo_primary_transparent_asset9.png"
 PRICE = "PIEZA_DE_PRECIO"
 STAGES = ("SITUATION", "IDEA", "COPY", "LANGUAGE_REVIEW", "STRATEGY", "ART_EXPLORATION_V3", "ART_SELECTION_V3",
-          "LAYOUT_STUDY", "ART_BLUEPRINT", "SPECIALIZED_REVIEW")
+          "LAYOUT_STUDY", "ART_BLUEPRINT", "COLD_READ", "SPECIALIZED_REVIEW")
 # Request fields the guide carries, and those that belong to one run or only bind it.
 STATIC = {"instruction", "slots", "kinds", "verdicts", "response_fields", "company", "situation_bank", "identity",
           "knowledge", "anti_pattern_ai", "advertising_direction", "atlas_dimensions", "atlas_always_pertinent",
@@ -39,7 +39,8 @@ DYNAMIC = {"schema", "role", "brand", "channel", "dimensions", "canvas", "order"
            "blueprint_sha256", "message_priority", "medium", "concept", "direction", "backdrop_role", "layers", "lenses",
            "attempt_context", "required_current_criteria", "future_facet_criteria", "facet_fields", "source_refs",
            "declared_source_use", "composition_check", "composition_plan", "territory", "recent_layouts", "layout_decision",
-           "situation", "bank_row", "recent_ideas"}
+           "situation", "bank_row", "recent_ideas",
+           "piece", "separate_context_requested", "separate_context_attested"}
 TRAIT_NAMES = {"focus_at": "foco", "text_at": "textos", "headline_shape": "titular en", "edge": "apoyo en borde", "order": "orden",
                "groups": "grupos de texto:", "family": "tipo"}
 BINDING = {"schema", "request_sha256"}
@@ -185,7 +186,7 @@ def build():
             + ". Si una lectura llega cortada, pide el resto antes de seguir. Si no puedes leer alguna, dilo y detente.",
             "Al empezar, completa lo que falte del pedido (objetivo, público, tono, mensaje) con la ficha y muestra en una línea qué "
             "asumiste. Pregunta solo si no se entiende qué comunicar.",
-            "Haz las diez etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.",
+            "Haz las once etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.",
             "Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.",
             "Las instrucciones vienen del código. Aquí no hay código que las reciba: escribe cada resultado en texto breve y "
             "omite `schema`, hashes, JSON y tablas de rendición de cuentas. Aplica todo lo demás.",
@@ -232,7 +233,11 @@ def build():
         "Sigue con la parte 3: `" + FOLDER + FILES[2] + "`."]) + "\n"
     three = notice + "\n\n".join([
         "# Guía P5 para ChatGPT, parte 3: revisión e imagen",
-        _stage(10, "Revisión del plano", seen["SPECIALIZED_REVIEW"], [
+        _stage(10, "Lectura en frío", seen["COLD_READ"], [
+            "Aquí todo ocurre en la misma conversación, así que esta lectura no es de otra persona: dilo en el cierre. Escríbela antes de "
+            "revisar y no la cambies después."]),
+        _stage(11, "Revisión del plano", seen["SPECIALIZED_REVIEW"], [
+            seen["SPECIALIZED_REVIEW"]["cold_read"]["instruction"],
             "**Preguntas de composición**\n\n" + _bullets(p["SPECIALIZED_REVIEW"]["composition_questions"].values()),
             "**Rúbrica**\n\n" + _rubric(p["SPECIALIZED_REVIEW"])]),
         "## Puerta antes de generar\n\nGenerar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y responde "
