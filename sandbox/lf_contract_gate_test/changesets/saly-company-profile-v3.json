@@ -1,0 +1,8 @@
+{
+  "solution_ref": "saly-company-profile-v3",
+  "paths": {
+    "sandbox/lf_contract_gate_test/changesets/saly-company-profile-v3.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20261222010000_lf_saly_company_profile_v3.sql": "MIGRATION",
+    "supabase/tests/saly_company_profile_v3_rollback.sql": "RUNTIME_TESTING"
+  }
+}
