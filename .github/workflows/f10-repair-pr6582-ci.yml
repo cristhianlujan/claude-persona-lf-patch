@@ -37,7 +37,16 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install --disable-pip-version-check jsonschema==4.26.0
-      - name: Compare exact revisions with the 6547 cases
+      - name: Compose sandbox and patch in a temporary CI copy
+        run: |
+          set -euo pipefail
+          profile=profiles/systemic_root_cause_repair_lf
+          mkdir -p ci-combined/profiles
+          cp -R "ci-sandbox/$profile" ci-combined/profiles/
+          git diff --no-index --relative -- "ci-base/$profile" "ci-candidate/$profile" >changes.diff || test "$?" = 1
+          git apply -C1 -p2 --directory=ci-combined changes.diff
+          test "$(grep -c '^diff --git ' changes.diff)" = 6
+      - name: Measure temporary composite only
         run: |
           python -B - <<'PY'
           import json, sys, importlib.util
@@ -58,14 +67,14 @@ jobs:
                       'SANDBOX-CONSTRUCTION-001': 'RUN-SANDBOX-CONSTRUCTION-001-CANDIDATE-48333572682'}
           failures = []
           summary = {}
-          for side in ('base', 'candidate', 'sandbox'):
+          for side in ('combined',):
               folder = Path('ci-' + side) / 'profiles' / slug
               sha = meter.tree_sha256(folder)
               spec = importlib.util.spec_from_file_location('validator_' + side, folder / 'validators/runtime_validate.py')
               validator = importlib.util.module_from_spec(spec)
               spec.loader.exec_module(validator)
               schema = Draft7Validator(json.loads((folder / 'schemas/output.schema.json').read_text()))
-              ids = ['SANDBOX-CONSTRUCTION-001'] if side == 'sandbox' else group + ['WEB-001']
+              ids = ['SANDBOX-CONSTRUCTION-001'] if side == 'sandbox' else group + ['WEB-001', 'SANDBOX-CONSTRUCTION-001']
               rows = []
               for cid in ids:
                   rid = controls.get(cid, cid + '-c30fae84a48e')
@@ -79,6 +88,10 @@ jobs:
                       failures.append([side, cid, 'SCHEMA_VALIDATOR_MISMATCH'])
                   rows.append(dict(case_id=cid, run_id=side+'-'+cid, profile_tree_sha256=sha, attestation='NONE',
                                    output=output, validator=result))
+                  record = dict(rows[-1], schema_version='PROFILE_OPERATIONAL_RUN_V1', profile_slug=slug,
+                                output_sha256=meter.canonical_sha256(output), conditions='Isolated composite CI replay only')
+                  record['validator']['mode_schema_valid'] = valid
+                  (root / slug / 'runs' / (record['run_id']+'.json')).write_text(json.dumps(record))
                   print(side, cid, source['output_sha256'], result['valid'], valid, result.get('blocking_codes', [])[:8])
               measured = meter.measure({k: cases[k] for k in ids}, rows, sha)
               for cid, entry in measured.items():
@@ -94,10 +107,13 @@ jobs:
                   failures.append([side, 'TREE_CHANGED'])
           print('CI_REPAIR_6582=' + json.dumps(summary,sort_keys=True))
           print('FAILURES=' + json.dumps(failures))
-          sys.exit(int(bool(failures)))
+          import compare_s26_profile_evolution_v1 as proof
+          result = proof.compare(Path('ci-base'),slug,Path('ci-base/profiles')/slug,folder)
+          print('COMPOSITE_CI_ONLY',result['technical_validation'],result['verdict'],result['blocking_codes'], result['technical_failed_dimensions'],result['proof_sha256'])
+          print('COMPOSITE_SCOPE',result['operational'].get('scope_expansion'))
+          sys.exit(int(bool(failures) or result['technical_validation'] != 'PASS'))
           PY
-      - name: Run existing profile suites
-        if: always()
+      - name: Verify both suites in the temporary copy
         run: |
-          python -B ci-candidate/profiles/systemic_root_cause_repair_lf/evals/v04_transversal_closure_cases.py
-          python -B ci-sandbox/profiles/systemic_root_cause_repair_lf/evals/sandbox_construction_cases.py
+          python -B ci-combined/profiles/systemic_root_cause_repair_lf/evals/v04_transversal_closure_cases.py
+          python -B ci-combined/profiles/systemic_root_cause_repair_lf/evals/sandbox_construction_cases.py
