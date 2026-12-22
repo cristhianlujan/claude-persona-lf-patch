@@ -5,6 +5,12 @@ DECLARE
   item record;
   current_doc jsonb;
   wanted jsonb;
+  -- El catálogo reducido de PG17 no reproduce #6449. Las bases íntegras
+  -- fijadas abajo permiten construir v2 desde cero únicamente sin runtime.
+  empty_catalog boolean := to_regclass('supabase_migrations.schema_migrations') IS NULL
+    AND to_regprocedure('public.lf_profile_execution_trust_validation_v2(text,text,jsonb)') IS NULL
+    AND NOT EXISTS (SELECT FROM plataforma.config_global WHERE scope='NUCLEO'
+      AND config_key IN ('DELIVERABLE_REQUIRED:PERFIL-QUALITY-PACK','DELIVERABLE_REQUIRED:PERFIL-UI-ARCHITECT'));
   failures text[] := '{}';
 BEGIN
   FOR item IN SELECT * FROM (VALUES
@@ -50,6 +56,9 @@ BEGIN
       WHERE scope='NUCLEO' AND config_key=item.k AND value_type='JSON'
         AND value_status='REAL' AND valid_from<=now()
       ORDER BY valid_from DESC LIMIT 1;
+    IF empty_catalog AND current_doc IS NULL THEN
+      current_doc := item.base_doc;
+    END IF;
     IF EXISTS (SELECT FROM plataforma.config_global WHERE scope='NUCLEO'
         AND config_key=item.k AND valid_from>now())
       OR (current_doc IS DISTINCT FROM item.base_doc AND current_doc IS DISTINCT FROM wanted)
