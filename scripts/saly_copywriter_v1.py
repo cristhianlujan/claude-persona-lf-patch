@@ -7,7 +7,7 @@ mechanical claim guards. It does not judge semantic truth, render or approve.
 """
 import hashlib
 import re
-from copy import deepcopy
+from saly_json_copy_v1 import deepcopy
 
 from saly_creative_contract_v4 import require, canonical
 from saly_company_profile_v1 import check_context, commercial_figure
