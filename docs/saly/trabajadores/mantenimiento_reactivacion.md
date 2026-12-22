@@ -1,6 +1,8 @@
 # SALY · Trabajadores · Mantenimiento y reactivación
 
-Borrador de análisis del 22/12/2026. Pendiente de PERFIL-PROCESS-ARCHITECT, G05 y juicio del mismo contexto. Sin cambios operativos.
+Procesos SALY · 11/11 COMPLETED · EXEC-PROFILE-GATE2-798950ACD09D493C5772EF03 · [entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6626) → [proceso y G05](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6627) → [juicio en contexto](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6628).
+
+Huella del candidato `edfad30ecda4a12f780f7c75a81b6c4a01122280c44077bf4c62c49546d1f6e2`. Sin ejecución de casos de negocio ni promoción.
 
 ## AS-IS y fuentes
 
@@ -23,6 +25,20 @@ Contraste en repo con [vectores CMO](../../../sandbox/lf_contract_gate_test/nucl
 Seleccionar vínculo → comparar cambios → conservar DNI. Para reactivar, comprobar RRHH, elegibilidad y resolución de rechazo. MAKER requiere CHECKER, CHECKER autoaprueba su solicitud. Tras término contractual exigir nuevo onboarding aplicable, contrato, autorización de descuento y firma. Preservar cierre anterior.
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
+
+### Recorrido evaluado
+
+| Origen | Condición | Destino |
+|---|---|---|
+| START | Recibir solicitud con contexto disponible | CONTRASTAR |
+| CONTRASTAR | Evaluar incluso datos faltantes, conflictos y autoridad | DECIDIR |
+| DECIDIR | Sin motivos de rechazo. Edición permitida sin cambio de DNI ni situación | EDITAR |
+| EDITAR | Resultado conforme a la ruta EDITAR | APROBADO |
+| DECIDIR | Sin motivos de rechazo. Vínculo de baja con todas las evidencias ONB-013 a 016 y 031 y autorización acreditada | REACTIVAR |
+| REACTIVAR | Resultado conforme a la ruta REACTIVAR | APROBADO |
+| DECIDIR | Cualquier incumplimiento, conflicto no resuelto o caso indefinido. Rechazar el cambio de situación y dirigir a Activar sin levantar bloqueos. | RECHAZADO |
+
+Los nodos describen actividades. Solo APROBADO y RECHAZADO son resultados de registro.
 
 ## Candidata para R2 · SALY-TRA-002
 
@@ -93,7 +109,7 @@ Por diseñar o localizar en el inventario B2B — Ficha editable con DNI protegi
 
 Alcance de edición en baja. Ejemplo: corregir correo de un extrabajador sin reactivarlo. Mientras esté indefinido aplica rechazo con motivos.
 
-## Autoauditoría y aprendizaje pendiente de EKB
+## Autoauditoría y aprendizaje para EKB
 
 - Error a evitar — atribuir ejecución a una referencia de diseño. Corregir contrastando versión, estado y evidencia de consumo.
 - Práctica — conservar las versiones citadas al evaluar mantenimiento y reactivación y separar la evidencia actual del proceso propuesto.
