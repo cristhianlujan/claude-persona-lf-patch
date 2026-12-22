@@ -2312,7 +2312,12 @@ class P5RunTest(unittest.TestCase):
             "moment": "Se acabó el balón de gas con la olla ya puesta en la hornilla.",
             "worker_today": "Llama a un familiar para que le preste algo hasta el pago.",
             "feeling": "Apuro y algo de vergüenza de tener que pedir.",
-            "rationale": "Imprevisto del día, monto chico y hay que resolverlo ya."}
+            "rationale": "Imprevisto del día, monto chico y hay que resolverlo ya.",
+            "brief": {"objetivo": {"value": "Que sepan que pueden pedir su adelanto", "quote": "que sepan que pueden pedir"},
+                      "publico": {"value": "Trabajadores con convenio", "quote": "trabajadores de empresas con convenio"},
+                      "tono": {"value": "Cercano y claro", "quote": None},
+                      "mensaje": {"value": "Pide parte de tu sueldo ya trabajado", "quote": "parte de su sueldo ya trabajado"}},
+            "question": None}
         for row in art["layers"]:
             if row["kind"] == "generated":
                 row["resource"] += " Detrás se ve el balón de gas recién conectado y la hornilla encendida."
@@ -2644,6 +2649,34 @@ class P5RunTest(unittest.TestCase):
         side["layers"] = [l for l in side["layers"] if l["kind"] != "generated"]
         check_ad_layout(side, territory)
         print("SALY_P5_SLIDE_GATE: PASS; REJECTED_PIECE_STOPPED; NO_IMAGE_SPENT; SIDE_AND_TYPE_ALLOWED")
+
+    def test_brief_is_completed_and_declared(self):
+        """Owner, 22/12/2026: complete what the request lacks, say what was assumed, ask only when the message is unclear."""
+        from saly_p5_executor_v1 import run_native_chat_session
+        a, _ = self.situation_fixture()
+        def session(change=lambda s: None):
+            answers = copy.deepcopy(a); change(answers["SITUATION"]); seen = []
+            def consume(pending):
+                seen.append(pending)
+                r = copy.deepcopy(answers[pending["stage"]]); r["request_sha256"] = pending["request"]["sha256"]; return r
+            out, rc = run_native_chat_session(REQUEST, consume_stage=consume, stop_before_image=True, situations=True)
+            return out, rc, seen
+        out, rc, seen = session()
+        self.assertEqual((rc, out["status"], out["assumed"]), (0, "IMAGE_PROMPT_READY", {"tono": "Cercano y claro"}))
+        self.assertEqual(seen[1]["situation_context"]["payload"]["brief"]["tono"], "Cercano y claro")
+        # An assumption cannot be passed off as the person's words.
+        out, rc, _ = session(lambda s: s["brief"]["tono"].update(quote="tono cercano"))
+        self.assertEqual((rc, out["code"]), (1, "SIT_BRIEF_QUOTE_NOT_IN_REQUEST:tono"))
+        out, rc, _ = session(lambda s: s["brief"].pop("publico"))
+        self.assertEqual((rc, out["code"]), (1, "SIT_BRIEF_FIELDS"))
+        # A question is refused when the message is in the request, and stops the piece when it is not.
+        ask = "¿Qué quieres comunicar en esta pieza?"
+        out, rc, _ = session(lambda s: s.update(question=ask))
+        self.assertEqual((rc, out["code"]), (1, "SIT_BRIEF_QUESTION_NOT_NEEDED"))
+        def unclear(s):
+            s["brief"]["mensaje"]["quote"] = None; s["question"] = ask
+        out, rc, seen = session(unclear)
+        self.assertEqual((rc, out["status"], out["question"], len(seen)), (1, "NEEDS_ANSWER", ask, 1))
 
     def test_loaded_piece_stops_before_the_image(self):
         """The loaded piece the owner refused on 22/12/2026 (37 words, big figure, big logo, green apron)."""
@@ -3105,7 +3138,11 @@ class P5RunTest(unittest.TestCase):
         self.assertNotIn("commercial",packet["identity"]["company"]); self.assertNotIn("piece_kind",plain)
         self.assertNotIn("company.commercial",packet["copy_request"]["payload"]["instruction"])
         with self.assertRaisesRegex(ValueError,"COPY_UNSUPPORTED_FIGURE"): at_review(shown)
-        for kind in official.PIECE_KINDS:
+        # Owner, 22/12/2026: a "cheapest" piece keeps the claim but shows no amount; only a request for the amount does.
+        with self.assertRaisesRegex(ValueError,"COPY_UNSUPPORTED_FIGURE"): at_review(shown,piece_kind="CONCEPTO_MAS_BARATOS")
+        cheap=run.replay(at_review("Somos la comisión más baja.",piece_kind="CONCEPTO_MAS_BARATOS"))["request"]["payload"]["company"]["commercial"]
+        self.assertEqual((cheap["commission_display"],cheap["claims"]),(None,["Somos la comisión más baja."]))
+        for kind in ("PIEZA_DE_PRECIO",):
             s=at_review(shown,piece_kind=kind)
             pending=run.replay(s); self.assertEqual(pending["stage"],"LANGUAGE_REVIEW")
             com=pending["request"]["payload"]["company"]["commercial"]
