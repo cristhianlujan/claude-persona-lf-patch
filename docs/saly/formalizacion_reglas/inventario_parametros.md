@@ -196,7 +196,20 @@ Cada hecho expresa una anomalía. Si es falso continúa el resto de controles. S
 
 ## Vacíos para el dueño
 
-- ¿Quién responde por las claves sin vínculo? Ejemplo TESORERIA.MAX_REAPERTURAS figura sin dueño aunque TES-096 la usa.
+### Designación pendiente de 27 dueños funcionales por clave
+
+Son 27 claves sin dueño registrado en nucleo_parametros, no necesariamente 27 personas. Las tres versiones históricas se cuentan una sola vez con su clave. Para cada par indicar área responsable y acción de edición autorizada. Ejemplo concreto, TES-096 consume TESORERIA.MAX_REAPERTURAS. El permiso de reabrir un abono no acredita permiso para cambiar el límite.
+
+|Ámbito|Claves|Identificadores sin dueño|
+|---|---:|---|
+|CREATIVE_FACTORY|4|LEASE_SECONDS, MAX_ATTEMPTS, QUEUE_MAX, QUEUE_TIMEOUT_SECONDS|
+|CREATIVE_FACTORY_LF|2|EXECUTION_WINDOW_SECONDS, PROMPT_SEAL_AGENT_REFS|
+|CREATIVE_FACTORY_SALY|1|FROZEN_ORDER_IDS|
+|NUCLEO|6|AMBITOS_BACKEND, AMBITOS_PANTALLA, EFECTOS_CONDUCTA, EFECTOS_DEFINICION, LITERALES_PERMITIDOS, PLAZO_IMPLEMENTACION_DIAS|
+|NUCLEO_EVAL|12|DIAS_FRESCURA, FAMILIAS_SIEMPRE_MANUAL, FRESCURA_VENCIDA, PESO_CALIDAD, PESO_FRESCURA, PESO_JUICIO, PESO_PROFUNDIDAD, PESO_SEMANTICA, TIPOS_SIEMPRE_MANUAL, UMBRAL_AUTO, UMBRAL_DIMENSION, UMBRAL_MANUAL|
+|TESORERIA|2|MAX_REAPERTURAS, RETENCION_EVIDENCIA_ANIOS|
+
+### Otras decisiones
 - ¿Quién puede editar por acción? Ejemplo PRODUCTO figura como dueño de OTP_LENGTH, sin editor individual demostrado.
 - ¿Qué ámbito agrupa parámetros transversales? Ejemplo CREATIVE_FACTORY_LF aparece en el inventario SALY, sin habilitar su consumo comercial.
 
