@@ -2,7 +2,7 @@
 The packets guide decisions before rendering; they do not award a quality score.
 The native chat reads actual source images and returns concrete composition decisions.
 """
-from copy import deepcopy
+from saly_json_copy_v1 import deepcopy
 from saly_creative_contract_v4 import require, canonical
 
 DIRECTOR="""Primero identifica la decisión que debe tomar el usuario. Organiza los elementos por relación funcional, no por el orden de una lista de componentes. Distingue información de contexto, decisión y acción. Antes de fijar posiciones, plantea dos estructuras realmente distintas: qué elemento cambia de protagonismo, qué grupos se acercan/separan, cómo cambia el recorrido y qué coste tiene cada opción. Elige según el objetivo, no por parecido con una pantalla de referencia. Usa el espacio para expresar relaciones; no para llenar por llenar. No cambies textos, estado, identidad, dispositivo ni restricciones. Una referencia enseña una relación, no autoriza copiar su contenido. PRODUCTION conserva receta, componentes y restricciones solicitadas; EXPLORE compone desde los requisitos, no desde un Home completo. Elabora una decisión concreta que el motor pueda ejecutar y señala la limitación del motor si no permite una alternativa válida."""
