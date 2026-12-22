@@ -1,6 +1,8 @@
 # SALY · Trabajadores · Alta individual
 
-Borrador de análisis del 22/12/2026. Pendiente de PERFIL-PROCESS-ARCHITECT, G05 y juicio del mismo contexto. Sin cambios operativos.
+Procesos SALY · 11/11 COMPLETED · EXEC-PROFILE-GATE2-251644C47A118835EA0925F5 · [entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6616) → [proceso y G05](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6622) → [juicio en contexto](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6625).
+
+Huella del candidato `2e663b3c67fe7186518535c8d1dc832869291bcead852b9267fd8cb68e4f2af0`. Sin ejecución de casos de negocio ni promoción.
 
 ## AS-IS y fuentes
 
@@ -22,6 +24,20 @@ Contraste en repo con [vectores CMO](../../../sandbox/lf_contract_gate_test/nucl
 Identificar empresa y documento → distinguir nuevo, activo o baja → validar datos y evidencia → registrar alta nueva o derivar reactivación acreditada. Activo existente se atiende en mantenimiento.
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
+
+### Recorrido evaluado
+
+| Origen | Condición | Destino |
+|---|---|---|
+| START | Recibir solicitud con contexto disponible | CONTRASTAR |
+| CONTRASTAR | Evaluar incluso datos faltantes, conflictos y autoridad | DECIDIR |
+| DECIDIR | Sin motivos de rechazo. Identidad nueva elegible, datos completos y autorización acreditada | ALTA |
+| ALTA | Resultado conforme a la ruta ALTA | APROBADO |
+| DECIDIR | Sin motivos de rechazo. Vínculo de baja con todas las evidencias ONB-013 a 016 y 031 y autorización acreditada | REACTIVAR |
+| REACTIVAR | Resultado conforme a la ruta REACTIVAR | APROBADO |
+| DECIDIR | Cualquier incumplimiento, conflicto no resuelto o caso indefinido. Rechazar y usar mantenimiento o reactivación según la situación previa. | RECHAZADO |
+
+Los nodos describen actividades. Solo APROBADO y RECHAZADO son resultados de registro.
 
 ## Candidata para R2 · SALY-TRA-001
 
@@ -102,7 +118,7 @@ Campos del formulario individual. Ejemplo: extranjero sin CCI, obligatorio en CM
 
 Fuentes por recuperar — texto primario de CONF-02 y HOME-D07. Ejemplos de impacto: validación de contacto en alta y visibilidad del inicio tras baja. No se atribuyen decisiones sin evidencia.
 
-## Autoauditoría y aprendizaje pendiente de EKB
+## Autoauditoría y aprendizaje para EKB
 
 - Incidente de transporte — intento inicial de clonación local fallido. La ruta nativa exige usar directamente el conector GitHub. Se recuperó la fuente por conector sin reintentar Git local.
 - Error a evitar — atribuir ejecución a una referencia de diseño. Corregir contrastando versión, estado y evidencia de consumo.
