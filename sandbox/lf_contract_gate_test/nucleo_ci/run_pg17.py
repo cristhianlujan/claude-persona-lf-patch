@@ -525,7 +525,12 @@ def replay_paths(relevant):
     if any(path.endswith(("/d06_live_pg17.py", "/d06_live_validation_pg17.sql")) for path in relevant):
         source, = MIG.glob("*_lf_d06_live_validation_v1.sql")
         paths[source.name] = source
-    recorded_replay = any(path.endswith("_lf_d07_recorded_step_recovery_v1.sql") for path in relevant)
+    # Pair the isolated failure port with the existing real claim/return campaign.
+    recorded_replay = any(path.endswith(("_lf_d07_recorded_step_recovery_v1.sql",
+                                         "_lf_profile_skill_scope_v1.sql")) for path in paths)
+    if recorded_replay:
+        recovery, = MIG.glob("*_lf_d07_recorded_step_recovery_v1.sql")
+        paths[recovery.name] = recovery
     occurrence_replay = any(path.endswith(("_lf_d06_recorder_occurrence_v1.sql", "/d06_recorder_shadow_pg17.py")) for path in relevant)
     if occurrence_replay:
         source, = MIG.glob("*_lf_d06_recorder_occurrence_v1.sql")

@@ -14,7 +14,7 @@ El selector opera sobre la ejecución del perfil. El tipo del objetivo procede d
 | Tipo fuera del contrato | SKIPPED | Conservar recibo. Sin invocación ni ticket. |
 | OBSERVATION, WARNING o FINDING con blocking=false y sin código bloqueante | Observación | Continuar con evidencia. |
 | Fallo técnico o resultado incierto | BLOCKED | En GATE2 OIDC bajo registrador ENFORCED, leer D06 y reclamar la orden D07 exacta. Reparar y revalidar el mismo paso con el presupuesto original. Fuera del ámbito autorizado se devuelve bloqueo sin fabricar orden. |
-| BUSINESS_DECISION_REQUIRED o HUMAN_DECISION_REQUIRED | WAIT / ESPERAR | Formular owner_question al dueño. Reconsultar el mismo sujeto. El plazo usa el último progreso y max_idle de la política vigente. Al vencer leer la escalada del juez de plazos. Sin política, restaurarla antes de continuar. |
+| BUSINESS_DECISION_REQUIRED o HUMAN_DECISION_REQUIRED | HUMAN_DECISION_REQUIRED / ESPERAR | El consumidor OIDC conserva owner_question en profile-native-continuation.json. Formular la pregunta al dueño sin volcar el contexto en los logs. Reconsultar el mismo sujeto. El plazo usa el último progreso y max_idle de la política vigente. Al vencer leer la escalada del juez de plazos. Sin política, restaurarla antes de continuar. |
 
 ## Verificación y ciclo de vida
 

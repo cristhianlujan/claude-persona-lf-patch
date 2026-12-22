@@ -42,9 +42,9 @@ BEGIN
      AND (p.operation_code IS NULL OR p.operation_code=e.operation_code)
      AND (p.applies_to_started_after IS NULL OR e.started_at>=p.applies_to_started_after)
    ORDER BY (p.operation_code IS NULL),(p.lane IS NULL) LIMIT 1;
-   RETURN material||jsonb_build_object('owner_question',coalesce(nullif(p_result->>'question',''),
+   RETURN material||jsonb_build_object('owner_question',coalesce(nullif(p_result->>'question',''),nullif(p_result#>>'{input_governance,question}',''),
      format('¿Qué decisión de negocio autorizas para %s en %s (%s)?',p_skill,p_id,coalesce(code,st))),
-     'status',CASE WHEN deadline>clock_timestamp() THEN 'WAIT' ELSE 'BLOCKED' END,
+     'status',CASE WHEN deadline>clock_timestamp() THEN 'HUMAN_DECISION_REQUIRED' ELSE 'BLOCKED' END,
      'decision',CASE WHEN deadline>clock_timestamp() THEN 'ESPERAR' ELSE 'BLOCK' END,
      'blocking_code',CASE WHEN deadline IS NULL THEN 'DEADLINE_POLICY_MISSING'
         WHEN deadline<=clock_timestamp() THEN 'OWNER_DECISION_EXPIRED' ELSE 'OWNER_DECISION_REQUIRED' END,
@@ -763,7 +763,7 @@ BEGIN
   -- Reconcile a semantic choice made after Step40 was persisted, before Step50.
   -- The old Step40 PASS is never rewritten. The new receipt is append-only.
   v_late:=public.lf_profile_skill_reconcile_late_v1(p_execution_id);
-  IF v_late->>'status' IN ('SKILL_RUNTIME_REQUIRED','WAIT') OR v_late ? 'd07_step_recovery' OR v_late ? 'owner_question' THEN RETURN v_late; END IF;
+  IF v_late->>'status' IN ('SKILL_RUNTIME_REQUIRED','HUMAN_DECISION_REQUIRED') OR v_late ? 'd07_step_recovery' OR v_late ? 'owner_question' THEN RETURN v_late; END IF;
   IF v_late->>'status'<>'READY' THEN
     RETURN jsonb_build_object('status','BLOCKED',
       'blocking_code',coalesce(v_late->>'blocking_code','SKILL_LATE_RECONCILIATION_INVALID'),

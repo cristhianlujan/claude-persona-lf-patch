@@ -74,7 +74,7 @@ BEGIN
  PERFORM set_config('test.scope','{"target_type":"DOC"}',true);
  PERFORM set_config('test.skill','{"status":"BUSINESS_DECISION_REQUIRED","question":"¿Qué tope aplica?"}',true);
  r:=pg_temp.drive();
- IF r->>'status' IS DISTINCT FROM 'WAIT' OR EXISTS(SELECT FROM lf_operation_execution_steps WHERE step_id='input_validate') THEN f:=array_append(f,'owner bridge'); END IF;
+ IF r->>'status' IS DISTINCT FROM 'HUMAN_DECISION_REQUIRED' OR EXISTS(SELECT FROM lf_operation_execution_steps WHERE step_id='input_validate') THEN f:=array_append(f,'owner bridge'); END IF;
  PERFORM set_config('test.skill','{"status":"FAILED","blocking_code":"SOURCE_DRIFT"}',true);
  r:=pg_temp.drive();
  IF (r->>'outcome'='BLOCKED' AND r#>>'{d07_step_recovery,order,step_id}'='input_validate' AND r#>>'{d07_step_recovery,order,state}'='OFFERED' AND r#>>'{d07_step_recovery,order,execution_id}'='run') IS NOT TRUE THEN f:=array_append(f,'repair '||r::text); END IF;

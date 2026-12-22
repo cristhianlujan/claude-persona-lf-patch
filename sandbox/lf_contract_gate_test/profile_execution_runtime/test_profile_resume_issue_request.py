@@ -13,6 +13,22 @@ valid_gate2 = runpy.run_path(str(Path(__file__).with_name("test_lf_profile_begin
 
 
 class NativeProfileIssueRequestTest(unittest.TestCase):
+    def test_owner_decision_checkpoint_preserves_subject_without_logging_question(self):
+        with patch.dict(os.environ, self.env, clear=True):
+            record = runpy.run_path(str(SCRIPT), run_name="owner_wait")["record_incomplete_continuation"]
+        wait = dict(step_id="input_validate", skill_code="S", owner_question="¿Qué tope aplica?",
+                    until="2026-12-22T00:00:00Z", decision="ESPERAR",
+                    next_action="ASK_OWNER_AND_RECONSULT_SAME_SUBJECT", private_payload="discard")
+        with patch.object(Path, "cwd", return_value=Path(self.tmp.name)), patch("builtins.print") as log:
+            self.assertEqual(1, record("run", "P", "HUMAN_DECISION_REQUIRED", "skill_selection",
+                                       "OWNER_BUSINESS_DECISION", owner_wait=wait))
+            receipt = json.loads((Path(self.tmp.name) / "profile-native-continuation.json").read_text())
+            self.assertEqual(("run", "input_validate", wait["until"], wait["owner_question"]),
+                             tuple(receipt[k] for k in ("execution_id", "step_id", "until", "owner_question")))
+            self.assertFalse(receipt["last_run_completed"])
+            self.assertNotIn("private_payload", receipt)
+            self.assertNotIn(wait["owner_question"], str(log.call_args))
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
