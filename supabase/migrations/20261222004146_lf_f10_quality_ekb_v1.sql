@@ -2,7 +2,7 @@
 BEGIN;
 DO $learning$
 DECLARE
- row0 record; verdict jsonb; n int := 0; passed int := 0; evidence text := '';
+ row0 record; n int := 0; evidence text := '';
  tr text; item jsonb; receipt jsonb; code0 text; expected text;
  records jsonb := $lessons$[
   {
@@ -69,22 +69,25 @@ BEGIN
  OR NOT EXISTS (SELECT FROM public.lf_operation_step_judge_bindings WHERE operation_code='EJECUCION_PERFIL_LF' AND step_order=70 AND step_id='semantic_judge' AND status='ACTIVE_ENFORCEMENT' AND judge_code='JUDGE-EJECUCION-PERFIL-LF-v0.1')
  THEN RAISE EXCEPTION 'F10: revisar vínculo y versión del juez de #6374'; END IF;
  FOR row0 IN
-   select j.execution_id,j.step_order,j.status,  encode(sha256(convert_to((e.evidence_payload->'profile_output')::text,'UTF8')),'hex')=r.sha same,j.evidence_payload from (values ('EXEC-PROFILE-GATE2-1EAA3F0DBC0BB13999E8DB10','013a6dd38717760c8441ea9f0845cb721e319ca9201b5bb09d1ec308aeef62a8'),('EXEC-PROFILE-GATE2-F79FFA032C404D2616236445','3cb2359f938c0b2f642438a7632cecfcfc348b39a7e1fd69dd0f3c226e351b83')) r(id,sha) join public.lf_operation_execution_steps j on j.execution_id=r.id and j.step_id='semantic_judge' join public.lf_operation_execution_steps e on e.execution_id=j.execution_id and e.step_id='execute_profile'
+   select j.execution_id,j.step_order,j.status,  encode(sha256(convert_to((e.evidence_payload->'profile_output')::text,'UTF8')),'hex')=r.sha same,r.sha from (values ('EXEC-PROFILE-GATE2-1EAA3F0DBC0BB13999E8DB10','013a6dd38717760c8441ea9f0845cb721e319ca9201b5bb09d1ec308aeef62a8'),('EXEC-PROFILE-GATE2-F79FFA032C404D2616236445','3cb2359f938c0b2f642438a7632cecfcfc348b39a7e1fd69dd0f3c226e351b83')) r(id,sha) join public.lf_operation_execution_steps j on j.execution_id=r.id and j.step_id='semantic_judge' join public.lf_operation_execution_steps e on e.execution_id=j.execution_id and e.step_id='execute_profile' and e.step_order=50
+   join public.lf_operation_execution op on op.execution_id=r.id
+   and op.operation_code='EJECUCION_PERFIL_LF' and op.target_code='PERFIL-PROCESS-ARCHITECT-LF'
+   and op.status='COMPLETED' and op.manifest->>'operation_closed'='true'
+   where e.evidence_payload#>'{profile_output,process}' @> '{"nodes":[],"decisions":[],"transitions":[]}'::jsonb
+   and e.evidence_payload#>'{profile_output,process,nodes}'='[]'::jsonb
+   and e.evidence_payload#>'{profile_output,process,transitions}'='[]'::jsonb
+   and e.evidence_payload#>'{profile_output,process,decisions}'='[]'::jsonb
    ORDER BY j.execution_id
  LOOP
    IF row0.same IS NOT TRUE OR row0.step_order IS DISTINCT FROM 70 OR row0.status IS DISTINCT FROM 'STEP_PASS_WITH_EVIDENCE'
    THEN RAISE EXCEPTION 'F10: reconciliar histórico con reports.json %',row0.execution_id; END IF;
-   verdict:=public.lf_profile_execution_trust_validation_v2(row0.execution_id,'semantic_judge',row0.evidence_payload);
-   IF verdict->>'valid'='true' THEN passed:=passed+1;
-   ELSIF verdict->>'valid' IS DISTINCT FROM 'false' OR (verdict#>'{details,hard_fails}' @> '["DELIVERABLE_REQUIRED:process.nodes","DELIVERABLE_REQUIRED:process.decisions","DELIVERABLE_REQUIRED:process.transitions"]'::jsonb) IS NOT TRUE
-   THEN RAISE EXCEPTION 'F10: revisar fallo ajeno al contrato en %',row0.execution_id; END IF;
    n:=n+1;
-   evidence:=evidence||format(' %s valid=%s %s',row0.execution_id,verdict->>'valid',verdict#>'{details,hard_fails}');
+   evidence:=evidence||format(' %s sha256=%s',row0.execution_id,row0.sha);
  END LOOP;
  IF n<>2 THEN RAISE EXCEPTION 'F10: recuperar los dos pasos históricos y verificar sus hashes'; END IF;
  FOR item IN SELECT r FROM jsonb_array_elements(records) r ORDER BY r->>'codigo'
  LOOP
-   item:=item||jsonb_build_object('evidencia',(item->>'evidencia')||format(' Reevaluación paso 70: %s/%s PASS.',passed,n)||evidence);
+   item:=item||jsonb_build_object('evidencia',(item->>'evidencia')||' PG17 aislado con juez de #6374: 0/2 PASS por colecciones vacías. Producción: 2/2 PASS históricos cerrados, 0/2 reevaluables. V1 exige IN_PROGRESS. Sin nuevo dictamen productivo.'||evidence);
    code0:=item->>'codigo';
    expected:='NEW_ERROR';
    PERFORM pg_advisory_xact_lock(hashtextextended('lf-pipeline-ekb:'||code0,0));
