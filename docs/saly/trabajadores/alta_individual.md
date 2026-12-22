@@ -6,7 +6,7 @@ Huella del candidato `2e663b3c67fe7186518535c8d1dc832869291bcead852b9267fd8cb68e
 
 ## AS-IS y fuentes
 
-CMO-007/009 describen plantillas masivas. No hay evidencia de obligatoriedad equivalente en alta individual. [Antecedente #6329](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6329) cita CONF-02 junto con otras fuentes para identidad, exclusividad y corrección de DNI. Sin texto primario aislado de CONF-02. No trasladar estados intermedios del antecedente ni asumir que el máximo de correo B2C aplica a B2B.
+La decisión posterior del dueño alinea alta con carga masiva según el contraste de este paquete. [Antecedente #6329](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6329) cita CONF-02 junto con otras fuentes para identidad, exclusividad y corrección de DNI. Sin texto primario aislado de CONF-02. No trasladar estados intermedios del antecedente ni asumir que el máximo de correo B2C aplica a B2B.
 
 Lectura de saly.nucleo_regla_versiones por código y versión. Reutilizar estas referencias sin recrearlas.
 
@@ -106,7 +106,23 @@ Fragmento catalogo para proponer en saly, con versión inicial 0 y hash nulo. R2
 
 Por diseñar o localizar en el inventario B2B — Formulario de alta con coincidencia y resumen de motivos. Sin edición web.
 
-Campos del formulario individual. Ejemplo: extranjero sin CCI, obligatorio en CMO-009 solo para la plantilla masiva. Mientras esté indefinido aplica rechazo con motivos.
+La paridad de campos queda resuelta con #6617. Falta verificar la ventana configurada. Ejemplo: ante confirmación de CHECKER a las 49 horas no asumir un vencimiento de 48 horas sin configuración acreditada.
+
+## Contraste de alta individual con carga masiva
+
+Decisión del dueño del 22/12, 03:12 Lima. Alta individual comparte campos y CHECKER con la [carga revisada en #6617](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/635fac22/docs/saly/frente_1/Carga.md). El [catálogo CMO](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/635fac22/docs/saly/frente_1/CMO.csv) distingue versiones candidatas y revisiones. Esta precisión es posterior al recibo de Procesos citado arriba.
+
+| Punto | Diferencia detectada | Criterio común para alta |
+|---|---|---|
+| Identidad | El paquete original dejaba abierta la equivalencia del formulario. | Usar CMO-007/009 v2 propuestas y CMO-008. Nacional solo DNI. Para extranjeros y excepciones aplicar catálogo de documentos y esquema de empresa. Distinguir contacto inicial y validado. |
+| Datos bancarios | CMO-009 v1 pedía banco, cuenta y CCI al extranjero. | Excluir los tres en ambos canales. Los recoge Onboarding. No rechazar alta por ausencia de CCI. |
+| Base económica | La plantilla histórica sugería columnas fijas. | Porcentaje general requiere sueldo. El individual agrega porcentaje. Monto fijo general no pide dato adicional, el individual exige monto. En porcentaje con tope, pedir máximo solo si el tope es individual. Sin columnas por curva. |
+| Autorización | ONB-014/015 solo describen reactivación. | Para alta nueva, MAKER sin CHECKER requiere CHECKER de la empresa. Si el preparador tiene CHECKER confirma expresamente dentro de ventana y se registran dos eventos. No extender la autoaprobación de reactivación al alta. |
+| Impacto | El resultado de registro se podía confundir con el permiso para aplicar. | APROBADO o RECHAZADO con todos los motivos. Sellar solo cambios efectivos. Rechazo de solicitud con motivo y confirmación, o caducidad, dejan el vínculo intacto. Revalidar exclusividad antes de aplicar. |
+
+La diferencia de canal se limita a capturar una ficha en vez de subir un archivo. No trasladar controles de sublotes, duplicidad entre filas ni descargas de Excel. Una identidad activa en la misma empresa se deriva a mantenimiento sin duplicarla. Una baja que exige reactivación sigue ONB por separado.
+
+**Pruebas propuestas** · Repetir la misma ficha por ambos canales. Extranjero elegible sin CCI debe pasar el control bancario. Con S/ 3000, 20 % y tope individual S/ 450, el límite es S/ 450. Con MAKER y sin confirmación del CHECKER no hay impacto. Con CHECKER preparador y confirmación dentro de ventana deben existir dos eventos. Si falta sueldo exigible y el correo es inválido, entregar ambas correcciones.
 
 ## Vacíos agrupados del frente
 
