@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""SALY P5 guide for ChatGPT: the owner writes one phrase and GPT reads these files from main.
+
+A chat that reads the repository through its GitHub connection cannot run the P5 library, so the
+guide carries what the library would hand to each role: instructions, company profile, identity,
+situation bank, art knowledge and judges. Every rule and datum is copied from the real stage
+requests (`packets`), never retyped; `check` fails if the committed files are out of date.
+
+The chain only builds a later request after the earlier answers, so the walk uses the synthetic
+answers of the chain's own tests. Fields that depend on those answers are listed in DYNAMIC and
+never copied; a field that is in neither list stops the build.
+
+  python3 scripts/saly_p5_chat_guide_v1.py write | check
+"""
+from copy import deepcopy
+import json
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import saly_p5_chain_v1 as chain  # noqa: E402
+
+FOLDER = "docs/saly_p5/chatgpt/"
+FILES = ("guia_1_textos.md", "guia_2_arte.md", "guia_3_imagen.md")
+LOGO = "assets/saly/logo_primary_transparent_asset9.png"
+PRICE = "PIEZA_DE_PRECIO"
+STAGES = ("SITUATION", "COPY", "LANGUAGE_REVIEW", "STRATEGY", "ART_EXPLORATION_V3", "ART_SELECTION_V3",
+          "ART_BLUEPRINT", "SPECIALIZED_REVIEW")
+# Request fields the guide carries, and those that belong to one run or only bind it.
+STATIC = {"instruction", "slots", "kinds", "verdicts", "response_fields", "company", "situation_bank", "identity",
+          "knowledge", "anti_pattern_ai", "advertising_direction", "atlas_dimensions", "atlas_always_pertinent",
+          "composition_policy", "territory_fields", "criteria", "direction_fields", "layer_fields", "text_layout_fields",
+          "layer_kinds", "cta_treatment_contract", "composition_questions", "specialization"}
+DYNAMIC = {"schema", "role", "brand", "channel", "dimensions", "canvas", "order", "effect_authority", "promise", "copy",
+           "findings", "claims_source_check", "brief", "art_direction", "strategy", "exploration", "concept_decision",
+           "artistic_vision_fields", "producer_projection_contract", "skill_accounting_contract", "phase",
+           "blueprint_sha256", "message_priority", "medium", "concept", "direction", "backdrop_role", "layers", "lenses",
+           "attempt_context", "required_current_criteria", "future_facet_criteria", "facet_fields", "source_refs",
+           "declared_source_use", "composition_check", "composition_plan"}
+BINDING = {"schema", "request_sha256"}
+
+
+def packets():
+    """Every stage request of one official situations run of a pricing piece."""
+    import saly_p5_executor_v1 as executor
+    from test_saly_p5_chain_v1 import P5RunTest
+    answers, _ = P5RunTest("test_request_is_the_only_input").situation_fixture()
+    shown = chain.official_order("Pieza", piece_kind=PRICE)[0]["commercial_context"]["commission_display"]
+    for stage in ("COPY", "LANGUAGE_REVIEW"):
+        answers[stage]["copy"]["body"] = "Pide parte de tu sueldo ya trabajado. Comisión " + shown + "."
+    seen = {}
+
+    def consume(pending):
+        seen[pending["stage"]] = pending
+        response = deepcopy(answers[pending["stage"]])
+        response["request_sha256"] = pending["request"]["sha256"]
+        return response
+
+    out, code = executor.run_native_chat_session("Pieza", consume_stage=consume, stop_before_image=True,
+                                                 situations=True, piece_kind=PRICE)
+    chain.require(code == 0 and tuple(seen) == STAGES, "P5_CHAT_GUIDE_WALK:" + str(out.get("code")))
+    for stage, pending in seen.items():
+        unknown = set(pending["request"]["payload"]) - STATIC - DYNAMIC
+        chain.require(not unknown, "P5_CHAT_GUIDE_UNKNOWN_FIELD:" + stage + ":" + ",".join(sorted(unknown)))
+    return seen
+
+
+def _bullets(rows):
+    return "\n".join("- " + r for r in rows)
+
+
+def _names(values):
+    return ", ".join("`" + v + "`" for v in values)
+
+
+def _stage(number, title, pending, extra=()):
+    p = pending["request"]["payload"]
+    parts = [f"## Etapa {number}. {title}", p["instruction"]]
+    context = pending.get("situation_context") or pending.get("output_compaction")
+    if context:
+        parts.append(context["payload"]["instruction"])
+    parts.append(pending["cognitive_context"]["payload"]["instruction"])
+    parts.append("**Qué dejas resuelto:** " + _names(f for f in p["response_fields"] if f not in BINDING) + ".")
+    return "\n\n".join([*parts, *extra])
+
+
+def _company(profile):
+    out = []
+    for field, rows in profile["fields"].items():
+        out.append(f"**{field}**\n\n" + _bullets(r["statement"] for r in rows))
+    out.append("**Pendiente: no lo afirmes**\n\n" + _bullets(p["question"] for p in profile["pending"]))
+    return "\n\n".join(out)
+
+
+def _bank(bank):
+    return "\n\n".join([
+        "**Principio del producto.** " + bank["product_principle"],
+        _bullets(f"`{s['id']}` ({s['kind']}) {s['name']}. Momento: {s['moment']} Hoy: {s['today']}" for s in bank["situations"]),
+        "**Escala de calidad**\n\n" + _bullets(f"{q['level']}. `{q['code']}`: {q['meaning']}" for q in bank["quality_scale"]),
+        "**Excluidas**\n\n" + _bullets(f"{e['name']}: {e['reason']}" for e in bank["excluded"]),
+        "**Clichés que no pueden ser el foco:** " + "; ".join(c["label"] for c in bank["category_cliches"]) + ".",
+        "**Usos que no se mencionan:** " + " ".join(g["reason"] for g in bank["brand_guard"])])
+
+
+def _commercial(snapshot):
+    from saly_p5_official_sources_v1 import commercial_context
+    price = commercial_context(snapshot, PRICE, None)
+    moments = [m for m in snapshot["sources"]["commercial"]["value"]["moments"]
+               if m["level"] == "MERCADO" and m["code"] != "ADQUISICION_B2B"]
+    return "\n\n".join([
+        "Decide primero si el pedido trata del precio, de cuánto cuesta o de ser los más baratos.",
+        _bullets([
+            f"**Si trata de eso**, el copy muestra la comisión tal cual: «{price['commission_display']}». Ningún otro monto. "
+            "Puede usar: " + " ".join("«" + c + "»" for c in price["claims"]),
+            "**Si no**, el copy no muestra ningún monto de comisión ni usa esa frase, y lo que las etapas dicen de "
+            "`company.commercial` no aplica.",
+            "Si el pedido nombra un momento de campaña, sirve a su propósito: "
+            + " ".join(f"{m['name']}: {m['purpose']}" for m in moments)])])
+
+
+def _identity(identity):
+    rules = []
+    for color, rule in identity["campaign_rules"].items():
+        rules.append(f"**{color} {rule['hex']}.** {rule['rule_text']}\n\n" + _bullets(
+            ["Permitido: " + "; ".join(rule["allowed_usage"]) + ".", "Bloqueado: " + "; ".join(rule["blocked_usage"]) + "."]))
+    direction = identity["art_direction"]["direction"]
+    return "\n\n".join([
+        "**Colores por rol:** " + ", ".join(f"`{k}` {v}" for k, v in identity["colors"].items()) + ".",
+        "**Fondos admitidos:** " + _names(identity["art_direction"]["backdrop_roles"]) + ".",
+        "**El botón nunca usa:** " + _names(identity["constraints"]["cta_blocked_roles"]) + ".",
+        f"**Tipografía:** {identity['font_family']}, pesos {', '.join(map(str, identity['font_weights']))}.",
+        *rules,
+        "**Dirección publicitaria**\n\n" + _bullets(direction[k] for k in ("composition", "photography", "color", "freedom")),
+        f"**Logo oficial:** `{LOGO}`. No lo redibujes, deformes ni cambies de color."])
+
+
+def _knowledge(p):
+    ad = p["advertising_direction"]["guidance"]["facets"]
+    return "\n\n".join([
+        "### Dimensiones del atlas\n\n" + "; ".join(f"`{d['id']}` {d['name']}" for d in p["atlas_dimensions"]) + ".",
+        "### Facetas publicitarias\n\n" + _bullets(f"`{f['id']}`: {f['knowledge']}" for f in ad),
+        "### Señales de imagen genérica de IA\n\n" + _bullets(
+            f"`{s['id']}` {s['signal']}: {s['interpretation']}" for s in p["anti_pattern_ai"]["guidance"]["signals"]),
+        "### Familias de composición\n\n" + _bullets(
+            f"`{k}`: {v}" for k, v in p["composition_policy"]["family_definition"].items()),
+        "### Fuentes de oficio\n\nSon conocimiento, no plantillas ni contratos.",
+        *(f"#### {s['id']}\n\n{s['text'].strip()}" for s in p["knowledge"]["sources"])])
+
+
+def _rubric(p):
+    return _bullets(f"`{c['id']}` {c['name']}. Bien: {c['pattern']} Mal: {c['antipattern']}"
+                    for c in p["specialization"]["rubric"]["criteria"])
+
+
+def build():
+    """file name -> text; the same sources always give the same bytes."""
+    from saly_language_review_v1 import prohibited_terms
+    from saly_p5_official_sources_v1 import load
+    from saly_p5_executor_v1 import _qa_questions
+    seen = packets()
+    p = {k: v["request"]["payload"] for k, v in seen.items()}
+    snapshot, _ = load()
+    company = p["COPY"]["company"]
+    terms = [t for _, t in prohibited_terms(company)]
+    layers = p["ART_BLUEPRINT"]
+    notice = ("<!-- Archivo generado por scripts/saly_p5_chat_guide_v1.py. No editar a mano. -->\n\n")
+    one = notice + "\n\n".join([
+        "# Guía P5 para ChatGPT, parte 1: reglas y textos",
+        "Con esta guía creas una pieza publicitaria de SALY en la conversación, a partir de una frase. "
+        "La persona solo escribe el pedido.",
+        "## Cómo trabajar\n\n" + _bullets([
+            "Lee completas las tres partes desde la rama `main`: " + ", ".join("`" + FOLDER + f + "`" for f in FILES)
+            + ". Si una lectura llega cortada, pide el resto antes de seguir. Si no puedes leer alguna, dilo y detente.",
+            "Haz las ocho etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.",
+            "Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.",
+            "Las instrucciones vienen del código. Aquí no hay código que las reciba: escribe cada resultado en texto breve y "
+            "omite `schema`, hashes, JSON y tablas de rendición de cuentas. Aplica todo lo demás.",
+            "Si un revisor devuelve el trabajo, corrige y repite esa etapa, hasta tres veces.",
+            "En la conversación muestra una línea por etapa con la decisión tomada. Al final entrega la imagen y el cierre de la parte 3.",
+            "No digas que la pieza pasó los controles del código, porque aquí no se ejecutan. No publiques ni guardes nada fuera del chat."]),
+        "## Precio y momento de la pieza", _commercial(snapshot),
+        "## Ficha de empresa", _company(company["profile"]),
+        "**Frases y nombres que no pueden aparecer en la pieza:** " + ", ".join("«" + t + "»" for t in terms) + ".",
+        "## Banco de situaciones", _bank(p["SITUATION"]["situation_bank"]),
+        _stage(1, "Situación", seen["SITUATION"]),
+        _stage(2, "Copy", seen["COPY"], ["**Espacios de texto**\n\n" + _bullets(
+            f"`{k}`: {v['role']} Máximo {v['max_chars']} caracteres. {'Obligatorio.' if v['required'] else 'Opcional.'}"
+            for k, v in p["COPY"]["slots"].items())]),
+        _stage(3, "Revisión de lenguaje", seen["LANGUAGE_REVIEW"]),
+        _stage(4, "Estrategia", seen["STRATEGY"]),
+        "Sigue con la parte 2: `" + FOLDER + FILES[1] + "`."]) + "\n"
+    two = notice + "\n\n".join([
+        "# Guía P5 para ChatGPT, parte 2: arte",
+        "Lienzo: 1080 × 1350 px, vertical 4:5, para redes sociales.",
+        "## Identidad", _identity(p["ART_EXPLORATION_V3"]["identity"]),
+        "## Conocimiento de arte", _knowledge(p["ART_EXPLORATION_V3"]),
+        _stage(5, "Exploración de arte", seen["ART_EXPLORATION_V3"],
+               ["**Cada territorio define:** " + _names(p["ART_EXPLORATION_V3"]["territory_fields"]) + "."]),
+        _stage(6, "Selección", seen["ART_SELECTION_V3"]),
+        _stage(7, "Plano", seen["ART_BLUEPRINT"], [
+            "**Cada capa define:** " + _names(layers["layer_fields"]) + ". Tipos: " + _names(layers["layer_kinds"])
+            + ". Texto: " + _names(layers["text_layout_fields"]) + "."]),
+        "Sigue con la parte 3: `" + FOLDER + FILES[2] + "`."]) + "\n"
+    three = notice + "\n\n".join([
+        "# Guía P5 para ChatGPT, parte 3: revisión e imagen",
+        _stage(8, "Revisión del plano", seen["SPECIALIZED_REVIEW"], [
+            "**Preguntas de composición**\n\n" + _bullets(p["SPECIALIZED_REVIEW"]["composition_questions"].values()),
+            "**Rúbrica**\n\n" + _rubric(p["SPECIALIZED_REVIEW"])]),
+        "## Prompt de imagen\n\nEscribe un solo prompt en español a partir del plano aprobado, con:\n\n" + _bullets([
+            "Que es un anuncio, no una diapositiva ni una interfaz; formato vertical 4:5 de 1080 × 1350 px y el color de fondo.",
+            "Lectura inicial, relación entre texto e imagen, estilo, composición, tipografía Inter, jerarquía y foco.",
+            "Cada elemento, del fondo hacia adelante, con su posición y tamaño en píxeles, colores HEX, peso y tamaño de letra.",
+            "Cada texto exacto entre «», con sus tildes y signos, una sola vez.",
+            "El logo oficial adjunto, usado tal cual.",
+            "Que no agregue otro texto, cifra, sello, marca, ícono, pantalla de celular ni interfaz.",
+            "Sin nombres internos de capas, etapas o situaciones."]),
+        "## Generación\n\n" + _bullets([
+            "Usa tu generador de imágenes de esta conversación. No dibujes la pieza con código.",
+            f"Usa como referencia el archivo `{LOGO}` del repositorio. Si no puedes cargarlo, no inventes un logo: "
+            "deja libre y limpia su zona y dilo en el cierre.",
+            "Pide 4:5. Si la herramienta entrega otro tamaño, no estires la imagen y dilo en el cierre."]),
+        "## Revisión de la imagen\n\nMira la imagen generada y responde cada pregunta con PASS, DEFECTO o NO VERIFICADO, "
+        "la zona y lo que ves:\n\n" + _bullets(_qa_questions(True).values()),
+        "Transcribe todos los textos tal como se ven y compáralos con el copy aprobado, letra por letra. Un texto distinto, "
+        "ausente o extra es un defecto. Si hay defectos, corrige el prompt y genera de nuevo, con un máximo de tres imágenes. "
+        "Si es un defecto de diseño, vuelve a la etapa 5. Si las tres fallan, entrega la mejor y márcala como no aceptada.",
+        "## Cierre\n\nBajo la imagen final escribe, en pocas líneas:\n\n" + _bullets([
+            "Situación y titular elegidos.", "Textos finales.", "Cuántas imágenes generaste y qué corregiste.",
+            "Defectos que quedan, y si el logo y el tamaño salieron bien.",
+            "«Prueba creativa: revisada por GPT, sin los controles del código»."])]) + "\n"
+    return dict(zip(FILES, (one, two, three)))
+
+
+def stale():
+    """Names of the committed files that differ from what the sources give now."""
+    return [n for n, text in build().items()
+            if not (ROOT / FOLDER / n).is_file() or (ROOT / FOLDER / n).read_text(encoding="utf-8") != text]
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["write"]:
+        (ROOT / FOLDER).mkdir(parents=True, exist_ok=True)
+        for name, text in build().items():
+            (ROOT / FOLDER / name).write_text(text, encoding="utf-8")
+            print(name, len(text))
+    elif sys.argv[1:] == ["check"]:
+        late = stale()
+        print("P5_CHAT_GUIDE:", "STALE " + ", ".join(late) if late else "CURRENT")
+        sys.exit(1 if late else 0)
+    else:
+        sys.exit(__doc__)
