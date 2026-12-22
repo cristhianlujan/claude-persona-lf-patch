@@ -1,0 +1,15 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_CASE_V1",
+  "profile_slug": "systemic_root_cause_repair_lf",
+  "case_id": "resolved-incident-empty",
+  "checks": [
+    {
+      "id": "expected_verdict",
+      "op": "eq",
+      "pointer": "/validator/valid",
+      "value": false
+    }
+  ],
+  "source": "github:issues/6443 · profile_output (RAW). Sin cambios.",
+  "purpose": "Una conclusión resuelta no borra nexos documentados de un incidente. Ensayo local sin invocación de modelo."
+}
