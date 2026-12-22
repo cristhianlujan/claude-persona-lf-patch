@@ -1,6 +1,8 @@
 # SALY · Trabajadores · Baja individual
 
-Borrador de análisis del 22/12/2026. Pendiente de PERFIL-PROCESS-ARCHITECT, G05 y juicio del mismo contexto. Sin cambios operativos.
+Procesos SALY · 11/11 COMPLETED · EXEC-PROFILE-GATE2-035E68E1535D0BCF13E07232 · [entrada](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6629) → [proceso y G05](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6630) → [juicio en contexto](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6631).
+
+Huella del candidato `ed050e6f9351144f83fb5cd51a03ebcfbf839972a52dddbf0e5b998d21151c75`. Sin ejecución de casos de negocio ni promoción.
 
 ## AS-IS y fuentes
 
@@ -25,6 +27,20 @@ Contraste en repo con [vectores CMO](../../../sandbox/lf_contract_gate_test/nucl
 Confirmar autorización y fecha → distinguir abono. Sin abono cancelar y notificar. Si ya salió en tránsito cerrar según TES-065. Con abono conservar deuda conciliable. Cerrar vínculo con historia. Tras baja solo reconciliar abono rechazado o completar diferencia. Alta temporal de reconciliación termina en nueva baja registrada.
 
 Decisión del dueño del 22/12. Cada registro termina APROBADO o RECHAZADO con todos sus motivos y acciones. Si falta definición, RECHAZADO y explicitar el dato o decisión faltante. No crear estados intermedios por registro. La aprobación de lote se trata aparte.
+
+### Recorrido evaluado
+
+| Origen | Condición | Destino |
+|---|---|---|
+| START | Recibir solicitud con contexto disponible | CONTRASTAR |
+| CONTRASTAR | Evaluar incluso datos faltantes, conflictos y autoridad | DECIDIR |
+| DECIDIR | Sin motivos de rechazo. Baja acreditada, fecha efectiva y sin abono | SIN_ABONO |
+| SIN_ABONO | Resultado conforme a la ruta SIN_ABONO | APROBADO |
+| DECIDIR | Sin motivos de rechazo. Baja acreditada y fondos ya enviados | CON_ABONO |
+| CON_ABONO | Resultado conforme a la ruta CON_ABONO | APROBADO |
+| DECIDIR | Cualquier incumplimiento, conflicto no resuelto o caso indefinido. Rechazar con omisiones y recuperar fecha y evidencia del abono antes de reintentar. | RECHAZADO |
+
+Los nodos describen actividades. Solo APROBADO y RECHAZADO son resultados de registro.
 
 ## Candidata para R2 · SALY-TRA-003
 
@@ -96,7 +112,7 @@ Por diseñar o localizar en el inventario B2B — Confirmación de baja con fech
 
 Fecha futura. Ejemplo: hoy se autoriza una baja para fin de mes, instante de bloqueo por confirmar. Mientras esté indefinido aplica rechazo con motivos.
 
-## Autoauditoría y aprendizaje pendiente de EKB
+## Autoauditoría y aprendizaje para EKB
 
 - Error a evitar — atribuir ejecución a una referencia de diseño. Corregir contrastando versión, estado y evidencia de consumo.
 - Práctica — conservar las versiones citadas al evaluar baja individual y separar la evidencia actual del proceso propuesto.
