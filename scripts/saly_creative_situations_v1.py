@@ -7,7 +7,8 @@ answers with code:
 - Strategy must pick one situation of the bank and say the moment, what the person
   does today and what they feel.
 - Fase A writes many short titles first, each tied to a situation, and only then
-  develops two territories from two different situations (research on LLM idea
+  develops two territories. When the strategy already fixed the situation, both show
+  that one in two different scenes; otherwise from two situations (research on LLM idea
   fixation: Deng, Brucks and Toubia; Meincke, Mollick and Terwiesch).
 - A territory whose idea is a metaphor, whose focus is a category cliché, or that
   suggests paying debts or planned expenses is rejected.
@@ -34,8 +35,8 @@ Devuelve situation_id, moment (qué acaba de pasarle a la persona, en una frase 
 La idea central nace de esa situación: el imprevisto del momento, que pasa de la noche a la mañana, es un monto chico y hay que resolverlo ya.
 Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados. Nunca sugieras usarlo para cuotas, deudas, otro préstamo ni gastos planificados."""
 
-EXPLORATION_SITUATION = """Primero escribe title_pool: al menos 8 títulos cortos (máximo 10 palabras), cada uno con el situation_id del banco del que nace. Usa al menos 3 situaciones distintas y haz que los títulos sean realmente distintos entre sí. No desarrolles todavía.
-Después desarrolla exactamente dos territorios a partir de dos títulos del pool, de dos situaciones distintas. Cada territorio declara from_title, situation_id, level, moment_shown (qué se ve que acaba de pasar) y person_visible.
+EXPLORATION_SITUATION = """Primero escribe title_pool: al menos 8 títulos cortos (máximo 10 palabras), cada uno con el situation_id del banco del que nace. Haz que los títulos sean realmente distintos entre sí. No desarrolles todavía.
+Después desarrolla exactamente dos territorios a partir de dos títulos distintos del pool, los dos de la situación que ya eligió la estrategia. Son dos escenas distintas de ese mismo momento: cambian lo que se ve, el foco y lo que aporta la imagen. El código rechaza el territorio de otra situación y el que repite la escena del otro. Cada territorio declara from_title, situation_id, level, moment_shown (qué se ve que acaba de pasar) y person_visible.
 La idea es la situación, no una metáfora: level debe ser SITUACION_CONCRETA (situación de tipo MOMENTO) o SITUACION_TRANSVERSAL (situación transversal). Una metáfora solo puede ser un recurso de ejecución dentro de una situación, nunca la idea.
 El foco visual no puede ser una imagen obvia de la categoría (category_cliches). Una SITUACION_CONCRETA muestra a la persona en su momento.
 Respeta el principio del producto: nunca cuotas, deudas, otro préstamo ni gastos planificados.
@@ -104,8 +105,11 @@ def accept_strategy_situation(response, bank):
     return sit
 
 
-def accept_exploration_situations(response, bank):
-    """Check the title pool and the two territories; return a short receipt."""
+def accept_exploration_situations(response, bank, chosen_id=None):
+    """Check the title pool and the two territories; return a short receipt.
+
+    chosen_id is the situation the strategy fixed: both territories must show it, in two different scenes.
+    """
     by_id = _by_id(bank)
     pool = response.get("title_pool")
     _require(isinstance(pool, list) and len(pool) >= MIN_TITLES, "SIT_TITLE_POOL_SIZE")
@@ -117,7 +121,7 @@ def accept_exploration_situations(response, bank):
         _require(not hits, "SIT_BRAND_PRINCIPLE:" + ",".join(hits))
     titles = [r["title"] for r in pool]
     _require(not any(_near_same(a, b) for i, a in enumerate(titles) for b in titles[i + 1:]), "SIT_TITLES_NOT_DISTINCT")
-    _require(len({r["situation_id"] for r in pool}) >= MIN_TITLE_SITUATIONS, "SIT_TITLE_POOL_NARROW")
+    _require(chosen_id is not None or len({r["situation_id"] for r in pool}) >= MIN_TITLE_SITUATIONS, "SIT_TITLE_POOL_NARROW")
     ts = response.get("territories")
     _require(isinstance(ts, list) and len(ts) == 2, "SIT_TWO_TERRITORIES")
     levels = []
@@ -141,7 +145,13 @@ def accept_exploration_situations(response, bank):
         _require(not any(_near_same(t["image_adds"], t[k]) for k in ("from_title", "moment_shown")),
                  "SIT_IMAGE_REPEATS_THE_PROBLEM")
         levels.append(LEVELS[t["level"]])
-    _require(ts[0]["situation_id"] != ts[1]["situation_id"], "SIT_TERRITORIES_SAME_SITUATION")
+    if chosen_id is None:
+        _require(ts[0]["situation_id"] != ts[1]["situation_id"], "SIT_TERRITORIES_SAME_SITUATION")
+    else:
+        _require(all(t["situation_id"] == chosen_id for t in ts), "SIT_TERRITORY_CHANGES_THE_SITUATION")
+        _require(ts[0]["from_title"] != ts[1]["from_title"]
+                 and not any(_near_same(ts[0][k], ts[1][k]) for k in ("focal_element", "image_adds")),
+                 "SIT_TERRITORIES_SAME_SCENE")
     return {"situations": [t["situation_id"] for t in ts], "levels": levels,
             "pool_situations": sorted({r["situation_id"] for r in pool}), "titles": len(pool)}
 
@@ -174,6 +184,8 @@ SITUATION_FIELDS = ["schema", "request_sha256", "situation_id", "moment", "worke
 BRIEF_KEYS = ("objetivo", "publico", "tono", "mensaje")
 SITUATION_ROLE = "NATIVE_GPT_CREATIVE_STRATEGIST"
 
+HELPER_WORDS_MAX = 12
+
 SITUATION_FIRST = """Antes de que se escriba cualquier texto, elige UNA situación del banco (situation_bank) para este pedido. No inventes situaciones.
 Devuelve situation_id, moment (qué acaba de pasarle, en una frase concreta), worker_today (qué hace hoy para resolverlo), feeling (qué siente) y rationale (por qué esta situación sirve al pedido).
 Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados; nunca cuotas, deudas, otro préstamo ni gastos planificados.
@@ -183,6 +195,31 @@ question va en null. Solo si el pedido no deja entender qué comunicar, escribe 
 COPY_FROM_SITUATION = """La situación ya fue elegida (situation). El titular nace de ese momento: nombra algo concreto de la situación (lo que pasó o lo que hace la persona), no un imprevisto genérico.
 El cuerpo, la acción y la condición siguen las reglas del contrato del copy.
 Poco texto: toda la pieza suma como máximo 30 palabras, la condición 12, y va en un máximo de 5 textos. El código las cuenta y rechaza el copy que se pasa. Si no entra, quita ideas, no letras."""
+
+# Owner, 22/12/2026: on Instagram and Facebook the piece carries a short condition and the post copy the full one.
+# A medium without a post copy keeps the full condition inside the piece.
+LEGAL_FULL = "Para trabajadores de empresas con convenio con SALY. Sujeto a disponibilidad."
+HELPER_WORDS_FEED = 8
+INSIDE_MEDIA = re.compile(r"\b(?:afiches?|volantes?|impres[oa]s?|flyers?|dipticos?|tripticos?|roll.?up|banner|boleta|"
+                          r"whatsapp|historias?|stor(?:y|ies)|reels?|tiktok|correo|email)\b")
+LEGAL_NOTE = {
+    "SHORT_AND_POST": f"La pieza sale en una publicación de Instagram o Facebook. En la pieza la condición va corta, máximo {HELPER_WORDS_FEED} "
+                      "palabras, y nombra el convenio y la disponibilidad; por ejemplo: «Con convenio y sujeto a disponibilidad.» "
+                      "El código pone la condición completa al inicio del copy de la publicación.",
+    "INSIDE": f"Este medio no lleva copy junto a la pieza: la condición completa va dentro, en máximo {HELPER_WORDS_MAX} palabras."}
+
+
+def legal_placement(request_text):
+    """Where the condition goes, from the medium the request names; without one, the piece is a feed post."""
+    return "INSIDE" if INSIDE_MEDIA.search(_norm(request_text)) else "SHORT_AND_POST"
+
+
+def post_copy(request_text, copy):
+    """Text for the post, made only of approved texts, with the full condition first so the cut never hides it."""
+    if legal_placement(request_text) == "INSIDE":
+        return None
+    return "\n\n".join([LEGAL_FULL, *(copy[k] for k in ("headline", "emphasis", "body", "cta") if copy.get(k))])
+
 
 REVIEW_WITH_SITUATION = """La situación ya fue elegida (situation). Si el titular no nace de esa situación o la vuelve genérica, devuelve RETURN_TO_COPY con ese hallazgo."""
 
@@ -227,11 +264,13 @@ def assumed(response):
     return {k: response["brief"][k]["value"] for k in BRIEF_KEYS if response["brief"][k]["quote"] is None}
 
 
-def situation_context(response, bank, stage, seal):
+def situation_context(response, bank, stage, seal, request_text):
     """Context handed to COPY, LANGUAGE_REVIEW and STRATEGY next to their own sealed request."""
     sit = _by_id(bank)[response["situation_id"]]
     note = {"COPY": COPY_FROM_SITUATION, "LANGUAGE_REVIEW": REVIEW_WITH_SITUATION,
             "STRATEGY": "Conserva la situación ya elegida (mismo situation_id); precisa momento, idea central y prioridad de textos."}[stage]
+    if stage != "STRATEGY":
+        note += "\n" + LEGAL_NOTE[legal_placement(request_text)]
     return seal({"schema": "SALY_P5_SITUATION_CONTEXT_V1", "stage": stage, "instruction": note,
                  "situation": {k: response[k] for k in ("situation_id", "moment", "worker_today", "feeling")},
                  "brief": {k: response["brief"][k]["value"] for k in BRIEF_KEYS},
@@ -341,9 +380,16 @@ AD_LAYOUT = """La pieza es un anuncio, no una diapositiva. El código rechaza el
 - la escena no muestra lo que el territorio prometió en image_adds;
 - algún texto fuera del titular pasa del 55 % del tamaño del titular: solo hay un dominante;
 - el logo ocupa más del 15 % del ancho de la pieza: firma, no compite;
-- la escena lleva ropa u objetos grandes en verde: compiten con el botón y el logo.
+- la escena lleva ropa u objetos grandes en verde, del tono que sea, o en coral: compiten con el botón y el logo;
+- un texto, botón o logo queda a menos del 4 % del ancho del lienzo de cualquier borde (43 px en 1080);
+- el titular mide menos del 6,5 % del ancho del lienzo (70 px en 1080) o algún texto menos del 2,6 % (28 px en 1080): en un celular se vería de menos de 10 px;
+- los textos y el botón suman más del 35 % del área del lienzo;
+- un texto no cabe en su caja con su tamaño e interlínea;
+- una decisión de advertising_facets habla de cosas que este plano no tiene.
+Decide las proporciones mirando el lienzo completo, no caja por caja: qué parte ocupan la escena, los textos y el espacio libre, y cómo se reparten arriba, al centro y abajo.
 El texto sobre la foto se apoya en una zona tranquila de la propia escena, nunca en una franja blanca ni en un desvanecido a blanco."""
-AD_LAYOUT_REVIEW = """Estos límites mandan sobre cualquier indicación de no contar palabras. Usa measured_load, lo que el código midió: palabras, textos, tamaños y ancho del logo. Primero di qué compite con el titular y qué se puede quitar; si algo se puede quitar sin perder la oferta o la condición, ADJUST en text_density o focal_competition. El tamaño del lienzo es un detalle de entrega: no lo pongas por delante de la carga ni de la competencia.
+AD_LAYOUT_REVIEW = """Estos límites mandan sobre cualquier indicación de no contar palabras. Usa measured_load, lo que el código midió: palabras, textos, tamaños, ancho del logo y, en proportion, cuánto del lienzo ocupa cada bloque.
+Juzga la proporción sobre todo el lienzo: escena frente a textos, reparto arriba, al centro y abajo, márgenes, y espacio que sobra o falta. Un bloque chico para su función, o una zona vacía que no ayuda a leer, es ADJUST con la capa y la medida. En focal_competition escribe el número text_area_pct y en mobile_legibility el número smallest_text_phone_px; el código rechaza la revisión que no los trae. Primero di qué compite con el titular y qué se puede quitar; si algo se puede quitar sin perder la oferta o la condición, ADJUST en text_density o focal_competition. El tamaño del lienzo es un detalle de entrega: no lo pongas por delante de la carga ni de la competencia.
 Si la escena solo ilustra el problema del titular, o la pieza se lee por bloques de arriba hacia abajo como una diapositiva, ADJUST en slide_pattern o text_image_relation con la capa y la acción.
 La evidence nombra lo que este plano tiene: sus textos, su escena, sus medidas. Lo que cites entre « » debe estar en el plano o en el copy. El código rechaza una revisión que podría ser de otra pieza."""
 
@@ -397,27 +443,124 @@ def _gap(a, b):
 # Owner, 22/12/2026: a loaded piece (37 words, 7 blocks, a figure as big as the headline) came back as PASS.
 # These limits are ours, set below the two pieces the owner refused (37 and 43 words); no external rule fixes them.
 WORDS_MAX = 30
-HELPER_WORDS_MAX = 12
 TEXTS_MAX = 5
 SECOND_TEXT_MAX = 0.55
 LOGO_WIDTH_MAX = 0.15
 LOGO_RATIO = 1.6  # the official logo is about 1.6 times as wide as it is tall
-GREEN_OBJECT = re.compile(r"\b(?:mandil|delantal|polo|blusa|camisa|camiseta|casaca|vestido|chompa|uniforme|pared|puerta|mantel|mochila)"
-                          r"(?:\s+\w+){0,2}\s+verdes?\b", re.I)
+_OBJECT = (r"\b(?:mandil|delantal|polo|blusa|camisa|camiseta|casaca|vestido|chompa|uniforme|pared|puerta|mantel|mochila)"
+           r"(?:\s+\w+){0,2}\s+")
+GREEN_OBJECT = re.compile(_OBJECT + r"(?:verdes?|esmeraldas?|jade|lima)\b", re.I)
+CORAL_OBJECT = re.compile(_OBJECT + r"coral(?:es)?\b", re.I)  # the campaign rule caps coral at 10% of the piece
+# Shares of the canvas, so they hold on any format. Ours too, calibrated on the owner's comments and the plans at hand.
+MARGIN_MIN = 0.04
+HEADLINE_MIN = 0.065
+TEXT_MIN = 0.0255  # 28 px on 1080: about 10 px on a phone
+TEXT_AREA_MAX = 0.35
+PHONE_WIDTH = 390
+CHAR_WIDTH = 0.5  # Inter averages half its size per character; measured on two bold headlines
+FACET_SHARE = 0.3  # words of a decision found in its plan: 0.67 or more in its own, up to 0.25 when copied from another
 
 
 def word_count(text):
     return sum(any(c.isalnum() for c in token) for token in text.split())
 
 
-def check_text_load(copy):
+def check_text_load(copy, request_text=None):
     """Code count on the copy, before any art is made."""
     _require(len(copy) <= TEXTS_MAX, f"SIT_TOO_MANY_TEXTS:{len(copy)}/{TEXTS_MAX}")
     helper = word_count(copy.get("helper", ""))
-    _require(helper <= HELPER_WORDS_MAX, f"SIT_LEGAL_TOO_LONG:{helper}/{HELPER_WORDS_MAX}")
+    short = request_text is not None and legal_placement(request_text) == "SHORT_AND_POST"
+    limit = HELPER_WORDS_FEED if short else HELPER_WORDS_MAX
+    _require(helper <= limit, f"SIT_LEGAL_TOO_LONG:{helper}/{limit}")
     total = sum(word_count(t) for t in copy.values())
     _require(total <= WORDS_MAX, f"SIT_TOO_MANY_WORDS:{total}/{WORDS_MAX}")
     return total
+
+
+def _pct(part, whole):
+    return round(100 * part / whole, 1)
+
+
+def _covered(boxes, x0, y0, x1, y1):
+    """Area of the window covered by the boxes, overlaps counted once."""
+    clip = [(max(x, x0), max(y, y0), min(x + w, x1), min(y + h, y1)) for x, y, w, h in boxes]
+    clip = [b for b in clip if b[0] < b[2] and b[1] < b[3]]
+    xs = sorted({v for b in clip for v in (b[0], b[2])})
+    ys = sorted({v for b in clip for v in (b[1], b[3])})
+    return sum((xb - xa) * (yb - ya) for xa, xb in zip(xs, xs[1:]) for ya, yb in zip(ys, ys[1:])
+               if any(b[0] <= xa and xb <= b[2] and b[1] <= ya and yb <= b[3] for b in clip))
+
+
+def _lines(text, layer):
+    """Lines the text needs in its box, with the average width of Inter."""
+    layout = layer["text_layout"]
+    room = layer["box"][2] - 2 * ((layer.get("cta_treatment") or {}).get("padding_x_px") or 0)
+    char = layout["size_px"] * CHAR_WIDTH + layout["tracking_px"]
+    lines, used = 1, 0
+    for word in text.split():
+        size = len(word) * char
+        if size > room:
+            return None
+        if used and used + char + size > room:
+            lines, used = lines + 1, size
+        else:
+            used += size + (char if used else 0)
+    return lines if lines == 1 or layout["wrap"] else None
+
+
+def measured_proportion(art_response, canvas=(1080, 1350)):
+    """How the whole canvas is shared out, so nobody judges the proportion block by block."""
+    width, height = canvas
+    fixed = [l for l in art_response["layers"] if l["kind"] in ("text", "cta", "logo")]
+    words = [l for l in fixed if l["kind"] != "logo"]
+    boxes, scenes = [l["box"] for l in fixed], [l["box"] for l in art_response["layers"] if l["kind"] == "generated"]
+    thirds = [(name, round(height * i / 3), round(height * (i + 1) / 3)) for i, name in enumerate(("top", "middle", "bottom"))]
+    return {"canvas": list(canvas),
+            "scene_pct": _pct(_covered(scenes, 0, 0, width, height), width * height),
+            "text_area_pct": _pct(_covered([l["box"] for l in words], 0, 0, width, height), width * height),
+            "blocks_by_third_pct": {n: _pct(_covered(boxes, 0, a, width, b), width * (b - a)) for n, a, b in thirds},
+            "smallest_margin_pct": _pct(min(min(x, y, width - x - w, height - y - h) for x, y, w, h in boxes), width),
+            "smallest_text_phone_px": round(min(l["text_layout"]["size_px"] for l in words) * PHONE_WIDTH / width, 1),
+            "blocks": {l["id"]: {"width_pct": _pct(l["box"][2], width), "height_pct": _pct(l["box"][3], height),
+                                 "area_pct": _pct(l["box"][2] * l["box"][3], width * height),
+                                 **({"text_pct_of_width": _pct(l["text_layout"]["size_px"], width)} if l["kind"] != "logo" else {})}
+                       for l in fixed}}
+
+
+def check_proportion(art_response, copy, canvas=(1080, 1350)):
+    """Code check on the plan: margins, sizes and text area against the canvas, and every text fits its box."""
+    width, height = canvas
+    seen = measured_proportion(art_response, canvas)
+    words = [l for l in art_response["layers"] if l["kind"] in ("text", "cta")]
+    for l in art_response["layers"]:
+        if l["kind"] in ("text", "cta", "logo"):
+            x, y, w, h = l["box"]
+            _require(min(x, y, width - x - w, height - y - h) >= MARGIN_MIN * width, "SIT_TOO_CLOSE_TO_THE_EDGE:" + l["id"])
+    title = max(l["text_layout"]["size_px"] for l in words if set(l["copy_keys"]) & {"headline", "emphasis"})
+    _require(title >= HEADLINE_MIN * width, "SIT_HEADLINE_SMALL_FOR_CANVAS")
+    for l in words:
+        _require(l["text_layout"]["size_px"] >= TEXT_MIN * width, "SIT_TEXT_SMALL_ON_PHONE:" + l["id"])
+        lines = _lines(" ".join(copy[k] for k in l["copy_keys"]), l)
+        _require(lines is not None and lines * l["text_layout"]["line_height_px"] <= l["box"][3],
+                 "SIT_TEXT_DOES_NOT_FIT:" + l["id"])
+    _require(seen["text_area_pct"] <= 100 * TEXT_AREA_MAX, "SIT_TEXT_FILLS_THE_CANVAS")
+
+
+def check_decisions_are_about_this_plan(art_response, copy):
+    """Code check: an advertising decision copied from another piece names things this plan does not have."""
+    plan = _stems(json.dumps([art_response["layers"], art_response["direction"], art_response["concept"], copy],
+                             ensure_ascii=False))
+    for name, row in art_response["advertising_facets"].items():
+        words = _stems(row["decision"]) if row["status"] == "APLICA" else set()
+        _require(not words or len(words & plan) >= FACET_SHARE * len(words), "SIT_DECISION_OF_ANOTHER_PIECE:" + name)
+
+
+def check_review_reads_the_measures(review_response, art_response, canvas=(1080, 1350)):
+    """Code check on the plan judge: it writes the two measures of this plan it had to look at."""
+    seen = measured_proportion(art_response, canvas)
+    for question, key in (("focal_competition", "text_area_pct"), ("mobile_legibility", "smallest_text_phone_px")):
+        numbers = re.findall(r"\d+(?:[.,]\d+)?", str(review_response["composition_review"][question].get("evidence")))
+        _require(any(float(n.replace(",", ".")) == seen[key] for n in numbers), f"SIT_REVIEW_WITHOUT_MEASURE:{question}:{key}")
 
 
 def measured_load(art_response, copy=None, canvas_width=1080):
@@ -429,7 +572,8 @@ def measured_load(art_response, copy=None, canvas_width=1080):
     out = {"texts": len(texts), "headline_px": max(title), "second_text_share": round(max(other) / max(title), 2),
            "logo_width_share": round(max(logos, default=0) / canvas_width, 3)}
     if copy is not None:
-        out.update(words=sum(word_count(t) for t in copy.values()), words_max=WORDS_MAX)
+        out.update(words=sum(word_count(t) for t in copy.values()), words_max=WORDS_MAX,
+                   proportion=measured_proportion(art_response))
     return out
 
 
@@ -453,6 +597,7 @@ def check_ad_layout(art_response, territory, canvas_width=1080):
     _require(load["second_text_share"] <= SECOND_TEXT_MAX, "SIT_TEXT_COMPETES_WITH_HEADLINE")
     _require(load["logo_width_share"] <= LOGO_WIDTH_MAX, "SIT_LOGO_COMPETES")
     _require(not any(GREEN_OBJECT.search(s["resource"]) for s in scenes), "SIT_SCENE_COMPETES_IN_GREEN")
+    _require(not any(CORAL_OBJECT.search(s["resource"]) for s in scenes), "SIT_SCENE_COMPETES_IN_CORAL")
     if scenes:
         promised = _stems(territory["image_adds"])
         shown = _stems(" ".join(s["resource"] for s in scenes))

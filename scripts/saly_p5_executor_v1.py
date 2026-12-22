@@ -696,7 +696,7 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
     """
     import uuid
     from saly_creative_cognition_v44 import MAX_ATTEMPTS, native_image_normalize
-    from saly_creative_situations_v1 import assumed
+    from saly_creative_situations_v1 import assumed, post_copy
     if not callable(consume_stage) or (not stop_before_image and
             not all(callable(x) for x in (generate_image, judge_image))):
         return _blocked("SALY_P5_CHAT_SESSION", "P5_CHAT_CONSUMER_UNAVAILABLE"), 1
@@ -712,6 +712,8 @@ def run_native_chat_session(text, *, consume_stage, generate_image=None,
                 "independent_judge_attested": False, "storage_written": False,
                 "operation_closed": False, "effect_authority": False,
                 **({"assumed": assumed(state["situation_response"])} if (state or {}).get("situation_response") else {}),
+                **({"post_copy": post_copy(state["request"], state["answers"]["language_review_response"]["copy"])}
+                   if (state or {}).get("situation_response") and "language_review_response" in state["answers"] else {}),
                 **extra}
 
     try:
