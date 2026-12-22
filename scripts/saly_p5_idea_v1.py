@@ -44,7 +44,8 @@ NOTES = {
     "STRATEGY": "La idea ya fue elegida (idea). En alternatives compara ideas de las que se escribieron, por su nombre; en selected va la elegida, por su nombre, y central_idea la desarrolla sin cambiarla.",
     "ART_EXPLORATION_V3": """Los dos territorios cuentan la misma idea elegida (idea) con dos recursos creativos distintos. En approach empieza con «Recurso: nombre.» y sigue con cómo se ve ese recurso en la foto. Uno puede usar el recurso de la idea; el otro, no. Dos encuadres del mismo recurso no son dos territorios.
 Cambia el recurso, no la idea: los dos conservan su verdad humana y su tono. Si la idea hace sonreír, la foto también; un gesto neutro de alivio la apaga. Si el titular pregunta o deja algo abierto, la foto lo responde de un vistazo y ese objeto o gesto es el foco.
-En image_adds nombra lo que se ve, un objeto o un gesto; el código rechaza una posibilidad, una sensación o una consecuencia sin nada que mirar.""",
+En image_adds nombra lo que se ve, un objeto o un gesto; el código rechaza una posibilidad, una sensación o una consecuencia sin nada que mirar.
+La escena enseña también, en segundo plano, que lo que faltaba volvió: con el gas, la hornilla encendida o el balón recién puesto. Sin esa señal, una foto feliz no explica para qué sirve el producto.""",
     "ART_SELECTION_V3": "La idea elegida (idea) manda en la comparación: en message_fit di qué territorio conserva su verdad humana y su tono, y con qué parte de la foto. Si el titular pregunta o deja algo abierto, gana el que lo responde de un vistazo. No elijas una escena correcta que perdió la gracia de la idea."}
 
 
