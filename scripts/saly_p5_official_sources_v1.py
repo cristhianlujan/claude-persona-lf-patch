@@ -8,6 +8,8 @@ official sources, exported read-only from Supabase by `export` (psql, PG* enviro
 - identity_pending: the campaign and ecosystem candidates the owner chose on 21/12/2026 that are
   still DRAFT/CANDIDATE in the database; every role that uses one says so.
 - brand_logo: the approved primary logo row of saly.brand_assets.
+- commercial: campaign moments, commission tiers including IGV and commercial rules (owner
+  decisions of 21/12/2026); amounts travel as text so their digest is exact.
 - clients: every sealed client of saly.client_company_v1 for SALY-001.
 
 Each source keeps the exact jsonb text digest the database returned, so `load` can prove the
@@ -15,6 +17,7 @@ snapshot was not edited by hand. Nothing here writes to the database. `check` re
 reports any drift between the database and the committed snapshot.
 """
 from copy import deepcopy
+from decimal import Decimal
 from hashlib import md5, sha256
 import json
 from pathlib import Path
@@ -98,6 +101,19 @@ QUERIES = {
         "and b.code='logo.primary.transparent' and b.approval_status='APPROVED' "
         "and b.valid_from<=now() and (b.valid_to is null or now()<b.valid_to) "
         "order by b.version_number desc limit 1"),
+    "commercial": (
+        "select jsonb_build_object("
+        "'moments',(select coalesce(jsonb_agg(jsonb_build_object('code',m.moment_code,'level',m.level,'name',m.name,"
+        "'purpose',m.purpose,'formats',m.formats,'cta_types',m.cta_types,'tone',m.tone,'main_message',m.main_message,"
+        "'definition_status',m.definition_status) order by m.level,m.ordinal),'[]'::jsonb) "
+        "from saly.campaign_moments m where m.project_id=p.id),"
+        "'tiers',(select coalesce(jsonb_agg(jsonb_build_object('schedule',t.schedule_label,'from',t.amount_from::text,"
+        "'to',t.amount_to::text,'commission',t.commission_pen::text,'includes_igv',t.includes_igv) "
+        "order by t.schedule_label,t.amount_from),'[]'::jsonb) from saly.commission_tiers t where t.project_id=p.id),"
+        "'rules',(select coalesce(jsonb_agg(jsonb_build_object('code',r.rule_code,'kind',r.kind,'statement',r.statement,"
+        "'applies_when',r.applies_when,'source',r.source) order by r.rule_code),'[]'::jsonb) "
+        "from saly.commercial_rules r where r.project_id=p.id and r.status='ACTIVE'))::text "
+        "from saly.proyecto p where p.codigo='SALY-001'"),
     "client_codes": (
         "select coalesce(jsonb_agg(distinct c.client_code order by c.client_code),'[]'::jsonb)::text "
         "from saly.client_companies c join saly.proyecto p on p.id=c.project_id "
@@ -148,10 +164,11 @@ def build_snapshot(raw):
             "identity_approved": _source("saly.v_identity_current", json.loads(raw["identity_approved"])),
             "identity_pending": _source("saly.identity_elements+identity_versions", json.loads(raw["identity_pending"])),
             "brand_logo": _source("saly.brand_assets", json.loads(raw["brand_logo"])),
+            "commercial": _source("saly.campaign_moments+commission_tiers+commercial_rules", json.loads(raw["commercial"])),
             "clients": {code: _source("saly.client_company_v1", value) for code, value in clients.items()},
         },
     }
-    for name in ("company_profile", "identity_approved", "identity_pending", "brand_logo"):
+    for name in ("company_profile", "identity_approved", "identity_pending", "brand_logo", "commercial"):
         require(_digest(snapshot["sources"][name]["value"]) == md5(raw[name].encode("utf-8")).hexdigest(),
                 "OFFICIAL_SOURCE_TEXT_DRIFT:" + name)
     for code, text in raw["clients"].items():
@@ -168,9 +185,9 @@ def validate_snapshot(snapshot):
             and snapshot["effect_authority"] is False
             and snapshot["extraction"] == {"method": "READ_ONLY_SQL", "queries": QUERIES}, "OFFICIAL_SOURCES_SHAPE")
     s = snapshot["sources"]
-    require(isinstance(s, dict) and set(s) == {"company_profile", "identity_approved", "identity_pending", "brand_logo", "clients"},
+    require(isinstance(s, dict) and set(s) == {"company_profile", "identity_approved", "identity_pending", "brand_logo", "commercial", "clients"},
             "OFFICIAL_SOURCES_KEYS")
-    for name in ("company_profile", "identity_approved", "identity_pending", "brand_logo"):
+    for name in ("company_profile", "identity_approved", "identity_pending", "brand_logo", "commercial"):
         item = s[name]
         require(isinstance(item, dict) and set(item) == {"reader", "jsonb_md5", "value"}
                 and item["jsonb_md5"] == _digest(item["value"]), "OFFICIAL_SOURCE_DIGEST:" + name)
@@ -189,6 +206,7 @@ def validate_snapshot(snapshot):
     logo = s["brand_logo"]["value"]
     require(isinstance(logo, dict) and logo.get("code") == LOGO_CODE and logo.get("approval_status") == "APPROVED",
             "OFFICIAL_LOGO")
+    _validate_commercial(s["commercial"]["value"])
     clients = s["clients"]
     require(isinstance(clients, dict), "OFFICIAL_CLIENTS")
     for code, item in clients.items():
@@ -196,6 +214,54 @@ def validate_snapshot(snapshot):
                 and item["jsonb_md5"] == _digest(item["value"]), "OFFICIAL_SOURCE_DIGEST:client:" + code)
         validate_client(item["value"], code)
     return deepcopy(snapshot)
+
+
+PIECE_KINDS = ("PIEZA_DE_PRECIO", "CONCEPTO_MAS_BARATOS")
+COMMERCIAL_KEYS = {"piece_kind", "moment", "claims", "commission_display"}
+AMOUNT = re.compile(r"\d{1,8}\.\d{2}")
+
+
+def _validate_commercial(value):
+    require(isinstance(value, dict) and set(value) == {"moments", "tiers", "rules"}
+            and all(isinstance(rows, list) and rows for rows in value.values()), "OFFICIAL_COMMERCIAL_SHAPE")
+    require(all(set(m) == {"code", "level", "name", "purpose", "formats", "cta_types", "tone", "main_message",
+                           "definition_status"} for m in value["moments"])
+            and len({m["code"] for m in value["moments"]}) == len(value["moments"]), "OFFICIAL_COMMERCIAL_MOMENTS")
+    require(all(set(t) == {"schedule", "from", "to", "commission", "includes_igv"} and t["includes_igv"] is True
+                and all(AMOUNT.fullmatch(t[k]) for k in ("from", "to", "commission")) for t in value["tiers"])
+            and len({t["schedule"] for t in value["tiers"]}) == 1, "OFFICIAL_COMMERCIAL_TIERS")
+    require(all(set(r) == {"code", "kind", "statement", "applies_when", "source"} for r in value["rules"]),
+            "OFFICIAL_COMMERCIAL_RULES")
+
+
+def validate_commercial_context(value):
+    require(isinstance(value, dict) and set(value) == COMMERCIAL_KEYS
+            and (value["piece_kind"] is None or value["piece_kind"] in PIECE_KINDS)
+            and (value["piece_kind"] is not None or value["moment"] is not None)
+            and isinstance(value["claims"], list)
+            and (value["commission_display"] is None
+                 or re.fullmatch(r"desde S/ \d+\.\d{2} incluido IGV", value["commission_display"]) is not None),
+            "OFFICIAL_COMMERCIAL_CONTEXT")
+    return deepcopy(value)
+
+
+def commercial_context(snapshot, piece_kind=None, moment=None):
+    """Only what this piece may use: the claim and the commission travel in pricing pieces alone."""
+    if piece_kind is None and moment is None:
+        return None
+    require(piece_kind is None or piece_kind in PIECE_KINDS, "OFFICIAL_PIECE_KIND")
+    data = snapshot["sources"]["commercial"]["value"]
+    row = None
+    if moment is not None:
+        row = next((m for m in data["moments"] if m["code"] == moment), None)
+        require(row is not None, "OFFICIAL_MOMENT_NOT_FOUND")
+    applicable = [r for r in data["rules"] if piece_kind in r["applies_when"]]
+    shown = any(r["kind"] == "DISPLAY_RULE" for r in applicable)
+    lowest = min((t["commission"] for t in data["tiers"]), key=Decimal)
+    return validate_commercial_context({
+        "piece_kind": piece_kind, "moment": deepcopy(row),
+        "claims": [r["statement"] for r in applicable if r["kind"] == "CLAIM"],
+        "commission_display": f"desde S/ {lowest} incluido IGV" if shown else None})
 
 
 CLIENT_KEYS = {"schema", "project_code", "client_code", "data_kind", "is_simulated", "version_label",

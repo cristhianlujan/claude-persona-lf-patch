@@ -49,28 +49,60 @@ def require(ok, code):
 
 
 def program_spec(config):
-    """Validate the optional owner-declared program; None keeps legacy behavior."""
-    if "program" not in config:
-        require("predecessors" not in config, "PROGRAM_PREDECESSOR_WITHOUT_PROGRAM")
+    """Keep the first error code and report all independent declaration failures."""
+    if "program" not in config and "predecessors" not in config:
         return None
-    p = config["program"]
-    require(isinstance(p, dict) and set(p) - {"closes_stage"} == {"plan_path", "plan_ref", "plan_sha256", "stage_id"}
-            and isinstance(p.get("closes_stage", False), bool), "PROGRAM_SPEC_INVALID")
-    path = p["plan_path"]
-    require(isinstance(path, str) and PATH.fullmatch(path) and ".." not in path.split("/")
-            and not path.startswith("/"), "PROGRAM_SPEC_INVALID")
-    require(isinstance(p["plan_ref"], str) and COMMIT.fullmatch(p["plan_ref"]), "PROGRAM_SPEC_INVALID")
-    require(isinstance(p["plan_sha256"], str) and HEX64.fullmatch(p["plan_sha256"]), "PROGRAM_SPEC_INVALID")
-    require(isinstance(p["stage_id"], str) and STAGE.fullmatch(p["stage_id"]), "PROGRAM_SPEC_INVALID")
+    import runpy
+    from pathlib import Path
+
+    common = Path(__file__).resolve().parents[2] / "transversal_assets/validation_report/validation_report.py"
+    report = runpy.run_path(str(common))["ValidationReport"](name="program-spec")
+    spec_code = "PROGRAM_SPEC_INVALID"
+    pred_code = "PROGRAM_PREDECESSOR_INVALID"
+    p = config.get("program")
+    if "program" not in config:
+        report.check("program", False, "PROGRAM_PREDECESSOR_WITHOUT_PROGRAM",
+                     {"action": "Declare the program or remove predecessors."})
+    elif not isinstance(p, dict):
+        report.check("program", False, spec_code, {"action": "Supply a program object."})
+    else:
+        report.check("keys", set(p) - {"closes_stage"} == {"plan_path", "plan_ref", "plan_sha256", "stage_id"},
+                     spec_code, {"action": "Use only the four required fields and optional closes_stage."})
+        report.check("closes_stage", isinstance(p.get("closes_stage", False), bool),
+                     spec_code, {"action": "Use a boolean for closes_stage."})
+        path = p.get("plan_path")
+        report.check("plan_path", isinstance(path, str) and PATH.fullmatch(path)
+                     and ".." not in path.split("/") and not path.startswith("/"),
+                     spec_code, {"action": "Use a relative plan path without parent traversal."})
+        for field, pattern, action in (
+            ("plan_ref", COMMIT, "Pin the commit with 40 lowercase hex digits."),
+            ("plan_sha256", HEX64, "Supply the 64 lowercase hex digits of the plan digest."),
+            ("stage_id", STAGE, "Use a stage identifier matching " + STAGE.pattern),
+        ):
+            value = p.get(field)
+            report.check(field, isinstance(value, str) and pattern.fullmatch(value),
+                         spec_code, {"action": action})
     preds = config.get("predecessors", [])
-    require(isinstance(preds, list) and len(preds) <= MAX_PREDECESSORS, "PROGRAM_PREDECESSOR_INVALID")
-    seen = set()
-    for item in preds:
-        require(isinstance(item, dict) and set(item) == {"exit_comment_id", "receipt_sha256"}
-                and type(item["exit_comment_id"]) is int and item["exit_comment_id"] > 0
-                and isinstance(item["receipt_sha256"], str) and HEX64.fullmatch(item["receipt_sha256"])
-                and item["exit_comment_id"] not in seen, "PROGRAM_PREDECESSOR_INVALID")
-        seen.add(item["exit_comment_id"])
+    if report.check("predecessors", isinstance(preds, list) and len(preds) <= MAX_PREDECESSORS,
+                    pred_code, {"action": f"Supply a list of at most {MAX_PREDECESSORS} predecessors."}):
+        seen = set()
+        for index, item in enumerate(preds):
+            domain = f"predecessors.{index}"
+            if not report.check(domain, isinstance(item, dict), pred_code,
+                                {"action": "Supply a predecessor object."}):
+                continue
+            report.check(domain + ".keys", set(item) == {"exit_comment_id", "receipt_sha256"},
+                         pred_code, {"action": "Supply only exit_comment_id and receipt_sha256."})
+            cid = item.get("exit_comment_id")
+            if report.check(domain + ".exit_comment_id", type(cid) is int and cid > 0, pred_code,
+                            {"action": "Supply a positive integer comment ID."}):
+                report.check(domain + ".unique", cid not in seen, pred_code,
+                             {"action": "Remove the duplicate exit comment."})
+                seen.add(cid)
+            digest = item.get("receipt_sha256")
+            report.check(domain + ".receipt_sha256", isinstance(digest, str) and HEX64.fullmatch(digest),
+                         pred_code, {"action": "Supply the 64 lowercase hex digits of the receipt digest."})
+    report.raise_if_failed()
     return {**p, "closes_stage": p.get("closes_stage", False),
             "predecessors": sorted(preds, key=lambda x: x["exit_comment_id"])}
 

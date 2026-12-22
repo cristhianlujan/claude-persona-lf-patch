@@ -2617,11 +2617,15 @@ class P5RunTest(unittest.TestCase):
         def consume_accent(pending):
             r=copy.deepcopy(accent[pending["stage"]]);r["request_sha256"]=pending["request"]["sha256"];return r
         out,rc=run_native_chat_session(REQUEST,consume_stage=consume_accent,stop_before_image=True)
-        self.assertEqual((rc,out["status"]),(0,"IMAGE_PROMPT_READY"),out.get("code"))
-        # V5 default: the accent text is the approved navy from Supabase; V4 keeps the pinned ink.
-        self.assertIn("#B8F227 con texto #081631",out["image_prompt"]["payload"]["prompt"])
+        # V5 default: the approved campaign rules block lime in the CTA; V4 (regression) keeps the pinned accent.
+        self.assertEqual((rc,out["status"],out.get("code")),(1,"BLOCKED","CTA_TREATMENT_MODE"))
         out,rc=run_native_chat_session(REQUEST,consume_stage=consume_accent,stop_before_image=True,official=False)
         self.assertIn("#B8F227 con texto #0F1E2E",out["image_prompt"]["payload"]["prompt"])
+        # A second design the approved rules allow: the solid green button.
+        replanned=copy.deepcopy(a)
+        cta=next(l for l in replanned["ART_BLUEPRINT"]["layers"] if l["kind"]=="cta")
+        cta["color_roles"]=["cta","on_cta"]
+        cta["cta_treatment"]={"mode":"FILLED","radius_px":12,"padding_x_px":12,"stroke_px":0}
         # V4 native chat integration: tests use synthetic bytes/findings, not an ad or
         # independent model. The canonical requests remain unchanged.
         import hashlib, struct, zlib
@@ -2642,7 +2646,7 @@ class P5RunTest(unittest.TestCase):
                     self.assertEqual(g,seal(g["payload"]))
                     self.assertEqual(g["payload"]["request_sha256"],pending["request"]["sha256"])
                     stage=pending["stage"]; seen.append(stage); guidance.append(g)
-                    selected=accent if generated and mode=="design" else a
+                    selected=replanned if generated and mode=="design" else a
                     r=copy.deepcopy(selected[stage]);r["request_sha256"]=pending["request"]["sha256"]
                     return r
                 def gen(h,_):
@@ -2783,7 +2787,7 @@ class P5RunTest(unittest.TestCase):
             self.assertEqual(identity["colors"]["secondary"],"#5C6577")
             self.assertEqual(identity["colors"]["benefits_fg"],"#923CF3")
             self.assertEqual({k:identity["colors"][k] for k in identity["colors"]},{k:roles[k]["hex"] for k in identity["colors"]})
-            self.assertEqual(identity["official_sources"]["pending_roles"],["info_bg","info_fg","lime","rewards_border"])
+            self.assertEqual(identity["official_sources"]["pending_roles"],["info_bg","info_fg","rewards_border"])
             self.assertEqual(identity["official_sources"]["pending_font_weights"],[500])
             company=identity["company"]
             self.assertEqual(company["source"],"SUPABASE_EXPORT_SNAPSHOT")
@@ -2833,37 +2837,34 @@ class P5RunTest(unittest.TestCase):
         self.assertEqual(out["state"]["schema"],run.COMPOSITION_STATE)
 
     def test_official_campaign_rules_and_creative_checks(self):
-        """Coral and lime approved with their rules (simulated post-approval export) and the creative's new checks."""
+        """Coral and lime approved with their rules (the committed export) and the creative's new checks."""
         import json as _json
         import saly_p5_official_sources_v1 as official
         import saly_p5_executor_v1 as executor
         from unittest.mock import patch
         a,_=self.composition_answers()
         snapshot,sha=official.load()
-        # 1. Today's export: coral and lime are still candidates; coral stays out and nothing changes.
-        s=run.start(REQUEST,prior_families=[],official=True)
-        ident=run.chain_packet(s)["payload"]["identity"]
-        self.assertNotIn("coral",ident["colors"]); self.assertNotIn("campaign_rules",ident)
-        self.assertIn("lime",ident["official_sources"]["pending_roles"])
-        # 2. The export as the approval migration leaves it: latest version APPROVED and ACTIVE, with its rule.
-        rule={"scope":"PUBLICIDAD_CAMPANA","semantic_role":"Acento de prueba.","allowed_usage":["Palabra sobre navy"],
-              "blocked_usage":["CTA o botón de acción"],"text_on":["candidate.saly_ds_v1.color.ink.navy.900"],
-              "text_over_it":["candidate.saly_ds_v1.color.ink.navy.900"],"meaningful_graphic_on":["candidate.saly_ds_v1.color.ink.navy.900"],
-              "max_area_pct":10,"combined_max_area_pct":15,"creative_freedom":["Si lo usa, dónde y cuánto"],
-              "when_to_use":"Para resaltar lo clave.","rule_text":"Regla de prueba: texto solo sobre navy."}
-        post=copy.deepcopy(snapshot)
-        for row in post["sources"]["identity_pending"]["value"]:
+        # 1. Before the approval (candidate rows, no rule): coral stays out and there are no campaign rules.
+        post=snapshot
+        before=copy.deepcopy(snapshot)
+        for row in before["sources"]["identity_pending"]["value"]:
             if row["code"] in official.CAMPAIGN_CODES:
-                row.update(status="ACTIVE",approval="APPROVED",version=2,usage_rule=copy.deepcopy(rule))
-                post["sources"]["identity_approved"]["value"].append({"code":row["code"],"family":"COLOR","version":2,"channel":"GLOBAL","value":row["value"]})
-        post["sources"]["identity_approved"]["value"].sort(key=lambda r:r["code"])
+                row.update(status="DRAFT",approval="CANDIDATE",version=1,usage_rule=None)
+        before["sources"]["identity_approved"]["value"]=[r for r in before["sources"]["identity_approved"]["value"] if r["code"] not in official.CAMPAIGN_CODES]
         for n in ("identity_pending","identity_approved"):
-            post["sources"][n]["jsonb_md5"]=official._digest(post["sources"][n]["value"])
+            before["sources"][n]["jsonb_md5"]=official._digest(before["sources"][n]["value"])
+        official.validate_snapshot(before)
+        with patch.object(official,"load",return_value=(before,"e"*64)):
+            s=run.start(REQUEST,prior_families=[],official=True)
+            ident=run.chain_packet(s)["payload"]["identity"]
+            self.assertNotIn("coral",ident["colors"]); self.assertNotIn("campaign_rules",ident)
+            self.assertIn("lime",ident["official_sources"]["pending_roles"])
+        # 2. The committed export: latest version APPROVED and ACTIVE, with the owner's rule.
         official.validate_snapshot(post)
         bad=copy.deepcopy(post); bad["sources"]["identity_pending"]["value"][0]["usage_rule"]["max_area_pct"]=0
         bad["sources"]["identity_pending"]["jsonb_md5"]=official._digest(bad["sources"]["identity_pending"]["value"])
         with self.assertRaisesRegex(ValueError,"OFFICIAL_USAGE_RULE"): official.validate_snapshot(bad)
-        with patch.object(official,"load",return_value=(post,"f"*64)):
+        with patch.object(official,"load",return_value=(post,sha)):
             s=run.start(REQUEST,prior_families=[],official=True,client_code="SIM-ALTO-HUARANGO")
             ident=run.chain_packet(s)["payload"]["identity"]
             self.assertEqual((ident["colors"]["coral"],ident["colors"]["lime"]),("#F26B52","#B8F227"))
@@ -2921,6 +2922,62 @@ class P5RunTest(unittest.TestCase):
         self.assertEqual((best["attempt"],best["accepted"],best["status"]),(2,False,"NOT_ACCEPTED_BEST_OF_LIMIT"))
         self.assertEqual(list(best["open_findings"]),["A"])
         print("SALY_V5_CAMPAIGN_RULES_AND_CHECKS: PASS; CORAL_LIME_WITH_RULES; JUDGE_SEES_SOURCES; CTA_BLOCKED; FIGURE_CHECK; CLIENT_NAMED; BEST_ATTEMPT")
+
+    def test_official_commercial_decisions(self):
+        """Commission, claim and campaign moment come from their tables, only for the pieces they apply to."""
+        import saly_p5_official_sources_v1 as official
+        a,_=self.composition_answers()
+        def at_review(copy_text,**kw):
+            s=run.start(REQUEST,prior_families=[],official=True,**kw)
+            r=copy.deepcopy(a["COPY"]); r["copy"]["body"]=copy_text
+            r["request_sha256"]=run.replay(s)["request"]["sha256"]; run.answer(s,r); return s
+        shown="Comisión desde S/ 3.60 incluido IGV."
+        # Without a declared piece kind nothing commercial travels and the amount is refused.
+        plain=run.start(REQUEST,prior_families=[],official=True)
+        packet=run.chain_packet(plain)["payload"]
+        self.assertNotIn("commercial",packet["identity"]["company"]); self.assertNotIn("piece_kind",plain)
+        self.assertNotIn("company.commercial",packet["copy_request"]["payload"]["instruction"])
+        with self.assertRaisesRegex(ValueError,"COPY_UNSUPPORTED_FIGURE"): at_review(shown)
+        for kind in official.PIECE_KINDS:
+            s=at_review(shown,piece_kind=kind)
+            pending=run.replay(s); self.assertEqual(pending["stage"],"LANGUAGE_REVIEW")
+            com=pending["request"]["payload"]["company"]["commercial"]
+            self.assertEqual((com["commission_display"],com["claims"],com["moment"]),("desde S/ 3.60 incluido IGV",["Somos la comisión más baja."],None))
+            self.assertIn("company.commercial",pending["request"]["payload"]["instruction"])
+            self.assertNotIn("965",str(com))  # the printed-piece WhatsApp is not for this format
+        # Any other amount, a fragment, or a piece that hides the commission, the "desde" or the IGV.
+        for bad,code in (("Comisión desde S/ 3.90 incluido IGV.","COPY_UNSUPPORTED_FIGURE"),
+                         ("Comisión desde S/ 3.60 incluido IGV y S/ 60 más.","COPY_UNSUPPORTED_FIGURE"),
+                         ("Comisión desde S/ 3.60 y 41.77 incluido IGV.","COPY_UNSUPPORTED_FIGURE"),
+                         ("Comisión desde S/ 3.60.","P5_COMMISSION_NOT_SHOWN"),
+                         ("Comisión de S/ 3.60 incluido IGV.","P5_COMMISSION_NOT_SHOWN"),
+                         (a["COPY"]["copy"]["body"],"P5_COMMISSION_NOT_SHOWN")):
+            with self.assertRaisesRegex(ValueError,code): at_review(bad,piece_kind="PIEZA_DE_PRECIO")
+        # The reviewer cannot drop it either, and the strategy receives the same decisions.
+        def reviewed(body):
+            s=at_review(shown,piece_kind="PIEZA_DE_PRECIO"); r=copy.deepcopy(a["LANGUAGE_REVIEW"])
+            r["copy"]["body"]=body; r["request_sha256"]=run.replay(s)["request"]["sha256"]
+            if body!=shown:
+                r.update(verdict="REVISED",issues=[{"slot":"body","original":shown,"problem":"Prueba.","kind":"CLARITY","revised":body}])
+            return run.answer(s,r)
+        nxt=reviewed(shown)
+        self.assertEqual(nxt["stage"],"STRATEGY")
+        self.assertIn("company.commercial",nxt["request"]["payload"]["instruction"])
+        with self.assertRaisesRegex(ValueError,"P5_COMMISSION_NOT_SHOWN"): reviewed("Con la comisión clara desde el inicio.")
+        # Moments: purpose only, what is undefined stays null; inside a client they need the client.
+        s=run.start(REQUEST,prior_families=[],official=True,client_code="SIM-ALTO-HUARANGO",moment="LANZAMIENTO")
+        com=run.chain_packet(s)["payload"]["identity"]["company"]["commercial"]
+        self.assertEqual((com["moment"]["purpose"],com["moment"]["tone"],com["commission_display"],com["claims"]),
+                         ("Que los trabajadores se enteren y se registren.",None,None,[]))
+        run.start(REQUEST,prior_families=[],official=True,moment="POSICIONAMIENTO")
+        for kw,code in (({"moment":"LANZAMIENTO"},"P5_MOMENT_NEEDS_CLIENT"),({"moment":"ADQUISICION_B2B"},"P5_MOMENT_AUDIENCE_NOT_SUPPORTED"),
+                        ({"moment":"NO_EXISTE"},"OFFICIAL_MOMENT_NOT_FOUND"),({"piece_kind":"CTA_IMPRESO"},"OFFICIAL_PIECE_KIND")):
+            with self.assertRaisesRegex(ValueError,code): run.start(REQUEST,prior_families=[],official=True,**kw)
+        with self.assertRaisesRegex(ValueError,"P5_COMMERCIAL_NEEDS_OFFICIAL_SOURCES"): run.start(REQUEST,prior_families=[],piece_kind="PIEZA_DE_PRECIO")
+        # A hand-edited tier is refused.
+        bad,_=official.load(); bad["sources"]["commercial"]["value"]["tiers"][0]["commission"]="1.00"
+        with self.assertRaisesRegex(ValueError,"OFFICIAL_SOURCE_DIGEST:commercial"): official.validate_snapshot(bad)
+        print("SALY_V5_COMMERCIAL: PASS; COMMISSION_FROM_TABLE; ONLY_PRICING; MOMENT_PURPOSE; EXACT_AMOUNT")
 
     def test_negative_advertising_copy_examples(self):
         """Negative commercial examples, anchored to the actual text; no artistic quota."""

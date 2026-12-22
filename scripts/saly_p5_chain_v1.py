@@ -70,9 +70,9 @@ def _read(path):
     return raw, hashlib.sha256(raw).hexdigest()
 
 
-def official_order(text, client_code=None):
+def official_order(text, client_code=None, piece_kind=None, moment=None):
     """V5: the same order, with the profile, logo and client read from the official snapshot."""
-    from saly_p5_official_sources_v1 import load, logo_locator_record, client
+    from saly_p5_official_sources_v1 import load, logo_locator_record, client, commercial_context
     require(isinstance(text, str) and text == text.strip() and text
             and len(text) <= ORDER_LIMITS["objective"], "P5_REQUEST_TEXT")
     require(client_code is None or (isinstance(client_code, str) and client_code), "P5_CLIENT_CODE")
@@ -84,6 +84,14 @@ def official_order(text, client_code=None):
              "commercial_order": {"objective": text, "audience": AUDIENCE_FROM_REQUEST}}
     if client_code is not None:
         order["client_company"] = client(snapshot, client_code)
+    commercial = commercial_context(snapshot, piece_kind, moment)
+    if commercial is not None and commercial["moment"] is not None:
+        # The audience of this route is the worker: moments that sell to companies stay out, and
+        # moments inside a client company need that client.
+        require(moment != "ADQUISICION_B2B", "P5_MOMENT_AUDIENCE_NOT_SUPPORTED")
+        require(commercial["moment"]["level"] == "MERCADO" or client_code is not None, "P5_MOMENT_NEEDS_CLIENT")
+    if commercial is not None:
+        order["commercial_context"] = commercial
     return order, snapshot, sha
 
 
@@ -114,7 +122,8 @@ def chain_packet(state):
     if state["schema"] == OFFICIAL_STATE:
         from saly_p5_official_sources_v1 import official_identity
         from saly_creative_blueprint_handoff_v1 import composition_policy
-        order, snapshot, official_sha = official_order(state["request"], state.get("client_code"))
+        order, snapshot, official_sha = official_order(state["request"], state.get("client_code"),
+                                                      state.get("piece_kind"), state.get("moment"))
         require(official_sha == state["sources"]["official_sources_sha256"], "P5_OFFICIAL_SOURCES_CHANGED")
         raw, sha = _read(AD_IDENTITY_PATH)
         require(sha == state["sources"]["identity_sha256"], "P5_IDENTITY_SOURCE_CHANGED")
@@ -154,7 +163,8 @@ def check_official_copy(company, copy_response):
                 for f in rows if isinstance(f, dict) and isinstance(f.get("statement"), str)]
     profile_fields = (company.get("profile") or {}).get("fields")
     client_fields = (company.get("client") or {}).get("fields")
-    support = re.sub(r"\s+", "", " ".join(texts(profile_fields, ("AFIRMACIONES_PROHIBIDAS",)) + texts(client_fields)))
+    support = re.sub(r"\s+", "", " ".join(texts(profile_fields, ("AFIRMACIONES_PROHIBIDAS",)) + texts(client_fields)
+                                        + [(company.get("commercial") or {}).get("commission_display") or ""]))
     for claim in copy_response["claims"]:
         if claim["source"] != "company":
             continue
@@ -168,6 +178,15 @@ def check_official_copy(company, copy_response):
         names = [f["statement"] for f in client["fields"].get("NOMBRE_COMERCIAL", []) if f.get("statement")]
         written = _fold_text(" ".join(copy_response["copy"].values()))
         require(names and any(_fold_text(n) in written for n in names), "P5_CLIENT_NOT_USED_IN_COPY")
+
+
+def check_commission_shown(company, texts):
+    """A pricing piece shows the commission of the table, exactly once decided: minimum, "desde" and IGV."""
+    shown = ((company or {}).get("commercial") or {}).get("commission_display")
+    if shown:
+        written = re.sub(r"\s+", " ", " ".join(texts.values())).lower()
+        amount = shown.lower().removesuffix(" incluido igv")
+        require(re.search(re.escape(amount) + r"(?!\d)", written) and "igv" in written, "P5_COMMISSION_NOT_SHOWN")
 
 
 def check_cta_blocked_roles(identity, art_response):
@@ -330,11 +349,13 @@ def replay(state):
         accept_headline_from_situation(a["copy_response"]["copy"]["headline"], chosen, sit_bank)
     if state["schema"] == OFFICIAL_STATE:
         check_official_copy(identity.get("company"), a["copy_response"])
+        check_commission_shown(identity.get("company"), a["copy_response"]["copy"])
     lr = language_review_packet(cr, written)
     if "language_review_response" not in a:
         return {"stage": "LANGUAGE_REVIEW", "request": lr, **sit_extra("LANGUAGE_REVIEW")}
     reviewed = accept_language_review(lr, a["language_review_response"])
     require(a["language_review_response"]["verdict"] != "RETURN_TO_COPY", "P5_RETURNED_TO_COPY")
+    check_commission_shown(identity.get("company"), a["language_review_response"]["copy"])
     sr = strategy_packet(reviewed["brief"], [1080, 1350], identity.get("company"), identity.get("art_direction"),
                          identity.get("situation_bank"))
     if "strategy_response" not in a:
@@ -508,7 +529,7 @@ def image_prompt(bound, *, flexible_copy=False):
 
 
 def start(text, *, recovery=False, flexible_copy=False, prior_families=None, situations=False,
-          official=False, client_code=None):
+          official=False, client_code=None, piece_kind=None, moment=None):
     # Opt-in candidate only; the deployed V1 executor and historical states are unchanged.
     if official:
         require(prior_families is not None, "P5_OFFICIAL_NEEDS_COMPOSITION")
@@ -517,12 +538,14 @@ def start(text, *, recovery=False, flexible_copy=False, prior_families=None, sit
                  "sources": {"official_sources_sha256": load()[1], "identity_sha256": _read(AD_IDENTITY_PATH)[1]},
                  "client_code": client_code, "answers": {}, "attempts": [],
                  "prior_families": deepcopy(prior_families), "copy_history": [], "copy_correction": None}
+        state.update({k: v for k, v in (("piece_kind", piece_kind), ("moment", moment)) if v is not None})
         if situations:
             from saly_creative_situations_v1 import BANK_PATH
             state["situation_bank_sha256"] = _read(BANK_PATH)[1]
         chain_packet(state)
         return state
     require(client_code is None, "P5_CLIENT_NEEDS_OFFICIAL_SOURCES")
+    require(piece_kind is None and moment is None, "P5_COMMERCIAL_NEEDS_OFFICIAL_SOURCES")
     state = {"schema": COMPOSITION_STATE if prior_families is not None else FLEX_COPY_STATE if flexible_copy else RECOVERY_STATE if recovery else STATE, "request": text,
              "sources": {"order_sha256": _read(ORDER_PATH)[1], "identity_sha256": _read(AD_IDENTITY_PATH if prior_families is not None else IDENTITY_PATH)[1]},
              "answers": {}, "attempts": []}
