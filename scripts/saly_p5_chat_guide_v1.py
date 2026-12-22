@@ -225,7 +225,7 @@ def build():
             "**Últimas piezas, que no se repiten:**\n\n" + _bullets(
                 f"{r['piece']}: " + ", ".join(f"{TRAIT_NAMES[k]} {v}" for k, v in r["traits"].items())
                 for r in p["LAYOUT_STUDY"]["recent_layouts"]),
-            "Aquí no hay código que mida: calcula tú, por cada opción, el área de los textos, el mayor espacio libre, las distancias "
+            "Aquí no hay código que mida: calcula tú, por cada opción, el área de los textos, el mayor espacio libre, la mayor zona sin foco ni textos, las distancias "
             "entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Muestra las opciones en pocas líneas."]),
         _stage(9, "Plano", seen["ART_BLUEPRINT"], [
             "**Cada capa define:** " + _names(layers["layer_fields"]) + ". Tipos: " + _names(layers["layer_kinds"])
@@ -255,6 +255,10 @@ def build():
             "Color: ¿solo el botón y el logo llevan verde fuerte, sin ropa ni objetos grandes en verde o coral?",
             "Botón: ¿queda libre, sin tocar a la persona ni los objetos de la escena?",
             "Historia: ¿alguien que no conoce SALY entiende cómo se resolvió el problema al ver la escena y el titular juntos?",
+            "Idea: ¿la foto conserva la verdad humana y el tono de la idea elegida en la etapa 2? Si el titular pregunta o deja algo abierto, ¿qué objeto o gesto de la foto lo responde, y es el foco?",
+            "Columnas: ¿la pieza se lee como una sola imagen, y no como una columna de foto junto a una de textos? Di qué une el foco con el texto.",
+            "Vacío: ¿cuánto mide la mayor zona sin foco, textos ni logo, y para qué sirve? Si no ayuda a leer ni a mirar, la respuesta es no.",
+            "Cortes: escribe el titular línea por línea, como cabe en su caja. ¿Ninguna frase deja una palabra corta sola?",
             "¿El titular, el cuerpo o la acción va sobre la escena o a su lado (al menos la mitad de su caja)?",
             "¿Al menos un elemento entre logo, textos y botón sale del eje central?",
             "¿El logo tiene libre alrededor al menos un cuarto de su alto?",

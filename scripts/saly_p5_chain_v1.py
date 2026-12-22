@@ -18,7 +18,7 @@ import json
 import re
 import runpy
 import sys
-from copy import deepcopy
+from saly_json_copy_v1 import deepcopy
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -409,7 +409,7 @@ def replay(state):
         _idea().check_territories(a["exploration_response"])
     sel = request_art_selection(strategy, identity, exploration)
     if "selection_response" not in a:
-        return {"stage": "ART_SELECTION_V3", "request": sel}
+        return {"stage": "ART_SELECTION_V3", "request": sel, **(idea_extra("ART_SELECTION_V3") if idea else {})}
     decision = accept_art_selection(sel, a["selection_response"])
     require(decision["payload"].get("decision_version") == "V3", "SALY_CHAIN_SKILLS_ROUTE_REQUIRED")
     blueprint = request_blueprint(strategy, identity, enriched=True, anti_ai=True, advertising=True,
