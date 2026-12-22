@@ -158,5 +158,34 @@ def qualify(root, query):
     chk("legacy_terminal",legacy.get("code")=="FRESHNESS_INVALIDATION_DISPATCH_EXECUTION_NOT_IN_PROGRESS"
         and legacy.get("action") and query("""SELECT count(*) FROM private.lf_harness_dispatch_v1
         WHERE execution_id='ZZT-P5B-LEGACY-END' AND status='SUPERSEDED' AND claimed_by IS NULL;""").strip()=="1",legacy)
+    # P5c: one fresh eligible dispatch, two simultaneous consumers, one receipt.
+    pilot="ZZT-P5C-SINGLE"
+    setup(pilot)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        attempts=[pool.submit(claim,pilot,r) for r in ("9201","9202")]
+        replies=[task.result() for task in attempts]
+    winners=[v for v in replies if v.get("outcome")=="CLAIMED"]
+    losers=[v for v in replies if v.get("outcome")=="WAIT"]
+    chk("pilot_race",len(winners)==len(losers)==1 and losers[0].get("deadline") and losers[0].get("action"),replies)
+    report.raise_if_failed()
+    receipt=ret(pilot,result(winners[0],material))
+    evidence=read("""SELECT jsonb_build_object(
+        'execution',e.execution_id,'dispatch',d.dispatch_id,'owner',d.claimed_by,
+        'status',d.status,'closed',d.closed_at IS NOT NULL,'lease_released',e.lease_owner IS NULL,
+        'claims',(SELECT count(*) FROM private.lf_execution_pins_v1 p
+                  WHERE p.execution_id=e.execution_id AND p.pin_kind='ARTIFACT' AND p.pin_key LIKE 'p5b:claim:%'),
+        'overlap',(SELECT count(*) FROM private.lf_harness_dispatch_v1 x
+                   WHERE x.execution_id=e.execution_id AND x.dispatch_id<>d.dispatch_id
+                   AND x.claimed_at IS NOT NULL AND x.claimed_at<d.closed_at
+                   AND (x.closed_at IS NULL OR x.closed_at>d.claimed_at)))
+        FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
+        WHERE d.execution_id=:'eid' AND d.dispatch_id=:'did';""",
+        eid=pilot,did=winners[0]["packet"]["binding"]["dispatch_id"])
+    evidence.update(outcome=receipt.get("outcome"),steps=row_count(pilot),
+                    receipt_sha256=receipt.get("receipt_sha256"),entrants=len(replies))
+    print("P5C_PG17_READBACK "+json.dumps(evidence,sort_keys=True),flush=True)
+    chk("pilot_readback",evidence["claims"]==evidence["steps"]==1 and evidence["overlap"]==0
+        and evidence["closed"] and evidence["lease_released"] and evidence["owner"]=="fixture:owner"
+        and evidence["status"]=="DONE" and evidence["outcome"]=="CONSUMED" and evidence["receipt_sha256"],evidence)
     report.raise_if_failed()
     print("P5B_RECEIVER_PG17_PASS",flush=True)
