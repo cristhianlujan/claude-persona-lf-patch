@@ -16,6 +16,8 @@ La versión 1 de SALY-TES-091 describe dos superficies. En Administración, la p
 
 Fuentes del repositorio para cotejo con el registro de versiones de Supabase. Véanse [Tesorería](../../../supabase/migrations/20261126143501_lf_saly_nucleo_tesoreria_v1.sql), [revisión](../../../supabase/migrations/20261130185540_lf_saly_nucleo_tesoreria_revision_v1.sql) y [Motor de Abonos](../../../supabase/migrations/20261201014715_lf_saly_nucleo_motor_abonos_d41_v1.sql).
 
+La adenda `ADENDA_DECISIONES_NEGOCIO_SALY_2026-11-24_v4.0.md`, §7, distingue la decisión D-08 de dos propuestas técnicas sin probar. El dueño confirmó la autoridad exclusiva de SALY, la pestaña por empresa y la consulta global. Que esa pestaña sea el único canal posible de edición y el detalle de la auditoría de cambios siguen como propuestas.
+
 ## Recorrido para revisión
 
 **Entrada.** Empresa, actor SALY, evento, referencia de solicitud, versión de configuración y destinatarios por función. Usar referencias de prueba al presentar casos, sin direcciones reales.

@@ -9,6 +9,7 @@ Paquete documental 1 de 3 · 22 de diciembre de 2026 · Frente 3. Propuesta para
 | `saly.nucleo_nodos` | EMPRESAS depende de GLOBAL y representa el portal B2B. | No tiene pantalla vinculada. |
 | [Migración de empresas cliente](../../../supabase/migrations/20261221040000_lf_saly_client_companies_v1.sql) y [ensayo de reversión](../../../supabase/tests/saly_client_companies_v1_rollback.sql) | `saly.client_companies` contiene una ficha sellada y simulada para piezas creativas. `saly.client_company_fields` contiene 37 registros de 26 tipos, todos simulados. | Una ficha creativa no acredita un convenio operativo. No usar sus valores como datos reales. |
 | `lf_ops.pantallas` | B2B-ADMIN-001 Empresas está catalogada como CANDIDATO_VISUAL. En LF existen `empresas`, `b2b_corporate_groups` y `b2b_corporate_group_companies`. | Son referencias de LF. No se acreditó una pantalla de corporaciones ni su persistencia operativa en SALY. |
+| [Perfil de compañía](../../../supabase/migrations/20261217060000_lf_saly_company_profile_v1.sql) | `saly.company_profiles` tiene cuatro versiones selladas. La v4 contiene posicionamiento, tono, públicos y afirmaciones de marca. | No es un registro de empleadores ni de relaciones corporativas. |
 
 ## Recorrido propuesto para revisión
 
@@ -29,6 +30,17 @@ Paquete documental 1 de 3 · 22 de diciembre de 2026 · Frente 3. Propuesta para
 | Segundo pedido con el mismo identificador | Mostrar la coincidencia y los campos distintos. No crear otra empresa automáticamente. |
 | Solo existe la ficha simulada | Conservarla como ejemplo. El alta real sigue sin evidencia. |
 | Desvincular una empresa | La propuesta retira el vínculo y conserva la empresa, sus antecedentes y las otras relaciones. |
+
+## Cambios de estado y dependencias
+
+La orden del dueño remite a HOME-D06 y a la pantalla candidata **Configuración de empresa v0.1**. Se deben cotejar sus campos con el original antes de declararlos obligatorios. D-08 delimita la configuración de notificaciones. El módulo propuesto pertenece a ADMINISTRACION y depende de Producto y de los parámetros por empresa. El portal EMPRESAS no es la autoridad de alta.
+
+| Operación propuesta | Evidencia y caso por resolver |
+|---|---|
+| Alta | Identificar la empresa y el convenio. Si falta el producto asignado, determinar si se permite guardar la ficha sin habilitarla. |
+| Cambio | Comparar campos y vigencia. Si cambia la razón social y se mantiene el identificador fiscal, definir qué versión conserva el convenio. |
+| Suspensión | Identificar empresa y operaciones en curso. Si un abono ya fue enviado, definir qué acciones quedan bloqueadas. |
+| Activación o reactivación | Contrastar convenio, producto y parámetros vigentes. Si el producto venció durante la suspensión, definir cómo recuperar el servicio. |
 
 ## Decisiones y ciclo de vida
 
