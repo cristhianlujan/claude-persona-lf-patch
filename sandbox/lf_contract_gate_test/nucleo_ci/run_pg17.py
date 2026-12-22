@@ -914,6 +914,46 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
+        if any(path.endswith("/docx_index.sql") for path in relevant):
+            # DOCX: isolated views of the projected columns only. No deployed objects.
+            query = (HERE / "docx_index.sql").read_text(encoding="utf-8")
+            sample = """
+BEGIN;
+CREATE SCHEMA private;
+CREATE SCHEMA plataforma;
+CREATE VIEW private.lf_component_revisions_v1 AS SELECT
+ 'OPERATION'::text component_type, 'DEMO'::text component_code, repeat('a',64) revision_sha256,
+ '{}'::jsonb implementation, '{}'::jsonb contract;
+CREATE VIEW private.lf_component_activations_v1 AS
+ SELECT component_type, component_code, revision_sha256 FROM private.lf_component_revisions_v1;
+CREATE VIEW plataforma.nucleo_regla_versiones AS SELECT
+ 'DEMO_RULE'::text regla, 1 version, 'PUBLICADA'::text estado, NULL::timestamptz vigente_hasta,
+ '{"guia":{"ruta":"docs/harness/consumo/demo.md","version":"1"}}'::jsonb ficha;
+"""
+            delta = """
+SAVEPOINT before_docx;
+CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
+ 'OPERATION'::text component_type, 'DEMO'::text component_code, repeat('a',64) revision_sha256,
+ '{"guia":{"ruta":"docs/harness/consumo/delta.md","version":"2"}}'::jsonb implementation,
+ '{}'::jsonb contract;
+"""
+            marker = "SELECT '===DOCX===';\n"
+            output = psql(name, sample + marker + query + marker + query + marker + delta +
+                          marker + query + marker + "ROLLBACK TO before_docx;\n" + marker +
+                          query + marker + "ROLLBACK;").stdout.split("===DOCX===")
+            before, again, updated, restored = (output[i].strip() for i in (1, 2, 4, 6))
+            common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+            report = common["ValidationReport"](("sources", "repeat", "delta", "rollback"), name="docx-index")
+            report.check("sources", "DEMO | OPERATION" in before and "DEMO_RULE | REGLA" in before
+                         and "demo.md | 1 |" in before and " | Sin vínculo | " in before,
+                         "DOCX_FIXTURE_SOURCES", {"action": "Project both registry and rule version metadata."})
+            report.check("repeat", before == again, "DOCX_FIXTURE_ORDER", {"action": "Restore stable ordering."})
+            report.check("delta", "delta.md | 2 |" in updated and " | Sin vínculo | " not in updated,
+                         "DOCX_FIXTURE_DELTA", {"action": "Read the guide of the selected revision."})
+            report.check("rollback", restored == before, "DOCX_FIXTURE_ROLLBACK",
+                         {"action": "Restore the previous guide and regenerate."})
+            report.raise_if_failed()
+            print("F12_DOCX_PG17 4/4 sources=2 deterministic=true rollback=identical", flush=True)
         if any(path.endswith(("_lf_d07_ekb_order_v1.sql", "/d07_ekb_pg17.sql")) for path in relevant):
             base07, = MIG.glob("*_lf_d07_recorded_step_recovery_v1.sql")
             current07, = MIG.glob("*_lf_d07_ekb_order_v1.sql")
