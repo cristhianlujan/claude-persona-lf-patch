@@ -2885,6 +2885,8 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         # Process Architect #6314 adds 14 lines before the patched receiver.
         "153213234f3e0a2756ed25292cf4698e7321e5c66535d159feb84789c833657c": (2199, 2244),
         "b6c42bfe18cbb1cbcfa45247954a92829992fe2ab01188ede78da598dfcf75a0": (2156, 2201),
+        # S · owner question checkpoint. Verified after native_resume_candidate.patch.
+        "2141e8015d363db6d80f0adce86c91e7101bb5f504e9e67739ec5f6eca763be4": (2162, 2207),
         "013c7731e8724ff2a8cbad4304968b352302693f81cf973034b01e09b9dfe803": (2145, 2190),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
