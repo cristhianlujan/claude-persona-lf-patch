@@ -1,0 +1,92 @@
+{
+  "review_id": "PERMISOS-TABLA-NUEVA",
+  "business": "LF",
+  "effect": "READ_ONLY",
+  "as_of": "2026-12-22",
+  "fixture_note": "Caso sintético. No describe una tabla real.",
+  "dimensions": {},
+  "derivations": [],
+  "sources": [
+    {
+      "ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "revision": "sintetica-1",
+      "status": "VIGENTE",
+      "valid_from": "2026-01-01",
+      "valid_to": null,
+      "authority": "FIXTURE",
+      "layer": "BACKEND",
+      "statement": "El servicio puede leer y registrar reportes. El cliente no accede directamente a la tabla de reportes.",
+      "business": "LF"
+    }
+  ],
+  "readings": [
+    {
+      "id": "SERVICIO",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "kind": "ACCESS",
+      "decision": "ALLOW",
+      "subjects": [
+        "service_role"
+      ],
+      "resource": "demo.reportes",
+      "actions": [
+        "SELECT",
+        "INSERT"
+      ],
+      "quote": "El servicio puede leer y registrar reportes"
+    },
+    {
+      "id": "CLIENTE",
+      "source_ref": "fixture/REGLA-ACCESO-REPORTES@1",
+      "kind": "ACCESS",
+      "decision": "DENY",
+      "subjects": [
+        "anon",
+        "authenticated"
+      ],
+      "resource": "demo.reportes",
+      "actions": [
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+        "DELETE"
+      ],
+      "quote": "El cliente no accede directamente a la tabla de reportes"
+    }
+  ],
+  "observed_access": {
+    "resources": [
+      {
+        "resource": "demo.reportes",
+        "source_ref": "fixture/catalogo",
+        "owner": "postgres",
+        "rls": true,
+        "force_rls": true
+      }
+    ],
+    "grants": [
+      {
+        "subject": "service_role",
+        "resource": "demo.reportes",
+        "action": "SELECT",
+        "source_ref": "fixture/catalogo"
+      },
+      {
+        "subject": "authenticated",
+        "resource": "demo.reportes",
+        "action": "SELECT",
+        "source_ref": "fixture/catalogo"
+      },
+      {
+        "subject": "service_role",
+        "resource": "demo.reportes",
+        "action": "DELETE",
+        "source_ref": "fixture/catalogo"
+      }
+    ]
+  },
+  "scenarios": [],
+  "signals": [
+    "PERMISSIONS"
+  ]
+}

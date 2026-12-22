@@ -1,0 +1,131 @@
+{
+  "review_id": "CAMBIO-TABLA-PAGOS",
+  "business": "LF",
+  "effect": "READ_ONLY",
+  "as_of": "2026-12-22",
+  "fixture_note": "Caso sintético. Tablas, conteos y permisos inventados para la prueba.",
+  "relations": [
+    {
+      "name": "demo.pagos",
+      "source_ref": "fixture/demo.pagos",
+      "columns": {
+        "pago_id": {
+          "nullable": false
+        },
+        "operacion": {
+          "nullable": false
+        },
+        "moneda": {
+          "nullable": true
+        },
+        "monto": {
+          "nullable": false
+        },
+        "canal": {
+          "nullable": true
+        },
+        "empresa_id": {
+          "nullable": false
+        }
+      },
+      "unique_keys": [
+        [
+          "pago_id"
+        ]
+      ],
+      "foreign_keys": [],
+      "business": "LF"
+    }
+  ],
+  "changes": [
+    {
+      "relation": "demo.pagos",
+      "action": "ADD_NOT_NULL",
+      "columns": [
+        "moneda"
+      ],
+      "reversal": "Retirar la condición"
+    },
+    {
+      "relation": "demo.pagos",
+      "action": "DROP_COLUMN",
+      "columns": [
+        "canal"
+      ]
+    }
+  ],
+  "row_facts": [
+    {
+      "relation": "demo.pagos",
+      "kind": "FAILS_ADD_NOT_NULL",
+      "columns": [
+        "moneda"
+      ],
+      "affected": 12,
+      "total": 400
+    }
+  ],
+  "dependents": [
+    {
+      "object": "demo.v_pagos",
+      "kind": "VIEW",
+      "depends_on": "demo.pagos",
+      "columns": [
+        "canal",
+        "monto"
+      ],
+      "source_ref": "fixture/demo.v_pagos"
+    },
+    {
+      "object": "demo.reporte_canal",
+      "kind": "REPORT",
+      "depends_on": "demo.v_pagos",
+      "columns": [
+        "canal"
+      ],
+      "source_ref": "fixture/demo.reporte_canal"
+    },
+    {
+      "object": "demo.v_montos",
+      "kind": "VIEW",
+      "depends_on": "demo.pagos",
+      "columns": [
+        "monto"
+      ],
+      "source_ref": "fixture/demo.v_montos"
+    }
+  ],
+  "consumers_checked": [
+    "DATABASE",
+    "CODE",
+    "REPORTS",
+    "ANALYTICS"
+  ],
+  "writers": [
+    {
+      "id": "registrar_pago",
+      "relation": "demo.pagos",
+      "one_row_per": [
+        "operacion"
+      ],
+      "can_run_twice": true,
+      "source_ref": "fixture/registrar_pago"
+    }
+  ],
+  "access": [
+    {
+      "subject": "portal",
+      "relation": "demo.pagos",
+      "action": "SELECT",
+      "schema_usage": true,
+      "granted": true,
+      "is_owner": false,
+      "bypass_rls": false,
+      "rls": true,
+      "force_rls": false,
+      "policies": [],
+      "expected": "SOME_ROWS",
+      "source_ref": "fixture/permisos"
+    }
+  ]
+}
