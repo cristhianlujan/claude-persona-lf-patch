@@ -73,12 +73,14 @@ def good_exploration():
          "concept": "El gas se acaba con la olla en la hornilla y se resuelve ahí mismo.",
          "narrative": "La trabajadora vuelve del turno, cambia el balón y la cena sigue.",
          "moment_shown": "El balón vacío al lado de la olla tapada.", "person_visible": True,
-         "focal_element": "Las manos sobre la válvula del balón de gas."},
+         "focal_element": "Las manos sobre la válvula del balón de gas.",
+         "image_adds": "El balón nuevo ya conectado y la hornilla encendida: la cena sigue."},
         {"from_title": "Deposítame ahorita, estoy en el taxi", "situation_id": "SIT-TAXI", "level": "SITUACION_CONCRETA",
          "concept": "Al llegar, el taxímetro marca más de lo que lleva en el bolsillo.",
          "narrative": "En vez de llamar a pedir, resuelve desde su celular y baja tranquilo.",
          "moment_shown": "El conductor esperando y la persona revisando el bolsillo.", "person_visible": True,
-         "focal_element": "El gesto de la persona frente al taxímetro."}]}
+         "focal_element": "El gesto de la persona frente al taxímetro.",
+         "image_adds": "La persona baja tranquila con el celular en la mano y la puerta abierta."}]}
 
 
 class SituationFirstTests(unittest.TestCase):
