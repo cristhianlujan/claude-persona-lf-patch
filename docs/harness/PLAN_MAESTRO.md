@@ -31,7 +31,7 @@ Las 12 agrupaciones resumen el mapa A–O de §4 sin sustituir sus bloques, tram
 | 07 Aprendizaje | Parcial · #6135 y #6198 registran casos EKB | Mostrar recuperación y aplicación verificable del aprendizaje en una recurrencia. |
 | 08 Evidencia y trazabilidad | Parcial · cadena A3 reconstruida, 38/39 pasos con recibo D06 | Determinar aplicabilidad de init_execution y acreditar identidad y cobertura en cada paso obligatorio. |
 | 09 Eficiencia | Sin cierre acreditado · #6172 reutiliza evidencia | Medir por intento tiempos, tokens y operaciones repetidas antes y después (M1/M2). |
-| 10 Calidad profesional | Sin cierre acreditado · dos reportes de Procesos con PASS | Comparar entregables con fuentes, resultados esperados y errores observados. El PASS del flujo por sí solo no mide calidad. |
+| 10 Calidad profesional | Paso 70 candidato · dos mapas incompletos detectados | Comparar entregables con fuentes, resultados esperados y errores observados. El PASS del flujo por sí solo no mide calidad. |
 | 11 Escalabilidad y resiliencia | Parcial · A2 publicado, P5b en revisión | Demostrar concurrencia, exclusión, saldo compartido y aislamiento sin reclamar trabajo terminal. |
 | 12 Consolidación | Pendiente · T06, DOCX, CUT e INV sin cierre acreditado | Verificar consumidores migrados, reversión y retiro de redundancias por alcance. |
 
@@ -191,11 +191,13 @@ La fuente completa del mapa es `docs/lf_construction_standard_dynamic_compositio
 
 | Frente | Estado | Siguiente acción |
 |---|---|---|
+| F/T05 · [Calidad profesional](consumo/calidad_profesional.md) | Paso 70 candidato con conectividad y cobertura por arista. | Auditar PG17 y tramitar EKB por Train. |
 | F/T04 · 07 Aprendizaje D07 | Candidato. Órdenes SQL de CI y paso con receta EKB y delta revalidado. | Verificar PASE y readback posterior al Train con recurrencia real. |
 | F/T04 · Sucesión GATE2 | #6368 publicado. #6369 llegó al contexto y #6370 al modelo. | Mantener pines al continuar. |
 | F/T04 · Contexto de módulo SALY | #6376 publicado. Producto 11/11, 524 BLOCK → 526 DISPATCHED → 534 STEP_REVALIDATED, 9065 DONE. | Verificar recibo EKB de la recuperación por Train. |
 | F/T04 · Autoridad de esquemas S26 | #6382 confirmó 3/15 y autoridad no resuelta. | Tras Train medir el árbol original y exigir vínculo, prueba y confirmación semántica antes del cierre. |
 | F/T06 · Consolidación 12 | [Inventario](CONSOLIDACION_INVENTARIO.md) #6373 y [lotes 1 y 2](consumo/consolidacion.md) #6399 y #6407 publicados. [Lote 3 INV](consumo/consolidacion_inv_programa.md) candidato | Comprobar todos los fallos de declaración, primer código y reversión sobre admisión PG17. |
+| F/T04 · S · Selector de skills | Candidato. Aplicabilidad por tipo, observación, D06/D07 y espera con plazo. [API e inventario](consumo/selector_skills_s.md). | Revisión del dueño y Train. Verificar EKB y primera recurrencia en el mismo paso. |
 | F/T04 · Fallo de paso D06 y D07 | Candidato. Registro de validaciones y fallos de carga en preparación GATE2. | Tras Train verificar E6FDA4B8 en context_admission, orden, plazo y presupuesto. Despertador separado. |
 | F/T04 · D06 GATE2 | Candidato. BEGIN comparte el transporte OIDC y SHA-256 de #6295. | Verificar el Edge publicado y el recibo router en una ejecución nueva. D07 y exigibilidad pendientes. |
 

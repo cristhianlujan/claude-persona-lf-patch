@@ -31,13 +31,13 @@ Medido el 21/12/2026 sobre main con el PR 6171 fusionado, más la conexión de P
 
 | Hoja | % | Controles | Evidencia | Falta |
 |---|---|---|---|---|
-| 3.1 Perfil de empresa | 80% | `ECPR·` | ficha leída de Supabase (copia sellada, md5 igual); 1 pendiente; choque de comisión abierto | completar tono; resolver choque de comisión |
+| 3.1 Perfil de empresa | 80% | `ECPR·` | ficha v3 leída de Supabase (copia sellada, md5 igual); choque de comisión resuelto; 1 pendiente | completar tono; tramos de comisión desde S/ 700 y tope |
 | 3.2 Banco de situaciones e insights | 100% | `ECPRV` | 9 situaciones validadas por el dueño; ruta situations=True | insights con estudio por situación en la base |
 | 3.3 Principio del producto (billetera de emergencia) | 80% | `EC·RV` | product_principle en el banco; brand_guard con patrones | prueba automática del principio; llevarlo a la ficha |
 | 3.4 Objetivo comercial | 20% | `E····` | orden v2 dice 'organizar un gasto cotidiano'; en la ruta P5 el objetivo se reemplaza por el texto del pedido | objetivo por pieza alineado al principio |
 | 3.5 Extracción determinista desde fuente oficial | 60% | `ECP··` | ficha y cliente desde Supabase (copia sellada, PR 6280) | refresco automático; brief y objetivo siguen saliendo del texto |
 | 3.6 Datos del cliente con convenio (B2B) | 60% | `ECP··` | saly.client_companies: Colegio Alto Huarango simulado, 37 datos (PR 6277); llega a todas las etapas | corrida real; comprobar que se usa (7.7) |
-| 3.7 Comisión con IGV desde tabla (columna naranja) | 80% | `ECP·V` | P5 lee saly.commission_tiers y muestra «desde S/ 3.60 incluido IGV» solo con piece_kind de precio o de los más baratos; ningún otro monto pasa | corrida real; actualizar la ficha, que aún trae los montos y la prohibición anteriores |
+| 3.7 Comisión con IGV desde tabla (columna naranja) | 80% | `ECP·V` | P5 lee saly.commission_tiers y muestra «desde S/ 3.60 incluido IGV» solo con piece_kind de precio o de los más baratos; ningún otro monto pasa | corrida real; la tabla es parcial: faltan los tramos desde S/ 700 |
 | 3.8 Momentos de campaña en tabla (dos niveles) | 80% | `ECP·V` | P5 recibe el propósito del momento con moment; los de empresa cliente exigen el cliente | definir formatos, CTA, tono y mensaje por momento; adquisición B2B espera el público empresa (16.3) |
 
 ## 4 Conocimiento del oficio publicitario — 50%

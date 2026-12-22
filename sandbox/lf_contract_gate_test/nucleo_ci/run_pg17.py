@@ -56,7 +56,7 @@ def changed_core(base, head):
             diff = git("diff", "--unified=0", base, head, "--", path)
             # Include changed code even if a migration has a nonstandard name.
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
-                    or path.endswith("_lf_d07_dispatch_claim_exact_v1.sql")
+                    or path.endswith(("_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql"))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -474,6 +474,26 @@ def replay_fact_producer_d03_registry(path):
     print("NUCLEO_CI_COMPONENT_REGISTRY_EXACT_PG17_PASS sha256=" + source_sha, flush=True)
 
 
+def skill_scope_sql(path):
+    # Reuse the published recorder, D06 decision and D07 test port.
+    failure, = MIG.glob("*_lf_d06_step_failure_v1.sql")
+    source = failure.read_text()
+    setup, ports = (HERE / "step_failure_pg17.sql").read_text().split("-- SOURCE")
+    decision = source.split("-- BEGIN RECORDER FAILURE")[1].split("-- END RECORDER FAILURE")[0]
+    ports = ports.split("DO $test$")[0].replace("-- DECISION", decision)
+    fixture, cases = (HERE / "skill_scope_pg17.sql").read_text().split("-- CANDIDATE")
+    compat, = MIG.glob("*_lf_profile_revision_compatibility_v1.sql")
+    start = "CREATE OR REPLACE FUNCTION public.lf_profile_native_bridge_prepare_v1("
+    bridge = start + "$function$".join(compat.read_text().split(start, 1)[1].split("$function$")[:2]) + "$function$;"
+    deadline, = MIG.glob("*_lf_harness_deadline_cause_control_v1.sql")
+    judge = "CREATE FUNCTION private.lf_harness_deadline_judge_v1("
+    cases = cases.replace("-- DEADLINE", judge + deadline.read_text().split(judge, 1)[1].split("END $function$;", 1)[0] + "END $function$;")
+    return (setup + (HERE / "step_failure_preimages_pg17.sql").read_text() + "COMMIT;"
+            + source + "BEGIN;" + bridge + ports + fixture + (HERE / "skill_scope_sources_pg17.sql").read_text() + "COMMIT;"
+            + path.read_text().replace("COMMIT;", "ROLLBACK;") + "SELECT verify_scope_rollback();"
+            + path.read_text() + cases)
+
+
 def replay_paths(relevant):
     paths = {p.name: p for p in MIG.glob("*.sql") if CORE_NAME.fullmatch(p.name)}
     # This EKB transition updates an existing finding. Replay its real source
@@ -490,6 +510,9 @@ def replay_paths(relevant):
             if path.name.endswith("_lf_d07_ekb_order_v1.sql"):  # isolated replay before bootstrap
                 continue
             paths[path.name] = path
+    if any(p.endswith(('_lf_profile_skill_scope_v1.sql','/skill_scope_pg17.sql','/skill_scope_sources_pg17.sql')) for p in relevant):
+        candidate, = MIG.glob('*_lf_profile_skill_scope_v1.sql')
+        paths[candidate.name] = candidate
     # D07c.3 projection regression consumes the exact published P3b
     # transition. Replay the source even when only the test/consumer changes.
     if any(path.endswith(("_lf_d07_ekb_order_v1.sql", "/d07_ekb_pg17.sql", "/d07_return_pg17.py", "/d06_p3b_transition_pg17.sql", "_lf_d06_live_validation_v1.sql",
@@ -502,7 +525,12 @@ def replay_paths(relevant):
     if any(path.endswith(("/d06_live_pg17.py", "/d06_live_validation_pg17.sql")) for path in relevant):
         source, = MIG.glob("*_lf_d06_live_validation_v1.sql")
         paths[source.name] = source
-    recorded_replay = any(path.endswith("_lf_d07_recorded_step_recovery_v1.sql") for path in relevant)
+    # Pair the isolated failure port with the existing real claim/return campaign.
+    recorded_replay = any(path.endswith(("_lf_d07_recorded_step_recovery_v1.sql",
+                                         "_lf_profile_skill_scope_v1.sql")) for path in paths)
+    if recorded_replay:
+        recovery, = MIG.glob("*_lf_d07_recorded_step_recovery_v1.sql")
+        paths[recovery.name] = recovery
     occurrence_replay = any(path.endswith(("_lf_d06_recorder_occurrence_v1.sql", "/d06_recorder_shadow_pg17.py")) for path in relevant)
     if occurrence_replay:
         source, = MIG.glob("*_lf_d06_recorder_occurrence_v1.sql")
@@ -522,7 +550,7 @@ def replay_paths(relevant):
             source, = MIG.glob("*" + suffix)
             paths[source.name]=source
     terminal_claim_replay = any(path.endswith(("_lf_harness_dispatch_terminal_reconciliation_v1.sql", "/c2a_claim_pg17.py")) for path in relevant)
-    if any(path.endswith(("_lf_profile_same_context_judge_v1.sql", "/profile_judge_pg17.sql")) for path in relevant):
+    if any(path.endswith(("_lf_profile_required_collections_v1.sql", "_lf_profile_same_context_judge_v1.sql", "/profile_judge_pg17.sql")) for path in relevant):
         for suffix in ("_lf_d06_package_enforcement_v1.sql", "_lf_d07_ci_learning_v1.sql",
                        "_lf_d06_live_validation_v1.sql", "_lf_profile_same_context_judge_v1.sql"):
             source, = MIG.glob("*" + suffix)
@@ -907,7 +935,9 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             block = source[source.index("DO $cohort$"):source.index("COMMIT;")]
             psql(name, test.replace("-- EXACT_ROWS", rows).replace("-- APPLY", block))
             print("OWNERLESS_PG17 PASS rollback=true", flush=True)
-        if any(path.endswith(("_lf_profile_same_context_judge_v1.sql", "profile_judge_pg17.sql")) for path in relevant):
+        qualified_profile_delta = None
+        if any(path.endswith(("_lf_profile_required_collections_v1.sql", "_lf_profile_same_context_judge_v1.sql", "profile_judge_pg17.sql")) for path in relevant):
+            import json
             import re as judge_re
             test = (HERE / "profile_judge_pg17.sql").read_text()
             dependencies = []
@@ -923,7 +953,69 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
                 dependencies.append(definition.group())
             migration, = MIG.glob("*_lf_profile_same_context_judge_v1.sql")
             candidate = migration.read_text().split("CREATE OR REPLACE FUNCTION", 1)[1].rsplit("COMMIT;", 1)[0]
-            psql(name, test.replace("-- FUNCTIONS", "\n".join(dependencies) + "\nCREATE OR REPLACE FUNCTION" + candidate))
+            required, = MIG.glob("*_lf_profile_required_collections_v1.sql")
+            delta = required.read_text().strip().removeprefix("BEGIN;").removesuffix("COMMIT;")
+            quality = HERE.parent / "transversal_assets" / "reference_quality"
+            cases = json.loads((quality / "cases.json").read_text())
+            rows = json.loads((quality / "reports.json").read_text())
+            if len(rows) != 2 or any(not row.get("sha256") for row in rows):
+                raise RuntimeError("Recover both pinned quality reports")
+            example = json.loads((ROOT / "profiles/process_architect/examples/good_output.json").read_text())
+            reference = (ROOT / cases["source"]).read_bytes()
+            assert hashlib.sha256(reference).hexdigest() == cases["digest"]
+            arcs = json.loads(reference)["transitions"]
+            pairs = [[a, b] for _, a, b in arcs]
+            assert json.dumps(pairs, separators=(",", ":")) in delta
+            for row in rows:
+                row["expected"] = ["process.nodes", "process.transitions", "process.decisions"]
+
+            def sample(name, doc, *expected, scope=""):
+                rows.append(dict(execution=name, raw=json.dumps(doc, ensure_ascii=False),
+                                 input=scope, expected=list(expected)))
+
+            sample("positive", example)
+            flow = example["process"]
+            for key in ("nodes", "transitions", "decisions"):
+                blank = dict.fromkeys(flow[key][0], " ")
+                sample("blank_" + key, dict(example, process=dict(flow, **{key: [blank]})), "graph." + key)
+            sample("missing_endpoint", dict(example, process=dict(flow, transitions=[
+                dict(flow["transitions"][0], to="absent"), *flow["transitions"][1:]])), "graph.transitions")
+            sample("disconnected", dict(example, process=dict(flow, nodes=[
+                *flow["nodes"], dict(flow["nodes"][2], id="island")])), "graph.connectivity")
+            sample("decision_one_exit", dict(example, process=dict(flow, transitions=[
+                t for t in flow["transitions"] if t["from"] != "CHECK" or t["to"] == "END_RETURN"])),
+                "graph.decisions")
+            sample("invalid_default", dict(example, process=dict(flow, decisions=[
+                dict(flow["decisions"][0], default_to="START")])), "graph.decisions")
+
+            # Real source topology. Removing TR_LOAD_CANCEL_UPLOADED keeps every state reachable.
+            starts = {a for a, b in pairs}
+            ends = {b for a, b in pairs}
+            branch = "B2B_LOAD_PENDIENTE_APROBACION"
+            templates = {n["kind"]: n for n in flow["nodes"]}
+            graph = dict(flow, nodes=[], decisions=[dict(flow["decisions"][0], node_id=branch,
+                         default_to="B2B_LOAD_RECHAZADO")], transitions=[
+                {"from": a, "to": b, "condition": code, "route": "EXCEPTION" if b.endswith("RECHAZADO") else "NORMAL"}
+                for code, a, b in arcs])
+            for state in sorted(starts | ends):
+                kind = ("START" if state not in ends else "END" if state not in starts
+                        else "DECISION" if state == branch else "ACTIVITY")
+                graph["nodes"].append(dict(templates[kind], id=state))
+            full = dict(example, process=graph)
+            sample("16_of_16", full, scope=cases["cases"][0]["input"])
+            graph["transitions"] = [t for t in graph["transitions"] if t["condition"] != "TR_LOAD_CANCEL_UPLOADED"]
+            assert len(graph["transitions"]) == len(arcs) - 1
+            sample("15_of_16", full, "graph.reference_edges", scope=cases["cases"][0]["input"])
+            graph["transitions"].append(graph["transitions"][0])
+            sample("duplicate_16", full, "graph.reference_edges", scope=cases["cases"][1]["input"])
+            samples = "'" + json.dumps(rows, ensure_ascii=False).replace("'", "''") + "'::jsonb"
+            contract = json.dumps(cases["mandatory"]["collections"], separators=(",", ":"))
+            if '"collections":' + contract not in delta:
+                raise RuntimeError("Align the mandatory paths with the reference package")
+            test = test.replace("-- QUALITY_SAMPLES", samples)
+            psql(name, test.replace("-- FUNCTIONS", "\n".join(dependencies) + "\nCREATE OR REPLACE FUNCTION" + candidate + "\n" + delta))
+            qualified_profile_delta = required
+            print("PROFILE_REQUIRED_PG17 PASS rollback=true", [(s["execution"], s["expected"]) for s in rows], flush=True)
             print("PROFILE_SAME_CONTEXT_PG17 PASS rollback=true", flush=True)
         fixture = HERE / "base_pg17.sql"
         if not fixture.is_file():
@@ -998,6 +1090,15 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
                     psql(name, path.read_text(), database=db)
                     psql(name, cases, database=db)
                     print("PROFILE_REVISION_COMPATIBILITY_PG17_PASS", flush=True)
+                finally:
+                    psql(name, f"DROP DATABASE {db}")
+                continue
+            if path.name.endswith("_lf_profile_skill_scope_v1.sql"):
+                db = "skill_scope_" + uuid.uuid4().hex
+                psql(name, f"CREATE DATABASE {db}")
+                try:
+                    psql(name, skill_scope_sql(path), database=db)
+                    print("SKILL_SCOPE_PG17_PASS", flush=True)
                 finally:
                     psql(name, f"DROP DATABASE {db}")
                 continue
@@ -1862,6 +1963,10 @@ INSERT INTO transversal.decision_log VALUES
                 r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
             if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration):
                 # Executed below after #6058 on the full native clone.
+                continue
+            if path == qualified_profile_delta:
+                # Already applied with the exact step-70 predecessor and drift check
+                # in profile_judge_pg17.sql. The reduced catalog has no profile judge.
                 continue
             if path in additional_learning:
                 # Replay exact data with the actual writer on the full native clone.
