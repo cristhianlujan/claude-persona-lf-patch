@@ -177,7 +177,8 @@ Devuelve situation_id, moment (qué acaba de pasarle, en una frase concreta), wo
 Respeta el principio del producto: el adelanto es la billetera de emergencia para imprevistos no planificados; nunca cuotas, deudas, otro préstamo ni gastos planificados."""
 
 COPY_FROM_SITUATION = """La situación ya fue elegida (situation). El titular nace de ese momento: nombra algo concreto de la situación (lo que pasó o lo que hace la persona), no un imprevisto genérico.
-El cuerpo, la acción y la condición siguen las reglas del contrato del copy."""
+El cuerpo, la acción y la condición siguen las reglas del contrato del copy.
+Poco texto: toda la pieza suma como máximo 30 palabras, la condición 12, y va en un máximo de 5 textos. El código las cuenta y rechaza el copy que se pasa. Si no entra, quita ideas, no letras."""
 
 REVIEW_WITH_SITUATION = """La situación ya fue elegida (situation). Si el titular no nace de esa situación o la vuelve genérica, devuelve RETURN_TO_COPY con ese hallazgo."""
 
@@ -314,12 +315,18 @@ AD_LAYOUT = """La pieza es un anuncio, no una diapositiva. El código rechaza el
 - la escena queda como franja o bloque aparte: el titular, el cuerpo o la acción debe ir sobre la escena o a su lado;
 - logo, textos y botón van todos centrados en el mismo eje;
 - el logo queda a menos de un cuarto de su alto del texto o botón más cercano;
-- la escena no muestra lo que el territorio prometió en image_adds.
+- la escena no muestra lo que el territorio prometió en image_adds;
+- algún texto fuera del titular pasa del 55 % del tamaño del titular: solo hay un dominante;
+- el logo ocupa más del 15 % del ancho de la pieza: firma, no compite;
+- la escena lleva ropa u objetos grandes en verde: compiten con el botón y el logo.
 El texto sobre la foto se apoya en una zona tranquila de la propia escena, nunca en una franja blanca ni en un desvanecido a blanco."""
-AD_LAYOUT_REVIEW = """Si la escena solo ilustra el problema del titular, o la pieza se lee por bloques de arriba hacia abajo como una diapositiva, ADJUST en slide_pattern o text_image_relation con la capa y la acción.
+AD_LAYOUT_REVIEW = """Estos límites mandan sobre cualquier indicación de no contar palabras. Usa measured_load, lo que el código midió: palabras, textos, tamaños y ancho del logo. Primero di qué compite con el titular y qué se puede quitar; si algo se puede quitar sin perder la oferta o la condición, ADJUST en text_density o focal_competition. El tamaño del lienzo es un detalle de entrega: no lo pongas por delante de la carga ni de la competencia.
+Si la escena solo ilustra el problema del titular, o la pieza se lee por bloques de arriba hacia abajo como una diapositiva, ADJUST en slide_pattern o text_image_relation con la capa y la acción.
 La evidence nombra lo que este plano tiene: sus textos, su escena, sus medidas. Lo que cites entre « » debe estar en el plano o en el copy. El código rechaza una revisión que podría ser de otra pieza."""
 
 IMAGE_QA_EXTRA = {
+    "TEXT_LOAD": "Cuenta palabras y bloques de texto que se ven. ¿Son como máximo 30 palabras y 5 bloques, cada bloque en un solo tamaño? Escribe los dos números.",
+    "ONE_DOMINANT": "¿Domina solo el titular? Nombra lo que compite con él: cifras, logo, botón, ropa u objetos del mismo verde, o un botón que toca a la persona.",
     "AD_NOT_SLIDE": "¿Se lee como un anuncio y no como una diapositiva: sin franjas blancas ni desvanecidos detrás del texto, sin cabezas cortadas, y con la escena y el texto trabajando juntos?",
     "ACTION_VISIBLE": "¿La acción se ve como botón con forma propia y se distingue del resto del texto?",
     "LEGAL_SECONDARY": "¿La condición legal se lee como letra legal: más chica y con menos peso que el cuerpo, sin competir con él?",
@@ -364,6 +371,45 @@ def _gap(a, b):
     return (dx * dx + dy * dy) ** 0.5
 
 
+# Owner, 22/12/2026: a loaded piece (37 words, 7 blocks, a figure as big as the headline) came back as PASS.
+# These limits are ours, set below the two pieces the owner refused (37 and 43 words); no external rule fixes them.
+WORDS_MAX = 30
+HELPER_WORDS_MAX = 12
+TEXTS_MAX = 5
+SECOND_TEXT_MAX = 0.55
+LOGO_WIDTH_MAX = 0.15
+LOGO_RATIO = 1.6  # the official logo is about 1.6 times as wide as it is tall
+GREEN_OBJECT = re.compile(r"\b(?:mandil|delantal|polo|blusa|camisa|camiseta|casaca|vestido|chompa|uniforme|pared|puerta|mantel|mochila)"
+                          r"(?:\s+\w+){0,2}\s+verdes?\b", re.I)
+
+
+def word_count(text):
+    return sum(any(c.isalnum() for c in token) for token in text.split())
+
+
+def check_text_load(copy):
+    """Code count on the copy, before any art is made."""
+    _require(len(copy) <= TEXTS_MAX, f"SIT_TOO_MANY_TEXTS:{len(copy)}/{TEXTS_MAX}")
+    helper = word_count(copy.get("helper", ""))
+    _require(helper <= HELPER_WORDS_MAX, f"SIT_LEGAL_TOO_LONG:{helper}/{HELPER_WORDS_MAX}")
+    total = sum(word_count(t) for t in copy.values())
+    _require(total <= WORDS_MAX, f"SIT_TOO_MANY_WORDS:{total}/{WORDS_MAX}")
+    return total
+
+
+def measured_load(art_response, copy=None, canvas_width=1080):
+    """Numbers of the plan that its judge must read instead of guessing them."""
+    texts = [l for l in art_response["layers"] if l["kind"] in ("text", "cta")]
+    title = [l["text_layout"]["size_px"] for l in texts if set(l["copy_keys"]) & {"headline", "emphasis"}]
+    other = [l["text_layout"]["size_px"] for l in texts if not set(l["copy_keys"]) & {"headline", "emphasis"}]
+    logos = [min(l["box"][2], l["box"][3] * LOGO_RATIO) for l in art_response["layers"] if l["kind"] == "logo"]
+    out = {"texts": len(texts), "headline_px": max(title), "second_text_share": round(max(other) / max(title), 2),
+           "logo_width_share": round(max(logos, default=0) / canvas_width, 3)}
+    if copy is not None:
+        out.update(words=sum(word_count(t) for t in copy.values()), words_max=WORDS_MAX)
+    return out
+
+
 def check_ad_layout(art_response, territory, canvas_width=1080):
     """Code check on the plan: not a stacked slide, logo with air, and the scene shows what was promised."""
     layers = art_response["layers"]
@@ -380,6 +426,10 @@ def check_ad_layout(art_response, territory, canvas_width=1080):
     for logo in (l for l in fixed if l["kind"] == "logo"):
         near = min(_gap(logo["box"], l["box"]) for l in fixed if l["kind"] != "logo")
         _require(near >= LOGO_CLEAR_SHARE * logo["box"][3], "SIT_LOGO_CROWDED")
+    load = measured_load(art_response)
+    _require(load["second_text_share"] <= SECOND_TEXT_MAX, "SIT_TEXT_COMPETES_WITH_HEADLINE")
+    _require(load["logo_width_share"] <= LOGO_WIDTH_MAX, "SIT_LOGO_COMPETES")
+    _require(not any(GREEN_OBJECT.search(s["resource"]) for s in scenes), "SIT_SCENE_COMPETES_IN_GREEN")
     if scenes:
         promised = _stems(territory["image_adds"])
         shown = _stems(" ".join(s["resource"] for s in scenes))

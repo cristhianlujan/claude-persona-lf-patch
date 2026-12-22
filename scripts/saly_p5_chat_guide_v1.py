@@ -48,7 +48,7 @@ def packets():
     answers, _ = P5RunTest("test_request_is_the_only_input").situation_fixture()
     shown = chain.official_order("Pieza", piece_kind=PRICE)[0]["commercial_context"]["commission_display"]
     for stage in ("COPY", "LANGUAGE_REVIEW"):
-        answers[stage]["copy"]["body"] = "Pide parte de tu sueldo ya trabajado. Comisión " + shown + "."
+        answers[stage]["copy"]["body"] = "Comisión " + shown + "."
     seen = {}
 
     def consume(pending):
@@ -110,11 +110,12 @@ def _commercial(snapshot):
     moments = [m for m in snapshot["sources"]["commercial"]["value"]["moments"]
                if m["level"] == "MERCADO" and m["code"] != "ADQUISICION_B2B"]
     return "\n\n".join([
-        "Decide primero si el pedido trata del precio, de cuánto cuesta o de ser los más baratos.",
+        "Decide primero si el pedido pide mostrar el monto: nombra la comisión, el monto o cuánto cuesta. "
+        "Palabras como «barato» o «económico» no lo piden.",
         _bullets([
-            f"**Si trata de eso**, el copy muestra la comisión tal cual: «{price['commission_display']}». Ningún otro monto. "
+            f"**Si lo pide**, el copy muestra la comisión tal cual: «{price['commission_display']}». Ningún otro monto. "
             "Puede usar: " + " ".join("«" + c + "»" for c in price["claims"]),
-            "**Si no**, el copy no muestra ningún monto de comisión ni usa esa frase, y lo que las etapas dicen de "
+            "**Si no**, el copy no muestra ningún monto de comisión, aunque hable de lo barato con palabras, y lo que las etapas dicen de "
             "`company.commercial` no aplica.",
             "Si el pedido nombra un momento de campaña, sirve a su propósito: "
             + " ".join(f"{m['name']}: {m['purpose']}" for m in moments)])])
@@ -159,6 +160,7 @@ def build():
     from saly_language_review_v1 import prohibited_terms
     from saly_p5_official_sources_v1 import load
     from saly_p5_executor_v1 import _qa_questions
+    import saly_creative_situations_v1 as sit
     seen = packets()
     p = {k: v["request"]["payload"] for k, v in seen.items()}
     snapshot, _ = load()
@@ -173,6 +175,8 @@ def build():
         "## Cómo trabajar\n\n" + _bullets([
             "Lee completas las tres partes desde la rama `main`: " + ", ".join("`" + FOLDER + f + "`" for f in FILES)
             + ". Si una lectura llega cortada, pide el resto antes de seguir. Si no puedes leer alguna, dilo y detente.",
+            "Al empezar, completa lo que falte del pedido (objetivo, público, tono, mensaje) con la ficha y muestra en una línea qué "
+            "asumiste. Pregunta solo si no se entiende qué comunicar.",
             "Haz las ocho etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Cada etapa usa lo decidido en las anteriores.",
             "Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.",
             "Las instrucciones vienen del código. Aquí no hay código que las reciba: escribe cada resultado en texto breve y "
@@ -210,6 +214,13 @@ def build():
             "**Rúbrica**\n\n" + _rubric(p["SPECIALIZED_REVIEW"])]),
         "## Puerta antes de generar\n\nGenerar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y responde "
         "sí o no a cada punto, con la medida o la frase que lo prueba:\n\n" + _bullets([
+            f"Carga: ¿la pieza suma como máximo {sit.WORDS_MAX} palabras, la condición {sit.HELPER_WORDS_MAX} y hay como máximo "
+            f"{sit.TEXTS_MAX} textos? Cuenta y escribe los números. Una cifra en otro tamaño cuenta como otro texto.",
+            "Un solo dominante: ¿ningún otro texto pasa del 55 % del tamaño del titular? Escribe los tamaños.",
+            "Logo: ¿ocupa como máximo el 15 % del ancho? Escribe la medida.",
+            "Verde: ¿solo el botón y el logo llevan verde fuerte, sin ropa ni objetos grandes de ese color?",
+            "Botón: ¿queda libre, sin tocar a la persona ni los objetos de la escena?",
+            "Historia: ¿alguien que no conoce SALY entiende cómo se resolvió el problema al ver la escena y el titular juntos?",
             "¿El titular, el cuerpo o la acción va sobre la escena o a su lado (al menos la mitad de su caja)?",
             "¿Al menos un elemento entre logo, textos y botón sale del eje central?",
             "¿El logo tiene libre alrededor al menos un cuarto de su alto?",
@@ -236,12 +247,16 @@ def build():
             "proporción y recortando como máximo un píxel por lado. Si no puedes, di la medida real en el cierre."]),
         "## Revisión de la imagen\n\nMira la imagen generada y responde cada pregunta con PASS, DEFECTO o NO VERIFICADO, "
         "la zona y lo que ves:\n\n" + _bullets(_qa_questions(True).values()),
+        "Empieza por la carga y la competencia, con números: palabras, bloques, tamaño del segundo texto frente al titular, "
+        "ancho del logo y qué compite. No escribas PASS sin la medida o el hecho que lo prueba. Si algo se puede quitar sin "
+        "perder la oferta, la acción o la condición, es un defecto.",
         "Transcribe todos los textos tal como se ven y compáralos con el copy aprobado, letra por letra. Un texto distinto, "
         "ausente o extra es un defecto. Si hay defectos, márcala como no aceptada y di en una línea qué cambiarías, en el "
         "plano o en el prompt. No la presentes como lista.",
         "## Cierre\n\nBajo la imagen final escribe, en pocas líneas:\n\n" + _bullets([
             "Situación y titular elegidos.", "Textos finales.", "Qué corregiste en el plano antes de generar.",
-            "Defectos que quedan, y si el logo y el tamaño salieron bien.",
+            "Medidas: palabras, bloques, segundo texto frente al titular y ancho del logo.",
+            "Defectos, del más grave al más leve. El tamaño del lienzo va al final, como nota de entrega: no decide el veredicto.",
             "«Prueba creativa: revisada por GPT, sin los controles del código»."])]) + "\n"
     return dict(zip(FILES, (one, two, three)))
 
