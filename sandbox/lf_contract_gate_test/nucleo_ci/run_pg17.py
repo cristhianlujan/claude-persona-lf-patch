@@ -2032,6 +2032,13 @@ INSERT INTO transversal.decision_log VALUES
                     psql(name, "INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,"
                          "target_repo,target_path,status,manifest,created_by_execution_id) VALUES ("
                          + ",".join(sql_literal(x) for x in values) + ");")
+            r2_business = path.name.endswith("_lf_nucleo_rule_business_v1.sql")
+            if r2_business:
+                # Reduced core replay ends at #6041. Restore the exact two published successors.
+                previous, = MIG.glob("*_lf_profile_same_context_judge_v1.sql")
+                source = previous.read_text()
+                start = source.rindex("GRANT lf_governance_owner_v3 TO postgres")
+                psql(name, "BEGIN;\n" + source[start:])
             r_p2 = path.name.endswith("_lf_nucleo_rules_as_data_oidc_v1.sql")
             if r_p2:
                 psql(name, (ROOT / "supabase/tests/lf_nucleo_rules_oidc_dependencies_pg17.sql").read_text(encoding="utf-8"))
@@ -2069,6 +2076,12 @@ INSERT INTO transversal.decision_log VALUES
                 # A repaired sandbox artifact is not an exact-HEAD PASE PASS.
                 # The admitted port owns continuation and independent revalidation.
                 replay.check_returncode()
+            if r2_business:
+                source = (ROOT / "supabase/tests/lf_nucleo_rule_business_pg17.sql").read_text()
+                probe = psql(name, source.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(10), 1))
+                print(probe.stderr, flush=True)
+                if "R2 PASS 14/14" not in probe.stderr:
+                    raise RuntimeError("R2_INCOMPLETE: revisar el lote y repetir las 14 pruebas PG17")
             if r_p1:
                 if psql(name, r_p1_snapshot).stdout.strip() != r_p1_before:
                     raise RuntimeError("R_P1_RULE_HISTORY_DRIFT")

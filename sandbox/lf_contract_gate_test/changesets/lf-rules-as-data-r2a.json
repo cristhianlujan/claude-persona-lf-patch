@@ -1,0 +1,13 @@
+{
+  "solution_ref": "lf-rules-as-data-r2a",
+  "paths": {
+    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-rules-as-data-r2a.json": "CHANGESET_MANIFEST",
+    "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION",
+    "docs/harness/consumo/reglas_como_datos.md": "DOCUMENTATION",
+    "supabase/migrations/20261222054000_lf_nucleo_rule_business_v1.sql": "MIGRATION",
+    "supabase/tests/lf_nucleo_rule_business_pg17.sql": "RUNTIME_TESTING"
+  }
+}
