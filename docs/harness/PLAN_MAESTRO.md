@@ -268,6 +268,8 @@ En `plataforma`, `lf_ops` y `saly`, partir de `nucleo_reglas`, tomar la versión
 
 **Evaluación normativa en ejecución · 0/1.** En el corte de Supabase, 1.159/1.159 filas de `private.lf_execution_transition_receipts_v1` tienen `normative_status = NOT_EVALUATED`. Falta una ejecución nueva con PASS o BLOCK normativo calculado y trazable a regla, versión y evidencia. El 11/11 del flujo y los 741 juicios del catálogo no acreditan este hito.
 
+**Causa y candidato (23/12/2026).** Ningún recibo evaluó una regla por dos motivos: las 43 reglas FIJA piden un hecho que nadie aporta, y la admisión de perfiles no guardaba el paquete normativo de los pasos. El candidato `lf_d06_required_skill_v1` corrige la admisión y registra el primer hecho calculado por el servidor, `required_skills_completed` ([guía §1.9.5](consumo/carril_harness.md)). Sigue 0/1 hasta calificar, activar, publicar la regla y ver recibos reales de PASS y de reparación.
+
 **Lista cerrada.** Mantener los denominadores de este corte. La cola de este frente comprende T04 ⑤ R09, T04 ⑥ piloto P5c, D07h y las familias DOCX e INV de T06. El piloto no cierra P5d. El dueño aplazó el despertador y se reservó CUT. Registrar cada cierre con enlace a la prueba de GitHub o identificador verificable de Supabase.
 
 ### Después

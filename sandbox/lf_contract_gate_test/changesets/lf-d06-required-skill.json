@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-d06-required-skill",
+  "paths": {
+    "supabase/migrations/20261223110000_lf_d06_required_skill_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d07_return_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d06_required_skill_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d06_required_skill_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-d06-required-skill.json": "CHANGESET_MANIFEST"
+  }
+}
