@@ -1894,8 +1894,8 @@ def complete_native_profile_semantic_and_report(execution_id, source, semantic_r
     if code != 200:
         print(json.dumps({
             "phase":"SEMANTIC_OR_REPORT_RECORD","status":code,
-            "code":closed.get("code"),
-        }))
+            "code":closed.get("code"),"details":(closed.get("result") or {}).get("details"),
+        }, ensure_ascii=False))
         return 1
     print(json.dumps({
         "execution_id": execution_id,
