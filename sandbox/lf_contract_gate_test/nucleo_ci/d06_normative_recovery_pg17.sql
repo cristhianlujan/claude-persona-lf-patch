@@ -50,7 +50,7 @@ CREATE FUNCTION plataforma.nucleo_consumo_paquete_v1(text,timestamptz,jsonb) RET
  '{"condition_path":[],"disposition":"APPLICABLE_DUE","required_facts":["output_present"],"fact_resolver_refs":{"output_present":"fixture://artifact"}}'::jsonb))) v
  UNION ALL SELECT jsonb_build_object('rule_code','U'||i,'revision',1,'digest',repeat('f',64),'parameter_refs','{}'::jsonb,
  'applicability','UNDETERMINED','disposition','{"reason":"INTEGRATION_BINDING_PENDING"}'::jsonb) FROM generate_series(1,42) i),
- pkg AS (SELECT jsonb_build_object('domain','plataforma','context',$3,'node_ref',$1,'at_utc',$2,'rules',jsonb_agg(v ORDER BY v->>'rule_code')) m FROM item)
+ pkg AS (SELECT jsonb_build_object('schema_version','NUCLEO_PACKAGE_MANIFEST_V1','domain','plataforma','context',$3,'node_ref',$1,'at_utc',$2,'rules',jsonb_agg(v ORDER BY v->>'rule_code')) m FROM item)
  SELECT jsonb_build_object('manifest',m,'status','COMPOSED','digest',private.lf_sha256_jsonb_v1(m)) FROM pkg $$;
 CREATE FUNCTION plataforma.nucleo_consumo_paquete_releer_v1(jsonb,text) RETURNS jsonb LANGUAGE sql AS $$ SELECT CASE WHEN private.lf_sha256_jsonb_v1($1)=$2 THEN '{"status":"REPLAYABLE_REFERENCES"}'::jsonb END $$;
 CREATE OR REPLACE FUNCTION private.lf_rule_package_v1(timestamptz) RETURNS jsonb LANGUAGE sql AS $$
@@ -102,6 +102,21 @@ BEGIN
  repair:=public.lf_d07_recorded_step_recovery_v1(id0,'s',ref0);
  RETURN jsonb_build_object('d06',receipt,'repair',repair);
 END $$;
+DO $projection_tests$
+DECLARE calc jsonb; r jsonb; result0 jsonb;
+BEGIN
+ calc:=jsonb_build_object('manifest',jsonb_build_object('rules','[{"rule_code":"U","applicability":"UNDETERMINED","disposition":{"reason":"INTEGRATION_BINDING_PENDING"}}]'::jsonb),'groups','[]'::jsonb);
+ result0:=private.lf_d06_bound_report_v1(calc);
+ IF result0->>'verdict' IS DISTINCT FROM 'UNDETERMINED' OR result0#>>'{unbound,0,action}' IS DISTINCT FROM 'vincular hechos' THEN RAISE EXCEPTION 'Empty scope misclassified'; END IF;
+ r:='{"rule_code":"A","revision":1,"digest":"a","applicability":"SELECTED","disposition":{"groups":[{"condition_path":["a"],"disposition":"APPLICABLE_DUE"},{"condition_path":["b"],"disposition":"APPLICABLE_DUE"}]}}';
+ calc:=jsonb_set(calc,'{manifest,rules}',(calc#>'{manifest,rules}')||jsonb_build_array(r));
+ calc:=jsonb_set(calc,'{groups}','[{"rule_code":"A","revision":1,"digest":"a","condition_path":["a"],"calculation":"GROUP_COMPLIANT"}]');
+ IF private.lf_d06_bound_report_v1(calc)->>'verdict' IS DISTINCT FROM 'UNDETERMINED' THEN RAISE EXCEPTION 'Missing group passed'; END IF;
+ calc:=jsonb_set(calc,'{groups,1}','{"rule_code":"A","revision":1,"digest":"a","condition_path":["b"],"calculation":"VIOLATION"}');
+ IF private.lf_d06_bound_report_v1(calc)->>'verdict' IS DISTINCT FROM 'BLOCK' THEN RAISE EXCEPTION 'Violation lost'; END IF;
+ calc:=jsonb_set(calc,'{groups,1,calculation}','"GROUP_COMPLIANT"');
+ IF private.lf_d06_bound_report_v1(calc)->>'verdict' IS DISTINCT FROM 'PASS' THEN RAISE EXCEPTION 'Complete scope did not pass'; END IF;
+END $projection_tests$;
 DO $endtoend$
 DECLARE id0 text:='EXEC-NORM-17'; first0 jsonb; claimed jsonb; last0 jsonb; priorpins jsonb; faults text[]:='{}'; v jsonb; s0 text;
 BEGIN
