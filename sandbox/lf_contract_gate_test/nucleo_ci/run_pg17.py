@@ -973,6 +973,49 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
+        if any(path.endswith("/pase_recovery.py") for path in relevant):
+            import json as delta_json
+            recovery=runpy.run_path(str(HERE/"pase_recovery.py"))
+            with tempfile.TemporaryDirectory(prefix="pase-delta-") as tmp:
+                root=pathlib.Path(tmp)
+                source=root/"before.sql"
+                source.write_text("SELECT 1;",encoding="utf-8")
+                adapter=recovery["MigrationAdapter"](None,None,source,None,None,root,root=root)
+                adapter.candidate="SELECT 2;"
+                delta="sha256:"+recovery["digest"](adapter.candidate)
+                output=psql(name,"""
+BEGIN;
+CREATE TEMP TABLE delta_sample(src text, ref text);
+INSERT INTO delta_sample VALUES ('SELECT 1;', '%s');
+SELECT row_to_json(s) FROM delta_sample s;
+SAVEPOINT original;
+UPDATE delta_sample SET src='SELECT 3;', ref='wrong';
+SELECT row_to_json(s) FROM delta_sample s;
+ROLLBACK TO original;
+SELECT row_to_json(s) FROM delta_sample s;
+ROLLBACK;
+""" % delta).stdout
+                before,damaged,restored=[delta_json.loads(row) for row in output.splitlines() if row.startswith("{")]
+                def apply_sample(snapshot):
+                    source.write_text(snapshot["src"],encoding="utf-8")
+                    return adapter.apply({},{"delta_ref":snapshot["ref"],"changed_paths":[source.name]},None)
+                for sample,expected in [(damaged,["source","delta"]),({**before,"ref":"wrong"},["delta"]),
+                                        ({**damaged,"ref":delta},["source"])]:
+                    try:
+                        apply_sample(sample)
+                    except RuntimeError as exc:
+                        assert str(exc)=="NATIVE_SOURCE_WORKTREE_MISMATCH"
+                        assert [f["domain"] for f in exc.failures]==expected
+                        assert all(f["detail"]["action"] for f in exc.failures)
+                    else:
+                        raise AssertionError("Invalid source or delta was accepted")
+                    assert adapter.applied is None and list(root.iterdir())==[source]
+                assert before==restored
+                receipt=apply_sample(restored)
+                assert receipt["verified"] and receipt["production_write"] is False
+                assert source.read_text(encoding="utf-8")==adapter.original
+                assert adapter.applied.read_text(encoding="utf-8")==adapter.candidate
+            print("F12_PASE_DELTA_PG17 failures=2 isolated=2 rollback=identical",flush=True)
         if any(path.endswith("/docx_index.sql") for path in relevant):
             # DOCX: isolated views of the projected columns only. No deployed objects.
             query = (HERE / "docx_index.sql").read_text(encoding="utf-8")
