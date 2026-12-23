@@ -268,6 +268,16 @@ En `plataforma`, `lf_ops` y `saly`, partir de `nucleo_reglas`, tomar la versión
 
 **Evaluación normativa en ejecución · 0/1.** En el corte de Supabase, 1.159/1.159 filas de `private.lf_execution_transition_receipts_v1` tienen `normative_status = NOT_EVALUATED`. Falta una ejecución nueva con PASS o BLOCK normativo calculado y trazable a regla, versión y evidencia. El 11/11 del flujo y los 741 juicios del catálogo no acreditan este hito.
 
+**Causa y candidato (23/12/2026).** Ningún recibo evaluó una regla por dos motivos: las 43 reglas FIJA piden un hecho que nadie aporta, y la admisión de perfiles no guardaba el paquete normativo de los pasos. El candidato `lf_d06_required_skill_v1` corrige la admisión y registra el primer hecho calculado por el servidor, `required_skills_completed` ([guía §1.9.5](consumo/carril_harness.md)). Sigue 0/1 hasta calificar, activar, publicar la regla y ver recibos reales de PASS y de reparación.
+
+**Orden propuesto para las 43 reglas FIJA (23/12/2026, clasificación de Claude por título y hechos; falta el OK del dueño).**
+
+| Grupo | Reglas | Qué hacer |
+|---|---|---|
+| A · El servidor ya guarda el dato (6) | ① ZERO_COST_ONLY y NATIVE_EXECUTOR_PROVENANCE, ejecutor fijado. ② OPERATION_TERMINAL_READBACK, 11 pasos cerrados. ③ PARENT_CHILD_RETURN_JOIN, skills hijas. ④ VERSIONED_CONTRACT_BOUNDARY, contrato fijado. ⑤ SOURCE_AUTHORITY_RESOLUTION, fuentes del paso 30 | Conectar en ese orden, una a la vez. Cada una sigue a la prueba real de la anterior. |
+| B · Tratan de cambios de código o de base, no de una ejecución de perfil (12) | ATOMIC_CHANGE_MANIFEST_EQUIVALENCE, ATOMIC_VERSION_LOCK_ORDER, CANONICAL_OPERATION_CLOCK, DATABASE_ACCESS_ISOLATION, DERIVED_RELATION_SINGLE_SOURCE, GOVERNED_SINGLE_WRITE_ROUTE, INSTANCE_CONFIG_NO_HARDCODE, MIGRATION_REPLAY_SOURCE_PARITY, NO_ZIP_MIGRATIONS, SCHEMA_FIRST_DURABLE_READBACK, SQL_EFFECT_SINGLE_INVOCATION, UNBIASED_E2E_MUTATION_ORACLE | Dejar de exigirlas en perfiles. Antes de retirar cada una, confirmar qué control de CI o del Train la cubre. |
+| C · Criterio de revisión (25) | Las demás | No conectarlas. Usarlas como guía al revisar y convertir una en regla solo cuando un fallo real lo pida. |
+
 **Lista cerrada.** Mantener los denominadores de este corte. La cola de este frente comprende T04 ⑤ R09, T04 ⑥ piloto P5c, D07h y las familias DOCX e INV de T06. El piloto no cierra P5d. El dueño aplazó el despertador y se reservó CUT. Registrar cada cierre con enlace a la prueba de GitHub o identificador verificable de Supabase.
 
 ### Después

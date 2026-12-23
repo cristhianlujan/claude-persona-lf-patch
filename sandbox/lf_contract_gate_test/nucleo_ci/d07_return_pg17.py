@@ -11,14 +11,14 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None, terminal_claim=None, receiver_migration=None):
+def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None, terminal_claim=None, receiver_migration=None, required_skill=None):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration)
+    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration,required_skill=required_skill)
 
 
-def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None, terminal_claim=None, receiver_migration=None):
+def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None, terminal_claim=None, receiver_migration=None, required_skill=None):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -128,6 +128,8 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
         if after != after_a3:
             raise RuntimeError("D07_A3_CI_PARITY_DRIFT "+json.dumps({"before":after,"after":after_a3}))
         print("D07_A3_CI_PARITY_PASS exact_owner_before_equals_after=true",flush=True)
+        if required_skill is not None:
+            runpy.run_path(str(root/"sandbox/lf_contract_gate_test/nucleo_ci/d06_required_skill_pg17.py"))["qualify"](root,query,required_skill)
     else:
         after=qualify_owner_dispatch(root,query,exact_claim)
     if terminal_before is not None:

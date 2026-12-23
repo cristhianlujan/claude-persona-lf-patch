@@ -788,6 +788,32 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 | `public.lf_execution_transition_decide_v1` (migración #6055, líneas 328–510); `harness_lifecycle.ts::handleHarnessLifecycle` | Transición oficial, G05 de CI, ocurrencia y recibo de decisión | Entrada de P4 tras recuperar contexto, antes de un despacho/juicio cognitivo. Verificar también el paso de consumo nativo; hook de transición solo no acredita todos los pasos. |
 | `runner.py::admitted_external_recovery`; `scripts/lf_profile_native_resume.py::harness_ci_dispatch_ticks`; #6058 | Recuperación acotada, sucesión y retorno | Reutilizar la ruta real y su presupuesto; no falsear un port disponible. La ruta D07c.3 entrega una orden CI, no una orden genérica de validación en vivo ya instalada. |
 
+#### 1.9.5 Hecho calculado por el servidor: skill obligatoria
+
+**Para qué sirve.** Una regla del Núcleo puede decidir en un paso de perfil sin que nadie declare el dato. La migración `lf_d06_required_skill_v1` registra el hecho. Su revisión está calificada (#7123) y se activa por un Train aparte. La regla que lo usa es `ENF_PROFILE_REQUIRED_SKILL`: mientras no esté publicada, ninguna ejecución cambia.
+
+`private.lf_profile_required_skills_completed_v1(p_execution_id text) → boolean` · Uso interno de D06, sin permiso RPC. Lee solo tablas del servidor e ignora el payload del llamante.
+
+| Resultado | Significado |
+|---|---|
+| `true` | `input_validate` no dejó skills en `DEFERRED_NATIVE_SPEC_REQUIRED`, o cada una tiene una invocación `COMPLETED` con recibo de selección íntegro en la misma ejecución. |
+| `false` | Falta al menos una. |
+| `null` | No existe la lista de skills de `input_validate`. Se informa `TESTING_OBLIGATIONS_LIVE_UNAVAILABLE`, nunca un PASS. |
+
+**Reglas fijadas en la admisión.** `private.lf_harness_normative_reference_snapshot_v1` fijaba solo las etapas con `normative_outputs`, y EJECUCION_PERFIL_LF no declara ninguna. Ahora fija también las etapas cuyo registrador está en `ENFORCED` y cuyo nodo tiene una regla con un hecho VALIDATOR. Una ejecución admitida antes de publicar la regla conserva su paquete y no cambia.
+
+**Tamaño del payload.** El registrador ya no omite la validación por superar 16000 bytes. El límite sigue para los demás llamantes de `lf_execution_transition_decide_v1`.
+
+| Código | Acción |
+|---|---|
+| `TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING` | Invocar en la misma ejecución la skill pendiente, confirmar su recibo `COMPLETED` y reintentar el mismo paso. |
+| `D06_REQUIRED_SKILL_PREDECESSOR_DRIFT` | Rehacer la función indicada sobre su cuerpo vigente y repetir PG17. |
+| `D06_REQUIRED_SKILL_READBACK` | Reparar el paquete del nodo indicado antes de fijarlo en la admisión. |
+
+**Procedimiento.** ① Publicar la migración. ② Calificar la revisión `VALIDATOR/required_skills_completed`. ③ Activarla. ④ Proponer, juzgar y promover la regla en `ETAPA.CONSTRUCCION`, efecto `CORREGIR`, con momentos `ENTER` y `RETRY`. ⑤ Comprobar en ejecuciones nuevas un PASS y un ciclo de bloqueo, reparación y continuación. Para retirarla, deprecar la regla: las admisiones siguientes dejan de fijarla.
+
+**Prueba.** `nucleo_ci/d06_required_skill_pg17.py`, con nueve casos en PostgreSQL 17 desechable. El contexto de etapa es un fixture; admisión, plan, decisión, registrador y D07 son los reales.
+
 ### 1.10 P5 — Agente externo como componente (P5a; diseño #6070, seguimiento #6079)
 
 **Estado y límite:** candidato sobre P4 publicado (#6066, Train R50174060858 COMPLETED). Una migración `20261217224241_lf_harness_agent_component_v1.sql`, sin tablas nuevas, sin activaciones de producción. P5a no modifica owner/claim, dispatch/tick, lease, receptores ni continuaciones vigentes. La habilitación de nuevos carriles, la entrega del siguiente paso y el recibo G05 de resultado corresponden a P5b–d.
