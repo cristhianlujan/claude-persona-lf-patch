@@ -266,8 +266,8 @@ def submit(gh, title, body, state_log, exact_native=False):
     return r["id"]
 
 
-def open_child(gh, parent, code, target_path, state_log):
-    """Abre la actualización como hija de una ejecución de perfil con autoridad; una misma madre sirve a varios perfiles."""
+def open_child(gh, parent, code, target_path, state_log, skill="PROFILE_UPDATE_APPLY"):
+    """Abre la operación como hija de una ejecución de perfil con autoridad; una misma madre sirve a varios perfiles."""
     import re
     if not parent and not gh.dry:
         raise Blocked("BLOCKED_PARENT_EXECUTION_REQUIRED",
@@ -279,9 +279,9 @@ def open_child(gh, parent, code, target_path, state_log):
     if gh.dry:
         state_log.append(f"DRY_RUN would open {code} as a child of {parent or 'a profile execution (--parent-execution)'}")
         return None
-    body = {"schema_version": "LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1", "execution_id": parent, "skill_code": "PROFILE_UPDATE_APPLY",
+    body = {"schema_version": "LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1", "execution_id": parent, "skill_code": skill,
             "input": {"target_code": code, "target_path": target_path}}
-    title = f"PROFILE_UPDATE_APPLY {code} {parent[-8:]} {datetime.now(timezone.utc):%Y%m%d%H%M%S}"
+    title = f"{skill} {code} {parent[-8:]} {datetime.now(timezone.utc):%Y%m%d%H%M%S}"
     issue = gh.api("issues", "POST", {"title": title, "body": json.dumps(body, separators=(",", ":"))})
     gh.api(f"issues/{issue['number']}/labels", "POST", {"labels": [PROFILE_LABEL]})
 
@@ -292,7 +292,7 @@ def open_child(gh, parent, code, target_path, state_log):
     for job in gh.api(f"actions/runs/{done['id']}/jobs")["jobs"]:
         if job["conclusion"] == "skipped":
             continue
-        reply = child_reply(run(["gh", "api", f"repos/{gh.repo}/actions/jobs/{job['id']}/logs"]), parent)
+        reply = child_reply(run(["gh", "api", f"repos/{gh.repo}/actions/jobs/{job['id']}/logs"]), parent, skill)
         if reply:
             child = (reply.get("result") or {}).get("child_execution_id")
             if reply.get("outcome") != "SKILL_INVOKED" or not child:
@@ -301,7 +301,7 @@ def open_child(gh, parent, code, target_path, state_log):
     raise Stop(f"CHILD_UPDATE_RECEIPT_MISSING:run={done['id']}")
 
 
-def child_reply(log, parent):
+def child_reply(log, parent, skill="PROFILE_UPDATE_APPLY"):
     """La última respuesta de esa ejecución: el registro también trae las pruebas del propio flujo."""
     found = None
     for line in log.splitlines():
@@ -311,7 +311,7 @@ def child_reply(log, parent):
                 value = json.JSONDecoder().raw_decode(line[at:])[0]
             except ValueError:
                 continue
-            if value.get("execution_id") == parent and value.get("skill_code") == "PROFILE_UPDATE_APPLY":
+            if value.get("execution_id") == parent and value.get("skill_code") == skill:
                 found = value
     return found
 

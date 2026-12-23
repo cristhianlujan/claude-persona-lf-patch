@@ -219,5 +219,180 @@
       "authority_or_safety_conflict": "BLOCK_PIPELINE"
     },
     "next_gate": "INDEPENDENT_SEMANTIC_REVIEW"
+  },
+  "creation": {
+    "file_criteria": {
+      "SKILL.md": "Define entradas, razonamiento, acción y qué hacer cuando falla",
+      "README.md": "Dice qué es el paquete, cómo comprobarlo y que sigue siendo candidato",
+      "manifest.json": "Enumera los archivos reales y declara el perfil sin habilitar",
+      "contracts/": "Fija obligaciones, dueño y salida ante un fallo",
+      "schemas/": "Impide una salida incompleta o con campos inventados",
+      "judges/": "Fija cuándo se acepta y qué fallo lo impide",
+      "evals/": "Cada caso nace de un riesgo y dice qué resultado espera",
+      "examples/bad_": "Contiene un defecto preciso que el validador debe rechazar",
+      "examples/": "Muestra una respuesta completa y comprobable contra su entrada",
+      "fixtures/": "Da los hechos del caso sin adelantar la respuesta",
+      "references/": "Enlaza la fuente con la regla o decisión que produjo",
+      "checklists/": "Recoge lo que se comprueba antes de entregar",
+      "handoffs/": "Dice quién recibe, qué recibe y qué no puede asumir",
+      "adapters/": "Limita dónde se publica y cómo se comprueba",
+      "validators/": "Ejercita las reglas que el paquete declara",
+      "runtime_binding.json": "Ata el perfil a su esquema, validador, canal y permisos"
+    },
+    "optional_skipped": {
+      "contracts/missing_input_policy.md": "La devolución por datos faltantes está en contracts/main_contract.md, sección Failure routing.",
+      "schemas/missing_input.schema.json": "El esquema de salida único incluye la devolución.",
+      "checklists/priority_checklist.md": "El checklist preflight reúne los controles obligatorios.",
+      "examples/self_repair_output.json": "Los ejemplos con un solo defecto cumplen esa función.",
+      "examples/bad_output.json": "La definición no trae casos con un defecto.",
+      "fixtures/happy_path/input.json": "Cada entrada lleva el nombre de su caso.",
+      "fixtures/missing_inputs/input.json": "Lo cubre el caso cuyo estado esperado es RETURN_TO_ORCHESTRATOR.",
+      "fixtures/unsafe_or_blocked/input.json": "Lo cubre el caso cuyo estado esperado es BLOCK_PIPELINE.",
+      "fixtures/self_repair/bad_output.json": "Los ejemplos con un solo defecto cumplen esa función.",
+      "adapters/document_patch_adapter.md": "El perfil no modifica documentos."
+    },
+    "modes": {
+      "READY_FOR_REVIEW": "Hay evidencia y resultado; no es una aprobación.",
+      "NOT_APPLICABLE": "El pedido no corresponde a este perfil.",
+      "RETURN_TO_ORCHESTRATOR": "Falta una fuente, una autoridad o una definición.",
+      "RETURN_TO_WORKER_FOR_SELF_REPAIR": "El resultado tiene un defecto corregible.",
+      "BLOCK_PIPELINE": "El pedido cruza un límite de autoridad."
+    },
+    "blocking": [
+      {
+        "condition": "Falta evidencia o una comprobación falla",
+        "outcome": "RETURN"
+      },
+      {
+        "condition": "Conflicto de autoridad o de seguridad",
+        "outcome": "BLOCK"
+      }
+    ],
+    "blocking_overrides": [
+      "Un solo fallo impide aprobar, aunque lo demás esté bien.",
+      "BLOCK prevalece sobre RETURN, y RETURN sobre la aprobación."
+    ],
+    "steps": {
+      "init_execution": [
+        [
+          "execution_id"
+        ],
+        "La creación tiene identidad propia ({observed}) y nació del pedido aprobado; no reutiliza otra."
+      ],
+      "router": [
+        [
+          "router_read",
+          "action_code"
+        ],
+        "El Router resolvió la acción {observed}, que exige que el destino todavía no exista."
+      ],
+      "operational_source": [
+        [
+          "source_read",
+          "lifecycle_state_code"
+        ],
+        "El registro vigente declara la operación de creación en estado {observed}."
+      ],
+      "creator_asset": [
+        [
+          "act0045_checked",
+          "github_skill_blob_sha"
+        ],
+        "Se fijó la versión exacta de la skill creadora ({observed}), además de su ficha."
+      ],
+      "repo_matrix_read": [
+        [
+          "matriz_repos_lf_yaml_read",
+          "github_blob_sha"
+        ],
+        "La matriz de repositorios quedó fijada a un contenido concreto ({observed})."
+      ],
+      "contract_read": [
+        [
+          "contrato_perfil_lf_yaml_read",
+          "github_blob_sha"
+        ],
+        "El contrato de perfiles se leyó en la misma revisión que la matriz ({observed})."
+      ],
+      "repo_inventory_full": [
+        [
+          "repo_inventory_operational_report",
+          "target_path_on_current_main"
+        ],
+        "La carpeta destino figura como {observed} en main, así que no se pisa un perfil existente."
+      ],
+      "destination_validate": [
+        [
+          "package_root"
+        ],
+        "El destino {observed} está dentro de la carpeta que autoriza el registro."
+      ],
+      "intake": [
+        [
+          "intake_minimo",
+          "owner_decision"
+        ],
+        "El alcance sale de una decisión del dueño que se puede leer: {observed}"
+      ],
+      "duplicate_check": [
+        [
+          "duplicate_checked",
+          "decision"
+        ],
+        "Se buscó por código y carpeta y se compararon los perfiles cercanos; la decisión fue {observed}."
+      ],
+      "classification": [
+        [
+          "perfil_lf_classified",
+          "profile_not_skill_reason"
+        ],
+        "Se justifica como perfil y no como skill: {observed}"
+      ],
+      "generic_vs_specific": [
+        [
+          "naming_validated",
+          "reason"
+        ],
+        "El nombre se justifica por la disciplina: {observed}"
+      ],
+      "research_pack": [
+        [
+          "internal_public_trusted_sources",
+          "0",
+          "learning"
+        ],
+        "La investigación deja una enseñanza aplicable, no solo una cita: {observed}"
+      ],
+      "research_to_rules_matrix": [
+        [
+          "research_to_rules_matrix_present",
+          "source_blob"
+        ],
+        "Cada fuente llega a una regla en un archivo del paquete con contenido fijo ({observed})."
+      ],
+      "decision_matrix": [
+        [
+          "decision_matrix_present",
+          "alternatives",
+          "1",
+          "reason"
+        ],
+        "Se descartó al menos una alternativa con su motivo: {observed}"
+      ],
+      "canonical_design": [
+        [
+          "design_complete",
+          "candidate_tree"
+        ],
+        "El diseño congeló el paquete completo en {observed}; es un diseño, no una prueba de uso."
+      ],
+      "operational_evidence_pack_check": [
+        [
+          "evals_status",
+          "case_count"
+        ],
+        "El paquete declara {observed} casos; que existan no prueba todavía cómo responde el perfil."
+      ]
+    }
   }
 }
