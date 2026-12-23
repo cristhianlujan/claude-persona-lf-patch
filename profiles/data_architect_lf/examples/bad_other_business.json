@@ -291,7 +291,7 @@
   "contributions": [
     {
       "id": "K1",
-      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "to": "SECURITY_ANALYSIS",
       "topic": "Separación entre empresas",
       "fact": "Los 325 errores actuales no tienen carga, así que no se pueden atribuir a una empresa por esa vía.",
       "source_refs": [
@@ -433,15 +433,15 @@
   ],
   "handoffs": [
     {
-      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "to": "PROGRAMMING_ANALYSIS",
       "needs": "Conservar F1 a F4 y la pregunta. Buscar en el código otros cálculos de estos totales."
     },
     {
-      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "to": "SECURITY_ANALYSIS",
       "needs": "Definir qué puede ver cada empresa, con el dato K1."
     },
     {
-      "to": "PERFIL-QUALITY-PACK",
+      "to": "QUALITY_REVIEW",
       "needs": "Revisión por alguien distinto del productor."
     }
   ]

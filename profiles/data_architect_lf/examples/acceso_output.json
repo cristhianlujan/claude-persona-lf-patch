@@ -43,7 +43,7 @@
   "contributions": [
     {
       "id": "K1",
-      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "to": "SECURITY_ANALYSIS",
       "topic": "Permiso real sobre los equipos",
       "fact": "Los roles anon, authenticated y service_role no pueden consultar la tabla. El dueño recibe todas las filas.",
       "source_refs": [
@@ -84,11 +84,11 @@
   ],
   "handoffs": [
     {
-      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "to": "PROGRAMMING_ANALYSIS",
       "needs": "Registrar que la pregunta queda con Seguridad."
     },
     {
-      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "to": "SECURITY_ANALYSIS",
       "needs": "Decidir según las reglas, con el dato K1."
     }
   ]
