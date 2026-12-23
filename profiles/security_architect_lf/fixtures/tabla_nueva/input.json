@@ -1,0 +1,22 @@
+{
+  "source_revision": "SEC-FIX-TABLA-1",
+  "business": "LF",
+  "analysis_step": "A4",
+  "as_of": "2026-12-22",
+  "request": "Crear una tabla para guardar reportes por empresa.",
+  "note": "Caso sintético.",
+  "facts": {
+    "REGLA-EMPRESA": {
+      "revision": "sintetica-1",
+      "state": "VIGENTE",
+      "authority": "FIXTURE",
+      "text": "Cada usuario ve solo los reportes de su empresa. El servicio registra y consulta reportes. El cliente no accede directamente a la tabla."
+    },
+    "PERMISOS": {
+      "revision": "sintetica-1",
+      "state": "OBSERVADO",
+      "authority": "FIXTURE",
+      "text": "authenticated tiene SELECT en demo.reportes. service_role tiene SELECT y no tiene INSERT. La seguridad por filas está activa."
+    }
+  }
+}

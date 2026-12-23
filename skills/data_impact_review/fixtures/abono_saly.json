@@ -1,0 +1,175 @@
+{
+  "review_id": "ABONO-SALY-RELANZADO",
+  "business": "SALY",
+  "effect": "READ_ONLY",
+  "as_of": "2026-12-22",
+  "fixture_note": "La estructura es una propuesta sintética: el 2026-12-22 no existían en saly tablas de adelantos, abonos ni saldos. La definición de saldo pendiente es la regla real SALY-EJ-07, publicada ese día.",
+  "relations": [
+    {
+      "name": "propuesta.solicitudes",
+      "business": "SALY",
+      "source_ref": "fixture/propuesta.solicitudes",
+      "columns": {
+        "solicitud_id": {
+          "nullable": false
+        },
+        "empleado_id": {
+          "nullable": false
+        },
+        "importe_autorizado": {
+          "nullable": false,
+          "type": "numeric(12,2)",
+          "amount": true
+        }
+      },
+      "unique_keys": [
+        [
+          "solicitud_id"
+        ]
+      ],
+      "foreign_keys": []
+    },
+    {
+      "name": "propuesta.ordenes_abono",
+      "business": "SALY",
+      "source_ref": "fixture/propuesta.ordenes_abono",
+      "columns": {
+        "orden_id": {
+          "nullable": false
+        },
+        "solicitud_id": {
+          "nullable": false
+        },
+        "canal": {
+          "nullable": false
+        },
+        "intento": {
+          "nullable": false
+        },
+        "importe": {
+          "nullable": false,
+          "type": "double precision",
+          "amount": true
+        },
+        "estado": {
+          "nullable": false
+        }
+      },
+      "unique_keys": [
+        [
+          "orden_id"
+        ]
+      ],
+      "foreign_keys": [
+        {
+          "from": "propuesta.ordenes_abono",
+          "columns": [
+            "solicitud_id"
+          ],
+          "to": "propuesta.solicitudes",
+          "to_columns": [
+            "solicitud_id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "propuesta.descuentos",
+      "business": "SALY",
+      "source_ref": "fixture/propuesta.descuentos",
+      "columns": {
+        "descuento_id": {
+          "nullable": false
+        },
+        "empleado_id": {
+          "nullable": false
+        },
+        "importe": {
+          "nullable": false,
+          "type": "numeric(12,2)",
+          "amount": true
+        }
+      },
+      "unique_keys": [
+        [
+          "descuento_id"
+        ]
+      ],
+      "foreign_keys": []
+    }
+  ],
+  "queries": [
+    {
+      "id": "saldo-pendiente-por-empleado",
+      "base": "propuesta.solicitudes",
+      "joins": [
+        {
+          "type": "LEFT",
+          "left": "propuesta.solicitudes",
+          "relation": "propuesta.descuentos",
+          "on": [
+            [
+              "empleado_id",
+              "empleado_id"
+            ]
+          ]
+        }
+      ],
+      "measures": [
+        {
+          "name": "adelantado",
+          "function": "SUM",
+          "relation": "propuesta.solicitudes",
+          "column": "importe_autorizado"
+        },
+        {
+          "name": "descontado",
+          "function": "SUM",
+          "relation": "propuesta.descuentos",
+          "column": "importe"
+        }
+      ]
+    }
+  ],
+  "dependents": [],
+  "consumers_checked": [],
+  "writers": [
+    {
+      "id": "emitir_abono",
+      "relation": "propuesta.ordenes_abono",
+      "one_row_per": [
+        "solicitud_id",
+        "intento"
+      ],
+      "can_run_twice": true,
+      "source_ref": "fixture/emitir_abono",
+      "money": {
+        "checks_a_limit": true,
+        "limit_guard": null,
+        "external_effect": true,
+        "unknown_outcome": null,
+        "compensation": null,
+        "reconciles_with": "Extracto del banco y archivo de la empresa"
+      }
+    }
+  ],
+  "events": [],
+  "definitions": [
+    {
+      "ref": "saly.nucleo_regla_versiones/SALY-EJ-07@1",
+      "business": "SALY",
+      "status": "PUBLICADA",
+      "valid_from": "2026-12-22",
+      "valid_to": null,
+      "statement": "Aplicar primero a adelantos más antiguos; si no alcanza, mantener diferencia como deuda del empleado para descuento por la misma empresa en siguiente planilla."
+    }
+  ],
+  "metrics": [
+    {
+      "id": "saldo_pendiente",
+      "definition_ref": "saly.nucleo_regla_versiones/SALY-EJ-07@1",
+      "events": [],
+      "needs": []
+    }
+  ]
+}

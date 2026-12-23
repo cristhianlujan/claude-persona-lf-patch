@@ -5,8 +5,8 @@
 | Campo | Valor |
 |---|---|
 | Pieza | Creator flexible R02/R03/R04/R06/R08/R09 |
-| Versión del documento | 2.1 (candidata documental) |
-| Fecha | 2026-12-16 Lima |
+| Versión del documento | 2.2 |
+| Fecha | 2026-12-22 Lima |
 | PR de documentación | [#6044](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6044) |
 | PR de origen | #6034, #6035, #6036, #6038, #6040, #6042 (detalle abajo) |
 
@@ -21,10 +21,10 @@ Punto 9 del checklist: cada siguiente PR debe actualizar esta referencia, esquem
 
 ### Flujo de uso de punta a punta
 
-1. Recuperar mandato y contexto exacto por ruta vigente; aplicar estándar constructivo.
+1. Recuperar el mandato y el contexto por la ruta vigente. Consultar la revisión en el [índice de L09 y Núcleo](../INDEX.md) y contrastar el identificador completo en el registro. Ver [qué acredita cada fuente](indice_docx.md#consumidores).
 2. Consultar grafo §1.2 y plan §1.1; comprobar reporte completo.
-3. Resolver skills §1.6; cuando estén publicados R08, template §1.8 y habilidades §1.7.
-4. Para ejecución existente, cuando esté publicado R04, comparar hash §1.4, contexto §1.5 e invalidaciones §1.3. Preservar v1.
+3. Resolver skills §1.6; con R08, template §1.8 y habilidades §1.7.
+4. Para ejecución existente, con R04, comparar hash §1.4, contexto §1.5 e invalidaciones §1.3. Preservar v1.
 5. Proponer cambio a la autoridad existente, validar determinísticamente, calificar/juzgar donde aplique y publicar por Train autorizado; ver recetas §3. No existe aún una única API de escritura de Creator para este flujo.
 6. Readback de revisión, pins y fuente; cuando esté publicado R09, consultar §1.9 después del binder/bridge gobernado. No tratar observación como invocación.
 
@@ -43,11 +43,11 @@ Errores de dominio: code, action, domain y detail cuando exista, dentro de valid
 | R02: tipos OPERATION_STEP / SKILL | PUBLICADO — merge 58c7db07de8fc6d34bc1ff284612d7c2fa977fbf | [#6034, 3a1fcc0e](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6034); [SQL](../../../supabase/migrations/20261217001500_lf_creator_flexible_r02_v1.sql) |
 | R03: grafo y plan | PUBLICADO — merge ad18b264e5c1022a1e8baf6ef5a36d3da82ab809 | [#6035, 9674afcf](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6035); [SQL](../../../supabase/migrations/20261217003000_lf_creator_flexible_r03_v1.sql) |
 | R06: suscripción de skills | PUBLICADO — merge e1b08bca12d9507822b60fa380387e4a8100ae7b; firma y ACL verificadas en Supabase | [#6036](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6036), [SQL cb2adada](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/cb2adada7cde99dfb495341d9fd6988b0d28a5d7/supabase/migrations/20261217013000_lf_creator_flexible_r06_v1.sql) |
-| R08: habilidad @major y nodo | Candidato, no merge | [#6038](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6038), [SQL 45690d85](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/45690d852d5baeba32bd1e2665fc7d2116ec6052/supabase/migrations/20261217010000_lf_creator_flexible_r08_v1.sql) |
-| R04: Merkle y pins | Candidato, no merge | [#6040](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6040), [SQL a1ace951](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/a1ace951136cc23b0aa5286ff88cf0b4ea2bb629/supabase/migrations/20261217011500_lf_creator_flexible_r04_v1.sql) |
-| R09: recibos y métrica | Candidato, no merge; R06 publicado y base sincronizada | [#6042](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6042), [SQL a9f0271f](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/a9f0271fa469fadce4cb647a2b261d64245bfb62/supabase/migrations/20261217020000_lf_creator_flexible_r09_v1.sql); [PASE 5/5, R09_BRIDGE_REGRESSION_PASS](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49960915578/job/153995678020) |
+| R08: habilidad @major y nodo | Publicado · 4af8fcf8 | [#6038](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6038), [SQL 45690d85](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/45690d852d5baeba32bd1e2665fc7d2116ec6052/supabase/migrations/20261217010000_lf_creator_flexible_r08_v1.sql) |
+| R04: Merkle y pins | Publicado · 893eb48a | [#6040](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6040), [SQL a1ace951](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/a1ace951136cc23b0aa5286ff88cf0b4ea2bb629/supabase/migrations/20261217011500_lf_creator_flexible_r04_v1.sql) |
+| R09: recibos y métrica | Candidato, no merge; R06 publicado y base sincronizada | [#6042](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6042), [SQL e0fe1995](https://github.com/cristhianlujan/claude-persona-lf-patch/blob/e0fe1995165d4d330d83573117c3d1368dacb6a5/supabase/migrations/20261222153909_lf_creator_flexible_r09_v1.sql); [PASE 5/5, R09_BRIDGE_REGRESSION_PASS](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/51096973366/job/157781617233) |
 
-R02/R03/R06 constan además en el catálogo de funciones observado de Supabase; el merge de un candidato no sustituye el readback de su materialización. R06 ya está PUBLICADO y las firmas/ACL están verificadas en Supabase. R09 sincronizado con main en 0ffc15c8cb327982bb99a7298ead1e71ea872a8d (0 commits detrás); la evidencia de a9f0271f es histórica. PASE del nuevo HEAD 0ffc15c8: [run 49967401440 / job 154017106021](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49967401440/job/154017106021), conclusión success, R09_BRIDGE_REGRESSION_PASS y R09_CREATOR_FLEXIBLE_PG17_PASS 5/5, NUCLEO_CI_PASS 17/17. Sin publicación. No se anuncian capacidades pendientes como activas.
+R02/R03/R06 constan además en el catálogo de funciones observado de Supabase; el merge de un candidato no sustituye el readback de su materialización. R06 ya está PUBLICADO y las firmas/ACL están verificadas en Supabase. R09 sigue sujeto al Train. Las mediciones de versiones previas son históricas.
 
 
 
@@ -415,7 +415,7 @@ SELECT private.lf_creator_step_graph_v1('R03_DOES_NOT_EXIST');
 
 - **Tipo:** función SQL, STABLE, no SECURITY DEFINER.
 - **Firma exacta:** `private.creator_step_invalidated_v1(p_execution_id text) RETURNS jsonb`
-- **Estado:** PENDIENTE [#6040](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6040), a1ace951; no merge.
+- **Estado:** PUBLICADO [#6040](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6040) · 893eb48a.
 - **Versión y ciclo de vida:** v1 candidata diagnóstica; sin activación/sucesor/retiro; no cambia cursor.
 - **Permisos:** EXECUTE propietario; PUBLIC, anon, authenticated y service_role revocados. Sin RPC ni endpoint OIDC/Edge específico acreditado.
 - **Efectos e idempotencia:** solo lectura, sin escrituras; misma entrada y snapshot producen misma proyección; no concede efectos. 
@@ -458,7 +458,7 @@ SELECT private.lf_creator_step_graph_v1('R03_DOES_NOT_EXIST');
 | LF_CREATOR_GRAPH_CYCLE | Ciclo | Eliminar o redirigir dependencia y revalidar |
 
 #### Ejemplos
-[PASE PG17 R04](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49949181225/job/153956444223) 5/5; fixture r04-in-progress tras cambio de hoja y caso no execution. Solo candidato aislado, no disponible en main.
+[PASE PG17 R04](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49949181225/job/153956444223) 5/5; fixture r04-in-progress tras cambio de hoja y caso no execution. Ensayo aislado de la versión publicada.
 
 **OK — llamada:**
 ```sql
@@ -528,7 +528,7 @@ SELECT private.creator_step_invalidated_v1('R04_NO_EXECUTION');
 
 - **Tipo:** función SQL, STABLE, no SECURITY DEFINER.
 - **Firma exacta:** `public.lf_operation_revision_sha256_v2(p_operation_code text) RETURNS text`
-- **Estado:** PENDIENTE [#6040](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6040), a1ace951; no merge.
+- **Estado:** PUBLICADO [#6040](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6040) · 893eb48a.
 - **Versión y ciclo de vida:** v2 candidata opt-in; v1 conserva vigencia y preimagen, sin corte autorizado.
 - **Permisos:** EXECUTE propietario; PUBLIC, anon, authenticated y service_role revocados. Sin RPC ni endpoint OIDC/Edge específico acreditado.
 - **Efectos e idempotencia:** solo lectura, sin escrituras; misma entrada y snapshot producen misma proyección; no concede efectos. 
@@ -587,7 +587,7 @@ El ejemplo negativo es derivado de la implementación (no aserción directa de e
 
 - **Tipo:** función SQL, STABLE, no SECURITY DEFINER.
 - **Firma exacta:** `public.lf_creator_pinned_context_v2(p_execution_id text) RETURNS jsonb`
-- **Estado:** PENDIENTE [#6040](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6040), a1ace951; no merge.
+- **Estado:** PUBLICADO [#6040](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6040) · 893eb48a.
 - **Versión y ciclo de vida:** v2 candidata diagnóstica; no reemplaza v1, sin retiro.
 - **Permisos:** EXECUTE propietario; PUBLIC, anon, authenticated y service_role revocados. Sin RPC ni endpoint OIDC/Edge específico acreditado.
 - **Efectos e idempotencia:** solo lectura, sin escrituras; misma entrada y snapshot producen misma proyección; no concede efectos. 
@@ -862,7 +862,7 @@ El ejemplo OK muestra solo el elemento comprobado; puede haber otras skills. La 
 
 - **Tipo:** función SQL, STABLE, no SECURITY DEFINER.
 - **Firma exacta:** `private.capability_resolve_v1(p_profile_spec jsonb) RETURNS jsonb`
-- **Estado:** PENDIENTE [#6038](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6038), 45690d85; no merge.
+- **Estado:** PUBLICADO [#6038](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6038) · 4af8fcf8.
 - **Versión y ciclo de vida:** v1 candidata; no sucesor/retiro. Usa versión nativa, no CAPABILITY L09.
 - **Permisos:** EXECUTE propietario; PUBLIC, anon, authenticated y service_role revocados. Sin RPC ni endpoint OIDC/Edge específico acreditado.
 - **Efectos e idempotencia:** solo lectura, sin escrituras; misma entrada y snapshot producen misma proyección; no concede efectos. 
@@ -966,7 +966,7 @@ SELECT private.capability_resolve_v1('{"profile_code":"X","capabilities":["R08_C
 
 - **Tipo:** función SQL, STABLE, no SECURITY DEFINER.
 - **Firma exacta:** `private.lf_creator_profile_node_template_v1(p_profile_code text,p_scope_node text) RETURNS jsonb`
-- **Estado:** PENDIENTE [#6038](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6038), 45690d85; no merge.
+- **Estado:** PUBLICADO [#6038](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6038) · 4af8fcf8.
 - **Versión y ciclo de vida:** v1 candidata; no sucesor/deprecación/retiro. Template, no escritor.
 - **Permisos:** EXECUTE propietario; PUBLIC, anon, authenticated y service_role revocados. Sin RPC ni endpoint OIDC/Edge específico acreditado.
 - **Efectos e idempotencia:** solo lectura, sin escrituras; misma entrada y snapshot producen misma proyección; no concede efectos. 
@@ -1058,7 +1058,7 @@ SELECT private.lf_creator_profile_node_template_v1('X','MISSING');
 
 - **Tipo:** función SQL, STABLE, no SECURITY DEFINER.
 - **Firma exacta:** `private.lf_skill_subscription_metrics_v1(p_profile_code text,p_channel text,p_ctx jsonb DEFAULT '{}'::jsonb) RETURNS jsonb`
-- **Estado:** PENDIENTE [#6042](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6042), 0ffc15c8c; no merge. Base main sincronizada.
+- **Estado:** PENDIENTE [#6042](https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6042), e0fe1995. Prueba aislada, pendiente de publicación.
 - **Versión y ciclo de vida:** v1 candidata; R06 requerido; no sucesor/retiro.
 - **Permisos:** EXECUTE postgres y service_role (R06 confirmado por pg_proc; R09 según SQL candidato). PUBLIC, anon, authenticated revocados; no RPC cliente. Rol de servicio solo en backend autorizado; no entregar credencial al agente.
 - **Efectos e idempotencia:** solo lectura, sin escrituras; misma entrada y snapshot producen misma proyección; no concede efectos. 
@@ -1096,7 +1096,7 @@ SELECT private.lf_creator_profile_node_template_v1('X','MISSING');
 | SKILL_SUBSCRIPTION_RECEIPT_INTEGRITY_INVALID | Hash o identidad de observación no coincide | Recuperar recibo exacto; no inferir fecha |
 
 #### Ejemplos
-[PASE PG17 R09](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/49960915578/job/153995678020) 5/5 y R09_BRIDGE_REGRESSION_PASS. Fixture P_TEST/TEST después de bind; no disponible en producción.
+[PASE PG17 R09](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/51096973366/job/157781617233) 5/5 y R09_BRIDGE_REGRESSION_PASS. Fixture P_TEST/TEST después de bind; no disponible en producción.
 
 **OK — llamada:**
 ```sql
@@ -1474,9 +1474,9 @@ Cada flujo es una secuencia para el ejecutor/Creator, no una lista de acciones m
 ### 3.7 Crear un perfil que nazca flexible (§1.1, §1.6–§1.9)
 
 1. CREACION_PERFIL_LF debe recibir identidad, especialización, contratos, alcance de Núcleo, fuentes, política de skills y referencias de habilidades en spec. Validar con estándar constructivo y S26 vigente.
-2. Cuando R08 esté publicado, llamar al template con el padre existente, exigir PASS e inheritance HEREDA; proponer el nodo PERFIL.* a materializar mediante el escritor gobernado de Núcleo en el cierre del Creator, sin copiar reglas ni cambiar padre silenciosamente.
+2. Con R08, llamar al template con el padre existente, exigir PASS e inheritance HEREDA; proponer el nodo PERFIL.* a materializar mediante el escritor gobernado de Núcleo en el cierre del Creator, sin copiar reglas ni cambiar padre silenciosamente.
 3. Con R06 publicado, declarar políticas exactas/suscripciones por criterio de §1.6 / §2.4 y resolver contra catálogo real. No elegir una skill fuera de alcance ni aceptar criterio inválido.
-4. Cuando R08 esté publicado, declarar capabilities ["CODIGO@1"] y exigir resolución compatible y validación de autoridad de binding. No convertir un plan de descubrimiento en ejecución.
+4. Con R08, declarar capabilities ["CODIGO@1"] y exigir resolución compatible y validación de autoridad de binding. No convertir un plan de descubrimiento en ejecución.
 5. Resolver grafo, validar todo el contrato determinista, obtener evaluación independiente donde aplique, calificar y activar mediante ruta vigente. Readback perfil, nodo/herencia, policy, versión de habilidad, pins y pruebas de regresión. Si falta materialización de estas declaraciones en el Creator del otro proyecto, devolver diagnóstico de integración pendiente; la pieza de lectura por sí sola no habilita un perfil flexible completo.
 
 ## 4. Límites y lo pendiente
@@ -1486,8 +1486,8 @@ Cada flujo es una secuencia para el ejecutor/Creator, no una lista de acciones m
 | R05: evaluación/juzgar | Depende de la operación de juicio gobernada (#6041 y su orden de publicación); no inventar endpoint, firma, resultado ni independencia. |
 | R07: autoridad de invocación de skill | Descubrimiento/observación no autorizan ejecutar; falta acreditar la selección exacta contra invocación y recibo. |
 | R06 | Publicado y firmas/ACL verificadas. Consumo solo por rol/ruta autorizados; no confundir publicación con invocación R07. |
-| R08 | Pendiente publicación; template y resolución son lecturas, no alta/binding/materialización; CAPABILITY L09 no acreditado. |
-| R04 | Pendiente publicación; v2 es opt-in diagnóstico, no reemplazo de v1. |
+| R08 | Publicado. template y resolución son lecturas, no alta/binding/materialización; CAPABILITY L09 no acreditado. |
+| R04 | Publicado. v2 es opt-in diagnóstico, no reemplazo de v1. |
 | R09 | Pendiente publicación; R06 publicado, base sincronizada y PASE exacto en verde; métrica/recibo no acreditan invocación ni efectos. |
 | Corte v1 → v2 | Acreditar consumidor selectivo, compatibilidad, comparación material no-step, pruebas de rollback y decisión competente. Mantener v1 y pins históricos; drenar o preservar ejecuciones, CLAIM y leases según barrera vigente aplicable. No cambiar rutas de producción hasta calificar y activar el sucesor. |
 | Integración Creator | El otro proyecto debe consumir las interfaces por rutas autorizadas, implementar materialización y cierre donde falte; este PR no instala RPC, permisos ni adaptadores. |
@@ -1504,3 +1504,4 @@ Criterio de cierre: interfaces documentadas y trazadas al SHA publicado, procedi
 | 1.0 | #6044, 835747bb | Contrato de consumo, siete secciones originales. |
 | 2.0 | #6044 | Referencia API 0–5, nueve firmas, ACL, parámetros, campos, errores, ejemplos con evidencia, R06 publicado. |
 | 2.1 | #6044 | Todos los campos de primer nivel en ejemplos §1, recortes explícitos; publicación R06 y sincronización R09. Pendiente captura literal PG17. |
+| 2.2 | DOCX | Consulta del índice generado, publicación de R04 y R08 y prueba PG17 de R09. |

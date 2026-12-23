@@ -1,0 +1,448 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "LF",
+  "analysis_step": "A4",
+  "as_of": "2026-12-22",
+  "request_summary": "Mostrar por empresa y día cuántos registros se cargaron y cuántos errores hubo.",
+  "activation": {
+    "decision": "ACTIVATED",
+    "signals": [
+      "REPORT",
+      "QUERY",
+      "METRIC"
+    ],
+    "reason": "El reporte une dos tablas que cuentan cosas distintas y publica totales nuevos."
+  },
+  "affected_objects": [
+    {
+      "id": "T1",
+      "object": "lf_ops.cargas_ejemplo",
+      "kind": "TABLE",
+      "one_row_is": "Una carga",
+      "use": "READS",
+      "impact": "UNCHANGED",
+      "reason": "El reporte solo la lee.",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/CARGAS"
+      ]
+    },
+    {
+      "id": "T2",
+      "object": "lf_ops.errores_ejemplo",
+      "kind": "TABLE",
+      "one_row_is": "Un error ocurrido, con o sin carga",
+      "use": "READS",
+      "impact": "UNCHANGED",
+      "reason": "El reporte solo la lee.",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/ERRORES"
+      ]
+    },
+    {
+      "id": "T3",
+      "object": "lf_ops.v_ejemplo_error_carga",
+      "kind": "VIEW",
+      "one_row_is": "Una relación entre un error y su carga",
+      "use": "READS",
+      "impact": "UNCHANGED",
+      "reason": "Cumple su propósito, pero no sirve para contar todos los errores.",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/VISTA"
+      ]
+    }
+  ],
+  "measures": [
+    {
+      "id": "M1",
+      "name": "Registros cargados",
+      "counts": "Suma de total_records, una vez por carga",
+      "excludes": "Por definir si excluye cargas rechazadas o anuladas",
+      "timezone": "Zona de la empresa",
+      "state": "DEFINED",
+      "definition_refs": []
+    },
+    {
+      "id": "M2",
+      "name": "Errores",
+      "counts": "Errores ocurridos en el día",
+      "excludes": "Por definir si incluye errores sin carga",
+      "timezone": "Zona de la empresa",
+      "state": "NEEDS_DEFINITION",
+      "definition_refs": []
+    }
+  ],
+  "lens_review": [
+    {
+      "id": "L1",
+      "lens": "GRAIN",
+      "result": "RISK",
+      "reason": "Una carga tiene muchos errores y la unión repite su total.",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/CARGAS"
+      ]
+    },
+    {
+      "id": "L2",
+      "lens": "MISSING_ROWS",
+      "result": "RISK",
+      "reason": "El reporte parte de las cargas y ningún error actual tiene carga.",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/CONTEO-ERRORES"
+      ]
+    },
+    {
+      "id": "L3",
+      "lens": "TIME",
+      "result": "RISK",
+      "reason": "71 errores cambian de día según la zona usada.",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/CONTEO-ERRORES"
+      ]
+    },
+    {
+      "id": "L4",
+      "lens": "CONCURRENCY",
+      "result": "NOT_APPLICABLE",
+      "reason": "El reporte no escribe. Leído durante una carga, muestra solo lo confirmado hasta ese momento.",
+      "source_refs": []
+    },
+    {
+      "id": "L5",
+      "lens": "EXISTING_DATA",
+      "result": "NOT_VERIFIED",
+      "reason": "No hay cargas registradas, así que los totales no se pueden contrastar con datos reales.",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/CONTEO-CARGAS"
+      ]
+    },
+    {
+      "id": "L6",
+      "lens": "REVERSAL",
+      "result": "NO_RISK",
+      "reason": "Retirar el reporte no cambia ningún dato.",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/CARGAS",
+        "fixtures/reporte_cargas/input.json#/facts/ERRORES"
+      ]
+    },
+    {
+      "id": "L7",
+      "lens": "HISTORY",
+      "result": "NOT_APPLICABLE",
+      "reason": "No borra ni reescribe filas.",
+      "source_refs": []
+    },
+    {
+      "id": "L8",
+      "lens": "HIDDEN_CONSUMER",
+      "result": "RISK",
+      "reason": "Falta revisar código, reportes y analytics.",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/VISTA"
+      ]
+    },
+    {
+      "id": "L9",
+      "lens": "PERFORMANCE",
+      "result": "NOT_VERIFIED",
+      "reason": "Existe un índice por empresa y fecha en cargas. Falta el volumen esperado y el plan de ejecución.",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/CARGAS"
+      ]
+    },
+    {
+      "id": "L10",
+      "lens": "EFFECTIVE_ACCESS",
+      "result": "NOT_VERIFIED",
+      "reason": "Falta saber qué usuarios verán el reporte. Seguridad define el límite entre empresas.",
+      "source_refs": []
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "kind": "ROW_LOSS",
+      "lens": "MISSING_ROWS",
+      "basis": "OBSERVED",
+      "statement": "El reporte mostraría cero errores aunque existen 325, porque ninguno está unido a una carga.",
+      "example": "Un error de acceso sin carga ocurre hoy. El reporte del día muestra 0 errores y nadie recibe un aviso.",
+      "severity": "HIGH",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/CONTEO-ERRORES",
+        "fixtures/reporte_cargas/input.json#/facts/VISTA"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "PART",
+      "blocked_part": "El total de errores.",
+      "skill_finding_refs": [
+        "DIR-01",
+        "DIR-04",
+        "DIR-05"
+      ]
+    },
+    {
+      "id": "F2",
+      "kind": "DOUBLE_COUNT",
+      "lens": "GRAIN",
+      "basis": "STRUCTURE",
+      "statement": "Si se unen cargas y errores antes de sumar, los registros se multiplican por la cantidad de errores.",
+      "example": "Una carga de 100 registros con 3 errores aparece como 300 registros.",
+      "severity": "HIGH",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/CARGAS"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "PART",
+      "blocked_part": "La consulta que calcula los registros cargados.",
+      "skill_finding_refs": [
+        "DIR-02"
+      ]
+    },
+    {
+      "id": "F3",
+      "kind": "TIME_SHIFT",
+      "lens": "TIME",
+      "basis": "OBSERVED",
+      "statement": "Agrupar en UTC mueve de día 71 de los 325 errores actuales.",
+      "example": "Un error de las 20:00 en Lima aparece en el día siguiente.",
+      "severity": "MEDIUM",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/CONTEO-ERRORES",
+        "fixtures/reporte_cargas/input.json#/facts/ZONA"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "PART",
+      "blocked_part": "El corte por día.",
+      "skill_finding_refs": [
+        "DIR-03"
+      ]
+    },
+    {
+      "id": "F4",
+      "kind": "UNVERIFIED",
+      "lens": "HIDDEN_CONSUMER",
+      "basis": "STRUCTURE",
+      "statement": "Solo se revisaron vistas de la base de datos. Puede haber otro reporte o proceso que ya calcule estos totales.",
+      "example": "Dos reportes muestran un total de errores distinto para el mismo día.",
+      "severity": "LOW",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/ERRORES"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "NOTHING",
+      "blocked_part": "Ninguna",
+      "skill_finding_refs": [
+        "DIR-06"
+      ]
+    }
+  ],
+  "option_review": [],
+  "conditions": [
+    {
+      "id": "C1",
+      "kind": "INTEGRITY",
+      "statement": "Sumar los registros por carga y contar los errores por separado, y unir los dos resultados al final.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "finding_refs": [
+        "F2"
+      ],
+      "verification_signal": "Una carga sintética de 100 registros con 3 errores muestra 100 registros y 3 errores.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C2",
+      "kind": "METRIC",
+      "statement": "Cortar el día con la zona horaria de la empresa.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "finding_refs": [
+        "F3"
+      ],
+      "verification_signal": "Un error de las 23:30 en Lima aparece ese día y uno de las 00:10 aparece en el siguiente.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C3",
+      "kind": "METRIC",
+      "statement": "No mostrar una métrica sin fuente autoritativa. Si falta el dato, decir que no está disponible y no mostrar cero.",
+      "origin": "EXISTING_RULE",
+      "rule_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/EJ-R08"
+      ],
+      "finding_refs": [
+        "F1"
+      ],
+      "verification_signal": "Con la fuente ausente, el reporte indica que no hay dato.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    }
+  ],
+  "contributions": [
+    {
+      "id": "K1",
+      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "topic": "Separación entre empresas",
+      "fact": "Los 325 errores actuales no tienen carga, así que no se pueden atribuir a una empresa por esa vía.",
+      "source_refs": [
+        "fixtures/reporte_cargas/input.json#/facts/CONTEO-ERRORES"
+      ],
+      "skill_finding_refs": []
+    }
+  ],
+  "owner_questions": [
+    {
+      "id": "Q1",
+      "question": "¿Qué debe contar el reporte como errores y como registros cargados?",
+      "why_owner": "Cambia el significado de los totales que verá la empresa.",
+      "choices": [
+        {
+          "choice": "Todos los errores, con un grupo aparte para los que no tienen carga",
+          "consequence": "El total coincide con los errores registrados y muestra los que no se pueden atribuir."
+        },
+        {
+          "choice": "Solo los errores de una carga",
+          "consequence": "Hoy mostraría cero. El reporte debe explicar que omite los demás."
+        }
+      ],
+      "recommendation": "Recomiendo contar todos y separar los que no tienen carga. Para registros, contar cada carga una sola vez y confirmar qué estados se excluyen.",
+      "finding_refs": [
+        "F1",
+        "M1",
+        "M2"
+      ]
+    }
+  ],
+  "fronts": [],
+  "skill_runs": [
+    {
+      "skill_code": "DATA_IMPACT_REVIEW",
+      "receipt_ref": "fixtures/reporte_cargas/input.json#/skill_output",
+      "result_status": "REVIEW_READY_WITH_FINDINGS",
+      "used_for": "Seguir las uniones, los totales y quién lee la vista."
+    }
+  ],
+  "manual_review": [],
+  "disagreements": [],
+  "exclusions": [],
+  "evidence_map": [
+    {
+      "source_ref": "fixtures/reporte_cargas/input.json#/facts/CONTEO-ERRORES",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "OBSERVADO",
+      "quote": "Los 325 no tienen carga",
+      "supports": [
+        "F1",
+        "F3",
+        "K1"
+      ]
+    },
+    {
+      "source_ref": "fixtures/reporte_cargas/input.json#/facts/CARGAS",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "quote": "una carga puede tener muchos errores",
+      "supports": [
+        "F2",
+        "T1"
+      ]
+    },
+    {
+      "source_ref": "fixtures/reporte_cargas/input.json#/facts/ERRORES",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "quote": "load_id admite vacío",
+      "supports": [
+        "F4",
+        "T2"
+      ]
+    },
+    {
+      "source_ref": "fixtures/reporte_cargas/input.json#/facts/VISTA",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "OBSERVADO",
+      "quote": "une cada error con su carga y devuelve 0 filas",
+      "supports": [
+        "F1",
+        "T3"
+      ]
+    },
+    {
+      "source_ref": "fixtures/reporte_cargas/input.json#/facts/CONTEO-CARGAS",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "OBSERVADO",
+      "quote": "0 cargas registradas",
+      "supports": [
+        "L5"
+      ]
+    },
+    {
+      "source_ref": "fixtures/reporte_cargas/input.json#/facts/ZONA",
+      "business": "LF",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "quote": "America/Lima como valor inicial",
+      "supports": [
+        "F3"
+      ]
+    },
+    {
+      "source_ref": "fixtures/reporte_cargas/input.json#/facts/EJ-R08",
+      "business": "LF",
+      "revision": "1",
+      "state": "PUBLICADA",
+      "quote": "solo se renderiza si existe fuente autoritativa",
+      "supports": [
+        "C3"
+      ]
+    },
+    {
+      "source_ref": "fixtures/reporte_cargas/input.json#/skill_output",
+      "business": "LF",
+      "revision": "prueba local, no es una ejecución gobernada",
+      "state": "RECIBO",
+      "quote": "REVIEW_READY_WITH_FINDINGS",
+      "supports": [
+        "DIR-01",
+        "DIR-02",
+        "DIR-03",
+        "DIR-04",
+        "DIR-05",
+        "DIR-06"
+      ]
+    }
+  ],
+  "risks": [
+    "No hay cargas registradas en este entorno. Los totales deben probarse con datos sintéticos.",
+    "La consulta evaluada es una propuesta; no se encontró una ya construida."
+  ],
+  "handoffs": [
+    {
+      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "needs": "Conservar F1 a F4 y la pregunta. Buscar en el código otros cálculos de estos totales."
+    },
+    {
+      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "needs": "Definir qué puede ver cada empresa, con el dato K1."
+    },
+    {
+      "to": "PERFIL-QUALITY-PACK",
+      "needs": "Revisión por alguien distinto del productor."
+    }
+  ]
+}
