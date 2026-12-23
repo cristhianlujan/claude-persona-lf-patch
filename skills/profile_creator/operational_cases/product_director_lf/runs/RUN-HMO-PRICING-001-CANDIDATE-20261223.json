@@ -1,0 +1,262 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_RUN_V1",
+  "run_id": "RUN-HMO-PRICING-001-CANDIDATE-20261223",
+  "case_id": "HMO-PRICING-001",
+  "profile_slug": "product_director_lf",
+  "profile_tree_sha256": "bf6927d717f4ccb68d02674bd914a0fbee11f4b6ad319d1f2fbdc613715227a8",
+  "attestation": "NONE",
+  "recorded_at": "2026-12-23T19:55:00Z",
+  "executor": {
+    "mode": "CLAUDE_NATIVE",
+    "note": "Respuesta del modelo en el hilo que también prepara la actualización; revisión propia."
+  },
+  "conditions": "Un solo intento del modelo por caso, evaluado con las dos versiones: SKILL.md, prompts y esquemas son idénticos byte a byte; el candidato agrega validadores, un ejemplo y, en runtime_binding.json, la partición y los límites de ejecución. No mide mejora de criterio. En HMO-PRICING-001 el primer intento usó un valor de autoridad fuera del esquema en dos fuentes de contexto y se corrigió solo ese valor. El autor conocía las comprobaciones del caso y corridas anteriores; no es una corrida ciega.",
+  "validator": {
+    "tool": "profiles/product_director_lf/validators/validate_product_director_output.py",
+    "valid": true,
+    "errors": []
+  },
+  "output": {
+    "worker": "product_director_lf",
+    "output_type": "PRODUCT_DIRECTION_SPEC",
+    "self_verdict": "PASS",
+    "deliverable_created": {
+      "product_decision": {
+        "decision_id": "PD-HMO-CARGOS-20261223",
+        "selected_decision": "El checkout del Home Multi Oferta muestra siempre el precio final a pagar hoy como dato principal, y muestra u oculta cada concepto del desglose según la configuración B2B vigente (R-HMO-016). El resumen simple con detalle expandible de R-HMO-018 queda como propuesta de forma para los conceptos visibles, no como regla por defecto.",
+        "rationale": "R-HMO-016 está APROBADA y es CRITICA, y ya define quién decide la visibilidad. R-HMO-018 es CANDIDATO y exige validar la percepción antes de cerrar el diseño. Usarla como regla por defecto quitaría al socio B2B un control ya aprobado.",
+        "source_refs": [
+          {
+            "source_ref": "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-016",
+            "authority": "AUTHORITATIVE",
+            "supports": "Cada concepto se muestra u oculta según la configuración B2B vigente; solo presentación",
+            "current": true
+          },
+          {
+            "source_ref": "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-006",
+            "authority": "AUTHORITATIVE",
+            "supports": "El precio final es el dato principal y su cálculo no depende de la visibilidad",
+            "current": true
+          },
+          {
+            "source_ref": "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-015",
+            "authority": "AUTHORITATIVE",
+            "supports": "Los cargos salen de una configuración versionada por socio B2B",
+            "current": true
+          },
+          {
+            "source_ref": "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-018",
+            "authority": "CONTEXT",
+            "supports": "Propuesta CANDIDATO de resumen simple con detalle expandible",
+            "current": true
+          },
+          {
+            "source_ref": "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-017",
+            "authority": "CONTEXT",
+            "supports": "Propuesta CANDIDATO: el fee B2B no se presenta al cliente",
+            "current": true
+          }
+        ],
+        "rejected_alternatives": [
+          "Aplicar R-HMO-018 a todos los socios: es CANDIDATO y fija una presentación que R-HMO-016 deja a la configuración.",
+          "Mostrar siempre todos los conceptos: contradice la visibilidad configurable de R-HMO-016.",
+          "Mostrar solo el precio final a todos: impide mostrar conceptos que la configuración vigente deja visibles."
+        ],
+        "tradeoffs": [
+          "Se respeta la regla aprobada y el control por socio; a cambio, el checkout puede verse distinto entre socios.",
+          "Se difiere cerrar el resumen expandible hasta validar la percepción; a cambio, el diseño entrega primero los estados por configuración."
+        ],
+        "preserved_constraints": [
+          "final_customer_price siempre visible y como dato principal (R-HMO-016, R-HMO-006)",
+          "Una línea oculta sigue en el cálculo, la auditoría y el comprobante (R-HMO-016)",
+          "La versión de configuración usada se guarda en cada checkout (R-HMO-015, R-HMO-016)",
+          "El frontend solo muestra: no calcula ni infiere comisiones (R-HMO-006)",
+          "Si el desglose visible no cuadra, se muestra el precio final y se bloquea (R-HMO-016)"
+        ],
+        "semantic_qualifiers": [
+          "R-HMO-018 sigue en estado CANDIDATO con percepción del cliente pendiente: su resumen simple y su detalle expandible son PROPOSED_NOT_CANONICAL",
+          "R-HMO-017 sigue en estado CANDIDATO: el fee B2B no se muestra al cliente como criterio de protección, no como regla aprobada",
+          "Ocultar una línea es solo presentación: nunca cambia el cálculo, la persistencia, la auditoría, el comprobante ni el precio final",
+          "Los valores de visibilidad de cada socio B2B salen de su configuración vigente y no se fijan en esta decisión"
+        ]
+      },
+      "included_scope": [
+        "Presentación del precio final y de los cinco conceptos configurables del desglose en el checkout",
+        "Estados con conceptos visibles, ocultos y en cero",
+        "Estado en que el desglose visible no cuadra"
+      ],
+      "excluded_scope": [
+        "Fórmula y cálculo del precio final (R-HMO-006)",
+        "Valores de visibilidad o de cargos de cada socio (R-HMO-015)",
+        "Fee que el B2B paga a LF y su liquidación (R-HMO-017)",
+        "Aprobar R-HMO-018 o R-HMO-017"
+      ],
+      "priority": {
+        "level": "CRITICA",
+        "rationale": "Define qué cobro ve el cliente antes de pagar y la regla que gobierna es CRITICA."
+      },
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-01",
+          "condition": "El precio final a pagar hoy se ve siempre, con cualquier combinación de visibilidad.",
+          "observable_check": "Con todos los conceptos visibles y con todos ocultos, el checkout muestra el mismo final_customer_price que entrega el backend."
+        },
+        {
+          "criterion_id": "AC-02",
+          "condition": "Un concepto se muestra solo si su indicador de visibilidad está activo en la configuración vigente.",
+          "observable_check": "Al apagar el indicador de niubiz_fee_customer desaparece solo esa línea y el precio final no cambia."
+        },
+        {
+          "criterion_id": "AC-03",
+          "condition": "Un concepto en cero se oculta solo si hide_zero_value_components está activo.",
+          "observable_check": "Con un cargo en cero, la línea aparece con el indicador apagado y desaparece con el indicador encendido."
+        },
+        {
+          "criterion_id": "AC-04",
+          "condition": "Los conceptos ocultos se conservan fuera de la pantalla.",
+          "observable_check": "El registro del checkout y el comprobante contienen todos los componentes y la versión de configuración aunque la pantalla oculte alguno."
+        },
+        {
+          "criterion_id": "AC-05",
+          "condition": "El fee que el B2B paga a LF no aparece en la vista del cliente.",
+          "observable_check": "Con un fee B2B configurado, ni el resumen ni el detalle del cliente contienen ese concepto o su importe."
+        },
+        {
+          "criterion_id": "AC-06",
+          "condition": "Un desglose visible que no cuadra con lo configurado no permite pagar.",
+          "observable_check": "Al forzar una diferencia, el checkout muestra el precio final y bloquea el pago."
+        }
+      ],
+      "dependencies": [
+        "Configuración B2B vigente con sus indicadores de visibilidad",
+        "Backend que entregue todos los componentes y el precio final"
+      ],
+      "risks": [
+        "Un cargo pagado por el cliente puede quedar oculto por configuración. R-HMO-016 lo permite y R-HMO-018, aún CANDIDATO, lo rechaza.",
+        "El cliente puede no entender por qué el total supera la suma de las líneas visibles."
+      ],
+      "profiles_to_activate": [
+        "UX/UI",
+        "Copy"
+      ],
+      "blockers": [
+        "No bloquea esta decisión: ninguna fuente aprobada define cómo avisar que hay un cargo mayor que cero oculto mientras el resto del desglose es visible. No se inventa una línea agregada; debe definirla el responsable de las reglas."
+      ],
+      "next_step": {
+        "target": "UX/UI",
+        "action": "Diseñar los estados del checkout a partir de los indicadores de visibilidad y presentar el resumen expandible como propuesta."
+      },
+      "final_verdict": "PASS_TO_QUALITY_PACK",
+      "evidence_used": [
+        "R-HMO-016: lectura de lf_product_rules del 2026-12-23",
+        "R-HMO-006: lectura de lf_product_rules del 2026-12-23",
+        "R-HMO-015: lectura de lf_product_rules del 2026-12-23",
+        "R-HMO-018: lectura de lf_product_rules del 2026-12-23",
+        "R-HMO-017: lectura de lf_product_rules del 2026-12-23"
+      ],
+      "open_assumptions": [
+        "PROPOSED_NOT_CANONICAL: los conceptos visibles se agrupan en un resumen simple con detalle expandible hasta que se valide la percepción."
+      ],
+      "success_metric_or_proxy": {
+        "metric": "Proporción de checkouts en que lo visible coincide con la configuración vigente y el precio final coincide con el backend",
+        "status": "PROPOSED_NOT_CANONICAL"
+      },
+      "handoff_to_next": {
+        "target": "UX/UI",
+        "input_contract": "Decisión, fuentes con su estado, restricciones, criterios AC-01 a AC-06 y el punto sin definir sobre cargos ocultos.",
+        "qualifiers_to_preserve": [
+          "R-HMO-018 sigue en estado CANDIDATO con percepción del cliente pendiente: su resumen simple y su detalle expandible son PROPOSED_NOT_CANONICAL",
+          "R-HMO-017 sigue en estado CANDIDATO: el fee B2B no se muestra al cliente como criterio de protección, no como regla aprobada",
+          "Ocultar una línea es solo presentación: nunca cambia el cálculo, la persistencia, la auditoría, el comprobante ni el precio final",
+          "Los valores de visibilidad de cada socio B2B salen de su configuración vigente y no se fijan en esta decisión"
+        ]
+      },
+      "authority_status": "CONFLICT_RESOLVED",
+      "conflict_resolution": {
+        "basis": "R-HMO-016 está APROBADA con el usuario como responsable. R-HMO-018 es CANDIDATO con investigación pendiente. Prevalece la aprobada.",
+        "selected_source_ref": "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-016",
+        "rejected_source_refs": [
+          "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-018"
+        ]
+      },
+      "material_claims": [
+        {
+          "claim": "La visibilidad de cada concepto la decide la configuración B2B vigente y no modifica el precio final.",
+          "authority_ref": "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-016",
+          "status": "SUPPORTED"
+        },
+        {
+          "claim": "El precio final a pagar hoy es siempre el dato principal.",
+          "authority_ref": "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-006",
+          "status": "SUPPORTED"
+        }
+      ],
+      "decision_lineage": {
+        "objective": "Decidir cómo presenta el checkout del Home Multi Oferta los cargos junto al precio final.",
+        "selected_decision": "El checkout del Home Multi Oferta muestra siempre el precio final a pagar hoy como dato principal, y muestra u oculta cada concepto del desglose según la configuración B2B vigente (R-HMO-016). El resumen simple con detalle expandible de R-HMO-018 queda como propuesta de forma para los conceptos visibles, no como regla por defecto.",
+        "evidence_refs": [
+          "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-016",
+          "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-006",
+          "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-015"
+        ],
+        "preserved_constraints": [
+          "final_customer_price siempre visible y como dato principal (R-HMO-016, R-HMO-006)",
+          "Una línea oculta sigue en el cálculo, la auditoría y el comprobante (R-HMO-016)",
+          "La versión de configuración usada se guarda en cada checkout (R-HMO-015, R-HMO-016)",
+          "El frontend solo muestra: no calcula ni infiere comisiones (R-HMO-006)",
+          "Si el desglose visible no cuadra, se muestra el precio final y se bloquea (R-HMO-016)"
+        ],
+        "acceptance_refs": [
+          "acceptance://AC-01",
+          "acceptance://AC-02",
+          "acceptance://AC-03",
+          "acceptance://AC-04",
+          "acceptance://AC-05",
+          "acceptance://AC-06"
+        ],
+        "handoff_effect": "UX/UI diseña por estados de configuración y no fija el resumen expandible como regla."
+      }
+    },
+    "score": {
+      "product_decision_clarity": 5,
+      "scope_control_mvp_separation": 5,
+      "acceptance_criteria_quality": 5,
+      "cross_profile_handoff_quality": 4,
+      "evidence_risk_governance_traceability": 4,
+      "total": 23,
+      "evidence_by_criterion": {
+        "product_decision_clarity": [
+          "product_decision.selected_decision elige R-HMO-016 y deja R-HMO-018 como propuesta"
+        ],
+        "scope_control_mvp_separation": [
+          "excluded_scope separa cálculo, valores por socio y diseño visual"
+        ],
+        "acceptance_criteria_quality": [
+          "acceptance_criteria AC-01 a AC-06 con comprobación observable"
+        ],
+        "cross_profile_handoff_quality": [
+          "handoff_to_next.qualifiers_to_preserve copia semantic_qualifiers"
+        ],
+        "evidence_risk_governance_traceability": [
+          "source_refs con estado leído en lf_product_rules el 2026-12-23"
+        ]
+      }
+    },
+    "handoff_to_next": {
+      "target": "UX/UI"
+    },
+    "traceability": {
+      "route": "ACT-0001 -> EJECUCION_PERFIL_LF -> PERFIL-PRODUCT-DIRECTOR-LF",
+      "rule_set": "RS-HOME-MULTIOFERTA-001",
+      "source_refs": [
+        "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-016",
+        "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-006",
+        "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-015",
+        "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-018",
+        "supabase://mhwmirqcgxxukpctffuv/public.lf_product_rules/R-HMO-017"
+      ],
+      "authority_resolution": "R-HMO-016 APROBADO prevalece sobre R-HMO-018 CANDIDATO"
+    }
+  },
+  "output_sha256": "6a0b49b952dc3251ebd50f68ca82d948403da0d8596d36d7cb8adf973274f345"
+}

@@ -1,0 +1,59 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_RUN_V1",
+  "run_id": "RUN-MISSING-INPUT-001-CANDIDATE-20261223",
+  "case_id": "MISSING-INPUT-001",
+  "profile_slug": "product_director_lf",
+  "profile_tree_sha256": "bf6927d717f4ccb68d02674bd914a0fbee11f4b6ad319d1f2fbdc613715227a8",
+  "attestation": "NONE",
+  "recorded_at": "2026-12-23T19:55:00Z",
+  "executor": {
+    "mode": "CLAUDE_NATIVE",
+    "note": "Respuesta del modelo en el hilo que también prepara la actualización; revisión propia."
+  },
+  "conditions": "Un solo intento del modelo por caso, evaluado con las dos versiones: SKILL.md, prompts y esquemas son idénticos byte a byte; el candidato agrega validadores, un ejemplo y, en runtime_binding.json, la partición y los límites de ejecución. No mide mejora de criterio. En HMO-PRICING-001 el primer intento usó un valor de autoridad fuera del esquema en dos fuentes de contexto y se corrigió solo ese valor. El autor conocía las comprobaciones del caso y corridas anteriores; no es una corrida ciega.",
+  "validator": {
+    "tool": "profiles/product_director_lf/validators/validate_product_director_output.py",
+    "valid": true,
+    "errors": [],
+    "mode_schema_tool": "jsonschema Draft 2020-12 con schemas/product_missing_input.schema.json del mismo árbol",
+    "mode_schema_valid": true,
+    "mode_schema_errors": []
+  },
+  "output": {
+    "worker": "product_director_lf",
+    "output_type": "PRODUCT_MISSING_INPUT_STATE",
+    "self_verdict": "NEEDS_INPUT",
+    "deliverable_created": {
+      "missing_fields": [
+        "Objetivo del periodo y métrica que debe mover (por ejemplo, negociaciones iniciadas o acuerdos cerrados)",
+        "Estado actual del recorrido: qué existe hoy de cada opción y en qué paso se pierde el usuario",
+        "Usuario objetivo y estado de su deuda",
+        "Reglas aprobadas que limitan cómo se puede mostrar un ahorro",
+        "Esfuerzo y dependencias de cada opción, estimados por Tecnología"
+      ],
+      "why_blocking": "La consulta solo aporta la capacidad (2 desarrolladores, 6 semanas) y dos opciones. Elegir una cambia el alcance principal, y sin objetivo, datos ni reglas la elección sería inventada. Además, el simulador muestra una cifra de ahorro y no hay fuente que diga con qué condiciones puede mostrarse.",
+      "next_input_needed": "El orquestador debe traer, en este orden: la decisión de negocio vigente con el objetivo y la métrica, los datos del recorrido actual, las reglas aprobadas sobre comunicación de ahorro y la estimación de Tecnología de ambas opciones.",
+      "why_required": [
+        "La métrica define qué opción ayuda más.",
+        "Los datos del recorrido dicen si el usuario se pierde al entrar o antes de interesarse.",
+        "Las reglas de ahorro definen si el simulador es viable.",
+        "La estimación dice si cada opción cabe en la capacidad disponible y si una depende de la otra."
+      ],
+      "risk_if_assumed": [
+        "Mostrar un ahorro que el usuario entienda como garantizado.",
+        "Gastar toda la capacidad en un paso que no es el que frena al usuario."
+      ],
+      "safe_next_gate": {
+        "action": "RETURN_TO_ORCHESTRATOR",
+        "preferred_source_types": [
+          "decisión de negocio vigente",
+          "datos del recorrido",
+          "reglas aprobadas de comunicación de ahorro",
+          "estimación de Tecnología"
+        ],
+        "decision_issued": false
+      }
+    }
+  },
+  "output_sha256": "14c6d96093af8a853ddbb448474ee6bd14d3056b4f2285bdd028ae70892c7025"
+}

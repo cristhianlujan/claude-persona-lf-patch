@@ -177,5 +177,24 @@ class ChildOpening(unittest.TestCase):
         self.assertEqual((caught.exception.detail["code"], gh.sent), ("BLOCKED_PARENT_EXECUTION_REQUIRED", []))
 
 
+class ConcurrentAndOlderPacks(unittest.TestCase):
+    def test_each_request_waits_for_its_own_run(self):
+        """Dos actualizaciones a la vez: cada una sigue su corrida, no la más nueva."""
+        body = {"execution_id": "EXEC-SKILL-AAAA", "steps": [{"step_id": "close"}]}
+        other = {"execution_id": "EXEC-SKILL-BBBB", "steps": [{"step_id": "close"}]}
+
+        def log(value):
+            return f"EXECUTION_ID: {value['execution_id']}\nSTEPS_JSON: {json.dumps(value['steps'])}"
+        self.assertTrue(M["native_batch_request_matches"](log(body), body))
+        self.assertFalse(M["native_batch_request_matches"](log(other), body))
+
+    def test_a_pack_without_manifest_keeps_its_declared_identity(self):
+        read = {"profiles/x/SKILL.md": "# X\n\nProfile Pack ID: X_PACK_001  \n", "profiles/y/manifest.json": '{"profile_pack_id": "Y", "runtime": "NO_HABILITADO"}'}.__getitem__
+        self.assertEqual(M["pack_identity"]("x", {}, read)["profile_pack_id"], "X_PACK_001")
+        self.assertEqual(M["pack_identity"]("y", {"profiles/y/manifest.json": "sha"}, read)["profile_pack_id"], "Y")
+        with self.assertRaises(M["Stop"]):
+            M["pack_identity"]("z", {}, lambda path: "# Z")
+
+
 if __name__ == "__main__":
     unittest.main()

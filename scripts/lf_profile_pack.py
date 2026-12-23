@@ -104,7 +104,7 @@ def partition(schema, classes, default):
 # ---------------------------------------------------------------- crear
 NEEDS = {"profile_code": str, "slug": str, "title": str, "purpose": str, "activation": str, "do_not_activate": str,
          "role": str, "business": list, "inputs": list, "workflow": list, "decision_rules": list, "failure": dict,
-         "fields": dict, "judge_checks": list, "research": list, "cases": list, "operation": dict}
+         "fields": dict, "judge_checks": list, "research": list, "cases": list, "operation": dict, "design": dict}
 
 
 def operation_errors(operation):
@@ -114,6 +114,19 @@ def operation_errors(operation):
         errors.append("INVALIDO:operation.entry_policy (DIRECT o DERIVATION_ONLY)")
     if not isinstance(operation.get("skills"), list):
         errors.append("FALTA:operation.skills (lista; vacía si solo usa las comunes)")
+    return errors
+
+
+def design_errors(design):
+    """Las decisiones previas a crear: por qué este perfil, por qué no otro y a cuáles se parece."""
+    errors = [f"FALTA:design.{f}" for f in ("domain", "naming_reason", "profile_reason") if not design.get(f)]
+    options = design.get("alternatives") or []
+    if len(options) < 2 or [o.get("decision") for o in options].count("SELECT") != 1 or any(
+            not o.get(f) for o in options for f in ("option", "decision", "reason")):
+        errors.append("INVALIDO:design.alternatives (mínimo 2, una sola con SELECT; option, decision y reason)")
+    near = design.get("adjacent")
+    if not isinstance(near, list) or any(not n.get(f) for n in near for f in ("path", "material_difference")):
+        errors.append("INVALIDO:design.adjacent (path y material_difference; vacía si no hay perfiles cercanos)")
     return errors
 
 
@@ -129,13 +142,13 @@ def definition_errors(d):
         errors.append("INVALIDO:profile_code")
     if not re.fullmatch(r"[a-z0-9][a-z0-9_]{1,63}", d["slug"]):
         errors.append("INVALIDO:slug")
-    errors += operation_errors(d["operation"])
+    errors += operation_errors(d["operation"]) + design_errors(d["design"])
     errors += [f"CAMPO_COMUN_REDEFINIDO:{f}" for f in d["fields"] if f in k["common_fields"]]
     if any(not isinstance(t, str) or not t.strip() for t in d.get("sections", {}).values()):
         errors.append("INVALIDO:sections (título y texto)")
     errors += [f"CAMPO_SIN_ESQUEMA:{f}" for f, v in d["fields"].items() if not isinstance(v, dict) or not isinstance(v.get("schema"), dict)]
     errors += [f"FALTA:failure.{s}" for s in k["statuses"][2:] if not d["failure"].get(s)]
-    errors += [f"FALTA:research[{i}].{f}" for i, r in enumerate(d["research"]) for f in ("source", "finding", "rule") if not r.get(f)]
+    errors += [f"FALTA:research[{i}].{f}" for i, r in enumerate(d["research"]) for f in ("source", "finding", "rule", "where", "exception") if not r.get(f)]
     if len(d["judge_checks"]) < 4:
         errors.append("FALTA:judge_checks (mínimo 4)")
     kinds, ids = [], []
@@ -212,6 +225,8 @@ def build(d):
                                    "## Return or block\nFalta evidencia o una comprobación falla: RETURN. Conflicto de autoridad o de seguridad: BLOCK.\n"),
         "references/research_to_rules_matrix.md": "# De la investigación a las reglas\n\n| Fuente | Hallazgo | Regla |\n|---|---|---|\n" + "".join(
             f"| {r['source']} | {r['finding']} | {r['rule']} |\n" for r in d["research"]),
+        "references/decision_matrix.md": f"# Decisiones de diseño\n\n{d['design']['profile_reason']}\n\n| Opción | Decisión | Motivo |\n|---|---|---|\n" + "".join(
+            f"| {o['option']} | {o['decision']} | {o['reason']} |\n" for o in d["design"]["alternatives"]),
         "checklists/preflight_checklist.md": "# Antes de entregar\n\n" + "\n".join(f"- [ ] {c}" for c in d["judge_checks"]) + "\n",
         "handoffs/to_quality_pack.handoff.json": dump({"from": code, **k["quality_handoff"]}),
         "adapters/github_pack_adapter.md": f"# Adaptador de GitHub\n\nDestino: `profiles/{slug}`. Se publica solo por la operación gobernada y se comprueba leyendo la revisión exacta en `main`.\n",
@@ -262,6 +277,10 @@ def build(d):
         "execution_partition": partition(schema, {f: v["class"] for f, v in fields.items() if v.get("class")}, k["field_class_default"]),
         "execution_budget": k["execution_budget"],
         "adversarial_suite": suite(schema, "examples/good_output.json", outputs[first], k["placeholder_phrases"])})
+    for i, row in enumerate(d["research"]):
+        path, _, text = row["where"].partition("#")
+        if not text or text not in files.get(path, ""):
+            raise ValueError(f"research[{i}].where no aparece en el paquete: {row['where']}")
     manifest = {"schema_version": "lf-profile-pack-manifest/v1", "profile_pack_id": pack_id, "profile_slug": slug, "proposed_profile_code": code,
                 "operation": "CREACION_PERFIL_LF", "document_status": "CANDIDATO", "operational_status": "READ_ONLY",
                 "runtime": "NO_HABILITADO", "automatic_impact": "BLOQUEADO"}
