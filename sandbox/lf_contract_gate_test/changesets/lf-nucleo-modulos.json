@@ -6,6 +6,7 @@
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-nucleo-modulos.json": "CHANGESET_MANIFEST",
     "scripts/lf_profile_native_resume.py": "SERVICE_RUNTIME",
-    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING"
   }
 }
