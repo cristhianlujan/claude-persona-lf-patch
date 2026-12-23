@@ -47,7 +47,7 @@ class SalyNativeProfilePreflight(unittest.TestCase):
   self.assertIn('if (!salyTarget && caller.method !== CUSTOMER_CALLER_METHOD)',runtime)
   self.assertIn('lf-profile-update-governed',workflow)
   self.assertIn("PROFILE_NATIVE_BEGIN_GATE2_INVALID",begin)
-  # The shared preflight now takes an expected business, defaulting to LF.
+  # The shared preflight now checks the supplied business or the coherent pair.
   # Verify behavior with the complete existing Gate2 fixture rather than
   # requiring obsolete literal source. Keep all runtime authority checks above.
   fixture=runpy.run_path(str(GATE2.with_name("test_lf_profile_begin_payload.py")))
@@ -55,9 +55,11 @@ class SalyNativeProfilePreflight(unittest.TestCase):
   context=fixture["valid"]()
   self.assertEqual(prepare(context)["router_context"],context)
   context["stage1_payload"]["negocio_codigo"]="SALY"
-  context["route_result"]["negocio_codigo"]="SALY"
+  # An inconsistent pair is invalid even without an expected business.
   with self.assertRaisesRegex(ValueError,"LF_PROFILE_NATIVE_BEGIN_GATE2_INVALID"):
    prepare(context)
+  context["route_result"]["negocio_codigo"]="SALY"
+  self.assertEqual(prepare(context)["router_context"],context)
   # An explicit different business permits structural transport only.
   # It cannot imply authority, a terminal result or downstream execution.
   out=prepare(context,expected_business="SALY")["router_context"]
