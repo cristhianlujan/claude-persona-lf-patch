@@ -43,7 +43,7 @@ DECLARE
     "codigo": "NUCLEO-CATALOGED-ERROR-NEVER-RAISED",
     "patron": "NUCLEO-CATALOGED-ERROR-NEVER-RAISED",
     "titulo": "Error catalogado en el Núcleo que ninguna función emite",
-    "descripcion": "El autotest T2 rechazó códigos nuevos de nucleo_errores porque las funciones los devolvían en un JSON y nunca los emitían como error.",
+    "descripcion": "El autotest T2 rechazó códigos nuevos del catálogo de errores porque las funciones los devolvían en un JSON y nunca los emitían como error.",
     "causa_raiz": "La función nueva mezcló dos contratos: reporte JSON y catálogo de errores. El catálogo exige que cada código lo emita una función del esquema.",
     "prevencion": "Emitir RAISE EXCEPTION con el código catalogado y poner el reporte completo de fallos en DETAIL. La puerta gobernada captura el DETAIL y lo devuelve por fila, así no se pierde ningún FAIL.",
     "validacion": "Correr el autotest del Núcleo en las instancias afectadas y comprobar que un rechazo devuelve todos los fallos juntos con su acción.",
