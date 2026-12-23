@@ -18,7 +18,7 @@ The intake gate must verify:
 1. required Quality Pack intake context is present;
 2. upstream output is machine-readable;
 3. upstream evidence is explicitly delivered;
-4. if a created deliverable is claimed, an observable materialized artifact is delivered either by exact reference plus artifact payload or as an explicit embedded `candidate_artifact`;
+4. if a created deliverable is claimed, an observable materialized artifact is delivered either by exact reference plus artifact payload or as an explicit embedded `candidate_artifact`. Any profile may instead deliver the output itself: it needs no created-artifact claim, only developed content besides status, evidence and handoffs. An output that declares it could not deliver (returned, blocked, needs input or not applicable) goes back to the orchestrator;
 5. artifact identity matches the producer claim;
 6. every component claimed in `files_created` exists with non-empty developed content.
 
