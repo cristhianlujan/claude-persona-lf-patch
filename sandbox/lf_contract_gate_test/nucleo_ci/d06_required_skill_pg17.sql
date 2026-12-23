@@ -15,7 +15,8 @@ INSERT INTO public.lf_operation_registry(operation_code,version,status,source_re
  WHERE NOT EXISTS(SELECT 1 FROM public.lf_operation_registry WHERE operation_code='EJECUCION_PERFIL_LF');
 INSERT INTO public.lf_operation_steps(operation_code,step_order,step_id,evidence_required,source_path,execution_order)
  VALUES('EJECUCION_PERFIL_LF',40,'input_validate','PG17 only','fixture',40),
-       ('EJECUCION_PERFIL_LF',50,'execute_profile','PG17 only','fixture',50);
+       ('EJECUCION_PERFIL_LF',50,'execute_profile','PG17 only','fixture',50),
+       ('EJECUCION_PERFIL_LF',60,'output_validate','PG17 only','fixture',60);
 INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,purpose,blocking_code,mini_judge_code,output_payload,status)
  SELECT operation_code,step_id,step_order,execution_order,'P4_STEP','PG17','STOP','FIXTURE','{}','ACTIVE_ENFORCEMENT' FROM public.lf_operation_steps WHERE operation_code='EJECUCION_PERFIL_LF';
 INSERT INTO public.lf_operation_judges(operation_code,judge_code,judge_path,pass_if,fail_if,result_values,status)
@@ -46,7 +47,7 @@ DECLARE r jsonb; owner0 jsonb:=jsonb_build_object('lane','CLAUDE_NATIVE','owner'
 BEGIN
  INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_path,target_repo,status,manifest,created_by_execution_id,idempotency_key,request_sha256)
  VALUES(id,'EJECUCION_PERFIL_LF','PERFIL',id,'fixture/'||id,'fixture/repo','IN_PROGRESS',
-  '{"executor_mode":"CLAUDE_NATIVE","gate2_auto_materialized":true,"governed_caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","caller_repository":"fixture/repo","caller_workflow_ref":"fixture/repo/.github/workflows/example.yml@refs/heads/main"}',
+  '{"executor_mode":"CLAUDE_NATIVE","executor_provider":"ANTHROPIC_CLAUDE_NATIVE","gate2_auto_materialized":true,"governed_caller_method":"GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1","caller_repository":"fixture/repo","caller_workflow_ref":"fixture/repo/.github/workflows/example.yml@refs/heads/main"}',
   id,id,repeat('d',64));
  r:=public.lf_execution_admit_v1(id,'{}');
  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
@@ -71,6 +72,24 @@ INSERT INTO public.lf_qualification_receipts
 INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status) VALUES('fixture-rs','P4_FIXTURE','CAPABILITY','rs','IN_PROGRESS');
 INSERT INTO private.lf_component_activations_v1(component_type,component_code,consumer_scope,revision_sha256,qualification_id,promotion_execution_id)
  SELECT subject_type,subject_code,'MODULO.D06',revision_sha256,qualification_id,'fixture-rs' FROM public.lf_qualification_receipts WHERE subject_code='required_skills_completed';
+
+-- The real bridge and late reconciliation around the real recorder: only their
+-- neighbours outside this rule are fixtures.
+DROP FUNCTION IF EXISTS public.lf_input_family_claims_gate_for_run_v1(text,jsonb),public.lf_profile_ig_open_work_v1(text),
+ public.lf_profile_step50_rule_effect_guard_v1(text,jsonb),public.lf_record_profile_execution_step_v1(text,text,text,jsonb,text),
+ public.lf_profile_execution_plan_for_run_v1(text,jsonb),public.lf_profile_native_spec_contract_v1(text,text,text);
+CREATE FUNCTION public.lf_input_family_claims_gate_for_run_v1(text,jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT '{"status":"NOT_REQUIRED"}'::jsonb $$;
+CREATE FUNCTION public.lf_profile_ig_open_work_v1(text) RETURNS jsonb LANGUAGE sql AS $$ SELECT '[]'::jsonb $$;
+CREATE FUNCTION public.lf_profile_step50_rule_effect_guard_v1(text,jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT '{"status":"NOT_REQUIRED"}'::jsonb $$;
+CREATE FUNCTION public.lf_profile_execution_plan_for_run_v1(text,jsonb) RETURNS jsonb LANGUAGE sql AS $$ SELECT '{"status":"READY","skills":[{"skill_code":"SKILL_A","effect":"READ_ONLY"}]}'::jsonb $$;
+CREATE FUNCTION public.lf_profile_native_spec_contract_v1(text,text,text) RETURNS jsonb LANGUAGE sql AS $$ SELECT '{"descriptor_revision":"r1"}'::jsonb $$;
+CREATE FUNCTION public.lf_record_profile_execution_step_v1(p_id text,p_step text,p_ref text,p_payload jsonb,p_actor text) RETURNS jsonb LANGUAGE sql AS $$
+ SELECT public.lf_record_operation_step_core_v1(p_id,p_step,p_ref,p_payload,p_actor,'EJECUCION_PERFIL_LF','PERFIL','ACTIVE_ENFORCEMENT',
+  'ACTIVE_ENFORCEMENT','ACTIVE_ENFORCEMENT','{"valid":true,"server_assertions":[],"server_hard_fails":[]}',false,'RS_PG17')
+$$;
+CREATE FUNCTION pg_temp.rs_bridge(id text,o jsonb) RETURNS jsonb LANGUAGE sql AS $$
+ SELECT public.lf_profile_native_bridge_record_output_v1(id,o,'{"valid":true,"blocking_codes":[]}','actions://fixture/raw','actions://fixture/validation',id)
+$$;
 
 CREATE TEMP TABLE rs(k text,v jsonb);
 CREATE FUNCTION pg_temp.rs_live(id text) RETURNS jsonb LANGUAGE sql AS $$
@@ -145,5 +164,25 @@ BEGIN
  PERFORM pg_temp.rs_record('ZZT-RS-LOST','input_validate','{"other":1}');
  INSERT INTO rs VALUES('lost',pg_temp.rs_record('ZZT-RS-LOST','execute_profile',raw));
  INSERT INTO rs VALUES('lost_live',pg_temp.rs_live('ZZT-RS-LOST'));
+ -- 6. The same block, repair and retry through the bridge that the governed runner calls.
+ PERFORM pg_temp.rs_open('ZZT-RS-BRIDGE');
+ PERFORM pg_temp.rs_record('ZZT-RS-BRIDGE','input_validate',pending);
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_order,step_id,status,evidence_ref,evidence_payload,created_by_execution_id)
+  SELECT 'ZZT-RS-BRIDGE',o,s,'STEP_PASS_WITH_EVIDENCE','fixture/'||s,'{}','ZZT-RS-BRIDGE' FROM (VALUES(0,'init_execution'),(10,'router'),(20,'profile_resolve'),
+   (30,'profile_source_read'),(45,'context_admission'),(47,'research_baseline_freeze')) x(o,s);
+ r:=pg_temp.rs_bridge('ZZT-RS-BRIDGE',raw);
+ INSERT INTO rs VALUES('bridge_blocked',r),('bridge_steps',(SELECT jsonb_object_agg(step_id,status) FROM public.lf_operation_execution_steps
+  WHERE execution_id='ZZT-RS-BRIDGE' AND step_id IN ('execute_profile','output_validate')));
+ INSERT INTO rs VALUES('bridge_claim',public.lf_d07_recorded_step_recovery_v1('ZZT-RS-BRIDGE','execute_profile',
+  r#>>'{d07_step_recovery,order,source_d06_receipt_sha256}','fixture/repo',wf));
+ INSERT INTO public.lf_skill_invocation_v1(skill_run_id,parent_execution_id,status,skill_code) VALUES('ZZT-RS-BRIDGE-SKILL','ZZT-RS-BRIDGE','COMPLETED','SKILL_A');
+ INSERT INTO public.lf_profile_skill_selection_receipt_v1(skill_run_id,parent_execution_id,skill_code,selection_evidence,selection_sha256)
+  SELECT 'ZZT-RS-BRIDGE-SKILL','ZZT-RS-BRIDGE','SKILL_A',e,encode(sha256(convert_to(e::text,'UTF8')),'hex')
+  FROM (SELECT '{"selection_evidence":{"descriptor_revision":"r1"}}'::jsonb e) x;
+ INSERT INTO rs VALUES('bridge_late',public.lf_profile_skill_reconcile_late_v1('ZZT-RS-BRIDGE'));
+ INSERT INTO rs VALUES('bridge_repaired',pg_temp.rs_bridge('ZZT-RS-BRIDGE',raw||'{"repaired":true}'));
+ INSERT INTO rs VALUES('bridge_live',pg_temp.rs_live('ZZT-RS-BRIDGE')),
+  ('bridge_order',private.lf_d07_recorded_step_latest_v1('ZZT-RS-BRIDGE','execute_profile')->'order'),
+  ('bridge_closed',public.lf_profile_skill_reconcile_late_v1('ZZT-RS-BRIDGE'));
 END $cases$;
 SELECT jsonb_object_agg(k,v) FROM rs;
