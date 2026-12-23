@@ -1,0 +1,63 @@
+{
+ "schema_version": "PROGRAMMING_ANALYST_OUTPUT_V1",
+ "status": "RETURN_TO_ORCHESTRATOR",
+ "business": "UNRESOLVED",
+ "business_scope": [
+  {
+   "business": "LF",
+   "source_prefixes": [
+    "lf_ops.",
+    "public.lf_global_config"
+   ]
+  },
+  {
+   "business": "SALY",
+   "source_prefixes": [
+    "saly.",
+    "SALY-"
+   ]
+  }
+ ],
+ "context": {
+  "status": "NOT_EVALUATED",
+  "source_refs": [],
+  "intent": "NOT_EVALUATED",
+  "subject": "NOT_EVALUATED",
+  "reason": "El análisis no llegó a evaluar el objeto",
+  "modules": []
+ },
+ "module_proposals": [],
+ "as_of": "2026-12-22",
+ "activation": {
+  "decision": "ACTIVATED",
+  "reason": "Puede ser un pedido de análisis, pero no dice qué acceso ni para quién"
+ },
+ "reading": {
+  "goal": "Sin definir: mejorar puede ser menos pasos, más protección o corregir un error",
+  "in_scope": [],
+  "out_of_scope": []
+ },
+ "depth": {
+  "level": "NOT_EVALUATED",
+  "reason": "El análisis no llegó a A2"
+ },
+ "methods": [],
+ "judgements": [],
+ "specialists": [],
+ "findings": [],
+ "decisions": [],
+ "requirements": [],
+ "fronts": [],
+ "delivery": [],
+ "owner_questions": [],
+ "disagreements": [],
+ "exclusions": [],
+ "weakest_point": "No aplica: no hubo análisis",
+ "risks": [
+  "Falta el negocio, el sistema y el resultado esperado. Con menos pasos o con más protección, el análisis sería distinto."
+ ],
+ "evidence_map": [],
+ "skill_runs": [],
+ "manual_review": [],
+ "handoffs": []
+}

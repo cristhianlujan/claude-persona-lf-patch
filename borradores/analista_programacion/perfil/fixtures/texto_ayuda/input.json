@@ -1,0 +1,89 @@
+{
+ "source_revision": "PAN-FIX-TEXTO-1",
+ "note": "Caso ficticio construido para pruebas. Nombres, códigos, conteos y estados son de ejemplo; no describen un sistema en uso.",
+ "business": "LF",
+ "business_scope": [
+  {
+   "business": "LF",
+   "source_prefixes": [
+    "lf_ops.",
+    "public.lf_global_config"
+   ]
+  },
+  {
+   "business": "SALY",
+   "source_prefixes": [
+    "saly.",
+    "SALY-"
+   ]
+  }
+ ],
+ "as_of": "2026-12-22",
+ "request": "Cambiar el título de la página de ayuda de «Ayuda» a «Centro de ayuda».",
+ "facts": {
+  "CODIGO": {
+   "ref": "code:web/textos.ts@demo-1",
+   "revision": "demo-1",
+   "state": "CODIGO",
+   "text": "export const titulo = 'Ayuda';\n"
+  }
+ },
+ "skill_output": {
+  "skill_code": "PROGRAMMING_ANALYSIS_STEPS",
+  "business": "LF",
+  "business_scope": [
+   {
+    "business": "LF",
+    "source_prefixes": [
+     "lf_ops.",
+     "public.lf_global_config"
+    ]
+   },
+   {
+    "business": "SALY",
+    "source_prefixes": [
+     "saly.",
+     "SALY-"
+    ]
+   }
+  ],
+  "as_of": "2026-12-22",
+  "case_id": "LF-TEXTO-AYUDA",
+  "request_sha256": "26c53d1e4c8e6ea0d522f5171b1ec8e42c3d83bcf7946b57c5093096289064d7",
+  "status": "REVIEW_READY",
+  "findings": [],
+  "depth": "L1",
+  "groups_closed": [
+   "G1",
+   "G2",
+   "G3"
+  ],
+  "steps": {
+   "A1": "bbf7b80e6708572dc0b3dd8cb4036af189e9e5be84a6623f7a17ab5f8b0e406f",
+   "A2": "7ae0ed079e449394d1883e5589205ffeec1d1c384ccb3866b02761605b74a983",
+   "A3": "0e13e89ea7cf959589ee3ab1c43165fffeab88de922ad46a8e5d43628e650441",
+   "A4": "dd2dd48331a1ba5d44d59e08d1f735153332cbdea6a0baca978073522a382b4b",
+   "A6": "68a4316db74818fe15f18856fbd134bdee81bc446784eceb6e8ef6888754a3f7",
+   "A9": "39b3b21962b16839ff208fae90c62689d81239ec3a330656aa8e883110c922e7"
+  },
+  "specialists": [],
+  "skipped_by_short_path": [
+   "A5",
+   "A7",
+   "A8"
+  ],
+  "scopes": [
+   {
+    "id": "S1",
+    "requirement_ids": [
+     "R1"
+    ],
+    "readiness": "READY"
+   }
+  ],
+  "package_readiness": "READY",
+  "package_sha256": "cfdfa019c7864d7cff034cc1b9813ad82b49157f882232287e32b9a08fc87464",
+  "no_write": true,
+  "runtime_verified": false
+ }
+}

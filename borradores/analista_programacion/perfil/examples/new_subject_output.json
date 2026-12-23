@@ -1,0 +1,347 @@
+{
+ "schema_version": "PROGRAMMING_ANALYST_OUTPUT_V1",
+ "status": "READY_FOR_REVIEW",
+ "business": "SALY",
+ "business_scope": [
+  {
+   "business": "LF",
+   "source_prefixes": [
+    "lf_ops.",
+    "public.lf_global_config"
+   ]
+  },
+  {
+   "business": "SALY",
+   "source_prefixes": [
+    "saly.",
+    "SALY-"
+   ]
+  }
+ ],
+ "context": {
+  "status": "READY",
+  "source_refs": [
+   "fixtures/recordatorio_nuevo/input.json#/facts/CONTEXTO_NEGOCIO"
+  ],
+  "intent": "BUILD",
+  "subject": "NO_EXACT_MATCH",
+  "reason": "El recordatorio no existe: es algo por definir, no un dato que falte",
+  "modules": [
+   {
+    "module": "COBRANZA_EJEMPLO",
+    "state": "PUBLICADA",
+    "version": "1",
+    "owns": [
+     "Fecha de vencimiento"
+    ]
+   },
+   {
+    "module": "RECORDATORIO_EJEMPLO",
+    "state": "SIN_FICHA",
+    "version": "Sin versión",
+    "owns": []
+   }
+  ]
+ },
+ "module_proposals": [
+  {
+   "module": "RECORDATORIO_EJEMPLO",
+   "purpose": "Que la persona recuerde su pago antes del vencimiento",
+   "owns": [
+    "Registro de recordatorios mostrados"
+   ],
+   "exchanges": [
+    "Recibe la fecha de vencimiento de COBRANZA_EJEMPLO"
+   ],
+   "reason": "El contexto lo muestra sin ficha. La aprueba otro perfil"
+  }
+ ],
+ "as_of": "2026-12-22",
+ "activation": {
+  "decision": "ACTIVATED",
+  "reason": "Piden programar algo que todavía no existe y no hay un paquete de análisis"
+ },
+ "reading": {
+  "goal": "Que la persona recuerde su pago antes del vencimiento",
+  "in_scope": [
+   "Cuándo aparece y cuántas veces"
+  ],
+  "out_of_scope": [
+   "Mensajes fuera del portal"
+  ]
+ },
+ "depth": {
+  "level": "L3",
+  "reason": "Todavía no hay una regla ni una ficha que lo respalde"
+ },
+ "methods": [
+  {
+   "method": "CLARIFY",
+   "use": "USED",
+   "reason": "El momento y la repetición no están definidos"
+  },
+  {
+   "method": "DEPENDENCY_MAP",
+   "use": "NOT_USED",
+   "reason": "No hay nada construido que recorrer"
+  },
+  {
+   "method": "EXAMPLES",
+   "use": "USED",
+   "reason": "El límite de días cambia cuándo aparece"
+  },
+  {
+   "method": "TAILORED_CONSTRAINTS",
+   "use": "USED",
+   "reason": "Hay tiempo y repetición"
+  }
+ ],
+ "judgements": [
+  {
+   "id": "J1",
+   "group": "G1",
+   "decision": "CONTINUE",
+   "reason": "El objeto no existe, así que se propone desde el propósito en vez de pedirlo",
+   "what_could_be_wrong": "Puede haber un recordatorio en otro sistema que el contexto no muestra"
+  },
+  {
+   "id": "J2",
+   "group": "G2",
+   "decision": "CONTINUE",
+   "reason": "Solo dos elecciones cambian lo que vive la persona: cuándo aparece y cuántas veces",
+   "what_could_be_wrong": "Las opciones no tienen datos de uso que las respalden"
+  },
+  {
+   "id": "J3",
+   "group": "G3",
+   "decision": "CONTINUE",
+   "reason": "Nada se entrega hasta que el dueño elija",
+   "what_could_be_wrong": "El dueño podría querer también un mensaje fuera del portal"
+  }
+ ],
+ "specialists": [],
+ "findings": [
+  {
+   "id": "F1",
+   "claim": "HECHO",
+   "statement": "El módulo RECORDATORIO_EJEMPLO no tiene ficha, y la fecha de vencimiento es de COBRANZA_EJEMPLO",
+   "who_notices": "Quien define el producto",
+   "materiality": "MEDIUM",
+   "basis": "STRUCTURE",
+   "source_refs": [
+    "fixtures/recordatorio_nuevo/input.json#/facts/CONTEXTO_NEGOCIO"
+   ],
+   "skill_finding_refs": []
+  },
+  {
+   "id": "F2",
+   "claim": "HIPOTESIS",
+   "statement": "Sin un límite, la persona podría dejar de leer el recordatorio de su vencimiento",
+   "who_notices": "Persona que debe pagar",
+   "materiality": "MEDIUM",
+   "basis": "DEDUCED",
+   "source_refs": [
+    "fixtures/recordatorio_nuevo/input.json#/facts/CONTEXTO_NEGOCIO"
+   ],
+   "skill_finding_refs": []
+  }
+ ],
+ "decisions": [
+  {
+   "id": "D1",
+   "claim": "DECISION_PENDIENTE",
+   "question": "¿Cuántos días antes del vencimiento debe aparecer?",
+   "decided_by": "OWNER",
+   "options": [
+    {
+     "id": "A",
+     "summary": "Tres días antes, con un valor que se pueda cambiar",
+     "gives_up": "Algunas personas pueden olvidarlo otra vez"
+    },
+    {
+     "id": "B",
+     "summary": "El día anterior",
+     "gives_up": "Queda poco margen para juntar el dinero"
+    }
+   ],
+   "recommended": [
+    "A"
+   ],
+   "reason": "El propósito es pagar a tiempo, y para eso hace falta margen",
+   "fails_when": "La persona recibe su dinero dentro de esos tres días",
+   "would_change_if": "Se mide cuándo paga la mayoría",
+   "source_refs": [
+    "fixtures/recordatorio_nuevo/input.json#/facts/CONTEXTO_NEGOCIO"
+   ],
+   "skill_finding_refs": [
+    "PAN-01"
+   ]
+  },
+  {
+   "id": "D2",
+   "claim": "DECISION_PENDIENTE",
+   "question": "¿Se repite si la persona no paga?",
+   "decided_by": "OWNER",
+   "options": [
+    {
+     "id": "A",
+     "summary": "Una vez por vencimiento",
+     "gives_up": "Quien no entra ese día puede no verlo"
+    },
+    {
+     "id": "B",
+     "summary": "Cada día hasta pagar",
+     "gives_up": "Puede sentirse como presión"
+    }
+   ],
+   "recommended": [
+    "A"
+   ],
+   "reason": "El pedido prohíbe repetir sin control",
+   "fails_when": "La persona no entra al portal antes de vencer",
+   "would_change_if": "Se comprueba que muchos no lo ven",
+   "source_refs": [
+    "fixtures/recordatorio_nuevo/input.json#/facts/CONTEXTO_NEGOCIO"
+   ],
+   "skill_finding_refs": [
+    "PAN-02"
+   ]
+  }
+ ],
+ "requirements": [
+  {
+   "id": "R1",
+   "claim": "DECISION_PENDIENTE",
+   "owner_module": "RECORDATORIO_EJEMPLO",
+   "outcome": "El recordatorio aparece desde los días previos que apruebe el dueño y deja de aparecer al vencer o al pagar",
+   "source_refs": [
+    "fixtures/recordatorio_nuevo/input.json#/facts/CONTEXTO_NEGOCIO"
+   ],
+   "decision_refs": [
+    "D1"
+   ],
+   "normal_case": "Faltan dos días y el valor aprobado es tres. La persona entra al portal: ve el recordatorio.",
+   "limit_case": "Faltan exactamente tres días. La persona entra al portal: ve el recordatorio desde ese día.",
+   "reject_case": "Ya pagó y faltan dos días. La persona entra al portal: no ve el recordatorio.",
+   "must_not_assume": "Que los tres días ya están aprobados"
+  },
+  {
+   "id": "R2",
+   "claim": "DECISION_PENDIENTE",
+   "owner_module": "RECORDATORIO_EJEMPLO",
+   "outcome": "Un mismo vencimiento no muestra el recordatorio más veces que el límite aprobado",
+   "source_refs": [
+    "fixtures/recordatorio_nuevo/input.json#/facts/CONTEXTO_NEGOCIO"
+   ],
+   "decision_refs": [
+    "D2"
+   ],
+   "normal_case": "Primera entrada dentro del plazo. La persona entra al portal: ve el recordatorio y queda registrado.",
+   "limit_case": "Dos ventanas abiertas a la vez. Ambas consultan: se cuenta una sola vez.",
+   "reject_case": "Ya se alcanzó el límite. La persona vuelve a entrar: no aparece.",
+   "must_not_assume": "Que puede repetirse cada día"
+  }
+ ],
+ "fronts": [
+  {
+   "id": "T1",
+   "topic": "Cuándo aparece",
+   "state": "BLOCKED",
+   "reason": "Espera el número de días"
+  },
+  {
+   "id": "T2",
+   "topic": "Cuántas veces aparece",
+   "state": "BLOCKED",
+   "reason": "Espera el límite"
+  }
+ ],
+ "delivery": [
+  {
+   "id": "S1",
+   "what": "Recordatorio dentro del portal",
+   "requirement_refs": [
+    "R1",
+    "R2"
+   ],
+   "readiness": "REQUIRES_DECISION",
+   "waiting_for": "Decisiones D1 y D2 del dueño"
+  }
+ ],
+ "owner_questions": [
+  {
+   "id": "P1",
+   "question": "¿Cuántos días antes del vencimiento debe aparecer el recordatorio?",
+   "decision_refs": [
+    "D1"
+   ],
+   "recommendation": "Tres días antes, con un valor que se pueda cambiar",
+   "choices": [
+    {
+     "choice": "Tres días antes, con un valor que se pueda cambiar",
+     "consequence": "Algunas personas pueden olvidarlo otra vez"
+    },
+    {
+     "choice": "El día anterior",
+     "consequence": "Queda poco margen para juntar el dinero"
+    }
+   ]
+  },
+  {
+   "id": "P2",
+   "question": "Si la persona no paga, ¿el recordatorio se repite?",
+   "decision_refs": [
+    "D2"
+   ],
+   "recommendation": "Una vez por vencimiento",
+   "choices": [
+    {
+     "choice": "Una vez por vencimiento",
+     "consequence": "Quien no entra ese día puede no verlo"
+    },
+    {
+     "choice": "Cada día hasta pagar",
+     "consequence": "Puede sentirse como presión"
+    }
+   ]
+  }
+ ],
+ "disagreements": [],
+ "exclusions": [],
+ "weakest_point": "No hay datos sobre cuándo paga la mayoría; los tres días son una propuesta",
+ "risks": [
+  "No hay datos de uso; las dos recomendaciones salen del propósito del negocio."
+ ],
+ "evidence_map": [
+  {
+   "source_ref": "fixtures/recordatorio_nuevo/input.json#/facts/CONTEXTO_NEGOCIO",
+   "business": "SALY",
+   "revision": "lectura-1",
+   "state": "CONTEXTO",
+   "quote": "Módulo RECORDATORIO_EJEMPLO sin ficha",
+   "supports": [
+    "F1",
+    "D1"
+   ]
+  },
+  {
+   "source_ref": "fixtures/recordatorio_nuevo/input.json#/skill_output",
+   "business": "SALY",
+   "revision": "PAN-FIX-NUEVO-1",
+   "state": "RECIBO",
+   "quote": "SALY-RECORDATORIO-NUEVO",
+   "supports": [
+    "Recibo de la skill"
+   ]
+  }
+ ],
+ "skill_runs": [
+  {
+   "skill_code": "PROGRAMMING_ANALYSIS_STEPS",
+   "receipt_ref": "fixtures/recordatorio_nuevo/input.json#/skill_output",
+   "result_status": "REVIEW_READY_WITH_FINDINGS"
+  }
+ ],
+ "manual_review": [],
+ "handoffs": []
+}

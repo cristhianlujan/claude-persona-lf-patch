@@ -1,0 +1,77 @@
+{
+ "skill_code": "PROGRAMMING_ANALYSIS_STEPS",
+ "business": "SALY",
+ "business_scope": [
+  {
+   "business": "LF",
+   "source_prefixes": [
+    "lf_ops.",
+    "public.lf_global_config"
+   ]
+  },
+  {
+   "business": "SALY",
+   "source_prefixes": [
+    "saly.",
+    "SALY-"
+   ]
+  }
+ ],
+ "as_of": "2026-12-22",
+ "case_id": "SALY-RECORDATORIO-NUEVO",
+ "request_sha256": "99bd7a50d2ec09165ddce2f7894a1251c3a2de64b501aaf413b5e560d3e359da",
+ "status": "REVIEW_READY_WITH_FINDINGS",
+ "findings": [
+  {
+   "id": "PAN-01",
+   "kind": "OPEN_DECISION",
+   "subject": "D1",
+   "statement": "¿Cuántos días antes del vencimiento debe aparecer?",
+   "source_refs": [
+    "contexto/modulos@lectura-1"
+   ]
+  },
+  {
+   "id": "PAN-02",
+   "kind": "OPEN_DECISION",
+   "subject": "D2",
+   "statement": "¿Se repite si la persona no paga?",
+   "source_refs": [
+    "contexto/modulos@lectura-1"
+   ]
+  }
+ ],
+ "depth": "L3",
+ "groups_closed": [
+  "G1",
+  "G2",
+  "G3"
+ ],
+ "steps": {
+  "A1": "5fd7032400fe8103a6f60f40f099982d314492e90b1013271632c352820645b0",
+  "A2": "6c1cb6eccd47a615bcafffbf81fda687e762061a47016e501d58013ca6cf31bc",
+  "A3": "474a3b53ef15e058c5845d9ef6eaa2962e069e9289507146b8533491bb942b6e",
+  "A4": "ccfeee1c2722505a309e84393390cfe87b616b7b056ca1196fbdbd9fc05eb53f",
+  "A5": "9b735d0d11b53a4e6f992a3b26b91ab443e94cb48670feead0c9ef0fb73d0f5c",
+  "A6": "e8ea985e3a9cf0699027f25aec164be41a23d832ac22a8ad43ef00a5583e5549",
+  "A7": "ae11cc0364300133613b954d9a8f507a8df4b281682f8d44fb27bf2191cc80b8",
+  "A8": "6826e55a3df1a0f7a5f88723eaa3eb05710096d2e5749dfcdd9182662db4976f",
+  "A9": "e1effd64a6e90d83c0bbea03e81ed7bd0a59ba8635016e1071217b4a6beff322"
+ },
+ "specialists": [],
+ "skipped_by_short_path": [],
+ "scopes": [
+  {
+   "id": "S1",
+   "requirement_ids": [
+    "R1",
+    "R2"
+   ],
+   "readiness": "REQUIRES_DECISION"
+  }
+ ],
+ "package_readiness": "REQUIRES_DECISION",
+ "package_sha256": "11c0548786730c496b348f70176c3b60ea7e129df8d9c3363ee2ff3026b6cfd7",
+ "no_write": true,
+ "runtime_verified": false
+}

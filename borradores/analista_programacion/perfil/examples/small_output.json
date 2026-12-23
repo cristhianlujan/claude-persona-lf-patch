@@ -1,0 +1,189 @@
+{
+ "schema_version": "PROGRAMMING_ANALYST_OUTPUT_V1",
+ "status": "READY_FOR_REVIEW",
+ "business": "LF",
+ "business_scope": [
+  {
+   "business": "LF",
+   "source_prefixes": [
+    "lf_ops.",
+    "public.lf_global_config"
+   ]
+  },
+  {
+   "business": "SALY",
+   "source_prefixes": [
+    "saly.",
+    "SALY-"
+   ]
+  }
+ ],
+ "context": {
+  "status": "NOT_AVAILABLE",
+  "source_refs": [],
+  "intent": "CHANGE",
+  "subject": "RESOLVED",
+  "reason": "El contexto no llegó; el código leído identifica el objeto",
+  "modules": []
+ },
+ "module_proposals": [],
+ "as_of": "2026-12-22",
+ "activation": {
+  "decision": "ACTIVATED",
+  "reason": "Piden cambiar un texto del sistema"
+ },
+ "reading": {
+  "goal": "Cambiar un título",
+  "in_scope": [
+   "El título de ayuda"
+  ],
+  "out_of_scope": []
+ },
+ "depth": {
+  "level": "L1",
+  "reason": "Un texto, en una página, sin otros usos"
+ },
+ "methods": [
+  {
+   "method": "CLARIFY",
+   "use": "NOT_USED",
+   "reason": "El pedido dice el texto exacto"
+  },
+  {
+   "method": "DEPENDENCY_MAP",
+   "use": "USED",
+   "reason": "Confirma que nadie más usa el título"
+  },
+  {
+   "method": "EXAMPLES",
+   "use": "NOT_USED",
+   "reason": "Un texto exacto se comprueba leyéndolo"
+  },
+  {
+   "method": "TAILORED_CONSTRAINTS",
+   "use": "NOT_USED",
+   "reason": "No hay dinero, tiempo, repetición ni acceso"
+  }
+ ],
+ "judgements": [
+  {
+   "id": "J1",
+   "group": "G1",
+   "decision": "CONTINUE",
+   "reason": "El pedido trae el texto exacto",
+   "what_could_be_wrong": "Podría existir otra página de ayuda fuera del código leído"
+  },
+  {
+   "id": "J2",
+   "group": "G2",
+   "decision": "CONTINUE",
+   "reason": "Solo una página usa el título, así que sirve el camino corto",
+   "what_could_be_wrong": "El título nuevo es más largo"
+  },
+  {
+   "id": "J3",
+   "group": "G3",
+   "decision": "CONTINUE",
+   "reason": "Un requisito basta y puede entregarse",
+   "what_could_be_wrong": "En móvil podría cortarse"
+  }
+ ],
+ "specialists": [],
+ "findings": [
+  {
+   "id": "F1",
+   "claim": "HECHO",
+   "statement": "El título Ayuda está escrito en un solo archivo de textos, export const titulo",
+   "who_notices": "Quien abre la ayuda",
+   "materiality": "LOW",
+   "basis": "STRUCTURE",
+   "source_refs": [
+    "fixtures/texto_ayuda/input.json#/facts/CODIGO"
+   ],
+   "skill_finding_refs": []
+  }
+ ],
+ "decisions": [],
+ "requirements": [
+  {
+   "id": "R1",
+   "claim": "HECHO",
+   "owner_module": "UNRESOLVED",
+   "outcome": "La página de ayuda muestra «Centro de ayuda» como título",
+   "source_refs": [
+    "fixtures/texto_ayuda/input.json#/facts/CODIGO"
+   ],
+   "decision_refs": [],
+   "normal_case": "No aplica: el texto exacto se comprueba leyéndolo",
+   "limit_case": "No aplica: el texto exacto se comprueba leyéndolo",
+   "reject_case": "No aplica: el texto exacto se comprueba leyéndolo",
+   "must_not_assume": "Que deba cambiar otro texto"
+  }
+ ],
+ "fronts": [
+  {
+   "id": "T1",
+   "topic": "Texto visible",
+   "state": "CLOSED",
+   "reason": "R1 lo cubre"
+  }
+ ],
+ "delivery": [
+  {
+   "id": "S1",
+   "what": "Título",
+   "requirement_refs": [
+    "R1"
+   ],
+   "readiness": "READY",
+   "waiting_for": "Nada pendiente"
+  }
+ ],
+ "owner_questions": [],
+ "disagreements": [],
+ "exclusions": [],
+ "weakest_point": "Un título más largo podría cortarse en móvil",
+ "risks": [
+  "Falta ver el título en una pantalla pequeña."
+ ],
+ "evidence_map": [
+  {
+   "source_ref": "fixtures/texto_ayuda/input.json#/facts/CODIGO",
+   "business": "LF",
+   "revision": "demo-1",
+   "state": "CODIGO",
+   "quote": "export const titulo = 'Ayuda'",
+   "supports": [
+    "F1",
+    "R1"
+   ]
+  },
+  {
+   "source_ref": "fixtures/texto_ayuda/input.json#/skill_output",
+   "business": "LF",
+   "revision": "PAN-FIX-TEXTO-1",
+   "state": "RECIBO",
+   "quote": "LF-TEXTO-AYUDA",
+   "supports": [
+    "Recibo de la skill"
+   ]
+  }
+ ],
+ "skill_runs": [
+  {
+   "skill_code": "PROGRAMMING_ANALYSIS_STEPS",
+   "receipt_ref": "fixtures/texto_ayuda/input.json#/skill_output",
+   "result_status": "REVIEW_READY"
+  }
+ ],
+ "manual_review": [],
+ "handoffs": [
+  {
+   "to": "PROGRAMMING",
+   "scope_refs": [
+    "S1"
+   ],
+   "what_receives": "R1"
+  }
+ ]
+}

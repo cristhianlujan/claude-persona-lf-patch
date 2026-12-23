@@ -1,0 +1,61 @@
+{
+ "schema_version": "PROGRAMMING_ANALYST_OUTPUT_V1",
+ "status": "NOT_APPLICABLE",
+ "business": "LF",
+ "business_scope": [
+  {
+   "business": "LF",
+   "source_prefixes": [
+    "lf_ops.",
+    "public.lf_global_config"
+   ]
+  },
+  {
+   "business": "SALY",
+   "source_prefixes": [
+    "saly.",
+    "SALY-"
+   ]
+  }
+ ],
+ "context": {
+  "status": "NOT_EVALUATED",
+  "source_refs": [],
+  "intent": "NOT_EVALUATED",
+  "subject": "NOT_EVALUATED",
+  "reason": "El análisis no llegó a evaluar el objeto",
+  "modules": []
+ },
+ "module_proposals": [],
+ "as_of": "2026-12-22",
+ "activation": {
+  "decision": "NOT_ACTIVATED",
+  "reason": "Piden corregir y publicar código. Corresponde al Programador"
+ },
+ "reading": {
+  "goal": "Corregir un PR",
+  "in_scope": [],
+  "out_of_scope": []
+ },
+ "depth": {
+  "level": "NOT_EVALUATED",
+  "reason": "El análisis no llegó a A2"
+ },
+ "methods": [],
+ "judgements": [],
+ "specialists": [],
+ "findings": [],
+ "decisions": [],
+ "requirements": [],
+ "fronts": [],
+ "delivery": [],
+ "owner_questions": [],
+ "disagreements": [],
+ "exclusions": [],
+ "weakest_point": "No aplica: no hubo análisis",
+ "risks": [],
+ "evidence_map": [],
+ "skill_runs": [],
+ "manual_review": [],
+ "handoffs": []
+}
