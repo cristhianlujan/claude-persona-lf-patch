@@ -1197,6 +1197,8 @@ Bloqueos: `BLOCK_SALY_AD_PIECE_SCOPE` (formato, ejecución o permiso de efecto),
 
 ### Admisión tipada de contexto de Producto · candidato #6967
 
+> El objeto no registrado y el conjunto de objetos ya no bloquean. Ver [contexto del negocio para perfiles](contexto_negocio_perfiles.md).
+
 **No es una activación.** La lectura de Producto del paso 45 debe decidir por negocio y tipo de objetivo sellados; no por perfil ni por el resultado de una búsqueda de pantallas. Conserva `lf_router_profile_execution_handoff_validate_v1`, lectura existente de ejecución, presupuesto verde/amarillo y recibos de contexto. No cambia el Router ni D06/D07.
 - LF/PANTALLA conserva el lector LF. SALY/PEDIDO_GRAFICO y SALY/PIEZA_PUBLICITARIA conservan sus lectores. SALY/MODULE con familias explícitas mantiene el contrato de fuente candidata y sus negativos.
 - MODULE LF/SALY admite código/nombre completo único de `nucleo_nodos`, padre y huellas del nodo y de `nucleo_reglas_efectivas_v1`; no se selecciona por aproximación. Cero reglas vigentes no es prueba de ausencia de propuestas o autorización de cambios.
