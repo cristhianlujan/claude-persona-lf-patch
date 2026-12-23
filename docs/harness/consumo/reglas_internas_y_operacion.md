@@ -4,7 +4,7 @@ Las 43 reglas FIJA de `plataforma` dicen cómo se construye y se corre el Harnes
 
 **Dónde vive cada una.** `plataforma` es el catálogo interno. `saly` y `lf_ops` son los catálogos de cada negocio. Una regla de operación, como un tope de gasto en SMS, se propone en el catálogo del negocio (`negocio` en la solicitud, ver [reglas como datos](reglas_como_datos.md)).
 
-**Costo cero.** Alcanza al modelo que ejecuta un perfil y a las piezas del Harness. No alcanza a los servicios que contrata un negocio (SMS, correo, pasarelas, dispersión). Un perfil que analiza o diseña uno de esos servicios no está gastando.
+**Costo cero (ZERO_COST_ONLY v4, vigente desde el 23/12/2026).** Alcanza al modelo que ejecuta un perfil y a las piezas del Harness. No alcanza a los servicios que contrata un negocio (SMS, correo, pasarelas, dispersión). Un perfil que analiza o diseña uno de esos servicios no está gastando.
 
 | Código | Acción |
 |---|---|
