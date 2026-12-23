@@ -140,6 +140,9 @@ BEGIN
   IF (SELECT count(DISTINCT x->>'code') FROM jsonb_array_elements(v#>'{d06,live_validation,validation_report,unbound}') x
       WHERE x->>'action'='vincular hechos')<>42 THEN faults:=array_append(faults,'unbound'); END IF;
  END LOOP;
+ IF EXISTS(SELECT 1 FROM private.lf_execution_transition_receipts_v1 WHERE execution_id=id0 AND
+  jsonb_array_length(decision_material#>'{live_validation,validation_report,unbound}') IS DISTINCT FROM 42)
+ THEN faults:=array_append(faults,'all receipt notes'); END IF;
  IF (SELECT count(*) FROM private.lf_harness_dispatch_v1 WHERE execution_id=id0 AND status='DONE')<>1
   OR (SELECT count(*) FROM private.lf_evidence_ledger_v1 WHERE execution_id=id0 AND verification_state='VERIFIED')<>2
   OR priorpins IS DISTINCT FROM (SELECT jsonb_agg(to_jsonb(p) ORDER BY seq) FROM private.lf_execution_pins_v1 p WHERE execution_id=id0)

@@ -25,10 +25,9 @@ DECLARE
      AND c.contract_sha ~ '^[0-9a-f]{64}$' AND jsonb_typeof(c.allowed->'lifecycle')='object';
    cap:=nullif(btrim(lc#>>'{normative_binding,producer_capability}'),'');
    IF cap IS NOT NULL AND cap<>'EVIDENCE_LEDGER' AND lc->>'domain'='plataforma'
-    AND EXISTS(SELECT 1 FROM jsonb_array_elements(lc->'events') ev
-      WHERE jsonb_typeof(ev->'normative_outputs')='array' AND ev->'normative_outputs'<>'[]'::jsonb
+    AND (SELECT count(*)>0 AND count(*)=count(DISTINCT (ev->>'step_id',ev->>'harness_action'))
+      AND bool_and(coalesce(jsonb_typeof(ev->'normative_outputs')='array'
       AND (normative_snapshot->'scopes') ? private.lf_step_stage_v1(e.operation_code,ev->>'step_id')
-      AND ev->>'harness_action' IN ('PRODUCE','COMPLETE')
       AND cs->>(ev->>'step_id')=ev->>'step_contract_sha256'
       AND ev->>'producer_definition_sha256' ~ '^[0-9a-f]{64}$'
       AND ev->>'event_contract_sha256' ~ '^[0-9a-f]{64}$'
@@ -36,7 +35,9 @@ DECLARE
         THEN ev->'normative_outputs' ELSE '[]'::jsonb END) o
         WHERE nullif(btrim(o->>'output_code'),'') IS NULL OR jsonb_typeof(o->'fact_resolver_refs') IS DISTINCT FROM 'object'
           OR o->'fact_resolver_refs'='{}'::jsonb OR NOT EXISTS (SELECT 1 FROM private.lf_evidence_resolver_registry_v1 ar
-            WHERE ar.active AND ar.trust_level='TRUSTED_PROVIDER_BOUND' AND ar.resolver_id=o->>'resolver_id')))
+            WHERE ar.active AND ar.trust_level='TRUSTED_PROVIDER_BOUND' AND ar.resolver_id=o->>'resolver_id')),false))
+      FROM jsonb_array_elements(lc->'events') ev WHERE ev->>'harness_action' IN ('PRODUCE','COMPLETE')
+       AND ev->'normative_outputs'<>'[]'::jsonb)
    THEN
     orch:=e.manifest->>'orchestrator_execution_id';
     plan0:=e.manifest->>'plan_digest';
@@ -222,6 +223,21 @@ DECLARE f regprocedure:='public.lf_execution_transition_decide_v1(text,text,text
  old0 text; def0 text; new0 text;
  marker text:=' rsha:=private.lf_sha256_jsonb_v1(core);';
  delta text:=$delta$
+ IF phase IN ('PREPARED','REUSED') AND st.normative_basis='PINNED' AND NOT st.effect_stage THEN
+  DECLARE snap0 jsonb; items0 jsonb;
+  BEGIN
+   snap0:=(private.lf_execution_pin_current_v1(p_execution_id,'RULE_PACKAGE','GLOBAL')).pin_payload->'normative_reference_snapshot';
+   IF snap0#>'{normative_binding,events}' ? p_step_id AND core#>'{live_validation,validation_report}' IS NOT NULL THEN
+    SELECT coalesce(jsonb_agg(jsonb_build_object('code',item->>'rule_code','action','vincular hechos') ORDER BY item->>'rule_code'),'[]'::jsonb)
+      INTO items0 FROM jsonb_array_elements(snap0#>ARRAY['scopes',st.stage,'manifest','rules']) item
+      WHERE item#>>'{disposition,reason}'='INTEGRATION_BINDING_PENDING';
+    core:=jsonb_set(core,'{live_validation,validation_report,unbound}',items0);
+    IF material->'calculation' IS NOT NULL THEN
+     core:=jsonb_set(core,'{live_validation,validation_report,normative}',private.lf_d06_bound_report_v1(material->'calculation'));
+    END IF;
+   END IF;
+  END;
+ END IF;
  IF recorder_enforced AND phase='OBSERVED' AND NOT st.effect_stage AND st.normative_basis='PINNED'
   AND decision NOT IN ('BLOCK','REPAIR') AND live0#>>'{validation_report,verdict}'='PASS' THEN
   DECLARE
@@ -234,8 +250,14 @@ DECLARE f regprocedure:='public.lf_execution_transition_decide_v1(text,text,text
      OR snap->>'operation_revision_sha256' IS DISTINCT FROM occ->>'operation_revision_sha256' THEN
      RAISE EXCEPTION 'PINNED_NORMATIVE_REFERENCE_IDENTITY_MISMATCH' USING HINT='Reconcile the original admission snapshot.';
     END IF;
-    report0:=private.lf_d06_bound_attempt_v1(p_execution_id,p_step_id,transport,
+    IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(snap#>ARRAY['scopes',st.stage,'manifest','rules']) rule0
+       WHERE rule0#>>'{disposition,reason}' IS DISTINCT FROM 'INTEGRATION_BINDING_PENDING'
+         AND rule0->>'applicability' IS DISTINCT FROM 'NOT_DUE') THEN
+     report0:='{"verdict":"UNDETERMINED","events":[]}'::jsonb;
+    ELSE
+     report0:=private.lf_d06_bound_attempt_v1(p_execution_id,p_step_id,transport,
       jsonb_build_object('evidence_payload',p_facts->'evidence_payload'),snap);
+    END IF;
     SELECT coalesce(jsonb_agg(jsonb_build_object('code',code,'action','vincular hechos') ORDER BY code),'[]'::jsonb) INTO notes
     FROM (SELECT DISTINCT r->>'rule_code' code FROM jsonb_array_elements(snap#>ARRAY['scopes',st.stage,'manifest','rules']) r
        WHERE r#>>'{disposition,reason}'='INTEGRATION_BINDING_PENDING'
@@ -322,6 +344,29 @@ DECLARE
     "pr": "#6045",
     "lote_origen": "D06-NORMATIVE-ADMISSION",
     "evidencia": "EXEC-PROFILE-GATE2-95E7FBB3C90EA175AB312843, seq 1148, OBSERVED. En la cohorte 0/60 con plan_digest, 0/60 con orchestrator_execution_id y 0/60 con capability_code. fn_lf_evidence_ledger_guard_v1 exige coincidencia de los tres."
+  },
+  {
+    "codigo": "D06-PG17-MANIFEST-001",
+    "categoria": "CONTRATO",
+    "titulo": "Conservar la versión del manifiesto en la prueba normativa",
+    "descripcion": "PG17 detectó evidencia sin resolver antes de calcular la regla.",
+    "causa_raiz": "El catálogo aislado omitió schema_version del paquete. El lector rechazó correctamente la forma incompleta.",
+    "patron": "D06_PG17_MANIFEST_001",
+    "prevencion": "Producir el manifiesto tipado completo antes de invocar el lector. Comprobar la violación y el digest además del bloqueo.",
+    "validacion": "Exigir una violación calculada, un único despacho, RETRY y STEP_REVALIDATED sin cambiar de ejecución.",
+    "severidad": "Low",
+    "lifecycle_phase": "VALIDATION",
+    "consumer_role": [
+      "GPT_NATIVE",
+      "CLAUDE_NATIVE"
+    ],
+    "root_cause_family": "R5_EROSION_PROCESO",
+    "detectability": "LOUD_EARLY",
+    "source_context": "D06, Supabase de solo lectura, corte del 22 de diciembre de 2026. Diagnóstico sobre los recibos hasta seq 1151.",
+    "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/51203394340",
+    "pr": "#6045",
+    "lote_origen": "D06-NORMATIVE-ADMISSION",
+    "evidencia": "En #6782 el run 51203394340 rechazó la prueba. En el run 51203604893 PG17 llegó a STEP_REVALIDATED en seq 9. La prueba compartida de tracking falló después."
   }
 ]$lessons$::jsonb;
 BEGIN
