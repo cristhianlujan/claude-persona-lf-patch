@@ -17,8 +17,8 @@ tamaño y por negocio, con un run nuevo por lote. No enviar credenciales.
 | Fila | op, regla, expected_version, expected_hash, payload y opcionalmente catalogo para proponer |
 | Pin | 0 y null en alta. Para el resto usar versión y SHA-256 del **paquete** del negocio, obtenidos de la puerta o su recibo |
 | proponer | Ficha completa y pruebas según PROPUESTA vigente. Plataforma v3 conserva validation_report. lf_ops y saly v2 conservan controles y proyectan sus bloqueantes a ese informe |
-| juzgar | G05 primero. hash_evaluado igual al de paquete, regla, veredicto, puntajes de la rúbrica vigente, juez, modo CONTEXTO_ACTUAL, revisor_es_productor true, llamadas_modelo 0 y evidencia_ref |
-| promover | decision según contrato. Requiere mandato de publicación. Con nota de 85 o más puede publicar automáticamente. **SALY queda sin autorización** |
+| juzgar | G05 primero. hash_evaluado igual al de paquete, regla, veredicto, puntajes de la rúbrica vigente, juez, modo CONTEXTO_ACTUAL, revisor_es_productor true, llamadas_modelo 0 y evidencia_ref. En saly, aprobacion_perfil acredita al perfil que aprueba (§2.8) |
+| promover | decision según contrato. Requiere mandato de publicación. Con nota de 85 o más puede publicar automáticamente. **En SALY nunca**: exige la aprobación de un perfil y después la decisión del dueño |
 | deprecar | autoridad vigente y motivo. La puerta usa la versión publicada vigente y su hash de versión |
 
 ### Cómo agregar un módulo
@@ -1294,6 +1294,17 @@ Salida campo por campo §1.13. Ejemplo exacto PG17 de ocurrencia/observación y 
 | revisor_es_productor | boolean | Sí | true |
 | llamadas_modelo | integer | Sí | 0 |
 | evidencia_ref | string | Sí | Referencia real >=5 caracteres |
+| aprobacion_perfil | object | Solo saly | {perfil, ejecucion}. Solo con veredicto PASS |
+
+**Aprobación por perfil (SALY).** Sin ella la evaluación da BLOQUEADA con motivo PERFIL, sea cual sea la nota.
+
+1. El perfil sale de `NUCLEO_EVAL.PERFILES_APROBADORES` según la familia y debe ser distinto de `origen.proponente`. Si propuso el perfil de la familia, aprueba el suplente. Una familia ausente queda bloqueada.
+2. El perfil escribe su dictamen como una línea propia de `risks` (`remaining_risks` en PERFIL-QUALITY-PACK): `nucleo://saly/<REGLA>@<VERSION>?paquete=<HASH_PAQUETE>&dictamen=APROBAR`, o `DEVOLVER`. Una línea por regla. Mencionar la regla no la aprueba.
+3. La ejecución debe ser EJECUCION_PERFIL_LF de ese perfil, para SALY, COMPLETED, con los pasos 50 y 70 aprobados y resultado READY_FOR_REVIEW o PASS_TO_COMPOSER.
+4. Registrar el juicio con `"aprobacion_perfil":{"perfil":"PERFIL-…","ejecucion":"EXEC-…"}`. Un rechazo devuelve todos los fallos en `validation_report`.
+5. Otro contenido o versión exige otro dictamen. La publicación vuelve a comprobarlo.
+
+`saly.nucleo_vigentes_sin_perfil_v1()` lista las publicadas sin aprobación acreditada. lf_ops tiene el mismo motor con `NUCLEO_EVAL.PERFIL_OBLIGATORIO=false`.
 
 Ejemplo: el test candidato genera j con jsonb_object_agg sobre nucleo_rubrica activa, hash_evaluado=hp y juez CLAUDE; SQL exacto §1.5. No copiar puntuaciones fixture a producción.
 
