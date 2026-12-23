@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -117,3 +118,14 @@ def test_caller_deploy_tracks_imported_harness_recovery_source():
     assert f"      - '{path}'" in WF.split("permissions:")[0]
     assert f'. == "{path}"' in WF[WF.index("  profile-merge-authority:"):WF.index("  native-profile-resume:")]
     assert "github.event_name == 'push'" not in _runtime_block().split("steps:")[0]
+
+
+def test_governed_requests_wait_in_one_line_without_being_replaced():
+    block = WF[WF.index("\nconcurrency:"):WF.index("\njobs:")]
+    assert "queue: max" in block  # default "single" silently cancels the waiting request
+    assert "cancel-in-progress: false" in block
+    assert "github.event.label.name != 'lf-profile-resume-governed'" in block
+    assert "format('lf-edge-unrelated-{0}', github.run_id)" in block
+    # Every comment that can deploy must stay in the shared line.
+    commands = set(re.findall(r"github\.event\.comment\.body == '([^']+)'", WF))
+    assert commands == set(re.findall(r"github\.event\.comment\.body != '([^']+)'", block))
