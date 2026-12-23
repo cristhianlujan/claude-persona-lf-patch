@@ -41,6 +41,13 @@ BEGIN
  INSERT INTO public.lf_operation_execution_steps(execution_id,step_id,status,evidence_payload)
  SELECT e,'execute_profile','STEP_PASS_WITH_EVIDENCE',jsonb_build_object('raw_output_sha256',repeat('a',64)) FROM unnest(ARRAY['up-ok','up-unreviewed','up-lf']) e
  UNION ALL SELECT e,'semantic_judge',CASE e WHEN 'up-unreviewed' THEN 'STEP_FAIL' ELSE 'STEP_PASS_WITH_EVIDENCE' END,'{}' FROM unnest(ARRAY['up-ok','up-unreviewed','up-lf']) e;
+ -- The same profile already delivered each part: joining parts must see all of them, the closest first.
+ FOR n IN 1..9 LOOP
+  PERFORM public.fixture_run('part-'||n,'OPERACIONES','SALY',CASE n WHEN 9 THEN 'PROCESO' ELSE 'MODULE' END,'parte '||n,'COMPLETED');
+  INSERT INTO public.lf_operation_execution_steps(execution_id,step_id,status,evidence_payload)
+  VALUES('part-'||n,'execute_profile','STEP_PASS_WITH_EVIDENCE',jsonb_build_object('raw_output_sha256',repeat('b',64))),
+        ('part-'||n,'semantic_judge','STEP_PASS_WITH_EVIDENCE','{}');
+ END LOOP;
 
  -- 1. Set of modules that is not one registered object: the original request of 4A89E9F9.
  h:=public.fixture_run('set','PRODUCTO','SALY','MODULE','definición funcional genérica de los módulos SALY');
@@ -51,7 +58,9 @@ BEGIN
   OR k#>>'{inventory,saly.decisiones,VALIDADO}' IS DISTINCT FROM '1' OR k->>'effect_authority' IS DISTINCT FROM 'false'
   OR NOT (k->'contract' ?& ARRAY['CONSTRUIR','REVISAR_MODIFICAR_VALIDAR','INTEGRAR','CLASIFICAR','DETENER'])
  THEN err:=array_append(err,'set of objects'); END IF;
- IF jsonb_array_length(k->'deliverables') IS DISTINCT FROM 1 OR k#>>'{deliverables,0,execution_id}' IS DISTINCT FROM 'up-ok'
+ IF jsonb_array_length(k->'deliverables') IS DISTINCT FROM 8 OR k->>'deliverables_total' IS DISTINCT FROM '10'
+  OR k#>>'{deliverables,0,execution_id}' IS DISTINCT FROM 'up-ok' OR k#>>'{deliverables,7,kind}' IS DISTINCT FROM 'MODULE'
+  OR (k->'deliverables')::text ~ 'up-(lf|unreviewed)'
   OR k#>>'{deliverables,0,output_sha256}' IS DISTINCT FROM repeat('a',64)
  THEN err:=array_append(err,'handoff identity'); END IF;
  IF x->>'context_receipt_digest' IS DISTINCT FROM 'sha256:'||encode(sha256(convert_to((x->'context_capsule')::text,'UTF8')),'hex')

@@ -54,7 +54,8 @@ Los demás canales (Operaciones, Programación) ya se admitían sin conocimiento
 | `modules` | Si existen | Módulos registrados por ámbito |
 | `inventory` | Si existe | Cantidad por fuente y estado. No trae contenidos |
 | `related` | Si hay coincidencia | Hasta ocho nodos que comparten una palabra completa. Son pistas, no identidad |
-| `deliverables` | Si existen | Último entregable con juicio limpio de cada perfil: ejecución, tema y huella |
+| `deliverables` | Si existen | Hasta 8 entregables con juicio limpio: el último de cada perfil por tema. Primero los del mismo tipo y los más cercanos al pedido. Cada uno trae ejecución, tipo, tema y huella |
+| `deliverables_total` | Si existen | Cuántos hay en total. Si supera los 8, el resto se busca con `refs.more_deliverables` |
 | `qualified_sources` | Si existen | Fuentes calificadas del negocio |
 | `refs` | Sí | Cómo leer el detalle bajo demanda |
 | `contract` | Sí | Reglas de trabajo (ver abajo) |

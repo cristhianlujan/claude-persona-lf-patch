@@ -43,6 +43,7 @@ DECLARE
   v_inventory jsonb;
   v_related jsonb;
   v_deliverables jsonb;
+  v_deliverables_total bigint;
   v_sources jsonb;
   v_objective text;
 BEGIN
@@ -71,12 +72,21 @@ BEGIN
     WHERE n.business=v_business AND length(w.word)>=5 AND w.word=ANY(v_words)
     GROUP BY n.code ORDER BY count(*) DESC,n.code LIMIT 8) r;
 
-  -- Latest reviewed deliverable of each profile on the same business and kind of subject,
-  -- so the next profile receives identity and version instead of a retold summary.
+  -- Latest reviewed deliverable of each profile about each subject of the business. Those of the
+  -- same kind and closest to the request go first, so that joining several subjects finds the
+  -- work already done on each one, with identity and version instead of a retold summary.
   SELECT jsonb_agg(jsonb_build_object('profile',profile,'execution_id',execution_id,
-      'about',left(hint,100),'output_sha256',output_sha) ORDER BY closed_at DESC) INTO v_deliverables
-  FROM (SELECT * FROM (
-    SELECT DISTINCT ON (e.target_code) e.target_code AS profile,e.execution_id,
+      'kind',kind,'about',left(hint,100),'output_sha256',output_sha)
+      ORDER BY same_kind DESC,hits DESC,closed_at DESC,execution_id),max(total)
+    INTO v_deliverables,v_deliverables_total
+  FROM (SELECT latest.*,count(*) OVER () AS total,coalesce(kind=v_kind,false) AS same_kind,
+      (SELECT count(DISTINCT w.word) FROM regexp_split_to_table(
+         upper(translate(hint,'áéíóúÁÉÍÓÚ','aeiouAEIOU')),'[^A-Z0-9]+') w(word)
+       WHERE length(w.word)>=5 AND w.word=ANY(v_words)) AS hits
+    FROM (
+    SELECT DISTINCT ON (e.target_code,e.manifest#>>'{router_profile_handoff,scope,target_hint}')
+      e.target_code AS profile,e.execution_id,
+      upper(e.manifest#>>'{router_profile_handoff,scope,target_type}') AS kind,
       e.manifest#>>'{router_profile_handoff,scope,target_hint}' AS hint,
       o.evidence_payload->>'raw_output_sha256' AS output_sha,e.updated_at AS closed_at
     FROM public.lf_operation_execution e
@@ -84,10 +94,10 @@ BEGIN
     JOIN public.lf_operation_execution_steps j ON j.execution_id=e.execution_id AND j.step_id='semantic_judge'
     WHERE e.operation_code='EJECUCION_PERFIL_LF' AND e.status='COMPLETED' AND e.execution_id<>p_execution_id
       AND e.manifest#>>'{router_profile_handoff,business}'=v_business
-      AND upper(e.manifest#>>'{router_profile_handoff,scope,target_type}')=v_kind
       AND private.lf_step_is_clean_v1(e.operation_code,j.step_id,j.status)
       AND o.evidence_payload->>'raw_output_sha256' IS NOT NULL
-    ORDER BY e.target_code,e.updated_at DESC) latest ORDER BY closed_at DESC LIMIT 5) d;
+    ORDER BY e.target_code,e.manifest#>>'{router_profile_handoff,scope,target_hint}',e.updated_at DESC) latest
+    ORDER BY same_kind DESC,hits DESC,closed_at DESC,execution_id LIMIT 8) d;
 
   SELECT jsonb_agg(ref ORDER BY ref) INTO v_sources FROM (
     SELECT DISTINCT x.entry->>'subject_ref' AS ref
@@ -102,9 +112,10 @@ BEGIN
   RETURN jsonb_strip_nulls(jsonb_build_object(
     'schema_version','LF_BUSINESS_DISCOVERY_CONTEXT_V1','status','READY','business',v_business,
     'objective',v_objective,'modules',v_modules,'inventory',v_inventory,'related',v_related,
-    'deliverables',v_deliverables,'qualified_sources',v_sources,
+    'deliverables',v_deliverables,'deliverables_total',v_deliverables_total,'qualified_sources',v_sources,
     'refs',jsonb_build_object('inventory','supabase://{source}/{codigo}',
-      'deliverable','supabase://public.lf_operation_execution_steps/{execution_id}/execute_profile'),
+      'deliverable','supabase://public.lf_operation_execution_steps/{execution_id}/execute_profile',
+      'more_deliverables','supabase://public.lf_operation_execution?operation_code=EJECUCION_PERFIL_LF&status=COMPLETED'),
     'contract',jsonb_build_object(
       'CONSTRUIR','El objeto puede no existir: proponerlo con el propósito y el conocimiento del negocio.',
       'REVISAR_MODIFICAR_VALIDAR','Exige el objeto o entregable vigente. Si falta, pedirlo; no reconstruirlo de memoria.',
@@ -551,7 +562,7 @@ BEGIN
      IS DISTINCT FROM '38eb7237127d730d4a9f8e792c9e338b427c6f63613a47e3de9c5ebc104039ba'
      OR (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc
       WHERE oid='private.lf_business_discovery_context_v1(text,jsonb)'::regprocedure)
-     IS DISTINCT FROM '220a3aca7e3c22fddb3072ded0aa10bf572ef6de64c2581ea925603e17176d3f'
+     IS DISTINCT FROM '893225cf010039d15cd6ced4f12746d71c70b92a9991ef7a7668b5f374e7f6e4'
   THEN RAISE EXCEPTION 'PROFILE_BUSINESS_CONTEXT_READBACK_MISMATCH'; END IF;
 END $readback$;
 COMMIT;
