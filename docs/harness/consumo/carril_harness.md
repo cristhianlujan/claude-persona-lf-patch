@@ -1194,3 +1194,17 @@ El mismo lector resuelve el alcance `PIEZA_PUBLICITARIA` del negocio SALY, solo 
 El servidor no guarda la imagen. `artifact_identity` queda como `DECLARED_IN_SEALED_REQUEST_NOT_SERVER_VERIFIED`: quien ejecuta el perfil debe calcular el SHA-256 del archivo que mira y compararlo antes del juicio. `moment_state` conserva `NOT_DECLARED` o `PENDIENTE` cuando el momento falta o no está definido. Leer las fuentes con los lectores indicados antes del juicio. El contexto no aprueba la pieza ni da autoridad de cambio.
 
 Bloqueos: `BLOCK_SALY_AD_PIECE_SCOPE` (formato, ejecución o permiso de efecto), `BLOCK_SALY_AD_PIECE_MOMENT` (código no registrado) y `BLOCK_SALY_AD_PIECE_SOURCE_SET` (lista todas las fuentes ausentes). El límite de contexto sigue vigente.
+
+### D06 · Evaluación por regla en una admisión nueva
+
+**API** `public.lf_execution_admit_v1(p_execution_id text, p_facts jsonb)`. Requiere el contrato activo de plataforma con `allowed.lifecycle.normative_binding.producer_capability`, eventos PRODUCE o COMPLETE con salidas normativas, resolutor de confianza, etapa PINNED sin efectos y pines verificables. El orquestador debe reservar al productor y al actor EVIDENCE_LEDGER por separado. Ambos despachos identifican al productor en `dispatch_scope.producer_execution_id` y `producer_capability_code`. El despacho del productor fija `source_head_sha`. Un plan cruzado revierte la admisión. El orquestador conserva el cierre de sus actores.
+
+La primera admisión vincula las capacidades mediante `fn_lf_capability_bind_from_orchestrator_v1` y relee versión y manifiesto. Sella eventos y recibos en `RULE_PACKAGE/GLOBAL → normative_reference_snapshot.normative_binding`. Reanudar conserva los pines. Ningún contrato actualmente activo declara este enlace. La activación requiere decisión del dueño y contrato compatible.
+
+**Entrada del registrador.** D06 recibe ENTER o RETRY con la identidad de la RPC verificada. Tras G05 prepara la ocurrencia del evento declarado, relee los hechos SQL, compara el material y su digest, lo ancla por el ledger existente y reutiliza el mismo event_id. El núcleo calcula sobre el paquete fijado. El cliente no suministra valores de hechos ni veredictos.
+
+**Salida.** En el recibo del intento, `live_validation.validation_report.normative.events[]` conserva los recibos de preparación y cálculo, el resultado global y el veredicto de cada regla exigible. `validation_report.unbound[]` informa código y acción «vincular hechos». Los grupos exigibles deben cumplir todos para PASS. Una violación produce BLOCK. Sin grupos exigibles el estado permanece indeterminado. La evidencia faltante de una obligación vinculada exige corregirla. El resultado global del Núcleo se conserva en el recibo de cálculo.
+
+**Recuperación.** El registrador entrega el rechazo durable a `lf_d07_recorded_step_recovery_v1`. El dueño original reclama el despacho exacto, corrige la evidencia y vuelve por RETRY. D07 verifica PASS y el digest en el mismo ID antes de cerrar. Reversión por Train restaurando las definiciones previas sin borrar pines, ledger ni recibos.
+
+**Ejemplo PG17.** El artefacto vacío incumple OUTPUT_REQUIRED. Tras el despacho, completar el artefacto satisface la regla y deja el global UNDETERMINED por 42 reglas sin vincular. Son datos de prueba. La prueba usa las funciones de cálculo, anclaje, guard, D06, D07 y claim con adaptadores aislados para transporte, catálogo, productor y persistencia del paso. La publicación EKB requiere la identidad real del Train.
