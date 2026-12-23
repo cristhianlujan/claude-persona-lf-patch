@@ -790,7 +790,7 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 
 #### 1.9.5 Hecho calculado por el servidor: skill obligatoria
 
-**Para qué sirve.** Una regla del Núcleo puede decidir en un paso de perfil sin que nadie declare el dato. La migración `lf_d06_required_skill_v1` registra el hecho. Su revisión está calificada (#7123) y se activa por un Train aparte. La regla que lo usa es `ENF_PROFILE_REQUIRED_SKILL`: mientras no esté publicada, ninguna ejecución cambia.
+**Para qué sirve.** Una regla del Núcleo puede decidir en un paso de perfil sin que nadie declare el dato. La migración `lf_d06_required_skill_v1` registra el hecho. Su revisión está calificada (#7123) y activa (#7124). La regla que lo usa es `ENF_PROFILE_REQUIRED_SKILL` v1, publicada y exigible desde el 23/12/2026 09:59 Lima. Una ejecución admitida antes no cambia.
 
 `private.lf_profile_required_skills_completed_v1(p_execution_id text) → boolean` · Uso interno de D06, sin permiso RPC. Lee solo tablas del servidor e ignora el payload del llamante.
 
@@ -807,12 +807,15 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 | Código | Acción |
 |---|---|
 | `TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING` | Invocar en la misma ejecución la skill pendiente, confirmar su recibo `COMPLETED` y reintentar el mismo paso. |
+| `STEP50_REPAIR_PREIMAGE_DRIFT`, `STEP50_REPAIR_ANCHOR_DRIFT`, `STEP50_REPAIR_ACL_DRIFT` | Rehacer el cambio sobre el cuerpo o permiso vigente de la función indicada y repetir PG17. |
 | `D06_REQUIRED_SKILL_PREDECESSOR_DRIFT` | Rehacer la función indicada sobre su cuerpo vigente y repetir PG17. |
 | `D06_REQUIRED_SKILL_READBACK` | Reparar el paquete del nodo indicado antes de fijarlo en la admisión. |
 
 **Procedimiento.** ① Publicar la migración. ② Calificar la revisión `VALIDATOR/required_skills_completed`. ③ Activarla. ④ Proponer, juzgar y promover la regla en `ETAPA.CONSTRUCCION`, efecto `CORREGIR`, con momentos `ENTER` y `RETRY`. ⑤ Comprobar en ejecuciones nuevas un PASS y un ciclo de bloqueo, reparación y continuación. Para retirarla, deprecar la regla: las admisiones siguientes dejan de fijarla.
 
-**Prueba.** `nucleo_ci/d06_required_skill_pg17.py`, con nueve casos en PostgreSQL 17 desechable. El contexto de etapa es un fixture; admisión, plan, decisión, registrador y D07 son los reales.
+**Reparar en la misma ejecución.** Desde `lf_profile_step50_repair_same_run_v1`, `lf_profile_native_bridge_record_output_v1` devuelve el rechazo del paso 50 o 60 (`status=BLOCKED`, `blocking_code`, `d07_step_recovery.order`) sin intentar el paso siguiente. Antes seguía al 60, y D07 deshacía la transacción. Pasos: ① leer la orden; ② reclamarla con `op=recorded_step_repair_claim`; ③ invocar la skill; ④ reenviar `profile_output`. El reintento lee el recibo de la skill y la orden queda en `STEP_REVALIDATED`. Cuenta para el presupuesto de D07.
+
+**Prueba.** `nucleo_ci/d06_required_skill_pg17.py`, con once casos en PostgreSQL 17 desechable. El contexto de etapa y los vecinos del puente ajenos a la regla son fixtures; admisión, plan, decisión, registrador, puente, conciliación de la skill y D07 son los reales.
 
 ### 1.10 P5 — Agente externo como componente (P5a; diseño #6070, seguimiento #6079)
 
