@@ -243,12 +243,14 @@ def submit(gh, title, body, state_log, exact_native=False):
 
     def new_run():
         runs = [r for r in gh.api(f"actions/workflows/{wf}/runs?event=workflow_dispatch&per_page=20")["workflow_runs"] if r["id"] not in known]
+        if not exact_native:
+            return runs[0] if runs and runs[0]["status"] == "completed" else None
         for candidate in runs:
             if candidate.get("status") != "completed":
                 continue
             if body["action"] == "profile_evolution_proof":
-                title = " ".join(["profile-evolution-proof", *(str(body.get(k) or "") for k in ("mode", "profile_slug", "base_sha", "candidate_sha"))]).strip()
-                if candidate.get("display_title", "").strip() == title and candidate.get("head_branch") == "main":
+                title = "profile-evolution-proof {mode} {profile_slug} {base_sha} {candidate_sha}".format(**body)
+                if candidate.get("display_title") == title and candidate.get("head_branch") == "main":
                     return candidate
             elif body["action"] == "profile_update_record_batch":
                 if native_run_request_matches(gh, candidate["id"], body):
@@ -377,17 +379,6 @@ def build_close_steps(slug, merge, commit, compare_run, manifest_sha, entry_sha,
             **({"control_matrix_report": matrix_receipt} if matrix_receipt else {}),
             "next_gate": "governed renewal and runtime transition (not executed)", "mini_judge_code": JUDGE, **OK}},
     ]
-
-
-def pack_identity(slug, tree, read):
-    """Identidad del paquete: el manifiesto o, en los paquetes anteriores que no lo tienen, la que declara su SKILL.md."""
-    path = f"profiles/{slug}/manifest.json"
-    if path in tree:
-        return json.loads(read(path))
-    found = re.search(r"^Profile Pack ID:\s*(\S+)", read(f"profiles/{slug}/SKILL.md"), re.M)
-    if not found:
-        raise Stop("PROFILE_PACK_ID_UNDECLARED")
-    return {"profile_pack_id": found.group(1)}
 
 
 def continuity_readback(slug, base, candidate, merge):
@@ -1061,8 +1052,7 @@ def native_run_log(gh, rid, successful=False):
             or (successful and info.get("conclusion") != "success")
             or not str(info.get("path", "")).split("@")[0].endswith("/" + CALLER_WF)):
         return None
-    return "\n".join(run(["gh", "api", f"repos/{gh.repo}/actions/jobs/{job['id']}/logs"])
-                     for job in gh.api(f"actions/runs/{rid}/jobs")["jobs"] if job["conclusion"] != "skipped")
+    return run(["gh", "run", "view", str(rid), "--repo", gh.repo, "--log"])
 
 
 def native_run_request_matches(gh, rid, body):
@@ -1384,8 +1374,8 @@ def main(argv=None):
             save()
             if st["continuity_readback"]["failures"]:
                 raise Stop(",".join(st["continuity_readback"]["failures"]))
+            manifest = json.loads(run(["git", "show", f"{merge}:profiles/{slug}/manifest.json"]))
             tree = {f["path"]: f["blob_sha"] for f in tree_files(merge, slug)}
-            manifest = pack_identity(slug, tree, lambda path: run(["git", "show", f"{merge}:{path}"]))
             cs = build_close_steps(slug, merge, commit, st["compare_run"], tree.get(f"profiles/{slug}/manifest.json"), tree.get(f"profiles/{slug}/SKILL.md"), manifest.get("profile_pack_id"), manifest.get("runtime", "NO_HABILITADO"), st.get("matrix_receipt"), st.get("pr"))
             if native:
                 rid = submit_native_batch(gh, execution_id,
