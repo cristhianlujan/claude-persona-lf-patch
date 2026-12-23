@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-profile-business-modules",
+  "paths": {
+    "supabase/migrations/20261223100000_lf_profile_business_modules_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/profile_business_modules_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-business-modules.json": "CHANGESET_MANIFEST",
+    "skills/profile_creator/SKILL.md": "TRANSVERSAL_ASSETS"
+  }
+}

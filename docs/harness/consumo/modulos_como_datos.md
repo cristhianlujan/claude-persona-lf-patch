@@ -138,6 +138,8 @@ Varios módulos del mismo negocio van en `reglas`, dentro de 65 536 bytes por so
 
 **Agregar un negocio:** crear en su esquema las mismas tablas y funciones, y agregar su rama a la puerta. `public.lf_nucleo_autotest_conjunto_v1()` comprueba que LF y SALY sigan iguales.
 
+**Leer la arquitectura desde un perfil:** ya llega resumida en `business_context.module_map` ([contexto del negocio](contexto_negocio_perfiles.md)). El detalle se lee en la vista.
+
 ## 4. Límites
 
 - Publicar una ficha no autoriza a programar el módulo ni publica reglas.

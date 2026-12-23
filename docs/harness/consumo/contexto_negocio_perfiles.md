@@ -1,7 +1,7 @@
 # Contexto del negocio para perfiles · referencia de consumo
 
 - **Pieza:** `private.lf_business_discovery_context_v1` dentro de `context_admission` (paso 45 de `EJECUCION_PERFIL_LF`).
-- **Versión del documento:** v1 · 23/12/2026.
+- **Versión del documento:** v1.1 · 23/12/2026.
 - **Para quién es:**
   - Perfiles: reciben lo que el negocio ya tiene y el estado del objeto pedido.
   - Quien dirige un encargo: sabe qué se admite, qué se propone y qué se detiene.
@@ -54,6 +54,7 @@ Los demás canales (Operaciones, Programación) ya se admitían sin conocimiento
 | `modules` | Si existen | Módulos registrados por ámbito |
 | `inventory` | Si existe | Cantidad por fuente y estado. No trae contenidos |
 | `related` | Si hay coincidencia | Hasta ocho nodos que comparten una palabra completa. Son pistas, no identidad |
+| `module_map` | Si el negocio tiene módulos | `source`, `defined` (cuántos tienen ficha), `pending` (sin ficha) y `cards`: la del módulo pedido o las dos más cercanas, con versión, huella, propósito, datos propios y con qué módulos intercambia. La ficha completa se lee con `refs.module` |
 | `deliverables` | Si existen | Hasta 8 entregables con juicio limpio: el último de cada perfil por tema. Primero los del mismo tipo y los más cercanos al pedido. Cada uno trae ejecución, tipo, tema y huella |
 | `deliverables_total` | Si existen | Cuántos hay en total. Si supera los 8, el resto se busca con `refs.more_deliverables` |
 | `qualified_sources` | Si existen | Fuentes calificadas del negocio |
@@ -96,6 +97,7 @@ Cada afirmación del entregable se clasifica como `HECHO`, `PROPUESTA`, `HIPOTES
 | Vista | Contenido |
 |---|---|
 | `private.lf_business_nodes_v1` | Nodos del Núcleo por negocio: código, padre, nivel y nombre |
+| `private.lf_business_module_map_v1` | Arquitectura de módulos por negocio, desde [módulos como datos](modulos_como_datos.md) |
 | `private.lf_business_inventory_v1` | Estado de cada registro por negocio y fuente |
 
 ## 3. Procedimientos
@@ -103,7 +105,7 @@ Cada afirmación del entregable se clasifica como `HECHO`, `PROPUESTA`, `HIPOTES
 **Agregar una fuente o un negocio**
 
 1. Registrar el negocio en `public.lf_router_business_catalog_v1`.
-2. Agregar una rama a las dos vistas en una migración.
+2. Agregar una rama a las vistas en una migración.
 3. Agregar su caso en `sandbox/lf_contract_gate_test/nucleo_ci/profile_business_context_pg17.sql`.
 
 No cambian los perfiles, los canales ni el Router.
@@ -125,3 +127,4 @@ No cambian los perfiles, los canales ni el Router.
 | Versión | Cambio |
 |---|---|
 | v1 | Primera versión. Corrige el bloqueo de Producto en objetos no registrados y entrega conocimiento del negocio a todos los canales |
+| v1.1 | Agrega `module_map`: cada perfil recibe la ficha del módulo que le toca y qué módulos faltan definir |
