@@ -6,6 +6,8 @@
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-saly-aprobacion-perfil.json": "CHANGESET_MANIFEST",
     "supabase/migrations/20261223010000_lf_nucleo_saly_aprobacion_perfil_v1.sql": "MIGRATION",
-    "supabase/tests/lf_nucleo_saly_aprobacion_perfil_pg17.sql": "RUNTIME_TESTING"
+    "supabase/tests/lf_nucleo_saly_aprobacion_perfil_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py": "RUNTIME_TESTING"
   }
 }
