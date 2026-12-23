@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-required-skill-activation-v1",
+  "paths": {
+    "supabase/migrations/20261223145127_lf_component_activate_validator_6e6899be125dd2812ac1af51e2bb71fc327e4e1d4ceeab8a4062769e25f9e8bc.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-required-skill-activation-v1.json": "CHANGESET_MANIFEST"
+  }
+}
