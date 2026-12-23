@@ -6,6 +6,7 @@ Before any write, follow the applicable [CLAUDE.md instructions](CLAUDE.md#rule-
 
 - [Continuity and CLAIM rules](#adaptive-harness-continuity-and-claim) for live work, native CLAIM and closure.
 - [Router and profile execution](CLAUDE.md#router-act-0001--operation-specific-entry-precedence-mandatory) for profile entry and continuation.
+- [Correr un perfil, ficha corta](docs/harness/consumo/correr_un_perfil.md): envíos, consultas y guía de cada pieza. Orienta; las reglas de este archivo prevalecen.
 - [Antes de construir en el Harness](#antes-de-construir-en-el-harness): estándar, herramienta común de validación, mapa A–O y PR en espera.
 - [Harness modular configuration](CLAUDE.md#harness-modular-configuration) and [Merge Train](CLAUDE.md#one-merge-path-to-main-the-train-queue) for materialization and publication.
 

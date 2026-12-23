@@ -4,6 +4,7 @@
 
 - [Continuity and CLAIM rules](#adaptive-harness-continuity-and-claim) for live work, native CLAIM and closure.
 - [Router and profile execution](#router-act-0001--operation-specific-entry-precedence-mandatory) for profile entry and continuation.
+- [Correr un perfil, ficha corta](docs/harness/consumo/correr_un_perfil.md): envíos, consultas y guía de cada pieza. Orienta; las reglas de este archivo prevalecen.
 - [Antes de construir en el Harness](#antes-de-construir-en-el-harness): estándar, herramienta común de validación, mapa A–O y PR en espera.
 - [Harness modular configuration](#harness-modular-configuration) and [Merge Train](#one-merge-path-to-main-the-train-queue) for materialization and publication.
 
