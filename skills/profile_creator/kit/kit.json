@@ -1,0 +1,34 @@
+{
+  "schema_version": "LF_PROFILE_KIT_V1",
+  "governance": {"source_first_required": true, "schema_invention_allowed": false, "fail_closed": true, "exact_head_evidence_required": true, "post_update_baseline_required": true},
+  "execution_budget": {"resource_class": "STANDARD", "max_prompt_tokens": 16384, "max_output_tokens": 8192, "min_available_memory_mb": 1024, "max_swap_used_pct": 80},
+  "field_class_default": "HYBRID",
+  "placeholder_phrases": ["Por definir", "Por completar", "Texto de ejemplo", "To be defined", "Sin contenido"],
+  "maintenance": "## Mantenimiento del perfil\n\nCualquier cambio de este paquete se tramita por la operación gobernada `ACTUALIZACION_PERFIL_LF` y vuelve a medir el estándar común sobre la revisión exacta. La actualización no habilita el perfil ni cambia sus permisos.\n",
+  "statuses": ["READY_FOR_REVIEW", "NOT_APPLICABLE", "RETURN_TO_ORCHESTRATOR", "RETURN_TO_WORKER_FOR_SELF_REPAIR", "BLOCK_PIPELINE"],
+  "common_fields": {
+    "status": {"class": "HYBRID", "schema": {"type": "string"}},
+    "business": {"class": "HYBRID", "schema": {"type": "string"}},
+    "evidence_map": {"class": "HYBRID", "schema": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["source_ref", "supports"], "properties": {"source_ref": {"type": "string", "minLength": 1}, "supports": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 4}}}}}},
+    "missing_inputs": {"class": "SEMANTIC", "schema": {"type": "array", "items": {"type": "string", "minLength": 4}}},
+    "risks": {"class": "SEMANTIC", "schema": {"type": "array", "items": {"type": "string", "minLength": 4}}},
+    "handoffs": {"class": "HYBRID", "schema": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["to", "needs"], "properties": {"to": {"type": "string", "pattern": "^(?!PERFIL-)[A-Z][A-Z_]+$"}, "needs": {"type": "string", "minLength": 4}}}}}
+  },
+  "common_rules": [
+    {"code": "READY_WITHOUT_EVIDENCE", "when": {"path": "status", "in": ["READY_FOR_REVIEW"]}, "path": "evidence_map", "op": "nonempty"},
+    {"code": "RETURN_WITHOUT_MISSING_INPUTS", "when": {"path": "status", "in": ["RETURN_TO_ORCHESTRATOR"]}, "path": "missing_inputs", "op": "nonempty"},
+    {"code": "BLOCK_WITHOUT_REASON", "when": {"path": "status", "in": ["BLOCK_PIPELINE"]}, "path": "risks", "op": "nonempty"},
+    {"code": "HANDOFF_WHILE_STOPPED", "when": {"path": "status", "in": ["RETURN_TO_ORCHESTRATOR", "BLOCK_PIPELINE"]}, "path": "handoffs", "op": "empty"},
+    {"code": "DUPLICATE_EVIDENCE", "path": "evidence_map[].source_ref", "op": "unique"}
+  ],
+  "business_context": "Usar el `business_context` que llega en `context_admission` y no volver a pedir lo que ya trae. Un objeto que todavía no existe se propone desde el propósito del negocio, y cada afirmación se marca como HECHO, PROPUESTA, HIPOTESIS o DECISION_PENDIENTE. Revisar o cambiar algo existente sí exige leer su versión vigente. Antes de proponer datos, pantallas, procesos o servicios, resolver en `business_context.module_map` qué módulo es dueño y qué contratos intercambia.",
+  "handoff_rule": "En `handoffs`, `to` nombra una responsabilidad y nunca un código de perfil. El Router resuelve quién responde hoy por ella.",
+  "authority": "CANDIDATO / READ_ONLY / NO_HABILITADO / BLOQUEADO. No escribe, no aplica cambios, no concede permisos y no aprueba su propio resultado.",
+  "quality_handoff": {
+    "to": "QUALITY_REVIEW",
+    "requires_artifact": true,
+    "required_receiver_context": ["deliverable_artifact_ref", "main_contract_ref", "output_schema_ref", "evidence_map", "score_rubric_ref", "blocking_codes", "remaining_risks"],
+    "failure_routing": {"artifact_missing": "RETURN_TO_ORCHESTRATOR", "evidence_incomplete": "RETURN_TO_WORKER_FOR_SELF_REPAIR", "authority_or_safety_conflict": "BLOCK_PIPELINE"},
+    "next_gate": "INDEPENDENT_SEMANTIC_REVIEW"
+  }
+}

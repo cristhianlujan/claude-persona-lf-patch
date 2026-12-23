@@ -17,16 +17,10 @@ class ProductDirectorOutputModes(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name)
-        for rel in (
-            "contracts/runtime_binding.json",
-            "schemas/product_direction_spec.schema.json",
-            "schemas/product_missing_input.schema.json",
-            "schemas/product_blocked_risk.schema.json",
-            "validators/validate_product_director_output.py",
-        ):
-            dst=self.root/"profiles/product_director_lf"/rel
-            dst.parent.mkdir(parents=True,exist_ok=True)
-            shutil.copyfile(PROFILE/rel,dst)
+        # The binding decides which validator runs; copy the pack instead of a fixed file list.
+        for folder in ("contracts","schemas","validators"):
+            shutil.copytree(PROFILE/folder,self.root/"profiles/product_director_lf"/folder,
+                            ignore=shutil.ignore_patterns("__pycache__"))
         spec=importlib.util.spec_from_file_location("lf_p2_resume",SCRIPT)
         mod=importlib.util.module_from_spec(spec)
         with patch.dict(os.environ,{"LF_PROFILE_EDGE_URL":"https://invalid.example.test"},clear=False):

@@ -38,6 +38,7 @@ def main():
         ('PE10_C6_SOURCE_ONLY_REGRESSION', [sys.executable, str(root.parents[1]/'sandbox/lf_contract_gate_test/engineering_checkpoints/pe10_c6_transactional_dry_run_v1.py')]),
         ('S26_PROFILE_BASELINE_MATRIX', [sys.executable, str(root/'evals/s26_profile_baseline_matrix.py')]),
         ('S26_LEARNING_PREFLIGHT_MATRIX', [sys.executable, str(root/'evals/s26_learning_preflight_matrix.py')]),
+        ('PROFILE_PACK_ENGINE', [sys.executable, str(root/'evals/test_profile_pack_engine.py')]),
     ]
     specification_only = [
         'evals/existing_artifact_remediation_contract.py',

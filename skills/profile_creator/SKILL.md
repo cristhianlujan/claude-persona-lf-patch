@@ -12,6 +12,15 @@ Router → Supabase `public.v_lf_fuente_operativa` → Active governing asset �
 
 If two live authorities disagree, or a required destination/contract cannot be resolved, block and report the conflict. Never choose a structural identifier or requirement because it matches the observed repository state or a translated handoff.
 
+## Build and repair with the common engine
+
+Never assemble a pack by hand and never repair a shared gap one profile at a time.
+
+- **Creation:** write one definition and run `python3 scripts/lf_profile_pack.py create <definition.json> --out <dir>`. The engine reports every missing decision at once and builds the full pack, measured with the same standard as the Updater. Use that folder as the candidate of the governed creation.
+- **Update that applies to every profile:** run `python3 scripts/lf_profile_pack.py fleet --out <dir>`. It walks all profiles, prepares the shared repair and states what each one still needs. The definition of what a profile decides stays with its responsible producer.
+
+Shared parts live in `kit/`. Guide: `docs/harness/consumo/motor_de_perfiles.md`.
+
 ## Inputs
 
 - Requested profile purpose.
