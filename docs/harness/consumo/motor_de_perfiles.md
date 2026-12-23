@@ -1,0 +1,99 @@
+# Motor de perfiles
+
+- **Versión:** 1 · 23/12/2026 · Código: `scripts/lf_profile_pack.py` y `skills/profile_creator/kit/`.
+- **Para quién es:** el Creador, que necesita un paquete completo desde una definición; y el Actualizador, que necesita llevar una mejora común a todos los perfiles.
+- **Flujo:** definición → `create` → creación gobernada. Mejora común → `fleet` → revisión → `fleet --apply` → Actualizador gobernado, un perfil a la vez.
+- **Permisos:** `create` y `fleet` solo leen el repositorio y escriben en `--out`. `--apply` usa los permisos de `scripts/lf_profile_update_run.py` y no agrega ninguno.
+- **Convenciones:** la respuesta es un JSON en la salida estándar. Código de salida 0 cuando el resultado está completo.
+
+## 1. Referencia
+
+### `create <definicion.json> --out <carpeta>`
+
+| Campo | Contenido |
+|---|---|
+| Tipo | Comando local |
+| Estado | v1 |
+| Efectos | Escribe el paquete en `--out`. No registra ni publica el perfil. |
+
+**Definición.** Ejemplo completo y probado: [`definition_example.json`](../../../skills/profile_creator/kit/tests/definition_example.json).
+
+| Campo | Qué lleva |
+|---|---|
+| `profile_code`, `slug`, `title`, `business` | Identidad y empresas que atiende |
+| `purpose`, `activation`, `do_not_activate`, `role` | Para qué existe, cuándo se usa, cuándo no y de qué responde |
+| `inputs`, `workflow`, `decision_rules` | Qué recibe, cómo trabaja y cómo decide |
+| `failure` | Qué hacer si falta información, si hay que corregir o si se debe bloquear |
+| `fields` | Campos propios del resultado, con su esquema |
+| `output_rules` (opcional) | Reglas sobre el resultado: `nonempty`, `empty`, `in`, `subset_of`, `unique` |
+| `judge_checks`, `research` | Qué revisa la evaluación y qué fuentes sostienen el método |
+| `cases` | Casos correctos e incorrectos, con entrada, resultado y comprobación |
+
+Los campos comunes (`status`, `business`, `evidence_map`, `missing_inputs`, `risks`, `handoffs`) y sus reglas salen de `kit/kit.json`. En `handoffs`, `to` nombra una responsabilidad, nunca un código de perfil.
+
+**Respuesta**
+
+| `status` | Significado | Acción |
+|---|---|---|
+| `PAQUETE_COMPLETO` | 15 de 15 en el estándar del Actualizador, sin faltas de profundidad y con sus casos aprobados | Seguir con `CREACION_PERFIL_LF` usando esa carpeta |
+| `FALTAN_DATOS` | `missing` lista todo lo que falta, de una sola vez. No se escribe nada | Completar la definición |
+| `PAQUETE_CON_FALLAS` | `failed_dimensions`, `depth` o `local` dicen qué falló | Corregir la definición y repetir |
+
+### `fleet --out <carpeta> [--registry filas.json] [--patch a.patch …] [--only slug …] [--apply]`
+
+| Parámetro | Descripción |
+|---|---|
+| `--registry` | Filas JSON con `codigo_activo` y `ruta_esperada`. La consulta aparece en `--help`. Obligatorio con `--apply` |
+| `--patch` | Cambio transversal en formato `git diff`, escrito contra `main`. Cada perfil recibe solo su parte |
+| `--only` | Limita el recorrido |
+| `--apply` | Entrega cada perfil `LISTO` y registrado al Actualizador gobernado. Si uno se detiene, siguen los demás |
+
+**Respuesta:** `summary`, `registered_without_files` y una fila por perfil con `before`, `after`, `repaired`, `changed`, `pending` y `state`.
+
+| `state` | Significado | Acción |
+|---|---|---|
+| `AL_DIA` | Cumple el estándar | Ninguna |
+| `LISTO` | La reparación común lo deja completo y sus propias pruebas siguen pasando | Revisar y usar `--apply` |
+| `NECESITA_DECISION` | `pending` dice qué falta | Ver la tabla siguiente |
+
+| `pending` | Acción |
+|---|---|
+| `NECESITA_DEFINICION` | El perfil no declara qué entrega. Escribir su definición y usar `create` |
+| `SIN_CODIGO` | Registrar el perfil o declarar su código |
+| `B14/B15` | Agregar a `examples/` una salida correcta completa |
+| `PATCH_NO_APLICA` | Rehacer el cambio contra el `main` actual |
+| `REGRESION` | La reparación rompe algo que antes pasaba. No publicar |
+
+**Ejemplo**
+
+```bash
+python3 scripts/lf_profile_pack.py fleet --out /tmp/perfiles --registry registro.json
+```
+
+```json
+{"slug": "quality_pack", "before": "13/15", "after": "15/15", "state": "LISTO", "pending": []}
+```
+
+## 2. Qué repara el recorrido
+
+Presupuesto, clases de campos, regla de mantenimiento, validador para CI, casos adversos y texto vacío o de relleno. Si el perfil ya tiene un validador, se conserva y el común lo envuelve (`wrapped_validator`). El ejemplo correcto sale de `examples/` o de los casos ya registrados del perfil; nunca se inventa.
+
+## 3. Recetas
+
+**Crear un perfil:** escribir la definición, ejecutar `create`, corregir lo que informe y entregar la carpeta a `CREACION_PERFIL_LF`.
+
+**Llevar una mejora a todos:** si es parte del paquete común, cambiar `kit/`; si toca archivos propios, preparar un `--patch`. Ejecutar `fleet`, revisar los `LISTO`, y con el OK del dueño ejecutar `--apply`. Repetir el mismo comando con el mismo `--out` retoma lo pendiente.
+
+## 4. Límites
+
+- El motor no decide el contenido profesional: eso llega en la definición.
+- La creación oficial conserva sus pasos gobernados y la formalización en base de datos. Unirlos a este motor es R07 del [plan](../PLAN_MAESTRO.md).
+- El Actualizador publica un perfil solo si la medición muestra un hueco. Un `--patch` sobre un perfil que ya está al día queda preparado, pero el Actualizador no lo acepta sin ese motivo.
+- Los perfiles con creación integral necesitan renovar su formalización después de actualizarse.
+- El recorrido se ejecuta cuando se pide; no hay una tarea programada.
+
+## 5. Historial
+
+| Versión | Cambio |
+|---|---|
+| 1 | Primera versión: `create` y `fleet` |

@@ -1,0 +1,15 @@
+{
+  "solution_ref": "lf-motor-de-perfiles-v1",
+  "paths": {
+    "scripts/lf_profile_pack.py": "RUNTIME_TESTING",
+    "skills/profile_creator/SKILL.md": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/evals/test_profile_pack_engine.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/kit.json": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/runtime_output.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/tests/definition_example.json": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/validate_pack.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/validators/validate_candidate_depth.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-motor-de-perfiles-v1.json": "CHANGESET_MANIFEST",
+    "skills/profile_creator/validators/validate_pack.py": "TRANSVERSAL_ASSETS"
+  }
+}
