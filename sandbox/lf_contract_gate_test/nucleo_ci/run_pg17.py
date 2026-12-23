@@ -1160,6 +1160,11 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                 module_setup, module_cases = (HERE / "saly_module_context_pg17.sql").read_text().split("-- CANDIDATE")
                 ad_setup, ad_cases = (HERE / "saly_ad_piece_context_pg17.sql").read_text().split("-- CANDIDATE")
                 setup, cases = (HERE / "profile_typed_context_pg17.sql").read_text().split("-- CANDIDATE")
+                cases, real_source_cases = cases.split("-- Real-source stage integration:")
+                source_bytes = (ROOT / "docs/harness/consumo/saly_admin_empresas_corporaciones.md").read_bytes()
+                assert hashlib.sha256(source_bytes).hexdigest() == "dfde869f509e55b74d137aa1a0286e3e516a67ad1d31902aef5e84fed3d4ea7e"
+                assert hashlib.sha1(b"blob " + str(len(source_bytes)).encode() + b"\x00" + source_bytes).hexdigest() == "c7b501a48fce95110d870e6b1ee4b27d15e18a0f"
+
                 # Only incorrect foreign-kind routing expectations change. All old positive and
                 # negative cases still run, including receipts, budget and source drift.
                 old_expectation = "->>'status' IS DISTINCT FROM 'LF'"
@@ -1226,6 +1231,8 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                               THEN RAISE EXCEPTION 'PROFILE_PROGRESSIVE_CONCURRENCY_FAIL'; END IF;
                             END $race$;""", database=db)
                             print("PROFILE_PROGRESSIVE_CONTEXT_PG17_PASS 6/6 (same-stage cursor port; concurrent first-use/retry)", flush=True)
+                            psql(name, "-- Real-source stage integration:" + real_source_cases, database=db)
+                            print("PROFILE_CONTEXT_REAL_SOURCE_STAGE_PG17_PASS", flush=True)
                         print(f"PROFILE_TYPED_CONTEXT_PG17_PASS {label}", flush=True)
                     finally:
                         psql(name, f"DROP DATABASE {db}")

@@ -207,7 +207,7 @@ BEGIN
 END
 $material_bind$;
 REVOKE ALL ON FUNCTION private.lf_profile_context_material_bind_v1(text,text,jsonb,jsonb,jsonb) FROM PUBLIC;
-CREATE OR REPLACE FUNCTION public.lf_profile_execution_channel_context_v1(p_execution_id text, p_base_context jsonb, p_handoff jsonb)
+CREATE FUNCTION private.lf_profile_stage_channel_context_v1(p_execution_id text, p_base_context jsonb, p_handoff jsonb, p_step_id text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -245,9 +245,47 @@ DECLARE
   v_event_id bigint;
   v_budget_event_id bigint;
   v_digest text;
+  v_stage_receipt jsonb;
+  v_stage_capsule jsonb;
 BEGIN
-  IF p_handoff->>'channel' IS DISTINCT FROM 'PRODUCTO'
-     OR (p_handoff->>'business'='LF' AND v_kind='PANTALLA') THEN
+  IF p_step_id IS DISTINCT FROM 'context_admission' THEN
+    -- Later trusted stage consumers must use the current cursor, not a guessed step.
+    -- The initial clean receipt is the authority for the cumulative context budget.
+    PERFORM 1 FROM public.lf_operation_execution e
+      WHERE e.execution_id=p_execution_id AND e.status='IN_PROGRESS'
+        AND e.operation_code='EJECUCION_PERFIL_LF'
+        AND e.manifest->'router_profile_handoff'=p_handoff
+        AND e.manifest @> '{"no_write":true,"read_only":true,"governed_repair_write":false}'::jsonb
+        AND (e.lease_owner IS NULL OR e.lease_expires_at<=now()) FOR NO KEY UPDATE;
+    IF NOT FOUND OR p_step_id IS NULL
+       OR private.lf_execution_cursor_v1(p_execution_id)->>'next_step' IS DISTINCT FROM p_step_id
+       OR NOT EXISTS (SELECT FROM public.lf_operation_execution_steps st
+          WHERE st.execution_id=p_execution_id AND st.step_id='input_validate'
+            AND private.lf_step_is_clean_v1('EJECUCION_PERFIL_LF',st.step_id,st.status))
+    THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','BLOCK_ACTIVE_STAGE_OR_SCOPE','server_validated',false,
+      'action','Recover the current required stage, clean scope and execution fence.'); END IF;
+    SELECT st.evidence_payload,ev.payload->'context_receipt'
+      INTO v_stage_receipt,v_stage_capsule
+      FROM public.lf_operation_execution_steps st JOIN public.lf_eventos ev
+        ON ev.id::text=st.evidence_payload->>'context_event_id'
+       AND ev.created_by_execution_id=st.execution_id
+       AND ev.payload->>'execution_id'=st.execution_id
+      WHERE st.execution_id=p_execution_id AND st.step_id='context_admission'
+        AND private.lf_step_is_clean_v1('EJECUCION_PERFIL_LF',st.step_id,st.status)
+        AND st.evidence_payload->>'context_receipt_ref'='supabase://public.lf_eventos/'||ev.id::text||'#context_receipt'
+        AND st.evidence_payload->>'context_receipt_digest'='sha256:'||encode(extensions.digest(convert_to((ev.payload->'context_receipt')::text,'UTF8'),'sha256'),'hex');
+    IF NOT FOUND OR jsonb_typeof(v_stage_capsule) IS DISTINCT FROM 'object'
+       OR v_stage_receipt->>'soft_limit_tokens' !~ '^[0-9]+$'
+       OR v_stage_receipt->>'hard_limit_tokens' !~ '^[0-9]+$'
+       OR v_stage_receipt->>'soft_limit_tokens' IS NULL OR v_stage_receipt->>'hard_limit_tokens' IS NULL
+       OR (v_stage_receipt->>'soft_limit_tokens')::bigint>(v_stage_receipt->>'hard_limit_tokens')::bigint
+    THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','BLOCK_STAGE_CONTEXT_RECEIPT_INVALID','server_validated',false,
+      'action','Recover the same execution canonical context receipt and budget.'); END IF;
+    -- Use the stored capsule, never caller-provided material or a larger budget.
+    p_base_context:=v_stage_receipt||jsonb_build_object('context_capsule',v_stage_capsule);
+  END IF;
+  IF p_step_id='context_admission' AND (p_handoff->>'channel' IS DISTINCT FROM 'PRODUCTO'
+     OR (p_handoff->>'business'='LF' AND v_kind='PANTALLA')) THEN
     RETURN public.lf_profile_execution_channel_context_lf_v1(p_execution_id,p_base_context,p_handoff);
   END IF;
 
@@ -345,6 +383,10 @@ BEGIN
         'action','Recover qualified exact pinned source readback before retrying.');
     END IF;
     END LOOP;
+  END IF;
+  IF v_pc IS NULL AND p_step_id IS DISTINCT FROM 'context_admission' THEN
+    RETURN jsonb_build_object('status','BLOCKED','blocking_code','BLOCK_STAGE_CONTEXT_SOURCE_NOT_RESOLVED',
+      'server_validated',false,'action','Recover an exact qualified context source for the current stage; do not replay an earlier stage.');
   END IF;
   IF v_pc IS NULL THEN
   -- Never treat an unsupported subject or another business as an LF screen.
@@ -474,6 +516,10 @@ BEGIN
       'channel','PRODUCTO','screen_selection_receipt_sha256',null,
       'source',v_pc->>'source','product_context',v_pc));
 
+  IF p_step_id IS DISTINCT FROM 'context_admission' THEN
+    v_capsule:=v_stage_capsule||jsonb_build_object('stage_context',jsonb_build_object(
+      'step_id',p_step_id,'channel_context',jsonb_build_object('channel',p_handoff->>'channel','source',v_pc->>'source','source_context',v_pc)));
+  END IF;
   v_bytes:=octet_length(v_capsule::text);
   v_tokens:=ceil(v_bytes/4.0)::bigint;
   v_soft:=coalesce((p_base_context->>'soft_limit_tokens')::bigint,1500);
@@ -489,7 +535,7 @@ BEGIN
 
   -- The candidate is not a binding until the same source has passed scope and budget.
   IF v_late THEN
-    v_bind:=private.lf_profile_context_material_bind_v1(p_execution_id,'context_admission',p_handoff,
+    v_bind:=private.lf_profile_context_material_bind_v1(p_execution_id,p_step_id,p_handoff,
       v_query,v_match->'record');
     IF v_bind->>'ready' IS DISTINCT FROM 'true' THEN
       RETURN jsonb_build_object('status','BLOCKED','blocking_code','BLOCK_PRODUCT_CHANNEL_CONTEXT_NOT_RESOLVED',
@@ -505,7 +551,7 @@ BEGIN
       'producer','lf_profile_execution_channel_context_v1',
       'purpose','Hydrate bounded channel-specific Product context for governed profile execution.',
       'occurred_at',clock_timestamp(),'execution_id',p_execution_id,'acceptance_declared',false,
-      'channel','PRODUCTO','base_context_receipt_ref',p_base_context->>'context_receipt_ref',
+      'channel',p_handoff->>'channel','context_stage_id',p_step_id,'base_context_receipt_ref',p_base_context->>'context_receipt_ref',
       'context_receipt',v_capsule),
     'DB_FUNCTION',p_execution_id)
   RETURNING id INTO v_event_id;
@@ -519,19 +565,114 @@ BEGIN
 
   v_digest:='sha256:'||encode(extensions.digest(convert_to(v_capsule::text,'UTF8'),'sha256'),'hex');
   RETURN p_base_context||jsonb_build_object(
-    'status','READY','blocking_code',null,'server_validated',true,'channel','PRODUCTO',
+    'status','READY','blocking_code',null,'server_validated',true,'channel',p_handoff->>'channel',
     'channel_context_mode','HYDRATED_BY_EXECUTION','context_event_id',v_event_id,
     'context_budget_event_id',v_budget_event_id,
     'context_receipt_ref','supabase://public.lf_eventos/'||v_event_id::text||'#context_receipt',
     'context_receipt_digest',v_digest,'context_budget_status',v_status,
     'context_capsule_estimated_tokens',v_tokens,'context_capsule_bytes',v_bytes,
-    'context_capsule',v_capsule);
+    'context_capsule',v_capsule)||CASE WHEN p_step_id IS DISTINCT FROM 'context_admission' THEN jsonb_build_object('context_stage_id',p_step_id) ELSE '{}'::jsonb END;
 END
 $function$;
+ 
+REVOKE ALL ON FUNCTION private.lf_profile_stage_channel_context_v1(text,jsonb,jsonb,text) FROM PUBLIC;
+CREATE OR REPLACE FUNCTION public.lf_profile_execution_channel_context_v1(p_execution_id text, p_base_context jsonb, p_handoff jsonb)
+ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+ SET search_path TO 'pg_catalog','public','private'
+AS $compat_context$
+BEGIN
+  RETURN private.lf_profile_stage_channel_context_v1(p_execution_id,p_base_context,p_handoff,'context_admission');
+END
+$compat_context$;
+-- Existing trusted service RPC, explicit stage overload. No new route, no caller-supplied
+-- source or effective budget. A stage consumer opts in only when it requires material.
+CREATE FUNCTION public.lf_profile_execution_channel_context_v1(p_execution_id text,p_base_context jsonb,p_handoff jsonb,p_step_id text)
+ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+ SET search_path TO 'pg_catalog','public','private'
+AS $stage_context$
+BEGIN
+  IF p_step_id IS NULL OR p_step_id='context_admission' THEN
+    RETURN jsonb_build_object('status','BLOCKED','blocking_code','BLOCK_STAGE_CONTEXT_SCOPE','server_validated',false,
+      'action','Use the existing initial admission route or identify the current later stage.');
+  END IF;
+  RETURN private.lf_profile_stage_channel_context_v1(p_execution_id,p_base_context,p_handoff,p_step_id);
+END
+$stage_context$;
+REVOKE ALL ON FUNCTION public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb,text) FROM PUBLIC,anon,authenticated,supabase_read_only_user;
+GRANT EXECUTE ON FUNCTION public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb,text) TO service_role;
+
+
+-- Register a real documentary offer at an immutable repository source. Installation only.
+-- The existing qualification + CURRENT promotion are separate Train steps; never
+-- make a source discoverable before the exact qualification receipt exists.
+DO $register_context_source$
+DECLARE
+  train text; n integer; manifest_data jsonb; revision text;
+  code constant text:='PROFILE_CONTEXT_SOURCE_SALY_ADMIN_DOCUMENT';
+  source_ref constant text:='github://cristhianlujan/claude-persona-lf-patch@fa108cacd7a0dca411e46e28fff9f680b84a331e/docs/harness/consumo/saly_admin_empresas_corporaciones.md';
+  signature constant text:='f47adb96ac46202894c6d522eb4ad9927d4150ad18f9cbf33396bc7c69181940';
+  payload constant jsonb:=$payload${"entries":[{"business":"SALY","context":{"boundaries":["La ficha creativa simulada no acredita convenio operativo.","La fuente operativa y los campos obligatorios siguen sin acreditar.","No hay alta ni publicación de reglas."],"module_ref":"ADMIN_EMPRESAS","scope":"Distinguir identidad de empresa y pertenencia corporativa; no deducir permisos de la pertenencia.","section_refs":["Qué se verificó","Recorrido propuesto para revisión","Casos de aceptación propuestos","Decisiones y ciclo de vida"],"source_ref":"github://cristhianlujan/claude-persona-lf-patch@fa108cacd7a0dca411e46e28fff9f680b84a331e/docs/harness/consumo/saly_admin_empresas_corporaciones.md","source_status":"DOCUMENTARY_PROPOSAL_ONLY","title":"SALY · Administración · Empresas y corporaciones"},"scope_mode":"OBJECT","subject_ref":"docs/harness/consumo/saly_admin_empresas_corporaciones.md","target_hint":"docs/harness/consumo/saly_admin_empresas_corporaciones.md","target_type":"DOCUMENT"}],"schema_version":"LF_PROFILE_CONTEXT_SOURCE_V1"}$payload$::jsonb;
+BEGIN
+  SELECT count(*),min(e.execution_id) INTO n,train FROM public.lf_operation_execution e
+  WHERE e.operation_code='ACTUALIZACION_DB_LF' AND e.target_type='MIGRATION' AND e.status='IN_PROGRESS'
+    AND e.target_repo='cristhianlujan/claude-persona-lf-patch'
+    AND e.target_code ~ '^[0-9]{14}_lf_profile_typed_context_v1$'
+    AND e.target_path='supabase/migrations/'||e.target_code||'.sql'
+    AND e.manifest->>'producer'='lf-migration-merge-train'
+    AND e.execution_id=concat('EXEC-DB-TRAIN-PR',e.manifest->>'pr','-',left(e.target_code,14),'-R',e.manifest->>'train_run_id');
+  IF n<>1 OR public.lf_router_downstream_authority_validate_v1(train)->>'code' IS DISTINCT FROM 'ROUTER_DOWNSTREAM_AUTHORITY_VALID'
+  THEN RAISE EXCEPTION 'PROFILE_CONTEXT_SOURCE_INSTALL_TRAIN_REQUIRED'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(code,0));
+  IF EXISTS(SELECT FROM public.lf_capability_registry WHERE capability_code=code)
+     OR EXISTS(SELECT FROM public.lf_capability_current WHERE capability_code=code)
+  THEN RAISE EXCEPTION 'PROFILE_CONTEXT_SOURCE_ALREADY_REGISTERED' USING HINT='Resolve the exact source revision and qualification; do not overwrite it.'; END IF;
+  manifest_data:=jsonb_build_object(
+    'schema_version','LF_CAPABILITY_MANIFEST_V1','capability_code',code,'version','1.0.0',
+    'contract',jsonb_build_object('authority','READ_ONLY_DOCUMENTARY_PROPOSAL_NO_EFFECT','context_material',jsonb_build_object(
+      'schema_version','LF_CAPABILITY_INTERFACE_MATERIAL_V1','payload_member','payload',
+      'interface_code','LF_PROFILE_CONTEXT_SOURCE_V1','contract_sha256',signature,
+      'material_digest_basis','SORTED_COMPACT_UTF8_JSON_V1','material_sha256','15df852ca443a9619ce055a102ca176699504ca6e806ba731d543ef08da235fa',
+      'material_jsonb_sha256',private.lf_component_digest_v1(payload),
+      'source',jsonb_build_object('ref',source_ref,'git_blob_sha','c7b501a48fce95110d870e6b1ee4b27d15e18a0f',
+        'source_sha256','dfde869f509e55b74d137aa1a0286e3e516a67ad1d31902aef5e84fed3d4ea7e'),'payload',payload)),
+    'delivery',jsonb_build_object('mode','IMMUTABLE_DATA_ONLY','source_ref',source_ref,'effect_authority',false),
+    'installation',jsonb_build_object('state','INSTALLATION_HOLD','qualification_required',true),
+    'dependencies',jsonb_build_object('capabilities','[]'::jsonb,'governance','[]'::jsonb),
+    'compatibility',jsonb_build_object('provided_interfaces',jsonb_build_array(jsonb_build_object(
+      'interface_code','LF_PROFILE_CONTEXT_SOURCE_V1','contract_sha256',signature,
+      'consumer_scopes',jsonb_build_array('OPERATION/EJECUCION_PERFIL_LF'))),
+      'interface_discovery',jsonb_build_array(jsonb_build_object('interface_code','LF_PROFILE_CONTEXT_SOURCE_V1',
+      'contract_sha256',signature,'material_key','context_material','material_type','CONTEXT_SOURCE',
+      'purpose_codes',jsonb_build_array('HYDRATE_PROFILE_CONTEXT'),'compatibility',jsonb_build_object(
+        'schema_code','LF_PROFILE_CONTEXT_SOURCE_V1','schema_sha256',signature,'payload_member','payload')))),
+    'migration',jsonb_build_object('mode','ADDITIVE_NO_EXISTING_BINDING_CHANGE'),
+    'rollback',jsonb_build_object('rule','DO_NOT_ACTIVATE_UNQUALIFIED; RETAIN_IMMUTABLE_REVISION_AND_EXISTING_PINS'),
+    'usage',jsonb_build_object('source_ref',source_ref,'consumer','QUALIFIED_CONTEXT_SOURCE_INTERFACE'),
+    'currentness',jsonb_build_object('mode','EXACT_MANIFEST_QUALIFICATION_AND_PINNED_READBACK'));
+  revision:=private.lf_component_digest_v1(manifest_data);
+  INSERT INTO public.lf_capability_registry(capability_code,capability_name,capability_kind,owner_scope,status,description,
+    created_by_execution_id,updated_by_execution_id,entry_guard_required)
+  VALUES(code,'SALY Administration documentary proposal context','TRANSVERSAL','LF_GOVERNANCE','ACTIVE',
+    'Immutable read-only proposal material; not an operational company register or rule authority.',train,train,false);
+  INSERT INTO public.lf_capability_version_registry(capability_code,version,version_major,version_minor,version_patch,release_state,
+    manifest,manifest_sha256,source_ref,docs_ref,validator_ref,created_by_execution_id)
+  VALUES(code,'1.0.0',1,0,0,'RELEASED',manifest_data,revision,source_ref,source_ref,
+    'sandbox/lf_contract_gate_test/nucleo_ci/profile_typed_context_pg17.sql',train);
+  IF NOT EXISTS(SELECT FROM public.lf_capability_version_registry v
+      WHERE v.capability_code=code AND v.version='1.0.0' AND v.manifest_sha256=revision AND v.manifest=manifest_data)
+     OR EXISTS(SELECT FROM public.lf_capability_current WHERE capability_code=code)
+  THEN RAISE EXCEPTION 'PROFILE_CONTEXT_SOURCE_INSTALL_READBACK_INVALID'; END IF;
+  RAISE NOTICE 'PROFILE_CONTEXT_REAL_SOURCE_REGISTERED_HOLD % %',code,revision;
+END $register_context_source$;
+
 DO $readback$
 BEGIN
+  IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc WHERE oid='public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb,text)'::regprocedure)
+      IS DISTINCT FROM '15139c52a14a93083096ac618b15c08b08b100a42725b7844e5967eec79e1dee' THEN RAISE EXCEPTION 'PROFILE_CONTEXT_BIND_READBACK_MISMATCH:public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb,text)'; END IF;
+  IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc WHERE oid='private.lf_profile_stage_channel_context_v1(text,jsonb,jsonb,text)'::regprocedure)
+      IS DISTINCT FROM 'edfa945f4477d9ab7a6de7d858bd2071efbae840ecad6fc46cabeca24859eb37' THEN RAISE EXCEPTION 'PROFILE_CONTEXT_BIND_READBACK_MISMATCH:private.lf_profile_stage_channel_context_v1(text,jsonb,jsonb,text)'; END IF;
   IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc WHERE oid='public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb)'::regprocedure)
-      IS DISTINCT FROM 'ce3126e32d18eeec07fa10ac0c6417d090d6c171277e6e4900ce93c03e1e434d' THEN RAISE EXCEPTION 'PROFILE_CONTEXT_BIND_READBACK_MISMATCH:public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb)'; END IF;
+      IS DISTINCT FROM '0de5203845a61b11fc63576a04e718082b7c0b294bcc167cd3bc6c356e51d4f0' THEN RAISE EXCEPTION 'PROFILE_CONTEXT_BIND_READBACK_MISMATCH:public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb)'; END IF;
   IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc WHERE oid='private.lf_profile_context_material_authorize_v1(text,text,jsonb,jsonb,jsonb)'::regprocedure)
       IS DISTINCT FROM 'b27a1f004fdb42522c62b3bc895c937b74157c2f26fb8da5d5ab081145627478' THEN RAISE EXCEPTION 'PROFILE_CONTEXT_BIND_READBACK_MISMATCH:private.lf_profile_context_material_authorize_v1(text,text,jsonb,jsonb,jsonb)'; END IF;
   IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc WHERE oid='private.fn_lf_capability_bind_core_v1(text,text,text,text,jsonb)'::regprocedure)
