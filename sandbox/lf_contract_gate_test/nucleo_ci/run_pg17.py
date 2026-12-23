@@ -39,6 +39,16 @@ TESTS.update({
 })
 FIRST = "20261120215000_lf_nucleo_familias_v1.sql"
 
+# lf_ops comparte motor con saly: solo pueden cambiar las piezas del control, apagado allí. plataforma, ninguna.
+OTHER_BUSINESS_SQL = """SELECT md5(string_agg(x, '|' ORDER BY x)) FROM (
+ SELECT p.oid::regprocedure::text||md5(p.prosrc) x FROM pg_proc p WHERE p.pronamespace IN ('lf_ops'::regnamespace,'plataforma'::regnamespace)
+  AND NOT (p.pronamespace='lf_ops'::regnamespace AND p.proname IN ('nucleo_juicio_registrar_v1','nucleo_regla_evaluar_v1','nucleo_version_publicar_v1','nucleo_autotest_datos_v1',
+   'nucleo_perfil_obligatorio_v1','nucleo_aprobacion_perfil_fallas_v1','nucleo_aprobada_por_perfil_v1','nucleo_vigentes_sin_perfil_v1'))
+ UNION ALL SELECT table_schema||table_name||column_name||data_type FROM information_schema.columns WHERE table_schema IN ('lf_ops','plataforma')
+  AND NOT (table_schema='lf_ops' AND table_name='nucleo_juicios' AND column_name IN ('perfil_aprobador','perfil_ejecucion'))
+ UNION ALL SELECT v::text FROM lf_ops.nucleo_regla_versiones v UNION ALL SELECT v::text FROM plataforma.nucleo_regla_versiones v
+ UNION ALL SELECT (to_jsonb(v)-'perfil_aprobador'-'perfil_ejecucion')::text FROM lf_ops.nucleo_juicios v UNION ALL SELECT v::text FROM plataforma.nucleo_juicios v) q;"""
+
 def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
 
@@ -2090,6 +2100,8 @@ INSERT INTO transversal.decision_log VALUES
                 d07_learning_replayed = True
                 print("D07_LEARNING_MIGRATION_REPLAY_PASS exact_source=true isolated_clone=true",flush=True)
                 continue
+            if path.name.endswith("_lf_nucleo_saly_aprobacion_perfil_v1.sql"):
+                before_perfil = psql(name, OTHER_BUSINESS_SQL).stdout.strip()
             replay,recovery = replay_governed_migration(
                 name,path,migration_sql,admitted=admitted_recovery)
             if replay.returncode:
@@ -2097,6 +2109,16 @@ INSERT INTO transversal.decision_log VALUES
                 # The admitted port owns continuation and independent revalidation.
                 replay.check_returncode()
             r2_event = path.name.endswith("_lf_nucleo_business_event_v1.sql")
+            if path.name.endswith("_lf_nucleo_saly_aprobacion_perfil_v1.sql"):
+                source = (ROOT / "supabase/tests/lf_nucleo_saly_aprobacion_perfil_pg17.sql").read_text(encoding="utf-8")
+                probe = psql(name, source.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(60), 1), check=False)
+                print(probe.stdout + probe.stderr, flush=True)
+                if probe.returncode or "AP PASS" not in probe.stderr:
+                    raise RuntimeError("NUCLEO_APROBACION_PERFIL_PG17: corregir el caso indicado y repetir la prueba")
+                others = psql(name, OTHER_BUSINESS_SQL).stdout.strip()
+                if others != before_perfil:
+                    raise RuntimeError("NUCLEO_APROBACION_PERFIL_REGRESION: lf_ops o plataforma cambiaron")
+                print("NUCLEO_APROBACION_PERFIL_PG17 PASS lf_ops=igual plataforma=igual", flush=True)
             if r2_business or r2_event:
                 legacy = (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text()
                 old = psql(name, legacy.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(), 1))
