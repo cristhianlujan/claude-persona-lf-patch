@@ -1,0 +1,70 @@
+{
+  "case_id": "QP_INTAKE_ANALYSIS_002",
+  "upstream_worker": "profiles/process_architect",
+  "upstream_output": {
+    "status": "READY_FOR_REVIEW",
+    "business": "SALY",
+    "evidence_map": [
+      {
+        "source_ref": "fixtures/happy_path/input.json#/facts/RULE",
+        "supports": [
+          "process.decisions",
+          "process.transitions",
+          "scenarios"
+        ]
+      },
+      {
+        "source_ref": "fixtures/happy_path/input.json#/facts/CHANGE",
+        "supports": [
+          "process.as_is",
+          "process.reversal_plan"
+        ]
+      },
+      {
+        "source_ref": "fixtures/happy_path/input.json#/facts/METRIC",
+        "supports": [
+          "process.metrics",
+          "scenarios"
+        ]
+      }
+    ],
+    "process": {}
+  },
+  "worker_contract_ref": "profiles/process_architect/contracts/main_contract.md",
+  "expected_output_format": "PROCESS_ANALYSIS",
+  "acceptance_criteria": [
+    "the analysis is delivered in full"
+  ],
+  "blocking_criteria": [
+    "the analysis is only announced"
+  ],
+  "case_context": "Analysis profile to Quality Pack continuity eval",
+  "lf_governance_constraints": [
+    "read only"
+  ],
+  "declared_worker_score": null,
+  "declared_worker_evidence": [
+    {
+      "source_ref": "fixtures/happy_path/input.json#/facts/RULE",
+      "supports": [
+        "process.decisions",
+        "process.transitions",
+        "scenarios"
+      ]
+    },
+    {
+      "source_ref": "fixtures/happy_path/input.json#/facts/CHANGE",
+      "supports": [
+        "process.as_is",
+        "process.reversal_plan"
+      ]
+    },
+    {
+      "source_ref": "fixtures/happy_path/input.json#/facts/METRIC",
+      "supports": [
+        "process.metrics",
+        "scenarios"
+      ]
+    }
+  ]
+}
