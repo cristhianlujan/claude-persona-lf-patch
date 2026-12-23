@@ -1,6 +1,6 @@
 # Motor de perfiles
 
-- **Versión:** 1 · 23/12/2026 · Código: `scripts/lf_profile_pack.py` y `skills/profile_creator/kit/`.
+- **Versión:** 2 · 23/12/2026 · Código: `scripts/lf_profile_pack.py` y `skills/profile_creator/kit/`.
 - **Para quién es:** el Creador, que necesita un paquete completo desde una definición; y el Actualizador, que necesita llevar una mejora común a todos los perfiles.
 - **Flujo:** definición → `create` → creación gobernada. Mejora común → `fleet` → revisión → `fleet --apply` → Actualizador gobernado, un perfil a la vez.
 - **Permisos:** `create` y `fleet` solo leen el repositorio y escriben en `--out`. `--apply` usa los permisos de `scripts/lf_profile_update_run.py` y no agrega ninguno.
@@ -25,7 +25,9 @@
 | `inputs`, `workflow`, `decision_rules` | Qué recibe, cómo trabaja y cómo decide |
 | `failure` | Qué hacer si falta información, si hay que corregir o si se debe bloquear |
 | `fields` | Campos propios del resultado, con su esquema |
-| `output_rules` (opcional) | Reglas sobre el resultado: `nonempty`, `empty`, `in`, `subset_of`, `unique` |
+| `sections` (opcional) | Secciones propias de `SKILL.md`: título y texto |
+| `output_rules` (opcional) | Reglas sobre el resultado: `nonempty`, `empty`, `in`, `subset_of`, `disjoint_from`, `unique`. `each` la aplica a cada elemento; `when` acepta una o varias condiciones; `other_when` filtra la lista comparada |
+| `operation` | Con qué nace para operar: `channels`, `entry_policy` (`DIRECT` o `DERIVATION_ONLY`), `responsibilities` y `skills` propias |
 | `judge_checks`, `research` | Qué revisa la evaluación y qué fuentes sostienen el método |
 | `cases` | Casos correctos e incorrectos, con entrada, resultado y comprobación |
 
@@ -38,6 +40,30 @@ Los campos comunes (`status`, `business`, `evidence_map`, `missing_inputs`, `ris
 | `PAQUETE_COMPLETO` | 15 de 15 en el estándar del Actualizador, sin faltas de profundidad y con sus casos aprobados | Seguir con `CREACION_PERFIL_LF` usando esa carpeta |
 | `FALTAN_DATOS` | `missing` lista todo lo que falta, de una sola vez. No se escribe nada | Completar la definición |
 | `PAQUETE_CON_FALLAS` | `failed_dimensions`, `depth` o `local` dicen qué falló | Corregir la definición y repetir |
+
+La respuesta incluye `birth`: el checklist de nacimiento, con lo que falta fuera del paquete.
+
+### `birth [--rows filas.json]`
+
+Checklist de nacimiento. Sin argumentos muestra una sola consulta de lectura; con sus filas dice, por cada perfil, qué cumple y qué falta. No escribe nada.
+
+La lista es un dato: [`kit/birth/perfil.json`](../../../skills/profile_creator/kit/birth/perfil.json). Cada tipo de activo lleva su propia receta en esa carpeta; hoy solo existe la de perfiles.
+
+| Punto | Qué comprueba | Quién lo resuelve |
+|---|---|---|
+| Archivos completos | 15 de 15 en el estándar | `create` |
+| Registrado con su carpeta | Ficha activa con la ruta de sus archivos | Formalización |
+| Visible en el inventario | Aparece en el inventario y en la búsqueda | Formalización |
+| Índice vigente | Su descripción está en el índice del Router | Formalización |
+| Se encuentra por significado | Dice para qué sirve, cuándo usarlo y cuándo no | Formalización |
+| Canal de entrada | Canales y entrada directa o por derivación | Formalización |
+| Skills y métodos comunes | Puede elegirlos en todos sus canales | Completar nacimiento |
+| Skills propias listas | Las declaradas están asignadas y listas | Completar nacimiento |
+| Responsabilidad asignada | Otros perfiles le entregan trabajo sin conocer su nombre | Completar nacimiento |
+| Solo lectura salvo decisión | Sin permiso de escritura, o con una decisión registrada | Decisión del dueño |
+| Prueba con un caso real | Una ejecución oficial terminada | Correr el perfil |
+
+Lo que no se comprobó cuenta como pendiente. Si el paquete declara un canal, una skill o una responsabilidad que la base no tiene, el punto queda pendiente. Para agregar un punto se edita la receta, no el código.
 
 ### `fleet --out <carpeta> [--registry filas.json] [--patch a.patch …] [--only slug …] [--apply]`
 
@@ -97,3 +123,4 @@ Presupuesto, clases de campos, regla de mantenimiento, validador para CI, casos 
 | Versión | Cambio |
 |---|---|
 | 1 | Primera versión: `create` y `fleet` |
+| 2 | `birth` y `operation`: checklist de nacimiento. `sections`, reglas por elemento (`each`, `when` múltiple, `disjoint_from`, `other_when`) y evidencia con negocio, estado y cita |

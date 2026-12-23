@@ -2,6 +2,7 @@
 """Motor común de perfiles: crea paquetes completos y recorre todos los existentes.
 
   create  definición (JSON) -> paquete completo, medido con el estándar del Actualizador.
+  birth   checklist de nacimiento: consulta de lectura y, con sus filas, qué le falta a cada activo.
   fleet   mide todos los perfiles de profiles/, prepara la reparación común de cada uno y dice qué
           falta donde hace falta una decisión. Con --apply entrega cada candidato, uno por uno, a
           scripts/lf_profile_update_run.py, que conserva todos sus controles.
@@ -103,7 +104,17 @@ def partition(schema, classes, default):
 # ---------------------------------------------------------------- crear
 NEEDS = {"profile_code": str, "slug": str, "title": str, "purpose": str, "activation": str, "do_not_activate": str,
          "role": str, "business": list, "inputs": list, "workflow": list, "decision_rules": list, "failure": dict,
-         "fields": dict, "judge_checks": list, "research": list, "cases": list}
+         "fields": dict, "judge_checks": list, "research": list, "cases": list, "operation": dict}
+
+
+def operation_errors(operation):
+    """Lo que el perfil necesita para operar desde que nace; la base de datos lo aplica después."""
+    errors = [f"FALTA:operation.{f}" for f in ("channels", "responsibilities") if not operation.get(f)]
+    if operation.get("entry_policy") not in ("DIRECT", "DERIVATION_ONLY"):
+        errors.append("INVALIDO:operation.entry_policy (DIRECT o DERIVATION_ONLY)")
+    if not isinstance(operation.get("skills"), list):
+        errors.append("FALTA:operation.skills (lista; vacía si solo usa las comunes)")
+    return errors
 
 
 def definition_errors(d):
@@ -118,7 +129,10 @@ def definition_errors(d):
         errors.append("INVALIDO:profile_code")
     if not re.fullmatch(r"[a-z0-9][a-z0-9_]{1,63}", d["slug"]):
         errors.append("INVALIDO:slug")
+    errors += operation_errors(d["operation"])
     errors += [f"CAMPO_COMUN_REDEFINIDO:{f}" for f in d["fields"] if f in k["common_fields"]]
+    if any(not isinstance(t, str) or not t.strip() for t in d.get("sections", {}).values()):
+        errors.append("INVALIDO:sections (título y texto)")
     errors += [f"CAMPO_SIN_ESQUEMA:{f}" for f, v in d["fields"].items() if not isinstance(v, dict) or not isinstance(v.get("schema"), dict)]
     errors += [f"FALTA:failure.{s}" for s in k["statuses"][2:] if not d["failure"].get(s)]
     errors += [f"FALTA:research[{i}].{f}" for i, r in enumerate(d["research"]) for f in ("source", "finding", "rule") if not r.get(f)]
@@ -176,7 +190,7 @@ def build(d):
     sections = {
         "Purpose": d["purpose"], "Activation triggers": d["activation"], "Do not activate when": d["do_not_activate"],
         "Role and ownership": d["role"], "Required inputs": bullets(d["inputs"]), "Workflow": numbered(d["workflow"]),
-        "Business context": k["business_context"], "Decision rules": bullets(d["decision_rules"]),
+        "Business context": k["business_context"], "Decision rules": bullets(d["decision_rules"]), **d.get("sections", {}),
         "Outputs": "Objeto conforme a `schemas/output.schema.json`.\n\n" + bullets(
             f"`{f}`: {v.get('description', 'campo común del estándar')}" for f, v in fields.items()) + "\n\n" + k["handoff_rule"],
         "Failure behavior": failure, "Authority limits": " ".join([k["authority"], d.get("limits", "")]).strip()}
@@ -242,6 +256,7 @@ def build(d):
         "runtime_schema": {"default": "schemas/output.schema.json", "output_modes": {}},
         "canonical_validator": {"path": "validators/runtime_output.py", "callable": "validate", "transport": "STDIN_JSON"},
         "semantic_utility": {"path": "validators/runtime_output.py", "callable": "evaluate"}, "governance": k["governance"],
+        "operation": d["operation"],
         "model_context": {"full_source_to_model": False, "required_source_refs": [f"profiles/{slug}/SKILL.md"], "allow_additional_sources": True,
                           "source_projection": {"mode": "MARKDOWN_SECTIONS", "include_sections": list(sections), "max_chars": max(10000, len(files["SKILL.md"]) + 1000)}},
         "execution_partition": partition(schema, {f: v["class"] for f, v in fields.items() if v.get("class")}, k["field_class_default"]),
@@ -278,7 +293,47 @@ def create(definition, out):
     return {"status": "PAQUETE_COMPLETO" if ok else "PAQUETE_CON_FALLAS", "profile_code": definition["profile_code"], "path": str(out),
             "files": len(files), "standard": f"{result['score']}/{result['required']}", "failed_dimensions": failed(result),
             "depth": depth, "local": json.loads(local.stdout or "{}").get("errors", [local.stderr[-300:]]),
-            "pending": ["Revisión semántica del contenido", "Creación gobernada CREACION_PERFIL_LF"]}
+            "pending": ["Revisión semántica del contenido", "Creación gobernada CREACION_PERFIL_LF"],
+            "birth": birth_row(recipe("perfil"), {"code": definition["profile_code"], "PAQUETE": ok})}
+
+
+# ---------------------------------------------------------------- checklist de nacimiento
+def recipe(kind):
+    return json.loads((KIT / "birth" / f"{kind}.json").read_text(encoding="utf-8"))
+
+
+def birth_sql(r):
+    """Una sola consulta de lectura para todos los activos del tipo."""
+    base = [i for i in r["items"] if i["source"] == "BASE"]
+    columns = [f"({i['sql']}) as \"{i['id']}\"" for i in base]
+    columns += [f"{i['declared']['sql']} as \"{i['declared']['field']}\"" for i in base if "declared" in i]
+    rows = r["rows"]
+    return f"select {rows['code']} as code, {rows['path']} as path, {', '.join(columns)} from {rows['from']} where {rows['where']} order by 1"
+
+
+def birth_row(r, facts):
+    """Lo que no se comprobó cuenta como pendiente, nunca como cumplido."""
+    pending = [{"id": i["id"], "title": i["title"], "resolved_by": i["resolved_by"]} for i in r["items"] if facts.get(i["id"]) is not True]
+    total = len(r["items"])
+    return {"code": facts["code"], "state": "NACIMIENTO_INCOMPLETO" if pending else "NACIMIENTO_COMPLETO",
+            "done": f"{total - len(pending)}/{total}", "pending": pending}
+
+
+def birth_profiles(rows):
+    """Suma a cada fila de la base lo que se mide en los archivos del perfil y lo que su paquete declara."""
+    r, result = recipe("perfil"), []
+    for row in rows:
+        facts, folder = dict(row), ROOT / re.sub(r"/SKILL\.md$", "", row.get("path") or "SIN_RUTA").rstrip("/")
+        if (folder / "SKILL.md").is_file():
+            facts["PAQUETE"] = not failed(measure(folder, folder.name))
+        binding = folder / BINDING
+        operation = json.loads(binding.read_text(encoding="utf-8")).get("operation", {}) if binding.is_file() else {}
+        for item in (i for i in r["items"] if "declared" in i):
+            field = item["declared"]["field"]
+            if set(operation.get(field, [])) - set(row.get(field) or []):
+                facts[item["id"]] = False
+        result.append(birth_row(r, facts))
+    return result
 
 
 # ---------------------------------------------------------------- recorrer y reparar todos
@@ -486,7 +541,12 @@ def main(argv=None):
     f.add_argument("--only", nargs="+", metavar="SLUG")
     f.add_argument("--patch", type=Path, nargs="+", default=[], help="Cambio transversal en formato git diff; cada perfil recibe solo su parte")
     f.add_argument("--apply", action="store_true", help="Publicar los LISTO con código registrado por el Actualizador gobernado")
+    b = sub.add_parser("birth")
+    b.add_argument("--rows", type=Path, help="Filas JSON de la consulta que muestra birth sin argumentos")
     a = ap.parse_args(argv)
+    if a.command == "birth":
+        print(dump(birth_profiles(json.loads(a.rows.read_text(encoding="utf-8")))) if a.rows else birth_sql(recipe("perfil")))
+        return 0
     if a.command == "create":
         result = create(json.loads(a.definition.read_text(encoding="utf-8")), a.out)
         print(dump(result), end="")

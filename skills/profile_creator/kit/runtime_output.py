@@ -64,28 +64,37 @@ def text_errors(payload, suite):
     return errors
 
 
+def rule_ok(node, payload, rule):
+    """Una regla sobre `node`; `other` se busca en todo el resultado."""
+    when = rule.get("when") or []
+    for condition in when if isinstance(when, list) else [when]:
+        if not any(v in condition["in"] for v in values(node, condition["path"])):
+            return True
+    paths = rule["path"] if isinstance(rule["path"], list) else [rule["path"]]
+    found, op = [v for path in paths for v in values(node, path)], rule["op"]
+    if op == "nonempty":
+        return bool(found) and all(v not in ("", [], {}, None) for v in found)
+    if op == "empty":
+        return all(v in ("", [], {}, None) for v in found)
+    if op == "in":
+        return all(v in rule["values"] for v in found)
+    if op in ("subset_of", "disjoint_from"):
+        others = rule["other"] if isinstance(rule["other"], list) else [rule["other"]]
+        pool = [v for other in others for v in values(payload, other)]
+        chosen = rule.get("other_when")  # solo cuentan los elementos de la otra lista que cumplen la condición
+        if chosen:
+            pool = [v for item in values(payload, chosen["each"]) if any(x in chosen["in"] for x in values(item, chosen["path"]))
+                    for v in values(item, others[0])]
+        return set(found) <= set(pool) if op == "subset_of" else not set(found) & set(pool)
+    if op == "unique":
+        return len(found) == len(set(found))
+    return False
+
+
 def rule_errors(payload, rules):
-    errors = []
-    for rule in rules:
-        when = rule.get("when")
-        if when and not any(v in when["in"] for v in values(payload, when["path"])):
-            continue
-        found, op = values(payload, rule["path"]), rule["op"]
-        if op == "nonempty":
-            ok = bool(found) and all(v not in ("", [], {}, None) for v in found)
-        elif op == "empty":
-            ok = all(v in ("", [], {}, None) for v in found)
-        elif op == "in":
-            ok = all(v in rule["values"] for v in found)
-        elif op == "subset_of":
-            ok = set(found) <= set(values(payload, rule["other"]))
-        elif op == "unique":
-            ok = len(found) == len(set(found))
-        else:
-            ok = False
-        if not ok:
-            errors.append(rule["code"])
-    return errors
+    """`each` aplica la regla a cada elemento de una lista: así se dice "esta parte", no "alguna parte"."""
+    return [rule["code"] for rule in rules
+            if not all(rule_ok(node, payload, rule) for node in (values(payload, rule["each"]) if rule.get("each") else [payload]))]
 
 
 def validate(payload, **evidence):

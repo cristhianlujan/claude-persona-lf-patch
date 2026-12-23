@@ -1,0 +1,13 @@
+{
+  "solution_ref": "lf-motor-perfiles-nacimiento-v1",
+  "paths": {
+    "scripts/lf_profile_pack.py": "RUNTIME_TESTING",
+    "skills/profile_creator/definitions/programming_analyst_lf.json": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/evals/test_profile_pack_engine.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/birth/perfil.json": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/kit.json": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/runtime_output.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/tests/definition_example.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-motor-perfiles-nacimiento-v1.json": "CHANGESET_MANIFEST"
+  }
+}

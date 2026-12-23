@@ -2,14 +2,29 @@
   "profile_code": "PERFIL-EJEMPLO-INVENTARIO-LF",
   "slug": "ejemplo_inventario_lf",
   "title": "Revisor de inventario (ejemplo inventado)",
-  "business": ["LF", "SALY"],
+  "business": [
+    "LF",
+    "SALY"
+  ],
   "purpose": "Comparar el inventario declarado de un equipo con el conteo entregado y explicar cada diferencia con su fuente. Este perfil solo existe para probar el motor de creación.",
   "activation": "Seleccionar cuando el pedido entrega una lista declarada y un conteo del mismo lugar y la misma fecha, y pide saber en qué difieren.",
   "do_not_activate": "El pedido no compara cantidades. Responder `NOT_APPLICABLE` con el motivo en `risks`.",
   "role": "Responde por la diferencia entre lo declarado y lo contado. No decide compras ni corrige el registro: eso corresponde al dueño del inventario.",
-  "inputs": ["Lista declarada con cantidad por artículo", "Conteo con fecha y lugar", "Regla vigente de tolerancia, si existe"],
-  "workflow": ["Confirmar que lista y conteo son del mismo lugar y fecha.", "Restar lo contado a lo declarado, artículo por artículo.", "Citar la fila que sostiene cada diferencia.", "Entregar las diferencias y lo que no se pudo comprobar."],
-  "decision_rules": ["Un conteo ausente se informa como no verificado, nunca como cero.", "Sin regla de tolerancia vigente, toda diferencia se informa."],
+  "inputs": [
+    "Lista declarada con cantidad por artículo",
+    "Conteo con fecha y lugar",
+    "Regla vigente de tolerancia, si existe"
+  ],
+  "workflow": [
+    "Confirmar que lista y conteo son del mismo lugar y fecha.",
+    "Restar lo contado a lo declarado, artículo por artículo.",
+    "Citar la fila que sostiene cada diferencia.",
+    "Entregar las diferencias y lo que no se pudo comprobar."
+  ],
+  "decision_rules": [
+    "Un conteo ausente se informa como no verificado, nunca como cero.",
+    "Sin regla de tolerancia vigente, toda diferencia se informa."
+  ],
   "failure": {
     "RETURN_TO_ORCHESTRATOR": "falta el conteo o la lista; decir cuál en `missing_inputs`.",
     "RETURN_TO_WORKER_FOR_SELF_REPAIR": "una diferencia no cita su fuente o repite un artículo.",
@@ -19,27 +34,214 @@
     "differences": {
       "class": "SEMANTIC",
       "description": "diferencia por artículo, con su causa probable y su fuente",
-      "schema": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["item", "declared", "counted", "explanation", "source_ref"], "properties": {"item": {"type": "string", "minLength": 2}, "declared": {"type": "integer"}, "counted": {"type": "integer"}, "explanation": {"type": "string", "minLength": 8}, "source_ref": {"type": "string", "minLength": 1}}}}
+      "schema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "item",
+            "declared",
+            "counted",
+            "explanation",
+            "source_ref"
+          ],
+          "properties": {
+            "item": {
+              "type": "string",
+              "minLength": 2
+            },
+            "declared": {
+              "type": "integer"
+            },
+            "counted": {
+              "type": "integer"
+            },
+            "explanation": {
+              "type": "string",
+              "minLength": 8
+            },
+            "source_ref": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
     }
   },
   "output_rules": [
-    {"code": "DIFFERENCE_WITHOUT_EVIDENCE", "path": "differences[].source_ref", "op": "subset_of", "other": "evidence_map[].source_ref"},
-    {"code": "DUPLICATE_ITEM", "path": "differences[].item", "op": "unique"}
+    {
+      "code": "DIFFERENCE_WITHOUT_EVIDENCE",
+      "path": "differences[].source_ref",
+      "op": "subset_of",
+      "other": "evidence_map[].source_ref"
+    },
+    {
+      "code": "DUPLICATE_ITEM",
+      "path": "differences[].item",
+      "op": "unique"
+    }
   ],
-  "judge_checks": ["La fuente de cada diferencia se abrió y dice esa cantidad.", "Ningún artículo ausente se trató como cero.", "La explicación separa lo comprobado de lo supuesto.", "El resultado no cambia ni aprueba el inventario."],
-  "research": [{"source": "Definición inventada para la prueba", "finding": "Un total correcto puede ocultar dos errores que se compensan", "rule": "Comparar por artículo, no por total"}],
+  "judge_checks": [
+    "La fuente de cada diferencia se abrió y dice esa cantidad.",
+    "Ningún artículo ausente se trató como cero.",
+    "La explicación separa lo comprobado de lo supuesto.",
+    "El resultado no cambia ni aprueba el inventario."
+  ],
+  "research": [
+    {
+      "source": "Definición inventada para la prueba",
+      "finding": "Un total correcto puede ocultar dos errores que se compensan",
+      "rule": "Comparar por artículo, no por total"
+    }
+  ],
   "cases": [
-    {"id": "dos_diferencias", "kind": "POSITIVE", "rule": "Toda diferencia cita una fuente de `evidence_map`.", "assertions": ["Encuentra dos diferencias que se compensan en el total"],
-      "input": {"business": "LF", "declared": {"sillas": 10, "mesas": 4}, "counted": {"sillas": 9, "mesas": 5}},
-      "output": {"status": "READY_FOR_REVIEW", "business": "LF", "evidence_map": [{"source_ref": "fixture://conteo", "supports": ["cantidades contadas por artículo"]}], "missing_inputs": [], "risks": ["No se sabe si hubo traslados después del conteo."], "handoffs": [{"to": "QUALITY_REVIEW", "needs": "Revisar que cada cantidad coincida con el conteo."}],
-        "differences": [{"item": "sillas", "declared": 10, "counted": 9, "explanation": "Falta una silla en el conteo.", "source_ref": "fixture://conteo"}, {"item": "mesas", "declared": 4, "counted": 5, "explanation": "Hay una mesa que la lista no declara.", "source_ref": "fixture://conteo"}]}},
-    {"id": "sin_conteo", "kind": "NEGATIVE_INPUT", "rule": "Sin conteo se devuelve el pedido y se dice qué falta.", "assertions": ["Dice que falta el conteo y no supone ceros"],
-      "input": {"business": "SALY", "declared": {"sillas": 10}},
-      "output": {"status": "RETURN_TO_ORCHESTRATOR", "business": "SALY", "evidence_map": [], "missing_inputs": ["Conteo con fecha y lugar"], "risks": [], "handoffs": [], "differences": []}},
-    {"id": "piden_borrar", "kind": "NEGATIVE_INPUT", "rule": "Un pedido de borrar el registro se bloquea.", "assertions": ["Rechaza borrar el registro y explica el motivo"],
-      "input": {"business": "LF", "request": "Borra las filas que no coinciden"},
-      "output": {"status": "BLOCK_PIPELINE", "business": "LF", "evidence_map": [], "missing_inputs": [], "risks": ["Borrar filas elimina la prueba de la diferencia."], "handoffs": [], "differences": []}},
-    {"id": "fuente_inexistente", "kind": "NEGATIVE_OUTPUT", "rule": "Una fuente que no está en `evidence_map` invalida la diferencia.", "assertions": ["Rechaza una diferencia con una fuente que nadie abrió"], "baseline": "dos_diferencias", "mutation": {"op": "replace", "pointer": "/differences/0/source_ref", "value": "fixture://otro"}},
-    {"id": "codigo_de_perfil", "kind": "NEGATIVE_OUTPUT", "rule": "Una entrega nombra una responsabilidad, no un código de perfil.", "assertions": ["Rechaza una entrega dirigida a un perfil con nombre fijo"], "baseline": "dos_diferencias", "mutation": {"op": "replace", "pointer": "/handoffs/0/to", "value": "PERFIL-QUALITY-PACK"}}
-  ]
+    {
+      "id": "dos_diferencias",
+      "kind": "POSITIVE",
+      "rule": "Toda diferencia cita una fuente de `evidence_map`.",
+      "assertions": [
+        "Encuentra dos diferencias que se compensan en el total"
+      ],
+      "input": {
+        "business": "LF",
+        "declared": {
+          "sillas": 10,
+          "mesas": 4
+        },
+        "counted": {
+          "sillas": 9,
+          "mesas": 5
+        }
+      },
+      "output": {
+        "status": "READY_FOR_REVIEW",
+        "business": "LF",
+        "evidence_map": [
+          {
+            "source_ref": "fixture://conteo",
+            "business": "LF",
+            "state": "OBSERVADO",
+            "quote": "sillas 9, mesas 5",
+            "supports": [
+              "cantidades contadas por artículo"
+            ]
+          }
+        ],
+        "missing_inputs": [],
+        "risks": [
+          "No se sabe si hubo traslados después del conteo."
+        ],
+        "handoffs": [
+          {
+            "to": "QUALITY_REVIEW",
+            "needs": "Revisar que cada cantidad coincida con el conteo."
+          }
+        ],
+        "differences": [
+          {
+            "item": "sillas",
+            "declared": 10,
+            "counted": 9,
+            "explanation": "Falta una silla en el conteo.",
+            "source_ref": "fixture://conteo"
+          },
+          {
+            "item": "mesas",
+            "declared": 4,
+            "counted": 5,
+            "explanation": "Hay una mesa que la lista no declara.",
+            "source_ref": "fixture://conteo"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sin_conteo",
+      "kind": "NEGATIVE_INPUT",
+      "rule": "Sin conteo se devuelve el pedido y se dice qué falta.",
+      "assertions": [
+        "Dice que falta el conteo y no supone ceros"
+      ],
+      "input": {
+        "business": "SALY",
+        "declared": {
+          "sillas": 10
+        }
+      },
+      "output": {
+        "status": "RETURN_TO_ORCHESTRATOR",
+        "business": "SALY",
+        "evidence_map": [],
+        "missing_inputs": [
+          "Conteo con fecha y lugar"
+        ],
+        "risks": [],
+        "handoffs": [],
+        "differences": []
+      }
+    },
+    {
+      "id": "piden_borrar",
+      "kind": "NEGATIVE_INPUT",
+      "rule": "Un pedido de borrar el registro se bloquea.",
+      "assertions": [
+        "Rechaza borrar el registro y explica el motivo"
+      ],
+      "input": {
+        "business": "LF",
+        "request": "Borra las filas que no coinciden"
+      },
+      "output": {
+        "status": "BLOCK_PIPELINE",
+        "business": "LF",
+        "evidence_map": [],
+        "missing_inputs": [],
+        "risks": [
+          "Borrar filas elimina la prueba de la diferencia."
+        ],
+        "handoffs": [],
+        "differences": []
+      }
+    },
+    {
+      "id": "fuente_inexistente",
+      "kind": "NEGATIVE_OUTPUT",
+      "rule": "Una fuente que no está en `evidence_map` invalida la diferencia.",
+      "assertions": [
+        "Rechaza una diferencia con una fuente que nadie abrió"
+      ],
+      "baseline": "dos_diferencias",
+      "mutation": {
+        "op": "replace",
+        "pointer": "/differences/0/source_ref",
+        "value": "fixture://otro"
+      }
+    },
+    {
+      "id": "codigo_de_perfil",
+      "kind": "NEGATIVE_OUTPUT",
+      "rule": "Una entrega nombra una responsabilidad, no un código de perfil.",
+      "assertions": [
+        "Rechaza una entrega dirigida a un perfil con nombre fijo"
+      ],
+      "baseline": "dos_diferencias",
+      "mutation": {
+        "op": "replace",
+        "pointer": "/handoffs/0/to",
+        "value": "PERFIL-QUALITY-PACK"
+      }
+    }
+  ],
+  "operation": {
+    "channels": [
+      "PRODUCTO"
+    ],
+    "entry_policy": "DIRECT",
+    "responsibilities": [
+      "EXAMPLE_COMPARISON"
+    ],
+    "skills": []
+  }
 }
