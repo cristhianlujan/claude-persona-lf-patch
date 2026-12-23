@@ -56,7 +56,7 @@ class SalyNativeProfilePreflight(unittest.TestCase):
   self.assertEqual(prepare(context)["router_context"],context)
   context["stage1_payload"]["negocio_codigo"]="SALY"
   # An inconsistent pair is invalid even without an expected business.
-  with self.assertRaisesRegex(ValueError,"LF_PROFILE_NATIVE_BEGIN_GATE2_INVALID"):
+  with self.assertRaisesRegex(ValueError,"LF_PROFILE_NATIVE_BEGIN_STAGE_ROUTE_INVALID"):
    prepare(context)
   context["route_result"]["negocio_codigo"]="SALY"
   self.assertEqual(prepare(context)["router_context"],context)
