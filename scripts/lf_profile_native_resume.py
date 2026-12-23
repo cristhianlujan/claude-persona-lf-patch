@@ -427,7 +427,7 @@ def governed_request():
         else:
             report.check("envelope", fields - {"catalogo"} == {"schema_version","op","regla","expected_version","expected_hash","payload"},
                          "NUCLEO_REQUEST_SCHEMA_INVALID", "Corregir campos del Issue.")
-            report.check("operation", data.get("op") in ("proponer","promover","deprecar","juzgar"), "NUCLEO_REQUEST_OP_INVALID", "Usar la puerta autorizada.")
+            report.check("operation", data.get("op") in ("proponer","promover","deprecar","juzgar","modulo_proponer","modulo_aprobar"), "NUCLEO_REQUEST_OP_INVALID", "Usar la puerta autorizada.")
             report.check("rule", isinstance(data.get("regla"),str) and bool(re.fullmatch(r"[A-Z][A-Z0-9_-]{1,159}",data["regla"])), "NUCLEO_REQUEST_RULE_INVALID", "Indicar código de regla.")
             version = data.get("expected_version")
             report.check("version", type(version) is int and 0 <= version <= 999999999, "NUCLEO_REQUEST_VERSION_INVALID", "Indicar revisión vigente.")

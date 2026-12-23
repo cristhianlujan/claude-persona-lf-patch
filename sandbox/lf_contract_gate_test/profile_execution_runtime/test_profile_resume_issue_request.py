@@ -94,6 +94,13 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.event["issue"]["body"] = json.dumps(data)
         self.assertEqual(self.check(), {"kind":"NUCLEO_RULE","payload":data})
 
+    def test_nucleo_module_issue_transport(self):
+        for op, version, digest in (("modulo_proponer", 0, None), ("modulo_aprobar", 1, "a"*64)):
+            data = {"schema_version":"LF_NUCLEO_RULE_REQUEST_V1","negocio":"lf_ops","op":op,"regla":"MODULO_PROBE",
+                    "expected_version":version,"expected_hash":digest,"payload":{"perfil":"PERFIL-QUALITY-PACK"}}
+            self.event["issue"]["body"] = json.dumps(data)
+            self.assertEqual(self.check(), {"kind":"NUCLEO_RULE","payload":data})
+
     def test_recorded_step_repair_claim_uses_exact_issue_binding(self):
         data={"schema_version":"LF_HARNESS_LIFECYCLE_REQUEST_V1","op":"recorded_step_repair_claim",
               "execution_id":"EXEC-SKILL-FIXTURE","step_id":"contract_judge","source_receipt_sha256":"a"*64}
