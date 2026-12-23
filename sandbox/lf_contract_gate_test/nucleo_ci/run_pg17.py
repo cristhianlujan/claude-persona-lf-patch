@@ -560,7 +560,8 @@ def replay_paths(relevant):
     elif any(p.endswith(('_lf_profile_skill_scope_v1.sql','/skill_scope_pg17.sql','/skill_scope_sources_pg17.sql')) for p in relevant):
         candidate, = MIG.glob('*_lf_profile_skill_scope_v1.sql')
         paths[candidate.name] = candidate
-    if any(p.endswith("/profile_business_context_pg17.sql") for p in relevant):
+    if any(p.endswith(("/profile_business_context_pg17.sql", "/profile_business_modules_pg17.sql",
+                       "_lf_profile_business_modules_v1.sql")) for p in relevant):
         candidate, = MIG.glob("*_lf_profile_business_context_v1.sql")
         paths[candidate.name] = candidate
     if any(p.endswith("/saly_ad_piece_context_pg17.sql") for p in relevant):
@@ -1262,8 +1263,16 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                     for text in (typed.read_text(), setup, path.read_text(), typed_cases, cases):
                         psql(name, text, database=db)
                     print("PROFILE_BUSINESS_CONTEXT_PG17_PASS typed regression + business cases", flush=True)
+                    modules, = MIG.glob("*_lf_profile_business_modules_v1.sql")
+                    port, module_cases = (HERE / "profile_business_modules_pg17.sql").read_text().split("-- CANDIDATE")
+                    for text in (port, modules.read_text(), module_cases):
+                        psql(name, text, database=db)
+                    print("PROFILE_BUSINESS_MODULES_PG17_PASS", flush=True)
                 finally:
                     psql(name, f"DROP DATABASE {db}")
+                continue
+            if path.name.endswith("_lf_profile_business_modules_v1.sql"):
+                # Executed above, on top of its real predecessor.
                 continue
             if path.name.endswith("_lf_saly_ad_piece_context_v1.sql"):
                 # Real predecessor, real candidate, and the module cases again on top of the candidate.
