@@ -38,3 +38,7 @@ Solo lectura. La ejecución, el registro y la habilitación requieren sus operac
 
 ## Prueba local y ejecución
 Sin manifiesto, el validador usa los ejemplos del paquete y responde `mode=LOCAL_EXAMPLE`; ese PASS no acredita una ejecución. Con manifiesto responde `mode=EXECUTION` y exige las fuentes resueltas y la huella del resultado. Si una falta o llega vacía, responde `EVIDENCE_MANIFEST_INCOMPLETE`.
+
+## Mantenimiento del perfil
+
+Cualquier cambio de este paquete se tramita por la operación gobernada `ACTUALIZACION_PERFIL_LF` y vuelve a medir el estándar común sobre la revisión exacta. La actualización no habilita el perfil ni cambia sus permisos.

@@ -400,7 +400,7 @@
   "contributions": [
     {
       "id": "K1",
-      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "to": "SECURITY_ANALYSIS",
       "topic": "Permiso real sobre los equipos",
       "fact": "Los roles anon, authenticated y service_role no pueden consultar la tabla. El dueño recibe todas las filas.",
       "source_refs": [
@@ -574,15 +574,15 @@
   ],
   "handoffs": [
     {
-      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "to": "PROGRAMMING_ANALYSIS",
       "needs": "Conservar F1 a F6. Buscar qué programa crea, renueva y revoca los registros."
     },
     {
-      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "to": "SECURITY_ANALYSIS",
       "needs": "Usar F1 y F4 al comparar las opciones, y recibir K1."
     },
     {
-      "to": "PERFIL-QUALITY-PACK",
+      "to": "QUALITY_REVIEW",
       "needs": "Revisión por alguien distinto del productor."
     }
   ]
