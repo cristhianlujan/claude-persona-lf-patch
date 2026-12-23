@@ -788,6 +788,32 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 | `public.lf_execution_transition_decide_v1` (migración #6055, líneas 328–510); `harness_lifecycle.ts::handleHarnessLifecycle` | Transición oficial, G05 de CI, ocurrencia y recibo de decisión | Entrada de P4 tras recuperar contexto, antes de un despacho/juicio cognitivo. Verificar también el paso de consumo nativo; hook de transición solo no acredita todos los pasos. |
 | `runner.py::admitted_external_recovery`; `scripts/lf_profile_native_resume.py::harness_ci_dispatch_ticks`; #6058 | Recuperación acotada, sucesión y retorno | Reutilizar la ruta real y su presupuesto; no falsear un port disponible. La ruta D07c.3 entrega una orden CI, no una orden genérica de validación en vivo ya instalada. |
 
+#### 1.9.5 Hecho calculado por el servidor: skill obligatoria
+
+**Para qué sirve.** Una regla del Núcleo puede decidir en un paso de perfil sin que nadie declare el dato. La migración `lf_d06_required_skill_v1` registra el hecho. Su revisión está calificada (#7123) y se activa por un Train aparte. La regla que lo usa es `ENF_PROFILE_REQUIRED_SKILL`: mientras no esté publicada, ninguna ejecución cambia.
+
+`private.lf_profile_required_skills_completed_v1(p_execution_id text) → boolean` · Uso interno de D06, sin permiso RPC. Lee solo tablas del servidor e ignora el payload del llamante.
+
+| Resultado | Significado |
+|---|---|
+| `true` | `input_validate` no dejó skills en `DEFERRED_NATIVE_SPEC_REQUIRED`, o cada una tiene una invocación `COMPLETED` con recibo de selección íntegro en la misma ejecución. |
+| `false` | Falta al menos una. |
+| `null` | No existe la lista de skills de `input_validate`. Se informa `TESTING_OBLIGATIONS_LIVE_UNAVAILABLE`, nunca un PASS. |
+
+**Reglas fijadas en la admisión.** `private.lf_harness_normative_reference_snapshot_v1` fijaba solo las etapas con `normative_outputs`, y EJECUCION_PERFIL_LF no declara ninguna. Ahora fija también las etapas cuyo registrador está en `ENFORCED` y cuyo nodo tiene una regla con un hecho VALIDATOR. Una ejecución admitida antes de publicar la regla conserva su paquete y no cambia.
+
+**Tamaño del payload.** El registrador ya no omite la validación por superar 16000 bytes. El límite sigue para los demás llamantes de `lf_execution_transition_decide_v1`.
+
+| Código | Acción |
+|---|---|
+| `TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING` | Invocar en la misma ejecución la skill pendiente, confirmar su recibo `COMPLETED` y reintentar el mismo paso. |
+| `D06_REQUIRED_SKILL_PREDECESSOR_DRIFT` | Rehacer la función indicada sobre su cuerpo vigente y repetir PG17. |
+| `D06_REQUIRED_SKILL_READBACK` | Reparar el paquete del nodo indicado antes de fijarlo en la admisión. |
+
+**Procedimiento.** ① Publicar la migración. ② Calificar la revisión `VALIDATOR/required_skills_completed`. ③ Activarla. ④ Proponer, juzgar y promover la regla en `ETAPA.CONSTRUCCION`, efecto `CORREGIR`, con momentos `ENTER` y `RETRY`. ⑤ Comprobar en ejecuciones nuevas un PASS y un ciclo de bloqueo, reparación y continuación. Para retirarla, deprecar la regla: las admisiones siguientes dejan de fijarla.
+
+**Prueba.** `nucleo_ci/d06_required_skill_pg17.py`, con nueve casos en PostgreSQL 17 desechable. El contexto de etapa es un fixture; admisión, plan, decisión, registrador y D07 son los reales.
+
 ### 1.10 P5 — Agente externo como componente (P5a; diseño #6070, seguimiento #6079)
 
 **Estado y límite:** candidato sobre P4 publicado (#6066, Train R50174060858 COMPLETED). Una migración `20261217224241_lf_harness_agent_component_v1.sql`, sin tablas nuevas, sin activaciones de producción. P5a no modifica owner/claim, dispatch/tick, lease, receptores ni continuaciones vigentes. La habilitación de nuevos carriles, la entrega del siguiente paso y el recibo G05 de resultado corresponden a P5b–d.
@@ -1194,3 +1220,27 @@ El mismo lector resuelve el alcance `PIEZA_PUBLICITARIA` del negocio SALY, solo 
 El servidor no guarda la imagen. `artifact_identity` queda como `DECLARED_IN_SEALED_REQUEST_NOT_SERVER_VERIFIED`: quien ejecuta el perfil debe calcular el SHA-256 del archivo que mira y compararlo antes del juicio. `moment_state` conserva `NOT_DECLARED` o `PENDIENTE` cuando el momento falta o no está definido. Leer las fuentes con los lectores indicados antes del juicio. El contexto no aprueba la pieza ni da autoridad de cambio.
 
 Bloqueos: `BLOCK_SALY_AD_PIECE_SCOPE` (formato, ejecución o permiso de efecto), `BLOCK_SALY_AD_PIECE_MOMENT` (código no registrado) y `BLOCK_SALY_AD_PIECE_SOURCE_SET` (lista todas las fuentes ausentes). El límite de contexto sigue vigente.
+
+### Admisión tipada de contexto de Producto · candidato #6967
+
+> El objeto no registrado y el conjunto de objetos ya no bloquean. Ver [contexto del negocio para perfiles](contexto_negocio_perfiles.md).
+
+**No es una activación.** La lectura de Producto del paso 45 debe decidir por negocio y tipo de objetivo sellados; no por perfil ni por el resultado de una búsqueda de pantallas. Conserva `lf_router_profile_execution_handoff_validate_v1`, lectura existente de ejecución, presupuesto verde/amarillo y recibos de contexto. No cambia el Router ni D06/D07.
+- LF/PANTALLA conserva el lector LF. SALY/PEDIDO_GRAFICO y SALY/PIEZA_PUBLICITARIA conservan sus lectores. SALY/MODULE con familias explícitas mantiene el contrato de fuente candidata y sus negativos.
+- MODULE LF/SALY admite código/nombre completo único de `nucleo_nodos`, padre y huellas del nodo y de `nucleo_reglas_efectivas_v1`; no se selecciona por aproximación. Cero reglas vigentes no es prueba de ausencia de propuestas o autorización de cambios.
+- Un tipo no soportado devuelve el código existente `BLOCK_PRODUCT_CHANNEL_CONTEXT_NOT_RESOLVED` con `TYPED_SOURCE_BINDING_REQUIRED` en el resumen: recuperar la fuente exacta en el negocio sellado, jamás resolver por una pantalla de otro negocio.
+- La recuperación de DOCUMENT/FUENTE con identificación semántica todavía necesita una vinculación verificable por una autoridad existente. No admitir un resumen aportado por el consumidor como fuente oficial, ni usar #6743 por SHA de petición/perfil como excepción. La existencia física de una tabla no otorga acceso a filas (`fn_lf_d2_binding_readback_v1` conserva su alcance). El catálogo `private.lf_source_documents` no contiene las dos fuentes HOME solicitadas ni metadata de negocio en sus 88 secciones observadas; no se inventa esa vinculación.
+- El caso original E6FDA4B8 permanece cerrado; D1FF66EA y 4A89E9F9 mantienen su cursor mientras no haya identidad exacta (21 nodos MODULO SALY observados frente a los 22 mencionados). 95D22441 y 5B41B391 tienen LF sellado en un pedido SALY, por lo que bloquear es obligatorio; no cambiar el sello. ABDBDFDB y E3BEBF09 no se declaran recuperados sin fuentes vinculadas. El resultado de PG17 es aislado, no un recibo original.
+
+
+### Extensión dinámica de contexto · #6969
+
+El adaptador consulta el descubrimiento existente con necesidad HYDRATE_PROFILE_CONTEXT / CONTEXT_SOURCE y esquema LF_PROFILE_CONTEXT_SOURCE_V1 (SHA256 f47adb96ac46202894c6d522eb4ad9927d4150ad18f9cbf33396bc7c69181940). Prioriza el material PINNED ya calificado; si no existe una coincidencia exacta, consulta CURRENT. El ámbito, negocio, tipo y hint exactos provienen del handoff persistido, no del proveedor ni del nombre del perfil. Verifica todos los materiales ofertados, calificación, huellas y presupuesto antes de vincular.
+
+La primera utilización de material de solo lectura se fija en el cursor pendiente mediante el núcleo canónico de vinculación (único escritor, sobrecarga privada con evidencia exacta), usando la fila de ejecución bloqueada, la misma clave de advisory lock y el registro lf_capability_binding. La firma ordinaria de cuatro argumentos conserva sus nueve decisiones y delega al mismo núcleo sin evidencia de material. Exige ejecución activa, permiso de solo lectura, sin lease activo, registro ACTIVE con entry_guard_required=false, interfaz única de material, vigencia exacta y readback PINNED. No invoca proveedores, no modifica pins previos, no elimina LEGACY_EXECUTION_MIGRATION_GATE para capacidades ordinarias y no concede autoridad de efecto. Si falta una condición, conservar el cursor y recuperar la fuente autorizada. El resultado se transporta por los recibos de contexto y presupuesto existentes. El helper solo tiene un consumidor productivo en este candidato: el paso 45; otra etapa requeriría su productor autorizado y su propia integración de necesidad, no cambiar perfiles ni reglas por caso.
+
+PG17 aislado usa el descubrimiento publicado (md5 ff79c67d1c992d8ac4cd3eb66c2693a9), cursor, regla de limpieza y preimagen del vinculador ordinario reales; handoff, calificación y readback son puertos de prueba. Ensaya declaración posterior al bloqueo, nuevo pin sin sembrarlo, dos perfiles, continuidad al siguiente cursor mediante puerto del registrador, conservación de pasos/pines, concurrencia/reintento en dos sesiones, negativos, ejecución terminal y regresión de todas las decisiones del vinculador ordinario. No equivale a ejecución en producción, calificación real de una fuente ni juicio 70/80. La incorporación de una fuente real sigue requiriendo la ruta de registro y calificación existente. Las ejecuciones históricas terminales no son prerequisito de alta de fuentes.
+
+
+### #6969 — Contexto por etapa y primer origen documental verificable (candidato)
+El RPC de contexto conserva su firma inicial y ofrece una sobrecarga de servicio con etapa explícita; el consumidor común recupera cursor, recibo y presupuesto del mismo RUN. No altera perfiles ni sellos. La fuente real es el documento publicado `docs/harness/consumo/saly_admin_empresas_corporaciones.md`, blob `c7b501a48fce95110d870e6b1ee4b27d15e18a0f`, SHA-256 `dfde869f509e55b74d137aa1a0286e3e516a67ad1d31902aef5e84fed3d4ea7e`. Es propuesta documental, no registro operativo. Se instala RELEASED sin CURRENT; calificación y promoción productivas requieren sus propios Train y readback. PG17 ejercita la ruta canónica de normalización, escritura de calificación y promoción en aislamiento, y consumo por etapas 45,47,50,70. El transporte, el ledger inicial y la proyección de componente siguen siendo puertos de laboratorio; no acreditar invocaciones nativas posteriores ni resolver scopes originales por aproximación. Ningún cambio a perfiles, Router, D06/D07. No publicar sin auditoría.

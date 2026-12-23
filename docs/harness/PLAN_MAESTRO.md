@@ -268,11 +268,25 @@ En `plataforma`, `lf_ops` y `saly`, partir de `nucleo_reglas`, tomar la versión
 
 **Evaluación normativa en ejecución · 0/1.** En el corte de Supabase, 1.159/1.159 filas de `private.lf_execution_transition_receipts_v1` tienen `normative_status = NOT_EVALUATED`. Falta una ejecución nueva con PASS o BLOCK normativo calculado y trazable a regla, versión y evidencia. El 11/11 del flujo y los 741 juicios del catálogo no acreditan este hito.
 
+**Causa y candidato (23/12/2026).** Ningún recibo evaluó una regla por dos motivos: las 43 reglas FIJA piden un hecho que nadie aporta, y la admisión de perfiles no guardaba el paquete normativo de los pasos. El candidato `lf_d06_required_skill_v1` corrige la admisión y registra el primer hecho calculado por el servidor, `required_skills_completed` ([guía §1.9.5](consumo/carril_harness.md)). Sigue 0/1 hasta calificar, activar, publicar la regla y ver recibos reales de PASS y de reparación.
+
+**Orden propuesto para las 43 reglas FIJA (23/12/2026, clasificación de Claude por título y hechos; falta el OK del dueño).**
+
+| Grupo | Reglas | Qué hacer |
+|---|---|---|
+| A · El servidor ya guarda el dato (6) | ① ZERO_COST_ONLY y NATIVE_EXECUTOR_PROVENANCE, ejecutor fijado. ② OPERATION_TERMINAL_READBACK, 11 pasos cerrados. ③ PARENT_CHILD_RETURN_JOIN, skills hijas. ④ VERSIONED_CONTRACT_BOUNDARY, contrato fijado. ⑤ SOURCE_AUTHORITY_RESOLUTION, fuentes del paso 30 | Conectar en ese orden, una a la vez. Cada una sigue a la prueba real de la anterior. |
+| B · Tratan de cambios de código o de base, no de una ejecución de perfil (12) | ATOMIC_CHANGE_MANIFEST_EQUIVALENCE, ATOMIC_VERSION_LOCK_ORDER, CANONICAL_OPERATION_CLOCK, DATABASE_ACCESS_ISOLATION, DERIVED_RELATION_SINGLE_SOURCE, GOVERNED_SINGLE_WRITE_ROUTE, INSTANCE_CONFIG_NO_HARDCODE, MIGRATION_REPLAY_SOURCE_PARITY, NO_ZIP_MIGRATIONS, SCHEMA_FIRST_DURABLE_READBACK, SQL_EFFECT_SINGLE_INVOCATION, UNBIASED_E2E_MUTATION_ORACLE | Dejar de exigirlas en perfiles. Antes de retirar cada una, confirmar qué control de CI o del Train la cubre. |
+| C · Criterio de revisión (25) | Las demás | No conectarlas. Usarlas como guía al revisar y convertir una en regla solo cuando un fallo real lo pida. |
+
 **Lista cerrada.** Mantener los denominadores de este corte. La cola de este frente comprende T04 ⑤ R09, T04 ⑥ piloto P5c, D07h y las familias DOCX e INV de T06. El piloto no cierra P5d. El dueño aplazó el despertador y se reservó CUT. Registrar cada cierre con enlace a la prueba de GitHub o identificador verificable de Supabase.
 
 ### Después
 
 Anotar aquí cualquier trabajo nuevo sin alterar los totales anteriores. Solo un fallo que impida completar un hito entra en la lista activa, junto a su evidencia.
+
+**#6967 · E/T03, candidato parcial de admisión tipada.** Fallo transversal del lector de Producto: delega tipos no reconocidos a pantallas LF; #6376 y #6446 repararon lectores específicos pero no el contrato general. Se propone selección por negocio/tipo y módulo canónico sin requisito de texto `fuentes`; quedan por acreditar la vinculación documental y de fuentes, la resolución de los dos módulos no exactos y la disposición de los dos pedidos con negocio incompatible. No cambia los totales ni acredita reanudación o publicación. Ver [consumo](consumo/carril_harness.md#admision-tipificada-de-contexto-de-producto--candidato-6967).
+
+**#6969 · extensión progresiva (candidato).** El vínculo ordinario inicial bloquea una ejecución con pasos previos; su contrato y decisiones se conservan. Una sola implementación canónica materializa tanto el vínculo ordinario como el primer uso autorizado de material. Para nueva fuente de contexto calificada de solo lectura, descubrir primero PINNED, luego CURRENT cuando falta coincidencia, verificar alcance y presupuesto, fijar por primera utilización en el cursor pendiente y comprobar readback con la misma ejecución. No modificar historial, sellos, perfiles, Router o D06/D07. Alcance integrado: paso 45; las demás etapas requieren su productor autorizado. PG17 incluye seis pruebas y regresión de lectores, no publicación ni recuperación de casos reales. Ver [consumo](consumo/carril_harness.md#extensión-dinámica-de-contexto--6969).
 
 ### Estado por frente
 
@@ -292,6 +306,8 @@ Anotar aquí cualquier trabajo nuevo sin alterar los totales anteriores. Solo un
 | F/T06 · Consolidación 12 · EKB | #6470 publicado. Cinco fichas HARNESS-F12 activas. | Conservar el historial y asociar las recurrencias a su ficha. |
 | F/T04 · Sucesión GATE2 | #6368 publicado. #6369 llegó al contexto y #6370 al modelo. | Mantener pines al continuar. |
 | F/T04 · Contexto de módulo SALY | #6376 publicado · c2e579c3. Producto E6FDA4B8 11/11 y despacho 9065 DONE. | Cierre confirmado en HARNESS-SALY-MODULE-001 activa, fuente [50918474876](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50918474876). |
+| E/T03 · [Contexto del negocio para perfiles](consumo/contexto_negocio_perfiles.md) | #6996 publicado el 23/12/2026 con OK del dueño. Producto 4A89E9F9 cerró 11/11 en la misma ejecución; recibos 1611 y 1612 conservados. | `module_map` lleva a cada perfil la ficha de su módulo y los módulos por definir. El creador de perfiles exige usarlo en los perfiles nuevos. |
+| N/T04 · [Módulos como datos](consumo/modulos_como_datos.md) | Ficha versionada y contratos entre módulos en `saly` y `lf_ops`, por la puerta gobernada de reglas. Diseño dictaminado por Datos (61626811, 11/11). Mapa de 21 módulos de SALY aprobado por el dueño el 23/12/2026. | El dueño dio su OK para publicar el 23/12/2026 (R-09, #7081). Sigue: cargar las 21 fichas de SALY y definir las de LF con sus perfiles. |
 | F/T04 · Contexto de pieza publicitaria SALY | #6446 publicado. UX 0C03BB3B y UI 54F6585E completaron 11/11 con PASS. | Antecedentes #6427 y #6429 conservados. Disposiciones #6458 y #6597. |
 | F/T04 · Autoridad de esquemas S26 | #6387 y #6624 publicados. #6619 vincula la prueba de #6582 al árbol fe7232d6. S26 15/15 en #6693 y #6699. | #6716 publicado. Descriptor CURRENT y actualización cerrada en 17/17. |
 | F/T06 · Consolidación 12 | [Inventario](CONSOLIDACION_INVENTARIO.md) #6373, [lotes 1 y 2](consumo/consolidacion.md) #6399 y #6407 y [lote 3 INV](consumo/consolidacion_inv_programa.md) #6413 publicados. [Índice](INDEX.md) #6421 y CUT #6425 publicados. | 11/11 lotes cerrados por alcance. Ver DOCX, CUT e INV abajo. |

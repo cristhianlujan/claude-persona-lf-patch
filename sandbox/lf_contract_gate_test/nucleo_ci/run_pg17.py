@@ -522,6 +522,22 @@ END $rollback$;
             + path.read_text() + policy + cases)
 
 
+def load_published_discovery(name, db):
+    # Execute the published discovery implementation, not a mock selector.
+    need, = MIG.glob("*_lf_capability_interface_need_v1.sql")
+    source = need.read_text()
+    start = source.index("CREATE FUNCTION private.lf_capability_interface_need_valid_v1(")
+    stop = source.index("CREATE OR REPLACE FUNCTION public.lf_component_readback_v1(", start)
+    selector = source[start:stop]
+    # The isolated fixture needs definitions only, not production role grants.
+    selector = re.sub(r"REVOKE ALL ON FUNCTION[^;]+;", "", selector)
+    selector = selector.replace(
+        "|| CASE WHEN o.raw_material->>'schema_version'='LF_EVALUATION_CRITERIA_MATERIAL_V1'",
+        "|| CASE WHEN q.need IS NULL AND o.raw_material->>'schema_version'='LF_EVALUATION_CRITERIA_MATERIAL_V1'")
+    psql(name, selector, database=db)
+    psql(name, "DO $guard$BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='private.lf_capability_interface_discovery_v1(jsonb)'::regprocedure) IS DISTINCT FROM 'ff79c67d1c992d8ac4cd3eb66c2693a9' THEN RAISE EXCEPTION 'DISCOVERY_FIXTURE_SOURCE_DRIFT'; END IF; END$guard$;", database=db)
+
+
 def replay_paths(relevant):
     paths = {p.name: p for p in MIG.glob("*.sql") if CORE_NAME.fullmatch(p.name)}
     # This EKB transition updates an existing finding. Replay its real source
@@ -544,6 +560,10 @@ def replay_paths(relevant):
     elif any(p.endswith(('_lf_profile_skill_scope_v1.sql','/skill_scope_pg17.sql','/skill_scope_sources_pg17.sql')) for p in relevant):
         candidate, = MIG.glob('*_lf_profile_skill_scope_v1.sql')
         paths[candidate.name] = candidate
+    if any(p.endswith(("/profile_business_context_pg17.sql", "/profile_business_modules_pg17.sql",
+                       "_lf_profile_business_modules_v1.sql")) for p in relevant):
+        candidate, = MIG.glob("*_lf_profile_business_context_v1.sql")
+        paths[candidate.name] = candidate
     if any(p.endswith("/saly_ad_piece_context_pg17.sql") for p in relevant):
         candidate, = MIG.glob("*_lf_saly_ad_piece_context_v1.sql")
         paths[candidate.name] = candidate
@@ -559,6 +579,10 @@ def replay_paths(relevant):
     if any(path.endswith(("/d06_live_pg17.py", "/d06_live_validation_pg17.sql")) for path in relevant):
         source, = MIG.glob("*_lf_d06_live_validation_v1.sql")
         paths[source.name] = source
+    if any(path.endswith(("_lf_d06_required_skill_v1.sql", "/d06_required_skill_pg17.py", "/d06_required_skill_pg17.sql")) for path in relevant):
+        for suffix in ("_lf_d07_recorded_step_recovery_v1.sql", "_lf_d06_required_skill_v1.sql"):
+            source, = MIG.glob("*" + suffix)
+            paths[source.name] = source
     # Pair the isolated failure port with the existing real claim/return campaign.
     recorded_replay = any(path.endswith(("_lf_d07_recorded_step_recovery_v1.sql",
                                          "_lf_profile_skill_scope_v1.sql")) for path in paths)
@@ -1129,6 +1153,7 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
         terminal_claim = next((p for p in replay if p.name.endswith("_lf_harness_dispatch_terminal_reconciliation_v1.sql")), None)
         exact_claim = next((p for p in replay if p.name.endswith("_lf_d07_dispatch_claim_exact_v1.sql")), None)
         recorded_step = next((p for p in replay if p.name.endswith("_lf_d07_recorded_step_recovery_v1.sql")), None)
+        required_skill = next((p for p in replay if p.name.endswith("_lf_d06_required_skill_v1.sql")), None)
         # When this PR qualifies the autonomous publication, preserve the exact
         # preimage for the established MN2 campaign, then replay the actual
         # migration (rollback and commit) before the final LF/SALY regression.
@@ -1152,6 +1177,107 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                     print("SALY_MODULE_CONTEXT_PG17_PASS", flush=True)
                 finally:
                     psql(name, f"DROP DATABASE {db}")
+                continue
+            if path.name.endswith("_lf_profile_typed_context_v1.sql"):
+                # #6967: replay both published predecessors; then run the exact guarded candidate.
+                module, = MIG.glob("*_lf_saly_module_context_v1.sql")
+                ad, = MIG.glob("*_lf_saly_ad_piece_context_v1.sql")
+                module_setup, module_cases = (HERE / "saly_module_context_pg17.sql").read_text().split("-- CANDIDATE")
+                ad_setup, ad_cases = (HERE / "saly_ad_piece_context_pg17.sql").read_text().split("-- CANDIDATE")
+                setup, cases = (HERE / "profile_typed_context_pg17.sql").read_text().split("-- CANDIDATE")
+                cases, real_source_cases = cases.split("-- Real-source stage integration:")
+                source_bytes = (ROOT / "docs/harness/consumo/saly_admin_empresas_corporaciones.md").read_bytes()
+                assert hashlib.sha256(source_bytes).hexdigest() == "dfde869f509e55b74d137aa1a0286e3e516a67ad1d31902aef5e84fed3d4ea7e"
+                assert hashlib.sha1(b"blob " + str(len(source_bytes)).encode() + b"\x00" + source_bytes).hexdigest() == "c7b501a48fce95110d870e6b1ee4b27d15e18a0f"
+
+                # Only incorrect foreign-kind routing expectations change. All old positive and
+                # negative cases still run, including receipts, budget and source drift.
+                old_expectation = "->>'status' IS DISTINCT FROM 'LF'"
+                new_expectation = "->>'status' IS DISTINCT FROM 'BLOCKED'"
+                assert module_cases.count(old_expectation) == 1 and ad_cases.count(old_expectation) == 2
+                for label, checks in (
+                        ("MODULE_REGRESSION", module_cases.replace(old_expectation, new_expectation)),
+                        ("AD_REGRESSION", ad_cases.replace(old_expectation, new_expectation)),
+                        ("TYPED_CONTEXT", cases)):
+                    db = "typed_ctx_" + uuid.uuid4().hex
+                    psql(name, f"CREATE DATABASE {db}")
+                    try:
+                        psql(name, module_setup, database=db)
+                        psql(name, module.read_text(), database=db)
+                        psql(name, ad_setup, database=db)
+                        psql(name, ad.read_text(), database=db)
+                        psql(name, setup, database=db)
+                        load_published_discovery(name, db)
+                        psql(name, path.read_text(), database=db)
+                        psql(name, checks, database=db)
+                        if label == "TYPED_CONTEXT":
+                            # Two independent PG17 sessions contend for one execution and one source.
+                            # The first holds the transaction open; the second must wait and reuse its pin.
+                            from concurrent.futures import ThreadPoolExecutor
+                            call = """SELECT public.lf_profile_execution_channel_context_v1(
+                                execution_id,'{}',manifest->'router_profile_handoff')->>'status'
+                                FROM public.lf_operation_execution WHERE execution_id='dynamic-race';"""
+                            with ThreadPoolExecutor(max_workers=2) as pool:
+                                first = pool.submit(psql, name, "BEGIN;"+call+"SELECT pg_sleep(4);COMMIT;", database=db)
+                                for _ in range(25):
+                                    sleeping = psql(name, "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event='PgSleep';", database=db)
+                                    if int(sleeping.stdout.strip()) > 0:
+                                        break
+                                    time.sleep(0.1)
+                                else:
+                                    raise RuntimeError("PROFILE_PROGRESSIVE_FIRST_SESSION_NOT_OBSERVED")
+                                second = pool.submit(psql, name, call, database=db)
+                                for _ in range(20):
+                                    waiting = psql(name, "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock';", database=db)
+                                    if int(waiting.stdout.strip()) > 0:
+                                        break
+                                    time.sleep(0.1)
+                                else:
+                                    raise RuntimeError("PROFILE_PROGRESSIVE_CONTENTION_NOT_OBSERVED")
+                                assert "READY" in first.result().stdout.splitlines()
+                                assert "READY" in second.result().stdout.splitlines()
+                            psql(name, """DO $race$ BEGIN
+                              IF (SELECT count(*) FROM public.lf_capability_binding
+                                  WHERE execution_id='dynamic-race' AND capability_code='FIXTURE_NEW_SOURCE'
+                                    AND binding_state='PINNED' AND step_count_at_bind=5 AND rebind_count=0)<>1
+                              OR (SELECT count(*) FROM public.lf_capability_binding WHERE execution_id='dynamic-race')<>1
+                              THEN RAISE EXCEPTION 'PROFILE_PROGRESSIVE_CONCURRENCY_FAIL'; END IF;
+                            END $race$;""", database=db)
+                            print("PROFILE_PROGRESSIVE_CONTEXT_PG17_PASS 6/6 (same-stage cursor port; concurrent first-use/retry)", flush=True)
+                            psql(name, "-- Real-source stage integration:" + real_source_cases, database=db)
+                            print("PROFILE_CONTEXT_REAL_SOURCE_STAGE_PG17_PASS", flush=True)
+                        print(f"PROFILE_TYPED_CONTEXT_PG17_PASS {label}", flush=True)
+                    finally:
+                        psql(name, f"DROP DATABASE {db}")
+                continue
+            if path.name.endswith("_lf_profile_business_context_v1.sql"):
+                # Every typed-context decision again on the new function, then the business cases.
+                module, = MIG.glob("*_lf_saly_module_context_v1.sql")
+                ad, = MIG.glob("*_lf_saly_ad_piece_context_v1.sql")
+                typed, = MIG.glob("*_lf_profile_typed_context_v1.sql")
+                module_setup = (HERE / "saly_module_context_pg17.sql").read_text().split("-- CANDIDATE")[0]
+                ad_setup = (HERE / "saly_ad_piece_context_pg17.sql").read_text().split("-- CANDIDATE")[0]
+                typed_setup, typed_cases = (HERE / "profile_typed_context_pg17.sql").read_text().split("-- CANDIDATE")
+                setup, cases = (HERE / "profile_business_context_pg17.sql").read_text().split("-- CANDIDATE")
+                db = "business_ctx_" + uuid.uuid4().hex
+                psql(name, f"CREATE DATABASE {db}")
+                try:
+                    for text in (module_setup, module.read_text(), ad_setup, ad.read_text(), typed_setup):
+                        psql(name, text, database=db)
+                    load_published_discovery(name, db)
+                    for text in (typed.read_text(), setup, path.read_text(), typed_cases, cases):
+                        psql(name, text, database=db)
+                    print("PROFILE_BUSINESS_CONTEXT_PG17_PASS typed regression + business cases", flush=True)
+                    modules, = MIG.glob("*_lf_profile_business_modules_v1.sql")
+                    port, module_cases = (HERE / "profile_business_modules_pg17.sql").read_text().split("-- CANDIDATE")
+                    for text in (port, modules.read_text(), module_cases):
+                        psql(name, text, database=db)
+                    print("PROFILE_BUSINESS_MODULES_PG17_PASS", flush=True)
+                finally:
+                    psql(name, f"DROP DATABASE {db}")
+                continue
+            if path.name.endswith("_lf_profile_business_modules_v1.sql"):
+                # Executed above, on top of its real predecessor.
                 continue
             if path.name.endswith("_lf_saly_ad_piece_context_v1.sql"):
                 # Real predecessor, real candidate, and the module cases again on top of the candidate.
@@ -2060,7 +2186,7 @@ INSERT INTO transversal.decision_log VALUES
                     'applications',(SELECT jsonb_agg(to_jsonb(a) ORDER BY regla,nodo) FROM plataforma.nucleo_aplicaciones a),
                     'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM plataforma.nucleo_reglas r));"""
                 r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
-            if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration):
+            if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration, required_skill):
                 # Executed below after #6058 on the full native clone.
                 continue
             if path == qualified_profile_delta:
@@ -2076,7 +2202,7 @@ INSERT INTO transversal.decision_log VALUES
                 # with the original writer, gate-negative and idempotence readback.
                 # Do not replace the writer or omit migration execution.
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration)
+                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration,required_skill=required_skill)
                 d07_learning_replayed = True
                 print("D07_LEARNING_MIGRATION_REPLAY_PASS exact_source=true isolated_clone=true",flush=True)
                 continue
@@ -2099,6 +2225,12 @@ INSERT INTO transversal.decision_log VALUES
                 if others != before_perfil:
                     raise RuntimeError("NUCLEO_APROBACION_PERFIL_REGRESION: lf_ops o plataforma cambiaron")
                 print("NUCLEO_APROBACION_PERFIL_PG17 PASS lf_ops=igual plataforma=igual", flush=True)
+            if path.name.endswith("_lf_nucleo_modulos_v1.sql"):
+                source = (ROOT / "supabase/tests/lf_nucleo_modulos_pg17.sql").read_text(encoding="utf-8")
+                probe = psql(name, source.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(60), 1), check=False)
+                print(probe.stdout + probe.stderr, flush=True)
+                if probe.returncode or "MO PASS" not in probe.stderr:
+                    raise RuntimeError("NUCLEO_MODULOS_PG17: corregir el caso indicado y repetir la prueba")
             if r2_business or r2_event:
                 legacy = (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text()
                 old = psql(name, legacy.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(), 1))
@@ -2792,7 +2924,7 @@ END $normative_promote$;
             print("D06_P3B_DISPATCH_TICKS_PASS 5/5", flush=True)
             if not d07_learning_replayed:
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration)
+                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration,required_skill=required_skill)
         # The authenticated native carrier can consume the exact same replay
         # without the synthetic P3 publications. The ordinary PASE path below
         # still runs every candidate and legacy test.
