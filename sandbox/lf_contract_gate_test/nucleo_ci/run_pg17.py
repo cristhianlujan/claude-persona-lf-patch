@@ -561,7 +561,8 @@ def replay_paths(relevant):
         candidate, = MIG.glob('*_lf_profile_skill_scope_v1.sql')
         paths[candidate.name] = candidate
     if any(p.endswith(("/profile_business_context_pg17.sql", "/profile_business_modules_pg17.sql",
-                       "_lf_profile_business_modules_v1.sql")) for p in relevant):
+                       "_lf_profile_business_modules_v1.sql", "/profile_registered_subjects_pg17.sql",
+                       "_lf_profile_registered_subjects_v1.sql")) for p in relevant):
         candidate, = MIG.glob("*_lf_profile_business_context_v1.sql")
         paths[candidate.name] = candidate
     if any(p.endswith("/saly_ad_piece_context_pg17.sql") for p in relevant):
@@ -1273,11 +1274,16 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                     for text in (port, modules.read_text(), module_cases):
                         psql(name, text, database=db)
                     print("PROFILE_BUSINESS_MODULES_PG17_PASS", flush=True)
+                    subjects, = MIG.glob("*_lf_profile_registered_subjects_v1.sql")
+                    port, subject_cases = (HERE / "profile_registered_subjects_pg17.sql").read_text().split("-- CASES")
+                    for text in (port, subjects.read_text(), subject_cases):
+                        psql(name, text, database=db)
+                    print("PROFILE_REGISTERED_SUBJECTS_PG17_PASS", flush=True)
                 finally:
                     psql(name, f"DROP DATABASE {db}")
                 continue
-            if path.name.endswith("_lf_profile_business_modules_v1.sql"):
-                # Executed above, on top of its real predecessor.
+            if path.name.endswith(("_lf_profile_business_modules_v1.sql", "_lf_profile_registered_subjects_v1.sql")):
+                # Executed above, each on top of its real predecessor.
                 continue
             if path.name.endswith("_lf_saly_ad_piece_context_v1.sql"):
                 # Real predecessor, real candidate, and the module cases again on top of the candidate.
