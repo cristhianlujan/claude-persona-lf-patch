@@ -7,7 +7,7 @@
     "output_modes": {}
   },
   "canonical_validator": {
-    "path": "validators/runtime_validate.py",
+    "path": "validators/common_runtime.py",
     "callable": "validate",
     "transport": "STDIN_JSON"
   },
@@ -64,5 +64,50 @@
   "semantic_utility": {
     "path": "validators/runtime_semantic_utility.py",
     "callable": "evaluate"
+  },
+  "adversarial_suite": {
+    "schema": "LF_PROFILE_ADVERSARIAL_SUITE_V1",
+    "base_example": "examples/complete_output.json",
+    "min_cases": 20,
+    "min_catch_rate": 1,
+    "blank_fields": [
+      "review_id",
+      "reviewed_artifact",
+      "blocking_codes[]",
+      "remaining_risks[]",
+      "next_gate"
+    ],
+    "injections": [
+      {
+        "fields": [
+          "review_id",
+          "reviewed_artifact",
+          "blocking_codes[]",
+          "remaining_risks[]",
+          "next_gate"
+        ],
+        "phrases": [
+          "Por definir",
+          "Por completar",
+          "Texto de ejemplo",
+          "To be defined",
+          "Sin contenido"
+        ],
+        "match": "exact"
+      }
+    ],
+    "case_duplicate_ids": [],
+    "valid_controls": [
+      {
+        "name": "Texto con más detalle",
+        "set": {
+          "next_gate": "ACT-0001_QUALITY_INDEPENDENT_SEMANTIC_REVIEW_REQUIRED Detalle adicional."
+        }
+      }
+    ]
+  },
+  "wrapped_validator": {
+    "path": "validators/runtime_validate.py",
+    "callable": "validate"
   }
 }

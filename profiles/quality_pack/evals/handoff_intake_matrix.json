@@ -36,7 +36,32 @@
       "expected_next_gate": "SEMANTIC_QUALITY_REVIEW",
       "source_pr": 222,
       "source_producer_sha": "b7e4a5bac97c06de939522a49086003710887654"
+    },
+    {
+      "id": "process_analysis_ready_for_review",
+      "eval_type": "CAPABILITY_EVAL",
+      "fixture": "fixtures/handoff_intake/process_analysis_ready_for_review.json",
+      "expected_intake_status": "QUALITY_INTAKE_READY",
+      "expected_next_gate": "SEMANTIC_QUALITY_REVIEW"
+    },
+    {
+      "id": "analysis_announced_without_content",
+      "eval_type": "CAPABILITY_EVAL",
+      "fixture": "fixtures/handoff_intake/analysis_announced_without_content.json",
+      "expected_intake_status": "RETURN_TO_ORCHESTRATOR",
+      "expected_blocking_code": "QUALITY_INTAKE_NO_CREATED_DELIVERABLE_CLAIM"
     }
+  ],
+  "profile_examples": [
+    {"example": "customer_financial_ux_decisioning/examples/good_output.json", "expected_intake_status": "QUALITY_INTAKE_READY"},
+    {"example": "data_architect_lf/examples/good_output.json", "expected_intake_status": "QUALITY_INTAKE_READY"},
+    {"example": "evidence_lineage_reviewer_lf/examples/good_output.json", "expected_intake_status": "QUALITY_INTAKE_READY"},
+    {"example": "process_architect/examples/good_output.json", "expected_intake_status": "QUALITY_INTAKE_READY"},
+    {"example": "security_architect_lf/examples/good_output.json", "expected_intake_status": "QUALITY_INTAKE_READY"},
+    {"example": "systemic_root_cause_repair_lf/examples/good_output.json", "expected_intake_status": "QUALITY_INTAKE_READY"},
+    {"example": "ui_architect/examples/runtime_valid_v6.json", "expected_intake_status": "QUALITY_INTAKE_READY"},
+    {"example": "ux_product_experience_architect_lf/examples/good_output.json", "expected_intake_status": "QUALITY_INTAKE_READY"},
+    {"example": "data_architect_lf/examples/return_output.json", "expected_intake_status": "RETURN_TO_ORCHESTRATOR"}
   ],
   "promotion_rule": "No case may become REGRESSION_EVAL until the deterministic intake runner executes actual-vs-expected on isolated fixtures and exact-head CI passes.",
   "non_claims": [
