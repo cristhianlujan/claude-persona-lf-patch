@@ -215,6 +215,38 @@ BEGIN
  RAISE NOTICE 'PROFILE_TYPED_CONTEXT_PG17_PASS: exact module, alternate business, source drift, original blocks, custody, budget, and routing';
 END $test$;
 
+-- Verify every ordinary binder decision after the compatibility entry delegates to the single writer.
+DO $ordinary$
+DECLARE e text:='ordinary-binding'; cap text:='ORDINARY_CAP'; h1 text:=repeat('1',64);
+ h2 text:=repeat('2',64); h3 text:=repeat('3',64); h4 text:=repeat('4',64); x jsonb; err text[]:='{}';
+BEGIN
+ INSERT INTO public.lf_operation_execution VALUES(e,'EJECUCION_PERFIL_LF','IN_PROGRESS','{}');
+ INSERT INTO public.lf_capability_registry VALUES(cap,'ACTIVE',false);
+ INSERT INTO public.lf_capability_version_registry VALUES(cap,'1.0.0',h1,'RELEASED','{}',1),
+   (cap,'1.1.0',h2,'RELEASED','{}',1),(cap,'1.2.0',h3,'RELEASED','{}',1),(cap,'2.0.0',h4,'RELEASED','{}',2);
+ INSERT INTO public.lf_capability_current VALUES(cap,'1.0.0',h1);
+ IF private.fn_lf_capability_bind_core_v1('missing',cap,h1,e)->>'decision'<>'BLOCK_UNKNOWN_EXECUTION' THEN err:=array_append(err,'unknown run'); END IF;
+ IF private.fn_lf_capability_bind_core_v1(e,'missing',h1,e)->>'decision'<>'BLOCK_NO_CURRENT_CAPABILITY' THEN err:=array_append(err,'missing current'); END IF;
+ IF private.fn_lf_capability_bind_core_v1(e,cap,h2,e)->>'decision'<>'BLOCK_CURRENTNESS_MISMATCH' THEN err:=array_append(err,'currentness'); END IF;
+ UPDATE public.lf_operation_execution SET lease_owner='owner' WHERE execution_id=e;
+ IF private.fn_lf_capability_bind_core_v1(e,cap,h1,e)->>'decision'<>'BLOCK_ACTIVE_LEASE_UNBOUND' THEN err:=array_append(err,'leased initial'); END IF;
+ UPDATE public.lf_operation_execution SET lease_owner=NULL WHERE execution_id=e;
+ IF private.fn_lf_capability_bind_core_v1(e,cap,h1,e)->>'decision'<>'BOUND_CURRENT' THEN err:=array_append(err,'initial'); END IF;
+ IF private.fn_lf_capability_bind_core_v1(e,cap,h1,e)->>'decision'<>'READY_CURRENT' THEN err:=array_append(err,'current replay'); END IF;
+ UPDATE public.lf_capability_current SET version='1.1.0',manifest_sha256=h2 WHERE capability_code=cap;
+ IF private.fn_lf_capability_bind_core_v1(e,cap,h2,e)->>'decision'<>'REBOUND_CURRENT' THEN err:=array_append(err,'safe rebind'); END IF;
+ INSERT INTO public.lf_operation_execution_steps VALUES(e,'init_execution','STEP_PASS_WITH_EVIDENCE','{}');
+ UPDATE public.lf_capability_current SET version='1.2.0',manifest_sha256=h3 WHERE capability_code=cap;
+ UPDATE public.lf_operation_execution SET lease_owner='owner' WHERE execution_id=e;
+ IF private.fn_lf_capability_bind_core_v1(e,cap,h3,e)->>'decision'<>'BLOCK_ACTIVE_LEASE_STALE_BINDING' THEN err:=array_append(err,'stale lease'); END IF;
+ UPDATE public.lf_operation_execution SET lease_owner=NULL WHERE execution_id=e;
+ IF private.fn_lf_capability_bind_core_v1(e,cap,h3,e)->>'decision'<>'PIN_BOUND_VERSION' THEN err:=array_append(err,'compatible pin'); END IF;
+ UPDATE public.lf_capability_current SET version='2.0.0',manifest_sha256=h4 WHERE capability_code=cap;
+ IF private.fn_lf_capability_bind_core_v1(e,cap,h4,e)->>'decision'<>'MIGRATION_REQUIRED' THEN err:=array_append(err,'major migration'); END IF;
+ IF NOT EXISTS(SELECT FROM public.lf_capability_binding WHERE execution_id=e AND capability_code=cap AND bound_manifest_sha256=h2 AND rebind_count=1) THEN err:=array_append(err,'canonical pin changed'); END IF;
+ IF cardinality(err)>0 THEN RAISE EXCEPTION 'ORDINARY_BINDING_REGRESSION_FAIL %',err; END IF;
+END $ordinary$;
+
 -- New compatible source is introduced by declaring a qualified fixture revision, without seeding its pin.
 -- Compare central consumer body before and after registration, with two distinct profile codes.
 DO $dynamic$

@@ -9,10 +9,13 @@ BEGIN
       WHERE oid='public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb)'::regprocedure)
       IS DISTINCT FROM 'b4f189ab90725f62e35fd54bdfc0f4adf3ada15d358f0db640264cd8f105d59d'
   THEN RAISE EXCEPTION 'PROFILE_CONTEXT_SOURCE_DRIFT' USING HINT='Recover exact current source and requalify candidate.'; END IF;
+  IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc
+      WHERE oid='private.fn_lf_capability_bind_core_v1(text,text,text,text)'::regprocedure)
+      IS DISTINCT FROM 'ca5da204b716557d8fbc92516de1a7803e5d112cd000a809fbc0a0f360d34f5f' THEN RAISE EXCEPTION 'CAPABILITY_BIND_CORE_DRIFT' USING HINT='Recover exact canonical core and replay all legacy decisions.'; END IF;
 END $guard$;
 -- A private first-use material path. The ordinary capability binder and its legacy/lease
 -- guards are unchanged. Only a trusted existing stage producer can call this function.
-CREATE FUNCTION private.lf_profile_context_material_bind_v1(p_execution_id text,p_step_id text,
+CREATE FUNCTION private.lf_profile_context_material_authorize_v1(p_execution_id text,p_step_id text,
   p_handoff jsonb,p_query jsonb,p_record jsonb) RETURNS jsonb
  LANGUAGE plpgsql SET search_path TO 'pg_catalog','public','private'
  AS $material$
@@ -22,7 +25,6 @@ DECLARE
   c public.lf_capability_current%rowtype;
   b public.lf_capability_binding%rowtype;
   v_discovery jsonb;
-  v_pin_query jsonb;
   v_code text:=p_record->>'capability_code';
   v_steps integer;
   v_match integer;
@@ -30,7 +32,7 @@ DECLARE
   v_valid jsonb;
   v_manifest jsonb;
 BEGIN
-  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
+  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR NO KEY UPDATE;
   IF NOT FOUND OR e.status<>'IN_PROGRESS' OR e.operation_code<>'EJECUCION_PERFIL_LF'
      OR e.manifest->'router_profile_handoff' IS DISTINCT FROM p_handoff
      OR NOT (e.manifest @> '{"no_write":true,"read_only":true,"governed_repair_write":false}'::jsonb)
@@ -96,26 +98,114 @@ BEGIN
   IF v_match<>1 OR v_total<>1 THEN RETURN jsonb_build_object('ready',false,'decision','BLOCK_EXACT_MATERIAL_SCOPE'); END IF;
   SELECT count(*)::integer INTO v_steps FROM public.lf_operation_execution_steps WHERE execution_id=p_execution_id;
   IF v_steps=0 THEN RETURN jsonb_build_object('ready',false,'decision','BLOCK_NO_PRIOR_STAGE_EVIDENCE'); END IF;
-  -- Reuse the canonical immutable binding ledger. No update of any earlier row.
+  RETURN jsonb_build_object('ready',true,'decision','AUTHORIZED_FIRST_MATERIAL_USE','step_count_at_bind',v_steps);
+END
+$material$;
+REVOKE ALL ON FUNCTION private.lf_profile_context_material_authorize_v1(text,text,jsonb,jsonb,jsonb) FROM PUBLIC;
+CREATE FUNCTION private.fn_lf_capability_bind_core_v1(p_execution_id text, p_capability_code text, p_expected_manifest_sha256 text, p_actor_execution_id text,p_material jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $core$
+declare
+  v_exec public.lf_operation_execution%rowtype;
+  v_current public.lf_capability_current%rowtype;
+  v_binding public.lf_capability_binding%rowtype;
+  v_step_count integer := 0;
+  v_lease_active boolean := false;
+  v_current_major integer;
+  v_bound_major integer;
+  v_gate jsonb;
+begin
+  -- Only the exact guarded material admission may use the late first-bind branch.
+  if p_material is not null then
+    if p_actor_execution_id is distinct from p_execution_id
+       or p_material#>>'{record,capability_code}' is distinct from p_capability_code
+       or p_material#>>'{record,manifest_sha256}' is distinct from p_expected_manifest_sha256 then
+      return jsonb_build_object('ready',false,'decision','BLOCK_MATERIAL_BINDING_IDENTITY');
+    end if;
+    v_gate:=private.lf_profile_context_material_authorize_v1(p_execution_id,p_material->>'step_id',
+      p_material->'handoff',p_material->'query',p_material->'record');
+    if v_gate->>'ready' is distinct from 'true' then return v_gate; end if;
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_execution_id || ':' || p_capability_code,0));
+  select * into v_exec from public.lf_operation_execution where execution_id=p_execution_id;
+  if not found then return jsonb_build_object('ready',false,'decision','BLOCK_UNKNOWN_EXECUTION'); end if;
+  select count(*)::int into v_step_count from public.lf_operation_execution_steps where execution_id=p_execution_id;
+  if p_material is not null and v_step_count is distinct from (v_gate->>'step_count_at_bind')::integer then
+    return jsonb_build_object('ready',false,'decision','BLOCK_STAGE_EVIDENCE_CHANGED');
+  end if;
+  v_lease_active := v_exec.lease_owner is not null and (v_exec.lease_expires_at is null or v_exec.lease_expires_at > now());
+  select * into v_current from public.lf_capability_current where capability_code=p_capability_code;
+  if not found then return jsonb_build_object('ready',false,'decision','BLOCK_NO_CURRENT_CAPABILITY'); end if;
+  if p_expected_manifest_sha256 is null or p_expected_manifest_sha256 <> v_current.manifest_sha256 then
+    return jsonb_build_object('ready',false,'decision','BLOCK_CURRENTNESS_MISMATCH','expected',p_expected_manifest_sha256,'observed',v_current.manifest_sha256);
+  end if;
+  select * into v_binding from public.lf_capability_binding where execution_id=p_execution_id and capability_code=p_capability_code;
+  if not found then
+    if v_step_count<>0 and p_material is null then return jsonb_build_object('ready',false,'decision','LEGACY_EXECUTION_MIGRATION_GATE','step_count',v_step_count); end if;
+    if v_lease_active then return jsonb_build_object('ready',false,'decision','BLOCK_ACTIVE_LEASE_UNBOUND'); end if;
+    insert into public.lf_capability_binding(execution_id,capability_code,bound_version,bound_manifest_sha256,binding_mode,binding_state,step_count_at_bind,rebind_count,bound_by_execution_id,last_checked_by_execution_id)
+    values(p_execution_id,p_capability_code,v_current.version,v_current.manifest_sha256,
+      case when p_material is null then 'INITIAL' else 'PINNED' end,
+      case when p_material is null then 'BOUND' else 'PINNED' end,
+      v_step_count,0,p_actor_execution_id,p_actor_execution_id);
+    return jsonb_build_object('ready',true,'decision',case when p_material is null then 'BOUND_CURRENT' else 'PINNED_FIRST_MATERIAL_USE' end,'version',v_current.version,'manifest_sha256',v_current.manifest_sha256);
+  end if;
+  if p_material is not null then return jsonb_build_object('ready',false,'decision','BLOCK_EXISTING_BINDING_USE_PINNED'); end if;
+  if v_binding.bound_version=v_current.version and v_binding.bound_manifest_sha256=v_current.manifest_sha256 then
+    update public.lf_capability_binding set last_checked_at=now(),last_checked_by_execution_id=p_actor_execution_id where execution_id=p_execution_id and capability_code=p_capability_code;
+    return jsonb_build_object('ready',true,'decision','READY_CURRENT','version',v_current.version,'manifest_sha256',v_current.manifest_sha256);
+  end if;
+  if v_step_count=0 and not v_lease_active then
+    update public.lf_capability_binding set bound_version=v_current.version,bound_manifest_sha256=v_current.manifest_sha256,binding_mode='REBIND_SAFE',binding_state='BOUND',step_count_at_bind=0,rebind_count=rebind_count+1,bound_at=now(),last_checked_at=now(),bound_by_execution_id=p_actor_execution_id,last_checked_by_execution_id=p_actor_execution_id where execution_id=p_execution_id and capability_code=p_capability_code;
+    return jsonb_build_object('ready',true,'decision','REBOUND_CURRENT','version',v_current.version,'manifest_sha256',v_current.manifest_sha256);
+  end if;
+  if v_lease_active then return jsonb_build_object('ready',false,'decision','BLOCK_ACTIVE_LEASE_STALE_BINDING'); end if;
+  select version_major into v_current_major from public.lf_capability_version_registry where capability_code=p_capability_code and version=v_current.version;
+  select version_major into v_bound_major from public.lf_capability_version_registry where capability_code=p_capability_code and version=v_binding.bound_version;
+  if v_current_major=v_bound_major then
+    update public.lf_capability_binding set binding_mode='PINNED',binding_state='PINNED',last_checked_at=now(),last_checked_by_execution_id=p_actor_execution_id where execution_id=p_execution_id and capability_code=p_capability_code;
+    return jsonb_build_object('ready',true,'decision','PIN_BOUND_VERSION','bound_version',v_binding.bound_version,'current_version',v_current.version);
+  end if;
+  return jsonb_build_object('ready',false,'decision','MIGRATION_REQUIRED','bound_version',v_binding.bound_version,'current_version',v_current.version,'step_count',v_step_count);
+end; $core$
+;
+-- Match the existing private core's invoker ACL. Non-null material requires the
+-- owner-only authorizer above; the ordinary four-argument callers retain access.
+CREATE OR REPLACE FUNCTION private.fn_lf_capability_bind_core_v1(p_execution_id text,p_capability_code text,p_expected_manifest_sha256 text,p_actor_execution_id text)
+ RETURNS jsonb LANGUAGE plpgsql SET search_path TO ''
+ AS $compat$
+BEGIN
+  RETURN private.fn_lf_capability_bind_core_v1(p_execution_id,p_capability_code,p_expected_manifest_sha256,p_actor_execution_id,NULL::jsonb);
+END
+$compat$;
+CREATE FUNCTION private.lf_profile_context_material_bind_v1(p_execution_id text,p_step_id text,p_handoff jsonb,p_query jsonb,p_record jsonb)
+ RETURNS jsonb LANGUAGE plpgsql SET search_path TO 'pg_catalog','public','private'
+ AS $material_bind$
+DECLARE
+  v_result jsonb;
+  v_discovery jsonb;
+BEGIN
+  -- The canonical binding core is the only writer; a negative readback rolls its insert back.
   BEGIN
-    INSERT INTO public.lf_capability_binding(execution_id,capability_code,bound_version,bound_manifest_sha256,
-      binding_mode,binding_state,step_count_at_bind,rebind_count,bound_by_execution_id,last_checked_by_execution_id)
-    VALUES(p_execution_id,v_code,c.version,c.manifest_sha256,'PINNED','PINNED',v_steps,0,p_execution_id,p_execution_id);
-    v_pin_query:=jsonb_set(p_query,'{mode}','"PINNED"');
-    v_discovery:=private.lf_capability_interface_discovery_v1(v_pin_query);
+    v_result:=private.fn_lf_capability_bind_core_v1(p_execution_id,p_record->>'capability_code',
+      p_record->>'manifest_sha256',p_execution_id,jsonb_build_object('step_id',p_step_id,
+      'handoff',p_handoff,'query',p_query,'record',p_record));
+    IF v_result->>'ready' IS DISTINCT FROM 'true' THEN RETURN v_result; END IF;
+    v_discovery:=private.lf_capability_interface_discovery_v1(jsonb_set(p_query,'{mode}','"PINNED"'));
     IF v_discovery->>'state' IS DISTINCT FROM 'PRESENT' OR NOT EXISTS (
       SELECT FROM jsonb_array_elements(v_discovery->'records') rec
-      WHERE rec->>'capability_code'=v_code AND rec->>'version'=c.version
-        AND rec->>'manifest_sha256'=c.manifest_sha256 AND rec->'material_projection'=p_record->'material_projection')
+      WHERE rec->>'capability_code'=p_record->>'capability_code' AND rec->>'version'=p_record->>'version'
+        AND rec->>'manifest_sha256'=p_record->>'manifest_sha256' AND rec->'material_projection'=p_record->'material_projection')
     THEN RAISE EXCEPTION USING ERRCODE='P0001',MESSAGE='PROFILE_MATERIAL_PIN_READBACK'; END IF;
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM<>'PROFILE_MATERIAL_PIN_READBACK' THEN RAISE; END IF;
     RETURN jsonb_build_object('ready',false,'decision','BLOCK_PIN_READBACK');
   END;
-  RETURN jsonb_build_object('ready',true,'decision','PINNED_FIRST_MATERIAL_USE',
-    'step_id',p_step_id,'step_count_at_bind',v_steps,'capability_code',v_code,'version',c.version,'manifest_sha256',c.manifest_sha256);
+  RETURN v_result;
 END
-$material$;
+$material_bind$;
 REVOKE ALL ON FUNCTION private.lf_profile_context_material_bind_v1(text,text,jsonb,jsonb,jsonb) FROM PUBLIC;
 CREATE OR REPLACE FUNCTION public.lf_profile_execution_channel_context_v1(p_execution_id text, p_base_context jsonb, p_handoff jsonb)
  RETURNS jsonb
@@ -188,7 +278,7 @@ BEGIN
         'compatibility',jsonb_build_object('schema_code','LF_PROFILE_CONTEXT_SOURCE_V1',
           'schema_sha256','f47adb96ac46202894c6d522eb4ad9927d4150ad18f9cbf33396bc7c69181940','payload_member','payload')));
     -- Serialize a first-use admission on the execution row, also used by the runtime fence.
-    PERFORM 1 FROM public.lf_operation_execution e WHERE e.execution_id=p_execution_id AND e.status='IN_PROGRESS' FOR UPDATE;
+    PERFORM 1 FROM public.lf_operation_execution e WHERE e.execution_id=p_execution_id AND e.status='IN_PROGRESS' FOR NO KEY UPDATE;
     IF NOT FOUND THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','BLOCK_PRODUCT_CHANNEL_CONTEXT_NOT_RESOLVED','action','Recover active execution.','server_validated',false); END IF;
     FOR v_mode IN SELECT unnest(ARRAY['PINNED','CURRENT']) LOOP
     v_query:=jsonb_set(v_query,'{mode}',to_jsonb(v_mode));
@@ -440,12 +530,15 @@ END
 $function$;
 DO $readback$
 BEGIN
-  IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc
-      WHERE oid='public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb)'::regprocedure)
-      IS DISTINCT FROM 'e24f9b7580cf2ccb08f9944a8a80407ad8acc1249e5ac7b6b384d62976a909ba'
-  THEN RAISE EXCEPTION 'PROFILE_CONTEXT_SOURCE_READBACK_MISMATCH' USING HINT='Rollback and inspect deployed candidate bytes.'; END IF;
-  IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc
-      WHERE oid='private.lf_profile_context_material_bind_v1(text,text,jsonb,jsonb,jsonb)'::regprocedure)
-      IS DISTINCT FROM 'c2c9a7184989a669d2f7207f3bb287a697bcba2b04c0e3ab373b0a3241b124cf' THEN RAISE EXCEPTION 'PROFILE_MATERIAL_BIND_READBACK_MISMATCH'; END IF;
+  IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc WHERE oid='public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb)'::regprocedure)
+      IS DISTINCT FROM 'ce3126e32d18eeec07fa10ac0c6417d090d6c171277e6e4900ce93c03e1e434d' THEN RAISE EXCEPTION 'PROFILE_CONTEXT_BIND_READBACK_MISMATCH:public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb)'; END IF;
+  IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc WHERE oid='private.lf_profile_context_material_authorize_v1(text,text,jsonb,jsonb,jsonb)'::regprocedure)
+      IS DISTINCT FROM 'b27a1f004fdb42522c62b3bc895c937b74157c2f26fb8da5d5ab081145627478' THEN RAISE EXCEPTION 'PROFILE_CONTEXT_BIND_READBACK_MISMATCH:private.lf_profile_context_material_authorize_v1(text,text,jsonb,jsonb,jsonb)'; END IF;
+  IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc WHERE oid='private.fn_lf_capability_bind_core_v1(text,text,text,text,jsonb)'::regprocedure)
+      IS DISTINCT FROM 'a0a745a00c2d9b1673aa63bd95d93f053f333cad91f0e46f2da60d92f6469e2c' THEN RAISE EXCEPTION 'PROFILE_CONTEXT_BIND_READBACK_MISMATCH:private.fn_lf_capability_bind_core_v1(text,text,text,text,jsonb)'; END IF;
+  IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc WHERE oid='private.fn_lf_capability_bind_core_v1(text,text,text,text)'::regprocedure)
+      IS DISTINCT FROM '9d763acce1c33c3c8c638fe8f73e2b4224fcbd150bdea5735f4bc5c51ea98432' THEN RAISE EXCEPTION 'PROFILE_CONTEXT_BIND_READBACK_MISMATCH:private.fn_lf_capability_bind_core_v1(text,text,text,text)'; END IF;
+  IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc WHERE oid='private.lf_profile_context_material_bind_v1(text,text,jsonb,jsonb,jsonb)'::regprocedure)
+      IS DISTINCT FROM '670ace17905bb77d7cf8fb08a34490f6951908b1d300a30a657312ab433f670a' THEN RAISE EXCEPTION 'PROFILE_CONTEXT_BIND_READBACK_MISMATCH:private.lf_profile_context_material_bind_v1(text,text,jsonb,jsonb,jsonb)'; END IF;
 END $readback$;
 COMMIT;
