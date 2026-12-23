@@ -3,12 +3,6 @@
   "paths": {
     "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION",
     "docs/harness/consumo/calidad_profesional.md": "DOCUMENTATION",
-    "profiles/quality_pack/SKILL.md": "PROFILE_CANDIDATE",
-    "profiles/quality_pack/contracts/handoff_intake_contract.md": "PROFILE_CANDIDATE",
-    "profiles/quality_pack/evals/handoff_intake_matrix.json": "PROFILE_CANDIDATE",
-    "profiles/quality_pack/fixtures/handoff_intake/analysis_announced_without_content.json": "PROFILE_CANDIDATE",
-    "profiles/quality_pack/fixtures/handoff_intake/process_analysis_ready_for_review.json": "PROFILE_CANDIDATE",
-    "profiles/quality_pack/validators/run_handoff_intake.py": "PROFILE_CANDIDATE",
     "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-profile-deliverable-not-due-v1.json": "CHANGESET_MANIFEST",
     "sandbox/lf_contract_gate_test/nucleo_ci/deliverable_not_due_pg17.sql": "RUNTIME_TESTING",
