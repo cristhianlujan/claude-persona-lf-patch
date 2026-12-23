@@ -1192,6 +1192,40 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                         psql(name, "DO $guard$BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='private.lf_capability_interface_discovery_v1(jsonb)'::regprocedure) IS DISTINCT FROM 'ff79c67d1c992d8ac4cd3eb66c2693a9' THEN RAISE EXCEPTION 'DISCOVERY_FIXTURE_SOURCE_DRIFT'; END IF; END$guard$;", database=db)
                         psql(name, path.read_text(), database=db)
                         psql(name, checks, database=db)
+                        if label == "TYPED_CONTEXT":
+                            # Two independent PG17 sessions contend for one execution and one source.
+                            # The first holds the transaction open; the second must wait and reuse its pin.
+                            from concurrent.futures import ThreadPoolExecutor
+                            call = """SELECT public.lf_profile_execution_channel_context_v1(
+                                execution_id,'{}',manifest->'router_profile_handoff')->>'status'
+                                FROM public.lf_operation_execution WHERE execution_id='dynamic-race';"""
+                            with ThreadPoolExecutor(max_workers=2) as pool:
+                                first = pool.submit(psql, name, "BEGIN;"+call+"SELECT pg_sleep(4);COMMIT;", database=db)
+                                for _ in range(25):
+                                    sleeping = psql(name, "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event='PgSleep';", database=db)
+                                    if int(sleeping.stdout.strip()) > 0:
+                                        break
+                                    time.sleep(0.1)
+                                else:
+                                    raise RuntimeError("PROFILE_PROGRESSIVE_FIRST_SESSION_NOT_OBSERVED")
+                                second = pool.submit(psql, name, call, database=db)
+                                for _ in range(20):
+                                    waiting = psql(name, "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock';", database=db)
+                                    if int(waiting.stdout.strip()) > 0:
+                                        break
+                                    time.sleep(0.1)
+                                else:
+                                    raise RuntimeError("PROFILE_PROGRESSIVE_CONTENTION_NOT_OBSERVED")
+                                assert "READY" in first.result().stdout.splitlines()
+                                assert "READY" in second.result().stdout.splitlines()
+                            psql(name, """DO $race$ BEGIN
+                              IF (SELECT count(*) FROM public.lf_capability_binding
+                                  WHERE execution_id='dynamic-race' AND capability_code='FIXTURE_NEW_SOURCE'
+                                    AND binding_state='PINNED' AND step_count_at_bind=5 AND rebind_count=0)<>1
+                              OR (SELECT count(*) FROM public.lf_capability_binding WHERE execution_id='dynamic-race')<>1
+                              THEN RAISE EXCEPTION 'PROFILE_PROGRESSIVE_CONCURRENCY_FAIL'; END IF;
+                            END $race$;""", database=db)
+                            print("PROFILE_PROGRESSIVE_CONTEXT_PG17_PASS 6/6 (same-stage cursor port; concurrent first-use/retry)", flush=True)
                         print(f"PROFILE_TYPED_CONTEXT_PG17_PASS {label}", flush=True)
                     finally:
                         psql(name, f"DROP DATABASE {db}")

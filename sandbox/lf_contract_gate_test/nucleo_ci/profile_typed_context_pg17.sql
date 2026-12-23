@@ -20,10 +20,94 @@ CREATE OR REPLACE FUNCTION public.lf_router_profile_execution_handoff_validate_v
 
 -- Fixture ports mirror the existing discovery PG17 suite. Actual discovery SQL is loaded from
 -- the published migration by run_pg17.py; qualification/readback are isolated ports, never live writes.
-CREATE TABLE public.lf_capability_registry(capability_code text,status text);
-CREATE TABLE public.lf_capability_version_registry(capability_code text,version text,manifest_sha256 text,release_state text,manifest jsonb);
-CREATE TABLE public.lf_capability_current(capability_code text,version text,manifest_sha256 text);
-CREATE TABLE public.lf_capability_binding(execution_id text,capability_code text,bound_version text,bound_manifest_sha256 text,binding_state text);
+CREATE TABLE public.lf_capability_registry(capability_code text PRIMARY KEY,status text,entry_guard_required boolean DEFAULT false);
+CREATE TABLE public.lf_capability_version_registry(capability_code text,version text,manifest_sha256 text,release_state text,manifest jsonb,version_major integer DEFAULT 1,PRIMARY KEY(capability_code,version));
+CREATE TABLE public.lf_capability_current(capability_code text PRIMARY KEY,version text,manifest_sha256 text);
+CREATE TABLE public.lf_capability_binding(execution_id text,capability_code text,bound_version text,bound_manifest_sha256 text,binding_state text,
+ binding_mode text,step_count_at_bind integer DEFAULT 0,rebind_count integer DEFAULT 0,
+ bound_by_execution_id text,last_checked_by_execution_id text,bound_at timestamptz DEFAULT now(),last_checked_at timestamptz DEFAULT now(),
+ PRIMARY KEY(execution_id,capability_code));
+ALTER TABLE public.lf_operation_execution ADD PRIMARY KEY(execution_id), ADD COLUMN lease_owner text,ADD COLUMN lease_expires_at timestamptz;
+CREATE TABLE public.lf_operation_execution_steps(execution_id text,step_id text,status text,evidence_payload jsonb,PRIMARY KEY(execution_id,step_id));
+CREATE TABLE public.lf_operation_steps(operation_code text,step_id text,step_order integer,execution_order integer,active boolean,required boolean);
+CREATE TABLE public.lf_operation_step_judge_bindings(operation_code text,step_id text,clean_result_value text,status text);
+INSERT INTO public.lf_operation_steps SELECT 'EJECUCION_PERFIL_LF',v,i,i,true,true FROM unnest(ARRAY['init_execution','router','profile_resolve','profile_source_read','input_validate','context_admission','research_baseline_freeze','execute_profile','output_validate','semantic_judge','report_output']) WITH ORDINALITY a(v,i);
+-- Exact current cursor, clean-step and ordinary binder definitions, read back from the canonical runtime.
+CREATE OR REPLACE FUNCTION private.lf_step_is_clean_v1(p_operation_code text, p_step_id text, p_status text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+ SELECT coalesce((SELECT bool_or(b.clean_result_value=p_status) FROM public.lf_operation_step_judge_bindings b
+  WHERE b.operation_code=p_operation_code AND b.step_id=p_step_id AND b.status='ACTIVE_ENFORCEMENT'),
+  p_status IN ('STEP_CLEAN_PASS','STEP_PASS_WITH_EVIDENCE')) $function$
+;
+CREATE OR REPLACE FUNCTION private.lf_execution_cursor_v1(p_execution_id text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+ WITH e AS (SELECT * FROM public.lf_operation_execution WHERE execution_id=p_execution_id),
+ req AS (SELECT s.step_id,s.step_order,s.execution_order FROM public.lf_operation_steps s,e
+   WHERE s.operation_code=e.operation_code AND s.active AND s.required),
+ pend AS (SELECT r.* FROM req r,e WHERE NOT EXISTS (SELECT 1 FROM public.lf_operation_execution_steps x
+   WHERE x.execution_id=e.execution_id AND x.step_id=r.step_id AND private.lf_step_is_clean_v1(e.operation_code,x.step_id,x.status)))
+ SELECT jsonb_build_object('required',(SELECT count(*) FROM req),'pending',(SELECT count(*) FROM pend),
+  'next_step',(SELECT p.step_id FROM pend p ORDER BY p.execution_order,p.step_order LIMIT 1),
+  'pending_steps',(SELECT coalesce(jsonb_agg(p.step_id ORDER BY p.execution_order,p.step_order),'[]'::jsonb) FROM pend p)) $function$
+;
+CREATE OR REPLACE FUNCTION private.fn_lf_capability_bind_core_v1(p_execution_id text, p_capability_code text, p_expected_manifest_sha256 text, p_actor_execution_id text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_exec public.lf_operation_execution%rowtype;
+  v_current public.lf_capability_current%rowtype;
+  v_binding public.lf_capability_binding%rowtype;
+  v_step_count integer := 0;
+  v_lease_active boolean := false;
+  v_current_major integer;
+  v_bound_major integer;
+begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_execution_id || ':' || p_capability_code,0));
+  select * into v_exec from public.lf_operation_execution where execution_id=p_execution_id;
+  if not found then return jsonb_build_object('ready',false,'decision','BLOCK_UNKNOWN_EXECUTION'); end if;
+  select count(*)::int into v_step_count from public.lf_operation_execution_steps where execution_id=p_execution_id;
+  v_lease_active := v_exec.lease_owner is not null and (v_exec.lease_expires_at is null or v_exec.lease_expires_at > now());
+  select * into v_current from public.lf_capability_current where capability_code=p_capability_code;
+  if not found then return jsonb_build_object('ready',false,'decision','BLOCK_NO_CURRENT_CAPABILITY'); end if;
+  if p_expected_manifest_sha256 is null or p_expected_manifest_sha256 <> v_current.manifest_sha256 then
+    return jsonb_build_object('ready',false,'decision','BLOCK_CURRENTNESS_MISMATCH','expected',p_expected_manifest_sha256,'observed',v_current.manifest_sha256);
+  end if;
+  select * into v_binding from public.lf_capability_binding where execution_id=p_execution_id and capability_code=p_capability_code;
+  if not found then
+    if v_step_count<>0 then return jsonb_build_object('ready',false,'decision','LEGACY_EXECUTION_MIGRATION_GATE','step_count',v_step_count); end if;
+    if v_lease_active then return jsonb_build_object('ready',false,'decision','BLOCK_ACTIVE_LEASE_UNBOUND'); end if;
+    insert into public.lf_capability_binding(execution_id,capability_code,bound_version,bound_manifest_sha256,binding_mode,binding_state,step_count_at_bind,rebind_count,bound_by_execution_id,last_checked_by_execution_id)
+    values(p_execution_id,p_capability_code,v_current.version,v_current.manifest_sha256,'INITIAL','BOUND',0,0,p_actor_execution_id,p_actor_execution_id);
+    return jsonb_build_object('ready',true,'decision','BOUND_CURRENT','version',v_current.version,'manifest_sha256',v_current.manifest_sha256);
+  end if;
+  if v_binding.bound_version=v_current.version and v_binding.bound_manifest_sha256=v_current.manifest_sha256 then
+    update public.lf_capability_binding set last_checked_at=now(),last_checked_by_execution_id=p_actor_execution_id where execution_id=p_execution_id and capability_code=p_capability_code;
+    return jsonb_build_object('ready',true,'decision','READY_CURRENT','version',v_current.version,'manifest_sha256',v_current.manifest_sha256);
+  end if;
+  if v_step_count=0 and not v_lease_active then
+    update public.lf_capability_binding set bound_version=v_current.version,bound_manifest_sha256=v_current.manifest_sha256,binding_mode='REBIND_SAFE',binding_state='BOUND',step_count_at_bind=0,rebind_count=rebind_count+1,bound_at=now(),last_checked_at=now(),bound_by_execution_id=p_actor_execution_id,last_checked_by_execution_id=p_actor_execution_id where execution_id=p_execution_id and capability_code=p_capability_code;
+    return jsonb_build_object('ready',true,'decision','REBOUND_CURRENT','version',v_current.version,'manifest_sha256',v_current.manifest_sha256);
+  end if;
+  if v_lease_active then return jsonb_build_object('ready',false,'decision','BLOCK_ACTIVE_LEASE_STALE_BINDING'); end if;
+  select version_major into v_current_major from public.lf_capability_version_registry where capability_code=p_capability_code and version=v_current.version;
+  select version_major into v_bound_major from public.lf_capability_version_registry where capability_code=p_capability_code and version=v_binding.bound_version;
+  if v_current_major=v_bound_major then
+    update public.lf_capability_binding set binding_mode='PINNED',binding_state='PINNED',last_checked_at=now(),last_checked_by_execution_id=p_actor_execution_id where execution_id=p_execution_id and capability_code=p_capability_code;
+    return jsonb_build_object('ready',true,'decision','PIN_BOUND_VERSION','bound_version',v_binding.bound_version,'current_version',v_current.version);
+  end if;
+  return jsonb_build_object('ready',false,'decision','MIGRATION_REQUIRED','bound_version',v_binding.bound_version,'current_version',v_current.version,'step_count',v_step_count);
+end; $function$
+;
 CREATE TABLE public.fixture_qualification(revision text PRIMARY KEY);
 CREATE FUNCTION private.lf_component_digest_v1(jsonb) RETURNS text LANGUAGE sql IMMUTABLE AS
  $fixture$SELECT encode(sha256(convert_to($1::text,'UTF8')),'hex')$fixture$;
@@ -35,9 +119,9 @@ CREATE FUNCTION private.lf_component_readback_projection_v1(q jsonb) RETURNS jso
  'revision',jsonb_build_object('version',v.version,'manifest_sha256',v.manifest_sha256))), '[]'::jsonb))
  FROM public.lf_capability_version_registry v
  WHERE EXISTS (SELECT FROM jsonb_array_elements(q->'keys') k WHERE k->>'code'=v.capability_code)
- AND EXISTS (SELECT FROM public.lf_capability_binding b WHERE b.execution_id=q->>'execution_id'
+ AND ((q->>'mode'='CURRENT' AND EXISTS (SELECT FROM public.lf_capability_current c WHERE c.capability_code=v.capability_code AND c.manifest_sha256=v.manifest_sha256)) OR (q->>'mode'='PINNED' AND EXISTS (SELECT FROM public.lf_capability_binding b WHERE b.execution_id=q->>'execution_id'
   AND b.capability_code=v.capability_code AND b.bound_manifest_sha256=v.manifest_sha256
-  AND b.binding_state IN ('BOUND','PINNED'))
+  AND b.binding_state IN ('BOUND','PINNED'))))
  $fixture$;
 
 -- CANDIDATE
@@ -131,21 +215,34 @@ BEGIN
  RAISE NOTICE 'PROFILE_TYPED_CONTEXT_PG17_PASS: exact module, alternate business, source drift, original blocks, custody, budget, and routing';
 END $test$;
 
--- New compatible source is introduced only by declaring and pinning a qualified fixture revision.
+-- New compatible source is introduced by declaring a qualified fixture revision, without seeding its pin.
 -- Compare central consumer body before and after registration, with two distinct profile codes.
 DO $dynamic$
 DECLARE
  i integer;
  h jsonb:='{"channel":"PRODUCTO","business":"LF","profile_code":"PROFILE_TEST_A","scope":{"target_type":"DOCUMENT","target_hint":"DOC-NOVEL-2026"},"effect_authority":false,"semantic_request":{"router_action_binding":{"channel_effect_authority":false}}}';
  h2 jsonb; h3 jsonb; body_before text; body_after text; payload jsonb; m jsonb; v_revision text;
- x jsonb; err text[]:='{}'; n bigint; cap text:='FIXTURE_NEW_SOURCE'; signature text:='f47adb96ac46202894c6d522eb4ad9927d4150ad18f9cbf33396bc7c69181940';
+ x jsonb; err text[]:='{}'; n bigint; before_steps jsonb; before_binding jsonb; history jsonb; cap text:='FIXTURE_NEW_SOURCE'; signature text:='f47adb96ac46202894c6d522eb4ad9927d4150ad18f9cbf33396bc7c69181940';
 BEGIN
  h2:=jsonb_set(h,'{profile_code}','"PROFILE_TEST_B"');
  h3:=jsonb_set(h,'{business}','"SALY"');
  INSERT INTO public.lf_operation_execution VALUES
  ('dynamic-a','EJECUCION_PERFIL_LF','IN_PROGRESS',jsonb_build_object('router_profile_handoff',h,'no_write',true,'read_only',true,'governed_repair_write',false)),
  ('dynamic-b','EJECUCION_PERFIL_LF','IN_PROGRESS',jsonb_build_object('router_profile_handoff',h2,'no_write',true,'read_only',true,'governed_repair_write',false)),
- ('dynamic-other','EJECUCION_PERFIL_LF','IN_PROGRESS',jsonb_build_object('router_profile_handoff',h3,'no_write',true,'read_only',true,'governed_repair_write',false));
+ ('dynamic-other','EJECUCION_PERFIL_LF','IN_PROGRESS',jsonb_build_object('router_profile_handoff',h3,'no_write',true,'read_only',true,'governed_repair_write',false)),
+ ('dynamic-race','EJECUCION_PERFIL_LF','IN_PROGRESS',jsonb_build_object('router_profile_handoff',h,'no_write',true,'read_only',true,'governed_repair_write',false)),
+ ('dynamic-lease','EJECUCION_PERFIL_LF','IN_PROGRESS',jsonb_build_object('router_profile_handoff',h,'no_write',true,'read_only',true,'governed_repair_write',false)),
+ ('dynamic-history','EJECUCION_PERFIL_LF','COMPLETED',jsonb_build_object('router_profile_handoff',h,'no_write',true,'read_only',true,'governed_repair_write',false));
+ INSERT INTO public.lf_operation_execution_steps
+ SELECT e.execution_id,p.step_id,'STEP_PASS_WITH_EVIDENCE',jsonb_build_object('immutable',p.step_id)
+ FROM public.lf_operation_execution e CROSS JOIN public.lf_operation_steps p
+ WHERE e.execution_id LIKE 'dynamic-%' AND (p.step_order<=5 OR e.execution_id='dynamic-history');
+ INSERT INTO public.lf_operation_execution_steps VALUES('dynamic-a','context_admission','STEP_FAIL','{"diagnosis":"missing source"}');
+ SELECT jsonb_agg(to_jsonb(st) ORDER BY step_id) INTO before_steps FROM public.lf_operation_execution_steps st WHERE execution_id='dynamic-a' AND step_id<>'context_admission';
+ SELECT to_jsonb(e) INTO history FROM public.lf_operation_execution e WHERE execution_id='dynamic-history';
+ INSERT INTO public.lf_capability_binding(execution_id,capability_code,bound_version,bound_manifest_sha256,binding_state,binding_mode) VALUES ('dynamic-a','PRIOR_CAPABILITY','1.0.0',repeat('f',64),'PINNED','PINNED');
+ SELECT to_jsonb(b) INTO before_binding FROM public.lf_capability_binding b WHERE execution_id='dynamic-a' AND capability_code='PRIOR_CAPABILITY';
+ UPDATE public.lf_operation_execution SET lease_owner='OTHER_ACTOR',lease_expires_at=now()+interval '1 hour' WHERE execution_id='dynamic-lease';
  SELECT prosrc INTO body_before FROM pg_proc WHERE oid='public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb)'::regprocedure;
  x:=public.lf_profile_execution_channel_context_v1('dynamic-a','{}',h);
  IF x->>'status' IS DISTINCT FROM 'BLOCKED' THEN err:=array_append(err,'no source must block'); END IF;
@@ -168,11 +265,19 @@ BEGIN
  INSERT INTO public.lf_capability_version_registry VALUES(cap,'1.0.0',v_revision,'RELEASED',m);
  INSERT INTO public.lf_capability_current VALUES(cap,'1.0.0',v_revision);
  INSERT INTO public.fixture_qualification VALUES(v_revision);
+ IF private.fn_lf_capability_bind_core_v1('dynamic-a',cap,v_revision,'dynamic-a')->>'decision' IS DISTINCT FROM 'LEGACY_EXECUTION_MIGRATION_GATE'
+ THEN err:=array_append(err,'ordinary legacy gate weakened'); END IF;
+ -- Negative first-use cases must never create a binding.
+ UPDATE public.lf_capability_registry SET entry_guard_required=true WHERE capability_code=cap;
  x:=public.lf_profile_execution_channel_context_v1('dynamic-a','{}',h);
- IF x->>'status' IS DISTINCT FROM 'BLOCKED' THEN err:=array_append(err,'current source without execution binding'); END IF;
- INSERT INTO public.lf_capability_binding VALUES
- ('dynamic-a',cap,'1.0.0',v_revision,'PINNED'),('dynamic-b',cap,'1.0.0',v_revision,'PINNED'),
- ('dynamic-other',cap,'1.0.0',v_revision,'PINNED');
+ IF x#>>'{binding,decision}' IS DISTINCT FROM 'BLOCK_ORCHESTRATOR_ENTRY_GUARD_REQUIRED' THEN err:=array_append(err,'entry guard'); END IF;
+ UPDATE public.lf_capability_registry SET entry_guard_required=false WHERE capability_code=cap;
+ x:=public.lf_profile_execution_channel_context_v1('dynamic-lease','{}',h);
+ IF x#>>'{binding,decision}' IS DISTINCT FROM 'BLOCK_ACTIVE_STAGE_OR_SCOPE' THEN err:=array_append(err,'lease guard'); END IF;
+ x:=public.lf_profile_execution_channel_context_v1('dynamic-a','{"hard_limit_tokens":1}',h);
+ IF x->>'blocking_code' IS DISTINCT FROM 'BLOCK_PRODUCT_CHANNEL_CONTEXT_BUDGET_RED' THEN err:=array_append(err,'first-use budget'); END IF;
+ IF EXISTS(SELECT FROM public.lf_capability_binding WHERE capability_code=cap) THEN err:=array_append(err,'negative wrote pin'); END IF;
+ -- No fixture pin: the real candidate discovers and binds after five clean steps and one failure.
  FOR i IN 1..2 LOOP
    x:=public.lf_profile_execution_channel_context_v1(CASE i WHEN 1 THEN 'dynamic-a' ELSE 'dynamic-b' END,'{}',CASE i WHEN 1 THEN h ELSE h2 END);
    IF x->>'status' IS DISTINCT FROM 'READY' OR x#>>'{context_capsule,channel_context,product_context,subject_ref}' IS DISTINCT FROM 'DOC-NOVEL-2026'
@@ -180,7 +285,26 @@ BEGIN
       OR x#>>'{context_capsule,channel_context,product_context,effect_authority}' IS DISTINCT FROM 'false'
       OR x#>>'{context_capsule,channel_context,product_context,material_sha256}' IS DISTINCT FROM private.lf_component_digest_v1(payload)
    THEN err:=array_append(err,'dynamic source admission profile '||i||' '||(x->>'status')); END IF;
+   IF NOT EXISTS(SELECT FROM public.lf_capability_binding WHERE execution_id=CASE i WHEN 1 THEN 'dynamic-a' ELSE 'dynamic-b' END
+      AND capability_code=cap AND bound_manifest_sha256=v_revision AND binding_state='PINNED'
+      AND step_count_at_bind=CASE i WHEN 1 THEN 6 ELSE 5 END AND rebind_count=0)
+   THEN err:=array_append(err,'missing exact late pin '||i); END IF;
  END LOOP;
+ -- Same run's persisted predecessor rows and existing pin are not rewritten.
+ IF before_steps IS DISTINCT FROM (SELECT jsonb_agg(to_jsonb(st) ORDER BY step_id) FROM public.lf_operation_execution_steps st WHERE execution_id='dynamic-a' AND step_id<>'context_admission')
+ OR before_binding IS DISTINCT FROM (SELECT to_jsonb(b) FROM public.lf_capability_binding b WHERE execution_id='dynamic-a' AND capability_code='PRIOR_CAPABILITY')
+ THEN err:=array_append(err,'prior evidence or pin mutated'); END IF;
+ -- Model the existing recorder boundary explicitly: use the real event and digest, then
+ -- exercise the published cursor. This isolated port is not a production recorder receipt.
+ SELECT public.lf_profile_execution_channel_context_v1('dynamic-a','{}',h) INTO x;
+ UPDATE public.lf_operation_execution_steps SET status='STEP_PASS_WITH_EVIDENCE',evidence_payload=x
+ WHERE execution_id='dynamic-a' AND step_id='context_admission';
+ IF private.lf_execution_cursor_v1('dynamic-a')->>'next_step' IS DISTINCT FROM 'research_baseline_freeze'
+   OR x->>'context_receipt_digest' IS DISTINCT FROM 'sha256:'||private.lf_component_digest_v1(x->'context_capsule')
+ THEN err:=array_append(err,'same cursor and receipt'); END IF;
+ x:=public.lf_profile_execution_channel_context_v1('dynamic-history','{}',h);
+ IF x->>'status' IS DISTINCT FROM 'BLOCKED' OR history IS DISTINCT FROM (SELECT to_jsonb(e) FROM public.lf_operation_execution e WHERE execution_id='dynamic-history')
+ OR EXISTS(SELECT FROM public.lf_capability_binding WHERE execution_id='dynamic-history') THEN err:=array_append(err,'terminal history modified'); END IF;
  SELECT prosrc INTO body_after FROM pg_proc WHERE oid='public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb)'::regprocedure;
  IF body_after IS DISTINCT FROM body_before THEN err:=array_append(err,'central consumer mutated'); END IF;
  SELECT count(*) INTO n FROM public.lf_eventos;
@@ -198,5 +322,5 @@ BEGIN
  UPDATE public.lf_capability_version_registry SET manifest=m WHERE capability_code=cap;
  IF (SELECT count(*) FROM public.lf_eventos)<>n THEN err:=array_append(err,'negative wrote receipt'); END IF;
  IF cardinality(err)>0 THEN RAISE EXCEPTION 'PROFILE_DYNAMIC_CONTEXT_FAIL %',err; END IF;
- RAISE NOTICE 'PROFILE_DYNAMIC_CONTEXT_PG17_PASS: new declaration after block; two profiles, identical central body, pin, qualification, scope, budget, tamper';
+ RAISE NOTICE 'PROFILE_PROGRESSIVE_CONTEXT_PG17_PASS: 1 first-use, 2 same cursor/receipt port, 3 prior evidence/pin, 5 scope/qualification/lease/guard/budget, 6 terminal history';
 END $dynamic$;
