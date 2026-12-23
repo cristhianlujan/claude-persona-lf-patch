@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-ficha-correr-perfil",
+  "paths": {
+    "AGENTS.md": "AGENTS_GUIDANCE",
+    "CLAUDE.md": "CLAUDE_GUIDANCE",
+    "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION",
+    "docs/harness/consumo/correr_un_perfil.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-ficha-correr-perfil.json": "CHANGESET_MANIFEST"
+  }
+}
