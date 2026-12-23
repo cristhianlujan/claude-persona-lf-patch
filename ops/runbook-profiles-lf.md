@@ -180,6 +180,20 @@ from r, lateral (select public.lf_profile_selector_semantic_finalize_v1(r.req,'<
 
 `LF_PROFILE_NATIVE_BEGIN_REQUEST_V1` with a full `router_context` remains valid as a fallback when a complete Gate-2 context already exists (e.g. produced by an earlier step); do not build one just to file it. Validation evidence for this subsection: on 2026-12-08 the two SQL statements above, run read-only with the literal request of #5430, returned `NEXT_TRANSITION_READY` / `stage1_valid=true` / 9 candidates (~14 KB instead of ~100 KB) and `VALID` for the same selection as #5430.
 
+### 6.9.2. Pedidos en espera, cancelados y su recuperación
+
+Los pedidos con la etiqueta `lf-profile-resume-governed` y los despliegues gobernados esperan en una sola fila (`queue: max`, hasta 100). Se atienden de uno en uno. Un pedido en espera ya no se cancela porque llegue otro. Sí se cancela si la fila pasa de 100 o si alguien lo cancela a mano.
+
+1. **Detectar.** Un pedido cancelado no crea ejecución ni recibo. Se lista por título y hora:
+
+```bash
+gh api 'repos/cristhianlujan/claude-persona-lf-patch/actions/workflows/lf-edge-deploy-credential-readback.yml/runs?event=issues&status=cancelled&per_page=50' \
+  --jq '.workflow_runs[] | [.created_at, .display_title, .html_url] | @tsv'
+```
+
+2. **Comprobar.** Buscar una corrida posterior del mismo Issue, o de otro con el mismo cuerpo, y leer la ejecución en Supabase. Si el pedido ya se atendió, no repetirlo.
+3. **Recuperar.** Quitar y volver a poner la etiqueta en el mismo Issue. No hace falta crear otro.
+
 ## 6.10. Immediate native profile execution loop — no stage-by-stage user confirmation
 
 **Binding:** `EJECUCION_PERFIL_LF`, one exact parent `EXEC-PROFILE-GATE2-...` for an already-authorized request. The agent that owns the selected profile must consume the **next cursor itself** as soon as the preceding step's readback is clean; do not treat a GitHub nonzero continuation checkpoint as a final result or send an unnecessary handoff to the user. No alteration of ACT-0001, OIDC, Edge, selected profile, provider or write authority.
