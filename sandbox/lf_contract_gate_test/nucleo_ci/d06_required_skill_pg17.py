@@ -8,9 +8,21 @@ import runpy
 PUBLISHED = (
     ("public.lf_execution_transition_decide_v1", "_lf_d06_step_failure_v1.sql"),
     ("public.lf_record_operation_step_core_v1", "_lf_d06_step_failure_v1.sql"),
+    ("private.lf_recorder_revision_matches_v1", "_lf_profile_revision_compatibility_v1.sql"),
     ("private.lf_d06_validation_plan_v1", "_lf_profile_revision_compatibility_v1.sql"),
     ("private.lf_harness_normative_reference_snapshot_v1", "_lf_harness_normative_producer_materialization_v1.sql"),
 )
+
+# The two skill tables are not in the clone: only the columns the fact reads.
+SKILL_TABLES = """CREATE TABLE IF NOT EXISTS public.lf_skill_invocation_v1(skill_run_id text PRIMARY KEY,parent_execution_id text,child_execution_id text,status text,output jsonb);
+ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS skill_code text;
+CREATE TABLE IF NOT EXISTS public.lf_profile_skill_selection_receipt_v1(skill_run_id text,parent_execution_id text,skill_code text,selection_evidence jsonb,selection_sha256 text);"""
+
+# The D07 port reads a copy of the Núcleo; production reads plataforma itself.
+REPOINT = """DO $repoint$ DECLARE f regprocedure; BEGIN
+ FOR f IN SELECT p.oid::regprocedure FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+  WHERE n.nspname IN ('public','private') AND p.prosrc LIKE '%native_catalog.%' LOOP
+  EXECUTE replace(pg_get_functiondef(f),'native_catalog.','plataforma.'); END LOOP; END $repoint$;"""
 
 
 def published(migration, name, suffix):
@@ -34,6 +46,8 @@ def qualify(root, query, migration):
      VALUES('EXEC-DB-TRAIN-PR1-'||left(:'code',14)||'-R1','ACTUALIZACION_DB_LF','MIGRATION',:'code',
       'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
       '{"producer":"lf-migration-merge-train","pr":"1","train_run_id":"1","fixture_only":true}');""", code=migration.stem)
+    query(REPOINT)
+    query(SKILL_TABLES)
     query(migration.read_text())
     before = query("SELECT count(*) FROM private.lf_execution_transition_receipts_v1;")
     request = json.loads((here / "nucleo_ci/r_p2b/ci_rejected.json").read_text())

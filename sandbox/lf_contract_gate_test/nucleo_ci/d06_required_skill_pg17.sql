@@ -1,5 +1,6 @@
 -- Disposable native PG17 only, rolled back. Real admission, snapshot, planner,
--- validator, transition, recorder and D07. Only the stage context is a fixture.
+-- validator, transition, recorder and D07. Only the stage context and the
+-- currentness of the operation qualification are fixtures.
 UPDATE plataforma.config_global SET config_value='3' WHERE scope='NUCLEO' AND config_key='D07_REPAIR_MAX_ATTEMPTS';
 UPDATE private.lf_harness_deadline_policy_v1 SET max_idle=interval '10 minutes';
 CREATE OR REPLACE FUNCTION private.lf_step_stage_v1(p_operation_code text,p_step_id text) RETURNS text
@@ -15,17 +16,19 @@ INSERT INTO public.lf_operation_registry(operation_code,version,status,source_re
 INSERT INTO public.lf_operation_steps(operation_code,step_order,step_id,evidence_required,source_path,execution_order)
  VALUES('EJECUCION_PERFIL_LF',40,'input_validate','PG17 only','fixture',40),
        ('EJECUCION_PERFIL_LF',50,'execute_profile','PG17 only','fixture',50);
-INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,purpose,blocking_code,mini_judge_code,output_payload)
- SELECT operation_code,step_id,step_order,execution_order,'P4_STEP','PG17','STOP','FIXTURE','{}' FROM public.lf_operation_steps WHERE operation_code='EJECUCION_PERFIL_LF';
+INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,purpose,blocking_code,mini_judge_code,output_payload,status)
+ SELECT operation_code,step_id,step_order,execution_order,'P4_STEP','PG17','STOP','FIXTURE','{}','ACTIVE_ENFORCEMENT' FROM public.lf_operation_steps WHERE operation_code='EJECUCION_PERFIL_LF';
 INSERT INTO public.lf_operation_judges(operation_code,judge_code,judge_path,pass_if,fail_if,result_values,status)
  VALUES('EJECUCION_PERFIL_LF','RS_JUDGE','fixture','[]','[]','["STEP_PASS_WITH_EVIDENCE","FAIL","RETURN_TO_ROUTER"]','ACTIVE_ENFORCEMENT');
 INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_order,step_id,judge_code,clean_result_value,blocked_result_value,return_result_value)
  SELECT operation_code,step_order,step_id,'RS_JUDGE','STEP_PASS_WITH_EVIDENCE','FAIL','RETURN_TO_ROUTER' FROM public.lf_operation_steps WHERE operation_code='EJECUCION_PERFIL_LF';
-INSERT INTO public.lf_operation_contracts(operation_code,contract_code,status,allowed,contract_sha)
- SELECT 'EJECUCION_PERFIL_LF','RS_CONTRACT','ACTIVE_ENFORCEMENT',jsonb_build_object('lifecycle',jsonb_build_object('domain','plataforma',
+INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_path,status,allowed,contract_sha)
+ SELECT 'EJECUCION_PERFIL_LF','RS_CONTRACT','fixture','ACTIVE_ENFORCEMENT',jsonb_build_object('lifecycle',jsonb_build_object('domain','plataforma',
   'recorder',jsonb_build_object('mode','ENFORCED','scope','GATE2_OIDC','from','2026-01-01T00:00:00Z'),
   'events',jsonb_build_array(jsonb_build_object('step_id','input_validate'),jsonb_build_object('step_id','execute_profile')))),repeat('e',64);
 
+CREATE OR REPLACE FUNCTION public.lf_qualification_current_v1(p_subject_type text,p_subject_code text,p_revision_sha256 text) RETURNS boolean
+LANGUAGE sql STABLE AS $$ SELECT p_subject_type='OPERATION' AND p_subject_code='EJECUCION_PERFIL_LF' $$;
 ALTER FUNCTION public.lf_execution_stage_context_v1(text,text,text) RENAME TO rs_original_context;
 CREATE FUNCTION public.lf_execution_stage_context_v1(p_execution_id text,p_step_id text,p_event text DEFAULT NULL)
 RETURNS jsonb LANGUAGE sql STABLE AS $$
@@ -38,10 +41,6 @@ RETURNS jsonb LANGUAGE sql STABLE AS $$
  'harness',jsonb_build_object('lifecycle_contract_state','DECLARED','step_contract_pin_match',true,
    'producer_binding',jsonb_build_object('state','DECLARATION_VERIFIED'))) END
 $$;
-CREATE TABLE IF NOT EXISTS public.lf_skill_invocation_v1(skill_run_id text PRIMARY KEY,parent_execution_id text,child_execution_id text,status text,output jsonb);
-ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS skill_code text;
-CREATE TABLE IF NOT EXISTS public.lf_profile_skill_selection_receipt_v1(skill_run_id text,parent_execution_id text,skill_code text,selection_evidence jsonb,selection_sha256 text);
-
 CREATE FUNCTION pg_temp.rs_open(id text) RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE r jsonb; owner0 jsonb:=jsonb_build_object('lane','CLAUDE_NATIVE','owner',id);
 BEGIN
@@ -90,7 +89,7 @@ BEGIN
  INSERT INTO rs VALUES('old_pin',to_jsonb((private.lf_execution_pin_current_v1('ZZT-RS-OLD','RULE_PACKAGE','GLOBAL')).pin_payload ? 'normative_reference_snapshot'));
  -- 2. Publish the rule through the real gates.
  SELECT 'VALIDATOR/required_skills_completed/'||revision_sha256 INTO STRICT ref0 FROM private.lf_component_revisions_v1 WHERE component_code='required_skills_completed';
- moment:=jsonb_build_object('lifecycle_stage','E4','event_contract_ref','fixture/p4','event_contract_sha256',repeat('c',64),
+ moment:=jsonb_build_object('selector_kind','SHARED_EVENT_ACTION_CONTRACT','lifecycle_stage','E4','event_contract_ref','fixture/p4','event_contract_sha256',repeat('c',64),
   'effect_scope','NO_EFFECT','domain','plataforma','occurrence_schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1');
  req:=req||jsonb_build_object('codigo','RS_RULE','clave','rs_rule','alcance','ETAPA.CONSTRUCCION','modo','HEREDA','efecto','CORREGIR',
   'titulo','Skill obligatoria antes del resultado','descripcion','La ejecución del perfil no entrega resultado con una skill obligatoria pendiente. Sólo PG17.',
@@ -113,32 +112,38 @@ BEGIN
  IF r->>'resultado' NOT IN ('PROMOVIDA_AUTO','PROMOVIDA_MANUAL') THEN RAISE EXCEPTION 'RS_PROMOTE %',r; END IF;
  -- The execution admitted earlier keeps its pinned package.
  PERFORM pg_temp.rs_record('ZZT-RS-OLD','input_validate',pending);
- INSERT INTO rs VALUES('old',pg_temp.rs_record('ZZT-RS-OLD','execute_profile',raw)),('old_live',pg_temp.rs_live('ZZT-RS-OLD'));
+ INSERT INTO rs VALUES('old',pg_temp.rs_record('ZZT-RS-OLD','execute_profile',raw));
+ INSERT INTO rs VALUES('old_live',pg_temp.rs_live('ZZT-RS-OLD'));
  -- 3. Pass without any deferred skill, and with the deferred skill completed.
- INSERT INTO rs VALUES('admit',pg_temp.rs_open('ZZT-RS-NONE')),
-  ('scopes',(SELECT jsonb_agg(k) FROM jsonb_object_keys((private.lf_execution_pin_current_v1('ZZT-RS-NONE','RULE_PACKAGE','GLOBAL')).pin_payload#>'{normative_reference_snapshot,scopes}') k));
+ INSERT INTO rs VALUES('admit',pg_temp.rs_open('ZZT-RS-NONE'));
+ INSERT INTO rs VALUES('scopes',(SELECT jsonb_agg(k) FROM jsonb_object_keys((private.lf_execution_pin_current_v1('ZZT-RS-NONE','RULE_PACKAGE','GLOBAL')).pin_payload#>'{normative_reference_snapshot,scopes}') k));
  PERFORM pg_temp.rs_record('ZZT-RS-NONE','input_validate',none);
- INSERT INTO rs VALUES('none',pg_temp.rs_record('ZZT-RS-NONE','execute_profile',raw)),('none_live',pg_temp.rs_live('ZZT-RS-NONE'));
+ INSERT INTO rs VALUES('none',pg_temp.rs_record('ZZT-RS-NONE','execute_profile',raw));
+ INSERT INTO rs VALUES('none_live',pg_temp.rs_live('ZZT-RS-NONE'));
  PERFORM pg_temp.rs_open('ZZT-RS-DONE');
  PERFORM pg_temp.rs_record('ZZT-RS-DONE','input_validate',pending);
  PERFORM pg_temp.rs_skill('ZZT-RS-DONE','COMPLETED');
- INSERT INTO rs VALUES('done',pg_temp.rs_record('ZZT-RS-DONE','execute_profile',raw)),('done_live',pg_temp.rs_live('ZZT-RS-DONE'));
+ INSERT INTO rs VALUES('done',pg_temp.rs_record('ZZT-RS-DONE','execute_profile',raw));
+ INSERT INTO rs VALUES('done_live',pg_temp.rs_live('ZZT-RS-DONE'));
  -- 4. Block a pending, blocked or tampered skill and a 40 KB output; repair; continue in the same execution.
  PERFORM pg_temp.rs_open('ZZT-RS-FIX');
  PERFORM pg_temp.rs_record('ZZT-RS-FIX','input_validate',pending);
  PERFORM pg_temp.rs_skill('ZZT-RS-FIX','BLOCKED');
  PERFORM pg_temp.rs_skill('ZZT-RS-FIX','COMPLETED',true);
  r:=pg_temp.rs_record('ZZT-RS-FIX','execute_profile',big||'{"required_skills_completed":true,"verdict":"PASS"}');
- INSERT INTO rs VALUES('blocked',r),('blocked_live',pg_temp.rs_live('ZZT-RS-FIX'));
+ INSERT INTO rs VALUES('blocked',r);
+ INSERT INTO rs VALUES('blocked_live',pg_temp.rs_live('ZZT-RS-FIX'));
  ord:=r#>'{d07_step_recovery,order}';
  r:=public.lf_d07_recorded_step_recovery_v1('ZZT-RS-FIX','execute_profile',ord->>'source_d06_receipt_sha256','fixture/repo',wf);
  INSERT INTO rs VALUES('claim',r);
  PERFORM pg_temp.rs_skill('ZZT-RS-FIX','COMPLETED');
- INSERT INTO rs VALUES('repaired',pg_temp.rs_record('ZZT-RS-FIX','execute_profile',big)),('repaired_live',pg_temp.rs_live('ZZT-RS-FIX')),
+ INSERT INTO rs VALUES('repaired',pg_temp.rs_record('ZZT-RS-FIX','execute_profile',big));
+ INSERT INTO rs VALUES('repaired_live',pg_temp.rs_live('ZZT-RS-FIX')),
   ('executions',(SELECT to_jsonb(count(*)) FROM public.lf_operation_execution WHERE execution_id LIKE 'ZZT-RS-FIX%'));
  -- 5. Without the list of skills the fact is unavailable, never a pass.
  PERFORM pg_temp.rs_open('ZZT-RS-LOST');
  PERFORM pg_temp.rs_record('ZZT-RS-LOST','input_validate','{"other":1}');
- INSERT INTO rs VALUES('lost',pg_temp.rs_record('ZZT-RS-LOST','execute_profile',raw)),('lost_live',pg_temp.rs_live('ZZT-RS-LOST'));
+ INSERT INTO rs VALUES('lost',pg_temp.rs_record('ZZT-RS-LOST','execute_profile',raw));
+ INSERT INTO rs VALUES('lost_live',pg_temp.rs_live('ZZT-RS-LOST'));
 END $cases$;
 SELECT jsonb_object_agg(k,v) FROM rs;
