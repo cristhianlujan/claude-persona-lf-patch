@@ -1,7 +1,7 @@
 # Contexto del negocio para perfiles · referencia de consumo
 
 - **Pieza:** `private.lf_business_discovery_context_v1` dentro de `context_admission` (paso 45 de `EJECUCION_PERFIL_LF`).
-- **Versión del documento:** v1.1 · 23/12/2026.
+- **Versión del documento:** v1.2 · 23/12/2026.
 - **Para quién es:**
   - Perfiles: reciben lo que el negocio ya tiene y el estado del objeto pedido.
   - Quien dirige un encargo: sabe qué se admite, qué se propone y qué se detiene.
@@ -17,6 +17,7 @@ Un objeto que todavía no existe es un encargo, no un dato faltante. El paso 45 
 | Situación | Resultado | Qué hace el perfil |
 |---|---|---|
 | Objeto registrado (una coincidencia exacta) | `READY`, `product_context.status=RESOLVED` | Trabaja sobre su identidad y sus reglas |
+| Regla, decisión u otro objeto registrado, por código o nombre exacto | `READY`, `RESOLVED`, `resolution_method=EXACT_REGISTERED_OBJECT` | Trabaja sobre el objeto, con su versión y su huella |
 | Objeto nuevo o conjunto de objetos (ninguna coincidencia) | `READY`, `product_context.status=NO_EXACT_MATCH` | Propone con el conocimiento del negocio |
 | Pantalla de LF que el paso 40 declaró `NO_MATCH` | `READY`, `NO_EXACT_MATCH` | Propone la pantalla |
 | Falta el propósito o el tipo del objeto | `BLOCKED` | Completar el pedido en el Router |
@@ -62,6 +63,14 @@ Los demás canales (Operaciones, Programación) ya se admitían sin conocimiento
 | `contract` | Sí | Reglas de trabajo (ver abajo) |
 | `projection` | Solo si se redujo | `REFERENCES_ONLY_BY_BUDGET` |
 
+**Estado del objeto en Producto** (`channel_context.product_context`, tipos distintos de `MODULE`)
+
+| Campo | Cuándo | Significado |
+|---|---|---|
+| `object` | `RESOLVED` | Tipo, código, nombre, estado, fuente y, si la fuente los tiene, versión y huella |
+| `searched_sources` | `NO_EXACT_MATCH` | Dónde se buscó. Vacío: ese tipo todavía no tiene registro en el negocio, así que "sin coincidencia" no prueba que no exista |
+| `registered_mentions` | `NO_EXACT_MATCH`, si el pedido nombra códigos registrados | Hasta 8, con `registered_mentions_total`. Son pistas, no identidad |
+
 **Contrato de trabajo**
 
 | Intención | Qué exige | Si el objeto no existe |
@@ -98,6 +107,7 @@ Cada afirmación del entregable se clasifica como `HECHO`, `PROPUESTA`, `HIPOTES
 |---|---|
 | `private.lf_business_nodes_v1` | Nodos del Núcleo por negocio: código, padre, nivel y nombre |
 | `private.lf_business_module_map_v1` | Arquitectura de módulos por negocio, desde [módulos como datos](modulos_como_datos.md) |
+| `private.lf_business_objects_v1` | Objetos con código propio por negocio: reglas, decisiones y pantallas. La consulta `private.lf_business_object_lookup_v1` |
 | `private.lf_business_inventory_v1` | Estado de cada registro por negocio y fuente |
 
 ## 3. Procedimientos
@@ -107,6 +117,8 @@ Cada afirmación del entregable se clasifica como `HECHO`, `PROPUESTA`, `HIPOTES
 1. Registrar el negocio en `public.lf_router_business_catalog_v1`.
 2. Agregar una rama a las vistas en una migración.
 3. Agregar su caso en `sandbox/lf_contract_gate_test/nucleo_ci/profile_business_context_pg17.sql`.
+
+Para que un tipo de objeto se reconozca como existente (por ejemplo, procesos o pantallas de SALY), agregar su rama en `private.lf_business_objects_v1`.
 
 No cambian los perfiles, los canales ni el Router.
 
@@ -120,6 +132,8 @@ No cambian los perfiles, los canales ni el Router.
 - Que exista contexto no prueba que la propuesta sea buena. Eso lo decide el juicio del paso 70.
 - El contexto entrega cantidades y referencias. El perfil lee el detalle que necesite.
 - La coincidencia por palabra no reconoce sinónimos ni plurales.
+- Procesos, flujos y pantallas de SALY no tienen registro: se admiten con `searched_sources` vacío.
+- Operaciones y Programación reciben el contexto, pero no el estado del objeto.
 - Una lectura de pantalla existente de LF no recibe este contexto, porque ya usa casi todo su presupuesto.
 
 ## 5. Historial
@@ -128,3 +142,4 @@ No cambian los perfiles, los canales ni el Router.
 |---|---|
 | v1 | Primera versión. Corrige el bloqueo de Producto en objetos no registrados y entrega conocimiento del negocio a todos los canales |
 | v1.1 | Agrega `module_map`: cada perfil recibe la ficha del módulo que le toca y qué módulos faltan definir |
+| v1.2 | Busca el objeto en los registros del negocio antes de tratarlo como nuevo. Un nombre repetido se detiene y lista los candidatos |
