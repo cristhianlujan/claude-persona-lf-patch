@@ -274,6 +274,8 @@ En `plataforma`, `lf_ops` y `saly`, partir de `nucleo_reglas`, tomar la versión
 
 Anotar aquí cualquier trabajo nuevo sin alterar los totales anteriores. Solo un fallo que impida completar un hito entra en la lista activa, junto a su evidencia.
 
+**#6967 · E/T03, candidato parcial de admisión tipada.** Fallo transversal del lector de Producto: delega tipos no reconocidos a pantallas LF; #6376 y #6446 repararon lectores específicos pero no el contrato general. Se propone selección por negocio/tipo y módulo canónico sin requisito de texto `fuentes`; quedan por acreditar la vinculación documental y de fuentes, la resolución de los dos módulos no exactos y la disposición de los dos pedidos con negocio incompatible. No cambia los totales ni acredita reanudación o publicación. Ver [consumo](consumo/carril_harness.md#admision-tipificada-de-contexto-de-producto--candidato-6967).
+
 ### Estado por frente
 
 

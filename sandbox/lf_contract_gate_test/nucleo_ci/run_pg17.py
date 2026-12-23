@@ -1153,6 +1153,36 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                 finally:
                     psql(name, f"DROP DATABASE {db}")
                 continue
+            if path.name.endswith("_lf_profile_typed_context_v1.sql"):
+                # #6967: replay both published predecessors; then run the exact guarded candidate.
+                module, = MIG.glob("*_lf_saly_module_context_v1.sql")
+                ad, = MIG.glob("*_lf_saly_ad_piece_context_v1.sql")
+                module_setup, module_cases = (HERE / "saly_module_context_pg17.sql").read_text().split("-- CANDIDATE")
+                ad_setup, ad_cases = (HERE / "saly_ad_piece_context_pg17.sql").read_text().split("-- CANDIDATE")
+                setup, cases = (HERE / "profile_typed_context_pg17.sql").read_text().split("-- CANDIDATE")
+                # Only incorrect foreign-kind routing expectations change. All old positive and
+                # negative cases still run, including receipts, budget and source drift.
+                old_expectation = "->>'status' IS DISTINCT FROM 'LF'"
+                new_expectation = "->>'status' IS DISTINCT FROM 'BLOCKED'"
+                assert module_cases.count(old_expectation) == 1 and ad_cases.count(old_expectation) == 2
+                for label, checks in (
+                        ("MODULE_REGRESSION", module_cases.replace(old_expectation, new_expectation)),
+                        ("AD_REGRESSION", ad_cases.replace(old_expectation, new_expectation)),
+                        ("TYPED_CONTEXT", cases)):
+                    db = "typed_ctx_" + uuid.uuid4().hex
+                    psql(name, f"CREATE DATABASE {db}")
+                    try:
+                        psql(name, module_setup, database=db)
+                        psql(name, module.read_text(), database=db)
+                        psql(name, ad_setup, database=db)
+                        psql(name, ad.read_text(), database=db)
+                        psql(name, setup, database=db)
+                        psql(name, path.read_text(), database=db)
+                        psql(name, checks, database=db)
+                        print(f"PROFILE_TYPED_CONTEXT_PG17_PASS {label}", flush=True)
+                    finally:
+                        psql(name, f"DROP DATABASE {db}")
+                continue
             if path.name.endswith("_lf_saly_ad_piece_context_v1.sql"):
                 # Real predecessor, real candidate, and the module cases again on top of the candidate.
                 predecessor, = MIG.glob("*_lf_saly_module_context_v1.sql")
