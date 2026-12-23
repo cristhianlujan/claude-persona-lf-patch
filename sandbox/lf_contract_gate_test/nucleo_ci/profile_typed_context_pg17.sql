@@ -26,10 +26,10 @@ CREATE TABLE public.lf_capability_current(capability_code text,version text,mani
 CREATE TABLE public.lf_capability_binding(execution_id text,capability_code text,bound_version text,bound_manifest_sha256 text,binding_state text);
 CREATE TABLE public.fixture_qualification(revision text PRIMARY KEY);
 CREATE FUNCTION private.lf_component_digest_v1(jsonb) RETURNS text LANGUAGE sql IMMUTABLE AS
- $SELECT encode(sha256(convert_to($1::text,'UTF8')),'hex')$;
+ $fixture$SELECT encode(sha256(convert_to($1::text,'UTF8')),'hex')$fixture$;
 CREATE FUNCTION public.lf_qualification_current_v1(text,text,text) RETURNS boolean LANGUAGE sql STABLE AS
- $SELECT EXISTS(SELECT FROM public.fixture_qualification WHERE revision=$3)$;
-CREATE FUNCTION private.lf_component_readback_projection_v1(q jsonb) RETURNS jsonb LANGUAGE sql STABLE AS $
+ $fixture$SELECT EXISTS(SELECT FROM public.fixture_qualification WHERE revision=$3)$fixture$;
+CREATE FUNCTION private.lf_component_readback_projection_v1(q jsonb) RETURNS jsonb LANGUAGE sql STABLE AS $fixture$
  SELECT jsonb_build_object('components',coalesce(jsonb_agg(jsonb_build_object(
  'key',jsonb_build_object('type','CAPABILITY','code',v.capability_code),
  'revision',jsonb_build_object('version',v.version,'manifest_sha256',v.manifest_sha256))), '[]'::jsonb))
@@ -38,7 +38,7 @@ CREATE FUNCTION private.lf_component_readback_projection_v1(q jsonb) RETURNS jso
  AND EXISTS (SELECT FROM public.lf_capability_binding b WHERE b.execution_id=q->>'execution_id'
   AND b.capability_code=v.capability_code AND b.bound_manifest_sha256=v.manifest_sha256
   AND b.binding_state IN ('BOUND','PINNED'))
- $;
+ $fixture$;
 
 -- CANDIDATE
 DO $test$
