@@ -1153,6 +1153,90 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                 finally:
                     psql(name, f"DROP DATABASE {db}")
                 continue
+            if path.name.endswith("_lf_profile_typed_context_v1.sql"):
+                # #6967: replay both published predecessors; then run the exact guarded candidate.
+                module, = MIG.glob("*_lf_saly_module_context_v1.sql")
+                ad, = MIG.glob("*_lf_saly_ad_piece_context_v1.sql")
+                module_setup, module_cases = (HERE / "saly_module_context_pg17.sql").read_text().split("-- CANDIDATE")
+                ad_setup, ad_cases = (HERE / "saly_ad_piece_context_pg17.sql").read_text().split("-- CANDIDATE")
+                setup, cases = (HERE / "profile_typed_context_pg17.sql").read_text().split("-- CANDIDATE")
+                cases, real_source_cases = cases.split("-- Real-source stage integration:")
+                source_bytes = (ROOT / "docs/harness/consumo/saly_admin_empresas_corporaciones.md").read_bytes()
+                assert hashlib.sha256(source_bytes).hexdigest() == "dfde869f509e55b74d137aa1a0286e3e516a67ad1d31902aef5e84fed3d4ea7e"
+                assert hashlib.sha1(b"blob " + str(len(source_bytes)).encode() + b"\x00" + source_bytes).hexdigest() == "c7b501a48fce95110d870e6b1ee4b27d15e18a0f"
+
+                # Only incorrect foreign-kind routing expectations change. All old positive and
+                # negative cases still run, including receipts, budget and source drift.
+                old_expectation = "->>'status' IS DISTINCT FROM 'LF'"
+                new_expectation = "->>'status' IS DISTINCT FROM 'BLOCKED'"
+                assert module_cases.count(old_expectation) == 1 and ad_cases.count(old_expectation) == 2
+                for label, checks in (
+                        ("MODULE_REGRESSION", module_cases.replace(old_expectation, new_expectation)),
+                        ("AD_REGRESSION", ad_cases.replace(old_expectation, new_expectation)),
+                        ("TYPED_CONTEXT", cases)):
+                    db = "typed_ctx_" + uuid.uuid4().hex
+                    psql(name, f"CREATE DATABASE {db}")
+                    try:
+                        psql(name, module_setup, database=db)
+                        psql(name, module.read_text(), database=db)
+                        psql(name, ad_setup, database=db)
+                        psql(name, ad.read_text(), database=db)
+                        psql(name, setup, database=db)
+                        # Execute the published discovery implementation, not a mock selector.
+                        need, = MIG.glob("*_lf_capability_interface_need_v1.sql")
+                        source = need.read_text()
+                        start = source.index("CREATE FUNCTION private.lf_capability_interface_need_valid_v1(")
+                        stop = source.index("CREATE OR REPLACE FUNCTION public.lf_component_readback_v1(", start)
+                        selector = source[start:stop]
+                        # The isolated fixture needs definitions only, not production role grants.
+                        selector = re.sub(r"REVOKE ALL ON FUNCTION[^;]+;", "", selector)
+                        selector = selector.replace(
+                            "|| CASE WHEN o.raw_material->>'schema_version'='LF_EVALUATION_CRITERIA_MATERIAL_V1'",
+                            "|| CASE WHEN q.need IS NULL AND o.raw_material->>'schema_version'='LF_EVALUATION_CRITERIA_MATERIAL_V1'")
+                        psql(name, selector, database=db)
+                        psql(name, "DO $guard$BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='private.lf_capability_interface_discovery_v1(jsonb)'::regprocedure) IS DISTINCT FROM 'ff79c67d1c992d8ac4cd3eb66c2693a9' THEN RAISE EXCEPTION 'DISCOVERY_FIXTURE_SOURCE_DRIFT'; END IF; END$guard$;", database=db)
+                        psql(name, path.read_text(), database=db)
+                        psql(name, checks, database=db)
+                        if label == "TYPED_CONTEXT":
+                            # Two independent PG17 sessions contend for one execution and one source.
+                            # The first holds the transaction open; the second must wait and reuse its pin.
+                            from concurrent.futures import ThreadPoolExecutor
+                            call = """SELECT public.lf_profile_execution_channel_context_v1(
+                                execution_id,'{}',manifest->'router_profile_handoff')->>'status'
+                                FROM public.lf_operation_execution WHERE execution_id='dynamic-race';"""
+                            with ThreadPoolExecutor(max_workers=2) as pool:
+                                first = pool.submit(psql, name, "BEGIN;"+call+"SELECT pg_sleep(4);COMMIT;", database=db)
+                                for _ in range(25):
+                                    sleeping = psql(name, "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event='PgSleep';", database=db)
+                                    if int(sleeping.stdout.strip()) > 0:
+                                        break
+                                    time.sleep(0.1)
+                                else:
+                                    raise RuntimeError("PROFILE_PROGRESSIVE_FIRST_SESSION_NOT_OBSERVED")
+                                second = pool.submit(psql, name, call, database=db)
+                                for _ in range(20):
+                                    waiting = psql(name, "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock';", database=db)
+                                    if int(waiting.stdout.strip()) > 0:
+                                        break
+                                    time.sleep(0.1)
+                                else:
+                                    raise RuntimeError("PROFILE_PROGRESSIVE_CONTENTION_NOT_OBSERVED")
+                                assert "READY" in first.result().stdout.splitlines()
+                                assert "READY" in second.result().stdout.splitlines()
+                            psql(name, """DO $race$ BEGIN
+                              IF (SELECT count(*) FROM public.lf_capability_binding
+                                  WHERE execution_id='dynamic-race' AND capability_code='FIXTURE_NEW_SOURCE'
+                                    AND binding_state='PINNED' AND step_count_at_bind=5 AND rebind_count=0)<>1
+                              OR (SELECT count(*) FROM public.lf_capability_binding WHERE execution_id='dynamic-race')<>1
+                              THEN RAISE EXCEPTION 'PROFILE_PROGRESSIVE_CONCURRENCY_FAIL'; END IF;
+                            END $race$;""", database=db)
+                            print("PROFILE_PROGRESSIVE_CONTEXT_PG17_PASS 6/6 (same-stage cursor port; concurrent first-use/retry)", flush=True)
+                            psql(name, "-- Real-source stage integration:" + real_source_cases, database=db)
+                            print("PROFILE_CONTEXT_REAL_SOURCE_STAGE_PG17_PASS", flush=True)
+                        print(f"PROFILE_TYPED_CONTEXT_PG17_PASS {label}", flush=True)
+                    finally:
+                        psql(name, f"DROP DATABASE {db}")
+                continue
             if path.name.endswith("_lf_saly_ad_piece_context_v1.sql"):
                 # Real predecessor, real candidate, and the module cases again on top of the candidate.
                 predecessor, = MIG.glob("*_lf_saly_module_context_v1.sql")

@@ -274,6 +274,10 @@ En `plataforma`, `lf_ops` y `saly`, partir de `nucleo_reglas`, tomar la versión
 
 Anotar aquí cualquier trabajo nuevo sin alterar los totales anteriores. Solo un fallo que impida completar un hito entra en la lista activa, junto a su evidencia.
 
+**#6967 · E/T03, candidato parcial de admisión tipada.** Fallo transversal del lector de Producto: delega tipos no reconocidos a pantallas LF; #6376 y #6446 repararon lectores específicos pero no el contrato general. Se propone selección por negocio/tipo y módulo canónico sin requisito de texto `fuentes`; quedan por acreditar la vinculación documental y de fuentes, la resolución de los dos módulos no exactos y la disposición de los dos pedidos con negocio incompatible. No cambia los totales ni acredita reanudación o publicación. Ver [consumo](consumo/carril_harness.md#admision-tipificada-de-contexto-de-producto--candidato-6967).
+
+**#6969 · extensión progresiva (candidato).** El vínculo ordinario inicial bloquea una ejecución con pasos previos; su contrato y decisiones se conservan. Una sola implementación canónica materializa tanto el vínculo ordinario como el primer uso autorizado de material. Para nueva fuente de contexto calificada de solo lectura, descubrir primero PINNED, luego CURRENT cuando falta coincidencia, verificar alcance y presupuesto, fijar por primera utilización en el cursor pendiente y comprobar readback con la misma ejecución. No modificar historial, sellos, perfiles, Router o D06/D07. Alcance integrado: paso 45; las demás etapas requieren su productor autorizado. PG17 incluye seis pruebas y regresión de lectores, no publicación ni recuperación de casos reales. Ver [consumo](consumo/carril_harness.md#extensión-dinámica-de-contexto--6969).
+
 ### Estado por frente
 
 
