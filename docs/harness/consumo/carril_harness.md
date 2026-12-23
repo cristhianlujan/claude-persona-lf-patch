@@ -788,9 +788,9 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 | `public.lf_execution_transition_decide_v1` (migración #6055, líneas 328–510); `harness_lifecycle.ts::handleHarnessLifecycle` | Transición oficial, G05 de CI, ocurrencia y recibo de decisión | Entrada de P4 tras recuperar contexto, antes de un despacho/juicio cognitivo. Verificar también el paso de consumo nativo; hook de transición solo no acredita todos los pasos. |
 | `runner.py::admitted_external_recovery`; `scripts/lf_profile_native_resume.py::harness_ci_dispatch_ticks`; #6058 | Recuperación acotada, sucesión y retorno | Reutilizar la ruta real y su presupuesto; no falsear un port disponible. La ruta D07c.3 entrega una orden CI, no una orden genérica de validación en vivo ya instalada. |
 
-#### 1.9.5 Hecho calculado por el servidor: skill obligatoria (candidato)
+#### 1.9.5 Hecho calculado por el servidor: skill obligatoria
 
-**Para qué sirve.** Una regla del Núcleo puede decidir en un paso de perfil sin que nadie declare el dato. La migración `lf_d06_required_skill_v1` registra el hecho; no lo activa ni publica la regla.
+**Para qué sirve.** Una regla del Núcleo puede decidir en un paso de perfil sin que nadie declare el dato. La migración `lf_d06_required_skill_v1` registra el hecho. Su revisión está calificada (#7123) y se activa por un Train aparte. La regla que lo usa es `ENF_PROFILE_REQUIRED_SKILL`: mientras no esté publicada, ninguna ejecución cambia.
 
 `private.lf_profile_required_skills_completed_v1(p_execution_id text) → boolean` · Uso interno de D06, sin permiso RPC. Lee solo tablas del servidor e ignora el payload del llamante.
 
