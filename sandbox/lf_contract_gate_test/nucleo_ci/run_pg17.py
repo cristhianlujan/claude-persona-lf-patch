@@ -522,6 +522,22 @@ END $rollback$;
             + path.read_text() + policy + cases)
 
 
+def load_published_discovery(name, db):
+    # Execute the published discovery implementation, not a mock selector.
+    need, = MIG.glob("*_lf_capability_interface_need_v1.sql")
+    source = need.read_text()
+    start = source.index("CREATE FUNCTION private.lf_capability_interface_need_valid_v1(")
+    stop = source.index("CREATE OR REPLACE FUNCTION public.lf_component_readback_v1(", start)
+    selector = source[start:stop]
+    # The isolated fixture needs definitions only, not production role grants.
+    selector = re.sub(r"REVOKE ALL ON FUNCTION[^;]+;", "", selector)
+    selector = selector.replace(
+        "|| CASE WHEN o.raw_material->>'schema_version'='LF_EVALUATION_CRITERIA_MATERIAL_V1'",
+        "|| CASE WHEN q.need IS NULL AND o.raw_material->>'schema_version'='LF_EVALUATION_CRITERIA_MATERIAL_V1'")
+    psql(name, selector, database=db)
+    psql(name, "DO $guard$BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='private.lf_capability_interface_discovery_v1(jsonb)'::regprocedure) IS DISTINCT FROM 'ff79c67d1c992d8ac4cd3eb66c2693a9' THEN RAISE EXCEPTION 'DISCOVERY_FIXTURE_SOURCE_DRIFT'; END IF; END$guard$;", database=db)
+
+
 def replay_paths(relevant):
     paths = {p.name: p for p in MIG.glob("*.sql") if CORE_NAME.fullmatch(p.name)}
     # This EKB transition updates an existing finding. Replay its real source
@@ -543,6 +559,9 @@ def replay_paths(relevant):
         paths[candidate.name] = candidate
     elif any(p.endswith(('_lf_profile_skill_scope_v1.sql','/skill_scope_pg17.sql','/skill_scope_sources_pg17.sql')) for p in relevant):
         candidate, = MIG.glob('*_lf_profile_skill_scope_v1.sql')
+        paths[candidate.name] = candidate
+    if any(p.endswith("/profile_business_context_pg17.sql") for p in relevant):
+        candidate, = MIG.glob("*_lf_profile_business_context_v1.sql")
         paths[candidate.name] = candidate
     if any(p.endswith("/saly_ad_piece_context_pg17.sql") for p in relevant):
         candidate, = MIG.glob("*_lf_saly_ad_piece_context_v1.sql")
@@ -1182,19 +1201,7 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                         psql(name, ad_setup, database=db)
                         psql(name, ad.read_text(), database=db)
                         psql(name, setup, database=db)
-                        # Execute the published discovery implementation, not a mock selector.
-                        need, = MIG.glob("*_lf_capability_interface_need_v1.sql")
-                        source = need.read_text()
-                        start = source.index("CREATE FUNCTION private.lf_capability_interface_need_valid_v1(")
-                        stop = source.index("CREATE OR REPLACE FUNCTION public.lf_component_readback_v1(", start)
-                        selector = source[start:stop]
-                        # The isolated fixture needs definitions only, not production role grants.
-                        selector = re.sub(r"REVOKE ALL ON FUNCTION[^;]+;", "", selector)
-                        selector = selector.replace(
-                            "|| CASE WHEN o.raw_material->>'schema_version'='LF_EVALUATION_CRITERIA_MATERIAL_V1'",
-                            "|| CASE WHEN q.need IS NULL AND o.raw_material->>'schema_version'='LF_EVALUATION_CRITERIA_MATERIAL_V1'")
-                        psql(name, selector, database=db)
-                        psql(name, "DO $guard$BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='private.lf_capability_interface_discovery_v1(jsonb)'::regprocedure) IS DISTINCT FROM 'ff79c67d1c992d8ac4cd3eb66c2693a9' THEN RAISE EXCEPTION 'DISCOVERY_FIXTURE_SOURCE_DRIFT'; END IF; END$guard$;", database=db)
+                        load_published_discovery(name, db)
                         psql(name, path.read_text(), database=db)
                         psql(name, checks, database=db)
                         if label == "TYPED_CONTEXT":
@@ -1236,6 +1243,27 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                         print(f"PROFILE_TYPED_CONTEXT_PG17_PASS {label}", flush=True)
                     finally:
                         psql(name, f"DROP DATABASE {db}")
+                continue
+            if path.name.endswith("_lf_profile_business_context_v1.sql"):
+                # Every typed-context decision again on the new function, then the business cases.
+                module, = MIG.glob("*_lf_saly_module_context_v1.sql")
+                ad, = MIG.glob("*_lf_saly_ad_piece_context_v1.sql")
+                typed, = MIG.glob("*_lf_profile_typed_context_v1.sql")
+                module_setup = (HERE / "saly_module_context_pg17.sql").read_text().split("-- CANDIDATE")[0]
+                ad_setup = (HERE / "saly_ad_piece_context_pg17.sql").read_text().split("-- CANDIDATE")[0]
+                typed_setup, typed_cases = (HERE / "profile_typed_context_pg17.sql").read_text().split("-- CANDIDATE")
+                setup, cases = (HERE / "profile_business_context_pg17.sql").read_text().split("-- CANDIDATE")
+                db = "business_ctx_" + uuid.uuid4().hex
+                psql(name, f"CREATE DATABASE {db}")
+                try:
+                    for text in (module_setup, module.read_text(), ad_setup, ad.read_text(), typed_setup):
+                        psql(name, text, database=db)
+                    load_published_discovery(name, db)
+                    for text in (typed.read_text(), setup, path.read_text(), typed_cases, cases):
+                        psql(name, text, database=db)
+                    print("PROFILE_BUSINESS_CONTEXT_PG17_PASS typed regression + business cases", flush=True)
+                finally:
+                    psql(name, f"DROP DATABASE {db}")
                 continue
             if path.name.endswith("_lf_saly_ad_piece_context_v1.sql"):
                 # Real predecessor, real candidate, and the module cases again on top of the candidate.
