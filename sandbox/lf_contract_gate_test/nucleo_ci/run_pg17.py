@@ -2211,6 +2211,12 @@ INSERT INTO transversal.decision_log VALUES
                 if others != before_perfil:
                     raise RuntimeError("NUCLEO_APROBACION_PERFIL_REGRESION: lf_ops o plataforma cambiaron")
                 print("NUCLEO_APROBACION_PERFIL_PG17 PASS lf_ops=igual plataforma=igual", flush=True)
+            if path.name.endswith("_lf_nucleo_modulos_v1.sql"):
+                source = (ROOT / "supabase/tests/lf_nucleo_modulos_pg17.sql").read_text(encoding="utf-8")
+                probe = psql(name, source.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(60), 1), check=False)
+                print(probe.stdout + probe.stderr, flush=True)
+                if probe.returncode or "MO PASS" not in probe.stderr:
+                    raise RuntimeError("NUCLEO_MODULOS_PG17: corregir el caso indicado y repetir la prueba")
             if r2_business or r2_event:
                 legacy = (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text()
                 old = psql(name, legacy.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(), 1))
