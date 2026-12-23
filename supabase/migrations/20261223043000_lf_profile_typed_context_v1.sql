@@ -1,3 +1,5 @@
+-- LF_PROFILE_CONTEXT_SOURCE_V1 schema (UTF-8 compact JSON, SHA256 f47adb96ac46202894c6d522eb4ad9927d4150ad18f9cbf33396bc7c69181940):
+-- {"type":"object","required":["schema_version","entries"],"properties":{"schema_version":{"const":"LF_PROFILE_CONTEXT_SOURCE_V1"},"entries":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","required":["business","target_type","target_hint","subject_ref","scope_mode","context"],"properties":{"business":{"type":"string","minLength":1},"target_type":{"type":"string","minLength":1},"target_hint":{"type":"string","minLength":1},"subject_ref":{"type":"string","minLength":1},"scope_mode":{"enum":["OBJECT","COLLECTION","DISCOVERY"]},"context":{"type":"object"}}}}}}
 -- #6967 · typed Product context dispatch and canonical module lookup. Candidate only.
 BEGIN;
 SET LOCAL lock_timeout='3s';
@@ -16,6 +18,9 @@ CREATE OR REPLACE FUNCTION public.lf_profile_execution_channel_context_v1(p_exec
 AS $function$
 DECLARE
   v_valid jsonb;
+  v_discovery jsonb;
+  v_match jsonb;
+  v_invalid bigint;
   v_kind text:=upper(coalesce(p_handoff#>>'{scope,target_type}',''));
   v_match_count bigint;
   v_node jsonb;
@@ -61,6 +66,77 @@ BEGIN
        AND e.status='IN_PROGRESS' AND e.manifest->'router_profile_handoff'=p_handoff
        AND e.manifest @> '{"no_write":true,"read_only":true,"governed_repair_write":false}'::jsonb);
 
+  -- Resolve qualified, execution-bound material through the EXISTING interface selector.
+  -- The returned material is the authoritative published snapshot, not a claim of live external readback.
+  -- Never execute provider-supplied SQL or accept identifiers from caller-provided evidence.
+  IF v_sealed IS TRUE THEN
+    v_discovery:=private.lf_capability_interface_discovery_v1(jsonb_build_object(
+      'schema_version','LF_CAPABILITY_INTERFACE_QUERY_V1','mode','PINNED',
+      'execution_id',p_execution_id,'need',jsonb_build_object(
+        'purpose_code','HYDRATE_PROFILE_CONTEXT','material_type','CONTEXT_SOURCE',
+        'compatibility',jsonb_build_object('schema_code','LF_PROFILE_CONTEXT_SOURCE_V1',
+          'schema_sha256','f47adb96ac46202894c6d522eb4ad9927d4150ad18f9cbf33396bc7c69181940','payload_member','payload'))));
+    IF v_discovery->>'state'='PRESENT' THEN
+      IF v_discovery#>>'{context,execution_id}' IS DISTINCT FROM p_execution_id
+         OR v_discovery#>>'{context,mode}' IS DISTINCT FROM 'PINNED'
+         OR v_discovery#>>'{context,consumer_scope}' IS DISTINCT FROM 'OPERATION/EJECUCION_PERFIL_LF' THEN
+        RETURN jsonb_build_object('status','BLOCKED','blocking_code','BLOCK_PRODUCT_CHANNEL_CONTEXT_NOT_RESOLVED',
+          'action','Recover exact capability binding and discovery readback.','server_validated',false);
+      END IF;
+      -- Match only an explicit, qualified catalog entry. Validate entire offered payload before use.
+      WITH offered AS (
+        SELECT r.value AS rec,r.value#>'{material_projection,payload}' AS material
+        FROM jsonb_array_elements(v_discovery->'records') r(value)
+      ), checked AS (
+        SELECT o.*, CASE WHEN jsonb_typeof(o.material)='object'
+            AND o.material->>'schema_version'='LF_PROFILE_CONTEXT_SOURCE_V1'
+            AND jsonb_typeof(o.material->'entries')='array'
+          THEN jsonb_array_length(o.material->'entries') BETWEEN 1 AND 64
+            AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(o.material->'entries') j(value)
+              WHERE (jsonb_typeof(j.value)='object'
+                AND jsonb_typeof(j.value->'business')='string' AND nullif(j.value->>'business','') IS NOT NULL
+                AND jsonb_typeof(j.value->'target_type')='string' AND nullif(j.value->>'target_type','') IS NOT NULL
+                AND jsonb_typeof(j.value->'target_hint')='string' AND nullif(j.value->>'target_hint','') IS NOT NULL
+                AND jsonb_typeof(j.value->'subject_ref')='string' AND nullif(j.value->>'subject_ref','') IS NOT NULL
+                AND j.value->>'scope_mode' IN ('OBJECT','COLLECTION','DISCOVERY')
+                AND jsonb_typeof(j.value->'context')='object') IS NOT TRUE)
+          ELSE false END AS valid
+        FROM offered o
+      ), matches AS (
+        SELECT o.rec,j.value AS entry FROM checked o
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN o.valid THEN o.material->'entries' ELSE '[]'::jsonb END) j(value)
+        WHERE j.value->>'business'=p_handoff->>'business'
+          AND j.value->>'target_type'=v_kind
+          AND j.value->>'target_hint'=p_handoff#>>'{scope,target_hint}'
+      )
+      SELECT (SELECT count(*) FROM checked WHERE valid IS NOT TRUE),count(*),
+        min(jsonb_build_object('record',rec,'entry',entry)::text)::jsonb
+        INTO v_invalid,v_match_count,v_match FROM matches;
+      IF v_invalid<>0 OR v_match_count>1 THEN
+        RETURN jsonb_build_object('status','BLOCKED','blocking_code','BLOCK_PRODUCT_CHANNEL_CONTEXT_NOT_RESOLVED',
+          'server_validated',false,'invalid_sources',v_invalid,'exact_matches',v_match_count,
+          'action','Reconcile malformed or ambiguous qualified context material; never choose a provider by approximation.');
+      END IF;
+      IF v_match_count=1 THEN
+        v_pc:=jsonb_build_object('schema_version','LF_PROFILE_CONTEXT_SOURCE_V1','status','RESOLVED',
+          'business',p_handoff->>'business','target_type',v_kind,'subject_ref',v_match#>>'{entry,subject_ref}',
+          'scope_mode',v_match#>>'{entry,scope_mode}','source',v_match#>>'{record,material_projection,source,ref}',
+          'resolution_method','PINNED_QUALIFIED_CONTEXT_MATERIAL',
+          'capability_code',v_match#>>'{record,capability_code}','version',v_match#>>'{record,version}',
+          'manifest_sha256',v_match#>>'{record,manifest_sha256}',
+          'material_sha256',v_match#>>'{record,material_projection,material_jsonb_sha256}',
+          'source_provenance',v_match#>'{record,material_projection,source}',
+          'context',v_match#>'{entry,context}','canonical_read_only',true,
+          'effect_authority',false,'downstream_execution_allowed',false);
+      END IF;
+    ELSIF v_discovery->>'code' IS DISTINCT FROM 'INTERFACE_EVIDENCE_MISSING' THEN
+      RETURN jsonb_build_object('status','BLOCKED','server_validated',false,
+        'blocking_code','BLOCK_PRODUCT_CHANNEL_CONTEXT_NOT_RESOLVED',
+        'discovery_code',v_discovery->>'code',
+        'action','Recover qualified exact pinned source readback before retrying.');
+    END IF;
+  END IF;
+  IF v_pc IS NULL THEN
   -- Never treat an unsupported subject or another business as an LF screen.
   IF (p_handoff->>'business' IN ('LF','SALY') AND v_module) IS NOT TRUE
      AND (p_handoff->>'business'='SALY' AND v_kind IN ('PEDIDO_GRAFICO','PIEZA_PUBLICITARIA')) IS NOT TRUE THEN
@@ -182,6 +258,7 @@ BEGIN
     'layout',a.layout,'source','saly.creative_render_authorizations_v1',
     'resolution_method','ORDER_NUMBER_IN_LITERAL_REQUEST','canonical_read_only',true);
   END IF;
+  END IF; -- Preserve canonical legacy readers when no qualified material matches.
   v_capsule:=coalesce(p_base_context->'context_capsule','{}'::jsonb)
     ||jsonb_build_object('channel_context',jsonb_build_object(
       'channel','PRODUCTO','screen_selection_receipt_sha256',null,
@@ -235,7 +312,7 @@ DO $readback$
 BEGIN
   IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc
       WHERE oid='public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb)'::regprocedure)
-      IS DISTINCT FROM '9720c7388c950f6de12c4650be187d4c0b9e94a7b9b0f6febc2170e5b1017ad0'
+      IS DISTINCT FROM '09ea63f441e4f8b3f508a8c0e6ce9617b9ef7a429af80f24ad98fa2865849583'
   THEN RAISE EXCEPTION 'PROFILE_CONTEXT_SOURCE_READBACK_MISMATCH' USING HINT='Rollback and inspect deployed candidate bytes.'; END IF;
 END $readback$;
 COMMIT;

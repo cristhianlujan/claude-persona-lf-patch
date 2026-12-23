@@ -1177,6 +1177,19 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                         psql(name, ad_setup, database=db)
                         psql(name, ad.read_text(), database=db)
                         psql(name, setup, database=db)
+                        # Execute the published discovery implementation, not a mock selector.
+                        need, = MIG.glob("*_lf_capability_interface_need_v1.sql")
+                        source = need.read_text()
+                        start = source.index("CREATE FUNCTION private.lf_capability_interface_need_valid_v1(")
+                        stop = source.index("CREATE OR REPLACE FUNCTION public.lf_component_readback_v1(", start)
+                        selector = source[start:stop]
+                        # The isolated fixture needs definitions only, not production role grants.
+                        selector = re.sub(r"REVOKE ALL ON FUNCTION[^;]+;", "", selector)
+                        selector = selector.replace(
+                            "|| CASE WHEN o.raw_material->>'schema_version'='LF_EVALUATION_CRITERIA_MATERIAL_V1'",
+                            "|| CASE WHEN q.need IS NULL AND o.raw_material->>'schema_version'='LF_EVALUATION_CRITERIA_MATERIAL_V1'")
+                        psql(name, selector, database=db)
+                        psql(name, "DO $BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='private.lf_capability_interface_discovery_v1(jsonb)'::regprocedure) IS DISTINCT FROM 'ff79c67d1c992d8ac4cd3eb66c2693a9' THEN RAISE EXCEPTION 'DISCOVERY_FIXTURE_SOURCE_DRIFT'; END IF; END$;", database=db)
                         psql(name, path.read_text(), database=db)
                         psql(name, checks, database=db)
                         print(f"PROFILE_TYPED_CONTEXT_PG17_PASS {label}", flush=True)

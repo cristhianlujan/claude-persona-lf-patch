@@ -17,6 +17,29 @@ INSERT INTO lf_ops.fixture_effective VALUES ('ADMIN_EMPRESAS','LF-001',2),('ADMI
 -- This port deliberately only accepts a test-marked invalid handoff as invalid.
 CREATE OR REPLACE FUNCTION public.lf_router_profile_execution_handoff_validate_v1(jsonb,text,text)
  RETURNS jsonb LANGUAGE sql AS $$SELECT jsonb_build_object('valid',coalesce($1->>'fixture_invalid','false')<>'true')$$;
+
+-- Fixture ports mirror the existing discovery PG17 suite. Actual discovery SQL is loaded from
+-- the published migration by run_pg17.py; qualification/readback are isolated ports, never live writes.
+CREATE TABLE public.lf_capability_registry(capability_code text,status text);
+CREATE TABLE public.lf_capability_version_registry(capability_code text,version text,manifest_sha256 text,release_state text,manifest jsonb);
+CREATE TABLE public.lf_capability_current(capability_code text,version text,manifest_sha256 text);
+CREATE TABLE public.lf_capability_binding(execution_id text,capability_code text,bound_version text,bound_manifest_sha256 text,binding_state text);
+CREATE TABLE public.fixture_qualification(revision text PRIMARY KEY);
+CREATE FUNCTION private.lf_component_digest_v1(jsonb) RETURNS text LANGUAGE sql IMMUTABLE AS
+ $SELECT encode(sha256(convert_to($1::text,'UTF8')),'hex')$;
+CREATE FUNCTION public.lf_qualification_current_v1(text,text,text) RETURNS boolean LANGUAGE sql STABLE AS
+ $SELECT EXISTS(SELECT FROM public.fixture_qualification WHERE revision=$3)$;
+CREATE FUNCTION private.lf_component_readback_projection_v1(q jsonb) RETURNS jsonb LANGUAGE sql STABLE AS $
+ SELECT jsonb_build_object('components',coalesce(jsonb_agg(jsonb_build_object(
+ 'key',jsonb_build_object('type','CAPABILITY','code',v.capability_code),
+ 'revision',jsonb_build_object('version',v.version,'manifest_sha256',v.manifest_sha256))), '[]'::jsonb))
+ FROM public.lf_capability_version_registry v
+ WHERE EXISTS (SELECT FROM jsonb_array_elements(q->'keys') k WHERE k->>'code'=v.capability_code)
+ AND EXISTS (SELECT FROM public.lf_capability_binding b WHERE b.execution_id=q->>'execution_id'
+  AND b.capability_code=v.capability_code AND b.bound_manifest_sha256=v.manifest_sha256
+  AND b.binding_state IN ('BOUND','PINNED'))
+ $;
+
 -- CANDIDATE
 DO $test$
 DECLARE
@@ -107,3 +130,73 @@ BEGIN
  IF cardinality(err)>0 THEN RAISE EXCEPTION 'PROFILE_TYPED_CONTEXT_FAIL %',err; END IF;
  RAISE NOTICE 'PROFILE_TYPED_CONTEXT_PG17_PASS: exact module, alternate business, source drift, original blocks, custody, budget, and routing';
 END $test$;
+
+-- New compatible source is introduced only by declaring and pinning a qualified fixture revision.
+-- Compare central consumer body before and after registration, with two distinct profile codes.
+DO $dynamic$
+DECLARE
+ i integer;
+ h jsonb:='{"channel":"PRODUCTO","business":"LF","profile_code":"PROFILE_TEST_A","scope":{"target_type":"DOCUMENT","target_hint":"DOC-NOVEL-2026"},"effect_authority":false,"semantic_request":{"router_action_binding":{"channel_effect_authority":false}}}';
+ h2 jsonb; h3 jsonb; body_before text; body_after text; payload jsonb; m jsonb; v_revision text;
+ x jsonb; err text[]:='{}'; n bigint; cap text:='FIXTURE_NEW_SOURCE'; signature text:='f47adb96ac46202894c6d522eb4ad9927d4150ad18f9cbf33396bc7c69181940';
+BEGIN
+ h2:=jsonb_set(h,'{profile_code}','"PROFILE_TEST_B"');
+ h3:=jsonb_set(h,'{business}','"SALY"');
+ INSERT INTO public.lf_operation_execution VALUES
+ ('dynamic-a','EJECUCION_PERFIL_LF','IN_PROGRESS',jsonb_build_object('router_profile_handoff',h,'no_write',true,'read_only',true,'governed_repair_write',false)),
+ ('dynamic-b','EJECUCION_PERFIL_LF','IN_PROGRESS',jsonb_build_object('router_profile_handoff',h2,'no_write',true,'read_only',true,'governed_repair_write',false)),
+ ('dynamic-other','EJECUCION_PERFIL_LF','IN_PROGRESS',jsonb_build_object('router_profile_handoff',h3,'no_write',true,'read_only',true,'governed_repair_write',false));
+ SELECT prosrc INTO body_before FROM pg_proc WHERE oid='public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb)'::regprocedure;
+ x:=public.lf_profile_execution_channel_context_v1('dynamic-a','{}',h);
+ IF x->>'status' IS DISTINCT FROM 'BLOCKED' THEN err:=array_append(err,'no source must block'); END IF;
+ payload:='{"schema_version":"LF_PROFILE_CONTEXT_SOURCE_V1","entries":[{"business":"LF","target_type":"DOCUMENT","target_hint":"DOC-NOVEL-2026","subject_ref":"DOC-NOVEL-2026","scope_mode":"OBJECT","context":{"description":"New published fixture material"}}]}'::jsonb;
+ m:=jsonb_build_object('capability_code',cap,'version','1.0.0',
+ 'compatibility',jsonb_build_object('provided_interfaces',jsonb_build_array(jsonb_build_object(
+ 'interface_code','LF_PROFILE_CONTEXT_SOURCE_V1','contract_sha256',signature,'consumer_scopes',jsonb_build_array('OPERATION/EJECUCION_PERFIL_LF'))),
+ 'interface_discovery',jsonb_build_array(jsonb_build_object('interface_code','LF_PROFILE_CONTEXT_SOURCE_V1',
+ 'contract_sha256',signature,'material_key','context_material','material_type','CONTEXT_SOURCE',
+ 'purpose_codes',jsonb_build_array('HYDRATE_PROFILE_CONTEXT'),'compatibility',jsonb_build_object(
+ 'schema_code','LF_PROFILE_CONTEXT_SOURCE_V1','schema_sha256',signature,'payload_member','payload')))),
+ 'contract',jsonb_build_object('context_material',jsonb_build_object('schema_version','LF_CAPABILITY_INTERFACE_MATERIAL_V1',
+ 'payload_member','payload','interface_code','LF_PROFILE_CONTEXT_SOURCE_V1','contract_sha256',signature,
+ 'material_digest_basis','SORTED_COMPACT_UTF8_JSON_V1','material_sha256',private.lf_component_digest_v1(payload),
+ 'material_jsonb_sha256',private.lf_component_digest_v1(payload),'source',jsonb_build_object(
+ 'ref','github://fixture/context@'||repeat('a',40)||'/document.json','git_blob_sha',repeat('b',40),'source_sha256',repeat('c',64)),
+ 'payload',payload)));
+ v_revision:=private.lf_component_digest_v1(m);
+ INSERT INTO public.lf_capability_registry VALUES(cap,'ACTIVE');
+ INSERT INTO public.lf_capability_version_registry VALUES(cap,'1.0.0',v_revision,'RELEASED',m);
+ INSERT INTO public.lf_capability_current VALUES(cap,'1.0.0',v_revision);
+ INSERT INTO public.fixture_qualification VALUES(v_revision);
+ x:=public.lf_profile_execution_channel_context_v1('dynamic-a','{}',h);
+ IF x->>'status' IS DISTINCT FROM 'BLOCKED' THEN err:=array_append(err,'current source without execution binding'); END IF;
+ INSERT INTO public.lf_capability_binding VALUES
+ ('dynamic-a',cap,'1.0.0',v_revision,'PINNED'),('dynamic-b',cap,'1.0.0',v_revision,'PINNED'),
+ ('dynamic-other',cap,'1.0.0',v_revision,'PINNED');
+ FOR i IN 1..2 LOOP
+   x:=public.lf_profile_execution_channel_context_v1(CASE i WHEN 1 THEN 'dynamic-a' ELSE 'dynamic-b' END,'{}',CASE i WHEN 1 THEN h ELSE h2 END);
+   IF x->>'status' IS DISTINCT FROM 'READY' OR x#>>'{context_capsule,channel_context,product_context,subject_ref}' IS DISTINCT FROM 'DOC-NOVEL-2026'
+      OR x#>>'{context_capsule,channel_context,product_context,manifest_sha256}' IS DISTINCT FROM v_revision
+      OR x#>>'{context_capsule,channel_context,product_context,effect_authority}' IS DISTINCT FROM 'false'
+      OR x#>>'{context_capsule,channel_context,product_context,material_sha256}' IS DISTINCT FROM private.lf_component_digest_v1(payload)
+   THEN err:=array_append(err,'dynamic source admission profile '||i||' '||(x->>'status')); END IF;
+ END LOOP;
+ SELECT prosrc INTO body_after FROM pg_proc WHERE oid='public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb)'::regprocedure;
+ IF body_after IS DISTINCT FROM body_before THEN err:=array_append(err,'central consumer mutated'); END IF;
+ SELECT count(*) INTO n FROM public.lf_eventos;
+ x:=public.lf_profile_execution_channel_context_v1('dynamic-other','{}',h3);
+ IF x->>'status' IS DISTINCT FROM 'BLOCKED' THEN err:=array_append(err,'cross-business source'); END IF;
+ x:=public.lf_profile_execution_channel_context_v1('dynamic-a','{"hard_limit_tokens":1}',h);
+ IF x->>'blocking_code' IS DISTINCT FROM 'BLOCK_PRODUCT_CHANNEL_CONTEXT_BUDGET_RED' THEN err:=array_append(err,'dynamic budget'); END IF;
+ DELETE FROM public.fixture_qualification WHERE fixture_qualification.revision=v_revision;
+ x:=public.lf_profile_execution_channel_context_v1('dynamic-a','{}',h);
+ IF x->>'status' IS DISTINCT FROM 'BLOCKED' THEN err:=array_append(err,'unqualified revision'); END IF;
+ INSERT INTO public.fixture_qualification VALUES(v_revision);
+ UPDATE public.lf_capability_version_registry SET manifest=jsonb_set(manifest,'{contract,context_material,payload,entries,0,context,description}','"tampered"') WHERE capability_code=cap;
+ x:=public.lf_profile_execution_channel_context_v1('dynamic-a','{}',h);
+ IF x->>'status' IS DISTINCT FROM 'BLOCKED' THEN err:=array_append(err,'manifest digest drift'); END IF;
+ UPDATE public.lf_capability_version_registry SET manifest=m WHERE capability_code=cap;
+ IF (SELECT count(*) FROM public.lf_eventos)<>n THEN err:=array_append(err,'negative wrote receipt'); END IF;
+ IF cardinality(err)>0 THEN RAISE EXCEPTION 'PROFILE_DYNAMIC_CONTEXT_FAIL %',err; END IF;
+ RAISE NOTICE 'PROFILE_DYNAMIC_CONTEXT_PG17_PASS: new declaration after block; two profiles, identical central body, pin, qualification, scope, budget, tamper';
+END $dynamic$;
