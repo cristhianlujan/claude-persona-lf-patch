@@ -195,6 +195,19 @@ class ConcurrentAndOlderPacks(unittest.TestCase):
         with self.assertRaises(M["Stop"]):
             M["pack_identity"]("z", {}, lambda path: "# Z")
 
+    def test_main_moving_rebinds_the_same_execution_only_if_the_profile_is_unchanged(self):
+        def git(trees):
+            return lambda cmd: "" if cmd[1] == "fetch" else B if cmd[2] == "origin/main" else trees[cmd[2].split(":")[0]]
+        scope = M["current_anchor"].__globals__
+        with patch.dict(scope, run=git({A: "t1", B: "t1"})):
+            self.assertEqual(M["current_anchor"]("p_x", A), B)
+        with patch.dict(scope, run=git({A: "t1", B: "t2"})), self.assertRaises(M["Stop"]):
+            M["current_anchor"]("p_x", A)
+        gate = M["build_pre_steps"]("p_x", "PERFIL-X", A, "1", PROOF, [], ["c"], None, B)[-1]["evidence_payload"]
+        self.assertEqual((gate["bound_revision"]["revision_sha"], gate["rebound_from_revision"], gate["rebind_performed"], gate["reread_performed"]), (B, A, True, True))
+        same = M["build_pre_steps"]("p_x", "PERFIL-X", A, "1", PROOF, [], ["c"])[-1]["evidence_payload"]
+        self.assertEqual((same["bound_revision"]["revision_sha"], same["rebind_performed"], "rebound_from_revision" in same), (A, False, False))
+
 
 if __name__ == "__main__":
     unittest.main()

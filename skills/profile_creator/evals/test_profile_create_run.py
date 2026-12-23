@@ -91,6 +91,18 @@ class CreationRun(unittest.TestCase):
     def test_the_text_matches_what_postgres_writes_for_jsonb(self):
         self.assertEqual(creation.pg_text({"status": "a", "ñ": [1, True, None], "b": {"é\n": "x\"y"}}), '{"b": {"é\\n": "x\\"y"}, "ñ": [1, true, null], "status": "a"}')
 
+    def test_a_recorded_batch_waiting_for_the_next_one_counts_as_sent(self):
+        data = {"execution_id": "EXEC-SKILL-A", "steps": [{"step_id": "intake"}, {"step_id": "classification"}]}
+        batch = {"phase": "PROFILE_CREATOR_STEP_BATCH", "http_status": 200, "execution_id": "EXEC-SKILL-A", "outcome": "CREATOR_STEP_BATCH_RECORDED", "code": None, "steps_recorded": 2}
+        wait = {"phase": "CREATOR_CONTINUATION_CHECKPOINT", "status": "NATIVE_ACTION_REQUIRED", "execution_id": "EXEC-SKILL-A", "reason": "NATIVE_RECEIVER_NOT_CONNECTED"}
+
+        def accepted(*rows):
+            return creation.transport.recorded("\n".join("2026-01-01T00:00:00Z " + json.dumps(r) for r in rows), data)
+        self.assertTrue(accepted(batch, wait))
+        for rows in ((batch,), (wait,), ({**batch, "steps_recorded": 1}, wait), ({**batch, "http_status": 409, "code": "X"}, wait), ({**batch, "execution_id": "EXEC-SKILL-B"}, wait),
+                     (batch, {**wait, "reason": "SPECIALIZED_JUDGMENT_READBACK_REQUIRED"})):
+            self.assertFalse(accepted(*rows))
+
 
 if __name__ == "__main__":
     unittest.main()
