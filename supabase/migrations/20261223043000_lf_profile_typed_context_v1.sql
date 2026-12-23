@@ -123,12 +123,12 @@ BEGIN
       -- Reuse the canonical Nucleo module/parent catalogue and effective-rule resolver.
       -- A unique full code or name is required. Do not use fuzzy substring matches.
       WITH module_catalog AS (
-        SELECT 'SALY' AS business,'saly' AS ns,n.codigo,n.padre,n.nota,a.nota AS parent_note
-        FROM saly.nucleo_nodos n JOIN saly.nucleo_nodos a ON a.codigo=n.padre
+        SELECT 'SALY' AS business,'saly' AS ns,n.codigo,n.padre,n.nota,parent_node.nota AS parent_note
+        FROM saly.nucleo_nodos n JOIN saly.nucleo_nodos parent_node ON parent_node.codigo=n.padre
         WHERE n.nivel='MODULO' AND p_handoff->>'business'='SALY'
         UNION ALL
-        SELECT 'LF','lf_ops',n.codigo,n.padre,n.nota,a.nota
-        FROM lf_ops.nucleo_nodos n JOIN lf_ops.nucleo_nodos a ON a.codigo=n.padre
+        SELECT 'LF','lf_ops',n.codigo,n.padre,n.nota,parent_node.nota
+        FROM lf_ops.nucleo_nodos n JOIN lf_ops.nucleo_nodos parent_node ON parent_node.codigo=n.padre
         WHERE n.nivel='MODULO' AND p_handoff->>'business'='LF'
       ), matches AS (
         SELECT * FROM module_catalog m
