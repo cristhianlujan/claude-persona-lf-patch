@@ -1,0 +1,28 @@
+{
+  "skill_code": "SECURITY_ACCESS_REVIEW",
+  "review_id": "PORTAL-EJEMPLO-SEGUNDO-FACTOR",
+  "as_of": "2026-12-22",
+  "business": "LF",
+  "status": "BLOCKED_SCOPE",
+  "problems": [
+    {
+      "code": "SECRET_IN_INPUT",
+      "where": "$.observed_access.token",
+      "action": "Retirar el secreto y rotarlo si fue real."
+    }
+  ],
+  "binding_sources": [],
+  "non_binding_sources": [],
+  "readings": [],
+  "states_compared": 0,
+  "findings": [],
+  "scenarios": [],
+  "access_checks": [],
+  "limitations": [
+    "Compara solo las lecturas entregadas; no demuestra que estén todas las reglas aplicables.",
+    "Compara permisos declarados; no prueba el código ni el comportamiento en ejecución.",
+    "No resuelve herencia entre roles; quien arma la entrada debe entregar los permisos efectivos."
+  ],
+  "no_write": true,
+  "runtime_verified": false
+}

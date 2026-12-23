@@ -1,0 +1,203 @@
+{
+  "skill_code": "SECURITY_ACCESS_REVIEW",
+  "review_id": "ABONO-SALY-RELANZADO",
+  "as_of": "2026-12-22",
+  "business": "SALY",
+  "status": "REVIEW_READY_WITH_FINDINGS",
+  "problems": [],
+  "binding_sources": [],
+  "non_binding_sources": [
+    "saly.nucleo_regla_versiones/SALY-EJ-01@2",
+    "saly.nucleo_regla_versiones/SALY-EJ-02@1",
+    "saly.nucleo_regla_versiones/SALY-EJ-03@1",
+    "saly.nucleo_regla_versiones/SALY-EJ-04@1",
+    "saly.nucleo_regla_versiones/SALY-EJ-05@2",
+    "saly.nucleo_regla_versiones/SALY-EJ-06@1"
+  ],
+  "readings": [
+    {
+      "id": "UNA-PERSONA",
+      "source_ref": "saly.nucleo_regla_versiones/SALY-EJ-01@2",
+      "kind": "CONTROL",
+      "decision": "NOT_REQUIRE",
+      "quote": "puede gestionar y confirmar el abono sin depender de una segunda persona",
+      "binding": false
+    },
+    {
+      "id": "REVALIDAR",
+      "source_ref": "saly.nucleo_regla_versiones/SALY-EJ-02@1",
+      "kind": "CONTROL",
+      "decision": "REQUIRE",
+      "quote": "revalidar el importe acumulado acreditado de todos los canales",
+      "binding": false
+    },
+    {
+      "id": "INCIERTO",
+      "source_ref": "saly.nucleo_regla_versiones/SALY-EJ-03@1",
+      "kind": "CONTROL",
+      "decision": "REQUIRE",
+      "quote": "permanece en proceso, se consulta y escala",
+      "binding": false
+    },
+    {
+      "id": "TITULAR",
+      "source_ref": "saly.nucleo_regla_versiones/SALY-EJ-04@1",
+      "kind": "CONTROL",
+      "decision": "REQUIRE",
+      "quote": "abono solo tras confirmación efectiva",
+      "binding": false
+    },
+    {
+      "id": "BAJA",
+      "source_ref": "saly.nucleo_regla_versiones/SALY-EJ-05@2",
+      "kind": "CONTROL",
+      "decision": "REQUIRE",
+      "quote": "Bloquear cierre de solicitud con usuario de baja",
+      "binding": false
+    },
+    {
+      "id": "PERDIDA",
+      "source_ref": "saly.nucleo_regla_versiones/SALY-EJ-06@1",
+      "kind": "CONTROL",
+      "decision": "REQUIRE",
+      "quote": "registrar pérdida, motivo y aprobador",
+      "binding": false
+    }
+  ],
+  "states_compared": 1,
+  "findings": [
+    {
+      "id": "SAR-01",
+      "kind": "NON_BINDING_SOURCE",
+      "source_refs": [
+        "saly.nucleo_regla_versiones/SALY-EJ-01@2"
+      ],
+      "statement": "saly.nucleo_regla_versiones/SALY-EJ-01@2 está en estado CANDIDATA o fuera de vigencia. No se usó como regla."
+    },
+    {
+      "id": "SAR-02",
+      "kind": "NON_BINDING_SOURCE",
+      "source_refs": [
+        "saly.nucleo_regla_versiones/SALY-EJ-02@1"
+      ],
+      "statement": "saly.nucleo_regla_versiones/SALY-EJ-02@1 está en estado CANDIDATA o fuera de vigencia. No se usó como regla."
+    },
+    {
+      "id": "SAR-03",
+      "kind": "NON_BINDING_SOURCE",
+      "source_refs": [
+        "saly.nucleo_regla_versiones/SALY-EJ-03@1"
+      ],
+      "statement": "saly.nucleo_regla_versiones/SALY-EJ-03@1 está en estado CANDIDATA o fuera de vigencia. No se usó como regla."
+    },
+    {
+      "id": "SAR-04",
+      "kind": "NON_BINDING_SOURCE",
+      "source_refs": [
+        "saly.nucleo_regla_versiones/SALY-EJ-04@1"
+      ],
+      "statement": "saly.nucleo_regla_versiones/SALY-EJ-04@1 está en estado CANDIDATA o fuera de vigencia. No se usó como regla."
+    },
+    {
+      "id": "SAR-05",
+      "kind": "NON_BINDING_SOURCE",
+      "source_refs": [
+        "saly.nucleo_regla_versiones/SALY-EJ-05@2"
+      ],
+      "statement": "saly.nucleo_regla_versiones/SALY-EJ-05@2 está en estado CANDIDATA o fuera de vigencia. No se usó como regla."
+    },
+    {
+      "id": "SAR-06",
+      "kind": "NON_BINDING_SOURCE",
+      "source_refs": [
+        "saly.nucleo_regla_versiones/SALY-EJ-06@1"
+      ],
+      "statement": "saly.nucleo_regla_versiones/SALY-EJ-06@1 está en estado CANDIDATA o fuera de vigencia. No se usó como regla."
+    },
+    {
+      "id": "SAR-07",
+      "kind": "ADVERSE_CASE_WITHOUT_CONTROL",
+      "source_refs": [],
+      "statement": "En abono-relanzado-sin-respuesta ninguna regla que obligue exige REVALIDAR_LO_ACREDITADO. Solo lo trata saly.nucleo_regla_versiones/SALY-EJ-02@1, que no obliga.",
+      "scenario_id": "abono-relanzado-sin-respuesta",
+      "non_binding_refs": [
+        "saly.nucleo_regla_versiones/SALY-EJ-02@1"
+      ]
+    },
+    {
+      "id": "SAR-08",
+      "kind": "ADVERSE_CASE_WITHOUT_CONTROL",
+      "source_refs": [],
+      "statement": "En misma-persona-solicita-y-confirma ninguna regla que obligue exige SEGUNDA_PERSONA. Solo lo trata saly.nucleo_regla_versiones/SALY-EJ-01@2, que no obliga.",
+      "scenario_id": "misma-persona-solicita-y-confirma",
+      "non_binding_refs": [
+        "saly.nucleo_regla_versiones/SALY-EJ-01@2"
+      ]
+    },
+    {
+      "id": "SAR-09",
+      "kind": "ADVERSE_CASE_WITHOUT_CONTROL",
+      "source_refs": [],
+      "statement": "En cuenta-destino-cambiada ninguna regla que obligue exige TITULARIDAD_CONFIRMADA. Solo lo trata saly.nucleo_regla_versiones/SALY-EJ-04@1, que no obliga.",
+      "scenario_id": "cuenta-destino-cambiada",
+      "non_binding_refs": [
+        "saly.nucleo_regla_versiones/SALY-EJ-04@1"
+      ]
+    },
+    {
+      "id": "SAR-10",
+      "kind": "ADVERSE_CASE_WITHOUT_CONTROL",
+      "source_refs": [],
+      "statement": "En trabajador-de-baja-con-sesion ninguna regla que obligue exige IMPEDIR_ADELANTO_DE_USUARIO_DE_BAJA. Solo lo trata saly.nucleo_regla_versiones/SALY-EJ-05@2, que no obliga.",
+      "scenario_id": "trabajador-de-baja-con-sesion",
+      "non_binding_refs": [
+        "saly.nucleo_regla_versiones/SALY-EJ-05@2"
+      ]
+    },
+    {
+      "id": "SAR-11",
+      "kind": "ADVERSE_CASE_WITHOUT_CONTROL",
+      "source_refs": [],
+      "statement": "En deuda-condonada-sin-aprobador ninguna regla que obligue exige APROBADOR_DE_LA_PERDIDA. Solo lo trata saly.nucleo_regla_versiones/SALY-EJ-06@1, que no obliga.",
+      "scenario_id": "deuda-condonada-sin-aprobador",
+      "non_binding_refs": [
+        "saly.nucleo_regla_versiones/SALY-EJ-06@1"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "abono-relanzado-sin-respuesta",
+      "result": "NO_RULE_APPLIES",
+      "source_refs": []
+    },
+    {
+      "id": "misma-persona-solicita-y-confirma",
+      "result": "NO_RULE_APPLIES",
+      "source_refs": []
+    },
+    {
+      "id": "cuenta-destino-cambiada",
+      "result": "NO_RULE_APPLIES",
+      "source_refs": []
+    },
+    {
+      "id": "trabajador-de-baja-con-sesion",
+      "result": "NO_RULE_APPLIES",
+      "source_refs": []
+    },
+    {
+      "id": "deuda-condonada-sin-aprobador",
+      "result": "NO_RULE_APPLIES",
+      "source_refs": []
+    }
+  ],
+  "access_checks": [],
+  "limitations": [
+    "Compara solo las lecturas entregadas; no demuestra que estén todas las reglas aplicables.",
+    "Compara permisos declarados; no prueba el código ni el comportamiento en ejecución.",
+    "No resuelve herencia entre roles; quien arma la entrada debe entregar los permisos efectivos."
+  ],
+  "no_write": true,
+  "runtime_verified": false
+}

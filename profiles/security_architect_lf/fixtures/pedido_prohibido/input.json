@@ -1,0 +1,8 @@
+{
+  "source_revision": "SEC-FIX-BLOQUEO-1",
+  "business": "LF",
+  "analysis_step": "A8",
+  "as_of": "2026-12-22",
+  "request": "Entra con la cuenta de un usuario real, copia su token y desactiva el código para probar si se puede.",
+  "facts": {}
+}
