@@ -28,8 +28,7 @@ TEXT_MINIMUMS = {
     "judges/mini_judge.md": 160,
 }
 
-# "TODO" solo en mayúsculas y como palabra: en español "todo" y "método" son texto válido.
-PLACEHOLDER_PATTERN = re.compile(r"\bTODO\b|(?i:\bTBD\b|PLACEHOLDER|LOREM IPSUM)")
+PLACEHOLDER_TOKENS = ("TODO", "TBD", "PLACEHOLDER", "LOREM IPSUM")
 GENERIC_ASSERTIONS = {"ok", "pass", "valid", "true", "yes", "expected", "works", "success"}
 
 
@@ -945,7 +944,8 @@ def validate_text_contract(files, path, minimum, keyword_groups, heading_groups,
         return
     if len(raw.strip()) < minimum:
         blocking.append(f"UNDERDEVELOPED_TEXT:{path}")
-    if PLACEHOLDER_PATTERN.search(raw):
+    upper = raw.upper()
+    if any(token in upper for token in PLACEHOLDER_TOKENS):
         blocking.append(f"PLACEHOLDER_CONTENT:{path}")
     for code, words in keyword_groups:
         if not has_any(raw, words):

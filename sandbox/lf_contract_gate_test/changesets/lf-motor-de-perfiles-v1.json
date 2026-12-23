@@ -8,7 +8,6 @@
     "skills/profile_creator/kit/runtime_output.py": "TRANSVERSAL_ASSETS",
     "skills/profile_creator/kit/tests/definition_example.json": "TRANSVERSAL_ASSETS",
     "skills/profile_creator/kit/validate_pack.py": "TRANSVERSAL_ASSETS",
-    "skills/profile_creator/validators/validate_candidate_depth.py": "TRANSVERSAL_ASSETS",
     "sandbox/lf_contract_gate_test/changesets/lf-motor-de-perfiles-v1.json": "CHANGESET_MANIFEST",
     "skills/profile_creator/validators/validate_pack.py": "TRANSVERSAL_ASSETS"
   }

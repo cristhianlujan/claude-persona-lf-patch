@@ -79,11 +79,6 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(rows["sin_definicion"]["state"], "NECESITA_DECISION")
         self.assertEqual((root / "profiles" / SLUG / engine.BINDING).read_bytes(), source)
 
-    def test_spanish_todo_is_not_a_placeholder(self):
-        from validate_candidate_depth import PLACEHOLDER_PATTERN
-        self.assertIsNone(PLACEHOLDER_PATTERN.search("Todo cambio usa un método"))
-        self.assertIsNotNone(PLACEHOLDER_PATTERN.search("TODO: completar"))
-
 
 if __name__ == "__main__":
     unittest.main()

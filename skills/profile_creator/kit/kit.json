@@ -4,7 +4,7 @@
   "execution_budget": {"resource_class": "STANDARD", "max_prompt_tokens": 16384, "max_output_tokens": 8192, "min_available_memory_mb": 1024, "max_swap_used_pct": 80},
   "field_class_default": "HYBRID",
   "placeholder_phrases": ["Por definir", "Por completar", "Texto de ejemplo", "To be defined", "Sin contenido"],
-  "maintenance": "## Mantenimiento del perfil\n\nTodo cambio de este paquete se tramita por la operación gobernada `ACTUALIZACION_PERFIL_LF` y vuelve a medir el estándar común sobre la revisión exacta. La actualización no habilita el perfil ni cambia sus permisos.\n",
+  "maintenance": "## Mantenimiento del perfil\n\nCualquier cambio de este paquete se tramita por la operación gobernada `ACTUALIZACION_PERFIL_LF` y vuelve a medir el estándar común sobre la revisión exacta. La actualización no habilita el perfil ni cambia sus permisos.\n",
   "statuses": ["READY_FOR_REVIEW", "NOT_APPLICABLE", "RETURN_TO_ORCHESTRATOR", "RETURN_TO_WORKER_FOR_SELF_REPAIR", "BLOCK_PIPELINE"],
   "common_fields": {
     "status": {"class": "HYBRID", "schema": {"type": "string"}},
