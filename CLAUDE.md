@@ -350,7 +350,9 @@ Use the [canonical step 70/80 accreditation procedure](docs/profile-execution/AC
 
 Operational profile execution is `ZERO_COST_ONLY`.
 
-- Do not invoke any API, hosted model, external service, credit pool, subscription add-on, paid inference endpoint or other runtime that can generate incremental monetary charges.
+Scope: internal use only, meaning the model that runs a profile and the pieces that build and operate the Harness. It does not cover the services a business contracts to operate, such as SMS, email, payment gateways or payouts. Those follow that business's own rules and budget. Analyzing or designing such a service for a business is not an internal charge.
+
+- To run a profile, do not invoke any API, hosted model, credit pool, subscription add-on, paid inference endpoint or other runtime that can generate incremental monetary charges.
 - OpenAI API live execution is explicitly disabled, even when credentials are present.
 - The former OpenAI Responses implementation is retained only as quarantined reference/test code and is not an authorized operational provider.
 - `run_openai_profile.py` must fail closed with `PAID_PROVIDER_DISABLED_BY_ZERO_COST_POLICY` and must never issue an OpenAI API request.

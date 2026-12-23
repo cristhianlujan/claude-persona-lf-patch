@@ -1,0 +1,8 @@
+{
+  "solution_ref": "nucleo-costo-cero-codigo-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/nucleo-costo-cero-codigo-v1.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20261223195000_lf_nucleo_costo_cero_codigo_v1.sql": "MIGRATION"
+  }
+}
