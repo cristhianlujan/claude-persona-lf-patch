@@ -1189,7 +1189,7 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                             "|| CASE WHEN o.raw_material->>'schema_version'='LF_EVALUATION_CRITERIA_MATERIAL_V1'",
                             "|| CASE WHEN q.need IS NULL AND o.raw_material->>'schema_version'='LF_EVALUATION_CRITERIA_MATERIAL_V1'")
                         psql(name, selector, database=db)
-                        psql(name, "DO $BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='private.lf_capability_interface_discovery_v1(jsonb)'::regprocedure) IS DISTINCT FROM 'ff79c67d1c992d8ac4cd3eb66c2693a9' THEN RAISE EXCEPTION 'DISCOVERY_FIXTURE_SOURCE_DRIFT'; END IF; END$;", database=db)
+                        psql(name, "DO $guard$BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='private.lf_capability_interface_discovery_v1(jsonb)'::regprocedure) IS DISTINCT FROM 'ff79c67d1c992d8ac4cd3eb66c2693a9' THEN RAISE EXCEPTION 'DISCOVERY_FIXTURE_SOURCE_DRIFT'; END IF; END$guard$;", database=db)
                         psql(name, path.read_text(), database=db)
                         psql(name, checks, database=db)
                         print(f"PROFILE_TYPED_CONTEXT_PG17_PASS {label}", flush=True)
