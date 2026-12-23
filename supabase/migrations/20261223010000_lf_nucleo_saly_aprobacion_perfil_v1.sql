@@ -1,5 +1,5 @@
--- SALY: toda regla necesita la aprobación registrada de un perfil distinto del que la propuso,
--- y después la decisión del dueño. Sin tablas nuevas.
+-- SALY: toda regla necesita la aprobación registrada de un perfil distinto del que la propuso.
+-- Con ella y nota de 85 o más se publica sola (D5, precisada por el dueño el 22/12/2026). Sin tablas nuevas.
 -- El motor de lf_ops y saly debe ser el mismo código (lf_nucleo_autotest_conjunto_v1, J1 y J2):
 -- lf_ops recibe el control APAGADO por configuración y sigue decidiendo igual. plataforma no cambia.
 BEGIN;
@@ -20,7 +20,9 @@ BEGIN
 END $tablas$;
 
 INSERT INTO saly.config_global(scope,config_key,config_value,value_type,value_status,description) VALUES
-('NUCLEO_EVAL','PERFIL_OBLIGATORIO','true','BOOLEAN','REAL','Exige la aprobación de un perfil y la decisión del dueño para publicar una regla. Solo el valor false lo desactiva.'),
+('NUCLEO_EVAL','PERFIL_OBLIGATORIO','true','BOOLEAN','REAL','Exige la aprobación de un perfil para publicar una regla. Solo el valor false lo desactiva.'),
+('NUCLEO_EVAL','FAMILIAS_SIEMPRE_MANUAL','["MOTOR_DISPONIBLE"]','JSON','REAL','Familias de SALY que además del perfil requieren decisión del dueño: montos y topes del dinero disponible (plan aprobado el 22/12/2026).'),
+('NUCLEO_EVAL','TIPOS_SIEMPRE_MANUAL','["LEGAL"]','JSON','REAL','Tipos de familia de SALY que además del perfil requieren decisión del dueño: ningún perfil reemplaza la validación legal.'),
 ('NUCLEO_EVAL','PERFILES_APROBADORES',$cfg${
  "negocio": "SALY",
  "familias": {
@@ -246,12 +248,10 @@ $a$, $b$  -- Requisitos para poder promover
   IF nucleo_perfil_obligatorio_v1() AND NOT nucleo_aprobada_por_perfil_v1(p_regla, v_ver) THEN
     v_bloqueos := v_bloqueos || jsonb_build_object('dimension','PERFIL','detalle','Falta la aprobación de un perfil autorizado para la familia ' || r.familia || ' sobre el contenido actual');
   END IF;
-$b$],
- [$a$  v_siempre := COALESCE($a$, $b$  v_siempre := nucleo_perfil_obligatorio_v1() OR COALESCE($b$]])
+$b$]])
  FROM (VALUES ('saly.nucleo_regla_evaluar_v1(text,boolean)','6311cba9143cac2660dfb47b9a3e6e64'),('lf_ops.nucleo_regla_evaluar_v1(text,boolean)','539ef8d5851082ca3a42d173c2642474')) x(fn,huella);
 
 SELECT pg_temp.parche(x.fn::regprocedure, x.huella, ARRAY[
- [$a$       ev.decision = 'AUTO' OR$a$, $b$       (ev.decision = 'AUTO' AND NOT nucleo_perfil_obligatorio_v1()) OR$b$],
  [$a$  v_plazo := CASE$a$, $b$  IF nucleo_perfil_obligatorio_v1() AND NOT nucleo_aprobada_por_perfil_v1(p_regla, p_version) THEN
     RAISE EXCEPTION 'NUCLEO_PUBLICAR_SIN_PERFIL: % v% no tiene la aprobación de un perfil sobre su contenido actual', p_regla, p_version;
   END IF;

@@ -112,20 +112,18 @@ BEGIN
  PERFORM pg_temp.rechaza('formulario con un campo de más','NUCLEO_REQUEST_SCHEMA_INVALID',pg_temp.juicio('saly','AP_UNO',1,h,'{"aprobacion_perfil":{"perfil":"PERFIL-SECURITY-ARCHITECT-LF","ejecucion":"EXEC-AP-DATOS","nota":"x"}}'));
  IF (SELECT count(*) FROM saly.nucleo_juicios) <> n THEN RAISE EXCEPTION 'AP un rechazo dejó juicio'; END IF;
 
- -- 3. Aprobación correcta: pide al dueño y solo entonces publica.
+ -- 3. Aprobación correcta. Una familia reservada espera al dueño; las demás se publican con nota de 85 o más.
  r := pg_temp.juicio('saly','AP_UNO',1,h,pg_temp.aprobacion(seg,pg_temp.ejecucion('EXEC-AP-OK',seg,pg_temp.dictamen('AP_UNO',1,h))));
  IF r#>>'{receipt,disposition}' IS DISTINCT FROM 'JUICIO_REGISTRADO' OR NOT EXISTS(SELECT 1 FROM saly.nucleo_juicios WHERE regla='AP_UNO' AND perfil_aprobador=seg AND perfil_ejecucion='EXEC-AP-OK') THEN RAISE EXCEPTION 'AP correcta %', r; END IF;
+ IF saly.nucleo_param_valor_v1('NUCLEO_EVAL.FAMILIAS_SIEMPRE_MANUAL')::jsonb <> '["MOTOR_DISPONIBLE"]' OR saly.nucleo_param_valor_v1('NUCLEO_EVAL.TIPOS_SIEMPRE_MANUAL')::jsonb <> '["LEGAL"]' THEN RAISE EXCEPTION 'AP reservadas'; END IF;
+ UPDATE saly.config_global SET config_value='["AP_FAMILIA"]' WHERE scope='NUCLEO_EVAL' AND config_key='FAMILIAS_SIEMPRE_MANUAL';
  r := pg_temp.promover('saly','AP_UNO',1,h);
- IF r#>>'{receipt,disposition}' IS DISTINCT FROM 'PENDIENTE_DECISION' THEN RAISE EXCEPTION 'AP espera dueño %', r; END IF;
- RAISE NOTICE 'AP OK con perfil -> espera al dueño, nunca automática';
- -- Una evaluación AUTO antigua no permite saltar al dueño por la función interna.
- INSERT INTO saly.nucleo_evaluaciones(regla,version,hash_paquete,nota,decision,componentes,motivos,config_usada) VALUES('AP_UNO',1,h,100,'AUTO','{}','[]','{}');
- ok := false; BEGIN PERFORM saly.nucleo_version_publicar_v1('AP_UNO',1); EXCEPTION WHEN others THEN ok := SQLERRM LIKE 'NUCLEO_PUBLICAR_SIN_PROMOCION%'; END;
- IF NOT ok THEN RAISE EXCEPTION 'AP publicación directa AUTO'; END IF;
- RAISE NOTICE 'AP OK publicación interna sin dueño -> rechazada';
- r := pg_temp.promover('saly','AP_UNO',1,h,si);
- IF r#>>'{receipt,disposition}' IS DISTINCT FROM 'PROMOVIDA_MANUAL' OR (SELECT estado FROM saly.nucleo_reglas WHERE codigo='AP_UNO')<>'VIGENTE' THEN RAISE EXCEPTION 'AP publica %', r; END IF;
- RAISE NOTICE 'AP OK perfil y dueño -> publicada';
+ IF r#>>'{receipt,disposition}' IS DISTINCT FROM 'PENDIENTE_DECISION' THEN RAISE EXCEPTION 'AP reservada %', r; END IF;
+ RAISE NOTICE 'AP OK familia reservada con perfil -> espera al dueño';
+ UPDATE saly.config_global SET config_value='["MOTOR_DISPONIBLE"]' WHERE scope='NUCLEO_EVAL' AND config_key='FAMILIAS_SIEMPRE_MANUAL';
+ r := pg_temp.promover('saly','AP_UNO',1,h);
+ IF r#>>'{receipt,disposition}' IS DISTINCT FROM 'PROMOVIDA_AUTO' OR (SELECT estado FROM saly.nucleo_reglas WHERE codigo='AP_UNO')<>'VIGENTE' THEN RAISE EXCEPTION 'AP publica %', r; END IF;
+ RAISE NOTICE 'AP OK con perfil y nota 100 -> publicada';
  IF EXISTS(SELECT 1 FROM saly.nucleo_vigentes_sin_perfil_v1() WHERE regla='AP_UNO') THEN RAISE EXCEPTION 'AP detector falso'; END IF;
 
  -- 4. Contenido nuevo: la aprobación anterior no sirve.
@@ -141,6 +139,10 @@ BEGIN
  IF r#>>'{receipt,disposition}' IS DISTINCT FROM 'BLOQUEADA' THEN RAISE EXCEPTION 'AP versión nueva %', r; END IF;
  RAISE NOTICE 'AP OK versión nueva -> BLOQUEADA hasta otra aprobación';
  -- La publicación vuelve a comprobar aunque la evaluación y la decisión existan.
+ INSERT INTO saly.nucleo_evaluaciones(regla,version,hash_paquete,nota,decision,componentes,motivos,config_usada) VALUES('AP_UNO',2,h2,100,'AUTO','{}','[]','{}');
+ ok := false; BEGIN PERFORM saly.nucleo_version_publicar_v1('AP_UNO',2); EXCEPTION WHEN others THEN ok := SQLERRM LIKE 'NUCLEO_PUBLICAR_SIN_PERFIL%'; END;
+ IF NOT ok THEN RAISE EXCEPTION 'AP publicación automática sin perfil'; END IF;
+ RAISE NOTICE 'AP OK evaluación AUTO sin perfil -> no publica';
  INSERT INTO saly.nucleo_evaluaciones(regla,version,hash_paquete,nota,decision,componentes,motivos,config_usada) VALUES('AP_UNO',2,h2,100,'MANUAL','{}','[]','{}') RETURNING id INTO n;
  INSERT INTO saly.nucleo_decisiones(regla,version,hash_paquete,evaluacion_id,decision,autoridad,motivo) VALUES('AP_UNO',2,h2,n,'APROBAR','AP-DEC','Decisión sintética del dueño');
  ok := false; BEGIN PERFORM saly.nucleo_version_publicar_v1('AP_UNO',2); EXCEPTION WHEN others THEN ok := SQLERRM LIKE 'NUCLEO_PUBLICAR_SIN_PERFIL%'; END;

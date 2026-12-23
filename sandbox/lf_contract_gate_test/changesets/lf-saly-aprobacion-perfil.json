@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-saly-aprobacion-perfil",
+  "paths": {
+    "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION",
+    "docs/harness/consumo/reglas_como_datos.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-saly-aprobacion-perfil.json": "CHANGESET_MANIFEST",
+    "supabase/migrations/20261223010000_lf_nucleo_saly_aprobacion_perfil_v1.sql": "MIGRATION",
+    "supabase/tests/lf_nucleo_saly_aprobacion_perfil_pg17.sql": "RUNTIME_TESTING"
+  }
+}

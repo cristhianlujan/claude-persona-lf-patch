@@ -18,7 +18,7 @@ tamaño y por negocio, con un run nuevo por lote. No enviar credenciales.
 | Pin | 0 y null en alta. Para el resto usar versión y SHA-256 del **paquete** del negocio, obtenidos de la puerta o su recibo |
 | proponer | Ficha completa y pruebas según PROPUESTA vigente. Plataforma v3 conserva validation_report. lf_ops y saly v2 conservan controles y proyectan sus bloqueantes a ese informe |
 | juzgar | G05 primero. hash_evaluado igual al de paquete, regla, veredicto, puntajes de la rúbrica vigente, juez, modo CONTEXTO_ACTUAL, revisor_es_productor true, llamadas_modelo 0 y evidencia_ref. En saly, aprobacion_perfil acredita al perfil que aprueba (§2.8) |
-| promover | decision según contrato. Requiere mandato de publicación. Con nota de 85 o más puede publicar automáticamente. **En SALY nunca**: exige la aprobación de un perfil y después la decisión del dueño |
+| promover | decision según contrato. Requiere mandato de publicación. Con nota de 85 o más puede publicar automáticamente. En SALY exige además la aprobación de un perfil (§2.8) |
 | deprecar | autoridad vigente y motivo. La puerta usa la versión publicada vigente y su hash de versión |
 
 ### Cómo agregar un módulo
@@ -1303,6 +1303,7 @@ Salida campo por campo §1.13. Ejemplo exacto PG17 de ocurrencia/observación y 
 3. La ejecución debe ser EJECUCION_PERFIL_LF de ese perfil, para SALY, COMPLETED, con los pasos 50 y 70 aprobados y resultado READY_FOR_REVIEW o PASS_TO_COMPOSER.
 4. Registrar el juicio con `"aprobacion_perfil":{"perfil":"PERFIL-…","ejecucion":"EXEC-…"}`. Un rechazo devuelve todos los fallos en `validation_report`.
 5. Otro contenido o versión exige otro dictamen. La publicación vuelve a comprobarlo.
+6. Con perfil y nota de 85 o más, `promover` publica. MOTOR_DISPONIBLE y las familias de tipo LEGAL esperan además la decisión del dueño (`FAMILIAS_SIEMPRE_MANUAL`, `TIPOS_SIEMPRE_MANUAL`).
 
 `saly.nucleo_vigentes_sin_perfil_v1()` lista las publicadas sin aprobación acreditada. lf_ops tiene el mismo motor con `NUCLEO_EVAL.PERFIL_OBLIGATORIO=false`.
 
