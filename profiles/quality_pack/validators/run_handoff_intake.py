@@ -28,6 +28,10 @@ REQUIRED_CONTEXT_KEYS = [
 ]
 
 
+# Fields that describe an analysis output without being its content.
+ENVELOPE_KEYS = {"status", "self_verdict", "business", "evidence_map", "handoffs", "handoff_to_next", "next_gate"}
+
+
 def load_json(path: Path) -> dict[str, Any]:
     with path.open("r", encoding="utf-8") as handle:
         data = json.load(handle)
@@ -88,11 +92,14 @@ def evaluate(envelope: dict[str, Any]) -> dict[str, Any]:
 
     status = str(upstream.get("status") or "")
     created_claim = upstream.get("deliverable_created") is True or status.endswith("_CREATED")
-    if not created_claim:
+    # Analysis profiles deliver the output itself: there is no separate created artifact to claim.
+    inline_analysis = not created_claim and status == "READY_FOR_REVIEW" and any(
+        has_developed_evidence(value) for key, value in upstream.items() if key not in ENVELOPE_KEYS)
+    if not created_claim and not inline_analysis:
         return result(
             "RETURN_TO_ORCHESTRATOR",
             ["QUALITY_INTAKE_NO_CREATED_DELIVERABLE_CLAIM"],
-            ["This intake runner is scoped to handoffs that claim a created deliverable."],
+            ["The handoff neither claims a created deliverable nor delivers a developed analysis with status READY_FOR_REVIEW."],
             "ORCHESTRATOR_REPAIR_CONTEXT",
         )
 
@@ -107,6 +114,9 @@ def evaluate(envelope: dict[str, Any]) -> dict[str, Any]:
     elif isinstance(embedded_artifact, dict):
         artifact = embedded_artifact
         delivery_mode = "EMBEDDED_CANDIDATE_ARTIFACT"
+    elif inline_analysis and not artifact_ref:
+        artifact = upstream
+        delivery_mode = "INLINE_ANALYSIS_OUTPUT"
     else:
         return result(
             "RETURN_TO_WORKER_FOR_SELF_REPAIR",
@@ -152,7 +162,7 @@ def evaluate(envelope: dict[str, Any]) -> dict[str, Any]:
         [],
         [
             "Required Quality Pack intake context is explicit.",
-            f"Created deliverable is observable via {delivery_mode}.",
+            f"Deliverable is observable via {delivery_mode}.",
             "Artifact identity matches the producer claim.",
             "Every claimed component is delivered with developed content when component files are declared.",
         ],

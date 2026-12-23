@@ -36,6 +36,20 @@
       "expected_next_gate": "SEMANTIC_QUALITY_REVIEW",
       "source_pr": 222,
       "source_producer_sha": "b7e4a5bac97c06de939522a49086003710887654"
+    },
+    {
+      "id": "process_analysis_ready_for_review",
+      "eval_type": "CAPABILITY_EVAL",
+      "fixture": "fixtures/handoff_intake/process_analysis_ready_for_review.json",
+      "expected_intake_status": "QUALITY_INTAKE_READY",
+      "expected_next_gate": "SEMANTIC_QUALITY_REVIEW"
+    },
+    {
+      "id": "analysis_announced_without_content",
+      "eval_type": "CAPABILITY_EVAL",
+      "fixture": "fixtures/handoff_intake/analysis_announced_without_content.json",
+      "expected_intake_status": "RETURN_TO_ORCHESTRATOR",
+      "expected_blocking_code": "QUALITY_INTAKE_NO_CREATED_DELIVERABLE_CLAIM"
     }
   ],
   "promotion_rule": "No case may become REGRESSION_EVAL until the deterministic intake runner executes actual-vs-expected on isolated fixtures and exact-head CI passes.",

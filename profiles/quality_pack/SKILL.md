@@ -96,6 +96,7 @@ This executable pre-check answers only whether the receiver has enough explicit 
 - It does **not** mean `PASS_TO_COMPOSER`, `PASS_WITH_RESTRICTIONS`, a Quality Pack score, LF safety PASS, or general behavioral PASS.
 - Missing receiver context returns to the orchestrator.
 - A created artifact may be delivered by an exact reference plus materialized payload or as an explicit embedded `candidate_artifact`; in either mode its identity must match the producer claim.
+- An analysis output with `status: READY_FOR_REVIEW` and developed content is itself the deliverable; no separate artifact is required.
 - A producer that claims a created artifact but fails to deliver an observable materialized artifact or claimed components returns to the worker for self-repair.
 - `semantic_quality_review_status` remains `NOT_EXECUTED` until the normal semantic Quality Pack review actually runs.
 
