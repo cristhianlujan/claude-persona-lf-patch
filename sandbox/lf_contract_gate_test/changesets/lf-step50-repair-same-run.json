@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-step50-repair-same-run",
+  "paths": {
+    "supabase/migrations/20261223152000_lf_profile_step50_repair_same_run_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d06_required_skill_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d06_required_skill_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-step50-repair-same-run.json": "CHANGESET_MANIFEST"
+  }
+}

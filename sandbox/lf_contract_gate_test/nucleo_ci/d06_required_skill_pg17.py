@@ -16,7 +16,17 @@ PUBLISHED = (
 # The two skill tables are not in the clone: only the columns the fact reads.
 SKILL_TABLES = """CREATE TABLE IF NOT EXISTS public.lf_skill_invocation_v1(skill_run_id text PRIMARY KEY,parent_execution_id text,child_execution_id text,status text,output jsonb);
 ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS skill_code text;
-CREATE TABLE IF NOT EXISTS public.lf_profile_skill_selection_receipt_v1(skill_run_id text,parent_execution_id text,skill_code text,selection_evidence jsonb,selection_sha256 text);"""
+CREATE TABLE IF NOT EXISTS public.lf_profile_skill_selection_receipt_v1(skill_run_id text,parent_execution_id text,skill_code text,selection_evidence jsonb,selection_sha256 text);
+ALTER TABLE public.lf_skill_invocation_v1 ADD COLUMN IF NOT EXISTS evidence_ref text,ADD COLUMN IF NOT EXISTS blocking_code text,ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now();
+CREATE TABLE IF NOT EXISTS public.lf_profile_skill_late_receipt_v1(parent_execution_id text,skill_code text,receipt_kind text,cause text,selection_sha256 text,
+ selection_receipt jsonb,invocation_status text,invocation_result jsonb);"""
+
+# The bridge the governed runner calls and the late reconciliation of its skill.
+BRIDGE = (
+    ("public.lf_profile_native_bridge_record_output_v1", "_lf_profile_same_context_judge_v1.sql"),
+    ("public.lf_profile_skill_reconcile_late_v1", "_lf_profile_skill_scope_v1.sql"),
+)
+BRIDGE_PATCHES = ("_lf_profile_skill_auto_selected_receipt_v1.sql", "_lf_profile_step50_repair_same_run_v1.sql")
 
 # The D07 port reads a copy of the Núcleo; production reads plataforma itself.
 REPOINT = """DO $repoint$ DECLARE f regprocedure; BEGIN
@@ -49,6 +59,11 @@ def qualify(root, query, migration):
     query(REPOINT)
     query(SKILL_TABLES)
     query(migration.read_text())
+    for name, suffix in BRIDGE:
+        query(published(migration, name, suffix))
+    for suffix in BRIDGE_PATCHES:
+        patch, = migration.parent.glob("*" + suffix)
+        query(patch.read_text())
     before = query("SELECT count(*) FROM private.lf_execution_transition_receipts_v1;")
     request = json.loads((here / "nucleo_ci/r_p2b/ci_rejected.json").read_text())
     r = json.loads(query("BEGIN;\nSET LOCAL lf.p4_request=:'request';\n" + (here / "nucleo_ci/d06_required_skill_pg17.sql").read_text()
@@ -75,8 +90,15 @@ def qualify(root, query, migration):
          and done.get("state") == "STEP_REVALIDATED" and r["executions"] == 1, "Revalidate the same step in the same execution."),
         ("unavailable", r["lost"]["outcome"] == "BLOCKED" and codes("lost_live") == ["TESTING_OBLIGATIONS_LIVE_UNAVAILABLE"],
          "A missing source is reported, never passed."),
+        ("bridge_block", r["bridge_blocked"].get("status") == "BLOCKED" and r["bridge_blocked"].get("blocking_code") == code
+         and r["bridge_blocked"].get("d07_step_recovery", {}).get("order", {}).get("state") == "OFFERED"
+         and r["bridge_steps"] == {"execute_profile": "FAIL"} and r["bridge_claim"].get("outcome") == "CLAIMED",
+         "Return the durable rejection and its order; do not attempt the next step."),
+        ("bridge_repair", len(r["bridge_late"]["receipts"]) == 1 and r["bridge_repaired"].get("status") == "NATIVE_PRODUCER_VALIDATED"
+         and verdict("bridge_live") == "PASS" and r["bridge_order"].get("state") == "STEP_REVALIDATED"
+         and r["bridge_closed"]["receipts"] == [], "Deliver the skill receipt to the retry and continue in the same execution."),
         ("rollback", before == query("SELECT count(*) FROM private.lf_execution_transition_receipts_v1;"), "Roll back every fixture receipt."),
     ):
         report.check(name, ok, "D06_REQUIRED_SKILL_CASE", {"action": action, "observed": json.dumps(r)[:4000] if not ok else ""})
     report.raise_if_failed()
-    print("D06_REQUIRED_SKILL_PG17_PASS 9/9 fixture_only=true", flush=True)
+    print("D06_REQUIRED_SKILL_PG17_PASS 11/11 fixture_only=true", flush=True)
