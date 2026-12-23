@@ -380,7 +380,7 @@
   "contributions": [
     {
       "id": "K1",
-      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "to": "SECURITY_ANALYSIS",
       "topic": "Quién puede reenviar",
       "fact": "Ninguna clave única ni reserva de la estructura propuesta frena a una misma persona que repite la orden.",
       "source_refs": [
@@ -499,19 +499,19 @@
   ],
   "handoffs": [
     {
-      "to": "PERFIL-PROCESS-ARCHITECT-LF",
+      "to": "PROCESS_ANALYSIS",
       "needs": "Definir los estados de la solicitud mientras el abono está incierto y después del cierre."
     },
     {
-      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "to": "PROGRAMMING_ANALYSIS",
       "needs": "Conservar F1 a F7. No programar el reenvío sin C1 y C2."
     },
     {
-      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "to": "SECURITY_ANALYSIS",
       "needs": "Decidir quién puede reenviar y confirmar, con el dato K1."
     },
     {
-      "to": "PERFIL-QUALITY-PACK",
+      "to": "QUALITY_REVIEW",
       "needs": "Revisión por alguien distinto del productor."
     }
   ]

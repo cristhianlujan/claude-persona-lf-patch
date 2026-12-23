@@ -20,8 +20,9 @@ CONTENT = ("affected_objects", "measures", "lens_review", "findings", "option_re
 LENSES = ("GRAIN", "MISSING_ROWS", "TIME", "CONCURRENCY", "EXISTING_DATA", "REVERSAL", "HISTORY", "HIDDEN_CONSUMER",
           "PERFORMANCE", "EFFECTIVE_ACCESS")
 MONEY_LENS = "MONEY_FLOW"
-SECURITY = "PERFIL-SECURITY-ARCHITECT-LF"
-CONSUMER = "PERFIL-PROGRAMMING-ANALYSIS-LF"
+# Una entrega nombra la responsabilidad. El Router resuelve qué perfil responde hoy por ella.
+SECURITY = "SECURITY_ANALYSIS"
+CONSUMER = "PROGRAMMING_ANALYSIS"
 # Qué clase de conclusión puede sostener cada hallazgo de la skill. Vacío: cualquiera, si comparte la fuente.
 SUPPORTS = {
     "ROWS_LOST": {"ROW_LOSS"}, "ROWS_OUTSIDE_BASE": {"ROW_LOSS"}, "DOUBLE_COUNT": {"DOUBLE_COUNT"}, "COUNTS_EMPTY_ROWS": {"DOUBLE_COUNT", "EMPTY_VALUE"},

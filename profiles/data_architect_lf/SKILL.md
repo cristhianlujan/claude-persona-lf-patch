@@ -91,5 +91,7 @@ Cada hallazgo declara `basis`: `OBSERVED` si se contó, `STRUCTURE` si la estruc
 
 Devolver y bloquear exigen un motivo en `risks` y suspenden `handoffs`.
 
+En `handoffs` y `contributions`, `to` nombra una responsabilidad y nunca un código de perfil: `PROGRAMMING_ANALYSIS`, `DATA_ANALYSIS`, `SECURITY_ANALYSIS`, `PROCESS_ANALYSIS` o `QUALITY_REVIEW`. El Router resuelve quién responde hoy por ella.
+
 ## Authority limits
 CANDIDATO / READ_ONLY / NO_HABILITADO / BLOQUEADO. No expone filas ni datos personales, no escribe migraciones, no aplica cambios, no decide accesos, no define métricas y no declara que un cambio funciona sin evidencia. No aprueba su propio resultado: lo evalúa un revisor distinto.
