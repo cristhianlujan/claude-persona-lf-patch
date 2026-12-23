@@ -93,7 +93,9 @@
     {
       "source": "Definición inventada para la prueba",
       "finding": "Un total correcto puede ocultar dos errores que se compensan",
-      "rule": "Comparar por artículo, no por total"
+      "rule": "Comparar por artículo, no por total",
+      "where": "SKILL.md#Restar lo contado a lo declarado, artículo por artículo",
+      "exception": "Si el conteo no separa artículos, se devuelve."
     }
   ],
   "cases": [
@@ -243,5 +245,23 @@
       "EXAMPLE_COMPARISON"
     ],
     "skills": []
+  },
+  "design": {
+    "domain": "EJEMPLO",
+    "naming_reason": "Dice qué revisa.",
+    "profile_reason": "Explica la causa de cada diferencia; restar no basta.",
+    "alternatives": [
+      {
+        "option": "Perfil propio",
+        "decision": "SELECT",
+        "reason": "Alguien debe explicar la diferencia."
+      },
+      {
+        "option": "Solo una resta",
+        "decision": "REJECT",
+        "reason": "No explica la causa."
+      }
+    ],
+    "adjacent": []
   }
 }

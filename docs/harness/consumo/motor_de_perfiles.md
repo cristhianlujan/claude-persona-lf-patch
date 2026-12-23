@@ -1,6 +1,6 @@
 # Motor de perfiles
 
-- **Versión:** 2 · 23/12/2026 · Código: `scripts/lf_profile_pack.py` y `skills/profile_creator/kit/`.
+- **Versión:** 3 · 23/12/2026 · Código: `scripts/lf_profile_pack.py`, `scripts/lf_profile_create_run.py` y `skills/profile_creator/kit/`.
 - **Para quién es:** el Creador, que necesita un paquete completo desde una definición; y el Actualizador, que necesita llevar una mejora común a todos los perfiles.
 - **Flujo:** definición → `create` → creación gobernada. Mejora común → `fleet` → revisión → `fleet --apply` → Actualizador gobernado, un perfil a la vez.
 - **Permisos:** `create` y `fleet` solo leen el repositorio y escriben en `--out`. `--apply` usa los permisos de `scripts/lf_profile_update_run.py` y no agrega ninguno.
@@ -28,7 +28,8 @@
 | `sections` (opcional) | Secciones propias de `SKILL.md`: título y texto |
 | `output_rules` (opcional) | Reglas sobre el resultado: `nonempty`, `empty`, `in`, `subset_of`, `disjoint_from`, `unique`. `each` la aplica a cada elemento; `when` acepta una o varias condiciones; `other_when` filtra la lista comparada |
 | `operation` | Con qué nace para operar: `channels`, `entry_policy` (`DIRECT` o `DERIVATION_ONLY`), `responsibilities` y `skills` propias |
-| `judge_checks`, `research` | Qué revisa la evaluación y qué fuentes sostienen el método |
+| `judge_checks`, `research` | Qué revisa la evaluación y qué fuentes sostienen el método. Cada fuente dice `where` (`archivo#texto` donde quedó la regla) y su `exception` |
+| `design` | `domain`, `naming_reason`, `profile_reason`, `alternatives` (una sola con `SELECT`) y `adjacent`: por qué este perfil y en qué se distingue de los cercanos |
 | `cases` | Casos correctos e incorrectos, con entrada, resultado y comprobación |
 
 Los campos comunes (`status`, `business`, `evidence_map`, `missing_inputs`, `risks`, `handoffs`) y sus reglas salen de `kit/kit.json`. En `handoffs`, `to` nombra una responsabilidad, nunca un código de perfil.
@@ -42,6 +43,20 @@ Los campos comunes (`status`, `business`, `evidence_map`, `missing_inputs`, `ris
 | `PAQUETE_CON_FALLAS` | `failed_dimensions`, `depth` o `local` dicen qué falló | Corregir la definición y repetir |
 
 La respuesta incluye `birth`: el checklist de nacimiento, con lo que falta fuera del paquete.
+
+### `lf_profile_create_run.py worksheet | run <definicion.json> --review <r.json> --state-dir <carpeta>`
+
+Lleva la creación gobernada de punta a punta. El motor deriva la evidencia de los 38 pasos desde el paquete, Git y la base de datos. El modelo escribe solo lo que exige criterio.
+
+| Orden | Comando | Resultado |
+|---|---|---|
+| 1 | `worksheet` | Crea el paquete y deja `--review` con los espacios por llenar. Muestra la consulta de lectura para `--facts` |
+| 2 | El modelo llena `--review` | Un hallazgo por archivo, la respuesta real de cada caso y si cada comprobación se sostiene |
+| 3 | `run --facts <f.json> --dry-run` | Arma y comprueba todos los pedidos sin enviar nada |
+| 4 | `run --facts <f.json> --parent-execution EXEC-PROFILE-GATE2-…` | Publica la rama del candidato, abre la creación y registra los pasos |
+| 5 | El mismo comando con `--write-pr <n>` | Después de fusionar el PR de esa rama, comprueba lo publicado y cierra |
+
+Si falta algo se detiene con `FALTA`, `what` y `how`. Al repetir el comando sigue donde quedó. `run` rechaza una revisión incompleta, un hallazgo repetido, una comprobación no sostenida y una respuesta que el validador del paquete no acepta. El perfil queda como candidato: no lo registra ni lo habilita.
 
 ### `birth [--rows filas.json]`
 

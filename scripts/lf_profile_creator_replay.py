@@ -335,30 +335,33 @@ def issue_body(text, data):
     return body
 
 
+def send(repo, title, data, timeout):
+    """Create one governed issue and wait for its own workflow run; stop on anything but success."""
+    steps = [s["step_id"] for s in all_steps(data)] if "steps" in data else []
+    title = title or f"LF Creator {data['execution_id']}: {steps[0]}…{steps[-1]}"
+    title = f"{title} {int(time.time())}"
+    body = issue_body(json.dumps(data, ensure_ascii=False, separators=(",", ":")), data)
+    issue = gh_json(f"repos/{repo}/issues", "-f", f"title={title}", "-f", f"body={body}")
+    number = issue["number"]
+    started = time.time()
+    gh_json(f"repos/{repo}/issues/{number}/labels", "-f", f"labels[]={LABEL}")
+    conclusion = None
+    while time.time() - started < timeout:
+        time.sleep(15)
+        runs = gh_json(f"repos/{repo}/actions/runs?event=issues&per_page=30")["workflow_runs"]
+        done = [r for r in runs if r["display_title"] == title and r["name"] == TRANSPORT_WORKFLOW
+                and r["created_at"] >= issue["created_at"] and r["status"] == "completed"]
+        if done:
+            conclusion = done[0]["conclusion"]
+            print(json.dumps({"issue": number, "steps": steps, "run_id": done[0]["id"], "conclusion": conclusion}), flush=True)
+            break
+    if conclusion != "success":
+        raise SystemExit(f"REPLAY_SUBMIT_STOPPED:issue={number}:conclusion={conclusion}")
+
+
 def submit(args):
     for file in args.files:
-        body = Path(file).read_text(encoding="utf-8")
-        data = json.loads(body)
-        steps = [s["step_id"] for s in all_steps(data)]
-        title = f"LF Creator replay {data['execution_id']}: {steps[0]}…{steps[-1]}"
-        body = issue_body(body, data)
-        issue = gh_json(f"repos/{args.repo}/issues", "-f", f"title={title}", "-f", f"body={body}")
-        number = issue["number"]
-        started = time.time()
-        gh_json(f"repos/{args.repo}/issues/{number}/labels", "-f", f"labels[]={LABEL}")
-        conclusion = None
-        while time.time() - started < args.timeout:
-            time.sleep(15)
-            runs = gh_json(f"repos/{args.repo}/actions/runs?event=issues&per_page=10")["workflow_runs"]
-            mine = [r for r in runs if r["display_title"] == title and r["name"] == TRANSPORT_WORKFLOW
-                    and r["created_at"] >= issue["created_at"]]
-            done = [r for r in mine if r["status"] == "completed"]
-            if done:
-                conclusion = done[0]["conclusion"]
-                print(json.dumps({"issue": number, "steps": steps, "run_id": done[0]["id"], "conclusion": conclusion}))
-                break
-        if conclusion != "success":
-            raise SystemExit(f"REPLAY_SUBMIT_STOPPED:issue={number}:conclusion={conclusion}")
+        send(args.repo, None, json.loads(Path(file).read_text(encoding="utf-8")), args.timeout)
 
 
 def main(argv=None):
