@@ -100,6 +100,7 @@ order by created_at desc limit 1;
 | El validador local de Procesos dio `EVIDENCE_SOURCE_UNRESOLVED` | Pasaste solo el resultado. Envía por entrada estándar `{"candidate":…,"evidence_manifest":{"resolved_source_refs":{},"raw_output_sha256":"<huella local>"}}`. `resolved_source_refs` es un objeto, no una lista. Datos y Seguridad piden además `content` y `sha256` de cada fuente. El paso 60 valida igual en el servidor |
 | Se buscaron ejemplos en Issues antiguos, uno por uno | Usa los tres Issues enlazados arriba |
 | Con varios Issues a la vez, uno en espera quedó cancelado sin aviso | Envía de uno en uno y confirma con la lectura que cada uno avanzó |
+| El paso 50 se bloqueó con `TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING` | Falta una skill obligatoria. Repara en la misma ejecución con la [guía §1.9.5](carril_harness.md): reclamar la orden, correr la skill y reenviar el resultado |
 | `42501` al llamar la admisión desde la conexión de lectura | Es lo esperado. Usa el Issue de inicio |
 
 ## Guía de cada pieza
