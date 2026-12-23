@@ -6,6 +6,8 @@
     "sandbox/lf_contract_gate_test/nucleo_ci/d07_return_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/d06_required_skill_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/d06_required_skill_pg17.sql": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-d06-required-skill.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-d06-required-skill.json": "CHANGESET_MANIFEST",
+    "supabase/tests/lf_nucleo_saly_aprobacion_perfil_pg17.sql": "RUNTIME_TESTING",
+    "supabase/tests/lf_nucleo_modulos_pg17.sql": "RUNTIME_TESTING"
   }
 }
