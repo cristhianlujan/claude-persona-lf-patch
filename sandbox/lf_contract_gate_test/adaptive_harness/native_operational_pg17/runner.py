@@ -2905,6 +2905,8 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         "013c7731e8724ff2a8cbad4304968b352302693f81cf973034b01e09b9dfe803": (2145, 2190),
         # Skill receipt reader (2fa2cd9d): frames verified after native_resume_candidate.patch.
         "09486837c773b36257d2b79eef67f6acdd84be59f8b01cfe0ac7564f7136d748": (2182, 2227),
+        # Module registry ops in the rule Issue parser: same line count, frames verified after the patch.
+        "2afc6e4899cd9e7e90c7e20b8661648c71f63da22bd9d7547834a5f8d8333eb3": (2182, 2227),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
         return False
