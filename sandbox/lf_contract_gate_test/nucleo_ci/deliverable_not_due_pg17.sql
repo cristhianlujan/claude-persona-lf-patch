@@ -1,4 +1,4 @@
--- Paso 70 con salidas que no traen la entrega completa. Funciones y contratos publicados, datos de prueba.
+-- Paso 70 con salidas de varios perfiles que declaran que no hay entrega completa. Funciones y contratos publicados, datos de prueba.
 DO $roles$BEGIN
  IF to_regrole('service_role') IS NULL THEN CREATE ROLE service_role; END IF;
 END$roles$;
@@ -29,7 +29,7 @@ CREATE TEMP TABLE casos(n int, perfil text, salida jsonb, falta text[]);
 INSERT INTO casos VALUES
  -- Forma de EXEC-PROFILE-GATE2-510B47AF426245E32CBB6B2D, con contenido de prueba.
  (1,'PERFIL-PRODUCT-DIRECTOR-LF','{"worker":"product_director_lf","output_type":"PRODUCT_MISSING_INPUT_STATE","self_verdict":"NEEDS_INPUT","deliverable_created":{"why_blocking":"Falta decidir quién confirma la baja.","why_required":["Autoridad de la baja"],"missing_fields":[{"id":"P1","missing_field":"Autoridad de la baja","options":["RRHH","Soporte"]}],"safe_next_gate":{"action":"RETURN_TO_ORCHESTRATOR","target":"Orchestrator"},"risk_if_assumed":["Baja errónea"],"next_input_needed":"Resolver P1"}}','{}'),
- (2,'PERFIL-PRODUCT-DIRECTOR-LF','{"output_type":"BLOCKED_PRODUCT_RISK","self_verdict":"BLOCKED","deliverable_created":{"blockers":["Promesa financiera no autorizada"]}}','{}'),
+ (2,'PERFIL-PRODUCT-DIRECTOR-LF','{"output_type":"BLOCKED_PRODUCT_RISK","self_verdict":"BLOCKED_PRODUCT_RISK","deliverable_created":{"blockers":["Promesa financiera no autorizada"]}}','{}'),
  (3,'PERFIL-PRODUCT-DIRECTOR-LF','{"output_type":"PRODUCT_DIRECTION_SPEC","deliverable_created":{"acceptance_criteria":[{"id":"A1"}]}}','{}'),
  -- La entrega completa sigue exigiendo sus criterios, y un tipo desconocido no se libra.
  (4,'PERFIL-PRODUCT-DIRECTOR-LF','{"output_type":"PRODUCT_DIRECTION_SPEC","deliverable_created":{}}','{deliverable_created.acceptance_criteria}'),
@@ -37,14 +37,23 @@ INSERT INTO casos VALUES
  (6,'PERFIL-UI-ARCHITECT','{"self_verdict":"NEEDS_INPUT","blocked":true,"missing_inputs":["estado"],"safe_assumptions_available":false,"question_to_orchestrator":"¿Qué estado rige?","pipeline_action":"RETURN_TO_ORCHESTRATOR"}','{}'),
  (7,'PERFIL-UI-ARCHITECT','{"output_type":"PRODUCTION_UI_SPEC","pipeline_action":"CONTINUE","deliverable_created":{"states":[{"id":"s"}]}}','{deliverable_created.component_tree}'),
  (8,'PERFIL-UI-ARCHITECT','{"output_type":"PRODUCTION_UI_SPEC","deliverable_created":{"states":[{"id":"s"}],"component_tree":[{"id":"c"}]}}','{}'),
- -- Un perfil sin variantes no cambia.
- (9,'PERFIL-EVIDENCE-LINEAGE-REVIEWER-LF','{"output_type":"PRODUCT_MISSING_INPUT_STATE"}','{evidence_map}');
+ -- Procesos devuelve sin mapa, como EXEC-PROFILE-GATE2-65B90140C481A7B6646432FE.
+ (9,'PERFIL-PROCESS-ARCHITECT-LF','{"status":"RETURN_TO_ORCHESTRATOR","process":{"nodes":[],"transitions":[],"decisions":[]}}','{}'),
+ (10,'PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF','{"status":"NEEDS_MORE_EVIDENCE","causal_chain":[]}','{}'),
+ (11,'PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF','{"status":"SYSTEMIC_REPAIR_SPEC","causal_chain":[]}','{causal_chain,closure_proof.proof_obligations}'),
+ -- Un dictamen de devolución sobre otra entrega no libra a Quality Pack de traer su evidencia.
+ (12,'PERFIL-QUALITY-PACK','{"verdict":"RETURN_TO_ORCHESTRATOR","evidence_map":[]}','{evidence_map}'),
+ -- Un perfil nuevo, sin nada escrito para él en la regla.
+ (13,'PERFIL-NUEVO','{"status":"NEEDS_INPUT","missing_inputs":["plazo"],"blocking_reason":"Sin plazo no hay cálculo."}','{}'),
+ (14,'PERFIL-NUEVO','{"status":"READY_FOR_REVIEW","informe":[]}','{informe}');
+INSERT INTO plataforma.config_global(scope,config_key,config_value,value_type,value_status,valid_from)
+ VALUES('NUCLEO','DELIVERABLE_REQUIRED:PERFIL-NUEVO','{"type":"nuevo","collections":["informe"]}','JSON','REAL',now()-interval '1 day');
 
--- Control negativo: antes del arreglo, los casos 1, 2 y 6 se rechazan sin decir por qué.
+-- Control negativo: antes del arreglo, las salidas sin entrega se rechazan sin decir por qué.
 DO $antes$
 DECLARE c record; r jsonb;
 BEGIN
- FOR c IN SELECT * FROM casos WHERE n IN (1,2,6) LOOP
+ FOR c IN SELECT * FROM casos WHERE n IN (1,2,6,9,10,13) LOOP
   r:=pg_temp.paso70(c.perfil,c.salida);
   ASSERT r->>'blocking_code'='BLOCK_PROFILE_NATIVE_SEMANTIC_JUDGE_NOT_PASS' AND NOT r?'details',c.n||r::text;
  END LOOP;
@@ -54,6 +63,8 @@ BEGIN
   ASSERT r->>'status'='RETURN_TO_ROUTER' AND
    r#>'{router_return_request,unresolved_payload,missing_fields}'='null'::jsonb,c.n||r::text;
  END LOOP;
+ ASSERT public.lf_profile_result_router_return_classify_v1((SELECT salida FROM casos WHERE n=13),'pedido','run',
+  'PERFIL-NUEVO')->>'code'='PROFILE_RESULT_UNTYPED_ROUTING_SIGNAL';
 END $antes$;
 
 -- MIGRATION
@@ -79,6 +90,11 @@ BEGIN
  ASSERT (d#>'{router_return_request,unresolved_payload}') @> (f-'output_type'),d::text;
  d:=public.lf_profile_result_router_return_classify_v1((SELECT salida FROM casos WHERE n=6),'pedido','run','PERFIL-UI-ARCHITECT');
  ASSERT d->>'status'='RETURN_TO_ROUTER' AND d#>>'{router_return_request,unresolved_payload,missing_fields,0}'='estado',d::text;
+ d:=public.lf_profile_result_router_return_classify_v1((SELECT salida FROM casos WHERE n=13),'pedido','run','PERFIL-NUEVO');
+ ASSERT d->>'redirect_kind'='PROFILE_MISSING_INPUT' AND d#>>'{router_return_request,unresolved_payload,missing_fields,0}'='plazo',d::text;
+ -- Sin decir qué falta sigue sin poder devolverse.
+ d:=public.lf_profile_result_router_return_classify_v1('{"status":"NEEDS_INPUT"}','pedido','run','PERFIL-NUEVO');
+ ASSERT d->>'code'='PROFILE_RESULT_UNTYPED_ROUTING_SIGNAL',d::text;
  d:=public.lf_profile_result_router_return_classify_v1(jsonb_set(f,'{missing_fields}','[]'),'pedido','run','PERFIL-PRODUCT-DIRECTOR-LF');
  ASSERT d->>'code'='PROFILE_RESULT_PRODUCT_MISSING_INPUT_CONTRACT_INVALID',d::text;
 END $despues$;

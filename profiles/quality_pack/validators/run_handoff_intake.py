@@ -28,8 +28,12 @@ REQUIRED_CONTEXT_KEYS = [
 ]
 
 
-# Fields that describe an analysis output without being its content.
-ENVELOPE_KEYS = {"status", "self_verdict", "business", "evidence_map", "handoffs", "handoff_to_next", "next_gate"}
+# Fields that describe an output without being its content.
+ENVELOPE_KEYS = {"status", "self_verdict", "output_type", "worker", "business", "evidence_map", "handoffs",
+                 "handoff_to_next", "next_gate", "blocking_codes", "risks"}
+# The producer declares that it could not deliver, so there is nothing to review. Same states as the
+# DELIVERABLE_NOT_DUE rule of step 70, plus the producer's own request for repair.
+NOT_DELIVERED = ("RETURN_TO_", "BLOCK_PIPELINE", "BLOCKED", "NEEDS_", "NOT_APPLICABLE")
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -80,8 +84,17 @@ def evaluate(envelope: dict[str, Any]) -> dict[str, Any]:
             "ORCHESTRATOR_REPAIR_CONTEXT",
         )
 
-    evidence = upstream.get("evidence_map")
+    status = str(upstream.get("status") or "")
+    created_claim = upstream.get("deliverable_created") is True or status.endswith("_CREATED")
+    # Any profile may deliver the output itself: there is no separate created artifact to claim.
+    declared_states = [str(upstream.get(key) or "") for key in ("status", "self_verdict", "pipeline_action")]
+    inline_output = not created_claim and not any(
+        state.startswith(NOT_DELIVERED) for state in declared_states) and any(
+        has_developed_evidence(value) for key, value in upstream.items() if key not in ENVELOPE_KEYS)
+
     declared_evidence = envelope.get("declared_worker_evidence")
+    # Not every output contract has evidence_map; the handoff still has to declare the evidence.
+    evidence = upstream.get("evidence_map", declared_evidence if inline_output else None)
     if not has_developed_evidence(evidence) or not has_developed_evidence(declared_evidence):
         return result(
             "RETURN_TO_WORKER_FOR_SELF_REPAIR",
@@ -90,16 +103,11 @@ def evaluate(envelope: dict[str, Any]) -> dict[str, Any]:
             "SELF_REPAIR_THEN_RETRY_INTAKE",
         )
 
-    status = str(upstream.get("status") or "")
-    created_claim = upstream.get("deliverable_created") is True or status.endswith("_CREATED")
-    # Analysis profiles deliver the output itself: there is no separate created artifact to claim.
-    inline_analysis = not created_claim and status == "READY_FOR_REVIEW" and any(
-        has_developed_evidence(value) for key, value in upstream.items() if key not in ENVELOPE_KEYS)
-    if not created_claim and not inline_analysis:
+    if not created_claim and not inline_output:
         return result(
             "RETURN_TO_ORCHESTRATOR",
             ["QUALITY_INTAKE_NO_CREATED_DELIVERABLE_CLAIM"],
-            ["The handoff neither claims a created deliverable nor delivers a developed analysis with status READY_FOR_REVIEW."],
+            ["The handoff neither claims a created deliverable nor delivers a developed output ready to review."],
             "ORCHESTRATOR_REPAIR_CONTEXT",
         )
 
@@ -114,9 +122,9 @@ def evaluate(envelope: dict[str, Any]) -> dict[str, Any]:
     elif isinstance(embedded_artifact, dict):
         artifact = embedded_artifact
         delivery_mode = "EMBEDDED_CANDIDATE_ARTIFACT"
-    elif inline_analysis and not artifact_ref:
+    elif inline_output and not artifact_ref:
         artifact = upstream
-        delivery_mode = "INLINE_ANALYSIS_OUTPUT"
+        delivery_mode = "INLINE_OUTPUT"
     else:
         return result(
             "RETURN_TO_WORKER_FOR_SELF_REPAIR",
@@ -175,9 +183,15 @@ def self_test() -> int:
     matrix = load_json(matrix_path)
     failures: list[str] = []
     observations: list[dict[str, Any]] = []
-    for case in matrix.get("cases", []):
-        fixture = ROOT / case["fixture"]
-        actual = evaluate(load_json(fixture))
+    cases = [(case, load_json(ROOT / case["fixture"])) for case in matrix.get("cases", [])]
+    # Published examples of every profile, delivered inline with the evidence declared in the handoff.
+    for item in matrix.get("profile_examples", []):
+        output = load_json(ROOT.parent / item["example"])
+        envelope = dict.fromkeys(REQUIRED_CONTEXT_KEYS, "example")
+        envelope.update(upstream_output=output, declared_worker_evidence=[item["example"]])
+        cases.append(({"id": item["example"], **item}, envelope))
+    for case, envelope in cases:
+        actual = evaluate(envelope)
         expected_status = case["expected_intake_status"]
         ok = actual["intake_status"] == expected_status
         expected_code = case.get("expected_blocking_code")

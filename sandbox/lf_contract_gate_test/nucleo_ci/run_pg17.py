@@ -67,7 +67,7 @@ def changed_core(base, head):
             # Include changed code even if a migration has a nonstandard name.
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
                     or path.endswith(("_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
-                                      "_lf_profile_output_mode_requirements_v1.sql"))
+                                      "_lf_profile_deliverable_not_due_v1.sql"))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -539,7 +539,7 @@ def load_published_discovery(name, db):
     psql(name, "DO $guard$BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='private.lf_capability_interface_discovery_v1(jsonb)'::regprocedure) IS DISTINCT FROM 'ff79c67d1c992d8ac4cd3eb66c2693a9' THEN RAISE EXCEPTION 'DISCOVERY_FIXTURE_SOURCE_DRIFT'; END IF; END$guard$;", database=db)
 
 
-def output_modes_sql():
+def deliverable_not_due_sql():
     """Paso 70 y devolución al orquestador, reconstruidos con sus migraciones publicadas."""
     def source(suffix):
         path, = MIG.glob("*" + suffix)
@@ -576,9 +576,9 @@ def output_modes_sql():
     published.append(router.replace("p_profile_code<>'PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF'",
                                     "p_profile_code<>public.lf_router_repair_profile_code_v1()"))
     prelude = (HERE / "profile_judge_pg17.sql").read_text(encoding="utf-8").split("-- FUNCTIONS")[0]
-    test = (HERE / "output_modes_pg17.sql").read_text(encoding="utf-8")
+    test = (HERE / "deliverable_not_due_pg17.sql").read_text(encoding="utf-8")
     return "\n".join([prelude, *published, test.replace(
-        "-- MIGRATION", body(source("_lf_profile_output_mode_requirements_v1.sql")))])
+        "-- MIGRATION", body(source("_lf_profile_deliverable_not_due_v1.sql")))])
 
 
 def replay_paths(relevant):
@@ -1159,11 +1159,11 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
             qualified_profile_delta = required
             print("PROFILE_REQUIRED_PG17 PASS rollback=true", [(s["execution"], s["expected"]) for s in rows], flush=True)
             print("PROFILE_SAME_CONTEXT_PG17 PASS rollback=true", flush=True)
-        qualified_output_modes = None
-        if any(path.endswith(("_lf_profile_output_mode_requirements_v1.sql", "output_modes_pg17.sql")) for path in relevant):
-            qualified_output_modes, = MIG.glob("*_lf_profile_output_mode_requirements_v1.sql")
-            psql(name, output_modes_sql())
-            print("PROFILE_OUTPUT_MODES_PG17 PASS rollback=true", flush=True)
+        qualified_not_due = None
+        if any(path.endswith(("_lf_profile_deliverable_not_due_v1.sql", "deliverable_not_due_pg17.sql")) for path in relevant):
+            qualified_not_due, = MIG.glob("*_lf_profile_deliverable_not_due_v1.sql")
+            psql(name, deliverable_not_due_sql())
+            print("PROFILE_DELIVERABLE_NOT_DUE_PG17 PASS rollback=true", flush=True)
         fixture = HERE / "base_pg17.sql"
         if not fixture.is_file():
             raise RuntimeError("NUCLEO_CI_BASE_MISSING")
@@ -2243,7 +2243,7 @@ INSERT INTO transversal.decision_log VALUES
             if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration, required_skill):
                 # Executed below after #6058 on the full native clone.
                 continue
-            if path in (qualified_profile_delta, qualified_output_modes):
+            if path in (qualified_profile_delta, qualified_not_due):
                 # Already applied with the exact step-70 predecessor and drift check
                 # in profile_judge_pg17.sql. The reduced catalog has no profile judge.
                 continue
