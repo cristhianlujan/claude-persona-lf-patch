@@ -66,7 +66,7 @@ def changed_core(base, head):
             diff = git("diff", "--unified=0", base, head, "--", path)
             # Include changed code even if a migration has a nonstandard name.
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
-                    or path.endswith(("_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql"))
+                    or path.endswith(("_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql", "_lf_profile_selector_admission_from_data_v1.sql"))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -564,6 +564,9 @@ def replay_paths(relevant):
                        "_lf_profile_business_modules_v1.sql", "/profile_registered_subjects_pg17.sql",
                        "_lf_profile_registered_subjects_v1.sql")) for p in relevant):
         candidate, = MIG.glob("*_lf_profile_business_context_v1.sql")
+        paths[candidate.name] = candidate
+    if any(p.endswith("/profile_selector_admission_pg17.py") for p in relevant):
+        candidate, = MIG.glob("*_lf_profile_selector_admission_from_data_v1.sql")
         paths[candidate.name] = candidate
     if any(p.endswith("/saly_ad_piece_context_pg17.sql") for p in relevant):
         candidate, = MIG.glob("*_lf_saly_ad_piece_context_v1.sql")
@@ -1281,6 +1284,21 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                     print("PROFILE_REGISTERED_SUBJECTS_PG17_PASS", flush=True)
                 finally:
                     psql(name, f"DROP DATABASE {db}")
+                continue
+            if path.name.endswith("_lf_profile_selector_admission_from_data_v1.sql"):
+                case = runpy.run_path(str(HERE / "profile_selector_admission_pg17.py"))
+                psql(name, f"CREATE DATABASE {case['DATABASE']}")
+                try:
+                    def query(sql, **values):
+                        names = [arg for key, value in values.items() for arg in ("-v", f"{key}={value}")]
+                        done = run_cmd(["docker", "exec", "-i", name, "psql", "-X", "-U", "postgres", "-d", case["DATABASE"],
+                                        "-v", "ON_ERROR_STOP=1", "-qAt", *names], data=sql, check=False)
+                        if done.returncode:
+                            raise RuntimeError("PROFILE_SELECTOR_ADMISSION_PG17:" + done.stderr[-1500:])
+                        return done.stdout.strip()
+                    case["qualify"](ROOT, query, path)
+                finally:
+                    psql(name, f"DROP DATABASE {case['DATABASE']}")
                 continue
             if path.name.endswith(("_lf_profile_business_modules_v1.sql", "_lf_profile_registered_subjects_v1.sql")):
                 # Executed above, each on top of its real predecessor.
