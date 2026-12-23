@@ -1,0 +1,107 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "SALY",
+  "evidence_map": [
+    {
+      "source_ref": "demo://coro/contexto",
+      "business": "SALY",
+      "state": "CONTEXTO",
+      "quote": "Ningún módulo guarda la asistencia. El coro quiere saber si puede presentarse.",
+      "supports": [
+        "F1",
+        "R1"
+      ]
+    }
+  ],
+  "missing_inputs": [],
+  "risks": [
+    "No se comprobó si alguien ya lleva la asistencia en papel."
+  ],
+  "handoffs": [],
+  "as_of": "2026-12-23",
+  "reading": {
+    "goal": "Crear un registro de asistencia para los ensayos de un coro.",
+    "in_scope": [
+      "Marcar asistencia"
+    ],
+    "out_of_scope": [
+      "Pago de cuotas"
+    ]
+  },
+  "subject": {
+    "intent": "CHANGE",
+    "match": "NO_EXACT_MATCH",
+    "reason": "Piden construir algo que aún no existe: se propone."
+  },
+  "depth": {
+    "level": "L2",
+    "reason": "Guarda datos de personas."
+  },
+  "specialists": [
+    {
+      "responsibility": "SECURITY_ANALYSIS",
+      "state": "REQUESTED",
+      "reason": "Hay que definir quién ve la asistencia.",
+      "kept_findings": []
+    }
+  ],
+  "module_proposals": [
+    {
+      "module": "ASISTENCIA_EJEMPLO",
+      "purpose": "Saber quién asistió a cada ensayo.",
+      "owns": [
+        "Asistencia por ensayo"
+      ],
+      "reason": "Ningún módulo publicado guarda este dato."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "claim": "HECHO",
+      "statement": "Hoy no hay un dueño para el dato de asistencia.",
+      "who_notices": "Quien dirige el coro.",
+      "materiality": "MEDIUM",
+      "source_refs": [
+        "demo://coro/contexto"
+      ]
+    }
+  ],
+  "decisions": [],
+  "requirements": [
+    {
+      "id": "R1",
+      "claim": "PROPUESTA",
+      "owner_module": "ASISTENCIA_EJEMPLO",
+      "outcome": "Quien dirige ve cuántas voces de cada tipo asistieron.",
+      "source_refs": [
+        "demo://coro/contexto"
+      ],
+      "finding_refs": [
+        "F1"
+      ],
+      "decision_refs": [],
+      "normal_case": "Asisten cuatro sopranos y se ven cuatro.",
+      "limit_case": "Alguien llega tarde y se cuenta una sola vez.",
+      "reject_case": "Un ensayo cancelado no cuenta como falta.",
+      "must_not_assume": "Que faltar tiene una sanción."
+    }
+  ],
+  "delivery": [
+    {
+      "id": "S1",
+      "what": "Registro de asistencia",
+      "requirement_refs": [
+        "R1"
+      ],
+      "depends_on": [],
+      "readiness": "NEED_MORE_EVIDENCE",
+      "waiting_for": "La ficha del módulo aprobada y la respuesta de seguridad."
+    }
+  ],
+  "programming_scope": [],
+  "owner_questions": [],
+  "disagreements": [],
+  "exclusions": [],
+  "weakest_point": "La necesidad se conoce solo por el pedido."
+}

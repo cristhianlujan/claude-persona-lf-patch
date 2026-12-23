@@ -1,0 +1,13 @@
+{
+  "business": "LF",
+  "request": "Cambiar el título «Ayuda» por «Centro de ayuda».",
+  "as_of": "2026-12-23",
+  "note": "Caso inventado; no describe un sistema en uso.",
+  "facts": [
+    {
+      "ref": "demo://ayuda/codigo",
+      "state": "CODIGO",
+      "text": "titulo = 'Ayuda'"
+    }
+  ]
+}
