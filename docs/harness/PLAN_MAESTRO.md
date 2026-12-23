@@ -117,7 +117,7 @@ Las dos tablas de la orden se conservan como línea de partida. Este corte disti
 
 ## 1. Cómo retomar desde un chat nuevo (procedimiento)
 
-1. Consulta el [índice de versiones](INDEX.md). Lee este documento completo y el Issue "Plan maestro Harness" (estado vivo).
+1. Si solo vas a correr un perfil, usa la [ficha corta](consumo/correr_un_perfil.md) y no sigas aquí. Para construir o cambiar el Harness, lee las reglas del dueño (§2), las pausas y pendientes de la §0 que toquen tu pieza, tu fila de la §6 y su guía de [consumo](consumo/), más el Issue "Plan maestro Harness" (estado vivo). Abre otras secciones cuando tu fila las necesite. El [índice de versiones](INDEX.md) sirve para comprobar la versión de una pieza.
 2. Lee `AGENTS.md` §"Antes de construir en el Harness" y `docs/lf_construction_standard_v1.md`.
 3. Respeta las pausas explícitas del dueño y distingue piezas publicadas de verificaciones pendientes (§0). Toma la primera fila de la §6 cuyo estado no sea PUBLICADO y cuyas dependencias estén PUBLICADAS. Esa es la siguiente pieza.
 4. Si la pieza tiene PR abierto: revisa su HEAD, checks y la acción indicada en la columna "Siguiente acción". Si no tiene PR: usa la orden de la §9.
