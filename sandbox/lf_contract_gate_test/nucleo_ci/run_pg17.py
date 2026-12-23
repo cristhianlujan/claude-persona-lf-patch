@@ -1009,7 +1009,8 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         run_cmd(["docker", "run", "-d", "--network", "none", "--name", name,
                  "-e", "POSTGRES_HOST_AUTH_METHOD=trust", "postgres:17"])
         for _ in range(60):
-            ready = run_cmd(["docker", "exec", name, "pg_isready", "-U", "postgres"], check=False)
+            # The image first starts a temporary server on the socket only, then restarts it: probe TCP.
+            ready = run_cmd(["docker", "exec", name, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], check=False)
             if ready.returncode == 0:
                 break
             time.sleep(1)
