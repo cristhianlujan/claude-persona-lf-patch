@@ -1,0 +1,112 @@
+{
+  "schema_version": "LF_BIRTH_CHECKLIST_V1",
+  "asset_type": "PERFIL",
+  "version": 1,
+  "rows": {
+    "from": "public.lf_activos a",
+    "code": "a.codigo_activo",
+    "where": "a.tipo_activo='PERFIL' and a.archived_at is null",
+    "path": "a.ruta_esperada"
+  },
+  "items": [
+    {
+      "id": "PAQUETE",
+      "title": "Archivos completos",
+      "requires": "15 de 15 en el estándar, con ejemplos, casos y validador",
+      "source": "PAQUETE",
+      "resolved_by": "create"
+    },
+    {
+      "id": "REGISTRO",
+      "title": "Registrado con su carpeta",
+      "requires": "Una ficha activa en el registro, con la ruta de sus archivos",
+      "source": "BASE",
+      "resolved_by": "Formalización",
+      "sql": "a.archived_at is null and nullif(a.ruta_esperada,'') is not null"
+    },
+    {
+      "id": "VISIBLE",
+      "title": "Visible en el inventario",
+      "requires": "Aparece en el inventario y en la búsqueda que usan las personas",
+      "source": "BASE",
+      "resolved_by": "Formalización",
+      "sql": "exists(select 1 from public.v_lf_inventario_activo x where x.codigo_activo=a.codigo_activo) and exists(select 1 from public.v_lf_fuente_operativa_busqueda x where x.codigo_activo=a.codigo_activo)"
+    },
+    {
+      "id": "INDICE",
+      "title": "Índice vigente",
+      "requires": "Su descripción está en el índice que lee el Router",
+      "source": "BASE",
+      "resolved_by": "Formalización",
+      "sql": "exists(select 1 from public.lf_profile_selection_registry_v1 x where x.profile_code=a.codigo_activo and x.descriptor_status='CURRENT')"
+    },
+    {
+      "id": "BUSQUEDA_SEMANTICA",
+      "title": "Se encuentra por significado",
+      "requires": "El índice dice para qué sirve, cuándo usarlo y cuándo no",
+      "source": "BASE",
+      "resolved_by": "Formalización",
+      "sql": "exists(select 1 from public.lf_profile_selection_registry_v1 x, jsonb_array_elements(x.descriptor->'selection_evidence') e where x.profile_code=a.codigo_activo and e->>'kind' in ('PURPOSE','ROLE')) and exists(select 1 from public.lf_profile_selection_registry_v1 x, jsonb_array_elements(x.descriptor->'selection_evidence') e where x.profile_code=a.codigo_activo and e->>'kind' in ('ACTIVATION','APPLIES_TO','OWNERSHIP','RESPONSIBILITIES')) and exists(select 1 from public.lf_profile_selection_registry_v1 x, jsonb_array_elements(x.descriptor->'selection_evidence') e where x.profile_code=a.codigo_activo and e->>'kind' in ('EXCLUSION','BOUNDARY'))"
+    },
+    {
+      "id": "CANAL",
+      "title": "Canal de entrada",
+      "requires": "Tiene al menos un canal y se sabe si entra directo o por derivación",
+      "source": "BASE",
+      "resolved_by": "Formalización",
+      "sql": "exists(select 1 from public.lf_profile_selector_policy_v1 x where x.profile_code=a.codigo_activo and cardinality(x.channels)>0 and x.entry_policy is not null)",
+      "declared": {
+        "field": "channels",
+        "sql": "(select to_jsonb(x.channels) from public.lf_profile_selector_policy_v1 x where x.profile_code=a.codigo_activo)"
+      }
+    },
+    {
+      "id": "SKILLS_COMUNES",
+      "title": "Skills y métodos comunes",
+      "requires": "Puede elegir las capacidades comunes, en todos sus canales",
+      "source": "BASE",
+      "resolved_by": "Completar nacimiento",
+      "sql": "exists(select 1 from public.lf_skill_selector_policy_v1 x join public.lf_profile_selector_policy_v1 p using(profile_code) where x.profile_code=a.codigo_activo and x.skill_code='*' and x.enabled and x.channels @> p.channels)"
+    },
+    {
+      "id": "SKILLS_PROPIAS",
+      "title": "Skills propias listas",
+      "requires": "Todas las skills que tiene asignadas existen y están listas",
+      "source": "BASE",
+      "resolved_by": "Completar nacimiento",
+      "sql": "not exists(select 1 from public.lf_skill_selector_policy_v1 x where x.profile_code=a.codigo_activo and x.enabled and x.skill_code<>'*' and not exists(select 1 from public.lf_skill_catalog_v1 c where c.skill_code=x.skill_code and c.status='READY'))",
+      "declared": {
+        "field": "skills",
+        "sql": "(select jsonb_agg(x.skill_code) from public.lf_skill_selector_policy_v1 x where x.profile_code=a.codigo_activo and x.enabled)"
+      }
+    },
+    {
+      "id": "RESPONSABILIDAD",
+      "title": "Responsabilidad asignada",
+      "requires": "Otros perfiles pueden entregarle trabajo sin conocer su nombre",
+      "source": "BASE",
+      "resolved_by": "Completar nacimiento",
+      "sql": "exists(select 1 from private.lf_profile_capability_registry_v1 x where x.profile_code=a.codigo_activo and x.status='CURRENT')",
+      "declared": {
+        "field": "responsibilities",
+        "sql": "(select jsonb_agg(x.capability_code) from private.lf_profile_capability_registry_v1 x where x.profile_code=a.codigo_activo and x.status='CURRENT')"
+      }
+    },
+    {
+      "id": "ESCRITURA",
+      "title": "Solo lectura salvo decisión",
+      "requires": "No nace con permiso para escribir. Ampliarlo siempre lo decide el dueño",
+      "source": "BASE",
+      "resolved_by": "Decisión del dueño",
+      "sql": "not exists(select 1 from public.lf_profile_write_authority_v1 x where x.profile_code=a.codigo_activo and x.status='ACTIVE' and x.operation_code<>'EJECUCION_PERFIL_LF') or exists(select 1 from public.lf_profile_write_authority_v1 x where x.profile_code=a.codigo_activo and x.status='ACTIVE' and nullif(btrim(x.basis),'') is not null)"
+    },
+    {
+      "id": "PRUEBA_REAL",
+      "title": "Prueba con un caso real",
+      "requires": "Al menos una ejecución oficial terminada",
+      "source": "BASE",
+      "resolved_by": "Correr el perfil",
+      "sql": "exists(select 1 from public.lf_operation_execution x where x.operation_code='EJECUCION_PERFIL_LF' and x.status='COMPLETED' and x.target_code=a.codigo_activo)"
+    }
+  ]
+}

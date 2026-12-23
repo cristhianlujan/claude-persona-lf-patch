@@ -79,6 +79,32 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(rows["sin_definicion"]["state"], "NECESITA_DECISION")
         self.assertEqual((root / "profiles" / SLUG / engine.BINDING).read_bytes(), source)
 
+    def test_every_stored_definition_builds_a_complete_pack(self):
+        for path in sorted((ROOT / "skills/profile_creator/definitions").glob("*.json")):
+            with self.subTest(path.name):
+                result = engine.create(json.loads(path.read_text(encoding="utf-8")), self.tmp / path.stem)
+                self.assertEqual((result["status"], result["standard"], result["depth"], result["local"]), ("PAQUETE_COMPLETO", "15/15", [], []))
+
+    def test_rules_can_check_each_element_and_filter_the_compared_list(self):
+        from runtime_output import rule_errors
+        document = {"items": [{"id": "a", "ok": True, "refs": ["x"]}, {"id": "b", "ok": False, "refs": []}], "known": ["x"], "blocked": ["b"]}
+        rules = [{"code": "REF", "each": "items[]", "path": "refs[]", "op": "nonempty"},
+                 {"code": "BLOCKED", "path": "items[].id", "op": "disjoint_from", "other": "blocked[]"}]
+        self.assertEqual(sorted(rule_errors(document, rules)), ["BLOCKED", "REF"])
+
+    def test_birth_checklist_counts_only_what_was_verified(self):
+        recipe = engine.recipe("perfil")
+        self.assertTrue(engine.birth_sql(recipe).startswith("select a.codigo_activo as code"))
+        root = self.fake_repo()
+        base = {i["id"]: True for i in recipe["items"] if i["source"] == "BASE"}
+        declared = {f: DEFINITION["operation"][f] for f in ("channels", "skills", "responsibilities")}
+        row = {"code": DEFINITION["profile_code"], "path": f"profiles/{SLUG}", **base, **declared}
+        with patch.object(engine, "ROOT", root):
+            damaged, other_channel, unknown = engine.birth_profiles([row, {**row, "channels": ["OTRO"]}, {"code": "SIN_DATOS"}])
+        self.assertEqual([i["id"] for i in damaged["pending"]], ["PAQUETE"])
+        self.assertEqual([i["id"] for i in other_channel["pending"]], ["PAQUETE", "CANAL"])
+        self.assertEqual(len(unknown["pending"]), len(recipe["items"]))
+
 
 if __name__ == "__main__":
     unittest.main()

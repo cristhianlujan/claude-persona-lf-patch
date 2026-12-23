@@ -160,6 +160,8 @@ SCHEMA = "LF_PROFILE_UPDATE_REQUEST_V1"
 LABEL = "lf-profile-update-governed"
 CALLER_WF = "lf-customer-profile-creator-governance-caller.yml"
 PROOF_WF = "lf-profile-evolution-proof.yml"
+PROFILE_LABEL, PROFILE_WF = "lf-profile-resume-governed", "lf-edge-deploy-credential-readback.yml"
+PARENT_RE = r"EXEC-PROFILE-GATE2-[A-Za-z0-9]{8,64}"
 REQUIRED_CHECKS = {"PASE", "ig-runtime-candidate-judge", "lf-independent-change-admission"}
 ZERO = "0" * 40
 JUDGE = "JUDGE-ACTUALIZACION-PERFIL-LF-v0.1"
@@ -262,6 +264,56 @@ def submit(gh, title, body, state_log, exact_native=False):
     if exact_native and body["action"] == "profile_update_record_batch" and not verify_native_run(gh, r["id"], body):
         raise Stop(f"NATIVE_UPDATE_RECEIPT_NOT_VERIFIED:{r['id']}")
     return r["id"]
+
+
+def open_child(gh, parent, code, target_path, state_log):
+    """Abre la actualización como hija de una ejecución de perfil con autoridad; una misma madre sirve a varios perfiles."""
+    import re
+    if not parent and not gh.dry:
+        raise Blocked("BLOCKED_PARENT_EXECUTION_REQUIRED",
+                      "ACTUALIZACION_PERFIL_LF only opens as the child of a profile execution whose profile holds that authority.",
+                      [{"what": "an EJECUCION_PERFIL_LF still IN_PROGRESS", "where": "public.lf_profile_write_authority_v1 names the authorized profiles"}],
+                      "Start that profile through the Router and pass its id with --parent-execution. Several updates can share it.")
+    if parent and not re.fullmatch(PARENT_RE, parent):
+        raise Stop("PARENT_EXECUTION_ID_INVALID")
+    if gh.dry:
+        state_log.append(f"DRY_RUN would open {code} as a child of {parent or 'a profile execution (--parent-execution)'}")
+        return None
+    body = {"schema_version": "LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1", "execution_id": parent, "skill_code": "PROFILE_UPDATE_APPLY",
+            "input": {"target_code": code, "target_path": target_path}}
+    title = f"PROFILE_UPDATE_APPLY {code} {parent[-8:]} {datetime.now(timezone.utc):%Y%m%d%H%M%S}"
+    issue = gh.api("issues", "POST", {"title": title, "body": json.dumps(body, separators=(",", ":"))})
+    gh.api(f"issues/{issue['number']}/labels", "POST", {"labels": [PROFILE_LABEL]})
+
+    def finished():
+        runs = gh.api(f"actions/workflows/{PROFILE_WF}/runs?event=issues&per_page=30")["workflow_runs"]
+        return next((r for r in runs if r["display_title"] == title and r["status"] == "completed" and r["conclusion"] != "skipped"), None)
+    done = gh.wait(finished, f"child opening for issue {issue['number']}", timeout=600)
+    for job in gh.api(f"actions/runs/{done['id']}/jobs")["jobs"]:
+        if job["conclusion"] == "skipped":
+            continue
+        reply = child_reply(run(["gh", "api", f"repos/{gh.repo}/actions/jobs/{job['id']}/logs"]), parent)
+        if reply:
+            child = (reply.get("result") or {}).get("child_execution_id")
+            if reply.get("outcome") != "SKILL_INVOKED" or not child:
+                raise Stop(f"CHILD_UPDATE_NOT_OPENED:{reply.get('code')}:{str(reply.get('detail'))[:300]}:run={done['id']}")
+            return child
+    raise Stop(f"CHILD_UPDATE_RECEIPT_MISSING:run={done['id']}")
+
+
+def child_reply(log, parent):
+    """La última respuesta de esa ejecución: el registro también trae las pruebas del propio flujo."""
+    found = None
+    for line in log.splitlines():
+        at = line.find('{"phase": "PROFILE_SKILL_INVOKE"')
+        if at >= 0:
+            try:
+                value = json.JSONDecoder().raw_decode(line[at:])[0]
+            except ValueError:
+                continue
+            if value.get("execution_id") == parent and value.get("skill_code") == "PROFILE_UPDATE_APPLY":
+                found = value
+    return found
 
 
 def steps_batch(execution_id, steps):
@@ -1080,6 +1132,7 @@ def main(argv=None):
     ap.add_argument("--state", required=True)
     ap.add_argument("--repo", default="cristhianlujan/claude-persona-lf-patch")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--parent-execution", help="EJECUCION_PERFIL_LF en curso de un perfil con autoridad ACTUALIZACION_PERFIL_LF; varias actualizaciones pueden compartirla")
     ap.add_argument("--native-plan", help="Actual native evidence for an existing Router/Skill Invoker child; mode-specific, no new execution")
     a = ap.parse_args(argv)
     slug, code, dry = a.slug, a.target_code, a.dry_run
@@ -1158,13 +1211,9 @@ def main(argv=None):
 
         # 1. open the governed execution, then measure after it exists (the proof must be newer than the execution)
         if "execution_id" not in st:
-            init = {"schema_version": SCHEMA, "action": "profile_update_init", "target_code": code, "target_path": target_path, "research_baseline_mode": "NOT_REQUIRED", "research_baseline_contract": None}
-            rid = submit(gh, f"Governed profile update request: {code} @ {main_sha[:8]}", init, log)
-            if rid:
-                msg = gh.annotation(rid, "LF_PROFILE_UPDATE_EXECUTION")
-                if not msg:
-                    raise Stop("EXECUTION_ID_ANNOTATION_MISSING")
-                st.update(execution_id=msg, anchor=main_sha)
+            child = open_child(gh, a.parent_execution, code, target_path, log)
+            if child:
+                st.update(execution_id=child, parent_execution_id=a.parent_execution, anchor=main_sha)
                 save()
         execution_id = st.get("execution_id", "EXEC-DRY-RUN-0000")
         base = st.get("anchor", main_sha)
