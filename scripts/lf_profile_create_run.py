@@ -613,7 +613,7 @@ class Runner:
             self.save(source=receipt, base=baseline(receipt["base_commit"], slug))
         source, base = self.state["source"], self.state["base"]
         if "execution" not in self.state:
-            child = updater.open_child(gh, self.args.parent_execution, d["profile_code"], f"{source['target_path']}/SKILL.md", [], skill="PROFILE_CREATE_APPLY")
+            child = updater.open_child(gh, self.args.parent_execution, d["profile_code"], source["target_path"], [], skill="PROFILE_CREATE_APPLY")
             self.save(execution=child or "EXEC-SKILL-DRYRUN000000000", parent=self.args.parent_execution)
         execution = self.state["execution"]
         rejections = {case["id"]: validate(json.loads(files[row["output_ref"]]))["errors"] for case, row in case_rows(files) if row["kind"] == "NEGATIVE_OUTPUT"}
