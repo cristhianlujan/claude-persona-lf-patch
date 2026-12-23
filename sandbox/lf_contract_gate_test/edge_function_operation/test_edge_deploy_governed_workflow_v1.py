@@ -67,7 +67,7 @@ def test_push_deploy_remains_exact_main_only():
 
 def _runtime_block():
     start = WF.index("  deploy-profile-runtime:")
-    return WF[start:]
+    return WF[start:WF.index("\n  deploy-profile-creator-caller:", start)]
 
 
 def test_profile_runtime_lane_is_dispatch_only_and_approval_gated():
