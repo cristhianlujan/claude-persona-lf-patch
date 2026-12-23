@@ -243,14 +243,12 @@ def submit(gh, title, body, state_log, exact_native=False):
 
     def new_run():
         runs = [r for r in gh.api(f"actions/workflows/{wf}/runs?event=workflow_dispatch&per_page=20")["workflow_runs"] if r["id"] not in known]
-        if not exact_native:
-            return runs[0] if runs and runs[0]["status"] == "completed" else None
         for candidate in runs:
             if candidate.get("status") != "completed":
                 continue
             if body["action"] == "profile_evolution_proof":
-                title = "profile-evolution-proof {mode} {profile_slug} {base_sha} {candidate_sha}".format(**body)
-                if candidate.get("display_title") == title and candidate.get("head_branch") == "main":
+                title = " ".join(["profile-evolution-proof", *(str(body.get(k) or "") for k in ("mode", "profile_slug", "base_sha", "candidate_sha"))]).strip()
+                if candidate.get("display_title", "").strip() == title and candidate.get("head_branch") == "main":
                     return candidate
             elif body["action"] == "profile_update_record_batch":
                 if native_run_request_matches(gh, candidate["id"], body):
@@ -266,8 +264,8 @@ def submit(gh, title, body, state_log, exact_native=False):
     return r["id"]
 
 
-def open_child(gh, parent, code, target_path, state_log):
-    """Abre la actualización como hija de una ejecución de perfil con autoridad; una misma madre sirve a varios perfiles."""
+def open_child(gh, parent, code, target_path, state_log, skill="PROFILE_UPDATE_APPLY"):
+    """Abre la operación como hija de una ejecución de perfil con autoridad; una misma madre sirve a varios perfiles."""
     import re
     if not parent and not gh.dry:
         raise Blocked("BLOCKED_PARENT_EXECUTION_REQUIRED",
@@ -279,9 +277,9 @@ def open_child(gh, parent, code, target_path, state_log):
     if gh.dry:
         state_log.append(f"DRY_RUN would open {code} as a child of {parent or 'a profile execution (--parent-execution)'}")
         return None
-    body = {"schema_version": "LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1", "execution_id": parent, "skill_code": "PROFILE_UPDATE_APPLY",
+    body = {"schema_version": "LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1", "execution_id": parent, "skill_code": skill,
             "input": {"target_code": code, "target_path": target_path}}
-    title = f"PROFILE_UPDATE_APPLY {code} {parent[-8:]} {datetime.now(timezone.utc):%Y%m%d%H%M%S}"
+    title = f"{skill} {code} {parent[-8:]} {datetime.now(timezone.utc):%Y%m%d%H%M%S}"
     issue = gh.api("issues", "POST", {"title": title, "body": json.dumps(body, separators=(",", ":"))})
     gh.api(f"issues/{issue['number']}/labels", "POST", {"labels": [PROFILE_LABEL]})
 
@@ -292,7 +290,7 @@ def open_child(gh, parent, code, target_path, state_log):
     for job in gh.api(f"actions/runs/{done['id']}/jobs")["jobs"]:
         if job["conclusion"] == "skipped":
             continue
-        reply = child_reply(run(["gh", "api", f"repos/{gh.repo}/actions/jobs/{job['id']}/logs"]), parent)
+        reply = child_reply(run(["gh", "api", f"repos/{gh.repo}/actions/jobs/{job['id']}/logs"]), parent, skill)
         if reply:
             child = (reply.get("result") or {}).get("child_execution_id")
             if reply.get("outcome") != "SKILL_INVOKED" or not child:
@@ -301,7 +299,7 @@ def open_child(gh, parent, code, target_path, state_log):
     raise Stop(f"CHILD_UPDATE_RECEIPT_MISSING:run={done['id']}")
 
 
-def child_reply(log, parent):
+def child_reply(log, parent, skill="PROFILE_UPDATE_APPLY"):
     """La última respuesta de esa ejecución: el registro también trae las pruebas del propio flujo."""
     found = None
     for line in log.splitlines():
@@ -311,7 +309,7 @@ def child_reply(log, parent):
                 value = json.JSONDecoder().raw_decode(line[at:])[0]
             except ValueError:
                 continue
-            if value.get("execution_id") == parent and value.get("skill_code") == "PROFILE_UPDATE_APPLY":
+            if value.get("execution_id") == parent and value.get("skill_code") == skill:
                 found = value
     return found
 
@@ -379,6 +377,17 @@ def build_close_steps(slug, merge, commit, compare_run, manifest_sha, entry_sha,
             **({"control_matrix_report": matrix_receipt} if matrix_receipt else {}),
             "next_gate": "governed renewal and runtime transition (not executed)", "mini_judge_code": JUDGE, **OK}},
     ]
+
+
+def pack_identity(slug, tree, read):
+    """Identidad del paquete: el manifiesto o, en los paquetes anteriores que no lo tienen, la que declara su SKILL.md."""
+    path = f"profiles/{slug}/manifest.json"
+    if path in tree:
+        return json.loads(read(path))
+    found = re.search(r"^Profile Pack ID:\s*(\S+)", read(f"profiles/{slug}/SKILL.md"), re.M)
+    if not found:
+        raise Stop("PROFILE_PACK_ID_UNDECLARED")
+    return {"profile_pack_id": found.group(1)}
 
 
 def continuity_readback(slug, base, candidate, merge):
@@ -1052,7 +1061,8 @@ def native_run_log(gh, rid, successful=False):
             or (successful and info.get("conclusion") != "success")
             or not str(info.get("path", "")).split("@")[0].endswith("/" + CALLER_WF)):
         return None
-    return run(["gh", "run", "view", str(rid), "--repo", gh.repo, "--log"])
+    return "\n".join(run(["gh", "api", f"repos/{gh.repo}/actions/jobs/{job['id']}/logs"])
+                     for job in gh.api(f"actions/runs/{rid}/jobs")["jobs"] if job["conclusion"] != "skipped")
 
 
 def native_run_request_matches(gh, rid, body):
@@ -1374,8 +1384,8 @@ def main(argv=None):
             save()
             if st["continuity_readback"]["failures"]:
                 raise Stop(",".join(st["continuity_readback"]["failures"]))
-            manifest = json.loads(run(["git", "show", f"{merge}:profiles/{slug}/manifest.json"]))
             tree = {f["path"]: f["blob_sha"] for f in tree_files(merge, slug)}
+            manifest = pack_identity(slug, tree, lambda path: run(["git", "show", f"{merge}:{path}"]))
             cs = build_close_steps(slug, merge, commit, st["compare_run"], tree.get(f"profiles/{slug}/manifest.json"), tree.get(f"profiles/{slug}/SKILL.md"), manifest.get("profile_pack_id"), manifest.get("runtime", "NO_HABILITADO"), st.get("matrix_receipt"), st.get("pr"))
             if native:
                 rid = submit_native_batch(gh, execution_id,

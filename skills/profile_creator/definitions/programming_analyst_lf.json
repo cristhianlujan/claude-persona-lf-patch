@@ -959,22 +959,30 @@
     {
       "source": "arXiv 2402.13521",
       "finding": "Los requisitos con casos comprobables mejoran el resultado; medido en ejercicios pequeños",
-      "rule": "Cada requisito lleva caso normal, límite y de rechazo"
+      "rule": "Cada requisito lleva caso normal, límite y de rechazo",
+      "where": "contracts/output_rules.json#CASES_DO_NOT_DISCRIMINATE",
+      "exception": "Si un requisito no tiene caso de rechazo posible, se explica por qué."
     },
     {
       "source": "arXiv 2609.23270",
       "finding": "Gran parte de la mejora viene de un solo tipo de error",
-      "rule": "Las restricciones de dinero, tiempo, repetición y acceso se usan solo si aplican"
+      "rule": "Las restricciones de dinero, tiempo, repetición y acceso se usan solo si aplican",
+      "where": "SKILL.md#El pedido toca dinero, tiempo, repetición o acceso",
+      "exception": "Un cambio de texto no activa ninguna."
     },
     {
       "source": "Contratos A1 a A9 del repositorio",
       "finding": "El análisis avanza por pasos con estado propio",
-      "rule": "Se rehace desde el paso corregido, no desde cero"
+      "rule": "Se rehace desde el paso corregido, no desde cero",
+      "where": "SKILL.md#volver al paso exacto",
+      "exception": "Si cambia el pedido, se empieza de nuevo desde A1."
     },
     {
       "source": "Indicación del dueño, 23 de diciembre de 2026",
       "finding": "Un código de perfil fijo impide que entre uno nuevo",
-      "rule": "Se entrega a una responsabilidad"
+      "rule": "Se entrega a una responsabilidad",
+      "where": "SKILL.md#Se entrega a una responsabilidad, nunca a un perfil por su nombre",
+      "exception": "Si nadie cumple la responsabilidad, la parte queda en espera."
     }
   ],
   "cases": [
@@ -2046,6 +2054,55 @@
     ],
     "skills": [
       "PROGRAMMING_ANALYSIS_LF"
+    ]
+  },
+  "design": {
+    "domain": "ANALISIS_PREVIO_A_PROGRAMACION",
+    "naming_reason": "El nombre dice el trabajo que hace y no una pantalla ni un proyecto. El sufijo LF es la forma de los códigos de perfil; el negocio se resuelve en cada pedido.",
+    "profile_reason": "Interpreta, compara opciones, pregunta y responde por el resultado. Lo repetible (preparar y comprobar) está aparte, en la skill PROGRAMMING_ANALYSIS_LF.",
+    "alternatives": [
+      {
+        "option": "Analista como perfil propio",
+        "decision": "SELECT",
+        "reason": "El dueño pidió separar el Análisis de la Programación, y hoy nadie responde por el paquete completo."
+      },
+      {
+        "option": "Solo la skill de análisis",
+        "decision": "REJECT",
+        "reason": "La skill prepara y comprueba; no decide entre opciones ni pregunta al dueño."
+      },
+      {
+        "option": "Que lo haga el Programador",
+        "decision": "REJECT",
+        "reason": "Quien programa revisaría su propio encargo y completaría lo que falta sin avisar."
+      },
+      {
+        "option": "Un Analista por negocio",
+        "decision": "REJECT",
+        "reason": "El método es el mismo; cambian las reglas y las fuentes, que llegan con cada negocio."
+      }
+    ],
+    "adjacent": [
+      {
+        "path": "profiles/programming_analysis_lf/SKILL.md",
+        "material_difference": "Es el borrador anterior con el mismo código: quedó como candidato de evaluación, sin registrar. No separa lo que decide el dueño ni entrega por partes. Este paquete lo reemplaza."
+      },
+      {
+        "path": "profiles/data_architect_lf/SKILL.md",
+        "material_difference": "Revisa solo los datos: filas, consultas y conteos. El Analista recibe ese hallazgo y lo convierte en requisito."
+      },
+      {
+        "path": "profiles/security_architect_lf/SKILL.md",
+        "material_difference": "Revisa solo cómo podría abusarse. No decide el alcance ni escribe los requisitos."
+      },
+      {
+        "path": "profiles/process_architect/SKILL.md",
+        "material_difference": "Diseña el proceso del negocio. No prepara un cambio para que otra persona lo programe."
+      },
+      {
+        "path": "profiles/systemic_root_cause_repair_lf/SKILL.md",
+        "material_difference": "Parte de una falla ocurrida y busca su causa. El Analista parte de un pedido nuevo."
+      }
     ]
   }
 }
