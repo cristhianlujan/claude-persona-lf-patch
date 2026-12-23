@@ -4,6 +4,9 @@ CREATE TABLE IF NOT EXISTS public.lf_operation_execution(execution_id text PRIMA
  status text NOT NULL,manifest jsonb NOT NULL,created_by_execution_id text NOT NULL);
 CREATE TABLE IF NOT EXISTS public.lf_operation_execution_steps(execution_id text NOT NULL REFERENCES public.lf_operation_execution,step_order integer NOT NULL,step_id text NOT NULL,
  status text NOT NULL,evidence_payload jsonb NOT NULL,created_by_execution_id text NOT NULL,PRIMARY KEY(execution_id,step_order));
+-- La cadena completa ya trae estas tablas sin esta columna.
+ALTER TABLE public.lf_operation_execution ADD COLUMN IF NOT EXISTS created_by_execution_id text;
+ALTER TABLE public.lf_operation_execution_steps ADD COLUMN IF NOT EXISTS created_by_execution_id text;
 CREATE TEMP SEQUENCE mo_token;
 CREATE FUNCTION pg_temp.puerta(p_negocio text, VARIADIC p_items jsonb[]) RETURNS jsonb LANGUAGE plpgsql AS $f$
 DECLARE q jsonb := jsonb_build_object('schema_version','LF_NUCLEO_RULE_REQUEST_V1','negocio',p_negocio,'reglas',to_jsonb(p_items)); r jsonb;
