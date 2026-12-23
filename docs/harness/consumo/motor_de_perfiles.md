@@ -65,13 +65,14 @@ La lista es un dato: [`kit/birth/perfil.json`](../../../skills/profile_creator/k
 
 Lo que no se comprobó cuenta como pendiente. Si el paquete declara un canal, una skill o una responsabilidad que la base no tiene, el punto queda pendiente. Para agregar un punto se edita la receta, no el código.
 
-### `fleet --out <carpeta> [--registry filas.json] [--patch a.patch …] [--only slug …] [--apply]`
+### `fleet --out <carpeta> [--registry filas.json] [--patch a.patch …] [--only slug …] [--apply --parent-execution EXEC-PROFILE-GATE2-…]`
 
 | Parámetro | Descripción |
 |---|---|
 | `--registry` | Filas JSON con `codigo_activo` y `ruta_esperada`. La consulta aparece en `--help`. Obligatorio con `--apply` |
 | `--patch` | Cambio transversal en formato `git diff`, escrito contra `main`. Cada perfil recibe solo su parte |
 | `--only` | Limita el recorrido |
+| `--parent-execution` | Ejecución en curso de un perfil con autoridad para actualizar, hoy el Reparador. Una sola sirve a todo el recorrido. Obligatoria con `--apply` |
 | `--apply` | Entrega cada perfil `LISTO` y registrado al Actualizador gobernado. Si uno se detiene, siguen los demás |
 
 **Respuesta:** `summary`, `registered_without_files` y una fila por perfil con `before`, `after`, `repaired`, `changed`, `pending` y `state`.
@@ -108,7 +109,7 @@ Presupuesto, clases de campos, regla de mantenimiento, validador para CI, casos 
 
 **Crear un perfil:** escribir la definición, ejecutar `create`, corregir lo que informe y entregar la carpeta a `CREACION_PERFIL_LF`.
 
-**Llevar una mejora a todos:** si es parte del paquete común, cambiar `kit/`; si toca archivos propios, preparar un `--patch`. Ejecutar `fleet`, revisar los `LISTO`, y con el OK del dueño ejecutar `--apply`. Repetir el mismo comando con el mismo `--out` retoma lo pendiente.
+**Llevar una mejora a todos:** si es parte del paquete común, cambiar `kit/`; si toca archivos propios, preparar un `--patch`. Ejecutar `fleet`, revisar los `LISTO`, y con el OK del dueño abrir una ejecución del Reparador y ejecutar `--apply` con ella. Repetir el mismo comando con el mismo `--out` retoma lo pendiente.
 
 ## 4. Límites
 

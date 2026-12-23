@@ -509,7 +509,7 @@ def fleet(out, registry, only=None, patches=()):
             "summary": {s: sum(r["state"] == s for r in rows) for s in ("AL_DIA", "LISTO", "NECESITA_DECISION")}}
 
 
-def apply(report, out, registry, patches=()):
+def apply(report, out, registry, parent, patches=()):
     """Un perfil bloqueado no detiene a los demás. Se retoma con el mismo --out."""
     results = []
     for row in report["profiles"]:
@@ -524,7 +524,7 @@ def apply(report, out, registry, patches=()):
                 results.append({"slug": row["slug"], "status": row["state"], "detail": row["pending"]})
                 continue
         run = subprocess.run([sys.executable, str(ROOT / "scripts/lf_profile_update_run.py"), "--slug", row["slug"], "--target-code", row["profile_code"],
-                              "--candidate-dir", str(out / "profiles" / row["slug"]), "--state", str(state)], cwd=ROOT, capture_output=True, text=True)
+                              "--candidate-dir", str(out / "profiles" / row["slug"]), "--state", str(state), "--parent-execution", parent], cwd=ROOT, capture_output=True, text=True)
         results.append({"slug": row["slug"], "status": "ENVIADO" if run.returncode == 0 else "DETENIDO", "detail": (run.stdout or run.stderr).strip()[-1500:]})
     return results
 
@@ -541,6 +541,7 @@ def main(argv=None):
     f.add_argument("--only", nargs="+", metavar="SLUG")
     f.add_argument("--patch", type=Path, nargs="+", default=[], help="Cambio transversal en formato git diff; cada perfil recibe solo su parte")
     f.add_argument("--apply", action="store_true", help="Publicar los LISTO con código registrado por el Actualizador gobernado")
+    f.add_argument("--parent-execution", help="Ejecución en curso de un perfil con autoridad para actualizar; sirve a todo el recorrido")
     b = sub.add_parser("birth")
     b.add_argument("--rows", type=Path, help="Filas JSON de la consulta que muestra birth sin argumentos")
     a = ap.parse_args(argv)
@@ -551,13 +552,13 @@ def main(argv=None):
         result = create(json.loads(a.definition.read_text(encoding="utf-8")), a.out)
         print(dump(result), end="")
         return 0 if result["status"] == "PAQUETE_COMPLETO" else 1
-    if a.apply and not a.registry:
-        ap.error("--apply necesita --registry")
+    if a.apply and not (a.registry and a.parent_execution):
+        ap.error("--apply necesita --registry y --parent-execution")
     registry = json.loads(a.registry.read_text(encoding="utf-8")) if a.registry else []
     a.out.mkdir(parents=True, exist_ok=True)
     report = fleet(a.out, registry, a.only, a.patch)
     if a.apply:
-        report["applied"] = apply(report, a.out, registry, a.patch)
+        report["applied"] = apply(report, a.out, registry, a.parent_execution, a.patch)
     print(dump(report), end="")
     return 0
 
