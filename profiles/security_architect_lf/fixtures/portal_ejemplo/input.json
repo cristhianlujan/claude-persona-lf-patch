@@ -1,0 +1,404 @@
+{
+  "source_revision": "SEC-FIX-LOGIN-1",
+  "business": "LF",
+  "analysis_step": "A5",
+  "as_of": "2026-12-22",
+  "request": "Definir cuándo el Portal de ejemplo debe pedir el código por correo.",
+  "note": "Caso ficticio construido para pruebas. Nombres, códigos, conteos y estados son de ejemplo; no describen un sistema en uso.",
+  "options": [
+    "Conservar el código cuando la contraseña cumple 3 meses",
+    "Pedir el código solo en equipos no confiables, con vencimiento máximo de 90 días",
+    "Confiar en el equipo para siempre después del primer código"
+  ],
+  "facts": {
+    "EJ-R01": {
+      "ref": "lf_ops.nucleo_regla_versiones/EJ-R01@1",
+      "revision": "43af1f46410c2a9d6f6a65ff9a8a63f4ba6aae7148c477f9adfa563709fdf0bc",
+      "state": "PUBLICADA",
+      "authority": "LEG-TECNICO",
+      "layer": "BACKEND",
+      "text": "BLOQUEAR sesión operativa de perfiles humanos del portal (perfiles autorizados del 1 al 6, clasificación server-side) sin primer factor válido. Tras primer factor válido, exigir OTP al correo registrado si días sin uso alcanzan EJEMPLO/DIAS_SIN_USO o meses desde cambio de contraseña alcanzan EJEMPLO/MESES_CONTRASENA de public.lf_global_config; BLOQUEAR omitir desafío exigido o conceder sesión antes de verificarlo. No exime otros controles MFA. Binding runtime pendiente."
+    },
+    "EJ-R02": {
+      "ref": "lf_ops.nucleo_regla_versiones/EJ-R02@1",
+      "revision": "e7f98c38e4ac187ad95e08f25004398750832d6215ad718018c0b5bf3c106af3",
+      "state": "PUBLICADA",
+      "authority": "LEG-TECNICO",
+      "layer": "BACKEND",
+      "text": "BLOQUEAR reconocer como confiable dispositivo nuevo, desconocido o cuya inactividad alcance EJEMPLO/DIAS_SIN_USO de public.lf_global_config; exigir OTP correo antes de sesión operativa. El último uso autenticado se registra por usuario y dispositivo; BLOQUEAR renovar confianza por actividad ajena y omitir revocación ante señales de seguridad. Complementa EJ-R05 y EJ-R04, sin sustituir validación de token ni ciclo de revocación. Binding runtime pendiente."
+    },
+    "EJ-R03": {
+      "ref": "lf_ops.nucleo_regla_versiones/EJ-R03@1",
+      "revision": "590cf8787a088225f6104e9d09d9db62789eb8561d8d22682d84cc85b143c72d",
+      "state": "PUBLICADA",
+      "authority": "LEG-PRODUCTO",
+      "layer": "AMBOS",
+      "text": "BLOQUEAR incumplimiento del contrato funcional EJ-CONTRATO-01. Después de validar el primer factor, EJ_SERVICIO_ACCESO evalúa del lado servidor si el dispositivo está reconocido conforme a EJ-POL-EQUIPOS. Para perfiles no administradores, un dispositivo reconocido continúa sin desafío OTP; un dispositivo no reconocido dirige a EJ-PANTALLA-02 y genera el segundo control OTP por correo según OTP_POL_EJEMPLO_AUTH_EMAIL_BREVO."
+    },
+    "EJ-R04": {
+      "ref": "lf_ops.nucleo_regla_versiones/EJ-R04@1",
+      "revision": "3eacc8ec0aebe984b53e4e651c54562e5caf1c4fe6421648636c847296aaf879",
+      "state": "PUBLICADA",
+      "authority": "LEG-TECNICO",
+      "layer": "BACKEND",
+      "text": "BLOQUEAR transición de confianza de equipo inválida: logout termina sesión pero conserva confianza válida; vencimiento, cambio de contraseña, usuario DISABLED o revocación autorizada terminan confianza. Revocación manual requiere confirmación y permiso EJ_USER_UPDATE, afecta dispositivo específico o todos los seleccionados, termina inmediatamente sesiones afectadas y exige OTP correo en acceso siguiente desde dispositivo revocado. Cliente no puede conceder, revocar ni restaurar confianza por sí mismo. EJ-R05 conserva guard de reconocimiento de token."
+    },
+    "EJ-R05": {
+      "ref": "lf_ops.nucleo_regla_versiones/EJ-R05@1",
+      "revision": "7a51bf1ded4172066cd79a1dbc1b7a31a9d3db488b9e23601515e588f7f52383",
+      "state": "PUBLICADA",
+      "authority": "LEG-TECNICO",
+      "layer": "BACKEND",
+      "text": "BLOQUEAR reconocer dispositivo del portal sin autenticación primaria y token opaco de servidor válido. lf_ops.equipos_ejemplo.token_hash, expires_at y revoked_at sustentan validación; token nuevo solo tras OTP válido."
+    },
+    "EJ-R06": {
+      "ref": "lf_ops.nucleo_regla_versiones/EJ-R06@1",
+      "revision": "e3f997feaa940f373fedc72a9bfb143ef6780e7719d0e828d9b86a04693a266e",
+      "state": "PUBLICADA",
+      "authority": "LEG-TECNICO",
+      "layer": "BACKEND",
+      "text": "Cuando EJ_SERVICIO_ACCESO verifica credenciales primarias y política central exige MFA al profile_id, BLOQUEAR crear sesión AUTHENTICATED o conceder permisos antes de completar segundo factor; el outcome debe ser MFA_REQUIRED."
+    },
+    "EJ-POL-FACTOR": {
+      "ref": "lf_ops.politicas_seguridad/9001",
+      "revision": "EJ-POL-FACTOR",
+      "state": "VIGENTE",
+      "authority": "EJ-POL-FACTOR",
+      "layer": "POLITICA",
+      "text": "Requerir MFA a todos los perfiles humanos del Portal de ejemplo definidos por profile_id numérico. La política determina aplicabilidad; las reglas de pantalla no duplican listas de perfiles ni parámetros del factor."
+    },
+    "EJ-POL-EQUIPOS": {
+      "ref": "lf_ops.politicas_seguridad/9002",
+      "revision": "EJ-POL-EQUIPOS",
+      "state": "CANDIDATO",
+      "authority": "EJ-POL-EQUIPOS",
+      "layer": "POLITICA",
+      "text": "Control de dispositivo confiable para Portal de ejemplo. El OTP por correo se solicita únicamente cuando el login proviene de un dispositivo no reconocido. La duración de confianza es configurable por empresa y no puede ser permanente."
+    },
+    "EJ-R07": {
+      "ref": "lf_ops.nucleo_regla_versiones/EJ-R07@1",
+      "revision": "3eacc8ec0aebe984b53e4e651c54562e5caf1c4fe6421648636c847296aaf879",
+      "state": "PUBLICADA",
+      "authority": "LEG-TECNICO",
+      "layer": "BACKEND",
+      "text": "BLOQUEAR convertir el contexto temporal de recuperación de cuenta en sesión operativa después de actualizar contraseña. Invalidar ese contexto y exigir nuevo login completo con política MFA aplicable."
+    },
+    "DISPOSITIVOS": {
+      "ref": "pg_catalog/lf_ops.equipos_ejemplo",
+      "revision": "lectura 2026-12-22",
+      "state": "OBSERVADO",
+      "authority": "CATALOGO",
+      "layer": "BASE_DE_DATOS",
+      "text": "Propietario postgres. Seguridad por filas activa y no forzada. anon, authenticated y service_role no tienen permisos sobre la tabla. Una política niega el acceso directo del cliente."
+    },
+    "DECISION-HUMANA": {
+      "ref": "public.lf_global_config/NUCLEO_EVAL.FAMILIAS_SIEMPRE_MANUAL",
+      "revision": "2026-11-21",
+      "state": "VIGENTE",
+      "authority": "LF_GLOBAL_CONFIG",
+      "layer": "PARAMETRO",
+      "text": "Familias que siempre requieren decisión humana: GOVERNANCE_APPROVAL, OFFERS_INSTALLMENTS, MFA_OTP_SSO, SESSION, PAYMENTS_CHECKOUT, FINANCIAL_INTEGRITY_RECONCILIATION."
+    }
+  },
+  "skill_output": {
+    "skill_code": "SECURITY_ACCESS_REVIEW",
+    "review_id": "PORTAL-EJEMPLO-SEGUNDO-FACTOR",
+    "as_of": "2026-12-22",
+    "business": "LF",
+    "status": "REVIEW_READY_WITH_FINDINGS",
+    "problems": [],
+    "binding_sources": [
+      "lf_ops.nucleo_regla_versiones/EJ-R01@1",
+      "lf_ops.nucleo_regla_versiones/EJ-R02@1",
+      "lf_ops.nucleo_regla_versiones/EJ-R03@1",
+      "lf_ops.nucleo_regla_versiones/EJ-R04@1",
+      "lf_ops.nucleo_regla_versiones/EJ-R05@1",
+      "lf_ops.nucleo_regla_versiones/EJ-R06@1",
+      "lf_ops.nucleo_regla_versiones/EJ-R07@1",
+      "lf_ops.politicas_seguridad/9001"
+    ],
+    "non_binding_sources": [
+      "lf_ops.politicas_seguridad/9002"
+    ],
+    "readings": [
+      {
+        "id": "C01-INACTIVIDAD",
+        "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R01@1",
+        "kind": "CONTROL",
+        "decision": "REQUIRE",
+        "quote": "exigir OTP al correo registrado si días sin uso alcanzan EJEMPLO/DIAS_SIN_USO",
+        "binding": true
+      },
+      {
+        "id": "C01-CONTRASENA",
+        "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R01@1",
+        "kind": "CONTROL",
+        "decision": "REQUIRE",
+        "quote": "meses desde cambio de contraseña alcanzan EJEMPLO/MESES_CONTRASENA",
+        "binding": true
+      },
+      {
+        "id": "C02-DISPOSITIVO",
+        "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R02@1",
+        "kind": "CONTROL",
+        "decision": "REQUIRE",
+        "quote": "exigir OTP correo antes de sesión operativa",
+        "binding": true
+      },
+      {
+        "id": "C03-RECONOCIDO",
+        "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R03@1",
+        "kind": "CONTROL",
+        "decision": "NOT_REQUIRE",
+        "quote": "Para perfiles no administradores, un dispositivo reconocido continúa sin desafío OTP",
+        "binding": true
+      },
+      {
+        "id": "C03-NO-RECONOCIDO",
+        "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R03@1",
+        "kind": "CONTROL",
+        "decision": "REQUIRE",
+        "quote": "un dispositivo no reconocido dirige a EJ-PANTALLA-02 y genera el segundo control OTP por correo",
+        "binding": true
+      },
+      {
+        "id": "C07-CLIENTE",
+        "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R04@1",
+        "kind": "ACCESS",
+        "decision": "DENY",
+        "quote": "Cliente no puede conceder, revocar ni restaurar confianza por sí mismo",
+        "binding": true
+      },
+      {
+        "id": "C09-RECUPERACION",
+        "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R07@1",
+        "kind": "CONTROL",
+        "decision": "REQUIRE",
+        "quote": "exigir nuevo login completo con política MFA aplicable",
+        "binding": true
+      }
+    ],
+    "states_compared": 14,
+    "findings": [
+      {
+        "id": "SAR-01",
+        "kind": "DEPENDS_ON_NON_BINDING",
+        "source_refs": [
+          "lf_ops.nucleo_regla_versiones/EJ-R03@1",
+          "lf_ops.politicas_seguridad/9002"
+        ],
+        "statement": "lf_ops.nucleo_regla_versiones/EJ-R03@1 obliga, pero remite a lf_ops.politicas_seguridad/9002, que está en estado CANDIDATO."
+      },
+      {
+        "id": "SAR-02",
+        "kind": "NON_BINDING_SOURCE",
+        "source_refs": [
+          "lf_ops.politicas_seguridad/9002"
+        ],
+        "statement": "lf_ops.politicas_seguridad/9002 está en estado CANDIDATO o fuera de vigencia. No se usó como regla."
+      },
+      {
+        "id": "SAR-03",
+        "kind": "CONTRADICTION",
+        "source_refs": [
+          "lf_ops.nucleo_regla_versiones/EJ-R01@1",
+          "lf_ops.nucleo_regla_versiones/EJ-R03@1"
+        ],
+        "statement": "lf_ops.nucleo_regla_versiones/EJ-R01@1 y lf_ops.nucleo_regla_versiones/EJ-R03@1 piden lo contrario sobre OTP_CORREO.",
+        "subjects": [
+          "3",
+          "4",
+          "5",
+          "6"
+        ],
+        "where": {
+          "dispositivo": [
+            "RECONOCIDO"
+          ],
+          "dias_sin_uso": [
+            "MENOS_DE_30"
+          ],
+          "antiguedad_contrasena": [
+            "3_MESES_O_MAS"
+          ],
+          "confianza": [
+            "SIN_EVENTO"
+          ]
+        },
+        "where_is_exact": true,
+        "states_in_conflict": 1,
+        "sides": [
+          {
+            "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R01@1",
+            "reading_id": "C01-CONTRASENA",
+            "decision": "REQUIRE",
+            "quote": "meses desde cambio de contraseña alcanzan EJEMPLO/MESES_CONTRASENA",
+            "authority": "LEG-TECNICO"
+          },
+          {
+            "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R03@1",
+            "reading_id": "C03-RECONOCIDO",
+            "decision": "NOT_REQUIRE",
+            "quote": "Para perfiles no administradores, un dispositivo reconocido continúa sin desafío OTP",
+            "authority": "LEG-PRODUCTO"
+          }
+        ],
+        "resolution": "OWNER_DECISION_REQUIRED"
+      },
+      {
+        "id": "SAR-04",
+        "kind": "REPEATED_DEMAND",
+        "source_refs": [
+          "lf_ops.nucleo_regla_versiones/EJ-R01@1"
+        ],
+        "statement": "Cumplir OTP_CORREO no cambia antiguedad_contrasena; se pedirá en cada intento hasta que cambie.",
+        "reading_id": "C01-CONTRASENA",
+        "cleared_by": [
+          "CAMBIO_DE_CONTRASENA"
+        ]
+      },
+      {
+        "id": "SAR-05",
+        "kind": "ADVERSE_CASE_WITHOUT_CONTROL",
+        "source_refs": [
+          "lf_ops.nucleo_regla_versiones/EJ-R03@1"
+        ],
+        "statement": "En equipo-robado-aun-reconocido ninguna regla que obligue exige OTP_CORREO.",
+        "scenario_id": "equipo-robado-aun-reconocido",
+        "non_binding_refs": []
+      },
+      {
+        "id": "SAR-06",
+        "kind": "ADVERSE_CASE_WITHOUT_CONTROL",
+        "source_refs": [],
+        "statement": "En correo-comprometido-recupera-contrasena ninguna regla que obligue exige FACTOR_DISTINTO_DEL_CORREO.",
+        "scenario_id": "correo-comprometido-recupera-contrasena",
+        "non_binding_refs": []
+      },
+      {
+        "id": "SAR-07",
+        "kind": "OWNER_BYPASSES_ROW_SECURITY",
+        "source_refs": [
+          "pg_catalog/lf_ops.equipos_ejemplo"
+        ],
+        "statement": "La seguridad por filas de lf_ops.equipos_ejemplo no alcanza a su propietario (postgres)."
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "equipo-conocido",
+        "result": "CONTROL_NOT_REQUIRED",
+        "source_refs": [
+          "lf_ops.nucleo_regla_versiones/EJ-R03@1"
+        ]
+      },
+      {
+        "id": "equipo-robado-aun-reconocido",
+        "result": "CONTROL_NOT_REQUIRED",
+        "source_refs": [
+          "lf_ops.nucleo_regla_versiones/EJ-R03@1"
+        ]
+      },
+      {
+        "id": "equipo-revocado",
+        "result": "CONTROL_REQUIRED",
+        "source_refs": [
+          "lf_ops.nucleo_regla_versiones/EJ-R02@1",
+          "lf_ops.nucleo_regla_versiones/EJ-R03@1"
+        ]
+      },
+      {
+        "id": "contrasena-de-3-meses",
+        "result": "CONFLICT",
+        "source_refs": [
+          "lf_ops.nucleo_regla_versiones/EJ-R01@1",
+          "lf_ops.nucleo_regla_versiones/EJ-R03@1"
+        ]
+      },
+      {
+        "id": "administrador-en-equipo-conocido",
+        "result": "NO_RULE_APPLIES",
+        "source_refs": []
+      },
+      {
+        "id": "treinta-dias-sin-uso",
+        "result": "CONTROL_REQUIRED",
+        "source_refs": [
+          "lf_ops.nucleo_regla_versiones/EJ-R01@1",
+          "lf_ops.nucleo_regla_versiones/EJ-R02@1",
+          "lf_ops.nucleo_regla_versiones/EJ-R03@1"
+        ]
+      },
+      {
+        "id": "contrasena-robada-en-otro-equipo",
+        "result": "CONTROL_REQUIRED",
+        "source_refs": [
+          "lf_ops.nucleo_regla_versiones/EJ-R02@1",
+          "lf_ops.nucleo_regla_versiones/EJ-R03@1"
+        ]
+      },
+      {
+        "id": "correo-comprometido-recupera-contrasena",
+        "result": "NO_RULE_APPLIES",
+        "source_refs": []
+      }
+    ],
+    "access_checks": [
+      {
+        "subject": "anon",
+        "resource": "lf_ops.equipos_ejemplo",
+        "action": "INSERT",
+        "rule": "DENY",
+        "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R04@1",
+        "result": "ALIGNED"
+      },
+      {
+        "subject": "anon",
+        "resource": "lf_ops.equipos_ejemplo",
+        "action": "UPDATE",
+        "rule": "DENY",
+        "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R04@1",
+        "result": "ALIGNED"
+      },
+      {
+        "subject": "anon",
+        "resource": "lf_ops.equipos_ejemplo",
+        "action": "DELETE",
+        "rule": "DENY",
+        "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R04@1",
+        "result": "ALIGNED"
+      },
+      {
+        "subject": "authenticated",
+        "resource": "lf_ops.equipos_ejemplo",
+        "action": "INSERT",
+        "rule": "DENY",
+        "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R04@1",
+        "result": "ALIGNED"
+      },
+      {
+        "subject": "authenticated",
+        "resource": "lf_ops.equipos_ejemplo",
+        "action": "UPDATE",
+        "rule": "DENY",
+        "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R04@1",
+        "result": "ALIGNED"
+      },
+      {
+        "subject": "authenticated",
+        "resource": "lf_ops.equipos_ejemplo",
+        "action": "DELETE",
+        "rule": "DENY",
+        "source_ref": "lf_ops.nucleo_regla_versiones/EJ-R04@1",
+        "result": "ALIGNED"
+      }
+    ],
+    "limitations": [
+      "Compara solo las lecturas entregadas; no demuestra que estén todas las reglas aplicables.",
+      "Compara permisos declarados; no prueba el código ni el comportamiento en ejecución.",
+      "No resuelve herencia entre roles; quien arma la entrada debe entregar los permisos efectivos."
+    ],
+    "no_write": true,
+    "runtime_verified": false
+  }
+}

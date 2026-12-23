@@ -1,0 +1,17 @@
+{
+  "source_revision": "DAT-FIX-ACCESO-1",
+  "business": "LF",
+  "analysis_step": "A3",
+  "as_of": "2026-12-22",
+  "request": "¿Quién debería poder leer los equipos de confianza?",
+  "note": "Caso ficticio construido para pruebas. Nombres, códigos, conteos y estados son de ejemplo; no describen un sistema en uso.",
+  "facts": {
+    "PERMISOS": {
+      "ref": "pg_catalog/lf_ops.equipos_ejemplo",
+      "revision": "lectura 2026-12-22",
+      "state": "ESTRUCTURA",
+      "authority": "CATALOGO",
+      "text": "anon, authenticated y service_role no pueden consultar la tabla. postgres es dueño y recibe todas las filas."
+    }
+  }
+}

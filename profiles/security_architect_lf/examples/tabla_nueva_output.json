@@ -1,0 +1,168 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "LF",
+  "analysis_step": "A4",
+  "as_of": "2026-12-22",
+  "request_summary": "Guardar reportes por empresa en una tabla nueva.",
+  "activation": {
+    "decision": "ACTIVATED",
+    "signals": [
+      "PERMISSIONS",
+      "TENANT_ISOLATION"
+    ],
+    "reason": "La tabla reúne datos de varias empresas y necesita permisos."
+  },
+  "assets": [
+    {
+      "id": "P1",
+      "what": "Reportes de cada empresa",
+      "harm_if_lost": "Una empresa ve información de otra."
+    }
+  ],
+  "accesses": [
+    {
+      "id": "X1",
+      "subject": "service_role",
+      "action": "Consultar y registrar",
+      "resource": "demo.reportes",
+      "decision": "ALLOW",
+      "rule_refs": [
+        "fixtures/tabla_nueva/input.json#/facts/REGLA-EMPRESA"
+      ]
+    },
+    {
+      "id": "X2",
+      "subject": "authenticated",
+      "action": "Acceso directo",
+      "resource": "demo.reportes",
+      "decision": "DENY",
+      "rule_refs": [
+        "fixtures/tabla_nueva/input.json#/facts/REGLA-EMPRESA"
+      ]
+    }
+  ],
+  "abuse_cases": [
+    {
+      "id": "B1",
+      "moment": "CROSS_TENANT",
+      "attacker_has": "Cuenta válida de la empresa A",
+      "path": "Pide reportes con el identificador de la empresa B.",
+      "barrier_left": "La regla limita cada usuario a su empresa. Falta comprobar dónde se aplica.",
+      "detection": "Registro de consultas rechazadas por empresa.",
+      "harm": "Exposición de información entre empresas.",
+      "severity": "HIGH",
+      "rule_refs": [
+        "fixtures/tabla_nueva/input.json#/facts/REGLA-EMPRESA"
+      ]
+    },
+    {
+      "id": "B2",
+      "moment": "DIRECT_DATA_ACCESS",
+      "attacker_has": "Sesión de cliente",
+      "path": "Consulta la tabla sin pasar por el servicio.",
+      "barrier_left": "Solo la seguridad por filas, porque el permiso existe.",
+      "detection": "Consulta directa registrada en la base de datos.",
+      "harm": "Se evita la validación del servicio.",
+      "severity": "HIGH",
+      "rule_refs": [
+        "fixtures/tabla_nueva/input.json#/facts/REGLA-EMPRESA"
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "C1",
+      "statement": "Retirar el acceso directo del cliente y conceder al servicio solo consultar y registrar.",
+      "origin": "EXISTING_RULE",
+      "rule_refs": [
+        "fixtures/tabla_nueva/input.json#/facts/REGLA-EMPRESA"
+      ],
+      "verification_signal": "El cliente recibe rechazo; el servicio registra y consulta; una empresa ve lo suyo y nada de otra.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    }
+  ],
+  "audit_events": [],
+  "findings": [
+    {
+      "id": "F1",
+      "kind": "EXCESS_ACCESS",
+      "statement": "El cliente puede leer la tabla y la regla lo prohíbe. El servicio no puede registrar y la regla lo permite.",
+      "situation": "Permisos observados en demo.reportes.",
+      "severity": "HIGH",
+      "owner": "PERFIL-SECURITY-ARCHITECT-LF",
+      "sides": [
+        {
+          "source_ref": "fixtures/tabla_nueva/input.json#/facts/REGLA-EMPRESA",
+          "says": "El cliente no accede directamente.",
+          "authority": "FIXTURE"
+        },
+        {
+          "source_ref": "fixtures/tabla_nueva/input.json#/facts/PERMISOS",
+          "says": "authenticated tiene SELECT; service_role no tiene INSERT.",
+          "authority": "FIXTURE"
+        }
+      ],
+      "state": "OPEN",
+      "owner_decision_refs": [],
+      "blocks": "PART",
+      "blocked_part": "Los permisos de la tabla.",
+      "skill_finding_refs": []
+    }
+  ],
+  "option_review": [],
+  "owner_questions": [],
+  "fronts": [],
+  "skill_runs": [],
+  "manual_review": [
+    {
+      "skill_code": "SECURITY_ACCESS_REVIEW",
+      "reason": "Son una regla y dos permisos; la comparación se lee completa.",
+      "compared_refs": [
+        "fixtures/tabla_nueva/input.json#/facts/REGLA-EMPRESA",
+        "fixtures/tabla_nueva/input.json#/facts/PERMISOS"
+      ],
+      "not_calculated": "No se buscaron permisos heredados."
+    }
+  ],
+  "disagreements": [],
+  "exclusions": [],
+  "evidence_map": [
+    {
+      "source_ref": "fixtures/tabla_nueva/input.json#/facts/REGLA-EMPRESA",
+      "business": "LF",
+      "revision": "sintetica-1",
+      "state": "VIGENTE",
+      "quote": "El cliente no accede directamente a la tabla",
+      "supports": [
+        "X1",
+        "X2",
+        "C1",
+        "F1"
+      ]
+    },
+    {
+      "source_ref": "fixtures/tabla_nueva/input.json#/facts/PERMISOS",
+      "business": "LF",
+      "revision": "sintetica-1",
+      "state": "OBSERVADO",
+      "quote": "authenticated tiene SELECT en demo.reportes",
+      "supports": [
+        "F1"
+      ]
+    }
+  ],
+  "risks": [
+    "El caso es sintético y no describe una tabla real."
+  ],
+  "handoffs": [
+    {
+      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "needs": "Identificar dónde se valida la empresa y qué servicio usa la tabla."
+    },
+    {
+      "to": "PERFIL-DATA-ARCHITECT-LF",
+      "needs": "Aportar permisos efectivos y separación de filas al hallazgo F1. No abrir otro."
+    }
+  ]
+}

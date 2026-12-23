@@ -1,0 +1,159 @@
+{
+  "source_revision": "DAT-FIX-ABONO-SALY-1",
+  "business": "SALY",
+  "analysis_step": "A4",
+  "as_of": "2026-12-22",
+  "request": "Permitir que Tesorería vuelva a enviar un abono cuando el proveedor no responde, y mostrar el saldo pendiente del empleado.",
+  "note": "Caso ficticio construido para pruebas. Nombres, códigos, conteos y estados son de ejemplo; no describen un sistema en uso.",
+  "facts": {
+    "SALY-EJ-02": {
+      "ref": "saly.nucleo_regla_versiones/SALY-EJ-02@1",
+      "revision": "8b114d9238ccdd0228a0a4939a45da282921419a59a865c6fec54c1737f39b2e",
+      "state": "CANDIDATA",
+      "authority": "MAB-OBS15-20261203",
+      "text": "Antes de autorizar, reservar o emitir cualquier nueva orden de abono automático o manual de la misma obligación, revalidar el importe acumulado acreditado de todos los canales bajo la exclusión financiera de la obligación. Bloquear cuando el acumulado acreditado cubra o supere el importe autorizado o el importe de la orden propuesta supere el faltante confirmado."
+    },
+    "SALY-EJ-03": {
+      "ref": "saly.nucleo_regla_versiones/SALY-EJ-03@1",
+      "revision": "ec0f1d06ceacad492f2e8668d9755d291176a7cf61759b9ef67dff1b60b285df",
+      "state": "CANDIDATA",
+      "authority": "MAB-D41-20261130",
+      "text": "Un abono de resultado incierto permanece en proceso, se consulta y escala; nunca se reenvía por otro canal mientras siga incierto."
+    },
+    "SALY-EJ-07": {
+      "ref": "saly.nucleo_regla_versiones/SALY-EJ-07@1",
+      "revision": "8ce89c9321cbf4ee64692a62075a12220273641ec0ea11fdfb665bfefcf1a0f6",
+      "state": "PUBLICADA",
+      "authority": "D-42",
+      "text": "Conciliar el Excel recibido de la empresa, consolidado por empleado o detalle uno a uno de lo descontado. Aplicar primero a adelantos más antiguos; si no alcanza, mantener diferencia como deuda del empleado para descuento por la misma empresa en siguiente planilla. Ejemplo: 20 adelantos de S/105.90 suman S/2118; descuento S/1800 deja S/318 pendiente."
+    },
+    "SALY-EJ-08": {
+      "ref": "saly.nucleo_regla_versiones/SALY-EJ-08@2",
+      "revision": "085feda3f4b313317f65d087b22079e45d1ad952a11a9b12ee31c78a4e37680d",
+      "state": "CANDIDATA",
+      "authority": "SALY-EJ-09",
+      "text": "Bloquear el cálculo de disponible de adelanto sin evidencia reconstruible de as_of, employee, cycle, config_version, config_hash, engine_version, base, caps, gates, consumos, reservas, resultado, trace."
+    },
+    "ESTRUCTURA": {
+      "ref": "fixture/propuesta",
+      "revision": "caso sintético",
+      "state": "ESTRUCTURA",
+      "authority": "FIXTURE",
+      "text": "Estructura propuesta para el ejercicio; no existe en saly. Tablas: propuesta.solicitudes, propuesta.descuentos y propuesta.ordenes_abono; emitir_abono crea la orden. Una solicitud tiene varias órdenes de abono, una por intento. El importe de la orden usa double precision. Ninguna clave única impide repetir la solicitud y el intento, y la escritura no reserva el saldo. Un empleado tiene varias solicitudes y varios descuentos."
+    },
+    "TABLAS-SALY": {
+      "ref": "pg_catalog/saly",
+      "revision": "lectura 2026-12-22",
+      "state": "OBSERVADO",
+      "authority": "CATALOGO",
+      "text": "El 22 de diciembre de 2026 no existía en saly ninguna tabla de adelantos, abonos, saldos ni descuentos."
+    }
+  },
+  "skill_output": {
+    "skill_code": "DATA_IMPACT_REVIEW",
+    "review_id": "ABONO-SALY-RELANZADO",
+    "as_of": "2026-12-22",
+    "business": "SALY",
+    "status": "REVIEW_READY_WITH_FINDINGS",
+    "problems": [],
+    "findings": [
+      {
+        "id": "DIR-01",
+        "kind": "DOUBLE_COUNT",
+        "source_refs": [
+          "fixture/propuesta.descuentos",
+          "fixture/propuesta.solicitudes"
+        ],
+        "statement": "adelantado puede contar varias veces la misma fila de propuesta.solicitudes, por la unión con propuesta.descuentos.",
+        "query": "saldo-pendiente-por-empleado",
+        "measure": "adelantado"
+      },
+      {
+        "id": "DIR-02",
+        "kind": "DOUBLE_COUNT",
+        "source_refs": [
+          "fixture/propuesta.descuentos",
+          "fixture/propuesta.solicitudes"
+        ],
+        "statement": "descontado puede contar varias veces la misma fila de propuesta.descuentos, por la unión con propuesta.solicitudes.",
+        "query": "saldo-pendiente-por-empleado",
+        "measure": "descontado"
+      },
+      {
+        "id": "DIR-03",
+        "kind": "CONSUMERS_NOT_VERIFIED",
+        "source_refs": [],
+        "statement": "No se revisaron consumidores en: DATABASE, CODE, REPORTS, ANALYTICS."
+      },
+      {
+        "id": "DIR-04",
+        "kind": "DUPLICATES_POSSIBLE",
+        "source_refs": [
+          "fixture/emitir_abono",
+          "fixture/propuesta.ordenes_abono"
+        ],
+        "statement": "emitir_abono puede crear dos filas para el mismo solicitud_id, intento. No hay una clave única que lo impida."
+      },
+      {
+        "id": "DIR-05",
+        "kind": "BALANCE_RACE",
+        "source_refs": [
+          "fixture/emitir_abono",
+          "fixture/propuesta.ordenes_abono"
+        ],
+        "statement": "Dos ejecuciones simultáneas de emitir_abono pueden usar el mismo saldo, porque nada lo reserva.",
+        "writer": "emitir_abono"
+      },
+      {
+        "id": "DIR-06",
+        "kind": "UNCERTAIN_OUTCOME",
+        "source_refs": [
+          "fixture/emitir_abono",
+          "fixture/propuesta.ordenes_abono"
+        ],
+        "statement": "emitir_abono mueve dinero y no dice qué hacer si el proveedor no confirma el resultado.",
+        "writer": "emitir_abono"
+      },
+      {
+        "id": "DIR-07",
+        "kind": "NO_COMPENSATION",
+        "source_refs": [
+          "fixture/emitir_abono",
+          "fixture/propuesta.ordenes_abono"
+        ],
+        "statement": "emitir_abono mueve dinero y no dice cómo corregir un movimiento ya realizado, incluso después del cierre.",
+        "writer": "emitir_abono"
+      },
+      {
+        "id": "DIR-08",
+        "kind": "INEXACT_AMOUNT",
+        "source_refs": [
+          "fixture/propuesta.ordenes_abono"
+        ],
+        "statement": "propuesta.ordenes_abono.importe guarda un importe en double precision, que redondea."
+      }
+    ],
+    "queries": [
+      {
+        "query": "saldo-pendiente-por-empleado",
+        "rows_can_repeat": [
+          "propuesta.descuentos",
+          "propuesta.solicitudes"
+        ],
+        "relations": [
+          "propuesta.solicitudes",
+          "propuesta.descuentos"
+        ]
+      }
+    ],
+    "consumers": [],
+    "effective_access": [],
+    "limitations": [
+      "Analiza la estructura entregada; no ejecuta la consulta ni el cambio.",
+      "Solo conoce los consumidores entregados. Los no revisados quedan como NOT_VERIFIED.",
+      "Un riesgo de repetición indica que puede ocurrir con esta estructura, no que ya ocurrió."
+    ],
+    "no_write": true,
+    "runtime_verified": false
+  }
+}

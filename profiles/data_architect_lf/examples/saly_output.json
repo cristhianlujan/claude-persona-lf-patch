@@ -1,0 +1,518 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "SALY",
+  "analysis_step": "A4",
+  "as_of": "2026-12-22",
+  "request_summary": "Permitir el reenvío de un abono sin respuesta y mostrar cuánto debe el empleado.",
+  "activation": {
+    "decision": "ACTIVATED",
+    "signals": [
+      "MONEY",
+      "INTEGRITY",
+      "METRIC"
+    ],
+    "reason": "El reenvío consume el mismo saldo y el total pendiente une adelantos con descuentos."
+  },
+  "affected_objects": [
+    {
+      "id": "T1",
+      "object": "propuesta.ordenes_abono",
+      "kind": "TABLE",
+      "one_row_is": "Un intento de abono de una solicitud",
+      "use": "WRITES",
+      "impact": "CHANGES",
+      "reason": "Cada reenvío agrega un intento.",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA"
+      ]
+    },
+    {
+      "id": "T2",
+      "object": "propuesta.descuentos",
+      "kind": "TABLE",
+      "one_row_is": "Un descuento de planilla de un empleado",
+      "use": "READS",
+      "impact": "UNCHANGED",
+      "reason": "Resta del saldo pendiente.",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA"
+      ]
+    }
+  ],
+  "measures": [
+    {
+      "id": "M1",
+      "name": "Saldo pendiente del empleado",
+      "counts": "Adelantos menos descuentos, aplicados primero a los más antiguos",
+      "excludes": "Abonos no acreditados",
+      "timezone": "America/Lima",
+      "state": "DEFINED",
+      "definition_refs": [
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-07"
+      ]
+    }
+  ],
+  "lens_review": [
+    {
+      "id": "L1",
+      "lens": "GRAIN",
+      "result": "RISK",
+      "reason": "Un empleado con varios adelantos y varios descuentos repite ambos al unirlos.",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA"
+      ]
+    },
+    {
+      "id": "L2",
+      "lens": "MISSING_ROWS",
+      "result": "NOT_VERIFIED",
+      "reason": "Falta saber si un descuento puede llegar sin adelanto asociado.",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA"
+      ]
+    },
+    {
+      "id": "L3",
+      "lens": "TIME",
+      "result": "NOT_VERIFIED",
+      "reason": "Falta fijar la hora de corte que decide a qué planilla entra un abono.",
+      "source_refs": []
+    },
+    {
+      "id": "L4",
+      "lens": "CONCURRENCY",
+      "result": "RISK",
+      "reason": "Dos reenvíos simultáneos leen el mismo saldo.",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA"
+      ]
+    },
+    {
+      "id": "L5",
+      "lens": "EXISTING_DATA",
+      "result": "NOT_APPLICABLE",
+      "reason": "Todavía no existen esas tablas en SALY.",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/TABLAS-SALY"
+      ]
+    },
+    {
+      "id": "L6",
+      "lens": "REVERSAL",
+      "result": "RISK",
+      "reason": "Un abono realizado no se deshace borrando la fila.",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA"
+      ]
+    },
+    {
+      "id": "L7",
+      "lens": "HISTORY",
+      "result": "RISK",
+      "reason": "Sin los datos del cálculo no se puede explicar un saldo pasado.",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-08"
+      ]
+    },
+    {
+      "id": "L8",
+      "lens": "HIDDEN_CONSUMER",
+      "result": "RISK",
+      "reason": "No se revisaron código, reportes ni analytics.",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA"
+      ]
+    },
+    {
+      "id": "L9",
+      "lens": "PERFORMANCE",
+      "result": "NOT_VERIFIED",
+      "reason": "Falta el volumen esperado en el día de corte.",
+      "source_refs": []
+    },
+    {
+      "id": "L10",
+      "lens": "EFFECTIVE_ACCESS",
+      "result": "NOT_APPLICABLE",
+      "reason": "No hay tabla real cuyo permiso leer.",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/TABLAS-SALY"
+      ]
+    },
+    {
+      "id": "L11",
+      "lens": "MONEY_FLOW",
+      "result": "RISK",
+      "reason": "El abono sale a un proveedor y puede quedar sin respuesta.",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-03"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "kind": "SHARED_BALANCE",
+      "lens": "CONCURRENCY",
+      "basis": "STRUCTURE",
+      "statement": "Dos órdenes simultáneas de la misma solicitud pueden usar el mismo saldo. Una clave única por intento evita la fila repetida, no el segundo pago.",
+      "example": "Quedan S/100 por abonar. Dos personas reenvían a la vez, ambas leen S/100 y salen S/200.",
+      "severity": "HIGH",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA",
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-02"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "PART",
+      "blocked_part": "El reenvío de abonos.",
+      "skill_finding_refs": [
+        "DIR-04",
+        "DIR-05"
+      ]
+    },
+    {
+      "id": "F2",
+      "kind": "UNCERTAIN_OUTCOME",
+      "lens": "MONEY_FLOW",
+      "basis": "STRUCTURE",
+      "statement": "La orden no tiene un estado para un abono de resultado incierto, así que un tiempo de espera agotado parece un rechazo.",
+      "example": "El banco procesa el abono y la respuesta se pierde. El sistema lo marca como fallido y ofrece enviarlo otra vez.",
+      "severity": "HIGH",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA",
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-03"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "PART",
+      "blocked_part": "El cambio de estado de la orden.",
+      "skill_finding_refs": [
+        "DIR-06"
+      ]
+    },
+    {
+      "id": "F3",
+      "kind": "NO_REVERSAL",
+      "lens": "REVERSAL",
+      "basis": "STRUCTURE",
+      "statement": "La estructura propuesta no guarda cómo corregir un abono ya realizado, en especial si la planilla ya cerró.",
+      "example": "Se abonan S/120 en lugar de S/100 y la planilla cierra esa noche. No hay dónde registrar los S/20 de más.",
+      "severity": "HIGH",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "PART",
+      "blocked_part": "La corrección de abonos.",
+      "skill_finding_refs": [
+        "DIR-07"
+      ]
+    },
+    {
+      "id": "F4",
+      "kind": "DOUBLE_COUNT",
+      "lens": "GRAIN",
+      "basis": "STRUCTURE",
+      "statement": "Unir solicitudes y descuentos por empleado multiplica los dos importes del saldo pendiente.",
+      "example": "Dos adelantos de S/100 y dos descuentos de S/50 muestran S/400 y S/200, en lugar de S/200 y S/100.",
+      "severity": "HIGH",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "PART",
+      "blocked_part": "La consulta del saldo pendiente.",
+      "skill_finding_refs": [
+        "DIR-01",
+        "DIR-02"
+      ]
+    },
+    {
+      "id": "F5",
+      "kind": "INEXACT_AMOUNT",
+      "lens": "GRAIN",
+      "basis": "STRUCTURE",
+      "statement": "El importe de la orden usa double precision y puede redondear céntimos.",
+      "example": "Tres importes de S/0.10 suman 0.30000000000000004 y la comparación con S/0.30 falla.",
+      "severity": "MEDIUM",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "PART",
+      "blocked_part": "La columna del importe.",
+      "skill_finding_refs": [
+        "DIR-08"
+      ]
+    },
+    {
+      "id": "F6",
+      "kind": "DATA_NOT_STORED",
+      "lens": "HISTORY",
+      "basis": "STRUCTURE",
+      "statement": "La estructura propuesta no guarda la evidencia con la que se calculó el disponible del adelanto.",
+      "example": "Un trabajador pregunta por qué ayer tenía S/300 y hoy S/180. Nadie puede repetir el cálculo.",
+      "severity": "MEDIUM",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA",
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-08"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "PART",
+      "blocked_part": "El cálculo del disponible.",
+      "skill_finding_refs": []
+    },
+    {
+      "id": "F7",
+      "kind": "UNVERIFIED",
+      "lens": "HIDDEN_CONSUMER",
+      "basis": "STRUCTURE",
+      "statement": "La estructura propuesta aún no tiene consumidores revisados en código, reportes, analytics ni base de datos.",
+      "example": "Un reporte de cierre suma abonos con otra regla y no coincide con el saldo.",
+      "severity": "LOW",
+      "owner": "PERFIL-DATA-ARCHITECT-LF",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA"
+      ],
+      "state": "OPEN",
+      "closing_refs": [],
+      "blocks": "NOTHING",
+      "blocked_part": "Ninguna",
+      "skill_finding_refs": [
+        "DIR-03"
+      ]
+    }
+  ],
+  "option_review": [],
+  "conditions": [
+    {
+      "id": "C1",
+      "kind": "INTEGRITY",
+      "statement": "Reservar el saldo de la solicitud y revalidar lo acreditado en la misma operación que crea la orden.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "finding_refs": [
+        "F1"
+      ],
+      "verification_signal": "Con S/100 pendientes, dos reenvíos simultáneos dejan una sola orden y un rechazo.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C2",
+      "kind": "INTEGRITY",
+      "statement": "Guardar el resultado incierto como estado propio y conservar la reserva hasta confirmarlo.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "finding_refs": [
+        "F2"
+      ],
+      "verification_signal": "Un proveedor sin respuesta deja la orden incierta y no permite otro envío.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C3",
+      "kind": "INTEGRITY",
+      "statement": "Corregir un abono con un movimiento nuevo que apunte al original, sin borrar ni editar. Si la planilla cerró, llevarlo a la siguiente.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "finding_refs": [
+        "F3"
+      ],
+      "verification_signal": "Tras corregir un abono de más, los dos movimientos existen y el saldo cuadra.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C4",
+      "kind": "METRIC",
+      "statement": "Sumar adelantos y descuentos por separado, y aplicar los descuentos a los adelantos más antiguos.",
+      "origin": "EXISTING_RULE",
+      "rule_refs": [
+        "fixtures/abono_saly/input.json#/facts/SALY-EJ-07"
+      ],
+      "finding_refs": [
+        "F4"
+      ],
+      "verification_signal": "20 adelantos de S/105.90 con un descuento de S/1800 dejan S/318 pendientes.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C5",
+      "kind": "INTEGRITY",
+      "statement": "Guardar los importes en un tipo decimal exacto y cuadrar cada día lo acreditado con el banco.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "finding_refs": [
+        "F5"
+      ],
+      "verification_signal": "La suma de órdenes acreditadas coincide al céntimo con el extracto.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    },
+    {
+      "id": "C6",
+      "kind": "INTEGRITY",
+      "statement": "Guardar junto al saldo la fecha, la configuración, los consumos y las reservas usados para calcularlo.",
+      "origin": "PROPOSED",
+      "rule_refs": [],
+      "finding_refs": [
+        "F6"
+      ],
+      "verification_signal": "Repetir el cálculo de ayer da el mismo saldo.",
+      "evidence_status": "NOT_VERIFIED",
+      "receipt_refs": []
+    }
+  ],
+  "contributions": [
+    {
+      "id": "K1",
+      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "topic": "Quién puede reenviar",
+      "fact": "Ninguna clave única ni reserva de la estructura propuesta frena a una misma persona que repite la orden.",
+      "source_refs": [
+        "fixtures/abono_saly/input.json#/facts/ESTRUCTURA"
+      ],
+      "skill_finding_refs": []
+    }
+  ],
+  "owner_questions": [],
+  "fronts": [],
+  "skill_runs": [
+    {
+      "skill_code": "DATA_IMPACT_REVIEW",
+      "receipt_ref": "fixtures/abono_saly/input.json#/skill_output",
+      "result_status": "REVIEW_READY_WITH_FINDINGS",
+      "used_for": "Comprobar el saldo, la escritura repetida, el resultado incierto y el total pendiente."
+    }
+  ],
+  "manual_review": [],
+  "disagreements": [],
+  "exclusions": [],
+  "evidence_map": [
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/facts/ESTRUCTURA",
+      "business": "SALY",
+      "revision": "caso sintético",
+      "state": "ESTRUCTURA",
+      "quote": "la escritura no reserva el saldo",
+      "supports": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5",
+        "F6",
+        "F7",
+        "K1"
+      ]
+    },
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-02",
+      "business": "SALY",
+      "revision": "8b114d9238ccdd0228a0a4939a45da282921419a59a865c6fec54c1737f39b2e",
+      "state": "CANDIDATA",
+      "quote": "revalidar el importe acumulado acreditado de todos los canales",
+      "supports": [
+        "F1",
+        "C1"
+      ]
+    },
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-03",
+      "business": "SALY",
+      "revision": "ec0f1d06ceacad492f2e8668d9755d291176a7cf61759b9ef67dff1b60b285df",
+      "state": "CANDIDATA",
+      "quote": "Un abono de resultado incierto permanece en proceso",
+      "supports": [
+        "F2",
+        "C2"
+      ]
+    },
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-07",
+      "business": "SALY",
+      "revision": "8ce89c9321cbf4ee64692a62075a12220273641ec0ea11fdfb665bfefcf1a0f6",
+      "state": "PUBLICADA",
+      "quote": "Aplicar primero a adelantos más antiguos",
+      "supports": [
+        "M1",
+        "C4"
+      ]
+    },
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/facts/SALY-EJ-08",
+      "business": "SALY",
+      "revision": "085feda3f4b313317f65d087b22079e45d1ad952a11a9b12ee31c78a4e37680d",
+      "state": "CANDIDATA",
+      "quote": "evidencia reconstruible de as_of",
+      "supports": [
+        "F6",
+        "C6"
+      ]
+    },
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/facts/TABLAS-SALY",
+      "business": "SALY",
+      "revision": "lectura 2026-12-22",
+      "state": "OBSERVADO",
+      "quote": "no existía en saly ninguna tabla de adelantos",
+      "supports": [
+        "L5",
+        "L10"
+      ]
+    },
+    {
+      "source_ref": "fixtures/abono_saly/input.json#/skill_output",
+      "business": "SALY",
+      "revision": "prueba local, no es una ejecución gobernada",
+      "state": "RECIBO",
+      "quote": "REVIEW_READY_WITH_FINDINGS",
+      "supports": [
+        "DIR-01",
+        "DIR-02",
+        "DIR-03",
+        "DIR-04",
+        "DIR-05",
+        "DIR-06",
+        "DIR-07",
+        "DIR-08"
+      ]
+    }
+  ],
+  "risks": [
+    "La estructura es sintética. Al construir la real hay que repetir la revisión.",
+    "SALY-EJ-02, SALY-EJ-03 y SALY-EJ-08 son candidatas: orientan las propuestas y no obligan."
+  ],
+  "handoffs": [
+    {
+      "to": "PERFIL-PROCESS-ARCHITECT-LF",
+      "needs": "Definir los estados de la solicitud mientras el abono está incierto y después del cierre."
+    },
+    {
+      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "needs": "Conservar F1 a F7. No programar el reenvío sin C1 y C2."
+    },
+    {
+      "to": "PERFIL-SECURITY-ARCHITECT-LF",
+      "needs": "Decidir quién puede reenviar y confirmar, con el dato K1."
+    },
+    {
+      "to": "PERFIL-QUALITY-PACK",
+      "needs": "Revisión por alguien distinto del productor."
+    }
+  ]
+}
