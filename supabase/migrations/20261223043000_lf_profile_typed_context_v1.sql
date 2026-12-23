@@ -235,7 +235,7 @@ DO $readback$
 BEGIN
   IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc
       WHERE oid='public.lf_profile_execution_channel_context_v1(text,jsonb,jsonb)'::regprocedure)
-      IS DISTINCT FROM 'c9734ffa65faa05d699e2c5416b4056ea88d761338774a484a4af053294c61ae'
+      IS DISTINCT FROM '9720c7388c950f6de12c4650be187d4c0b9e94a7b9b0f6febc2170e5b1017ad0'
   THEN RAISE EXCEPTION 'PROFILE_CONTEXT_SOURCE_READBACK_MISMATCH' USING HINT='Rollback and inspect deployed candidate bytes.'; END IF;
 END $readback$;
 COMMIT;
