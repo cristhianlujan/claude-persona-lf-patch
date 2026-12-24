@@ -272,7 +272,7 @@ En `plataforma`, `lf_ops` y `saly`, partir de `nucleo_reglas`, tomar la versión
 
 **Reparto de las 43 reglas FIJA (23/12/2026, aprobado por el dueño a las 14:46 Lima).** Clasificación de Claude por el texto completo de cada regla; ningún perfil la revisó. El detalle por regla está en [reglas internas y operación](consumo/reglas_internas_y_operacion.md).
 
-**Avance del grupo A (24/12/2026).** ①, ③ y ④ ya tenían control, comprobado en Supabase. ② faltaba: 2 de 38 perfiles cerraron con una operación hija abierta. `lf_d06_child_operations_closed_v1` registra el hecho y su salida, y retira las 3 hijas que quedaron abiertas ([guía §1.9.6](consumo/carril_harness.md)). Falta calificar, activar, publicar la regla y probarla en una ejecución real. El grupo C ya no se pide en perfiles y no se depreca.
+**Avance del grupo A (24/12/2026).** ①, ③ y ④ ya tenían control, comprobado en Supabase. ② faltaba: 2 de 38 perfiles cerraron con una operación hija abierta. `lf_d06_child_operations_closed_v1` registra el hecho y su salida, y retira las 3 hijas que quedaron abiertas ([guía §1.9.6](consumo/carril_harness.md)). Regla `ENF_PROFILE_CHILD_CLOSED` v1 vigente desde el 24/12 a las 06:58 Lima (#7404, #7408 e Issues #7409, #7412 y #7413). Sin hija abierta cerró 11/11 (`EXEC-PROFILE-GATE2-CD0FD4E430A6AB974C847992`). Con hija abierta: PENDIENTE_PRUEBA_2. Al publicarla, ningún perfil pudo iniciar de 06:58 a 07:05 Lima, corregido en #7416. El grupo C ya no se pide en perfiles y no se depreca.
 
 **Alcance.** Estas reglas dicen cómo se construye y se corre el Harness. No limitan lo que un negocio hace con sus usuarios: SALY puede pagar SMS, correo, pasarelas y dispersión, y puede entregar descargas en ZIP. Cada negocio tiene sus propias reglas en `saly` o `lf_ops`.
 

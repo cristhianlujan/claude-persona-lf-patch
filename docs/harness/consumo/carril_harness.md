@@ -821,7 +821,7 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 
 #### 1.9.6 Hecho calculado por el servidor: operación hija abierta
 
-**Para qué sirve.** Un perfil no se cierra mientras una operación que él abrió (crear o actualizar una skill, un perfil o una regla) siga en curso. La migración `lf_d06_child_operations_closed_v1` registra el hecho `child_operations_closed` y la salida en la misma ejecución. La migración no publica la regla. La revisión está calificada (#7404, con los 16 casos del PASE de #7359) y se activa por un Train aparte: hasta publicar `ENF_PROFILE_CHILD_CLOSED`, nada cambia. Una ejecución admitida antes conserva su paquete.
+**Para qué sirve.** Un perfil no se cierra mientras una operación que él abrió (crear o actualizar una skill, un perfil o una regla) siga en curso. La migración `lf_d06_child_operations_closed_v1` registra el hecho `child_operations_closed` y la salida en la misma ejecución. La regla `ENF_PROFILE_CHILD_CLOSED` v1 está publicada y vigente desde el 24/12/2026 a las 06:58 Lima (calificada en #7404, activada en #7408, Issues #7409, #7412 y #7413). Una ejecución admitida antes conserva su paquete y no la evalúa.
 
 `private.lf_profile_open_child_operations_v1(p_execution_id text) → jsonb` · Uso interno, sin permiso RPC. Lee solo tablas del servidor.
 
@@ -842,6 +842,10 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 **Reparar en la misma ejecución.** ① Leer `open_child_operations` en la respuesta o en el registro del trabajo. ② Terminar la hija, o abrir otra del mismo objetivo y terminarla. ③ Enviar un `LF_PROFILE_NATIVE_RESUME_REQUEST_V1` con el mismo `execution_id` y sin resultado ni evaluación: el Edge ve el paso 80 rechazado, responde `REPORT_OUTPUT_REQUIRED` y el ejecutor lo repite. Reclamar la orden D07 es opcional. Vencer su plazo no impide cerrar cuando la hija terminó.
 
 **Hija que ya no hace falta.** Si lleva 24 horas sin avance, el reintento la retira como `ABANDONED` con el motivo `PARENT_CLOSE_RETRIED_WITHOUT_CHILD_PROGRESS:<execution_id>`. El primer intento solo avisa. Una hija con avance reciente nunca se retira.
+
+**Si ningún perfil inicia después de publicar una regla.** La admisión guarda una copia de las reglas de cada etapa que tenga alguna exigible, unos 15 KB por etapa. La primera regla de una etapa nueva agranda esa copia. El 24/12/2026, de 06:58 a 07:05 Lima, superó el tope de 24.000 bytes de `private.lf_execution_pins_v1` y todo inicio falló con `23514`. #7416 subió el tope a 262.144. Después de publicar una regla, iniciar un perfil real enseguida.
+
+**Prueba real.** Sin hija: `EXEC-PROFILE-GATE2-CD0FD4E430A6AB974C847992` (Procesos), 11/11, con la regla evaluada en los pasos 70 y 80. Con hija abierta: PENDIENTE_PRUEBA_2.
 
 **Prueba.** `nucleo_ci/d06_child_operation_pg17.py`, con 16 casos en PostgreSQL 17 desechable. El contexto de etapa, el recibo terminal y el catálogo de familias son fixtures; admisión, plan, decisión, registrador, puente del paso 80, retiro y D07 son los reales. El reintento del Edge está en `profile_continuation_test.ts`.
 
