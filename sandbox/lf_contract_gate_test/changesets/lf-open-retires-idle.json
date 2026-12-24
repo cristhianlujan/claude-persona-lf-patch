@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-open-retires-idle",
+  "paths": {
+    "supabase/migrations/20261224143000_lf_open_retires_idle_same_target_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/open_retires_idle_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/skill_invoke_live_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-open-retires-idle.json": "CHANGESET_MANIFEST"
+  }
+}

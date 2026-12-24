@@ -849,6 +849,32 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 
 **Prueba.** `nucleo_ci/d06_child_operation_pg17.py`, con 16 casos en PostgreSQL 17 desechable. El contexto de etapa, el recibo terminal y el catálogo de familias son fixtures; admisión, plan, decisión, registrador, puente del paso 80, retiro y D07 son los reales. El reintento del Edge está en `profile_continuation_test.ts`.
 
+#### 1.9.7 Al abrir una operación se retiran las anteriores detenidas del mismo objetivo
+
+**Para qué sirve.** Evita que queden abiertos trabajos que ya se rehicieron. Al abrir una creación o actualización de skill o perfil, el servidor retira las anteriores de la misma operación y el mismo objetivo que llevan 24 horas sin avance, y devuelve qué le faltaba a cada una. No agrega validaciones ni pasos: si una no se puede retirar, queda abierta con un aviso y la apertura sigue. Migración `lf_open_retires_idle_same_target_v1`.
+
+**Cómo se consume.** No hay llamada nueva. `retired_on_open` viene en la respuesta de `public.lf_skill_invoke_v1` (también al repetir la misma solicitud) y en la de `public.fn_lf_operation_reserve_execution_v1`. `[]` significa que no se retiró nada.
+
+| Campo de cada elemento | Significado |
+|---|---|
+| `execution_id`, `operation_code`, `target_code`, `target_path`, `opened_at` | Operación retirada. |
+| `purpose` | Para qué se abrió, según su paso `change_scope`. `null` si no llegó a declararlo. |
+| `pr_number` | Último PR registrado, si lo hubo. |
+| `missing_steps` | Pasos obligatorios sin resultado limpio, en orden. |
+
+**Qué hacer con la lista.** Leer `purpose` y `pr_number`: si ese cambio todavía hace falta, incluirlo en la operación nueva. La retirada queda en `ABANDONED` con `abandoned_reason = REPLACED_ON_OPEN:<execution_id nuevo>`; no se borra nada.
+
+**Qué operaciones.** Es un dato: `plataforma.config_global`, ámbito `NUCLEO`, clave `OPERATION_REPLACES_IDLE_ON_OPEN`. `EJECUCION_PERFIL_LF` no está porque un perfil atiende pedidos distintos a la vez. La ruta `LF_SKILL_OPEN_SUCCESSOR_EXECUTION` queda fuera: cierra a su antecesora como `SUPERSEDED`.
+
+**Límites.** No reconoce un trabajo rehecho con otro nombre u otro objetivo. El objetivo es la skill o el perfil, no el archivo: dos cambios a archivos distintos de una misma skill cuentan como el mismo objetivo si el primero lleva 24 horas detenido.
+
+| Código de la migración | Acción |
+|---|---|
+| `OPEN_RETIRES_IDLE_PREIMAGE_DRIFT`, `OPEN_RETIRES_IDLE_ANCHOR_DRIFT`, `OPEN_RETIRES_IDLE_ACL_DRIFT` | Rehacer el cambio sobre el cuerpo o permiso vigente de la función indicada y repetir PG17. |
+| `IDLE_OPERATION_RETIRE_REJECTED` | La operación tuvo avance en las últimas 24 horas: dejar que termine y quitarla de la lista de la migración. |
+
+**Prueba.** `nucleo_ci/open_retires_idle_pg17.py`, con 12 casos en PostgreSQL 17 desechable sobre los cuerpos publicados de las tres funciones; tablas, skill y abridor son fixtures.
+
 ### 1.10 P5 — Agente externo como componente (P5a; diseño #6070, seguimiento #6079)
 
 **Estado y límite:** candidato sobre P4 publicado (#6066, Train R50174060858 COMPLETED). Una migración `20261217224241_lf_harness_agent_component_v1.sql`, sin tablas nuevas, sin activaciones de producción. P5a no modifica owner/claim, dispatch/tick, lease, receptores ni continuaciones vigentes. La habilitación de nuevos carriles, la entrega del siguiente paso y el recibo G05 de resultado corresponden a P5b–d.
