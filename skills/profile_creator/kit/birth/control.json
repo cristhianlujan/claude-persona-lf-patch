@@ -1,0 +1,42 @@
+{
+  "schema_version": "LF_BIRTH_CHECKLIST_V1",
+  "asset_type": "CONTROL",
+  "version": 1,
+  "rows": {
+    "from": "(select component_type, component_code, exists(select 1 from private.lf_component_activations_v1 x where x.component_type=r.component_type and x.component_code=r.component_code) as activo from private.lf_component_revisions_v1 r where component_type in (select t.component_type from private.lf_component_types_v1 t where t.execution_supported) group by 1,2) a",
+    "code": "a.component_code",
+    "where": "true",
+    "path": "null::text",
+    "columns": {
+      "type": "a.component_type"
+    }
+  },
+  "items": [
+    {
+      "id": "CONTRATO",
+      "title": "Contrato y consumidores declarados",
+      "requires": "Dice qué comprueba o produce y quién lo usa",
+      "source": "BASE",
+      "resolved_by": "Autor del control",
+      "sql": "exists(select 1 from private.lf_component_revisions_v1 r where r.component_type=a.component_type and r.component_code=a.component_code and jsonb_array_length(case when jsonb_typeof(r.contract->'consumers')='array' then r.contract->'consumers' else '[]' end)>0)"
+    },
+    {
+      "id": "ACTIVO",
+      "title": "Activado",
+      "requires": "Una versión calificada está activa. Si no, no decide nada",
+      "source": "BASE",
+      "resolved_by": "Calificar y activar",
+      "sql": "a.activo"
+    },
+    {
+      "id": "DOCUMENTADO",
+      "title": "Con ficha de consumo",
+      "requires": "Una guía de docs/harness/consumo lo nombra",
+      "source": "ARCHIVOS",
+      "resolved_by": "Autor del control",
+      "files": {
+        "mentioned_in": "docs/harness/consumo/*.md"
+      }
+    }
+  ]
+}

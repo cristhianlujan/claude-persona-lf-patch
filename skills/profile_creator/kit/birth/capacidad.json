@@ -1,0 +1,61 @@
+{
+  "schema_version": "LF_BIRTH_CHECKLIST_V1",
+  "asset_type": "CAPABILITY",
+  "version": 1,
+  "rows": {
+    "from": "public.lf_capability_registry a left join public.lf_capability_current c using(capability_code) left join public.lf_capability_version_registry v using(capability_code,version)",
+    "code": "a.capability_code",
+    "where": "a.status='ACTIVE'",
+    "path": "null::text",
+    "columns": {
+      "docs": "v.docs_ref",
+      "validator": "case when v.validator_ref like 'supabase://%' then to_jsonb(exists(select 1 from pg_proc p where p.proname=regexp_replace(v.validator_ref,'^.*[./]',''))) else to_jsonb(v.validator_ref) end"
+    }
+  },
+  "items": [
+    {
+      "id": "VERSION",
+      "title": "Versión vigente publicada",
+      "requires": "Tiene una versión vigente y liberada",
+      "source": "BASE",
+      "resolved_by": "Publicar la versión",
+      "sql": "v.release_state='RELEASED'"
+    },
+    {
+      "id": "CONTRATO",
+      "title": "Contrato y uso declarados",
+      "requires": "Su manifiesto dice qué ofrece y cómo se usa",
+      "source": "BASE",
+      "resolved_by": "Autor de la capacidad",
+      "sql": "coalesce(v.manifest->'contract','{}') not in ('{}','null') and coalesce(v.manifest->'usage','{}') not in ('{}','null')"
+    },
+    {
+      "id": "DOCUMENTADA",
+      "title": "Con guía",
+      "requires": "Su guía existe en el repositorio",
+      "source": "ARCHIVOS",
+      "resolved_by": "Autor de la capacidad",
+      "files": {
+        "ref": "docs"
+      }
+    },
+    {
+      "id": "VALIDADOR",
+      "title": "Con prueba o validador",
+      "requires": "El validador que declara existe en el repositorio o en la base",
+      "source": "ARCHIVOS",
+      "resolved_by": "Autor de la capacidad",
+      "files": {
+        "ref": "validator"
+      }
+    },
+    {
+      "id": "ENTRADA",
+      "title": "Entrada definida",
+      "requires": "Si exige control de entrada, dice cuál",
+      "source": "BASE",
+      "resolved_by": "Publicar la versión",
+      "sql": "not a.entry_guard_required or nullif(a.entry_guard_code,'') is not null"
+    }
+  ]
+}
