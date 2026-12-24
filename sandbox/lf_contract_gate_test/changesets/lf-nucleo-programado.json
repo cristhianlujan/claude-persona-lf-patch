@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-nucleo-programado",
+  "paths": {
+    "supabase/migrations/20261224013500_lf_nucleo_programado_v1.sql": "MIGRATION",
+    "supabase/tests/lf_nucleo_programado_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-nucleo-programado.json": "CHANGESET_MANIFEST"
+  }
+}
