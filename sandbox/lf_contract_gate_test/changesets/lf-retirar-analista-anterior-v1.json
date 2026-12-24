@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-retirar-analista-anterior-v1",
+  "paths": {
+    "skills/profile_creator/kit/retired_profiles.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-retirar-analista-anterior-v1.json": "CHANGESET_MANIFEST"
+  }
+}
