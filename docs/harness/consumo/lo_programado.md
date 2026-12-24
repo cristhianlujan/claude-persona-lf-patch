@@ -1,0 +1,77 @@
+# Lo programado · referencia de consumo
+
+- **Pieza:** registro de qué versión de cada regla está en uso, y lectura de lo que falta programar. Vive en el Núcleo de cada negocio (`lf_ops`, `saly` y `plataforma`).
+- **Versión del documento:** v1 · 24/12/2026.
+- **Para quién es:** el Analista, que arma el paquete para programar, y el proceso de publicación, que anota lo hecho.
+- **Definición:** una regla cuenta como programada cuando ya se usa en producción, no cuando el código está terminado.
+
+## Cómo se lee en dos pasos
+
+1. `nucleo_cola_trabajo_v2` dice qué reglas y lugares tienen algo pendiente.
+2. `nucleo_version_cambio_v1` dice qué cambió, solo para esas reglas.
+
+```sql
+-- Primera página de lo pendiente en SALY
+select * from saly.nucleo_cola_trabajo_v2(p_solo_pendientes => true, p_limite => 100);
+-- Página siguiente: el último nodo y la última regla recibidos
+select * from saly.nucleo_cola_trabajo_v2(p_solo_pendientes => true, p_limite => 100,
+  p_desde_nodo => '<nodo>', p_desde_regla => '<regla>');
+-- Qué cambió entre la versión en uso y la vigente. Si no hay versión en uso, NULL devuelve la regla completa
+select * from saly.nucleo_version_cambio_v1('SALY-TES-101', 1, 2);
+```
+
+## `nucleo_cola_trabajo_v2`
+
+Devuelve una sola fila por regla y lugar. Un lugar con hijos solo responde por las reglas `SOLO_AQUI`.
+
+| Parámetro | Por defecto | Qué hace |
+|---|---|---|
+| `p_nodo`, `p_regla` | Todos | Limita a un lugar o a una regla |
+| `p_entorno` | `PRODUCCION` | También acepta `PRUEBAS` |
+| `p_solo_pendientes` | `false` | Quita las filas `AL_DIA` |
+| `p_fecha` | Ahora | Estado a esa fecha |
+| `p_limite`, `p_desde_nodo`, `p_desde_regla` | Sin límite | Página. Los dos últimos van juntos |
+
+| `situacion` | Qué significa | Qué se hace |
+|---|---|---|
+| `SIN_COMPROBAR` | Nadie ha anotado nada en ese lugar. Puede estar hecha | Buscarla en el código antes de programar |
+| `NO_PROGRAMADA` | Se comprobó que no está, o se retiró | Programar la regla completa |
+| `DESACTUALIZADA` | Está en uso una versión anterior | Programar solo la diferencia |
+| `AL_DIA` | Lo que está en uso equivale a lo vigente | Nada |
+| `POR_RETIRAR` | La regla ya no aplica ahí, pero sigue en uso | Quitarla del código |
+
+`plazo` es `EN_PLAZO` o `DESFASADO` según `exigible_desde`. La versión 1 de la cola conserva sus columnas y usa el mismo cálculo.
+
+## `nucleo_version_cambio_v1`
+
+Compara título, descripción, condición, efecto y pruebas. Devuelve solo los campos distintos, con `antes` y `despues`. Un cambio de texto aparece aunque la fórmula sea igual.
+
+## `nucleo_implementacion_registrar_v1`
+
+Anota un hecho en uno o más lugares. Rechaza con todos los motivos juntos y no guarda nada.
+
+| Dato | Contenido |
+|---|---|
+| `p_regla`, `p_version` | Una versión publicada |
+| `nodos` | Lista de lugares |
+| `evento` | `PROGRAMADA` y `VUELTA_ATRAS`: la versión que queda en uso. `RETIRADA`: la que se quitó. `NO_PROGRAMADA`: la que se comprobó que no está |
+| `entorno` | `PRODUCCION` o `PRUEBAS` |
+| `revision` | Commit completo |
+| `evidencia_ref` | El despliegue o la comprobación. Uno por hecho: repetirlo no duplica, y no sirve para otro hecho |
+| `ocurrido_en` | Cuándo ocurrió. Un aviso que llega tarde no pisa a uno posterior |
+
+**Permiso:** hoy solo la ejecuta el dueño de la base. El proceso de publicación todavía no tiene acceso; se define con Seguridad.
+
+## Crecimiento
+
+El historial solo crece y no se modifica. La lectura toma el último hecho de cada regla y lugar con el índice `nucleo_implementaciones_ultimo`, sin recorrer el historial.
+
+| Medición en PostgreSQL 17 local | Resultado |
+|---|---|
+| Lista completa de LF, 7.107 filas, sin historial | 215 ms |
+| Página de 100 filas de LF | 21 ms |
+| Un lugar con 200 mil hechos | 5 ms |
+
+## Prueba
+
+`supabase/tests/lf_nucleo_programado_pg17.sql`: 20 casos por negocio, dentro de `run_pg17.py`.

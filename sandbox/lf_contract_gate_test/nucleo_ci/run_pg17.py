@@ -2304,6 +2304,13 @@ INSERT INTO transversal.decision_log VALUES
                 print(probe.stdout + probe.stderr, flush=True)
                 if probe.returncode or "MO PASS" not in probe.stderr:
                     raise RuntimeError("NUCLEO_MODULOS_PG17: corregir el caso indicado y repetir la prueba")
+            if path.name.endswith("_lf_nucleo_programado_v1.sql"):
+                source = (ROOT / "supabase/tests/lf_nucleo_programado_pg17.sql").read_text(encoding="utf-8")
+                for schema in ("lf_ops", "saly", "plataforma"):
+                    probe = psql(name, source.replace("@SCHEMA@", schema), check=False)
+                    print(probe.stderr, flush=True)
+                    if probe.returncode or probe.stderr.count("PG_OK " + schema + " ") != 20:
+                        raise RuntimeError("NUCLEO_PROGRAMADO_PG17 " + schema + ": corregir el caso indicado y repetir la prueba")
             if r2_business or r2_event:
                 legacy = (ROOT / "supabase/tests/lf_nucleo_rules_oidc_pg17.sql").read_text()
                 old = psql(name, legacy.replace("BEGIN;", "BEGIN;\n" + r_p2_signed_fixture(), 1))
