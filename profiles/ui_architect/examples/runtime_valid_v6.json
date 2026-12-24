@@ -264,7 +264,32 @@
         "reason": "secondary reassurance"
       }
     ],
-    "states": [{"component_id":"brand_header_minimal","state":"informational"},{"component_id":"orientation_intro_block","state":"informational_support"},{"component_id":"guided_route_map","state":"active_step=enabled_high_contrast"},{"component_id":"guided_route_map","state":"secondary_steps=low_contrast_informational"},{"component_id":"guided_route_map","state":"primary_cta=enabled"},{"component_id":"support_principles_strip","state":"secondary_information"}],
+    "states": [
+      {
+        "component_id": "brand_header_minimal",
+        "state": "informational"
+      },
+      {
+        "component_id": "orientation_intro_block",
+        "state": "informational_support"
+      },
+      {
+        "component_id": "guided_route_map",
+        "state": "active_step=enabled_high_contrast"
+      },
+      {
+        "component_id": "guided_route_map",
+        "state": "secondary_steps=low_contrast_informational"
+      },
+      {
+        "component_id": "guided_route_map",
+        "state": "primary_cta=enabled"
+      },
+      {
+        "component_id": "support_principles_strip",
+        "state": "secondary_information"
+      }
+    ],
     "state_map": {
       "primary_cta": {
         "state": "enabled",
@@ -749,5 +774,15 @@
     "next_worker": "QUALITY_PACK",
     "transfer_mode": "GOVERNED_VALIDATION_ONLY"
   },
-  "self_verdict": "PASS_TO_QUALITY_PACK_CANDIDATE"
+  "self_verdict": "PASS_TO_QUALITY_PACK_CANDIDATE",
+  "dimension_answers": [
+    {
+      "dimension": "PUESTA_EN_MARCHA",
+      "answer": "NO_APLICA",
+      "detail": "El caso del ejemplo no activa ni cambia algo que ya esté en uso.",
+      "source_refs": [],
+      "defined_by": [],
+      "blocks": []
+    }
+  ]
 }

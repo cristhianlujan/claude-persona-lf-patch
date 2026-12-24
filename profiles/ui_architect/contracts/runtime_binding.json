@@ -64,7 +64,8 @@
       "deliverable_created": "HYBRID",
       "score": "HYBRID",
       "handoff_to_next": "HYBRID",
-      "self_verdict": "HYBRID"
+      "self_verdict": "HYBRID",
+      "dimension_answers": "SEMANTIC"
     },
     "deterministic_materialization": {},
     "generation_limits": {}
@@ -86,7 +87,8 @@
       "deliverable_created.component_tree[].role",
       "deliverable_created.component_tree[].content.brand_label",
       "deliverable_created.component_tree[].content.label",
-      "deliverable_created.density_rules[]"
+      "deliverable_created.density_rules[]",
+      "dimension_answers[].detail"
     ],
     "case_duplicate_ids": [],
     "unknown_root_key": true,
