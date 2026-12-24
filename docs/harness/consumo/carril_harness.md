@@ -817,6 +817,32 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 
 **Prueba.** `nucleo_ci/d06_required_skill_pg17.py`, con once casos en PostgreSQL 17 desechable. El contexto de etapa y los vecinos del puente ajenos a la regla son fixtures; admisión, plan, decisión, registrador, puente, conciliación de la skill y D07 son los reales.
 
+#### 1.9.6 Hecho calculado por el servidor: operación hija abierta
+
+**Para qué sirve.** Un perfil no se cierra mientras una operación que él abrió (crear o actualizar una skill, un perfil o una regla) siga en curso. La migración `lf_d06_child_operations_closed_v1` registra el hecho `child_operations_closed` y la salida en la misma ejecución. La migración no publica la regla: hasta calificar, activar y publicar `ENF_PROFILE_CHILD_CLOSED`, nada cambia. Una ejecución admitida antes conserva su paquete.
+
+`private.lf_profile_open_child_operations_v1(p_execution_id text) → jsonb` · Uso interno, sin permiso RPC. Lee solo tablas del servidor.
+
+| Resultado | Significado |
+|---|---|
+| `[]` | Se puede cerrar: no abrió hijas, terminaron, o cada una fue reemplazada por otra posterior de la misma operación y objetivo que terminó en `COMPLETED` o `CONTROLLED_READ_ONLY_PASS`. |
+| Lista con `execution_id`, `operation_code` y `target_code` | Hijas que siguen `IN_PROGRESS`. |
+| `null` | La ejecución no existe. Se informa `TESTING_OBLIGATIONS_LIVE_UNAVAILABLE`, nunca un PASS. |
+
+**Dónde decide.** Solo en `report_output` (80). La etapa E6 también contiene `semantic_judge` (70), pero allí la función devuelve `[]`: las hijas que cambian una regla necesitan el paso 70 limpio para terminar.
+
+| Código | Acción |
+|---|---|
+| `DEPENDENCIES_CHILD_OPERATION_OPEN` | Terminar cada operación de `open_child_operations`, o reemplazarla, y continuar la misma ejecución. |
+| `CHILD_OPERATION_PREIMAGE_DRIFT`, `CHILD_OPERATION_ANCHOR_DRIFT`, `CHILD_OPERATION_ACL_DRIFT` | Rehacer el cambio sobre el cuerpo o permiso vigente de la función indicada y repetir PG17. |
+| `CHILD_OPERATION_RETIRE_REJECTED` | La hija tuvo avance en las últimas 24 horas: dejar que termine y quitarla de la lista de la migración. |
+
+**Reparar en la misma ejecución.** ① Leer `open_child_operations` en la respuesta o en el registro del trabajo. ② Terminar la hija, o abrir otra del mismo objetivo y terminarla. ③ Enviar un `LF_PROFILE_NATIVE_RESUME_REQUEST_V1` con el mismo `execution_id` y sin resultado ni evaluación: el Edge ve el paso 80 rechazado, responde `REPORT_OUTPUT_REQUIRED` y el ejecutor lo repite. Reclamar la orden D07 es opcional. Vencer su plazo no impide cerrar cuando la hija terminó.
+
+**Hija que ya no hace falta.** Si lleva 24 horas sin avance, el reintento la retira como `ABANDONED` con el motivo `PARENT_CLOSE_RETRIED_WITHOUT_CHILD_PROGRESS:<execution_id>`. El primer intento solo avisa. Una hija con avance reciente nunca se retira.
+
+**Prueba.** `nucleo_ci/d06_child_operation_pg17.py`, con 16 casos en PostgreSQL 17 desechable. El contexto de etapa, el recibo terminal y el catálogo de familias son fixtures; admisión, plan, decisión, registrador, puente del paso 80, retiro y D07 son los reales. El reintento del Edge está en `profile_continuation_test.ts`.
+
 ### 1.10 P5 — Agente externo como componente (P5a; diseño #6070, seguimiento #6079)
 
 **Estado y límite:** candidato sobre P4 publicado (#6066, Train R50174060858 COMPLETED). Una migración `20261217224241_lf_harness_agent_component_v1.sql`, sin tablas nuevas, sin activaciones de producción. P5a no modifica owner/claim, dispatch/tick, lease, receptores ni continuaciones vigentes. La habilitación de nuevos carriles, la entrega del siguiente paso y el recibo G05 de resultado corresponden a P5b–d.

@@ -517,6 +517,24 @@ Deno.test("continuation: post-model 10/11 goes to report, never reruns semantic 
   eq(body.result.next_step,"report_output");
   eq(n.urls.some(u=>u.includes("/lf_record_profile_execution_step_v1")),false);
 });
+Deno.test("continuation: blocked or returned step80 retries report on the SAME RUN",async()=>{
+  for(const [semantic,report,phase] of [
+    ["STEP_PASS_WITH_EVIDENCE","BLOCKED_STEP_NOT_CLEAN","REPORT_OUTPUT_REQUIRED"],
+    ["STEP_PASS_WITH_EVIDENCE","RETURN_TO_ROUTER","REPORT_OUTPUT_REQUIRED"],
+    ["BLOCKED_STEP_NOT_CLEAN","BLOCKED_STEP_NOT_CLEAN",undefined],
+    ["STEP_PASS_WITH_EVIDENCE","STEP_PASS_WITH_EVIDENCE",undefined],
+  ]){
+    const n=postModelNetwork([...cleanRows(),{step_id:"semantic_judge",status:semantic!},{step_id:"report_output",status:report!}],
+      semantic==="STEP_PASS_WITH_EVIDENCE"?10:9);
+    const out=await handleProfileContinuation(PROFILE_CONTINUE_ACTION,{
+      execution_id:id,source_revision:sha,source_digest:digest,
+    },config,n.fetchFn,sha);
+    const body=await out.json();
+    eq(out.status,phase?200:409);eq(body.phase,phase);
+    if(phase)eq(body.result.next_step,"report_output");
+    else eq(body.code,"PROFILE_POST_MODEL_STEPS_NOT_CLEAN");
+  }
+});
 Deno.test("continuation: blocked or returned step70 retries SAME RUN without bypassing predecessors",async()=>{
   for(const retryStatus of ["BLOCKED_STEP_NOT_CLEAN","RETURN_TO_ROUTER"]){
     const n=postModelNetwork([...cleanRows(),{step_id:"semantic_judge",status:retryStatus}],9);
