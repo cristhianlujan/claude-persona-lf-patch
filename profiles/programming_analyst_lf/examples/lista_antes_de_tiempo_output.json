@@ -293,5 +293,15 @@
   ],
   "disagreements": [],
   "exclusions": [],
-  "weakest_point": "No se leyó la pantalla que muestra la renovación."
+  "weakest_point": "No se leyó la pantalla que muestra la renovación.",
+  "dimension_answers": [
+    {
+      "dimension": "PUESTA_EN_MARCHA",
+      "answer": "NO_APLICA",
+      "detail": "El caso del ejemplo no activa ni cambia algo que ya esté en uso.",
+      "source_refs": [],
+      "defined_by": [],
+      "blocks": []
+    }
+  ]
 }
