@@ -3231,6 +3231,22 @@ def read_ancestry(receiver,old):
         raise
 
 
+def recovery_rows(receiver,endpoint,key):
+    """Read paginated recovery evidence once, preserving GitHub order."""
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    pages=receiver.gh(endpoint,"--paginate","--slurp")
+    require(isinstance(pages,list) and bool(pages),code)
+    rows=[x for page in pages for x in page[key]]
+    helper=Path(__file__).resolve().parents[2]/"transversal_assets/validation_report/validation_report.py"
+    report=runpy.run_path(str(helper))["ValidationReport"](name="recovery-pages")
+    report.check("total",all(page.get("total_count")==len(rows) for page in pages),code,
+                 {"action":"Read every page of the same endpoint and compare the total."})
+    report.check("identity",len({x["id"] for x in rows})==len(rows),code,
+                 {"action":"Resolve duplicate IDs across pages before reusing the archive."})
+    report.raise_if_failed()
+    return rows
+
+
 def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correction=None,config_correction=None):
     """Read all prior eligible native/PASE archives for this exact mandate."""
     import urllib.parse
@@ -3241,15 +3257,8 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
     require(str(current.get("id"))==receiver.run and current.get("head_sha")==receiver.head
             and current.get("event")=="pull_request" and current.get("head_branch")==receiver.branch
             and current.get("run_attempt")==1 and recovery_channel(current) is not None,code)
-    def all_rows(endpoint,key):
-        pages=receiver.gh(endpoint,"--paginate","--slurp")
-        require(isinstance(pages,list) and bool(pages),code)
-        rows=[x for page in pages for x in page[key]]
-        require(all(page.get("total_count")==len(rows) for page in pages)
-                and len({x["id"] for x in rows})==len(rows),code)
-        return rows
     q=urllib.parse.urlencode({"branch":receiver.branch,"event":"pull_request","per_page":100})
-    runs=all_rows(f"{root}/runs?{q}","workflow_runs")
+    runs=recovery_rows(receiver,f"{root}/runs?{q}","workflow_runs")
     pr=receiver.gh(f"repos/{receiver.repo}/pulls/{receiver.pr_number}")
     require(pr.get("number")==receiver.pr_number and isinstance(pr.get("created_at"),str),code)
     older=sorted((r for r in prior_runs_of_current_pr(runs,pr["created_at"],receiver.run)
@@ -3273,7 +3282,7 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
         # Inspect status only until terminal. A skipped opposite channel has
         # no carrier; it must not wait on unrelated jobs in the same workflow.
         while True:
-            jobs=all_rows(f"{root}/runs/{run['id']}/attempts/1/jobs?per_page=100","jobs")
+            jobs=recovery_rows(receiver,f"{root}/runs/{run['id']}/attempts/1/jobs?per_page=100","jobs")
             if channel=="native" and any(j.get("name")=="LF Harness isolated active native issue receiver"
                     and j.get("conclusion")=="skipped" for j in jobs):
                 break
@@ -3304,7 +3313,7 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
         # Keep this historical frame stable. read_ancestry now validates the
         # full contract inside its checkpoint boundary before returning.
         compare=read_ancestry(receiver,old)
-        artifacts=all_rows(f"{root}/runs/{run['id']}/artifacts?per_page=100","artifacts")
+        artifacts=recovery_rows(receiver,f"{root}/runs/{run['id']}/artifacts?per_page=100","artifacts")
         found=[a for a in artifacts if a.get("name")=="lf-native-issue-receiver-receipt"]
         if not found:
             # Only a positive, exact pre-admission failure proof can explain
@@ -3427,18 +3436,11 @@ def read_program_predecessor(receiver,program,mandate,predecessor,*,include_rece
     source=receiver.gh(f"{root}/runs/{run_id}")
     require(str(source.get("id"))==run_id and source.get("status")=="completed"
             and source.get("conclusion")=="success" and recovery_channel(source) is not None,code)
-    def rows(endpoint,key):
-        pages=receiver.gh(endpoint,"--paginate","--slurp")
-        require(isinstance(pages,list) and bool(pages),code)
-        out=[x for page in pages for x in page[key]]
-        require(all(page.get("total_count")==len(out) for page in pages)
-                and len({x["id"] for x in out})==len(out),code)
-        return out
-    jobs=recovery_job(rows(f"{root}/runs/{run_id}/attempts/1/jobs?per_page=100","jobs"),recovery_channel(source))
+    jobs=recovery_job(recovery_rows(receiver,f"{root}/runs/{run_id}/attempts/1/jobs?per_page=100","jobs"),recovery_channel(source))
     require(len(jobs)==1 and jobs[0].get("status")=="completed"
             and jobs[0].get("conclusion")=="success" and str(jobs[0].get("run_id"))==run_id
             and jobs[0].get("head_sha")==source.get("head_sha"),code)
-    found=[a for a in rows(f"{root}/runs/{run_id}/artifacts?per_page=100","artifacts")
+    found=[a for a in recovery_rows(receiver,f"{root}/runs/{run_id}/artifacts?per_page=100","artifacts")
            if a.get("name")=="lf-native-issue-receiver-receipt"]
     require(len(found)==1 and type(found[0].get("id")) is int,code)
     downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
