@@ -141,7 +141,11 @@ La evidencia que el servidor reúne al ejecutar no es tamaño del perfil: crece 
 - El motor no decide el contenido profesional: eso llega en la definición.
 - La creación oficial conserva sus pasos gobernados y la formalización en base de datos. Unirlos a este motor es R07 del [plan](../PLAN_MAESTRO.md).
 - El Actualizador publica un perfil solo si la medición muestra un hueco. Un `--patch` sobre un perfil que ya está al día queda preparado, pero el Actualizador no lo acepta sin ese motivo.
-- Los perfiles con creación integral necesitan renovar su formalización después de actualizarse.
+- Los perfiles con creación integral necesitan renovar su formalización después de actualizarse. Desde la fusión hasta el último paso quedan **sin poder ejecutarse** (`PROFILE_INTEGRAL_FORMALIZATION_NOT_CURRENT`), unos 20 minutos si todo va seguido.
+  1. Antes de actualizar: que nadie los tenga en uso y que el dueño haya aprobado renovarlos.
+  2. Cerrar la actualización. Si cambió `SKILL.md`, publicar primero su ficha de búsqueda.
+  3. Cuatro migraciones por el Merge Train, en orden: decisión del dueño, calificación, evidencia y formalización. Las tres últimas las genera `scripts/lf_profile_renewal.py`; la de evidencia incluye la suite adversarial sobre la versión fusionada.
+  4. Terminar solo cuando `lf_profile_execution_source_eligibility_v1` responda `PROFILE_EXECUTION_SOURCE_READY`. Ejemplo: Datos, #7240, #7241, #7242 y #7247.
 - El recorrido se ejecuta cuando se pide; no hay una tarea programada.
 
 ## 5. Historial
