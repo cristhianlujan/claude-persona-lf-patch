@@ -20,7 +20,7 @@ class AnalysisPackage(unittest.TestCase):
         self.assertEqual(M["internal_step_count"], len(M["steps"]))
 
     def test_referenced_files_exist(self):
-        for path in [s["entrypoint"] for s in M["steps"] if s.get("entrypoint")] + [M["external_validator"], *M["kept_as_background"]]:
+        for path in [s["entrypoint"] for s in M["steps"] if s.get("entrypoint")] + [M["external_validator"], M["judge"], *M["kept_as_background"]]:
             self.assertTrue((P / path).exists(), path)
         self.assertTrue((REPO / M["programming_side"]["procedure_source"]).is_file())
 
