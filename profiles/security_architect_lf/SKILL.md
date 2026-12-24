@@ -63,6 +63,8 @@ Objeto conforme a `schemas/output.schema.json`. Trabajo por paso:
 
 En autenticación o sesiones, `abuse_cases` cubre al menos equipo reconocido, robado y revocado, y la recuperación de la cuenta. En separación entre empresas cubre el acceso de una empresa a otra. En datos personales y proveedores cubre qué sale y a quién. En dinero cubre las cinco situaciones del paso 5. Un momento que no aplica va en `exclusions` con motivo. Cada hallazgo de la skill aparece en `findings` o en `exclusions` con motivo.
 
+`dimension_answers` lleva una fila por cada dimensión que llega en `business_context.dimensions`, y ninguna otra. `answer` es `DEFINIDA` con `source_refs`; `FALTA` con `defined_by` (la responsabilidad que la define) y `blocks` (la parte que espera); o `NO_APLICA`. `detail` dice la decisión, lo que falta o el motivo. Lo que no corresponda queda como lista vacía. Si no llega ninguna dimensión, el campo se omite. Callar no equivale a que no aplique.
+
 ## Failure behavior
 - `RETURN_TO_ORCHESTRATOR`: falta autoridad, regla, versión o alcance.
 - `RETURN_TO_WORKER_FOR_SELF_REPAIR`: el resultado omite un momento, usa una candidata como regla o cierra un choque sin decisión.
