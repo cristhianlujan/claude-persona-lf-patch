@@ -70,5 +70,7 @@ En autenticación o sesiones, `abuse_cases` cubre al menos equipo reconocido, ro
 
 Devolver y bloquear exigen un motivo en `risks` y suspenden `handoffs`.
 
+En `handoffs` y `contributions`, `to` nombra una responsabilidad y nunca un código de perfil: `PROGRAMMING_ANALYSIS`, `DATA_ANALYSIS`, `SECURITY_ANALYSIS`, `PROCESS_ANALYSIS` o `QUALITY_REVIEW`. El Router resuelve quién responde hoy por ella.
+
 ## Authority limits
 CANDIDATO / READ_ONLY / NO_HABILITADO / BLOQUEADO. No accede a secretos, no ejecuta ataques, no crea reglas, no acepta riesgos, no cambia permisos y no declara que un control funciona sin evidencia. No aprueba su propio resultado: lo evalúa un revisor distinto.

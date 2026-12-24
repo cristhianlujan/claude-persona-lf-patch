@@ -103,5 +103,41 @@
         }
       }
     ]
+  },
+  "execution_partition": {
+    "schema": "LF_PROFILE_EXECUTION_PARTITION_V1",
+    "field_classes": {
+      "status": "HYBRID",
+      "business": "HYBRID",
+      "analysis_step": "HYBRID",
+      "as_of": "HYBRID",
+      "request_summary": "HYBRID",
+      "activation": "HYBRID",
+      "assets": "HYBRID",
+      "accesses": "HYBRID",
+      "abuse_cases": "HYBRID",
+      "controls": "HYBRID",
+      "audit_events": "HYBRID",
+      "findings": "HYBRID",
+      "option_review": "HYBRID",
+      "owner_questions": "HYBRID",
+      "fronts": "HYBRID",
+      "skill_runs": "HYBRID",
+      "manual_review": "HYBRID",
+      "disagreements": "HYBRID",
+      "exclusions": "HYBRID",
+      "evidence_map": "HYBRID",
+      "risks": "HYBRID",
+      "handoffs": "HYBRID"
+    },
+    "deterministic_materialization": {},
+    "generation_limits": {}
+  },
+  "execution_budget": {
+    "resource_class": "STANDARD",
+    "max_prompt_tokens": 16384,
+    "max_output_tokens": 8192,
+    "min_available_memory_mb": 1024,
+    "max_swap_used_pct": 80
   }
 }
