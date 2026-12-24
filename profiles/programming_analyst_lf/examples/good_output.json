@@ -1,0 +1,307 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "LF",
+  "evidence_map": [
+    {
+      "source_ref": "demo://herramientas/regla/1",
+      "business": "LF",
+      "state": "VIGENTE",
+      "quote": "Solo renueva la persona que tiene el préstamo a su nombre.",
+      "supports": [
+        "D1",
+        "R1"
+      ]
+    },
+    {
+      "source_ref": "demo://herramientas/regla/2",
+      "business": "LF",
+      "state": "VIGENTE",
+      "quote": "Una herramienta reservada por otra persona no se renueva.",
+      "supports": [
+        "R2"
+      ]
+    },
+    {
+      "source_ref": "demo://herramientas/regla/3",
+      "business": "LF",
+      "state": "CANDIDATA",
+      "quote": "Se permitirían hasta tres renovaciones.",
+      "supports": [
+        "D2"
+      ]
+    },
+    {
+      "source_ref": "demo://herramientas/codigo/prestamos",
+      "business": "LF",
+      "state": "CODIGO",
+      "quote": "renovar(prestamo) suma 7 días a la fecha de devolución",
+      "supports": [
+        "F3",
+        "R3"
+      ]
+    },
+    {
+      "source_ref": "demo://herramientas/datos/1",
+      "business": "LF",
+      "state": "RECIBO",
+      "quote": "La lista diaria de devoluciones se arma con la fecha guardada la noche anterior.",
+      "supports": [
+        "F1",
+        "R3"
+      ]
+    },
+    {
+      "source_ref": "demo://herramientas/acceso/1",
+      "business": "LF",
+      "state": "RECIBO",
+      "quote": "El número de préstamo es correlativo y se puede adivinar.",
+      "supports": [
+        "F2",
+        "R1"
+      ]
+    }
+  ],
+  "missing_inputs": [],
+  "risks": [
+    "La pantalla de renovación no se pudo leer: puede haber otra copia del cálculo de la fecha."
+  ],
+  "handoffs": [],
+  "as_of": "2026-12-23",
+  "reading": {
+    "goal": "Permitir que una persona renueve por la web el préstamo de una herramienta.",
+    "in_scope": [
+      "Renovar un préstamo abierto"
+    ],
+    "out_of_scope": [
+      "Cobro por atraso"
+    ]
+  },
+  "subject": {
+    "intent": "CHANGE",
+    "match": "RESOLVED",
+    "reason": "El código leído ya tiene la función renovar."
+  },
+  "depth": {
+    "level": "L2",
+    "reason": "Cambia una fecha que otras personas usan y expone un acceso."
+  },
+  "specialists": [
+    {
+      "responsibility": "DATA_ANALYSIS",
+      "state": "RECEIVED",
+      "reason": "La fecha alimenta otra lista.",
+      "kept_findings": [
+        "F1"
+      ]
+    },
+    {
+      "responsibility": "SECURITY_ANALYSIS",
+      "state": "RECEIVED",
+      "reason": "La renovación se abre a internet.",
+      "kept_findings": [
+        "F2"
+      ]
+    }
+  ],
+  "module_proposals": [],
+  "findings": [
+    {
+      "id": "F1",
+      "claim": "HECHO",
+      "statement": "Una renovación hecha de noche no se ve en la lista de devoluciones del día siguiente.",
+      "who_notices": "Quien atiende el mostrador reclama una herramienta ya renovada.",
+      "materiality": "HIGH",
+      "source_refs": [
+        "demo://herramientas/datos/1"
+      ]
+    },
+    {
+      "id": "F2",
+      "claim": "HECHO",
+      "statement": "Con solo el número se podría renovar el préstamo de otra persona.",
+      "who_notices": "La persona que esperaba la herramienta.",
+      "materiality": "HIGH",
+      "source_refs": [
+        "demo://herramientas/acceso/1"
+      ]
+    },
+    {
+      "id": "F3",
+      "claim": "HECHO",
+      "statement": "La función actual suma siete días sin límite de veces.",
+      "who_notices": "Las personas en lista de espera.",
+      "materiality": "MEDIUM",
+      "source_refs": [
+        "demo://herramientas/codigo/prestamos"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "question": "¿Puede renovar un familiar?",
+      "decided_by": "ANALYST",
+      "options": [
+        {
+          "id": "A",
+          "summary": "Solo el titular",
+          "gives_up": "Comodidad para la familia"
+        },
+        {
+          "id": "B",
+          "summary": "Titular y familiares",
+          "gives_up": "Saber quién responde por la herramienta"
+        }
+      ],
+      "recommended": "A",
+      "reason": "Una regla vigente ya contesta esta situación exacta.",
+      "fails_when": "El titular está enfermo y no puede entrar.",
+      "would_change_if": "Se publica una regla que permita autorizar a otra persona.",
+      "source_refs": [
+        "demo://herramientas/regla/1"
+      ]
+    },
+    {
+      "id": "D2",
+      "question": "¿Cuántas veces se puede renovar?",
+      "decided_by": "OWNER",
+      "options": [
+        {
+          "id": "A",
+          "summary": "Una vez",
+          "gives_up": "Trabajos largos"
+        },
+        {
+          "id": "B",
+          "summary": "Tres veces",
+          "gives_up": "Rotación de las herramientas"
+        }
+      ],
+      "recommended": "A",
+      "reason": "Protege a quien espera y es fácil de ampliar después.",
+      "fails_when": "Una obra dura más de dos semanas.",
+      "would_change_if": "Casi nadie espera herramientas.",
+      "source_refs": [
+        "demo://herramientas/regla/3"
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "claim": "HECHO",
+      "owner_module": "PRESTAMOS_EJEMPLO",
+      "outcome": "Solo el titular con sesión abierta renueva su préstamo.",
+      "source_refs": [
+        "demo://herramientas/regla/1",
+        "demo://herramientas/acceso/1"
+      ],
+      "finding_refs": [
+        "F2"
+      ],
+      "decision_refs": [
+        "D1"
+      ],
+      "normal_case": "Ana entra y renueva su taladro.",
+      "limit_case": "Ana tiene dos préstamos y renueva solo uno.",
+      "reject_case": "Luis usa el número de Ana y recibe un rechazo sin datos de ella.",
+      "must_not_assume": "Que conocer el número demuestra quién es la persona."
+    },
+    {
+      "id": "R2",
+      "claim": "DECISION_PENDIENTE",
+      "owner_module": "PRESTAMOS_EJEMPLO",
+      "outcome": "La renovación respeta el máximo de veces y la reserva de otra persona.",
+      "source_refs": [
+        "demo://herramientas/regla/2"
+      ],
+      "finding_refs": [
+        "F3"
+      ],
+      "decision_refs": [
+        "D2"
+      ],
+      "normal_case": "Sin reservas y dentro del máximo, se renueva.",
+      "limit_case": "En la última renovación permitida se avisa que no habrá otra.",
+      "reject_case": "Con una reserva de otra persona, se rechaza y se explica.",
+      "must_not_assume": "Que la regla candidata de tres veces ya está aprobada."
+    },
+    {
+      "id": "R3",
+      "claim": "HECHO",
+      "owner_module": "PRESTAMOS_EJEMPLO",
+      "outcome": "La lista de devoluciones muestra la fecha renovada.",
+      "source_refs": [
+        "demo://herramientas/datos/1",
+        "demo://herramientas/codigo/prestamos"
+      ],
+      "finding_refs": [
+        "F1"
+      ],
+      "decision_refs": [],
+      "normal_case": "Ana renueva a las 10 y la lista de mañana no la reclama.",
+      "limit_case": "Ana renueva a las 23:59 y la lista de mañana tampoco la reclama.",
+      "reject_case": "La renovación falla y la lista conserva la fecha anterior.",
+      "must_not_assume": "Que la lista se actualiza sola."
+    }
+  ],
+  "delivery": [
+    {
+      "id": "S1",
+      "what": "Renovar con límite y dueño comprobado",
+      "requirement_refs": [
+        "R1",
+        "R2"
+      ],
+      "depends_on": [],
+      "readiness": "REQUIRES_DECISION",
+      "waiting_for": "El máximo de renovaciones (D2)."
+    },
+    {
+      "id": "S2",
+      "what": "Lista de devoluciones al día",
+      "requirement_refs": [
+        "R3"
+      ],
+      "depends_on": [
+        "S1"
+      ],
+      "readiness": "BLOCKED",
+      "waiting_for": "La parte S1 y la lectura de la pantalla."
+    }
+  ],
+  "programming_scope": [],
+  "owner_questions": [
+    {
+      "id": "Q1",
+      "question": "¿Cuántas veces puede renovarse una herramienta?",
+      "decision_refs": [
+        "D2"
+      ],
+      "recommendation": "Una vez.",
+      "choices": [
+        {
+          "choice": "Una vez",
+          "consequence": "Quien espera la recibe antes."
+        },
+        {
+          "choice": "Tres veces",
+          "consequence": "Un taladro podría estar fuera un mes."
+        }
+      ]
+    }
+  ],
+  "disagreements": [],
+  "exclusions": [],
+  "weakest_point": "No se leyó la pantalla que muestra la renovación.",
+  "dimension_answers": [
+    {
+      "dimension": "PUESTA_EN_MARCHA",
+      "answer": "NO_APLICA",
+      "detail": "El caso del ejemplo no activa ni cambia algo que ya esté en uso.",
+      "source_refs": [],
+      "defined_by": [],
+      "blocks": []
+    }
+  ]
+}

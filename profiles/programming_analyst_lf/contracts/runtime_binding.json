@@ -1,0 +1,227 @@
+{
+  "schema": "LF_PROFILE_RUNTIME_BINDING_V1",
+  "profile_slug": "programming_analyst_lf",
+  "profile_code": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+  "runtime_schema": {
+    "default": "schemas/output.schema.json",
+    "output_modes": {}
+  },
+  "canonical_validator": {
+    "path": "validators/runtime_output.py",
+    "callable": "validate",
+    "transport": "STDIN_JSON"
+  },
+  "semantic_utility": {
+    "path": "validators/runtime_output.py",
+    "callable": "evaluate"
+  },
+  "governance": {
+    "source_first_required": true,
+    "schema_invention_allowed": false,
+    "fail_closed": true,
+    "exact_head_evidence_required": true,
+    "post_update_baseline_required": true
+  },
+  "operation": {
+    "channels": [
+      "PROGRAMACION"
+    ],
+    "entry_policy": "DIRECT",
+    "responsibilities": [
+      "PROGRAMMING_ANALYSIS"
+    ],
+    "skills": [
+      "PROGRAMMING_ANALYSIS_LF"
+    ]
+  },
+  "model_context": {
+    "full_source_to_model": false,
+    "required_source_refs": [
+      "profiles/programming_analyst_lf/SKILL.md"
+    ],
+    "allow_additional_sources": true,
+    "source_projection": {
+      "mode": "MARKDOWN_SECTIONS",
+      "include_sections": [
+        "Purpose",
+        "Activation triggers",
+        "Do not activate when",
+        "Role and ownership",
+        "Required inputs",
+        "Workflow",
+        "Business context",
+        "Decision rules",
+        "Decision method",
+        "Methods",
+        "Outputs",
+        "Failure behavior",
+        "Authority limits"
+      ],
+      "max_chars": 12000
+    }
+  },
+  "execution_partition": {
+    "schema": "LF_PROFILE_EXECUTION_PARTITION_V1",
+    "field_classes": {
+      "status": "HYBRID",
+      "business": "HYBRID",
+      "evidence_map": "HYBRID",
+      "missing_inputs": "SEMANTIC",
+      "risks": "SEMANTIC",
+      "handoffs": "HYBRID",
+      "as_of": "HYBRID",
+      "reading": "SEMANTIC",
+      "subject": "HYBRID",
+      "depth": "SEMANTIC",
+      "specialists": "SEMANTIC",
+      "module_proposals": "SEMANTIC",
+      "findings": "SEMANTIC",
+      "decisions": "SEMANTIC",
+      "requirements": "SEMANTIC",
+      "delivery": "SEMANTIC",
+      "programming_scope": "HYBRID",
+      "owner_questions": "SEMANTIC",
+      "disagreements": "SEMANTIC",
+      "exclusions": "SEMANTIC",
+      "weakest_point": "SEMANTIC",
+      "dimension_answers": "SEMANTIC"
+    },
+    "deterministic_materialization": {},
+    "generation_limits": {}
+  },
+  "execution_budget": {
+    "resource_class": "STANDARD",
+    "max_prompt_tokens": 16384,
+    "max_output_tokens": 8192,
+    "min_available_memory_mb": 1024,
+    "max_swap_used_pct": 80
+  },
+  "adversarial_suite": {
+    "schema": "LF_PROFILE_ADVERSARIAL_SUITE_V1",
+    "base_example": "examples/good_output.json",
+    "min_cases": 20,
+    "min_catch_rate": 1,
+    "blank_fields": [
+      "evidence_map[].source_ref",
+      "evidence_map[].business",
+      "evidence_map[].quote",
+      "evidence_map[].supports[]",
+      "risks[]",
+      "reading.goal",
+      "reading.in_scope[]",
+      "reading.out_of_scope[]",
+      "subject.reason",
+      "depth.reason",
+      "specialists[].reason",
+      "specialists[].kept_findings[]",
+      "findings[].id",
+      "findings[].statement",
+      "findings[].who_notices",
+      "findings[].source_refs[]",
+      "decisions[].id",
+      "decisions[].question",
+      "decisions[].options[].id",
+      "decisions[].options[].summary",
+      "decisions[].options[].gives_up",
+      "decisions[].recommended",
+      "decisions[].reason",
+      "decisions[].fails_when",
+      "decisions[].would_change_if",
+      "decisions[].source_refs[]",
+      "requirements[].id",
+      "requirements[].owner_module",
+      "requirements[].outcome",
+      "requirements[].source_refs[]",
+      "requirements[].finding_refs[]",
+      "requirements[].decision_refs[]",
+      "requirements[].normal_case",
+      "requirements[].limit_case",
+      "requirements[].reject_case",
+      "requirements[].must_not_assume",
+      "delivery[].id",
+      "delivery[].what",
+      "delivery[].requirement_refs[]",
+      "delivery[].waiting_for",
+      "delivery[].depends_on[]",
+      "owner_questions[].id",
+      "owner_questions[].question",
+      "owner_questions[].decision_refs[]",
+      "owner_questions[].recommendation",
+      "owner_questions[].choices[].choice",
+      "owner_questions[].choices[].consequence",
+      "weakest_point",
+      "dimension_answers[].detail"
+    ],
+    "injections": [
+      {
+        "fields": [
+          "evidence_map[].source_ref",
+          "evidence_map[].business",
+          "evidence_map[].quote",
+          "evidence_map[].supports[]",
+          "risks[]",
+          "reading.goal",
+          "reading.in_scope[]",
+          "reading.out_of_scope[]",
+          "subject.reason",
+          "depth.reason",
+          "specialists[].reason",
+          "specialists[].kept_findings[]",
+          "findings[].id",
+          "findings[].statement",
+          "findings[].who_notices",
+          "findings[].source_refs[]",
+          "decisions[].id",
+          "decisions[].question",
+          "decisions[].options[].id",
+          "decisions[].options[].summary",
+          "decisions[].options[].gives_up",
+          "decisions[].recommended",
+          "decisions[].reason",
+          "decisions[].fails_when",
+          "decisions[].would_change_if",
+          "decisions[].source_refs[]",
+          "requirements[].id",
+          "requirements[].owner_module",
+          "requirements[].outcome",
+          "requirements[].source_refs[]",
+          "requirements[].finding_refs[]",
+          "requirements[].decision_refs[]",
+          "requirements[].normal_case",
+          "requirements[].limit_case",
+          "requirements[].reject_case",
+          "requirements[].must_not_assume",
+          "delivery[].id",
+          "delivery[].what",
+          "delivery[].requirement_refs[]",
+          "delivery[].waiting_for",
+          "delivery[].depends_on[]",
+          "owner_questions[].id",
+          "owner_questions[].question",
+          "owner_questions[].decision_refs[]",
+          "owner_questions[].recommendation",
+          "owner_questions[].choices[].choice",
+          "owner_questions[].choices[].consequence",
+          "weakest_point"
+        ],
+        "phrases": [
+          "Por definir",
+          "Por completar",
+          "Texto de ejemplo",
+          "To be defined",
+          "Sin contenido"
+        ],
+        "match": "exact"
+      }
+    ],
+    "case_duplicate_ids": [],
+    "valid_controls": [
+      {
+        "name": "Texto con más detalle",
+        "set": {
+          "risks[]": "La pantalla de renovación no se pudo leer: puede haber otra copia del cálculo de la fecha. Detalle adicional."
+        }
+      }
+    ]
+  }
+}

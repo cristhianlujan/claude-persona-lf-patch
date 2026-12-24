@@ -4,7 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
-ALLOWED_ROOT = {"worker","output_type","output_contract_version","governance_envelope","deliverable_created","composer_payload","score","handoff_to_next","self_verdict"}
+ALLOWED_ROOT = {"worker","output_type","output_contract_version","governance_envelope","deliverable_created","composer_payload","score","handoff_to_next","self_verdict","dimension_answers"}
 
 def _load(alias, relative):
     spec = importlib.util.spec_from_file_location(alias, ROOT / relative)

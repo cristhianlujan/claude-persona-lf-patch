@@ -272,7 +272,7 @@ En `plataforma`, `lf_ops` y `saly`, partir de `nucleo_reglas`, tomar la versión
 
 **Reparto de las 43 reglas FIJA (23/12/2026, aprobado por el dueño a las 14:46 Lima).** Clasificación de Claude por el texto completo de cada regla; ningún perfil la revisó. El detalle por regla está en [reglas internas y operación](consumo/reglas_internas_y_operacion.md).
 
-**Avance del grupo A (24/12/2026).** ①, ③ y ④ ya tenían control, comprobado en Supabase. ② faltaba: 2 de 38 perfiles cerraron con una operación hija abierta. `lf_d06_child_operations_closed_v1` registra el hecho y su salida, y retira las 3 hijas que quedaron abiertas ([guía §1.9.6](consumo/carril_harness.md)). Falta calificar, activar, publicar la regla y probarla en una ejecución real. El grupo C ya no se pide en perfiles y no se depreca.
+**Avance del grupo A (24/12/2026).** ①, ③ y ④ ya tenían control, comprobado en Supabase. ② faltaba: 2 de 38 perfiles cerraron con una operación hija abierta. `lf_d06_child_operations_closed_v1` registra el hecho y su salida, y retira las 3 hijas que quedaron abiertas ([guía §1.9.6](consumo/carril_harness.md)). Regla `ENF_PROFILE_CHILD_CLOSED` v1 vigente desde el 24/12 a las 06:58 Lima (#7404, #7408 e Issues #7409, #7412 y #7413). Sin hija abierta cerró 11/11 (`EXEC-PROFILE-GATE2-CD0FD4E430A6AB974C847992`). Con hija abierta frenó y, al terminar la hija, cerró 11/11 (`EXEC-PROFILE-GATE2-20334A02710EFF51E1681AFD`, Issues #7444 y #7447). Al publicarla, ningún perfil pudo iniciar de 06:58 a 07:05 Lima, corregido en #7416. El grupo C ya no se pide en perfiles y no se depreca.
 
 **Alcance.** Estas reglas dicen cómo se construye y se corre el Harness. No limitan lo que un negocio hace con sus usuarios: SALY puede pagar SMS, correo, pasarelas y dispersión, y puede entregar descargas en ZIP. Cada negocio tiene sus propias reglas en `saly` o `lf_ops`.
 
@@ -293,6 +293,19 @@ Anotar aquí cualquier trabajo nuevo sin alterar los totales anteriores. Solo un
 
 **#6969 · extensión progresiva (candidato).** El vínculo ordinario inicial bloquea una ejecución con pasos previos; su contrato y decisiones se conservan. Una sola implementación canónica materializa tanto el vínculo ordinario como el primer uso autorizado de material. Para nueva fuente de contexto calificada de solo lectura, descubrir primero PINNED, luego CURRENT cuando falta coincidencia, verificar alcance y presupuesto, fijar por primera utilización en el cursor pendiente y comprobar readback con la misma ejecución. No modificar historial, sellos, perfiles, Router o D06/D07. Alcance integrado: paso 45; las demás etapas requieren su productor autorizado. PG17 incluye seis pruebas y regresión de lectores, no publicación ni recuperación de casos reales. Ver [consumo](consumo/carril_harness.md#extensión-dinámica-de-contexto--6969).
 
+**Trabajos hijos sin hacer (24/12/2026).** De la revisión de 14 trabajos abiertos quedaron cuatro cuyo cambio no está en main. El dueño pidió conservarlos como pendientes. No cambian los totales de los hitos.
+
+| Trabajo | Qué falta | PR |
+|---|---|---|
+| `EXEC-SKILL-AD7B375B672B89E5` | `LF_JUDGE_UPDATER`: quitar el límite al juez J18 | #5528 |
+| `EXEC-SKILL-EC2F5737112969B4` | Creador de perfiles: ejemplos del paso 190 en `SKILL.md`. El validador ya salió en #5367 | #5370 |
+| `EXEC-SKILL-BF2F8ACF98FB5E25` | Reparador: permitir la creación de perfiles | #5211 |
+| `EXEC-SKILL-EE8F38918CD203F1` | Reparador: pruebas en sandbox. Se pidió sin publicar y hoy choca con main | #5573 |
+
+Desde #7424, abrir otra actualización del mismo objetivo retira el trabajo que lleve 24 horas quieto y lo informa en `retired_on_open`. El pendiente sigue vigente aunque su ejecución quede retirada: retomarlo con una ejecución nueva y releer main antes de aplicar su PR.
+
+De los otros diez: cinco se retiraron con #7424, dos se cerraron con su evidencia (`EXEC-SKILL-5950BD10C7D180F5` en #7425 y `EXEC-SKILL-CFDA02FA16B7988A` en #7426) y tres se retiraron con #7428 porque no reúnen lo que exige su cierre, aunque su cambio está publicado. `EXEC-SKILL-075101D8D8BA2BA5` fue rehecha por #6234. `EXEC-SKILL-4A1E268040871360` tiene una medición incompleta (#6574). `EXEC-SKILL-6A2E32AE7AB4DCED` no tiene un uso real en LF.
+
 ### Estado por frente
 
 
@@ -306,7 +319,7 @@ Anotar aquí cualquier trabajo nuevo sin alterar los totales anteriores. Solo un
 | F/T05 · SALY · [Bandeja de autorizaciones](consumo/saly_bandeja_autorizaciones.md) | #6665 publicado. HOME-D02 opción B y HOME-D06 contrastadas en Drive. | R2 contrasta CMO con #6617. Dueño define la autoridad y caducidad de las excepciones. |
 | F/T05 · Procesos SALY Trabajadores | #6632 publicado · EKB de alta y mantenimiento. Tres fichas y una recurrencia del juicio en contexto. | Verificar por fuente los cuatro eventos. |
 | F/T05 · UI Architect | #6448 y #6571 publicados. LF 54B2E3FF y SALY 5E34C91F con 11/11 y PASS. | [Cierre de UI](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7938768400) · 4/4 fichas activas, eventos 23424–23427. |
-| F/T05 · [Calidad profesional](consumo/calidad_profesional.md) | #6374 y #6423 publicados. Reparador LF y SALY 2/2. #6620 y #6650 en Train COMPLETED. Publicado el 23/12: todo perfil termina cuando declara que no puede entregar (#7169), Quality Pack recibe la salida de cualquier perfil, y el [motor de perfiles](consumo/motor_de_perfiles.md) actualizó Financiero, Quality Pack, Datos, Producto y Seguridad por la ruta gobernada. | [Trabajadores](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490) requiere nuevas rutas. UX LF sigue bloqueado. |
+| F/T05 · [Calidad profesional](consumo/calidad_profesional.md) | #6374 y #6423 publicados. Reparador LF y SALY 2/2. #6620 y #6650 en Train COMPLETED. Publicado el 23/12: todo perfil termina cuando declara que no puede entregar (#7169), Quality Pack recibe la salida de cualquier perfil, y el [motor de perfiles](consumo/motor_de_perfiles.md) actualizó Financiero, Quality Pack, Datos, Producto y Seguridad por la ruta gobernada. En revisión: Calidad usa el juez existente y el servidor le entrega las huellas de la ejecución revisada. | [Trabajadores](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7942795490) requiere nuevas rutas. UX LF sigue bloqueado. |
 | F/T04 · 07 Aprendizaje D07 | #6375 publicado. D07-EKB-PLAN-OMISSION-001, D07-EKB-RECEIPT-DELTA-001 y D07-CHANGESET-ASSET-FAMILY-001 activas. | [Prueba de recurrencia](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6045#issuecomment-7930336145) con receta y delta en la orden y su recibo. |
 | F/T06 · Consolidación 12 · EKB | #6470 publicado. Cinco fichas HARNESS-F12 activas. | Conservar el historial y asociar las recurrencias a su ficha. |
 | F/T04 · Sucesión GATE2 | #6368 publicado. #6369 llegó al contexto y #6370 al modelo. | Mantener pines al continuar. |

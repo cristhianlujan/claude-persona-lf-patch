@@ -476,5 +476,15 @@
     ],
     "context_receipt_ref": "supabase://public.lf_eventos/21754#context_receipt",
     "request_sha256": "576b053dc0ba08d9218e56a4259a0d6112ba759fbdcab026a91addf91605343e"
-  }
+  },
+  "dimension_answers": [
+    {
+      "dimension": "PUESTA_EN_MARCHA",
+      "answer": "NO_APLICA",
+      "detail": "El caso del ejemplo no activa ni cambia algo que ya esté en uso.",
+      "source_refs": [],
+      "defined_by": [],
+      "blocks": []
+    }
+  ]
 }

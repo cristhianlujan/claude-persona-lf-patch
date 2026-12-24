@@ -1,0 +1,97 @@
+{
+ "nota": "Lo que se responde antes de programar. Para agregar o quitar una dimensión se cambia esta lista; ningún programa nombra una en particular. `siempre` no admite NO_APLICA. Si hay `casos`, hay que decir cuál es.",
+ "respuestas": {
+  "DEFINIDA": "Aplica y no falta nada: `fuente`",
+  "FALTA": "Aplica y falta algo: `pendientes`, con códigos de `sin_definir`",
+  "NO_APLICA": "`motivo`"
+ },
+ "dimensiones": [
+  {
+   "codigo": "ALCANCE",
+   "nombre": "Propósito y alcance",
+   "pregunta": "¿Para quién es, qué resuelve y qué queda fuera?",
+   "aplica_si": "Siempre",
+   "hasta_donde": "Propone qué entra y qué no",
+   "define": "Dueño, si cambia el negocio",
+   "siempre": true
+  },
+  {
+   "codigo": "REGLAS",
+   "nombre": "Reglas y casos",
+   "pregunta": "¿Qué pasa en el caso normal, en el límite y en el rechazo?",
+   "aplica_si": "Siempre",
+   "hasta_donde": "Aplica la regla vigente y señala choques",
+   "define": "Dueño",
+   "siempre": true
+  },
+  {
+   "codigo": "RECORRIDO",
+   "nombre": "Recorrido y textos",
+   "pregunta": "¿Qué ve y hace la persona, paso a paso, también si algo falla?",
+   "aplica_si": "Una persona hace o lee algo distinto",
+   "hasta_donde": "Lista pasos, estados y textos necesarios",
+   "define": "Producto, UX y Procesos"
+  },
+  {
+   "codigo": "VISUAL",
+   "nombre": "Visual",
+   "pregunta": "¿Cambia algo que se ve? ¿Contra qué se compara?",
+   "aplica_si": "Cambia una pantalla, un texto visible, un color, un correo, un PDF o un reporte",
+   "hasta_donde": "Dice si aplica, qué caso es y cuál es el prototipo vigente",
+   "define": "UI diseña, el dueño aprueba y quien programa mide y prueba",
+   "casos": {
+    "TEXTO_O_ESTADO": "Texto aprobado, dónde aparece y cómo se anuncia",
+    "PANTALLA_EXISTENTE": "Prototipo actualizado y revisión de cada tamaño de pantalla",
+    "PANTALLA_NUEVA": "Prototipo aprobado, estados, tamaños, temas e imágenes de comparación"
+   }
+  },
+  {
+   "codigo": "ACCESIBILIDAD",
+   "nombre": "Accesibilidad",
+   "pregunta": "¿Puede usarlo alguien con teclado, lector de pantalla o baja visión?",
+   "aplica_si": "Aplica el recorrido o lo visual en algo digital",
+   "hasta_donde": "Pide foco, teclado, etiquetas, contraste, área táctil y movimiento reducido, y enlaza la regla",
+   "define": "UI y UX; quien programa lo construye y prueba"
+  },
+  {
+   "codigo": "DATOS",
+   "nombre": "Datos y privacidad",
+   "pregunta": "¿Qué se guarda, por cuánto tiempo y qué exige la ley?",
+   "aplica_si": "Se pide, guarda, muestra, envía o borra un dato",
+   "hasta_donde": "Dice qué dato se usa y para qué",
+   "define": "Datos; Legal en lo que exige la ley"
+  },
+  {
+   "codigo": "SEGURIDAD",
+   "nombre": "Seguridad y permisos",
+   "pregunta": "¿Quién puede hacerlo y cómo se podría abusar?",
+   "aplica_si": "Hay acceso, dinero, datos personales o una acción que no todos pueden hacer",
+   "hasta_donde": "Describe quién hace qué y los abusos posibles",
+   "define": "Seguridad"
+  },
+  {
+   "codigo": "SERVICIOS",
+   "nombre": "Servicios y conexiones",
+   "pregunta": "¿Con qué se conecta, qué entra, qué sale y qué responde en cada caso, con su código?",
+   "aplica_si": "La pantalla consulta al servidor o participa otro sistema",
+   "hasta_donde": "Dice qué información entra y sale y qué pasa en cada caso",
+   "define": "Quien programa elige dirección, códigos y tecnología; Datos define las tablas"
+  },
+  {
+   "codigo": "RAPIDEZ_Y_FALLAS",
+   "nombre": "Rapidez y fallas",
+   "pregunta": "¿Cuánto puede tardar, con cuánta gente y qué pasa si algo se cae?",
+   "aplica_si": "Hay espera, muchos usuarios, cargas masivas o un servicio que puede caerse",
+   "hasta_donde": "Dice cuánto espera la persona y qué ve si falla",
+   "define": "El dueño fija la meta; quien programa dice si es viable"
+  },
+  {
+   "codigo": "PUESTA_EN_MARCHA",
+   "nombre": "Puesta en marcha",
+   "pregunta": "¿Cómo se activa, se mide, se atiende y se deshace?",
+   "aplica_si": "Afecta algo en uso, datos existentes o algo que se deba medir",
+   "hasta_donde": "Dice qué medir, a quién afecta y cuándo deshacer",
+   "define": "Producto y Procesos; quien programa ejecuta"
+  }
+ ]
+}

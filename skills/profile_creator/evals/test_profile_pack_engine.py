@@ -42,7 +42,7 @@ class EngineTests(unittest.TestCase):
 
     def test_one_definition_builds_a_complete_pack(self):
         result = engine.create(copy.deepcopy(DEFINITION), self.tmp / "p")
-        self.assertEqual((result["status"], result["standard"], result["depth"]), ("PAQUETE_COMPLETO", "15/15", []))
+        self.assertEqual((result["status"], result["standard"], result["depth"]), ("PAQUETE_COMPLETO", "16/16", []))
 
     def test_missing_decisions_are_reported_together_and_nothing_is_written(self):
         definition = {k: v for k, v in DEFINITION.items() if k not in ("role", "cases")}
@@ -76,7 +76,7 @@ class EngineTests(unittest.TestCase):
         with patch.object(engine, "ROOT", root):
             report = engine.fleet(self.tmp / "out", registry)
         rows = {r["slug"]: r for r in report["profiles"]}
-        self.assertEqual((rows[SLUG]["state"], rows[SLUG]["after"]), ("LISTO", "15/15"))
+        self.assertEqual((rows[SLUG]["state"], rows[SLUG]["after"]), ("LISTO", "16/16"))
         self.assertEqual(rows["sin_definicion"]["state"], "NECESITA_DECISION")
         self.assertEqual((root / "profiles" / SLUG / engine.BINDING).read_bytes(), source)
 
@@ -120,7 +120,26 @@ class EngineTests(unittest.TestCase):
         for path in sorted((ROOT / "skills/profile_creator/definitions").glob("*.json")):
             with self.subTest(path.name):
                 result = engine.create(json.loads(path.read_text(encoding="utf-8")), self.tmp / path.stem)
-                self.assertEqual((result["status"], result["standard"], result["depth"], result["local"]), ("PAQUETE_COMPLETO", "15/15", [], []))
+                self.assertEqual((result["status"], result["standard"], result["depth"], result["local"]), ("PAQUETE_COMPLETO", "16/16", [], []))
+
+    def test_a_profile_with_dimensions_declares_them_and_explains_them_to_the_model(self):
+        folder = self.tmp / "programming_analyst_lf"
+        slug = folder.name
+        engine.create(json.loads((ROOT / f"skills/profile_creator/definitions/{slug}.json").read_text(encoding="utf-8")), folder)
+        binding = json.loads((folder / engine.BINDING).read_text(encoding="utf-8"))
+        schema, skill = folder / binding["runtime_schema"]["default"], folder / "SKILL.md"
+        self.assertEqual(engine.failed(engine.measure(folder, slug)), [])
+        text = skill.read_text(encoding="utf-8")
+        # Explicado solo en una sección que no viaja al modelo: no cuenta.
+        skill.write_text(text.replace("dimension_answers", "otro_campo") + "\n## Historia\n\n`dimension_answers`\n", encoding="utf-8")
+        self.assertEqual(engine.measure(folder, slug)["dimensions"]["B16_DIMENSION_ANSWERS"]["code"], "DIMENSION_ANSWERS_NOT_EXPLAINED")
+        skill.write_text(text, encoding="utf-8")
+        document = json.loads(schema.read_text(encoding="utf-8"))
+        del document["properties"]["dimension_answers"]
+        schema.write_text(json.dumps(document), encoding="utf-8")
+        self.assertEqual(engine.measure(folder, slug)["dimensions"]["B16_DIMENSION_ANSWERS"]["code"], "DIMENSION_ANSWERS_NOT_DECLARED")
+        # A un perfil sin dimensiones no se le pide nada.
+        self.assertEqual(engine.measure(folder, "otro_perfil")["dimensions"]["B16_DIMENSION_ANSWERS"]["code"], "NOT_ASSIGNED")
 
     def test_rules_can_check_each_element_and_filter_the_compared_list(self):
         from runtime_output import rule_errors
@@ -137,10 +156,63 @@ class EngineTests(unittest.TestCase):
         declared = {f: DEFINITION["operation"][f] for f in ("channels", "skills", "responsibilities")}
         row = {"code": DEFINITION["profile_code"], "path": f"profiles/{SLUG}", **base, **declared}
         with patch.object(engine, "ROOT", root):
-            damaged, other_channel, unknown = engine.birth_profiles([row, {**row, "channels": ["OTRO"]}, {"code": "SIN_DATOS"}])
+            damaged, other_channel, unknown = engine.birth_assets("perfil", [row, {**row, "channels": ["OTRO"]}, {"code": "SIN_DATOS"}])
         self.assertEqual([i["id"] for i in damaged["pending"]], ["PAQUETE"])
         self.assertEqual([i["id"] for i in other_channel["pending"]], ["PAQUETE", "CANAL"])
         self.assertEqual(len(unknown["pending"]), len(recipe["items"]))
+
+    def test_every_birth_recipe_is_readable_by_the_same_engine(self):
+        for kind in engine.birth_types():
+            with self.subTest(kind=kind):
+                recipe = engine.recipe(kind)
+                sql, ids = engine.birth_sql(recipe), [i["id"] for i in recipe["items"]]
+                self.assertEqual(len(ids), len(set(ids)))
+                for item in recipe["items"]:
+                    self.assertTrue(item["title"] and item["requires"] and item["resolved_by"])
+                    self.assertEqual("sql" in item, item["source"] == "BASE")
+                    self.assertEqual("files" in item, item["source"] == "ARCHIVOS")
+                    self.assertEqual(f'"{item["id"]}"' in sql, item["source"] == "BASE")
+                nothing = engine.birth_row(recipe, {"code": "SIN_DATOS"})
+                self.assertEqual(len(nothing["pending"]), len(ids))
+
+    def birth_repo(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        for path, text in {"skills/lista/SKILL.md": "x", "skills/lista/evals/caso.json": "{}", "skills/lista/manifest.json": '{"files": ["SKILL.md"]}',
+                           "skills/incompleta/SKILL.md": "x", "skills/incompleta/manifest.json": '{"files": ["falta.py"]}',
+                           "skills/suelta/SKILL.md": "x", "skills/_template/SKILL.md": "x",
+                           "docs/harness/consumo/guia.md": "Usa `LISTA_LF` y `SIN_CATALOGO_LF`. Otra: INCOMPLETA_LF_VIEJA."}.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text, encoding="utf-8")
+        return root
+
+    def test_skill_registered_without_catalog_is_reported(self):
+        """Caso real del 24/12/2026: skill publicada y registrada, sin fila en el catálogo."""
+        recipe = engine.recipe("skill")
+        base = {i["id"]: True for i in recipe["items"] if i["source"] == "BASE"}
+        rows = [{"code": "LISTA_LF", "path": "skills/lista/SKILL.md", **base},
+                {"code": "SIN_CATALOGO_LF", "path": "skills/lista", **base, "CONECTADA": False},
+                {"code": "INCOMPLETA_LF", "path": "skills/incompleta", **base},
+                {"code": "SOLO_BASE", "path": None, **base, **{f"{i}:aplica": False for i in ("PAQUETE", "PRUEBAS", "REGISTRO", "DOCUMENTADA")}}]
+        with patch.object(engine, "ROOT", self.birth_repo()):
+            report = {x["code"]: x for x in engine.birth_assets("skill", rows)}
+        pending = {code: [i["id"] for i in x["pending"]] for code, x in report.items()}
+        self.assertEqual(pending["LISTA_LF"], [])
+        self.assertEqual(pending["SIN_CATALOGO_LF"], ["CONECTADA"])
+        self.assertEqual(pending["INCOMPLETA_LF"], ["PAQUETE", "PRUEBAS", "DOCUMENTADA"])
+        self.assertEqual(report["SOLO_BASE"]["done"], "6/6")
+        self.assertIn("CONECTADA", pending["suelta"])
+        self.assertNotIn("_template", report)
+
+    def test_reference_must_exist_in_the_repository(self):
+        root = self.birth_repo()
+        check = {"ref": "docs"}
+        with patch.object(engine, "ROOT", root):
+            for value, expected in (("github://a/b@123/skills/lista/SKILL.md#x", True), ("github://a/b/blob/123/skills/lista/SKILL.md", True),
+                                    ("skills/lista/SKILL.md", True), (True, True), ("github://a/b/pull/1", False),
+                                    ("texto libre", False), ("../fuera", False), (None, False), (False, False)):
+                with self.subTest(value=value):
+                    self.assertIs(engine.files_ok(check, None, {"code": "X", "docs": value}), expected)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,20 @@
+{
+  "from": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+  "to": "QUALITY_REVIEW",
+  "requires_artifact": true,
+  "required_receiver_context": [
+    "deliverable_artifact_ref",
+    "main_contract_ref",
+    "output_schema_ref",
+    "evidence_map",
+    "score_rubric_ref",
+    "blocking_codes",
+    "remaining_risks"
+  ],
+  "failure_routing": {
+    "artifact_missing": "RETURN_TO_ORCHESTRATOR",
+    "evidence_incomplete": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+    "authority_or_safety_conflict": "BLOCK_PIPELINE"
+  },
+  "next_gate": "INDEPENDENT_SEMANTIC_REVIEW"
+}

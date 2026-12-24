@@ -1,9 +1,11 @@
-"""Paso 5. Corre el validador externo y los cuatro controles, y arma la entrega.
+"""Paso 5. Corre el validador externo y los siete controles, comprueba las respuestas del juez y arma la entrega.
 
-python3 -B runtime/entregar.py --ficha CARPETA --trazas trazas.json --nucleo nucleo.json --validador REPO [--salida entrega.json]
+python3 -B runtime/entregar.py --ficha CARPETA --trazas trazas.json --nucleo nucleo.json --validador REPO
+                               [--completar] [--juez juez.json] [--salida entrega.json]
 
-Termina en 0 si la ficha está lista, en 1 si hay correcciones o preguntas, en 2 si la entrada está mal
-en 3 si está lista solo para pruebas porque usa puentes y en 4 si quedan partes sin definir.
+Con --completar escribe antes en la ficha los agregados de completar.py. Quien la recibe no lo usa: así solo revisa.
+Termina en 0 si la ficha está lista, en 1 si hay correcciones o preguntas, en 2 si la entrada está mal,
+en 3 si está lista solo para pruebas porque usa puentes, en 4 si quedan partes sin definir y en 5 si falta el juez.
 """
 import argparse
 import hashlib
@@ -12,8 +14,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import completar
 import controles
 import validador_externo
+
+PREGUNTAS_DEL_JUEZ = (1, 2, 3, 4, 5)
+SALIDAS = {"FICHA_LISTA": 0, "CON_CORRECCIONES": 1, "CON_PREGUNTAS": 1, "ENTRADA_INVALIDA": 2, "LISTA_PARA_PRUEBAS": 3, "CON_VACIOS": 4, "FALTA_REVISION": 5}
 
 
 def entrada_invalida(ficha, trazas, nucleo):
@@ -30,62 +36,95 @@ def entrada_invalida(ficha, trazas, nucleo):
     for nombre in ("screen_contract.json", "direct_rules.json", "effective_rules.json"):
         if not ficha.get(nombre):
             problemas.append(f"La ficha no trae {nombre}")
+    if "ficha_modulo" not in nucleo:
+        problemas.append("No llegó la ficha del módulo. Repetir la consulta del paso 5")
+    vigentes = {v.get("regla") for v in nucleo.get("vigentes") or []}
+    for regla, por in completar.en_espera(trazas).items():
+        if regla not in vigentes:
+            problemas.append(f"{por[0]} frena a {regla}, que no está vigente en este módulo")
+    for p in trazas.get("paginas", []):
+        if not all(p.get(k) for k in ("ruta", "fuente")):
+            problemas.append(f"A una página le falta la ruta o su fuente: {p.get('ruta', '')}")
     for p in trazas.get("preguntas", []):
         if not all(p.get(k) for k in ("pregunta", "recomendacion", "buscado_en")):
             problemas.append(f"A una pregunta le falta la recomendación o dónde se buscó: {p.get('pregunta', '')}")
     return problemas
 
 
-def cambios(trazas, nucleo):
-    """Une cada pendiente con el detalle leído en el paso 3. Lo que no se leyó queda dicho."""
-    detalle = {c.get("regla"): c for c in trazas.get("cambios", [])}
-    salida = []
-    for p in nucleo["pendientes"]:
-        if p.get("situacion") == "AL_DIA":
-            continue
-        fila = {k: p.get(k) for k in ("regla", "situacion", "version_en_uso", "version_vigente")}
-        campos = detalle.get(p["regla"], {}).get("campos")
-        fila["campos"] = campos or []
-        fila["detalle_leido"] = bool(campos) or p.get("situacion") == "POR_RETIRAR"
-        # Terminada en pruebas con la versión vigente: no se vuelve a pedir, falta ponerla en uso.
-        fila["accion"] = "PONER_EN_USO" if p.get("en_pruebas") == "AL_DIA" and p.get("situacion") != "POR_RETIRAR" else "PROGRAMAR"
-        salida.append(fila)
-    return salida
+def paginas(trazas, repo):
+    """Rutas que existen: las de las fichas del repositorio de quien programa y las anotadas con su fuente."""
+    rutas = {p["ruta"] for p in trazas.get("paginas", [])}
+    for archivo in Path(repo).glob("analysis/fixtures/*/screen_contract.json"):
+        rutas.add(json.loads(archivo.read_text("utf-8")).get("contract", {}).get("context", {}).get("route"))
+    return rutas - {None}
 
 
-def armar(carpeta, trazas, nucleo, repo):
-    ficha = controles.leer_ficha(carpeta)
-    problemas = entrada_invalida(ficha, trazas, nucleo)
+def huella(ficha, trazas, nucleo):
+    """Identifica lo que el juez leyó. No incluye la hora de lectura: releer sin cambios no obliga a responder otra vez."""
+    reglas = sorted((v["regla"], v["version"], v["hash"], v.get("conflicto") or "") for v in nucleo["vigentes"])
+    datos = [ficha, trazas, reglas, nucleo["ficha_modulo"]]
+    return hashlib.sha256(json.dumps(datos, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def revision(juez, esperada):
+    """(respuestas válidas, motivo por el que falta revisar)"""
+    if not juez:
+        return [], "Faltan las cinco respuestas del juez"
+    if juez.get("huella") != esperada:
+        return [], "Las respuestas son de otra versión de la ficha o de sus reglas"
+    respuestas = [r for r in juez.get("respuestas", []) if r.get("resultado") in ("CUMPLE", "NO_CUMPLE") and str(r.get("evidencia") or "").strip()]
+    numeros = [r.get("pregunta") for r in respuestas]
+    if sorted(numeros, key=str) != list(PREGUNTAS_DEL_JUEZ):
+        faltan = [n for n in PREGUNTAS_DEL_JUEZ if numeros.count(n) != 1]
+        return respuestas, f"Sin una respuesta con evidencia: preguntas {faltan or 'repetidas o desconocidas'}"
+    return respuestas, None
+
+
+def armar(carpeta, trazas, nucleo, repo, juez=None, completa=False):
+    problemas = entrada_invalida(controles.leer_ficha(carpeta), trazas, nucleo)
     if problemas:
         return {"estado": "ENTRADA_INVALIDA", "problemas": problemas}
+    if completa:
+        completar.escribir(carpeta, trazas, nucleo)
+    ficha = controles.leer_ficha(carpeta)
     filas, motivo = validador_externo.ejecutar(repo, carpeta)
-    vacios = controles.vacios(ficha, filas) if motivo is None else []
+    vacios = controles.buscar_vacios(ficha, filas, paginas(trazas, repo)) if motivo is None else []
     defectos = controles.revisar(ficha, trazas, nucleo) + (controles.vacios_declarados(vacios, trazas) if motivo is None else [])
+    defectos += [controles.defecto(1, "AGREGADOS_ATRASADOS", n, f"{n} no trae las versiones, cambios o pendientes de esta lectura. Repetir con --completar.")
+                 for n in completar.desactualizados(carpeta, trazas, nucleo)]
     bloquean = [f["codigo"] for f in filas if f["severidad"] == "BLOQUEA"]
+    marca = huella(ficha, trazas, nucleo)
+    respuestas, sin_revision = revision(juez, marca)
     correcciones = [d["pregunta"] for d in defectos] + [f"Falta definir en la ficha: {c}" for c in bloquean]
+    correcciones += [f"Juez, pregunta {r['pregunta']}: {r['evidencia']}" for r in respuestas if r["resultado"] == "NO_CUMPLE"]
     if motivo:
         correcciones.append(f"No se pudo usar el validador externo: {motivo}.")
-    preguntas = trazas.get("preguntas", [])
+    preguntas, sin_definir = trazas.get("preguntas", []), trazas.get("sin_definir", [])
     puentes = [{k: t.get(k) for k in ("codigo_ficha", "regla", "falta", "puente")}
                for t in trazas.get("reglas", []) if t.get("falta") and controles.es_puente(ficha, t)]
+    estado = next((e for e, hay in (("CON_CORRECCIONES", correcciones), ("FALTA_REVISION", sin_revision), ("CON_PREGUNTAS", preguntas),
+                                    ("CON_VACIOS", sin_definir), ("LISTA_PARA_PRUEBAS", puentes)) if hay), "FICHA_LISTA")
     return {
-        "estado": "CON_CORRECCIONES" if correcciones else "CON_PREGUNTAS" if preguntas else "CON_VACIOS" if vacios else "LISTA_PARA_PRUEBAS" if puentes else "FICHA_LISTA",
+        "estado": estado,
         "negocio": nucleo["negocio"], "modulo": nucleo["modulo"], "leido_en": nucleo.get("leido_en"),
         "ficha_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(Path(carpeta).glob("*.json"))},
         "correcciones": correcciones,
         "preguntas": preguntas,
         "puentes": puentes,
-        "sin_definir": trazas.get("sin_definir", []),
+        "sin_definir": sin_definir,
+        "no_aplica": trazas.get("no_aplica", []),
+        "dimensiones": trazas.get("dimensiones", []),
+        "juez": {"huella": marca, "falta": sin_revision, "respuestas": respuestas, "independiente": False},
         "validador_externo": {"version": validador_externo.version_fijada(), "ejecutado": motivo is None, "bloquean": bloquean,
                               "vacios": vacios,
-                               "sin_revisar": [f["codigo"] for f in filas if f["codigo"].endswith(controles.SIN_REVISAR)],
-                               "aplazadas": [f["codigo"] for f in filas if f["severidad"] == "APLAZADA"]},
+                              "sin_revisar": [f["codigo"] for f in filas if f["codigo"].endswith(controles.SIN_REVISAR)],
+                              "aplazadas": [f["codigo"] for f in filas if f["severidad"] == "APLAZADA"]},
         "controles": defectos,
         "versiones": [{**{k: t.get(k) for k in ("codigo_ficha", "regla", "version", "hash")}, "lugar": nucleo["modulo"]} for t in trazas.get("reglas", [])],
         "decisiones": trazas.get("propias", []) + [v for v in trazas.get("valores", []) if v.get("decision")],
         "sin_regla": trazas.get("sin_regla", []),
         "fuera": trazas.get("fuera", []),
-        "cambios": cambios(trazas, nucleo),
+        "cambios": completar.cambios(trazas, nucleo),
     }
 
 
@@ -94,16 +133,21 @@ def main(argv=None):
     for nombre in ("ficha", "trazas", "nucleo"):
         p.add_argument("--" + nombre, required=True, type=Path)
     p.add_argument("--validador", type=Path)
+    p.add_argument("--juez", type=Path)
+    p.add_argument("--completar", action="store_true")
     p.add_argument("--salida", type=Path)
     a = p.parse_args(argv)
-    entrega = armar(a.ficha, json.loads(a.trazas.read_text("utf-8")), json.loads(a.nucleo.read_text("utf-8")), a.validador)
+    leer = lambda ruta: json.loads(ruta.read_text("utf-8"))
+    entrega = armar(a.ficha, leer(a.trazas), leer(a.nucleo), a.validador, leer(a.juez) if a.juez else None, a.completar)
     texto = json.dumps(entrega, ensure_ascii=False, indent=1)
     if a.salida:
         a.salida.write_text(texto + "\n", "utf-8")
         print(entrega["estado"], *(f"{k}={len(entrega[k])}" for k in ("problemas", "correcciones", "preguntas", "sin_definir", "puentes") if k in entrega))
+        if entrega["estado"] == "FALTA_REVISION":
+            print("huella", entrega["juez"]["huella"], "-", entrega["juez"]["falta"])
     else:
         print(texto)
-    return {"FICHA_LISTA": 0, "CON_CORRECCIONES": 1, "CON_PREGUNTAS": 1, "LISTA_PARA_PRUEBAS": 3, "CON_VACIOS": 4}.get(entrega["estado"], 2)
+    return SALIDAS[entrega["estado"]]
 
 
 if __name__ == "__main__":

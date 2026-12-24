@@ -1,0 +1,215 @@
+{
+ "negocio": "SALY",
+ "pedido_id": "EJEMPLO-HOME-CARGA",
+ "leido_en": "2026-12-24T17:30:00-05:00",
+ "superficie": "WEB",
+ "identidad_fuente": "saly.v_identity_current, leída el 24/12/2026. Los grises son valores candidatos",
+ "persona": {
+  "quien": "Encargada de recursos humanos de una empresa cliente (ejemplo ficticio)",
+  "momento": "Entra entre dos reuniones, el día antes del cierre de planilla",
+  "temor": "Que un error suyo deje a alguien sin poder usar su dinero",
+  "accion_critica": "Resolver lo que espera su decisión y cargar altas sin equivocarse"
+ },
+ "pantallas": [
+  {
+   "pantalla": "Home B2B",
+   "direcciones": [
+    {
+     "nombre": "Me toca a mí",
+     "apuesta": "Separa lo que espera una decisión suya de lo que solo es información",
+     "verdad": "Entra a sacarse pendientes de encima, no a mirar un resumen",
+     "primero": "La decisión más antigua, con su consecuencia",
+     "recurso": "Una sola frase grande que cambia con el día: Tienes dos decisiones por tomar",
+     "gana": "Sabe qué hacer en segundos",
+     "pierde": "Quien busca historial da un paso más"
+    },
+    {
+     "nombre": "Quién se queda sin acceso",
+     "apuesta": "Convierte cada pendiente en personas afectadas, no en trámites",
+     "verdad": "Le pesa fallarle a un compañero más que atrasar un trámite",
+     "primero": "Cuántas personas esperan por algo que ella puede resolver",
+     "recurso": "Nombres e iniciales de la gente en lugar de contadores",
+     "gana": "Da sentido a la urgencia sin inventarla",
+     "pierde": "Necesita un dato que hoy no está definido"
+    },
+    {
+     "nombre": "Todo en orden",
+     "apuesta": "Trabaja por excepción: silencio cuando nada falla",
+     "verdad": "La mayoría de los días no pasa nada y mirar todo cansa",
+     "primero": "Un estado sereno, o la única cosa que se rompió",
+     "recurso": "Página casi vacía donde el problema es lo único con peso",
+     "gana": "Baja la ansiedad y se lee al instante",
+     "pierde": "Puede parecer que falta información"
+    }
+   ],
+   "elegida": "Me toca a mí",
+   "motivo": "Responde a la acción crítica con datos que ya existen. Se pierde la vista rápida del historial, que queda a un clic",
+   "descartadas": {
+    "Quién se queda sin acceso": "Es la más humana, pero depende de un dato sin definir; pasa a propuesta",
+    "Todo en orden": "En días cargados no ayuda a ordenar"
+   },
+   "propuestas": [
+    {
+     "idea": "Cada decisión dice qué pasa si hoy no se atiende",
+     "problema": "Sin consecuencia, todos los pendientes parecen iguales",
+     "base": "SUPOSICION",
+     "prueba": "Mostrar dos versiones a tres encargadas y preguntar cuál atenderían primero",
+     "alcance": "DENTRO"
+    },
+    {
+     "idea": "Mostrar cuántos trabajadores esperan por cada pendiente",
+     "problema": "El trámite esconde a la persona afectada",
+     "base": "SUPOSICION",
+     "prueba": "Contarlo a mano en diez pendientes de prueba y ver si cambia el orden elegido",
+     "alcance": "REQUIERE_OK",
+     "decide": "Producto y Datos"
+    }
+   ],
+   "estados": {
+    "carga": {
+     "resuelve": "Se ve la estructura con aviso de carga, sin cifras inventadas"
+    },
+    "vacio": {
+     "resuelve": "Dice que no hay decisiones pendientes y cuándo fue la última"
+    },
+    "error": {
+     "resuelve": "Dice que no se pudo leer y ofrece reintentar; nunca muestra cero"
+    },
+    "sin_conexion": {
+     "resuelve": "Muestra lo último leído con su hora y bloquea decidir"
+    },
+    "sin_permiso": {
+     "resuelve": "Dice qué rol puede decidir, sin mostrar el detalle"
+    },
+    "desborde": {
+     "resuelve": "Las cinco más antiguas y un enlace con el total; nombres largos en dos líneas"
+    }
+   },
+   "contrastes": [
+    {
+     "uso": "Botón principal",
+     "texto": "#FFFFFF",
+     "fondo": "#008200",
+     "px": 16,
+     "negrita": true,
+     "tipo": "TEXTO"
+    },
+    {
+     "uso": "Borde de campo",
+     "texto": "#5C6577",
+     "fondo": "#FFFFFF",
+     "tipo": "CONTROL"
+    }
+   ],
+   "mirada": {
+    "tipo": "SOLO_ESPECIFICACION",
+    "entendio": "Que hay dos cosas por decidir y cuál va primero",
+    "mas_flojo": "La frase grande no decía de qué empresa hablaba",
+    "corregido": "El nombre de la empresa entra en la misma frase"
+   }
+  },
+  {
+   "pantalla": "Carga Masiva",
+   "direcciones": [
+    {
+     "nombre": "Antes y después",
+     "apuesta": "Enseña el efecto en las personas antes de confirmar",
+     "verdad": "Tiene miedo de confirmar algo que no puede ver",
+     "primero": "Doce personas entran, tres cambian y dos no pasan",
+     "recurso": "Comparación en frases, con el efecto de cada grupo",
+     "gana": "Confirma con seguridad",
+     "pierde": "Obliga a leer antes de seguir"
+    },
+    {
+     "nombre": "Un problema a la vez",
+     "apuesta": "Trata las filas malas como causas, no como lista de fallos",
+     "verdad": "Cuarenta filas malas suelen ser un solo error repetido",
+     "primero": "La causa que arregla más filas",
+     "recurso": "Una pregunta por causa, como una conversación",
+     "gana": "Corrige menos veces",
+     "pierde": "Es lenta si cada fila falla distinto"
+    },
+    {
+     "nombre": "Llegar bien",
+     "apuesta": "Evita el error antes de subir el archivo",
+     "verdad": "El archivo sale de otro sistema y ella no controla el formato",
+     "primero": "Las tres columnas que más suelen fallar",
+     "recurso": "Muestra viva del formato junto a su propio archivo",
+     "gana": "Menos rechazos desde el inicio",
+     "pierde": "No ayuda cuando el dato mismo está mal"
+    }
+   ],
+   "elegida": "Antes y después",
+   "motivo": "Ataca su temor principal: equivocarse sin darse cuenta. Se pierde rapidez en cargas pequeñas",
+   "descartadas": {
+    "Un problema a la vez": "Muy buena para corregir, no para decidir; se aprovecha dentro del reporte",
+    "Llegar bien": "Previene, pero deja sola a la persona al confirmar"
+   },
+   "propuestas": [
+    {
+     "idea": "Agrupar los rechazos por causa, con cuántas filas arregla cada una",
+     "problema": "Una lista de cuarenta filas parece cuarenta problemas",
+     "base": "SUPOSICION",
+     "prueba": "Tomar tres reportes de prueba y contar cuántas causas distintas hay",
+     "alcance": "DENTRO"
+    },
+    {
+     "idea": "Corregir una fila en pantalla sin volver a subir el archivo",
+     "problema": "Repetir toda la carga por un dato cansa y crea errores nuevos",
+     "base": "SUPOSICION",
+     "prueba": "Medir en pruebas cuánto tarda cada camino con dos filas malas",
+     "alcance": "REQUIERE_OK",
+     "decide": "Dueño y Procesos"
+    }
+   ],
+   "estados": {
+    "carga": {
+     "resuelve": "Dice qué se está revisando y que puede salir sin perder la carga"
+    },
+    "vacio": {
+     "resuelve": "Explica qué archivo se necesita y muestra el modelo"
+    },
+    "error": {
+     "resuelve": "Distingue archivo que no se pudo leer de filas rechazadas"
+    },
+    "sin_conexion": {
+     "resuelve": "No confirma dos veces: al volver muestra si la carga llegó"
+    },
+    "sin_permiso": {
+     "resuelve": "Puede preparar, pero dice quién aprueba"
+    },
+    "desborde": {
+     "resuelve": "Con 500 filas muestra grupos y el total; el detalle se busca o descarga"
+    }
+   },
+   "contrastes": [
+    {
+     "uso": "Botón principal",
+     "texto": "#FFFFFF",
+     "fondo": "#008200",
+     "px": 16,
+     "negrita": true,
+     "tipo": "TEXTO"
+    },
+    {
+     "uso": "Borde de campo",
+     "texto": "#5C6577",
+     "fondo": "#FFFFFF",
+     "tipo": "CONTROL"
+    }
+   ],
+   "mirada": {
+    "tipo": "SOLO_ESPECIFICACION",
+    "entendio": "Que doce entran y dos se quedan fuera",
+    "mas_flojo": "No quedaba claro si los dos rechazados frenaban a los demás",
+    "corregido": "Una frase dice qué pasa con el resto según la regla vigente"
+   }
+  }
+ ],
+ "faltantes": [
+  {
+   "que": "Plazo de atención de cada pendiente",
+   "decide": "Producto"
+  }
+ ]
+}

@@ -4,14 +4,26 @@
 2. Reglas completas: cada regla vigente del módulo está entera en la ficha o tiene un motivo para no estar.
 3. Valor con respaldo: cada número del negocio cita una regla o una decisión que dice ese número.
 4. Vacíos declarados: lo que la ficha deja sin definir está dicho, con quién lo define.
+5. Contenido mínimo: no faltan validaciones, textos ni el aviso de error de red.
+6. Enlaces: cada uno lleva a una página que existe o está anotada como pendiente.
+7. Dimensiones: cada una de contracts/dimensiones.json tiene respuesta; el silencio no vale como «no aplica».
 """
 import json
 import re
 from pathlib import Path
 
-FUERA = json.loads((Path(__file__).resolve().parents[1] / "contracts" / "valores_fuera_de_control.json").read_text("utf-8"))
+import completar
+
+CONTRATOS = Path(__file__).resolve().parents[1] / "contracts"
+FUERA = json.loads((CONTRATOS / "valores_fuera_de_control.json").read_text("utf-8"))
+MINIMO = json.loads((CONTRATOS / "contenido_minimo.json").read_text("utf-8"))
+DIMENSIONES = json.loads((CONTRATOS / "dimensiones.json").read_text("utf-8"))["dimensiones"]
 ARCHIVOS = ("screen_contract.json", "direct_rules.json", "effective_rules.json", "policies.json")
 SIN_REVISAR = ":rol_no_clasificado"
+# Vacíos que un programa puede ver, con el control que los busca. Los demás códigos de `sin_definir` los anota quien analiza.
+FAMILIAS = {"FICHA_INCOMPLETA": 4, "PANTALLA_SIN_RUTA": 4, "PANTALLA_SIN_SERVICIO": 4,
+            "CAMPO_SIN_VALIDACION": 5, "CAMPO_SIN_TEXTO": 5, "VALIDACION_SIN_MENSAJE": 5, "ELEMENTO_SIN_TEXTO": 5, "ERROR_SIN_MENSAJE": 5,
+            "SIN_AVISO_DE_RED": 5, "ENLACE_SIN_PAGINA": 6}
 PALABRAS = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7,
             "ocho": 8, "nueve": 9, "diez": 10, "quince": 15, "veinte": 20, "treinta": 30, "sesenta": 60}
 UNIDADES = {"segundo": 1, "segundos": 1, "s": 1, "minuto": 60, "minutos": 60, "min": 60, "hora": 3600, "horas": 3600,
@@ -144,8 +156,10 @@ def regla_vigente(ficha, trazas, nucleo):
         decision = propias.get(codigo, {}).get("decision") or {}
         if not (_plano(decision.get("ref")) and _plano(decision.get("texto"))):
             defectos.append(defecto(1, "REGLA_SIN_ORIGEN", codigo, f"{codigo} no corresponde a ninguna regla publicada ni a una decisión. ¿Quién la definió?"))
+    frenadas = completar.en_espera(trazas)
     for v in nucleo["vigentes"]:
-        if v.get("conflicto"):
+        # Un choque anotado como pendiente frena solo esa regla; sin anotar, frena la ficha.
+        if v.get("conflicto") and v["regla"] not in frenadas:
             defectos.append(defecto(1, "REGLAS_QUE_CHOCAN", v["regla"], f"El Núcleo marca un choque en {v['regla']}: {v['conflicto']}. ¿Cuál vale?"))
     return defectos
 
@@ -154,12 +168,13 @@ def reglas_completas(ficha, trazas, nucleo):
     presentes = codigos(ficha)
     usadas = {t.get("regla") for t in trazas.get("reglas", []) if t.get("codigo_ficha") in presentes}
     fuera = {f.get("regla"): _plano(f.get("motivo")) for f in trazas.get("fuera", [])}
-    defectos = []
+    defectos, frenadas = [], completar.en_espera(trazas)
+    pendientes = {p.get("codigo") for p in trazas.get("sin_definir", [])}
     for v in nucleo["vigentes"]:
-        if v["regla"] not in usadas and not fuera.get(v["regla"]):
+        if v["regla"] not in usadas and v["regla"] not in frenadas and not fuera.get(v["regla"]):
             defectos.append(defecto(2, "REGLA_FALTANTE", v["regla"], f"Falta {v['regla']} ({v.get('titulo', '')}). ¿Va en esta pantalla o por qué no?"))
     for t in trazas.get("reglas", []):
-        if _plano(t.get("falta")) and not es_puente(ficha, t):
+        if _plano(t.get("falta")) and t.get("regla") not in frenadas and t.get("pendiente") not in pendientes and not es_puente(ficha, t):
             defectos.append(defecto(2, "REGLA_A_MEDIAS", t.get("codigo_ficha"), f"{t.get('regla')} está a medias. {_plano(t['falta'])}"))
     return defectos
 
@@ -195,25 +210,124 @@ def valor_con_respaldo(ficha, trazas, nucleo):
     return defectos
 
 
-def vacios(ficha, filas):
+def contenido_minimo(ficha):
+    contrato = ficha["screen_contract.json"].get("contract", {})
+    contexto, errores, salida = contrato.get("context", {}), contrato.get("errors", []), []
+    for campo in contrato.get("fields", []):
+        codigo = campo.get("field_code")
+        if not campo.get("validations"):
+            salida.append(f"CAMPO_SIN_VALIDACION:{codigo}")
+        if not _plano(campo.get("label")):
+            salida.append(f"CAMPO_SIN_TEXTO:{codigo}")
+        salida += [f"VALIDACION_SIN_MENSAJE:{v.get('code')}" for v in campo.get("validations") or [] if not _plano(v.get("message"))]
+    salida += [f"ELEMENTO_SIN_TEXTO:{e.get('code')}" for e in contexto.get("elements", [])
+               if e.get("role") not in MINIMO["roles_sin_texto"] and not _plano(e.get("label_visible"))]
+    salida += [f"ERROR_SIN_MENSAJE:{e.get('error_code')}" for e in errores if not _plano(e.get("message"))]
+    aviso = _plano((contexto.get("error_presentation") or {}).get("client_network_error"))
+    if servicios(ficha) and not any(e.get("severity") == "NETWORK" or (e.get("error_code") and e["error_code"] in aviso) for e in errores):
+        salida.append("SIN_AVISO_DE_RED")
+    return salida
+
+
+def _destinos(nodo):
+    """Cada (dueño, destino) de una interacción o de un enlace con ruta, esté donde esté en la pantalla."""
+    if isinstance(nodo, dict):
+        for clave in ("target", "route"):
+            if isinstance(nodo.get(clave), str) and re.match(r"/|https?:", nodo[clave]):
+                yield nodo[clave]
+        nodo = nodo.values()
+    if not isinstance(nodo, (str, int, float, type(None))):
+        for valor in nodo:
+            yield from _destinos(valor)
+
+
+def enlaces(ficha, paginas):
+    """`paginas` son las rutas que existen. El detalle tras ? o # no cambia la página."""
+    contrato = ficha["screen_contract.json"].get("contract", {})
+    contexto, salida = contrato.get("context", {}), []
+    conocidas = set(paginas) | {contexto.get("route")}
+    for destino in _destinos({"contexto": contexto, "errores": contrato.get("errors", [])}):
+        ruta = re.split(r"[?#]", destino)[0]
+        if ruta not in conocidas and f"ENLACE_SIN_PAGINA:{ruta}" not in salida:
+            salida.append(f"ENLACE_SIN_PAGINA:{ruta}")
+    for e in contexto.get("elements", []):
+        accion = e.get("interaction") or {}
+        if (e.get("role") in MINIMO["roles_de_enlace"] or accion.get("kind") == "LINK") and not accion.get("target"):
+            salida.append(f"ENLACE_SIN_PAGINA:{e.get('code')}")
+    return salida
+
+
+def servicios(ficha):
+    return [f for f in ficha["direct_rules.json"].get("valor_config", []) if (f.get("valor_config") or {}).get("method")]
+
+
+def _cubre(anotados, codigo):
+    """Un código anotado puede cubrir a varios que empiezan igual."""
+    return any(codigo == a or codigo.startswith(a + ":") for a in anotados)
+
+
+def no_aplica(trazas):
+    return {n.get("codigo") for n in trazas.get("no_aplica", []) if _plano(n.get("codigo")) and _plano(n.get("motivo"))}
+
+
+def buscar_vacios(ficha, filas, paginas=()):
     """Lo que falta definir: avisos del validador externo y lo que él no mira. Un rol que él no conoce no es un vacío."""
     contexto = ficha["screen_contract.json"].get("contract", {}).get("context", {})
-    servicios = [f for f in ficha["direct_rules.json"].get("valor_config", []) if (f.get("valor_config") or {}).get("method")]
-    propios = [codigo for codigo, falta in (("PANTALLA_SIN_RUTA", not contexto.get("route")), ("PANTALLA_SIN_SERVICIO", not servicios)) if falta]
-    return propios + [f["codigo"] for f in filas if f["severidad"] == "AVISA" and not f["codigo"].endswith(SIN_REVISAR)]
+    propios = [codigo for codigo, falta in (("PANTALLA_SIN_RUTA", not contexto.get("route")), ("PANTALLA_SIN_SERVICIO", not servicios(ficha))) if falta]
+    return (propios + [f["codigo"] for f in filas if f["severidad"] == "AVISA" and not f["codigo"].endswith(SIN_REVISAR)]
+            + contenido_minimo(ficha) + enlaces(ficha, paginas))
+
+
+def quitar_no_aplica(encontrados, trazas):
+    """Solo los controles 5 y 6 admiten «no aplica»: lo que avisa el control 4 siempre falta."""
+    exentos = no_aplica(trazas)
+    return [c for c in encontrados if FAMILIAS.get(c.split(":")[0]) not in (5, 6) or not _cubre(exentos, c)]
 
 
 def vacios_declarados(encontrados, trazas):
-    """Un código de `sin_definir` puede cubrir a varios vacíos que empiezan igual."""
     declarados = {v.get("codigo") for v in trazas.get("sin_definir", [])
                   if all(_plano(v.get(k)) for k in ("codigo", "motivo", "define"))}
-    defectos = [defecto(4, "VACIO_SIN_DECLARAR", c, f"La ficha deja sin definir {c}. ¿Se completa o quién lo define?")
-                for c in encontrados if not any(c == d or c.startswith(d + ":") for d in declarados)]
-    for d in sorted(declarados):
-        if not any(c == d or c.startswith(d + ":") for c in encontrados):
-            defectos.append(defecto(4, "VACIO_YA_RESUELTO", d, f"{d} figura sin definir, pero la ficha ya lo trae. ¿Se quita de la lista?"))
+    defectos = [defecto(FAMILIAS.get(c.split(":")[0], 4), "VACIO_SIN_DECLARAR", c, f"La ficha deja sin definir {c}. ¿Se completa o quién lo define?")
+                for c in quitar_no_aplica(encontrados, trazas) if not _cubre(declarados, c)]
+    for d in sorted(declarados | no_aplica(trazas)):
+        familia = d.split(":")[0]
+        # Solo se puede dar por resuelto lo que un programa sabe buscar.
+        if familia in FAMILIAS and not any(_cubre({d}, c) for c in encontrados):
+            defectos.append(defecto(FAMILIAS[familia], "VACIO_YA_RESUELTO", d, f"{d} figura en la lista, pero la ficha ya lo trae. ¿Se quita de la lista?"))
+    return defectos
+
+
+def _falta_en(dimension, r, pendientes):
+    """Qué le falta a la respuesta de una dimensión, o None."""
+    respuesta = r.get("respuesta")
+    if respuesta == "NO_APLICA":
+        if dimension.get("siempre"):
+            return "aplica siempre"
+        return None if _plano(r.get("motivo")) else "falta el motivo de por qué no aplica"
+    if respuesta not in ("DEFINIDA", "FALTA"):
+        return "nadie dijo si aplica"
+    casos = dimension.get("casos")
+    if casos and r.get("caso") not in casos:
+        return f"falta decir qué caso es: {', '.join(casos)}"
+    if respuesta == "DEFINIDA":
+        return None if _plano(r.get("fuente")) else "falta la fuente"
+    citados = r.get("pendientes") or []
+    return None if citados and set(citados) <= pendientes else "falta qué pendiente de sin_definir la completa"
+
+
+def dimensiones(trazas):
+    pendientes = {p.get("codigo") for p in trazas.get("sin_definir", [])}
+    filas, defectos = trazas.get("dimensiones", []), []
+    for d in DIMENSIONES:
+        propias = [r for r in filas if r.get("codigo") == d["codigo"]]
+        falta = "está respondida más de una vez" if len(propias) > 1 else _falta_en(d, propias[0] if propias else {}, pendientes)
+        if falta:
+            defectos.append(defecto(7, "DIMENSION_SIN_RESPUESTA", d["codigo"], f"{d['nombre']}: {falta}. {d['pregunta']}"))
+    for codigo in sorted({str(r.get("codigo")) for r in filas} - {d["codigo"] for d in DIMENSIONES}):
+        defectos.append(defecto(7, "DIMENSION_SIN_RESPUESTA", codigo, f"{codigo} no está en la lista de dimensiones. ¿Cuál se quiso responder?"))
     return defectos
 
 
 def revisar(ficha, trazas, nucleo):
-    return regla_vigente(ficha, trazas, nucleo) + reglas_completas(ficha, trazas, nucleo) + valor_con_respaldo(ficha, trazas, nucleo)
+    return (regla_vigente(ficha, trazas, nucleo) + reglas_completas(ficha, trazas, nucleo) + valor_con_respaldo(ficha, trazas, nucleo)
+            + dimensiones(trazas))

@@ -33,7 +33,9 @@ Do not treat this list as a questionnaire. Missing detail blocks only when it is
 - definir criterios de arquitectura de experiencia y navegación;
 - revisar consistencia entre propuesta de valor, flujo, copy funcional y acción esperada;
 - producir recomendaciones accionables sin habilitar efectos de producción;
-- derivar necesidades específicas hacia cards/adapters sin crear duplicidad.
+- derivar necesidades específicas hacia cards/adapters sin crear duplicidad;
+- en `RECORRIDO`, fijar pasos, estados y textos, también cuando algo falla, y a dónde llega la persona al terminar; el aspecto corresponde a `VISUAL_DEFINITION`;
+- aportar a la accesibilidad el orden de lectura y los mensajes que se anuncian.
 
 ## Applies to
 
@@ -55,6 +57,8 @@ Return a bounded UX/Product diagnosis containing, when applicable:
 - riesgos y dependencias;
 - evidence/source refs used for material conclusions;
 - unresolved material facts kept explicit.
+
+`dimension_answers` lleva una fila por cada dimensión que llega en `business_context.dimensions`, y ninguna otra. `answer` es `DEFINIDA` con `source_refs`; `FALTA` con `defined_by` (la responsabilidad que la define) y `blocks` (la parte que espera); o `NO_APLICA`. `detail` dice la decisión, lo que falta o el motivo. Lo que no corresponda queda como lista vacía. Si no llega ninguna dimensión, el campo se omite. Callar no equivale a que no aplique.
 
 ## Decision rules
 

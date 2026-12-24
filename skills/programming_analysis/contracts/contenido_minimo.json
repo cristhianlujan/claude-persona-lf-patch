@@ -1,0 +1,5 @@
+{
+  "nota": "Datos de los controles 5 y 6. Un rol que no está en estas listas debe llevar texto; si no le toca, se anota en no_aplica con su motivo.",
+  "roles_sin_texto": ["BRAND_LOGO", "INPUT_ICONS", "AUTH_LAYOUT", "APP_SHELL", "DECORATIVE_WATERMARK", "FORM_ERROR", "PASSWORD_VISIBILITY_ACTION"],
+  "roles_de_enlace": ["INLINE_LINK", "LEGAL_LINK", "SUPPORT_LINK"]
+}

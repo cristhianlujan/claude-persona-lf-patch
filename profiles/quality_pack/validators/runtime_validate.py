@@ -2,11 +2,13 @@
 """Quality Pack's profile-local native Step50 gate.
 
 A conservative RETURN is valid output, not a Quality PASS. Positive Quality
-verdicts require resolver-backed 5-gate proof. This validator never promotes
-rules, writes business state, or treats the producer's Step70 as independent.
+verdicts require resolver-backed 5-gate proof. The judge is the existing Harness
+procedure (Step70, CURRENT_CONTEXT_REVIEW): it is accepted as such and never
+presented as independent. This validator never promotes rules or writes business state.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -28,10 +30,13 @@ RETURNING = {"RETURN_TO_WORKER_FOR_SELF_REPAIR", "RETURN_TO_ORCHESTRATOR"}
 GATES = ("structural", "provenance", "semantic", "artifact", "upstream")
 
 
-def validate(payload):
+def validate(payload, *, resolved_source_refs=None, raw_output_sha256=None):
     errors = []
     if not isinstance(payload, dict):
         return {"valid": False, "errors": ["QUALITY_OUTPUT_OBJECT_REQUIRED"]}
+    if raw_output_sha256 is not None and raw_output_sha256 != hashlib.sha256(json.dumps(
+            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest():
+        errors.append("SOURCE_SHA_MISMATCH:raw_output")
 
     schema_file = BASE / "schemas" / "quality_review.schema.json"
     try:
@@ -101,9 +106,8 @@ def validate(payload):
                     errors.append(f"QUALITY_REPAIR_ACTION_INCOMPLETE:{i}")
 
     if verdict in POSITIVE:
-        # A producer score, verified-looking flags or same-context Step70 does
-        # not prove independence. Full independent resolver-backed evidence is
-        # mandatory; the already existing GOV-037 bundle checker does the work.
+        # A producer score or verified-looking flags prove nothing. Evidence is
+        # read from Git or from the server, never from the payload (GOV-037).
         bundle = payload.get("quality_gate_bundle")
         if not isinstance(bundle, dict):
             errors.append("QUALITY_GOV037_FULL_GATE_BUNDLE_REQUIRED")
@@ -117,13 +121,16 @@ def validate(payload):
                 or gates[gate].get("status") != "PASS"
                 for gate in GATES
             ):
-                errors.append("QUALITY_FIVE_GATES_NOT_INDEPENDENTLY_PASSED")
+                errors.append("QUALITY_FIVE_GATES_NOT_PASSED")
             else:
                 try:
-                    from validate_gate_bundle import validate_bundle
-                    errors.extend(
-                        "QUALITY_GOV037:" + x for x in validate_bundle(bundle)
-                    )
+                    from validate_gate_bundle import ServerEvidenceResolver, validate_bundle
+                    errors.extend("QUALITY_GOV037:" + x for x in validate_bundle(
+                        bundle, ServerEvidenceResolver(resolved_source_refs)))
+                    refs = [item.get("ref") for item in gates["artifact"].get("evidence") or []
+                            if isinstance(item, dict)]
+                    if payload.get("reviewed_artifact") not in refs:
+                        errors.append("QUALITY_REVIEWED_ARTIFACT_NOT_IN_EVIDENCE")
                 except Exception as exc:
                     errors.append("QUALITY_GOV037_RESOLVER_UNAVAILABLE:" + type(exc).__name__)
         if codes or actions:

@@ -80,6 +80,11 @@
       "evidence": "universal invisible, filler and punctuation-only text attacks injected by the measurer into the declared text fields are rejected by the profile's own validators",
       "id": "B15_TEXT_INTEGRITY_BATTERY",
       "required": true
+    },
+    {
+      "evidence": "profiles listed in kit/dimension_answers.json declare dimension_answers in their schemas and explain it in the text sent to the model",
+      "id": "B16_DIMENSION_ANSWERS",
+      "required": true
     }
   ],
   "enforcement": "PROFILE_LOCAL_POST_UPDATE_REQUIRED",

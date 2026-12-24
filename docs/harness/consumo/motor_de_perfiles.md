@@ -1,6 +1,6 @@
 # Motor de perfiles
 
-- **Versión:** 3 · 23/12/2026 · Código: `scripts/lf_profile_pack.py`, `scripts/lf_profile_create_run.py` y `skills/profile_creator/kit/`.
+- **Versión:** 4 · 23/12/2026 · Código: `scripts/lf_profile_pack.py`, `scripts/lf_profile_create_run.py` y `skills/profile_creator/kit/`.
 - **Para quién es:** el Creador, que necesita un paquete completo desde una definición; y el Actualizador, que necesita llevar una mejora común a todos los perfiles.
 - **Flujo:** definición → `create` → creación gobernada. Mejora común → `fleet` → revisión → `fleet --apply` → Actualizador gobernado, un perfil a la vez.
 - **Permisos:** `create` y `fleet` solo leen el repositorio y escriben en `--out`. `--apply` usa los permisos de `scripts/lf_profile_update_run.py` y no agrega ninguno.
@@ -38,7 +38,7 @@ Los campos comunes (`status`, `business`, `evidence_map`, `missing_inputs`, `ris
 
 | `status` | Significado | Acción |
 |---|---|---|
-| `PAQUETE_COMPLETO` | 15 de 15 en el estándar del Actualizador, sin faltas de profundidad y con sus casos aprobados | Seguir con `CREACION_PERFIL_LF` usando esa carpeta |
+| `PAQUETE_COMPLETO` | 16 de 16 en el estándar del Actualizador, sin faltas de profundidad y con sus casos aprobados | Seguir con `CREACION_PERFIL_LF` usando esa carpeta |
 | `FALTAN_DATOS` | `missing` lista todo lo que falta, de una sola vez. No se escribe nada | Completar la definición |
 | `PAQUETE_CON_FALLAS` | `failed_dimensions`, `depth` o `local` dicen qué falló | Corregir la definición y repetir |
 
@@ -58,15 +58,15 @@ Lleva la creación gobernada de punta a punta. El motor deriva la evidencia de l
 
 Si falta algo se detiene con `FALTA`, `what` y `how`. Al repetir el comando sigue donde quedó. `run` rechaza una revisión incompleta, un hallazgo repetido, una comprobación no sostenida y una respuesta que el validador del paquete no acepta. El perfil queda como candidato: no lo registra ni lo habilita.
 
-### `birth [--rows filas.json]`
+### `birth [--type perfil|skill|capacidad|metodo|control] [--rows filas.json] [--only CODIGO …]`
 
-Checklist de nacimiento. Sin argumentos muestra una sola consulta de lectura; con sus filas dice, por cada perfil, qué cumple y qué falta. No escribe nada.
+Checklist de nacimiento. Sin `--rows` muestra una sola consulta de lectura; con sus filas dice, por cada activo, qué cumple y qué falta. No escribe nada, no bloquea nada y no aprueba nada. Sin `--type` usa la de perfiles.
 
-La lista es un dato: [`kit/birth/perfil.json`](../../../skills/profile_creator/kit/birth/perfil.json). Cada tipo de activo lleva su propia receta en esa carpeta; hoy solo existe la de perfiles.
+La lista es un dato: [`kit/birth/perfil.json`](../../../skills/profile_creator/kit/birth/perfil.json). Cada tipo de activo lleva su propia receta en esa carpeta y el motor es el mismo. Los puntos de los perfiles:
 
 | Punto | Qué comprueba | Quién lo resuelve |
 |---|---|---|
-| Archivos completos | 15 de 15 en el estándar | `create` |
+| Archivos completos | 16 de 16 en el estándar | `create` |
 | Registrado con su carpeta | Ficha activa con la ruta de sus archivos | Formalización |
 | Visible en el inventario | Aparece en el inventario y en la búsqueda | Formalización |
 | Índice vigente | Su descripción está en el índice del Router | Formalización |
@@ -78,7 +78,22 @@ La lista es un dato: [`kit/birth/perfil.json`](../../../skills/profile_creator/k
 | Solo lectura salvo decisión | Sin permiso de escritura, o con una decisión registrada | Decisión del dueño |
 | Prueba con un caso real | Una ejecución oficial terminada | Correr el perfil |
 
-Lo que no se comprobó cuenta como pendiente. Si el paquete declara un canal, una skill o una responsabilidad que la base no tiene, el punto queda pendiente. Para agregar un punto se edita la receta, no el código.
+Lo que no se comprobó cuenta como pendiente. Si el paquete declara un canal, una skill o una responsabilidad que la base no tiene, el punto queda pendiente. Para agregar un punto se edita la receta, no el código. Para agregar un tipo se agrega un archivo a `kit/birth/`.
+
+Los demás tipos:
+
+| Tipo | Qué recorre | Puntos |
+|---|---|---|
+| `skill` | Registro, catálogo y carpetas de `skills/` | 10: archivos, pruebas, registro, se puede ejecutar, índice, significado, asignada a un perfil, escritura, ficha de consumo y prueba real |
+| `capacidad` | Capacidades activas | 5: versión, contrato, guía, validador y entrada |
+| `metodo` | Métodos calificados de `METHOD_PACK_REGISTRY` | 6: calificación, activo, código, salida si falla, capacidades y ficha de consumo |
+| `control` | Validadores, evaluadores y productores de hechos | 3: contrato, activado y ficha de consumo |
+
+- **Una carpeta que la base no conoce también aparece**, con el nombre de la carpeta y todo pendiente. Lo mismo al revés: una skill de la base sin sus archivos.
+- **Lo que no aplica no cuenta.** Una skill que solo vive en la base no lleva carpeta, y una que solo escribe dentro de su operación no se elige por el índice. Cada receta lo declara en `applies`.
+- **Registro de una skill:** sin ficha en `lf_activos`, `lf_skill_o_skill_update_v1` responde `SKILL_UPDATE_CHILD_ASSET_NOT_CURRENT` y no se puede actualizar por la ruta oficial.
+- **Fuera por ahora:** las reglas ya tienen su propia ruta de publicación; tarjetas, adaptadores y estrategias no se crean desde octubre. Si se retoman, entran con otra receta.
+- `validator_ref` y `docs_ref` se comprueban contra el repositorio actual, no contra la versión que citan.
 
 ### `fleet --out <carpeta> [--registry filas.json] [--patch a.patch …] [--only slug …] [--apply --parent-execution EXEC-PROFILE-GATE2-…]`
 
@@ -105,6 +120,7 @@ Lo que no se comprobó cuenta como pendiente. Si el paquete declara un canal, un
 | `NECESITA_DEFINICION` | El perfil no declara qué entrega. Escribir su definición y usar `create` |
 | `SIN_CODIGO` | Registrar el perfil o declarar su código |
 | `B14/B15` | Agregar a `examples/` una salida correcta completa |
+| `B16` | El perfil contesta dimensiones y no declara dónde. `fleet` agrega el espacio común; ver [dimensiones_por_perfil.md](dimensiones_por_perfil.md) |
 | `B11: MODEL_CONTEXT_TOO_LARGE` | El perfil carga más texto que el tope común. Pasar detalle de `SKILL.md` a archivos que se lean solo cuando hagan falta |
 | `PATCH_NO_APLICA` | Rehacer el cambio contra el `main` actual |
 | `REGRESION` | La reparación rompe algo que antes pasaba. No publicar |
@@ -116,7 +132,7 @@ python3 scripts/lf_profile_pack.py fleet --out /tmp/perfiles --registry registro
 ```
 
 ```json
-{"slug": "quality_pack", "before": "13/15", "after": "15/15", "state": "LISTO", "pending": []}
+{"slug": "quality_pack", "before": "14/16", "after": "16/16", "state": "LISTO", "pending": []}
 ```
 
 ## 2. Qué repara el recorrido
@@ -150,9 +166,21 @@ La evidencia que el servidor reúne al ejecutar no es tamaño del perfil: crece 
   4. Terminar solo cuando `lf_profile_execution_source_eligibility_v1` responda `PROFILE_EXECUTION_SOURCE_READY`. Ejemplo: Datos, #7240, #7241, #7242 y #7247.
 - El recorrido se ejecuta cuando se pide; no hay una tarea programada.
 
+### Paradas del Actualizador que ya se vieron
+
+`fleet --apply` muestra `DETENIDO` en estos casos. El archivo de estado guarda lo hecho: se corrige y se repite con el mismo `--out`.
+
+| Parada | Qué pasó | Qué hacer |
+|---|---|---|
+| `PROFILE_UPDATE_DESCRIPTOR_RESYNC_REQUIRED` en `close` | Cambió `SKILL.md` y la ficha de búsqueda apunta a la versión anterior. El perfil ya está en `main` | Generar la ficha con `gen_selector_descriptor_resync.py`, publicarla por el Merge Train y repetir `lf_profile_update_run.py` con el mismo `--state` |
+| `BLOCKED` antes de abrir nada, con `missing` | El perfil tiene casos en `operational_cases/` y falta la corrida de la versión vigente (`BASE`) o de la preparada (`CANDIDATE`) | Correr cada caso, publicar las corridas en un PR aparte, atadas a la huella que indica `bind_to`, y repetir. Ejemplo: #7549 |
+| `migration-source-parity` en rojo con `docker: Error response from daemon` | El control no pudo descargar su imagen de PostgreSQL. No evaluó la migración | Repetir ese trabajo en Actions. No cambiar la migración |
+
 ## 5. Historial
 
 | Versión | Cambio |
 |---|---|
 | 1 | Primera versión: `create` y `fleet` |
 | 2 | `birth` y `operation`: checklist de nacimiento. `sections`, reglas por elemento (`each`, `when` múltiple, `disjoint_from`, `other_when`) y evidencia con negocio, estado y cita |
+| 4 | `birth --type`: recetas de skill, capacidad, método y control |
+| 5 | Paradas conocidas del Actualizador |

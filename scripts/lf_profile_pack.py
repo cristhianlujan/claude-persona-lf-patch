@@ -306,6 +306,9 @@ def create(definition, out):
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         return {"status": "FALTAN_DATOS", "missing": [f"DEFINICION_INCOHERENTE:{type(exc).__name__}:{exc}"]}
     write(out, files)
+    if slug in json.loads((KIT / "dimension_answers.json").read_text(encoding="utf-8"))["profiles"]:
+        install_dimension_answers(out, slug)
+        files = {name: (out / name).read_text(encoding="utf-8") for name in files}
     manifest = json.loads(files["manifest.json"])
     depth, _ = validate_candidate({
         "artifact_type": "PROFILE_PACK_CANDIDATE", "source_authority": "ACT-0001 / ACT-0045", "runtime_enabled": False,
@@ -327,35 +330,79 @@ def recipe(kind):
     return json.loads((KIT / "birth" / f"{kind}.json").read_text(encoding="utf-8"))
 
 
+def birth_types():
+    return sorted(p.stem for p in (KIT / "birth").glob("*.json"))
+
+
 def birth_sql(r):
     """Una sola consulta de lectura para todos los activos del tipo."""
     base = [i for i in r["items"] if i["source"] == "BASE"]
-    columns = [f"({i['sql']}) as \"{i['id']}\"" for i in base]
-    columns += [f"{i['declared']['sql']} as \"{i['declared']['field']}\"" for i in base if "declared" in i]
     rows = r["rows"]
+    columns = [f"({i['sql']}) as \"{i['id']}\"" for i in base]
+    columns += [f"({i['applies']}) as \"{i['id']}:aplica\"" for i in r["items"] if "applies" in i]
+    columns += [f"{i['declared']['sql']} as \"{i['declared']['field']}\"" for i in base if "declared" in i]
+    columns += [f"{sql} as \"{name}\"" for name, sql in rows.get("columns", {}).items()]
     return f"select {rows['code']} as code, {rows['path']} as path, {', '.join(columns)} from {rows['from']} where {rows['where']} order by 1"
 
 
 def birth_row(r, facts):
-    """Lo que no se comprobó cuenta como pendiente, nunca como cumplido."""
-    pending = [{"id": i["id"], "title": i["title"], "resolved_by": i["resolved_by"]} for i in r["items"] if facts.get(i["id"]) is not True]
-    total = len(r["items"])
+    """Lo que no se comprobó cuenta como pendiente, nunca como cumplido. Lo que la receta dice que no aplica no cuenta."""
+    items = [i for i in r["items"] if facts.get(f"{i['id']}:aplica") is not False]
+    pending = [{"id": i["id"], "title": i["title"], "resolved_by": i["resolved_by"]} for i in items if facts.get(i["id"]) is not True]
+    total = len(items)
     return {"code": facts["code"], "state": "NACIMIENTO_INCOMPLETO" if pending else "NACIMIENTO_COMPLETO",
             "done": f"{total - len(pending)}/{total}", "pending": pending}
 
 
-def birth_profiles(rows):
-    """Suma a cada fila de la base lo que se mide en los archivos del perfil y lo que su paquete declara."""
-    r, result = recipe("perfil"), []
-    for row in rows:
-        facts, folder = dict(row), ROOT / re.sub(r"/SKILL\.md$", "", row.get("path") or "SIN_RUTA").rstrip("/")
-        if (folder / "SKILL.md").is_file():
+def repo_path(ref):
+    """Ruta del repositorio dentro de una referencia github://dueño/repo[@versión]/ruta[#parte]."""
+    ref = re.sub(r"^github://[^/]+/[^/]+/", "", str(ref or "")).split("#")[0].strip()
+    ref = re.sub(r"^blob/[^/]+/", "", ref)
+    return ref if ref and "://" not in ref and not ref.startswith("/") and ".." not in ref else ""
+
+
+def files_ok(check, folder, facts):
+    """Comprueba en el repositorio lo que pide la receta; cada clave es un requisito y se exigen todas."""
+    ok = []
+    if "exists" in check:
+        ok.append(bool(folder) and all((folder / f).is_file() for f in check["exists"]))
+    if "manifest" in check and folder and (folder / check["manifest"]).is_file():
+        declared = json.loads((folder / check["manifest"]).read_text(encoding="utf-8")).get("files", [])
+        ok.append(all((folder / f).is_file() for f in declared))
+    if "any" in check:
+        ok.append(bool(folder) and any(next(folder.glob(g), None) for g in check["any"]))
+    if "ref" in check:
+        value = facts.get(check["ref"])
+        path = repo_path(value) if isinstance(value, str) else ""
+        ok.append(value is True or bool(path) and (ROOT / path).exists())
+    if "mentioned_in" in check:
+        names = [n for n in (facts["code"], folder and folder.relative_to(ROOT).as_posix()) if n]
+        found = re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, names)) + r")(?![\w-])")
+        ok.append(any(found.search(p.read_text(encoding="utf-8")) for p in ROOT.glob(check["mentioned_in"])))
+    return bool(ok) and all(ok)
+
+
+def birth_assets(kind, rows):
+    """Suma a cada fila de la base lo que se mide en los archivos del activo y lo que su paquete declara."""
+    r, result, rows = recipe(kind), [], [dict(row) for row in rows]
+    paths = [re.sub(r"/SKILL\.md$", "", row.get("path") or "").rstrip("/") for row in rows]
+    if "folders" in r["rows"]:  # una carpeta que la base no conoce también es un activo sin terminar de nacer
+        for f in sorted(ROOT.glob(r["rows"]["folders"])):
+            rel = f.relative_to(ROOT).as_posix()
+            if f.is_dir() and not f.name.startswith("_") and not any(p == rel or p.startswith(rel + "/") for p in paths):
+                rows.append({"code": f.name, "path": rel})
+                paths.append(rel)
+    for facts, path in zip(rows, paths):
+        folder = ROOT / path if path else None
+        if any(i["source"] == "PAQUETE" for i in r["items"]) and folder and (folder / "SKILL.md").is_file():
             facts["PAQUETE"] = not failed(measure(folder, folder.name))
-        binding = folder / BINDING
-        operation = json.loads(binding.read_text(encoding="utf-8")).get("operation", {}) if binding.is_file() else {}
+        for item in (i for i in r["items"] if i["source"] == "ARCHIVOS"):
+            facts[item["id"]] = files_ok(item["files"], folder, facts)
+        binding = folder / BINDING if folder else None
+        operation = json.loads(binding.read_text(encoding="utf-8")).get("operation", {}) if binding and binding.is_file() else {}
         for item in (i for i in r["items"] if "declared" in i):
             field = item["declared"]["field"]
-            if set(operation.get(field, [])) - set(row.get(field) or []):
+            if set(operation.get(field, [])) - set(facts.get(field) or []):
                 facts[item["id"]] = False
         result.append(birth_row(r, facts))
     return result
@@ -419,6 +466,35 @@ def correct_example(folder, slug, schema, validator):
     return None, None
 
 
+def install_dimension_answers(folder, slug):
+    """Agrega el espacio común de respuesta: esquema, clase del campo, ejemplo y explicación para el modelo."""
+    spec = json.loads((KIT / "dimension_answers.json").read_text(encoding="utf-8"))
+    binding = json.loads((folder / BINDING).read_text(encoding="utf-8"))
+    for ref in [binding["runtime_schema"]["default"], *spec["profiles"][slug]]:
+        current = (folder / ref).read_bytes()
+        schema = json.loads(current)
+        schema["properties"]["dimension_answers"] = spec["field"]
+        write(folder, {f.relative_to(folder).as_posix(): dump(schema) for f in (folder / ref).parent.glob("*.json") if f.read_bytes() == current})
+    binding["execution_partition"]["field_classes"]["dimension_answers"] = "SEMANTIC"
+    suite_spec = binding["adversarial_suite"]
+    example = json.loads((folder / suite_spec["base_example"]).read_text(encoding="utf-8"))
+    example["dimension_answers"] = spec["example"]
+    suite_spec["blank_fields"] = [*suite_spec.get("blank_fields", []), "dimension_answers[].detail"]
+    write(folder, {BINDING: dump(binding), suite_spec["base_example"]: dump(example)})
+    # Un ejemplo negativo difiere del correcto solo en su defecto: recibe la misma respuesta.
+    matrix = folder / "evals/eval_matrix.json"
+    rows = json.loads(matrix.read_text(encoding="utf-8")).get("example_quality", []) if matrix.is_file() else []
+    for ref in {row["output_ref"] for row in rows if row.get("baseline_ref") == suite_spec["base_example"]}:
+        write(folder, {ref: dump({**json.loads((folder / ref).read_text(encoding="utf-8")), "dimension_answers": spec["example"]})})
+    parts = re.split(r"(?m)^(?=## )", (folder / "SKILL.md").read_text(encoding="utf-8"))
+    sent = binding["model_context"]["source_projection"]["include_sections"]
+    titles = [part.split("\n", 1)[0][3:].strip() for part in parts]
+    at = next(titles.index(name) for name in spec["sections"] if name in sent and name in titles)
+    intro, mark, rest = parts[at].partition("\n### ")
+    parts[at] = intro.rstrip() + "\n\n" + spec["instruction"] + "\n\n" + ("### " + rest if mark else "")
+    write(folder, {"SKILL.md": "".join(parts)})
+
+
 def repair(folder, gaps, slug, size=""):
     """Aplica en la copia lo que se resuelve sin decidir nada del perfil. Devuelve lo hecho y lo que falta decidir."""
     k, done, pending = kit(), [], []
@@ -479,6 +555,9 @@ def repair(folder, gaps, slug, size=""):
         else:
             pending.append("B07: depende del ejemplo correcto de B14/B15")
     write(folder, {BINDING: dump(binding)})
+    if "B16_DIMENSION_ANSWERS" in gaps:
+        install_dimension_answers(folder, slug)
+        done.append("B16_DIMENSION_ANSWERS")
     manifest = folder / "manifest.json"
     if manifest.is_file():
         data = json.loads(manifest.read_text(encoding="utf-8"))
@@ -579,10 +658,16 @@ def main(argv=None):
     f.add_argument("--apply", action="store_true", help="Publicar los LISTO con código registrado por el Actualizador gobernado")
     f.add_argument("--parent-execution", help="Ejecución en curso de un perfil con autoridad para actualizar; sirve a todo el recorrido")
     b = sub.add_parser("birth")
-    b.add_argument("--rows", type=Path, help="Filas JSON de la consulta que muestra birth sin argumentos")
+    b.add_argument("--type", choices=birth_types(), default="perfil", help="Receta de kit/birth/ que se usa")
+    b.add_argument("--rows", type=Path, help="Filas JSON de la consulta que muestra birth sin --rows")
+    b.add_argument("--only", nargs="+", metavar="CODIGO", help="Mostrar solo estos activos")
     a = ap.parse_args(argv)
     if a.command == "birth":
-        print(dump(birth_profiles(json.loads(a.rows.read_text(encoding="utf-8")))) if a.rows else birth_sql(recipe("perfil")))
+        if not a.rows:
+            print(birth_sql(recipe(a.type)))
+            return 0
+        report = birth_assets(a.type, json.loads(a.rows.read_text(encoding="utf-8")))
+        print(dump([x for x in report if not a.only or x["code"] in a.only]))
         return 0
     if a.command == "create":
         result = create(json.loads(a.definition.read_text(encoding="utf-8")), a.out)

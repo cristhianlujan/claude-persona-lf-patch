@@ -1,0 +1,86 @@
+{
+  "schema_version": "LF_PROFILE_DIMENSION_ANSWERS_V1",
+  "profiles": {
+    "programming_analyst_lf": [],
+    "ui_architect": [
+      "schemas/ui_focused_decision.schema.json"
+    ],
+    "ux_product_experience_architect_lf": [],
+    "process_architect": [],
+    "data_architect_lf": [],
+    "security_architect_lf": [],
+    "product_director_lf": []
+  },
+  "sections": [
+    "Outputs",
+    "Expected output",
+    "Required output modes",
+    "RUNTIME CRITICAL GATE — EXECUTE FIRST"
+  ],
+  "instruction": "`dimension_answers` lleva una fila por cada dimensión que llega en `business_context.dimensions`, y ninguna otra. `answer` es `DEFINIDA` con `source_refs`; `FALTA` con `defined_by` (la responsabilidad que la define) y `blocks` (la parte que espera); o `NO_APLICA`. `detail` dice la decisión, lo que falta o el motivo. Lo que no corresponda queda como lista vacía. Si no llega ninguna dimensión, el campo se omite. Callar no equivale a que no aplique.",
+  "field": {
+    "type": "array",
+    "description": "Una respuesta por cada dimensión recibida en business_context.dimensions",
+    "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dimension",
+        "answer",
+        "detail",
+        "source_refs",
+        "defined_by",
+        "blocks"
+      ],
+      "properties": {
+        "dimension": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z_]+$"
+        },
+        "answer": {
+          "type": "string",
+          "enum": [
+            "DEFINIDA",
+            "FALTA",
+            "NO_APLICA"
+          ]
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 12
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 4
+          }
+        },
+        "defined_by": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?!PERFIL-)[A-Z][A-Z_]+$"
+          }
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 4
+          }
+        }
+      }
+    }
+  },
+  "example": [
+    {
+      "dimension": "PUESTA_EN_MARCHA",
+      "answer": "NO_APLICA",
+      "detail": "El caso del ejemplo no activa ni cambia algo que ya esté en uso.",
+      "source_refs": [],
+      "defined_by": [],
+      "blocks": []
+    }
+  ]
+}

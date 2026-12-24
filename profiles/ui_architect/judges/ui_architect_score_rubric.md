@@ -14,19 +14,20 @@ No score can be assigned without evidence. If evidence is missing, that criterio
 - 0: no layout evidence.
 
 ### 2. Visual hierarchy — 5 points
-- 5: ranked elements, visual weight and rationale are explicit.
+- 5: ranked elements, visual weight and rationale are explicit, and the chosen idea is what the eye meets first. For `CREATE_NEW`, 5 also needs directions that differ in what they put forward; if only placement, columns or color change, the maximum is 3.
 - 3: hierarchy is implied but not fully ranked.
 - 1: generic statement about clarity/premium.
 - 0: no hierarchy evidence.
 
 ### 3. LF system fidelity — 5 points
-- 5: LF tokens, debt-context safety, no dark patterns and accompaniment tone are explicit.
+Scores fidelity to the business in the request, LF or SALY.
+- 5: current tokens of that business with their source, measured contrast, no dark patterns (late fees, false urgency, hidden exit) and its tone are explicit. For LF, also debt-context safety.
 - 3: some LF tokens are named but not mapped.
 - 1: generic brand alignment.
 - 0: no LF fidelity evidence.
 
 ### 4. State mapping — 5 points
-- 5: active/secondary/disabled/hover/informational states are explicit where relevant.
+- 5: active/secondary/disabled/hover/informational and loading/empty/error/offline/no-permission/overflow states are explicit where relevant.
 - 3: states are partially listed.
 - 1: claims states exist without details.
 - 0: no state evidence.

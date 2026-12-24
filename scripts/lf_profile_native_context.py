@@ -240,14 +240,18 @@ def resolved_evidence(execution, refs, *, read_artifact, read_step, read_blob):
     return result
 
 
-def receipt_reader(receipts):
+def receipt_reader(receipts, reviewed=None):
     """Reader over the skill receipts that the server returned for this same execution.
+
+    reviewed is reviewed_execution_evidence of the same response: the steps of the
+    completed executions named in the request, read by the server.
 
     Pass only late_skill_execution_receipts from the governed bridge response,
     never data from the Issue or the RAW. It serves the exact skill result and
     the sources that the skill handler verified in the database.
     """
-    contents = {}
+    contents = {ref: row for ref, row in (reviewed.items() if isinstance(reviewed, dict) else ())
+                if ref.startswith("supabase://public.lf_operation_execution_steps/") and isinstance(row, dict)}
     for row in receipts if isinstance(receipts, list) else []:
         if not isinstance(row, dict) or row.get("status") != "COMPLETED":
             continue

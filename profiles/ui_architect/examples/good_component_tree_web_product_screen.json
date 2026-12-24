@@ -24,7 +24,7 @@
       "grid_gap": "24px",
       "page_padding": "48px",
       "background_token": "warm_surface",
-      "background_hex": "#F7F5F0"
+      "background_hex": "#FDFCFA"
     },
     "component_tree": [
       {
@@ -68,10 +68,10 @@
         },
         "visual_priority": 2,
         "color_tokens": {
-          "surface": "warm_surface #F7F5F0",
+          "surface": "warm_surface #FDFCFA",
           "headline": "navy_core",
           "body": "slate_text",
-          "support_accent": "green_action #00A32A"
+          "support_accent": "green_action #109044"
         },
         "typography": {
           "headline": {"font_family": "Inter", "size": "38px", "line_height": "1.1", "weight": 750},
@@ -103,19 +103,19 @@
         "visual_priority": 1,
         "color_tokens": {
           "panel_surface": "#FFFFFF",
-          "panel_background_detail": "warm_surface #F7F5F0 at low opacity",
+          "panel_background_detail": "warm_surface #FDFCFA at low opacity",
           "title": "navy_core",
-          "active_node": "green_action #00A32A",
+          "active_node": "green_action #109044",
           "secondary_nodes": "slate_text",
           "reward_accent": "gold_reward",
-          "cta_background": "green_action #00A32A",
+          "cta_background": "green_action #109044",
           "cta_text": "#FFFFFF"
         },
         "typography": {
           "panel_title": {"font_family": "Inter", "size": "28px", "weight": 750},
           "active_card_title": {"font_family": "Inter", "size": "20px", "weight": 700},
           "active_card_body": {"font_family": "Inter", "size": "15px", "line_height": "1.45", "weight": 400},
-          "button": {"font_family": "Inter", "size": "15px", "weight": 700}
+          "button": {"font_family": "Inter", "size": "19px", "weight": 700}
         },
         "spacing": {
           "width": "66%",
@@ -148,7 +148,7 @@
           "surface": "#FFFFFF",
           "title": "navy_core",
           "body": "slate_text",
-          "icon_accent": "green_action #00A32A"
+          "icon_accent": "green_action #109044"
         },
         "typography": {
           "title": {"font_family": "Inter", "size": "15px", "weight": 650},
@@ -172,14 +172,14 @@
       {"rank": 4, "component_id": "support_principles_strip", "reason": "secondary reassurance"}
     ],
     "state_map": {
-      "primary_cta": {"state": "enabled", "background_hex": "#00A32A", "text_hex": "#FFFFFF"},
+      "primary_cta": {"state": "enabled", "background_hex": "#109044", "text_hex": "#FFFFFF"},
       "active_step": {"state": "active", "token": "green_action", "contrast": "high"},
       "secondary_step": {"state": "inactive_informational", "token": "slate_text", "contrast": "low"},
       "support_cards": {"state": "informational", "interactive": false}
     },
     "token_map": {
-      "warm_surface": {"hex": "#F7F5F0", "required_use": ["page_background", "calm_surface"]},
-      "green_action": {"hex": "#00A32A", "required_use": ["primary_cta", "active_step"]},
+      "warm_surface": {"hex": "#FDFCFA", "required_use": ["page_background", "calm_surface"]},
+      "green_action": {"hex": "#109044", "required_use": ["primary_cta", "active_step"]},
       "navy_core": {"required_use": ["headlines", "structure", "trust"]},
       "slate_text": {"required_use": ["secondary_copy", "inactive_labels", "borders"]},
       "gold_reward": {"required_use": ["minimal_reward_accent_only"]}
@@ -199,8 +199,8 @@
     ],
     "prompt_constraints": [
       "must be a product screen, not a landing page",
-      "must use warm_surface #F7F5F0 as base background",
-      "must use green_action #00A32A only for primary CTA and active progress",
+      "must use warm_surface #FDFCFA as base background",
+      "must use green_action #109044 only for primary CTA and active progress",
       "must not use red debt alarm cues",
       "must not include bank logos, telecom logos or unapproved partner imagery",
       "must not show internal workers, PASS, scores, GitHub, Supabase, logs or sandbox metadata"

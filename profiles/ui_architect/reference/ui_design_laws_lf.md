@@ -14,13 +14,15 @@ Before choosing layout, theme or visual intensity, define one concrete scene:
 - what level of pressure must be avoided.
 
 ## Color strategy
-Use semantic LF tokens first:
-- `warm_surface #F7F5F0`: base background for debt/clarity/stress contexts.
-- `green_action #00A32A`: primary CTA, active progress, safe next step.
+The names below are roles. Read each value from the current source of the business in the request: LF in `lf_design.color_tokens`, SALY in `saly.v_identity_current`. Never copy a value from this file, an example or memory. Roles for LF:
+- `warm_surface`: base background for debt/clarity/stress contexts.
+- `green_action`: primary CTA, active progress, safe next step.
 - `navy_core`: titles, structure, trust.
 - `slate_text`: secondary content, inactive states, labels.
 - `gold_reward`: sober reward accent only.
 - `blue_brand_accent`: minor accent, never dominant.
+
+Measure contrast before using a brand color on a button: 4.5:1 for normal text; 3:1 from 24px, or from 18.66px bold.
 
 ## Product UI law
 A product screen must serve the user's task. It must not become a marketing landing, hero section, poster, dashboard or catalog unless that is the requested register.

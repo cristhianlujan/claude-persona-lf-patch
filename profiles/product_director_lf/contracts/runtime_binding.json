@@ -61,7 +61,8 @@
       "score": "HYBRID",
       "handoff_to_next": "HYBRID",
       "self_verdict": "HYBRID",
-      "traceability": "HYBRID"
+      "traceability": "HYBRID",
+      "dimension_answers": "SEMANTIC"
     },
     "deterministic_materialization": {},
     "generation_limits": {}
@@ -112,7 +113,8 @@
       "score.evidence_by_criterion.scope_control_mvp_separation[]",
       "score.evidence_by_criterion.acceptance_criteria_quality[]",
       "score.evidence_by_criterion.cross_profile_handoff_quality[]",
-      "score.evidence_by_criterion.evidence_risk_governance_traceability[]"
+      "score.evidence_by_criterion.evidence_risk_governance_traceability[]",
+      "dimension_answers[].detail"
     ],
     "injections": [
       {

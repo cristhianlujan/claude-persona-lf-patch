@@ -144,6 +144,61 @@
           }
         }
       }
+    },
+    "dimension_answers": {
+      "type": "array",
+      "description": "Una respuesta por cada dimensión recibida en business_context.dimensions",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dimension",
+          "answer",
+          "detail",
+          "source_refs",
+          "defined_by",
+          "blocks"
+        ],
+        "properties": {
+          "dimension": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z_]+$"
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "DEFINIDA",
+              "FALTA",
+              "NO_APLICA"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 12
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 4
+            }
+          },
+          "defined_by": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?!PERFIL-)[A-Z][A-Z_]+$"
+            }
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 4
+            }
+          }
+        }
+      }
     }
   },
   "additionalProperties": false
