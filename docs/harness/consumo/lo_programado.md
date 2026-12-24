@@ -88,6 +88,26 @@ python3 scripts/lf_programado_solicitud.py --antes en_uso.json --ahora publicada
 
 Escribe una solicitud por línea, ya partida bajo el límite de 64 KB. No se conecta a nada.
 
+### Cuando avisa quien programa
+
+Si la aplicación aún no lleva la lista, quien programa prepara `lo_programado.json` con la skill `actualizar-lo-programado` y lo entrega en privado. No necesita permisos sobre el Núcleo.
+
+```bash
+python3 scripts/lf_programado_solicitud.py --aviso lo_programado.json
+```
+
+| Estado en el aviso | Qué se hace |
+|---|---|
+| `PROGRAMADA`, `VUELTA_ATRAS` | Se anota. Exige `donde` y `prueba` |
+| `RETIRADA` | Se anota. Exige `donde` |
+| `NO_PROGRAMADA` | Se anota. Exige `falta` |
+| `SIN_COMPROBAR` | No se anota: sale en el resumen con su motivo |
+
+- Rechaza con todos los motivos juntos si falta un dato. `PRODUCCION` exige el enlace al despliegue.
+- `donde`, `prueba` y `falta` no se guardan en el Núcleo: conservar el archivo recibido.
+- Antes de enviar, quien recibe comprueba en ese commit que las pruebas citadas existan y cubran la regla.
+- Lo terminado en `PRUEBAS` se lee con `nucleo_cola_trabajo_v2(p_entorno => 'PRUEBAS')`. No cambia lo que sale en `PRODUCCION`.
+
 ### `implementacion_registrar` (Issue `LF_NUCLEO_RULE_REQUEST_V1`)
 
 Operación de `public.lf_nucleo_rule_governed_v1`. Usa la misma identidad, recibo y auditoría que las reglas: Issue con etiqueta `lf-profile-resume-governed` de la cuenta del dueño. Un agente puede abrirlo; no pide una decisión por regla.
