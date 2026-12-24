@@ -106,6 +106,12 @@ Operación de `public.lf_nucleo_rule_governed_v1`. Usa la misma identidad, recib
 
 En un lote cada fila se resuelve por separado. Reenviar el lote completo no duplica lo ya anotado.
 
+**Condiciones de uso** (Seguridad, `EXEC-PROFILE-GATE2-62F384C548C1FBD25DE8486F`):
+
+1. Anotar solo con el despliegue terminado bien. La evidencia es el enlace a esa corrida y la revisión, el commit que ella publicó.
+2. El negocio sale de la lista guardada en el repositorio de la aplicación, no de quien envía el aviso.
+3. Una anotación falsa se corrige con un hecho posterior, por ejemplo `NO_PROGRAMADA`. La primera queda en el historial.
+
 **Límites:** la base comprueba que la versión, la huella y el lugar existan, no que el código haga lo que dice la regla; eso lo cubren la revisión y las pruebas del PR. La puerta solo acepta la identidad de este repositorio. Conectar el despliegue de otra aplicación para que avise sola requiere ampliar esa identidad con Seguridad cuando exista el despliegue.
 
 ## Crecimiento
