@@ -52,7 +52,8 @@
       "evidence_map": "HYBRID",
       "risks": "SEMANTIC",
       "verification_plan": "SEMANTIC",
-      "handoffs": "HYBRID"
+      "handoffs": "HYBRID",
+      "dimension_answers": "SEMANTIC"
     },
     "deterministic_materialization": {},
     "generation_limits": {}
@@ -76,7 +77,8 @@
       "process.nodes[].actor",
       "process.transitions[].condition",
       "verification_plan[]",
-      "risks[]"
+      "risks[]",
+      "dimension_answers[].detail"
     ],
     "injections": [
       {
