@@ -76,7 +76,7 @@ def main() -> int:
     t, r = make_repo()
     try:
         materialize(r); x = mod.evaluate(r, "demo")
-        checks["complete_15_of_15"] = x["decision"] == "NO_UPDATE_REQUIRED" and x["score"] == 15 and x["required"] == 15
+        checks["complete_16_of_16"] = x["decision"] == "NO_UPDATE_REQUIRED" and x["score"] == 16 and x["required"] == 16
         checks["text_battery_measured_and_passes"] = x["dimensions"]["B15_TEXT_INTEGRITY_BATTERY"]["pass"] is True and x["adversarial_suite"]["text_integrity_battery"]["catch_rate"] == 1.0
         checks["suite_catches_and_accepts_controls"] = x["adversarial_suite"]["catch_rate"] == 1.0 and x["adversarial_suite"]["controls_rejected_wrongly"] == []
         checks["static_callable_discovery"] = x["callable_discovery_mode"] == "STATIC_AST_NO_IMPORT"
@@ -98,7 +98,7 @@ def main() -> int:
                 "    ok = isinstance(payload, dict) and set(payload) == {'answer'} and isinstance(payload['answer'], str) and payload['answer'].replace('\\u200b','').replace('\\u00a0','').strip() != ''\n"
                 "    return {'status': 'PASS' if ok else 'FAIL'}\n")
         materialize(r, validator_src=weak); x = mod.evaluate(r, "demo")
-        checks["invisible_text_validator_fails_b15_only"] = x["dimensions"]["B15_TEXT_INTEGRITY_BATTERY"]["pass"] is False and x["dimensions"]["B14_DYNAMIC_ADVERSARIAL_SUITE"]["pass"] is True and x["score"] == 14 and x["decision"] == "UPDATE_REQUIRED"
+        checks["invisible_text_validator_fails_b15_only"] = x["dimensions"]["B15_TEXT_INTEGRITY_BATTERY"]["pass"] is False and x["dimensions"]["B14_DYNAMIC_ADVERSARIAL_SUITE"]["pass"] is True and x["score"] == 15 and x["decision"] == "UPDATE_REQUIRED"
     finally: t.cleanup()
     t, r = make_repo()
     try:
@@ -110,7 +110,7 @@ def main() -> int:
     t, r = make_repo()
     try:
         materialize(r, suite=False); x = mod.evaluate(r, "demo")
-        checks["undeclared_suite_fails_b14_and_b15_only"] = x["score"] == 13 and x["dimensions"]["B15_TEXT_INTEGRITY_BATTERY"]["pass"] is False and x["dimensions"]["B14_DYNAMIC_ADVERSARIAL_SUITE"]["code"] == "SUITE_NOT_DECLARED" and x["target_code_execution_performed"] is False
+        checks["undeclared_suite_fails_b14_and_b15_only"] = x["score"] == 14 and x["dimensions"]["B15_TEXT_INTEGRITY_BATTERY"]["pass"] is False and x["dimensions"]["B14_DYNAMIC_ADVERSARIAL_SUITE"]["code"] == "SUITE_NOT_DECLARED" and x["target_code_execution_performed"] is False
     finally: t.cleanup()
     t, r = make_repo()
     try:

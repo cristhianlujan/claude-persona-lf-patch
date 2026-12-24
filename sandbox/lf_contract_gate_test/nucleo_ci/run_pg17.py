@@ -83,7 +83,7 @@ def changed_core(base, head):
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
                     or pipeline_ekb_packet(ROOT / path)
                     or path.endswith(("_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
-                                      "_lf_profile_deliverable_not_due_v1.sql", *ISOLATED_CASES))
+                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", *ISOLATED_CASES))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -597,6 +597,22 @@ def deliverable_not_due_sql():
         "-- MIGRATION", body(source("_lf_profile_deliverable_not_due_v1.sql")))])
 
 
+def profile_dimensions_sql(first, last):
+    """La migración de dimensiones con las funciones que existen en cada base de prueba."""
+    path, = MIG.glob("*_lf_profile_dimensions_v1.sql")
+    text = path.read_text(encoding="utf-8")
+    head, *patches = re.split(r"(?m)^(?=  -- [123]\. Paso|  -- [123]\. Una)", text)
+    patches[-1], tail = patches[-1].split("\n ) x(sig,md5,edits)", 1)
+    return head + "".join(patches[first - 1:last]).rstrip().rstrip(",") + "\n ) x(sig,md5,edits)" + tail
+
+
+def profile_dimensions_step70_sql():
+    """Continúa la prueba del paso 70 dentro de su misma transacción."""
+    setup, cases = (HERE / "profile_dimensions_step70_pg17.sql").read_text(encoding="utf-8").split("-- CANDIDATE")
+    candidate = re.sub(r"(?m)^(BEGIN|COMMIT);$", "", profile_dimensions_sql(3, 3))
+    return deliverable_not_due_sql().rsplit("ROLLBACK;", 1)[0] + setup + candidate + cases
+
+
 def replay_paths(relevant):
     paths = {p.name: p for p in MIG.glob("*.sql") if CORE_NAME.fullmatch(p.name)}
     # This EKB transition updates an existing finding. Replay its real source
@@ -621,7 +637,8 @@ def replay_paths(relevant):
         paths[candidate.name] = candidate
     if any(p.endswith(("/profile_business_context_pg17.sql", "/profile_business_modules_pg17.sql",
                        "_lf_profile_business_modules_v1.sql", "/profile_registered_subjects_pg17.sql",
-                       "_lf_profile_registered_subjects_v1.sql")) for p in relevant):
+                       "_lf_profile_registered_subjects_v1.sql", "_lf_profile_dimensions_v1.sql",
+                       "/profile_dimensions_context_pg17.sql")) for p in relevant):
         candidate, = MIG.glob("*_lf_profile_business_context_v1.sql")
         paths[candidate.name] = candidate
     for suffix, (case_file, _) in ISOLATED_CASES.items():
@@ -1190,6 +1207,9 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
             qualified_not_due, = MIG.glob("*_lf_profile_deliverable_not_due_v1.sql")
             psql(name, deliverable_not_due_sql())
             print("PROFILE_DELIVERABLE_NOT_DUE_PG17 PASS rollback=true", flush=True)
+        if any(path.endswith(("_lf_profile_dimensions_v1.sql", "profile_dimensions_step70_pg17.sql")) for path in relevant):
+            psql(name, profile_dimensions_step70_sql())
+            print("PROFILE_DIMENSIONS_STEP70_PG17 PASS rollback=true", flush=True)
         fixture = HERE / "base_pg17.sql"
         if not fixture.is_file():
             raise RuntimeError("NUCLEO_CI_BASE_MISSING")
@@ -1354,6 +1374,10 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                     for text in (port, subjects.read_text(), subject_cases):
                         psql(name, text, database=db)
                     print("PROFILE_REGISTERED_SUBJECTS_PG17_PASS", flush=True)
+                    port, cases = (HERE / "profile_dimensions_context_pg17.sql").read_text().split("-- CANDIDATE")
+                    for text in (port, profile_dimensions_sql(1, 2), cases):
+                        psql(name, text, database=db)
+                    print("PROFILE_DIMENSIONS_CONTEXT_PG17_PASS", flush=True)
                 finally:
                     psql(name, f"DROP DATABASE {db}")
                 continue
@@ -2285,6 +2309,9 @@ INSERT INTO transversal.decision_log VALUES
                 r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
             if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration, required_skill, child_operation):
                 # Executed below after #6058 on the full native clone.
+                continue
+            if path.name.endswith("_lf_profile_dimensions_v1.sql"):
+                # Se prueban con sus funciones publicadas: paso 45 y paso 70, arriba.
                 continue
             if path in (qualified_profile_delta, qualified_not_due):
                 # Already applied with the exact step-70 predecessor and drift check

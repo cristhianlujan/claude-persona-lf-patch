@@ -42,7 +42,7 @@ class EngineTests(unittest.TestCase):
 
     def test_one_definition_builds_a_complete_pack(self):
         result = engine.create(copy.deepcopy(DEFINITION), self.tmp / "p")
-        self.assertEqual((result["status"], result["standard"], result["depth"]), ("PAQUETE_COMPLETO", "15/15", []))
+        self.assertEqual((result["status"], result["standard"], result["depth"]), ("PAQUETE_COMPLETO", "16/16", []))
 
     def test_missing_decisions_are_reported_together_and_nothing_is_written(self):
         definition = {k: v for k, v in DEFINITION.items() if k not in ("role", "cases")}
@@ -76,7 +76,7 @@ class EngineTests(unittest.TestCase):
         with patch.object(engine, "ROOT", root):
             report = engine.fleet(self.tmp / "out", registry)
         rows = {r["slug"]: r for r in report["profiles"]}
-        self.assertEqual((rows[SLUG]["state"], rows[SLUG]["after"]), ("LISTO", "15/15"))
+        self.assertEqual((rows[SLUG]["state"], rows[SLUG]["after"]), ("LISTO", "16/16"))
         self.assertEqual(rows["sin_definicion"]["state"], "NECESITA_DECISION")
         self.assertEqual((root / "profiles" / SLUG / engine.BINDING).read_bytes(), source)
 
@@ -120,7 +120,26 @@ class EngineTests(unittest.TestCase):
         for path in sorted((ROOT / "skills/profile_creator/definitions").glob("*.json")):
             with self.subTest(path.name):
                 result = engine.create(json.loads(path.read_text(encoding="utf-8")), self.tmp / path.stem)
-                self.assertEqual((result["status"], result["standard"], result["depth"], result["local"]), ("PAQUETE_COMPLETO", "15/15", [], []))
+                self.assertEqual((result["status"], result["standard"], result["depth"], result["local"]), ("PAQUETE_COMPLETO", "16/16", [], []))
+
+    def test_a_profile_with_dimensions_declares_them_and_explains_them_to_the_model(self):
+        folder = self.tmp / "programming_analyst_lf"
+        slug = folder.name
+        engine.create(json.loads((ROOT / f"skills/profile_creator/definitions/{slug}.json").read_text(encoding="utf-8")), folder)
+        binding = json.loads((folder / engine.BINDING).read_text(encoding="utf-8"))
+        schema, skill = folder / binding["runtime_schema"]["default"], folder / "SKILL.md"
+        self.assertEqual(engine.failed(engine.measure(folder, slug)), [])
+        text = skill.read_text(encoding="utf-8")
+        # Explicado solo en una sección que no viaja al modelo: no cuenta.
+        skill.write_text(text.replace("dimension_answers", "otro_campo") + "\n## Historia\n\n`dimension_answers`\n", encoding="utf-8")
+        self.assertEqual(engine.measure(folder, slug)["dimensions"]["B16_DIMENSION_ANSWERS"]["code"], "DIMENSION_ANSWERS_NOT_EXPLAINED")
+        skill.write_text(text, encoding="utf-8")
+        document = json.loads(schema.read_text(encoding="utf-8"))
+        del document["properties"]["dimension_answers"]
+        schema.write_text(json.dumps(document), encoding="utf-8")
+        self.assertEqual(engine.measure(folder, slug)["dimensions"]["B16_DIMENSION_ANSWERS"]["code"], "DIMENSION_ANSWERS_NOT_DECLARED")
+        # A un perfil sin dimensiones no se le pide nada.
+        self.assertEqual(engine.measure(folder, "otro_perfil")["dimensions"]["B16_DIMENSION_ANSWERS"]["code"], "NOT_ASSIGNED")
 
     def test_rules_can_check_each_element_and_filter_the_compared_list(self):
         from runtime_output import rule_errors

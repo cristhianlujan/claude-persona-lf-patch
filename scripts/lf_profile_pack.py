@@ -306,6 +306,9 @@ def create(definition, out):
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         return {"status": "FALTAN_DATOS", "missing": [f"DEFINICION_INCOHERENTE:{type(exc).__name__}:{exc}"]}
     write(out, files)
+    if slug in json.loads((KIT / "dimension_answers.json").read_text(encoding="utf-8"))["profiles"]:
+        install_dimension_answers(out, slug)
+        files = {name: (out / name).read_text(encoding="utf-8") for name in files}
     manifest = json.loads(files["manifest.json"])
     depth, _ = validate_candidate({
         "artifact_type": "PROFILE_PACK_CANDIDATE", "source_authority": "ACT-0001 / ACT-0045", "runtime_enabled": False,
@@ -463,6 +466,35 @@ def correct_example(folder, slug, schema, validator):
     return None, None
 
 
+def install_dimension_answers(folder, slug):
+    """Agrega el espacio común de respuesta: esquema, clase del campo, ejemplo y explicación para el modelo."""
+    spec = json.loads((KIT / "dimension_answers.json").read_text(encoding="utf-8"))
+    binding = json.loads((folder / BINDING).read_text(encoding="utf-8"))
+    for ref in [binding["runtime_schema"]["default"], *spec["profiles"][slug]]:
+        current = (folder / ref).read_bytes()
+        schema = json.loads(current)
+        schema["properties"]["dimension_answers"] = spec["field"]
+        write(folder, {f.relative_to(folder).as_posix(): dump(schema) for f in (folder / ref).parent.glob("*.json") if f.read_bytes() == current})
+    binding["execution_partition"]["field_classes"]["dimension_answers"] = "SEMANTIC"
+    suite_spec = binding["adversarial_suite"]
+    example = json.loads((folder / suite_spec["base_example"]).read_text(encoding="utf-8"))
+    example["dimension_answers"] = spec["example"]
+    suite_spec["blank_fields"] = [*suite_spec.get("blank_fields", []), "dimension_answers[].detail"]
+    write(folder, {BINDING: dump(binding), suite_spec["base_example"]: dump(example)})
+    # Un ejemplo negativo difiere del correcto solo en su defecto: recibe la misma respuesta.
+    matrix = folder / "evals/eval_matrix.json"
+    rows = json.loads(matrix.read_text(encoding="utf-8")).get("example_quality", []) if matrix.is_file() else []
+    for ref in {row["output_ref"] for row in rows if row.get("baseline_ref") == suite_spec["base_example"]}:
+        write(folder, {ref: dump({**json.loads((folder / ref).read_text(encoding="utf-8")), "dimension_answers": spec["example"]})})
+    parts = re.split(r"(?m)^(?=## )", (folder / "SKILL.md").read_text(encoding="utf-8"))
+    sent = binding["model_context"]["source_projection"]["include_sections"]
+    titles = [part.split("\n", 1)[0][3:].strip() for part in parts]
+    at = next(titles.index(name) for name in spec["sections"] if name in sent and name in titles)
+    intro, mark, rest = parts[at].partition("\n### ")
+    parts[at] = intro.rstrip() + "\n\n" + spec["instruction"] + "\n\n" + ("### " + rest if mark else "")
+    write(folder, {"SKILL.md": "".join(parts)})
+
+
 def repair(folder, gaps, slug, size=""):
     """Aplica en la copia lo que se resuelve sin decidir nada del perfil. Devuelve lo hecho y lo que falta decidir."""
     k, done, pending = kit(), [], []
@@ -523,6 +555,9 @@ def repair(folder, gaps, slug, size=""):
         else:
             pending.append("B07: depende del ejemplo correcto de B14/B15")
     write(folder, {BINDING: dump(binding)})
+    if "B16_DIMENSION_ANSWERS" in gaps:
+        install_dimension_answers(folder, slug)
+        done.append("B16_DIMENSION_ANSWERS")
     manifest = folder / "manifest.json"
     if manifest.is_file():
         data = json.loads(manifest.read_text(encoding="utf-8"))
