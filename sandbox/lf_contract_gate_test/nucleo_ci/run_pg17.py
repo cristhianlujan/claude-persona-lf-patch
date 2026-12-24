@@ -52,6 +52,16 @@ OTHER_BUSINESS_SQL = """SELECT md5(string_agg(x, '|' ORDER BY x)) FROM (
 def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
 
+def pipeline_ekb_packet(path):
+    """Data packet for the existing full native EKB replay, not a Núcleo migration."""
+    if not path.is_file() or path.suffix != ".sql":
+        return False
+    body = path.read_text(encoding="utf-8")
+    return ("DO $learning$" in body
+            and "records jsonb :=" in body
+            and "public.lf_write_pipeline_ekb_v1(" in body)
+
+
 def changed_core(base, head):
     if not base or not head or set(base) == {"0"}:
         raise RuntimeError("NUCLEO_CI_MISSING_BASE_OR_HEAD")
@@ -66,6 +76,7 @@ def changed_core(base, head):
             diff = git("diff", "--unified=0", base, head, "--", path)
             # Include changed code even if a migration has a nonstandard name.
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
+                    or pipeline_ekb_packet(ROOT / path)
                     or path.endswith(("_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
                                       "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_selector_admission_from_data_v1.sql"))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
@@ -618,7 +629,8 @@ def replay_paths(relevant):
     # transition. Replay the source even when only the test/consumer changes.
     if any(path.endswith(("_lf_d07_ekb_order_v1.sql", "/d07_ekb_pg17.sql", "/d07_return_pg17.py", "/d06_p3b_transition_pg17.sql", "_lf_d06_live_validation_v1.sql",
                           "/d06_live_pg17.py", "/d06_live_validation_pg17.sql",
-                          "_lf_front_a2_ekb_verified_findings_v1.sql")) for path in relevant):
+                          "_lf_front_a2_ekb_verified_findings_v1.sql")) for path in relevant) or any(
+            pipeline_ekb_packet(p) for p in paths.values()):
         sources=list(MIG.glob("*_lf_d06_package_enforcement_v1.sql"))
         if len(sources)!=1:
             raise RuntimeError("D07_CI_ORDER_PREDECESSOR_NOT_UNIQUE: recover exact P3b source.")
@@ -1194,7 +1206,7 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
             psql(name, dpig03_fixture.read_text())
         replayed_names = [p.name for p in replay]
         d07_learning_replayed = False
-        additional_learning = tuple(p for p in replay if p.name.endswith(("_lf_front_a2_ekb_verified_findings_v1.sql", "_lf_profile_same_context_judge_v1.sql")))
+        additional_learning = tuple(p for p in replay if pipeline_ekb_packet(p) or p.name.endswith(("_lf_front_a2_ekb_verified_findings_v1.sql", "_lf_profile_same_context_judge_v1.sql")))
         live_validation = next((p for p in replay if p.name.endswith("_lf_d06_live_validation_v1.sql")), None)
         occurrence = next((p for p in replay if p.name.endswith("_lf_d06_recorder_occurrence_v1.sql")), None)
         recorder_shadow = next((p for p in replay if p.name.endswith("_lf_d06_recorder_shadow_v1.sql")), None)
