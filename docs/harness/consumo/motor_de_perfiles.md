@@ -38,7 +38,7 @@ Los campos comunes (`status`, `business`, `evidence_map`, `missing_inputs`, `ris
 
 | `status` | Significado | Acción |
 |---|---|---|
-| `PAQUETE_COMPLETO` | 15 de 15 en el estándar del Actualizador, sin faltas de profundidad y con sus casos aprobados | Seguir con `CREACION_PERFIL_LF` usando esa carpeta |
+| `PAQUETE_COMPLETO` | 16 de 16 en el estándar del Actualizador, sin faltas de profundidad y con sus casos aprobados | Seguir con `CREACION_PERFIL_LF` usando esa carpeta |
 | `FALTAN_DATOS` | `missing` lista todo lo que falta, de una sola vez. No se escribe nada | Completar la definición |
 | `PAQUETE_CON_FALLAS` | `failed_dimensions`, `depth` o `local` dicen qué falló | Corregir la definición y repetir |
 
@@ -66,7 +66,7 @@ La lista es un dato: [`kit/birth/perfil.json`](../../../skills/profile_creator/k
 
 | Punto | Qué comprueba | Quién lo resuelve |
 |---|---|---|
-| Archivos completos | 15 de 15 en el estándar | `create` |
+| Archivos completos | 16 de 16 en el estándar | `create` |
 | Registrado con su carpeta | Ficha activa con la ruta de sus archivos | Formalización |
 | Visible en el inventario | Aparece en el inventario y en la búsqueda | Formalización |
 | Índice vigente | Su descripción está en el índice del Router | Formalización |
@@ -120,6 +120,7 @@ Los demás tipos:
 | `NECESITA_DEFINICION` | El perfil no declara qué entrega. Escribir su definición y usar `create` |
 | `SIN_CODIGO` | Registrar el perfil o declarar su código |
 | `B14/B15` | Agregar a `examples/` una salida correcta completa |
+| `B16` | El perfil contesta dimensiones y no declara dónde. `fleet` agrega el espacio común; ver [dimensiones_por_perfil.md](dimensiones_por_perfil.md) |
 | `B11: MODEL_CONTEXT_TOO_LARGE` | El perfil carga más texto que el tope común. Pasar detalle de `SKILL.md` a archivos que se lean solo cuando hagan falta |
 | `PATCH_NO_APLICA` | Rehacer el cambio contra el `main` actual |
 | `REGRESION` | La reparación rompe algo que antes pasaba. No publicar |
@@ -131,7 +132,7 @@ python3 scripts/lf_profile_pack.py fleet --out /tmp/perfiles --registry registro
 ```
 
 ```json
-{"slug": "quality_pack", "before": "13/15", "after": "15/15", "state": "LISTO", "pending": []}
+{"slug": "quality_pack", "before": "14/16", "after": "16/16", "state": "LISTO", "pending": []}
 ```
 
 ## 2. Qué repara el recorrido

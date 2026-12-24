@@ -171,6 +171,23 @@ def schema_authority_derivation(profile_dir: Path) -> dict[str, Any] | None:
 
 
 
+def dimension_answers_state(profile_dir: Path, profile_slug: str, binding: Any) -> tuple[bool, str]:
+    listed = json.loads((Path(__file__).resolve().parents[1] / "kit/dimension_answers.json").read_text(encoding="utf-8"))["profiles"]
+    if profile_slug not in listed:
+        return True, "NOT_ASSIGNED"
+    try:
+        refs = [binding["runtime_schema"]["default"], *listed[profile_slug]]
+        for ref in refs:
+            if "dimension_answers" not in json.loads((profile_dir / ref).read_text(encoding="utf-8"))["properties"]:
+                return False, "DIMENSION_ANSWERS_NOT_DECLARED"
+        sections = binding["model_context"]["source_projection"]["include_sections"]
+        text = (profile_dir / "SKILL.md").read_text(encoding="utf-8")
+    except (OSError, KeyError, TypeError, ValueError):
+        return False, "DIMENSION_ANSWERS_UNREADABLE"
+    sent = [part for part in re.split(r"(?m)^(?=## )", text) if part.split("\n", 1)[0][3:].strip() in sections]
+    return (True, "PASS") if any("dimension_answers" in part for part in sent) else (False, "DIMENSION_ANSWERS_NOT_EXPLAINED")
+
+
 def evaluate(repo_root: Path, profile_slug: str, seed: str | None = None, dynamic: bool = True) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     baseline = _load_json(repo_root / BASELINE_REL)
@@ -444,6 +461,10 @@ def evaluate(repo_root: Path, profile_slug: str, seed: str | None = None, dynami
     set_dim("B15_TEXT_INTEGRITY_BATTERY", battery_pass, battery_code,
             {k: battery.get(k) for k in ("catch_rate", "caught", "invalid_cases")} if battery_pass else None,
             "REJECT_INVISIBLE_FILLER_AND_PUNCTUATION_ONLY_TEXT")
+
+    # B16: a profile that answers for analysis dimensions declares where it answers and tells the model how.
+    answers_ok, answers_code = dimension_answers_state(profile_dir, profile_slug, binding)
+    set_dim("B16_DIMENSION_ANSWERS", answers_ok, answers_code, None, "DECLARE_DIMENSION_ANSWERS")
 
     score = sum(1 for item in dimensions.values() if item["pass"])
     if score == len(baseline["dimensions"]):

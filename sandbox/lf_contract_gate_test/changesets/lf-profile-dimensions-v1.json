@@ -1,0 +1,20 @@
+{
+  "solution_ref": "lf-profile-dimensions-v1",
+  "paths": {
+    "docs/harness/consumo/dimensiones_por_perfil.md": "DOCUMENTATION",
+    "docs/harness/consumo/motor_de_perfiles.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-dimensions-v1.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/nucleo_ci/profile_dimensions_context_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/profile_dimensions_step70_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "scripts/lf_profile_pack.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/contracts/s26_profile_baseline_v1.json": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/evals/s26_profile_baseline_matrix.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/evals/test_profile_pack_engine.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/birth/perfil.json": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/dimension_answers.json": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/validators/evaluate_s26_profile_baseline.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/validators/test_compare_s26_profile_evolution_v1.py": "TRANSVERSAL_ASSETS",
+    "supabase/migrations/20261224200000_lf_profile_dimensions_v1.sql": "MIGRATION"
+  }
+}
