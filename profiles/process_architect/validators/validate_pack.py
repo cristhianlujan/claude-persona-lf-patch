@@ -22,7 +22,7 @@ def check_shape(schema, value, path, errors):
         errors.append(f"INVALID_VALUE:{path}")
     if isinstance(value, dict):
         fields = schema["properties"]
-        if value.keys() != fields.keys():
+        if value.keys() - fields.keys() or set(schema.get("required", fields)) - value.keys():
             errors.append(f"INVALID_FIELDS:{path}")
         for name in value.keys() & fields.keys():
             check_shape(fields[name], value[name], f"{path}.{name}", errors)
