@@ -4,6 +4,7 @@
     "canonical_schema_or_authority_unresolved": "BLOCKED_AUTHORITY_REQUIRED",
     "repairable_delta": "UPDATE_REQUIRED"
   },
+  "model_context_max_chars": 12000,
   "dimensions": [
     {
       "evidence": "SKILL.md + exact profile_slug/profile_code runtime binding",

@@ -12,7 +12,7 @@
     {
       "id": "PAQUETE",
       "title": "Archivos completos",
-      "requires": "15 de 15 en el estándar, con ejemplos, casos y validador",
+      "requires": "15 de 15 en el estándar, con ejemplos, casos, validador y texto dentro del tope común de tamaño",
       "source": "PAQUETE",
       "resolved_by": "create"
     },

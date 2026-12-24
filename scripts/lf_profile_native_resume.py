@@ -305,7 +305,7 @@ def governed_request():
         raise ValueError("PROFILE_GOVERNED_ISSUE_TRIGGER_INVALID")
 
     raw = issue.get("body")
-    if not isinstance(raw, str) or len(raw) > 60000:
+    if not isinstance(raw, str) or len(raw) > 65536:  # GitHub's own Issue body maximum
         raise ValueError("PROFILE_GOVERNED_ISSUE_REQUEST_BODY_INVALID")
     data = parse_issue_body(raw)
     # SALY P5 is not an operation of the profile Issue transport.
@@ -1518,8 +1518,8 @@ def attach_bound_evidence_manifest(repo_root, packet, evidence_manifest):
     if evidence_manifest is None:
         return
     encoded = json.dumps(evidence_manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    if len(encoded) > 24000:
-        raise ValueError("PROFILE_NATIVE_EVIDENCE_MANIFEST_TOO_LARGE")
+    # A manifest supplied in the Issue is bounded in unwrap_profile_native_evidence. The one built
+    # here holds the sources the server read, stays on this runner and grows with the case.
     manifest_path = repo_root / "profile-native-evidence-manifest.json"
     manifest_path.write_bytes(encoded)
     packet["evidence_manifest_ref"] = manifest_path.relative_to(repo_root).as_posix()
