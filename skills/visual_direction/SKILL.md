@@ -1,0 +1,46 @@
+# VISUAL_DIRECTION: dirección visual con ideas propias · v0.1
+
+Estado: CANDIDATA, SOLO LECTURA, SIN HABILITAR. No escribe en la base, no publica y no cambia reglas.
+
+## Para qué sirve
+Diseñar o rediseñar una pantalla de LF o SALY con criterio propio: abrir direcciones realmente distintas, proponer mejoras que nadie pidió, elegir con motivos y corregir lo flojo antes de entregar.
+
+## Cuándo se usa
+Cuando el pedido es crear o rediseñar una pantalla, o pide propuestas o alternativas de diseño web o app. No sirve para corregir un defecto puntual, decidir un solo atributo, revisar textos ni hacer una pieza publicitaria.
+
+## Límites
+Decide presentación: jerarquía, composición, estados y tono visual. No decide recorrido, alcance, precios, permisos, textos legales ni datos: eso se propone o se devuelve a quien lo define. Una propuesta nunca se presenta como regla ni se cuela en el diseño como si la hubieran pedido.
+
+## Los seis pasos
+
+1. **Entender.** Escribir quién usa la pantalla, en qué momento, qué teme y cuál es la acción crítica. Tomar los colores, la letra y el logo de la fuente vigente del negocio, nunca de memoria: LF en `lf_design.color_tokens`; SALY con la skill de inventario visual. Un valor candidato se nombra como candidato.
+2. **Abrir.** Tres direcciones por pantalla, o las que pida el dueño si son más. Cada una apuesta por algo distinto: `apuesta` (qué pone por delante), `verdad` (algo cierto de esa persona en ese momento), `primero` (qué se ve primero), `recurso` (con qué recurso visual lo cuenta), `gana` y `pierde`.
+   - Mover el menú, cambiar columnas o variar el color no es otra dirección. Si solo cambia eso, es la misma.
+   - Las dos primeras ideas suelen ser las que haría cualquiera. Seguir buscando antes de elegir.
+   - Si otra empresa podría firmarla sin cambiar nada, todavía no es de este producto.
+3. **Proponer.** Por pantalla, al menos una idea que el pedido no trae y que ayude a la persona o al negocio. Buscar en este orden: un paso que se pueda quitar, un error que se pueda evitar, una duda que se pueda responder antes, algo que el pedido da por hecho y conviene cuestionar.
+   - `alcance: DENTRO`: es presentación, UI ya la aplicó y lo dice.
+   - `alcance: REQUIERE_OK`: cambia recorrido, reglas, datos o alcance. No se dibuja como parte de la entrega; dice quién decide.
+   - `base: EVIDENCIA` lleva `fuente`. `base: SUPOSICION` lleva `prueba`, la forma más barata de comprobarla.
+   - Si de verdad no hay ninguna que valga, escribir `sin_propuesta` con lo que se revisó. No rellenar.
+4. **Elegir.** Una por pantalla, con el motivo y qué le faltó a cada descartada. No elegir la más segura por segura ni la más vistosa por vistosa.
+5. **Detallar.** Leer `references/oficio.md` y, de `references/superficie.md`, solo web o app. Resolver los seis estados y medir cada contraste.
+6. **Mirar en frío.** Dejar de lado las razones y mirar como alguien que no conoce el pedido: qué entendió, qué haría y qué lo confundió. Con pantalla dibujada, mirar la imagen (`RENDERIZADA`); sin ella, declararlo (`SOLO_ESPECIFICACION`). Anotar lo más flojo y qué se corrigió.
+
+## Entregar
+Llenar `entrega.json` como `examples/home_y_carga.json` y ejecutar:
+
+```
+python3 -B runtime/revisar.py entrega.json --ejecutor CLAUDE_NATIVE --salida resultado.json
+```
+
+`--ejecutor` es `CLAUDE_NATIVE` o `GPT_NATIVE`. El programa comprueba que haya alternativas, motivos, estados y contrastes. No sabe si una idea es buena: eso lo juzga `judges/mini_judge.md`.
+
+| Respuesta | Qué hacer |
+|---|---|
+| `REVIEW_READY` | Pasar el juez y enviar `resultado.json` |
+| `REVIEW_READY_WITH_FINDINGS` | Igual. Hay propuestas que esperan un OK o datos que faltan |
+| `RETURN_TO_WORKER` | Corregir todo lo que lista `problems` y repetir |
+
+## En la salida del perfil
+Las direcciones y las propuestas van en `deliverable_created.visual_direction`, que no llega a quien compone la pantalla. Solo la dirección elegida pasa al árbol de componentes. Al dueño se le muestra primero la elegida, después lo que UI propone y qué necesita su decisión.
