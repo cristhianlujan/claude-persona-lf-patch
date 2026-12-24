@@ -1,0 +1,219 @@
+"""Controles que comparan la ficha con las reglas publicadas. Funciones puras; devuelven todos los defectos.
+
+1. Regla vigente: cada regla usada es la versión vigente y conserva su huella.
+2. Reglas completas: cada regla vigente del módulo está entera en la ficha o tiene un motivo para no estar.
+3. Valor con respaldo: cada número del negocio cita una regla o una decisión que dice ese número.
+4. Vacíos declarados: lo que la ficha deja sin definir está dicho, con quién lo define.
+"""
+import json
+import re
+from pathlib import Path
+
+FUERA = json.loads((Path(__file__).resolve().parents[1] / "contracts" / "valores_fuera_de_control.json").read_text("utf-8"))
+ARCHIVOS = ("screen_contract.json", "direct_rules.json", "effective_rules.json", "policies.json")
+SIN_REVISAR = ":rol_no_clasificado"
+PALABRAS = {"un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7,
+            "ocho": 8, "nueve": 9, "diez": 10, "quince": 15, "veinte": 20, "treinta": 30, "sesenta": 60}
+UNIDADES = {"segundo": 1, "segundos": 1, "s": 1, "minuto": 60, "minutos": 60, "min": 60, "hora": 3600, "horas": 3600,
+            "h": 3600, "día": 86400, "días": 86400}
+CLAVES_DE_TIEMPO = (("ms", 0.001), ("seconds?", 1), ("minutes?", 60), ("hours?", 3600), ("days?", 86400))
+CANTIDAD = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?|" + "|".join(PALABRAS) + r")(?:\s*(" +
+                      "|".join(sorted(UNIDADES, key=len, reverse=True)) + r")\b)?(?![\w]|[.,]\d)", re.I)
+
+
+def defecto(control, codigo, donde, pregunta):
+    return {"control": control, "codigo": codigo, "donde": donde, "pregunta": pregunta}
+
+
+def leer_ficha(carpeta):
+    datos = {}
+    for nombre in ARCHIVOS:
+        ruta = Path(carpeta) / nombre
+        datos[nombre] = json.loads(ruta.read_text("utf-8")) if ruta.is_file() else {}
+    return datos
+
+
+def _numeros(nodo, ruta):
+    if isinstance(nodo, dict):
+        for clave, valor in nodo.items():
+            if clave not in FUERA["claves"]:
+                yield from _numeros(valor, ruta + (clave,))
+    elif isinstance(nodo, list):
+        for i, valor in enumerate(nodo):
+            nombre = i
+            if isinstance(valor, dict):
+                nombre = valor.get("code") or valor.get("error_code") or valor.get("field_code") or i
+            yield from _numeros(valor, ruta + (nombre,))
+    elif type(nodo) in (int, float):
+        yield "/".join(map(str, ruta)), nodo
+
+
+def valores(ficha):
+    """{ruta: [valores]}. Una regla repetida en dos archivos comparte ruta, así se nota si no coinciden."""
+    salida = {}
+
+    def sumar(pares):
+        for ruta, valor in pares:
+            if valor not in salida.setdefault(ruta, []):
+                salida[ruta].append(valor)
+
+    contrato = ficha["screen_contract.json"].get("contract", {})
+    # rules y policies del contrato son índices; su contenido se lee de su propio archivo.
+    for seccion, contenido in contrato.items():
+        if seccion not in FUERA["secciones"] and seccion not in ("rules", "policies"):
+            sumar(_numeros(contenido, ("pantalla", seccion)))
+    for fila in ficha["direct_rules.json"].get("valor_config", []):
+        sumar(_numeros(fila.get("valor_config"), ("reglas", fila.get("code"))))
+    for fila in ficha["effective_rules.json"].get("rules", []):
+        sumar(_numeros(fila.get("config"), ("reglas", fila.get("code"))))
+    for i, fila in enumerate(ficha["policies.json"].get("policy_objects", [])):
+        sumar(_numeros(fila.get("parameters"), ("politicas", fila.get("policy_id", i))))
+    return salida
+
+
+def codigos(ficha):
+    filas = ficha["direct_rules.json"].get("linked_rules", []) + ficha["effective_rules.json"].get("rules", [])
+    return {f["code"] for f in filas if f.get("code")}
+
+
+def cantidades(texto):
+    """Cantidades que dice un texto, en cifras o palabras: (número, segundos o None si no lleva unidad de tiempo)."""
+    salida = []
+    for numero, unidad in CANTIDAD.findall(texto):
+        n = PALABRAS.get(numero.lower())
+        n = float(numero.replace(",", ".")) if n is None else float(n)
+        salida.append((n, n * UNIDADES[unidad.lower()] if unidad else None))
+    return salida
+
+
+def dice_el_valor(texto, clave, valor):
+    """Compara con la unidad que lleva el nombre del dato: lock_seconds 900 equivale a «15 minutos»."""
+    unidad = next((u for parte, u in CLAVES_DE_TIEMPO if re.search(rf"(?:^|_){parte}(?:_|$)", clave)), None)
+    for numero, segundos in cantidades(texto):
+        if unidad is not None and segundos is not None:
+            if abs(segundos - valor * unidad) < 1e-6:
+                return True
+        elif numero == valor:
+            return True
+    return False
+
+
+def _plano(texto):
+    return re.sub(r"\s+", " ", str(texto or "")).strip()
+
+
+def _textos(nodo):
+    if isinstance(nodo, dict):
+        nodo = nodo.values()
+    if isinstance(nodo, str):
+        yield _plano(nodo)
+    elif not isinstance(nodo, (int, float, type(None))):
+        for valor in nodo:
+            yield from _textos(valor)
+
+
+def es_puente(ficha, traza):
+    """Diferencia a propósito: la declara la propia ficha o la confirma quien la llenó. Sin eso, es una corrección."""
+    puente = traza.get("puente") or {}
+    cita, confirmado = _plano(puente.get("cita")), puente.get("confirmado") or {}
+    declarado = bool(cita) and any(cita in t for t in _textos(ficha))
+    confirmado = bool(_plano(confirmado.get("quien")) and _plano(confirmado.get("ref")))
+    return bool(_plano(puente.get("trasladar"))) and (declarado or confirmado)
+
+
+def regla_vigente(ficha, trazas, nucleo):
+    vigentes = {v["regla"]: v for v in nucleo["vigentes"]}
+    defectos, trazados = [], set()
+    presentes = codigos(ficha)
+    for t in trazas.get("reglas", []):
+        codigo, regla = t.get("codigo_ficha"), t.get("regla")
+        trazados.add(codigo)
+        if codigo not in presentes:
+            defectos.append(defecto(1, "REGLA_NO_ESTA_EN_LA_FICHA", codigo, f"{regla} figura como usada, pero la ficha no la trae. ¿Se quitó por error?"))
+        actual = vigentes.get(regla)
+        if actual is None:
+            defectos.append(defecto(1, "REGLA_NO_VIGENTE", codigo, f"{regla} no está vigente en este módulo. ¿Se retira de la ficha?"))
+        elif t.get("version") != actual["version"]:
+            defectos.append(defecto(1, "VERSION_DISTINTA", codigo, f"La ficha usa {regla} v{t.get('version')} y la vigente es v{actual['version']}. Hay que rehacer esa parte."))
+        elif not t.get("hash") or t["hash"] != actual["hash"]:
+            defectos.append(defecto(1, "HUELLA_DISTINTA", codigo, f"La huella de {regla} v{actual['version']} no coincide con la publicada. Hay que volver a leerla."))
+    propias = {p.get("codigo_ficha"): p for p in trazas.get("propias", [])}
+    # Con fuente leída pero sin regla publicada: no es un defecto de la ficha; la entrega lo lista aparte.
+    con_fuente = {s.get("codigo_ficha") for s in trazas.get("sin_regla", []) if _plano(s.get("fuente")) and _plano(s.get("motivo"))}
+    for codigo in sorted(presentes - trazados - con_fuente):
+        decision = propias.get(codigo, {}).get("decision") or {}
+        if not (_plano(decision.get("ref")) and _plano(decision.get("texto"))):
+            defectos.append(defecto(1, "REGLA_SIN_ORIGEN", codigo, f"{codigo} no corresponde a ninguna regla publicada ni a una decisión. ¿Quién la definió?"))
+    for v in nucleo["vigentes"]:
+        if v.get("conflicto"):
+            defectos.append(defecto(1, "REGLAS_QUE_CHOCAN", v["regla"], f"El Núcleo marca un choque en {v['regla']}: {v['conflicto']}. ¿Cuál vale?"))
+    return defectos
+
+
+def reglas_completas(ficha, trazas, nucleo):
+    presentes = codigos(ficha)
+    usadas = {t.get("regla") for t in trazas.get("reglas", []) if t.get("codigo_ficha") in presentes}
+    fuera = {f.get("regla"): _plano(f.get("motivo")) for f in trazas.get("fuera", [])}
+    defectos = []
+    for v in nucleo["vigentes"]:
+        if v["regla"] not in usadas and not fuera.get(v["regla"]):
+            defectos.append(defecto(2, "REGLA_FALTANTE", v["regla"], f"Falta {v['regla']} ({v.get('titulo', '')}). ¿Va en esta pantalla o por qué no?"))
+    for t in trazas.get("reglas", []):
+        if _plano(t.get("falta")) and not es_puente(ficha, t):
+            defectos.append(defecto(2, "REGLA_A_MEDIAS", t.get("codigo_ficha"), f"{t.get('regla')} está a medias. {_plano(t['falta'])}"))
+    return defectos
+
+
+def valor_con_respaldo(ficha, trazas, nucleo):
+    vigentes = {v["regla"]: v for v in nucleo["vigentes"]}
+    citas = {c.get("ruta"): c for c in trazas.get("valores", [])}
+    defectos, encontrados = [], valores(ficha)
+    for ruta, vistos in sorted(encontrados.items()):
+        if len(vistos) > 1:
+            defectos.append(defecto(3, "VALOR_CONTRADICTORIO", ruta, f"La ficha dice {' y '.join(map(str, vistos))} para lo mismo. ¿Cuál vale?"))
+            continue
+        valor, cita = vistos[0], citas.get(ruta)
+        if cita is None:
+            defectos.append(defecto(3, "VALOR_SIN_RESPALDO", ruta, f"La ficha usa {valor} y no cita de dónde sale. ¿Qué valor corresponde?"))
+            continue
+        frase = _plano(cita.get("cita"))
+        if cita.get("regla"):
+            origen = vigentes.get(cita["regla"], {})
+            nombre, fuente = cita["regla"], _plano(origen.get("descripcion"))
+            if origen and not fuente:
+                defectos.append(defecto(3, "FALTA_TEXTO_DE_LA_REGLA", ruta, f"No se leyó el texto de {nombre}. Repetir la consulta del paso 5 con esa regla."))
+                continue
+        else:
+            decision = cita.get("decision") or {}
+            nombre, fuente = _plano(decision.get("ref")), _plano(decision.get("texto"))
+        if not nombre or not frase or frase not in fuente:
+            defectos.append(defecto(3, "CITA_NO_ENCONTRADA", ruta, f"La cita de {valor} no está en {nombre or 'ninguna fuente'}. ¿De dónde sale?"))
+        elif not dice_el_valor(frase, ruta.split("/")[-1], valor):
+            defectos.append(defecto(3, "CITA_SIN_ESE_VALOR", ruta, f"{nombre} no dice {valor}. ¿Qué valor corresponde?"))
+    for ruta in sorted(set(citas) - set(encontrados), key=str):
+        defectos.append(defecto(3, "CITA_DE_UN_VALOR_AUSENTE", ruta, "Se citó un valor que la ficha no trae. ¿Se quitó por error?"))
+    return defectos
+
+
+def vacios(ficha, filas):
+    """Lo que falta definir: avisos del validador externo y lo que él no mira. Un rol que él no conoce no es un vacío."""
+    contexto = ficha["screen_contract.json"].get("contract", {}).get("context", {})
+    servicios = [f for f in ficha["direct_rules.json"].get("valor_config", []) if (f.get("valor_config") or {}).get("method")]
+    propios = [codigo for codigo, falta in (("PANTALLA_SIN_RUTA", not contexto.get("route")), ("PANTALLA_SIN_SERVICIO", not servicios)) if falta]
+    return propios + [f["codigo"] for f in filas if f["severidad"] == "AVISA" and not f["codigo"].endswith(SIN_REVISAR)]
+
+
+def vacios_declarados(encontrados, trazas):
+    """Un código de `sin_definir` puede cubrir a varios vacíos que empiezan igual."""
+    declarados = {v.get("codigo") for v in trazas.get("sin_definir", [])
+                  if all(_plano(v.get(k)) for k in ("codigo", "motivo", "define"))}
+    defectos = [defecto(4, "VACIO_SIN_DECLARAR", c, f"La ficha deja sin definir {c}. ¿Se completa o quién lo define?")
+                for c in encontrados if not any(c == d or c.startswith(d + ":") for d in declarados)]
+    for d in sorted(declarados):
+        if not any(c == d or c.startswith(d + ":") for c in encontrados):
+            defectos.append(defecto(4, "VACIO_YA_RESUELTO", d, f"{d} figura sin definir, pero la ficha ya lo trae. ¿Se quita de la lista?"))
+    return defectos
+
+
+def revisar(ficha, trazas, nucleo):
+    return regla_vigente(ficha, trazas, nucleo) + reglas_completas(ficha, trazas, nucleo) + valor_con_respaldo(ficha, trazas, nucleo)

@@ -1,10 +1,16 @@
-# Análisis · Agente de Programación
+# PROGRAMMING_ANALYSIS_LF · v0.5 candidata
 
-**Una skill registrable:** `PROGRAMMING_ANALYSIS_LF`.
+Llena la ficha para programar con las reglas publicadas y la controla antes de entregarla. Empezar por `SKILL.md`. Entradas, salidas y códigos: [`docs/harness/consumo/analista_ficha.md`](../../docs/harness/consumo/analista_ficha.md).
 
-- `SKILL.md`: entrada única al perfil.
-- `contracts/analysis_skill_manifest_v1.json`: A1–A15 y contratos fuente.
-- `steps/a1/`: código, pruebas, esquemas y evidencias previas de A1, ahora módulo interno; su `STEP.md` **no** es otra skill.
-- `evals/test_analysis_package_v1.py`: valida estructura del paquete.
+Pruebas:
 
-La estructura está preparada, pero no ejecuta de extremo a extremo A2–A15. No declarar integración, registro oficial, calificación semántica ni freeze.
+```
+python3 -I -B evals/test_entrega.py [copia local del repositorio de Paulo]
+python3 -B evals/test_analysis_package_v1.py
+```
+
+Sin la copia se omiten las dos pruebas de su validador.
+
+- **Reemplaza** la versión v0.1, que enumeraba A1 a A15 sin tenerlos conectados. A1 a A9 siguen en sus contratos, a cargo de quien programa.
+- `steps/a1/` se conserva como antecedente; esta versión no lo usa.
+- **Antes de habilitarla:** Seguridad define la cuenta que lee el Núcleo y el dueño da su OK. El registro en Supabase sigue en v0.1 hasta su propia migración.
