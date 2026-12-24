@@ -1,0 +1,14 @@
+{
+  "nota": "Números de la ficha que no son decisiones del negocio. Todo lo demás necesita respaldo.",
+  "secciones": ["visual"],
+  "claves": {
+    "order": "posición en pantalla",
+    "http_status": "código técnico; lo revisa el validador de Paulo",
+    "responses_declared": "lista de códigos técnicos",
+    "screen_id": "identificador",
+    "policy_id": "identificador",
+    "mobile_max": "medida de diseño",
+    "tablet": "medida de diseño",
+    "desktop_min": "medida de diseño"
+  }
+}
