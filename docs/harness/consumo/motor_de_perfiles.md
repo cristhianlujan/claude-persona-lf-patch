@@ -90,7 +90,9 @@ Lo que no se comprobó cuenta como pendiente. Si el paquete declara un canal, un
 | `--parent-execution` | Ejecución en curso de un perfil con autoridad para actualizar, hoy el Reparador. Una sola sirve a todo el recorrido. Obligatoria con `--apply` |
 | `--apply` | Entrega cada perfil `LISTO` y registrado al Actualizador gobernado. Si uno se detiene, siguen los demás |
 
-**Respuesta:** `summary`, `registered_without_files` y una fila por perfil con `before`, `after`, `repaired`, `changed`, `pending` y `state`.
+**Respuesta:** `summary`, `registered_without_files`, `retired` y una fila por perfil con `before`, `after`, `repaired`, `changed`, `pending` y `state`.
+
+**Perfiles retirados:** los de [`kit/retired_profiles.json`](../../../skills/profile_creator/kit/retired_profiles.json) no se recorren ni con `--only`. Sus archivos e historial se conservan. Para reactivar uno, quitarlo de la lista y, si está en el registro, quitar su `archived_at`.
 
 | `state` | Significado | Acción |
 |---|---|---|
