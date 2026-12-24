@@ -3163,6 +3163,7 @@ def run_creator_registry_checks(changed):
     run_creator_flexible_r03(changed, once)
     # Keep the existing order. R06 runs a different program and cannot reuse this result.
     run_creator_flexible_r06(changed)
+    run_creator_flexible_r09(changed)
     run_creator_flexible_r04(changed, once)
 
 
@@ -3272,6 +3273,36 @@ def run_creator_flexible_r06(changed=None):
     print("R06_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
 
 # R08 uses exact Núcleo inheritance functions with isolated capability rows.
+def run_creator_flexible_r09(changed):
+    migrations = [p for p in changed if re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r09_v1\.sql", p)]
+    if not migrations:
+        return
+    sources = list(MIG.glob("*_lf_creator_flexible_r09_v1.sql"))
+    common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
+    expected = ("first_observation", "reselection_idempotent", "retired_history", "metrics_and_all_failures", "bridge_regression")
+    report = common["ValidationReport"](("source", "carrier", *expected, "bridge_marker"), name="creator-flexible-r09")
+    unique = len(migrations) == 1 and len(sources) == 1 and sources[0] == ROOT / migrations[0]
+    report.check("source", unique, "R09_SOURCE_NOT_UNIQUE", {"action": "Resolve the single exact R09 migration"})
+    if unique:
+        with tempfile.TemporaryDirectory(prefix="lf-r09-receipts-pg17-") as tmp:
+            run_cmd(["npm", "install", "--prefix", tmp, "--no-audit", "--no-fund", "@electric-sql/pglite@0.3.16"])
+            result = run_cmd(["node", str(ROOT / "supabase/tests/lf_creator_flexible_r09_pg17.mjs"),
+                str(pathlib.Path(tmp) / "node_modules/@electric-sql/pglite/dist")], check=False)
+        print(result.stdout + result.stderr, flush=True)
+        report.check("carrier", result.returncode == 0, "R09_PG17_CARRIER_FAILED", {"action": "Correct the exact causal failure and rerun"})
+        lines = result.stdout.splitlines()
+        for case in expected:
+            report.check(case, lines.count("R09_PG17_PASS " + case) == 1,
+                         "R09_CASE_NOT_ATTESTED", {"case": case, "action": "Run and pass the missing exact case"})
+        report.check("bridge_marker", lines.count("R09_BRIDGE_REGRESSION_PASS") == 1,
+                     "R09_BRIDGE_REGRESSION_MARKER_MISSING", {"action": "Compare the entire actual bridge output before and after R09"})
+    else:
+        for domain in ("carrier", *expected, "bridge_marker"):
+            report.check(domain, False, "R09_SOURCE_UNAVAILABLE", {"action": "Restore the exact migration and rerun"})
+    report.raise_if_failed()
+    print("R09_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
+
+
 def run_creator_flexible_r08(path):
     # Registry dependencies belong to the independent exact-source PG17 carrier.
     sources = list(MIG.glob("*_lf_creator_flexible_r08_v1.sql"))
