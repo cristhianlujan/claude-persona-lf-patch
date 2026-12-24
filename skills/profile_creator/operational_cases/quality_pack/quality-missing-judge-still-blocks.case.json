@@ -1,0 +1,15 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_CASE_V1",
+  "profile_slug": "quality_pack",
+  "case_id": "quality-missing-judge-still-blocks",
+  "checks": [
+    {
+      "id": "expected_verdict",
+      "op": "eq",
+      "pointer": "/validator/valid",
+      "value": false
+    }
+  ],
+  "source": "profiles/quality_pack/evals/test_runtime_binding_quality_v1.py favorable()",
+  "purpose": "Offline synthetic regression of validator only; not a model run. The same verdict is rejected when the reviewed execution has no step 70 on the server."
+}

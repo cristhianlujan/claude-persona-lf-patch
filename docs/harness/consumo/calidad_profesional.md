@@ -38,6 +38,18 @@ La configuración references se selecciona por el identificador del asunto en el
 
 Alta y sucesión mediante nueva versión de configuración con valid_from posterior. Retiro mediante contrato vacío sin type por Train. Sin contrato se conserva el comportamiento anterior. Reversión completa mediante restauración de la definición previa y retiro del dato. Prueba transaccional en profile_judge_pg17.sql con los dos JSONB históricos verificados por hash y examples/good_output.json de Procesos. Se usa el recibo de prueba ya existente con cada hash, sin ejecutar modelos ni reabrir operaciones.
 
+## Revisar la salida de otra ejecución
+
+Calidad revisa con el juez existente del Harness, en el mismo contexto. No se exige un juez independiente. La protección contra evidencia fabricada (GOV-037) se mantiene: el servidor lee la ejecución revisada y no acepta huellas ni veredictos que solo declare el entregable.
+
+| Paso | Qué hacer |
+|---|---|
+| Pedido | Nombrar en el texto literal o en el alcance el identificador completo de cada ejecución revisada, por ejemplo `EXEC-PROFILE-GATE2-…`. |
+| Servidor | `lf_profile_native_bridge_prepare_v1` devuelve `reviewed_execution_evidence` con las huellas y los veredictos de los pasos 50, 60 y 70. Solo incluye ejecuciones de perfil `COMPLETED` y no copia su contenido. |
+| Revisión | Citar los pasos como fuente. El validador los resuelve contra lo que leyó el servidor. |
+
+Si la ejecución no aparece, no terminó, no es de un perfil o no fue nombrada. Un entregable sin juez registrado sigue bloqueado. La nota de Calidad no cambia por esta lectura: los demás motivos de devolución se conservan.
+
 ## Ciclo y aprendizaje
 
 Proponer datos por tipo, fijar fuente, ejecutar pruebas, revisar y versionar por PR. Conservar históricos y retirar de la selección al sustituir. Reversión por retirada del paquete. Sin espera ni promoción automática. La prueba quote reutiliza el contrato sin cambios de código.
