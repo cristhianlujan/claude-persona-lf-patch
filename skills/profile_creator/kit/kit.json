@@ -269,8 +269,8 @@
       }
     ],
     "blocking_overrides": [
-      "Un solo fallo impide aprobar, aunque lo demás esté bien.",
-      "BLOCK prevalece sobre RETURN, y RETURN sobre la aprobación."
+      "Un fallo devuelve RETURN o BLOCK.",
+      "Conflicto de autoridad o de seguridad: BLOCK."
     ],
     "steps": {
       "init_execution": [

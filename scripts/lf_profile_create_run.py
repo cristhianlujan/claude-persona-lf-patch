@@ -428,7 +428,7 @@ class Evidence:
         return [
             self.step("judge_depth_validation", self.ref(rubric), {"judges_have_fail_if_thresholds_and_overrides": {
                 "candidate_revision": self.source["candidate_tree"], "rubric_path": rubric, "rubric_content": self.files[rubric], "mini_judge_path": mini, "mini_judge_content": self.files[mini],
-                "quality_threshold": self.threshold(), "fail_if": [f"{r['outcome']}: {r['condition']}." for r in block] + self.d["judge_checks"], "blocking_overrides": self.kit["blocking_overrides"],
+                "quality_threshold": self.threshold(), "fail_if": [f"{r['condition']}: {r['outcome']}." for r in block] + self.d["judge_checks"], "blocking_overrides": self.kit["blocking_overrides"],
                 "native_review": {"decision": "DEPTH_READY", "observation": self.review["judge_observation"]}}}),
             self.step("schema_depth_validation", self.ref(schema), {"schemas_require_non_generic_evidence": {**self.review_head, "schema_path": schema, "schema_blob": self.blob[schema],
                       "validator_path": "validators/runtime_output.py", "validator_blob": self.blob["validators/runtime_output.py"],

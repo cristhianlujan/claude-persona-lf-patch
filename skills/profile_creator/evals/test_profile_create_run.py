@@ -72,6 +72,12 @@ class CreationRun(unittest.TestCase):
             self.assertLessEqual(len(request["steps"]), creation.MAX_STEPS)
             self.assertEqual(creation.transport.transport_parse(creation.REPO, creation.transport.issue_body(json.dumps(request), request))["kind"], "CREATOR_STEP_BATCH")
 
+    def test_the_judge_step_only_quotes_the_pack(self):
+        # El registro rechaza una condición o un bloqueo que no esté escrito igual en la rúbrica o en el mini juez.
+        judge = self.evidence().judges()[0]["evidence_payload"]["judges_have_fail_if_thresholds_and_overrides"]
+        for text in judge["fail_if"] + judge["blocking_overrides"]:
+            self.assertTrue(text in judge["rubric_content"] or text in judge["mini_judge_content"], text)
+
     def test_a_step_without_its_receipt_stops_the_depth_review(self):
         with self.assertRaises(creation.Needs):
             self.evidence().depth([])
