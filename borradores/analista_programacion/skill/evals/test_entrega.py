@@ -104,6 +104,14 @@ class Controles(unittest.TestCase):
         self.t["reglas"][0]["falta"] = "No trae el segundo bloqueo."
         self.assertEqual(self.codigos(), ["REGLA_A_MEDIAS"])
 
+    def test_puente_solo_si_la_ficha_lo_declara(self):
+        self.t["reglas"][0].update(falta="No trae el segundo bloqueo.", puente={"cita": "provisional para pruebas", "trasladar": "Traer los tres bloqueos"})
+        self.assertEqual(self.codigos(), ["REGLA_A_MEDIAS"])
+        self.f["direct_rules.json"]["linked_rules"][0]["descripcion"] = "Valor provisional para pruebas."
+        self.assertEqual(self.codigos(), [])
+        del self.t["reglas"][0]["puente"]["trasladar"]
+        self.assertEqual(self.codigos(), ["REGLA_A_MEDIAS"])
+
     def test_reglas_que_chocan(self):
         self.n["vigentes"][0]["conflicto"] = "MISMO_NIVEL"
         self.assertEqual(self.codigos(), ["REGLAS_QUE_CHOCAN"])
@@ -165,6 +173,13 @@ class Entrega(unittest.TestCase):
             self.assertEqual((e["estado"], e["correcciones"], e["preguntas"]), ("CON_PREGUNTAS", [], [p]))
             sin_buscar = self.armar(trazas={**TRAZAS, "preguntas": [{**p, "buscado_en": []}]})
             self.assertEqual(sin_buscar["estado"], "ENTRADA_INVALIDA")
+
+    def test_con_puentes_solo_sirve_para_pruebas(self):
+        t = copy.deepcopy(TRAZAS)
+        t["reglas"][0].update(falta="Falta el segundo bloqueo.", puente={"cita": "R-BLOQUEO", "trasladar": "Traer los tres"})
+        with mock.patch.object(validador_externo, "ejecutar", return_value=([], None)):
+            e = self.armar(trazas=t)
+        self.assertEqual((e["estado"], e["correcciones"], len(e["puentes"])), ("LISTA_PARA_PRUEBAS", [], 1))
 
     def test_cambios(self):
         c = self.armar()["cambios"]

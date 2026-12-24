@@ -100,6 +100,23 @@ def _plano(texto):
     return re.sub(r"\s+", " ", str(texto or "")).strip()
 
 
+def _textos(nodo):
+    if isinstance(nodo, dict):
+        nodo = nodo.values()
+    if isinstance(nodo, str):
+        yield _plano(nodo)
+    elif not isinstance(nodo, (int, float, type(None))):
+        for valor in nodo:
+            yield from _textos(valor)
+
+
+def es_puente(ficha, traza):
+    """Un puente es una solución de pruebas que la propia ficha declara. Sin esa cita literal, es una corrección."""
+    puente = traza.get("puente") or {}
+    cita = _plano(puente.get("cita"))
+    return bool(cita and _plano(puente.get("trasladar")) and any(cita in t for t in _textos(ficha)))
+
+
 def regla_vigente(ficha, trazas, nucleo):
     vigentes = {v["regla"]: v for v in nucleo["vigentes"]}
     defectos, trazados = [], set()
@@ -138,7 +155,7 @@ def reglas_completas(ficha, trazas, nucleo):
         if v["regla"] not in usadas and not fuera.get(v["regla"]):
             defectos.append(defecto(2, "REGLA_FALTANTE", v["regla"], f"Falta {v['regla']} ({v.get('titulo', '')}). ¿Va en esta pantalla o por qué no?"))
     for t in trazas.get("reglas", []):
-        if _plano(t.get("falta")):
+        if _plano(t.get("falta")) and not es_puente(ficha, t):
             defectos.append(defecto(2, "REGLA_A_MEDIAS", t.get("codigo_ficha"), f"{t.get('regla')} está a medias. {_plano(t['falta'])}"))
     return defectos
 

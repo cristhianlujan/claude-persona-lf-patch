@@ -2,7 +2,8 @@
 
 python3 -B runtime/entregar.py --ficha CARPETA --trazas trazas.json --nucleo nucleo.json --validador REPO [--salida entrega.json]
 
-Termina en 0 si la ficha está lista, en 1 si hay correcciones o preguntas y en 2 si la entrada está mal.
+Termina en 0 si la ficha está lista, en 1 si hay correcciones o preguntas, en 2 si la entrada está mal
+y en 3 si está lista solo para pruebas porque usa puentes.
 """
 import argparse
 import hashlib
@@ -64,12 +65,15 @@ def armar(carpeta, trazas, nucleo, repo):
     if motivo:
         correcciones.append(f"No se pudo usar el validador de Paulo: {motivo}.")
     preguntas = trazas.get("preguntas", [])
+    puentes = [{k: t.get(k) for k in ("codigo_ficha", "regla", "falta", "puente")}
+               for t in trazas.get("reglas", []) if t.get("falta") and controles.es_puente(ficha, t)]
     return {
-        "estado": "CON_CORRECCIONES" if correcciones else "CON_PREGUNTAS" if preguntas else "FICHA_LISTA",
+        "estado": "CON_CORRECCIONES" if correcciones else "CON_PREGUNTAS" if preguntas else "LISTA_PARA_PRUEBAS" if puentes else "FICHA_LISTA",
         "negocio": nucleo["negocio"], "modulo": nucleo["modulo"], "leido_en": nucleo.get("leido_en"),
         "ficha_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(Path(carpeta).glob("*.json"))},
         "correcciones": correcciones,
         "preguntas": preguntas,
+        "puentes": puentes,
         "validador_de_paulo": {"version": validador_externo.version_fijada(), "ejecutado": motivo is None, "bloquean": bloquean,
                                "avisan": [f["codigo"] for f in filas if f["severidad"] == "AVISA"],
                                "aplazadas": [f["codigo"] for f in filas if f["severidad"] == "APLAZADA"]},
@@ -93,10 +97,10 @@ def main(argv=None):
     texto = json.dumps(entrega, ensure_ascii=False, indent=1)
     if a.salida:
         a.salida.write_text(texto + "\n", "utf-8")
-        print(entrega["estado"], *(f"{k}={len(entrega[k])}" for k in ("problemas", "correcciones", "preguntas") if k in entrega))
+        print(entrega["estado"], *(f"{k}={len(entrega[k])}" for k in ("problemas", "correcciones", "preguntas", "puentes") if k in entrega))
     else:
         print(texto)
-    return {"FICHA_LISTA": 0, "CON_CORRECCIONES": 1, "CON_PREGUNTAS": 1}.get(entrega["estado"], 2)
+    return {"FICHA_LISTA": 0, "CON_CORRECCIONES": 1, "CON_PREGUNTAS": 1, "LISTA_PARA_PRUEBAS": 3}.get(entrega["estado"], 2)
 
 
 if __name__ == "__main__":
