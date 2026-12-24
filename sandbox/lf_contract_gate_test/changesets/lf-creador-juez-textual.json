@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-creador-juez-textual",
+  "paths": {
+    "scripts/lf_profile_create_run.py": "RUNTIME_TESTING",
+    "skills/profile_creator/evals/test_profile_create_run.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/kit.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-creador-juez-textual.json": "CHANGESET_MANIFEST"
+  }
+}
