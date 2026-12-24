@@ -802,6 +802,8 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 
 **Reglas fijadas en la admisión.** `private.lf_harness_normative_reference_snapshot_v1` fijaba solo las etapas con `normative_outputs`, y EJECUCION_PERFIL_LF no declara ninguna. Ahora fija también las etapas cuyo registrador está en `ENFORCED` y cuyo nodo tiene una regla con un hecho VALIDATOR. Una ejecución admitida antes de publicar la regla conserva su paquete y no cambia.
 
+**Tamaño del paquete.** Cada etapa con una regla exigible suma unos 15 KB al paquete que fija la admisión (`private.lf_execution_pins_v1.pin_payload`). El tope es 262144 bytes desde `lf_execution_pin_payload_limit_v1`; con el anterior, 24000, la segunda etapa impidió iniciar perfiles el 24/12/2026. Antes de publicar una regla en una etapa que aún no tiene ninguna, sumar el tamaño al del último paquete y, tras publicar, comprobar que un perfil nuevo inicia.
+
 **Tamaño del payload.** El registrador ya no omite la validación por superar 16000 bytes. El límite sigue para los demás llamantes de `lf_execution_transition_decide_v1`.
 
 | Código | Acción |
