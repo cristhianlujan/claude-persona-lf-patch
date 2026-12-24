@@ -2,7 +2,7 @@
 
 - **Qué hace:** controla una ficha contra las reglas publicadas y dice si se puede programar.
 - **Para quién es:** el Analista, al terminar de llenar la ficha. Skill: [`PROGRAMMING_ANALYSIS_LF`](../../../skills/programming_analysis/SKILL.md).
-- **Estado:** conectada, solo lectura. La usa el perfil `PERFIL-PROGRAMMING-ANALYSIS-LF`. No escribe en la base.
+- **Estado:** solo lectura; no escribe en la base. La usa el perfil `PERFIL-PROGRAMMING-ANALYSIS-LF` desde que queda habilitado; antes, el catálogo la rechaza.
 
 ## Llamada
 ```
