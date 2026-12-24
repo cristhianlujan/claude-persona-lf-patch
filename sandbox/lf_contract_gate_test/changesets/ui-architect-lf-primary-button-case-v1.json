@@ -1,0 +1,9 @@
+{
+  "solution_ref": "ui-architect-lf-primary-button-case-v1",
+  "paths": {
+    "skills/profile_creator/operational_cases/ui_architect/LF-PRIMARY-BUTTON-001.case.json": "RUNTIME_TESTING",
+    "skills/profile_creator/operational_cases/ui_architect/runs/RUN-LF-PRIMARY-BUTTON-001-BASE-20261224.json": "RUNTIME_TESTING",
+    "skills/profile_creator/operational_cases/ui_architect/runs/RUN-LF-PRIMARY-BUTTON-001-CANDIDATE-20261224.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/ui-architect-lf-primary-button-case-v1.json": "CHANGESET_MANIFEST"
+  }
+}

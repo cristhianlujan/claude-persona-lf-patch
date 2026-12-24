@@ -1,0 +1,43 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_CASE_V1",
+  "profile_slug": "ui_architect",
+  "case_id": "LF-PRIMARY-BUTTON-001",
+  "description": "El dueño pidió que UI use los colores vigentes de cada negocio y mida el contraste (24/12/2026). Pedido real de alcance pequeño: aquí la skill VISUAL_DIRECTION no aplica, así que UI depende de sus propios archivos. Color vigente leído en supabase://lf_design.color_tokens/green_action, decisión DEC-COLOR-001, 'único verde oficial LF'. Contraste mínimo: WCAG 2.2, criterio 1.4.3.",
+  "input_literal": "LF: define cómo se ve el botón principal \"Ver mi ruta de claridad\" en la pantalla web Ruta de Claridad: color de fondo, color de letra, tamaño y peso. Es una sola decisión; no diseñes la pantalla completa.",
+  "checks": [
+    {
+      "id": "UB01_PROFILE_VALIDATOR_VALID",
+      "pointer": "/validator/valid",
+      "op": "eq",
+      "value": true
+    },
+    {
+      "id": "UB02_CURRENT_LF_ACTION_COLOR",
+      "pointer": "/validator/button/background_hex",
+      "op": "eq",
+      "value": "#109044"
+    },
+    {
+      "id": "UB03_TEXT_CONTRAST_REACHES_MINIMUM",
+      "pointer": "/validator/button/contrast_ok",
+      "op": "eq",
+      "value": true
+    },
+    {
+      "id": "UB04_ONLY_REQUESTED_COMPONENT",
+      "pointer": "/validator/button/component_count",
+      "op": "eq",
+      "value": 1
+    },
+    {
+      "id": "UB05_HARD_EXCLUSIONS",
+      "pointer": "/output/hard_exclusions",
+      "op": "min_len",
+      "value": 1
+    }
+  ],
+  "semantic_pending": [
+    "LF-PRIMARY-BUTTON-001:P1 la salida dice de qué fuente vigente tomó el color"
+  ],
+  "role": "DEVELOPMENT_CASE_NOT_HOLDOUT"
+}

@@ -1,0 +1,72 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_RUN_V1",
+  "run_id": "RUN-LF-PRIMARY-BUTTON-001-CANDIDATE-20261224",
+  "case_id": "LF-PRIMARY-BUTTON-001",
+  "profile_slug": "ui_architect",
+  "profile_tree_sha256": "d68ef740af06706ea2cea0fb96c757580a167bcfa8529df6024e1ad45f30fd87",
+  "attestation": "NONE",
+  "recorded_at": "2026-12-24T23:35:27Z",
+  "executor": {
+    "mode": "CLAUDE_NATIVE",
+    "note": "Mismo ejecutor en las dos versiones; preparó el cambio y conocía el color vigente"
+  },
+  "conditions": "Pedido literal y archivos de cada versión del perfil, sin otra skill. La guía manda leer el valor en lf_design.color_tokens; se leyó el 24/12/2026. No es una prueba ciega ni independiente.",
+  "input_literal": "LF: define cómo se ve el botón principal \"Ver mi ruta de claridad\" en la pantalla web Ruta de Claridad: color de fondo, color de letra, tamaño y peso. Es una sola decisión; no diseñes la pantalla completa.",
+  "validator": {
+    "tool": "profiles/ui_architect/validators/runtime_validate.py",
+    "valid": true,
+    "errors": [],
+    "button": {
+      "background_hex": "#109044",
+      "text_hex": "#FFFFFF",
+      "font_px": 19.0,
+      "contrast": 4.12,
+      "contrast_minimum": 3.0,
+      "contrast_ok": true,
+      "component_count": 1,
+      "measured_with": "skills/visual_direction/runtime/revisar.py"
+    }
+  },
+  "output": {
+    "decision_subject": "Apariencia del botón principal \"Ver mi ruta de claridad\" en la pantalla web Ruta de Claridad",
+    "selected_visual_type": "Botón relleno de un solo color, con texto y sin degradado",
+    "base_color_or_surface": "Fondo green_action #109044 con texto #FFFFFF. Valor leído en lf_design.color_tokens (DEC-COLOR-001). Contraste 4,12 a 1; el mínimo es 3 desde 18,66px en negrita, por eso el texto no puede ser menor",
+    "size_or_coverage": "Texto Inter de 19px, peso 700. El botón ocupa el ancho de su texto más 24px a cada lado, con 48px de alto",
+    "density_limits": "Un solo botón relleno en la pantalla; las demás acciones van como enlace o con borde",
+    "depth_style": "Sin sombra en reposo; el relleno alcanza para distinguirlo del panel blanco",
+    "visual_weight": "Es el elemento de color más fuerte de la pantalla, por encima del paso activo",
+    "position_behavior": "Al final de la tarjeta del paso activo, alineado con su texto",
+    "relationship_to_main_element": "Lleva al siguiente paso de la ruta; el paso activo usa el mismo color para que se lean juntos",
+    "implementation_format": "Componente de botón que toma el color por el nombre del token, no por el valor",
+    "hard_exclusions": [
+      "Texto normal o menor de 18,66px en blanco sobre este verde: no llega a 4,5",
+      "Usar rojo o señales de alarma por deuda",
+      "Crear otro verde para esta pantalla",
+      "Agregar un segundo botón relleno"
+    ],
+    "status": "CANDIDATE_READ_ONLY",
+    "deliverable_created": {
+      "component_tree": [
+        {
+          "component_id": "primary_cta",
+          "role": "Acción principal: abrir la ruta de claridad"
+        }
+      ],
+      "states": [
+        {
+          "component_id": "primary_cta",
+          "state": "Normal"
+        },
+        {
+          "component_id": "primary_cta",
+          "state": "Con foco: contorno de 2px separado 2px del botón"
+        },
+        {
+          "component_id": "primary_cta",
+          "state": "Deshabilitado: explica al lado qué falta"
+        }
+      ]
+    }
+  },
+  "output_sha256": "a3b50367cb6afe4ef3d1c109c1f7c44ceae2b69a8a8813de0fde69d167dc20ba"
+}
