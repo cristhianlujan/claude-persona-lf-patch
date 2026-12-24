@@ -43,6 +43,8 @@ def cambios(trazas, nucleo):
         campos = detalle.get(p["regla"], {}).get("campos")
         fila["campos"] = campos or []
         fila["detalle_leido"] = bool(campos) or p.get("situacion") == "POR_RETIRAR"
+        # Terminada en pruebas con la versión vigente: no se vuelve a pedir, falta ponerla en uso.
+        fila["accion"] = "PONER_EN_USO" if p.get("en_pruebas") == "AL_DIA" and p.get("situacion") != "POR_RETIRAR" else "PROGRAMAR"
         salida.append(fila)
     return salida
 
@@ -67,7 +69,7 @@ def armar(carpeta, trazas, nucleo, repo):
                                "avisan": [f["codigo"] for f in filas if f["severidad"] == "AVISA"],
                                "aplazadas": [f["codigo"] for f in filas if f["severidad"] == "APLAZADA"]},
         "controles": defectos,
-        "versiones": [{k: t.get(k) for k in ("codigo_ficha", "regla", "version", "hash")} for t in trazas.get("reglas", [])],
+        "versiones": [{**{k: t.get(k) for k in ("codigo_ficha", "regla", "version", "hash")}, "lugar": nucleo["modulo"]} for t in trazas.get("reglas", [])],
         "decisiones": trazas.get("propias", []) + [v for v in trazas.get("valores", []) if v.get("decision")],
         "fuera": trazas.get("fuera", []),
         "cambios": cambios(trazas, nucleo),

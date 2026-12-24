@@ -11,8 +11,9 @@ order by 1;
 
 ## 2. Ver pendientes
 ```sql
-select regla, version_en_uso, version_vigente, situacion, plazo
-from saly.nucleo_cola_trabajo_v2(p_nodo => 'TESORERIA_SALDOS', p_solo_pendientes => true, p_limite => 100);
+select u.regla, u.version_en_uso, u.version_vigente, u.situacion, u.plazo, t.situacion en_pruebas
+from saly.nucleo_cola_trabajo_v2(p_nodo => 'TESORERIA_SALDOS', p_solo_pendientes => true, p_limite => 100) u
+left join saly.nucleo_cola_trabajo_v2(p_nodo => 'TESORERIA_SALDOS', p_entorno => 'PRUEBAS') t using (nodo, regla);
 ```
 Con 100 filas, pedir la página siguiente con `p_desde_nodo` y `p_desde_regla`.
 
@@ -48,8 +49,9 @@ select jsonb_build_object('negocio', 'SALY', 'modulo', m.nodo, 'leido_en', now()
       'titulo', v.titulo, 'conflicto', e.conflicto)
       || case when e.regla = any (m.citadas) then jsonb_build_object('descripcion', v.descripcion) else '{}' end)
     from saly.nucleo_reglas_efectivas_v1(m.nodo, now()) e join saly.nucleo_regla_versiones v using (regla, version)),
-  'pendientes', (select coalesce(jsonb_agg(jsonb_build_object('regla', regla, 'situacion', situacion,
-      'version_en_uso', version_en_uso, 'version_vigente', version_vigente)), '[]')
-    from saly.nucleo_cola_trabajo_v2(p_nodo => m.nodo, p_solo_pendientes => true)))
+  'pendientes', (select coalesce(jsonb_agg(jsonb_build_object('regla', regla, 'situacion', u.situacion,
+      'version_en_uso', u.version_en_uso, 'version_vigente', u.version_vigente, 'en_pruebas', t.situacion)), '[]')
+    from saly.nucleo_cola_trabajo_v2(p_nodo => m.nodo, p_solo_pendientes => true) u
+    left join saly.nucleo_cola_trabajo_v2(p_nodo => m.nodo, p_entorno => 'PRUEBAS') t using (nodo, regla)))
 from (values ('LOGIN_B2B', array['SALY-LOGIN-A13'])) m(nodo, citadas);
 ```

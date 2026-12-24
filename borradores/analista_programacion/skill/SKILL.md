@@ -12,7 +12,7 @@ Cuando hay que programar una pantalla o un cambio de LF o SALY. No sirve para un
 Las consultas de cada paso están en `references/consultas.md`. Leer solo la del paso en curso.
 
 1. **Ubicar.** Encontrar el módulo y la pantalla. Parar si el módulo no existe o si el pedido mezcla dos negocios.
-2. **Ver pendientes.** Pedir la lista de reglas sin programar, sin sus textos. Si está vacía, decirlo y terminar.
+2. **Ver pendientes.** Pedir la lista de reglas sin programar, sin sus textos, en producción y en pruebas. Lo que está al día en pruebas ya se terminó: no se vuelve a pedir, solo falta ponerlo en uso. Si la lista está vacía, decirlo y terminar.
 3. **Leer el cambio.** Según la situación de cada regla:
    - `DESACTUALIZADA`: leer solo la diferencia.
    - `NO_PROGRAMADA`: leer la regla completa.

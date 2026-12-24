@@ -46,9 +46,9 @@ NUCLEO = {
     "negocio": "PRUEBA", "modulo": "ACCESO", "leido_en": "2026-12-24T00:00:00Z",
     "vigentes": [{"regla": "P-01", "version": 2, "hash": "aa", "titulo": "Bloqueo", "descripcion": BLOQUEO, "conflicto": None},
                  {"regla": "P-02", "version": 1, "hash": "bb", "titulo": "Nocturna", "conflicto": None}],
-    "pendientes": [{"regla": "P-01", "situacion": "DESACTUALIZADA", "version_en_uso": 1, "version_vigente": 2},
+    "pendientes": [{"regla": "P-01", "situacion": "DESACTUALIZADA", "version_en_uso": 1, "version_vigente": 2, "en_pruebas": "DESACTUALIZADA"},
                    {"regla": "P-02", "situacion": "AL_DIA", "version_en_uso": 1, "version_vigente": 1},
-                   {"regla": "P-09", "situacion": "SIN_COMPROBAR", "version_en_uso": None, "version_vigente": 1}],
+                   {"regla": "P-09", "situacion": "SIN_COMPROBAR", "version_en_uso": None, "version_vigente": 1, "en_pruebas": "AL_DIA"}],
 }
 
 
@@ -147,7 +147,8 @@ class Entrega(unittest.TestCase):
 
     def test_cambios(self):
         c = self.armar()["cambios"]
-        self.assertEqual([(x["regla"], x["detalle_leido"]) for x in c], [("P-01", True), ("P-09", False)])
+        self.assertEqual([(x["regla"], x["detalle_leido"], x["accion"]) for x in c],
+                         [("P-01", True, "PROGRAMAR"), ("P-09", False, "PONER_EN_USO")])
 
     def test_no_mezcla_negocios_ni_acepta_un_nucleo_vacio(self):
         self.assertEqual(self.armar({**NUCLEO, "negocio": "OTRO"})["estado"], "ENTRADA_INVALIDA")
