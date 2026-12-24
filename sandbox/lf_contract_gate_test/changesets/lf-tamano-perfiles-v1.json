@@ -1,0 +1,15 @@
+{
+  "solution_ref": "lf-tamano-perfiles-v1",
+  "paths": {
+    "docs/harness/consumo/motor_de_perfiles.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_profile_resume_issue_request.py": "RUNTIME_TESTING",
+    "scripts/lf_profile_native_resume.py": "SERVICE_RUNTIME",
+    "scripts/lf_profile_pack.py": "RUNTIME_TESTING",
+    "skills/profile_creator/contracts/s26_profile_baseline_v1.json": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/evals/test_profile_pack_engine.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/birth/perfil.json": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/validators/evaluate_s26_profile_baseline.py": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-tamano-perfiles-v1.json": "CHANGESET_MANIFEST"
+  }
+}
