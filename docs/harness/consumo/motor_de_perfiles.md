@@ -166,6 +166,16 @@ La evidencia que el servidor reúne al ejecutar no es tamaño del perfil: crece 
   4. Terminar solo cuando `lf_profile_execution_source_eligibility_v1` responda `PROFILE_EXECUTION_SOURCE_READY`. Ejemplo: Datos, #7240, #7241, #7242 y #7247.
 - El recorrido se ejecuta cuando se pide; no hay una tarea programada.
 
+### Paradas del Actualizador que ya se vieron
+
+`fleet --apply` muestra `DETENIDO` en estos casos. El archivo de estado guarda lo hecho: se corrige y se repite con el mismo `--out`.
+
+| Parada | Qué pasó | Qué hacer |
+|---|---|---|
+| `PROFILE_UPDATE_DESCRIPTOR_RESYNC_REQUIRED` en `close` | Cambió `SKILL.md` y la ficha de búsqueda apunta a la versión anterior. El perfil ya está en `main` | Generar la ficha con `gen_selector_descriptor_resync.py`, publicarla por el Merge Train y repetir `lf_profile_update_run.py` con el mismo `--state` |
+| `BLOCKED` antes de abrir nada, con `missing` | El perfil tiene casos en `operational_cases/` y falta la corrida de la versión vigente (`BASE`) o de la preparada (`CANDIDATE`) | Correr cada caso, publicar las corridas en un PR aparte, atadas a la huella que indica `bind_to`, y repetir. Ejemplo: #7549 |
+| `migration-source-parity` en rojo con `docker: Error response from daemon` | El control no pudo descargar su imagen de PostgreSQL. No evaluó la migración | Repetir ese trabajo en Actions. No cambiar la migración |
+
 ## 5. Historial
 
 | Versión | Cambio |
@@ -173,3 +183,4 @@ La evidencia que el servidor reúne al ejecutar no es tamaño del perfil: crece 
 | 1 | Primera versión: `create` y `fleet` |
 | 2 | `birth` y `operation`: checklist de nacimiento. `sections`, reglas por elemento (`each`, `when` múltiple, `disjoint_from`, `other_when`) y evidencia con negocio, estado y cita |
 | 4 | `birth --type`: recetas de skill, capacidad, método y control |
+| 5 | Paradas conocidas del Actualizador |
