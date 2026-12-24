@@ -1,0 +1,36 @@
+{
+  "status": "NOT_APPLICABLE",
+  "business": "LF",
+  "evidence_map": [],
+  "missing_inputs": [],
+  "risks": [
+    "Corresponde a la responsabilidad PROGRAMMING."
+  ],
+  "handoffs": [],
+  "as_of": "2026-12-23",
+  "reading": {
+    "goal": "Piden escribir código, no analizar un cambio.",
+    "in_scope": [],
+    "out_of_scope": []
+  },
+  "subject": {
+    "intent": "NOT_EVALUATED",
+    "match": "NOT_EVALUATED",
+    "reason": "El análisis no empezó."
+  },
+  "depth": {
+    "level": "NOT_EVALUATED",
+    "reason": "El análisis no empezó."
+  },
+  "specialists": [],
+  "module_proposals": [],
+  "findings": [],
+  "decisions": [],
+  "requirements": [],
+  "delivery": [],
+  "programming_scope": [],
+  "owner_questions": [],
+  "disagreements": [],
+  "exclusions": [],
+  "weakest_point": "No se analizó el pedido."
+}

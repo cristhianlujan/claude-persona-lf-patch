@@ -1,0 +1,182 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "SALY",
+  "evidence_map": [
+    {
+      "source_ref": "demo://huerto/regla/1",
+      "business": "SALY",
+      "state": "PUBLICADA",
+      "quote": "El aviso de turno sale a las 7 de la mañana.",
+      "supports": [
+        "R1"
+      ]
+    },
+    {
+      "source_ref": "demo://huerto/contexto",
+      "business": "SALY",
+      "state": "CONTEXTO",
+      "quote": "El módulo TURNOS_EJEMPLO guarda el turno de cada parcela.",
+      "supports": [
+        "F1",
+        "R2",
+        "D1"
+      ]
+    }
+  ],
+  "missing_inputs": [],
+  "risks": [
+    "Dos avisos el mismo día pueden confundir."
+  ],
+  "handoffs": [
+    {
+      "to": "PROGRAMMING",
+      "needs": "Programar la parte S1 con el requisito R1."
+    }
+  ],
+  "as_of": "2026-12-23",
+  "reading": {
+    "goal": "Avisar a cada vecino su turno de riego.",
+    "in_scope": [
+      "Aviso del turno",
+      "Aviso de cambio"
+    ],
+    "out_of_scope": [
+      "Cobro del agua"
+    ]
+  },
+  "subject": {
+    "intent": "CHANGE",
+    "match": "RESOLVED",
+    "reason": "El módulo de turnos existe en el contexto."
+  },
+  "depth": {
+    "level": "L2",
+    "reason": "Un aviso equivocado deja una parcela sin agua."
+  },
+  "specialists": [],
+  "module_proposals": [],
+  "findings": [
+    {
+      "id": "F1",
+      "claim": "HECHO",
+      "statement": "Un turno puede cambiar después de enviado el aviso.",
+      "who_notices": "El vecino que riega a la hora equivocada.",
+      "materiality": "MEDIUM",
+      "source_refs": [
+        "demo://huerto/contexto"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "question": "¿Se avisa otra vez si el turno cambia el mismo día?",
+      "decided_by": "OWNER",
+      "options": [
+        {
+          "id": "A",
+          "summary": "Avisar de nuevo",
+          "gives_up": "Menos mensajes"
+        },
+        {
+          "id": "B",
+          "summary": "No avisar",
+          "gives_up": "Que el vecino se entere"
+        }
+      ],
+      "recommended": "A",
+      "reason": "Un mensaje de más molesta menos que perder el riego.",
+      "fails_when": "El turno cambia muchas veces en una hora.",
+      "would_change_if": "Los cambios del mismo día se prohíben.",
+      "source_refs": [
+        "demo://huerto/contexto"
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R1",
+      "claim": "HECHO",
+      "owner_module": "TURNOS_EJEMPLO",
+      "outcome": "Cada vecino recibe su turno a las 7 de la mañana.",
+      "source_refs": [
+        "demo://huerto/regla/1"
+      ],
+      "finding_refs": [],
+      "decision_refs": [],
+      "normal_case": "Con turno a las 9, el aviso llega a las 7.",
+      "limit_case": "Con turno a las 7 en punto, el aviso llega a esa hora y no después.",
+      "reject_case": "Sin turno ese día, no recibe ningún aviso.",
+      "must_not_assume": "Que todos tienen turno cada día."
+    },
+    {
+      "id": "R2",
+      "claim": "DECISION_PENDIENTE",
+      "owner_module": "TURNOS_EJEMPLO",
+      "outcome": "El vecino conoce el turno vigente aunque haya cambiado.",
+      "source_refs": [
+        "demo://huerto/contexto"
+      ],
+      "finding_refs": [
+        "F1"
+      ],
+      "decision_refs": [
+        "D1"
+      ],
+      "normal_case": "El turno pasa de 9 a 11 y el vecino se entera.",
+      "limit_case": "Cambia y vuelve a la misma hora: no se avisa.",
+      "reject_case": "Un cambio de otra parcela no le llega.",
+      "must_not_assume": "Que el primer aviso sigue siendo válido."
+    }
+  ],
+  "delivery": [
+    {
+      "id": "S1",
+      "what": "Aviso diario",
+      "requirement_refs": [
+        "R1"
+      ],
+      "depends_on": [],
+      "readiness": "READY",
+      "waiting_for": "Nada pendiente."
+    },
+    {
+      "id": "S2",
+      "what": "Aviso de cambio",
+      "requirement_refs": [
+        "R2"
+      ],
+      "depends_on": [
+        "S1"
+      ],
+      "readiness": "REQUIRES_DECISION",
+      "waiting_for": "La decisión D1."
+    }
+  ],
+  "programming_scope": [
+    "S2"
+  ],
+  "owner_questions": [
+    {
+      "id": "Q1",
+      "question": "Si el turno cambia el mismo día, ¿se avisa otra vez?",
+      "decision_refs": [
+        "D1"
+      ],
+      "recommendation": "Sí, avisar de nuevo.",
+      "choices": [
+        {
+          "choice": "Avisar",
+          "consequence": "El vecino riega a la hora correcta."
+        },
+        {
+          "choice": "No avisar",
+          "consequence": "Puede perder su turno."
+        }
+      ]
+    }
+  ],
+  "disagreements": [],
+  "exclusions": [],
+  "weakest_point": "No se sabe cuántos turnos cambian el mismo día."
+}

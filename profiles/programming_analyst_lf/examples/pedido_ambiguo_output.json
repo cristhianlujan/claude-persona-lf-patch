@@ -1,0 +1,38 @@
+{
+  "status": "RETURN_TO_ORCHESTRATOR",
+  "business": "LF",
+  "evidence_map": [],
+  "missing_inputs": [
+    "Qué pantalla o proceso debe cambiar y cómo debería quedar"
+  ],
+  "risks": [
+    "Adivinar llevaría a cambiar otra cosa."
+  ],
+  "handoffs": [],
+  "as_of": "2026-12-23",
+  "reading": {
+    "goal": "El pedido no dice qué debe cambiar.",
+    "in_scope": [],
+    "out_of_scope": []
+  },
+  "subject": {
+    "intent": "NOT_EVALUATED",
+    "match": "NOT_EVALUATED",
+    "reason": "El análisis no empezó."
+  },
+  "depth": {
+    "level": "NOT_EVALUATED",
+    "reason": "El análisis no empezó."
+  },
+  "specialists": [],
+  "module_proposals": [],
+  "findings": [],
+  "decisions": [],
+  "requirements": [],
+  "delivery": [],
+  "programming_scope": [],
+  "owner_questions": [],
+  "disagreements": [],
+  "exclusions": [],
+  "weakest_point": "No se analizó el pedido."
+}

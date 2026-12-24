@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-execution-pin-payload-limit-v1",
+  "paths": {
+    "supabase/migrations/20261224120147_lf_execution_pin_payload_limit_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-execution-pin-payload-limit-v1.json": "CHANGESET_MANIFEST"
+  }
+}

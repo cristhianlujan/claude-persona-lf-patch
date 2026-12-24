@@ -1,0 +1,41 @@
+{
+  "business": "LF",
+  "request": "Que la gente pueda renovar por la web el préstamo de una herramienta.",
+  "as_of": "2026-12-23",
+  "note": "Caso inventado; no describe un sistema en uso.",
+  "facts": [
+    {
+      "ref": "demo://herramientas/regla/1",
+      "state": "VIGENTE",
+      "text": "Solo renueva la persona que tiene el préstamo a su nombre."
+    },
+    {
+      "ref": "demo://herramientas/regla/2",
+      "state": "VIGENTE",
+      "text": "Una herramienta reservada por otra persona no se renueva."
+    },
+    {
+      "ref": "demo://herramientas/regla/3",
+      "state": "CANDIDATA",
+      "text": "Se permitirían hasta tres renovaciones."
+    },
+    {
+      "ref": "demo://herramientas/codigo/prestamos",
+      "state": "CODIGO",
+      "text": "renovar(prestamo) suma 7 días a la fecha de devolución"
+    },
+    {
+      "ref": "demo://herramientas/datos/1",
+      "state": "RECIBO",
+      "text": "La lista diaria de devoluciones se arma con la fecha guardada la noche anterior."
+    },
+    {
+      "ref": "demo://herramientas/acceso/1",
+      "state": "RECIBO",
+      "text": "El número de préstamo es correlativo y se puede adivinar."
+    }
+  ],
+  "not_read": [
+    "pantalla de renovación"
+  ]
+}
