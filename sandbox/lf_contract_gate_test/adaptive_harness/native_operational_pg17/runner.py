@@ -2913,6 +2913,8 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         "8608784b7b0272ee41cff4f9a8347ca6c49914990441df21c0e57e8f8617e6e8": (2182, 2227),
         # Open child operations at close (#7359): frames verified after native_resume_candidate.patch.
         "03a97d27daf271af7e6adea439376bb52d4694a72ecfeedf98fb9f1706d47cb6": (2182, 2227),
+        # Server-read reviewed execution (a0e7d13b): only line 4061 on; frames verified after the patch.
+        "e77ba9382890206d730752548006f6a42c3e84c58cf9d65695a4c941b1d495d0": (2182, 2227),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
         return False

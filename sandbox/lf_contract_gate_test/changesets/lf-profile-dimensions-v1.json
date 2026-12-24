@@ -3,6 +3,7 @@
   "paths": {
     "docs/harness/consumo/dimensiones_por_perfil.md": "DOCUMENTATION",
     "docs/harness/consumo/motor_de_perfiles.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-profile-dimensions-v1.json": "CHANGESET_MANIFEST",
     "sandbox/lf_contract_gate_test/nucleo_ci/profile_dimensions_context_pg17.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/profile_dimensions_step70_pg17.sql": "RUNTIME_TESTING",
