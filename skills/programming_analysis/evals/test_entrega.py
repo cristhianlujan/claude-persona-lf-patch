@@ -46,6 +46,8 @@ TRAZAS = {
         {"ruta": "reglas/R-BLOQUEO/max_failed_attempts", "regla": "P-01", "cita": "Tras 3 fallos seguidos"},
         {"ruta": "politicas/7/lock_seconds", "regla": "P-01", "cita": "durante 10 minutos"},
         {"ruta": "pantalla/context/session_parameters/idle_timeout_seconds", "decision": DECISION, "cita": "tras diez minutos sin uso"}],
+    "dimensiones": [{"codigo": d["codigo"], "respuesta": "DEFINIDA", "fuente": "pedido de prueba", **({"caso": next(iter(d["casos"]))} if d.get("casos") else {})}
+                    for d in controles.DIMENSIONES],
     "paginas": [{"ruta": "/ayuda", "fuente": "Página publicada de prueba"}],
     "cambios": [{"regla": "P-01", "campos": [{"campo": "descripcion", "antes": "5 fallos", "despues": "3 fallos"}]}],
 }
@@ -175,6 +177,27 @@ class Controles(unittest.TestCase):
         self.t["fuera"] = []
         self.t["valores"].pop(0)
         self.assertEqual(self.codigos(), ["REGLA_FALTANTE", "VALOR_SIN_RESPALDO", "VERSION_DISTINTA"])
+
+    def test_ninguna_dimension_queda_en_silencio(self):
+        def dice(codigo, **r):
+            t = {**self.t, "dimensiones": [x for x in self.t["dimensiones"] if x["codigo"] != codigo] + ([{"codigo": codigo, **r}] if r else [])}
+            return [d["donde"] for d in controles.dimensiones(t)]
+        self.t["sin_definir"] = [{"codigo": "PROTOTIPO", "motivo": "No existe", "define": "UI"}]
+        self.assertEqual(dice("VISUAL"), ["VISUAL"])
+        self.assertEqual(dice("VISUAL", respuesta="NO_APLICA"), ["VISUAL"])
+        self.assertEqual(dice("VISUAL", respuesta="NO_APLICA", motivo="Solo cambia el conteo en el servidor"), [])
+        self.assertEqual(dice("VISUAL", respuesta="DEFINIDA", fuente="prototipo 1"), ["VISUAL"])
+        self.assertEqual(dice("VISUAL", respuesta="FALTA", caso="PANTALLA_NUEVA", pendientes=["OTRO"]), ["VISUAL"])
+        self.assertEqual(dice("VISUAL", respuesta="FALTA", caso="PANTALLA_NUEVA", pendientes=["PROTOTIPO"]), [])
+        self.assertEqual(dice("REGLAS", respuesta="NO_APLICA", motivo="Es menor"), ["REGLAS"])
+        self.assertEqual(dice("INVENTADA", respuesta="DEFINIDA", fuente="x"), ["INVENTADA"])
+        self.t["dimensiones"].append(self.t["dimensiones"][0])
+        self.assertEqual([d["donde"] for d in controles.dimensiones(self.t)], ["ALCANCE"])
+
+    def test_la_lista_de_dimensiones_se_amplia_sin_tocar_codigo(self):
+        nueva = {"codigo": "NUEVA", "nombre": "Nueva", "pregunta": "¿?"}
+        with mock.patch.object(controles, "DIMENSIONES", controles.DIMENSIONES + [nueva]):
+            self.assertEqual(self.codigos(), ["DIMENSION_SIN_RESPUESTA"])
 
     def test_unidades(self):
         d = controles.dice_el_valor
@@ -319,6 +342,7 @@ class Entrega(unittest.TestCase):
         filas = a["direct_rules.json"]["linked_rules"]
         self.assertEqual([(r["regla"], r["version"], r["nivel"]) for r in filas[0]["reglas_publicadas"]], [("P-01", 2, "PROPIA")])
         self.assertNotIn("reglas_publicadas", filas[1])
+        self.assertEqual(len(a["cambios_y_pendientes.json"]["dimensiones"]), len(controles.DIMENSIONES))
         self.assertEqual(a["cambios_y_pendientes.json"]["vacios_del_modulo"][0]["quien_decide"], "Dueño")
         self.assertEqual(a["SOURCE_PIN.json"]["files"][0]["sha256"], e["ficha_sha256"]["direct_rules.json"])
         self.assertEqual([d["codigo"] for d in self.armar(filas=[], completa=False)["controles"]], ["AGREGADOS_ATRASADOS"] * 3)

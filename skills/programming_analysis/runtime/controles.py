@@ -6,6 +6,7 @@
 4. Vacíos declarados: lo que la ficha deja sin definir está dicho, con quién lo define.
 5. Contenido mínimo: no faltan validaciones, textos ni el aviso de error de red.
 6. Enlaces: cada uno lleva a una página que existe o está anotada como pendiente.
+7. Dimensiones: cada una de contracts/dimensiones.json tiene respuesta; el silencio no vale como «no aplica».
 """
 import json
 import re
@@ -16,6 +17,7 @@ import completar
 CONTRATOS = Path(__file__).resolve().parents[1] / "contracts"
 FUERA = json.loads((CONTRATOS / "valores_fuera_de_control.json").read_text("utf-8"))
 MINIMO = json.loads((CONTRATOS / "contenido_minimo.json").read_text("utf-8"))
+DIMENSIONES = json.loads((CONTRATOS / "dimensiones.json").read_text("utf-8"))["dimensiones"]
 ARCHIVOS = ("screen_contract.json", "direct_rules.json", "effective_rules.json", "policies.json")
 SIN_REVISAR = ":rol_no_clasificado"
 # Vacíos que un programa puede ver, con el control que los busca. Los demás códigos de `sin_definir` los anota quien analiza.
@@ -295,5 +297,37 @@ def vacios_declarados(encontrados, trazas):
     return defectos
 
 
+def _falta_en(dimension, r, pendientes):
+    """Qué le falta a la respuesta de una dimensión, o None."""
+    respuesta = r.get("respuesta")
+    if respuesta == "NO_APLICA":
+        if dimension.get("siempre"):
+            return "aplica siempre"
+        return None if _plano(r.get("motivo")) else "falta el motivo de por qué no aplica"
+    if respuesta not in ("DEFINIDA", "FALTA"):
+        return "nadie dijo si aplica"
+    casos = dimension.get("casos")
+    if casos and r.get("caso") not in casos:
+        return f"falta decir qué caso es: {', '.join(casos)}"
+    if respuesta == "DEFINIDA":
+        return None if _plano(r.get("fuente")) else "falta la fuente"
+    citados = r.get("pendientes") or []
+    return None if citados and set(citados) <= pendientes else "falta qué pendiente de sin_definir la completa"
+
+
+def dimensiones(trazas):
+    pendientes = {p.get("codigo") for p in trazas.get("sin_definir", [])}
+    filas, defectos = trazas.get("dimensiones", []), []
+    for d in DIMENSIONES:
+        propias = [r for r in filas if r.get("codigo") == d["codigo"]]
+        falta = "está respondida más de una vez" if len(propias) > 1 else _falta_en(d, propias[0] if propias else {}, pendientes)
+        if falta:
+            defectos.append(defecto(7, "DIMENSION_SIN_RESPUESTA", d["codigo"], f"{d['nombre']}: {falta}. {d['pregunta']}"))
+    for codigo in sorted({str(r.get("codigo")) for r in filas} - {d["codigo"] for d in DIMENSIONES}):
+        defectos.append(defecto(7, "DIMENSION_SIN_RESPUESTA", codigo, f"{codigo} no está en la lista de dimensiones. ¿Cuál se quiso responder?"))
+    return defectos
+
+
 def revisar(ficha, trazas, nucleo):
-    return regla_vigente(ficha, trazas, nucleo) + reglas_completas(ficha, trazas, nucleo) + valor_con_respaldo(ficha, trazas, nucleo)
+    return (regla_vigente(ficha, trazas, nucleo) + reglas_completas(ficha, trazas, nucleo) + valor_con_respaldo(ficha, trazas, nucleo)
+            + dimensiones(trazas))

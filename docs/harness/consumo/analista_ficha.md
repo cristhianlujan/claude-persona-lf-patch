@@ -12,7 +12,7 @@ python3 -B skills/programming_analysis/runtime/entregar.py --ficha CARPETA --tra
 | Entrada | Qué es |
 |---|---|
 | `--ficha` | Carpeta con `screen_contract.json`, `direct_rules.json` y `effective_rules.json`; `policies.json` si hay políticas |
-| `--trazas` | De qué regla o decisión sale cada parte. Campos en `SKILL.md`, sección Trazas |
+| `--trazas` | De qué regla o decisión sale cada parte. Campos en `SKILL.md`, sección Trazas. Incluye `dimensiones`: las diez de `contracts/dimensiones.json`, cada una respondida |
 | `--nucleo` | Respuesta sin retocar de la consulta 5 de `references/consultas.md` |
 | `--validador` | Copia local del repositorio y la versión que fija `contracts/validador_externo.json` |
 | `--completar` | Escribe en la ficha el módulo, las versiones, los cambios y los pendientes. Lo usa quien llena, no quien recibe |
@@ -30,6 +30,17 @@ python3 -B skills/programming_analysis/runtime/entregar.py --ficha CARPETA --tra
 | `FALTA_REVISION` | 5 | Responder el juez con la `huella` recibida y repetir |
 
 Si se cumplen varios estados, gana el primero de este orden: entrada inválida, correcciones, falta de revisión, preguntas, vacíos, pruebas, lista.
+
+## Dimensiones
+La lista, cuándo aplica cada una, hasta dónde llega el Analista y quién define el resto están en [`dimensiones.json`](../../../skills/programming_analysis/contracts/dimensiones.json). Para cambiar un responsable se edita ese archivo, no el código.
+
+| Respuesta | Lleva | Ejemplo |
+|---|---|---|
+| `DEFINIDA` | De dónde sale | Datos: la regla dice qué se guarda |
+| `FALTA` | Los pendientes de `sin_definir` | Rapidez: nadie fijó cuánto puede esperar la persona |
+| `NO_APLICA` | El motivo | Visual: el cambio solo cuenta intentos, no cambia nada en pantalla |
+
+Si una queda sin respuesta, sale `DIMENSION_SIN_RESPUESTA` y la entrega queda en `CON_CORRECCIONES`. El control comprueba que haya respuesta; si el motivo es cierto lo revisa la pregunta 5 del juez.
 
 ## Ejemplo
 Una pantalla nueva tiene sus reglas completas, pero nadie diseñó sus textos ni su ruta. Sin anotarlo, responde `CON_CORRECCIONES`. Con cada vacío anotado en `sin_definir`, responde `CON_VACIOS`.

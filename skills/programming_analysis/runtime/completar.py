@@ -79,7 +79,8 @@ def aparte(trazas, nucleo):
     if not ficha:
         pendientes.append({"codigo": "MODULO_SIN_FICHA", "motivo": "El módulo no tiene límites publicados", "define": "Producto", "frena": []})
     return {"negocio": nucleo["negocio"], "modulo": nucleo["modulo"], **cambios(trazas, nucleo), "fuera": trazas.get("fuera", []),
-            "pendientes": pendientes, "preguntas": trazas.get("preguntas", []), "vacios_del_modulo": ficha.get("vacios", [])}
+            "pendientes": pendientes, "preguntas": trazas.get("preguntas", []), "vacios_del_modulo": ficha.get("vacios", []),
+            "dimensiones": trazas.get("dimensiones", [])}
 
 
 def _leer(ruta):
