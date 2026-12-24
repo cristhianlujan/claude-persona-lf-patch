@@ -845,7 +845,7 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 
 **Si ningún perfil inicia después de publicar una regla.** La admisión guarda una copia de las reglas de cada etapa que tenga alguna exigible, unos 15 KB por etapa. La primera regla de una etapa nueva agranda esa copia. El 24/12/2026, de 06:58 a 07:05 Lima, superó el tope de 24.000 bytes de `private.lf_execution_pins_v1` y todo inicio falló con `23514`. #7416 subió el tope a 262.144. Después de publicar una regla, iniciar un perfil real enseguida.
 
-**Prueba real.** Sin hija: `EXEC-PROFILE-GATE2-CD0FD4E430A6AB974C847992` (Procesos), 11/11, con la regla evaluada en los pasos 70 y 80. Con hija abierta: sin probar todavía en una ejecución real, solo en PostgreSQL 17 desechable.
+**Prueba real.** Sin hija: `EXEC-PROFILE-GATE2-CD0FD4E430A6AB974C847992` (Procesos), 11/11, con la regla evaluada en los pasos 70 y 80. Con hija abierta, el 24/12/2026: `EXEC-PROFILE-GATE2-20334A02710EFF51E1681AFD` (Reparador) abrió `EXEC-SKILL-5878AF512DCD19AF` (actualización de Quality Pack) y pidió el cierre a las 08:55 Lima. El paso 80 quedó rechazado con `DEPENDENCIES_CHILD_OPERATION_OPEN` y la respuesta nombró a la hija en `open_child_operations` (Issue #7444). La hija terminó 17/17 a las 09:05 y el reenvío con solo `execution_id` (Issue #7447) cerró la madre 11/11, sin repetir el resultado ni la evaluación.
 
 **Prueba.** `nucleo_ci/d06_child_operation_pg17.py`, con 16 casos en PostgreSQL 17 desechable. El contexto de etapa, el recibo terminal y el catálogo de familias son fixtures; admisión, plan, decisión, registrador, puente del paso 80, retiro y D07 son los reales. El reintento del Edge está en `profile_continuation_test.ts`.
 
@@ -872,6 +872,8 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 |---|---|
 | `OPEN_RETIRES_IDLE_PREIMAGE_DRIFT`, `OPEN_RETIRES_IDLE_ANCHOR_DRIFT`, `OPEN_RETIRES_IDLE_ACL_DRIFT` | Rehacer el cambio sobre el cuerpo o permiso vigente de la función indicada y repetir PG17. |
 | `IDLE_OPERATION_RETIRE_REJECTED` | La operación tuvo avance en las últimas 24 horas: dejar que termine y quitarla de la lista de la migración. |
+
+**Prueba real.** Primera apertura después de publicarla, el 24/12/2026: `EXEC-SKILL-5878AF512DCD19AF` devolvió `retired_on_open: []` (Issue #7432), porque no había otra operación abierta sobre Quality Pack. Falta ver una apertura real que retire una operación detenida. Un perfil nuevo inició sin problemas ese mismo día (Issue #7430).
 
 **Prueba.** `nucleo_ci/open_retires_idle_pg17.py`, con 12 casos en PostgreSQL 17 desechable sobre los cuerpos publicados de las tres funciones; tablas, skill y abridor son fixtures.
 
