@@ -875,6 +875,8 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 
 **Prueba.** `nucleo_ci/open_retires_idle_pg17.py`, con 12 casos en PostgreSQL 17 desechable sobre los cuerpos publicados de las tres funciones; tablas, skill y abridor son fixtures.
 
+**Quién puede retirar.** `lf_execution_mark_abandoned_v1` solo la ejecutan `postgres` y `service_role`. Hasta el 24/12/2026 también podían `PUBLIC`, `anon` y `authenticated`; `20261224150000_lf_execution_abandon_acl_v1.sql` lo corrigió. Un `42501` al llamarla con otro rol es el resultado esperado.
+
 ### 1.10 P5 — Agente externo como componente (P5a; diseño #6070, seguimiento #6079)
 
 **Estado y límite:** candidato sobre P4 publicado (#6066, Train R50174060858 COMPLETED). Una migración `20261217224241_lf_harness_agent_component_v1.sql`, sin tablas nuevas, sin activaciones de producción. P5a no modifica owner/claim, dispatch/tick, lease, receptores ni continuaciones vigentes. La habilitación de nuevos carriles, la entrega del siguiente paso y el recibo G05 de resultado corresponden a P5b–d.
