@@ -1,0 +1,115 @@
+{
+  "schema_version": "LF_BIRTH_CHECKLIST_V1",
+  "asset_type": "SKILL",
+  "version": 1,
+  "rows": {
+    "from": "(select coalesce(s.codigo_activo,c.skill_code) as code, s.codigo_activo as ficha, s.ruta_esperada as ruta, c.skill_code as catalogo, c.status, c.handler_fn, c.effect, c.required_operation, coalesce(s.metadata#>>'{governed_skill_owner_v1,root_path}', case when s.ruta_esperada like 'skills/%' then s.ruta_esperada end, substring(d.source_ref from 'github://[^/]+/[^/]+/(skills/.+)$'), 'skills/'||lower(regexp_replace(s.nombre_canonico,'^SKILL_',''))) as path, c.skill_code is null and exists(select 1 from public.lf_operation_registry o where o.lifecycle_state_code='OP_OPERATIONAL' and (o.operation_code=s.metadata->>'operation_code' or to_jsonb(o)::text like '%'||s.codigo_activo||'%')) as pipeline from (select * from public.lf_activos where tipo_activo='SKILL' and archived_at is null) s full join public.lf_skill_catalog_v1 c on c.skill_code=s.codigo_activo left join public.lf_skill_selection_registry_v1 d on d.skill_code=c.skill_code) a",
+    "code": "a.code",
+    "where": "true",
+    "path": "a.path",
+    "folders": "skills/*"
+  },
+  "items": [
+    {
+      "id": "PAQUETE",
+      "title": "Archivos completos",
+      "requires": "Su carpeta tiene SKILL.md y todos los archivos que declara su manifiesto",
+      "source": "ARCHIVOS",
+      "resolved_by": "Autor de la skill",
+      "applies": "a.path is not null",
+      "files": {
+        "exists": [
+          "SKILL.md"
+        ],
+        "manifest": "manifest.json"
+      }
+    },
+    {
+      "id": "PRUEBAS",
+      "title": "Trae sus pruebas",
+      "requires": "Al menos un caso de prueba o un validador propio",
+      "source": "ARCHIVOS",
+      "resolved_by": "Autor de la skill",
+      "applies": "a.path is not null",
+      "files": {
+        "any": [
+          "evals/*",
+          "tests/*",
+          "validators/*.py"
+        ]
+      }
+    },
+    {
+      "id": "REGISTRO",
+      "title": "Registrada con su carpeta",
+      "requires": "Una ficha activa con la ruta de sus archivos. Sin ella el Actualizador de skills no la encuentra",
+      "source": "BASE",
+      "resolved_by": "Registro",
+      "applies": "a.path is not null",
+      "sql": "a.ficha is not null and a.ruta like 'skills/%'"
+    },
+    {
+      "id": "CONECTADA",
+      "title": "Se puede ejecutar",
+      "requires": "Está lista en el catálogo con su manejador, o la ejecuta una operación en servicio",
+      "source": "BASE",
+      "resolved_by": "Conectar la skill",
+      "sql": "(a.status='READY' and exists(select 1 from pg_proc p where p.proname=regexp_replace(a.handler_fn,'^.*[.]',''))) or a.pipeline"
+    },
+    {
+      "id": "INDICE",
+      "title": "Índice vigente",
+      "requires": "Su descripción está en el índice que leen los perfiles",
+      "source": "BASE",
+      "resolved_by": "Conectar la skill",
+      "applies": "not a.pipeline and coalesce(a.effect,'READ_ONLY')='READ_ONLY'",
+      "sql": "exists(select 1 from public.lf_skill_selection_registry_v1 x where x.skill_code=a.code and x.descriptor_status='CURRENT')"
+    },
+    {
+      "id": "BUSQUEDA_SEMANTICA",
+      "title": "Se encuentra por significado",
+      "requires": "El índice dice para qué sirve, cuándo usarla y cuándo no",
+      "source": "BASE",
+      "resolved_by": "Conectar la skill",
+      "applies": "not a.pipeline and coalesce(a.effect,'READ_ONLY')='READ_ONLY'",
+      "sql": "exists(select 1 from public.lf_skill_selection_registry_v1 x, jsonb_array_elements(x.descriptor->'selection_evidence') e where x.skill_code=a.code and e->>'kind' in ('PURPOSE','ROLE')) and exists(select 1 from public.lf_skill_selection_registry_v1 x, jsonb_array_elements(x.descriptor->'selection_evidence') e where x.skill_code=a.code and e->>'kind' in ('ACTIVATION','APPLIES_TO')) and exists(select 1 from public.lf_skill_selection_registry_v1 x, jsonb_array_elements(x.descriptor->'selection_evidence') e where x.skill_code=a.code and e->>'kind' in ('BOUNDARY','EXCLUSION'))"
+    },
+    {
+      "id": "ASIGNADA",
+      "title": "Algún perfil puede usarla",
+      "requires": "Al menos un perfil la tiene habilitada",
+      "source": "BASE",
+      "resolved_by": "Conectar la skill",
+      "applies": "not a.pipeline and coalesce(a.effect,'READ_ONLY')='READ_ONLY'",
+      "sql": "exists(select 1 from public.lf_skill_selector_policy_v1 x where x.skill_code=a.code and x.enabled)"
+    },
+    {
+      "id": "ESCRITURA",
+      "title": "Solo lectura salvo operación propia",
+      "requires": "Solo lee o propone; si escribe, lo hace dentro de su operación gobernada",
+      "source": "BASE",
+      "resolved_by": "Decisión del dueño",
+      "applies": "a.catalogo is not null",
+      "sql": "a.effect in ('READ_ONLY','PROPOSE_ONLY') or a.required_operation<>'EJECUCION_PERFIL_LF'"
+    },
+    {
+      "id": "DOCUMENTADA",
+      "title": "Con ficha de consumo",
+      "requires": "Una guía de docs/harness/consumo la nombra",
+      "source": "ARCHIVOS",
+      "resolved_by": "Autor de la skill",
+      "applies": "a.path is not null",
+      "files": {
+        "mentioned_in": "docs/harness/consumo/*.md"
+      }
+    },
+    {
+      "id": "PRUEBA_REAL",
+      "title": "Prueba con un caso real",
+      "requires": "Al menos un uso oficial terminado",
+      "source": "BASE",
+      "resolved_by": "Correr la skill",
+      "sql": "exists(select 1 from public.lf_skill_invocation_v1 x where x.skill_code=a.code and x.status='COMPLETED') or exists(select 1 from public.lf_operation_execution x join public.lf_operation_registry o using(operation_code) where a.pipeline and x.status='COMPLETED' and (x.target_code=a.code or to_jsonb(o)::text like '%'||a.code||'%'))"
+    }
+  ]
+}

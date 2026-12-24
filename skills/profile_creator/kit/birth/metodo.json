@@ -1,0 +1,68 @@
+{
+  "schema_version": "LF_BIRTH_CHECKLIST_V1",
+  "asset_type": "METHOD",
+  "version": 1,
+  "rows": {
+    "from": "(select m from public.lf_capability_current c join public.lf_capability_version_registry v using(capability_code,version), jsonb_array_elements(v.manifest->'qualified_method_portfolio') m where c.capability_code='METHOD_PACK_REGISTRY') a",
+    "code": "a.m->>'method_id'",
+    "where": "true",
+    "path": "null::text",
+    "columns": {
+      "code_ref": "a.m->>'source_ref'"
+    }
+  },
+  "items": [
+    {
+      "id": "CALIFICADO",
+      "title": "Calificado",
+      "requires": "Tiene calificación aprobada y su recibo",
+      "source": "BASE",
+      "resolved_by": "Calificar el método",
+      "sql": "a.m->>'qualification_state'='QUALIFIED' and nullif(a.m->>'receipt_id','') is not null"
+    },
+    {
+      "id": "ACTIVO",
+      "title": "Activo con versión exacta",
+      "requires": "Está activo y fija su versión",
+      "source": "BASE",
+      "resolved_by": "Calificar el método",
+      "sql": "a.m->>'lifecycle_state'='ACTIVE' and nullif(a.m->>'exact_version','') is not null"
+    },
+    {
+      "id": "CODIGO",
+      "title": "Su código existe",
+      "requires": "El archivo que declara está en el repositorio",
+      "source": "ARCHIVOS",
+      "resolved_by": "Autor del método",
+      "files": {
+        "ref": "code_ref"
+      }
+    },
+    {
+      "id": "SALIDA",
+      "title": "Salida si falla",
+      "requires": "Declara a qué método volver y cómo se retira",
+      "source": "BASE",
+      "resolved_by": "Autor del método",
+      "sql": "nullif(a.m->>'fallback','') is not null and nullif(a.m->>'retirement','') is not null"
+    },
+    {
+      "id": "CAPACIDAD",
+      "title": "Conectado a capacidades vigentes",
+      "requires": "Las capacidades con las que trabaja existen y tienen versión",
+      "source": "BASE",
+      "resolved_by": "Calificar el método",
+      "sql": "jsonb_array_length(a.m->'compatible_capabilities')>0 and not exists(select 1 from jsonb_array_elements_text(a.m->'compatible_capabilities') x where not exists(select 1 from public.lf_capability_current c where c.capability_code=x))"
+    },
+    {
+      "id": "DOCUMENTADO",
+      "title": "Con ficha de consumo",
+      "requires": "Una guía de docs/harness/consumo lo nombra",
+      "source": "ARCHIVOS",
+      "resolved_by": "Autor del método",
+      "files": {
+        "mentioned_in": "docs/harness/consumo/*.md"
+      }
+    }
+  ]
+}
