@@ -25,6 +25,7 @@ Validate that UI Architect produced an executable UI artifact and that no PASS i
 10. LF safety remains fail-closed.
 11. Only **when an independently authorized and authentic Router/direct diagnostic pair exists**, same-input decisions must be materially equivalent unless context differs. A Router-only operational run has no required direct counterpart and is NOT_TESTED, not automatically BLOCKED or PASS.
 12. Handoff is implementation-ready without invention.
+13. For `CREATE_NEW`: directions differ in their bet, not only in layout; at least one idea was not in the request, or the output says what was reviewed; each proposal that changes flow, rules, data or scope names who decides and stays out of `component_tree`; no component duplicates an existing pattern. A failure here is `NEEDS_ADJUSTMENT`.
 
 ## Production UI Spec automatic fail
 Fail if any applies:

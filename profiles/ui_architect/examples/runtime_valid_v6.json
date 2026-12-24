@@ -22,7 +22,7 @@
       "grid_gap": "24px",
       "page_padding": "48px",
       "background_token": "warm_surface",
-      "background_hex": "#F7F5F0"
+      "background_hex": "#FDFCFA"
     },
     "component_tree": [
       {
@@ -81,10 +81,10 @@
         },
         "visual_priority": 2,
         "color_tokens": {
-          "surface": "warm_surface #F7F5F0",
+          "surface": "warm_surface #FDFCFA",
           "headline": "navy_core",
           "body": "slate_text",
-          "support_accent": "green_action #00A32A"
+          "support_accent": "green_action #109044"
         },
         "typography": {
           "headline": {
@@ -136,12 +136,12 @@
         "visual_priority": 1,
         "color_tokens": {
           "panel_surface": "#FFFFFF",
-          "panel_background_detail": "warm_surface #F7F5F0 at low opacity",
+          "panel_background_detail": "warm_surface #FDFCFA at low opacity",
           "title": "navy_core",
-          "active_node": "green_action #00A32A",
+          "active_node": "green_action #109044",
           "secondary_nodes": "slate_text",
           "reward_accent": "gold_reward",
-          "cta_background": "green_action #00A32A",
+          "cta_background": "green_action #109044",
           "cta_text": "#FFFFFF"
         },
         "typography": {
@@ -163,7 +163,7 @@
           },
           "button": {
             "font_family": "Inter",
-            "size": "15px",
+            "size": "19px",
             "weight": 700
           }
         },
@@ -209,7 +209,7 @@
           "surface": "#FFFFFF",
           "title": "navy_core",
           "body": "slate_text",
-          "icon_accent": "green_action #00A32A"
+          "icon_accent": "green_action #109044"
         },
         "typography": {
           "title": {
@@ -293,7 +293,7 @@
     "state_map": {
       "primary_cta": {
         "state": "enabled",
-        "background_hex": "#00A32A",
+        "background_hex": "#109044",
         "text_hex": "#FFFFFF"
       },
       "active_step": {
@@ -313,14 +313,14 @@
     },
     "token_map": {
       "warm_surface": {
-        "hex": "#F7F5F0",
+        "hex": "#FDFCFA",
         "required_use": [
           "page_background",
           "calm_surface"
         ]
       },
       "green_action": {
-        "hex": "#00A32A",
+        "hex": "#109044",
         "required_use": [
           "primary_cta",
           "active_step"
@@ -373,8 +373,8 @@
     ],
     "prompt_constraints": [
       "must be a product screen, not a landing page",
-      "must use warm_surface #F7F5F0 as base background",
-      "must use green_action #00A32A only for primary CTA and active progress",
+      "must use warm_surface #FDFCFA as base background",
+      "must use green_action #109044 only for primary CTA and active progress",
       "must not use red debt alarm cues",
       "must not include bank logos, telecom logos or unapproved partner imagery",
       "must not show internal workers, PASS, scores, GitHub, Supabase, logs or sandbox metadata"
@@ -449,10 +449,10 @@
         },
         "visual_priority": 2,
         "color_tokens": {
-          "surface": "warm_surface #F7F5F0",
+          "surface": "warm_surface #FDFCFA",
           "headline": "navy_core",
           "body": "slate_text",
-          "support_accent": "green_action #00A32A"
+          "support_accent": "green_action #109044"
         },
         "typography": {
           "headline": {
@@ -504,12 +504,12 @@
         "visual_priority": 1,
         "color_tokens": {
           "panel_surface": "#FFFFFF",
-          "panel_background_detail": "warm_surface #F7F5F0 at low opacity",
+          "panel_background_detail": "warm_surface #FDFCFA at low opacity",
           "title": "navy_core",
-          "active_node": "green_action #00A32A",
+          "active_node": "green_action #109044",
           "secondary_nodes": "slate_text",
           "reward_accent": "gold_reward",
-          "cta_background": "green_action #00A32A",
+          "cta_background": "green_action #109044",
           "cta_text": "#FFFFFF"
         },
         "typography": {
@@ -531,7 +531,7 @@
           },
           "button": {
             "font_family": "Inter",
-            "size": "15px",
+            "size": "19px",
             "weight": 700
           }
         },
@@ -577,7 +577,7 @@
           "surface": "#FFFFFF",
           "title": "navy_core",
           "body": "slate_text",
-          "icon_accent": "green_action #00A32A"
+          "icon_accent": "green_action #109044"
         },
         "typography": {
           "title": {
@@ -617,7 +617,7 @@
       "grid_gap": "24px",
       "page_padding": "48px",
       "background_token": "warm_surface",
-      "background_hex": "#F7F5F0"
+      "background_hex": "#FDFCFA"
     },
     "visual_hierarchy": [
       {
@@ -644,7 +644,7 @@
     "state_map": {
       "primary_cta": {
         "state": "enabled",
-        "background_hex": "#00A32A",
+        "background_hex": "#109044",
         "text_hex": "#FFFFFF"
       },
       "active_step": {
@@ -664,14 +664,14 @@
     },
     "token_map": {
       "warm_surface": {
-        "hex": "#F7F5F0",
+        "hex": "#FDFCFA",
         "required_use": [
           "page_background",
           "calm_surface"
         ]
       },
       "green_action": {
-        "hex": "#00A32A",
+        "hex": "#109044",
         "required_use": [
           "primary_cta",
           "active_step"
