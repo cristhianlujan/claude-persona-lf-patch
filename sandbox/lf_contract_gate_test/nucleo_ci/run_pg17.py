@@ -38,6 +38,11 @@ TESTS.update({
     "lf_ops.lf_puente2_autotest_v1": "PUENTE2 6/6",
 })
 FIRST = "20261120215000_lf_nucleo_familias_v1.sql"
+# Migration suffix -> (case, error code): each runs in its own database with the real function bodies.
+ISOLATED_CASES = {
+    "_lf_profile_selector_admission_from_data_v1.sql": ("profile_selector_admission_pg17.py", "PROFILE_SELECTOR_ADMISSION_PG17"),
+    "_lf_open_retires_idle_same_target_v1.sql": ("open_retires_idle_pg17.py", "OPEN_RETIRES_IDLE_PG17"),
+}
 
 # lf_ops comparte motor con saly: solo pueden cambiar las piezas del control, apagado allí. plataforma, ninguna.
 OTHER_BUSINESS_SQL = """SELECT md5(string_agg(x, '|' ORDER BY x)) FROM (
@@ -78,7 +83,7 @@ def changed_core(base, head):
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
                     or pipeline_ekb_packet(ROOT / path)
                     or path.endswith(("_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
-                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_selector_admission_from_data_v1.sql"))
+                                      "_lf_profile_deliverable_not_due_v1.sql", *ISOLATED_CASES))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -619,9 +624,10 @@ def replay_paths(relevant):
                        "_lf_profile_registered_subjects_v1.sql")) for p in relevant):
         candidate, = MIG.glob("*_lf_profile_business_context_v1.sql")
         paths[candidate.name] = candidate
-    if any(p.endswith("/profile_selector_admission_pg17.py") for p in relevant):
-        candidate, = MIG.glob("*_lf_profile_selector_admission_from_data_v1.sql")
-        paths[candidate.name] = candidate
+    for suffix, (case_file, _) in ISOLATED_CASES.items():
+        if any(p.endswith("/" + case_file) for p in relevant):
+            candidate, = MIG.glob("*" + suffix)
+            paths[candidate.name] = candidate
     if any(p.endswith("/saly_ad_piece_context_pg17.sql") for p in relevant):
         candidate, = MIG.glob("*_lf_saly_ad_piece_context_v1.sql")
         paths[candidate.name] = candidate
@@ -1351,8 +1357,9 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                 finally:
                     psql(name, f"DROP DATABASE {db}")
                 continue
-            if path.name.endswith("_lf_profile_selector_admission_from_data_v1.sql"):
-                case = runpy.run_path(str(HERE / "profile_selector_admission_pg17.py"))
+            if path.name.endswith(tuple(ISOLATED_CASES)):
+                case_file, code = next(v for k, v in ISOLATED_CASES.items() if path.name.endswith(k))
+                case = runpy.run_path(str(HERE / case_file))
                 psql(name, f"CREATE DATABASE {case['DATABASE']}")
                 try:
                     def query(sql, **values):
@@ -1360,7 +1367,7 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                         done = run_cmd(["docker", "exec", "-i", name, "psql", "-X", "-U", "postgres", "-d", case["DATABASE"],
                                         "-v", "ON_ERROR_STOP=1", "-qAt", *names], data=sql, check=False)
                         if done.returncode:
-                            raise RuntimeError("PROFILE_SELECTOR_ADMISSION_PG17:" + done.stderr[-1500:])
+                            raise RuntimeError(code + ":" + done.stderr[-1500:])
                         return done.stdout.strip()
                     case["qualify"](ROOT, query, path)
                 finally:
