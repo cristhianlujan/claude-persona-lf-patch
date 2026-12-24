@@ -819,7 +819,7 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 
 #### 1.9.6 Hecho calculado por el servidor: operación hija abierta
 
-**Para qué sirve.** Un perfil no se cierra mientras una operación que él abrió (crear o actualizar una skill, un perfil o una regla) siga en curso. La migración `lf_d06_child_operations_closed_v1` registra el hecho `child_operations_closed` y la salida en la misma ejecución. La migración no publica la regla. La revisión se califica en #7404, con los 16 casos del PASE de #7359, y se activa por un Train aparte: hasta publicar `ENF_PROFILE_CHILD_CLOSED`, nada cambia. Una ejecución admitida antes conserva su paquete.
+**Para qué sirve.** Un perfil no se cierra mientras una operación que él abrió (crear o actualizar una skill, un perfil o una regla) siga en curso. La migración `lf_d06_child_operations_closed_v1` registra el hecho `child_operations_closed` y la salida en la misma ejecución. La migración no publica la regla. La revisión está calificada (#7404, con los 16 casos del PASE de #7359) y se activa por un Train aparte: hasta publicar `ENF_PROFILE_CHILD_CLOSED`, nada cambia. Una ejecución admitida antes conserva su paquete.
 
 `private.lf_profile_open_child_operations_v1(p_execution_id text) → jsonb` · Uso interno, sin permiso RPC. Lee solo tablas del servidor.
 
