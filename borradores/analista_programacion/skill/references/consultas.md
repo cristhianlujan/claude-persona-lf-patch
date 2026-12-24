@@ -1,0 +1,55 @@
+# Consultas por paso
+
+Solo lectura. En LF cambiar `saly` por `lf_ops`. Reemplazar los valores de ejemplo.
+
+## 1. Ubicar
+```sql
+select n.codigo, n.padre, v.version from saly.nucleo_nodos n
+left join saly.nucleo_modulo_versiones v on v.modulo = n.codigo and v.estado = 'PUBLICADA' and v.vigente_hasta is null
+order by 1;
+```
+
+## 2. Ver pendientes
+```sql
+select regla, version_en_uso, version_vigente, situacion, plazo
+from saly.nucleo_cola_trabajo_v2(p_nodo => 'TESORERIA_SALDOS', p_solo_pendientes => true, p_limite => 100);
+```
+Con 100 filas, pedir la página siguiente con `p_desde_nodo` y `p_desde_regla`.
+
+## 3. Leer el cambio
+Máximo 20 reglas por tanda. Con `null` en lugar de la versión en uso llega la regla completa.
+```sql
+select campo, antes, despues from saly.nucleo_version_cambio_v1('SALY-TES-037', 3, 4) where campo <> 'pruebas';
+```
+
+## 4. Llenar la ficha
+La pantalla, solo en LF:
+```sql
+select contract->'fields' campos, contract->'errors' errores, contract->'context' contexto, contract->'policies' politicas
+from lf_ops.fn_screen_contract_v1('B2B_APP_SHELL', 'B2B_AUTENTICACION', 'B2B-AUTH-001');
+```
+Los módulos vecinos:
+```sql
+select c.modulo, c.codigo, c.entrega, c.recibe, c.que, c.si_falla
+from saly.nucleo_modulo_versiones v join saly.nucleo_modulo_contratos c using (modulo, version)
+where v.estado = 'PUBLICADA' and v.vigente_hasta is null and 'TESORERIA_SALDOS' in (c.entrega, c.recibe);
+```
+Las pruebas de una regla, de 30 en 30:
+```sql
+select n, casuistica, entrada, esperado from saly.nucleo_regla_pruebas
+where regla = 'SALY-TES-037' and version = 4 and n > 0 order by n limit 30;
+```
+
+## 5. Controlar
+Devuelve `nucleo.json` completo. Guardar la respuesta sin retocarla. En la lista van solo las reglas citadas en `valores`: el resto llega sin texto.
+```sql
+select jsonb_build_object('negocio', 'SALY', 'modulo', m.nodo, 'leido_en', now(),
+  'vigentes', (select jsonb_agg(jsonb_build_object('regla', e.regla, 'version', e.version, 'hash', v.hash,
+      'titulo', v.titulo, 'conflicto', e.conflicto)
+      || case when e.regla = any (m.citadas) then jsonb_build_object('descripcion', v.descripcion) else '{}' end)
+    from saly.nucleo_reglas_efectivas_v1(m.nodo, now()) e join saly.nucleo_regla_versiones v using (regla, version)),
+  'pendientes', (select coalesce(jsonb_agg(jsonb_build_object('regla', regla, 'situacion', situacion,
+      'version_en_uso', version_en_uso, 'version_vigente', version_vigente)), '[]')
+    from saly.nucleo_cola_trabajo_v2(p_nodo => m.nodo, p_solo_pendientes => true)))
+from (values ('LOGIN_B2B', array['SALY-LOGIN-A13'])) m(nodo, citadas);
+```

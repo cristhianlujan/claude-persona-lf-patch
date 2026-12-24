@@ -1,10 +1,11 @@
-# PROGRAMMING_ANALYSIS_STEPS
+# Skill del Analista (borrador v0.2)
 
-Una skill con nueve pasos separados en tres grupos. La usa el Analista de Programación.
+Reemplaza el borrador de nueve pasos. Empezar por `SKILL.md`.
 
-- Empezar por `SKILL.md`.
-- Probar: `python3 -B evals/run.py [ruta del repositorio]` y `python3 -B validators/validate_pack.py`.
-- Un paso: `python3 -B runtime/step.py llamada.json`.
-- Un caso completo: `fixtures/` trae un cambio de texto y un objeto que todavía no existe.
+Pruebas: `python3 -I -B evals/test_entrega.py [copia local del repositorio de Paulo]`. Sin la copia se omiten las dos pruebas de su validador. Los datos de prueba son inventados.
 
-Candidata, sin habilitar. Los casos de `fixtures/` son ficticios. Reemplazará a `PROGRAMMING_ANALYSIS_LF`, que solo implementa A1.
+Antes de habilitarla:
+- Paulo autoriza el uso de su validador.
+- Seguridad define la cuenta que lee el Núcleo.
+- `PROGRAMMING_ANALYSIS_LF` se actualiza con esta versión, para no dejar dos skills de análisis.
+- Se completa un caso real de principio a fin.

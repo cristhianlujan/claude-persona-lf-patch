@@ -1,8 +1,6 @@
 # Borrador del Analista de Programación
 
-Entrada para el Creador de perfiles. No es un perfil ni una skill registrados.
+No es un perfil ni una skill registrados.
 
-- `perfil/`: borrador del perfil.
-- `skill/`: borrador de la skill de nueve pasos.
-
-Faltan casos de prueba. Los genera el Creador, y los validadores no pasan hasta entonces.
+- `skill/`: borrador de cinco pasos para llenar y controlar la ficha que usa Paulo.
+- `perfil/`: borrador anterior del perfil. **Todavía describe la skill de nueve pasos** y se ajusta cuando esta se apruebe.
