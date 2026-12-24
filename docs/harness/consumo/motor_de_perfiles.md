@@ -103,6 +103,7 @@ Lo que no se comprobó cuenta como pendiente. Si el paquete declara un canal, un
 | `NECESITA_DEFINICION` | El perfil no declara qué entrega. Escribir su definición y usar `create` |
 | `SIN_CODIGO` | Registrar el perfil o declarar su código |
 | `B14/B15` | Agregar a `examples/` una salida correcta completa |
+| `B11: MODEL_CONTEXT_TOO_LARGE` | El perfil carga más texto que el tope común. Pasar detalle de `SKILL.md` a archivos que se lean solo cuando hagan falta |
 | `PATCH_NO_APLICA` | Rehacer el cambio contra el `main` actual |
 | `REGRESION` | La reparación rompe algo que antes pasaba. No publicar |
 
@@ -118,7 +119,16 @@ python3 scripts/lf_profile_pack.py fleet --out /tmp/perfiles --registry registro
 
 ## 2. Qué repara el recorrido
 
-Presupuesto, clases de campos, regla de mantenimiento, validador para CI, casos adversos y texto vacío o de relleno. Si el perfil ya tiene un validador, se conserva y el común lo envuelve (`wrapped_validator`). El ejemplo correcto sale de `examples/` o de los casos ya registrados del perfil; nunca se inventa.
+Tamaño, presupuesto, clases de campos, regla de mantenimiento, validador para CI, casos adversos y texto vacío o de relleno. Si el perfil ya tiene un validador, se conserva y el común lo envuelve (`wrapped_validator`). El ejemplo correcto sale de `examples/` o de los casos ya registrados del perfil; nunca se inventa.
+
+### Tamaño
+
+El tope de texto que un perfil carga al modelo es uno solo para todos: `model_context_max_chars` en [`s26_profile_baseline_v1.json`](../../../skills/profile_creator/contracts/s26_profile_baseline_v1.json), hoy 12.000 caracteres. Lo mide el punto B11 del estándar, igual al crear, al actualizar y en `fleet`. Cuenta las secciones declaradas, las condicionales y las demás fuentes obligatorias.
+
+- Si el texto cabe en el tope y el perfil declaró otro límite, `fleet` ajusta el límite (`B11_TAMANO`).
+- Si no cabe, el perfil queda en `NECESITA_DECISION`. No se recorta contenido solo.
+
+La evidencia que el servidor reúne al ejecutar no es tamaño del perfil: crece con el caso y no tiene este tope. El pedido completo en un Issue llega a 65.536 caracteres, el máximo de GitHub; citar solo el fragmento que sustenta cada punto.
 
 ## 3. Recetas
 

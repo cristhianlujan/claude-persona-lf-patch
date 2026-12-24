@@ -2909,6 +2909,8 @@ def native_tracking_bootstrap_failure(log, load_source, run, job, pr_number):
         "2afc6e4899cd9e7e90c7e20b8661648c71f63da22bd9d7547834a5f8d8333eb3": (2182, 2227),
         # Step 70 prints the rejection detail: same line count, frames verified after the patch.
         "bd17684dcffd12677f483d892e8b8ae492e99376cdc81de75bf94b420bb51f2c": (2182, 2227),
+        # Server-read evidence is no longer capped: same line count, frames verified after the patch.
+        "8608784b7b0272ee41cff4f9a8347ca6c49914990441df21c0e57e8f8617e6e8": (2182, 2227),
     }.get(hashlib.sha256(source.encode("utf-8")).hexdigest())
     if frames is None:
         return False
