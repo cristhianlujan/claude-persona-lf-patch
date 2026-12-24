@@ -80,6 +80,18 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(rows["sin_definicion"]["state"], "NECESITA_DECISION")
         self.assertEqual((root / "profiles" / SLUG / engine.BINDING).read_bytes(), source)
 
+    def test_fleet_does_not_read_retired_profiles_and_keeps_their_files(self):
+        root = self.fake_repo()
+        listed = root / engine.RETIRED
+        listed.parent.mkdir(parents=True, exist_ok=True)
+        listed.write_text(json.dumps({"profiles": {"sin_definicion": "retirado"}}), encoding="utf-8")
+        registry = [{"codigo_activo": "PERFIL-RETIRADO", "ruta_esperada": "profiles/sin_definicion"}]
+        with patch.object(engine, "ROOT", root):
+            report = engine.fleet(self.tmp / "out", registry)
+        self.assertNotIn("sin_definicion", [r["slug"] for r in report["profiles"]])
+        self.assertEqual((report["retired"], report["registered_without_files"]), (["sin_definicion"], []))
+        self.assertTrue((root / "profiles" / "sin_definicion").is_dir())
+
     def test_size_is_controlled_when_creating_and_when_updating(self):
         big = copy.deepcopy(DEFINITION)
         big["purpose"] = "Comparar cifras de dos fuentes con su sustento. " * 300

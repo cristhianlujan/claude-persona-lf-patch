@@ -33,6 +33,7 @@ from validate_candidate_depth import validate_candidate  # noqa: E402
 
 CODE = re.compile(r"^(?:PERFIL-[A-Z0-9-]+|ACT-[0-9]{4})$")
 BINDING, COMMON = "contracts/runtime_binding.json", "validators/common_runtime.py"
+RETIRED = "skills/profile_creator/kit/retired_profiles.json"  # conservan sus archivos; el recorrido no los lee
 REGISTRY_SQL = ("select codigo_activo, ruta_esperada from public.lf_activos "
                 "where tipo_activo='PERFIL' and archived_at is null order by 1")
 
@@ -532,12 +533,15 @@ def prepare(slug, out, registry, patches=()):
 
 
 def fleet(out, registry, only=None, patches=()):
-    slugs = sorted(p.name for p in (ROOT / "profiles").iterdir() if p.is_dir() and standard.PROFILE_SLUG_RE.fullmatch(p.name) and (not only or p.name in only))
+    listed = ROOT / RETIRED
+    retired = json.loads(listed.read_text(encoding="utf-8"))["profiles"] if listed.is_file() else {}
+    slugs = sorted(p.name for p in (ROOT / "profiles").iterdir() if p.is_dir() and standard.PROFILE_SLUG_RE.fullmatch(p.name)
+                   and p.name not in retired and (not only or p.name in only))
     with ThreadPoolExecutor(4) as pool:
         rows = list(pool.map(lambda s: prepare(s, out, registry, patches), slugs))
-    present = {f"profiles/{s}" for s in slugs}
+    present = {f"profiles/{s}" for s in [*slugs, *retired]}
     orphan = [r["codigo_activo"] for r in registry if re.sub(r"/SKILL\.md$", "", r.get("ruta_esperada") or "").rstrip("/") not in present] if not only else []
-    return {"profiles": rows, "registered_without_files": orphan,
+    return {"profiles": rows, "registered_without_files": orphan, "retired": sorted(retired),
             "summary": {s: sum(r["state"] == s for r in rows) for s in ("AL_DIA", "LISTO", "NECESITA_DECISION")}}
 
 
