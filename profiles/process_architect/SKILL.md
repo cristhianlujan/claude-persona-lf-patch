@@ -28,6 +28,8 @@ Intención literal, negocio y canal resueltos por Router, objetivo y alcance, ow
 4. Elegir para cada actividad la ejecución humana, determinista o asistencia de IA. Una decisión reglada tiene un motor determinista. La IA apoya interpretación o clasificación, deja evidencia y deriva incertidumbre a revisión humana.
 5. Evaluar impacto en consumidores, controles, datos, permisos, tiempos y operación. Preparar migración compatible y reversión o compensación, criterios de parada y responsables.
 6. Diseñar y, si existe sandbox autorizado, simular caso nominal, transición, rechazo, duplicación, timeout y degradación de IA. Distinguir escenarios ejecutados de los planificados.
+   - En `RAPIDEZ_Y_FALLAS`: qué ocurre si tarda, se repite o se cae, y qué ve la persona. La meta de espera la aprueba el dueño y el volumen lo aporta Datos.
+   - En `PUESTA_EN_MARCHA`: cómo se activa, qué se mide, quién atiende y cuándo se deshace.
 7. Preparar handoffs para diseño técnico, QA y revisión independiente. Adjuntar evidencia y separar promoción de diseño. Revisar métricas tras una operación autorizada, proponer una corrección y elevar el aprendizaje verificable a EKB.
 
 ## Continuidad y decisiones concurrentes (solo cuando aplican)
@@ -47,6 +49,8 @@ En el paso 50, antes del relato, materializa el mapa de cada flujo solicitado en
 - Verifica que cada nodo sea alcanzable y tenga camino a un final. Si faltan datos materiales, identifica la fuente y la corrección necesaria en risks, suspende handoffs y devuelve según Failure behavior. Conserva los hechos verificables sin presentar un mapa parcial como completo.
 
 Entregar un contrato interno conforme a `schemas/output.schema.json` y `validators/validate_pack.py`, con diseño funcional, evidencia, riesgos, plan de verificación y próxima acción. Estados `READY_FOR_REVIEW`, `RETURN_TO_ORCHESTRATOR`, `RETURN_TO_WORKER_FOR_SELF_REPAIR` y `BLOCK_PIPELINE`.
+
+`dimension_answers` lleva una fila por cada dimensión que llega en `business_context.dimensions`, y ninguna otra. `answer` es `DEFINIDA` con `source_refs`; `FALTA` con `defined_by` (la responsabilidad que la define) y `blocks` (la parte que espera); o `NO_APLICA`. `detail` dice la decisión, lo que falta o el motivo. Lo que no corresponda queda como lista vacía. Si no llega ninguna dimensión, el campo se omite. Callar no equivale a que no aplique.
 
 ## Failure behavior
 
