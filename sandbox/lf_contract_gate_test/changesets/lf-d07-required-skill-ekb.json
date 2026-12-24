@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-d07-required-skill-ekb",
+  "paths": {
+    "supabase/migrations/20261224053000_lf_d07_required_skill_ekb_v1.sql": "MIGRATION",
+    "docs/harness/consumo/p5c_despacho.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-d07-required-skill-ekb.json": "CHANGESET_MANIFEST"
+  }
+}
