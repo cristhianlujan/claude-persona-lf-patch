@@ -1,4 +1,4 @@
-# Skill del Analista (borrador v0.2)
+# Skill del Analista (borrador v0.3)
 
 Reemplaza el borrador de nueve pasos. Empezar por `SKILL.md`.
 

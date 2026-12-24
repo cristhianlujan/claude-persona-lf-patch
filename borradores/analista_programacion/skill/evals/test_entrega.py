@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "runtime"))
@@ -92,6 +93,17 @@ class Controles(unittest.TestCase):
         self.t["propias"][0]["decision"] = {"ref": "x", "texto": ""}
         self.assertEqual(self.codigos(), ["REGLA_SIN_ORIGEN"])
 
+    def test_codigo_sin_regla_exige_fuente_y_motivo(self):
+        self.t["propias"] = []
+        self.t["sin_regla"] = [{"codigo_ficha": "R-API", "fuente": "analisis:prueba-7", "motivo": "Analizada, falta publicarla"}]
+        self.assertEqual(self.codigos(), [])
+        self.t["sin_regla"][0]["fuente"] = ""
+        self.assertEqual(self.codigos(), ["REGLA_SIN_ORIGEN"])
+
+    def test_regla_a_medias(self):
+        self.t["reglas"][0]["falta"] = "No trae el segundo bloqueo."
+        self.assertEqual(self.codigos(), ["REGLA_A_MEDIAS"])
+
     def test_reglas_que_chocan(self):
         self.n["vigentes"][0]["conflicto"] = "MISMO_NIVEL"
         self.assertEqual(self.codigos(), ["REGLAS_QUE_CHOCAN"])
@@ -134,16 +146,25 @@ class Controles(unittest.TestCase):
 
 
 class Entrega(unittest.TestCase):
-    def armar(self, nucleo=NUCLEO, repo=None):
+    def armar(self, nucleo=NUCLEO, repo=None, trazas=TRAZAS):
         with tempfile.TemporaryDirectory() as d:
             for nombre, datos in FICHA.items():
                 (Path(d) / nombre).write_text(json.dumps(datos), "utf-8")
-            return entregar.armar(Path(d), TRAZAS, nucleo, repo)
+            return entregar.armar(Path(d), trazas, nucleo, repo)
 
     def test_sin_validador_no_se_aprueba(self):
         e = self.armar()
-        self.assertEqual(e["estado"], "CON_PREGUNTAS")
+        self.assertEqual(e["estado"], "CON_CORRECCIONES")
         self.assertFalse(e["validador_de_paulo"]["ejecutado"])
+
+    def test_una_correccion_no_es_una_pregunta(self):
+        p = {"pregunta": "¿A qué correo escribe el usuario?", "recomendacion": "Uno propio", "buscado_en": ["decisiones"]}
+        with mock.patch.object(validador_externo, "ejecutar", return_value=([], None)):
+            self.assertEqual(self.armar()["estado"], "FICHA_LISTA")
+            e = self.armar(trazas={**TRAZAS, "preguntas": [p]})
+            self.assertEqual((e["estado"], e["correcciones"], e["preguntas"]), ("CON_PREGUNTAS", [], [p]))
+            sin_buscar = self.armar(trazas={**TRAZAS, "preguntas": [{**p, "buscado_en": []}]})
+            self.assertEqual(sin_buscar["estado"], "ENTRADA_INVALIDA")
 
     def test_cambios(self):
         c = self.armar()["cambios"]

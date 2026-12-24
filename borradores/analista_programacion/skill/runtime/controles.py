@@ -1,7 +1,7 @@
 """Tres controles que comparan la ficha con las reglas publicadas. Funciones puras; devuelven todos los defectos.
 
 1. Regla vigente: cada regla usada es la versión vigente y conserva su huella.
-2. Reglas completas: cada regla vigente del módulo está en la ficha o tiene un motivo para no estar.
+2. Reglas completas: cada regla vigente del módulo está entera en la ficha o tiene un motivo para no estar.
 3. Valor con respaldo: cada número del negocio cita una regla o una decisión que dice ese número.
 """
 import json
@@ -117,7 +117,9 @@ def regla_vigente(ficha, trazas, nucleo):
         elif not t.get("hash") or t["hash"] != actual["hash"]:
             defectos.append(defecto(1, "HUELLA_DISTINTA", codigo, f"La huella de {regla} v{actual['version']} no coincide con la publicada. Hay que volver a leerla."))
     propias = {p.get("codigo_ficha"): p for p in trazas.get("propias", [])}
-    for codigo in sorted(presentes - trazados):
+    # Con fuente leída pero sin regla publicada: no es un defecto de la ficha; la entrega lo lista aparte.
+    con_fuente = {s.get("codigo_ficha") for s in trazas.get("sin_regla", []) if _plano(s.get("fuente")) and _plano(s.get("motivo"))}
+    for codigo in sorted(presentes - trazados - con_fuente):
         decision = propias.get(codigo, {}).get("decision") or {}
         if not (_plano(decision.get("ref")) and _plano(decision.get("texto"))):
             defectos.append(defecto(1, "REGLA_SIN_ORIGEN", codigo, f"{codigo} no corresponde a ninguna regla publicada ni a una decisión. ¿Quién la definió?"))
@@ -135,6 +137,9 @@ def reglas_completas(ficha, trazas, nucleo):
     for v in nucleo["vigentes"]:
         if v["regla"] not in usadas and not fuera.get(v["regla"]):
             defectos.append(defecto(2, "REGLA_FALTANTE", v["regla"], f"Falta {v['regla']} ({v.get('titulo', '')}). ¿Va en esta pantalla o por qué no?"))
+    for t in trazas.get("reglas", []):
+        if _plano(t.get("falta")):
+            defectos.append(defecto(2, "REGLA_A_MEDIAS", t.get("codigo_ficha"), f"{t.get('regla')} está a medias. {_plano(t['falta'])}"))
     return defectos
 
 

@@ -2,7 +2,7 @@
 
 python3 -B runtime/entregar.py --ficha CARPETA --trazas trazas.json --nucleo nucleo.json --validador REPO [--salida entrega.json]
 
-Termina en 0 si la ficha está lista, en 1 si hay preguntas y en 2 si la entrada está mal.
+Termina en 0 si la ficha está lista, en 1 si hay correcciones o preguntas y en 2 si la entrada está mal.
 """
 import argparse
 import hashlib
@@ -29,6 +29,9 @@ def entrada_invalida(ficha, trazas, nucleo):
     for nombre in ("screen_contract.json", "direct_rules.json", "effective_rules.json"):
         if not ficha.get(nombre):
             problemas.append(f"La ficha no trae {nombre}")
+    for p in trazas.get("preguntas", []):
+        if not all(p.get(k) for k in ("pregunta", "recomendacion", "buscado_en")):
+            problemas.append(f"A una pregunta le falta la recomendación o dónde se buscó: {p.get('pregunta', '')}")
     return problemas
 
 
@@ -57,13 +60,15 @@ def armar(carpeta, trazas, nucleo, repo):
     filas, motivo = validador_externo.ejecutar(repo, carpeta)
     defectos = controles.revisar(ficha, trazas, nucleo)
     bloquean = [f["codigo"] for f in filas if f["severidad"] == "BLOQUEA"]
-    preguntas = [d["pregunta"] for d in defectos] + [f"Falta definir en la ficha: {c}" for c in bloquean]
+    correcciones = [d["pregunta"] for d in defectos] + [f"Falta definir en la ficha: {c}" for c in bloquean]
     if motivo:
-        preguntas.append(f"No se pudo usar el validador de Paulo: {motivo}.")
+        correcciones.append(f"No se pudo usar el validador de Paulo: {motivo}.")
+    preguntas = trazas.get("preguntas", [])
     return {
-        "estado": "CON_PREGUNTAS" if preguntas else "FICHA_LISTA",
+        "estado": "CON_CORRECCIONES" if correcciones else "CON_PREGUNTAS" if preguntas else "FICHA_LISTA",
         "negocio": nucleo["negocio"], "modulo": nucleo["modulo"], "leido_en": nucleo.get("leido_en"),
         "ficha_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(Path(carpeta).glob("*.json"))},
+        "correcciones": correcciones,
         "preguntas": preguntas,
         "validador_de_paulo": {"version": validador_externo.version_fijada(), "ejecutado": motivo is None, "bloquean": bloquean,
                                "avisan": [f["codigo"] for f in filas if f["severidad"] == "AVISA"],
@@ -71,6 +76,7 @@ def armar(carpeta, trazas, nucleo, repo):
         "controles": defectos,
         "versiones": [{**{k: t.get(k) for k in ("codigo_ficha", "regla", "version", "hash")}, "lugar": nucleo["modulo"]} for t in trazas.get("reglas", [])],
         "decisiones": trazas.get("propias", []) + [v for v in trazas.get("valores", []) if v.get("decision")],
+        "sin_regla": trazas.get("sin_regla", []),
         "fuera": trazas.get("fuera", []),
         "cambios": cambios(trazas, nucleo),
     }
@@ -87,10 +93,10 @@ def main(argv=None):
     texto = json.dumps(entrega, ensure_ascii=False, indent=1)
     if a.salida:
         a.salida.write_text(texto + "\n", "utf-8")
-        print(entrega["estado"], len(entrega.get("preguntas", entrega.get("problemas", []))))
+        print(entrega["estado"], *(f"{k}={len(entrega[k])}" for k in ("problemas", "correcciones", "preguntas") if k in entrega))
     else:
         print(texto)
-    return {"FICHA_LISTA": 0, "CON_PREGUNTAS": 1}.get(entrega["estado"], 2)
+    return {"FICHA_LISTA": 0, "CON_CORRECCIONES": 1, "CON_PREGUNTAS": 1}.get(entrega["estado"], 2)
 
 
 if __name__ == "__main__":

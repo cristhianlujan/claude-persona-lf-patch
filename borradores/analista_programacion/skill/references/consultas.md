@@ -41,6 +41,16 @@ select n, casuistica, entrada, esperado from saly.nucleo_regla_pruebas
 where regla = 'SALY-TES-037' and version = 4 and n > 0 order by n limit 30;
 ```
 
+De dónde sale un número. SALY tomó para Login los valores de LF, así que se buscan en los dos lados; el alcance lo da la decisión del dueño, no el nombre del parámetro:
+```sql
+select 'saly' origen, config_key, config_value, value_status from saly.config_global where scope = 'AUTH' and config_key like 'LOGIN%'
+union all
+select 'lf', config_key, config_value, value_status from public.lf_global_config where scope = 'AUTH' and config_key like 'LOGIN%';
+```
+Las políticas con nombre propio están en `lf_ops.politicas_sesion`, `politicas_timeout`, `politicas_rate_limit` y `politicas_seguridad`. Usar solo las `VIGENTE`.
+
+El análisis sin publicar está en `docs/saly/`. Sirve como fuente de `sin_regla`, nunca como regla.
+
 ## 5. Controlar
 Devuelve `nucleo.json` completo. Guardar la respuesta sin retocarla. En la lista van solo las reglas citadas en `valores`: el resto llega sin texto.
 ```sql
