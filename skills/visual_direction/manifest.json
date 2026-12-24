@@ -1,0 +1,30 @@
+{
+  "skill_code": "VISUAL_DIRECTION",
+  "version": "v0.1",
+  "business_scope": [
+    "LF",
+    "SALY"
+  ],
+  "operation": "CREACION_SKILL_LF",
+  "status": "CANDIDATO",
+  "operational_status": "READ_ONLY",
+  "runtime": "NO_HABILITADO",
+  "automatic_impact": "BLOQUEADO",
+  "effect": "READ_ONLY",
+  "terminal_outcome": "INFORMATION_ONLY",
+  "creation_execution": null,
+  "registered": false,
+  "intended_consumer": "PERFIL-UI-ARCHITECT",
+  "qualification": "PENDING",
+  "files": [
+    "README.md",
+    "SKILL.md",
+    "evals/run.py",
+    "examples/home_y_carga.json",
+    "judges/mini_judge.md",
+    "manifest.json",
+    "references/oficio.md",
+    "references/superficie.md",
+    "runtime/revisar.py"
+  ]
+}

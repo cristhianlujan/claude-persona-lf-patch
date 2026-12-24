@@ -1,0 +1,15 @@
+{
+  "solution_ref": "visual-direction-skill-v01",
+  "paths": {
+    "skills/visual_direction/README.md": "SERVICE_RUNTIME",
+    "skills/visual_direction/SKILL.md": "SERVICE_RUNTIME",
+    "skills/visual_direction/evals/run.py": "RUNTIME_TESTING",
+    "skills/visual_direction/examples/home_y_carga.json": "RUNTIME_TESTING",
+    "skills/visual_direction/judges/mini_judge.md": "SERVICE_RUNTIME",
+    "skills/visual_direction/manifest.json": "SERVICE_RUNTIME",
+    "skills/visual_direction/references/oficio.md": "SERVICE_RUNTIME",
+    "skills/visual_direction/references/superficie.md": "SERVICE_RUNTIME",
+    "skills/visual_direction/runtime/revisar.py": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/changesets/visual-direction-skill-v01.json": "CHANGESET_MANIFEST"
+  }
+}
