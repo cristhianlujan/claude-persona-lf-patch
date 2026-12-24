@@ -1,0 +1,245 @@
+"""Pruebas de la skill con una ficha inventada. No usa archivos de Paulo ni reglas reales.
+
+python3 -I -B evals/test_entrega.py [copia local del repositorio de Paulo]
+Con la copia, prueba además su validador sobre sus fichas de Login y Home.
+"""
+import copy
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+RAIZ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RAIZ / "runtime"))
+import controles
+import entregar
+import validador_externo
+
+REPO = Path(sys.argv.pop(1)) if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else None
+
+BLOQUEO = "Tras 3 fallos seguidos, bloquear la cuenta durante 10 minutos."
+FICHA = {
+    "screen_contract.json": {"contract": {
+        "visual": {"typography": [{"size_px": 12}]},
+        "fields": [{"field_code": "F-CORREO", "order": 1}],
+        "errors": [{"error_code": "E-BLOQUEO", "http_status": 429}],
+        "context": {"route": "/acceso", "session_parameters": {"idle_timeout_seconds": 600}}}},
+    "direct_rules.json": {"linked_rules": [{"code": "R-BLOQUEO"}, {"code": "R-API"}],
+                          "valor_config": [{"code": "R-BLOQUEO", "valor_config": {"max_failed_attempts": 3}},
+                                           {"code": "R-API", "valor_config": {"method": "POST"}}]},
+    "effective_rules.json": {"rules": [{"code": "R-BLOQUEO", "config": {"max_failed_attempts": 3}}, {"code": "R-API", "config": {}}]},
+    "policies.json": {"policy_objects": [{"policy_id": 7, "parameters": {"lock_seconds": 600}}]},
+}
+DECISION = {"ref": "decision:prueba-1", "texto": "La sesión se cierra tras diez minutos sin uso. El acceso se pide por POST."}
+TRAZAS = {
+    "negocio": "PRUEBA", "modulo": "ACCESO",
+    "reglas": [{"codigo_ficha": "R-BLOQUEO", "regla": "P-01", "version": 2, "hash": "aa"}],
+    "propias": [{"codigo_ficha": "R-API", "decision": DECISION}],
+    "fuera": [{"regla": "P-02", "motivo": "Solo aplica al proceso nocturno"}],
+    "valores": [
+        {"ruta": "reglas/R-BLOQUEO/max_failed_attempts", "regla": "P-01", "cita": "Tras 3 fallos seguidos"},
+        {"ruta": "politicas/7/lock_seconds", "regla": "P-01", "cita": "durante 10 minutos"},
+        {"ruta": "pantalla/context/session_parameters/idle_timeout_seconds", "decision": DECISION, "cita": "tras diez minutos sin uso"}],
+    "cambios": [{"regla": "P-01", "campos": [{"campo": "descripcion", "antes": "5 fallos", "despues": "3 fallos"}]}],
+}
+NUCLEO = {
+    "negocio": "PRUEBA", "modulo": "ACCESO", "leido_en": "2026-12-24T00:00:00Z",
+    "vigentes": [{"regla": "P-01", "version": 2, "hash": "aa", "titulo": "Bloqueo", "descripcion": BLOQUEO, "conflicto": None},
+                 {"regla": "P-02", "version": 1, "hash": "bb", "titulo": "Nocturna", "conflicto": None}],
+    "pendientes": [{"regla": "P-01", "situacion": "DESACTUALIZADA", "version_en_uso": 1, "version_vigente": 2, "en_pruebas": "DESACTUALIZADA"},
+                   {"regla": "P-02", "situacion": "AL_DIA", "version_en_uso": 1, "version_vigente": 1},
+                   {"regla": "P-09", "situacion": "SIN_COMPROBAR", "version_en_uso": None, "version_vigente": 1, "en_pruebas": "AL_DIA"}],
+}
+
+
+class Controles(unittest.TestCase):
+    def setUp(self):
+        self.f, self.t, self.n = copy.deepcopy(FICHA), copy.deepcopy(TRAZAS), copy.deepcopy(NUCLEO)
+
+    def codigos(self):
+        return sorted({d["codigo"] for d in controles.revisar(self.f, self.t, self.n)})
+
+    def test_ficha_correcta_no_tiene_defectos(self):
+        self.assertEqual(self.codigos(), [])
+
+    def test_version_vieja(self):
+        self.t["reglas"][0]["version"] = 1
+        self.assertEqual(self.codigos(), ["VERSION_DISTINTA"])
+
+    def test_huella_distinta_o_ausente(self):
+        for h in ("zz", None):
+            self.t["reglas"][0]["hash"] = h
+            self.assertEqual(self.codigos(), ["HUELLA_DISTINTA"])
+
+    def test_regla_retirada(self):
+        self.n["vigentes"] = self.n["vigentes"][1:]
+        self.assertIn("REGLA_NO_VIGENTE", self.codigos())
+
+    def test_regla_quitada_de_la_ficha(self):
+        self.f["direct_rules.json"]["linked_rules"].pop(0)
+        self.f["effective_rules.json"]["rules"].pop(0)
+        self.assertLessEqual({"REGLA_FALTANTE", "REGLA_NO_ESTA_EN_LA_FICHA"}, set(self.codigos()))
+
+    def test_regla_nueva_que_nadie_vio(self):
+        self.n["vigentes"].append({"regla": "P-03", "version": 1, "hash": "cc"})
+        self.assertEqual(self.codigos(), ["REGLA_FALTANTE"])
+
+    def test_dejar_fuera_exige_motivo(self):
+        self.t["fuera"][0]["motivo"] = " "
+        self.assertEqual(self.codigos(), ["REGLA_FALTANTE"])
+
+    def test_regla_propia_exige_decision(self):
+        self.t["propias"][0]["decision"] = {"ref": "x", "texto": ""}
+        self.assertEqual(self.codigos(), ["REGLA_SIN_ORIGEN"])
+
+    def test_codigo_sin_regla_exige_fuente_y_motivo(self):
+        self.t["propias"] = []
+        self.t["sin_regla"] = [{"codigo_ficha": "R-API", "fuente": "analisis:prueba-7", "motivo": "Analizada, falta publicarla"}]
+        self.assertEqual(self.codigos(), [])
+        self.t["sin_regla"][0]["fuente"] = ""
+        self.assertEqual(self.codigos(), ["REGLA_SIN_ORIGEN"])
+
+    def test_regla_a_medias(self):
+        self.t["reglas"][0]["falta"] = "No trae el segundo bloqueo."
+        self.assertEqual(self.codigos(), ["REGLA_A_MEDIAS"])
+
+    def test_puente_solo_si_la_ficha_lo_declara(self):
+        self.t["reglas"][0].update(falta="No trae el segundo bloqueo.", puente={"cita": "provisional para pruebas", "trasladar": "Traer los tres bloqueos"})
+        self.assertEqual(self.codigos(), ["REGLA_A_MEDIAS"])
+        self.f["direct_rules.json"]["linked_rules"][0]["descripcion"] = "Valor provisional para pruebas."
+        self.assertEqual(self.codigos(), [])
+        del self.t["reglas"][0]["puente"]["trasladar"]
+        self.assertEqual(self.codigos(), ["REGLA_A_MEDIAS"])
+
+    def test_diferencia_a_proposito_confirmada_por_quien_la_lleno(self):
+        self.t["reglas"][0].update(falta="Usa otro valor.", puente={"confirmado": {"quien": "Quien llenó la ficha"}, "trasladar": "Usar el valor publicado"})
+        self.assertEqual(self.codigos(), ["REGLA_A_MEDIAS"])
+        self.t["reglas"][0]["puente"]["confirmado"]["ref"] = "mensaje:prueba-1"
+        self.assertEqual(self.codigos(), [])
+
+    def test_reglas_que_chocan(self):
+        self.n["vigentes"][0]["conflicto"] = "MISMO_NIVEL"
+        self.assertEqual(self.codigos(), ["REGLAS_QUE_CHOCAN"])
+
+    def test_valor_cambiado(self):
+        self.f["policies.json"]["policy_objects"][0]["parameters"]["lock_seconds"] = 99
+        self.assertEqual(self.codigos(), ["CITA_SIN_ESE_VALOR"])
+
+    def test_valor_sin_cita(self):
+        self.t["valores"].pop(0)
+        self.assertEqual(self.codigos(), ["VALOR_SIN_RESPALDO"])
+
+    def test_cita_inventada(self):
+        self.t["valores"][0]["cita"] = "Tras 3 intentos fallidos"
+        self.assertEqual(self.codigos(), ["CITA_NO_ENCONTRADA"])
+
+    def test_regla_sin_texto_leido(self):
+        del self.n["vigentes"][0]["descripcion"]
+        self.assertEqual(self.codigos(), ["FALTA_TEXTO_DE_LA_REGLA"])
+
+    def test_mismo_valor_escrito_distinto_en_dos_archivos(self):
+        self.f["effective_rules.json"]["rules"][0]["config"]["max_failed_attempts"] = 4
+        self.assertEqual(self.codigos(), ["VALOR_CONTRADICTORIO"])
+
+    def test_devuelve_todos_los_defectos_juntos(self):
+        self.t["reglas"][0]["version"] = 1
+        self.t["fuera"] = []
+        self.t["valores"].pop(0)
+        self.assertEqual(self.codigos(), ["REGLA_FALTANTE", "VALOR_SIN_RESPALDO", "VERSION_DISTINTA"])
+
+    def test_unidades(self):
+        d = controles.dice_el_valor
+        self.assertTrue(d("durante 15 minutos", "lock_seconds", 900))
+        self.assertTrue(d("durante 15 minutos", "lock_minutes", 15))
+        self.assertTrue(d("en 2 horas", "ttl_ms", 7200000))
+        self.assertTrue(d("cinco intentos", "max_failed_attempts", 5))
+        self.assertFalse(d("durante 15 minutos", "lock_seconds", 15))
+        self.assertFalse(d("versión 1.5 o A15", "max", 15))
+        self.assertFalse(d("según la política", "max", 5))
+
+
+class Entrega(unittest.TestCase):
+    def armar(self, nucleo=NUCLEO, repo=None, trazas=TRAZAS):
+        with tempfile.TemporaryDirectory() as d:
+            for nombre, datos in FICHA.items():
+                (Path(d) / nombre).write_text(json.dumps(datos), "utf-8")
+            return entregar.armar(Path(d), trazas, nucleo, repo)
+
+    def test_sin_validador_no_se_aprueba(self):
+        e = self.armar()
+        self.assertEqual(e["estado"], "CON_CORRECCIONES")
+        self.assertFalse(e["validador_externo"]["ejecutado"])
+
+    def test_una_correccion_no_es_una_pregunta(self):
+        p = {"pregunta": "¿A qué correo escribe el usuario?", "recomendacion": "Uno propio", "buscado_en": ["decisiones"]}
+        with mock.patch.object(validador_externo, "ejecutar", return_value=([], None)):
+            self.assertEqual(self.armar()["estado"], "FICHA_LISTA")
+            e = self.armar(trazas={**TRAZAS, "preguntas": [p]})
+            self.assertEqual((e["estado"], e["correcciones"], e["preguntas"]), ("CON_PREGUNTAS", [], [p]))
+            sin_buscar = self.armar(trazas={**TRAZAS, "preguntas": [{**p, "buscado_en": []}]})
+            self.assertEqual(sin_buscar["estado"], "ENTRADA_INVALIDA")
+
+    def test_con_puentes_solo_sirve_para_pruebas(self):
+        t = copy.deepcopy(TRAZAS)
+        t["reglas"][0].update(falta="Falta el segundo bloqueo.", puente={"cita": "R-BLOQUEO", "trasladar": "Traer los tres"})
+        with mock.patch.object(validador_externo, "ejecutar", return_value=([], None)):
+            e = self.armar(trazas=t)
+        self.assertEqual((e["estado"], e["correcciones"], len(e["puentes"])), ("LISTA_PARA_PRUEBAS", [], 1))
+
+    def test_una_parte_sin_definir_no_queda_lista(self):
+        filas = [{"codigo": "FICHA:estados_visibles:EMPTY", "severidad": "AVISA"}, {"codigo": "FICHA:estados_visibles:LOCKED", "severidad": "AVISA"},
+                 {"codigo": "FICHA:TABLA:rol_no_clasificado", "severidad": "AVISA"}]
+        with mock.patch.object(validador_externo, "ejecutar", return_value=(filas, None)):
+            e = self.armar()
+            self.assertEqual((e["estado"], [d["codigo"] for d in e["controles"]]), ("CON_CORRECCIONES", ["VACIO_SIN_DECLARAR"] * 2))
+            self.assertEqual(e["validador_externo"]["sin_revisar"], ["FICHA:TABLA:rol_no_clasificado"])
+            vacio = {"codigo": "FICHA:estados_visibles", "motivo": "No hay diseño", "define": "Diseño"}
+            self.assertEqual(self.armar(trazas={**TRAZAS, "sin_definir": [vacio]})["estado"], "CON_VACIOS")
+            self.assertEqual(self.armar(trazas={**TRAZAS, "sin_definir": [{**vacio, "define": ""}]})["estado"], "CON_CORRECCIONES")
+            e = self.armar(trazas={**TRAZAS, "sin_definir": [vacio, {**vacio, "codigo": "PANTALLA_SIN_RUTA"}]})
+            self.assertEqual([d["codigo"] for d in e["controles"]], ["VACIO_YA_RESUELTO"])
+
+    def test_pantalla_sin_ruta_ni_servicio(self):
+        f = copy.deepcopy(FICHA)
+        del f["screen_contract.json"]["contract"]["context"]["route"]
+        f["direct_rules.json"]["valor_config"].pop()
+        self.assertEqual(controles.vacios(f, []), ["PANTALLA_SIN_RUTA", "PANTALLA_SIN_SERVICIO"])
+        self.assertEqual(controles.vacios(FICHA, []), [])
+
+    def test_cambios(self):
+        c = self.armar()["cambios"]
+        self.assertEqual([(x["regla"], x["detalle_leido"], x["accion"]) for x in c],
+                         [("P-01", True, "PROGRAMAR"), ("P-09", False, "PONER_EN_USO")])
+
+    def test_no_mezcla_negocios_ni_acepta_un_nucleo_vacio(self):
+        self.assertEqual(self.armar({**NUCLEO, "negocio": "OTRO"})["estado"], "ENTRADA_INVALIDA")
+        self.assertEqual(self.armar({**NUCLEO, "vigentes": []})["estado"], "ENTRADA_INVALIDA")
+
+
+@unittest.skipIf(REPO is None, "sin copia del repositorio de Paulo")
+class Validador(unittest.TestCase):
+    def test_sus_fichas(self):
+        esperado = {"sbx_saly_login": {"AVISA": 1, "APLAZADA": 1}, "sbx_saly_home": {"AVISA": 17}}
+        for ficha, cuenta in esperado.items():
+            filas, motivo = validador_externo.ejecutar(REPO, REPO / "analysis/fixtures" / ficha)
+            self.assertIsNone(motivo)
+            vistas = [f["severidad"] for f in filas]
+            self.assertEqual({s: vistas.count(s) for s in set(vistas)}, cuenta)
+
+    def test_boton_sin_accion_bloquea(self):
+        origen = REPO / "analysis/fixtures/sbx_saly_login"
+        with tempfile.TemporaryDirectory() as d:
+            for p in origen.glob("*.json"):
+                datos = json.loads(p.read_text("utf-8"))
+                if p.name == "screen_contract.json":
+                    next(e for e in datos["contract"]["context"]["elements"] if e.get("interaction")).pop("interaction")
+                (Path(d) / p.name).write_text(json.dumps(datos), "utf-8")
+            filas, motivo = validador_externo.ejecutar(REPO, d)
+        self.assertIsNone(motivo)
+        self.assertIn("BLOQUEA", [f["severidad"] for f in filas])
+
+
+if __name__ == "__main__":
+    unittest.main()
