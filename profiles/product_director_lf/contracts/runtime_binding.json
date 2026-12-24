@@ -9,7 +9,7 @@
     "default_mode": "PRODUCT_DIRECTION_SPEC"
   },
   "canonical_validator": {
-    "path": "validators/validate_product_director_output.py",
+    "path": "validators/common_runtime.py",
     "callable": "validate",
     "transport": "STDIN_JSON"
   },
@@ -51,5 +51,129 @@
       "measurement_source": "profiles/product_director_lf/SKILL.md",
       "full_canonical_sources_retained": true
     }
+  },
+  "execution_partition": {
+    "schema": "LF_PROFILE_EXECUTION_PARTITION_V1",
+    "field_classes": {
+      "worker": "HYBRID",
+      "output_type": "HYBRID",
+      "deliverable_created": "HYBRID",
+      "score": "HYBRID",
+      "handoff_to_next": "HYBRID",
+      "self_verdict": "HYBRID",
+      "traceability": "HYBRID"
+    },
+    "deterministic_materialization": {},
+    "generation_limits": {}
+  },
+  "execution_budget": {
+    "resource_class": "STANDARD",
+    "max_prompt_tokens": 16384,
+    "max_output_tokens": 8192,
+    "min_available_memory_mb": 1024,
+    "max_swap_used_pct": 80
+  },
+  "adversarial_suite": {
+    "schema": "LF_PROFILE_ADVERSARIAL_SUITE_V1",
+    "base_example": "examples/complete_output.json",
+    "min_cases": 20,
+    "min_catch_rate": 1,
+    "blank_fields": [
+      "deliverable_created.product_decision.decision_id",
+      "deliverable_created.product_decision.selected_decision",
+      "deliverable_created.product_decision.rationale",
+      "deliverable_created.product_decision.source_refs[].source_ref",
+      "deliverable_created.product_decision.source_refs[].supports",
+      "deliverable_created.product_decision.rejected_alternatives[]",
+      "deliverable_created.product_decision.tradeoffs[]",
+      "deliverable_created.product_decision.preserved_constraints[]",
+      "deliverable_created.product_decision.semantic_qualifiers[]",
+      "deliverable_created.included_scope[]",
+      "deliverable_created.excluded_scope[]",
+      "deliverable_created.acceptance_criteria[].criterion_id",
+      "deliverable_created.acceptance_criteria[].condition",
+      "deliverable_created.acceptance_criteria[].observable_check",
+      "deliverable_created.risks[]",
+      "deliverable_created.profiles_to_activate[]",
+      "deliverable_created.blockers[]",
+      "deliverable_created.final_verdict",
+      "deliverable_created.handoff_to_next.target",
+      "deliverable_created.handoff_to_next.input_contract",
+      "deliverable_created.handoff_to_next.qualifiers_to_preserve[]",
+      "deliverable_created.material_claims[].claim",
+      "deliverable_created.material_claims[].authority_ref",
+      "deliverable_created.decision_lineage.objective",
+      "deliverable_created.decision_lineage.selected_decision",
+      "deliverable_created.decision_lineage.evidence_refs[]",
+      "deliverable_created.decision_lineage.preserved_constraints[]",
+      "deliverable_created.decision_lineage.acceptance_refs[]",
+      "deliverable_created.decision_lineage.handoff_effect",
+      "score.evidence_by_criterion.product_decision_clarity[]",
+      "score.evidence_by_criterion.scope_control_mvp_separation[]",
+      "score.evidence_by_criterion.acceptance_criteria_quality[]",
+      "score.evidence_by_criterion.cross_profile_handoff_quality[]",
+      "score.evidence_by_criterion.evidence_risk_governance_traceability[]"
+    ],
+    "injections": [
+      {
+        "fields": [
+          "deliverable_created.product_decision.decision_id",
+          "deliverable_created.product_decision.selected_decision",
+          "deliverable_created.product_decision.rationale",
+          "deliverable_created.product_decision.source_refs[].source_ref",
+          "deliverable_created.product_decision.source_refs[].supports",
+          "deliverable_created.product_decision.rejected_alternatives[]",
+          "deliverable_created.product_decision.tradeoffs[]",
+          "deliverable_created.product_decision.preserved_constraints[]",
+          "deliverable_created.product_decision.semantic_qualifiers[]",
+          "deliverable_created.included_scope[]",
+          "deliverable_created.excluded_scope[]",
+          "deliverable_created.acceptance_criteria[].criterion_id",
+          "deliverable_created.acceptance_criteria[].condition",
+          "deliverable_created.acceptance_criteria[].observable_check",
+          "deliverable_created.risks[]",
+          "deliverable_created.profiles_to_activate[]",
+          "deliverable_created.blockers[]",
+          "deliverable_created.final_verdict",
+          "deliverable_created.handoff_to_next.target",
+          "deliverable_created.handoff_to_next.input_contract",
+          "deliverable_created.handoff_to_next.qualifiers_to_preserve[]",
+          "deliverable_created.material_claims[].claim",
+          "deliverable_created.material_claims[].authority_ref",
+          "deliverable_created.decision_lineage.objective",
+          "deliverable_created.decision_lineage.selected_decision",
+          "deliverable_created.decision_lineage.evidence_refs[]",
+          "deliverable_created.decision_lineage.preserved_constraints[]",
+          "deliverable_created.decision_lineage.acceptance_refs[]",
+          "deliverable_created.decision_lineage.handoff_effect",
+          "score.evidence_by_criterion.product_decision_clarity[]",
+          "score.evidence_by_criterion.scope_control_mvp_separation[]",
+          "score.evidence_by_criterion.acceptance_criteria_quality[]",
+          "score.evidence_by_criterion.cross_profile_handoff_quality[]",
+          "score.evidence_by_criterion.evidence_risk_governance_traceability[]"
+        ],
+        "phrases": [
+          "Por definir",
+          "Por completar",
+          "Texto de ejemplo",
+          "To be defined",
+          "Sin contenido"
+        ],
+        "match": "exact"
+      }
+    ],
+    "case_duplicate_ids": [],
+    "valid_controls": [
+      {
+        "name": "Texto con más detalle",
+        "set": {
+          "deliverable_created.product_decision.rationale": "Se contrastó el contrato vivo (283/250/33), las 71 reglas directas (38/33), 13 asociaciones de política, 3 estados AUTH_FLOW y las 20 familias IG del RUN actual. El problema material es autoridad ausente para intentos fallidos, proveedor/QA de identidad y trazabilidad de implementación; no falta recrear el Login. Detalle adicional."
+        }
+      }
+    ]
+  },
+  "wrapped_validator": {
+    "path": "validators/validate_product_director_output.py",
+    "callable": "validate"
   }
 }
