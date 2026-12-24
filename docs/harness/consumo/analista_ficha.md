@@ -2,7 +2,7 @@
 
 - **Qué hace:** controla una ficha contra las reglas publicadas y dice si se puede programar.
 - **Para quién es:** el Analista, al terminar de llenar la ficha. Skill: [`PROGRAMMING_ANALYSIS_LF`](../../../skills/programming_analysis/SKILL.md).
-- **Estado:** candidata, solo lectura, sin habilitar. No escribe en la base.
+- **Estado:** conectada, solo lectura. La usa el perfil `PERFIL-PROGRAMMING-ANALYSIS-LF`. No escribe en la base.
 
 ## Llamada
 ```
@@ -50,6 +50,27 @@ Quien recibe repite la llamada sin `--completar`. Si no entiende algo, lo devuel
 
 ## Consumo
 Cinco consultas de solo lectura por módulo, hasta 20 reglas por tanda. El control corre en el equipo y no llama a ningún modelo. Las cinco preguntas las responde el mismo chat que llena la ficha: no es una revisión independiente.
+
+## Usarla desde el perfil
+La ficha se controla en la sesión nativa. A la base va solo un resumen con códigos, versiones, huellas y cantidades, sin textos: el envío queda en un Issue público. Desde la raíz del repositorio:
+
+```sh
+jq -c --arg f "$(jq -cS .ficha_sha256 entrega.json | tr -d '\n' | sha256sum | cut -c1-64)" '
+{estado,negocio,modulo,leido_en,ficha_sha256:$f,
+ reglas:(.versiones|map({regla,version,hash})|unique),fuera:[.fuera[].regla],en_espera:[.cambios.en_espera[].regla],cambia:[.cambios.cambia[].regla],
+ pendientes:(.sin_definir|group_by(.define)|map({define:.[0].define,cantidad:length})),puentes:(.puentes|length),preguntas:(.preguntas|length),
+ validador:(.validador_externo|{version,ejecutado}),juez:{huella:.juez.huella,completo:(.juez.falta==null)}}' entrega.json
+```
+
+`input` lleva `execution_id`, ese resultado en `entrega` y `runtime`: `{"blob_sha":"<git rev-parse HEAD:skills/programming_analysis/runtime>","executor_mode":"CLAUDE_NATIVE"}`.
+
+| Respuesta | Qué hacer |
+|---|---|
+| `COMPLETED` | Seguir con el perfil; `findings` cuenta lo pendiente por responsable |
+| `RULE_VERSION_DIFFERS`, `RULE_NOT_COVERED`, `RULE_NOT_CURRENT_IN_MODULE` | Las reglas cambiaron o falta ubicar una: repetir desde el paso 3 |
+| `FICHA_WITHOUT_REVIEW` | Falta el validador externo o el juez |
+| `RUNTIME_NOT_CURRENT` | El programa no es el registrado |
+| `SKILL_RETURN_TO_WORKER` | Corregir la ficha |
 
 ## Privacidad
 Este repositorio es público: las fichas, trazas y entregas reales no se suben aquí.
