@@ -83,7 +83,8 @@
       "owner_questions": "SEMANTIC",
       "disagreements": "SEMANTIC",
       "exclusions": "SEMANTIC",
-      "weakest_point": "SEMANTIC"
+      "weakest_point": "SEMANTIC",
+      "dimension_answers": "SEMANTIC"
     },
     "deterministic_materialization": {},
     "generation_limits": {}
@@ -148,7 +149,8 @@
       "owner_questions[].recommendation",
       "owner_questions[].choices[].choice",
       "owner_questions[].choices[].consequence",
-      "weakest_point"
+      "weakest_point",
+      "dimension_answers[].detail"
     ],
     "injections": [
       {

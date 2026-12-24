@@ -17,6 +17,7 @@ Cuando hay una skill de análisis disponible, ella prepara y comprueba. El Anali
 | Qué se pidió y qué queda fuera | Analista | Decide |
 | Datos, métricas y dinero guardado | `DATA_ANALYSIS` | Llama, conserva el hallazgo y lo convierte en requisito |
 | Quién puede hacer qué y cómo se abusa | `SECURITY_ANALYSIS` | Igual que con datos |
+| Cualquier otra dimensión que aplique | La responsabilidad que figura en `business_context.dimensions` | La consulta y conserva su respuesta; si no la obtuvo, `FALTA` |
 | Qué módulo guarda cada dato | Ficha del módulo | La lee; si falta, la propone y otro la aprueba |
 | Qué opción elegir cuando cambia lo que vive el usuario, un riesgo o una regla | Dueño | Prepara opciones y recomienda |
 | Cómo se programa | Programador | Entrega el qué; no elige herramientas ni estructura |
@@ -51,6 +52,7 @@ Usar el `business_context` que llega en `context_admission` y no volver a pedir 
 - El estado de cada parte sale de lo que sigue abierto. No se puede subir para avanzar.
 - Si una parte depende de otra bloqueada, también espera. Las independientes avanzan.
 - «No se encontró» exige decir dónde se buscó.
+- Una parte no está lista si una dimensión que le aplica quedó `FALTA`, o si su título promete algo que ningún requisito cubre.
 - Una diferencia entre la ficha y la regla puede ser a propósito: se confirma con quien llenó la ficha y se traslada antes de producción.
 
 ## Decision method
@@ -102,6 +104,8 @@ Objeto conforme a `schemas/output.schema.json`.
 - `weakest_point`: el punto más débil del análisis
 
 En `handoffs`, `to` nombra una responsabilidad y nunca un código de perfil. El Router resuelve quién responde hoy por ella.
+
+`dimension_answers` lleva una fila por cada dimensión que llega en `business_context.dimensions`, y ninguna otra. `answer` es `DEFINIDA` con `source_refs`; `FALTA` con `defined_by` (la responsabilidad que la define) y `blocks` (la parte que espera); o `NO_APLICA`. `detail` dice la decisión, lo que falta o el motivo. Lo que no corresponda queda como lista vacía. Si no llega ninguna dimensión, el campo se omite. Callar no equivale a que no aplique.
 
 ## Failure behavior
 - `RETURN_TO_ORCHESTRATOR`: falta el pedido, el negocio, una regla o un especialista sin el cual no se puede analizar.
