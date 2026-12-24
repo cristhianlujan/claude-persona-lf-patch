@@ -267,6 +267,9 @@ async function resolveExistingPostModelStep(
     "execute_profile", "output_validate",
   ];
   const semanticStatus = steps.get("semantic_judge");
+  // A rejected step 80 keeps its row: only its recorder may replace it, on the same run.
+  const retryable = (status: string | undefined) => status === "BLOCKED_STEP_NOT_CLEAN" || status === "RETURN_TO_ROUTER";
+  if (semanticStatus === "STEP_PASS_WITH_EVIDENCE" && retryable(steps.get("report_output"))) steps.delete("report_output");
   // The prepare RPC counts CLEAN steps, not rows: a failed semantic attempt
   // is the tenth row while only the first nine steps are clean.
   const expectedClean = completed.length + (semanticStatus === "STEP_PASS_WITH_EVIDENCE" ? 1 : 0);
@@ -285,7 +288,7 @@ async function resolveExistingPostModelStep(
     nextStep = "semantic_judge";
     phase = "SEMANTIC_JUDGE_REQUIRED";
   } else if (steps.size === 10 &&
-             (semanticStatus === "BLOCKED_STEP_NOT_CLEAN" || semanticStatus === "RETURN_TO_ROUTER")) {
+             retryable(semanticStatus)) {
     // Only the canonical step-70 recorder may replace a blocked/return attempt.
     nextStep = "semantic_judge";
     phase = "SEMANTIC_JUDGE_REQUIRED";

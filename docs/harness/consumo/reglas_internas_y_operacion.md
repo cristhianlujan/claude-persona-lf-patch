@@ -14,6 +14,10 @@ El código está en el catálogo para la ficha de la regla. ZERO_COST_ONLY sigue
 
 **Grupos.** A, conectar. B, ya cubierta al iniciar un perfil. C, dejar de exigirla en perfiles después de confirmar qué otro control la cubre. D, criterio de revisión.
 
+**Grupo A, comprobado en Supabase el 24/12/2026 (Claude, sin perfil revisor).** Tres de las cuatro ya tienen control. OPERATION_TERMINAL_READBACK: el cierre exige los 11 pasos limpios y un recibo terminal. VERSIONED_CONTRACT_BOUNDARY: 131 de 131 ejecuciones completadas desde el 20/12 tienen contrato y política fijados. SOURCE_AUTHORITY_RESOLUTION: 149 de 149 pasos 30 tienen huella de la fuente del perfil, y 17 de 17 muestreadas coinciden con GitHub. Faltaba PARENT_CHILD_RETURN_JOIN: 2 de 38 perfiles cerraron con una operación hija abierta. El dueño aprobó conectarla el 24/12 (00:25 Lima), ver [guía §1.9.6](carril_harness.md).
+
+**Grupo C, comprobado el mismo día.** Ningún perfil las pide: D06 solo evalúa reglas con un hecho calculado por el servidor. No se deprecan, porque eso las retira también de CI y del Train.
+
 ## Nueve que no deben pasar a la operación
 
 | Regla | Para qué se usa | Qué pasaría si se aplicara a SALY | Grupo |

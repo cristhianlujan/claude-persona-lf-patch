@@ -1894,7 +1894,7 @@ def complete_native_profile_semantic_and_report(execution_id, source, semantic_r
     if code != 200:
         print(json.dumps({
             "phase":"SEMANTIC_OR_REPORT_RECORD","status":code,
-            "code":closed.get("code"),"details":(closed.get("result") or {}).get("details"),
+            "code":closed.get("code"),"details":(closed.get("result") or {}).get("details"),"open_child_operations":(closed.get("result") or {}).get("open_child_operations"),
         }, ensure_ascii=False))
         return 1
     print(json.dumps({
@@ -4030,6 +4030,7 @@ def main(request=None, parent_handoff=None):
             print(json.dumps({
                 "phase":"REPORT_RECORD","status":code,
                 "code":closed.get("code"),
+                "open_child_operations":(closed.get("result") or {}).get("open_child_operations"),
             }))
             return 1
         print(json.dumps({

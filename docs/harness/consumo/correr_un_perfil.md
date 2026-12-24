@@ -101,6 +101,7 @@ order by created_at desc limit 1;
 | Se buscaron ejemplos en Issues antiguos, uno por uno | Usa los tres Issues enlazados arriba |
 | Con varios Issues a la vez, uno en espera quedó cancelado sin aviso | Envía de uno en uno y confirma con la lectura que cada uno avanzó |
 | El paso 50 se bloqueó con `TESTING_OBLIGATIONS_REQUIRED_SKILL_MISSING` | Falta una skill obligatoria. Repara en la misma ejecución con la [guía §1.9.5](carril_harness.md): reclamar la orden, correr la skill y reenviar el resultado |
+| El paso 80 se bloqueó con `DEPENDENCIES_CHILD_OPERATION_OPEN` | El perfil abrió una operación que sigue en curso. Termínala o reemplázala y continúa la misma ejecución con la [guía §1.9.6](carril_harness.md) |
 | `42501` al llamar la admisión desde la conexión de lectura | Es lo esperado. Usa el Issue de inicio |
 
 ## Guía de cada pieza
