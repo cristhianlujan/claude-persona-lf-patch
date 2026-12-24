@@ -84,6 +84,8 @@ Objeto conforme a `schemas/output.schema.json`. Trabajo por paso:
 
 Cada hallazgo declara `basis`: `OBSERVED` si se contó, `STRUCTURE` si la estructura lo permite, `RULE` si lo exige una regla. Cada hallazgo de la skill aparece en `findings`, `contributions` o `exclusions`.
 
+`dimension_answers` lleva una fila por cada dimensión que llega en `business_context.dimensions`, y ninguna otra. `answer` es `DEFINIDA` con `source_refs`; `FALTA` con `defined_by` (la responsabilidad que la define) y `blocks` (la parte que espera); o `NO_APLICA`. `detail` dice la decisión, lo que falta o el motivo. Lo que no corresponda queda como lista vacía. Si no llega ninguna dimensión, el campo se omite. Callar no equivale a que no aplique.
+
 ## Failure behavior
 - `RETURN_TO_ORCHESTRATOR`: falta estructura, definición, regla o alcance.
 - `RETURN_TO_WORKER_FOR_SELF_REPAIR`: el resultado omite un lente, trata una posibilidad como hecho o inventa una definición.
