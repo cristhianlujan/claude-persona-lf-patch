@@ -1,0 +1,12 @@
+{
+  "solution_ref": "lf-nacimiento-otros-tipos-v1",
+  "paths": {
+    "scripts/lf_profile_pack.py": "RUNTIME_TESTING",
+    "skills/profile_creator/evals/test_profile_pack_engine.py": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/birth/skill.json": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/birth/capacidad.json": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/birth/metodo.json": "TRANSVERSAL_ASSETS",
+    "skills/profile_creator/kit/birth/control.json": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-nacimiento-otros-tipos-v1.json": "CHANGESET_MANIFEST"
+  }
+}
