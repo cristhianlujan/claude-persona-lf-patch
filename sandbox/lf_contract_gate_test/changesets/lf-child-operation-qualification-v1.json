@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-child-operation-qualification-v1",
+  "paths": {
+    "supabase/migrations/20261224060739_lf_component_qualify_validator_81d2aec4cfb8608e3ef1f438a0cfc7bc8a61bbcf787e248189ffc6bf59f8d8e9.sql": "MIGRATION",
+    "supabase/tests/lf_required_skill_qualification_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-child-operation-qualification-v1.json": "CHANGESET_MANIFEST"
+  }
+}
