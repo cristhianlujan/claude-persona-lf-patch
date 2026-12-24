@@ -128,6 +128,13 @@
           ]
         }
       }
+    },
+    "quality_gate_bundle": {
+      "type": "object",
+      "required": [
+        "final_verdict",
+        "gates"
+      ]
     }
   },
   "allOf": [

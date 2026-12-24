@@ -1,5 +1,5 @@
 {
-  "review_id": "QUALITY-B2B-CARGA-002-CONSERVATIVE",
+  "review_id": "QUALITY-B2B-CARGA-002-RETURN",
   "reviewed_artifact": "github://cristhianlujan/claude-persona-lf-patch@b9409cf9c703ff66942f268e00c9d61e483d34c2/sandbox/lf_contract_gate_test/edge_function_operation/fixtures/b2b_carga002_solution_candidate_v1.json",
   "verdict": "RETURN_TO_ORCHESTRATOR",
   "score_breakdown": {
@@ -14,26 +14,26 @@
     {
       "area": "candidate_artifact",
       "source_ref": "github://cristhianlujan/claude-persona-lf-patch@b9409cf9c703ff66942f268e00c9d61e483d34c2/sandbox/lf_contract_gate_test/edge_function_operation/fixtures/b2b_carga002_solution_candidate_v1.json",
-      "observed": "GitHub candidate retrieved; independent 5-gate proof missing",
-      "status": "SOURCE_OBSERVED_NOT_GOV037_PASS"
+      "observed": "Candidate read from Git at the exact commit; it does not state what happens to a row rejected after the batch was approved",
+      "status": "SOURCE_READ_WITH_GAP"
     }
   ],
   "blocking_codes": [
-    "QUALITY_SEMANTIC_INDEPENDENCE_NOT_PROVEN"
+    "QUALITY_REJECTED_ROW_OUTCOME_MISSING"
   ],
   "repair_actions": [
     {
       "target_worker": "ACT-0001_ORCHESTRATOR",
-      "missing_or_failed_item": "Independent Quality semantic receipt",
-      "why_it_fails": "Producer Step70 has NOT_PROVEN independence",
-      "required_fix": "Resolve exact SHA and independent quality receipt",
-      "blocking_code": "QUALITY_SEMANTIC_INDEPENDENCE_NOT_PROVEN"
+      "missing_or_failed_item": "Outcome of a row rejected after approval",
+      "why_it_fails": "The next worker would have to invent the resulting state and its message",
+      "required_fix": "Resolve the governing rule and state the resulting state, its message and its acceptance test",
+      "blocking_code": "QUALITY_REJECTED_ROW_OUTCOME_MISSING"
     }
   ],
   "remaining_risks": [
     "Not a live backend integration test"
   ],
-  "next_gate": "ACT-0001_QUALITY_INDEPENDENT_SEMANTIC_REVIEW_REQUIRED",
+  "next_gate": "ORCHESTRATOR_REPAIR_CONTEXT",
   "routing": {
     "activation_path": "ROUTER",
     "via": "ORCHESTRATOR",

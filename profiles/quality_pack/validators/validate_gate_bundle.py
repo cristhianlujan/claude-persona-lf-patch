@@ -21,6 +21,51 @@ SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 NOMINAL = {"pass", "ok", "green", "valid", "done", "success", "true"}
 PROFILE_EXECUTION_RECEIPT_TYPE = "PROFILE_EXECUTION_RECEIPT_V1"
 PROFILE_EXECUTION_OPERATION = "EJECUCION_PERFIL_LF"
+# Ejecución gobernada leída por el servidor (lf_profile_native_bridge_prepare_v1).
+SERVER_STEP_SCHEMA = "LF_REVIEWED_EXECUTION_STEP_V1"
+SERVER_STEP_REF = re.compile(
+    r"^supabase://public\.lf_operation_execution_steps/(EXEC-PROFILE-GATE2-[0-9A-F]{24})#(50|60|70)$"
+)
+CURRENT_CONTEXT = "CURRENT_CONTEXT_REVIEW"
+
+
+class ServerEvidenceResolver:
+    """Resuelve pasos de ejecuciones con lo que leyó el servidor; lo demás sigue en Git.
+
+    `sources` viene del manifiesto del ejecutor, nunca del resultado que se valida. La huella es
+    `candidate_sha256`, la que el servidor guardó para ese resultado.
+    """
+
+    def __init__(self, sources, fallback=None):
+        self.sources = sources if isinstance(sources, dict) else {}
+        self.fallback = fallback
+
+    def resolve(self, ref):
+        match = SERVER_STEP_REF.fullmatch(ref.strip()) if isinstance(ref, str) else None
+        if not match:
+            if self.fallback is None:
+                self.fallback = TrustedRefResolver()
+            return self.fallback.resolve(ref)
+        row = self.sources.get(ref.strip())
+        if not isinstance(row, dict) or not isinstance(row.get("content"), str):
+            raise ResolutionError("SERVER_EVIDENCE_NOT_SUPPLIED", ref[:160])
+        raw = row["content"].encode("utf-8")
+        if hashlib.sha256(raw).hexdigest() != row.get("sha256"):
+            raise ResolutionError("SERVER_EVIDENCE_DIGEST_MISMATCH", ref[:160])
+        try:
+            record = json.loads(raw)
+        except ValueError:
+            raise ResolutionError("SERVER_EVIDENCE_INVALID", ref[:160])
+        if (not isinstance(record, dict) or record.get("schema") != SERVER_STEP_SCHEMA
+                or record.get("execution_id") != match.group(1)
+                or str(record.get("step_order")) != match.group(2)
+                or record.get("operation_code") != PROFILE_EXECUTION_OPERATION
+                or record.get("execution_status") != "COMPLETED"
+                or record.get("step_status") != "STEP_PASS_WITH_EVIDENCE"
+                or not _valid_sha(record.get("candidate_sha256"))):
+            raise ResolutionError("SERVER_EVIDENCE_NOT_CLOSED", ref[:160])
+        return {"ref": ref, "sha256": record["candidate_sha256"].lower(), "current": True,
+                "raw": raw, "record": record}
 
 
 def _nonempty(value):
@@ -115,6 +160,25 @@ def _validate_evidence(gate_name, evidence, errors, resolver):
     return resolved
 
 
+def _server_records(resolved, step):
+    return [item["record"] for item in resolved
+            if isinstance(item.get("record"), dict) and item["record"].get("step_order") == step]
+
+
+def _validate_current_context(semantic, resolved, errors):
+    """Procedimiento de juez existente: el paso 70 de la ejecución revisada, declarado como no independiente."""
+    if semantic.get("producer_independence_proven") is not False:
+        errors.append("gates.semantic.producer_independence_proven: CURRENT_CONTEXT_REVIEW must declare false")
+    reviews = _server_records(resolved, 70)
+    if not reviews:
+        errors.append("gates.semantic: CURRENT_CONTEXT_REVIEW requires the server-read step 70 of the reviewed execution")
+    for record in reviews:
+        if (record.get("review_mode") != CURRENT_CONTEXT
+                or record.get("verdict") != "PASS_REVIEWED_CURRENT_CONTEXT"
+                or record.get("blocking_codes") != []):
+            errors.append("gates.semantic: the resolved step 70 is not a clean PASS_REVIEWED_CURRENT_CONTEXT")
+
+
 def validate_bundle(data, resolver=None):
     errors = []
     if not isinstance(data, dict):
@@ -163,12 +227,14 @@ def validate_bundle(data, resolver=None):
     if semantic.get("applicable") is True and semantic.get("status") == "PASS":
         producer_oracle = semantic.get("producer_oracle_id")
         judge_oracle = semantic.get("judge_oracle_id")
-        if not _nonempty(producer_oracle) or not _nonempty(judge_oracle):
+        if semantic.get("judge_mode") == CURRENT_CONTEXT:
+            _validate_current_context(semantic, resolved_by_gate.get("semantic", []), errors)
+        elif not _nonempty(producer_oracle) or not _nonempty(judge_oracle):
             errors.append("gates.semantic: producer_oracle_id and judge_oracle_id are required")
         elif producer_oracle == judge_oracle:
             errors.append("gates.semantic: semantic judge must not reuse producer oracle")
         if semantic.get("decision_supported") is not True:
-            errors.append("gates.semantic.decision_supported: PASS requires independent support")
+            errors.append("gates.semantic.decision_supported: PASS requires evidence support")
         if semantic.get("uncertainty") != "NONE":
             errors.append("gates.semantic.uncertainty: UNCERTAIN/missing evidence cannot pass")
         if semantic.get("router_direct_equivalent") is False:
@@ -178,8 +244,10 @@ def validate_bundle(data, resolver=None):
     if provenance.get("applicable") is True and provenance.get("status") == "PASS":
         if provenance.get("receipt_valid") is not True:
             errors.append("gates.provenance.receipt_valid: PASS requires validated receipt")
-        if provenance.get("execution_origin") != "MODEL_RUNTIME":
-            errors.append("gates.provenance.execution_origin: PASS requires MODEL_RUNTIME")
+        governed = bool(SERVER_STEP_REF.fullmatch(str(provenance.get("receipt_ref", "")).strip()))
+        origin = "GOVERNED_NATIVE_EXECUTION" if governed else "MODEL_RUNTIME"
+        if provenance.get("execution_origin") != origin:
+            errors.append(f"gates.provenance.execution_origin: PASS requires {origin}")
         if provenance.get("raw_output_captured") is not True:
             errors.append("gates.provenance.raw_output_captured: PASS requires exact RAW output")
         receipt_ref = provenance.get("receipt_ref")
@@ -191,7 +259,10 @@ def validate_bundle(data, resolver=None):
             if receipt is not None:
                 if receipt_sha.lower() != receipt["sha256"]:
                     errors.append("gates.provenance.receipt_sha256: declared receipt digest does not match resolver-derived bytes")
-                _validate_profile_execution_receipt(receipt, errors)
+                if not governed:
+                    _validate_profile_execution_receipt(receipt, errors)
+                elif receipt["record"].get("output_contract_result") != "PASS":
+                    errors.append("gates.provenance.receipt: governed execution requires its step 60 with PASS")
 
     artifact = gates.get("artifact", {}) if isinstance(gates.get("artifact"), dict) else {}
     if artifact.get("applicable") is True and artifact.get("status") == "PASS":
