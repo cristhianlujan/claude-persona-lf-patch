@@ -9,6 +9,7 @@
     "policy_id": "identificador",
     "mobile_max": "medida de diseño",
     "tablet": "medida de diseño",
-    "desktop_min": "medida de diseño"
+    "desktop_min": "medida de diseño",
+    "modulo": "lo copia runtime/completar.py de la ficha publicada del módulo"
   }
 }

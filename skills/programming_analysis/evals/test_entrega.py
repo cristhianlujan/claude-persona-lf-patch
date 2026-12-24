@@ -13,6 +13,7 @@ from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "runtime"))
+import completar
 import controles
 import entregar
 import validador_externo
@@ -23,9 +24,12 @@ BLOQUEO = "Tras 3 fallos seguidos, bloquear la cuenta durante 10 minutos."
 FICHA = {
     "screen_contract.json": {"contract": {
         "visual": {"typography": [{"size_px": 12}]},
-        "fields": [{"field_code": "F-CORREO", "order": 1}],
-        "errors": [{"error_code": "E-BLOQUEO", "http_status": 429}],
-        "context": {"route": "/acceso", "session_parameters": {"idle_timeout_seconds": 600}}}},
+        "fields": [{"field_code": "F-CORREO", "order": 1, "label": "Correo", "validations": [{"code": "V-CORREO", "message": "Escribe tu correo."}]}],
+        "errors": [{"error_code": "E-BLOQUEO", "http_status": 429, "message": "Vuelve más tarde."},
+                   {"error_code": "E-RED", "http_status": 503, "severity": "NETWORK", "message": "Revisa tu conexión."}],
+        "context": {"route": "/acceso", "session_parameters": {"idle_timeout_seconds": 600}, "elements": [
+            {"code": "EL-LOGO", "role": "BRAND_LOGO"},
+            {"code": "EL-AYUDA", "role": "INLINE_LINK", "label_visible": "Ayuda", "interaction": {"kind": "LINK", "target": "/ayuda?tema=1"}}]}}},
     "direct_rules.json": {"linked_rules": [{"code": "R-BLOQUEO"}, {"code": "R-API"}],
                           "valor_config": [{"code": "R-BLOQUEO", "valor_config": {"max_failed_attempts": 3}},
                                            {"code": "R-API", "valor_config": {"method": "POST"}}]},
@@ -42,10 +46,13 @@ TRAZAS = {
         {"ruta": "reglas/R-BLOQUEO/max_failed_attempts", "regla": "P-01", "cita": "Tras 3 fallos seguidos"},
         {"ruta": "politicas/7/lock_seconds", "regla": "P-01", "cita": "durante 10 minutos"},
         {"ruta": "pantalla/context/session_parameters/idle_timeout_seconds", "decision": DECISION, "cita": "tras diez minutos sin uso"}],
+    "paginas": [{"ruta": "/ayuda", "fuente": "Página publicada de prueba"}],
     "cambios": [{"regla": "P-01", "campos": [{"campo": "descripcion", "antes": "5 fallos", "despues": "3 fallos"}]}],
 }
 NUCLEO = {
     "negocio": "PRUEBA", "modulo": "ACCESO", "leido_en": "2026-12-24T00:00:00Z",
+    "ficha_modulo": {"version": 1, "hash": "m1", "hace": ["Abrir la sesión"], "no_hace": ["No define permisos"], "vecinos": [],
+                     "vacios": [{"que": "Ingreso por teléfono", "quien_decide": "Dueño"}]},
     "vigentes": [{"regla": "P-01", "version": 2, "hash": "aa", "titulo": "Bloqueo", "descripcion": BLOQUEO, "conflicto": None},
                  {"regla": "P-02", "version": 1, "hash": "bb", "titulo": "Nocturna", "conflicto": None}],
     "pendientes": [{"regla": "P-01", "situacion": "DESACTUALIZADA", "version_en_uso": 1, "version_vigente": 2, "en_pruebas": "DESACTUALIZADA"},
@@ -123,6 +130,26 @@ class Controles(unittest.TestCase):
         self.n["vigentes"][0]["conflicto"] = "MISMO_NIVEL"
         self.assertEqual(self.codigos(), ["REGLAS_QUE_CHOCAN"])
 
+    def test_un_choque_anotado_frena_solo_esa_regla(self):
+        self.n["vigentes"][0]["conflicto"] = "MISMO_NIVEL"
+        self.t["reglas"][0]["falta"] = "No se sabe cuál de las dos vale."
+        self.t["sin_definir"] = [{"codigo": "CHOQUE:P-01", "motivo": "Dos plazos distintos", "define": "Dueño", "frena": ["P-01"]}]
+        self.assertEqual(self.codigos(), [])
+        grupos = completar.cambios(self.t, self.n)
+        self.assertEqual([f["regla"] for f in grupos["en_espera"]], ["P-01"])
+        self.assertEqual(grupos["cambia"], [])
+
+    def test_lo_que_falta_puede_esperar_una_definicion(self):
+        self.t["reglas"][0].update(falta="Falta el texto del aviso.", pendiente="TEXTO_DEL_AVISO")
+        self.assertEqual(self.codigos(), ["REGLA_A_MEDIAS"])
+        self.t["sin_definir"] = [{"codigo": "TEXTO_DEL_AVISO", "motivo": "Sin texto aprobado", "define": "Producto"}]
+        self.assertEqual(self.codigos(), [])
+
+    def test_una_regla_en_espera_no_es_una_regla_olvidada(self):
+        self.t["fuera"] = []
+        self.t["sin_definir"] = [{"codigo": "LIMITE_POR_RED", "motivo": "Sin valor", "define": "Seguridad", "frena": ["P-02"]}]
+        self.assertEqual(self.codigos(), [])
+
     def test_valor_cambiado(self):
         self.f["policies.json"]["policy_objects"][0]["parameters"]["lock_seconds"] = 99
         self.assertEqual(self.codigos(), ["CITA_SIN_ESE_VALOR"])
@@ -160,12 +187,74 @@ class Controles(unittest.TestCase):
         self.assertFalse(d("según la política", "max", 5))
 
 
+class Contenido(unittest.TestCase):
+    """Controles 5 y 6."""
+    def setUp(self):
+        self.f = copy.deepcopy(FICHA)
+        self.c = self.f["screen_contract.json"]["contract"]
+
+    def vacios(self):
+        return controles.buscar_vacios(self.f, [], {"/ayuda"})
+
+    def test_ficha_correcta(self):
+        self.assertEqual(self.vacios(), [])
+
+    def test_faltan_validaciones_o_textos(self):
+        self.c["fields"][0]["validations"][0]["message"] = " "
+        self.assertEqual(self.vacios(), ["VALIDACION_SIN_MENSAJE:V-CORREO"])
+        self.c["fields"][0].update(validations=[], label=None)
+        self.c["context"]["elements"][1]["label_visible"] = None
+        del self.c["errors"][0]["message"]
+        self.assertEqual(self.vacios(), ["CAMPO_SIN_VALIDACION:F-CORREO", "CAMPO_SIN_TEXTO:F-CORREO", "ELEMENTO_SIN_TEXTO:EL-AYUDA", "ERROR_SIN_MENSAJE:E-BLOQUEO"])
+
+    def test_falta_el_aviso_de_red(self):
+        self.c["errors"].pop()
+        self.c["context"]["error_presentation"] = {"client_network_error": "E-RED sin código de referencia"}
+        self.assertEqual(self.vacios(), ["SIN_AVISO_DE_RED"])
+        self.c["errors"].append({"error_code": "E-RED", "message": "Revisa tu conexión."})
+        self.assertEqual(self.vacios(), [])
+
+    def test_sin_servicio_no_pide_aviso_de_red(self):
+        self.c["errors"].pop()
+        self.f["direct_rules.json"]["valor_config"].pop()
+        self.assertEqual(self.vacios(), ["PANTALLA_SIN_SERVICIO"])
+
+    def test_enlace_a_ninguna_pagina(self):
+        self.c["context"]["elements"][1]["interaction"]["target"] = "/no-existe#a"
+        self.c["errors"][0]["secondary_action"] = {"kind": "LINK", "target": "/otra"}
+        self.assertEqual(self.vacios(), ["ENLACE_SIN_PAGINA:/no-existe", "ENLACE_SIN_PAGINA:/otra"])
+        self.c["errors"][0].pop("secondary_action")
+        self.c["context"]["elements"][1]["interaction"] = {"kind": "BUTTON", "target": None}
+        self.assertEqual(self.vacios(), ["ENLACE_SIN_PAGINA:EL-AYUDA"])
+
+    def test_no_aplica_exige_motivo_y_no_cubre_el_control_4(self):
+        def defectos(codigo, motivo):
+            t = {"no_aplica": [{"codigo": codigo, "motivo": motivo}]}
+            return [d["codigo"] for d in controles.vacios_declarados([codigo], t)]
+        self.assertEqual(defectos("CAMPO_SIN_VALIDACION:F-CORREO", "Lista cerrada: no se escribe"), [])
+        self.assertEqual(defectos("CAMPO_SIN_VALIDACION:F-CORREO", ""), ["VACIO_SIN_DECLARAR"])
+        self.assertEqual(defectos("PANTALLA_SIN_RUTA", "No hace falta"), ["VACIO_SIN_DECLARAR"])
+
+    def test_pantalla_sin_ruta_ni_servicio(self):
+        del self.c["context"]["route"]
+        self.f["direct_rules.json"]["valor_config"].pop()
+        self.assertEqual(self.vacios(), ["PANTALLA_SIN_RUTA", "PANTALLA_SIN_SERVICIO"])
+
+
 class Entrega(unittest.TestCase):
-    def armar(self, nucleo=NUCLEO, repo=None, trazas=TRAZAS):
+    def armar(self, nucleo=NUCLEO, repo=None, trazas=TRAZAS, juez="CUMPLE", completa=True, filas=None, extra=None):
+        """Sin `filas` el validador no corre. `juez` responde las cinco preguntas sobre la ficha ya completada."""
         with tempfile.TemporaryDirectory() as d:
-            for nombre, datos in FICHA.items():
+            for nombre, datos in {**FICHA, **(extra or {})}.items():
                 (Path(d) / nombre).write_text(json.dumps(datos), "utf-8")
-            return entregar.armar(Path(d), trazas, nucleo, repo)
+            simulado = mock.patch.object(validador_externo, "ejecutar", return_value=(filas, None)) if filas is not None else mock.MagicMock()
+            with simulado:
+                e = entregar.armar(Path(d), trazas, nucleo, repo or Path(d), None, completa)
+                if juez and "juez" in e:
+                    respuestas = [{"pregunta": n, "resultado": juez, "evidencia": "Comparado con P-01"} for n in range(1, 6)]
+                    e = entregar.armar(Path(d), trazas, nucleo, repo or Path(d), {"huella": e["juez"]["huella"], "respuestas": respuestas})
+                self.archivos = {p.name: json.loads(p.read_text("utf-8")) for p in Path(d).glob("*.json")}
+                return e
 
     def test_sin_validador_no_se_aprueba(self):
         e = self.armar()
@@ -174,44 +263,92 @@ class Entrega(unittest.TestCase):
 
     def test_una_correccion_no_es_una_pregunta(self):
         p = {"pregunta": "¿A qué correo escribe el usuario?", "recomendacion": "Uno propio", "buscado_en": ["decisiones"]}
-        with mock.patch.object(validador_externo, "ejecutar", return_value=([], None)):
-            self.assertEqual(self.armar()["estado"], "FICHA_LISTA")
-            e = self.armar(trazas={**TRAZAS, "preguntas": [p]})
-            self.assertEqual((e["estado"], e["correcciones"], e["preguntas"]), ("CON_PREGUNTAS", [], [p]))
-            sin_buscar = self.armar(trazas={**TRAZAS, "preguntas": [{**p, "buscado_en": []}]})
-            self.assertEqual(sin_buscar["estado"], "ENTRADA_INVALIDA")
+        self.assertEqual(self.armar(filas=[])["estado"], "FICHA_LISTA")
+        e = self.armar(trazas={**TRAZAS, "preguntas": [p]}, filas=[])
+        self.assertEqual((e["estado"], e["correcciones"], e["preguntas"]), ("CON_PREGUNTAS", [], [p]))
+        sin_buscar = self.armar(trazas={**TRAZAS, "preguntas": [{**p, "buscado_en": []}]}, filas=[])
+        self.assertEqual(sin_buscar["estado"], "ENTRADA_INVALIDA")
 
     def test_con_puentes_solo_sirve_para_pruebas(self):
         t = copy.deepcopy(TRAZAS)
         t["reglas"][0].update(falta="Falta el segundo bloqueo.", puente={"cita": "R-BLOQUEO", "trasladar": "Traer los tres"})
-        with mock.patch.object(validador_externo, "ejecutar", return_value=([], None)):
-            e = self.armar(trazas=t)
+        e = self.armar(trazas=t, filas=[])
         self.assertEqual((e["estado"], e["correcciones"], len(e["puentes"])), ("LISTA_PARA_PRUEBAS", [], 1))
 
     def test_una_parte_sin_definir_no_queda_lista(self):
-        filas = [{"codigo": "FICHA:estados_visibles:EMPTY", "severidad": "AVISA"}, {"codigo": "FICHA:estados_visibles:LOCKED", "severidad": "AVISA"},
-                 {"codigo": "FICHA:TABLA:rol_no_clasificado", "severidad": "AVISA"}]
-        with mock.patch.object(validador_externo, "ejecutar", return_value=(filas, None)):
-            e = self.armar()
-            self.assertEqual((e["estado"], [d["codigo"] for d in e["controles"]]), ("CON_CORRECCIONES", ["VACIO_SIN_DECLARAR"] * 2))
-            self.assertEqual(e["validador_externo"]["sin_revisar"], ["FICHA:TABLA:rol_no_clasificado"])
-            vacio = {"codigo": "FICHA:estados_visibles", "motivo": "No hay diseño", "define": "Diseño"}
-            self.assertEqual(self.armar(trazas={**TRAZAS, "sin_definir": [vacio]})["estado"], "CON_VACIOS")
-            self.assertEqual(self.armar(trazas={**TRAZAS, "sin_definir": [{**vacio, "define": ""}]})["estado"], "CON_CORRECCIONES")
-            e = self.armar(trazas={**TRAZAS, "sin_definir": [vacio, {**vacio, "codigo": "PANTALLA_SIN_RUTA"}]})
-            self.assertEqual([d["codigo"] for d in e["controles"]], ["VACIO_YA_RESUELTO"])
+        base = "FICHA_INCOMPLETA:ACCESO"
+        filas = [{"codigo": f"{base}:estados_visibles:EMPTY", "severidad": "AVISA"}, {"codigo": f"{base}:estados_visibles:LOCKED", "severidad": "AVISA"},
+                 {"codigo": f"{base}:TABLA:rol_no_clasificado", "severidad": "AVISA"}]
+        e = self.armar(filas=filas)
+        self.assertEqual((e["estado"], [d["codigo"] for d in e["controles"]]), ("CON_CORRECCIONES", ["VACIO_SIN_DECLARAR"] * 2))
+        self.assertEqual(e["validador_externo"]["sin_revisar"], [f"{base}:TABLA:rol_no_clasificado"])
+        vacio = {"codigo": f"{base}:estados_visibles", "motivo": "No hay diseño", "define": "Diseño"}
+        self.assertEqual(self.armar(trazas={**TRAZAS, "sin_definir": [vacio]}, filas=filas)["estado"], "CON_VACIOS")
+        self.assertEqual(self.armar(trazas={**TRAZAS, "sin_definir": [{**vacio, "define": ""}]}, filas=filas)["estado"], "CON_CORRECCIONES")
+        e = self.armar(trazas={**TRAZAS, "sin_definir": [vacio, {**vacio, "codigo": "PANTALLA_SIN_RUTA"}]}, filas=filas)
+        self.assertEqual([d["codigo"] for d in e["controles"]], ["VACIO_YA_RESUELTO"])
 
-    def test_pantalla_sin_ruta_ni_servicio(self):
-        f = copy.deepcopy(FICHA)
-        del f["screen_contract.json"]["contract"]["context"]["route"]
-        f["direct_rules.json"]["valor_config"].pop()
-        self.assertEqual(controles.vacios(f, []), ["PANTALLA_SIN_RUTA", "PANTALLA_SIN_SERVICIO"])
-        self.assertEqual(controles.vacios(FICHA, []), [])
+    def test_un_pendiente_que_ningun_programa_ve_no_figura_resuelto(self):
+        vacio = {"codigo": "TEXTO_DEL_CORREO", "motivo": "No hay texto aprobado", "define": "Producto"}
+        e = self.armar(trazas={**TRAZAS, "sin_definir": [vacio]}, filas=[])
+        self.assertEqual((e["estado"], e["controles"]), ("CON_VACIOS", []))
+
+    def test_una_devolucion_frena_solo_esa_parte(self):
+        vuelta = {"codigo": "DEVUELTA:R-BLOQUEO", "motivo": "No se entiende cuándo se reinicia", "define": "Analista", "frena": ["P-01"]}
+        e = self.armar(trazas={**TRAZAS, "sin_definir": [vuelta]}, filas=[])
+        self.assertEqual((e["estado"], e["cambios"]["en_espera"][0]["por"], e["cambios"]["cambia"]), ("CON_VACIOS", ["DEVUELTA:R-BLOQUEO"], []))
+        mal = self.armar(trazas={**TRAZAS, "sin_definir": [{**vuelta, "frena": ["P-99"]}]}, filas=[])
+        self.assertEqual(mal["estado"], "ENTRADA_INVALIDA")
 
     def test_cambios(self):
-        c = self.armar()["cambios"]
-        self.assertEqual([(x["regla"], x["detalle_leido"], x["accion"]) for x in c],
-                         [("P-01", True, "PROGRAMAR"), ("P-09", False, "PONER_EN_USO")])
+        n = copy.deepcopy(NUCLEO)
+        for regla in ("P-03", "P-04", "P-05"):
+            n["vigentes"].append({"regla": regla, "version": 1, "hash": regla, "conflicto": None})
+        n["pendientes"] += [{"regla": "P-03", "situacion": "SIN_COMPROBAR", "en_pruebas": "AL_DIA"}, {"regla": "P-04", "situacion": "AL_DIA"},
+                            {"regla": "P-08", "situacion": "POR_RETIRAR", "version_en_uso": 1}]
+        c = completar.cambios(TRAZAS, n)
+        self.assertEqual({k: [f["regla"] for f in v] for k, v in c.items()},
+                         {"cambia": ["P-01"], "sigue_igual": ["P-03", "P-04"], "sin_comprobar": ["P-05"], "por_retirar": ["P-08"], "en_espera": []})
+        self.assertEqual([f["falta"] for f in c["sigue_igual"]], ["PONER_EN_USO", None])
+
+    def test_agregados(self):
+        pin = {"SOURCE_PIN.json": {"files": [{"file": "direct_rules.json", "sha256": "viejo"}]}}
+        e = self.armar(filas=[], extra=pin)
+        a = self.archivos
+        self.assertEqual(a["screen_contract.json"]["contract"]["metadata"]["modulo"]["no_hace"], ["No define permisos"])
+        filas = a["direct_rules.json"]["linked_rules"]
+        self.assertEqual([(r["regla"], r["version"], r["nivel"]) for r in filas[0]["reglas_publicadas"]], [("P-01", 2, "PROPIA")])
+        self.assertNotIn("reglas_publicadas", filas[1])
+        self.assertEqual(a["cambios_y_pendientes.json"]["vacios_del_modulo"][0]["quien_decide"], "Dueño")
+        self.assertEqual(a["SOURCE_PIN.json"]["files"][0]["sha256"], e["ficha_sha256"]["direct_rules.json"])
+        self.assertEqual([d["codigo"] for d in self.armar(filas=[], completa=False)["controles"]], ["AGREGADOS_ATRASADOS"] * 3)
+
+    def test_modulo_sin_ficha_queda_como_pendiente(self):
+        self.armar({**NUCLEO, "ficha_modulo": None}, filas=[])
+        self.assertEqual([p["codigo"] for p in self.archivos["cambios_y_pendientes.json"]["pendientes"]], ["MODULO_SIN_FICHA"])
+        n = {k: v for k, v in NUCLEO.items() if k != "ficha_modulo"}
+        self.assertEqual(self.armar(n, filas=[])["estado"], "ENTRADA_INVALIDA")
+
+    def test_juez(self):
+        self.assertEqual(self.armar(juez=None, filas=[])["estado"], "FALTA_REVISION")
+        e = self.armar(juez="NO_CUMPLE", filas=[])
+        self.assertEqual((e["estado"], len(e["correcciones"])), ("CON_CORRECCIONES", 5))
+        buenas = [{"pregunta": n, "resultado": "CUMPLE", "evidencia": "x"} for n in range(1, 6)]
+        for respuestas in (buenas[:4], buenas[:4] + [{**buenas[4], "evidencia": " "}], buenas + [buenas[0]]):
+            self.assertIsNotNone(entregar.revision({"huella": "h", "respuestas": respuestas}, "h")[1])
+        self.assertEqual(entregar.revision({"huella": "h", "respuestas": buenas}, "h"), (buenas, None))
+        self.assertIsNotNone(entregar.revision({"huella": "otra", "respuestas": buenas}, "h")[1])
+
+    def test_la_huella_cambia_con_la_regla_y_no_con_la_hora(self):
+        base = entregar.huella(FICHA, TRAZAS, NUCLEO)
+        self.assertEqual(entregar.huella(FICHA, TRAZAS, {**NUCLEO, "leido_en": "2026-12-25"}), base)
+        n = copy.deepcopy(NUCLEO)
+        n["vigentes"][0]["version"] = 3
+        self.assertNotEqual(entregar.huella(FICHA, TRAZAS, n), base)
+
+    def test_el_juez_tiene_cinco_preguntas(self):
+        texto = (RAIZ / "judges/mini_judge.md").read_text("utf-8").split("## ")[0]
+        self.assertEqual([int(x[0]) for x in texto.splitlines() if x[:1].isdigit()], list(entregar.PREGUNTAS_DEL_JUEZ))
 
     def test_no_mezcla_negocios_ni_acepta_un_nucleo_vacio(self):
         self.assertEqual(self.armar({**NUCLEO, "negocio": "OTRO"})["estado"], "ENTRADA_INVALIDA")
