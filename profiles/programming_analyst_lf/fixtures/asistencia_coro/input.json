@@ -1,0 +1,13 @@
+{
+  "business": "SALY",
+  "request": "Crear un registro de asistencia para los ensayos.",
+  "as_of": "2026-12-23",
+  "note": "Caso inventado; no describe un sistema en uso.",
+  "facts": [
+    {
+      "ref": "demo://coro/contexto",
+      "state": "CONTEXTO",
+      "text": "Ningún módulo guarda la asistencia. El coro quiere saber si puede presentarse."
+    }
+  ]
+}

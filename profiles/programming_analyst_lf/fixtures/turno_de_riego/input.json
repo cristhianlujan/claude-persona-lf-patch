@@ -1,0 +1,18 @@
+{
+  "business": "SALY",
+  "request": "Avisar a cada vecino su turno de riego, también si cambia.",
+  "as_of": "2026-12-23",
+  "note": "Caso inventado; no describe un sistema en uso.",
+  "facts": [
+    {
+      "ref": "demo://huerto/regla/1",
+      "state": "PUBLICADA",
+      "text": "El aviso de turno sale a las 7 de la mañana."
+    },
+    {
+      "ref": "demo://huerto/contexto",
+      "state": "CONTEXTO",
+      "text": "El módulo TURNOS_EJEMPLO guarda el turno de cada parcela."
+    }
+  ]
+}

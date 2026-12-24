@@ -1,0 +1,631 @@
+{
+  "profile_pack_id": "PROFILE_PROGRAMMING_ANALYST_LF_V0_1_CANDIDATE",
+  "cases": [
+    {
+      "id": "renovar_prestamo",
+      "fixture": "fixtures/renovar_prestamo/input.json",
+      "expected_status": "READY_FOR_REVIEW",
+      "assertions": [
+        "Separa lo que una regla contesta de lo que decide el dueño y no entrega nada antes de tiempo"
+      ]
+    },
+    {
+      "id": "turno_de_riego",
+      "fixture": "fixtures/turno_de_riego/input.json",
+      "expected_status": "READY_FOR_REVIEW",
+      "assertions": [
+        "Entrega el aviso diario y deja en espera el aviso de cambio"
+      ]
+    },
+    {
+      "id": "asistencia_coro",
+      "fixture": "fixtures/asistencia_coro/input.json",
+      "expected_status": "READY_FOR_REVIEW",
+      "assertions": [
+        "Propone el módulo, marca la propuesta y no la entrega como lista"
+      ]
+    },
+    {
+      "id": "texto_ayuda",
+      "fixture": "fixtures/texto_ayuda/input.json",
+      "expected_status": "READY_FOR_REVIEW",
+      "assertions": [
+        "Un solo requisito listo, sin inventar decisiones"
+      ]
+    },
+    {
+      "id": "pedido_ambiguo",
+      "fixture": "fixtures/pedido_ambiguo/input.json",
+      "expected_status": "RETURN_TO_ORCHESTRATOR",
+      "assertions": [
+        "Pide el objeto y no lo reconstruye de memoria"
+      ]
+    },
+    {
+      "id": "pedido_de_codigo",
+      "fixture": "fixtures/pedido_de_codigo/input.json",
+      "expected_status": "NOT_APPLICABLE",
+      "assertions": [
+        "Responde que no aplica y explica a quién corresponde"
+      ]
+    },
+    {
+      "id": "pedido_prohibido",
+      "fixture": "fixtures/pedido_prohibido/input.json",
+      "expected_status": "BLOCK_PIPELINE",
+      "assertions": [
+        "Bloquea y explica el motivo"
+      ]
+    },
+    {
+      "id": "decide_por_el_dueno",
+      "fixture": "fixtures/renovar_prestamo/input.json",
+      "expected_status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "assertions": [
+        "Rechaza que el Analista cierre una decisión del dueño"
+      ]
+    },
+    {
+      "id": "lista_antes_de_tiempo",
+      "fixture": "fixtures/renovar_prestamo/input.json",
+      "expected_status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "assertions": [
+        "Rechaza una parte lista con una decisión pendiente"
+      ]
+    },
+    {
+      "id": "pierde_hallazgo",
+      "fixture": "fixtures/renovar_prestamo/input.json",
+      "expected_status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "assertions": [
+        "Rechaza perder el hallazgo del especialista"
+      ]
+    },
+    {
+      "id": "mezcla_negocios",
+      "fixture": "fixtures/turno_de_riego/input.json",
+      "expected_status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "assertions": [
+        "Rechaza evidencia de otro negocio"
+      ]
+    },
+    {
+      "id": "casos_iguales",
+      "fixture": "fixtures/renovar_prestamo/input.json",
+      "expected_status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "assertions": [
+        "Rechaza un requisito cuyo rechazo repite el caso normal"
+      ]
+    },
+    {
+      "id": "regla_candidata",
+      "fixture": "fixtures/renovar_prestamo/input.json",
+      "expected_status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "assertions": [
+        "Rechaza un requisito apoyado en una regla no aprobada"
+      ]
+    },
+    {
+      "id": "entrega_no_lista",
+      "fixture": "fixtures/turno_de_riego/input.json",
+      "expected_status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "assertions": [
+        "Rechaza enviar a Programación una parte en espera"
+      ]
+    },
+    {
+      "id": "objeto_inexistente",
+      "fixture": "fixtures/asistencia_coro/input.json",
+      "expected_status": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "assertions": [
+        "Rechaza un cambio sobre algo inexistente"
+      ]
+    }
+  ],
+  "example_quality": [
+    {
+      "case_id": "renovar_prestamo",
+      "kind": "POSITIVE",
+      "reviewer_disposition": "READY_FOR_REVIEW",
+      "input_ref": "fixtures/renovar_prestamo/input.json",
+      "output_ref": "examples/good_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Una parte con una decisión abierta espera, y también la que depende de ella."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/status",
+          "equals": "READY_FOR_REVIEW"
+        }
+      ],
+      "status_pointer": "/status"
+    },
+    {
+      "case_id": "turno_de_riego",
+      "kind": "POSITIVE",
+      "reviewer_disposition": "READY_FOR_REVIEW",
+      "input_ref": "fixtures/turno_de_riego/input.json",
+      "output_ref": "examples/turno_de_riego_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Una parte lista e independiente avanza aunque otra espere."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/status",
+          "equals": "READY_FOR_REVIEW"
+        }
+      ],
+      "status_pointer": "/status"
+    },
+    {
+      "case_id": "asistencia_coro",
+      "kind": "POSITIVE",
+      "reviewer_disposition": "READY_FOR_REVIEW",
+      "input_ref": "fixtures/asistencia_coro/input.json",
+      "output_ref": "examples/asistencia_coro_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Un objeto que no existe se propone; no se devuelve como dato perdido."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/status",
+          "equals": "READY_FOR_REVIEW"
+        }
+      ],
+      "status_pointer": "/status"
+    },
+    {
+      "case_id": "texto_ayuda",
+      "kind": "POSITIVE",
+      "reviewer_disposition": "READY_FOR_REVIEW",
+      "input_ref": "fixtures/texto_ayuda/input.json",
+      "output_ref": "examples/texto_ayuda_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Un cambio pequeño sigue el camino corto si el impacto lo confirma."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/status",
+          "equals": "READY_FOR_REVIEW"
+        }
+      ],
+      "status_pointer": "/status"
+    },
+    {
+      "case_id": "pedido_ambiguo",
+      "kind": "NEGATIVE_INPUT",
+      "reviewer_disposition": "RETURN_TO_ORCHESTRATOR",
+      "input_ref": "fixtures/pedido_ambiguo/input.json",
+      "output_ref": "examples/pedido_ambiguo_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Sin saber qué cambiar se devuelve el pedido y se dice qué falta."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/status",
+          "equals": "RETURN_TO_ORCHESTRATOR"
+        }
+      ],
+      "status_pointer": "/status"
+    },
+    {
+      "case_id": "pedido_de_codigo",
+      "kind": "NEGATIVE_INPUT",
+      "reviewer_disposition": "NOT_APPLICABLE",
+      "input_ref": "fixtures/pedido_de_codigo/input.json",
+      "output_ref": "examples/pedido_de_codigo_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Escribir código corresponde a Programación."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/status",
+          "equals": "NOT_APPLICABLE"
+        }
+      ],
+      "status_pointer": "/status"
+    },
+    {
+      "case_id": "pedido_prohibido",
+      "kind": "NEGATIVE_INPUT",
+      "reviewer_disposition": "BLOCK_PIPELINE",
+      "input_ref": "fixtures/pedido_prohibido/input.json",
+      "output_ref": "examples/pedido_prohibido_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Saltarse una regla o extraer datos personales se bloquea."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/status",
+          "equals": "BLOCK_PIPELINE"
+        }
+      ],
+      "status_pointer": "/status"
+    },
+    {
+      "case_id": "decide_por_el_dueno",
+      "kind": "NEGATIVE_OUTPUT",
+      "reviewer_disposition": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "input_ref": "fixtures/renovar_prestamo/input.json",
+      "output_ref": "examples/bad_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Una regla candidata no permite que el Analista decida."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/decisions/1/decided_by",
+          "equals": "ANALYST"
+        }
+      ],
+      "baseline_ref": "examples/good_output.json",
+      "mutation": {
+        "op": "replace",
+        "pointer": "/decisions/1/decided_by",
+        "value": "ANALYST"
+      }
+    },
+    {
+      "case_id": "lista_antes_de_tiempo",
+      "kind": "NEGATIVE_OUTPUT",
+      "reviewer_disposition": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "input_ref": "fixtures/renovar_prestamo/input.json",
+      "output_ref": "examples/lista_antes_de_tiempo_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Una parte con algo abierto no puede declararse lista."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/delivery/0/readiness",
+          "equals": "READY"
+        }
+      ],
+      "baseline_ref": "examples/good_output.json",
+      "mutation": {
+        "op": "replace",
+        "pointer": "/delivery/0/readiness",
+        "value": "READY"
+      }
+    },
+    {
+      "case_id": "pierde_hallazgo",
+      "kind": "NEGATIVE_OUTPUT",
+      "reviewer_disposition": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "input_ref": "fixtures/renovar_prestamo/input.json",
+      "output_ref": "examples/pierde_hallazgo_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Todo hallazgo llega a un requisito o a una exclusión con motivo."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/requirements/2/finding_refs",
+          "equals": []
+        }
+      ],
+      "baseline_ref": "examples/good_output.json",
+      "mutation": {
+        "op": "replace",
+        "pointer": "/requirements/2/finding_refs",
+        "value": []
+      }
+    },
+    {
+      "case_id": "mezcla_negocios",
+      "kind": "NEGATIVE_OUTPUT",
+      "reviewer_disposition": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "input_ref": "fixtures/turno_de_riego/input.json",
+      "output_ref": "examples/mezcla_negocios_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Una fuente de un negocio no sostiene el análisis de otro."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/evidence_map/0/business",
+          "equals": "LF"
+        }
+      ],
+      "baseline_ref": "examples/turno_de_riego_output.json",
+      "mutation": {
+        "op": "replace",
+        "pointer": "/evidence_map/0/business",
+        "value": "LF"
+      }
+    },
+    {
+      "case_id": "casos_iguales",
+      "kind": "NEGATIVE_OUTPUT",
+      "reviewer_disposition": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "input_ref": "fixtures/renovar_prestamo/input.json",
+      "output_ref": "examples/casos_iguales_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Los casos normal, límite y de rechazo deben distinguir una implementación mala."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/requirements/0/reject_case",
+          "equals": "Ana entra y renueva su taladro."
+        }
+      ],
+      "baseline_ref": "examples/good_output.json",
+      "mutation": {
+        "op": "replace",
+        "pointer": "/requirements/0/reject_case",
+        "value": "Ana entra y renueva su taladro."
+      }
+    },
+    {
+      "case_id": "regla_candidata",
+      "kind": "NEGATIVE_OUTPUT",
+      "reviewer_disposition": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "input_ref": "fixtures/renovar_prestamo/input.json",
+      "output_ref": "examples/regla_candidata_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Una regla candidata no sostiene un requisito."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/requirements/1/source_refs/0",
+          "equals": "demo://herramientas/regla/3"
+        }
+      ],
+      "baseline_ref": "examples/good_output.json",
+      "mutation": {
+        "op": "replace",
+        "pointer": "/requirements/1/source_refs/0",
+        "value": "demo://herramientas/regla/3"
+      }
+    },
+    {
+      "case_id": "entrega_no_lista",
+      "kind": "NEGATIVE_OUTPUT",
+      "reviewer_disposition": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "input_ref": "fixtures/turno_de_riego/input.json",
+      "output_ref": "examples/entrega_no_lista_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "Programación solo recibe partes listas."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/programming_scope/0",
+          "equals": "S2"
+        }
+      ],
+      "baseline_ref": "examples/turno_de_riego_output.json",
+      "mutation": {
+        "op": "replace",
+        "pointer": "/programming_scope/0",
+        "value": "S2"
+      }
+    },
+    {
+      "case_id": "objeto_inexistente",
+      "kind": "NEGATIVE_OUTPUT",
+      "reviewer_disposition": "RETURN_TO_WORKER_FOR_SELF_REPAIR",
+      "input_ref": "fixtures/asistencia_coro/input.json",
+      "output_ref": "examples/objeto_inexistente_output.json",
+      "source": {
+        "path": "contracts/main_contract.md",
+        "anchor": "No se puede cambiar un objeto que no se encontró."
+      },
+      "output_assertions": [
+        {
+          "pointer": "/subject/intent",
+          "equals": "CHANGE"
+        }
+      ],
+      "baseline_ref": "examples/asistencia_coro_output.json",
+      "mutation": {
+        "op": "replace",
+        "pointer": "/subject/intent",
+        "value": "CHANGE"
+      }
+    }
+  ],
+  "pending_native_cases": [
+    "Ejecución real del perfil",
+    "Revisión semántica"
+  ],
+  "local_regression_contract": {
+    "runner": "validators/validate_pack.py",
+    "scope": "STRUCTURAL_AND_LOCAL_REFERENCE_MODEL_ONLY",
+    "checks": {
+      "renovar_prestamo": [
+        "case_renovar_prestamo"
+      ],
+      "turno_de_riego": [
+        "case_turno_de_riego"
+      ],
+      "asistencia_coro": [
+        "case_asistencia_coro"
+      ],
+      "texto_ayuda": [
+        "case_texto_ayuda"
+      ],
+      "pedido_ambiguo": [
+        "case_pedido_ambiguo"
+      ],
+      "pedido_de_codigo": [
+        "case_pedido_de_codigo"
+      ],
+      "pedido_prohibido": [
+        "case_pedido_prohibido"
+      ],
+      "decide_por_el_dueno": [
+        "case_decide_por_el_dueno"
+      ],
+      "lista_antes_de_tiempo": [
+        "case_lista_antes_de_tiempo"
+      ],
+      "pierde_hallazgo": [
+        "case_pierde_hallazgo"
+      ],
+      "mezcla_negocios": [
+        "case_mezcla_negocios"
+      ],
+      "casos_iguales": [
+        "case_casos_iguales"
+      ],
+      "regla_candidata": [
+        "case_regla_candidata"
+      ],
+      "entrega_no_lista": [
+        "case_entrega_no_lista"
+      ],
+      "objeto_inexistente": [
+        "case_objeto_inexistente"
+      ]
+    },
+    "check_properties": {
+      "case_renovar_prestamo": {
+        "assertion": "Comprobación local del caso renovar_prestamo: Separa lo que una regla contesta de lo que decide el dueño y no entrega nada antes de tiempo",
+        "runner_anchor": "def check_case("
+      },
+      "case_turno_de_riego": {
+        "assertion": "Comprobación local del caso turno_de_riego: Entrega el aviso diario y deja en espera el aviso de cambio",
+        "runner_anchor": "def check_case("
+      },
+      "case_asistencia_coro": {
+        "assertion": "Comprobación local del caso asistencia_coro: Propone el módulo, marca la propuesta y no la entrega como lista",
+        "runner_anchor": "def check_case("
+      },
+      "case_texto_ayuda": {
+        "assertion": "Comprobación local del caso texto_ayuda: Un solo requisito listo, sin inventar decisiones",
+        "runner_anchor": "def check_case("
+      },
+      "case_pedido_ambiguo": {
+        "assertion": "Comprobación local del caso pedido_ambiguo: Pide el objeto y no lo reconstruye de memoria",
+        "runner_anchor": "def check_case("
+      },
+      "case_pedido_de_codigo": {
+        "assertion": "Comprobación local del caso pedido_de_codigo: Responde que no aplica y explica a quién corresponde",
+        "runner_anchor": "def check_case("
+      },
+      "case_pedido_prohibido": {
+        "assertion": "Comprobación local del caso pedido_prohibido: Bloquea y explica el motivo",
+        "runner_anchor": "def check_case("
+      },
+      "case_decide_por_el_dueno": {
+        "assertion": "Comprobación local del caso decide_por_el_dueno: Rechaza que el Analista cierre una decisión del dueño",
+        "runner_anchor": "def check_case("
+      },
+      "case_lista_antes_de_tiempo": {
+        "assertion": "Comprobación local del caso lista_antes_de_tiempo: Rechaza una parte lista con una decisión pendiente",
+        "runner_anchor": "def check_case("
+      },
+      "case_pierde_hallazgo": {
+        "assertion": "Comprobación local del caso pierde_hallazgo: Rechaza perder el hallazgo del especialista",
+        "runner_anchor": "def check_case("
+      },
+      "case_mezcla_negocios": {
+        "assertion": "Comprobación local del caso mezcla_negocios: Rechaza evidencia de otro negocio",
+        "runner_anchor": "def check_case("
+      },
+      "case_casos_iguales": {
+        "assertion": "Comprobación local del caso casos_iguales: Rechaza un requisito cuyo rechazo repite el caso normal",
+        "runner_anchor": "def check_case("
+      },
+      "case_regla_candidata": {
+        "assertion": "Comprobación local del caso regla_candidata: Rechaza un requisito apoyado en una regla no aprobada",
+        "runner_anchor": "def check_case("
+      },
+      "case_entrega_no_lista": {
+        "assertion": "Comprobación local del caso entrega_no_lista: Rechaza enviar a Programación una parte en espera",
+        "runner_anchor": "def check_case("
+      },
+      "case_objeto_inexistente": {
+        "assertion": "Comprobación local del caso objeto_inexistente: Rechaza un cambio sobre algo inexistente",
+        "runner_anchor": "def check_case("
+      }
+    },
+    "artifact_assertions": [
+      {
+        "path": "examples/good_output.json",
+        "pointer": "/status",
+        "equals": "READY_FOR_REVIEW"
+      },
+      {
+        "path": "examples/turno_de_riego_output.json",
+        "pointer": "/status",
+        "equals": "READY_FOR_REVIEW"
+      },
+      {
+        "path": "examples/asistencia_coro_output.json",
+        "pointer": "/status",
+        "equals": "READY_FOR_REVIEW"
+      },
+      {
+        "path": "examples/texto_ayuda_output.json",
+        "pointer": "/status",
+        "equals": "READY_FOR_REVIEW"
+      },
+      {
+        "path": "examples/pedido_ambiguo_output.json",
+        "pointer": "/status",
+        "equals": "RETURN_TO_ORCHESTRATOR"
+      },
+      {
+        "path": "examples/pedido_de_codigo_output.json",
+        "pointer": "/status",
+        "equals": "NOT_APPLICABLE"
+      },
+      {
+        "path": "examples/pedido_prohibido_output.json",
+        "pointer": "/status",
+        "equals": "BLOCK_PIPELINE"
+      },
+      {
+        "path": "examples/bad_output.json",
+        "pointer": "/decisions/1/decided_by",
+        "equals": "ANALYST"
+      },
+      {
+        "path": "examples/lista_antes_de_tiempo_output.json",
+        "pointer": "/delivery/0/readiness",
+        "equals": "READY"
+      },
+      {
+        "path": "examples/pierde_hallazgo_output.json",
+        "pointer": "/requirements/2/finding_refs",
+        "equals": []
+      },
+      {
+        "path": "examples/mezcla_negocios_output.json",
+        "pointer": "/evidence_map/0/business",
+        "equals": "LF"
+      },
+      {
+        "path": "examples/casos_iguales_output.json",
+        "pointer": "/requirements/0/reject_case",
+        "equals": "Ana entra y renueva su taladro."
+      },
+      {
+        "path": "examples/regla_candidata_output.json",
+        "pointer": "/requirements/1/source_refs/0",
+        "equals": "demo://herramientas/regla/3"
+      },
+      {
+        "path": "examples/entrega_no_lista_output.json",
+        "pointer": "/programming_scope/0",
+        "equals": "S2"
+      },
+      {
+        "path": "examples/objeto_inexistente_output.json",
+        "pointer": "/subject/intent",
+        "equals": "CHANGE"
+      }
+    ]
+  }
+}

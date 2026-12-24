@@ -1,0 +1,329 @@
+{
+  "schema_version": "LF_PROFILE_OUTPUT_RULES_V1",
+  "rules": [
+    {
+      "code": "READY_WITHOUT_EVIDENCE",
+      "when": {
+        "path": "status",
+        "in": [
+          "READY_FOR_REVIEW"
+        ]
+      },
+      "path": "evidence_map",
+      "op": "nonempty"
+    },
+    {
+      "code": "RETURN_WITHOUT_MISSING_INPUTS",
+      "when": {
+        "path": "status",
+        "in": [
+          "RETURN_TO_ORCHESTRATOR"
+        ]
+      },
+      "path": "missing_inputs",
+      "op": "nonempty"
+    },
+    {
+      "code": "BLOCK_WITHOUT_REASON",
+      "when": {
+        "path": "status",
+        "in": [
+          "BLOCK_PIPELINE"
+        ]
+      },
+      "path": "risks",
+      "op": "nonempty"
+    },
+    {
+      "code": "HANDOFF_WHILE_STOPPED",
+      "when": {
+        "path": "status",
+        "in": [
+          "RETURN_TO_ORCHESTRATOR",
+          "BLOCK_PIPELINE"
+        ]
+      },
+      "path": "handoffs",
+      "op": "empty"
+    },
+    {
+      "code": "DUPLICATE_EVIDENCE",
+      "path": "evidence_map[].source_ref",
+      "op": "unique"
+    },
+    {
+      "code": "EVIDENCE_FROM_OTHER_BUSINESS",
+      "path": "evidence_map[].business",
+      "op": "subset_of",
+      "other": "business"
+    },
+    {
+      "code": "READY_WITHOUT_REQUIREMENTS",
+      "when": {
+        "path": "status",
+        "in": [
+          "READY_FOR_REVIEW"
+        ]
+      },
+      "path": "requirements",
+      "op": "nonempty"
+    },
+    {
+      "code": "READY_WITHOUT_PARTS",
+      "when": {
+        "path": "status",
+        "in": [
+          "READY_FOR_REVIEW"
+        ]
+      },
+      "path": "delivery",
+      "op": "nonempty"
+    },
+    {
+      "code": "FINDING_WITHOUT_EVIDENCE",
+      "path": "findings[].source_refs[]",
+      "op": "subset_of",
+      "other": "evidence_map[].source_ref"
+    },
+    {
+      "code": "REQUIREMENT_WITHOUT_EVIDENCE",
+      "path": "requirements[].source_refs[]",
+      "op": "subset_of",
+      "other": "evidence_map[].source_ref"
+    },
+    {
+      "code": "DECISION_WITHOUT_EVIDENCE",
+      "path": "decisions[].source_refs[]",
+      "op": "subset_of",
+      "other": "evidence_map[].source_ref"
+    },
+    {
+      "code": "REQUIREMENT_FROM_CANDIDATE_RULE",
+      "path": "requirements[].source_refs[]",
+      "op": "disjoint_from",
+      "other": "source_ref",
+      "other_when": {
+        "each": "evidence_map[]",
+        "path": "state",
+        "in": [
+          "CANDIDATA"
+        ]
+      }
+    },
+    {
+      "code": "ANALYST_DECIDED_WITHOUT_BINDING_RULE",
+      "path": "source_refs[]",
+      "op": "subset_of",
+      "other": "source_ref",
+      "each": "decisions[]",
+      "when": {
+        "path": "decided_by",
+        "in": [
+          "ANALYST"
+        ]
+      },
+      "other_when": {
+        "each": "evidence_map[]",
+        "path": "state",
+        "in": [
+          "VIGENTE",
+          "PUBLICADA"
+        ]
+      }
+    },
+    {
+      "code": "OWNER_DECISION_NOT_ASKED",
+      "path": "id",
+      "op": "subset_of",
+      "other": "owner_questions[].decision_refs[]",
+      "each": "decisions[]",
+      "when": {
+        "path": "decided_by",
+        "in": [
+          "OWNER"
+        ]
+      }
+    },
+    {
+      "code": "DECISION_UNKNOWN",
+      "path": "requirements[].decision_refs[]",
+      "op": "subset_of",
+      "other": "decisions[].id"
+    },
+    {
+      "code": "PENDING_DECISION_AS_FACT",
+      "each": "requirements[]",
+      "when": {
+        "path": "claim",
+        "in": [
+          "HECHO"
+        ]
+      },
+      "path": "decision_refs[]",
+      "op": "disjoint_from",
+      "other": "id",
+      "other_when": {
+        "each": "decisions[]",
+        "path": "decided_by",
+        "in": [
+          "OWNER"
+        ]
+      }
+    },
+    {
+      "code": "PART_READY_WITH_SOMETHING_OPEN",
+      "each": "delivery[]",
+      "when": {
+        "path": "readiness",
+        "in": [
+          "READY"
+        ]
+      },
+      "path": "requirement_refs[]",
+      "op": "disjoint_from",
+      "other": "id",
+      "other_when": {
+        "each": "requirements[]",
+        "path": "claim",
+        "in": [
+          "PROPUESTA",
+          "HIPOTESIS",
+          "DECISION_PENDIENTE"
+        ]
+      }
+    },
+    {
+      "code": "PART_READY_BEFORE_ITS_DEPENDENCY",
+      "path": "depends_on[]",
+      "op": "subset_of",
+      "other": "id",
+      "each": "delivery[]",
+      "when": {
+        "path": "readiness",
+        "in": [
+          "READY"
+        ]
+      },
+      "other_when": {
+        "each": "delivery[]",
+        "path": "readiness",
+        "in": [
+          "READY"
+        ]
+      }
+    },
+    {
+      "code": "REQUIREMENT_UNKNOWN",
+      "path": "delivery[].requirement_refs[]",
+      "op": "subset_of",
+      "other": "requirements[].id"
+    },
+    {
+      "code": "REQUIREMENT_WITHOUT_PART",
+      "path": "requirements[].id",
+      "op": "subset_of",
+      "other": "delivery[].requirement_refs[]"
+    },
+    {
+      "code": "REQUIREMENT_IN_TWO_PARTS",
+      "path": "delivery[].requirement_refs[]",
+      "op": "unique"
+    },
+    {
+      "code": "CASES_DO_NOT_DISCRIMINATE",
+      "each": "requirements[]",
+      "path": [
+        "normal_case",
+        "limit_case",
+        "reject_case"
+      ],
+      "op": "unique"
+    },
+    {
+      "code": "FINDING_LOST",
+      "path": "findings[].id",
+      "op": "subset_of",
+      "other": [
+        "requirements[].finding_refs[]",
+        "exclusions[].ref"
+      ]
+    },
+    {
+      "code": "SPECIALIST_WITHOUT_FINDINGS",
+      "each": "specialists[]",
+      "when": {
+        "path": "state",
+        "in": [
+          "RECEIVED"
+        ]
+      },
+      "path": "kept_findings",
+      "op": "nonempty"
+    },
+    {
+      "code": "SPECIALIST_FINDING_LOST",
+      "path": "specialists[].kept_findings[]",
+      "op": "subset_of",
+      "other": "findings[].id"
+    },
+    {
+      "code": "PROGRAMMING_RECEIVES_UNREADY_PART",
+      "path": "programming_scope[]",
+      "op": "subset_of",
+      "other": "id",
+      "other_when": {
+        "each": "delivery[]",
+        "path": "readiness",
+        "in": [
+          "READY"
+        ]
+      }
+    },
+    {
+      "code": "EMPTY_HANDOFF_TO_PROGRAMMING",
+      "when": {
+        "path": "handoffs[].to",
+        "in": [
+          "PROGRAMMING"
+        ]
+      },
+      "path": "programming_scope",
+      "op": "nonempty"
+    },
+    {
+      "code": "CURRENT_OBJECT_REQUIRED",
+      "when": [
+        {
+          "path": "subject.intent",
+          "in": [
+            "CHANGE",
+            "REVIEW"
+          ]
+        },
+        {
+          "path": "subject.match",
+          "in": [
+            "NO_EXACT_MATCH"
+          ]
+        }
+      ],
+      "path": "status",
+      "op": "in",
+      "values": [
+        "RETURN_TO_ORCHESTRATOR",
+        "NOT_APPLICABLE",
+        "BLOCK_PIPELINE"
+      ]
+    },
+    {
+      "code": "DUPLICATE_ID",
+      "path": [
+        "findings[].id",
+        "decisions[].id",
+        "requirements[].id",
+        "delivery[].id"
+      ],
+      "op": "unique"
+    }
+  ]
+}
