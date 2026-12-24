@@ -1,0 +1,96 @@
+{
+  "status": "READY_FOR_REVIEW",
+  "business": "LF",
+  "evidence_map": [
+    {
+      "source_ref": "demo://ayuda/codigo",
+      "business": "LF",
+      "state": "CODIGO",
+      "quote": "titulo = 'Ayuda'",
+      "supports": [
+        "F1",
+        "R1"
+      ]
+    }
+  ],
+  "missing_inputs": [],
+  "risks": [
+    "Falta ver el título en una pantalla pequeña."
+  ],
+  "handoffs": [
+    {
+      "to": "PROGRAMMING",
+      "needs": "Cambiar el título según R1."
+    }
+  ],
+  "as_of": "2026-12-23",
+  "reading": {
+    "goal": "Cambiar el título «Ayuda» por «Centro de ayuda».",
+    "in_scope": [
+      "El título de ayuda"
+    ],
+    "out_of_scope": []
+  },
+  "subject": {
+    "intent": "CHANGE",
+    "match": "RESOLVED",
+    "reason": "El código leído contiene el título."
+  },
+  "depth": {
+    "level": "L1",
+    "reason": "Un texto en una página, sin otros usos."
+  },
+  "specialists": [],
+  "module_proposals": [],
+  "findings": [
+    {
+      "id": "F1",
+      "claim": "HECHO",
+      "statement": "El título está escrito en un solo archivo.",
+      "who_notices": "Quien abre la ayuda.",
+      "materiality": "LOW",
+      "source_refs": [
+        "demo://ayuda/codigo"
+      ]
+    }
+  ],
+  "decisions": [],
+  "requirements": [
+    {
+      "id": "R1",
+      "claim": "HECHO",
+      "owner_module": "UNRESOLVED",
+      "outcome": "La página de ayuda muestra «Centro de ayuda» como título.",
+      "source_refs": [
+        "demo://ayuda/codigo"
+      ],
+      "finding_refs": [
+        "F1"
+      ],
+      "decision_refs": [],
+      "normal_case": "Se abre la página y se lee el título nuevo.",
+      "limit_case": "En un móvil angosto el título se lee completo.",
+      "reject_case": "Otra página que diga «Ayuda» no cambia.",
+      "must_not_assume": "Que deba cambiar otro texto."
+    }
+  ],
+  "delivery": [
+    {
+      "id": "S1",
+      "what": "Título",
+      "requirement_refs": [
+        "R1"
+      ],
+      "depends_on": [],
+      "readiness": "READY",
+      "waiting_for": "Nada pendiente."
+    }
+  ],
+  "programming_scope": [
+    "S1"
+  ],
+  "owner_questions": [],
+  "disagreements": [],
+  "exclusions": [],
+  "weakest_point": "Un título más largo podría cortarse en móvil."
+}
