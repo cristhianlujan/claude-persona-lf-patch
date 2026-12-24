@@ -304,7 +304,7 @@ Anotar aquí cualquier trabajo nuevo sin alterar los totales anteriores. Solo un
 
 Desde #7424, abrir otra actualización del mismo objetivo retira el trabajo que lleve 24 horas quieto y lo informa en `retired_on_open`. El pendiente sigue vigente aunque su ejecución quede retirada: retomarlo con una ejecución nueva y releer main antes de aplicar su PR.
 
-De los otros diez: cinco se retiraron con #7424, dos se cerraron con su evidencia (`EXEC-SKILL-5950BD10C7D180F5` en #7425 y `EXEC-SKILL-CFDA02FA16B7988A` en #7426) y tres no reúnen lo que exige su cierre. `EXEC-SKILL-075101D8D8BA2BA5` fue rehecha por #6234. `EXEC-SKILL-4A1E268040871360` tiene una medición incompleta (#6574). `EXEC-SKILL-6A2E32AE7AB4DCED` no tiene un uso real en LF.
+De los otros diez: cinco se retiraron con #7424, dos se cerraron con su evidencia (`EXEC-SKILL-5950BD10C7D180F5` en #7425 y `EXEC-SKILL-CFDA02FA16B7988A` en #7426) y tres se retiraron con #7428 porque no reúnen lo que exige su cierre, aunque su cambio está publicado. `EXEC-SKILL-075101D8D8BA2BA5` fue rehecha por #6234. `EXEC-SKILL-4A1E268040871360` tiene una medición incompleta (#6574). `EXEC-SKILL-6A2E32AE7AB4DCED` no tiene un uso real en LF.
 
 ### Estado por frente
 

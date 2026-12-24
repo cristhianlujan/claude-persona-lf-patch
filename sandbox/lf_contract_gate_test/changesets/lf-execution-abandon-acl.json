@@ -3,6 +3,7 @@
   "paths": {
     "supabase/migrations/20261224150000_lf_execution_abandon_acl_v1.sql": "MIGRATION",
     "docs/harness/consumo/carril_harness.md": "DOCUMENTATION",
-    "sandbox/lf_contract_gate_test/changesets/lf-execution-abandon-acl.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-execution-abandon-acl.json": "CHANGESET_MANIFEST",
+    "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION"
   }
 }
