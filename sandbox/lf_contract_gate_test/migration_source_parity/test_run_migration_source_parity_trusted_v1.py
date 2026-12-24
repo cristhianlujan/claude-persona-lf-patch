@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 TARGET = HERE / "run_migration_source_parity_trusted_v1.py"
@@ -251,6 +252,25 @@ def main() -> int:
         assert len(list(__import__("csv").reader(outputs["post_cutover"].open())))==206
         assert len(list(__import__("csv").reader(outputs["statement_counts"].open())))==206
         assert json.loads((t/"out"/"full-current-input-scope.json").read_text())["scope"]=="FULL_CURRENT_STATE"
+    checks += 1
+
+    # Docker could not start the container (125): retry. A query error is never repeated.
+    spec = importlib.util.spec_from_file_location("lf_full_flow", Path(__file__).with_name("run_migration_source_parity_flow_v1.py"))
+    flow = importlib.util.module_from_spec(spec); spec.loader.exec_module(flow)
+    def attempt(codes):
+        seen = []
+        def run(cmd, **_):
+            seen.append(codes[len(seen)])
+            return subprocess.CompletedProcess(cmd, seen[-1], "rows", "pull access failed\n\nRun 'docker run --help' for more information\n")
+        with mock.patch.object(flow.subprocess, "run", run), mock.patch.object(flow.time, "sleep"):
+            try:
+                return flow._psql("select 1", env={}), len(seen)
+            except RuntimeError as exc:
+                return str(exc), len(seen)
+    failed = "FAIL_LF_MIGRATION_PARITY_DB_QUERY:pull access failed"
+    assert attempt([125, 0]) == ("rows", 2)
+    assert attempt([125, 125, 125]) == (failed, 3)
+    assert attempt([3, 0]) == (failed, 1)
     checks += 1
 
     print(f"PASS_MIGRATION_SOURCE_PARITY_TRUSTED_RUNNER_V1 checks={checks}")
