@@ -1,0 +1,10 @@
+{
+  "solution_ref": "lf-child-rule-ekb-docs",
+  "paths": {
+    "supabase/migrations/20261224140000_lf_child_rule_ekb_v1.sql": "MIGRATION",
+    "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION",
+    "docs/harness/consumo/carril_harness.md": "DOCUMENTATION",
+    "docs/harness/consumo/reglas_internas_y_operacion.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-child-rule-ekb-docs.json": "CHANGESET_MANIFEST"
+  }
+}
