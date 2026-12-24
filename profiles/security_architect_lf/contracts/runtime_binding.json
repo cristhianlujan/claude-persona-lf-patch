@@ -58,7 +58,8 @@
       "abuse_cases[].barrier_left",
       "controls[].verification_signal",
       "option_review[].reason",
-      "risks[]"
+      "risks[]",
+      "dimension_answers[].detail"
     ],
     "injections": [
       {
@@ -128,7 +129,8 @@
       "exclusions": "HYBRID",
       "evidence_map": "HYBRID",
       "risks": "HYBRID",
-      "handoffs": "HYBRID"
+      "handoffs": "HYBRID",
+      "dimension_answers": "SEMANTIC"
     },
     "deterministic_materialization": {},
     "generation_limits": {}
