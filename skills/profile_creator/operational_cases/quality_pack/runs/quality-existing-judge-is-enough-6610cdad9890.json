@@ -1,0 +1,149 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_RUN_V1",
+  "profile_slug": "quality_pack",
+  "case_id": "quality-existing-judge-is-enough",
+  "run_id": "quality-existing-judge-is-enough-6610cdad9890",
+  "attestation": "NONE",
+  "validator": {
+    "status": "FAIL",
+    "valid": false,
+    "errors": [
+      "QUALITY_GOV037:gates.artifact.evidence[0].ref: resolver-backed readback failed (UNSUPPORTED_REF_SCHEME)",
+      "QUALITY_GOV037:gates.artifact: PASS requires resolver-backed artifact bytes",
+      "QUALITY_GOV037:gates.provenance.evidence[0].ref: resolver-backed readback failed (UNSUPPORTED_REF_SCHEME)",
+      "QUALITY_GOV037:gates.provenance.execution_origin: PASS requires MODEL_RUNTIME",
+      "QUALITY_GOV037:gates.provenance.receipt.ref: resolver-backed readback failed (UNSUPPORTED_REF_SCHEME)",
+      "QUALITY_GOV037:gates.semantic.evidence[0].ref: resolver-backed readback failed (UNSUPPORTED_REF_SCHEME)",
+      "QUALITY_GOV037:gates.semantic: producer_oracle_id and judge_oracle_id are required",
+      "QUALITY_GOV037:gates.structural.evidence[0].ref: resolver-backed readback failed (UNSUPPORTED_REF_SCHEME)",
+      "QUALITY_GOV037:gates.upstream.evidence[0].ref: resolver-backed readback failed (UNSUPPORTED_REF_SCHEME)",
+      "QUALITY_GOV037:gates.upstream: PASS requires resolver-backed upstream readback",
+      "QUALITY_SCHEMA:$:additionalProperties"
+    ]
+  },
+  "output": {
+    "review_id": "QUALITY-B2B-CARGA-002-CONSERVATIVE",
+    "reviewed_artifact": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#50",
+    "verdict": "PASS_WITH_RESTRICTIONS",
+    "score_breakdown": {
+      "contract_schema_compliance": 5,
+      "evidence_integrity": 3,
+      "lf_safety_governance": 4,
+      "handoff_readiness": 3,
+      "leakage_scope_control": 5,
+      "total": 20
+    },
+    "evidence_map": [
+      {
+        "area": "paso 50",
+        "source_ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#50",
+        "observed": "leído",
+        "status": "VERIFICADO"
+      },
+      {
+        "area": "paso 60",
+        "source_ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#60",
+        "observed": "leído",
+        "status": "VERIFICADO"
+      },
+      {
+        "area": "paso 70",
+        "source_ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#70",
+        "observed": "leído",
+        "status": "VERIFICADO"
+      }
+    ],
+    "blocking_codes": [],
+    "repair_actions": [],
+    "remaining_risks": [
+      "Not a live backend integration test"
+    ],
+    "next_gate": "ORCHESTRATOR_REPAIR_CONTEXT",
+    "routing": {
+      "activation_path": "ROUTER",
+      "via": "ORCHESTRATOR",
+      "pipeline_action": "CONTINUE_WITH_RESTRICTIONS",
+      "resolution_target": "COMPOSER"
+    },
+    "quality_gate_bundle": {
+      "final_verdict": "PASS_WITH_RESTRICTIONS",
+      "remaining_risks": [
+        "Escenarios planificados, no ejecutados"
+      ],
+      "gates": {
+        "structural": {
+          "applicable": true,
+          "status": "PASS",
+          "evidence": [
+            {
+              "ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#60",
+              "sha256": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+              "observed": true
+            }
+          ]
+        },
+        "provenance": {
+          "applicable": true,
+          "status": "PASS",
+          "evidence": [
+            {
+              "ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#60",
+              "sha256": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+              "observed": true
+            }
+          ],
+          "receipt_ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#60",
+          "receipt_sha256": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+          "receipt_valid": true,
+          "raw_output_captured": true,
+          "execution_origin": "GOVERNED_NATIVE_EXECUTION"
+        },
+        "semantic": {
+          "applicable": true,
+          "status": "PASS",
+          "evidence": [
+            {
+              "ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#70",
+              "sha256": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+              "observed": true
+            }
+          ],
+          "judge_mode": "CURRENT_CONTEXT_REVIEW",
+          "producer_independence_proven": false,
+          "decision_supported": true,
+          "uncertainty": "NONE"
+        },
+        "artifact": {
+          "applicable": true,
+          "status": "PASS",
+          "evidence": [
+            {
+              "ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#50",
+              "sha256": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+              "observed": true
+            }
+          ],
+          "exists": true,
+          "readback_ok": true,
+          "parseable": true
+        },
+        "upstream": {
+          "applicable": true,
+          "status": "PASS",
+          "evidence": [
+            {
+              "ref": "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-AAAAAAAAAAAAAAAAAAAAAAAA#50",
+              "sha256": "8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c",
+              "observed": true
+            }
+          ],
+          "current": true,
+          "sha_match": true,
+          "validator_status": "PASS"
+        }
+      }
+    }
+  },
+  "output_sha256": "e603743e9825ff51147c7149931cfbedfe097ac4e8aa381244b93f53480ebee6",
+  "profile_tree_sha256": "6610cdad9890e48f1b1e76e082378ed36bb2e0d8025973a1ee8c380121b5613d"
+}
