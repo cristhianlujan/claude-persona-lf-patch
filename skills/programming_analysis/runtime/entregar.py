@@ -1,4 +1,4 @@
-"""Paso 5. Corre el validador externo y los seis controles, comprueba las respuestas del juez y arma la entrega.
+"""Paso 5. Corre el validador externo y los siete controles, comprueba las respuestas del juez y arma la entrega.
 
 python3 -B runtime/entregar.py --ficha CARPETA --trazas trazas.json --nucleo nucleo.json --validador REPO
                                [--completar] [--juez juez.json] [--salida entrega.json]
@@ -113,6 +113,7 @@ def armar(carpeta, trazas, nucleo, repo, juez=None, completa=False):
         "puentes": puentes,
         "sin_definir": sin_definir,
         "no_aplica": trazas.get("no_aplica", []),
+        "dimensiones": trazas.get("dimensiones", []),
         "juez": {"huella": marca, "falta": sin_revision, "respuestas": respuestas, "independiente": False},
         "validador_externo": {"version": validador_externo.version_fijada(), "ejecutado": motivo is None, "bloquean": bloquean,
                               "vacios": vacios,

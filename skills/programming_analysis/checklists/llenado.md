@@ -2,6 +2,7 @@
 
 Adaptada del procedimiento de Paulo. Cada punto está en la ficha o en `sin_definir`. Lo que el control 5 o 6 ya revisa no se repite aquí.
 
+- **Dimensiones:** todas tienen respuesta y la visual dice qué caso es.
 - **Servicios:** petición completa, respuesta de cada caso con su código, seguridad de cada operación y qué pasa con una petición mal formada.
 - **Valores:** todo tiempo, umbral y límite tiene un valor o un parámetro central con nombre.
 - **Sesión:** cómo vence, qué pasa si el usuario ya tiene una y qué otras pantallas la usan.
