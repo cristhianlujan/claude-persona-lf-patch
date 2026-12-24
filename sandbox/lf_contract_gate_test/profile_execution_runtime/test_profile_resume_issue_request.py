@@ -1428,10 +1428,17 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.unwrap_profile_native_evidence(profile, case)
         other = "profiles/product_director_lf/SKILL.md"
         self.assertEqual(self.unwrap_profile_native_evidence(other, candidate), (candidate, None))
-        packet = {}
-        with self.assertRaises(ValueError):
-            self.attach_bound_evidence_manifest(Path(self.tmp.name), packet, {"junk": "x" * 25000})
-        self.assertFalse((Path(self.tmp.name) / "profile-native-evidence-manifest.json").exists())
+        oversized = {**valid, "evidence": [{"evidence_id": "x" * 25000}]}
+        with self.assertRaisesRegex(ValueError, "PROFILE_NATIVE_EVIDENCE_MANIFEST_TOO_LARGE"):
+            self.unwrap_profile_native_evidence(profile, {"candidate": candidate, "evidence_manifest": oversized})
+
+    def test_server_read_evidence_grows_with_the_case(self):
+        """Many rules read by the server must not block the result: that manifest never travels in the Issue."""
+        sources = {f"supabase://saly.nucleo_regla_versiones/R-{i}@1": {"content": "x" * 1200} for i in range(60)}
+        packet, root = {}, Path(self.tmp.name)
+        self.attach_bound_evidence_manifest(root, packet, {"resolved_source_refs": sources})
+        stored = json.loads((root / packet["evidence_manifest_ref"]).read_text())
+        self.assertEqual(stored["resolved_source_refs"], sources)
 
     def test_valid_issue_payload(self):
         self.assertEqual(self.check(), ("EXEC-PROFILE-GATE2-EXAMPLE", "", None, None))

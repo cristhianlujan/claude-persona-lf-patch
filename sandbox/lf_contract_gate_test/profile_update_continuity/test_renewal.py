@@ -35,6 +35,9 @@ class Renewal(unittest.TestCase):
                 dict(path="profiles/test/SKILL.md", type="blob", mode="100644", sha="f"*40),
                 dict(path="profiles/test/manifest.json", type="blob", mode="100644", sha=sha),
                 dict(path="profiles/test/existing", type="blob", mode="100644", sha=sha)])
+        ran = patch.object(renewal, "canary", return_value={"status": "PASS", "note": "it's"})
+        ran.start()
+        self.addCleanup(ran.stop)
         self.data = {"branches/main": {"commit": {"sha": merge}},
                      "actions/runs/123": dict(conclusion="success", name="proof " + commit,
                                               path=".github/workflows/lf-profile-evolution-proof.yml")}
@@ -123,5 +126,10 @@ class Renewal(unittest.TestCase):
         self.assertEqual(self.resolve()["phase"], "WAIT_AUTHORITY")
         self.row.update(authorized=True, successor=True)
         self.assertIn("lf_profile_evidence_apply_", self.resolve()["train_request"]["migration_name"])
+        sql = self.resolve()["train_request"]["sql"]
+        self.assertLess(sql.index("lf_profile_renewal_canary_v1"), sql.index("lf_profile_renewal_emit_v1"))
+        self.assertIn("it''s", sql)
+        with self.assertRaisesRegex(ValueError, "canary"):
+            renewal.train_request(self.c, "EVIDENCE")
         self.row.update(reviews=2)
         self.assertNotIn("train_request", self.resolve())

@@ -39,6 +39,29 @@ def _safe_profile_path(profile_dir: Path, raw: object, *, code: str) -> Path:
     return resolved
 
 
+def _model_context_chars(repo_root: Path, profile_dir: Path, model_context: dict[str, Any]) -> tuple[int, int]:
+    """Characters the profile loads always, and in the worst case with every conditional source and section."""
+    sections: dict[str, int] = {}
+    current = None
+    for line in (profile_dir / "SKILL.md").read_text(encoding="utf-8").splitlines(keepends=True):
+        if line.startswith("## "):
+            current = line[3:].strip()
+        if current is not None:
+            sections[current] = sections.get(current, 0) + len(line)
+
+    def size(names: set[str], refs: set[str]) -> int:
+        files = [repo_root / ref for ref in refs if isinstance(ref, str) and not ref.endswith("/SKILL.md")]
+        return sum(sections.get(n, 0) for n in names) + sum(len(f.read_text(encoding="utf-8")) for f in files if f.is_file())
+
+    names = set(model_context["source_projection"]["include_sections"])
+    refs = set(model_context.get("required_source_refs") or [])
+    always = size(names, refs)
+    for rule in model_context.get("conditional_sections") or []:
+        names.update(rule["include_sections"])
+        refs.add(rule["when_source_ref"])
+    return always, size(names, refs)
+
+
 def _declares_callable(path: Path, callable_name: object) -> bool:
     """Read-only structural callable check. Never imports or executes target profile code."""
     if not path.is_file() or not isinstance(callable_name, str) or not callable_name:
@@ -319,7 +342,17 @@ def evaluate(repo_root: Path, profile_slug: str, seed: str | None = None, dynami
         and isinstance(projection.get("max_chars"), int)
         and projection.get("max_chars") >= 256
     )
-    set_dim("B11_MODEL_CONTEXT_TRANSPORT", mc, "PASS" if mc else "MODEL_CONTEXT_TRANSPORT_NOT_BOUND",
+    mc_code = "PASS" if mc else "MODEL_CONTEXT_TRANSPORT_NOT_BOUND"
+    if mc:
+        limit, standard = projection["max_chars"], baseline["model_context_max_chars"]
+        always, worst = _model_context_chars(repo_root, profile_dir, model_context)
+        if worst > standard:
+            mc, mc_code = False, f"MODEL_CONTEXT_TOO_LARGE:{worst}>{standard}"
+        elif always > limit:
+            mc, mc_code = False, f"MODEL_CONTEXT_ABOVE_OWN_LIMIT:{always}>{limit}"
+        elif limit > standard:
+            mc, mc_code = False, f"MODEL_CONTEXT_LIMIT_ABOVE_STANDARD:{limit}>{standard}"
+    set_dim("B11_MODEL_CONTEXT_TRANSPORT", mc, mc_code,
             model_context if mc else None, "BIND_MODEL_CONTEXT_TRANSPORT")
 
     partition = binding.get("execution_partition") if isinstance(binding, dict) else None

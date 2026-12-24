@@ -55,3 +55,9 @@ Antes del dictamen, comprobar en lf_decisiones_gov la decisión VIGENTE del due�
 El revisor independiente debe comprobar la aplicabilidad de la suite anterior, el resultado diferencial y el canario aislado sobre la revisión. Conservar referencias reales de cada prueba en evidence_refs. Solo si son conformes, incluir también las referencias de alcance `lf://renewal/{revision_sha256}/reuse/{qualification_id_anterior}`, `lf://renewal/{revision_sha256}/affected/pass/{proof_sha256}` y `lf://renewal/{revision_sha256}/canary/pass`. No acreditar un canario a partir de la mera existencia de una prueba local.
 
 La sesión propietaria llama a resume con train(request) que publica por la cola y espera su cierre. En modo conector nativo sin callback, tramitar la única train_request devuelta y reanudar automáticamente al cierre de cada pase. Orden obligatorio QUALIFICATION → EVIDENCE → FORMALIZATION. La lectura de cada fase decide la siguiente. Ante WAIT_REVIEW o WAIT_AUTHORITY recuperar solo el requisito ausente. Un cambio de suite requiere recalificar su alcance antes de reutilizar. No modificar ejecuciones anteriores.
+
+**Canario de la revisión publicada**
+
+`resume` ejecuta la suite adversarial que declara el propio perfil sobre el árbol exacto fusionado (`canary` en `scripts/lf_profile_renewal.py`) y añade su resultado a la petición de EVIDENCE. `private.lf_profile_renewal_canary_v1` lo registra por el transporte existente y el emisor lo lee. Sin canario aprobado no hay petición ni registro. La revisión puede ser del mismo contexto, declarada como tal.
+
+Antes de actualizar un perfil VIGENTE con formalización integral, tener la decisión del dueño para renovarlo: deja de ser elegible desde la fusión hasta FORMALIZATION.
