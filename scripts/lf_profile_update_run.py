@@ -160,6 +160,8 @@ SCHEMA = "LF_PROFILE_UPDATE_REQUEST_V1"
 LABEL = "lf-profile-update-governed"
 CALLER_WF = "lf-customer-profile-creator-governance-caller.yml"
 PROOF_WF = "lf-profile-evolution-proof.yml"
+PROFILE_LABEL, PROFILE_WF = "lf-profile-resume-governed", "lf-edge-deploy-credential-readback.yml"
+PARENT_RE = r"EXEC-PROFILE-GATE2-[A-Za-z0-9]{8,64}"
 REQUIRED_CHECKS = {"PASE", "ig-runtime-candidate-judge", "lf-independent-change-admission"}
 ZERO = "0" * 40
 JUDGE = "JUDGE-ACTUALIZACION-PERFIL-LF-v0.1"
@@ -241,14 +243,12 @@ def submit(gh, title, body, state_log, exact_native=False):
 
     def new_run():
         runs = [r for r in gh.api(f"actions/workflows/{wf}/runs?event=workflow_dispatch&per_page=20")["workflow_runs"] if r["id"] not in known]
-        if not exact_native:
-            return runs[0] if runs and runs[0]["status"] == "completed" else None
         for candidate in runs:
             if candidate.get("status") != "completed":
                 continue
             if body["action"] == "profile_evolution_proof":
-                title = "profile-evolution-proof {mode} {profile_slug} {base_sha} {candidate_sha}".format(**body)
-                if candidate.get("display_title") == title and candidate.get("head_branch") == "main":
+                title = " ".join(["profile-evolution-proof", *(str(body.get(k) or "") for k in ("mode", "profile_slug", "base_sha", "candidate_sha"))]).strip()
+                if candidate.get("display_title", "").strip() == title and candidate.get("head_branch") == "main":
                     return candidate
             elif body["action"] == "profile_update_record_batch":
                 if native_run_request_matches(gh, candidate["id"], body):
@@ -262,6 +262,56 @@ def submit(gh, title, body, state_log, exact_native=False):
     if exact_native and body["action"] == "profile_update_record_batch" and not verify_native_run(gh, r["id"], body):
         raise Stop(f"NATIVE_UPDATE_RECEIPT_NOT_VERIFIED:{r['id']}")
     return r["id"]
+
+
+def open_child(gh, parent, code, target_path, state_log, skill="PROFILE_UPDATE_APPLY"):
+    """Abre la operación como hija de una ejecución de perfil con autoridad; una misma madre sirve a varios perfiles."""
+    import re
+    if not parent and not gh.dry:
+        raise Blocked("BLOCKED_PARENT_EXECUTION_REQUIRED",
+                      "ACTUALIZACION_PERFIL_LF only opens as the child of a profile execution whose profile holds that authority.",
+                      [{"what": "an EJECUCION_PERFIL_LF still IN_PROGRESS", "where": "public.lf_profile_write_authority_v1 names the authorized profiles"}],
+                      "Start that profile through the Router and pass its id with --parent-execution. Several updates can share it.")
+    if parent and not re.fullmatch(PARENT_RE, parent):
+        raise Stop("PARENT_EXECUTION_ID_INVALID")
+    if gh.dry:
+        state_log.append(f"DRY_RUN would open {code} as a child of {parent or 'a profile execution (--parent-execution)'}")
+        return None
+    body = {"schema_version": "LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1", "execution_id": parent, "skill_code": skill,
+            "input": {"target_code": code, "target_path": target_path}}
+    title = f"{skill} {code} {parent[-8:]} {datetime.now(timezone.utc):%Y%m%d%H%M%S}"
+    issue = gh.api("issues", "POST", {"title": title, "body": json.dumps(body, separators=(",", ":"))})
+    gh.api(f"issues/{issue['number']}/labels", "POST", {"labels": [PROFILE_LABEL]})
+
+    def finished():
+        runs = gh.api(f"actions/workflows/{PROFILE_WF}/runs?event=issues&per_page=30")["workflow_runs"]
+        return next((r for r in runs if r["display_title"] == title and r["status"] == "completed" and r["conclusion"] != "skipped"), None)
+    done = gh.wait(finished, f"child opening for issue {issue['number']}", timeout=600)
+    for job in gh.api(f"actions/runs/{done['id']}/jobs")["jobs"]:
+        if job["conclusion"] == "skipped":
+            continue
+        reply = child_reply(run(["gh", "api", f"repos/{gh.repo}/actions/jobs/{job['id']}/logs"]), parent, skill)
+        if reply:
+            child = (reply.get("result") or {}).get("child_execution_id")
+            if reply.get("outcome") != "SKILL_INVOKED" or not child:
+                raise Stop(f"CHILD_UPDATE_NOT_OPENED:{reply.get('code')}:{str(reply.get('detail'))[:300]}:run={done['id']}")
+            return child
+    raise Stop(f"CHILD_UPDATE_RECEIPT_MISSING:run={done['id']}")
+
+
+def child_reply(log, parent, skill="PROFILE_UPDATE_APPLY"):
+    """La última respuesta de esa ejecución: el registro también trae las pruebas del propio flujo."""
+    found = None
+    for line in log.splitlines():
+        at = line.find('{"phase": "PROFILE_SKILL_INVOKE"')
+        if at >= 0:
+            try:
+                value = json.JSONDecoder().raw_decode(line[at:])[0]
+            except ValueError:
+                continue
+            if value.get("execution_id") == parent and value.get("skill_code") == skill:
+                found = value
+    return found
 
 
 def steps_batch(execution_id, steps):
@@ -288,10 +338,12 @@ def measured_patch_request(code, slug, candidate, files):
     return {"mode": "MEASURED_PATCH_V1", "patch_sha256": hashlib.sha256(identity.encode()).hexdigest()}
 
 
-def build_pre_steps(slug, code, main, measure_run, proof, files, unmet, measured_patch=None):
+def build_pre_steps(slug, code, main, measure_run, proof, files, unmet, measured_patch=None, bound=None):
     ref = f"actions:profile-evolution-proof:{measure_run}"
     keep = {k: proof[k] for k in ("score", "schema", "decision", "required", "profile_slug", "proof_sha256", "blocking_codes", "failed_dimensions") if k in proof}
     keep["update_basis"] = proof.get("update_basis")
+    bound = bound or main
+    moved = bound != main
     return [
         {"step_id": "router", "evidence_ref": "router:ACT-0001:PROFILE_UPDATE", "evidence_payload": {"action": "PROFILE_UPDATE", "router_read": True, "operation_code": "ACTUALIZACION_PERFIL_LF", **OK}},
         {"step_id": "profile_resolve", "evidence_ref": f"catalog:{code}", "evidence_payload": {"repo_path": f"profiles/{slug}/SKILL.md", "profile_slug": slug, "codigo_activo": code, "exact_profile_resolved": True, **OK}},
@@ -300,7 +352,7 @@ def build_pre_steps(slug, code, main, measure_run, proof, files, unmet, measured
         {"step_id": "evolution_decision", "evidence_ref": ref, "evidence_payload": {"decision": "UPDATE", "evolution_mode": "PATCH", "profile_slug": slug, "source_head_sha": main, "mini_judge_code": "JUDGE-PE10-V02-EVOLUTION-DECISION", "assertions_checked": ["verified_assessment", "clean_method_selection", "typed_decision_mode", "frozen_route_consistency"], "hard_fails_checked": [], "github_write_permitted": False, "decision_evidence_ref": ref, **OK}},
         {"step_id": "change_scope", "evidence_ref": ref, "evidence_payload": {"measured_worker": measured_patch["mode"], **OK} if measured_patch else {"defect": f"{len(unmet)} trusted operational checks unmet: " + ", ".join(unmet)[:600], "root_cause": "Derived from the unmet operational checks of the measurer; see candidate diff.", "minimal_patch_scope": [f"profiles/{slug}/** (candidate authored in the native chat)"], "preserved_constraints": ["profile identity and runtime state unchanged", "S26 structural score must not regress", "no promotion or runtime activation"], **OK}},
         {"step_id": "regression_plan", "evidence_ref": ref, "evidence_payload": {"measured_worker": measured_patch["mode"], **OK} if measured_patch else {"holdout": "Compare proof on the exact candidate commit: S26 with no regressed dimension plus operational coverage bound to the exact profile trees.", "negative_cases": ["a bound operational check that passed on base must still pass on candidate"], "positive_cases": [f"unmet checks become met: {', '.join(unmet)[:400]}"], "adversarial_cases": ["compare proof must show no regressed S26 dimension and no regressed operational check"], **OK}},
-        {"step_id": "pre_write_execution_binding_gate", "evidence_ref": f"git:{main}", "evidence_payload": {"write_plan": f"Single commit descending from bound revision {main[:8]}; only files under profiles/{slug}.", "target_code": code, "target_path": f"profiles/{slug}/SKILL.md", "bound_revision": {"revision_sha": main}, "rebind_performed": False, "reread_performed": False, "execution_bound_to_target_before_change": True, "pre_write_gate_passed": True, "baseline_revision_observed": main, **OK}},
+        {"step_id": "pre_write_execution_binding_gate", "evidence_ref": f"git:{bound}", "evidence_payload": {"write_plan": f"Single commit descending from bound revision {bound[:8]}; only files under profiles/{slug}.", "target_code": code, "target_path": f"profiles/{slug}/SKILL.md", "bound_revision": {"revision_sha": bound}, "rebind_performed": moved, "reread_performed": moved, **({"rebound_from_revision": main} if moved else {}), "execution_bound_to_target_before_change": True, "pre_write_gate_passed": True, "baseline_revision_observed": main, **OK}},
     ]
 
 
@@ -327,6 +379,26 @@ def build_close_steps(slug, merge, commit, compare_run, manifest_sha, entry_sha,
             **({"control_matrix_report": matrix_receipt} if matrix_receipt else {}),
             "next_gate": "governed renewal and runtime transition (not executed)", "mini_judge_code": JUDGE, **OK}},
     ]
+
+
+def current_anchor(slug, base):
+    """main avanza mientras se mide. Si el perfil sigue igual, la misma ejecución continúa sobre el main vigente."""
+    run(["git", "fetch", "-q", "origin", "main"])
+    main = run(["git", "rev-parse", "origin/main"])
+    if main != base and len({run(["git", "rev-parse", f"{ref}:profiles/{slug}"]) for ref in (base, main)}) != 1:
+        raise Stop(f"PROFILE_CHANGED_IN_MAIN_SINCE_EXECUTION_ANCHOR:{base[:8]}->{main[:8]}:open a new execution")
+    return main
+
+
+def pack_identity(slug, tree, read):
+    """Identidad del paquete: el manifiesto o, en los paquetes anteriores que no lo tienen, la que declara su SKILL.md."""
+    path = f"profiles/{slug}/manifest.json"
+    if path in tree:
+        return json.loads(read(path))
+    found = re.search(r"^Profile Pack ID:\s*(\S+)", read(f"profiles/{slug}/SKILL.md"), re.M)
+    if not found:
+        raise Stop("PROFILE_PACK_ID_UNDECLARED")
+    return {"profile_pack_id": found.group(1)}
 
 
 def continuity_readback(slug, base, candidate, merge):
@@ -1000,7 +1072,8 @@ def native_run_log(gh, rid, successful=False):
             or (successful and info.get("conclusion") != "success")
             or not str(info.get("path", "")).split("@")[0].endswith("/" + CALLER_WF)):
         return None
-    return run(["gh", "run", "view", str(rid), "--repo", gh.repo, "--log"])
+    return "\n".join(run(["gh", "api", f"repos/{gh.repo}/actions/jobs/{job['id']}/logs"])
+                     for job in gh.api(f"actions/runs/{rid}/jobs")["jobs"] if job["conclusion"] != "skipped")
 
 
 def native_run_request_matches(gh, rid, body):
@@ -1080,6 +1153,7 @@ def main(argv=None):
     ap.add_argument("--state", required=True)
     ap.add_argument("--repo", default="cristhianlujan/claude-persona-lf-patch")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--parent-execution", help="EJECUCION_PERFIL_LF en curso de un perfil con autoridad ACTUALIZACION_PERFIL_LF; varias actualizaciones pueden compartirla")
     ap.add_argument("--native-plan", help="Actual native evidence for an existing Router/Skill Invoker child; mode-specific, no new execution")
     a = ap.parse_args(argv)
     slug, code, dry = a.slug, a.target_code, a.dry_run
@@ -1158,17 +1232,13 @@ def main(argv=None):
 
         # 1. open the governed execution, then measure after it exists (the proof must be newer than the execution)
         if "execution_id" not in st:
-            init = {"schema_version": SCHEMA, "action": "profile_update_init", "target_code": code, "target_path": target_path, "research_baseline_mode": "NOT_REQUIRED", "research_baseline_contract": None}
-            rid = submit(gh, f"Governed profile update request: {code} @ {main_sha[:8]}", init, log)
-            if rid:
-                msg = gh.annotation(rid, "LF_PROFILE_UPDATE_EXECUTION")
-                if not msg:
-                    raise Stop("EXECUTION_ID_ANNOTATION_MISSING")
-                st.update(execution_id=msg, anchor=main_sha)
+            child = open_child(gh, a.parent_execution, code, target_path, log)
+            if child:
+                st.update(execution_id=child, parent_execution_id=a.parent_execution, anchor=main_sha)
                 save()
         execution_id = st.get("execution_id", "EXEC-DRY-RUN-0000")
         base = st.get("anchor", main_sha)
-        if not dry and main_sha != base and "branch" not in st:
+        if native and not dry and main_sha != base and "branch" not in st:
             raise Stop(f"MAIN_ADVANCED_SINCE_EXECUTION_ANCHOR:{base[:8]}->{main_sha[:8]}:open a new execution")
 
         # 2. measure (server-side, trusted) and require an update to be justified
@@ -1197,9 +1267,12 @@ def main(argv=None):
         if "pre_steps" not in st:
             baseline_files = tree_files(base, slug)
             patch = measured_patch_request(code, slug, cand, baseline_files) if not dry else None
-            steps = build_pre_steps(slug, code, base, st.get("measure_run", "0"), proof, baseline_files, unmet, patch)
+            bound = base if dry else current_anchor(slug, base)
+            steps = build_pre_steps(slug, code, base, st.get("measure_run", "0"), proof, baseline_files, unmet, patch, bound)
             if submit(gh, f"Record update steps {slug} (router..pre_write) {execution_id[-8:]}", steps_batch(execution_id, steps), log) or dry:
                 st["pre_steps"] = True
+                if bound != base:
+                    base = st["anchor"] = bound
                 save()
 
         # 4. apply the candidate on a branch from the exact anchor, push, record write and read-back
@@ -1325,8 +1398,8 @@ def main(argv=None):
             save()
             if st["continuity_readback"]["failures"]:
                 raise Stop(",".join(st["continuity_readback"]["failures"]))
-            manifest = json.loads(run(["git", "show", f"{merge}:profiles/{slug}/manifest.json"]))
             tree = {f["path"]: f["blob_sha"] for f in tree_files(merge, slug)}
+            manifest = pack_identity(slug, tree, lambda path: run(["git", "show", f"{merge}:{path}"]))
             cs = build_close_steps(slug, merge, commit, st["compare_run"], tree.get(f"profiles/{slug}/manifest.json"), tree.get(f"profiles/{slug}/SKILL.md"), manifest.get("profile_pack_id"), manifest.get("runtime", "NO_HABILITADO"), st.get("matrix_receipt"), st.get("pr"))
             if native:
                 rid = submit_native_batch(gh, execution_id,

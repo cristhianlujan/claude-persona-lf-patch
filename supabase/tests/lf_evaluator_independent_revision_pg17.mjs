@@ -865,6 +865,8 @@ export async function run(pgliteDist, fixturePath) {
       WHERE a.component_type='FACT_PRODUCER' AND a.component_code='ci_wait_age_seconds'
         AND a.consumer_scope='MODULO.D06' AND private.lf_component_activation_current_v1(a.activation_id)
         AND e.manifest#>>'{lf_component_activation_readback_v1,activation_id}'=a.activation_id::text`),1);
+    const {runRequiredSkillQualification}=await import("./lf_required_skill_qualification_pg17.mjs");
+    await runRequiredSkillQualification({db,query,value,train,migrationsDir});
     console.log("LF_COMPONENT_QUALIFICATION_CASES_V1=" + JSON.stringify(componentEvidence));
     return `PASS PG17 — autoridad exacta por acción y revisión, triggers reales de recibos y ciclo de vida, revocación gobernada con retorno a la revisión calificada del Creator salvo que esté revocada, rollback gobernado a V3, equivalencia V3 estructural y funcional (13 casos vivos idénticos; ${reproduced.length}/13 reproducen el resultado vivo con el fixture), registro genérico con despacho estático, cobertura de casos, sin funciones J18, consumidores intactos (handoff en PR2), continuidad ante deriva, incompatibilidad, mecanismos compartidos sin regresión y controles de alcance`;
   } finally {

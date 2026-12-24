@@ -12,6 +12,15 @@ Router → Supabase `public.v_lf_fuente_operativa` → Active governing asset �
 
 If two live authorities disagree, or a required destination/contract cannot be resolved, block and report the conflict. Never choose a structural identifier or requirement because it matches the observed repository state or a translated handoff.
 
+## Build and repair with the common engine
+
+Never assemble a pack by hand and never repair a shared gap one profile at a time.
+
+- **Creation:** write one definition and run `python3 scripts/lf_profile_pack.py create <definition.json> --out <dir>`. The engine reports every missing decision at once and builds the full pack, measured with the same standard as the Updater. Use that folder as the candidate of the governed creation.
+- **Update that applies to every profile:** run `python3 scripts/lf_profile_pack.py fleet --out <dir>`. It walks all profiles, prepares the shared repair and states what each one still needs. The definition of what a profile decides stays with its responsible producer.
+
+Shared parts live in `kit/`. Guide: `docs/harness/consumo/motor_de_perfiles.md`.
+
 ## Inputs
 
 - Requested profile purpose.
@@ -292,6 +301,9 @@ Before deriving coverage, construct the following obligations from the requested
 - **Recoverable lifecycle.** When interruption, retry or uncertain outcomes are possible, construct a state/transition model: durable work identity, correlation/idempotency key, states, ownership, authorized transitions, guards, retry/resume behavior, completion and unresolved outcomes. Recover the existing identity and current authoritative state before creating or acting. Specify invariants and a reconciliation route for uncertain effects instead of guessing or blindly repeating them.
 - **Exclusive handoff.** When work can move between owners or execution modes, specify the authorized transfer condition, single effective owner, invalidation of previous authority, duplicate/late events, overlapping resume/transfer, and recovery in either lane. Derive precedence and atomicity requirements from source authority; if unresolved, offer bounded alternatives or return for authority. Do not prescribe an implementation technology or claim actual concurrency safety from a design or simulation.
 - **Valid upstream (GOV-026).** When the generated profile depends on an upstream result, construct the receiver contract using exact source identity/revision, expected output type, current applicable validator/review receipt and permitted state. Missing, stale or incompatible authority/evidence routes to repair or authority; existence of a reference is not proof of validity.
+- **Business context and subjects that do not exist yet.** Every generated profile consumes the `business_context` delivered at `context_admission` instead of asking for what it already carries. An absent object is a subject to define, not a missing input: propose it from the business purpose and label each statement as HECHO, PROPUESTA, HIPOTESIS or DECISION_PENDIENTE. Reviewing, changing or validating does require the current object; request it, never rebuild it from memory. Stop only when the missing fact changes the meaning of the business, money, eligibility or permissions, and then ask with one concrete example.
+- **Module ownership.** Read `business_context.module_map`. Before proposing data, a screen, a process or a service, resolve the module that owns it and the contracts it exchanges, from the current card and version. One datum has one owning module; anything else shares it through a contract. When the module is in `pending`, propose its card (see `docs/harness/consumo/modulos_como_datos.md`). The proposing profile never approves its own card.
+- **One method, each business with its own content.** Resolve business, modules, rules and parameters at run time. Do not hard-code LF, SALY or a module name into instructions, schemas or validators, and do not copy the content of one business into another. Exercise at least one case per enabled business and one with an undefined subject. Correct a shared failure in the shared source, not with an exception inside one profile.
 - **Materialize and exercise.** Carry applicable invariants into the generated SKILL, contract, schema, examples, fixtures and runnable evals. Freeze specific oracles before output generation; cover nominal completion, invalid input, interruption, duplicate completion, stale ownership, competing event orderings, ambiguous effects and stale upstream evidence when applicable. Preserve actual observations and run references; distinguish a local reference-model exercise from execution of the generated profile. On failure repair the generating artifact, rebind the candidate and exercise the same oracles. Keep the original failing evidence.
 
 ### Construct coherent contracts and interoperable handoffs

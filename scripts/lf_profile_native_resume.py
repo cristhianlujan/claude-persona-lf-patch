@@ -305,7 +305,7 @@ def governed_request():
         raise ValueError("PROFILE_GOVERNED_ISSUE_TRIGGER_INVALID")
 
     raw = issue.get("body")
-    if not isinstance(raw, str) or len(raw) > 60000:
+    if not isinstance(raw, str) or len(raw) > 65536:  # GitHub's own Issue body maximum
         raise ValueError("PROFILE_GOVERNED_ISSUE_REQUEST_BODY_INVALID")
     data = parse_issue_body(raw)
     # SALY P5 is not an operation of the profile Issue transport.
@@ -427,7 +427,7 @@ def governed_request():
         else:
             report.check("envelope", fields - {"catalogo"} == {"schema_version","op","regla","expected_version","expected_hash","payload"},
                          "NUCLEO_REQUEST_SCHEMA_INVALID", "Corregir campos del Issue.")
-            report.check("operation", data.get("op") in ("proponer","promover","deprecar","juzgar"), "NUCLEO_REQUEST_OP_INVALID", "Usar la puerta autorizada.")
+            report.check("operation", data.get("op") in ("proponer","promover","deprecar","juzgar","modulo_proponer","modulo_aprobar"), "NUCLEO_REQUEST_OP_INVALID", "Usar la puerta autorizada.")
             report.check("rule", isinstance(data.get("regla"),str) and bool(re.fullmatch(r"[A-Z][A-Z0-9_-]{1,159}",data["regla"])), "NUCLEO_REQUEST_RULE_INVALID", "Indicar código de regla.")
             version = data.get("expected_version")
             report.check("version", type(version) is int and 0 <= version <= 999999999, "NUCLEO_REQUEST_VERSION_INVALID", "Indicar revisión vigente.")
@@ -1518,8 +1518,8 @@ def attach_bound_evidence_manifest(repo_root, packet, evidence_manifest):
     if evidence_manifest is None:
         return
     encoded = json.dumps(evidence_manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    if len(encoded) > 24000:
-        raise ValueError("PROFILE_NATIVE_EVIDENCE_MANIFEST_TOO_LARGE")
+    # A manifest supplied in the Issue is bounded in unwrap_profile_native_evidence. The one built
+    # here holds the sources the server read, stays on this runner and grows with the case.
     manifest_path = repo_root / "profile-native-evidence-manifest.json"
     manifest_path.write_bytes(encoded)
     packet["evidence_manifest_ref"] = manifest_path.relative_to(repo_root).as_posix()
@@ -1894,8 +1894,8 @@ def complete_native_profile_semantic_and_report(execution_id, source, semantic_r
     if code != 200:
         print(json.dumps({
             "phase":"SEMANTIC_OR_REPORT_RECORD","status":code,
-            "code":closed.get("code"),
-        }))
+            "code":closed.get("code"),"details":(closed.get("result") or {}).get("details"),
+        }, ensure_ascii=False))
         return 1
     print(json.dumps({
         "execution_id": execution_id,

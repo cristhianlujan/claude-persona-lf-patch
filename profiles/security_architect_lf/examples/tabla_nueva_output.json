@@ -157,11 +157,11 @@
   ],
   "handoffs": [
     {
-      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "to": "PROGRAMMING_ANALYSIS",
       "needs": "Identificar dónde se valida la empresa y qué servicio usa la tabla."
     },
     {
-      "to": "PERFIL-DATA-ARCHITECT-LF",
+      "to": "DATA_ANALYSIS",
       "needs": "Aportar permisos efectivos y separación de filas al hallazgo F1. No abrir otro."
     }
   ]

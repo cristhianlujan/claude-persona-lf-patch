@@ -1,6 +1,8 @@
+import json
 import runpy
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 M = runpy.run_path(str(ROOT / "scripts" / "lf_profile_update_run.py"), run_name="runner_test")
@@ -121,6 +123,90 @@ class PreflightTest(unittest.TestCase):
         b = M["Blocked"]("X", "why", [{"what": "w"}], "how")
         self.assertEqual(set(b.detail), {"status", "code", "why", "missing", "how"})
         self.assertEqual(b.detail["status"], "BLOCKED")
+
+
+PARENT = "EXEC-PROFILE-GATE2-PADRE0001"
+
+
+class FakeGh:
+    """GitHub inventado: guarda lo enviado y devuelve una corrida terminada con su registro."""
+    repo, dry = REPO, False
+
+    def __init__(self):
+        self.sent = []
+
+    def api(self, path, method="GET", body=None):
+        if method == "POST":
+            self.sent.append((path, body))
+            return {"number": 7}
+        if path.endswith("/jobs"):
+            return {"jobs": [{"id": 1, "conclusion": "skipped"}, {"id": 2, "conclusion": "success"}]}
+        return {"workflow_runs": [{"id": 9, "display_title": "otro pedido", "status": "completed", "conclusion": "success"},
+                                  {"id": 8, "display_title": self.sent[0][1]["title"], "status": "completed", "conclusion": "success"}]}
+
+    def wait(self, fn, what, timeout=0, every=0):
+        return fn()
+
+
+class ChildOpening(unittest.TestCase):
+    """La actualización nace como hija de una ejecución de perfil con autoridad."""
+
+    def reply(self, parent=PARENT, child="EXEC-SKILL-HIJO00000001", outcome="SKILL_INVOKED"):
+        return "2026-01-01T00:00:00Z " + json.dumps({"phase": "PROFILE_SKILL_INVOKE", "outcome": outcome, "code": "CODIGO", "detail": None,
+                "skill_code": "PROFILE_UPDATE_APPLY", "execution_id": parent, "result": {"child_execution_id": child}})
+
+    def open(self, log):
+        gh = FakeGh()
+        with patch.dict(M["open_child"].__globals__, {"run": lambda cmd: log}):
+            return gh, M["open_child"](gh, PARENT, "PERFIL-X", "profiles/x/SKILL.md", [])
+
+    def test_the_child_of_that_parent_is_returned(self):
+        gh, child = self.open(self.reply(parent="EXEC-PROFILE-GATE2-DEPRUEBA1", child="EXEC-SKILL-OTRO") + "\n" + self.reply())
+        self.assertEqual(child, "EXEC-SKILL-HIJO00000001")
+        self.assertEqual(json.loads(gh.sent[0][1]["body"])["execution_id"], PARENT)
+
+    def test_a_rejection_or_a_missing_receipt_stops(self):
+        for log in (self.reply(outcome="BLOCKED"), self.reply(child=None), self.reply(parent="EXEC-PROFILE-GATE2-DEPRUEBA1"), ""):
+            with self.subTest(log[:80]), self.assertRaises(M["Stop"]):
+                self.open(log)
+
+    def test_without_a_parent_it_says_what_is_missing_and_opens_nothing(self):
+        gh = FakeGh()
+        with self.assertRaises(M["Blocked"]) as caught:
+            M["open_child"](gh, None, "PERFIL-X", "profiles/x/SKILL.md", [])
+        self.assertEqual((caught.exception.detail["code"], gh.sent), ("BLOCKED_PARENT_EXECUTION_REQUIRED", []))
+
+
+class ConcurrentAndOlderPacks(unittest.TestCase):
+    def test_each_request_waits_for_its_own_run(self):
+        """Dos actualizaciones a la vez: cada una sigue su corrida, no la más nueva."""
+        body = {"execution_id": "EXEC-SKILL-AAAA", "steps": [{"step_id": "close"}]}
+        other = {"execution_id": "EXEC-SKILL-BBBB", "steps": [{"step_id": "close"}]}
+
+        def log(value):
+            return f"EXECUTION_ID: {value['execution_id']}\nSTEPS_JSON: {json.dumps(value['steps'])}"
+        self.assertTrue(M["native_batch_request_matches"](log(body), body))
+        self.assertFalse(M["native_batch_request_matches"](log(other), body))
+
+    def test_a_pack_without_manifest_keeps_its_declared_identity(self):
+        read = {"profiles/x/SKILL.md": "# X\n\nProfile Pack ID: X_PACK_001  \n", "profiles/y/manifest.json": '{"profile_pack_id": "Y", "runtime": "NO_HABILITADO"}'}.__getitem__
+        self.assertEqual(M["pack_identity"]("x", {}, read)["profile_pack_id"], "X_PACK_001")
+        self.assertEqual(M["pack_identity"]("y", {"profiles/y/manifest.json": "sha"}, read)["profile_pack_id"], "Y")
+        with self.assertRaises(M["Stop"]):
+            M["pack_identity"]("z", {}, lambda path: "# Z")
+
+    def test_main_moving_rebinds_the_same_execution_only_if_the_profile_is_unchanged(self):
+        def git(trees):
+            return lambda cmd: "" if cmd[1] == "fetch" else B if cmd[2] == "origin/main" else trees[cmd[2].split(":")[0]]
+        scope = M["current_anchor"].__globals__
+        with patch.dict(scope, run=git({A: "t1", B: "t1"})):
+            self.assertEqual(M["current_anchor"]("p_x", A), B)
+        with patch.dict(scope, run=git({A: "t1", B: "t2"})), self.assertRaises(M["Stop"]):
+            M["current_anchor"]("p_x", A)
+        gate = M["build_pre_steps"]("p_x", "PERFIL-X", A, "1", PROOF, [], ["c"], None, B)[-1]["evidence_payload"]
+        self.assertEqual((gate["bound_revision"]["revision_sha"], gate["rebound_from_revision"], gate["rebind_performed"], gate["reread_performed"]), (B, A, True, True))
+        same = M["build_pre_steps"]("p_x", "PERFIL-X", A, "1", PROOF, [], ["c"])[-1]["evidence_payload"]
+        self.assertEqual((same["bound_revision"]["revision_sha"], same["rebind_performed"], "rebound_from_revision" in same), (A, False, False))
 
 
 if __name__ == "__main__":

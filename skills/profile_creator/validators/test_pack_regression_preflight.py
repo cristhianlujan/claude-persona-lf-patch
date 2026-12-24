@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from validate_candidate_depth import pack_regression_preflight  # noqa: E402
 from validate_candidate_depth import step180_review_batches  # noqa: E402
+from validate_candidate_depth import PLACEHOLDER_PATTERN  # noqa: E402
 from unittest.mock import patch
 
 
@@ -422,6 +423,16 @@ class ExampleQualityRegression(unittest.TestCase):
     def test_legacy_without_declaration(self):
         self.matrix.pop('example_quality')
         self.assertEqual(self.result(), [])
+
+
+
+class PlaceholderText(unittest.TestCase):
+    def test_spanish_words_are_not_placeholders(self):
+        self.assertIsNone(PLACEHOLDER_PATTERN.search('Todo cambio sigue el mismo método'))
+
+    def test_pending_marks_are_rejected(self):
+        for text in ('TODO: completar', 'tbd', 'Placeholder', 'lorem ipsum'):
+            self.assertIsNotNone(PLACEHOLDER_PATTERN.search(text), text)
 
 
 if __name__ == "__main__":

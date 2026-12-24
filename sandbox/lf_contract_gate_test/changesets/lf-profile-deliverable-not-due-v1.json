@@ -1,0 +1,13 @@
+{
+  "solution_ref": "lf-profile-deliverable-not-due-v1",
+  "paths": {
+    "docs/harness/PLAN_MAESTRO.md": "DOCUMENTATION",
+    "docs/harness/consumo/calidad_profesional.md": "DOCUMENTATION",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-deliverable-not-due-v1.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/nucleo_ci/deliverable_not_due_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "scripts/lf_profile_native_resume.py": "SERVICE_RUNTIME",
+    "supabase/migrations/20261223180000_lf_profile_deliverable_not_due_v1.sql": "MIGRATION"
+  }
+}

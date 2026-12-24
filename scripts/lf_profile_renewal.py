@@ -2,6 +2,15 @@
 import hashlib
 import json
 import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+from io import BytesIO
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SUITE = "skills/profile_creator/validators/s26_adversarial_suite.py"
 
 
 def identity(value):
@@ -18,6 +27,23 @@ def checkpoint(profile, slug, state):
                 proof=state["compare"].get("proof_sha256"),
                 updated_paths=read["changed_paths"],
                 next_action="READ_LIVE_FORMALIZATION", status="PENDING_READBACK")
+
+
+def canary(cursor, root=ROOT):
+    """Run the profile's own adversarial suite on the exact merged tree, never on the working copy."""
+    folder = "profiles/" + cursor["slug"]
+    git = lambda *a: subprocess.run(["git", "-C", str(root), *a], check=True, capture_output=True).stdout
+    if git("rev-parse", cursor["merge"] + ":" + folder).decode().strip() != cursor["tree"]:
+        raise ValueError("Recover the merged tree before its canary")
+    with tempfile.TemporaryDirectory() as tmp:
+        with tarfile.open(fileobj=BytesIO(git("archive", cursor["merge"], folder))) as tar:
+            tar.extractall(tmp, filter="data")
+        done = subprocess.run([sys.executable, "-B", str(root / SUITE), str(Path(tmp) / folder), cursor["merge"]],
+                              check=True, capture_output=True, text=True)
+    result = json.loads(done.stdout)
+    if result.get("status") != "PASS" or not result.get("controls"):
+        raise ValueError(["The merged revision did not pass its canary", *result.get("blocking_codes", [])])
+    return {**result, "merge_sha": cursor["merge"], "tree_sha": cursor["tree"]}
 
 
 def readback_sql(cursor, mode):
@@ -206,7 +232,7 @@ def resume(cursor, query, github, mode, adapter=None, *, train=None):
                 return result
             if result["phase"] != phase:
                 continue
-            request = train_request(cursor, phase)
+            request = train_request(cursor, phase, canary(cursor) if phase == "EVIDENCE" else None)
             if train is None:
                 return {**result, "train_request": request}
             train(request)  # owning session waits for terminal Merge Train
@@ -220,7 +246,7 @@ def resume(cursor, query, github, mode, adapter=None, *, train=None):
     return {**latest, "continuity_result": outcome}
 
 
-def train_request(cursor, phase="FORMALIZATION"):
+def train_request(cursor, phase="FORMALIZATION", evidence=None):
     """Generate only the fixed Train call. No flags, verdict or credentials accepted."""
     code, update, tree = (cursor[k] for k in ("profile", "execution", "tree"))
     if not (all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v)
@@ -228,6 +254,12 @@ def train_request(cursor, phase="FORMALIZATION"):
         raise ValueError("Recover the exact profile, execution and tree")
     if phase not in ("QUALIFICATION", "EVIDENCE", "FORMALIZATION"):
         raise ValueError("Resolve the next governed phase")
+    record = ""
+    if phase == "EVIDENCE":
+        if not evidence:
+            raise ValueError("Run the canary of the merged revision first")
+        data = json.dumps(evidence, sort_keys=True, ensure_ascii=True, allow_nan=False).replace("'", "''")
+        record = f" PERFORM private.lf_profile_renewal_canary_v1('{code}','{update}','{tree}',tr,'{data}'::jsonb);\n"
     name = "lf_profile_" + phase.lower() + "_apply_" + identity([code, update, tree])[:24]
     call = (f"private.lf_profile_renewal_issue_v1('{code}','{update}','{tree}',tr)"
             if phase == "FORMALIZATION" else
@@ -240,7 +272,7 @@ BEGIN
  SELECT execution_id INTO STRICT tr FROM public.lf_operation_execution
  WHERE target_code ~ '^[0-9]{{14}}_{name}$' AND status='IN_PROGRESS'
  AND private.lf_profile_support_train_v1(execution_id,'{phase}');
- result:={call};
+{record} result:={call};
  IF coalesce(result->>'status','') NOT IN ({accepted})
  THEN RAISE EXCEPTION 'PROFILE_RENEWAL_PENDING:%',result->'actions'
    USING HINT='Complete only the listed evidence and resume the same update.'; END IF;

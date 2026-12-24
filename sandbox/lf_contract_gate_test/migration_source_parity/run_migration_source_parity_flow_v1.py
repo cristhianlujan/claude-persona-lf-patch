@@ -18,6 +18,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -135,24 +136,31 @@ def _pg_env() -> dict[str, str]:
 
 
 def _psql(sql: str, *, env: dict[str, str]) -> str:
-    proc = subprocess.run(
-        [
-            "docker", "run", "--rm",
-            "-e", "PGHOST", "-e", "PGPORT", "-e", "PGUSER",
-            "-e", "PGPASSWORD", "-e", "PGDATABASE", "-e", "PGSSLMODE",
-            POSTGRES_IMAGE,
-            "psql", "-X", "-v", "ON_ERROR_STOP=1", "--csv", "-t", "-c", sql,
-        ],
-        cwd=ROOT,
-        env=env,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-        timeout=180,
-    )
+    for wait in (5, 15, None):
+        proc = subprocess.run(
+            [
+                "docker", "run", "--rm",
+                "-e", "PGHOST", "-e", "PGPORT", "-e", "PGUSER",
+                "-e", "PGPASSWORD", "-e", "PGDATABASE", "-e", "PGSSLMODE",
+                POSTGRES_IMAGE,
+                "psql", "-X", "-v", "ON_ERROR_STOP=1", "--csv", "-t", "-c", sql,
+            ],
+            cwd=ROOT,
+            env=env,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+            timeout=180,
+        )
+        # 125: Docker no llegó a iniciar el contenedor, así que la consulta no se hizo.
+        # Un error de la consulta trae otro código y no se repite.
+        if proc.returncode != 125 or wait is None:
+            break
+        time.sleep(wait)
     if proc.returncode != 0:
-        detail = proc.stderr.strip().splitlines()[-1] if proc.stderr.strip() else f"rc={proc.returncode}"
+        lines = [line for line in proc.stderr.strip().splitlines() if "docker run --help" not in line and line.strip()]
+        detail = lines[-1] if lines else f"rc={proc.returncode}"
         raise RuntimeError(f"FAIL_LF_MIGRATION_PARITY_DB_QUERY:{detail}")
     return proc.stdout
 

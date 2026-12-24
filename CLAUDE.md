@@ -4,6 +4,7 @@
 
 - [Continuity and CLAIM rules](#adaptive-harness-continuity-and-claim) for live work, native CLAIM and closure.
 - [Router and profile execution](#router-act-0001--operation-specific-entry-precedence-mandatory) for profile entry and continuation.
+- [Correr un perfil, ficha corta](docs/harness/consumo/correr_un_perfil.md): envíos, consultas y guía de cada pieza. Orienta; las reglas de este archivo prevalecen.
 - [Antes de construir en el Harness](#antes-de-construir-en-el-harness): estándar, herramienta común de validación, mapa A–O y PR en espera.
 - [Harness modular configuration](#harness-modular-configuration) and [Merge Train](#one-merge-path-to-main-the-train-queue) for materialization and publication.
 
@@ -316,7 +317,7 @@ When the user says "actualiza el perfil X" (or equivalent), the Router (ACT-0001
 
 1. Read the profile and its failing evidence. Measure first if needed: `python3 scripts/lf_profile_update_run.py ... --dry-run` validates every request offline and writes nothing.
 2. Author the candidate as a full profile directory in a scratch folder, in this chat (zero-cost: the native chat is the model).
-3. Run `python3 scripts/lf_profile_update_run.py --slug <slug> --target-code <PERFIL-CODE> --candidate-dir <dir> --state <file>`. It opens the execution, measures, records the steps, pushes the branch, runs the compare proof on the exact commit, passes the Merge Train, reads back from `main` and closes. It stops with a stable code if an update is not justified, `main` moved, or a check fails; rerunning resumes from the state file. When it prints `status: BLOCKED`, nothing was opened or written: read `why`, `missing` (what, exact path, the tree hash to bind) and `how`, supply exactly that, and rerun.
+3. Run `python3 scripts/lf_profile_update_run.py --slug <slug> --target-code <PERFIL-CODE> --candidate-dir <dir> --state <file> --parent-execution <EXEC-PROFILE-GATE2-…>`. The parent is an `EJECUCION_PERFIL_LF` still in progress whose profile holds `ACTUALIZACION_PERFIL_LF` authority; several updates can share it. It opens the execution as its child, measures, records the steps, pushes the branch, runs the compare proof on the exact commit, passes the Merge Train, reads back from `main` and closes. It stops with a stable code if an update is not justified, `main` moved, or a check fails; rerunning resumes from the state file. When it prints `status: BLOCKED`, nothing was opened or written: read `why`, `missing` (what, exact path, the tree hash to bind) and `how`, supply exactly that, and rerun.
 4. Do not dispatch workflows by hand, write to the database, or merge directly. Report the final status and the open limits (self-review, single run, pending semantic checks).
 5. The update does not change the profile runtime state. Enabling is the separate governed operation `ACTUALIZACION_RUNTIME_EJECUCION_PERFIL_LF`.
 
@@ -349,7 +350,9 @@ Use the [canonical step 70/80 accreditation procedure](docs/profile-execution/AC
 
 Operational profile execution is `ZERO_COST_ONLY`.
 
-- Do not invoke any API, hosted model, external service, credit pool, subscription add-on, paid inference endpoint or other runtime that can generate incremental monetary charges.
+Scope: internal use only, meaning the model that runs a profile and the pieces that build and operate the Harness. It does not cover the services a business contracts to operate, such as SMS, email, payment gateways or payouts. Those follow that business's own rules and budget. Analyzing or designing such a service for a business is not an internal charge.
+
+- To run a profile, do not invoke any API, hosted model, credit pool, subscription add-on, paid inference endpoint or other runtime that can generate incremental monetary charges.
 - OpenAI API live execution is explicitly disabled, even when credentials are present.
 - The former OpenAI Responses implementation is retained only as quarantined reference/test code and is not an authorized operational provider.
 - `run_openai_profile.py` must fail closed with `PAID_PROVIDER_DISABLED_BY_ZERO_COST_POLICY` and must never issue an OpenAI API request.

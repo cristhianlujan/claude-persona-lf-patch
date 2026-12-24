@@ -94,6 +94,13 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         self.event["issue"]["body"] = json.dumps(data)
         self.assertEqual(self.check(), {"kind":"NUCLEO_RULE","payload":data})
 
+    def test_nucleo_module_issue_transport(self):
+        for op, version, digest in (("modulo_proponer", 0, None), ("modulo_aprobar", 1, "a"*64)):
+            data = {"schema_version":"LF_NUCLEO_RULE_REQUEST_V1","negocio":"lf_ops","op":op,"regla":"MODULO_PROBE",
+                    "expected_version":version,"expected_hash":digest,"payload":{"perfil":"PERFIL-QUALITY-PACK"}}
+            self.event["issue"]["body"] = json.dumps(data)
+            self.assertEqual(self.check(), {"kind":"NUCLEO_RULE","payload":data})
+
     def test_recorded_step_repair_claim_uses_exact_issue_binding(self):
         data={"schema_version":"LF_HARNESS_LIFECYCLE_REQUEST_V1","op":"recorded_step_repair_claim",
               "execution_id":"EXEC-SKILL-FIXTURE","step_id":"contract_judge","source_receipt_sha256":"a"*64}
@@ -1421,10 +1428,17 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 self.unwrap_profile_native_evidence(profile, case)
         other = "profiles/product_director_lf/SKILL.md"
         self.assertEqual(self.unwrap_profile_native_evidence(other, candidate), (candidate, None))
-        packet = {}
-        with self.assertRaises(ValueError):
-            self.attach_bound_evidence_manifest(Path(self.tmp.name), packet, {"junk": "x" * 25000})
-        self.assertFalse((Path(self.tmp.name) / "profile-native-evidence-manifest.json").exists())
+        oversized = {**valid, "evidence": [{"evidence_id": "x" * 25000}]}
+        with self.assertRaisesRegex(ValueError, "PROFILE_NATIVE_EVIDENCE_MANIFEST_TOO_LARGE"):
+            self.unwrap_profile_native_evidence(profile, {"candidate": candidate, "evidence_manifest": oversized})
+
+    def test_server_read_evidence_grows_with_the_case(self):
+        """Many rules read by the server must not block the result: that manifest never travels in the Issue."""
+        sources = {f"supabase://saly.nucleo_regla_versiones/R-{i}@1": {"content": "x" * 1200} for i in range(60)}
+        packet, root = {}, Path(self.tmp.name)
+        self.attach_bound_evidence_manifest(root, packet, {"resolved_source_refs": sources})
+        stored = json.loads((root / packet["evidence_manifest_ref"]).read_text())
+        self.assertEqual(stored["resolved_source_refs"], sources)
 
     def test_valid_issue_payload(self):
         self.assertEqual(self.check(), ("EXEC-PROFILE-GATE2-EXAMPLE", "", None, None))

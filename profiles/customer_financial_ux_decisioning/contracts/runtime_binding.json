@@ -7,7 +7,7 @@
     "output_modes": {}
   },
   "canonical_validator": {
-    "path": "validators/runtime_validate.py",
+    "path": "validators/common_runtime.py",
     "callable": "validate",
     "transport": "STDIN_JSON"
   },
@@ -150,5 +150,9 @@
         }
       }
     ]
+  },
+  "wrapped_validator": {
+    "path": "validators/runtime_validate.py",
+    "callable": "validate"
   }
 }

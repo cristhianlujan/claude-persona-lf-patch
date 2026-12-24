@@ -594,15 +594,15 @@
   ],
   "handoffs": [
     {
-      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "to": "PROGRAMMING_ANALYSIS",
       "needs": "Conservar F1 a F7 y las tres preguntas. Identificar dónde el código decide la confianza y emite el desafío."
     },
     {
-      "to": "PERFIL-DATA-ARCHITECT-LF",
+      "to": "DATA_ANALYSIS",
       "needs": "Confirmar vencimiento, revocación y conservación de los registros de equipos."
     },
     {
-      "to": "PERFIL-QUALITY-PACK",
+      "to": "QUALITY_REVIEW",
       "needs": "Revisión por alguien distinto del productor."
     }
   ]

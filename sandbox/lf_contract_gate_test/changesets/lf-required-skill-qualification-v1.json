@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-required-skill-qualification-v1",
+  "paths": {
+    "supabase/migrations/20261223144415_lf_component_qualify_validator_6e6899be125dd2812ac1af51e2bb71fc327e4e1d4ceeab8a4062769e25f9e8bc.sql": "MIGRATION",
+    "supabase/tests/lf_required_skill_qualification_pg17.mjs": "RUNTIME_TESTING",
+    "supabase/tests/lf_evaluator_independent_revision_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-required-skill-qualification-v1.json": "CHANGESET_MANIFEST"
+  }
+}
