@@ -3,7 +3,7 @@
   "skill_code": "PROGRAMMING_ANALYSIS_LF",
   "asset_type": "SKILL",
   "package_scope": "FILL_AND_CHECK_PROGRAMMING_FICHA",
-  "version": "v0.5-candidate",
+  "version": "v0.6-candidate",
   "status": "CANDIDATE_SOURCE_ONLY",
   "runtime": "NO_HABILITADO",
   "effect": "READ_ONLY",
@@ -35,7 +35,7 @@
       "order": 5,
       "code": "CONTROLAR_Y_ENTREGAR",
       "entrypoint": "runtime/entregar.py",
-      "stops_when": "El validador externo no se puede ejecutar"
+      "stops_when": "El validador externo no se puede ejecutar o faltan las respuestas del juez"
     }
   ],
   "external_validator": "contracts/validador_externo.json",
@@ -49,5 +49,6 @@
   ],
   "standalone_a1_registration_allowed": false,
   "no_router_to_skill_direct": true,
-  "no_internal_parallel_runner": true
+  "no_internal_parallel_runner": true,
+  "judge": "judges/mini_judge.md"
 }

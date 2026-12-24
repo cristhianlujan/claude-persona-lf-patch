@@ -47,9 +47,10 @@ El RUN `EXEC-PROFILE-GATE2-497B6E82FA5593B0F03CB10C` registró
 evidencias, identidad ni dictamen. El scoring posterior de reglas no
 transforma retrospectivamente una evaluación Quality.
 
-Para un dictamen Quality independiente cuando sea aplicable, usar las
-**cinco compuertas GOV-037**, fuente congelada y evaluación limpia ejecutada
-por el dueño. La política de solicitud de promoción usa el score y no el
+Un dictamen Quality favorable usa las **cinco compuertas GOV-037** con
+evidencia leída de la fuente y el procedimiento de juez existente
+(`CURRENT_CONTEXT_REVIEW`). No requiere juez independiente (decisión del
+dueño, 2026-12-21). La política de solicitud de promoción usa el score y no el
 valor `no_promotion`. Los controles de fuente y aprobaciones explícitas para
 borrados/impactos irreversibles siguen vigentes.
 

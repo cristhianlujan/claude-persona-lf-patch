@@ -4,10 +4,11 @@ Solo lectura. En LF cambiar `saly` por `lf_ops`. Reemplazar los valores de ejemp
 
 ## 1. Ubicar
 ```sql
-select n.codigo, n.padre, v.version from saly.nucleo_nodos n
+select n.codigo, n.padre, v.version, v.ficha->'hace' hace, v.ficha->'no_hace' no_hace, v.ficha->'vacios' vacios from saly.nucleo_nodos n
 left join saly.nucleo_modulo_versiones v on v.modulo = n.codigo and v.estado = 'PUBLICADA' and v.vigente_hasta is null
 order by 1;
 ```
+Sin filas en `no_hace`, el módulo no tiene límites publicados: seguir y dejarlo como pendiente.
 
 ## 2. Ver pendientes
 ```sql
@@ -24,9 +25,9 @@ select campo, antes, despues from saly.nucleo_version_cambio_v1('SALY-TES-037', 
 ```
 
 ## 4. Llenar la ficha
-La pantalla, solo en LF:
+La pantalla, solo en LF. Sirven los campos, los errores y el contexto; sus reglas y políticas son las antiguas:
 ```sql
-select contract->'fields' campos, contract->'errors' errores, contract->'context' contexto, contract->'policies' politicas
+select contract->'fields' campos, contract->'errors' errores, contract->'context' contexto
 from lf_ops.fn_screen_contract_v1('B2B_APP_SHELL', 'B2B_AUTENTICACION', 'B2B-AUTH-001');
 ```
 Los módulos vecinos:
@@ -55,13 +56,20 @@ El análisis sin publicar está en `docs/saly/`. Sirve como fuente de `sin_regla
 Devuelve `nucleo.json` completo. Guardar la respuesta sin retocarla. En la lista van solo las reglas citadas en `valores`: el resto llega sin texto.
 ```sql
 select jsonb_build_object('negocio', 'SALY', 'modulo', m.nodo, 'leido_en', now(),
-  'vigentes', (select jsonb_agg(jsonb_build_object('regla', e.regla, 'version', e.version, 'hash', v.hash,
-      'titulo', v.titulo, 'conflicto', e.conflicto)
-      || case when e.regla = any (m.citadas) then jsonb_build_object('descripcion', v.descripcion) else '{}' end)
+  'ficha_modulo', (select jsonb_build_object('version', f.version, 'hash', f.hash, 'hace', f.ficha->'hace', 'no_hace', f.ficha->'no_hace',
+      'vacios', coalesce(f.ficha->'vacios', '[]'),
+      'vecinos', (select coalesce(jsonb_agg(jsonb_build_object('entrega', c.entrega, 'recibe', c.recibe, 'que', c.que, 'si_falla', c.si_falla) order by c.codigo), '[]')
+        from saly.nucleo_modulo_versiones w join saly.nucleo_modulo_contratos c using (modulo, version)
+        where w.estado = 'PUBLICADA' and w.vigente_hasta is null and m.nodo in (c.entrega, c.recibe)))
+    from saly.nucleo_modulo_versiones f where f.modulo = m.nodo and f.estado = 'PUBLICADA' and f.vigente_hasta is null),
+  'vigentes', (select jsonb_agg(jsonb_build_object('regla', e.regla, 'version', e.version, 'hash', v.hash, 'titulo', v.titulo,
+      'nodo_origen', e.nodo_origen, 'modo', e.modo, 'distancia', e.distancia, 'exigible_desde', v.exigible_desde, 'conflicto', e.conflicto)
+      || case when e.regla = any (m.citadas) then jsonb_build_object('descripcion', v.descripcion) else '{}' end order by e.regla)
     from saly.nucleo_reglas_efectivas_v1(m.nodo, now()) e join saly.nucleo_regla_versiones v using (regla, version)),
   'pendientes', (select coalesce(jsonb_agg(jsonb_build_object('regla', regla, 'situacion', u.situacion,
-      'version_en_uso', u.version_en_uso, 'version_vigente', u.version_vigente, 'en_pruebas', t.situacion)), '[]')
-    from saly.nucleo_cola_trabajo_v2(p_nodo => m.nodo, p_solo_pendientes => true) u
+      'version_en_uso', u.version_en_uso, 'version_vigente', u.version_vigente, 'en_pruebas', t.situacion) order by regla), '[]')
+    from saly.nucleo_cola_trabajo_v2(p_nodo => m.nodo) u
     left join saly.nucleo_cola_trabajo_v2(p_nodo => m.nodo, p_entorno => 'PRUEBAS') t using (nodo, regla)))
 from (values ('LOGIN_B2B', array['SALY-LOGIN-A13'])) m(nodo, citadas);
 ```
+Trae también lo que está al día, para no suponerlo. Una regla que no llegue en `pendientes` queda sin comprobar.
