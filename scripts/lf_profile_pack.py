@@ -63,6 +63,11 @@ def measure(folder, slug):
         return standard.evaluate(root, slug)
 
 
+def max_context():
+    """Tope común de texto que un perfil carga al modelo. El límite no crece con el contenido."""
+    return json.loads((ROOT / standard.BASELINE_REL).read_text(encoding="utf-8"))["model_context_max_chars"]
+
+
 def failed(result):
     return [k for k, v in result["dimensions"].items() if not v["pass"]]
 
@@ -273,7 +278,7 @@ def build(d):
         "semantic_utility": {"path": "validators/runtime_output.py", "callable": "evaluate"}, "governance": k["governance"],
         "operation": d["operation"],
         "model_context": {"full_source_to_model": False, "required_source_refs": [f"profiles/{slug}/SKILL.md"], "allow_additional_sources": True,
-                          "source_projection": {"mode": "MARKDOWN_SECTIONS", "include_sections": list(sections), "max_chars": max(10000, len(files["SKILL.md"]) + 1000)}},
+                          "source_projection": {"mode": "MARKDOWN_SECTIONS", "include_sections": list(sections), "max_chars": max_context()}},
         "execution_partition": partition(schema, {f: v["class"] for f, v in fields.items() if v.get("class")}, k["field_class_default"]),
         "execution_budget": k["execution_budget"],
         "adversarial_suite": suite(schema, "examples/good_output.json", outputs[first], k["placeholder_phrases"])})
@@ -413,7 +418,7 @@ def correct_example(folder, slug, schema, validator):
     return None, None
 
 
-def repair(folder, gaps, slug):
+def repair(folder, gaps, slug, size=""):
     """Aplica en la copia lo que se resuelve sin decidir nada del perfil. Devuelve lo hecho y lo que falta decidir."""
     k, done, pending = kit(), [], []
     path = folder / BINDING
@@ -422,6 +427,14 @@ def repair(folder, gaps, slug):
         previous = contract.read_text(encoding="utf-8").rstrip() + "\n\n" if contract.is_file() else ""
         write(folder, {"contracts/main_contract.md" if previous else "contracts/maintenance.md": previous + k["maintenance"]})
         done.append("B02_UPDATE_GOVERNANCE")
+    if size.startswith("MODEL_CONTEXT_TOO_LARGE:"):
+        return done, [f"B11: {size}. Pasar detalle de SKILL.md a archivos que se lean solo cuando hagan falta"]
+    if size.startswith(("MODEL_CONTEXT_ABOVE_OWN_LIMIT:", "MODEL_CONTEXT_LIMIT_ABOVE_STANDARD:")):  # el texto cabe en el tope común
+        binding = json.loads(path.read_text(encoding="utf-8"))
+        binding["model_context"]["source_projection"]["max_chars"] = max_context()
+        write(folder, {BINDING: dump(binding)})
+        done.append("B11_TAMANO")
+        gaps = [g for g in gaps if g != "B11_MODEL_CONTEXT_TRANSPORT"]
     if {"B03_RUNTIME_BINDING", "B04_RUNTIME_SCHEMA", "B05_CANONICAL_VALIDATOR", "B06_SEMANTIC_UTILITY_FLOOR", "B11_MODEL_CONTEXT_TRANSPORT"} & set(gaps) or not path.is_file():
         return done, ["NECESITA_DEFINICION: no declara qué entrega ni cómo se valida. Escribir su definición y generar el paquete con create"]
     binding = json.loads(path.read_text(encoding="utf-8"))
@@ -494,7 +507,7 @@ def prepare(slug, out, registry, patches=()):
         applied = subprocess.run(["git", "apply", f"--include=profiles/{slug}/*", str(change.resolve())], cwd=out, capture_output=True, text=True)
         if applied.returncode:
             rejected.append(f"PATCH_NO_APLICA:{change.name}: " + applied.stderr.strip()[-200:])
-    done, pending = repair(target, row["gaps"], slug) if row["gaps"] else ([], [])
+    done, pending = repair(target, row["gaps"], slug, before["dimensions"].get("B11_MODEL_CONTEXT_TRANSPORT", {}).get("code", "")) if row["gaps"] else ([], [])
     pending += rejected
     after = measure(target, slug)
     changed = sorted(p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()

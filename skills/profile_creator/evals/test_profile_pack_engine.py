@@ -2,6 +2,7 @@
 """El motor común crea paquetes completos y recorre los perfiles sin conocer sus nombres."""
 import copy
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -78,6 +79,30 @@ class EngineTests(unittest.TestCase):
         self.assertEqual((rows[SLUG]["state"], rows[SLUG]["after"]), ("LISTO", "15/15"))
         self.assertEqual(rows["sin_definicion"]["state"], "NECESITA_DECISION")
         self.assertEqual((root / "profiles" / SLUG / engine.BINDING).read_bytes(), source)
+
+    def test_size_is_controlled_when_creating_and_when_updating(self):
+        big = copy.deepcopy(DEFINITION)
+        big["purpose"] = "Comparar cifras de dos fuentes con su sustento. " * 300
+        created = engine.create(big, self.tmp / "grande")
+        self.assertEqual((created["status"], created["failed_dimensions"]), ("PAQUETE_CON_FALLAS", ["B11_MODEL_CONTEXT_TRANSPORT"]))
+        engine.create(DEFINITION, self.tmp / "normal")
+        for limit, text, repaired in ((300, "", True), (90000, "", True), (90000, "Detalle. " * 2000, False)):
+            with self.subTest(limit=limit, repaired=repaired):
+                root = Path(tempfile.mkdtemp(dir=self.tmp))
+                folder = root / "profiles" / SLUG
+                shutil.copytree(self.tmp / "normal", folder)
+                binding = json.loads((folder / engine.BINDING).read_text(encoding="utf-8"))
+                projection = binding["model_context"]["source_projection"]
+                projection["max_chars"] = limit
+                (folder / engine.BINDING).write_text(json.dumps(binding), encoding="utf-8")
+                skill = folder / "SKILL.md"
+                title = "## " + projection["include_sections"][0]
+                skill.write_text(skill.read_text(encoding="utf-8").replace(title, title + "\n" + text, 1), encoding="utf-8")
+                before = engine.measure(folder, SLUG)
+                self.assertEqual(engine.failed(before), ["B11_MODEL_CONTEXT_TRANSPORT"])
+                done, pending = engine.repair(folder, engine.failed(before), SLUG, before["dimensions"]["B11_MODEL_CONTEXT_TRANSPORT"]["code"])
+                self.assertEqual((done == ["B11_TAMANO"], bool(pending)), (repaired, not repaired))
+                self.assertEqual(engine.failed(engine.measure(folder, SLUG)) == [], repaired)
 
     def test_every_stored_definition_builds_a_complete_pack(self):
         for path in sorted((ROOT / "skills/profile_creator/definitions").glob("*.json")):
