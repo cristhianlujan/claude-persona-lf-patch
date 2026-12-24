@@ -86,6 +86,16 @@ class ReceiptReader(unittest.TestCase):
         for bad in (None, [], [None], [{**row, "status": "BLOCKED"}], [{**row, "skill_run_id": None}], [{**row, "result": "x"}]):
             self.assertEqual(served(bad), set())
 
+    def test_serves_reviewed_executions_from_the_server(self):
+        ref = "supabase://public.lf_operation_execution_steps/EXEC-PROFILE-GATE2-" + "A" * 24 + "#50"
+        none = lambda *_: None  # noqa: E731
+        def served(reviewed):
+            return resolved_evidence("E", [ref, "supabase://a/b"], read_step=receipt_reader(None, reviewed), read_artifact=none, read_blob=none)
+        found = served({ref: {"step_order": 50}, "supabase://a/b": {"text": "x"}})
+        self.assertEqual({k: json.loads(v["content"]) for k, v in found.items()}, {ref: {"step_order": 50}})
+        for bad in (None, [], {ref: "x"}):
+            self.assertEqual(served(bad), {})
+
     def test_host_validates_against_receipts(self):
         raw, receipts = case()
         code, out = on_host(raw, receipts)

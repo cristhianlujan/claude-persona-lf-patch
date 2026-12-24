@@ -4058,9 +4058,10 @@ def main(request=None, parent_handoff=None):
             bridge = result.get("result") if isinstance(result.get("result"), dict) else {}
             receipts = bridge.get("late_skill_execution_receipts")
             readers = {}
-            if evidence_manifest is None and receipts:
+            reviewed = bridge.get("reviewed_execution_evidence")
+            if evidence_manifest is None and (receipts or reviewed):
                 from scripts.lf_profile_native_context import receipt_reader
-                readers["source_readers"] = {"read_step": receipt_reader(receipts),
+                readers["source_readers"] = {"read_step": receipt_reader(receipts, reviewed),
                                              "read_artifact": lambda *_: None,
                                              "read_blob": lambda *_: None}
             validation, raw_ref, validator_ref = run_bound_validator(

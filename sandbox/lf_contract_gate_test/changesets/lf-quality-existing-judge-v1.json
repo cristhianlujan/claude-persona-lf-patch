@@ -1,0 +1,17 @@
+{
+  "solution_ref": "lf-quality-existing-judge-v1",
+  "paths": {
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_native_receipt_reader.py": "RUNTIME_TESTING",
+    "scripts/lf_profile_native_context.py": "SERVICE_RUNTIME",
+    "scripts/lf_profile_native_resume.py": "SERVICE_RUNTIME",
+    "skills/profile_creator/operational_cases/quality_pack/quality-existing-judge-is-enough.case.json": "RUNTIME_TESTING",
+    "skills/profile_creator/operational_cases/quality_pack/quality-missing-judge-still-blocks.case.json": "RUNTIME_TESTING",
+    "skills/profile_creator/operational_cases/quality_pack/runs/quality-existing-judge-is-enough-4fc640946b48.json": "RUNTIME_TESTING",
+    "skills/profile_creator/operational_cases/quality_pack/runs/quality-existing-judge-is-enough-6610cdad9890.json": "RUNTIME_TESTING",
+    "skills/profile_creator/operational_cases/quality_pack/runs/quality-missing-judge-still-blocks-4fc640946b48.json": "RUNTIME_TESTING",
+    "skills/profile_creator/operational_cases/quality_pack/runs/quality-missing-judge-still-blocks-6610cdad9890.json": "RUNTIME_TESTING",
+    "supabase/migrations/20261224130000_lf_profile_reviewed_execution_evidence_v1.sql": "MIGRATION",
+    "supabase/tests/lf_profile_reviewed_execution_evidence_v1_rollback.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-quality-existing-judge-v1.json": "CHANGESET_MANIFEST"
+  }
+}
