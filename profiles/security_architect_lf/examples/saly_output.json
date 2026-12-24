@@ -476,19 +476,19 @@
   ],
   "handoffs": [
     {
-      "to": "PERFIL-PROCESS-ARCHITECT-LF",
+      "to": "PROCESS_ANALYSIS",
       "needs": "Definir qué ocurre con la solicitud mientras el abono está incierto."
     },
     {
-      "to": "PERFIL-PROGRAMMING-ANALYSIS-LF",
+      "to": "PROGRAMMING_ANALYSIS",
       "needs": "Conservar F1 a F5 y las dos preguntas. No programar el reenvío como regla vigente."
     },
     {
-      "to": "PERFIL-DATA-ARCHITECT-LF",
+      "to": "DATA_ANALYSIS",
       "needs": "Garantizar que dos envíos simultáneos no usen el mismo saldo."
     },
     {
-      "to": "PERFIL-QUALITY-PACK",
+      "to": "QUALITY_REVIEW",
       "needs": "Revisión por alguien distinto del productor."
     }
   ]
