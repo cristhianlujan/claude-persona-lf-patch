@@ -52,7 +52,8 @@
       "risks": "SEMANTIC",
       "dependencies": "SEMANTIC",
       "unresolved": "SEMANTIC",
-      "source_refs": "HYBRID"
+      "source_refs": "HYBRID",
+      "dimension_answers": "SEMANTIC"
     },
     "deterministic_materialization": {},
     "generation_limits": {}
@@ -79,7 +80,8 @@
       "source_refs[]",
       "unresolved[]",
       "risks[]",
-      "dependencies[]"
+      "dependencies[]",
+      "dimension_answers[].detail"
     ],
     "injections": [
       {
