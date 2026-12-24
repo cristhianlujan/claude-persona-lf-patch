@@ -58,7 +58,7 @@ Anota un hecho en uno o más lugares. Rechaza con todos los motivos juntos y no 
 | `entorno` | `PRODUCCION` o `PRUEBAS` |
 | `revision` | Commit completo |
 | `evidencia_ref` | El despliegue o la comprobación. Uno por hecho: repetirlo no duplica, y no sirve para otro hecho |
-| `ocurrido_en` | Cuándo ocurrió. Un aviso que llega tarde no pisa a uno posterior |
+| `ocurrido_en` | Cuándo ocurrió, con zona horaria. Un aviso que llega tarde no pisa a uno posterior |
 
 **Permiso:** hoy solo la ejecuta el dueño de la base. El proceso de publicación todavía no tiene acceso; se define con Seguridad.
 

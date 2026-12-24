@@ -157,10 +157,13 @@ BEGIN
     f := f || jsonb_build_object('domain','evidencia_ref','code','IMPLEMENTACION_EVIDENCIA','action','Indicar el despliegue o la comprobación que lo acredita.');
   END IF;
   BEGIN
-    cuando := (p_datos->>'ocurrido_en')::timestamptz;
+    -- Sin zona horaria la base supondría la suya y el orden de los hechos saldría corrido.
+    IF p_datos->>'ocurrido_en' ~ '^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d(:?\d\d)?)$' THEN
+      cuando := (p_datos->>'ocurrido_en')::timestamptz;
+    END IF;
   EXCEPTION WHEN others THEN cuando := NULL;
   END;
-  IF cuando IS NULL OR NOT isfinite(cuando) OR cuando > clock_timestamp() + interval '5 minutes' THEN
+  IF cuando IS NULL OR cuando > clock_timestamp() + interval '5 minutes' THEN
     f := f || jsonb_build_object('domain','ocurrido_en','code','IMPLEMENTACION_FECHA','action','Indicar cuándo ocurrió, con zona horaria y sin fechas futuras.');
   END IF;
   IF jsonb_typeof(lugares) IS DISTINCT FROM 'array' OR lugares = '[]'::jsonb THEN
@@ -187,6 +190,12 @@ BEGIN
     FROM jsonb_array_elements_text(lugares) x
   ON CONFLICT ON CONSTRAINT nucleo_implementaciones_hecho DO NOTHING;
   GET DIAGNOSTICS nuevas = ROW_COUNT;
+  -- Otro envío simultáneo pudo guardar primero un hecho distinto con la misma evidencia.
+  IF EXISTS (SELECT 1 FROM nucleo_implementaciones i
+     WHERE i.regla = p_regla AND i.entorno = p_datos->>'entorno' AND i.evidencia_ref = btrim(p_datos->>'evidencia_ref') AND lugares ? i.nodo
+       AND (i.version, i.evento, i.revision, i.ocurrido_en) IS DISTINCT FROM (p_version, p_datos->>'evento', p_datos->>'revision', cuando)) THEN
+    RAISE EXCEPTION 'NUCLEO_IMPLEMENTACION_SIMULTANEA: % v%', p_regla, p_version;
+  END IF;
   RETURN jsonb_build_object('resultado','REGISTRADA','regla',p_regla,'version',p_version,'nuevas',nuevas,
     'repetidas',(SELECT count(DISTINCT x) FROM jsonb_array_elements_text(lugares) x) - nuevas);
 END $f$;
@@ -198,7 +207,9 @@ REVOKE ALL ON FUNCTION __S__.nucleo_version_cambio_v1(text, integer, integer),
 
 INSERT INTO __S__.nucleo_errores (codigo, puerta, significado, accion) VALUES
   ('NUCLEO_IMPLEMENTACION_INVALIDA', 'IMPLEMENTACION', 'El hecho de programación tiene datos que faltan o no son válidos',
-   'Corregir todos los motivos del informe y volver a enviarlo; no se guardó nada');
+   'Corregir todos los motivos del informe y volver a enviarlo; no se guardó nada'),
+  ('NUCLEO_IMPLEMENTACION_SIMULTANEA', 'IMPLEMENTACION', 'Otro envío simultáneo ya usó esa evidencia para un hecho distinto',
+   'Leer el hecho guardado y enviar cada despliegue con su propia evidencia; no se guardó nada');
 UPDATE __S__.nucleo_contratos SET estado = 'REEMPLAZADO' WHERE puerta = 'COLA' AND version = 1 AND estado = 'VIGENTE';
 INSERT INTO __S__.nucleo_contratos (puerta, version, funcion, descripcion, entrada, salida) VALUES
   ('COLA', 2, 'nucleo_cola_trabajo_v2', 'Una fila por regla y lugar: versión en uso, versión vigente y lo que falta programar o retirar',

@@ -1,11 +1,11 @@
 -- Registro de lo programado: casos del plan, un negocio por corrida (@SCHEMA@). Todo se revierte.
 BEGIN;
 SELECT @SCHEMA@.nucleo_autotest_datos_v1();
-CREATE FUNCTION pg_temp.publicar(p_tipo text, p_desc text) RETURNS void LANGUAGE plpgsql AS $f$
+CREATE FUNCTION pg_temp.publicar(p_tipo text, p_desc text, p_cod text DEFAULT 'ZZT-PR-1', p_modo text DEFAULT 'HEREDA') RETURNS void LANGUAGE plpgsql AS $f$
 DECLARE r jsonb; e jsonb; base jsonb;
 BEGIN
- base := jsonb_build_object('tipo',p_tipo,'codigo','ZZT-PR-1','clave','zzt_programado','titulo','Bloqueo por reenvíos de OTP','descripcion',p_desc,
-  'familia','ZZT_FAM','naturaleza','CONDUCTA','autoridad','ZZT-Q','dueno','LF_GOVERNANCE','alcance','ZZT-AMB','modo','HEREDA','clase','PANTALLA',
+ base := jsonb_build_object('tipo',p_tipo,'codigo',p_cod,'clave',lower(replace(p_cod,'-','_')),'titulo','Bloqueo por reenvíos de OTP','descripcion',p_desc,
+  'familia','ZZT_FAM','naturaleza','CONDUCTA','autoridad','ZZT-Q','dueno','LF_GOVERNANCE','alcance','ZZT-AMB','modo',p_modo,'clase','PANTALLA',
   'efecto','BLOQUEAR','impacto','IMPLEMENTAR','plazo_dias',10,'origen',jsonb_build_object('tipo','CHAT','ref','prueba-programado','solicitante','autotest'),
   'condicion',jsonb_build_object('op','>=','izq',jsonb_build_object('hecho','zzt_intentos'),'der',jsonb_build_object('param','ZZT.MAX_INTENTOS')),
   'pruebas',jsonb_build_array(
@@ -16,11 +16,11 @@ BEGIN
  IF '@SCHEMA@'='plataforma' THEN base := base||jsonb_build_object('codigo_resultado',(SELECT min(codigo) FROM @SCHEMA@.nucleo_errores)); END IF;
  r := @SCHEMA@.nucleo_regla_proponer_v1(base);
  IF r->>'resultado' IS DISTINCT FROM 'CANDIDATA' THEN RAISE EXCEPTION 'PG_FIXTURE %', r; END IF;
- e := @SCHEMA@.nucleo_regla_evaluar_v1('ZZT-PR-1',false);
- PERFORM @SCHEMA@.nucleo_juicio_registrar_v1(jsonb_build_object('regla','ZZT-PR-1','hash_evaluado',e->>'hash_paquete','veredicto','PASS','juez','AUTOTEST',
+ e := @SCHEMA@.nucleo_regla_evaluar_v1(p_cod,false);
+ PERFORM @SCHEMA@.nucleo_juicio_registrar_v1(jsonb_build_object('regla',p_cod,'hash_evaluado',e->>'hash_paquete','veredicto','PASS','juez','AUTOTEST',
   'modo','CONTEXTO_ACTUAL','revisor_es_productor',true,'llamadas_modelo',0,'evidencia_ref','prueba programado',
   'puntajes',(SELECT jsonb_object_agg(codigo,jsonb_build_object('puntaje',1)) FROM @SCHEMA@.nucleo_rubrica WHERE estado='ACTIVO')));
- e := @SCHEMA@.nucleo_regla_promover_v1('ZZT-PR-1');
+ e := @SCHEMA@.nucleo_regla_promover_v1(p_cod);
  IF e->>'resultado' IS DISTINCT FROM 'PROMOVIDA_AUTO' THEN RAISE EXCEPTION 'PG_FIXTURE % %', r, e; END IF;
 END $f$;
 CREATE FUNCTION pg_temp.anotar(p_version int, p_evento text, p_ref text, p_hace interval, p_entorno text DEFAULT 'PRODUCCION') RETURNS jsonb LANGUAGE sql AS $f$
@@ -74,6 +74,11 @@ BEGIN
   d:='{}';
  EXCEPTION WHEN raise_exception THEN GET STACKED DIAGNOSTICS d=PG_EXCEPTION_DETAIL; END;
  IF (d::jsonb->>'failure_count')::int IS DISTINCT FROM 8 THEN RAISE EXCEPTION 'PG_FALLA 13 %',d; END IF;
+ ok:=false;
+ BEGIN PERFORM @SCHEMA@.nucleo_implementacion_registrar_v1('ZZT-PR-1',3,jsonb_build_object('nodos',jsonb_build_array('ZZT-MOD-1'),'evento','PROGRAMADA','entorno','PRODUCCION',
+   'revision',repeat('a',40),'evidencia_ref','despliegue sin zona','ocurrido_en','2026-12-01 10:00'));
+ EXCEPTION WHEN raise_exception THEN GET STACKED DIAGNOSTICS d=PG_EXCEPTION_DETAIL; ok:=d LIKE '%IMPLEMENTACION_FECHA%'; END;
+ IF NOT ok THEN RAISE EXCEPTION 'PG_FALLA 13b fecha sin zona'; END IF;
  RAISE NOTICE 'PG_OK @SCHEMA@ 13 rechaza con todos los motivos juntos';
  ok:=false; BEGIN UPDATE @SCHEMA@.nucleo_implementaciones SET version=1; EXCEPTION WHEN raise_exception THEN ok:=SQLERRM LIKE 'NUCLEO_HISTORIAL_INMUTABLE%'; END;
  IF NOT ok THEN RAISE EXCEPTION 'PG_FALLA 14'; END IF;
@@ -86,12 +91,15 @@ BEGIN
  PERFORM pg_temp.ver('16 retirada también del código','nada');
 
  -- Reglas de solo este lugar puestas en un lugar con hijos: antes se perdían.
+ PERFORM pg_temp.publicar('NUEVA','Bloquea el reenvío de OTP solo en el ámbito que tiene hijos, sin heredarlo a ellos','ZZT-PR-2','SOLO_AQUI');
+ SELECT string_agg(nodo||'|'||situacion,',') INTO d FROM @SCHEMA@.nucleo_cola_trabajo_v2(p_regla=>'ZZT-PR-2');
+ IF d IS DISTINCT FROM 'ZZT-AMB|SIN_COMPROBAR' THEN RAISE EXCEPTION 'PG_FALLA 17a %',d; END IF;
  SELECT count(*) INTO n FROM @SCHEMA@.nucleo_aplicaciones a JOIN @SCHEMA@.nucleo_reglas g ON g.codigo=a.regla AND g.estado='VIGENTE'
   WHERE a.modo='SOLO_AQUI' AND EXISTS(SELECT 1 FROM @SCHEMA@.nucleo_nodos c WHERE c.padre=a.nodo)
    AND NOT EXISTS(SELECT 1 FROM @SCHEMA@.nucleo_cola_trabajo_v2(a.nodo,a.regla));
  IF n<>0 THEN RAISE EXCEPTION 'PG_FALLA 17 faltan %',n; END IF;
  SELECT count(*),count(DISTINCT (nodo,regla)) INTO n,m FROM @SCHEMA@.nucleo_cola_trabajo_v2();
- IF n<>m THEN RAISE EXCEPTION 'PG_FALLA 17b % %',n,m; END IF;
+ IF n<>m OR n=0 THEN RAISE EXCEPTION 'PG_FALLA 17b % %',n,m; END IF;
  RAISE NOTICE 'PG_OK @SCHEMA@ 17 una fila por regla y lugar: %',n;
  m:=0;
  LOOP
