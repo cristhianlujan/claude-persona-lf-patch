@@ -1,7 +1,7 @@
 # Lo programado · referencia de consumo
 
 - **Pieza:** registro de qué versión de cada regla está en uso, y lectura de lo que falta programar. Vive en el Núcleo de cada negocio (`lf_ops`, `saly` y `plataforma`).
-- **Versión del documento:** v1 · 24/12/2026.
+- **Versión del documento:** v2 · 24/12/2026. Agrega la vía para anotar.
 - **Para quién es:** el Analista, que arma el paquete para programar, y el proceso de publicación, que anota lo hecho.
 - **Definición:** una regla cuenta como programada cuando ya se usa en producción, no cuando el código está terminado.
 
@@ -60,7 +60,53 @@ Anota un hecho en uno o más lugares. Rechaza con todos los motivos juntos y no 
 | `evidencia_ref` | El despliegue o la comprobación. Uno por hecho: repetirlo no duplica, y no sirve para otro hecho |
 | `ocurrido_en` | Cuándo ocurrió, con zona horaria. Un aviso que llega tarde no pisa a uno posterior |
 
-**Permiso:** hoy solo la ejecuta el dueño de la base. El proceso de publicación todavía no tiene acceso; se define con Seguridad.
+**Permiso:** ningún rol la ejecuta directo. Se llega por la puerta gobernada, en la sección siguiente.
+
+## Cómo se anota al publicar
+
+El código no necesita citar reglas. Cada aplicación lleva en su repositorio una lista, `reglas_programadas.json`, que cambia en el mismo PR que el código:
+
+```json
+{"negocio": "saly", "reglas": [
+  {"regla": "SALY-TES-101", "version": 2, "hash": "<huella del paquete>", "nodos": ["TESORERIA_COBRANZA"]}]}
+```
+
+- **Quién la escribe:** quien programa, con los datos del paquete recibido. La huella se lee con `<negocio>.nucleo_hash_paquete_v1(regla, version)` y fija el texto exacto que se programó.
+- **Cuándo se anota:** cuando el despliegue a producción termina bien, no al fusionar el PR.
+- **Qué se anota:** solo la diferencia entre la lista que estaba en uso y la que acaba de entrar.
+
+| En la lista que entra | Hecho |
+|---|---|
+| Regla o lugar nuevo, o versión mayor | `PROGRAMADA` |
+| Versión menor, porque se volvió a un código anterior | `VUELTA_ATRAS` |
+| Regla o lugar que ya no está | `RETIRADA`, con la versión que se quitó |
+
+```bash
+python3 scripts/lf_programado_solicitud.py --antes en_uso.json --ahora publicada.json \
+  --revision <commit completo> --evidencia <despliegue> --ocurrido-en 2026-12-24T10:00:00-05:00
+```
+
+Escribe una solicitud por línea, ya partida bajo el límite de 64 KB. No se conecta a nada.
+
+### `implementacion_registrar` (Issue `LF_NUCLEO_RULE_REQUEST_V1`)
+
+Operación de `public.lf_nucleo_rule_governed_v1`. Usa la misma identidad, recibo y auditoría que las reglas: Issue con etiqueta `lf-profile-resume-governed` de la cuenta del dueño. Un agente puede abrirlo; no pide una decisión por regla.
+
+| Campo | Contenido |
+|---|---|
+| `negocio` | `saly`, `lf_ops` o `plataforma` |
+| `regla`, `expected_version`, `expected_hash` | La versión que se anota y su huella. Puede no ser la última |
+| `payload` | `nodos`, `evento`, `entorno`, `revision`, `evidencia_ref`, `ocurrido_en` |
+
+| Rechazo | Acción |
+|---|---|
+| `NUCLEO_REQUEST_PIN_STALE` | La versión no está publicada o la huella es de otro texto. Corregir la lista |
+| `NUCLEO_IMPLEMENTACION_INVALIDA` | Trae todos los motivos. Corregirlos y reenviar |
+| `NUCLEO_REQUEST_SCHEMA_INVALID` | Falta un campo, sobra o tiene otro tipo |
+
+En un lote cada fila se resuelve por separado. Reenviar el lote completo no duplica lo ya anotado.
+
+**Límites:** la base comprueba que la versión, la huella y el lugar existan, no que el código haga lo que dice la regla; eso lo cubren la revisión y las pruebas del PR. La puerta solo acepta la identidad de este repositorio. Conectar el despliegue de otra aplicación para que avise sola requiere ampliar esa identidad con Seguridad cuando exista el despliegue.
 
 ## Crecimiento
 
@@ -75,3 +121,5 @@ El historial solo crece y no se modifica. La lectura toma el último hecho de ca
 ## Prueba
 
 `supabase/tests/lf_nucleo_programado_pg17.sql`: 20 casos por negocio, dentro de `run_pg17.py`.
+
+`supabase/tests/lf_nucleo_programado_via_pg17.sql`: 12 casos por negocio de la vía para anotar. `scripts/test_lf_programado_solicitud.py`: la comparación de listas.
