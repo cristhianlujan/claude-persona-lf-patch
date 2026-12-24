@@ -10,7 +10,7 @@ Determine whether an upstream artifact can proceed to the next gate without trea
 2. Provenance validation when execution provenance is claimed.
 3. Artifact existence/readback validation when an artifact is required.
 4. Upstream validity/currentness validation when the output depends on another profile/artifact.
-5. Independent semantic-quality judgment.
+5. Semantic-quality judgment with the existing Harness procedure (step 70, `CURRENT_CONTEXT_REVIEW`).
 6. Final verdict reconciliation with `validators/validate_gate_bundle.py`.
 
 Each gate has its own evidence. A PASS in one gate cannot substitute for another applicable gate.
@@ -18,7 +18,7 @@ Each gate has its own evidence. A PASS in one gate cannot substitute for another
 ## Resolver-backed evidence boundary — GOV-037
 A candidate statement such as `observed=true`, `read=true`, `current=true`, `sha_match=true`, `receipt_valid=true`, or an equal pair of declared hashes is **not evidence**.
 
-Before any applicable gate can PASS, every evidence object used by that PASS must be resolved by an independent trusted resolver. The default deterministic resolver is `validators/trusted_ref_resolver.py`; it accepts only immutable same-repository GitHub refs of the form `github://owner/repo@<40-hex-commit>/<path>`, reads the bytes with Git, recalculates SHA-256, and derives whether the revision is the current checked-out revision. Unsupported providers or unresolvable refs fail closed until an independently authorized resolver is supplied.
+Before any applicable gate can PASS, every evidence object used by that PASS must be resolved by an independent trusted resolver. The default deterministic resolver is `validators/trusted_ref_resolver.py`; it accepts only immutable same-repository GitHub refs of the form `github://owner/repo@<40-hex-commit>/<path>`, reads the bytes with Git, recalculates SHA-256, and derives whether the revision is the current checked-out revision. Steps 50, 60 and 70 of a completed profile execution are resolved from what the server read. Unsupported providers or unresolvable refs fail closed.
 
 For provenance PASS, `receipt_ref` and `receipt_sha256` must resolve independently in addition to any declared `receipt_valid` flag. For upstream PASS, declared currentness cannot override resolver-derived non-current revision evidence.
 
@@ -33,10 +33,10 @@ For provenance PASS, `receipt_ref` and `receipt_sha256` must resolve independent
 8. Scope leakage controls pass.
 9. Handoff is actionable.
 10. Required repair actions are explicit when failing.
-11. If provenance is claimed, receipt validity, `MODEL_RUNTIME` origin and exact RAW capture are claimed **and** the receipt ref/digest are resolver-bound.
+11. If provenance is claimed, receipt validity, its origin (`GOVERNED_NATIVE_EXECUTION` for a governed profile execution, `MODEL_RUNTIME` for a provider receipt) and exact RAW capture are claimed **and** the receipt ref/digest are resolver-bound.
 12. If an artifact is required, it exists through resolver readback and remains parseable under its domain validator.
 13. If an upstream is required, its exact SHA matches resolver bytes, its resolver-derived revision is current and its current validator status is compatible.
-14. Semantic judgment is independent from the producer oracle; `UNCERTAIN` never becomes PASS.
+14. The judge is declared as it is: `CURRENT_CONTEXT_REVIEW` with `producer_independence_proven=false`. Independence is neither required nor claimed; `UNCERTAIN` never becomes PASS.
 15. If an independently authorized, authenticated Router/direct comparison pair exists for the same material inputs, its outputs cannot diverge without a governed reason. LF's operational route remains ACT-0001 Router → profile; no direct counterpart is required solely to produce Quality Pack PASS. Do not claim equivalence or divergence without an authentic pair.
 
 ## Automatic FAIL conditions
@@ -52,11 +52,11 @@ For provenance PASS, `receipt_ref` and `receipt_sha256` must resolve independent
 - Authentic execution receipt exists but the semantic decision is unsupported or wrong.
 - Required upstream exists but is stale, hash-mismatched or rejected by its current validator.
 - Required artifact is only a plan/spec and no artifact readback exists.
-- Semantic judge reuses the producer oracle or self-certified evidence.
+- The review claims independence it does not have, or uses self-certified evidence.
 - Any applicable gate returns `FAIL`, `UNCERTAIN` or missing evidence while final verdict claims PASS.
 
 ## Verdict mapping
-- `PASS_TO_COMPOSER`: every applicable gate is independently evidenced and PASS; no blocking code.
+- `PASS_TO_COMPOSER`: every applicable gate is PASS with resolved evidence; no blocking code.
 - `PASS_WITH_RESTRICTIONS`: every applicable gate is PASS and remaining non-blocking risk is explicit. It cannot mask FAIL/UNCERTAIN.
 - `RETURN_TO_WORKER_FOR_SELF_REPAIR`: input sufficient but worker output incomplete.
 - `RETURN_TO_ORCHESTRATOR`: wrong/missing upstream context or source readback is required.

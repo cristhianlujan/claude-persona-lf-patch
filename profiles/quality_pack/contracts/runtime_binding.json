@@ -9,7 +9,8 @@
   "canonical_validator": {
     "path": "validators/common_runtime.py",
     "callable": "validate",
-    "transport": "STDIN_JSON"
+    "transport": "STDIN_JSON",
+    "inline_output": true
   },
   "governance": {
     "source_first_required": true,
@@ -32,6 +33,7 @@
         "Purpose",
         "Required inputs",
         "Resolver-backed evidence boundary — GOV-037",
+        "Judge: the existing Harness procedure",
         "Executor-first admission for Product Director reviews"
       ],
       "max_chars": 8000
@@ -49,7 +51,8 @@
       "repair_actions": "SEMANTIC",
       "remaining_risks": "SEMANTIC",
       "next_gate": "HYBRID",
-      "routing": "HYBRID"
+      "routing": "HYBRID",
+      "quality_gate_bundle": "HYBRID"
     },
     "deterministic_materialization": {},
     "generation_limits": {}
@@ -101,7 +104,7 @@
       {
         "name": "Texto con más detalle",
         "set": {
-          "next_gate": "ACT-0001_QUALITY_INDEPENDENT_SEMANTIC_REVIEW_REQUIRED Detalle adicional."
+          "next_gate": "ORCHESTRATOR_REPAIR_CONTEXT Detalle adicional."
         }
       }
     ]

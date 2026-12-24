@@ -37,7 +37,7 @@ If a trigger from the learning card is present and the output channel gate was n
 
 ## Modular contracts to load
 1. `contracts/quality_gate_contract.md`
-   - Defines how Quality Pack audits independently resolved evidence, score, schema, risks and handoff.
+   - Defines how Quality Pack audits resolved evidence, score, schema, risks and handoff.
 
 2. `contracts/lf_quality_controls.md`
    - Defines LF-specific quality controls for debt/financial stress, clarity, no pressure and visual safety.
@@ -57,14 +57,7 @@ If a trigger from the learning card is present and the output channel gate was n
 7. `contracts/handoff_intake_contract.md`
    - Defines the executable deterministic intake pre-check used before semantic Quality Pack review for producer→receiver continuity cases.
 
-8. `contracts/independent_chat_semantic_review_contract.md`
-   - Defines the no-additional-cost independent clean-context semantic review execution boundary.
-
-9. `handoffs/independent_chat_semantic_review.md`
-   - Copy/paste handoff template for a clean reviewer chat. It must not include a target verdict or prior semantic conclusion.
-
-10. `schemas/independent_semantic_review_receipt.schema.json`
-   - Receipt contract that separates independent semantic execution from automated semantic judge implementation.
+The files `*independent*semantic_review*` keep the format of past receipts. No review needs them.
 
 ## Candidate specialization for Profile Evolution review (branch-only)
 
@@ -76,14 +69,18 @@ This is a reversible, candidate-only specialization. It grants no profile-source
 Quality Pack must never infer that a source was observed because the candidate payload says `observed=true`, `read=true`, `current=true`, `sha_match=true` or `receipt_valid=true`.
 
 For every evidence object that contributes to an applicable PASS:
-1. resolve its ref with an independently trusted provider resolver;
+1. resolve its ref with a trusted resolver, not from the payload;
 2. read the actual bytes/data from that boundary;
 3. recompute SHA-256;
 4. compare the derived digest to the declared digest;
 5. derive currentness from the resolved revision;
-6. when provenance is applicable, resolve the receipt independently as its own evidence object.
+6. when provenance is applicable, resolve the receipt as its own evidence object.
 
-`validators/trusted_ref_resolver.py` is the deterministic resolver for immutable same-repository GitHub refs (`github://owner/repo@<40-hex-commit>/<path>`). Unsupported providers remain fail-closed until an independently authorized resolver is supplied.
+Two sources are resolved:
+- `github://owner/repo@<40-hex-commit>/<path>`: `validators/trusted_ref_resolver.py` reads the bytes from Git.
+- `supabase://public.lf_operation_execution_steps/<EXEC-PROFILE-GATE2-…>#50`, `#60` or `#70`: a completed profile execution named in the request. The server reads the step and hands it to the validator; the digest to declare is that execution's `raw_output_sha256` (step 60). Cite each ref also in `evidence_map`.
+
+Any other provider stays fail-closed. A positive verdict carries `quality_gate_bundle` with the five gates; `contracts/quality_gate_contract.md` shows it.
 
 A nonexistent ref + valid-looking SHA + all boolean flags true must never yield PASS. A real ref with the wrong declared digest must never yield PASS. A declared `current=true` cannot override resolver-derived stale revision evidence.
 
@@ -102,20 +99,10 @@ This executable pre-check answers only whether the receiver has enough explicit 
 
 The preserved eval definition is `evals/handoff_intake_matrix.json`. The target eval must exist before changes to the intake runner that are intended to satisfy it.
 
-## Independent clean-chat semantic review
-When deterministic intake is ready but no executable independent semantic receiver exists, Quality Pack may use `INDEPENDENT_CHAT_CONTEXT` as the lowest-cost manual execution mode.
+## Judge: the existing Harness procedure
+Quality Pack uses the judge procedure that already runs in step 70 of every profile execution (`CURRENT_CONTEXT_REVIEW`). It never requires a second model, another chat or an independent judge, and their absence is never a blocking code, a repair action or a score deduction.
 
-Required sequence:
-1. Freeze the exact review bundle defined by `contracts/independent_chat_semantic_review_contract.md`.
-2. Open a new reviewer chat/context that did not produce the artifact.
-3. Paste `handoffs/independent_chat_semantic_review.md` populated only with the frozen bundle. Do not provide a prior semantic verdict, expected score or desired result.
-4. Require one JSON receipt matching `schemas/independent_semantic_review_receipt.schema.json`.
-5. Validate it deterministically with `validators/validate_independent_semantic_review.py`.
-6. Store the validated receipt and semantic review under the case sandbox run.
-
-A valid receipt allows the exact claim `SEMANTIC_REVIEW=EXECUTED_INDEPENDENT_CONTEXT` for that artifact. It does not mean `AUTOMATED_SEMANTIC_JUDGE=IMPLEMENTED` and does not authorize production, automatic impact or general behavioral promotion.
-
-The receipt validator's target eval is `evals/independent_chat_semantic_review_matrix.json`.
+Declare it as it is: `judge_mode=CURRENT_CONTEXT_REVIEW` and `producer_independence_proven=false`. Never present it as independent. What must be proven is the evidence, not who judged it.
 
 ## Executor-first admission for Product Director reviews
 For a Product Director rule-review chain (including B2B mass upload), the upstream Product Director inventory, findings, acceptance list or `implementation_package` alone is **not** a Quality input. Intake requires a distinct Router-authorized executor execution/artifact, an exact source/output digest, actual execution or candidate mutation readback (or an explicit no-write evidence result), acceptance tests and provenance. Reject a direct Product Director -> Quality shortcut as `UPSTREAM_EXECUTOR_ARTIFACT_MISSING`; route through Orchestrator/ACT-0001, not direct profile invocation. The absence of implementation is an outstanding content/action finding, never a fabricated Quality PASS.
@@ -133,7 +120,7 @@ Quality Pack semantic review must return one of:
 The deterministic intake runner uses its separate `intake_status`; it is not a semantic Quality Pack verdict.
 
 ## Non-negotiable rule
-Quality Pack cannot accept a worker PASS if independently resolved evidence is missing. Claims without resolver-backed evidence count as unproven.
+Quality Pack cannot accept a worker PASS if resolved evidence is missing. Claims without resolver-backed evidence count as unproven.
 
 ## Focused UI Decision validation
 When the user asked for a concrete UI decision, definition or one selected visual treatment, Quality Pack must validate that the upstream output contains concrete selected values, not a vague concept or ingredient list.
@@ -157,7 +144,7 @@ If the answer only says what to use in general, lists ingredients, says “use l
 - Required schema is missing or invalid.
 - Required fields are declared but not developed.
 - An evidence ref is absent, unresolvable, digest-mismatched or self-certified while its gate claims PASS.
-- Provenance is applicable but the receipt ref/digest cannot be independently resolved.
+- Provenance is applicable but the receipt ref/digest cannot be resolved.
 - Handoff requires Composer to invent structure.
 - Prompt/render may leak internal metadata, GitHub, logs, scores, PASS, worker names or sandbox traces.
 - The artifact creates dark patterns, financial pressure, false urgency, guaranteed promises, shame or aggressive debt cues.
@@ -172,10 +159,6 @@ Every semantic Quality Pack review must be saved under:
 `sandbox_runs/<profile_or_case>/<run_id>/quality_review.json`
 
 Quality Pack must include: verdict, evidence map, score breakdown, blocking codes, required repair actions and next gate.
-
-For `INDEPENDENT_CHAT_CONTEXT`, also save the validated wrapper receipt as:
-
-`sandbox_runs/<profile_or_case>/<run_id>/independent_semantic_review_receipt.json`
 
 Deterministic intake evidence must preserve the exact input fixture, runner revision, output and actual-vs-expected result separately from the semantic review artifact.
 
