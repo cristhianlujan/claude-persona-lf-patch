@@ -4,17 +4,19 @@ Cada tema que hay que revisar antes de programar (visual, accesibilidad, datos, 
 
 ## Quién contesta qué
 
-| Dimensión | Responsabilidad | Perfil |
-|---|---|---|
-| `ALCANCE`, `REGLAS` | `PROGRAMMING_ANALYSIS` | Analista |
-| `RECORRIDO` | `EXPERIENCE_DEFINITION` | UX |
-| `VISUAL` | `VISUAL_DEFINITION` | UI |
-| `ACCESIBILIDAD` | `ACCESSIBILITY_DEFINITION` | UI |
-| `DATOS` | `DATA_ANALYSIS` | Datos |
-| `SEGURIDAD` | `SECURITY_ANALYSIS` | Seguridad |
-| `SERVICIOS` | `PROGRAMMING_IMPLEMENTATION` | Ninguno: la define quien programa |
-| `RAPIDEZ_Y_FALLAS` | `OPERATIONAL_LIMITS_DEFINITION` | Procesos |
-| `PUESTA_EN_MARCHA` | `LAUNCH_DEFINITION` | Procesos |
+| Dimensión | Responsabilidad | Perfil que contesta | Quién decide |
+|---|---|---|---|
+| `ALCANCE`, `REGLAS` | `PROGRAMMING_ANALYSIS` | Analista | Dueño |
+| `RECORRIDO` | `EXPERIENCE_DEFINITION` | UX | Producto, UX y Procesos |
+| `VISUAL` | `VISUAL_DEFINITION` | UI | UI diseña y el dueño aprueba |
+| `ACCESIBILIDAD` | `ACCESSIBILITY_DEFINITION` | UI | UI y UX |
+| `DATOS` | `DATA_ANALYSIS` | Datos | Datos; Legal en lo que exige la ley |
+| `SEGURIDAD` | `SECURITY_ANALYSIS` | Seguridad | Seguridad |
+| `SERVICIOS` | `PROGRAMMING_IMPLEMENTATION` | Ninguno: queda para quien programa | Quien programa; Datos define las tablas |
+| `RAPIDEZ_Y_FALLAS` | `OPERATIONAL_LIMITS_DEFINITION` | Procesos | El dueño fija la meta; quien programa dice si es viable |
+| `PUESTA_EN_MARCHA` | `LAUNCH_DEFINITION` | Procesos | Producto y Procesos |
+
+Contestar no es decidir. El perfil que contesta (`owner` en `ANALYSIS_DIMENSIONS`) dice qué está definido, con su fuente, y qué falta. Quien decide es el `define` de [`dimensiones.json`](../../../skills/programming_analysis/contracts/dimensiones.json). Ejemplo: Procesos contesta la rapidez, pero si no hay una meta aprobada responde `FALTA`; no la inventa.
 
 El Analista (`collector`) recibe las diez, con el responsable de cada una. Producto tiene el campo, pero hoy no le toca ninguna.
 
