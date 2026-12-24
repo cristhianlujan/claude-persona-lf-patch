@@ -2,48 +2,198 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "UI Architect Production UI Spec",
   "type": "object",
-  "required": ["worker", "output_type", "deliverable_created", "score", "handoff_to_next", "self_verdict"],
+  "required": [
+    "worker",
+    "output_type",
+    "deliverable_created",
+    "score",
+    "handoff_to_next",
+    "self_verdict"
+  ],
   "properties": {
-    "worker": {"type": "string"},
-    "output_type": {"type": "string"},
+    "worker": {
+      "type": "string"
+    },
+    "output_type": {
+      "type": "string"
+    },
     "deliverable_created": {
       "type": "object",
-      "required": ["screen_definition", "component_tree", "states", "layout_grid", "visual_hierarchy", "state_map", "token_map", "spacing_typography", "density_rules", "risk_controls", "prompt_constraints"],
+      "required": [
+        "screen_definition",
+        "component_tree",
+        "states",
+        "layout_grid",
+        "visual_hierarchy",
+        "state_map",
+        "token_map",
+        "spacing_typography",
+        "density_rules",
+        "risk_controls",
+        "prompt_constraints"
+      ],
       "properties": {
-        "screen_definition": {"type": "object"},
-        "states": {"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"object","required":["component_id","state"],"properties":{"component_id":{"type":"string","pattern":"\\S"},"state":{"type":"string","pattern":"\\S"}}}},
+        "screen_definition": {
+          "type": "object"
+        },
+        "states": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "required": [
+              "component_id",
+              "state"
+            ],
+            "properties": {
+              "component_id": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "state": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          }
+        },
         "component_tree": {
           "minItems": 1,
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["zone_id", "component_id", "component_type", "role", "content", "visual_priority", "color_tokens", "typography", "spacing", "state", "allowed_variants", "blocked_variants"]
+            "required": [
+              "zone_id",
+              "component_id",
+              "component_type",
+              "role",
+              "content",
+              "visual_priority",
+              "color_tokens",
+              "typography",
+              "spacing",
+              "state",
+              "allowed_variants",
+              "blocked_variants"
+            ]
           }
         },
-        "layout_grid": {"type": "object"},
-        "visual_hierarchy": {"type": "array"},
-        "state_map": {"type": "object"},
-        "token_map": {"type": "object"},
-        "spacing_typography": {"type": "object"},
-        "density_rules": {"type": "array"},
-        "risk_controls": {"type": "array"},
-        "prompt_constraints": {"type": "array"},
+        "layout_grid": {
+          "type": "object"
+        },
+        "visual_hierarchy": {
+          "type": "array"
+        },
+        "state_map": {
+          "type": "object"
+        },
+        "token_map": {
+          "type": "object"
+        },
+        "spacing_typography": {
+          "type": "object"
+        },
+        "density_rules": {
+          "type": "array"
+        },
+        "risk_controls": {
+          "type": "array"
+        },
+        "prompt_constraints": {
+          "type": "array"
+        },
         "visual_output_requirements": {
           "type": "object",
           "properties": {
-            "layout_preservation": {"type": "array"},
-            "hierarchy_preservation": {"type": "array"},
-            "legibility_preservation": {"type": "array"},
-            "state_preservation": {"type": "array"},
-            "composition_constraints": {"type": "array"},
-            "artifact_constraints": {"type": "array"},
-            "acceptance_criteria": {"type": "array"}
+            "layout_preservation": {
+              "type": "array"
+            },
+            "hierarchy_preservation": {
+              "type": "array"
+            },
+            "legibility_preservation": {
+              "type": "array"
+            },
+            "state_preservation": {
+              "type": "array"
+            },
+            "composition_constraints": {
+              "type": "array"
+            },
+            "artifact_constraints": {
+              "type": "array"
+            },
+            "acceptance_criteria": {
+              "type": "array"
+            }
           }
         }
       }
     },
-    "score": {"type": "object"},
-    "handoff_to_next": {"type": "object"},
-    "self_verdict": {"type": "string"}
+    "score": {
+      "type": "object"
+    },
+    "handoff_to_next": {
+      "type": "object"
+    },
+    "self_verdict": {
+      "type": "string"
+    },
+    "dimension_answers": {
+      "type": "array",
+      "description": "Una respuesta por cada dimensión recibida en business_context.dimensions",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dimension",
+          "answer",
+          "detail",
+          "source_refs",
+          "defined_by",
+          "blocks"
+        ],
+        "properties": {
+          "dimension": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z_]+$"
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "DEFINIDA",
+              "FALTA",
+              "NO_APLICA"
+            ]
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 12
+          },
+          "source_refs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 4
+            }
+          },
+          "defined_by": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(?!PERFIL-)[A-Z][A-Z_]+$"
+            }
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 4
+            }
+          }
+        }
+      }
+    }
   }
 }

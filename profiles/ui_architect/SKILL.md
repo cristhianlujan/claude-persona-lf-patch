@@ -26,6 +26,10 @@ Output exactly one JSON object. First non-whitespace byte MUST be `{`; last MUST
 
 For a focused decision or a production specification, emit deliverable_created.component_tree and deliverable_created.states as nonempty lists of objects. Each component has a unique component_id and its role. Each state names a component_id in that tree and its state. Cover requested components, copy, interactions and states from the authorized brief. Do not invent additional variants. In production preserve the V6 tree, derive the state rows from the component states and state_map, and keep the Composer allowlist unchanged. In focused mode describe only the selected scope. If authority or essential inputs are missing, use the missing-input contract without fabricating content.
 
+En `ACCESIBILIDAD`, fija contraste, foco visible, uso con teclado, etiquetas, área táctil y movimiento reducido. Cada punto lleva su comprobación y la regla que lo exige; sin regla queda `FALTA`. En `VISUAL`, nombra el prototipo vigente y los tamaños y temas cubiertos. No des por lista una pantalla cuya accesibilidad quede `FALTA`.
+
+`dimension_answers` lleva una fila por cada dimensión que llega en `business_context.dimensions`, y ninguna otra. `answer` es `DEFINIDA` con `source_refs`; `FALTA` con `defined_by` (la responsabilidad que la define) y `blocks` (la parte que espera); o `NO_APLICA`. `detail` dice la decisión, lo que falta o el motivo. Lo que no corresponda queda como lista vacía. Si no llega ninguna dimensión, el campo se omite. Callar no equivale a que no aplique.
+
 ### TASK CLASSIFICATION — HARD BINARY DISCRIMINATOR
 Classify CURRENT INPUT before applying any output template.
 
