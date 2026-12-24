@@ -407,9 +407,25 @@ def qualify_additional_learning(cmd,query,migration):
             raise RuntimeError("D07_EKB_REPLAY_READBACK_FAILED "+count)
         print("D07_EKB_LEARNING_PG17 records=3 replay=deduplicated missing_gate=rejected",flush=True)
         return
-    if count!='5':
-        raise RuntimeError("EKB_ADDITIONAL_REPLAY_READBACK_FAILED "+count)
-    print("EKB_ADDITIONAL_PG17 records=5 replay=deduplicated missing_train=rejected missing_gate=rejected",flush=True)
+    # Existing A2 and subsequent data packets share the exact readback contract.
+    # Count only this packet, not any other HARNESS or business-domain lesson.
+    import re
+    payload = re.search(r"records jsonb := (\$[A-Za-z_][A-Za-z_0-9]*\$)(.*?)\1::jsonb;", body, re.S)
+    if not payload:
+        raise RuntimeError("EKB_ADDITIONAL_PACKET_PAYLOAD_MISSING")
+    records = json.loads(payload.group(2))
+    codes = [r["codigo"] for r in records]
+    if not codes or len(set(codes)) != len(codes):
+        raise RuntimeError("EKB_ADDITIONAL_PACKET_CODES_INVALID")
+    if migration.name.endswith("_lf_front_a2_ekb_verified_findings_v1.sql") and len(codes) != 5:
+        raise RuntimeError("EKB_ADDITIONAL_A2_CENSUS_DRIFT")
+    exact_count = query("""SELECT count(*) FROM public.lf_error_knowledge k
+        JOIN public.lf_eventos e ON e.entidad_codigo=k.codigo AND e.entidad_tipo='LF_PIPELINE_EKB'
+        WHERE k.frecuencia=1 AND e.payload->>'classification'='NEW_ERROR'
+        AND k.codigo IN (SELECT jsonb_array_elements_text(:'codes'::jsonb));""",codes=json.dumps(codes)).strip()
+    if exact_count != str(len(codes)):
+        raise RuntimeError("EKB_ADDITIONAL_REPLAY_READBACK_FAILED "+exact_count)
+    print(f"EKB_ADDITIONAL_PG17 records={exact_count} replay=deduplicated missing_train=rejected missing_gate=rejected",flush=True)
 
 
 def qualify_owner_dispatch(root,query,exact_claim=None):
