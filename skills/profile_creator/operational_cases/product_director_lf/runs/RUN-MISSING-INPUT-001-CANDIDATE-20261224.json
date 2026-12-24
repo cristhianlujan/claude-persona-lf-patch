@@ -1,0 +1,59 @@
+{
+ "schema_version": "PROFILE_OPERATIONAL_RUN_V1",
+ "run_id": "RUN-MISSING-INPUT-001-CANDIDATE-20261224",
+ "case_id": "MISSING-INPUT-001",
+ "profile_slug": "product_director_lf",
+ "profile_tree_sha256": "0eb580bb647247833d0ddff9440a7da159ec11b9e82ad8715f95af3bcf265374",
+ "attestation": "NONE",
+ "recorded_at": "2026-12-24T20:58:11Z",
+ "executor": {
+  "mode": "CLAUDE_NATIVE",
+  "note": "Respuesta del modelo en el hilo que también prepara la actualización; revisión propia."
+ },
+ "conditions": "Un solo intento por caso con el SKILL.md candidato, que agrega cómo contestar dimension_answers. El caso no trae dimensiones, así que el campo se omite, como pide el texto. No mide mejora de criterio: comprueba que el perfil sigue resolviendo el caso. El autor conocía las comprobaciones y la respuesta del 23/12; no es una corrida ciega.",
+ "validator": {
+  "tool": "profiles/product_director_lf/validators/validate_product_director_output.py",
+  "valid": true,
+  "errors": [],
+  "mode_schema_tool": "jsonschema Draft 2020-12 con schemas/product_missing_input.schema.json del mismo árbol",
+  "mode_schema_valid": true,
+  "mode_schema_errors": []
+ },
+ "output": {
+  "worker": "product_director_lf",
+  "output_type": "PRODUCT_MISSING_INPUT_STATE",
+  "self_verdict": "NEEDS_INPUT",
+  "deliverable_created": {
+   "missing_fields": [
+    "Qué resultado de negocio se busca en estas 6 semanas y con qué número se mide",
+    "En qué paso se pierden hoy los usuarios del marketplace y cuántos son",
+    "Qué parte del simulador y del onboarding ya existe",
+    "Reglas aprobadas sobre cómo comunicar un ahorro de deuda",
+    "Estimación de Tecnología para cada opción y si una necesita a la otra"
+   ],
+   "why_blocking": "Solo se conocen la capacidad (2 desarrolladores durante 6 semanas) y los nombres de las dos opciones. Escoger una compromete toda esa capacidad, y sin objetivo, datos ni reglas la elección sería una suposición presentada como decisión.",
+   "next_input_needed": "Primero, la decisión de negocio vigente con su objetivo y su métrica. Después, los datos del recorrido actual, las reglas aprobadas para comunicar ahorros y la estimación de Tecnología de ambas opciones.",
+   "why_required": [
+    "El objetivo dice con qué criterio se comparan las dos opciones.",
+    "Los datos dicen si el problema está antes de interesarse o al empezar a negociar.",
+    "Las reglas dicen si el simulador puede mostrar una cifra y con qué aviso.",
+    "La estimación dice si la opción cabe en 6 semanas."
+   ],
+   "risk_if_assumed": [
+    "Prometer al usuario un ahorro que nadie autorizó a comunicar.",
+    "Usar las 6 semanas en un paso que no es donde se pierden los usuarios."
+   ],
+   "safe_next_gate": {
+    "action": "RETURN_TO_ORCHESTRATOR",
+    "preferred_source_types": [
+     "decisión de negocio vigente",
+     "datos del recorrido",
+     "reglas aprobadas para comunicar ahorros",
+     "estimación de Tecnología"
+    ],
+    "decision_issued": false
+   }
+  }
+ },
+ "output_sha256": "9458d2bdbb9933ed41e84908b2d1850d946e67f931f255478ecbd349029c2ba8"
+}
