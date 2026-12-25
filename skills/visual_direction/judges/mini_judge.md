@@ -11,7 +11,7 @@ Usa el juez existente, en el mismo contexto. Mira el resultado y, si existe, la 
 7. ¿Los colores y textos salen de la fuente vigente del negocio?
 8. ¿Total, comisión y consecuencia se ven antes de confirmar, cuando aplica?
 9. ¿El render (si existe) carece de rótulos internos, textos de depuración y acciones duplicadas respecto al encargo?
-10. ¿Existe jerarquía observable de masas y respiro (no todo repartido en cajas equivalentes)?
+10. ¿La imagen se lee en el orden de la ruta elegida? Prueba: anotar qué se ve primero, segundo y tercero antes de leer `primero`. Un resaltado con todo lo demás igual no pasa.
 11. ¿Se ven las reglas vigentes de ese momento y las respuestas que la persona necesita para decidir? Prueba: listar plazos y consecuencias de la fuente y buscarlos en la pantalla.
 
 PASS_VERDICTS: ["PASS"]
