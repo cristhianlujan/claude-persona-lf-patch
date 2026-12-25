@@ -1,0 +1,40 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_CASE_V1",
+  "profile_slug": "ui_architect",
+  "case_id": "SALY-HOME-COMPOSITION-INTENT-001",
+  "description": "El dueño pidió (24/12/2026) conservar en la serialización un resumen de intención compositiva, para que el generador no aplane la jerarquía ni duplique acciones. En la corrida real de este pedido, el nombre interno de la dirección llegó al Composer en screen_name y la imagen lo mostró como texto; además, el apoyo de Carga masiva se dibujó como un segundo botón.",
+  "input_literal": "Crea una propuesta visual nueva de una pantalla Home B2B SALY para escritorio, usando la estructura funcional B previamente aprobada (pendientes primero, atajos, operaciones recientes), como prueba del UI Architect actualizado y su skill VISUAL_DIRECTION. Compara tres direcciones conceptualmente distintas y elige una; una sola imagen de muestra, sin web, producción, cambios de reglas ni promoción. Usa fuentes SALY vigentes, datos ficticios y Producto #7523 / Procesos reparado #7533 por referencia; respeta roles, empresa, accesibilidad y alcance. No copiar la dirección visual previa. La imagen es un mockup exploratorio separado, no un APP_SCREEN estándar ni aprobación productiva.",
+  "checks": [
+    {
+      "id": "UH01_PROFILE_VALIDATOR_VALID",
+      "pointer": "/validator/valid",
+      "op": "eq",
+      "value": true
+    },
+    {
+      "id": "UH02_DOMINANT_ANCHOR_REACHES_COMPOSER",
+      "pointer": "/output/composer_payload/screen_definition/design_intent/ancla_dominante",
+      "op": "nonempty"
+    },
+    {
+      "id": "UH03_ACTION_GROUPING_REACHES_COMPOSER",
+      "pointer": "/output/composer_payload/screen_definition/design_intent/agrupacion_acciones",
+      "op": "nonempty"
+    },
+    {
+      "id": "UH04_NO_INTERNAL_LABELS_RULE_REACHES_COMPOSER",
+      "pointer": "/output/composer_payload/screen_definition/design_intent/sin_rotulos_internos",
+      "op": "nonempty"
+    },
+    {
+      "id": "UH05_NO_DIRECTION_NAME_IN_COMPOSER",
+      "pointer": "/validator/composer/direction_names_exposed",
+      "op": "eq",
+      "value": []
+    }
+  ],
+  "semantic_pending": [
+    "SALY-HOME-COMPOSITION-INTENT-001:P1 la pantalla dibujada conserva el foco y no repite acciones"
+  ],
+  "role": "DEVELOPMENT_CASE_NOT_HOLDOUT"
+}

@@ -1,0 +1,72 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_RUN_V1",
+  "run_id": "RUN-LF-PRIMARY-BUTTON-001-INTENT-CANDIDATE-20261224",
+  "case_id": "LF-PRIMARY-BUTTON-001",
+  "profile_slug": "ui_architect",
+  "profile_tree_sha256": "2039fc582f82e701df3ddbdc999aba03654b813b314910f1fe14d9fe246c43c4",
+  "attestation": "NONE",
+  "recorded_at": "2026-12-25T01:15:10Z",
+  "executor": {
+    "mode": "CLAUDE_NATIVE",
+    "note": "Preparó el cambio y conocía el caso"
+  },
+  "conditions": "Pedido literal con la versión que suma la intención compositiva, sin otra skill. Color leído en lf_design.color_tokens. No es ciega ni independiente.",
+  "input_literal": "LF: define cómo se ve el botón principal \"Ver mi ruta de claridad\" en la pantalla web Ruta de Claridad: color de fondo, color de letra, tamaño y peso. Es una sola decisión; no diseñes la pantalla completa.",
+  "validator": {
+    "tool": "profiles/ui_architect/validators/runtime_validate.py",
+    "valid": true,
+    "errors": [],
+    "button": {
+      "background_hex": "#109044",
+      "text_hex": "#FFFFFF",
+      "font_px": 19.0,
+      "contrast": 4.12,
+      "contrast_minimum": 3.0,
+      "contrast_ok": true,
+      "component_count": 1,
+      "measured_with": "skills/visual_direction/runtime/revisar.py"
+    }
+  },
+  "output": {
+    "decision_subject": "Botón principal \"Ver mi ruta de claridad\" en la pantalla web Ruta de Claridad",
+    "selected_visual_type": "Botón relleno, un solo color, solo texto",
+    "base_color_or_surface": "Fondo green_action #109044 y texto #FFFFFF, leído en lf_design.color_tokens (DEC-COLOR-001). Contraste 4,12 a 1; el mínimo de 3 aplica porque el texto es negrita de 19px",
+    "size_or_coverage": "Inter 19px, peso 700, línea de 24px. Alto de 52px y 28px a cada lado; en pantalla angosta ocupa todo el ancho",
+    "density_limits": "Es el único botón relleno de la pantalla",
+    "depth_style": "Plano, sin sombra ni degradado",
+    "visual_weight": "La mancha de color más fuerte de la vista; lo secundario va como enlace",
+    "position_behavior": "Cierra el bloque del paso activo, alineado al inicio del texto",
+    "relationship_to_main_element": "Continúa el paso activo y toma el mismo verde",
+    "implementation_format": "Usa el token green_action por nombre",
+    "hard_exclusions": [
+      "Bajar el texto de 18,66px o quitar la negrita sin volver a medir",
+      "Poner otro botón relleno",
+      "Usar un verde distinto del vigente",
+      "Prometer resultados en la etiqueta"
+    ],
+    "status": "CANDIDATE_READ_ONLY",
+    "deliverable_created": {
+      "component_tree": [
+        {
+          "component_id": "primary_cta",
+          "role": "Abrir la ruta de claridad"
+        }
+      ],
+      "states": [
+        {
+          "component_id": "primary_cta",
+          "state": "Normal"
+        },
+        {
+          "component_id": "primary_cta",
+          "state": "Foco con teclado: contorno de 2px separado 2px"
+        },
+        {
+          "component_id": "primary_cta",
+          "state": "Cargando: conserva su ancho y no acepta otro clic"
+        }
+      ]
+    }
+  },
+  "output_sha256": "1b3c24c5e3d5716387dc99a5726a0efe0034cc5834cf62a2d9f63cc8a5197160"
+}
