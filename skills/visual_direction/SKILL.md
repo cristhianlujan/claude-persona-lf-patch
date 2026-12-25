@@ -27,7 +27,7 @@ Decide presentación: jerarquía, composición, estados y tono visual. No decide
 4. **Elegir.** Una por pantalla, con el motivo y qué le faltó a cada descartada. No elegir la más segura por segura ni la más vistosa por vistosa.
 5. **Detallar.** Leer `references/oficio.md` y, de `references/superficie.md`, solo web o app. Resolver los seis estados y medir cada contraste.
 6. **Mirar en frío.** Dejar de lado las razones y mirar como alguien que no conoce el pedido: qué entendió, qué haría y qué lo confundió. Con pantalla dibujada, mirar la imagen (`RENDERIZADA`); sin ella, declararlo (`SOLO_ESPECIFICACION`). Anotar lo más flojo y qué se corrigió.
-   - La pantalla se dibuja en código, por ejemplo HTML, con los textos y medidas exactos. Un generador de imágenes sirve solo para explorar: altera textos y suma botones.
+   - La imagen es una referencia barata para decidir si la idea gusta. Ahí se juzgan la idea, la jerarquía y las acciones; los defectos del trazo no cuentan contra el diseño. La pantalla se construye en Figma o HTML solo cuando el dueño aprueba el rumbo.
    - Si es `RENDERIZADA`, comprobar tres cosas en la imagen antes de aprobar. Si falla una, corregir, dibujar de nuevo y volver a mirar:
      a. cero rótulos internos o nombres de hipótesis en pantalla, como el nombre de la dirección elegida;
      b. cero acciones o botones duplicados respecto al encargo;
