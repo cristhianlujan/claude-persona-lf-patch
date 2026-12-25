@@ -20,6 +20,7 @@
      "verdad": "Entra a sacarse pendientes de encima, no a mirar un resumen",
      "primero": "La decisión más antigua, con su consecuencia",
      "recurso": "Una sola frase grande que cambia con el día: Tienes dos decisiones por tomar",
+     "tension": "Domina la frase con la decisión más antigua; historial y accesos retroceden a texto sin marco. Reparto desigual, dos tercios y uno",
      "gana": "Sabe qué hacer en segundos",
      "pierde": "Quien busca historial da un paso más"
     },
@@ -29,6 +30,7 @@
      "verdad": "Le pesa fallarle a un compañero más que atrasar un trámite",
      "primero": "Cuántas personas esperan por algo que ella puede resolver",
      "recurso": "Nombres e iniciales de la gente en lugar de contadores",
+     "tension": "Dominan los nombres de la gente en gran tamaño; trámites y accesos quedan en una columna estrecha y tenue",
      "gana": "Da sentido a la urgencia sin inventarla",
      "pierde": "Necesita un dato que hoy no está definido"
     },
@@ -38,6 +40,7 @@
      "verdad": "La mayoría de los días no pasa nada y mirar todo cansa",
      "primero": "Un estado sereno, o la única cosa que se rompió",
      "recurso": "Página casi vacía donde el problema es lo único con peso",
+     "tension": "Domina el vacío y una sola señal fuera del centro; lo demás queda en una línea al pie",
      "gana": "Baja la ansiedad y se lee al instante",
      "pierde": "Puede parecer que falta información"
     }
@@ -117,6 +120,7 @@
      "verdad": "Tiene miedo de confirmar algo que no puede ver",
      "primero": "Doce personas entran, tres cambian y dos no pasan",
      "recurso": "Comparación en frases, con el efecto de cada grupo",
+     "tension": "Domina el resultado para las personas; el archivo y sus datos técnicos retroceden. El grupo que cambia pesa más que los otros dos",
      "gana": "Confirma con seguridad",
      "pierde": "Obliga a leer antes de seguir"
     },
@@ -126,6 +130,7 @@
      "verdad": "Cuarenta filas malas suelen ser un solo error repetido",
      "primero": "La causa que arregla más filas",
      "recurso": "Una pregunta por causa, como una conversación",
+     "tension": "Domina una sola pregunta; las demás causas esperan como lista tenue al costado",
      "gana": "Corrige menos veces",
      "pierde": "Es lenta si cada fila falla distinto"
     },
@@ -135,6 +140,7 @@
      "verdad": "El archivo sale de otro sistema y ella no controla el formato",
      "primero": "Las tres columnas que más suelen fallar",
      "recurso": "Muestra viva del formato junto a su propio archivo",
+     "tension": "Domina la muestra del formato a todo el ancho; la zona para subir el archivo queda debajo y más liviana",
      "gana": "Menos rechazos desde el inicio",
      "pierde": "No ayuda cuando el dato mismo está mal"
     }

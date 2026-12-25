@@ -7,9 +7,11 @@ Orienta el paso 5. Si el sistema de diseño del negocio ya fija un valor, manda 
 - Cuatro alturas como máximo: base, elevada, superpuesta y modal. La sombra o el borde dicen qué está encima; no adornan.
 - Si dos superficies casi no se distinguen, usar borde antes que más sombra.
 - No envolver todo en tarjetas. Una tarjeta se justifica cuando su contenido se mueve, se elige o se abre junto.
+- **Ritmo de masas.** Fondo base, superficie de trabajo y foco principal se distinguen por contraste de valor y densidad. Una utilidad o acción secundaria nunca iguala el peso del foco.
 
 ## Espacio (criterio nuestro)
 - Lo que va junto está más cerca entre sí que de lo demás. Eso agrupa mejor que una línea.
+- **Respiración y no-marco.** No encerrar cada grupo en una tarjeta con borde. Agrupar con separación y alineación, salvo que el contenido sea una unidad interactiva conjunta.
 - Amplio donde se decide; compacto donde se opera muchas veces. La identidad no cambia entre ambos.
 - Un foco por vista. Si tres datos compiten, decidir cuál responde a la acción crítica.
 
