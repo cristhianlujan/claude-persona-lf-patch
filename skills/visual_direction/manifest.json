@@ -1,6 +1,6 @@
 {
   "skill_code": "VISUAL_DIRECTION",
-  "version": "v0.2",
+  "version": "v0.3",
   "business_scope": [
     "LF",
     "SALY"
@@ -20,7 +20,7 @@
     "README.md",
     "SKILL.md",
     "evals/run.py",
-    "examples/home_y_carga.json",
+    "examples/alta_individual.json",
     "judges/mini_judge.md",
     "manifest.json",
     "references/oficio.md",

@@ -1,4 +1,4 @@
-# VISUAL_DIRECTION: dirección visual con ideas propias · v0.2
+# VISUAL_DIRECTION: dirección visual con ideas propias · v0.3
 
 Estado: CANDIDATA, SOLO LECTURA, SIN HABILITAR. No escribe en la base, no publica y no cambia reglas.
 
@@ -27,6 +27,7 @@ Decide presentación: jerarquía, composición, estados y tono visual. No decide
 4. **Elegir.** Una por pantalla, con el motivo y qué le faltó a cada descartada. No elegir la más segura por segura ni la más vistosa por vistosa.
 5. **Detallar.** Leer `references/oficio.md` y, de `references/superficie.md`, solo web o app. Resolver los seis estados y medir cada contraste.
 6. **Mirar en frío.** Dejar de lado las razones y mirar como alguien que no conoce el pedido: qué entendió, qué haría y qué lo confundió. Con pantalla dibujada, mirar la imagen (`RENDERIZADA`); sin ella, declararlo (`SOLO_ESPECIFICACION`). Anotar lo más flojo y qué se corrigió.
+   - La pantalla se dibuja en código, por ejemplo HTML, con los textos y medidas exactos. Un generador de imágenes sirve solo para explorar: altera textos y suma botones.
    - Si es `RENDERIZADA`, comprobar tres cosas en la imagen antes de aprobar. Si falla una, corregir, dibujar de nuevo y volver a mirar:
      a. cero rótulos internos o nombres de hipótesis en pantalla, como el nombre de la dirección elegida;
      b. cero acciones o botones duplicados respecto al encargo;
@@ -34,7 +35,7 @@ Decide presentación: jerarquía, composición, estados y tono visual. No decide
    - Lo hallado y los límites se registran siempre. El autor no se aprueba a sí mismo: un `PASS` propio no vale; decide el juez.
 
 ## Entregar
-Llenar `entrega.json` como `examples/home_y_carga.json` y ejecutar:
+Llenar `entrega.json` como `examples/alta_individual.json` y ejecutar:
 
 ```
 python3 -B runtime/revisar.py entrega.json --ejecutor CLAUDE_NATIVE --salida resultado.json

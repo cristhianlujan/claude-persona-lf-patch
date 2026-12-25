@@ -1,0 +1,13 @@
+{
+  "solution_ref": "visual-direction-skill-v03",
+  "paths": {
+    "skills/visual_direction/README.md": "SERVICE_RUNTIME",
+    "skills/visual_direction/SKILL.md": "SERVICE_RUNTIME",
+    "skills/visual_direction/manifest.json": "SERVICE_RUNTIME",
+    "skills/visual_direction/references/oficio.md": "SERVICE_RUNTIME",
+    "skills/visual_direction/evals/run.py": "RUNTIME_TESTING",
+    "skills/visual_direction/examples/alta_individual.json": "RUNTIME_TESTING",
+    "skills/visual_direction/examples/home_y_carga.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/visual-direction-skill-v03.json": "CHANGESET_MANIFEST"
+  }
+}

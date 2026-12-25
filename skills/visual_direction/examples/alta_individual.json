@@ -1,0 +1,125 @@
+{
+ "negocio": "SALY",
+ "pedido_id": "EJEMPLO-ALTA-INDIVIDUAL",
+ "leido_en": "2026-12-24T20:20:00-05:00",
+ "superficie": "WEB",
+ "identidad_fuente": "saly.v_identity_current, leído el 24/12/2026. Los grises son valores candidatos",
+ "persona": {
+  "quien": "Encargada de recursos humanos de una empresa cliente (ejemplo ficticio)",
+  "momento": "Registra a una persona que empieza el lunes, con su documento a la vista",
+  "temor": "Registrar dos veces a la misma persona o equivocarse en su número",
+  "accion_critica": "Dejar registrada a la persona correcta, una sola vez"
+ },
+ "pantallas": [
+  {
+   "pantalla": "Alta individual",
+   "direcciones": [
+    {
+     "nombre": "Con el documento en la mano",
+     "apuesta": "Sigue el orden del documento de identidad, no el de la base de datos",
+     "verdad": "Copia los datos mirando el documento de la persona",
+     "primero": "El campo que coincide con la primera línea del documento",
+     "recurso": "Una silueta del documento que marca de dónde sale cada dato",
+     "tension": "Domina la columna de captura, angosta y alta; la silueta queda al costado, tenue y más baja. No comparten ancho ni altura",
+     "gana": "Copia sin saltar de un lado a otro",
+     "pierde": "Con documentos extranjeros la silueta cambia"
+    },
+    {
+     "nombre": "Primero, ¿ya está?",
+     "apuesta": "Comprueba si la persona existe antes de pedir el resto",
+     "verdad": "Teme crear dos veces a alguien que volvió a la empresa",
+     "primero": "Un único campo: número de documento",
+     "recurso": "Un comienzo casi vacío que crece según lo encontrado",
+     "tension": "Domina un campo grande rodeado de vacío; lo demás no aparece hasta que hace falta. El peso se corre hacia abajo al avanzar",
+     "gana": "Evita duplicados y trabajo perdido",
+     "pierde": "Suma un paso cuando la persona es nueva"
+    },
+    {
+     "nombre": "Lo que recibirá",
+     "apuesta": "Muestra lo que la persona recibirá a medida que se llena",
+     "verdad": "Para ella no es un registro, es alguien que empieza el lunes",
+     "primero": "El nombre de la persona como título vivo",
+     "recurso": "El mensaje de bienvenida se escribe solo junto a los datos",
+     "tension": "Domina el mensaje de la derecha; los campos bajan de peso y quedan en una columna menor",
+     "gana": "Se notan los errores de nombre o celular",
+     "pierde": "Distrae a quien carga muchas altas seguidas"
+    }
+   ],
+   "elegida": "Primero, ¿ya está?",
+   "motivo": "Ataca su temor principal, el duplicado, con un dato que ya tiene en la mano. Se pierde un paso cuando la persona es nueva",
+   "descartadas": {
+    "Con el documento en la mano": "Muy buena para copiar, pero no evita el duplicado; su orden de campos pasa a la elegida",
+    "Lo que recibirá": "Cálida, pero estorba en el trabajo repetido; sirve en la confirmación"
+   },
+   "propuestas": [
+    {
+     "idea": "Al encontrar a la persona, decir en qué situación está antes de pedir otro dato",
+     "problema": "Un aviso de duplicado al final obliga a borrar todo",
+     "base": "SUPOSICION",
+     "prueba": "Dar a tres encargadas un documento repetido y ver cuándo lo notan",
+     "alcance": "DENTRO"
+    },
+    {
+     "idea": "Permitir reactivar a quien ya trabajó en la empresa desde esta misma pantalla",
+     "problema": "Hoy tendría que salir y buscarla en otro lugar",
+     "base": "SUPOSICION",
+     "prueba": "Contar cuántas altas del último mes eran personas que volvían",
+     "alcance": "REQUIERE_OK",
+     "decide": "Producto y Procesos"
+    }
+   ],
+   "estados": {
+    "carga": {
+     "resuelve": "Dice Buscando este documento y deja corregir el número"
+    },
+    "vacio": {
+     "resuelve": "Solo el campo del documento y para qué sirve"
+    },
+    "error": {
+     "resuelve": "Dice que no se pudo comprobar; conserva el número y ofrece reintentar"
+    },
+    "sin_conexion": {
+     "resuelve": "Guarda lo escrito en la pantalla y no permite enviar"
+    },
+    "sin_permiso": {
+     "resuelve": "Dice qué rol puede dar altas, sin mostrar datos de nadie"
+    },
+    "desborde": {
+     "resuelve": "Nombres largos en dos líneas; el número de documento siempre entero"
+    }
+   },
+   "contrastes": [
+    {
+     "uso": "Botón principal",
+     "texto": "#FFFFFF",
+     "fondo": "#008200",
+     "px": 16,
+     "negrita": true,
+     "tipo": "TEXTO"
+    },
+    {
+     "uso": "Borde de campo",
+     "texto": "#5C6577",
+     "fondo": "#FFFFFF",
+     "tipo": "CONTROL"
+    }
+   ],
+   "mirada": {
+    "tipo": "SOLO_ESPECIFICACION",
+    "entendio": "Que primero se comprueba el documento y después se completan los datos",
+    "mas_flojo": "No quedaba claro si comprobar ya creaba a la persona",
+    "corregido": "El texto junto al botón dice que comprobar no registra nada"
+   }
+  }
+ ],
+ "faltantes": [
+  {
+   "que": "Qué datos son obligatorios en cada tipo de documento",
+   "decide": "Producto"
+  },
+  {
+   "que": "Color oficial de error",
+   "decide": "Marca SALY"
+  }
+ ]
+}

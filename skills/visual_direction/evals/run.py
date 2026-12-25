@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runtime"))
 from revisar import contraste, resultado, revisar  # noqa: E402
 
-BUENA = json.loads((ROOT / "examples/home_y_carga.json").read_text(encoding="utf-8"))
+BUENA = json.loads((ROOT / "examples/alta_individual.json").read_text(encoding="utf-8"))
 # Apuestas que solo dicen dónde van las cosas, no qué se pone por delante.
 SOLO_MENU = ("Navegación lateral y filas horizontales", "Navegación superior y dos columnas", "Barra angosta y mosaico de tarjetas")
 
