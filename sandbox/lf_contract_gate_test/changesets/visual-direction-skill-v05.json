@@ -1,0 +1,9 @@
+{
+  "solution_ref": "visual-direction-skill-v05",
+  "paths": {
+    "skills/visual_direction/SKILL.md": "SERVICE_RUNTIME",
+    "skills/visual_direction/manifest.json": "SERVICE_RUNTIME",
+    "skills/visual_direction/references/evaluar.md": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/changesets/visual-direction-skill-v05.json": "CHANGESET_MANIFEST"
+  }
+}
