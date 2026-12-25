@@ -1,4 +1,4 @@
-# VISUAL_DIRECTION: dirección visual con ideas propias · v0.1
+# VISUAL_DIRECTION: dirección visual con ideas propias · v0.2
 
 Estado: CANDIDATA, SOLO LECTURA, SIN HABILITAR. No escribe en la base, no publica y no cambia reglas.
 
@@ -15,6 +15,7 @@ Decide presentación: jerarquía, composición, estados y tono visual. No decide
 
 1. **Entender.** Escribir quién usa la pantalla, en qué momento, qué teme y cuál es la acción crítica. Tomar los colores, la letra y el logo de la fuente vigente del negocio, nunca de memoria: LF en `lf_design.color_tokens`; SALY con la skill de inventario visual. Un valor candidato se nombra como candidato.
 2. **Abrir.** Tres direcciones por pantalla, o las que pida el dueño si son más. Cada una apuesta por algo distinto: `apuesta` (qué pone por delante), `verdad` (algo cierto de esa persona en ese momento), `primero` (qué se ve primero), `recurso` (con qué recurso visual lo cuenta), `gana` y `pierde`.
+   - Cada una declara además su `tension` compositiva: qué domina el espacio, qué retrocede y cómo evita la simetría mecánica. No basta con la apuesta narrativa.
    - Mover el menú, cambiar columnas o variar el color no es otra dirección. Si solo cambia eso, es la misma.
    - Las dos primeras ideas suelen ser las que haría cualquiera. Seguir buscando antes de elegir.
    - Si otra empresa podría firmarla sin cambiar nada, todavía no es de este producto.
@@ -26,6 +27,11 @@ Decide presentación: jerarquía, composición, estados y tono visual. No decide
 4. **Elegir.** Una por pantalla, con el motivo y qué le faltó a cada descartada. No elegir la más segura por segura ni la más vistosa por vistosa.
 5. **Detallar.** Leer `references/oficio.md` y, de `references/superficie.md`, solo web o app. Resolver los seis estados y medir cada contraste.
 6. **Mirar en frío.** Dejar de lado las razones y mirar como alguien que no conoce el pedido: qué entendió, qué haría y qué lo confundió. Con pantalla dibujada, mirar la imagen (`RENDERIZADA`); sin ella, declararlo (`SOLO_ESPECIFICACION`). Anotar lo más flojo y qué se corrigió.
+   - Si es `RENDERIZADA`, comprobar tres cosas en la imagen antes de aprobar. Si falla una, corregir, dibujar de nuevo y volver a mirar:
+     a. cero rótulos internos o nombres de hipótesis en pantalla, como el nombre de la dirección elegida;
+     b. cero acciones o botones duplicados respecto al encargo;
+     c. al menos dos niveles claros de peso visual.
+   - Lo hallado y los límites se registran siempre. El autor no se aprueba a sí mismo: un `PASS` propio no vale; decide el juez.
 
 ## Entregar
 Llenar `entrega.json` como `examples/home_y_carga.json` y ejecutar:

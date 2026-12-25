@@ -10,7 +10,9 @@ Usa el juez existente, en el mismo contexto. Mira el resultado y, si existe, la 
 6. ¿La mirada en frío encontró algo flojo de verdad y se corrigió?
 7. ¿Los colores y textos salen de la fuente vigente del negocio?
 8. ¿Total, comisión y consecuencia se ven antes de confirmar, cuando aplica?
+9. ¿El render (si existe) carece de rótulos internos, textos de depuración y acciones duplicadas respecto al encargo?
+10. ¿Existe jerarquía observable de masas y respiro (no todo repartido en cajas equivalentes)?
 
 PASS_VERDICTS: ["PASS"]
 
-PASS solo si cada pregunta aplicable tiene evidencia. RETURN si falla de la 1 a la 6: decir cuál y qué cambiar. BLOCK si falla la 7 o la 8, o si una propuesta se presenta como regla. Que una idea guste lo decide el dueño.
+PASS solo si cada pregunta aplicable tiene evidencia. RETURN si falla de la 1 a la 6, la 9 o la 10: decir cuál y qué cambiar. BLOCK si falla la 7 o la 8, o si una propuesta se presenta como regla. Que una idea guste lo decide el dueño.
