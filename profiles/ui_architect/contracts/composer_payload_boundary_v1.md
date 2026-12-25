@@ -65,6 +65,15 @@ Projection normalization rules:
 4. Never inject a replacement repository/provider reference into Composer payload.
 5. Do not alter `precision_basis.mode`, `value_or_rule`, `proposal_status`, `semantic_authority.authority_type` or `semantic_authority.claim_boundary` when stripping evidence refs.
 
+## Compositional intent
+For `CREATE_NEW`, `deliverable_created.screen_definition.design_intent` carries a compact summary so the generator does not flatten hierarchy or duplicate CTAs. The existing projection already copies it to Composer; no new field or check is added.
+
+- `ancla_dominante`: what dominates the space and what recedes.
+- `agrupacion_acciones`: how actions are grouped, each one once, and which one carries the strong button.
+- `sin_rotulos_internos`: no direction or hypothesis name is drawn. Those names stay in `deliverable_created.visual_direction` and never go in `screen_name`.
+
+It guides composition and is never rendered as text.
+
 ## Forbidden Composer metadata
 The V6 Composer payload fails closed if it contains any of the following anywhere in its tree:
 
