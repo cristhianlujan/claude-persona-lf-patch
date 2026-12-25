@@ -1,4 +1,4 @@
-# VISUAL_DIRECTION: dirección visual con ideas propias · v0.3
+# VISUAL_DIRECTION: dirección visual con ideas propias · v0.4
 
 Estado: CANDIDATA, SOLO LECTURA, SIN HABILITAR. No escribe en la base, no publica y no cambia reglas.
 
@@ -13,12 +13,16 @@ Decide presentación: jerarquía, composición, estados y tono visual. No decide
 
 ## Los seis pasos
 
-1. **Entender.** Escribir quién usa la pantalla, en qué momento, qué teme y cuál es la acción crítica. Tomar los colores, la letra y el logo de la fuente vigente del negocio, nunca de memoria: LF en `lf_design.color_tokens`; SALY con la skill de inventario visual. Un valor candidato se nombra como candidato.
+1. **Investigar antes de dibujar.** Escribir quién usa la pantalla, en qué momento, qué teme y cuál es la acción crítica. Después, buscar tres cosas en las fuentes vigentes del negocio, no en el pedido:
+   - **Reglas de ese momento:** plazos, límites, consecuencias y qué pasa si la persona no hace nada. Una regla vigente cambia qué va primero.
+   - **Preguntas para decidir:** qué necesita saber la persona antes de la acción crítica. Cada una lleva su respuesta y de dónde sale. Si el dato no existe o no se sabe, va a `faltantes` con quién lo define; no se inventa.
+   - **Marca:** qué manda, qué prohíbe y qué recurso es solo suyo. Decir cómo se notará en tres cosas: cómo habla, qué forma se repite y dónde va su color. Un solo detalle suelto no alcanza.
+   Si no se halló nada, decir dónde se buscó. Tomar los colores, la letra y el logo de la fuente vigente del negocio, nunca de memoria: LF en `lf_design.color_tokens`; SALY con la skill de inventario visual. Un valor candidato se nombra como candidato.
 2. **Abrir.** Tres direcciones por pantalla, o las que pida el dueño si son más. Cada una apuesta por algo distinto: `apuesta` (qué pone por delante), `verdad` (algo cierto de esa persona en ese momento), `primero` (qué se ve primero), `recurso` (con qué recurso visual lo cuenta), `gana` y `pierde`.
    - Cada una declara además su `tension` compositiva: qué domina el espacio, qué retrocede y cómo evita la simetría mecánica. No basta con la apuesta narrativa.
    - Mover el menú, cambiar columnas o variar el color no es otra dirección. Si solo cambia eso, es la misma.
    - Las dos primeras ideas suelen ser las que haría cualquiera. Seguir buscando antes de elegir.
-   - Si otra empresa podría firmarla sin cambiar nada, todavía no es de este producto.
+   - Si otra empresa podría firmarla sin cambiar nada, todavía no es de este producto. La `verdad` sale de lo investigado en el paso 1, no de una frase general.
 3. **Proponer.** Por pantalla, al menos una idea que el pedido no trae y que ayude a la persona o al negocio. Buscar en este orden: un paso que se pueda quitar, un error que se pueda evitar, una duda que se pueda responder antes, algo que el pedido da por hecho y conviene cuestionar.
    - `alcance: DENTRO`: es presentación, UI ya la aplicó y lo dice.
    - `alcance: REQUIERE_OK`: cambia recorrido, reglas, datos o alcance. No se dibuja como parte de la entrega; dice quién decide.
@@ -26,13 +30,19 @@ Decide presentación: jerarquía, composición, estados y tono visual. No decide
    - Si de verdad no hay ninguna que valga, escribir `sin_propuesta` con lo que se revisó. No rellenar.
 4. **Elegir.** Una por pantalla, con el motivo y qué le faltó a cada descartada. No elegir la más segura por segura ni la más vistosa por vistosa.
 5. **Detallar.** Leer `references/oficio.md` y, de `references/superficie.md`, solo web o app. Resolver los seis estados y medir cada contraste.
-6. **Mirar en frío.** Dejar de lado las razones y mirar como alguien que no conoce el pedido: qué entendió, qué haría y qué lo confundió. Con pantalla dibujada, mirar la imagen (`RENDERIZADA`); sin ella, declararlo (`SOLO_ESPECIFICACION`). Anotar lo más flojo y qué se corrigió.
+6. **Mirar en frío.** Dejar de lado las razones y mirar como alguien que no conoce el pedido: qué entendió, qué haría y qué lo confundió. Con pantalla dibujada, mirar la imagen (`RENDERIZADA`); sin ella, declararlo (`SOLO_ESPECIFICACION`). Comparar con la entrega anterior del mismo producto y decir qué se repite. Cada hallazgo dice dónde está, qué tan grave es y cuándo se da por resuelto; anotar qué se corrigió.
    - La imagen es una referencia barata para decidir si la idea gusta. Ahí se juzgan la idea, la jerarquía y las acciones; los defectos del trazo no cuentan contra el diseño. La pantalla se construye en Figma o HTML solo cuando el dueño aprueba el rumbo.
-   - Si es `RENDERIZADA`, comprobar tres cosas en la imagen antes de aprobar. Si falla una, corregir, dibujar de nuevo y volver a mirar:
+   - Si es `RENDERIZADA`, comprobar seis cosas en la imagen antes de aprobar. Si falla una, corregir, dibujar de nuevo y volver a mirar:
      a. cero rótulos internos o nombres de hipótesis en pantalla, como el nombre de la dirección elegida;
      b. cero acciones o botones duplicados respecto al encargo;
-     c. al menos dos niveles claros de peso visual.
+     c. al menos dos niveles claros de peso visual;
+     d. cada pregunta para decidir se responde sin abrir otra pantalla, o figura en `faltantes`;
+     e. al tapar el logo, la voz, la forma y el color siguen diciendo de quién es, y nada contradice la marca;
+     f. ningún espacio grande se queda sin información ni función.
    - Lo hallado y los límites se registran siempre. El autor no se aprueba a sí mismo: un `PASS` propio no vale; decide el juez.
+
+## Cuando el dueño corrige
+Preguntar en qué paso debió verse. La corrección se escribe ahí como pregunta general, nunca como regla de esa pantalla. Vale solo si mejora el primer intento de una pantalla distinta.
 
 ## Entregar
 Llenar `entrega.json` como `examples/alta_individual.json` y ejecutar:
