@@ -13,7 +13,12 @@
     "screen_definition": {
       "task_mode": "CREATE_NEW",
       "screen_type": "DESKTOP_WEB_PRODUCT_SCREEN",
-      "purpose": "Specify a source-authorized product screen with clear action hierarchy"
+      "purpose": "Specify a source-authorized product screen with clear action hierarchy",
+      "design_intent": {
+        "ancla_dominante": "Domina el mapa de la ruta con el paso activo; la orientación y la cabecera retroceden",
+        "agrupacion_acciones": "Una sola acción con botón fuerte, la del paso activo; la ayuda queda como enlace",
+        "sin_rotulos_internos": "Ningún nombre de dirección o hipótesis se dibuja en pantalla"
+      }
     },
     "layout_grid": {
       "canvas_width": "1440px",
@@ -390,7 +395,12 @@
     "screen_definition": {
       "task_mode": "CREATE_NEW",
       "screen_type": "DESKTOP_WEB_PRODUCT_SCREEN",
-      "purpose": "Specify a source-authorized product screen with clear action hierarchy"
+      "purpose": "Specify a source-authorized product screen with clear action hierarchy",
+      "design_intent": {
+        "ancla_dominante": "Domina el mapa de la ruta con el paso activo; la orientación y la cabecera retroceden",
+        "agrupacion_acciones": "Una sola acción con botón fuerte, la del paso activo; la ayuda queda como enlace",
+        "sin_rotulos_internos": "Ningún nombre de dirección o hipótesis se dibuja en pantalla"
+      }
     },
     "component_tree": [
       {

@@ -32,6 +32,8 @@ En `ACCESIBILIDAD`, fija contraste, foco visible, uso con teclado, etiquetas, á
 
 En `CREATE_NEW`, UI propone, no solo ejecuta. Usa la skill `VISUAL_DIRECTION` si está seleccionada. Lleva a `deliverable_created.visual_direction` las direcciones comparadas, la elegida con lo que se pierde y las propuestas que el pedido no traía. Toda propuesta que cambie recorrido, reglas, datos o alcance lleva quién decide y no entra en `component_tree`. Colores, letra y logo salen de la fuente vigente del negocio (LF o SALY); sin fuente, queda `FALTA`.
 
+Resume la intención compositiva en `screen_definition.design_intent`, que sí llega al Composer: `ancla_dominante` (qué domina y qué retrocede), `agrupacion_acciones` (cada acción una sola vez; cuál lleva el botón fuerte) y `sin_rotulos_internos` (ningún nombre de dirección o hipótesis se dibuja ni va en `screen_name`). Es guía, no texto en pantalla.
+
 ### TASK CLASSIFICATION — HARD BINARY DISCRIMINATOR
 Classify CURRENT INPUT before applying any output template.
 
