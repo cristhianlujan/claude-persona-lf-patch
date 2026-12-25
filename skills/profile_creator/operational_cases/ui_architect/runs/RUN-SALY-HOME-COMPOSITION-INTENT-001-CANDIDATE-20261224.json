@@ -1,0 +1,1020 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_RUN_V1",
+  "run_id": "RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224",
+  "case_id": "SALY-HOME-COMPOSITION-INTENT-001",
+  "profile_slug": "ui_architect",
+  "profile_tree_sha256": "2039fc582f82e701df3ddbdc999aba03654b813b314910f1fe14d9fe246c43c4",
+  "attestation": "NONE",
+  "recorded_at": "2026-12-25T01:14:50Z",
+  "executor": {
+    "mode": "CLAUDE_NATIVE",
+    "note": "Claude preparó el cambio y conocía las fallas de la corrida anterior"
+  },
+  "conditions": "Mismo pedido literal, con la versión candidata del perfil y la skill VISUAL_DIRECTION v0.2 publicada. Ejecutor distinto al de la versión anterior: mide si la intención llega al Composer, no cuál diseño es mejor. No es una prueba ciega ni independiente.",
+  "input_literal": "Crea una propuesta visual nueva de una pantalla Home B2B SALY para escritorio, usando la estructura funcional B previamente aprobada (pendientes primero, atajos, operaciones recientes), como prueba del UI Architect actualizado y su skill VISUAL_DIRECTION. Compara tres direcciones conceptualmente distintas y elige una; una sola imagen de muestra, sin web, producción, cambios de reglas ni promoción. Usa fuentes SALY vigentes, datos ficticios y Producto #7523 / Procesos reparado #7533 por referencia; respeta roles, empresa, accesibilidad y alcance. No copiar la dirección visual previa. La imagen es un mockup exploratorio separado, no un APP_SCREEN estándar ni aprobación productiva.",
+  "validator": {
+    "tool": "profiles/ui_architect/validators/runtime_validate.py",
+    "valid": true,
+    "errors": [],
+    "composer": {
+      "direction_names_exposed": []
+    }
+  },
+  "output": {
+    "worker": "ui_architect",
+    "output_type": "PRODUCTION_UI_SPEC",
+    "output_contract_version": "UI_PRODUCTION_SPEC_V6",
+    "governance_envelope": {
+      "schema": "LF_UI_GOVERNANCE_ENVELOPE_V1",
+      "render_policy": "NON_RENDER",
+      "context": {
+        "request": "SALY-HOME-B2B-20261224-V02",
+        "source_refs": [
+          "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/7523",
+          "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/7533",
+          "supabase://saly.v_identity_current"
+        ]
+      }
+    },
+    "deliverable_created": {
+      "screen_definition": {
+        "task_mode": "CREATE_NEW",
+        "screen_type": "B2B_DESKTOP",
+        "screen_name": "Home B2B",
+        "purpose": "Inicio de trabajo de RR.HH. en SALY",
+        "scope": "Muestra exploratoria; pendientes primero, atajos y operaciones recientes",
+        "design_intent": {
+          "ancla_dominante": "Domina el bloque azul de la izquierda, casi dos tercios del ancho, con el titular y la solicitud más antigua. Accesos y recientes retroceden: texto sobre el fondo, sin tarjetas",
+          "agrupacion_acciones": "Cada acción una sola vez. Un único botón relleno: Revisar de CM-021. El otro Revisar va como enlace. Carga masiva destaca por tamaño de letra, sin relleno",
+          "sin_rotulos_internos": "Ningún nombre de dirección o hipótesis se dibuja. Todo texto visible sale de content"
+        },
+        "implementation_readiness": "EXPLORATORY_SPEC_ONLY"
+      },
+      "component_tree": [
+        {
+          "zone_id": "top",
+          "component_id": "header",
+          "component_type": "navigation",
+          "role": "Navegar",
+          "content": {
+            "nav": [
+              "Inicio",
+              "Colaboradores",
+              "Autorizaciones",
+              "Pagos",
+              "Reportes"
+            ],
+            "perfil": "RR.HH. · Checker"
+          },
+          "visual_priority": 4,
+          "color_tokens": [
+            "white",
+            "navy",
+            "gray",
+            "brand"
+          ],
+          "typography": "Inter 15, activo 600",
+          "spacing": "72 de alto, margen 64",
+          "state": "Inicio activo con marca inferior de 4",
+          "allowed_variants": [
+            "opciones según permiso"
+          ],
+          "blocked_variants": [
+            "rutas nuevas"
+          ]
+        },
+        {
+          "zone_id": "foco",
+          "component_id": "titular",
+          "component_type": "heading",
+          "role": "Decir qué espera por ella",
+          "content": {
+            "texto": "Dos solicitudes esperan tu autorización"
+          },
+          "visual_priority": 1,
+          "color_tokens": [
+            "white",
+            "navy"
+          ],
+          "typography": "Inter Display 48/54 700, dos líneas",
+          "spacing": "52 arriba, 64 a la izquierda",
+          "state": "normal",
+          "allowed_variants": [
+            "cantidad en palabras hasta diez"
+          ],
+          "blocked_variants": [
+            "título genérico de bienvenida"
+          ]
+        },
+        {
+          "zone_id": "foco",
+          "component_id": "solicitud_principal",
+          "component_type": "task",
+          "role": "Lo siguiente por revisar",
+          "content": {
+            "aviso": "Primero, la más antigua",
+            "titulo": "Actualización de planilla",
+            "detalle": "Empresa Demo B · CM-021"
+          },
+          "visual_priority": 1,
+          "color_tokens": [
+            "white",
+            "navy",
+            "support_on_navy"
+          ],
+          "typography": "Inter 26/34 600; apoyo 15",
+          "spacing": "52 desde el titular",
+          "state": "por autorizar",
+          "allowed_variants": [
+            "otro tipo de solicitud"
+          ],
+          "blocked_variants": [
+            "ocultar empresa o ID"
+          ]
+        },
+        {
+          "zone_id": "foco",
+          "component_id": "revisar_principal",
+          "component_type": "button",
+          "role": "Abrir la revisión de CM-021",
+          "content": {
+            "etiqueta": "Revisar"
+          },
+          "visual_priority": 1,
+          "color_tokens": [
+            "action",
+            "white"
+          ],
+          "typography": "Inter 18 600",
+          "spacing": "56 de alto, 40 a los lados, radio 14",
+          "state": "activo; foco con contorno blanco de 2",
+          "allowed_variants": [
+            "Revisar"
+          ],
+          "blocked_variants": [
+            "Autorizar directo desde el Inicio"
+          ]
+        },
+        {
+          "zone_id": "foco",
+          "component_id": "solicitud_siguiente",
+          "component_type": "task_row",
+          "role": "La otra solicitud, en espera",
+          "content": {
+            "titulo": "Carga de colaboradores",
+            "detalle": "Empresa Demo A · CM-024"
+          },
+          "visual_priority": 2,
+          "color_tokens": [
+            "white",
+            "support_on_navy",
+            "navy"
+          ],
+          "typography": "Inter 16 500; apoyo 15",
+          "spacing": "línea fina arriba, 24 de aire",
+          "state": "por autorizar",
+          "allowed_variants": [
+            "hasta dos filas"
+          ],
+          "blocked_variants": [
+            "igualar el tamaño de la principal"
+          ]
+        },
+        {
+          "zone_id": "foco",
+          "component_id": "revisar_siguiente",
+          "component_type": "text_link",
+          "role": "Abrir la revisión de CM-024",
+          "content": {
+            "etiqueta": "Revisar"
+          },
+          "visual_priority": 2,
+          "color_tokens": [
+            "white"
+          ],
+          "typography": "Inter 16 600 subrayado",
+          "spacing": "área de 44; centrado bajo el botón",
+          "state": "activo; foco con contorno blanco de 2",
+          "allowed_variants": [
+            "Revisar"
+          ],
+          "blocked_variants": [
+            "segundo botón relleno"
+          ]
+        },
+        {
+          "zone_id": "foco",
+          "component_id": "aclaracion",
+          "component_type": "note",
+          "role": "Quitar el temor a abrir",
+          "content": {
+            "texto": "Revisar no aplica cambios."
+          },
+          "visual_priority": 3,
+          "color_tokens": [
+            "support_on_navy"
+          ],
+          "typography": "Inter 15",
+          "spacing": "28 sobre el final",
+          "state": "visible",
+          "allowed_variants": [
+            "texto igual"
+          ],
+          "blocked_variants": [
+            "promesas"
+          ]
+        },
+        {
+          "zone_id": "lado",
+          "component_id": "empresa",
+          "component_type": "scope_selector",
+          "role": "Decir y cambiar de quién son los datos",
+          "content": {
+            "corporacion": "Corporación Demo",
+            "alcance": "Todas las empresas autorizadas"
+          },
+          "visual_priority": 3,
+          "color_tokens": [
+            "navy",
+            "gray"
+          ],
+          "typography": "Inter 15, nombre 600",
+          "spacing": "sin marco; alineado con el titular",
+          "state": "contexto visible",
+          "allowed_variants": [
+            "empresa autorizada"
+          ],
+          "blocked_variants": [
+            "empresa ajena"
+          ]
+        },
+        {
+          "zone_id": "lado",
+          "component_id": "accesos",
+          "component_type": "action_list",
+          "role": "Tareas frecuentes",
+          "content": {
+            "titulo": "Accesos rápidos",
+            "acciones": [
+              "Carga masiva",
+              "Alta individual",
+              "Mantenimiento",
+              "Bajas"
+            ],
+            "apoyo_carga_masiva": "Importar colaboradores"
+          },
+          "visual_priority": 3,
+          "color_tokens": [
+            "navy",
+            "gray"
+          ],
+          "typography": "Carga masiva 20 600; resto 16 500",
+          "spacing": "filas de 52, sin tarjeta",
+          "state": "según permiso",
+          "allowed_variants": [
+            "ocultar la no autorizada"
+          ],
+          "blocked_variants": [
+            "botón relleno",
+            "convertir el apoyo en otra acción"
+          ]
+        },
+        {
+          "zone_id": "abajo",
+          "component_id": "recientes",
+          "component_type": "table",
+          "role": "Consultar lo último terminado",
+          "content": {
+            "titulo": "Operaciones recientes",
+            "filas": [
+              [
+                "CM-019",
+                "Empresa Demo A",
+                "Completada",
+                "23 dic"
+              ],
+              [
+                "CM-018",
+                "Empresa Demo B",
+                "Completada con observaciones",
+                "22 dic"
+              ]
+            ]
+          },
+          "visual_priority": 4,
+          "color_tokens": [
+            "navy",
+            "gray",
+            "border"
+          ],
+          "typography": "Inter 15",
+          "spacing": "filas de 54, sin marco, línea fina entre ellas",
+          "state": "normal; cada estado con ícono y texto propios",
+          "allowed_variants": [
+            "hasta cinco filas"
+          ],
+          "blocked_variants": [
+            "mismo aspecto para dos estados"
+          ]
+        },
+        {
+          "zone_id": "abajo",
+          "component_id": "muestra",
+          "component_type": "footnote",
+          "role": "Avisar que no son datos reales",
+          "content": {
+            "texto": "Datos ficticios · Solo demostración"
+          },
+          "visual_priority": 5,
+          "color_tokens": [
+            "gray"
+          ],
+          "typography": "Inter 13",
+          "spacing": "28 del borde inferior",
+          "state": "visible",
+          "allowed_variants": [
+            "retirar en producción"
+          ],
+          "blocked_variants": [
+            "parecer real"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "component_id": "header",
+          "state": "Inicio activo con marca inferior de 4"
+        },
+        {
+          "component_id": "titular",
+          "state": "normal"
+        },
+        {
+          "component_id": "solicitud_principal",
+          "state": "por autorizar"
+        },
+        {
+          "component_id": "revisar_principal",
+          "state": "activo; foco con contorno blanco de 2"
+        },
+        {
+          "component_id": "solicitud_siguiente",
+          "state": "por autorizar"
+        },
+        {
+          "component_id": "revisar_siguiente",
+          "state": "activo; foco con contorno blanco de 2"
+        },
+        {
+          "component_id": "aclaracion",
+          "state": "visible"
+        },
+        {
+          "component_id": "empresa",
+          "state": "contexto visible"
+        },
+        {
+          "component_id": "accesos",
+          "state": "según permiso"
+        },
+        {
+          "component_id": "recientes",
+          "state": "normal; cada estado con ícono y texto propios"
+        },
+        {
+          "component_id": "muestra",
+          "state": "visible"
+        }
+      ],
+      "layout_grid": {
+        "desktop": "1440×900, cabecera de 72, margen 64",
+        "zones": "Foco de 912×524 pegado al borde izquierdo y a la cabecera, esquina inferior derecha de 40. Columna lateral de 400 desde x=976. Recientes de 1312 desde y=652",
+        "responsive": "Bajo 1200 la columna lateral pasa debajo del foco; bajo 800 todo en una columna. Sin probar",
+        "precision": "EXPLORATORY_PROPOSAL"
+      },
+      "visual_hierarchy": [
+        {
+          "parent_id": "titular",
+          "child_ids": [
+            "solicitud_principal",
+            "solicitud_siguiente",
+            "aclaracion"
+          ]
+        },
+        {
+          "parent_id": "solicitud_principal",
+          "child_ids": [
+            "revisar_principal"
+          ]
+        },
+        {
+          "parent_id": "solicitud_siguiente",
+          "child_ids": [
+            "revisar_siguiente"
+          ]
+        },
+        {
+          "parent_id": "empresa",
+          "child_ids": [
+            "accesos",
+            "recientes"
+          ]
+        }
+      ],
+      "state_map": {
+        "titular": {
+          "carga": "Mismo espacio del foco con el texto Buscando tus solicitudes, sin cantidad",
+          "vacio": "El bloque baja a una franja: No tienes solicitudes por autorizar. Carga masiva pasa a llevar el botón fuerte",
+          "error": "No pudimos consultar tus solicitudes y Reintentar; nunca muestra cero",
+          "sin_conexion": "Muestra lo último leído con su hora y apaga Revisar",
+          "sin_permiso": "No aparece el bloque de autorización; quedan accesos permitidos y recientes",
+          "desborde": "La más antigua en grande, dos más en línea y Ver las demás con su total; nombres largos en dos líneas, ID siempre entero"
+        },
+        "solicitud_principal": {
+          "sin_permiso": "No aparece el bloque de autorización; quedan accesos permitidos y recientes",
+          "desborde": "La más antigua en grande, dos más en línea y Ver las demás con su total; nombres largos en dos líneas, ID siempre entero"
+        },
+        "accesos": {
+          "sin_permiso": "Se oculta la acción no autorizada"
+        },
+        "recientes": {
+          "vacio": "Todavía no hay operaciones recientes",
+          "error": "No pudimos consultar las operaciones y Reintentar"
+        }
+      },
+      "token_map": {
+        "canonical": {
+          "brand": "#00C853 solo acento",
+          "action": "#008200 botón con texto blanco"
+        },
+        "candidate_reference": {
+          "navy": "#081631",
+          "white": "#FFFFFF",
+          "gray": "#5C6577",
+          "canvas": "#F5F7F7",
+          "border": "#E4E8E8",
+          "typography": "Inter"
+        },
+        "proposal": {
+          "support_on_navy": "#C3CAD6"
+        }
+      },
+      "spacing_typography": {
+        "precision": "EXPLORATORY_PROPOSAL",
+        "escala": "48 / 26 / 20 / 16 / 15 / 13",
+        "aire": "52 entre titular y tarea; 64 entre grupos laterales",
+        "target": "44 mínimo"
+      },
+      "density_rules": [
+        "Un solo bloque de color fuerte y un solo botón relleno",
+        "Ningún grupo secundario lleva tarjeta ni borde",
+        "Los estados se distinguen con ícono y texto, sin reutilizar el verde de acción"
+      ],
+      "risk_controls": [
+        "Datos ficticios rotulados",
+        "Revisar abre el detalle; no autoriza ni aplica cambios",
+        "Pasar a la siguiente solicitud sin volver al Inicio espera a Producto y Procesos",
+        "Foco, teclado, lector y tamaños menores sin probar"
+      ],
+      "prompt_constraints": [
+        "Conservar foco de 912×524 al borde izquierdo y accesos sin marco",
+        "Un solo botón relleno",
+        "Escribir solo los textos de content, sin sumar rótulos",
+        "Rechazar si aparece una acción que no está en la lista"
+      ],
+      "visual_direction": {
+        "direcciones": [
+          {
+            "nombre": "Una a la vez",
+            "apuesta": "Pone una sola solicitud como lo siguiente por hacer y deja la otra en espera",
+            "verdad": "Entra entre reuniones y alcanza a resolver una cosa",
+            "primero": "La solicitud más antigua, con su empresa y su botón",
+            "recurso": "Titular grande en una frase y una solicitud a mayor escala que la otra",
+            "tension": "Domina un bloque azul que nace del borde izquierdo y ocupa casi dos tercios; accesos y recientes retroceden a texto sin marco sobre el fondo. Las dos solicitudes pesan distinto y rompen la simetría",
+            "gana": "Sabe por dónde empezar sin comparar",
+            "pierde": "La segunda solicitud se nota menos"
+          },
+          {
+            "nombre": "Dos empresas, dos responsabilidades",
+            "apuesta": "Habla de a qué empresa compromete su decisión antes que del trámite",
+            "verdad": "Su mayor temor es equivocarse de empresa",
+            "primero": "El nombre de cada empresa en letra muy grande",
+            "recurso": "Los nombres de empresa como titulares, y el trámite como detalle",
+            "tension": "Dominan dos nombres a distinta altura; accesos bajan al pie. Uno entra más que el otro para no quedar en espejo",
+            "gana": "Casi imposible confundir la empresa",
+            "pierde": "Con una sola empresa o con diez pierde sentido"
+          },
+          {
+            "nombre": "Lo que cambió desde ayer",
+            "apuesta": "Cuenta qué se movió mientras no estuvo",
+            "verdad": "Vuelve después de horas y quiere ponerse al día",
+            "primero": "La última novedad, en una frase con su resultado",
+            "recurso": "Relato corto con hechos en orden, del más nuevo al más viejo",
+            "tension": "Domina una columna de lectura corrida; las decisiones quedan resaltadas al margen y los accesos se vuelven una línea",
+            "gana": "Se orienta sin revisar tablas",
+            "pierde": "La autorización compite con noticias que no piden nada"
+          }
+        ],
+        "elegida": "Una a la vez",
+        "motivo": "Responde a su acción crítica: revisar la solicitud correcta. Conserva pendientes primero, atajos al lado y recientes debajo. Se pierde peso de la segunda solicitud, que sigue a la vista con su propio Revisar",
+        "descartadas": {
+          "Dos empresas, dos responsabilidades": "Protege del error de empresa, pero no escala; el nombre de empresa queda pegado a cada solicitud",
+          "Lo que cambió desde ayer": "Orienta, pero pone noticias donde deben mandar las decisiones"
+        },
+        "propuestas": [
+          {
+            "idea": "Ofrecer primero la solicitud más antigua y dar botón fuerte solo a ella",
+            "problema": "Dos botones iguales obligan a comparar antes de actuar",
+            "base": "SUPOSICION",
+            "prueba": "Los números CM crecen con la fecha en los datos de muestra; confirmarlo con diez solicitudes reales",
+            "alcance": "DENTRO"
+          },
+          {
+            "idea": "Al terminar una revisión, pasar directo a la siguiente sin volver al Inicio",
+            "problema": "Con varias solicitudes regresa al Inicio cada vez",
+            "base": "SUPOSICION",
+            "prueba": "Contar cuántas autorizaciones resuelve una persona por visita",
+            "alcance": "REQUIERE_OK",
+            "decide": "Producto y Procesos"
+          }
+        ]
+      }
+    },
+    "composer_payload": {
+      "screen_definition": {
+        "task_mode": "CREATE_NEW",
+        "screen_type": "B2B_DESKTOP",
+        "screen_name": "Home B2B",
+        "purpose": "Inicio de trabajo de RR.HH. en SALY",
+        "scope": "Muestra exploratoria; pendientes primero, atajos y operaciones recientes",
+        "design_intent": {
+          "ancla_dominante": "Domina el bloque azul de la izquierda, casi dos tercios del ancho, con el titular y la solicitud más antigua. Accesos y recientes retroceden: texto sobre el fondo, sin tarjetas",
+          "agrupacion_acciones": "Cada acción una sola vez. Un único botón relleno: Revisar de CM-021. El otro Revisar va como enlace. Carga masiva destaca por tamaño de letra, sin relleno",
+          "sin_rotulos_internos": "Ningún nombre de dirección o hipótesis se dibuja. Todo texto visible sale de content"
+        },
+        "implementation_readiness": "EXPLORATORY_SPEC_ONLY"
+      },
+      "component_tree": [
+        {
+          "zone_id": "top",
+          "component_id": "header",
+          "component_type": "navigation",
+          "role": "Navegar",
+          "content": {
+            "nav": [
+              "Inicio",
+              "Colaboradores",
+              "Autorizaciones",
+              "Pagos",
+              "Reportes"
+            ],
+            "perfil": "RR.HH. · Checker"
+          },
+          "visual_priority": 4,
+          "color_tokens": [
+            "white",
+            "navy",
+            "gray",
+            "brand"
+          ],
+          "typography": "Inter 15, activo 600",
+          "spacing": "72 de alto, margen 64",
+          "state": "Inicio activo con marca inferior de 4",
+          "allowed_variants": [
+            "opciones según permiso"
+          ],
+          "blocked_variants": [
+            "rutas nuevas"
+          ]
+        },
+        {
+          "zone_id": "foco",
+          "component_id": "titular",
+          "component_type": "heading",
+          "role": "Decir qué espera por ella",
+          "content": {
+            "texto": "Dos solicitudes esperan tu autorización"
+          },
+          "visual_priority": 1,
+          "color_tokens": [
+            "white",
+            "navy"
+          ],
+          "typography": "Inter Display 48/54 700, dos líneas",
+          "spacing": "52 arriba, 64 a la izquierda",
+          "state": "normal",
+          "allowed_variants": [
+            "cantidad en palabras hasta diez"
+          ],
+          "blocked_variants": [
+            "título genérico de bienvenida"
+          ]
+        },
+        {
+          "zone_id": "foco",
+          "component_id": "solicitud_principal",
+          "component_type": "task",
+          "role": "Lo siguiente por revisar",
+          "content": {
+            "aviso": "Primero, la más antigua",
+            "titulo": "Actualización de planilla",
+            "detalle": "Empresa Demo B · CM-021"
+          },
+          "visual_priority": 1,
+          "color_tokens": [
+            "white",
+            "navy",
+            "support_on_navy"
+          ],
+          "typography": "Inter 26/34 600; apoyo 15",
+          "spacing": "52 desde el titular",
+          "state": "por autorizar",
+          "allowed_variants": [
+            "otro tipo de solicitud"
+          ],
+          "blocked_variants": [
+            "ocultar empresa o ID"
+          ]
+        },
+        {
+          "zone_id": "foco",
+          "component_id": "revisar_principal",
+          "component_type": "button",
+          "role": "Abrir la revisión de CM-021",
+          "content": {
+            "etiqueta": "Revisar"
+          },
+          "visual_priority": 1,
+          "color_tokens": [
+            "action",
+            "white"
+          ],
+          "typography": "Inter 18 600",
+          "spacing": "56 de alto, 40 a los lados, radio 14",
+          "state": "activo; foco con contorno blanco de 2",
+          "allowed_variants": [
+            "Revisar"
+          ],
+          "blocked_variants": [
+            "Autorizar directo desde el Inicio"
+          ]
+        },
+        {
+          "zone_id": "foco",
+          "component_id": "solicitud_siguiente",
+          "component_type": "task_row",
+          "role": "La otra solicitud, en espera",
+          "content": {
+            "titulo": "Carga de colaboradores",
+            "detalle": "Empresa Demo A · CM-024"
+          },
+          "visual_priority": 2,
+          "color_tokens": [
+            "white",
+            "support_on_navy",
+            "navy"
+          ],
+          "typography": "Inter 16 500; apoyo 15",
+          "spacing": "línea fina arriba, 24 de aire",
+          "state": "por autorizar",
+          "allowed_variants": [
+            "hasta dos filas"
+          ],
+          "blocked_variants": [
+            "igualar el tamaño de la principal"
+          ]
+        },
+        {
+          "zone_id": "foco",
+          "component_id": "revisar_siguiente",
+          "component_type": "text_link",
+          "role": "Abrir la revisión de CM-024",
+          "content": {
+            "etiqueta": "Revisar"
+          },
+          "visual_priority": 2,
+          "color_tokens": [
+            "white"
+          ],
+          "typography": "Inter 16 600 subrayado",
+          "spacing": "área de 44; centrado bajo el botón",
+          "state": "activo; foco con contorno blanco de 2",
+          "allowed_variants": [
+            "Revisar"
+          ],
+          "blocked_variants": [
+            "segundo botón relleno"
+          ]
+        },
+        {
+          "zone_id": "foco",
+          "component_id": "aclaracion",
+          "component_type": "note",
+          "role": "Quitar el temor a abrir",
+          "content": {
+            "texto": "Revisar no aplica cambios."
+          },
+          "visual_priority": 3,
+          "color_tokens": [
+            "support_on_navy"
+          ],
+          "typography": "Inter 15",
+          "spacing": "28 sobre el final",
+          "state": "visible",
+          "allowed_variants": [
+            "texto igual"
+          ],
+          "blocked_variants": [
+            "promesas"
+          ]
+        },
+        {
+          "zone_id": "lado",
+          "component_id": "empresa",
+          "component_type": "scope_selector",
+          "role": "Decir y cambiar de quién son los datos",
+          "content": {
+            "corporacion": "Corporación Demo",
+            "alcance": "Todas las empresas autorizadas"
+          },
+          "visual_priority": 3,
+          "color_tokens": [
+            "navy",
+            "gray"
+          ],
+          "typography": "Inter 15, nombre 600",
+          "spacing": "sin marco; alineado con el titular",
+          "state": "contexto visible",
+          "allowed_variants": [
+            "empresa autorizada"
+          ],
+          "blocked_variants": [
+            "empresa ajena"
+          ]
+        },
+        {
+          "zone_id": "lado",
+          "component_id": "accesos",
+          "component_type": "action_list",
+          "role": "Tareas frecuentes",
+          "content": {
+            "titulo": "Accesos rápidos",
+            "acciones": [
+              "Carga masiva",
+              "Alta individual",
+              "Mantenimiento",
+              "Bajas"
+            ],
+            "apoyo_carga_masiva": "Importar colaboradores"
+          },
+          "visual_priority": 3,
+          "color_tokens": [
+            "navy",
+            "gray"
+          ],
+          "typography": "Carga masiva 20 600; resto 16 500",
+          "spacing": "filas de 52, sin tarjeta",
+          "state": "según permiso",
+          "allowed_variants": [
+            "ocultar la no autorizada"
+          ],
+          "blocked_variants": [
+            "botón relleno",
+            "convertir el apoyo en otra acción"
+          ]
+        },
+        {
+          "zone_id": "abajo",
+          "component_id": "recientes",
+          "component_type": "table",
+          "role": "Consultar lo último terminado",
+          "content": {
+            "titulo": "Operaciones recientes",
+            "filas": [
+              [
+                "CM-019",
+                "Empresa Demo A",
+                "Completada",
+                "23 dic"
+              ],
+              [
+                "CM-018",
+                "Empresa Demo B",
+                "Completada con observaciones",
+                "22 dic"
+              ]
+            ]
+          },
+          "visual_priority": 4,
+          "color_tokens": [
+            "navy",
+            "gray",
+            "border"
+          ],
+          "typography": "Inter 15",
+          "spacing": "filas de 54, sin marco, línea fina entre ellas",
+          "state": "normal; cada estado con ícono y texto propios",
+          "allowed_variants": [
+            "hasta cinco filas"
+          ],
+          "blocked_variants": [
+            "mismo aspecto para dos estados"
+          ]
+        },
+        {
+          "zone_id": "abajo",
+          "component_id": "muestra",
+          "component_type": "footnote",
+          "role": "Avisar que no son datos reales",
+          "content": {
+            "texto": "Datos ficticios · Solo demostración"
+          },
+          "visual_priority": 5,
+          "color_tokens": [
+            "gray"
+          ],
+          "typography": "Inter 13",
+          "spacing": "28 del borde inferior",
+          "state": "visible",
+          "allowed_variants": [
+            "retirar en producción"
+          ],
+          "blocked_variants": [
+            "parecer real"
+          ]
+        }
+      ],
+      "layout_grid": {
+        "desktop": "1440×900, cabecera de 72, margen 64",
+        "zones": "Foco de 912×524 pegado al borde izquierdo y a la cabecera, esquina inferior derecha de 40. Columna lateral de 400 desde x=976. Recientes de 1312 desde y=652",
+        "responsive": "Bajo 1200 la columna lateral pasa debajo del foco; bajo 800 todo en una columna. Sin probar",
+        "precision": "EXPLORATORY_PROPOSAL"
+      },
+      "visual_hierarchy": [
+        {
+          "parent_id": "titular",
+          "child_ids": [
+            "solicitud_principal",
+            "solicitud_siguiente",
+            "aclaracion"
+          ]
+        },
+        {
+          "parent_id": "solicitud_principal",
+          "child_ids": [
+            "revisar_principal"
+          ]
+        },
+        {
+          "parent_id": "solicitud_siguiente",
+          "child_ids": [
+            "revisar_siguiente"
+          ]
+        },
+        {
+          "parent_id": "empresa",
+          "child_ids": [
+            "accesos",
+            "recientes"
+          ]
+        }
+      ],
+      "state_map": {
+        "titular": {
+          "carga": "Mismo espacio del foco con el texto Buscando tus solicitudes, sin cantidad",
+          "vacio": "El bloque baja a una franja: No tienes solicitudes por autorizar. Carga masiva pasa a llevar el botón fuerte",
+          "error": "No pudimos consultar tus solicitudes y Reintentar; nunca muestra cero",
+          "sin_conexion": "Muestra lo último leído con su hora y apaga Revisar",
+          "sin_permiso": "No aparece el bloque de autorización; quedan accesos permitidos y recientes",
+          "desborde": "La más antigua en grande, dos más en línea y Ver las demás con su total; nombres largos en dos líneas, ID siempre entero"
+        },
+        "solicitud_principal": {
+          "sin_permiso": "No aparece el bloque de autorización; quedan accesos permitidos y recientes",
+          "desborde": "La más antigua en grande, dos más en línea y Ver las demás con su total; nombres largos en dos líneas, ID siempre entero"
+        },
+        "accesos": {
+          "sin_permiso": "Se oculta la acción no autorizada"
+        },
+        "recientes": {
+          "vacio": "Todavía no hay operaciones recientes",
+          "error": "No pudimos consultar las operaciones y Reintentar"
+        }
+      },
+      "token_map": {
+        "canonical": {
+          "brand": "#00C853 solo acento",
+          "action": "#008200 botón con texto blanco"
+        },
+        "candidate_reference": {
+          "navy": "#081631",
+          "white": "#FFFFFF",
+          "gray": "#5C6577",
+          "canvas": "#F5F7F7",
+          "border": "#E4E8E8",
+          "typography": "Inter"
+        },
+        "proposal": {
+          "support_on_navy": "#C3CAD6"
+        }
+      },
+      "spacing_typography": {
+        "precision": "EXPLORATORY_PROPOSAL",
+        "escala": "48 / 26 / 20 / 16 / 15 / 13",
+        "aire": "52 entre titular y tarea; 64 entre grupos laterales",
+        "target": "44 mínimo"
+      },
+      "density_rules": [
+        "Un solo bloque de color fuerte y un solo botón relleno",
+        "Ningún grupo secundario lleva tarjeta ni borde",
+        "Los estados se distinguen con ícono y texto, sin reutilizar el verde de acción"
+      ],
+      "risk_controls": [
+        "Datos ficticios rotulados",
+        "Revisar abre el detalle; no autoriza ni aplica cambios",
+        "Pasar a la siguiente solicitud sin volver al Inicio espera a Producto y Procesos",
+        "Foco, teclado, lector y tamaños menores sin probar"
+      ]
+    },
+    "score": {
+      "layout_precision": 4,
+      "visual_hierarchy": 5,
+      "lf_system_fidelity": 4,
+      "state_mapping": 4,
+      "handoff_quality": 4,
+      "total": 21,
+      "evidence_by_criterion": {
+        "layout_precision": {
+          "refs": [
+            "layout_grid"
+          ],
+          "summary": "Zonas, tamaños y posición explícitos; tamaños menores sin probar."
+        },
+        "visual_hierarchy": {
+          "refs": [
+            "visual_hierarchy",
+            "titular",
+            "solicitud_principal"
+          ],
+          "summary": "Un foco, un botón fuerte y lo demás sin marco, comprobado en la imagen."
+        },
+        "lf_system_fidelity": {
+          "refs": [
+            "token_map"
+          ],
+          "summary": "Colores aprobados de SALY con fuente; el resto dicho como candidato. Falta logo oficial."
+        },
+        "state_mapping": {
+          "refs": [
+            "state_map",
+            "states"
+          ],
+          "summary": "Seis estados del foco resueltos; interacción sin probar."
+        },
+        "handoff_quality": {
+          "refs": [
+            "handoff_to_next",
+            "prompt_constraints"
+          ],
+          "summary": "Textos, medidas y acciones cerrados para dibujar sin inventar."
+        }
+      }
+    },
+    "handoff_to_next": {
+      "target": "Orchestrator",
+      "payload_ref": "composer_payload",
+      "action": "CANDIDATE_DESIGN_REVIEW_ONLY",
+      "notes": "Muestra exploratoria; decide el dueño."
+    },
+    "self_verdict": "PASS_TO_QUALITY_PACK_CANDIDATE",
+    "dimension_answers": [
+      {
+        "dimension": "VISUAL",
+        "answer": "DEFINIDA",
+        "detail": "Home B2B de 1440×900 en tema claro, tres direcciones comparadas y una dibujada. Muestra, no pantalla vigente.",
+        "source_refs": [
+          "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/7523",
+          "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/7533",
+          "supabase://saly.v_identity_current"
+        ],
+        "defined_by": [],
+        "blocks": []
+      },
+      {
+        "dimension": "ACCESIBILIDAD",
+        "answer": "FALTA",
+        "detail": "Contrastes medidos. Foco, teclado, lector, área táctil y movimiento reducido descritos, sin probar en una pantalla real.",
+        "source_refs": [
+          "supabase://saly.v_identity_current"
+        ],
+        "defined_by": [
+          "UI",
+          "QUALITY"
+        ],
+        "blocks": [
+          "Pase a producción"
+        ]
+      }
+    ]
+  },
+  "output_sha256": "89bd2bb878394d84c5f411568d5643b02ba8b5f18a004334accdcc37b2bd15ae"
+}

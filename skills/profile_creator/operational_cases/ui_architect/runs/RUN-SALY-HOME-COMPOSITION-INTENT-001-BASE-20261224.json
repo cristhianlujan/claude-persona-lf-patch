@@ -1,0 +1,1121 @@
+{
+  "schema_version": "PROFILE_OPERATIONAL_RUN_V1",
+  "run_id": "RUN-SALY-HOME-COMPOSITION-INTENT-001-BASE-20261224",
+  "case_id": "SALY-HOME-COMPOSITION-INTENT-001",
+  "profile_slug": "ui_architect",
+  "profile_tree_sha256": "d68ef740af06706ea2cea0fb96c757580a167bcfa8529df6024e1ad45f30fd87",
+  "attestation": "NONE",
+  "recorded_at": "2026-12-25T00:00:55Z",
+  "executor": {
+    "mode": "GPT_NATIVE",
+    "note": "Corrida real de GPT con la versión vigente"
+  },
+  "conditions": "Salida literal del Issue #7662, ejecución EXEC-PROFILE-GATE2-AC9EB3158BC6CAAB22047116, sin cambios.",
+  "input_literal": "Crea una propuesta visual nueva de una pantalla Home B2B SALY para escritorio, usando la estructura funcional B previamente aprobada (pendientes primero, atajos, operaciones recientes), como prueba del UI Architect actualizado y su skill VISUAL_DIRECTION. Compara tres direcciones conceptualmente distintas y elige una; una sola imagen de muestra, sin web, producción, cambios de reglas ni promoción. Usa fuentes SALY vigentes, datos ficticios y Producto #7523 / Procesos reparado #7533 por referencia; respeta roles, empresa, accesibilidad y alcance. No copiar la dirección visual previa. La imagen es un mockup exploratorio separado, no un APP_SCREEN estándar ni aprobación productiva.",
+  "validator": {
+    "tool": "profiles/ui_architect/validators/runtime_validate.py",
+    "valid": true,
+    "errors": [],
+    "composer": {
+      "direction_names_exposed": [
+        "Turno de decisión"
+      ]
+    }
+  },
+  "output": {
+    "worker": "ui_architect",
+    "output_type": "PRODUCTION_UI_SPEC",
+    "output_contract_version": "UI_PRODUCTION_SPEC_V6",
+    "governance_envelope": {
+      "schema": "LF_UI_GOVERNANCE_ENVELOPE_V1",
+      "render_policy": "NON_RENDER",
+      "context": {
+        "execution_id": "EXEC-PROFILE-GATE2-AC9EB3158BC6CAAB22047116",
+        "source_refs": [
+          "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/7523",
+          "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/7533",
+          "https://docs.google.com/document/d/1oYXtZyq3wrFxWx3w5P8Xo0YSX27SYOogWYFZ5lCSBpg",
+          "https://www.figma.com/design/v3Q4Gg1t7ifWb2Ydzkr0HN?node-id=3-73",
+          "supabase://public.lf_eventos/25573#context_receipt",
+          "SKILLRUN:RUN-359B8CDFA7D768B800DF:8fb97720f67822cc93de00a730578be9e05842b721f8b8b84a211ec4545eb114",
+          "https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/51689885584/artifacts/17810287580",
+          "https://github.com/cristhianlujan/claude-persona-lf-patch/blob/main/skills/visual_direction/SKILL.md"
+        ],
+        "logo_original_sha256": "5573f0503ddb3dd1029221a9ee336d0e28155c392598286628dbf294da146995",
+        "method_local": {
+          "request": {
+            "business": "SALY",
+            "review_id": "EXEC-PROFILE-GATE2-AC9EB3158BC6CAAB22047116",
+            "as_of": "2026-12-24T23:57:48.353066+00:00",
+            "effect": "READ_ONLY",
+            "entrega_sha256": "6f4acf4023409f2c50d18099bf47f26240f995d4f9668b2d82781a04c91d0e54",
+            "superficie": "WEB"
+          },
+          "result": {
+            "business": "SALY",
+            "review_id": "EXEC-PROFILE-GATE2-AC9EB3158BC6CAAB22047116",
+            "as_of": "2026-12-24T23:57:48.353066+00:00",
+            "skill_code": "VISUAL_DIRECTION",
+            "no_write": true,
+            "status": "REVIEW_READY_WITH_FINDINGS",
+            "problems": [],
+            "findings": [
+              {
+                "kind": "PROPUESTA_POR_DECIDIR",
+                "where": "Home B2B",
+                "idea": "Mostrar cuántos trabajadores dependen de cada solicitud solo si el dato está autorizado y es fiable.",
+                "owner": "Producto, Datos y dueño"
+              },
+              {
+                "kind": "FALTANTE",
+                "where": "Estándar APP_SCREEN vigente y verificación de interacción real; imagen exploratoria no prueba teclado ni lector.",
+                "owner": "Producto y UI"
+              }
+            ],
+            "persona": {
+              "quien": "Encargada de RR.HH. con rol CHECKER vigente en corporación de demostración",
+              "momento": "Entra al Home entre operaciones de RR.HH. a revisar solicitudes y encontrar acciones del día",
+              "temor": "Equivocarse de empresa o dar autorización antes de revisar el detalle",
+              "accion_critica": "Identificar solicitudes propias pendientes y acceder a su revisión exacta; luego iniciar una carga autorizada"
+            },
+            "contrastes": {
+              "Home B2B": [
+                {
+                  "uso": "CTA fondo acción",
+                  "valor": 5.01,
+                  "minimo": 4.5
+                },
+                {
+                  "uso": "Titular blanco en área de decisiones",
+                  "valor": 17.96,
+                  "minimo": 3
+                },
+                {
+                  "uso": "Texto navegación",
+                  "valor": 17.96,
+                  "minimo": 4.5
+                },
+                {
+                  "uso": "Texto auxiliar",
+                  "valor": 5.86,
+                  "minimo": 4.5
+                },
+                {
+                  "uso": "Indicador marca sobre navy",
+                  "valor": 8.03,
+                  "minimo": 3
+                },
+                {
+                  "uso": "Foco en fondo claro",
+                  "valor": 5.01,
+                  "minimo": 3
+                }
+              ]
+            },
+            "pantallas": [
+              {
+                "pantalla": "Home B2B",
+                "direcciones": [
+                  {
+                    "nombre": "Turno de decisión",
+                    "apuesta": "Dar certeza de qué decisiones empresariales requieren responsabilidad personal, sin mezclar seguimiento",
+                    "verdad": "RRHH entra entre tareas y quiere saber si puede revisar sin autorizar o comprometer a su empresa",
+                    "primero": "Las dos solicitudes por autorizar, identificadas por empresa e ID",
+                    "recurso": "Una zona editorial oscura de trabajo pendiente con contador contextual, renglones accionables y una aclaración de que revisar no aplica cambios",
+                    "gana": "Identifica el turno y la acción con claridad antes de iniciar labores frecuentes",
+                    "pierde": "Menos protagonismo de la actividad histórica, sin omitirla"
+                  },
+                  {
+                    "nombre": "Rastro de nómina",
+                    "apuesta": "Dar seguridad por continuidad documental: identificar qué llegó y dónde quedó antes de seguir",
+                    "verdad": "Quien vuelve después de una interrupción teme repetir la misma carga o perder la referencia",
+                    "primero": "El estado y referencia de las solicitudes, leídos como expediente de trabajo",
+                    "recurso": "Registro editorial de sucesos con estado textual y referencia, destacando hechos comprobados en vez de contadores",
+                    "gana": "Orientación y confianza en la trazabilidad",
+                    "pierde": "El registro puede competir con la decisión inmediata y requiere más lectura"
+                  },
+                  {
+                    "nombre": "Modo excepción",
+                    "apuesta": "Reducir ruido para que solo el trabajo que requiere atención destaque; lo rutinario queda sobrio",
+                    "verdad": "En un día normal RRHH no necesita sentirse rodeado de alertas",
+                    "primero": "Una señal compacta de si hay asuntos pendientes, sin hero comercial",
+                    "recurso": "Superficie serena con énfasis exclusivo en la excepción, atajos compactos y actividad como contexto neutro",
+                    "gana": "Menos carga cognitiva cuando hay pocos asuntos",
+                    "pierde": "Menos diferenciación visual y sensación de prioridad en días con varias empresas"
+                  }
+                ],
+                "elegida": "Turno de decisión",
+                "motivo": "Conserva B: pendientes primero y atajos al lado, recientes debajo. Hace del acto de revisar una responsabilidad de empresa explícita y separa seguimiento de autorización. Pierde protagonismo del historial, sin omitirlo. Usa la marca de SALY para seguridad y acción, no para decorar.",
+                "descartadas": {
+                  "Rastro de nómina": "El valor principal es trazabilidad, pero en Home los pendientes deben mandar, no la cronología.",
+                  "Modo excepción": "Excelente cuando no hay pendientes, pero para la muestra nominal de dos solicitudes diluye fuerza y prioridad."
+                },
+                "propuestas": [
+                  {
+                    "idea": "Colocar junto al contador la microaclaración «Revisar no aplica cambios», separando observar de autorizar.",
+                    "problema": "La persona podría evitar revisar por temor a aplicar una carga inmediatamente.",
+                    "base": "EVIDENCIA",
+                    "fuente": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/7533 — CMO autorizar previo a impacto; Home solo consulta y navegación.",
+                    "alcance": "DENTRO"
+                  },
+                  {
+                    "idea": "Mostrar cuántos trabajadores dependen de cada solicitud solo si el dato está autorizado y es fiable.",
+                    "problema": "El dato podría ayudar a priorizar, pero hoy no hay contrato de cálculo ni criterio confirmado.",
+                    "base": "SUPOSICION",
+                    "prueba": "Contrastar con Producto y Datos tres casos sintéticos y validar definición y permisos antes de implementar.",
+                    "alcance": "REQUIERE_OK",
+                    "decide": "Producto, Datos y dueño"
+                  }
+                ],
+                "sin_propuesta": null,
+                "mirada": {
+                  "tipo": "SOLO_ESPECIFICACION",
+                  "entendio": "Hay dos solicitudes de empresas distintas que revisar; abajo están los movimientos recientes y al lado las tareas frecuentes.",
+                  "mas_flojo": "La zona de decisiones podía parecer que el contador ya autorizaba y el color de marca competía con la carga rápida.",
+                  "corregido": "Se separó el contador del CTA mediante microtexto de no impacto, estado textual y una acción subtipo por renglón; el verde marca queda como acento de alto contraste y verde acción solo en CTA."
+                }
+              }
+            ]
+          },
+          "runtime": {
+            "blob_sha": "0f700aed38d6fde0a4037b9510e71e80259e7768",
+            "executor_mode": "GPT_NATIVE"
+          }
+        },
+        "skill_invocation": "SALY_VISUAL_CONTEXT_INVENTORY only, visual direction ineligible",
+        "image_scope": "separately requested chat-only exploratory mockup, no production"
+      }
+    },
+    "deliverable_created": {
+      "screen_definition": {
+        "task_mode": "CREATE_NEW",
+        "screen_type": "B2B_DESKTOP",
+        "purpose": "Home operativo de RR.HH. de SALY",
+        "scope": "Prueba exploratoria nueva; estructura B aprobada; sin efecto",
+        "screen_name": "Home B2B · Turno de decisión",
+        "required_sections": [
+          "cabecera alcance y rol",
+          "pendientes de autorización",
+          "accesos rápidos",
+          "operaciones recientes"
+        ],
+        "design_intent": "Conservar arquitectura B, intensificar fuerza visual mediante foco de decisión, contraste y disciplina editorial",
+        "implementation_readiness": "EXPLORATORY_SPEC_ONLY; no production nor accessible UI verified"
+      },
+      "component_tree": [
+        {
+          "zone_id": "top",
+          "component_id": "header",
+          "component_type": "navigation",
+          "role": "Navegación de trabajo",
+          "content": "Logo SALY original; Inicio activo, Colaboradores, Autorizaciones, Pagos, Reportes; perfil RR.HH. / CHECKER. Cabecera horizontal.",
+          "visual_priority": 3,
+          "color_tokens": [
+            "white",
+            "navy",
+            "action"
+          ],
+          "typography": "Inter 14–15 medium",
+          "spacing": "76h, 48px side margin",
+          "state": "activo según sección; foco visible propuesto",
+          "allowed_variants": [
+            "nav labels",
+            "selector"
+          ],
+          "blocked_variants": [
+            "rutas nuevas",
+            "menú de campañas"
+          ]
+        },
+        {
+          "zone_id": "top",
+          "component_id": "scope",
+          "component_type": "scope_selector",
+          "role": "Identificar contexto autorizado",
+          "content": "Corporación Demo / Todas las empresas autorizadas. Cada solicitud conserva empresa e ID.",
+          "visual_priority": 2,
+          "color_tokens": [
+            "white",
+            "navy",
+            "gray"
+          ],
+          "typography": "Inter 14/16",
+          "spacing": "44h; padding 12",
+          "state": "contexto visible; selección conceptual sin efecto",
+          "allowed_variants": [
+            "empresa",
+            "corporación autorizada"
+          ],
+          "blocked_variants": [
+            "cambio sin limpiar contexto",
+            "datos de otra empresa"
+          ]
+        },
+        {
+          "zone_id": "intro",
+          "component_id": "title",
+          "component_type": "heading",
+          "role": "Identidad del espacio de trabajo",
+          "content": "Tu espacio de trabajo / Gestiona solicitudes y colaboradores de tus empresas autorizadas.",
+          "visual_priority": 2,
+          "color_tokens": [
+            "navy",
+            "gray"
+          ],
+          "typography": "Inter 34 bold / 15 regular",
+          "spacing": "40px from header",
+          "state": "normal",
+          "allowed_variants": [
+            "título",
+            "descripción"
+          ],
+          "blocked_variants": [
+            "frase de venta",
+            "KPI no contractual"
+          ]
+        },
+        {
+          "zone_id": "pending",
+          "component_id": "pending_heading",
+          "component_type": "focus_panel",
+          "role": "Principal atención: autorizaciones",
+          "content": "2 solicitudes por autorizar. Revisar no aplica cambios. Ver autorizaciones. Dos ejemplos ficticios.",
+          "visual_priority": 1,
+          "color_tokens": [
+            "navy",
+            "white",
+            "brand",
+            "action"
+          ],
+          "typography": "Inter 34 bold / 15 regular",
+          "spacing": "828w; 24 padding; 20 radius; 12 gaps",
+          "state": "nominal con dato ficticio; otros estados definidos en mapa",
+          "allowed_variants": [
+            "autorización según permiso",
+            "lista visible"
+          ],
+          "blocked_variants": [
+            "urgencia sin evidencia",
+            "confirmación directa"
+          ]
+        },
+        {
+          "zone_id": "pending",
+          "component_id": "pending_list",
+          "component_type": "worklist",
+          "role": "Revisión por solicitud exacta",
+          "content": "Carga de colaboradores / Empresa Demo A · CM-024 / Pendiente / Revisar; Actualización de planilla / Empresa Demo B · CM-021 / Pendiente / Revisar.",
+          "visual_priority": 1,
+          "color_tokens": [
+            "white",
+            "navy",
+            "gray",
+            "action"
+          ],
+          "typography": "Inter 16 semibold / 14 regular",
+          "spacing": "2 rows height 82; status; each 44h control",
+          "state": "normal; detalle por ID/scope no se implementa en imagen",
+          "allowed_variants": [
+            "row by exact id",
+            "status text"
+          ],
+          "blocked_variants": [
+            "enlace compartido incorrecto",
+            "autorizar sin rol"
+          ]
+        },
+        {
+          "zone_id": "quick",
+          "component_id": "quick_actions",
+          "component_type": "action_list",
+          "role": "Acceso a actividades frecuentes",
+          "content": "Carga masiva (Importar colaboradores); Alta individual; Mantenimiento; Bajas. Acciones visibles condicionadas al permiso. Carga más visible sin competir con pendientes.",
+          "visual_priority": 2,
+          "color_tokens": [
+            "white",
+            "navy",
+            "gray",
+            "mint",
+            "action"
+          ],
+          "typography": "Inter 20 semibold, 15/14",
+          "spacing": "390w; 16–24 padding, 44 min target",
+          "state": "visible si autorizado, sin permiso no expone acción",
+          "allowed_variants": [
+            "primary context",
+            "secondary text rows"
+          ],
+          "blocked_variants": [
+            "dar permisos",
+            "navegación inventada"
+          ]
+        },
+        {
+          "zone_id": "recent",
+          "component_id": "recent",
+          "component_type": "data_table",
+          "role": "Actividad reciente según fuente propia",
+          "content": "Operaciones recientes. ID / Empresa / Estado / Fecha. CM-019 / Empresa Demo A / Completada / 23 dic; CM-018 / Empresa Demo B / Completada con observaciones / 22 dic. Solo muestra ilustrativa.",
+          "visual_priority": 3,
+          "color_tokens": [
+            "white",
+            "navy",
+            "gray",
+            "border"
+          ],
+          "typography": "Inter 14; tabular numerals for IDs",
+          "spacing": "48 row height; 24 gap before group",
+          "state": "nominal; vacio/error diferenciados",
+          "allowed_variants": [
+            "filas de fuente autorizada"
+          ],
+          "blocked_variants": [
+            "indicadores inventados",
+            "datos no autorizados"
+          ]
+        },
+        {
+          "zone_id": "foot",
+          "component_id": "demo",
+          "component_type": "footnote",
+          "role": "Calificar el dato ficticio",
+          "content": "Datos ficticios · Solo demostración",
+          "visual_priority": 4,
+          "color_tokens": [
+            "gray",
+            "canvas"
+          ],
+          "typography": "Inter 12",
+          "spacing": "padding 4",
+          "state": "visible",
+          "allowed_variants": [
+            "demo"
+          ],
+          "blocked_variants": [
+            "confundir con producción"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "component_id": "header",
+          "state": "activo según sección; foco visible propuesto"
+        },
+        {
+          "component_id": "scope",
+          "state": "contexto visible; selección conceptual sin efecto"
+        },
+        {
+          "component_id": "title",
+          "state": "normal"
+        },
+        {
+          "component_id": "pending_heading",
+          "state": "nominal con dato ficticio; otros estados definidos en mapa"
+        },
+        {
+          "component_id": "pending_list",
+          "state": "normal; detalle por ID/scope no se implementa en imagen"
+        },
+        {
+          "component_id": "quick_actions",
+          "state": "visible si autorizado, sin permiso no expone acción"
+        },
+        {
+          "component_id": "recent",
+          "state": "nominal; vacio/error diferenciados"
+        },
+        {
+          "component_id": "demo",
+          "state": "visible"
+        }
+      ],
+      "layout_grid": {
+        "desktop": "1440×900 propuesto, header 76h, márgenes 48px, contenido 1344w",
+        "zones": "introducción y contexto arriba; área de decisión 828×370 izquierda, atajos 492×370 derecha, separación 24; tabla reciente 1344×230 abajo",
+        "responsive": "≥1280 dos columnas, 800–1279 atajos debajo de pendientes si no caben, menor de 800 apilar; menú accesible; sin prueba móvil",
+        "precision": "EXPLORATORY_PROPOSAL"
+      },
+      "visual_hierarchy": [
+        {
+          "parent_id": "header",
+          "child_ids": [
+            "scope"
+          ]
+        },
+        {
+          "parent_id": "title",
+          "child_ids": [
+            "pending_heading",
+            "quick_actions",
+            "recent",
+            "demo"
+          ]
+        },
+        {
+          "parent_id": "pending_heading",
+          "child_ids": [
+            "pending_list"
+          ]
+        }
+      ],
+      "state_map": {
+        "pending_heading": {
+          "normal": "dos solicitudes de ejemplo solo lectura",
+          "carga": "Esqueleto del contenido y texto «Cargando solicitudes» sin mostrar cero ni progreso inventado.",
+          "vacio": "Confirmar ausencia desde fuente: «No tienes solicitudes por autorizar»; atajos activos según permiso.",
+          "error": "«No pudimos consultar las solicitudes» y reintentar; nunca reemplazar con cero.",
+          "sin_conexion": "Avisar sin conexión; no habilitar autorización ni presentar datos de otra empresa; reintentar tras recuperar red.",
+          "sin_permiso": "No mostrar detalle ni botones de autorización; conservar seguimiento propio si el permiso lo habilita.",
+          "desborde": "Lista visible acotada con enlace a bandeja autorizada; nombre largo rompe en dos líneas; no truncar ID ni estado."
+        },
+        "scope": {
+          "normal": "contexto autorizado visible",
+          "sin_permiso": "no mostrar empresa ajena",
+          "error": "no mostrar dato anterior como actual"
+        },
+        "pending_list": {
+          "normal": "cada fila con exacto ID y empresa",
+          "desborde": "lista acotada, enlace autorizado; nombre largo dos líneas; ID/estado íntegro"
+        },
+        "quick_actions": {
+          "normal": "según permiso",
+          "sin_permiso": "ocultar acción no autorizada"
+        },
+        "recent": {
+          "normal": "sólo fuente autorizada",
+          "vacio": "sin operaciones recientes",
+          "error": "no pudimos consultar recientes"
+        }
+      },
+      "token_map": {
+        "canonical": {
+          "brand": "#00C853 solo acento de marca",
+          "action": "#008200 fondo CTA blanco"
+        },
+        "candidate_reference": {
+          "navy": "#081631",
+          "white": "#FFFFFF",
+          "gray": "#5C6577",
+          "canvas": "#F5F7F7",
+          "mint": "#EAF9EE",
+          "border": "#E4E8E8",
+          "typography": "Inter"
+        },
+        "logo": "logo principal aprobado transparente; no redibujar para producción; referencia de muestra",
+        "states": "estado textual independiente de color"
+      },
+      "spacing_typography": {
+        "precision": "EXPLORATORY_PROPOSAL; Inter candidate",
+        "headline": "34px bold",
+        "section": "20px semibold",
+        "body": "14–16px; nombres largos pueden envolver",
+        "target": "44px propuestos",
+        "radius": "12–20px propuestos",
+        "spacing": "8/12/16/24/48 propuestas",
+        "contrasts": [
+          {
+            "uso": "CTA fondo acción",
+            "valor": 5.01,
+            "minimo": 4.5
+          },
+          {
+            "uso": "Titular blanco en área de decisiones",
+            "valor": 17.96,
+            "minimo": 3
+          },
+          {
+            "uso": "Texto navegación",
+            "valor": 17.96,
+            "minimo": 4.5
+          },
+          {
+            "uso": "Texto auxiliar",
+            "valor": 5.86,
+            "minimo": 4.5
+          },
+          {
+            "uso": "Indicador marca sobre navy",
+            "valor": 8.03,
+            "minimo": 3
+          },
+          {
+            "uso": "Foco en fondo claro",
+            "valor": 5.01,
+            "minimo": 3
+          }
+        ]
+      },
+      "density_rules": [
+        "Un foco dominante: pendientes.",
+        "Una CTA de acceso a autorizaciones, acciones por fila discretas; acceso carga masiva claro no dominante.",
+        "Evitar envolver cada dato en tarjeta; filas compartidas, espacios y escala.",
+        "Mantener recientes debajo, sin estadísticas decorativas."
+      ],
+      "risk_controls": [
+        "Sin datos reales ni claims de impacto; 2 solicitudes muestra etiquetada.",
+        "Snapshot exacto por ID/empresa en implementación; la imagen no ejecuta enlaces.",
+        "No inducir urgencia ni autorización automática; revisar no aplica cambios.",
+        "No aplicar propuesta de trabajadores afectados; requiere Producto/Datos/dueño, fuera entrega.",
+        "Inventario SALY SOURCE_INVENTORY_ONLY: no estándar APP_SCREEN activo resuelto; render de chat es exploratorio explícitamente autorizado en pedido, separado del circuito gobernado de imagen.",
+        "Falta verificar foco/teclado/lector y responsive en prototipo funcional: visibilidad del foco y 44px propuestos, controles accesibles y contraste de texto medido en especificación, no afirmar WCAG ni pantalla lista.",
+        "VISUAL_DIRECTION no elegible en step40; sus documentos y comprobador local fueron leídos/ejecutados sin recibo oficial de esa skill."
+      ],
+      "prompt_constraints": [
+        "Imagen exploratoria única de desktop 1440×900, sin navegador, sin marketing, sin gráficos inventados.",
+        "Conservar estructura B, logo oficial como referencia, color marca/acción separados; text literal; empresa e ID distintos.",
+        "Zona navy oscura de decisiones, dos filas blancas con detalle, panel atajos al lado, tabla reciente inferior, una sola jerarquía.",
+        "No presentar como un estándar activo ni representar un permiso otorgado por interfaz."
+      ],
+      "visual_direction": {
+        "method_status": "LOCAL_REVIEW_READY_WITH_FINDINGS_NOT_GOVERNED_SKILL_INVOKED",
+        "direcciones": [
+          {
+            "nombre": "Turno de decisión",
+            "apuesta": "Dar certeza de qué decisiones empresariales requieren responsabilidad personal, sin mezclar seguimiento",
+            "verdad": "RRHH entra entre tareas y quiere saber si puede revisar sin autorizar o comprometer a su empresa",
+            "primero": "Las dos solicitudes por autorizar, identificadas por empresa e ID",
+            "recurso": "Una zona editorial oscura de trabajo pendiente con contador contextual, renglones accionables y una aclaración de que revisar no aplica cambios",
+            "gana": "Identifica el turno y la acción con claridad antes de iniciar labores frecuentes",
+            "pierde": "Menos protagonismo de la actividad histórica, sin omitirla"
+          },
+          {
+            "nombre": "Rastro de nómina",
+            "apuesta": "Dar seguridad por continuidad documental: identificar qué llegó y dónde quedó antes de seguir",
+            "verdad": "Quien vuelve después de una interrupción teme repetir la misma carga o perder la referencia",
+            "primero": "El estado y referencia de las solicitudes, leídos como expediente de trabajo",
+            "recurso": "Registro editorial de sucesos con estado textual y referencia, destacando hechos comprobados en vez de contadores",
+            "gana": "Orientación y confianza en la trazabilidad",
+            "pierde": "El registro puede competir con la decisión inmediata y requiere más lectura"
+          },
+          {
+            "nombre": "Modo excepción",
+            "apuesta": "Reducir ruido para que solo el trabajo que requiere atención destaque; lo rutinario queda sobrio",
+            "verdad": "En un día normal RRHH no necesita sentirse rodeado de alertas",
+            "primero": "Una señal compacta de si hay asuntos pendientes, sin hero comercial",
+            "recurso": "Superficie serena con énfasis exclusivo en la excepción, atajos compactos y actividad como contexto neutro",
+            "gana": "Menos carga cognitiva cuando hay pocos asuntos",
+            "pierde": "Menos diferenciación visual y sensación de prioridad en días con varias empresas"
+          }
+        ],
+        "elegida": "Turno de decisión",
+        "motivo": "Conserva B: pendientes primero y atajos al lado, recientes debajo. Hace del acto de revisar una responsabilidad de empresa explícita y separa seguimiento de autorización. Pierde protagonismo del historial, sin omitirlo. Usa la marca de SALY para seguridad y acción, no para decorar.",
+        "descartadas": {
+          "Rastro de nómina": "El valor principal es trazabilidad, pero en Home los pendientes deben mandar, no la cronología.",
+          "Modo excepción": "Excelente cuando no hay pendientes, pero para la muestra nominal de dos solicitudes diluye fuerza y prioridad."
+        },
+        "propuestas": [
+          {
+            "idea": "Colocar junto al contador la microaclaración «Revisar no aplica cambios», separando observar de autorizar.",
+            "problema": "La persona podría evitar revisar por temor a aplicar una carga inmediatamente.",
+            "base": "EVIDENCIA",
+            "fuente": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/7533 — CMO autorizar previo a impacto; Home solo consulta y navegación.",
+            "alcance": "DENTRO"
+          },
+          {
+            "idea": "Mostrar cuántos trabajadores dependen de cada solicitud solo si el dato está autorizado y es fiable.",
+            "problema": "El dato podría ayudar a priorizar, pero hoy no hay contrato de cálculo ni criterio confirmado.",
+            "base": "SUPOSICION",
+            "prueba": "Contrastar con Producto y Datos tres casos sintéticos y validar definición y permisos antes de implementar.",
+            "alcance": "REQUIERE_OK",
+            "decide": "Producto, Datos y dueño"
+          }
+        ],
+        "estados": {
+          "carga": {
+            "resuelve": "Esqueleto del contenido y texto «Cargando solicitudes» sin mostrar cero ni progreso inventado."
+          },
+          "vacio": {
+            "resuelve": "Confirmar ausencia desde fuente: «No tienes solicitudes por autorizar»; atajos activos según permiso."
+          },
+          "error": {
+            "resuelve": "«No pudimos consultar las solicitudes» y reintentar; nunca reemplazar con cero."
+          },
+          "sin_conexion": {
+            "resuelve": "Avisar sin conexión; no habilitar autorización ni presentar datos de otra empresa; reintentar tras recuperar red."
+          },
+          "sin_permiso": {
+            "resuelve": "No mostrar detalle ni botones de autorización; conservar seguimiento propio si el permiso lo habilita."
+          },
+          "desborde": {
+            "resuelve": "Lista visible acotada con enlace a bandeja autorizada; nombre largo rompe en dos líneas; no truncar ID ni estado."
+          }
+        },
+        "contrastes": {
+          "Home B2B": [
+            {
+              "uso": "CTA fondo acción",
+              "valor": 5.01,
+              "minimo": 4.5
+            },
+            {
+              "uso": "Titular blanco en área de decisiones",
+              "valor": 17.96,
+              "minimo": 3
+            },
+            {
+              "uso": "Texto navegación",
+              "valor": 17.96,
+              "minimo": 4.5
+            },
+            {
+              "uso": "Texto auxiliar",
+              "valor": 5.86,
+              "minimo": 4.5
+            },
+            {
+              "uso": "Indicador marca sobre navy",
+              "valor": 8.03,
+              "minimo": 3
+            },
+            {
+              "uso": "Foco en fondo claro",
+              "valor": 5.01,
+              "minimo": 3
+            }
+          ]
+        },
+        "mirada": {
+          "tipo": "SOLO_ESPECIFICACION",
+          "entendio": "Hay dos solicitudes de empresas distintas que revisar; abajo están los movimientos recientes y al lado las tareas frecuentes.",
+          "mas_flojo": "La zona de decisiones podía parecer que el contador ya autorizaba y el color de marca competía con la carga rápida.",
+          "corregido": "Se separó el contador del CTA mediante microtexto de no impacto, estado textual y una acción subtipo por renglón; el verde marca queda como acento de alto contraste y verde acción solo en CTA."
+        },
+        "faltantes": [
+          {
+            "que": "Estándar APP_SCREEN vigente y verificación de interacción real; imagen exploratoria no prueba teclado ni lector.",
+            "decide": "Producto y UI"
+          }
+        ]
+      }
+    },
+    "composer_payload": {
+      "screen_definition": {
+        "task_mode": "CREATE_NEW",
+        "screen_type": "B2B_DESKTOP",
+        "purpose": "Home operativo de RR.HH. de SALY",
+        "scope": "Prueba exploratoria nueva; estructura B aprobada; sin efecto",
+        "screen_name": "Home B2B · Turno de decisión",
+        "required_sections": [
+          "cabecera alcance y rol",
+          "pendientes de autorización",
+          "accesos rápidos",
+          "operaciones recientes"
+        ],
+        "design_intent": "Conservar arquitectura B, intensificar fuerza visual mediante foco de decisión, contraste y disciplina editorial",
+        "implementation_readiness": "EXPLORATORY_SPEC_ONLY; no production nor accessible UI verified"
+      },
+      "component_tree": [
+        {
+          "zone_id": "top",
+          "component_id": "header",
+          "component_type": "navigation",
+          "role": "Navegación de trabajo",
+          "content": "Logo SALY original; Inicio activo, Colaboradores, Autorizaciones, Pagos, Reportes; perfil RR.HH. / CHECKER. Cabecera horizontal.",
+          "visual_priority": 3,
+          "color_tokens": [
+            "white",
+            "navy",
+            "action"
+          ],
+          "typography": "Inter 14–15 medium",
+          "spacing": "76h, 48px side margin",
+          "state": "activo según sección; foco visible propuesto",
+          "allowed_variants": [
+            "nav labels",
+            "selector"
+          ],
+          "blocked_variants": [
+            "rutas nuevas",
+            "menú de campañas"
+          ]
+        },
+        {
+          "zone_id": "top",
+          "component_id": "scope",
+          "component_type": "scope_selector",
+          "role": "Identificar contexto autorizado",
+          "content": "Corporación Demo / Todas las empresas autorizadas. Cada solicitud conserva empresa e ID.",
+          "visual_priority": 2,
+          "color_tokens": [
+            "white",
+            "navy",
+            "gray"
+          ],
+          "typography": "Inter 14/16",
+          "spacing": "44h; padding 12",
+          "state": "contexto visible; selección conceptual sin efecto",
+          "allowed_variants": [
+            "empresa",
+            "corporación autorizada"
+          ],
+          "blocked_variants": [
+            "cambio sin limpiar contexto",
+            "datos de otra empresa"
+          ]
+        },
+        {
+          "zone_id": "intro",
+          "component_id": "title",
+          "component_type": "heading",
+          "role": "Identidad del espacio de trabajo",
+          "content": "Tu espacio de trabajo / Gestiona solicitudes y colaboradores de tus empresas autorizadas.",
+          "visual_priority": 2,
+          "color_tokens": [
+            "navy",
+            "gray"
+          ],
+          "typography": "Inter 34 bold / 15 regular",
+          "spacing": "40px from header",
+          "state": "normal",
+          "allowed_variants": [
+            "título",
+            "descripción"
+          ],
+          "blocked_variants": [
+            "frase de venta",
+            "KPI no contractual"
+          ]
+        },
+        {
+          "zone_id": "pending",
+          "component_id": "pending_heading",
+          "component_type": "focus_panel",
+          "role": "Principal atención: autorizaciones",
+          "content": "2 solicitudes por autorizar. Revisar no aplica cambios. Ver autorizaciones. Dos ejemplos ficticios.",
+          "visual_priority": 1,
+          "color_tokens": [
+            "navy",
+            "white",
+            "brand",
+            "action"
+          ],
+          "typography": "Inter 34 bold / 15 regular",
+          "spacing": "828w; 24 padding; 20 radius; 12 gaps",
+          "state": "nominal con dato ficticio; otros estados definidos en mapa",
+          "allowed_variants": [
+            "autorización según permiso",
+            "lista visible"
+          ],
+          "blocked_variants": [
+            "urgencia sin evidencia",
+            "confirmación directa"
+          ]
+        },
+        {
+          "zone_id": "pending",
+          "component_id": "pending_list",
+          "component_type": "worklist",
+          "role": "Revisión por solicitud exacta",
+          "content": "Carga de colaboradores / Empresa Demo A · CM-024 / Pendiente / Revisar; Actualización de planilla / Empresa Demo B · CM-021 / Pendiente / Revisar.",
+          "visual_priority": 1,
+          "color_tokens": [
+            "white",
+            "navy",
+            "gray",
+            "action"
+          ],
+          "typography": "Inter 16 semibold / 14 regular",
+          "spacing": "2 rows height 82; status; each 44h control",
+          "state": "normal; detalle por ID/scope no se implementa en imagen",
+          "allowed_variants": [
+            "row by exact id",
+            "status text"
+          ],
+          "blocked_variants": [
+            "enlace compartido incorrecto",
+            "autorizar sin rol"
+          ]
+        },
+        {
+          "zone_id": "quick",
+          "component_id": "quick_actions",
+          "component_type": "action_list",
+          "role": "Acceso a actividades frecuentes",
+          "content": "Carga masiva (Importar colaboradores); Alta individual; Mantenimiento; Bajas. Acciones visibles condicionadas al permiso. Carga más visible sin competir con pendientes.",
+          "visual_priority": 2,
+          "color_tokens": [
+            "white",
+            "navy",
+            "gray",
+            "mint",
+            "action"
+          ],
+          "typography": "Inter 20 semibold, 15/14",
+          "spacing": "390w; 16–24 padding, 44 min target",
+          "state": "visible si autorizado, sin permiso no expone acción",
+          "allowed_variants": [
+            "primary context",
+            "secondary text rows"
+          ],
+          "blocked_variants": [
+            "dar permisos",
+            "navegación inventada"
+          ]
+        },
+        {
+          "zone_id": "recent",
+          "component_id": "recent",
+          "component_type": "data_table",
+          "role": "Actividad reciente según fuente propia",
+          "content": "Operaciones recientes. ID / Empresa / Estado / Fecha. CM-019 / Empresa Demo A / Completada / 23 dic; CM-018 / Empresa Demo B / Completada con observaciones / 22 dic. Solo muestra ilustrativa.",
+          "visual_priority": 3,
+          "color_tokens": [
+            "white",
+            "navy",
+            "gray",
+            "border"
+          ],
+          "typography": "Inter 14; tabular numerals for IDs",
+          "spacing": "48 row height; 24 gap before group",
+          "state": "nominal; vacio/error diferenciados",
+          "allowed_variants": [
+            "filas de fuente autorizada"
+          ],
+          "blocked_variants": [
+            "indicadores inventados",
+            "datos no autorizados"
+          ]
+        },
+        {
+          "zone_id": "foot",
+          "component_id": "demo",
+          "component_type": "footnote",
+          "role": "Calificar el dato ficticio",
+          "content": "Datos ficticios · Solo demostración",
+          "visual_priority": 4,
+          "color_tokens": [
+            "gray",
+            "canvas"
+          ],
+          "typography": "Inter 12",
+          "spacing": "padding 4",
+          "state": "visible",
+          "allowed_variants": [
+            "demo"
+          ],
+          "blocked_variants": [
+            "confundir con producción"
+          ]
+        }
+      ],
+      "layout_grid": {
+        "desktop": "1440×900 propuesto, header 76h, márgenes 48px, contenido 1344w",
+        "zones": "introducción y contexto arriba; área de decisión 828×370 izquierda, atajos 492×370 derecha, separación 24; tabla reciente 1344×230 abajo",
+        "responsive": "≥1280 dos columnas, 800–1279 atajos debajo de pendientes si no caben, menor de 800 apilar; menú accesible; sin prueba móvil",
+        "precision": "EXPLORATORY_PROPOSAL"
+      },
+      "visual_hierarchy": [
+        {
+          "parent_id": "header",
+          "child_ids": [
+            "scope"
+          ]
+        },
+        {
+          "parent_id": "title",
+          "child_ids": [
+            "pending_heading",
+            "quick_actions",
+            "recent",
+            "demo"
+          ]
+        },
+        {
+          "parent_id": "pending_heading",
+          "child_ids": [
+            "pending_list"
+          ]
+        }
+      ],
+      "state_map": {
+        "pending_heading": {
+          "normal": "dos solicitudes de ejemplo solo lectura",
+          "carga": "Esqueleto del contenido y texto «Cargando solicitudes» sin mostrar cero ni progreso inventado.",
+          "vacio": "Confirmar ausencia desde fuente: «No tienes solicitudes por autorizar»; atajos activos según permiso.",
+          "error": "«No pudimos consultar las solicitudes» y reintentar; nunca reemplazar con cero.",
+          "sin_conexion": "Avisar sin conexión; no habilitar autorización ni presentar datos de otra empresa; reintentar tras recuperar red.",
+          "sin_permiso": "No mostrar detalle ni botones de autorización; conservar seguimiento propio si el permiso lo habilita.",
+          "desborde": "Lista visible acotada con enlace a bandeja autorizada; nombre largo rompe en dos líneas; no truncar ID ni estado."
+        },
+        "scope": {
+          "normal": "contexto autorizado visible",
+          "sin_permiso": "no mostrar empresa ajena",
+          "error": "no mostrar dato anterior como actual"
+        },
+        "pending_list": {
+          "normal": "cada fila con exacto ID y empresa",
+          "desborde": "lista acotada, enlace autorizado; nombre largo dos líneas; ID/estado íntegro"
+        },
+        "quick_actions": {
+          "normal": "según permiso",
+          "sin_permiso": "ocultar acción no autorizada"
+        },
+        "recent": {
+          "normal": "sólo fuente autorizada",
+          "vacio": "sin operaciones recientes",
+          "error": "no pudimos consultar recientes"
+        }
+      },
+      "token_map": {
+        "canonical": {
+          "brand": "#00C853 solo acento de marca",
+          "action": "#008200 fondo CTA blanco"
+        },
+        "candidate_reference": {
+          "navy": "#081631",
+          "white": "#FFFFFF",
+          "gray": "#5C6577",
+          "canvas": "#F5F7F7",
+          "mint": "#EAF9EE",
+          "border": "#E4E8E8",
+          "typography": "Inter"
+        },
+        "logo": "logo principal aprobado transparente; no redibujar para producción; referencia de muestra",
+        "states": "estado textual independiente de color"
+      },
+      "spacing_typography": {
+        "precision": "EXPLORATORY_PROPOSAL; Inter candidate",
+        "headline": "34px bold",
+        "section": "20px semibold",
+        "body": "14–16px; nombres largos pueden envolver",
+        "target": "44px propuestos",
+        "radius": "12–20px propuestos",
+        "spacing": "8/12/16/24/48 propuestas",
+        "contrasts": [
+          {
+            "uso": "CTA fondo acción",
+            "valor": 5.01,
+            "minimo": 4.5
+          },
+          {
+            "uso": "Titular blanco en área de decisiones",
+            "valor": 17.96,
+            "minimo": 3
+          },
+          {
+            "uso": "Texto navegación",
+            "valor": 17.96,
+            "minimo": 4.5
+          },
+          {
+            "uso": "Texto auxiliar",
+            "valor": 5.86,
+            "minimo": 4.5
+          },
+          {
+            "uso": "Indicador marca sobre navy",
+            "valor": 8.03,
+            "minimo": 3
+          },
+          {
+            "uso": "Foco en fondo claro",
+            "valor": 5.01,
+            "minimo": 3
+          }
+        ]
+      },
+      "density_rules": [
+        "Un foco dominante: pendientes.",
+        "Una CTA de acceso a autorizaciones, acciones por fila discretas; acceso carga masiva claro no dominante.",
+        "Evitar envolver cada dato en tarjeta; filas compartidas, espacios y escala.",
+        "Mantener recientes debajo, sin estadísticas decorativas."
+      ],
+      "risk_controls": [
+        "Sin datos reales ni claims de impacto; 2 solicitudes muestra etiquetada.",
+        "Snapshot exacto por ID/empresa en implementación; la imagen no ejecuta enlaces.",
+        "No inducir urgencia ni autorización automática; revisar no aplica cambios.",
+        "No aplicar propuesta de trabajadores afectados; requiere Producto/Datos/dueño, fuera entrega.",
+        "Inventario SALY SOURCE_INVENTORY_ONLY: no estándar APP_SCREEN activo resuelto; render de chat es exploratorio explícitamente autorizado en pedido, separado del circuito gobernado de imagen.",
+        "Falta verificar foco/teclado/lector y responsive en prototipo funcional: visibilidad del foco y 44px propuestos, controles accesibles y contraste de texto medido en especificación, no afirmar WCAG ni pantalla lista.",
+        "VISUAL_DIRECTION no elegible en step40; sus documentos y comprobador local fueron leídos/ejecutados sin recibo oficial de esa skill."
+      ]
+    },
+    "score": {
+      "layout_precision": 4,
+      "visual_hierarchy": 5,
+      "lf_system_fidelity": 4,
+      "state_mapping": 4,
+      "handoff_quality": 4,
+      "total": 21,
+      "evidence_by_criterion": {
+        "layout_precision": {
+          "refs": [
+            "layout_grid",
+            "spacing_typography"
+          ],
+          "summary": "Desktop y zonas con tamaños y comportamiento responsive propuesto, no verificado."
+        },
+        "visual_hierarchy": {
+          "refs": [
+            "visual_hierarchy",
+            "pending_heading",
+            "quick_actions"
+          ],
+          "summary": "Orden diseñado y dirección elegida con foco de pendientes; contrastes y relaciones especificados."
+        },
+        "lf_system_fidelity": {
+          "refs": [
+            "token_map",
+            "risk_controls"
+          ],
+          "summary": "Dos colores efectivos, referencias candidatas distinguidas y logo aprobado verificado."
+        },
+        "state_mapping": {
+          "refs": [
+            "state_map",
+            "states"
+          ],
+          "summary": "Seis estados previstos; no se ha comprobado interacción ni accesibilidad real."
+        },
+        "handoff_quality": {
+          "refs": [
+            "handoff_to_next",
+            "prompt_constraints",
+            "risk_controls"
+          ],
+          "summary": "Composición definida para una muestra estática; sin autorización de render de fábrica ni implementación."
+        }
+      }
+    },
+    "handoff_to_next": {
+      "target": "Orchestrator",
+      "payload_ref": "composer_payload",
+      "action": "CANDIDATE_DESIGN_REVIEW_ONLY",
+      "notes": "No production, no approved render; static exploratory visual demonstrates presentation and requires human feedback."
+    },
+    "self_verdict": "PASS_TO_QUALITY_PACK_CANDIDATE",
+    "dimension_answers": [
+      {
+        "dimension": "VISUAL",
+        "answer": "DEFINIDA",
+        "detail": "Especificación nueva Home Turno de decisión, 1440×900 claro, comparada con estructura B; tres direcciones. Sólo exploración, imagen aún no comprobada; no UI vigente.",
+        "source_refs": [
+          "https://www.figma.com/design/v3Q4Gg1t7ifWb2Ydzkr0HN?node-id=3-73",
+          "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/7523",
+          "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/7533",
+          "SKILLRUN:RUN-359B8CDFA7D768B800DF:8fb97720f67822cc93de00a730578be9e05842b721f8b8b84a211ec4545eb114"
+        ],
+        "defined_by": [],
+        "blocks": []
+      },
+      {
+        "dimension": "ACCESIBILIDAD",
+        "answer": "FALTA",
+        "detail": "Contrastes de propuesta medidos por comprobador; foco visible, navegación teclado/lector, labels, área 44px y movimiento reducido especificados, no verificados en implementación. No declarar pantalla lista.",
+        "source_refs": [
+          "SKILLRUN:RUN-359B8CDFA7D768B800DF:8fb97720f67822cc93de00a730578be9e05842b721f8b8b84a211ec4545eb114"
+        ],
+        "defined_by": [
+          "UI",
+          "QUALITY"
+        ],
+        "blocks": [
+          "production readiness",
+          "functional accessibility verification"
+        ]
+      }
+    ]
+  },
+  "output_sha256": "5462b34b8eaa8df4640346f4ccc7e828fa99390c0be428f20d1d7865890c6f18"
+}
