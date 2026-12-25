@@ -22,6 +22,7 @@ Orienta el paso 5. Si el sistema de diseño del negocio ya fija un valor, manda 
 
 ## Color y accesibilidad
 - Cada color tiene una función. El color nunca es la única señal: va con texto o ícono.
+- Definir cómo se distingue cada estado de los demás: color, ícono y texto. Dos estados distintos no se ven iguales, y ninguno usa el color del botón principal.
 - Texto: contraste de 4,5 a 1; 3 a 1 desde 24 px, o desde 18,66 px en negrita. [WCAG 1.4.3](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
 - Bordes de campos, íconos y foco: 3 a 1. [WCAG 1.4.11](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
 - Área que se toca: 24 por 24 px como mínimo. [WCAG 2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)

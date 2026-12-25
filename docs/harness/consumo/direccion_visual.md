@@ -11,7 +11,7 @@ python3 -B skills/visual_direction/runtime/revisar.py entrega.json --ejecutor CL
 
 | Entrada | Qué es |
 |---|---|
-| `entrega.json` | Persona, direcciones, propuestas, estados y contrastes. Modelo: `examples/home_y_carga.json` |
+| `entrega.json` | Persona, direcciones, propuestas, estados y contrastes. Modelo: `examples/alta_individual.json` |
 | `--ejecutor` | `CLAUDE_NATIVE` o `GPT_NATIVE` |
 | `--salida` | Archivo listo para enviar: `request`, `result` y `runtime` |
 
