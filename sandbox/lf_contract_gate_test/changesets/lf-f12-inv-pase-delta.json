@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-f12-inv-pase-delta",
+  "paths": {
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/pase_recovery.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-f12-inv-pase-delta.json": "CHANGESET_MANIFEST"
+  }
+}

@@ -244,9 +244,14 @@ class MigrationAdapter:
 
     def apply(self,inc,plan,reservation):
         # Only a new artifact in RUNNER_TEMP; never mutate the checked-out HEAD.
-        require(self.path.read_text(encoding="utf-8")==self.original
-                and plan["delta_ref"]=="sha256:"+digest(self.candidate),
-                "NATIVE_SOURCE_WORKTREE_MISMATCH")
+        helper=ROOT/"sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"
+        report=runpy.run_path(str(helper))["ValidationReport"](name="pase-recovery-delta")
+        code="NATIVE_SOURCE_WORKTREE_MISMATCH"
+        report.check("source",self.path.read_text(encoding="utf-8")==self.original,code,
+                     {"action":"Reopen the exact source revision before applying the repair."})
+        report.check("delta",plan.get("delta_ref")=="sha256:"+digest(self.candidate),code,
+                     {"action":"Regenerate the delta reference from the same candidate."})
+        report.raise_if_failed()
         directory=Path(tempfile.mkdtemp(prefix="lf-recovery-",dir=self.output))
         self.applied=directory/Path(self.logical).name
         self.applied.write_text(self.candidate,encoding="utf-8")
