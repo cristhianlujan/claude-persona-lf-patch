@@ -147,3 +147,11 @@ test('read-only host reconciles the exact owner issue after a restart', () => {
   assert.throws(() => issueIntent(claim, [{ ...issue, author: 'other' }]), /INTENT_MISMATCH/);
   assert.throws(() => issueIntent(claim, null), /ISSUE_READ_REQUIRED/);
 });
+
+test('a superseded dispatch permits a new offer but a live lease blocks the claim', () => {
+  const state = snapshot();
+  state.queue.push({ ...dispatch(source, 11), status: 'SUPERSEDED' }, dispatch(source, 12));
+  assert.equal(decide(state).key, execution + ':12:claim');
+  state.lease = { fence: 1, expires_at: new Date(Date.now() + 120000).toISOString() };
+  assert.throws(() => decide(state), /LEASE_HELD/);
+});

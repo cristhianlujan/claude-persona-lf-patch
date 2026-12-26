@@ -71,7 +71,7 @@ export function snapshotQuery(execution) {
   return `SELECT jsonb_build_object(
     'execution',e.execution_id,'operation',e.operation_code,'status',e.status,
     'owner',o.pin_payload->>'owner','lane',o.pin_key,
-    'lease',CASE WHEN e.lease_owner IS NOT NULL THEN jsonb_build_object(
+    'lease',CASE WHEN e.lease_owner IS NOT NULL AND e.lease_expires_at > statement_timestamp() THEN jsonb_build_object(
       'owner',e.lease_owner,'fence',e.lease_fence,'expires_at',e.lease_expires_at) END,
     'ledger',(SELECT jsonb_agg(jsonb_build_object('step_id',s.step_id,'status',s.status)
       ORDER BY coalesce(t.execution_order,s.step_order),s.step_order)
