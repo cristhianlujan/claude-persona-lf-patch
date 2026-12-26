@@ -1520,6 +1520,80 @@ begin
   return jsonb_build_object('outcome',case when v_derived_result=v_binding.clean_result_value then 'STEP_RECORDED' when v_derived_result=v_binding.return_result_value then 'RETURN_TO_ROUTER' else 'BLOCKED' end,'replay',false,'execution_id',p_execution_id,'operation_code',v_execution.operation_code,'step_id',p_step_id,'step_order',v_step.step_order,'execution_order',v_step.execution_order,'status',v_derived_result,'mini_judge_code',v_binding.judge_code,'mini_judge_result',v_derived_result,'next_gate',v_contract.next_if_pass,'resumed_from_blocked',v_existing_retryable,'prior_attempt_count',jsonb_array_length(v_attempt_history),'code',v_block_code)||case when v_d07_recorded is not null then jsonb_build_object('d07_step_recovery',v_d07_recorded) else '{}'::jsonb end;
 end;
 $function$;
+CREATE OR REPLACE FUNCTION private.lf_recorder_revision_matches_v1(p_id text, p_pin text, p_current text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+DECLARE e public.lf_operation_execution%ROWTYPE; admission private.lf_execution_pins_v1;
+ steps private.lf_execution_pins_v1; owner0 private.lf_execution_pins_v1; scope0 private.lf_execution_pins_v1;
+BEGIN
+ IF coalesce(p_pin,'') !~ '^[0-9a-f]{64}$' OR coalesce(p_current,'') !~ '^[0-9a-f]{64}$' THEN RETURN false; END IF;
+ 
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_id;
+ IF p_pin=p_current THEN
+   IF NOT FOUND THEN RETURN false; END IF;
+   IF e.operation_code='EJECUCION_PERFIL_LF' AND e.manifest->'gate2_auto_materialized'='true'::jsonb THEN
+     RETURN public.lf_qualification_current_v1('OPERATION',e.operation_code,p_current) IS TRUE
+       AND (private.lf_execution_pin_current_v1(p_id,'OPERATION_REVISION')).pin_sha256 IS NOT DISTINCT FROM p_pin;
+   END IF;
+   RETURN true;
+ END IF;
+ IF NOT FOUND OR e.status IS DISTINCT FROM 'IN_PROGRESS' OR e.operation_code IS DISTINCT FROM 'EJECUCION_PERFIL_LF'
+    OR e.manifest->'gate2_auto_materialized' IS DISTINCT FROM 'true'::jsonb
+    OR e.manifest->>'governed_caller_method' IS DISTINCT FROM 'GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
+    OR e.manifest->>'caller_repository' IS DISTINCT FROM e.target_repo
+    OR nullif(e.manifest->>'caller_workflow_ref','') IS NULL
+    OR p_current IS DISTINCT FROM public.lf_operation_revision_sha256_v1(e.operation_code)
+    OR public.lf_qualification_current_v1('OPERATION',e.operation_code,p_current) IS NOT TRUE
+ THEN RETURN false; END IF;
+ admission:=private.lf_execution_pin_current_v1(p_id,'OPERATION_REVISION');
+ steps:=private.lf_execution_pin_current_v1(p_id,'STEP_CONTRACT_SET');
+ owner0:=private.lf_execution_pin_current_v1(p_id,'OWNER_LANE');
+ scope0:=private.lf_execution_pin_current_v1(p_id,'EFFECT_SCOPE');
+ -- No call through D07 here: D07 itself consumes the continuation decision.
+ IF admission.pin_key IS DISTINCT FROM e.operation_code OR admission.pin_sha256 IS DISTINCT FROM p_pin
+    OR admission.pinned_at IS NULL OR steps.pin_sha256 IS NULL OR scope0.pin_sha256 IS NULL
+    OR steps.pin_payload->'steps' IS DISTINCT FROM private.lf_step_contract_set_v1(e.operation_code)
+    OR steps.pin_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(steps.pin_payload->'steps')
+    OR scope0.pin_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(private.lf_effect_scope_v1(e))
+    OR owner0.pin_key IS DISTINCT FROM private.lf_execution_lane_v1(p_id)
+    OR coalesce(owner0.pin_key,'') NOT IN ('GPT_NATIVE','CLAUDE_NATIVE')
+    OR owner0.pin_payload->>'owner' IS DISTINCT FROM p_id
+    OR owner0.pin_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(jsonb_build_object('lane',owner0.pin_key,'owner',p_id))
+ THEN RETURN false; END IF;
+ -- Only the legacy pair established by the two successful Train receipts.
+ -- The PR numbers identify provenance, never the hashes being compared.
+ RETURN EXISTS (
+   SELECT 1 FROM public.lf_qualification_receipts before0
+   JOIN public.lf_qualification_receipts after0 ON after0.subject_code=before0.subject_code
+   JOIN public.lf_operation_execution t0 ON before0.created_by_execution_id='EXEC-D06-GATE2-TRAIN-'||(t0.manifest->>'train_run_id')
+   JOIN public.lf_operation_execution t1 ON after0.created_by_execution_id='EXEC-D06-REPINS-TRAIN-'||(t1.manifest->>'train_run_id')
+   WHERE before0.subject_type='OPERATION' AND after0.subject_type='OPERATION'
+    AND before0.subject_code=e.operation_code AND before0.revision_sha256=p_pin AND after0.revision_sha256=p_current
+    AND before0.invalidated_at IS NULL AND after0.invalidated_at IS NULL
+    AND admission.pinned_at BETWEEN before0.qualified_at AND after0.qualified_at
+    AND t0.operation_code='ACTUALIZACION_DB_LF' AND t1.operation_code=t0.operation_code
+    AND t0.target_repo=e.target_repo AND t1.target_repo=e.target_repo
+    AND t0.manifest->>'producer'='lf-migration-merge-train' AND t1.manifest->>'producer'='lf-migration-merge-train'
+    AND t0.status='COMPLETED' AND t1.status='COMPLETED'
+    AND t0.manifest->>'pr'='6341' AND t1.manifest->>'pr'='6366'
+    AND t0.target_code='20261221184600_lf_d06_gate2_enforcement_v1'
+    AND t1.target_code='20261221215431_lf_d06_recorder_pin_successor_v1'
+ ) OR EXISTS (
+   SELECT FROM private.lf_component_activations_v1 a
+   JOIN private.lf_component_succession_v1 s ON s.predecessor_activation_id=a.activation_id
+   JOIN private.lf_component_activations_v1 b ON b.activation_id=s.successor_activation_id
+   WHERE a.component_type='OPERATION' AND b.component_type=a.component_type
+    AND a.component_code=e.operation_code AND b.component_code=a.component_code
+    AND b.consumer_scope=a.consumer_scope AND s.disposition='COMPATIBLE'
+    AND a.revision_sha256=p_pin AND b.revision_sha256=p_current
+    AND private.lf_component_pin_valid_v1(a.activation_id)
+    AND private.lf_component_activation_current_v1(b.activation_id)
+ );
+END
+$function$;
 SET check_function_bodies=on;
 
 -- PG17 only. The known Creator contract and the two step contracts are
