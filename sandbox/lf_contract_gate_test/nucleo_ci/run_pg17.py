@@ -82,7 +82,7 @@ def changed_core(base, head):
             # Include changed code even if a migration has a nonstandard name.
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
                     or pipeline_ekb_packet(ROOT / path)
-                    or path.endswith(("_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
+                    or path.endswith(("_lf_harness_p5_creator_admission_v1.sql", "_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
                                       "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", *ISOLATED_CASES))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
@@ -710,7 +710,7 @@ def replay_paths(relevant):
             source, = MIG.glob("*" + suffix)
             paths[source.name] = source
     # P5a is published: qualify its replay as the predecessor of the wait-age candidate.
-    receiver_replay = any(path.endswith(("_lf_harness_agent_receiver_v1.sql", "/p5_receiver_pg17.py", "/p5_receiver_pg17.sql", "/p5_predecessor_pg17.sql")) for path in relevant)
+    receiver_replay = any(path.endswith(("_lf_harness_p5_creator_admission_v1.sql", "_lf_harness_agent_receiver_v1.sql", "/p5_receiver_pg17.py", "/p5_receiver_pg17.sql", "/p5_predecessor_pg17.sql")) for path in relevant)
     if receiver_replay:
         source, = MIG.glob("*_lf_harness_agent_receiver_v1.sql")
         paths[source.name] = source
@@ -1236,12 +1236,20 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
             psql(name, dpig03_fixture.read_text())
         replayed_names = [p.name for p in replay]
         d07_learning_replayed = False
-        additional_learning = tuple(p for p in replay if pipeline_ekb_packet(p) or p.name.endswith(("_lf_front_a2_ekb_verified_findings_v1.sql", "_lf_profile_same_context_judge_v1.sql")))
+        # P5b includes its own EKB write. Its full preflight needs the P4/P5a
+        # predecessors and the R2 fixture installed by the receiver replay.
+        # Replaying the same migration early as a data packet observes a different schema.
+        additional_learning = tuple(p for p in replay
+            if not p.name.endswith("_lf_harness_agent_receiver_v1.sql")
+            and (pipeline_ekb_packet(p) or p.name.endswith(("_lf_front_a2_ekb_verified_findings_v1.sql", "_lf_profile_same_context_judge_v1.sql"))))
         live_validation = next((p for p in replay if p.name.endswith("_lf_d06_live_validation_v1.sql")), None)
         occurrence = next((p for p in replay if p.name.endswith("_lf_d06_recorder_occurrence_v1.sql")), None)
         recorder_shadow = next((p for p in replay if p.name.endswith("_lf_d06_recorder_shadow_v1.sql")), None)
         wait_age = next((p for p in replay if p.name.endswith('_lf_d06_ci_wait_age_producer_v1.sql')), None)
+        creator_admission = next((p for p in replay if p.name.endswith("_lf_harness_p5_creator_admission_v1.sql")), None)
         receiver_migration = next((p for p in replay if p.name.endswith("_lf_harness_agent_receiver_v1.sql")), None)
+        if creator_admission is not None and receiver_migration is None:
+            raise RuntimeError("P5C_CREATOR_RECEIVER_PREDECESSOR_REQUIRED")
         agent_migration = next((p for p in replay if p.name.endswith("_lf_harness_agent_component_v1.sql")), None)
         if any(path.endswith(("_lf_d07_ekb_order_v1.sql", "/d07_ekb_pg17.sql")) for path in relevant):
             additional_learning += (current07,)
@@ -2307,7 +2315,7 @@ INSERT INTO transversal.decision_log VALUES
                     'applications',(SELECT jsonb_agg(to_jsonb(a) ORDER BY regla,nodo) FROM plataforma.nucleo_aplicaciones a),
                     'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM plataforma.nucleo_reglas r));"""
                 r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
-            if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration, required_skill, child_operation):
+            if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration, creator_admission, required_skill, child_operation):
                 # Executed below after #6058 on the full native clone.
                 continue
             if path.name.endswith("_lf_profile_dimensions_v1.sql"):
@@ -2326,7 +2334,7 @@ INSERT INTO transversal.decision_log VALUES
                 # with the original writer, gate-negative and idempotence readback.
                 # Do not replace the writer or omit migration execution.
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration,required_skill=required_skill,child_operation=child_operation)
+                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration,creator_admission=creator_admission,required_skill=required_skill,child_operation=child_operation)
                 d07_learning_replayed = True
                 print("D07_LEARNING_MIGRATION_REPLAY_PASS exact_source=true isolated_clone=true",flush=True)
                 continue
@@ -3067,7 +3075,7 @@ END $normative_promote$;
             print("D06_P3B_DISPATCH_TICKS_PASS 5/5", flush=True)
             if not d07_learning_replayed:
                 bridge=runpy.run_path(str(HERE/"d07_return_pg17.py"))
-                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration,required_skill=required_skill,child_operation=child_operation)
+                bridge["qualify"](name,ROOT,psql,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration,creator_admission=creator_admission,required_skill=required_skill,child_operation=child_operation)
         # The authenticated native carrier can consume the exact same replay
         # without the synthetic P3 publications. The ordinary PASE path below
         # still runs every candidate and legacy test.

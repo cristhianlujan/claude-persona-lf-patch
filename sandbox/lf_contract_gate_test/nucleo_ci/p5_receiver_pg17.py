@@ -3,7 +3,7 @@ import concurrent.futures
 import json
 import runpy
 
-def qualify(root, query):
+def qualify(root, query, *, creator_admission=False):
     here=root/"sandbox/lf_contract_gate_test"
     query((here/"nucleo_ci/p5_receiver_pg17.sql").read_text(),request=(here/"nucleo_ci/r_p2b/ci_rejected.json").read_text())
     report=runpy.run_path(str(here/"transversal_assets/validation_report/validation_report.py"))["ValidationReport"](name="p5b-receiver-pg17")
@@ -25,6 +25,11 @@ def qualify(root, query):
                 "packet_sha256":packet["packet_sha256"],"material":material,"material_sha256":digest}
     def row_count(eid):
         return int(query("SELECT count(*) FROM public.lf_operation_execution_steps WHERE execution_id=:'eid';",eid=eid))
+    if creator_admission:
+        cases = read((here/"nucleo_ci/p5_creator_admission_pg17.sql").read_text())
+        for name, passed in cases.items():
+            chk("creator_"+name, passed is True, cases)
+        print("P5C_CREATOR_ADMISSION_PG17 "+json.dumps(cases),flush=True)
     eid="ZZT-P5B-RACE"
     setup(eid)
     reserved=read("SELECT public.lf_execution_pin_produce_v1(:'eid','ARTIFACT','p5b:claim:999',repeat('d',64),'E1','{}');",eid=eid)
