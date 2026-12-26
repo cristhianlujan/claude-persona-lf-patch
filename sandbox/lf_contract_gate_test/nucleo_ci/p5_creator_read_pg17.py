@@ -101,7 +101,7 @@ def verify(root, query, migration):
     rows = state()
     check("terminal",len(rows)==2 and all(x["status"]=="DONE" for x in rows)
           and receipts[1]["lease_fence"]>receipts[0]["lease_fence"],rows)
-    readback = json.loads(query("""SELECT jsonb_build_object('clean',count(*) FILTER(WHERE status='STEP_CLEAN_PASS'),
+    readback = json.loads(query("""SELECT jsonb_build_object('clean',count(*) FILTER(WHERE s.status='STEP_CLEAN_PASS'),
      'released',bool_and(e.lease_owner IS NULL),'records',count(*)) FROM public.lf_operation_execution_steps s
      JOIN public.lf_operation_execution e USING(execution_id) WHERE e.execution_id=:'eid';""",eid=eid))
     check("readback",readback=={"clean":2,"records":2,"released":True},readback)
