@@ -26,9 +26,12 @@ class ChecklistTest(unittest.TestCase):
                        borde="left", caja=[64, 110 + 130*i, 560, 80], espacio=4, tratamiento="OUTLINE")
             for i, role in enumerate(("headline", "cta", "helper"))})
         self.src, _, _, self.vis = self.scope["fuentes"](self.guides, "brief", self.plan)
-        self.criteria = [dict(id=k, origen=[k], etapa=9, requisito=v, aplicabilidad="test",
+        self.criteria = [dict(id=k, origen=[k], etapa=9, vista="foto", modo="juicio", requisito=v, aplicabilidad="test",
                               esperado=v, tolerancia=None, metodo="test", evidencia="test", correccion="test")
                          for k, (v, active) in self.src.items() if not k[0].isdigit()]
+        self.contrast = next(k for k,(v,_) in self.src.items()
+                             if str(v).startswith("**Contraste obligatorio"))
+        self.criteria[0]["origen"].append(self.contrast)
         self.files = {400: Path(__file__)}
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -57,6 +60,11 @@ class ChecklistTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Fuentes distintas"):
             exec(self.bootstrap, self.scope)
 
+    def test_missing_visual_contrast(self):
+        self.criteria[0]["origen"].remove(self.contrast)
+        with self.assertRaisesRegex(ValueError, "Falta contraste"):
+            self.freeze()
+
     def test_delivery(self):
         # Synthetic face only for the portable CI fixture. Production rejects these bytes above.
         with patch.dict(self.scope, font=lambda *a: (ImageFont.load_default(), "fixture")):
@@ -71,6 +79,8 @@ class ChecklistTest(unittest.TestCase):
 
     def exercise(self):
         self.criteria[0]["origen"].append("rol/label")
+        next(c for c in self.criteria if c["id"] == "rol/headline").update(
+            modo="literal", vista="texto", esperado="Test")
         version = self.freeze()
         spec = json.loads(version)
         active = {c["id"]: c["obligatorio"] for c in spec["criterios"]}
@@ -84,23 +94,52 @@ class ChecklistTest(unittest.TestCase):
         receipt = self.scope["componer"](version, 1, self.photo, self.file, self.files, close)
         self.assertNotEqual(receipt["foto"], receipt["archivo"])
         receipt = json.loads(json.dumps(receipt))  # resume from the persisted receipt
-        row = dict(version=receipt["version"], intento=1, archivo=receipt["archivo"],
-                   estado="PASS", evidencia="synthetic")
-        results = {k: dict(row) for k in active}
-        judge = {key: dict(row) for key in self.vis}
+        facts = {k: dict(vista=k, zona="centro", observado="Test") for k in ("foto","texto","pieza")}
+        observe, compare = self.scope["observar"], self.scope["comparar"]
+        reading = observe(receipt, facts)
+        with self.assertRaises(ValueError):
+            observe(receipt, dict(facts, foto=dict(facts["foto"], estado="PASS")))
+        with self.assertRaises(ValueError):
+            compare(reading, "Test", ["foto"], "test", True, "contradicción")
+        def match(expected, view):
+            return compare(reading, expected, [view], "synthetic fixture", True, None)
+        results = {c["id"]: match(c["esperado"], c["vista"]) for c in spec["criterios"]}
+        judge = {key: match(spec["reglas"][key], "pieza") for key in self.vis}
 
-        def check():
+        def check(snapshot=reading):
             return self.scope["entrega"](version, 1, self.file, results, receipt, judge,
-                                         self.photo, self.files, close)
+                                         self.photo, self.files, close, snapshot)
 
         self.assertEqual(check(), "PASS")
-        for change in (dict(estado="NO VERIFICADO"), dict(estado="DEFECTO"),
-                       dict(evidencia=""), dict(intento=2), dict(version=other)):
-            results["Tipografía"] = dict(row, **change)
+        self.assertEqual(check(None), "BLOCK")
+        facts["foto"]["observado"] = "otro"
+        self.assertEqual(check(observe(receipt, facts)), "BLOCK")
+        row = results["pedido"]
+        for change in (dict(estado="PASS", evidencia="contradicción"), dict(razon=""),
+                       dict(esperado="otro"), dict(lectura="otra"), dict(observado=[]),
+                       dict(coincide=False, brecha="falta"), dict(referencias=["desconocido"])):
+            results["pedido"] = dict(row, **change)
             self.assertEqual(check(), "BLOCK")
-        results["Tipografía"] = row
-        judge[self.vis[0]]["estado"] = "DEFECTO"
+        results["pedido"] = match(row["esperado"], "texto")
         self.assertEqual(check(), "BLOCK")
-        judge[self.vis[0]]["estado"] = "PASS"
+        results["pedido"] = row
+        for value in (None, False):
+            judge[self.vis[0]] = compare(reading, spec["reglas"][self.vis[0]], ["pieza"],
+                                         "synthetic fixture", value, "missing")
+            self.assertEqual(check(), "BLOCK")
+        judge[self.vis[0]] = match(spec["reglas"][self.vis[0]], "pieza")
+        facts["texto"]["observado"] = "diferente"
+        altered = observe(receipt, facts)
+        saved = reading
+        reading = altered
+        alt = {c["id"]: match(c["esperado"], c["vista"]) for c in spec["criterios"]}
+        vis = {k: match(spec["reglas"][k], "pieza") for k in self.vis}
+        self.assertEqual(self.scope["entrega"](version, 1, self.file, alt, receipt, vis,
+                                               self.photo, self.files, close, altered), "BLOCK")
+        reading = saved
+        results["rol/headline"] = match("diferente", "texto")
+        self.assertEqual(check(), "BLOCK")
+        results["rol/headline"] = match("Test", "texto")
+        self.assertEqual(check(), "PASS")
         Image.new("RGB", (1080, 1350), "white").save(self.file)
         self.assertEqual(check(), "BLOCK")
