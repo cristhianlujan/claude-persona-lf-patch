@@ -1079,7 +1079,7 @@ Deno.test("temporary private read token is limited to exact issue source/continu
     [issueClaims,{...base,private_material_ref:ref},"invalid-token"]
   ] as const){
     const h=harness({claims});
-    const response=await h.handler(new Request("https://caller.test",{method:"POST",headers:{authorization:"Bearer fixture","content-type":"application/json","x-lf-private-native-read-token":token},body:JSON.stringify(body)}));
+    const response=await h.handler(new Request("https://caller.test",{method:"POST",headers:{authorization:"Bearer mock-token","content-type":"application/json","x-lf-private-native-read-token":token},body:JSON.stringify(body)}));
     assertEquals(response.status,403);
     assertEquals((await response.json()).code,"PRIVATE_NATIVE_TEMPORARY_TOKEN_SCOPE_INVALID");
     assertEquals(h.calls.length,0);
