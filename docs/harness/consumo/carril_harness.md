@@ -881,6 +881,8 @@ El caso de sucesor simula el cambio de HEAD y acredita un intento conservado. La
 
 ### 1.10 P5 — Agente externo como componente (P5a; diseño #6070, seguimiento #6079)
 
+**Decisión del dueño · 26/12/2026.** P5c queda congelado por el consumo de tokens y la falta de avance operativo suficiente. Se suspenden las pruebas, reintentos, despachos y solicitudes al modelo del piloto. P5d queda aplazado por dependencia. Retomar cualquiera de los dos requiere una nueva decisión expresa del dueño. Los apartados de P5c conservan evidencia histórica. El hito ⑥ queda fuera del alcance de T04.
+
 **Estado y límite:** candidato sobre P4 publicado (#6066, Train R50174060858 COMPLETED). Una migración `20261217224241_lf_harness_agent_component_v1.sql`, sin tablas nuevas, sin activaciones de producción. P5a no modifica owner/claim, dispatch/tick, lease, receptores ni continuaciones vigentes. La habilitación de nuevos carriles, la entrega del siguiente paso y el recibo G05 de resultado corresponden a P5b–d.
 
 #### 1.10.1 Declarar y calificar
@@ -975,7 +977,7 @@ Respuestas SQL reales (sin transformar campos dentro de los objetos):
 
 **Paridad y orden de capas comprobados:** `P5A_PG17_P4_PARITY` devolvió 23 casos P4 y cinco funciones legadas idénticas por SHA; `P5A_AGENT_PG17_PASS` verificó que los dos PASS alcanzaron el callback cognitivo y cada FAIL lo omitió. `P5A_DISPATCH_CLAIM_PARITY`: antes=después de #6058/#6066, REPAIR, DISPATCHED, intento 1/3, claim ajeno EMPTY, claim dueño CLAIMED, retorno ALLOW_WITH_UNDETERMINED / CI_REVALIDATED, BLOCK canónico por presupuesto y por plazo con sus códigos. El test Edge/Issue y su mirror sandbox pasaron. Receptor [R50178374295](https://github.com/cristhianlujan/claude-persona-lf-patch/actions/runs/50178374295), [salida #6079](https://github.com/cristhianlujan/claude-persona-lf-patch/issues/6079#issuecomment-7823965477): D06 LEGACY, PASE TERMINAL_PASS, paquete `76b43bff8e396e78de60d44651a31a1edcea83d503a9dc6dce19ee5c66279ed3`, recibo `19fef36f8198347c4bbbd3e72efa4498732de8fe11f112686c33d03f27039302`; recorder leído. EVALUATE CONSUMED 1/1, recibo `1aa96bd1e8fef138aa416cb9a514813384e6a209f163eab6b8019866baf74929`, cursor nulo, lease cerrado, reparación D07 consumida 0 (no se emitió orden en esta corrida verde). La primera corrida ab23e11c falló antes del claim por G05 local; se corrigieron dos causas independientes en d28ab0f7, sin atribuirles un recibo D07 que no emitió el receptor. D07 canónico verificado por replay aislado, no como reparación productiva de este PR. No se afirma actividad de agentes en producción.
 
-**Siguiente lote:** P5b usa el mismo OWNER_LANE, recibe y consume el resultado G05 por el registrador competente. P5c completa la política del Núcleo; P5d acredita el E2E A/T (pasos autónomos/total), no se declara en P5a.
+**Alcance publicado.** P5b usa el mismo OWNER_LANE, recibe y consume el resultado G05 por el registrador competente.
 
 
 ### 1.11 P5b — receptor, reanudación, lease y retorno G05 (candidato, #6082)
