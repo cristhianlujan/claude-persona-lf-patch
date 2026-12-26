@@ -2334,6 +2334,7 @@ export async function handleProfileContinuation(
   callerRevision: string,
   callerIdentity?: CallerIdentity,
   temporaryReadToken?: string,
+  privateTrainOnly = false,
 ): Promise<Response> {
   fetchFn = withVerifiedRpc(config, fetchFn, callerIdentity);
   const executionId = typeof body.execution_id === "string" ? body.execution_id : "";
@@ -2343,9 +2344,11 @@ export async function handleProfileContinuation(
     gh:(path)=>githubActionsJson(fetchFn,GITHUB_API+"/repos/"+config.repository+path,undefined,"GITHUB_PUBLIC_READBACK",5000),
     backup:installationActionsReader(fetchFn,config.repository,config.githubInstallationToken??""),
   });
-  const allowGovernedRepair = action === PROFILE_SOURCE_BIND_ACTION || action === PROFILE_CONTINUE_ACTION;
+  const allowGovernedRepair = !privateTrainOnly && (action === PROFILE_SOURCE_BIND_ACTION || action === PROFILE_CONTINUE_ACTION);
   const { execution: e, error } = await authorizedExecution(config, fetchFn, executionId, allowGovernedRepair);
   if (error || !e) return error ?? blocked("PROFILE_CONTINUATION_EXECUTION_NOT_FOUND");
+  if (privateTrainOnly && !privateNativeAuthority(e,config,callerIdentity))
+    return blocked("PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED",403);
   if (action === PROFILE_SOURCE_BIND_ACTION && Object.prototype.hasOwnProperty.call(body,"private_material_ref")) {
     if(Object.keys(body).sort().join("|")!=="action|execution_id|private_material_ref")
       return blocked("PRIVATE_NATIVE_REFERENCE_REQUEST_INVALID",400);

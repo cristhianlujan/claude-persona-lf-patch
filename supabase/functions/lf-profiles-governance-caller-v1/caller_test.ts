@@ -1085,3 +1085,30 @@ Deno.test("temporary private read token is limited to exact issue source/continu
     assertEquals(h.calls.length,0);
   }
 });
+
+Deno.test("Train environment is issue-only, private continuation only, and requires the exact reference token",async()=>{
+  const claims={...NATIVE_CONTINUATION_CLAIMS,event_name:"issues",environment:"lf-merge-train"};
+  const ref={repository:"test/private",repository_id:42,commit:"a".repeat(40),sha256:"b".repeat(64),kind:"profile_output"};
+  const base={action:"profile_native_source_bind_v1",execution_id:"EXEC-PROFILE-GATE2-EXACT-TEMP"};
+  for(const body of [
+    {action:"profile_native_begin_from_phrase_v1"},
+    {action:"nucleo_rule_governed_v1"},
+    {...base,action:"profile_native_skill_invoke_v1"},
+    {...base,private_material_ref:ref},
+    {...base,action:"profile_native_continue_v1",profile_output:{fixture:true}},
+    {...base,skill_selection_decision:{fixture:true}}
+  ]){
+    const h=harness({claims});const r=await invoke(h,body);
+    assertEquals(r.response.status,403);
+    assertEquals(r.payload.code,"PRIVATE_NATIVE_TRAIN_ACTION_SCOPE_INVALID");
+    assertEquals(h.calls.length,0);
+  }
+  const denied=harness({claims:{...claims,event_name:"workflow_dispatch"}});
+  assertEquals((await invoke(denied,base)).response.status,401);
+  const scoped=harness({claims});
+  const r=await invoke(scoped,base);
+  // The fixture lacks the persisted caller workflow/owner binding; the protected
+  // environment cannot authorize that execution on its own.
+  assertEquals(r.response.status,403);
+  assertEquals(r.payload.code,"PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED");
+});

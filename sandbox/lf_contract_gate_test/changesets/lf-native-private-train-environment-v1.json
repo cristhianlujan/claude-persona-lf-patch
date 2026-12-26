@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-native-private-train-environment-v1",
+  "paths": {
+    "docs/harness/consumo/carril_harness.md": "TRANSVERSAL_ASSETS",
+    "sandbox/lf_contract_gate_test/changesets/lf-native-private-train-environment-v1.json": "CHANGESET_MANIFEST"
+  }
+}
