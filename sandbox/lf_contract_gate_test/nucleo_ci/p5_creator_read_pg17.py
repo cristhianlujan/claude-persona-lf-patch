@@ -31,8 +31,7 @@ def verify(root, query, migration, cmd):
     query(migration.read_text())
     if query(revision) == previous:
         raise RuntimeError("P5C_READ_MISSING_SUCCESSOR")
-    # The independent snapshot is for the declaration hashes. Keep the
-    # P5b native clone's common recorder and its isolated input adapter.
+    # Restore the clone's common recorder and exercise the real leased producer.
     query(original_core)
     # The original P5b fixture binds the rule to P4/E1. Publish the
     # same G05 rule for the exact Creator/E2 moment in this clone.
@@ -52,13 +51,14 @@ def verify(root, query, migration, cmd):
     query(activation)
     query("SET lf.p4_request=:'request';\n" + publish + "\n" + scenario, request=request)
     eid = "ZZT-P5B-CREATOR-READ"
+    assertions = ["pass_condition_met","step_contract_present","generic_payload_rejected","required_evidence_keys_present"]
     source = {"source_read":{"operation_code":"CREACION_PERFIL_LF","source_repo":"fixture/repo",
                              "status":"PRODUCCION_CONTROLADA_READ_ONLY","source_paths":["gobernanza/repositorios/matriz_repos_lf.yaml"]},
-              "step_result":"STEP_CLEAN_PASS","blocking_codes":[]}
+              "step_result":"STEP_CLEAN_PASS","blocking_codes":[],"assertions_checked":assertions}
     matrix = {"matriz_repos_lf_yaml_read":{"operation_code":"CREACION_PERFIL_LF","status":"ACTIVE","repo":"fixture/repo",
                                           "branch":"main","base_folder":"profiles","destination_code":"fixture",
-                                          "github_matrix_ref":"github://fixture/repo@"+"a"*40+"/gobernanza/repositorios/matriz_repos_lf.yaml"},
-              "step_result":"STEP_CLEAN_PASS","blocking_codes":[]}
+                                          "github_blob_sha":"b"*40,"github_matrix_ref":"github://fixture/repo@"+"a"*40+"/gobernanza/repositorios/matriz_repos_lf.yaml"},
+              "step_result":"STEP_CLEAN_PASS","blocking_codes":[],"assertions_checked":assertions}
     def check(name, ok, value):
         report.check(name, bool(ok), "P5C_READ_"+name.upper(), {"action":"Reconcile the specific step and replay the clone.", "detail":value})
         if not ok:
@@ -100,6 +100,13 @@ def verify(root, query, migration, cmd):
             print("P5C_READ_DIAGNOSTIC "+diagnostic.strip(),flush=True)
         check("claim_"+step,claim.get("outcome")=="CLAIMED" and claim["packet"]["binding"]["dispatch_id"]==queue[-1]["id"]
               and claim["packet"]["contract"]["evidence_schema_version"]==schema,claim)
+        incomplete = submit(claim,dict(material, assertions_checked=[]),str(9402+i*2))
+        check("missing_assertions_"+step,incomplete.get("outcome")=="FAIL" and incomplete.get("validation_report",{}).get("domains",{}).get("g05")=="FAIL",incomplete)
+        if i==1:
+            missing_blob = dict(matrix["matriz_repos_lf_yaml_read"])
+            del missing_blob["github_blob_sha"]
+            blocked = submit(claim,dict(matrix, matriz_repos_lf_yaml_read=missing_blob),str(9402+i*2))
+            check("missing_blob",blocked.get("outcome")=="FAIL" and blocked.get("validation_report",{}).get("domains",{}).get("g05")=="FAIL",blocked)
         rejected = submit(claim,wrong,str(9402+i*2))
         check("crossed_"+step,rejected.get("outcome")=="FAIL" and rejected.get("validation_report",{}).get("domains",{}).get("g05")=="FAIL",rejected)
         receipt = submit(claim,material,str(9402+i*2))
@@ -112,7 +119,7 @@ def verify(root, query, migration, cmd):
     rows = state()
     check("terminal",len(rows)==2 and all(x["status"]=="DONE" for x in rows)
           and receipts[1]["lease_fence"]>receipts[0]["lease_fence"],rows)
-    readback = json.loads(query("""SELECT jsonb_build_object('clean',count(*) FILTER(WHERE s.status='STEP_CLEAN_PASS'),
+    readback = json.loads(query("""SELECT jsonb_build_object('clean',count(*) FILTER(WHERE s.status='STEP_CLEAN_PASS' AND s.evidence_payload->>'recorded_by_rpc'='lf_record_creacion_perfil_step_v1'),
      'released',bool_and(e.lease_owner IS NULL),'records',count(*)) FROM public.lf_operation_execution_steps s
      JOIN public.lf_operation_execution e USING(execution_id) WHERE e.execution_id=:'eid';""",eid=eid))
     check("readback",readback=={"clean":2,"records":2,"released":True},readback)
