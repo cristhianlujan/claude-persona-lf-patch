@@ -104,11 +104,22 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
                       'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
                       '{"producer":"lf-migration-merge-train","pr":"2","train_run_id":"2","fixture_only":true}');""",code=creator_admission.stem)
                     receiver_query(creator_admission.read_text())
+                # Different rule moments need independent catalogs. Neither
+                # execution can inherit the other's fixture-only global rule.
+                if creator_read is not None:
+                    read_cmd = receiver_cmd.copy()
+                    read_cmd[db_index] = "p5c_" + uuid.uuid4().hex
+                    subprocess.run(admin, input="CREATE DATABASE "+read_cmd[db_index]+" TEMPLATE "+receiver_cmd[db_index]+";",text=True,check=True,timeout=60)
+                    def read_query(q,**kwargs):
+                        argv = read_cmd.copy()
+                        for key,value in kwargs.items():
+                            argv.extend(["-v",key+"="+str(value)])
+                        return subprocess.run(argv,input=q,text=True,stdout=subprocess.PIPE,check=True,timeout=60).stdout
                 receiver=runpy.run_path(str(native.parents[1] / "nucleo_ci/p5_receiver_pg17.py"))
                 receiver["qualify"](root,receiver_query,creator_admission=creator_admission is not None)
                 if creator_read is not None:
                     read_pair = runpy.run_path(str(native.parents[1] / "nucleo_ci/p5_creator_read_pg17.py"))
-                    read_pair["verify"](root, receiver_query, creator_read)
+                    read_pair["verify"](root, read_query, creator_read)
 
         query(p3b[:p3b.index("CREATE TEMP TABLE")])
     if recorder_shadow is not None and live_validation is None:

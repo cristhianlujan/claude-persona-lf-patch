@@ -10,6 +10,10 @@ def verify(root, query, migration):
     before, after = sql.split("-- APPLY CREATOR READ MIGRATION", 1)
     # Replay the pinned source, not a second implementation of the preflight.
     original_core = query("SELECT pg_get_functiondef('public.lf_record_operation_step_core_v1(text,text,text,jsonb,text,text,text,text,text,text,jsonb,boolean,text)'::regprocedure);")
+    receiver = (here / "p5_receiver_pg17.sql").read_text()
+    fixture, publish = receiver.split("CREATE FUNCTION pg_temp.publish_p4", 1)
+    request = (here/"r_p2b/ci_rejected.json").read_text()
+    query(fixture, request=request)
     query(before)
     query("""INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
       VALUES('EXEC-DB-TRAIN-PR3-'||left(:'code',14)||'-R3','ACTUALIZACION_DB_LF','MIGRATION',:'code',
@@ -19,7 +23,16 @@ def verify(root, query, migration):
     # The independent snapshot is for the declaration hashes. Keep the
     # P5b native clone's common recorder and its isolated input adapter.
     query(original_core)
-    query(after)
+    # The original P5b fixture binds the rule to P4/E1. Publish the
+    # same G05 rule for the exact Creator/E2 moment in this clone.
+    publish = "CREATE FUNCTION pg_temp.publish_p4" + publish
+    publish = publish.replace("'operation_code','P4_FIXTURE'", "'operation_code','CREACION_PERFIL_LF'")
+    publish = publish.replace("lf_operation_revision_sha256_v1('P4_FIXTURE')", "lf_operation_revision_sha256_v1('CREACION_PERFIL_LF')")
+    publish = publish.replace("'lifecycle_stage','E1'", "'lifecycle_stage','E2'")
+    publish = publish.replace("'fixture/p4'", "'supabase://private/lf_event_type_contracts_v2/STEP_EVIDENCE'")
+    publish = publish.replace("repeat('c',64)", "'8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde'")
+    publish = publish.replace("'P5B_SHAPE'", "'P5C_CREATOR_SHAPE'")
+    query("SET lf.p4_request=:'request';\n" + publish + "\n" + after, request=request)
     eid = "ZZT-P5B-CREATOR-READ"
     source = {"source_read":{"operation_code":"CREACION_PERFIL_LF","source_repo":"fixture/repo",
                              "status":"PRODUCCION_CONTROLADA_READ_ONLY","source_paths":["gobernanza/repositorios/matriz_repos_lf.yaml"]},
