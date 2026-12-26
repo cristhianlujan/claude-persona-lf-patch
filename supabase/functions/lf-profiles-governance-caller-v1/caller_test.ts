@@ -1067,3 +1067,65 @@ Deno.test("SALY P5: other OIDC identities and bad envelopes never reach the RPC"
   assertEquals(payload.code, "SALY_P5_ISSUE_TRANSPORT_RETIRED");
   assertEquals(h.calls.length, 0);
 });
+
+Deno.test("temporary private read token is limited to exact issue source/continue", async()=>{
+  const issueClaims={...NATIVE_CONTINUATION_CLAIMS,event_name:"issues"};
+  const ref={repository:"test/private",repository_id:42,commit:"a".repeat(40),sha256:"b".repeat(64),kind:"profile_output"};
+  const base={action:"profile_native_source_bind_v1",execution_id:"EXEC-PROFILE-GATE2-EXACT-TEMP"};
+  for(const [claims,body,token] of [
+    [NATIVE_CONTINUATION_CLAIMS,{...base,private_material_ref:ref},"ghs_"+"x".repeat(40)],
+    [issueClaims,base,"ghs_"+"x".repeat(40)],
+    [issueClaims,{...base,action:"profile_native_skill_invoke_v1",private_material_ref:ref},"ghs_"+"x".repeat(40)],
+    [issueClaims,{...base,private_material_ref:ref},"invalid-token"]
+  ] as const){
+    const h=harness({claims});
+    const response=await h.handler(new Request("https://caller.test",{method:"POST",headers:{authorization:"Bearer mock-token","content-type":"application/json","x-lf-private-native-read-token":token},body:JSON.stringify(body)}));
+    assertEquals(response.status,403);
+    assertEquals((await response.json()).code,"PRIVATE_NATIVE_TEMPORARY_TOKEN_SCOPE_INVALID");
+    assertEquals(h.calls.length,0);
+  }
+});
+
+Deno.test("Train environment is issue-only, private continuation only, and requires the exact reference token",async()=>{
+  const claims={...NATIVE_CONTINUATION_CLAIMS,event_name:"issues",environment:"lf-merge-train"};
+  const ref={repository:"test/private",repository_id:42,commit:"a".repeat(40),sha256:"b".repeat(64),kind:"profile_output"};
+  const base={action:"profile_native_source_bind_v1",execution_id:"EXEC-PROFILE-GATE2-EXACT-TEMP"};
+  for(const body of [
+    {action:"profile_native_begin_from_phrase_v1"},
+    {action:"nucleo_rule_governed_v1"},
+    {...base,action:"profile_native_skill_invoke_v1"},
+    {...base,private_material_ref:ref},
+    {...base,action:"profile_native_continue_v1",profile_output:{fixture:true}},
+    {...base,skill_selection_decision:{fixture:true}}
+  ]){
+    const h=harness({claims});const r=await invoke(h,body);
+    assertEquals(r.response.status,403);
+    assertEquals(r.payload.code,"PRIVATE_NATIVE_TRAIN_ACTION_SCOPE_INVALID");
+    assertEquals(h.calls.length,0);
+  }
+  const denied=harness({claims:{...claims,event_name:"workflow_dispatch"}});
+  assertEquals((await invoke(denied,base)).response.status,401);
+  const scoped=harness({claims});
+  const r=await invoke(scoped,base);
+  // The fixture lacks the persisted caller workflow/owner binding; the protected
+  // environment cannot authorize that execution on its own.
+  assertEquals(r.response.status,403);
+  assertEquals(r.payload.code,"PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED");
+});
+
+Deno.test("exact private Train accepts opaque installation credential formats without widening scope",async()=>{
+  const claims={...NATIVE_CONTINUATION_CLAIMS,event_name:"issues",environment:"lf-merge-train"};
+  const ref={repository:"test/private",repository_id:42,commit:"a".repeat(40),sha256:"b".repeat(64),kind:"profile_output"};
+  const body={action:"profile_native_source_bind_v1",execution_id:"EXEC-PROFILE-GATE2-EXACT-TEMP",private_material_ref:ref};
+  for(const [token,expected] of [
+    ["ghs_"+"x".repeat(40),"PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED"],
+    ["ghs_123_"+ "a".repeat(600)+".payload.signature","PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED"],
+    ["invalid token","PRIVATE_NATIVE_TEMPORARY_TOKEN_SCOPE_INVALID"],
+    ["a".repeat(8193),"PRIVATE_NATIVE_TEMPORARY_TOKEN_SCOPE_INVALID"],
+  ]){
+    const h=harness({claims});
+    const response=await h.handler(new Request("https://caller.test",{method:"POST",headers:{authorization:"Bearer mock-token","content-type":"application/json","x-lf-private-native-read-token":token},body:JSON.stringify(body)}));
+    assertEquals(response.status,403);
+    assertEquals((await response.json()).code,expected);
+  }
+});

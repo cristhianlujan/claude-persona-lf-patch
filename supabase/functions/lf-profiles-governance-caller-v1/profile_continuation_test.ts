@@ -2484,7 +2484,7 @@ Deno.test("private native source: exact commit, same verified owner, byte digest
     const headers=new Headers(init?.headers);
     if(url.includes("/installation/repositories")){
       eq(headers.get("authorization"),"Bearer fixture");
-      return Response.json({repositories:[member]});
+      return Response.json({total_count:1,repositories:[member]});
     }
     if(url==="https://api.github.com/repos/test/lf"){
       eq(headers.has("authorization"),false);
@@ -2511,4 +2511,25 @@ Deno.test("private native source: exact commit, same verified owner, byte digest
   let denied=false;
   try{await readPrivateNativeMaterial(fake(member),"test/lf","",execution,ref)}catch{denied=true}
   eq(denied,true);
+});
+
+Deno.test("temporary private installation token requires exactly one repository",async()=>{
+  const material='{"ok":true}';
+  const sha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(material))),b=>b.toString(16).padStart(2,"0")).join("");
+  const ref={repository:"test/private",repository_id:42,commit:"a".repeat(40),sha256,kind:"profile_output" as const};
+  const member={full_name:ref.repository,id:42,private:true,owner:{id:23},archived:false,fork:false};
+  const id="EXEC-PROFILE-GATE2-EXACT-TEMP";
+  const path="native-evidence/"+id+"/profile-native-output.json";
+  for(const count of [1,2]){
+    const calls:string[]=[];
+    const fetcher=async(u:string|URL|Request,init?:RequestInit)=>{
+      const url=String(u);calls.push(url);
+      eq(init?.redirect,"error");
+      if(url.includes("/installation/repositories"))return Response.json({total_count:count,repositories:count===1?[member]:[member,{full_name:"test/other"}]});
+      if(url.endsWith("/repos/test/lf"))return Response.json({owner:{id:23}});
+      return Response.json({type:"file",path,encoding:"base64",size:material.length,content:btoa(material)});
+    };
+    if(count===1){eq((await readPrivateNativeMaterial(fetcher,"test/lf","fixture",id,ref,true)).material,{ok:true});eq(calls.length,3);}
+    else {let code="";try{await readPrivateNativeMaterial(fetcher,"test/lf","fixture",id,ref,true)}catch(e){code=(e as Error).message;}eq(code,"GITHUB_INSTALLATION_TOKEN_SCOPE_MISMATCH");eq(calls.length,1);}
+  }
 });

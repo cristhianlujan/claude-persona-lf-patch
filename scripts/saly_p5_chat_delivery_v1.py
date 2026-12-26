@@ -1,0 +1,166 @@
+"""Transport for the existing SALY P5 visual review. No model or semantic judge here."""
+import hashlib
+import io
+import json
+import re
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+# Font files distributed under OFL, Inter Project Authors 4.001, git-66647c0bb.
+# This records file provenance only. Family and allowed weights come from the identity.
+ASSETS = {
+    ("Inter", 400): "a414b48aa577ef2c62ebb135341ddeef33ee26a4f5dc9f787f93c1aab08ebb50",
+    ("Inter", 700): "fbe825cbfc749317f57a1433d3905aa9d3f388732fd29b8e8a36f34845e3bc3e",
+}
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def huella(path):
+    return digest(Path(path).read_bytes())
+
+
+def need(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def font(family, layer, files):
+    weight = layer["peso"]
+    raw = Path(files[weight]).read_bytes()
+    need(digest(raw) == ASSETS.get((family, weight)), "Fuente sin acreditar")
+    face = ImageFont.truetype(io.BytesIO(raw), layer["px"])
+    need(face.getname()[0] == family, "Familia incorrecta")
+    return face, digest(raw)
+
+
+def fuentes(guias, pedido, plano):
+    """Only the source can declare an optional slot. Selecting it commits its content."""
+    one, two, three = guias
+    need(isinstance(pedido, str) and pedido.strip(), "Pedido vacío")
+    slots = {m[1]: m for m in re.finditer(
+        r"^- `(\w+)`: .*?Máximo (\d+) caracteres\. (Obligatorio|Opcional)\.$", one, re.M)}
+    layers = plano["capas"]
+    need(slots and layers and layers.keys() <= slots.keys(), "Roles desconocidos")
+    sources = {"pedido": (pedido, True), "plano": (plano, True)}
+    for key, match in slots.items():
+        required = match[3] == "Obligatorio"
+        if required or key in layers:
+            need(key in layers and 0 < len(layers[key]["texto"].strip()) <= int(match[2]), key)
+        sources["rol/" + key] = (match[0], required or key in layers)
+    family, weights = re.findall(r"\*\*Tipografía:\*\* (.+?), pesos ([\d, ]+)\.", two)[0]
+    for line in two.split("## Identidad\n", 1)[1].split("## Conocimiento", 1)[0].splitlines():
+        if line.startswith("**") and ":** " in line:
+            sources[line.split(":**")[0][2:]] = (line, True)
+    by_line = {line: active for line, active in sources.values() if isinstance(line, str)}
+    for name, doc in enumerate(guias, 1):
+        for i, line in enumerate(doc.splitlines(), 1):
+            if line.strip():
+                sources[f"{name}/{i}"] = (line, by_line.get(line, True))
+    rubric = re.findall(r"^- `(VIS-D[\d.]+)` ", three, re.M)
+    need(rubric and len(set(rubric)) == len(rubric), "Rúbrica ausente o repetida")
+    return sources, family, [int(w) for w in weights.split(",")], rubric
+
+
+def congelar(guias, pedido, criterios, plano, archivos):
+    src, family, weights, rubric = fuentes(guias, pedido, plano)
+    keys, ids, resolved = set(), set(), []
+    for c in criterios:
+        need(not ({"obligatorio", "criticidad", "nivel"} & c.keys()), "Nivel manual")
+        need(all(c.get(k) for k in ("id", "origen", "etapa", "requisito", "aplicabilidad",
+                                   "esperado", "metodo", "evidencia", "correccion"))
+             and "tolerancia" in c and c["id"] not in ids, "Criterio incompleto o repetido")
+        refs = c["origen"]
+        need(isinstance(refs, list) and set(refs) <= src.keys(), "Origen desconocido")
+        ids.add(c["id"])
+        keys.update(refs)
+        inherited = any(src[k][1] for k in refs)
+        if not inherited:
+            need(len(refs) == 1 and c["requisito"] == src[refs[0]][0],
+                 "Una opción descartada no exime otro requisito")
+        resolved.append(dict(c, obligatorio=inherited))
+    required = {k for k, (_, active) in src.items() if active and "/" not in k}
+    required.update("rol/" + k for k in plano["capas"])
+    need(required <= keys, "Falta cobertura: " + str(sorted(required - keys)))
+    need(all(a["peso"] in weights for a in plano["capas"].values()), "Peso fuera de identidad")
+    version = json.dumps(dict(pedido=pedido, plano=plano, criterios=resolved, familia=family,
+                              fuentes={k: src[k] for k in keys}, rubrica=rubric,
+                              guias=[digest(s.encode()) for s in guias]), sort_keys=True)
+    pintar(Image.new("RGB", (1080, 1350)), json.loads(version), archivos)
+    return version
+
+
+def pintar(image, frozen, files):
+    draw = ImageDraw.Draw(image)
+    plan = frozen["plano"]
+    x, y, w = plan["logo"]
+    boxes = [(x, y, w, round(w * 430 / 686))]
+    receipt = {}
+    for role, layer in plan["capas"].items():
+        face, sha = font(frozen["familia"], layer, files)
+        x, y, w, h = layer["caja"]
+        boxes.append((x, y, w, h))
+        align = layer["borde"]
+        need(align in ("left", "right", "center"), "Borde")
+        lines = layer["lineas"]
+        need(" ".join(lines) == layer["texto"] and all(lines), "Texto cambiado")
+        if role == "cta":
+            need(layer["tratamiento"] in ("FILLED", "OUTLINE"), "Botón")
+            filled = layer["tratamiento"] == "FILLED"
+            draw.rounded_rectangle((x, y, x+w-1, y+h-1), radius=16, outline=plan["accion"],
+                                   fill=plan["accion"] if filled else None, width=3)
+        gap = layer["espacio"]
+        need(gap >= 0, "Interlínea")
+        left, top, right, bottom = draw.multiline_textbbox((0, 0), "\n".join(lines), face,
+                                                           spacing=gap, align=align)
+        width, height = right-left, bottom-top
+        need(0 < width <= w and 0 < height <= h, "Desborde " + role)
+        dx = {"center": (w-width)//2, "left": 0, "right": w-width}[align]
+        draw.multiline_text((x+dx-left, y+(h-height)//2-top), "\n".join(lines), layer["color"],
+                            font=face, spacing=gap, align=align)
+        receipt[role] = [face.getname(), layer["peso"], layer["px"], sha, layer["texto"]]
+    for i, (x, y, w, h) in enumerate(boxes):
+        need(w > 0 and h > 0 and min(x, y, image.width-x-w, image.height-y-h) >= 43, "Margen")
+        for a, b, c, d in boxes[:i]:
+            need(x+w <= a or a+c <= x or y+h <= b or b+d <= y, "Cruce de capas")
+    return receipt
+
+
+def componer(version, intento, foto, ruta, archivos, cerrar):
+    import tempfile
+    frozen = json.loads(version)
+    with tempfile.TemporaryDirectory() as folder:
+        base = Path(folder) / "base.png"
+        cerrar(foto, base, frozen["plano"]["logo"])
+        with Image.open(base) as image:
+            fonts = pintar(image, frozen, archivos)
+            image.save(ruta, format="PNG")
+    return dict(version=digest(version.encode()), intento=intento, foto=huella(foto),
+                archivo=huella(ruta), fuentes=fonts)
+
+
+def entrega(version, intento, ruta, resultados, montaje, juicio, foto, archivos, cerrar):
+    """Reproduce the exact composition. The existing judge owns the VIS findings."""
+    import tempfile
+    frozen = json.loads(version)
+    for c in frozen["criterios"]:
+        if c["obligatorio"] != any(frozen["fuentes"][k][1] for k in c["origen"]):
+            return "BLOCK"
+    with tempfile.TemporaryDirectory() as folder:
+        check = componer(version, intento, foto, Path(folder)/"replay.png", archivos, cerrar)
+    if check != montaje or huella(ruta) != check["archivo"]:
+        return "BLOCK"
+    if set(resultados) != {c["id"] for c in frozen["criterios"]} or set(juicio) != set(frozen["rubrica"]):
+        return "BLOCK"
+    for key, required, review in ([(c["id"], c["obligatorio"], resultados) for c in frozen["criterios"]]
+                                  + [(k, True, juicio) for k in frozen["rubrica"]]):
+        row = review[key]
+        if (any(row.get(k) != check[k] for k in ("version", "intento", "archivo"))
+                or not isinstance(row.get("evidencia"), str) or not row["evidencia"].strip()
+                or row.get("estado") not in ("PASS", "DEFECTO", "NO VERIFICADO")
+                or (required and row["estado"] != "PASS")):
+            return "BLOCK"
+    return "PASS"

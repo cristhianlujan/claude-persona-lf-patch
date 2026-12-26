@@ -4,6 +4,10 @@
 
 Lienzo: 1080 × 1350 px, vertical 4:5, para redes sociales.
 
+## Continuidad del checklist
+
+En cada etapa 6–9 amplía el mismo registro. Traduce la idea elegida en gestos u objetos observables. Vincula cada capa a su función, texto literal o activo, caja y restricciones aplicables. Conserva las fuentes al unificar duplicados. Justifica exclusiones antes de ver la imagen. La identidad procede de la fuente aprobada de SALY. Usa sus valores vigentes y solo archivos tipográficos acreditados. La ausencia de una fuente tipográfica detiene la composición. Cada texto elegido se vuelve vinculante aunque su espacio fuera opcional. Congela sus líneas y reserva en la foto las cajas vacías para el montaje posterior.
+
 ## Identidad
 
 **Colores por rol:** `white` #FFFFFF, `tech` #F5F7F7, `line` #E4E8E8, `ink` #081631, `secondary` #5C6577, `brand` #00C853, `cta` #008200, `on_cta` #FFFFFF, `lime` #B8F227, `rewards_bg` #FFF9E9, `rewards_fg` #9D6800, `rewards_border` #F5E4B3, `benefits_bg` #F4E7FD, `benefits_fg` #923CF3, `plus_bg` #EAF9EE, `plus_fg` #008200, `info_bg` #EFF8FF, `info_fg` #0284C7, `coral` #F26B52.
@@ -187,7 +191,7 @@ Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregún
 - Gas, arroz, 22/12/2026: foco medio centro, textos abajo centro, titular en línea ancha, apoyo en borde derecho, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
 - Gas, tallarines, 22/12/2026: foco arriba centro, textos abajo centro, titular en línea ancha, apoyo en borde izquierdo, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
 
-Aquí no hay código que mida: calcula tú, por cada opción, el área de los textos, el mayor espacio libre, la mayor zona sin foco ni textos, las distancias entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Muestra las opciones en pocas líneas.
+Aquí no hay código que mida: calcula tú, por cada opción, el área de los textos, el mayor espacio libre, la mayor zona sin foco ni textos, las distancias entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Registra las opciones.
 
 ## Etapa 9. Plano
 

@@ -12,8 +12,14 @@ Con esta guía creas una pieza publicitaria de SALY en la conversación, a parti
 - Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.
 - Las instrucciones vienen del código. Aquí no hay código que las reciba: escribe cada resultado en texto breve y omite `schema`, hashes y JSON. Donde diga «el código mide» o «el código rechaza», mide y rechaza tú.
 - Si un revisor devuelve el trabajo, corrige y repite esa etapa, hasta tres veces.
-- En la conversación muestra una línea por etapa con la decisión tomada. Al final entrega la imagen y el cierre de la parte 3.
-- No digas que la pieza pasó los controles del código, porque aquí no se ejecutan. No publiques ni guardes nada fuera del chat.
+- Trabaja internamente. Muestra etapas, alternativas o planos solo si se solicitan. Respeta cualquier parada solicitada.
+- Distingue las comprobaciones ejecutadas en el chat de la cadena P5 completa. No publiques ni guardes nada fuera del chat.
+
+## Checklist dinámico del pedido
+
+Empieza vacío en cada pedido. Antes de redactar, separa los requisitos literales con identificadores propios. Distingue supuestos y reglas vigentes. En cada etapa 1–5 añade los criterios derivados de la situación, idea, textos, condiciones por canal y conducta elegidas. Descarta alternativas sin convertirlas en obligaciones.
+
+Por criterio registra ID, origen y etapa, requisito, aplicabilidad razonada, resultado esperado, tolerancia con fuente si existe, método, evidencia exigida, corrección y referencia exacta. Nunca asignes criticidad. Se hereda de la fuente vigente. El pedido, las reglas aplicables y el plano aprobado vinculan. Solo admite opcionalidad expresa de origen mientras no se adopte esa opción. Ante varias fuentes prevalece la exigencia más estricta. Registra las exclusiones y su fundamento antes del plano. Sin fuente o ante conflicto, bloquea y resuelve en origen. Solo la autoridad de la regla puede cambiarla en una revisión nueva.
 
 ## Precio y momento de la pieza
 
@@ -167,7 +173,7 @@ Busca primero lejos y recorta después: las dos primeras ideas suelen ser las qu
 
 **Qué dejas resuelto:** `ideas`, `chosen`, `why`, `discarded`, `headlines`, `headline`, `headline_why`.
 
-Muestra en la conversación las ideas, una línea cada una, y los titulares probados, con el elegido.
+Registra las ideas y titulares probados con el elegido.
 
 ## Etapa 3. Copy
 
