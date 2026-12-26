@@ -1,0 +1,46 @@
+{
+  "status": "CANDIDATE_NO_EFFECT",
+  "scope": "Bounded isolated visual-direction comparison. No official identity, Router, publication, production or merge.",
+  "previous_lot": "Completed geometry reconstruction evidence retained; no rerun of its 72 checks.",
+  "method": "Same conceptual source photograph, same reference logo derivative, exact common message and 1440x900 canvas; deterministic HTML/CSS layout and Chromium raster output; no new photo or generative logo.",
+  "photo_sha256": "572b979a38e2a962b582d70a982f52b663cab919a32fcbe46d57ab021cdaf3b0",
+  "logo_derivative_sha256": "c7bcdb325ccef9b2e03aed345cfa1a2e4aa232f08dfed1ed39ce79e8c51de9d2",
+  "directions": [
+    {
+      "id": "A",
+      "direction": "Editorial minimalism",
+      "treatment": "Light neutral, Inter Display medium, headline priority, whitespace, fine rules, framed photograph.",
+      "png_sha256": "1c2c284860d96f50b5c9676d15a48f5232974aaca64095cde7bf19417eecc0d8",
+      "html_sha256": "7680fd6555c0184a35c18fd808fc5301ba65f4024e0e37e0d9ece12dea9c9dea"
+    },
+    {
+      "id": "B",
+      "direction": "Contemporary humanism",
+      "treatment": "Warm neutral, Charter serif display and Lato label, large full-height photo, restrained green.",
+      "png_sha256": "a1d1eca498c0e360b070fe7fc137bf4f2c02a01920dd33a3534d751ccf2460fd",
+      "html_sha256": "8628684ea86555ec42597b58543aecbb12b6ee3b37d309d87d38c5cad5324e16"
+    },
+    {
+      "id": "C",
+      "direction": "Premium technology",
+      "treatment": "Dark ink panel, bright brand green, bold Inter Display, photograph on left, modular alignments.",
+      "png_sha256": "65519ba492e963b7e0486682c6f65b87eb48d3d1718d652a2c12aaefb2ceb1a1",
+      "html_sha256": "2f46250243d9288839877cff8f6b2a2ffaea17171d886dd098389d16dabc2eda"
+    }
+  ],
+  "qa": {
+    "standalone_specimens": 3,
+    "visual_inspection": 3,
+    "photo_and_logo_loaded": 3,
+    "common_copy_exact": 3,
+    "bounding_box_overlap": 0,
+    "overflow": 0,
+    "private_drive_png_hash_readback_matches": 3,
+    "qa_sha256": "7ff91325794a704c987a66bc1fbb9b918cfed1725f0578bcb031935ac8a72852",
+    "checkpoint_sha256": "6f0506c6bf1347de801fc2de5478667ff5df1d3732aea38bb8b42ddaf9703893"
+  },
+  "review": "C recomposed left-photo/right-type rather than only changing theme. A and C remain related sans-serif territories; B serif is a deliberate hypothesis, not a font recommendation for UI. Distinct enough for initial preference discussion, not demonstrated brand recognition or final style approval. Single layout per territory, not a complete stylescape or design system. Native self-review, no independent judge.",
+  "next": "Owner chooses initial aesthetic direction; only then refine visual language. No need to repeat unrelated geometry tests.",
+  "effect_authority": false,
+  "production_write": false
+}
