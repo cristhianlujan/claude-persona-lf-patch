@@ -201,6 +201,8 @@ def verify(root, query, migration, cmd):
             asset = {"act0045_checked":{"codigo_activo":"ACT-0045","estado_operativo":"APROBADO",
                      "runtime_estado":"APROBADO_PRODUCCION_CONTROLADA_READ_ONLY"},
                      "blocking_codes":[],"assertions_checked":assertions}
+            # Edge supplies this placeholder only after the native request passes its input guard.
+            asset["step_result"] = "PENDING_SERVER_JUDGE"
             row = json.loads(query("""SELECT public.lf_creator_record_step_leased_v1(:'eid','creator_asset',
                   'supabase://public/v_lf_fuente_operativa/ACT-0045',:'body'::jsonb,:'eid','fixture:creator',:'fence'::bigint);""",
                   eid=eid,body=json.dumps(asset),fence=str(lease["lease_fence"])))
