@@ -82,7 +82,7 @@ def changed_core(base, head):
             # Include changed code even if a migration has a nonstandard name.
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
                     or pipeline_ekb_packet(ROOT / path)
-                    or path.endswith(("_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
+                    or path.endswith(("_lf_harness_p5_creator_admission_v1.sql", "_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
                                       "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", *ISOLATED_CASES))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
@@ -1248,6 +1248,8 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
         wait_age = next((p for p in replay if p.name.endswith('_lf_d06_ci_wait_age_producer_v1.sql')), None)
         creator_admission = next((p for p in replay if p.name.endswith("_lf_harness_p5_creator_admission_v1.sql")), None)
         receiver_migration = next((p for p in replay if p.name.endswith("_lf_harness_agent_receiver_v1.sql")), None)
+        if creator_admission is not None and receiver_migration is None:
+            raise RuntimeError("P5C_CREATOR_RECEIVER_PREDECESSOR_REQUIRED")
         agent_migration = next((p for p in replay if p.name.endswith("_lf_harness_agent_component_v1.sql")), None)
         if any(path.endswith(("_lf_d07_ekb_order_v1.sql", "/d07_ekb_pg17.sql")) for path in relevant):
             additional_learning += (current07,)
