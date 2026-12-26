@@ -866,7 +866,9 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
       if (privateReadToken !== null && (!isPrivateTrainIdentity || claims.event_name !== "issues" ||
           (action !== PROFILE_SOURCE_BIND_ACTION && action !== PROFILE_CONTINUE_ACTION) ||
           !Object.prototype.hasOwnProperty.call(body,"private_material_ref") ||
-          !/^ghs_[A-Za-z0-9_-]{20,512}$/.test(privateReadToken))) {
+          // Installation credentials are opaque: legacy and stateless JWT formats
+          // are validated by GitHub against the exact installation/repository.
+          privateReadToken.length > 8192 || !/^[\x21-\x7e]+$/.test(privateReadToken))) {
         return json({outcome:"BLOCKED",code:"PRIVATE_NATIVE_TEMPORARY_TOKEN_SCOPE_INVALID"},403);
       }
       if (isNativeContinuationIdentity && !isNativeContinuationAction && !isProfileNativeBeginAction) {
