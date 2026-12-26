@@ -3,6 +3,8 @@
   "paths": {
     "scripts/lf_profile_native_context.py": "SERVICE_RUNTIME",
     "supabase/tests/lf_profile_reviewed_execution_evidence_v1_rollback.sql": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-profile-admitted-evidence-readback-v1.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-admitted-evidence-readback-v1.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/nucleo_ci/profile_admitted_evidence_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING"
   }
 }
