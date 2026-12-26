@@ -133,12 +133,17 @@ def test_governed_requests_wait_in_one_line_without_being_replaced():
 
 def test_private_resume_reuses_train_app_exact_read_permissions():
     block = WF[WF.index("  native-profile-resume:"):WF.index("  credential-readback:")]
-    assert "python3 scripts/lf_profile_native_resume.py --private-source-repository" in block
-    assert "if: steps.private_source.outputs.repository != ''" in block
+    parser = WF[WF.index("  governed-issue-request-tests:"):WF.index("  profile-merge-authority:")]
+    assert "python3 scripts/lf_profile_native_resume.py --private-source-repository" in parser
+    assert "private_repository: ${{ steps.private_source.outputs.repository }}" in parser
+    assert "secrets." not in parser and "environment:" not in parser and "id-token:" not in parser
+    assert "needs: governed-issue-request-tests" in block
+    assert "environment: ${{ needs.governed-issue-request-tests.outputs.private_repository != '' && 'lf-merge-train' || 'lf-edge-deploy' }}" in block
+    assert "if: needs.governed-issue-request-tests.outputs.private_repository != ''" in block
     assert "uses: actions/create-github-app-token@v2" in block
     assert 'app-id: ${{ secrets.LF_MIGRATION_TRAIN_APP_ID }}' in block
     assert 'private-key: ${{ secrets.LF_MIGRATION_TRAIN_APP_PRIVATE_KEY }}' in block
-    assert 'repositories: ${{ steps.private_source.outputs.repository }}' in block
+    assert 'repositories: ${{ needs.governed-issue-request-tests.outputs.private_repository }}' in block
     assert "permission-contents: read" in block
     assert "skip-token-revoke: false" in block
     assert 'LF_PRIVATE_NATIVE_READ_TOKEN: ${{ steps.private_read.outputs.token }}' in block
