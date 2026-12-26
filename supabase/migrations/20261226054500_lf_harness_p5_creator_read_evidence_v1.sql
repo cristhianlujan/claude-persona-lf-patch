@@ -37,7 +37,7 @@ DECLARE
  bindings jsonb;
  next_allowed jsonb;
  declaration jsonb;
- next_code constant text:='CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.2';
+ next_code constant text:='CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.3';
  begin_body text;
  begin_hash text;
  producer_hash text;
@@ -71,6 +71,8 @@ BEGIN
  OR old.contract_sha IS DISTINCT FROM '551112730f1caa77100c9210612010a7a04be83b1d201b9990f32f7bf2de4e95'
  OR old.allowed IS DISTINCT FROM $prior${"lifecycle":{"domain":"plataforma","events":[{"step_id":"init_execution","event_code":"EXECUTION_REGISTERED","producer_ref":"lf_profile_creation_begin_v1(text,text,text,text,text,text,text,jsonb)","harness_action":"ADMIT","step_contract_sha256":"35e9be0940a422dfad9a44913e6c5ecdcea551142eb128531f67ca13fffd5187","event_contract_sha256":"9b7d7e8799a0975ee90a04ccf0de27da92a12c18de551c71992cd519cdbcb0c9","producer_definition_sha256":"ea7d4b4d43759519b9f18b8a9c0904ad158983b2d6e960f918d7c70f8490eb98"},{"step_id":"sandbox","event_code":"STEP_EVIDENCE","producer_ref":"lf_record_creacion_perfil_step_v1(text,text,text,jsonb,text)","execution_mode":"REUSE_STEP200_OBSERVED_CASES","harness_action":"PRODUCE","source_step_id":"evals_depth_validation","evidence_ceiling":"NATIVE_SAME_CONTEXT_NOT_INDEPENDENT","recorder_core_ref":"lf_record_operation_step_core_v1(text,text,text,jsonb,text,text,text,text,text,text,jsonb,boolean,text)","step_contract_sha256":"debba5974dc88097ea31a73c6dbbb6873c358e8337ae76aadf482177dc22f355","event_contract_sha256":"8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde","producer_definition_sha256":"8ebc78da7ab17860333df56ac1754d9e89ef1defb6d95aac68fbb33e8e3719df","recorder_core_definition_sha256":"bf3b991dcf0eede3a38d9edf2d0a9820bb51c33cd727bd28ce5f81e93fd10d6a"}],"version":1,"policy_refs":[{"code":"POL-LF-OPERATION-LIFECYCLE","sha256":"2adb62f8b47a599fd6a6ce2ed1f7b545678b15b0283a07dccdc235bea37e3c00"},{"code":"POL-LF-POLICY-CONSUMPTION","sha256":"a6bd42d3f6d94c4ae9c16bf1792d26fe85300d038382906f81cca079e77aa22f"}]},"validated_allowed":false,"runtime_enable_allowed":false,"production_general_allowed":false,"minimal_contract_first_required":true,"small_patch_preferred_when_sufficient":true,"close_allowed_only_after_all_depth_gates_pass":true,"pass_allowed_only_with_concrete_depth_evidence":true,"write_allowed_only_after_canonical_execution_binding":true,"pack_pass_allowed_only_if_each_internal_item_has_depth_matrix":true,"github_required_only_when operation scope includes repository write":true}$prior$::jsonb
  THEN RAISE EXCEPTION 'P5C_READ_CONTRACT_DRIFT'; END IF;
+ IF EXISTS (SELECT FROM public.lf_operation_contracts WHERE operation_code=old.operation_code AND contract_code=next_code)
+ THEN RAISE EXCEPTION 'P5C_CREATOR_SUCCESSOR_ALREADY_RESERVED' USING HINT='Reconcile candidate and active contract versions.'; END IF;
  SELECT encode(sha256(convert_to(pg_get_functiondef(to_regprocedure('public.lf_record_creacion_perfil_step_v1(text,text,text,jsonb,text)')),'UTF8')),'hex') INTO producer_hash;
  SELECT encode(sha256(convert_to(pg_get_functiondef(to_regprocedure('public.lf_record_operation_step_core_v1(text,text,text,jsonb,text,text,text,text,text,text,jsonb,boolean,text)')),'UTF8')),'hex') INTO core_hash;
  SELECT v.contract_sha256 INTO STRICT event_hash
