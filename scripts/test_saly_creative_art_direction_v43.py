@@ -46,7 +46,21 @@ def test_live_workflow_transport():
     path=Path(".github/workflows/saly-creative-render.yml")
     raw=path.read_text()
     workflow=yaml.load(raw,Loader=yaml.BaseLoader)
-    assert set(workflow["jobs"])=={"deploy-gateway","render"}
+    assert set(workflow["jobs"])=={"deploy-gateway","render","web-draft-intake"}
+    web=workflow["jobs"]["web-draft-intake"]
+    for gate in ("github.event_name == 'issue_comment'", "github.event.issue.number == 4886",
+                 "github.event.issue.pull_request == null", "github.event.comment.user.login == 'cristhianlujan'",
+                 "github.event.comment.author_association == 'OWNER'",
+                 "github.event.comment.body == '/crear-web-drafts SALY_WEB_20261205'"):
+        assert gate in web["if"]
+    assert "/crear-web-drafts" not in workflow["jobs"]["render"]["if"]
+    assert web["permissions"]=={"contents":"read","id-token":"write","issues":"write"}
+    assert web["steps"][0]["with"]["ref"]=="refs/heads/main"
+    assert web["steps"][0]["with"]["persist-credentials"]=="false"
+    intake=web["steps"][1]["run"]
+    assert 'CREATE_WEB_DRAFTS' in intake and 'render_authorized==false' in intake
+    assert '.result.count==13' in intake and '.=="BORRADOR"' in intake
+    assert 'action:"RECORD"' not in intake and 'action:"SPEC"' not in intake
     assert "issue_comment" in workflow["on"]
     for job in workflow["jobs"].values():
         for step in job["steps"]:
