@@ -1693,6 +1693,18 @@ END $function$;
 -- Only the qualification authority and stage readback have isolated inputs.
 -- The real resolver, projection, G05, P5 admission, claims, transition receipts,
 -- common recorder, cursor and enqueue are exercised in this clone.
+-- The P4 fixture maps every ordinary step to E1. Creator reads use E2,
+-- with the pinned Discovery package captured at admission.
+INSERT INTO private.lf_lifecycle_stages_v1(stage,ordinal,code,nucleo_nodo,effect_stage,normative_basis,required_pins)
+ VALUES ('E2',2,'DISCOVERY','ETAPA.DESCUBRIMIENTO',false,'PINNED',ARRAY['OPERATION_REVISION','RULE_PACKAGE'])
+ ON CONFLICT DO NOTHING;
+ALTER FUNCTION private.lf_step_stage_v1(text,text) RENAME TO p5c_previous_stage;
+CREATE FUNCTION private.lf_step_stage_v1(p_operation_code text,p_step_id text)
+RETURNS text LANGUAGE sql STABLE AS $
+ SELECT CASE WHEN p_operation_code='CREACION_PERFIL_LF'
+ AND p_step_id IN ('operational_source','repo_matrix_read') THEN 'E2'
+ ELSE private.p5c_previous_stage(p_operation_code,p_step_id) END
+$;
 CREATE OR REPLACE FUNCTION public.lf_qualification_current_v1(p_subject_type text,p_subject_code text,p_revision_sha256 text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
  SELECT (p_subject_type='AGENT' AND p_subject_code='p5b-fixture')
@@ -1704,8 +1716,8 @@ RETURNS jsonb LANGUAGE sql STABLE AS $$
  SELECT jsonb_build_object('state','PRESENT','execution_id',p_execution_id,'operation_code','CREACION_PERFIL_LF','domain','PLATAFORMA',
  'operation_revision_sha256',public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF'),
  'stage',jsonb_build_object('contract_sha256',private.lf_step_contract_set_v1('CREACION_PERFIL_LF')->>p_step_id,
- 'contract_code',c.contract_code,'step_id',p_step_id,'lifecycle_stage','E1'),
- 'event',jsonb_build_object('state','PRESENT','contract_ref','fixture/read','event_code','STEP_EVIDENCE','contract_sha256','8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde','contract_version',1),
+ 'contract_code',c.contract_code,'step_id',p_step_id,'lifecycle_stage','E2'),
+ 'event',jsonb_build_object('state','PRESENT','contract_ref','supabase://private/lf_event_type_contracts_v2/STEP_EVIDENCE','event_code','STEP_EVIDENCE','contract_sha256','8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde','contract_version',1),
  'harness',jsonb_build_object('lifecycle_contract_state','DECLARED','step_contract_pin_match',true,
  'producer_binding',d.value||jsonb_build_object('state','DECLARATION_VERIFIED','normative_outputs','[]'::jsonb)))
  FROM public.lf_operation_contracts l
@@ -1715,6 +1727,7 @@ RETURNS jsonb LANGUAGE sql STABLE AS $$
 $$;
 DO $setup$
 DECLARE eid text:='ZZT-P5B-CREATOR-READ'; caller jsonb:=private.p5b_caller('9400'); b jsonb;
+ pkg jsonb; rules0 jsonb; snapshot jsonb;
 BEGIN
  INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
  VALUES(eid,'CREACION_PERFIL_LF','PERFIL','PERFIL-FIXTURE',caller->>'repository','profiles/fixture','IN_PROGRESS',
@@ -1723,11 +1736,18 @@ BEGIN
  'caller_repository',caller->>'repository','caller_workflow_ref',caller->>'workflow_ref',
  'production_authorized',false,'runtime_enabled',false,'promotion_authorized',false,'github_write_executed',false,
  'promotion_allowed',false,'runtime_write_executed',false,'automatic_impact_authorized',false));
+ pkg:=plataforma.nucleo_consumo_paquete_v1('ETAPA.DESCUBRIMIENTO',now(),'{}');
+ SELECT coalesce(jsonb_object_agg(r->>'rule_code',jsonb_build_object('version',r->'revision','hash',r->'digest')),'{}')
+ INTO rules0 FROM jsonb_array_elements(pkg#>'{manifest,rules}') r;
+ snapshot:=jsonb_build_object('at',now(),'state','CAPTURED_REFERENCES','package_hash',private.lf_sha256_jsonb_v1(rules0),
+    'rules',rules0,'operation_revision_sha256',public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF'),
+    'operation_code','CREACION_PERFIL_LF','scopes',jsonb_build_object('E2',pkg));
  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
  VALUES(eid,'OPERATION_REVISION','CREACION_PERFIL_LF',public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF'),'{}','E1'),
  (eid,'STEP_CONTRACT_SET','CREACION_PERFIL_LF',private.lf_sha256_jsonb_v1(private.lf_step_contract_set_v1('CREACION_PERFIL_LF')),
  jsonb_build_object('steps',private.lf_step_contract_set_v1('CREACION_PERFIL_LF')),'E1'),
- (eid,'RULE_PACKAGE','GLOBAL',repeat('d',64),jsonb_build_object('at',clock_timestamp()),'E1');
+ (eid,'RULE_PACKAGE','GLOBAL',private.lf_sha256_jsonb_v1(rules0),
+ jsonb_build_object('at',now(),'normative_reference_snapshot',snapshot,'normative_reference_snapshot_sha256',private.lf_sha256_jsonb_v1(snapshot)),'E1');
  b:=public.lf_harness_agent_bind_v1(eid,'fixture:p5b','fixture:owner',caller);
  IF b->>'outcome' IS DISTINCT FROM 'BOUND' THEN RAISE EXCEPTION 'P5C_READ_BIND %',b; END IF;
 END $setup$;
