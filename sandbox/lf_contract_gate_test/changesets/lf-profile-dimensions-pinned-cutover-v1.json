@@ -4,6 +4,8 @@
     "supabase/migrations/20261226225000_lf_profile_dimensions_pinned_cutover_v1.sql": "MIGRATION",
     "sandbox/lf_contract_gate_test/nucleo_ci/profile_dimensions_step70_pg17.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/changesets/lf-profile-dimensions-pinned-cutover-v1.json": "CHANGESET_MANIFEST"
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-dimensions-pinned-cutover-v1.json": "CHANGESET_MANIFEST",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/test_pase_recovery.py": "RUNTIME_TESTING"
   }
 }
