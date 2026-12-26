@@ -1,4 +1,4 @@
-"""P5 Creator read pair, in the disposable native receiver clone."""
+"""P5 Creator read pair with the native ACT-0045 checkpoint in the disposable clone."""
 import json
 import runpy
 import subprocess
@@ -190,8 +190,29 @@ def verify(root, query, migration, cmd):
         check("consumed_"+step,receipt.get("outcome")=="CONSUMED" and receipt.get("step_id")==step
               and receipt.get("receipt_sha256") and receipt.get("effect_authority") is False,receipt)
         if i==0:
-            check("cursor",receipt.get("next_cursor")=="repo_matrix_read",receipt)
+            check("cursor",receipt.get("next_cursor")=="creator_asset",receipt)
+            # A new process may only reconcile the original consumption.
+            replay = submit(claim,material,"9450")
+            check("restart",replay.get("replay") is True and replay.get("receipt_sha256")==receipt["receipt_sha256"],replay)
             check("before_poll",len(state())==1 and state()[0]["status"]=="DONE",state())
+            # Creator uses its native leased recorder for ACT-0045. It has no P5 schema.
+            lease = json.loads(query("SELECT public.fn_lf_operation_acquire_lease_v1(:'eid','fixture:creator',60,:'eid');",eid=eid))
+            check("asset_lease",lease.get("result")=="LEASE_ACQUIRED",lease)
+            asset = {"act0045_checked":{"codigo_activo":"ACT-0045","estado_operativo":"APROBADO",
+                     "runtime_estado":"APROBADO_PRODUCCION_CONTROLADA_READ_ONLY"},
+                     "blocking_codes":[],"assertions_checked":assertions}
+            # Edge supplies this placeholder only after the native request passes its input guard.
+            asset["step_result"] = "PENDING_SERVER_JUDGE"
+            row = json.loads(query("""SELECT public.lf_creator_record_step_leased_v1(:'eid','creator_asset',
+                  'supabase://public/v_lf_fuente_operativa/ACT-0045',:'body'::jsonb,:'eid','fixture:creator',:'fence'::bigint);""",
+                  eid=eid,body=json.dumps(asset),fence=str(lease["lease_fence"])))
+            check("asset",row.get("outcome")=="STEP_RECORDED" and row.get("status")=="STEP_CLEAN_PASS",row)
+            query("SELECT public.fn_lf_operation_release_lease_v1(:'eid','fixture:creator',:'fence'::bigint,:'eid');",
+                  eid=eid,fence=str(lease["lease_fence"]))
+            cursor = query("SELECT private.lf_execution_cursor_v1(:'eid')->>'next_step';",eid=eid).strip()
+            check("asset_cursor",cursor=="repo_matrix_read",cursor)
+        else:
+            check("pilot_limit",receipt.get("next_cursor")=="contract_read",receipt)
         receipts.append(receipt)
     rows = state()
     check("terminal",len(rows)==2 and all(x["status"]=="DONE" for x in rows)
@@ -199,7 +220,7 @@ def verify(root, query, migration, cmd):
     readback = json.loads(query("""SELECT jsonb_build_object('clean',count(*) FILTER(WHERE s.status='STEP_CLEAN_PASS' AND s.evidence_payload->>'recorded_by_rpc'='lf_record_creacion_perfil_step_v1'),
      'released',bool_and(e.lease_owner IS NULL),'records',count(*)) FROM public.lf_operation_execution_steps s
      JOIN public.lf_operation_execution e USING(execution_id) WHERE e.execution_id=:'eid';""",eid=eid))
-    check("readback",readback=={"clean":2,"records":2,"released":True},readback)
+    check("readback",readback=={"clean":3,"records":3,"released":True},readback)
     if candidate:
         print("P5C_AGENT_READ_CHAIN 16e8cdb59ec8f06601ff4c8a4af2023ac6a31c8a5051923f62859553fb9eca5c 2/2 foreign_lane_owner_rejected fixture_only=true",flush=True)
     print("P5C_CREATOR_READ_CHAIN "+json.dumps({"execution":eid,"dispatches":rows,"receipts":receipts,"readback":readback}),flush=True)
