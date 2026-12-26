@@ -128,4 +128,74 @@ BEGIN
  THEN RAISE EXCEPTION 'TYPED_RECEIPTS_FLOW %',r;END IF;n:=n+1;
  RAISE NOTICE 'LF_NORMATIVE_OCCURRENCE_ADAPTER_PASS %/4 (identity only, no effect)',n;
 END $typed_occurrence$;
+
+-- M02 successor: exercise the actual published mapper, direct consumer and
+-- package calculation/replay under the two declared Creator event shapes.
+-- Only the stage-reader output is a fixture: no live Creator admission,
+-- producer attestation, evidence-ledger anchor or effect is claimed.
+INSERT INTO private.lf_lifecycle_stages_v1 VALUES
+ ('E1','ETAPA.ADMISION') ON CONFLICT(stage) DO UPDATE SET nucleo_nodo=excluded.nucleo_nodo;
+UPDATE private.lf_lifecycle_stages_v1 SET nucleo_nodo='ETAPA.CONSTRUCCION' WHERE stage='E4';
+CREATE OR REPLACE FUNCTION private.lf_operation_stage_contract_readback_v1(p_query jsonb) RETURNS jsonb
+LANGUAGE sql STABLE AS $creator_fixture$
+ WITH declared(step_id,event_code,stage,action) AS (VALUES
+   ('init_execution','EXECUTION_REGISTERED','E1','ADMIT'),
+   ('sandbox','STEP_EVIDENCE','E4','PRODUCE')),
+ matched AS (
+ SELECT d.*,encode(sha256(convert_to('fixture/step/'||d.step_id,'UTF8')),'hex') step_digest,
+   encode(sha256(convert_to('fixture/event/'||d.event_code,'UTF8')),'hex') event_digest
+ FROM declared d WHERE d.step_id=p_query->>'step_id')
+ SELECT jsonb_build_object('schema_version','LF_OPERATION_STAGE_CONTEXT_V1','mode','CURRENT','state','PRESENT',
+ 'execution_id',p_query->>'execution_id','operation_code',p_query->>'operation_code',
+ 'operation_revision_sha256',encode(sha256(convert_to('fixture/creator/revision','UTF8')),'hex'),
+ 'domain','plataforma','stage',jsonb_build_object('step_id',m.step_id,'contract_code','fixture/'||m.step_id,
+ 'contract_ref','fixture/step/'||m.step_id,'contract_sha256',m.step_digest,'lifecycle_stage',m.stage),
+ 'event',CASE WHEN p_query->>'event_code'=m.event_code THEN jsonb_build_object('state','PRESENT',
+ 'event_code',m.event_code,'contract_version',1,'contract_ref','fixture/event/'||m.event_code,'contract_sha256',m.event_digest)
+ ELSE jsonb_build_object('state','UNDETERMINED') END)
+ FROM matched m WHERE p_query->>'operation_code'='CREACION_PERFIL_LF'
+$creator_fixture$;
+DO $creator_consumption$
+DECLARE d record; q jsonb; st jsonb; occ jsonb; r jsonb; bad jsonb; n int:=0;
+ eid text:='fixture-creator-'||gen_random_uuid()::text;
+BEGIN
+ FOR d IN SELECT * FROM (VALUES ('init_execution','EXECUTION_REGISTERED','ADMIT','E1'),
+  ('sandbox','STEP_EVIDENCE','PRODUCE','E4')) AS x(step_id,event_code,action,stage)
+ LOOP
+  q:=jsonb_build_object('schema_version','LF_OPERATION_STAGE_QUERY_V1','mode','CURRENT','operation_code','CREACION_PERFIL_LF',
+    'execution_id',eid,'step_id',d.step_id,'event_code',d.event_code);
+  st:=private.lf_operation_stage_contract_readback_v1(q);
+  occ:=jsonb_build_object('schema_version','LF_HARNESS_OCCURRENCE_BINDING_V1',
+    'execution_id',eid,'event_id',gen_random_uuid()::text,'authority_receipt_ref','fixture/authority/no-effect',
+    'request_sha256',encode(sha256(convert_to(q::text,'UTF8')),'hex'),'effect_scope','NO_EFFECT',
+    'operation_revision_sha256',st->>'operation_revision_sha256','step_id',d.step_id,
+    'step_contract_sha256',st#>>'{stage,contract_sha256}','event_contract_ref',st#>>'{event,contract_ref}',
+    'event_contract_sha256',st#>>'{event,contract_sha256}','event_contract_version',st#>'{event,contract_version}',
+    'domain',st->>'domain','harness_action',d.action);
+  r:=private.lf_normative_consume_receipts_current_v1(q,occ,'[]'::jsonb);
+  IF r#>>'{calculation,manifest,context,operation_code}' IS DISTINCT FROM 'CREACION_PERFIL_LF'
+   OR r#>>'{calculation,manifest,context,lifecycle_stage}' IS DISTINCT FROM d.stage
+   OR r#>>'{calculation,manifest,context,harness_action}' IS DISTINCT FROM d.action
+   OR r#>>'{calculation,package_digest}' IS NULL
+   OR r#>>'{calculation,package_digest}' !~ '^[0-9a-f]{64}$'
+   OR r#>>'{historical_readback,status}' IS DISTINCT FROM 'REPLAYABLE_REFERENCES'
+   OR r->>'evidence_material_sha256' IS DISTINCT FROM encode(sha256(convert_to((r->'evidence_material')::text,'UTF8')),'hex')
+   OR r#>'{evidence_material,occurrence}' IS DISTINCT FROM occ
+   OR r->>'effect_authority' IS DISTINCT FROM 'false'
+   OR r->>'evidence_registered' IS DISTINCT FROM 'false'
+   OR r->>'occurrence_authority_verified' IS DISTINCT FROM 'false'
+   OR r->>'status' IS DISTINCT FROM 'UNDETERMINED'
+  THEN RAISE EXCEPTION 'CREATOR_M02_PACKAGE_REPLAY_FAILED %',r; END IF;n:=n+1;
+  RAISE NOTICE 'CREATOR_M02_PACKAGE_READBACK step=% stage=% action=% package=% rules=% status=% fixture_only=true',
+   d.step_id,d.stage,d.action,r#>>'{calculation,package_digest}',jsonb_array_length(r#>'{calculation,manifest,rules}'),r->>'status';
+  bad:=private.lf_normative_consume_receipts_current_v1(q,occ||jsonb_build_object('event_contract_sha256',
+    encode(sha256(convert_to(gen_random_uuid()::text,'UTF8')),'hex')),'[]'::jsonb);
+  IF bad->>'reason' IS DISTINCT FROM 'HARNESS_OCCURRENCE_CONTEXT_MISMATCH'
+   OR bad->>'effect_authority' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'CREATOR_M02_FOREIGN_EVENT %',bad; END IF;n:=n+1;
+  bad:=private.lf_normative_consume_receipts_current_v1(q,occ||jsonb_build_object('execution_id',gen_random_uuid()::text),'[]'::jsonb);
+  IF bad->>'reason' IS DISTINCT FROM 'NORMATIVE_OCCURRENCE_INPUT_INVALID'
+   OR bad->>'effect_authority' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'CREATOR_M02_FOREIGN_EXECUTION %',bad; END IF;n:=n+1;
+ END LOOP;
+ RAISE NOTICE 'LF_CREATOR_M02_NORMATIVE_CONSUMPTION_PASS %/6 (actual package calculation and replay, fixture occurrence)',n;
+END $creator_consumption$;
 ROLLBACK;
