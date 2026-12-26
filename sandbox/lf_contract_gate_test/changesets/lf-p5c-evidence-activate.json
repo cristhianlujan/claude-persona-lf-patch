@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-p5c-evidence-activate",
+  "paths": {
+    "supabase/migrations/20261226103500_lf_component_activate_validator_b1346f534f0a9c9811577b2287caeabd391e439a9fe6fdb402659835c045140a.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-p5c-evidence-activate.json": "CHANGESET_MANIFEST"
+  }
+}
