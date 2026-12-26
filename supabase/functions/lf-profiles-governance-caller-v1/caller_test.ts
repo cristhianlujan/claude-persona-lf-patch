@@ -1067,3 +1067,21 @@ Deno.test("SALY P5: other OIDC identities and bad envelopes never reach the RPC"
   assertEquals(payload.code, "SALY_P5_ISSUE_TRANSPORT_RETIRED");
   assertEquals(h.calls.length, 0);
 });
+
+Deno.test("temporary private read token is limited to exact issue source/continue", async()=>{
+  const issueClaims={...NATIVE_CONTINUATION_CLAIMS,event_name:"issues"};
+  const ref={repository:"test/private",repository_id:42,commit:"a".repeat(40),sha256:"b".repeat(64),kind:"profile_output"};
+  const base={action:"profile_native_source_bind_v1",execution_id:"EXEC-PROFILE-GATE2-EXACT-TEMP"};
+  for(const [claims,body,token] of [
+    [NATIVE_CONTINUATION_CLAIMS,{...base,private_material_ref:ref},"ghs_"+"x".repeat(40)],
+    [issueClaims,base,"ghs_"+"x".repeat(40)],
+    [issueClaims,{...base,action:"profile_native_skill_invoke_v1",private_material_ref:ref},"ghs_"+"x".repeat(40)],
+    [issueClaims,{...base,private_material_ref:ref},"invalid-token"]
+  ] as const){
+    const h=harness({claims});
+    const response=await h.handler(new Request("https://caller.test",{method:"POST",headers:{authorization:"Bearer fixture","content-type":"application/json","x-lf-private-native-read-token":token},body:JSON.stringify(body)}));
+    assertEquals(response.status,403);
+    assertEquals((await response.json()).code,"PRIVATE_NATIVE_TEMPORARY_TOKEN_SCOPE_INVALID");
+    assertEquals(h.calls.length,0);
+  }
+});

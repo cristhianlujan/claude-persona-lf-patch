@@ -1,5 +1,5 @@
 import {CP2_PREFLIGHT_ACTION, CP2_EXECUTE_ACTION, Cp2Fault, executeCp2} from "./cp2_edge_bridge.ts";
-import { PROFILE_CONTINUATION_ACTIONS, handleProfileContinuation, withVerifiedRpc } from "./profile_continuation.ts";
+import { PROFILE_CONTINUATION_ACTIONS, PROFILE_SOURCE_BIND_ACTION, PROFILE_CONTINUE_ACTION, handleProfileContinuation, withVerifiedRpc } from "./profile_continuation.ts";
 import { NUCLEO_RULE_ACTION, handleNucleoRule } from "./nucleo_rule.ts";
 import { SALY_P5_ACTIONS } from "./saly_p5_executor.ts";
 import {validateLfIgTransport,IG_RPC_REQUIRED,IG_RUNTIME_REQUIRED} from "../_shared/lf_ig_transport_guard_v1.ts";
@@ -840,6 +840,15 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
       const isSalyP5Action = (SALY_P5_ACTIONS as readonly string[]).includes(action);
       const isNativeContinuationAction = action === NUCLEO_RULE_ACTION || isSalyP5Action || (PROFILE_CONTINUATION_ACTIONS as readonly string[]).includes(action);
       const isProfileNativeBeginAction = action === PROFILE_NATIVE_BEGIN_ACTION || action === PROFILE_PHRASE_BEGIN_ACTION;
+      // Only the signed, exact main Issue workflow may supply its ephemeral scoped
+      // installation token, over TLS and never in the JSON body or RPC headers.
+      const privateReadToken = req.headers.get("x-lf-private-native-read-token");
+      if (privateReadToken !== null && (!isNativeContinuationIdentity || claims.event_name !== "issues" ||
+          (action !== PROFILE_SOURCE_BIND_ACTION && action !== PROFILE_CONTINUE_ACTION) ||
+          !Object.prototype.hasOwnProperty.call(body,"private_material_ref") ||
+          !/^ghs_[A-Za-z0-9_-]{20,512}$/.test(privateReadToken))) {
+        return json({outcome:"BLOCKED",code:"PRIVATE_NATIVE_TEMPORARY_TOKEN_SCOPE_INVALID"},403);
+      }
       if (isNativeContinuationIdentity && !isNativeContinuationAction && !isProfileNativeBeginAction) {
         return json({ outcome: "BLOCKED", code: "NATIVE_CONTINUATION_OIDC_ACTION_SCOPE_MISMATCH" }, 403);
       }
@@ -906,6 +915,7 @@ export function createHandler(deps: RuntimeDeps): (req: Request) => Promise<Resp
           deps.fetchFn,
           String(claims.workflow_sha),
           { method: identity.method, repository: config.repository, workflow_ref: identity.workflowRef, run_id: runId, workflow_sha: workflowSha, event_name: String(claims.event_name) },
+          privateReadToken ?? undefined,
         );
       }
 
