@@ -1562,12 +1562,9 @@ GRANT USAGE ON SCHEMA private TO lf_governance_owner_v3;
 GRANT SELECT,INSERT ON private.lf_typed_evidence_schema_registry_v3 TO lf_governance_owner_v3;
 ALTER FUNCTION private.fn_lf_typed_evidence_payload_valid_v3(text,jsonb) OWNER TO lf_governance_owner_v3;
 CREATE TABLE IF NOT EXISTS private.lf_harness_event_map_v1(harness_event text PRIMARY KEY,event_code text NOT NULL);
-INSERT INTO private.lf_harness_event_map_v1(harness_event,event_code) VALUES('PRODUCE','STEP_EVIDENCE')
- ON CONFLICT (harness_event) DO UPDATE SET event_code=EXCLUDED.event_code;
+INSERT INTO private.lf_harness_event_map_v1(harness_event,event_code) VALUES('PRODUCE','STEP_EVIDENCE');
 INSERT INTO private.lf_event_type_contracts_v2(event_type,contract_version,contract_sha256,allowed_evidence_schemas,active)
- VALUES('STEP_EVIDENCE',1,'8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde',ARRAY['operational-event/v2'],true)
- ON CONFLICT (event_type) DO UPDATE SET contract_sha256=EXCLUDED.contract_sha256,
- allowed_evidence_schemas=EXCLUDED.allowed_evidence_schemas,active=true,contract_version=1;
+ VALUES('STEP_EVIDENCE',1,'8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde',ARRAY['operational-event/v2'],true);
 
 -- APPLY CREATOR READ MIGRATION
 CREATE OR REPLACE FUNCTION private.lf_d07_recorded_step_latest_v1(p_execution_id text, p_step_id text)
