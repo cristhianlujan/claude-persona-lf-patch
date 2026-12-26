@@ -2533,3 +2533,59 @@ Deno.test("temporary private installation token requires exactly one repository"
     else {let code="";try{await readPrivateNativeMaterial(fetcher,"test/lf","fixture",id,ref,true)}catch(e){code=(e as Error).message;}eq(code,"GITHUB_INSTALLATION_TOKEN_SCOPE_MISMATCH");eq(calls.length,1);}
   }
 });
+
+Deno.test("public native JIT EKB uses exact pinned context and requested codes only",async()=>{
+  const base=network();
+  const prefix="supabase://public.lf_error_knowledge/";
+  const event="supabase://public.lf_eventos/123#context_receipt";
+  const authority={resolver_id:"LF_SUPABASE_READBACK_V1",detail_mode:"JIT_BY_CODE",max_items:2,full_entries_to_model:false,policy_sha:"a".repeat(64)};
+  const context={schema:"LF_ADMITTED_PROFILE_CONTEXT_V1",consumer_execution_id:id,
+    context_receipt:{execution_id:id,status:"READY",lazy_refs:{ekb:prefix+"{codigo}"}},jit_ekb:authority};
+  const queries:string[]=[];
+  let projected:Record<string,unknown>|null=context;
+  let ready=true;
+  const fetchFn=async(input:string|URL|Request,init?:RequestInit)=>{
+    const url=String(input);
+    if(url.endsWith("/lf_profile_native_bridge_prepare_v1"))
+      return new Response(JSON.stringify({status:ready?"NATIVE_MODEL_INPUT_READY":"RESEARCH_BASELINE_REQUIRED",
+        execution_id:id,operation_code:"EJECUCION_PERFIL_LF",execution_write_mode:"READ_ONLY",
+        context_receipt_ref:event,reviewed_execution_evidence:{[event]:projected}}),{status:200});
+    if(url.includes("/rest/v1/lf_error_knowledge?")){
+      const params=new URL(url).searchParams;
+      eq(init?.method,"GET");eq(params.get("select"),"codigo,estado,titulo,prevencion,validacion");
+      queries.push(params.get("codigo")??"");eq(params.get("limit"),"2");
+      return new Response(JSON.stringify([
+        {codigo:"EXAMPLE-42",estado:"activo",titulo:"exact title",prevencion:"prevent",validacion:"verify",private:"not projected"},
+        {codigo:"EXAMPLE-43",estado:"INACTIVO",titulo:"inactive"},
+        {codigo:"EXTRA-99",estado:"ACTIVO",titulo:"unrequested"},
+      ]),{status:200});
+    }
+    return base.fetchFn(input,init);
+  };
+  const request={execution_id:id,source_revision:sha,source_digest:digest,jit_ekb_refs:[prefix+"EXAMPLE-42",prefix+"EXAMPLE-43"]};
+  const call=()=>handleProfileContinuation(PROFILE_CONTINUE_ACTION,request,config,fetchFn,sha);
+  const okay=await call();eq(okay.status,200);
+  const first=(await okay.json()).result.reviewed_execution_evidence;
+  eq(queries,["in.(EXAMPLE-42,EXAMPLE-43)"]);
+  eq(first[prefix+"EXAMPLE-42"],{schema:"LF_ADMITTED_PROFILE_EKB_V1",consumer_execution_id:id,
+    projection:"RELATED_EKB_REFERENCE",codigo:"EXAMPLE-42",estado:"activo",titulo:"exact title",prevencion:"prevent",
+    validacion:"verify",resolver_id:"LF_SUPABASE_READBACK_V1",policy_sha:"a".repeat(64)});
+  eq(first[prefix+"EXAMPLE-43"],undefined);eq(first[prefix+"EXTRA-99"],undefined);
+  for(const bad of [null,{...context,consumer_execution_id:"OTHER"},
+      {...context,context_receipt:{...context.context_receipt,execution_id:"OTHER"}},
+      {...context,jit_ekb:{...authority,max_items:1}},
+      {...context,jit_ekb:{...authority,resolver_id:"untrusted"}},
+      {...context,jit_ekb:{...authority,full_entries_to_model:true}}]){
+    projected=bad;
+    const reply=await call();eq(reply.status,200);
+    eq((await reply.json()).result.reviewed_execution_evidence[prefix+"EXAMPLE-42"],undefined);
+  }
+  projected=context;ready=false;const notReady=await call();eq(notReady.status,409);
+  eq(queries.length,1);
+  ready=true;
+  for(const bad of [[prefix+"*"],[prefix+"EXAMPLE-42,EXTRA-99"],[prefix+"EXAMPLE-42",prefix+"EXAMPLE-42"],[prefix+"EXAMPLE-42\n"]]){
+    const reply=await handleProfileContinuation(PROFILE_CONTINUE_ACTION,{...request,jit_ekb_refs:bad},config,fetchFn,sha);
+    eq(reply.status,400);
+  }
+  eq(queries.length,1);
+});

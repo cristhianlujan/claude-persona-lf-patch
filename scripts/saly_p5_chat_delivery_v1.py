@@ -73,6 +73,8 @@ def congelar(guias, pedido, criterios, plano, archivos):
         need(all(c.get(k) for k in ("id", "origen", "etapa", "requisito", "aplicabilidad",
                                    "esperado", "metodo", "evidencia", "correccion"))
              and "tolerancia" in c and c["id"] not in ids, "Criterio incompleto o repetido")
+        need(c.get("vista") in VISTAS and c.get("modo") in ("literal", "juicio"),
+             "Falta vista o modo de contraste")
         refs = c["origen"]
         need(isinstance(refs, list) and set(refs) <= src.keys(), "Origen desconocido")
         ids.add(c["id"])
@@ -82,12 +84,20 @@ def congelar(guias, pedido, criterios, plano, archivos):
             need(len(refs) == 1 and c["requisito"] == src[refs[0]][0],
                  "Una opción descartada no exime otro requisito")
         resolved.append(dict(c, obligatorio=inherited))
+    for ref, (line, active) in src.items():
+        if not active or not re.fullmatch(r"\d+/\d+", ref):
+            continue
+        rule = re.match(r"^\*\*Contraste obligatorio \[(\w+)/(\w+)\]\*\*", line)
+        if rule:
+            need(any(ref in c["origen"] and (c["vista"], c["modo"]) == rule.groups()
+                     for c in resolved), "Falta contraste de fuente " + ref)
     required = {k for k, (_, active) in src.items() if active and "/" not in k}
     required.update("rol/" + k for k in plano["capas"])
     need(required <= keys, "Falta cobertura: " + str(sorted(required - keys)))
     need(all(a["peso"] in weights for a in plano["capas"].values()), "Peso fuera de identidad")
     version = json.dumps(dict(pedido=pedido, plano=plano, criterios=resolved, familia=family,
                               fuentes={k: src[k] for k in keys}, rubrica=rubric,
+                              reglas=dict(re.findall(r"^- `(VIS-D[\d.]+)` (.+)$", guias[2], re.M)),
                               guias=[digest(s.encode()) for s in guias]), sort_keys=True)
     pintar(Image.new("RGB", (1080, 1350)), json.loads(version), archivos)
     return version
@@ -121,7 +131,7 @@ def pintar(image, frozen, files):
         dx = {"center": (w-width)//2, "left": 0, "right": w-width}[align]
         draw.multiline_text((x+dx-left, y+(h-height)//2-top), "\n".join(lines), layer["color"],
                             font=face, spacing=gap, align=align)
-        receipt[role] = [face.getname(), layer["peso"], layer["px"], sha, layer["texto"]]
+        receipt[role] = [list(face.getname()), layer["peso"], layer["px"], sha, layer["texto"]]
     for i, (x, y, w, h) in enumerate(boxes):
         need(w > 0 and h > 0 and min(x, y, image.width-x-w, image.height-y-h) >= 43, "Margen")
         for a, b, c, d in boxes[:i]:
@@ -142,7 +152,47 @@ def componer(version, intento, foto, ruta, archivos, cerrar):
                 archivo=huella(ruta), fuentes=fonts)
 
 
-def entrega(version, intento, ruta, resultados, montaje, juicio, foto, archivos, cerrar):
+VISTAS = {"foto", "texto", "pieza", "soporte"}
+
+
+def texto(x):
+    return isinstance(x, str) and bool(x.strip())
+
+
+def observar(montaje, hechos):
+    """Serialize only findings, before the existing judge compares them."""
+    need(isinstance(hechos, dict) and hechos, "Sin observaciones")
+    for key, fact in hechos.items():
+        need(texto(key) and isinstance(fact, dict)
+             and set(fact) == {"vista", "zona", "observado"}
+             and fact["vista"] in VISTAS and texto(fact["zona"]) and texto(fact["observado"]),
+             "Hecho incompleto o con juicio previo")
+    need({"foto", "texto", "pieza"} <= {f["vista"] for f in hechos.values()}, "Faltan lecturas")
+    link = {k: montaje[k] for k in ("version", "intento", "foto", "archivo")}
+    return json.dumps(dict(link, hechos=hechos), sort_keys=True)
+
+
+def comparar(lectura, esperado, referencias, razon, coincide, brecha):
+    """Bind a reasoned finding to the original observations. No default verdict."""
+    facts = json.loads(lectura)["hechos"]
+    need(isinstance(referencias, list) and referencias and all(map(texto, referencias))
+         and len(set(referencias)) == len(referencias) and set(referencias) <= facts.keys(),
+         "Referencia inválida")
+    need(texto(razon) and (coincide is None or type(coincide) is bool)
+         and (brecha is None if coincide is True else texto(brecha)), "Comparación incoherente")
+    return dict(lectura=digest(lectura.encode()), esperado=esperado, referencias=referencias,
+                observado=[facts[k] for k in referencias], razon=razon, coincide=coincide,
+                brecha=brecha, estado={True: "PASS", False: "DEFECTO", None: "NO VERIFICADO"}[coincide])
+
+
+def entrega(version, intento, ruta, resultados, montaje, juicio, foto, archivos, cerrar, lectura=None):
+    try:
+        return revisar(version, intento, ruta, resultados, montaje, juicio, foto, archivos, cerrar, lectura)
+    except (ValueError, TypeError, KeyError, AttributeError, OSError, IndexError):
+        return "BLOCK"
+
+
+def revisar(version, intento, ruta, resultados, montaje, juicio, foto, archivos, cerrar, lectura):
     """Reproduce the exact composition. The existing judge owns the VIS findings."""
     import tempfile
     frozen = json.loads(version)
@@ -155,12 +205,20 @@ def entrega(version, intento, ruta, resultados, montaje, juicio, foto, archivos,
         return "BLOCK"
     if set(resultados) != {c["id"] for c in frozen["criterios"]} or set(juicio) != set(frozen["rubrica"]):
         return "BLOCK"
-    for key, required, review in ([(c["id"], c["obligatorio"], resultados) for c in frozen["criterios"]]
-                                  + [(k, True, juicio) for k in frozen["rubrica"]]):
-        row = review[key]
-        if (any(row.get(k) != check[k] for k in ("version", "intento", "archivo"))
-                or not isinstance(row.get("evidencia"), str) or not row["evidencia"].strip()
-                or row.get("estado") not in ("PASS", "DEFECTO", "NO VERIFICADO")
-                or (required and row["estado"] != "PASS")):
+    if observar(check, json.loads(lectura)["hechos"]) != lectura:
+        return "BLOCK"
+    targets = [(c, resultados[c["id"]], c["obligatorio"]) for c in frozen["criterios"]]
+    targets.extend((dict(esperado=frozen["reglas"][k], modo="juicio"), juicio[k], True)
+                   for k in frozen["rubrica"])
+    for target, row, required in targets:
+        replay = comparar(lectura, target["esperado"], row["referencias"], row["razon"],
+                          row["coincide"], row["brecha"])
+        if replay != row or (required and replay["estado"] != "PASS"):
             return "BLOCK"
+        facts = replay["observado"]
+        if "vista" in target and any(f["vista"] != target["vista"] for f in facts):
+            return "BLOCK"
+        if target["modo"] == "literal" and replay["coincide"] is not None:
+            if len(facts) != 1 or replay["coincide"] != (facts[0]["observado"] == target["esperado"]):
+                return "BLOCK"
     return "PASS"

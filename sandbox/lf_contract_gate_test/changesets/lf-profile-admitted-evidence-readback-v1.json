@@ -5,6 +5,12 @@
     "supabase/tests/lf_profile_reviewed_execution_evidence_v1_rollback.sql": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-profile-admitted-evidence-readback-v1.json": "CHANGESET_MANIFEST",
     "sandbox/lf_contract_gate_test/nucleo_ci/profile_admitted_evidence_pg17.py": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "scripts/lf_profile_native_resume.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation.ts": "SUPABASE_FUNCTION",
+    "supabase/functions/lf-profiles-governance-caller-v1/profile_continuation_test.ts": "SUPABASE_FUNCTION",
+    "sandbox/lf_contract_gate_test/profile_execution_runtime/test_native_receipt_reader.py": "RUNTIME_TESTING",
+    "supabase/migrations/20261226220000_lf_profile_admitted_evidence_readback_v1.sql": "MIGRATION"
   }
 }

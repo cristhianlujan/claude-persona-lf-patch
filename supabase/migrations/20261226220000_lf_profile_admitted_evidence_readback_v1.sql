@@ -25,7 +25,8 @@ LANGUAGE sql STABLE SET search_path=pg_catalog AS $fn$
    SELECT e.* FROM public.lf_operation_execution e
    WHERE e.execution_id=p_execution_id AND e.operation_code='EJECUCION_PERFIL_LF'
  ), admitted AS (
-   SELECT e.execution_id,e.target_code,e.manifest,ev.id,ev.payload->'context_receipt' AS capsule
+   SELECT e.execution_id,e.target_code,e.manifest,ev.id,ev.payload->'context_receipt' AS capsule,
+     st.evidence_payload->>'jit_resolver_ref' AS jit_resolver_ref
    FROM owning e
    JOIN public.lf_operation_execution_steps st ON st.execution_id=e.execution_id AND st.step_order=45
    JOIN public.lf_eventos ev ON ev.id::text=st.evidence_payload->>'context_event_id'
@@ -38,6 +39,31 @@ LANGUAGE sql STABLE SET search_path=pg_catalog AS $fn$
      AND ev.payload#>>'{context_receipt,execution_id}'=e.execution_id
      AND ev.payload#>>'{context_receipt,status}'='READY'
      AND ev.payload#>>'{context_receipt,target,target_code}'=e.target_code
+ ), jit_authority AS (
+   -- JIT detail is a different, bounded use of the existing resolver, not
+   -- an expansion of the mandatory preflight controls. Pin the policy by
+   -- the admitted capsule, not a current-policy guess or caller input.
+   SELECT a.execution_id,(jsonb_agg(jsonb_build_object(
+     'detail_mode',p.policy_payload#>'{context_compilation,ekb,detail_mode}',
+     'max_items',p.policy_payload#>'{context_compilation,ekb,max_items}',
+     'full_entries_to_model',p.policy_payload#>'{context_compilation,ekb,full_entries_to_model}',
+     'policy_sha',p.policy_sha,'resolver_id',rr.resolver_id))->0) AS authority
+   FROM admitted a
+   CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(a.capsule->'policy_refs')='array'
+     THEN a.capsule->'policy_refs' ELSE '[]'::jsonb END) pr
+   JOIN public.lf_policy_versions p ON p.policy_code=pr->>'policy_code'
+     AND p.policy_version=pr->>'policy_version' AND p.policy_sha=pr->>'policy_sha'
+   JOIN private.lf_evidence_resolver_registry_v1 rr ON rr.resolver_id='LF_SUPABASE_READBACK_V1'
+     AND rr.provider='SUPABASE' AND rr.trust_level='TRUSTED_PROVIDER_BOUND' AND rr.active
+   WHERE p.policy_code='POL-LF-POLICY-CONSUMPTION'
+     AND a.jit_resolver_ref='supabase://public.v_lf_fuente_operativa/EVIDENCE_RESOLVER_REGISTRY'
+     AND a.capsule#>>'{lazy_refs,ekb}'='supabase://public.lf_error_knowledge/{codigo}'
+     AND a.capsule#>'{delivery,jit_only}'='true'::jsonb
+     AND a.capsule#>'{delivery,full_ekb_entries}'='false'::jsonb
+     AND p.policy_payload#>>'{context_compilation,ekb,detail_mode}'='JIT_BY_CODE'
+     AND p.policy_payload#>'{context_compilation,ekb,full_entries_to_model}'='false'::jsonb
+     AND jsonb_typeof(p.policy_payload#>'{context_compilation,ekb,max_items}')='number'
+   GROUP BY a.execution_id HAVING count(*)=1
  ), named AS (
    SELECT DISTINCT m[1] id FROM owning e
    CROSS JOIN LATERAL regexp_matches(concat_ws(' ',e.manifest#>>'{router_profile_handoff,literal_request}',
@@ -76,8 +102,8 @@ LANGUAGE sql STABLE SET search_path=pg_catalog AS $fn$
  ), context_sources AS (
    SELECT 'supabase://public.lf_eventos/'||a.id||'#context_receipt' AS ref,
      jsonb_build_object('schema','LF_ADMITTED_PROFILE_CONTEXT_V1','consumer_execution_id',a.execution_id,
-       'context_receipt',a.capsule) AS material
-   FROM admitted a
+       'context_receipt',a.capsule,'jit_ekb',j.authority) AS material
+   FROM admitted a LEFT JOIN jit_authority j USING(execution_id)
    UNION ALL
    SELECT 'supabase://public.lf_operation_execution/'||a.execution_id||'#manifest',
      jsonb_build_object('schema','LF_ADMITTED_PROFILE_MANIFEST_V1','consumer_execution_id',a.execution_id,

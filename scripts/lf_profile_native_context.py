@@ -240,6 +240,15 @@ def resolved_evidence(execution, refs, *, read_artifact, read_step, read_blob):
     return result
 
 
+def jit_ekb_refs(profile_output):
+    """Request exact reference names only; authority/content remain on the server."""
+    if not isinstance(profile_output, dict) or not isinstance(profile_output.get("evidence_map"), list):
+        return []
+    refs = (row.get("source_ref") for row in profile_output["evidence_map"] if isinstance(row, dict))
+    return list(dict.fromkeys(ref for ref in refs if isinstance(ref, str) and
+        re.fullmatch(r"supabase://public\.lf_error_knowledge/[A-Za-z0-9][A-Za-z0-9_.-]{0,255}", ref)))
+
+
 def receipt_reader(receipts, reviewed=None):
     """Reader over the skill receipts that the server returned for this same execution.
 

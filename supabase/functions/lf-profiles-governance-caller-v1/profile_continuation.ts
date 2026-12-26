@@ -101,6 +101,67 @@ async function parseResponse(response: Response): Promise<unknown> {
   try { return await response.json(); } catch { return null; }
 }
 
+// Only this existing EKB source family is JIT-readable. The caller supplies
+// names, never evidence material or authority. The exact pinned budget and
+// resolver are projected by the existing private Step45 reader.
+const JIT_EKB_REF = /^supabase:\/\/public\.lf_error_knowledge\/[A-Za-z0-9][A-Za-z0-9_.-]{0,255}$/;
+const JIT_EKB_PREFIX = "supabase://public.lf_error_knowledge/";
+
+async function readRequestedProfileEkb(e: Execution, result: Payload, refs: string[],
+    config: Config, fetchFn: Fetcher): Promise<Payload> {
+  const reviewed = result.reviewed_execution_evidence as Payload | undefined;
+  const contextRef = result.context_receipt_ref;
+  if (!reviewed || typeof reviewed !== "object" || Array.isArray(reviewed) ||
+      result.execution_id !== e.execution_id || result.operation_code !== "EJECUCION_PERFIL_LF" ||
+      result.execution_write_mode !== "READ_ONLY" ||
+      typeof contextRef !== "string" || !/^supabase:\/\/public\.lf_eventos\/[0-9]+#context_receipt$/.test(contextRef))
+    return result;
+  const context = reviewed[contextRef] as Payload | undefined;
+  const capsule = context?.context_receipt as Payload | undefined;
+  const auth = context?.jit_ekb as Payload | undefined;
+  const budget = auth?.max_items;
+  if (context?.schema !== "LF_ADMITTED_PROFILE_CONTEXT_V1" ||
+      context.consumer_execution_id !== e.execution_id || capsule?.execution_id !== e.execution_id ||
+      capsule.status !== "READY" ||
+      (capsule.lazy_refs as Payload | undefined)?.ekb !== JIT_EKB_PREFIX+"{codigo}" ||
+      auth?.resolver_id !== "LF_SUPABASE_READBACK_V1" || auth.detail_mode !== "JIT_BY_CODE" ||
+      auth.full_entries_to_model !== false || typeof auth.policy_sha !== "string" ||
+      !/^[0-9a-f]{64}$/.test(auth.policy_sha) || typeof budget !== "number" ||
+      !Number.isSafeInteger(budget) || budget < 1 || refs.length > budget)
+    return result; // G05 reports every unresolved reference, no made-up source.
+  const requested = refs.filter(ref=>!Object.prototype.hasOwnProperty.call(reviewed,ref));
+  if (!requested.length) return result;
+  const codes = requested.map(ref=>ref.slice(JIT_EKB_PREFIX.length));
+  // Same authenticated Supabase read transport used by this Edge. One compact
+  // projection, by exact code, with no wildcard, arbitrary URI or full entry.
+  const url = new URL(config.supabaseUrl+"/rest/v1/lf_error_knowledge");
+  url.searchParams.set("select","codigo,estado,titulo,prevencion,validacion");
+  url.searchParams.set("codigo","in.("+codes.join(",")+")");
+  url.searchParams.set("limit",String(codes.length));
+  let reply: Response;
+  try {
+    reply=await fetchFn(url,{method:"GET",headers:{apikey:config.serviceRoleKey,
+      authorization:"Bearer "+config.serviceRoleKey},signal:AbortSignal.timeout(15_000)});
+  } catch { return result; }
+  if (!reply.ok) return result;
+  const rows=await parseResponse(reply);
+  if (!Array.isArray(rows)) return result;
+  const bound: Payload = {};
+  for (const code of codes) {
+    const matches=rows.filter(row=>row && typeof row==="object" && row.codigo===code);
+    if (matches.length!==1) continue;
+    const row=matches[0];
+    if (typeof row.estado!=="string" || !["ACTIVO","ACTIVE","ABIERTO","OPEN"].includes(row.estado.toUpperCase())) continue;
+    bound[JIT_EKB_PREFIX+code]={
+      schema:"LF_ADMITTED_PROFILE_EKB_V1",consumer_execution_id:e.execution_id,
+      projection:"RELATED_EKB_REFERENCE",codigo:code,estado:row.estado,titulo:row.titulo,
+      prevencion:row.prevencion,validacion:row.validacion,
+      resolver_id:auth.resolver_id,policy_sha:auth.policy_sha,
+    };
+  }
+  return {...result,reviewed_execution_evidence:{...reviewed,...bound}};
+}
+
 async function authorizedExecution(
   config: Config,
   fetchFn: Fetcher,
@@ -2418,6 +2479,15 @@ export async function handleProfileContinuation(
   if (action === PROFILE_SKILL_INVOKE_ACTION) return await invokeSkill(e, body, config, fetchFn, callerIdentity);
   if (action === PROFILE_SKILL_STEP_BATCH_ACTION) return await recordSkillChildSteps(e, body, config, fetchFn, callerIdentity);
   if (action !== PROFILE_CONTINUE_ACTION) return blocked("PROFILE_CONTINUATION_ACTION_UNSUPPORTED", 400);
+  const hasJitEkb = Object.prototype.hasOwnProperty.call(body,"jit_ekb_refs");
+  const jitEkbRefs = body.jit_ekb_refs;
+  if (hasJitEkb && (privateTrainOnly || Object.prototype.hasOwnProperty.call(body,"private_material_ref") ||
+      e.manifest?.read_only !== true || e.manifest?.no_write !== true ||
+      !Array.isArray(jitEkbRefs) || !jitEkbRefs.length ||
+      jitEkbRefs.some(ref=>typeof ref!=="string" || ref.trim()!==ref || !JIT_EKB_REF.test(ref)) ||
+      new Set(jitEkbRefs).size!==jitEkbRefs.length))
+    return blocked("PROFILE_JIT_EKB_REFERENCE_REQUEST_INVALID",400);
+
   if (Object.prototype.hasOwnProperty.call(body,"private_material_ref")) {
     const ref=privateNativeRef(body.private_material_ref);
     const fields=ref?.kind==="profile_output"?
@@ -2924,6 +2994,8 @@ export async function handleProfileContinuation(
   }
 
   const status = String(result.status ?? "BLOCKED");
+  if (status==="NATIVE_MODEL_INPUT_READY" && hasJitEkb)
+    result=await readRequestedProfileEkb(e,result,jitEkbRefs as string[],config,fetchFn);
   const expected = [
     "SCREEN_SELECTION_REQUIRED",
     "SKILL_RUNTIME_REQUIRED",

@@ -85,14 +85,14 @@ Conserva las tres guías completas del mismo commit en guias, en orden. Lee `scr
 
 ```py
 from hashlib import sha256
-if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode())] != ['c95cfcb033f2214ccc23064f5449c85d3271307b4bb6de7dc01f0f5a0585764a', '838e0e18196e983d66c5708ccf31c3ca7f420ba74df8b0cedca2fc8b4353f80d', 'f15e4782876f89f4517dc2199122dbf93c3be209a9f4617a42def3ded4e56b13']:
+if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode())] != ['4fb7b5282b3951f46ccef8f7c57060f8ae2713dec225172ca0b7fb9745e175cd', '7afe5fbde662c1dd2b5727da4c7dcfda25914663542c6b0b13eea1703f818a3f', '1e0474e3c3a036776348f7977d89a2cd0375d937544bc0c556b30487605605c5']:
     raise ValueError("Fuentes distintas")
 exec(programa)
 ```
 
 Llama a `fuentes(guias, pedido, plano)` para consultar referencias. Usa pedido literal, plano, roles rol/nombre, claves de identidad y referencias guía/línea desde 1. Cubre cada obligación con criterios de origen trazable. El juez existente de la etapa 11 coteja el inventario con las fuentes y rechaza omisiones, exclusiones injustificadas y referencias ajenas. Una recomendación de uso opcional nunca exime una regla de identidad.
 
-Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Cada criterio lleva id, origen (lista de referencias), etapa, requisito, aplicabilidad, esperado, tolerancia (nula si no procede), metodo, evidencia y correccion. Plano lleva logo [x,y,ancho], accion (color) y capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left, right o center), espacio entre líneas y, para el botón, tratamiento FILLED u OUTLINE. Archivos asocia peso numérico con ruta TTF acreditada. Busca por huella. Si la combinación no existe, vuelve al plano sin sustituir la familia ni degradar el criterio.
+Vincula cada marca Contraste obligatorio por referencia guía/línea a un criterio propio con la vista y el modo indicados entre corchetes. Antes del prompt asigna a cada criterio vista (foto, texto, pieza o soporte) y modo (literal para transcripción exacta o juicio para interpretación y mediciones justificadas). Divide requisitos de vistas distintas. Coteja cobertura con las partes 1 y 2. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Cada criterio lleva id, origen (lista de referencias), etapa, requisito, aplicabilidad, esperado, tolerancia (nula si no procede), metodo, evidencia y correccion. Plano lleva logo [x,y,ancho], accion (color) y capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left, right o center), espacio entre líneas y, para el botón, tratamiento FILLED u OUTLINE. Archivos asocia peso numérico con ruta TTF acreditada. Busca por huella. Si la combinación no existe, vuelve al plano sin sustituir la familia ni degradar el criterio.
 
 ## Prompt de imagen
 
@@ -150,7 +150,9 @@ def cerrar(entrada, salida, caja):
 
 ## Revisión de la imagen
 
-Evalúa cada criterio congelado sobre el PNG compuesto. Usa el mismo juez de la etapa 11 en este contexto. Registra resultados por ID de criterio y juicio por cada ID de la rúbrica vigente. Cada entrada contiene version, intento y archivo del montaje, estado PASS, DEFECTO o NO VERIFICADO y evidencia concreta de la zona. Solo entrega si `entrega(version, intento, ruta, resultados, montaje, juicio, foto, archivos, cerrar)` devuelve PASS. Cualquier excepción bloquea. Estas preguntas orientan la selección previa:
+1. El mismo juez de la etapa 11 extrae primero sin consultar los esperados ni redactar veredictos. En foto original registra objetos, gestos, emoción, conflicto discernible y lectura cotidiana alternativa. En texto transcribe los bloques aislados. En pieza registra lectura inmediata y relaciones visibles del PNG final. En soporte registra medidas, recibos y decisiones de proceso. Distingue ausencia visible de imposibilidad de observar. Guarda por separado `lectura = observar(montaje, hechos)` con hechos por ID propio y solo vista, zona y observado (descripción concreta). Conserva su huella antes de comparar. Es una separación de pasos en el mismo contexto, sin independencia garantizada.
+2. Reabre la lectura sin editar. Para cada criterio y cada regla VIS usa `comparar(lectura, esperado, referencias, razon, coincide, brecha)`. Toma esperado de criterios o de reglas en la versión congelada. En VIS las reglas describen defectos, coincide significa que se cumple el objetivo sin ese defecto. Referencias es una lista de ID de hechos de la vista exigida (uno en literal). Razona qué prueba o refuta el requisito frente a la alternativa, con método y tolerancia de fuente. Si otra explicación común basta para la misma foto, falla la distinción. Usa True solo con prueba suficiente y brecha None, False con defecto concreto o None con lo que falta verificar. Nunca precargues aprobaciones. Si falta observación repite la extracción completa y reevalúa. La coherencia semántica la decide el juez, el código verifica vínculos, estados y literales.
+3. Guarda cada retorno por ID en resultados o juicio VIS. Solo entrega si `entrega(version, intento, ruta, resultados, montaje, juicio, foto, archivos, cerrar, lectura)` devuelve PASS. Cada nuevo intento requiere nueva lectura. Cualquier excepción bloquea. Estas preguntas orientan la selección previa:
 
 - ¿El peso visual de cada elemento corresponde a su importancia?
 - ¿La atención sigue el orden correcto para el objetivo?

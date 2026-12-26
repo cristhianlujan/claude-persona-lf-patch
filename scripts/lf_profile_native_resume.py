@@ -3940,6 +3940,13 @@ def main(request=None, parent_handoff=None):
         "source_revision": source_revision,
         "source_digest": digest,
     }
+    # Public native lane only: ask for exact EKB references, never their content.
+    # The authorized bridge and pinned JIT policy decide which reads are allowed.
+    if private_ref is None and isinstance(profile_output, dict):
+        from scripts.lf_profile_native_context import jit_ekb_refs
+        requested_ekb = jit_ekb_refs(profile_output)
+        if requested_ekb:
+            payload["jit_ekb_refs"] = requested_ekb
     if isinstance(request, dict) and request.get("kind") == "BASELINE_CONTINUATION":
         payload["baseline_envelope"] = request["baseline_envelope"]
     if raw_draft:
