@@ -60,6 +60,13 @@ def fuentes(guias, pedido, plano):
         for i, line in enumerate(doc.splitlines(), 1):
             if line.strip():
                 sources[f"{name}/{i}"] = (line, by_line.get(line, True))
+    routes = json.loads(next(line.split(": ", 1)[1] for line in one.splitlines()
+                             if line.startswith("Reglas del brief: ")))
+    sid, campaign = plano.get("situation_id"), plano.get("campaign")
+    need(sid in routes["situations"] and campaign in routes["campaigns"], "Brief sin resolver")
+    for key, rule in routes["campaigns"][campaign].items():
+        if sid in rule["situations"]:
+            sources["campaña/" + key] = (rule, True)
     rubric = re.findall(r"^- `(VIS-D[\d.]+)` ", three, re.M)
     need(rubric and len(set(rubric)) == len(rubric), "Rúbrica ausente o repetida")
     return sources, family, [int(w) for w in weights.split(",")], rubric
@@ -91,6 +98,11 @@ def congelar(guias, pedido, criterios, plano, archivos):
         if rule:
             need(any(ref in c["origen"] and (c["vista"], c["modo"]) == rule.groups()
                      for c in resolved), "Falta contraste de fuente " + ref)
+    for ref, (rule, active) in src.items():
+        if active and ref.startswith("campaña/"):
+            need(any(c["origen"] == [ref] and c["esperado"] == rule["expected"]
+                     and c["vista"] == rule["vista"] and c["modo"] == rule["modo"]
+                     for c in resolved), "Falta criterio de campaña " + ref)
     required = {k for k, (_, active) in src.items() if active and "/" not in k}
     required.update("rol/" + k for k in plano["capas"])
     need(required <= keys, "Falta cobertura: " + str(sorted(required - keys)))

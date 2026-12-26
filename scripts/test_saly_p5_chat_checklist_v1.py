@@ -25,10 +25,14 @@ class ChecklistTest(unittest.TestCase):
             role: dict(texto="Test", lineas=["Test"], peso=400, px=30, color="#081631",
                        borde="left", caja=[64, 110 + 130*i, 560, 80], espacio=4, tratamiento="OUTLINE")
             for i, role in enumerate(("headline", "cta", "helper"))})
+        self.plan.update(situation_id="SIT-GAS", campaign="POSICIONAMIENTO")
         self.src, _, _, self.vis = self.scope["fuentes"](self.guides, "brief", self.plan)
         self.criteria = [dict(id=k, origen=[k], etapa=9, vista="foto", modo="juicio", requisito=v, aplicabilidad="test",
                               esperado=v, tolerancia=None, metodo="test", evidencia="test", correccion="test")
                          for k, (v, active) in self.src.items() if not k[0].isdigit()]
+        for c in self.criteria:
+            if c["id"].startswith("campaña/"):
+                c["esperado"] = c["requisito"]["expected"]
         self.contrast = next(k for k,(v,_) in self.src.items()
                              if str(v).startswith("**Contraste obligatorio"))
         self.criteria[0]["origen"].append(self.contrast)
@@ -41,6 +45,38 @@ class ChecklistTest(unittest.TestCase):
 
     def freeze(self):
         return self.scope["congelar"](self.guides, "brief", self.criteria, self.plan, self.files)
+
+    def test_campaign(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        self.addCleanup(sys.path.pop, 0)
+        import saly_creative_situations_v1 as sit
+        bank = sit.load_bank()
+        for sid in ("SIT-GAS", "SIT-TAXI"):
+            self.plan["situation_id"] = sid
+            source = self.scope["fuentes"](self.guides, "Post", self.plan)[0]
+            response = dict(situation_id=sid, brief={"tono": {"value": "Claro", "quote": None}})
+            chosen = sit.campaign_brief(response, bank)
+            rules = sit.campaign_requirements(bank, sid)
+            self.assertTrue(rules)
+            for key, rule in rules.items():
+                self.assertIn(rule["expected"], chosen["brief"]["tono"]["value"])
+                record, required = source["campaña/" + key]
+                self.assertTrue(required and sid in record["situations"])
+                self.assertEqual({k: record[k] for k in rule}, rule)
+            self.assertEqual(sit.campaign_brief(response, bank, "APRENDIZAJE"), response)
+            self.assertEqual(sit.campaign_brief(response, bank, internal=True), response)
+            self.assertEqual(response["brief"]["tono"]["value"], "Claro")
+        self.assertFalse(sit.campaign_requirements(bank, "SIT-MEDICINA"))
+        self.plan["campaign"] = "APRENDIZAJE"
+        self.assertFalse(any(k.startswith("campaña/") for k in
+                             self.scope["fuentes"](self.guides, "Post", self.plan)[0]))
+        self.plan["campaign"] = "POSICIONAMIENTO"
+        self.criteria = [c for c in self.criteria if not c["id"].startswith("campaña/")]
+        with self.assertRaisesRegex(ValueError, "Falta criterio de campaña"):
+            self.freeze()
+        bank["campaign_brief"]["rules"][0]["expected"] = "Otra dirección"
+        self.assertIn("Otra dirección", sit.campaign_brief(response, bank)["brief"]["tono"]["value"])
 
     def test_authority(self):
         with self.assertRaisesRegex(ValueError, "sin acreditar"):

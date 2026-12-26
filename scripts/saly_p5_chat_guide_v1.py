@@ -158,6 +158,31 @@ def _bank(bank):
         "**Usos que no se mencionan:** " + " ".join(g["reason"] for g in bank["brand_guard"])])
 
 
+def campaign_text(bank, snapshot):
+    from saly_creative_situations_v1 import campaign_requirements
+    moments = [m["code"] for m in snapshot["sources"]["commercial"]["value"]["moments"]]
+    policy = bank["campaign_brief"]
+    if policy["default_market_moment"] not in moments or any(r["moment"] not in moments for r in policy["rules"]):
+        raise ValueError("Campaña sin fuente")
+    mapping = {}
+    for moment in moments:
+        groups = {}
+        for row in bank["situations"]:
+            for key, rule in campaign_requirements(bank, row["id"], moment).items():
+                groups.setdefault(key, dict(rule, situations=[]))["situations"].append(row["id"])
+        mapping[moment] = groups
+    data = dict(default=policy["default_market_moment"], campaigns=mapping,
+                situations=[s["id"] for s in bank["situations"]])
+    return ("## Tono heredado de campaña\n\n"
+            "En la etapa 1 conserva el pedido literal. Registra en el plano situation_id y campaign. "
+            "Para publicidad de mercado sin campaña expresa usa default. Si hay campaña expresa conserva su código. "
+            "No asumas mercado en comunicaciones internas ni contractuales. Ante ambigüedad de alcance bloquea. "
+            "Añade al tono del brief cada expected de la campaña que incluya el ID elegido en situations. "
+            "Cita como origen campaña/<id> de la regla y deja quote en null para lo heredado. "
+            "Sin coincidencia conserva el tono de la ficha y del pedido. Resuelve conflictos antes de seguir.\n\n"
+            "Reglas del brief: " + json.dumps(data, ensure_ascii=False, sort_keys=True))
+
+
 def _commercial(snapshot):
     from saly_p5_official_sources_v1 import commercial_context
     price = commercial_context(snapshot, PRICE, None)
@@ -234,7 +259,7 @@ exec(programa)
 
 Llama a `fuentes(guias, pedido, plano)` para consultar referencias. Usa pedido literal, plano, roles rol/nombre, claves de identidad y referencias guía/línea desde 1. Cubre cada obligación con criterios de origen trazable. El juez existente de la etapa 11 coteja el inventario con las fuentes y rechaza omisiones, exclusiones injustificadas y referencias ajenas. Una recomendación de uso opcional nunca exime una regla de identidad.
 
-Vincula cada marca Contraste obligatorio por referencia guía/línea a un criterio propio con la vista y el modo indicados entre corchetes. Antes del prompt asigna a cada criterio vista (foto, texto, pieza o soporte) y modo (literal para transcripción exacta o juicio para interpretación y mediciones justificadas). Divide requisitos de vistas distintas. Coteja cobertura con las partes 1 y 2. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Cada criterio lleva id, origen (lista de referencias), etapa, requisito, aplicabilidad, esperado, tolerancia (nula si no procede), metodo, evidencia y correccion. Plano lleva logo [x,y,ancho], accion (color) y capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left, right o center), espacio entre líneas y, para el botón, tratamiento FILLED u OUTLINE. Archivos asocia peso numérico con ruta TTF acreditada. Busca por huella. Si la combinación no existe, vuelve al plano sin sustituir la familia ni degradar el criterio.
+Antes del prompt coteja campaign y situation_id con el brief original. Ejecuta fuentes y dedica un criterio a cada clave campaña/ activa, con su esperado literal, vista y modo. Verifica cada recurso por separado en la lectura congelada. Una sonrisa por sí sola no demuestra un giro cómico. Vincula cada marca Contraste obligatorio por referencia guía/línea a un criterio propio con la vista y el modo indicados entre corchetes. Antes del prompt asigna a cada criterio vista (foto, texto, pieza o soporte) y modo (literal para transcripción exacta o juicio para interpretación y mediciones justificadas). Divide requisitos de vistas distintas. Coteja cobertura con las partes 1 y 2. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Cada criterio lleva id, origen (lista de referencias), etapa, requisito, aplicabilidad, esperado, tolerancia (nula si no procede), metodo, evidencia y correccion. Plano lleva logo [x,y,ancho], accion (color) y capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left, right o center), espacio entre líneas y, para el botón, tratamiento FILLED u OUTLINE. Archivos asocia peso numérico con ruta TTF acreditada. Busca por huella. Si la combinación no existe, vuelve al plano sin sustituir la familia ni degradar el criterio.
 
 ## Prompt de imagen
 
@@ -294,6 +319,7 @@ Por criterio registra ID, origen y etapa, requisito, aplicabilidad razonada, res
         _stage(4, "Revisión de lenguaje", seen["LANGUAGE_REVIEW"]),
         _stage(5, "Estrategia", seen["STRATEGY"]),
         "Conserva por separado el conflicto original, la intención, el tono y el recurso elegido. Traza cada obligación a su fuente y define qué indicio la demostraría y qué lectura alternativa la refutaría. Una solución genérica no acredita el conflicto. Exige humor solo si lo pide la fuente o la idea elegida lo adopta.",
+        campaign_text(p["SITUATION"]["situation_bank"], snapshot),
         "Sigue con la parte 2: `" + FOLDER + FILES[1] + "`."]) + "\n"
     two = notice + "\n\n".join([
         "# Guía P5 para ChatGPT, parte 2: arte",
@@ -314,6 +340,7 @@ En cada etapa 6–9 amplía el mismo registro. Traduce la idea elegida en gestos
             "entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Registra las opciones."]),
         _stage(9, "Plano", seen["ART_BLUEPRINT"]),
         "**Contraste obligatorio [foto/juicio]** Antes de aprobar el plano registra un criterio obligatorio de lectura de la foto sola. Identifica el gesto que distingue el conflicto de una escena cotidiana sin ese problema y responde al titular. Separa el desenlace del problema. Si la lectura ordinaria explica igual de bien la foto, vuelve a explorar. Comprueba aparte el recurso creativo comprometido. El texto no rescata una señal visual ausente.",
+        "Antes de explorar, lleva cada obligación del tono heredado a un gesto comprobable en la vista indicada. Descarta la propuesta si el recurso solo aparece en el texto cuando se exige en la foto. Mantén el código de campaña y la situación del brief.",
         "Sigue con la parte 3: `" + FOLDER + FILES[2] + "`."]) + "\n"
     three = notice + "\n\n".join([
         "# Guía P5 para ChatGPT, parte 3: revisión e imagen",
