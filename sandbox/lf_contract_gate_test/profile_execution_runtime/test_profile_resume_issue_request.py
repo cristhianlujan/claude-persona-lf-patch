@@ -63,6 +63,80 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         with patch.dict(os.environ, self.env, clear=True):
             return self.get_request()
 
+    def test_private_reference_only_resume_contract(self):
+        ref={"repository":"test-owner/private-store","repository_id":42,"commit":"a"*40,
+             "sha256":"b"*64,"kind":"profile_output"}
+        body={"schema_version":SCHEMA,"execution_id":"EXEC-PROFILE-GATE2-EXAMPLE",
+              "private_material_ref":ref}
+        self.event["issue"]["body"]=json.dumps(body)
+        self.assertEqual(self.check(),{"kind":"PRIVATE_NATIVE_REFERENCE",
+                                      "execution_id":body["execution_id"],"ref":ref})
+        for bad in ({**body,"profile_output":{"secret":"not permitted"}},
+                    {**body,"private_material_ref":{**ref,"path":"arbitrary"}},
+                    {**body,"private_material_ref":{**ref,"commit":"main"}},
+                    {**body,"private_material_ref":{**ref,"repository_id":True}},
+                    {**body,"private_material_ref":{**ref,"kind":"arbitrary"}},
+                    {**body,"execution_id":"../foreign"}):
+            with self.subTest(bad=list(bad)):
+                self.event["issue"]["body"]=json.dumps(bad)
+                with self.assertRaisesRegex(ValueError,"PRIVATE_REFERENCE_INVALID"):
+                    self.check()
+
+    def test_private_reference_rejected_read_keeps_only_bounded_receipt(self):
+        ref={"repository":"test-owner/private-store","repository_id":42,"commit":"a"*40,
+             "sha256":"b"*64,"kind":"profile_output"}
+        g=self.get_request.__globals__
+        with patch.dict(g,{"oidc":lambda:"test","call_json":lambda *a:(409,{
+            "code":"PRIVATE_NATIVE_REFERENCE_READBACK_UNAVAILABLE","material":{"secret":"PRIVATE-MARKER"}})}), \
+            patch.object(Path,"cwd",return_value=Path(self.tmp.name)), patch("builtins.print") as log:
+            rc=g["run_private_native_reference"]({"execution_id":"EXEC-PROFILE-GATE2-EXAMPLE","ref":ref})
+            self.assertEqual(rc,1)
+            receipt=(Path(self.tmp.name)/"profile-native-continuation.json").read_text()
+            self.assertNotIn("PRIVATE-MARKER",receipt+str(log.call_args))
+            self.assertEqual(json.loads(receipt)["code"],"PRIVATE_NATIVE_REFERENCE_READBACK_UNAVAILABLE")
+            self.assertFalse((Path(self.tmp.name)/"profile-native-output.json").exists())
+
+    def test_private_reference_replay_does_not_publish_raw_or_validator(self):
+        import subprocess
+        root=Path(self.tmp.name)/"repo"
+        root.mkdir()
+        subprocess.run(["git","init","-q",str(root)],check=True)
+        (root/"source.txt").write_text("synthetic")
+        subprocess.run(["git","-C",str(root),"-c","user.email=test@example.invalid","-c","user.name=Test",
+                        "add","source.txt"],check=True)
+        subprocess.run(["git","-C",str(root),"-c","user.email=test@example.invalid","-c","user.name=Test",
+                        "commit","-qm","fixture"],check=True)
+        sha=subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip()
+        ref={"repository":"test-owner/private-store","repository_id":42,"commit":"a"*40,
+             "sha256":"b"*64,"kind":"profile_output"}
+        eid="EXEC-PROFILE-GATE2-EXAMPLE"
+        g=self.get_request.__globals__
+        evidence=g["private_native_evidence_ref"](eid,ref)
+        def replay(request):
+            self.assertEqual(g["_PRIVATE_NATIVE_REF"].get(),ref)
+            self.assertEqual(request[2],{"secret":"PRIVATE-FIXTURE"})
+            self.assertFalse(Path.cwd().is_relative_to(root))
+            (Path.cwd()/"profile-native-output.json").write_text("PRIVATE-FIXTURE")
+            (Path.cwd()/"profile-native-validation.json").write_text("PRIVATE-FIXTURE")
+            print("PRIVATE-FIXTURE")
+            return 0
+        reply={"outcome":"PRIVATE_NATIVE_MATERIAL_READY","execution_id":eid,"ref":ref,
+               "material":{"secret":"PRIVATE-FIXTURE"},"evidence_ref":evidence,"effect_authority":False}
+        old=Path.cwd()
+        try:
+            os.chdir(root)
+            with patch.dict(g,{"oidc":lambda:"fixture","call_json":lambda *a:(200,reply),"main":replay}), \
+                patch.dict(os.environ,{"GITHUB_SHA":sha,"RUNNER_TEMP":self.tmp.name}):
+                self.assertEqual(g["run_private_native_reference"]({"execution_id":eid,"ref":ref}),0)
+            self.assertFalse((root/"profile-native-output.json").exists())
+            self.assertFalse((root/"profile-native-validation.json").exists())
+            receipt=(root/"profile-native-continuation.json").read_text()
+            self.assertNotIn("PRIVATE-FIXTURE",receipt)
+            self.assertEqual(json.loads(receipt)["code"],"PRIVATE_NATIVE_REPLAY_COMPLETED")
+            self.assertEqual(list(Path(self.tmp.name).glob("lf-private-native-*")),[])
+        finally:
+            os.chdir(old)
+
     def test_nucleo_rule_issue_transport(self):
         data = {"schema_version":"LF_NUCLEO_RULE_REQUEST_V1","op":"proponer",
                 "regla":"R_P2_PROBE","expected_version":0,"expected_hash":None,

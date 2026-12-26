@@ -1,7 +1,7 @@
 import {creatorExactSourceSubject,creatorExactSourceFiles} from "./profile_continuation.ts";
 import {verifyCiRun,type CiSubject} from "./verified_ci_run.ts";
 import {handleHarnessLifecycle,verifyRepairSuccessor} from "./harness_lifecycle.ts";
-import {githubActionsJson,installationActionsReader} from "../_shared/lf_github_actions_reader.ts";
+import {githubActionsJson,installationActionsReader,privateNativeRef,readPrivateNativeMaterial} from "../_shared/lf_github_actions_reader.ts";
 import {resolveOidcIdentity, type CallerConfig} from "./caller.ts";
 import {deriveSuccessorId,trustedSuccessorContext,verifyEffectSkillSourceQa,creatorContinuityBlockCode,creatorRequiredFilesComplete,resolveCreationStepContract,resolveSkillCreationCursor,handleProfileContinuation,effectsBearingNativeSemanticReviewBlockCode,PROFILE_CONTINUATION_ACTIONS,PROFILE_CONTINUE_ACTION,PROFILE_SKILL_INVOKE_ACTION,PROFILE_SKILL_STEP_BATCH_ACTION,PROFILE_SOURCE_BIND_ACTION} from "./profile_continuation.ts";
 
@@ -2470,4 +2470,45 @@ Deno.test("exact successor source authority rejects foreign identity, tree, scop
  eq(creatorExactSourceFiles([{path:plan[0].path,file_sha:"f".repeat(40)}],plan,"file_sha"),false);
  eq(creatorExactSourceFiles([{path:"profiles/other/SKILL.md",file_sha:plan[0].blob_sha}],plan,"file_sha"),false);
  eq(creatorExactSourceFiles([],plan,"file_sha"),false);
+});
+
+Deno.test("private native source: exact commit, same verified owner, byte digest, no arbitrary path", async()=>{
+  const execution="EXEC-PROFILE-GATE2-EXACTREFERENCE";
+  const fixture='{"candidate":"synthetic"}';
+  const sha256=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(fixture))),b=>b.toString(16).padStart(2,"0")).join("");
+  const ref={repository:"test/private",repository_id:77,commit:"a".repeat(40),sha256,kind:"profile_output" as const};
+  const path="native-evidence/"+execution+"/profile-native-output.json";
+  const calls:string[]=[];
+  const fake=(member:Record<string,unknown>, content=fixture)=>async(u:string|URL|Request,init?:RequestInit)=>{
+    const url=String(u);calls.push(url);
+    const headers=new Headers(init?.headers);
+    if(url.includes("/installation/repositories")){
+      eq(headers.get("authorization"),"Bearer fixture");
+      return Response.json({repositories:[member]});
+    }
+    if(url==="https://api.github.com/repos/test/lf"){
+      eq(headers.has("authorization"),false);
+      return Response.json({owner:{id:10}});
+    }
+    if(url==="https://api.github.com/repos/test/private/contents/"+path+"?ref="+ref.commit){
+      eq(headers.get("authorization"),"Bearer fixture");
+      return Response.json({type:"file",path,encoding:"base64",size:content.length,content:btoa(content)});
+    }
+    throw Error("unexpected");
+  };
+  const member={full_name:ref.repository,id:77,private:true,owner:{id:10},archived:false,fork:false};
+  eq(privateNativeRef({...ref,path:"arbitrary"}),null);
+  eq(privateNativeRef({...ref,commit:"main"}),null);
+  const valid=await readPrivateNativeMaterial(fake(member),"test/lf","fixture",execution,ref);
+  eq(valid.material,{candidate:"synthetic"});
+  eq(valid.evidence_ref,"github-private://test/private@"+ref.commit+"/"+path+"#sha256="+sha256);
+  for(const [bad,raw] of [[{...member,private:false},fixture],[{...member,owner:{id:99}},fixture],
+      [{...member,id:78},fixture],[member,'{"candidate":"altered"}']] as const){
+    let rejected=false;
+    try{await readPrivateNativeMaterial(fake(bad,raw),"test/lf","fixture",execution,ref)}catch{rejected=true}
+    eq(rejected,true);
+  }
+  let denied=false;
+  try{await readPrivateNativeMaterial(fake(member),"test/lf","",execution,ref)}catch{denied=true}
+  eq(denied,true);
 });

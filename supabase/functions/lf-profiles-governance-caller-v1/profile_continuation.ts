@@ -7,7 +7,7 @@ import {typedRefusal,typedRejection} from "../run-creacion-perfil-lf/harness_typ
 import {parseContextRead,readContext,readContextIndex} from "../run-creacion-perfil-lf/harness_context.ts";
 import {consumeComponentReadback} from "../run-creacion-perfil-lf/harness_component.ts";
 import {HARNESS_LIFECYCLE_ACTION,handleHarnessLifecycle,writeD07Learning} from "./harness_lifecycle.ts";
-import {githubActionsJson,installationActionsReader} from "../_shared/lf_github_actions_reader.ts";
+import {githubActionsJson,installationActionsReader,privateNativeRef,readPrivateNativeMaterial} from "../_shared/lf_github_actions_reader.ts";
 import {acquireCreatorLease,creatorLeaseOwner,durableView,leasedRecorderArgs,LEASED_RECORDER_RPC,releaseCreatorLease,type CreatorLease} from "../run-creacion-perfil-lf/harness_durable.ts";
 // Governed, profile-agnostic continuation for an *existing* Router-admitted execution.
 // It deliberately does not select a profile/screen, impersonate a model, or grant
@@ -48,7 +48,7 @@ const NATIVE_EXECUTOR_PROVIDER_BY_MODE = new Set([
 type Fetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 type Config = { supabaseUrl: string; serviceRoleKey: string; repository: string; githubInstallationToken?: string };
 // Identity of the authenticated OIDC caller of this route (verified by the Edge function, never by the request body).
-export type CallerIdentity = { method: string; repository: string; workflow_ref: string; run_id: string; workflow_sha: string };
+export type CallerIdentity = { method: string; repository: string; workflow_ref: string; run_id: string; workflow_sha: string; event_name?: string };
 type Execution = {
   execution_id: string;
   status: string;
@@ -2292,6 +2292,40 @@ export function withVerifiedRpc(config: Config, fetchFn: Fetcher, callerIdentity
   return fetchFn;
 }
 
+// The public workflow supplies only a pinned private reference. Its verified
+// identity and the persisted execution define scope; no credential or URL comes from the request.
+function privateNativeAuthority(e:Execution, config:Config, identity?:CallerIdentity):boolean {
+  return e.manifest.read_only===true && e.manifest.no_write===true && e.manifest.governed_repair_write===false &&
+    identity?.method==="GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1" &&
+    identity.event_name==="issues" && identity.repository===config.repository &&
+    identity.workflow_ref===config.repository+"/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main" &&
+    identity.workflow_ref===e.manifest.caller_workflow_ref && identity.repository===e.manifest.caller_repository &&
+    /^[1-9][0-9]{4,19}$/.test(identity.run_id) && SHA40_RE.test(identity.workflow_sha);
+}
+function samePrivateValue(a:unknown,b:unknown):boolean {
+  if(a===b) return true;
+  if(!a || !b || typeof a!=="object" || typeof b!=="object" || Array.isArray(a)!==Array.isArray(b)) return false;
+  const x=a as Payload,y=b as Payload,k=Object.keys(x).sort();
+  return k.join("|")===Object.keys(y).sort().join("|") && k.every(key=>Object.prototype.hasOwnProperty.call(y,key)&&samePrivateValue(x[key],y[key]));
+}
+async function privateNativeMaterial(e:Execution,body:Payload,config:Config,fetchFn:Fetcher,identity?:CallerIdentity) {
+  if(!privateNativeAuthority(e,config,identity)) return {error:blocked("PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED",403)};
+  const r=privateNativeRef(body.private_material_ref);
+  if(!r) return {error:blocked("PRIVATE_NATIVE_REFERENCE_INVALID",400)};
+  try {
+    const result=await readPrivateNativeMaterial(fetchFn,config.repository,config.githubInstallationToken??"",e.execution_id,r);
+    return {result,ref:r};
+  } catch (error) {
+    // A fixed code is enough to repair credentials/membership/content without leaking an API body.
+    const known=new Set(["GITHUB_INSTALLATION_TOKEN_UNAVAILABLE","GITHUB_INSTALLATION_REPOSITORY_UNVERIFIED",
+      "GITHUB_INSTALLATION_REPOSITORY_MISMATCH","PRIVATE_NATIVE_REPOSITORY_UNVERIFIED","PRIVATE_NATIVE_OWNER_MISMATCH",
+      "PRIVATE_NATIVE_CONTENT_INVALID","PRIVATE_NATIVE_DIGEST_MISMATCH","PRIVATE_NATIVE_MATERIAL_INVALID",
+      "PRIVATE_NATIVE_CONTENT_403","PRIVATE_NATIVE_CONTENT_404","GITHUB_AUTH_READBACK_401","GITHUB_AUTH_READBACK_403"]);
+    const code=error instanceof Error && known.has(error.message)?error.message:"PRIVATE_NATIVE_REFERENCE_READBACK_UNAVAILABLE";
+    return {error:blocked(code,409)};
+  }
+}
+
 export async function handleProfileContinuation(
   action: string,
   body: Payload,
@@ -2311,6 +2345,15 @@ export async function handleProfileContinuation(
   const allowGovernedRepair = action === PROFILE_SOURCE_BIND_ACTION || action === PROFILE_CONTINUE_ACTION;
   const { execution: e, error } = await authorizedExecution(config, fetchFn, executionId, allowGovernedRepair);
   if (error || !e) return error ?? blocked("PROFILE_CONTINUATION_EXECUTION_NOT_FOUND");
+  if (action === PROFILE_SOURCE_BIND_ACTION && Object.prototype.hasOwnProperty.call(body,"private_material_ref")) {
+    if(Object.keys(body).sort().join("|")!=="action|execution_id|private_material_ref")
+      return blocked("PRIVATE_NATIVE_REFERENCE_REQUEST_INVALID",400);
+    const read=await privateNativeMaterial(e,body,config,fetchFn,callerIdentity);
+    if(read.error || !read.result || !read.ref) return read.error??blocked("PRIVATE_NATIVE_REFERENCE_READBACK_UNAVAILABLE");
+    // Returned only to this exact OIDC workflow; never to an Issue, artifact or untrusted caller.
+    return respond({outcome:"PRIVATE_NATIVE_MATERIAL_READY",execution_id:e.execution_id,
+      ref:read.ref, ...read.result, effect_authority:false});
+  }
   if (action === PROFILE_SOURCE_BIND_ACTION) {
     // Operation-owned DB plan. Router supplies selected profile ONLY: never trust
     // skill lists or step order from a request, chat prompt or Router payload.
@@ -2371,6 +2414,14 @@ export async function handleProfileContinuation(
   if (action === PROFILE_SKILL_INVOKE_ACTION) return await invokeSkill(e, body, config, fetchFn, callerIdentity);
   if (action === PROFILE_SKILL_STEP_BATCH_ACTION) return await recordSkillChildSteps(e, body, config, fetchFn, callerIdentity);
   if (action !== PROFILE_CONTINUE_ACTION) return blocked("PROFILE_CONTINUATION_ACTION_UNSUPPORTED", 400);
+  if (Object.prototype.hasOwnProperty.call(body,"private_material_ref")) {
+    const ref=privateNativeRef(body.private_material_ref);
+    const fields=ref?.kind==="profile_output"?
+      ["action","execution_id","source_revision","source_digest","profile_output","validation_result","raw_evidence_ref","validator_evidence_ref","private_material_ref"]:
+      ["action","execution_id","source_revision","source_digest","semantic_judge_result","semantic_evidence_ref","private_material_ref"];
+    if(!ref || Object.keys(body).sort().join("|")!==fields.sort().join("|") || !privateNativeAuthority(e,config,callerIdentity))
+      return blocked("PRIVATE_NATIVE_REFERENCE_SUBMISSION_INVALID",403);
+  }
 
   // B09 Step70 receipt issuance, via the SAME authorized Issue/OIDC/Edge
   // continuation. The DB writer owns nonce, SHA, sequencing and scope.
@@ -2585,9 +2636,10 @@ export async function handleProfileContinuation(
   if (Object.prototype.hasOwnProperty.call(body, "semantic_judge_result")) {
     const semantic = body.semantic_judge_result;
     const semanticRef = body.semantic_evidence_ref;
+    const privateSemantic = Object.prototype.hasOwnProperty.call(body,"private_material_ref");
     if (
       !semantic || typeof semantic !== "object" || Array.isArray(semantic) ||
-      typeof semanticRef !== "string" || !semanticRef.startsWith("actions://")
+      typeof semanticRef !== "string" || (!privateSemantic && !semanticRef.startsWith("actions://"))
     ) return blocked("PROFILE_NATIVE_SEMANTIC_SUBMISSION_INVALID", 400);
 
     const receipt = semantic as Payload;
@@ -2625,6 +2677,16 @@ export async function handleProfileContinuation(
     ) return blocked("PROFILE_NATIVE_SEMANTIC_RECEIPT_NOT_PASS", 409);
 
     const v3 = review as Payload;
+    if(privateSemantic) {
+      const read=await privateNativeMaterial(e,body,config,fetchFn,callerIdentity);
+      if(read.error || !read.result || read.ref?.kind!=="semantic_judge_review") return read.error??blocked("PRIVATE_NATIVE_SEMANTIC_REFERENCE_INVALID");
+      const original=read.result.material;
+      const cf=original.counterfactual_result;
+      const normalized=cf && typeof cf==="object" && !Array.isArray(cf)?
+        {...original,counterfactual_result:"PASS",counterfactual_details:cf}:original;
+      if(semanticRef!==read.result.evidence_ref || !samePrivateValue(normalized,v3))
+        return blocked("PRIVATE_NATIVE_SEMANTIC_MATERIAL_MISMATCH");
+    }
     const checks = v3.decision_checks;
     if (
       v3.verdict !== expectedVerdict ||
@@ -2775,13 +2837,23 @@ export async function handleProfileContinuation(
     const validation = body.validation_result;
     const rawEvidenceRef = body.raw_evidence_ref;
     const validatorEvidenceRef = body.validator_evidence_ref;
+    const privateOutput=Object.prototype.hasOwnProperty.call(body,"private_material_ref");
     if (
       !profileOutput || typeof profileOutput !== "object" || Array.isArray(profileOutput) ||
       !validation || typeof validation !== "object" || Array.isArray(validation) ||
-      typeof rawEvidenceRef !== "string" || !rawEvidenceRef.startsWith("actions://") ||
-      typeof validatorEvidenceRef !== "string" || !validatorEvidenceRef.startsWith("actions://")
+      typeof rawEvidenceRef !== "string" || (!privateOutput && !rawEvidenceRef.startsWith("actions://")) ||
+      typeof validatorEvidenceRef !== "string" || (!privateOutput && !validatorEvidenceRef.startsWith("actions://"))
     ) return blocked("PROFILE_NATIVE_OUTPUT_SUBMISSION_INVALID", 400);
 
+    if(privateOutput) {
+      const read=await privateNativeMaterial(e,body,config,fetchFn,callerIdentity);
+      if(read.error || !read.result || read.ref?.kind!=="profile_output") return read.error??blocked("PRIVATE_NATIVE_OUTPUT_REFERENCE_INVALID");
+      const raw=read.result.material;
+      const candidate=e.target_path==="profiles/systemic_root_cause_repair_lf/SKILL.md"?raw.candidate:raw;
+      if(rawEvidenceRef!==read.result.evidence_ref ||
+         validatorEvidenceRef!==`supabase://public.lf_operation_execution_steps/${e.execution_id}/output_validate` ||
+         !samePrivateValue(candidate,profileOutput)) return blocked("PRIVATE_NATIVE_OUTPUT_MATERIAL_MISMATCH");
+    }
     const receipt = validation as Payload;
     const blockingCodes = receipt.blocking_codes;
     const validatorErrors = receipt.validator_errors;
