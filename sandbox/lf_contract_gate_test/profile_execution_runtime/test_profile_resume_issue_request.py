@@ -112,8 +112,8 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
         eid="EXEC-PROFILE-GATE2-EXAMPLE"
         g=self.get_request.__globals__
         evidence=g["private_native_evidence_ref"](eid,ref)
-        def replay(request,*,private_ref):
-            self.assertEqual(private_ref,ref)
+        def replay(request):
+            self.assertEqual(g["_PRIVATE_NATIVE_REF"].get(),ref)
             self.assertEqual(request[2],{"secret":"PRIVATE-FIXTURE"})
             self.assertFalse(Path.cwd().is_relative_to(root))
             (Path.cwd()/"profile-native-output.json").write_text("PRIVATE-FIXTURE")
