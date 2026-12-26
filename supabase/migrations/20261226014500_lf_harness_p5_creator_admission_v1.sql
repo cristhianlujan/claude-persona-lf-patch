@@ -43,31 +43,18 @@ CREATE OR REPLACE FUNCTION private.lf_p5_caller_v1(e public.lf_operation_executi
  SET search_path TO 'pg_catalog'
 AS $function$
  SELECT coalesce(p_caller->>'method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
- AND (p_caller->>'method'=e.manifest->>'governed_caller_method'
-  OR CASE WHEN e.operation_code='CREACION_PERFIL_LF'
-       AND e.manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1'
-       AND e.manifest->>'router_governed_caller_code'='CALLER-GHA-NATIVE-PROFILE-CREATE-V1'
-       AND e.manifest @> '{"promotion_allowed":false,"runtime_write_executed":false,"automatic_impact_authorized":false}'::jsonb
-       AND p_caller->>'method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'
-       AND p_caller->>'repository'=e.manifest->>'caller_repository'
-       AND p_caller->>'workflow_ref'=e.manifest->>'caller_workflow_ref'
-       AND p_caller->>'workflow_sha' ~ '^[0-9a-f]{40}
  AND p_caller->>'repository'=e.manifest->>'caller_repository' AND coalesce(p_caller->>'repository','')<>''
  AND p_caller->>'workflow_ref'=e.manifest->>'caller_workflow_ref' AND coalesce(p_caller->>'workflow_ref','')<>''
- AND p_caller->>'workflow_sha' ~ '^[0-9a-f]{40}$' AND p_caller->>'run_id' ~ '^[0-9]{1,30}$',false)
-$function$
- AND p_caller->>'run_id' ~ '^[0-9]{1,30}
- AND p_caller->>'repository'=e.manifest->>'caller_repository' AND coalesce(p_caller->>'repository','')<>''
- AND p_caller->>'workflow_ref'=e.manifest->>'caller_workflow_ref' AND coalesce(p_caller->>'workflow_ref','')<>''
- AND p_caller->>'workflow_sha' ~ '^[0-9a-f]{40}$' AND p_caller->>'run_id' ~ '^[0-9]{1,30}$',false)
-$function$
-
-      THEN private.lf_lifecycle_creator_generic_qualified_v1(
-        e.execution_id,(private.lf_execution_pin_current_v1(e.execution_id,'OPERATION_REVISION')).pin_sha256,p_caller)
-      ELSE false END)
- AND p_caller->>'repository'=e.manifest->>'caller_repository' AND coalesce(p_caller->>'repository','')<>''
- AND p_caller->>'workflow_ref'=e.manifest->>'caller_workflow_ref' AND coalesce(p_caller->>'workflow_ref','')<>''
- AND p_caller->>'workflow_sha' ~ '^[0-9a-f]{40}$' AND p_caller->>'run_id' ~ '^[0-9]{1,30}$',false)
+ AND p_caller->>'workflow_sha' ~ '^[0-9a-f]{40}$' AND p_caller->>'run_id' ~ '^[0-9]{1,30}$' AND CASE
+  WHEN p_caller->>'method'=e.manifest->>'governed_caller_method' THEN true
+  WHEN e.operation_code='CREACION_PERFIL_LF'
+   AND e.manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1'
+   AND e.manifest->>'router_governed_caller_code'='CALLER-GHA-NATIVE-PROFILE-CREATE-V1'
+   AND e.manifest @> '{"promotion_allowed":false,"runtime_write_executed":false,"automatic_impact_authorized":false}'::jsonb
+  THEN private.lf_lifecycle_creator_generic_qualified_v1(
+   e.execution_id,(private.lf_execution_pin_current_v1(e.execution_id,'OPERATION_REVISION')).pin_sha256,p_caller)
+  ELSE false END
+,false)
 $function$;
 
 CREATE OR REPLACE FUNCTION public.lf_harness_agent_resolve_v1(p_execution_id text, p_lane text, p_owner text, p_caller jsonb)
