@@ -11,6 +11,8 @@ CREATE OR REPLACE FUNCTION public.lf_qualification_current_v1(p_subject_type tex
 RETURNS boolean LANGUAGE sql STABLE AS $$
  SELECT (p_subject_type='AGENT' AND p_subject_code='p5b-fixture') OR p_subject_type='OPERATION' AND p_subject_code='CREACION_PERFIL_LF' AND p_revision_sha256=repeat('a',64)
 $$;
+INSERT INTO public.lf_operation_registry(operation_code,version,status,source_repo,lifecycle_state_code)
+ VALUES('CREACION_PERFIL_LF','1','ACTIVE','fixture/repo','OP_ACTIVE') ON CONFLICT DO NOTHING;
 CREATE TEMP TABLE p5c_checks(name text PRIMARY KEY, passed boolean);
 DO $test$
 DECLARE
