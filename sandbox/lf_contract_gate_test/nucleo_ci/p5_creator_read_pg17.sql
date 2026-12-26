@@ -1660,8 +1660,10 @@ INSERT INTO public.lf_qualification_receipts
  contract_sha256,'FIXTURE',NULL,now() FROM private.lf_component_revisions_v1
  WHERE component_type='VALIDATOR' AND component_code='live_evidence_valid'
  AND implementation=private.lf_validator_descriptor_v1(component_code);
+INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status)
+ VALUES('fixture-p5c-live-evidence','P4_FIXTURE','CAPABILITY','live_evidence_valid','IN_PROGRESS');
 INSERT INTO private.lf_component_activations_v1(component_type,component_code,consumer_scope,revision_sha256,qualification_id,promotion_execution_id)
- SELECT r.component_type,r.component_code,'MODULO.D06',r.revision_sha256,q.qualification_id,'fixture-'||r.component_code
+ SELECT r.component_type,r.component_code,'MODULO.D06',r.revision_sha256,q.qualification_id,'fixture-p5c-live-evidence'
  FROM private.lf_component_revisions_v1 r JOIN public.lf_qualification_receipts q ON q.revision_sha256=r.revision_sha256
  AND q.subject_code=r.component_code AND q.subject_type=r.component_type
  WHERE r.component_type='VALIDATOR' AND r.component_code='live_evidence_valid'
