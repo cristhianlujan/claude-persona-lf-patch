@@ -19,7 +19,7 @@ Con esta guía creas una pieza publicitaria de SALY en la conversación, a parti
 
 Empieza vacío en cada pedido. Antes de redactar, separa los requisitos literales con identificadores propios. Distingue supuestos y reglas vigentes. En cada etapa 1–5 añade los criterios derivados de la situación, idea, textos, condiciones por canal y conducta elegidas. Descarta alternativas sin convertirlas en obligaciones.
 
-Por criterio registra ID, origen y etapa, requisito, aplicabilidad razonada, resultado esperado, tolerancia con fuente si existe, método, evidencia exigida, criticidad y corrección. Vincula cada requisito a sus criterios. Los requisitos expresos y las reglas obligatorias aplicables son vinculantes.
+Por criterio registra ID, origen y etapa, requisito, aplicabilidad razonada, resultado esperado, tolerancia con fuente si existe, método, evidencia exigida, corrección y referencia exacta. Nunca asignes criticidad. Se hereda de la fuente vigente. El pedido, las reglas aplicables y el plano aprobado vinculan. Solo admite opcionalidad expresa de origen mientras no se adopte esa opción. Ante varias fuentes prevalece la exigencia más estricta. Registra las exclusiones y su fundamento antes del plano. Sin fuente o ante conflicto, bloquea y resuelve en origen. Solo la autoridad de la regla puede cambiarla en una revisión nueva.
 
 ## Precio y momento de la pieza
 
