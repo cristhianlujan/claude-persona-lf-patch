@@ -1640,6 +1640,145 @@ INSERT INTO private.lf_harness_event_map_v1(harness_event,event_code) VALUES('PR
 INSERT INTO private.lf_event_type_contracts_v2(event_type,contract_version,contract_sha256,allowed_evidence_schemas,active)
  VALUES('STEP_EVIDENCE',1,'8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde',ARRAY['operational-event/v2'],true);
 
+-- The common recorder requires the Creator revision and its exact pinned judges.
+CREATE TABLE IF NOT EXISTS public.lf_creator_revision_history_v1(
+ revision_sha256 text PRIMARY KEY,revision_payload jsonb,structure_sha256 text,captured_at timestamptz);
+CREATE TABLE IF NOT EXISTS public.lf_creator_execution_revision_pin_v1(
+ execution_id text PRIMARY KEY,revision_sha256 text,identity_sha256 text,pin_source text,pinned_at timestamptz,evaluator_pins jsonb);
+CREATE OR REPLACE FUNCTION public.lf_creator_current_revision_material_v1()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'public', 'extensions'
+AS $function$
+WITH r AS (SELECT * FROM public.lf_operation_registry WHERE operation_code='CREACION_PERFIL_LF'),
+ p AS (SELECT jsonb_build_object('registry',to_jsonb(r)-ARRAY['status','lifecycle_state_code','version','notes','created_at','updated_at','created_by_execution_id','updated_by_execution_id'],'contracts',coalesce((SELECT jsonb_agg(to_jsonb(c)-ARRAY['created_at','updated_at','created_by_execution_id','updated_by_execution_id'] ORDER BY c.contract_code) FROM public.lf_operation_contracts c WHERE c.operation_code='CREACION_PERFIL_LF' AND c.status IN ('ACTIVE_ENFORCEMENT','ACTIVE','ACTIVO')),'[]'::jsonb),'steps',coalesce((SELECT jsonb_agg(to_jsonb(s)-ARRAY['created_at','updated_at','created_by_execution_id','updated_by_execution_id'] ORDER BY coalesce(s.execution_order,s.step_order),s.step_id) FROM public.lf_operation_step_contracts s WHERE s.operation_code='CREACION_PERFIL_LF' AND s.status IN ('ACTIVE_ENFORCEMENT','ACTIVE','ACTIVO')),'[]'::jsonb),'judges',coalesce((SELECT jsonb_agg(to_jsonb(j)-ARRAY['created_at','updated_at','created_by_execution_id','updated_by_execution_id'] ORDER BY j.judge_code) FROM public.lf_operation_judges j WHERE j.operation_code='CREACION_PERFIL_LF' AND j.status IN ('ACTIVE_ENFORCEMENT','ACTIVE','ACTIVO')),'[]'::jsonb),'router',coalesce((SELECT jsonb_agg(to_jsonb(a)-ARRAY['created_at','updated_at'] ORDER BY a.asset_type,a.action_code) FROM public.lf_router_action_registry a WHERE a.operation_code='CREACION_PERFIL_LF' AND a.status='ACTIVE'),'[]'::jsonb)) AS payload FROM r),
+ shape AS (
+ SELECT payload, jsonb_build_object(
+ 'nonjudge_revision',payload-'judges',
+ 'operational_steps',coalesce((SELECT jsonb_agg(to_jsonb(s)-ARRAY['created_at','updated_at','created_by_execution_id','updated_by_execution_id'] ORDER BY s.step_order,s.step_id) FROM public.lf_operation_steps s WHERE s.operation_code='CREACION_PERFIL_LF' AND s.active),'[]'::jsonb),
+ 'bindings',coalesce((SELECT jsonb_agg(to_jsonb(b)-ARRAY['created_at','updated_at','created_by_execution_id','updated_by_execution_id'] ORDER BY b.step_order,b.step_id,b.judge_code) FROM public.lf_operation_step_judge_bindings b WHERE b.operation_code='CREACION_PERFIL_LF' AND b.status='ACTIVE_ENFORCEMENT'),'[]'::jsonb)
+ ) AS structure FROM p
+ )
+SELECT jsonb_build_object('revision_payload',payload,'revision_sha256',encode(extensions.digest(convert_to(payload::text,'UTF8'),'sha256'),'hex'),
+ 'structure_sha256',encode(extensions.digest(convert_to(structure::text,'UTF8'),'sha256'),'hex')) FROM shape;
+$function$;
+CREATE OR REPLACE FUNCTION public.lf_creator_execution_identity_v1(e public.lf_operation_execution)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'pg_catalog', 'public', 'extensions'
+AS $function$
+SELECT encode(extensions.digest(convert_to(jsonb_build_object(
+'execution_id',e.execution_id,'operation_code',e.operation_code,'target_type',e.target_type,'target_code',e.target_code,
+'target_repo',e.target_repo,'target_path',e.target_path,'request_sha256',e.request_sha256,'created_by_execution_id',e.created_by_execution_id
+)::text,'UTF8'),'sha256'),'hex');
+$function$;
+CREATE OR REPLACE FUNCTION public.lf_creator_pinned_context_v1(p_execution_id text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public', 'extensions'
+AS $function$
+DECLARE e public.lf_operation_execution%ROWTYPE; k public.lf_creator_execution_revision_pin_v1%ROWTYPE; h public.lf_creator_revision_history_v1%ROWTYPE; m jsonb;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
+ IF NOT FOUND OR e.operation_code IS DISTINCT FROM 'CREACION_PERFIL_LF' OR e.target_type IS DISTINCT FROM 'PERFIL' OR NOT (
+ e.status='IN_PROGRESS' OR (e.status='CONTROLLED_READ_ONLY_PASS' AND EXISTS(
+ SELECT 1 FROM public.lf_operation_execution_steps es WHERE es.execution_id=e.execution_id AND es.step_id='close' AND es.status='STEP_CLEAN_PASS'))
+ ) THEN RETURN NULL; END IF;
+ -- The original recorders restrict CONTROLLED_READ_ONLY_PASS to report_output only.
+ -- Legacy unpinned records fail closed; no fabricated historical revision.
+ SELECT * INTO k FROM public.lf_creator_execution_revision_pin_v1 WHERE execution_id=p_execution_id;
+ IF NOT FOUND OR k.identity_sha256 IS DISTINCT FROM public.lf_creator_execution_identity_v1(e) THEN RETURN NULL; END IF;
+ IF e.manifest ? 'creator_continuity_binding' AND e.manifest#>>'{creator_continuity_binding,operation_revision_sha256}' IS DISTINCT FROM k.revision_sha256 THEN RETURN NULL; END IF;
+ SELECT * INTO h FROM public.lf_creator_revision_history_v1 WHERE revision_sha256=k.revision_sha256;
+ IF NOT FOUND OR h.revision_sha256 IS DISTINCT FROM encode(extensions.digest(convert_to(h.revision_payload::text,'UTF8'),'sha256'),'hex') THEN RETURN NULL; END IF;
+ m:=public.lf_creator_current_revision_material_v1();
+ IF (h.structure_sha256 IS DISTINCT FROM m->>'structure_sha256' AND NOT (h.structure_sha256='e241d16a8e48597b5105d80f257822162a5ab165ebf48fb554645029e2065ca1' AND m->>'structure_sha256'='a725d06f19ca43880391075726450dfdc3ce1236cd9385a5afdeb24cb30a863b')) OR public.lf_qualification_current_v1('OPERATION','CREACION_PERFIL_LF',h.revision_sha256) IS NOT TRUE THEN RETURN NULL; END IF;
+ IF private.lf_component_base_revoked_v1('EVALUATOR',e.operation_code,h.revision_payload->'judges',coalesce(k.evaluator_pins,'{}'::jsonb)) IS NOT NULL THEN RETURN NULL; END IF;
+ IF k.evaluator_pins IS NOT NULL AND k.evaluator_pins <> '{}'::jsonb THEN
+  m := private.lf_component_resolve_pins_v1('EVALUATOR',h.revision_payload->'judges',k.evaluator_pins);
+  IF m IS NULL THEN RETURN NULL; END IF;
+  RETURN jsonb_build_object('revision_sha256',h.revision_sha256,'revision_payload',h.revision_payload,
+                            'effective_judges',m,'evaluator_pins',k.evaluator_pins);
+ END IF;
+ RETURN jsonb_build_object('revision_sha256',h.revision_sha256,'revision_payload',h.revision_payload);
+END $function$;
+CREATE OR REPLACE FUNCTION public.lf_creator_pinned_revision_read_v1(p_execution_id text)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public'
+AS $function$
+SELECT public.lf_creator_pinned_context_v1(p_execution_id)->>'revision_sha256';
+$function$;
+CREATE OR REPLACE FUNCTION public.lf_creator_pinned_judges_v1(p_execution_id text)
+ RETURNS SETOF public.lf_operation_judges
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public'
+AS $function$
+  WITH pinned AS MATERIALIZED (SELECT public.lf_creator_pinned_context_v1(p_execution_id) AS context)
+  SELECT jsonb_populate_record(NULL::public.lf_operation_judges, judges.value)
+    FROM pinned, jsonb_array_elements(coalesce(context->'effective_judges', context#>'{revision_payload,judges}', '[]'::jsonb)) judges(value);
+$function$;
+CREATE OR REPLACE FUNCTION public.lf_creator_pinned_revision_read_v1(p_execution_id text)
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'public'
+AS $function$
+SELECT public.lf_creator_pinned_context_v1(p_execution_id)->>'revision_sha256';
+$function$;
+-- Only the clone simulates the qualification authority. The Train runs the actual suite.
+ALTER TABLE public.lf_qualification_receipts ADD COLUMN IF NOT EXISTS suite_run_ids uuid[],
+ ADD COLUMN IF NOT EXISTS suite_set_fingerprint text, ADD COLUMN IF NOT EXISTS created_by_execution_id text;
+CREATE TABLE IF NOT EXISTS public.lf_test_suite_runs(suite_run_id uuid,execution_id text,suite_code text,status text,tests_total int,
+      tests_passed int,tests_failed int,tests_blocked int,tests_review_required int,metadata jsonb);
+    CREATE TABLE IF NOT EXISTS public.lf_test_runs(suite_run_id uuid,status text);
+CREATE OR REPLACE FUNCTION public.lf_qualification_current_v1(p_subject_type text,p_subject_code text,p_revision_sha256 text)
+RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT (p_subject_type='AGENT' AND p_subject_code='p5b-fixture')
+ OR EXISTS (SELECT FROM public.lf_qualification_receipts q WHERE q.subject_type=p_subject_type AND q.subject_code=p_subject_code AND q.revision_sha256=p_revision_sha256 AND q.lifecycle_state_code='QUAL_QUALIFIED' AND q.invalidated_at IS NULL)
+$$;
+
+CREATE OR REPLACE FUNCTION public.lf_required_test_suite_fingerprint_v1(text,text) RETURNS text LANGUAGE sql STABLE AS $$ SELECT 'ea6de23129000bcb2df9172dffb6cac51f1c6fd2c7d06326edabf0392a3008e9'::text $$;
+CREATE OR REPLACE FUNCTION public.lf_test_suite_revision_sha256_v1(text) RETURNS text LANGUAGE sql STABLE AS $$ SELECT '6afe78d11d4467917f463076620adf96ebefbb7e9d42ba8953de4203d82881cc'::text $$;
+CREATE OR REPLACE FUNCTION public.lf_operation_revision_sha256_v1(p_operation_code text) RETURNS text LANGUAGE sql STABLE AS $$
+ SELECT CASE WHEN p_operation_code='CREACION_PERFIL_LF' THEN public.lf_creator_current_revision_material_v1()->>'revision_sha256' ELSE repeat('a',64) END
+$$;
+CREATE FUNCTION public.lf_operation_requalification_bootstrap_v1(text,text,text,text,text,text,text)
+    RETURNS jsonb LANGUAGE plpgsql AS $fixture$
+    DECLARE revision text := public.lf_operation_revision_sha256_v1($2);
+      fp text := public.lf_required_test_suite_fingerprint_v1('OPERATION',$2);
+      sid uuid := gen_random_uuid(); qid uuid := gen_random_uuid();
+    BEGIN
+      IF $2<>'CREACION_PERFIL_LF' OR $3<>'PROFILE_CREATE' OR $4 !~ '^[a-f0-9]{64}
+CREATE OR REPLACE FUNCTION private.lf_d07_recorded_step_latest_v1(p_execution_id text, p_step_id text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$$
+ SELECT CASE WHEN r.receipt_sha256=private.lf_sha256_jsonb_v1(r.decision_material)
+  THEN jsonb_build_object('receipt_sha256',r.receipt_sha256,'order',r.decision_material->'d07_step_recovery') END
+ FROM private.lf_execution_transition_receipts_v1 r WHERE r.execution_id=p_execution_id
+ AND r.step_id=p_step_id AND r.decision_material ? 'd07_step_recovery'
+ ORDER BY r.seq DESC LIMIT 1
+$function$$;
+      INSERT INTO public.lf_qualification_receipts(qualification_id,suite_run_ids,qualification_authority,classification_fingerprint,qualified_at,subject_type,subject_code,revision_sha256,suite_set_fingerprint,lifecycle_state_code,created_by_execution_id,invalidated_at) VALUES(qid,ARRAY[sid],'FIXTURE',fp,now(),'OPERATION',$2,revision,fp,'QUAL_QUALIFIED',$1,NULL);
+      INSERT INTO public.lf_test_suite_runs VALUES(sid,$1,'TS-PROFILE-OP-CREATE-V1','PASSED',13,13,0,0,0,
+        jsonb_build_object('suite_revision_sha256',public.lf_test_suite_revision_sha256_v1('TS-PROFILE-OP-CREATE-V1')));
+      INSERT INTO public.lf_test_runs SELECT sid,'PASS' FROM generate_series(1,13);
+      RETURN jsonb_build_object('execution_id',$1,'revision_sha256',revision,'suite_set_fingerprint',fp,
+        'bootstrap_execution_status','COMPLETED','qualification_current',true,'qualification',jsonb_build_object('qualification_id',qid),
+        'runtime_activation',false,'production_activation',false,'promotion_authorized',false,'router_activation_authorized',false);
+    END $fixture$;
+INSERT INTO public.lf_qualification_receipts(qualification_id,subject_type,subject_code,qualification_authority,revision_sha256,classification_fingerprint,lifecycle_state_code,invalidated_at,qualified_at)
+ SELECT gen_random_uuid(),'OPERATION','CREACION_PERFIL_LF','FIXTURE',public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF'),'ea6de23129000bcb2df9172dffb6cac51f1c6fd2c7d06326edabf0392a3008e9','QUAL_QUALIFIED',NULL,now();
+
+
 -- APPLY CREATOR READ MIGRATION
 CREATE OR REPLACE FUNCTION private.lf_d07_recorded_step_latest_v1(p_execution_id text, p_step_id text)
  RETURNS jsonb
@@ -1655,7 +1794,7 @@ AS $function$
 $function$;
 -- Only in this clone, qualify and activate the exact new descriptor.
 -- The real migration only registers the candidate. Preserve the older revision.
-INSERT INTO public.lf_qualification_receipts
+INSERT INTO public.lf_qualification_receipts(qualification_id,subject_type,subject_code,qualification_authority,revision_sha256,classification_fingerprint,lifecycle_state_code,invalidated_at,qualified_at)
  SELECT gen_random_uuid(),component_type,component_code,'LF_COMPONENT_QUALIFICATION_V1',revision_sha256,
  contract_sha256,'FIXTURE',NULL,now() FROM private.lf_component_revisions_v1
  WHERE component_type='VALIDATOR' AND component_code='live_evidence_valid'
@@ -1794,12 +1933,6 @@ RETURNS text LANGUAGE sql STABLE AS $stage$
  AND p_step_id IN ('operational_source','repo_matrix_read') THEN 'E2'
  ELSE private.p5c_previous_stage(p_operation_code,p_step_id) END
 $stage$;
-CREATE OR REPLACE FUNCTION public.lf_qualification_current_v1(p_subject_type text,p_subject_code text,p_revision_sha256 text)
-RETURNS boolean LANGUAGE sql STABLE AS $$
- SELECT (p_subject_type='AGENT' AND p_subject_code='p5b-fixture')
- OR (p_subject_type='OPERATION' AND p_subject_code='CREACION_PERFIL_LF'
-     AND p_revision_sha256=public.lf_operation_revision_sha256_v1(p_subject_code))
-$$;
 CREATE OR REPLACE FUNCTION public.lf_execution_stage_context_v1(p_execution_id text,p_step_id text,p_event text DEFAULT NULL)
 RETURNS jsonb LANGUAGE sql STABLE AS $$
  SELECT jsonb_build_object('state','PRESENT','execution_id',p_execution_id,'operation_code','CREACION_PERFIL_LF','domain','PLATAFORMA',
@@ -1814,97 +1947,6 @@ RETURNS jsonb LANGUAGE sql STABLE AS $$
  JOIN public.lf_operation_step_contracts c ON c.operation_code=l.operation_code AND c.step_id=d.value->>'step_id'
  WHERE l.operation_code='CREACION_PERFIL_LF' AND l.status='ACTIVE_ENFORCEMENT' AND c.step_id=p_step_id
 $$;
--- The common recorder requires the Creator revision and its exact pinned judges.
-CREATE TABLE IF NOT EXISTS public.lf_creator_revision_history_v1(
- revision_sha256 text PRIMARY KEY,revision_payload jsonb,structure_sha256 text,captured_at timestamptz);
-CREATE TABLE IF NOT EXISTS public.lf_creator_execution_revision_pin_v1(
- execution_id text PRIMARY KEY,revision_sha256 text,identity_sha256 text,pin_source text,pinned_at timestamptz,evaluator_pins jsonb);
-CREATE OR REPLACE FUNCTION public.lf_creator_current_revision_material_v1()
- RETURNS jsonb
- LANGUAGE sql
- STABLE
- SET search_path TO 'pg_catalog', 'public', 'extensions'
-AS $function$
-WITH r AS (SELECT * FROM public.lf_operation_registry WHERE operation_code='CREACION_PERFIL_LF'),
- p AS (SELECT jsonb_build_object('registry',to_jsonb(r)-ARRAY['status','lifecycle_state_code','version','notes','created_at','updated_at','created_by_execution_id','updated_by_execution_id'],'contracts',coalesce((SELECT jsonb_agg(to_jsonb(c)-ARRAY['created_at','updated_at','created_by_execution_id','updated_by_execution_id'] ORDER BY c.contract_code) FROM public.lf_operation_contracts c WHERE c.operation_code='CREACION_PERFIL_LF' AND c.status IN ('ACTIVE_ENFORCEMENT','ACTIVE','ACTIVO')),'[]'::jsonb),'steps',coalesce((SELECT jsonb_agg(to_jsonb(s)-ARRAY['created_at','updated_at','created_by_execution_id','updated_by_execution_id'] ORDER BY coalesce(s.execution_order,s.step_order),s.step_id) FROM public.lf_operation_step_contracts s WHERE s.operation_code='CREACION_PERFIL_LF' AND s.status IN ('ACTIVE_ENFORCEMENT','ACTIVE','ACTIVO')),'[]'::jsonb),'judges',coalesce((SELECT jsonb_agg(to_jsonb(j)-ARRAY['created_at','updated_at','created_by_execution_id','updated_by_execution_id'] ORDER BY j.judge_code) FROM public.lf_operation_judges j WHERE j.operation_code='CREACION_PERFIL_LF' AND j.status IN ('ACTIVE_ENFORCEMENT','ACTIVE','ACTIVO')),'[]'::jsonb),'router',coalesce((SELECT jsonb_agg(to_jsonb(a)-ARRAY['created_at','updated_at'] ORDER BY a.asset_type,a.action_code) FROM public.lf_router_action_registry a WHERE a.operation_code='CREACION_PERFIL_LF' AND a.status='ACTIVE'),'[]'::jsonb)) AS payload FROM r),
- shape AS (
- SELECT payload, jsonb_build_object(
- 'nonjudge_revision',payload-'judges',
- 'operational_steps',coalesce((SELECT jsonb_agg(to_jsonb(s)-ARRAY['created_at','updated_at','created_by_execution_id','updated_by_execution_id'] ORDER BY s.step_order,s.step_id) FROM public.lf_operation_steps s WHERE s.operation_code='CREACION_PERFIL_LF' AND s.active),'[]'::jsonb),
- 'bindings',coalesce((SELECT jsonb_agg(to_jsonb(b)-ARRAY['created_at','updated_at','created_by_execution_id','updated_by_execution_id'] ORDER BY b.step_order,b.step_id,b.judge_code) FROM public.lf_operation_step_judge_bindings b WHERE b.operation_code='CREACION_PERFIL_LF' AND b.status='ACTIVE_ENFORCEMENT'),'[]'::jsonb)
- ) AS structure FROM p
- )
-SELECT jsonb_build_object('revision_payload',payload,'revision_sha256',encode(extensions.digest(convert_to(payload::text,'UTF8'),'sha256'),'hex'),
- 'structure_sha256',encode(extensions.digest(convert_to(structure::text,'UTF8'),'sha256'),'hex')) FROM shape;
-$function$;
-CREATE OR REPLACE FUNCTION public.lf_creator_execution_identity_v1(e public.lf_operation_execution)
- RETURNS text
- LANGUAGE sql
- IMMUTABLE
- SET search_path TO 'pg_catalog', 'public', 'extensions'
-AS $function$
-SELECT encode(extensions.digest(convert_to(jsonb_build_object(
-'execution_id',e.execution_id,'operation_code',e.operation_code,'target_type',e.target_type,'target_code',e.target_code,
-'target_repo',e.target_repo,'target_path',e.target_path,'request_sha256',e.request_sha256,'created_by_execution_id',e.created_by_execution_id
-)::text,'UTF8'),'sha256'),'hex');
-$function$;
-CREATE OR REPLACE FUNCTION public.lf_creator_pinned_context_v1(p_execution_id text)
- RETURNS jsonb
- LANGUAGE plpgsql
- STABLE SECURITY DEFINER
- SET search_path TO 'pg_catalog', 'public', 'extensions'
-AS $function$
-DECLARE e public.lf_operation_execution%ROWTYPE; k public.lf_creator_execution_revision_pin_v1%ROWTYPE; h public.lf_creator_revision_history_v1%ROWTYPE; m jsonb;
-BEGIN
- SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;
- IF NOT FOUND OR e.operation_code IS DISTINCT FROM 'CREACION_PERFIL_LF' OR e.target_type IS DISTINCT FROM 'PERFIL' OR NOT (
- e.status='IN_PROGRESS' OR (e.status='CONTROLLED_READ_ONLY_PASS' AND EXISTS(
- SELECT 1 FROM public.lf_operation_execution_steps es WHERE es.execution_id=e.execution_id AND es.step_id='close' AND es.status='STEP_CLEAN_PASS'))
- ) THEN RETURN NULL; END IF;
- -- The original recorders restrict CONTROLLED_READ_ONLY_PASS to report_output only.
- -- Legacy unpinned records fail closed; no fabricated historical revision.
- SELECT * INTO k FROM public.lf_creator_execution_revision_pin_v1 WHERE execution_id=p_execution_id;
- IF NOT FOUND OR k.identity_sha256 IS DISTINCT FROM public.lf_creator_execution_identity_v1(e) THEN RETURN NULL; END IF;
- IF e.manifest ? 'creator_continuity_binding' AND e.manifest#>>'{creator_continuity_binding,operation_revision_sha256}' IS DISTINCT FROM k.revision_sha256 THEN RETURN NULL; END IF;
- SELECT * INTO h FROM public.lf_creator_revision_history_v1 WHERE revision_sha256=k.revision_sha256;
- IF NOT FOUND OR h.revision_sha256 IS DISTINCT FROM encode(extensions.digest(convert_to(h.revision_payload::text,'UTF8'),'sha256'),'hex') THEN RETURN NULL; END IF;
- m:=public.lf_creator_current_revision_material_v1();
- IF (h.structure_sha256 IS DISTINCT FROM m->>'structure_sha256' AND NOT (h.structure_sha256='e241d16a8e48597b5105d80f257822162a5ab165ebf48fb554645029e2065ca1' AND m->>'structure_sha256'='a725d06f19ca43880391075726450dfdc3ce1236cd9385a5afdeb24cb30a863b')) OR public.lf_qualification_current_v1('OPERATION','CREACION_PERFIL_LF',h.revision_sha256) IS NOT TRUE THEN RETURN NULL; END IF;
- IF private.lf_component_base_revoked_v1('EVALUATOR',e.operation_code,h.revision_payload->'judges',coalesce(k.evaluator_pins,'{}'::jsonb)) IS NOT NULL THEN RETURN NULL; END IF;
- IF k.evaluator_pins IS NOT NULL AND k.evaluator_pins <> '{}'::jsonb THEN
-  m := private.lf_component_resolve_pins_v1('EVALUATOR',h.revision_payload->'judges',k.evaluator_pins);
-  IF m IS NULL THEN RETURN NULL; END IF;
-  RETURN jsonb_build_object('revision_sha256',h.revision_sha256,'revision_payload',h.revision_payload,
-                            'effective_judges',m,'evaluator_pins',k.evaluator_pins);
- END IF;
- RETURN jsonb_build_object('revision_sha256',h.revision_sha256,'revision_payload',h.revision_payload);
-END $function$;
-CREATE OR REPLACE FUNCTION public.lf_creator_pinned_revision_read_v1(p_execution_id text)
- RETURNS text
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'pg_catalog', 'public'
-AS $function$
-SELECT public.lf_creator_pinned_context_v1(p_execution_id)->>'revision_sha256';
-$function$;
-CREATE OR REPLACE FUNCTION public.lf_creator_pinned_judges_v1(p_execution_id text)
- RETURNS SETOF public.lf_operation_judges
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'pg_catalog', 'public'
-AS $function$
-  WITH pinned AS MATERIALIZED (SELECT public.lf_creator_pinned_context_v1(p_execution_id) AS context)
-  SELECT jsonb_populate_record(NULL::public.lf_operation_judges, judges.value)
-    FROM pinned, jsonb_array_elements(coalesce(context->'effective_judges', context#>'{revision_payload,judges}', '[]'::jsonb)) judges(value);
-$function$;
-CREATE OR REPLACE FUNCTION public.lf_creator_pinned_revision_read_v1(p_execution_id text)
- RETURNS text
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO 'pg_catalog', 'public'
-AS $function$
-SELECT public.lf_creator_pinned_context_v1(p_execution_id)->>'revision_sha256';
-$function$;
 DO $setup$
 DECLARE eid text:='ZZT-P5B-CREATOR-READ'; caller jsonb:=private.p5b_caller('9400'); b jsonb;
  pkg jsonb; rules0 jsonb; snapshot jsonb;

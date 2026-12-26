@@ -119,7 +119,7 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
                 receiver["qualify"](root,receiver_query,creator_admission=creator_admission is not None)
                 if creator_read is not None:
                     read_pair = runpy.run_path(str(native.parents[1] / "nucleo_ci/p5_creator_read_pg17.py"))
-                    read_pair["verify"](root, read_query, creator_read)
+                    read_pair["verify"](root, read_query, creator_read, read_cmd)
 
         query(p3b[:p3b.index("CREATE TEMP TABLE")])
     if recorder_shadow is not None and live_validation is None:

@@ -1,9 +1,10 @@
 """P5 Creator read pair, in the disposable native receiver clone."""
 import json
 import runpy
+import subprocess
 
 
-def verify(root, query, migration):
+def verify(root, query, migration, cmd):
     here = root / "sandbox/lf_contract_gate_test/nucleo_ci"
     report = runpy.run_path(str(here.parent/"transversal_assets/validation_report/validation_report.py"))["ValidationReport"](name="p5c-creator-read")
     sql = (here / "p5_creator_read_pg17.sql").read_text()
@@ -18,8 +19,18 @@ def verify(root, query, migration):
     query("""INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
       VALUES('EXEC-DB-TRAIN-PR3-'||left(:'code',14)||'-R3','ACTUALIZACION_DB_LF','MIGRATION',:'code',
       'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
-      '{"producer":"lf-migration-merge-train","pr":"3","train_run_id":"3","fixture_only":true}');""", code=migration.stem)
+      '{"producer":"lf-migration-merge-train","pr":"3","train_run_id":"3","head_sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","fixture_only":true}');""", code=migration.stem)
+    revision = "SELECT public.lf_operation_revision_sha256_v1('CREACION_PERFIL_LF');"
+    previous = query(revision)
+    denied = subprocess.run(cmd, input="SET lf_test.fail_qualification='yes';\n" + migration.read_text(),
+                            text=True, capture_output=True, timeout=60)
+    if not denied.returncode or "FIXTURE_BOOTSTRAP_REJECTED" not in denied.stderr:
+        raise RuntimeError("P5C_READ_EXPECTED_FAILED_QUALIFICATION " + denied.stderr[:600])
+    if query(revision) != previous:
+        raise RuntimeError("P5C_READ_ROLLBACK_CHANGED_REVISION")
     query(migration.read_text())
+    if query(revision) == previous:
+        raise RuntimeError("P5C_READ_MISSING_SUCCESSOR")
     # The independent snapshot is for the declaration hashes. Keep the
     # P5b native clone's common recorder and its isolated input adapter.
     query(original_core)

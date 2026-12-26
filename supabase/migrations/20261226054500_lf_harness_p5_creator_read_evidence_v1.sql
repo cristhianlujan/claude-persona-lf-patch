@@ -42,6 +42,22 @@ DECLARE
  core_hash text;
  event_hash text;
  step_hashes jsonb;
+ prior_material jsonb;
+ next_material jsonb;
+ expected jsonb;
+ previous_revision text;
+ next_revision text;
+ qa_execution text;
+ qa jsonb;
+ qid uuid;
+ sid uuid;
+ fingerprint constant text:='ea6de23129000bcb2df9172dffb6cac51f1c6fd2c7d06326edabf0392a3008e9';
+ suite_revision constant text:='6afe78d11d4467917f463076620adf96ebefbb7e9d42ba8953de4203d82881cc';
+ suite constant text:='TS-PROFILE-OP-CREATE-V1';
+ pin_anchor constant text:='h.structure_sha256 IS DISTINCT FROM m->>''structure_sha256''';
+ pin_body text;
+ before_pins jsonb;
+ after_pins jsonb;
 BEGIN
  SELECT * INTO STRICT tr FROM public.lf_operation_execution
  WHERE operation_code='ACTUALIZACION_DB_LF' AND status='IN_PROGRESS'
@@ -59,6 +75,17 @@ BEGIN
  FROM private.lf_event_type_contracts_v2 v JOIN private.lf_harness_event_map_v1 m ON m.event_code=v.event_type
  WHERE m.harness_event='PRODUCE' AND v.event_type='STEP_EVIDENCE' AND v.active
  AND v.allowed_evidence_schemas=ARRAY['operational-event/v2'];
+ prior_material:=public.lf_creator_current_revision_material_v1();
+ previous_revision:=public.lf_operation_revision_sha256_v1(old.operation_code);
+ IF previous_revision IS DISTINCT FROM prior_material->>'revision_sha256'
+ OR public.lf_qualification_current_v1('OPERATION',old.operation_code,previous_revision) IS NOT TRUE
+ OR public.lf_required_test_suite_fingerprint_v1('OPERATION',old.operation_code) IS DISTINCT FROM fingerprint
+ OR public.lf_test_suite_revision_sha256_v1(suite) IS DISTINCT FROM suite_revision
+ THEN RAISE EXCEPTION 'P5C_CREATOR_PREVIOUS_QUALIFICATION_REQUIRED'; END IF;
+ IF EXISTS (SELECT 1 FROM public.lf_operation_execution e WHERE e.operation_code=old.operation_code AND e.status='IN_PROGRESS')
+ THEN RAISE EXCEPTION 'P5C_CREATOR_ACTIVE_EXECUTION' USING HINT='Complete the active Creator before changing its contract.'; END IF;
+ SELECT coalesce(jsonb_object_agg(k.execution_id,public.lf_creator_pinned_context_v1(k.execution_id)),'{}'::jsonb)
+  INTO before_pins FROM public.lf_creator_execution_revision_pin_v1 k;
  step_hashes:=private.lf_step_contract_set_v1(old.operation_code);
  IF producer_hash IS DISTINCT FROM '8ebc78da7ab17860333df56ac1754d9e89ef1defb6d95aac68fbb33e8e3719df'
  OR core_hash IS DISTINCT FROM '50d04165004ff1fb4c8301a8f59822ad64967f211dd4eb90dcf86b49af5dd656'
@@ -86,6 +113,54 @@ BEGIN
   required_before_write,required_after_write,blocked,status,created_by_execution_id)
  VALUES(old.operation_code,next_code,tr.target_path,private.lf_sha256_jsonb_v1(declaration),next_allowed,
   old.required_before_write,old.required_after_write,old.blocked,old.status,tr.execution_id);
+ -- Verify that only the lifecycle successor changed the operation material.
+ next_material:=public.lf_creator_current_revision_material_v1();
+ next_revision:=public.lf_operation_revision_sha256_v1(old.operation_code);
+ SELECT jsonb_set(prior_material->'revision_payload','{contracts}',jsonb_agg(value ORDER BY value->>'contract_code'))
+ INTO expected
+ FROM (SELECT value FROM jsonb_array_elements(prior_material#>'{revision_payload,contracts}')
+        WHERE value->>'contract_code'<>old.contract_code
+       UNION ALL SELECT declaration||jsonb_build_object('status',old.status,'contract_sha',private.lf_sha256_jsonb_v1(declaration))) x;
+ IF next_material->'revision_payload' IS DISTINCT FROM expected
+ OR next_revision IS DISTINCT FROM next_material->>'revision_sha256'
+ OR next_revision IS NOT DISTINCT FROM previous_revision
+ OR private.lf_step_contract_set_v1(old.operation_code) IS DISTINCT FROM step_hashes
+ THEN RAISE EXCEPTION 'P5C_CREATOR_REVISION_DELTA'; END IF;
+ -- Preserve the exact qualified predecessor, without relaxing other pins.
+ pin_body:=pg_get_functiondef('public.lf_creator_pinned_context_v1(text)'::regprocedure);
+ IF (length(pin_body)-length(replace(pin_body,pin_anchor,'')))<>length(pin_anchor)
+ THEN RAISE EXCEPTION 'P5C_CREATOR_PIN_READER_DRIFT'; END IF;
+ EXECUTE replace(pin_body,pin_anchor,format(
+  '(%s AND NOT (h.structure_sha256=%L AND m->>''structure_sha256''=%L))',
+  pin_anchor,prior_material->>'structure_sha256',next_material->>'structure_sha256'));
+ qa_execution:='EXEC-CREATOR-P5C-REQUAL-TRAIN-'||(tr.manifest->>'train_run_id');
+ qa:=public.lf_operation_requalification_bootstrap_v1(
+  qa_execution,old.operation_code,'PROFILE_CREATE',
+  encode(extensions.digest(convert_to(qa_execution||next_revision||fingerprint||tr.execution_id,'UTF8'),'sha256'),'hex'),
+  qa_execution,qa_execution,tr.manifest->>'head_sha');
+ qid:=(qa#>>'{qualification,qualification_id}')::uuid;
+ IF qa->>'execution_id' IS DISTINCT FROM qa_execution OR qa->>'revision_sha256' IS DISTINCT FROM next_revision
+ OR qa->>'suite_set_fingerprint' IS DISTINCT FROM fingerprint OR qa->>'bootstrap_execution_status' IS DISTINCT FROM 'COMPLETED'
+ OR qa->'qualification_current' IS DISTINCT FROM 'true'::jsonb OR qa->'runtime_activation' IS DISTINCT FROM 'false'::jsonb
+ OR qa->'promotion_authorized' IS DISTINCT FROM 'false'::jsonb OR qa->'production_activation' IS DISTINCT FROM 'false'::jsonb
+ OR qa->'router_activation_authorized' IS DISTINCT FROM 'false'::jsonb OR qid IS NULL
+ THEN RAISE EXCEPTION 'P5C_CREATOR_REQUALIFICATION_FAILED'; END IF;
+ SELECT q.suite_run_ids[1] INTO STRICT sid FROM public.lf_qualification_receipts q
+ WHERE q.qualification_id=qid AND q.subject_type='OPERATION' AND q.subject_code=old.operation_code
+ AND q.revision_sha256=next_revision AND q.suite_set_fingerprint=fingerprint
+ AND q.lifecycle_state_code='QUAL_QUALIFIED' AND q.invalidated_at IS NULL
+ AND q.created_by_execution_id=qa_execution AND cardinality(q.suite_run_ids)=1;
+ IF sid IS NULL OR NOT EXISTS (SELECT FROM public.lf_test_suite_runs s WHERE s.suite_run_id=sid
+  AND s.execution_id=qa_execution AND s.suite_code=suite AND s.status='PASSED' AND s.tests_total=13
+  AND s.tests_passed=13 AND s.tests_failed=0 AND s.tests_blocked=0 AND s.tests_review_required=0
+  AND s.metadata->>'suite_revision_sha256'=suite_revision)
+ OR (SELECT count(*) FROM public.lf_test_runs t WHERE t.suite_run_id=sid AND t.status='PASS')<>13
+ OR public.lf_qualification_current_v1('OPERATION',old.operation_code,next_revision) IS NOT TRUE
+ OR public.lf_qualification_current_v1('OPERATION',old.operation_code,previous_revision) IS NOT TRUE
+ THEN RAISE EXCEPTION 'P5C_CREATOR_QUALIFICATION_READBACK_FAILED'; END IF;
+ SELECT coalesce(jsonb_object_agg(k.execution_id,public.lf_creator_pinned_context_v1(k.execution_id)),'{}'::jsonb)
+  INTO after_pins FROM public.lf_creator_execution_revision_pin_v1 k;
+ IF before_pins IS DISTINCT FROM after_pins THEN RAISE EXCEPTION 'P5C_CREATOR_HISTORICAL_PIN_DRIFT'; END IF;
 END $declarations$;
 
 -- G05: the two typed materials refine the existing STEP_EVIDENCE envelope.
