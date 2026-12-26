@@ -12,22 +12,67 @@ export async function githubActionsJson(fetchFn: Fetcher, url: string, token?: s
   if(!res.ok) throw new Error(label+"_"+res.status);
   return raw?JSON.parse(raw):null;
 }
+// The membership check is shared by Actions and private contents; neither trusts
+// a caller-supplied token or extends the installation's permissions.
+async function installationRepository(fetchFn: Fetcher, repository: string, token: string): Promise<any> {
+  if (!token) throw new Error("GITHUB_INSTALLATION_TOKEN_UNAVAILABLE");
+  for (let page=1;page<=10;page++) {
+    const data=await githubActionsJson(fetchFn,"https://api.github.com/installation/repositories?per_page=100&page="+page,token);
+    if(!Array.isArray(data?.repositories)) throw new Error("GITHUB_INSTALLATION_REPOSITORY_UNVERIFIED");
+    const found=data.repositories.find((x:any)=>x?.full_name===repository);
+    if(found) return found;
+    if(data.repositories.length<100) break;
+  }
+  throw new Error("GITHUB_INSTALLATION_REPOSITORY_MISMATCH");
+}
 export function installationActionsReader(fetchFn: Fetcher, repository: string, token: string) {
   let authorized=false;
   return async (path:string):Promise<any>=>{
-    if(!token)throw new Error("GITHUB_INSTALLATION_TOKEN_UNAVAILABLE");
-    if(!authorized){
-      // Same repository-membership proof used by broker v2; paginate, never
-      // assume that a token present in the environment is an installation token.
-      for(let page=1;page<=10;page++){
-        const data=await githubActionsJson(fetchFn,"https://api.github.com/installation/repositories?per_page=100&page="+page,token);
-        if(!Array.isArray(data?.repositories))throw new Error("GITHUB_INSTALLATION_REPOSITORY_UNVERIFIED");
-        if(data.repositories.some((x:any)=>x?.full_name===repository)){authorized=true;break;}
-        if(data.repositories.length<100)break;
-      }
-      if(!authorized)throw new Error("GITHUB_INSTALLATION_REPOSITORY_MISMATCH");
-    }
+    if(!authorized) { await installationRepository(fetchFn,repository,token); authorized=true; }
     if(!/^\/(?:actions\/runs\/|pulls\/)/.test(path))throw new Error("GITHUB_CI_READ_PATH_INVALID");
     return await githubActionsJson(fetchFn,"https://api.github.com/repos/"+repository+path,token,"GITHUB_AUTH_READBACK",5000);
   };
+}
+
+export type PrivateNativeRef = {repository:string; repository_id:number; commit:string; sha256:string; kind:"profile_output"|"semantic_judge_review"};
+export function privateNativeRef(value:unknown): PrivateNativeRef|null {
+  if (!value || typeof value!=="object" || Array.isArray(value)) return null;
+  const r=value as PrivateNativeRef;
+  if(Object.keys(r).sort().join("|")!=="commit|kind|repository|repository_id|sha256" ||
+     typeof r.repository!=="string" || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(r.repository) ||
+     r.repository.split("/").some(x=>x==="."||x==="..") ||
+     !Number.isSafeInteger(r.repository_id) || r.repository_id<=0 ||
+     typeof r.commit!=="string" || !/^[0-9a-f]{40}$/.test(r.commit) ||
+     typeof r.sha256!=="string" || !/^[0-9a-f]{64}$/.test(r.sha256) ||
+     !["profile_output","semantic_judge_review"].includes(r.kind)) return null;
+  return r;
+}
+export function privateNativePath(executionId:string, kind:PrivateNativeRef["kind"]):string {
+  if(!/^[A-Za-z0-9][A-Za-z0-9_-]{10,127}$/.test(executionId)) throw new Error("PRIVATE_NATIVE_EXECUTION_INVALID");
+  return "native-evidence/"+executionId+"/"+(kind==="profile_output"?"profile-native-output.json":"profile-semantic-judge.json");
+}
+export function privateNativeEvidenceRef(executionId:string,r:PrivateNativeRef):string {
+  return "github-private://"+r.repository+"@"+r.commit+"/"+privateNativePath(executionId,r.kind)+"#sha256="+r.sha256;
+}
+export async function readPrivateNativeMaterial(fetchFn:Fetcher, canonicalRepository:string, token:string,
+  executionId:string, r:PrivateNativeRef):Promise<{material:Record<string,unknown>; evidence_ref:string}> {
+  // Same installation membership, private repository, same verified owner, exact immutable commit;
+  // the path is derived from the authorized execution, never accepted as arbitrary input.
+  const member=await installationRepository(fetchFn,r.repository,token);
+  if(member.private!==true || member.id!==r.repository_id || member.archived===true || member.fork===true)
+    throw new Error("PRIVATE_NATIVE_REPOSITORY_UNVERIFIED");
+  const canonical=await githubActionsJson(fetchFn,"https://api.github.com/repos/"+canonicalRepository);
+  if(!Number.isSafeInteger(canonical?.owner?.id) || member.owner?.id!==canonical.owner.id ||
+     r.repository===canonicalRepository) throw new Error("PRIVATE_NATIVE_OWNER_MISMATCH");
+  const path=privateNativePath(executionId,r.kind);
+  const obj=await githubActionsJson(fetchFn,"https://api.github.com/repos/"+r.repository+"/contents/"+path+"?ref="+r.commit,token,"PRIVATE_NATIVE_CONTENT",5000);
+  if(obj?.type!=="file" || obj.path!==path || obj.encoding!=="base64" ||
+     !Number.isSafeInteger(obj.size) || obj.size<2 || obj.size>200000 || typeof obj.content!=="string" ||
+     obj.content.length>280000) throw new Error("PRIVATE_NATIVE_CONTENT_INVALID");
+  const bytes=Uint8Array.from(atob(obj.content.replace(/\s/g,"")),c=>c.charCodeAt(0));
+  const sha=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
+  if(bytes.length!==obj.size || sha!==r.sha256) throw new Error("PRIVATE_NATIVE_DIGEST_MISMATCH");
+  const material=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
+  if(!material || typeof material!=="object" || Array.isArray(material)) throw new Error("PRIVATE_NATIVE_MATERIAL_INVALID");
+  return {material,evidence_ref:privateNativeEvidenceRef(executionId,r)};
 }
