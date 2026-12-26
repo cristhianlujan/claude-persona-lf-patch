@@ -93,6 +93,14 @@ END $declarations$;
 SELECT set_config('lf.p5c_read_migration',e.execution_id,true)
 FROM public.lf_operation_execution e WHERE e.target_code~'^[0-9]{14}_lf_harness_p5_creator_read_evidence_v1$'
  AND e.operation_code='ACTUALIZACION_DB_LF' AND e.status='IN_PROGRESS';
+-- Match the v3 writer pattern. Keep no additional privilege after the transaction.
+DO $scope$
+BEGIN
+ IF has_schema_privilege('lf_governance_owner_v3','private','CREATE') THEN
+  RAISE EXCEPTION 'P5C_READ_UNEXPECTED_SCHEMA_PRIVILEGE';
+ END IF;
+END $scope$;
+GRANT CREATE ON SCHEMA private TO lf_governance_owner_v3;
 SET LOCAL ROLE lf_governance_owner_v3;
 WITH schemas(schema_version,required_keys,description) AS (VALUES
  ('LF_P5_CREATOR_SOURCE_V1',ARRAY['source_read','step_result','blocking_codes'],'P5 Creator operational source read'),
@@ -355,6 +363,7 @@ exception when others then return false;
 end
 $function$;
 RESET ROLE;
+REVOKE CREATE ON SCHEMA private FROM lf_governance_owner_v3;
 
 -- The declaration refines the material only for a bound, read-only Creator.
 CREATE FUNCTION private.lf_p5_creator_read_schema_v1(p_execution_id text,p_step text,p_base text)
