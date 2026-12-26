@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-p5c-agent-qualify",
+  "paths": {
+    "supabase/migrations/20261226104300_lf_component_qualify_agent_16e8cdb59ec8f06601ff4c8a4af2023ac6a31c8a5051923f62859553fb9eca5c.sql": "MIGRATION",
+    "supabase/tests/lf_required_skill_qualification_pg17.mjs": "RUNTIME_TESTING",
+    "supabase/tests/lf_evaluator_independent_revision_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-p5c-agent-qualify.json": "CHANGESET_MANIFEST"
+  }
+}
