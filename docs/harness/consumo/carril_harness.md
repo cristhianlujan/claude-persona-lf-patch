@@ -980,6 +980,11 @@ Respuestas SQL reales (sin transformar campos dentro de los objetos):
 
 ### 1.11 P5b — receptor, reanudación, lease y retorno G05 (candidato, #6082)
 
+**P5c · Admisión Creator de solo lectura (candidato).** El método del llamador OIDC sigue siendo `GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1`. El método original de la ejecución puede ser `GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1` solo para `CREACION_PERFIL_LF` con `CALLER-GHA-NATIVE-PROFILE-CREATE-V1`, sin autorización de promoción, impacto automático, escritura de runtime ni producción. El servidor verifica el repositorio, workflow, SHA y run, la revisión fijada, la calificación vigente y la decisión `SAME_EXECUTION` mediante `lf_lifecycle_creator_generic_qualified_v1`. Conserva la identidad original y el contrato de transporte.
+
+Para `agent_bind` se requiere una ejecución nueva sin dueño ni reserva, un agente activo compatible y un carril y propietario explícitos. La respuesta esperada es `BOUND` con `effect_authority: false`. Una identidad incompatible devuelve `GOVERNANCE_APPROVAL_P5_RECEIVER_AUTH` en la inscripción o `GOVERNANCE_APPROVAL_AGENT_CALLER_MISMATCH` en la resolución. Recuperar la identidad y la calificación originales antes de reintentar. La ruta de continuación existente conserva sus validaciones. El ensayo PG17 usa decisiones de continuidad y calificación de prueba, sin invocación de modelo, registro productivo ni acreditación del piloto.
+
+
 **Versión:** `LF_HARNESS_AGENT_PACKET_V1` / `LF_HARNESS_AGENT_RESULT_V1`. Entrada existente Issue `LF_HARNESS_LIFECYCLE_REQUEST_V1` → OIDC → Edge `harness_lifecycle_v1` → RPC service-role. P5a #6080 publicado. Sin tablas nuevas, sin efecto ni activación; P5c conserva la responsabilidad de la política integral de tiempos, presupuesto y profundidad, P5d del piloto A/T.
 
 | Acción (Edge `op`) | Entrada obligatoria (además de schema_version en el Issue) | RPC SQL | Salida de autoridad |
