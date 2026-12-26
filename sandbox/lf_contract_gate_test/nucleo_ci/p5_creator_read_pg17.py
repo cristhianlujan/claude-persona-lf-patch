@@ -14,6 +14,10 @@ def verify(root, query, migration, cmd):
     receiver = (here / "p5_receiver_pg17.sql").read_text()
     fixture, publish = receiver.split("CREATE FUNCTION pg_temp.publish_p4", 1)
     request = (here/"r_p2b/ci_rejected.json").read_text()
+    # The generic receiver activates all validators. This clone must reproduce
+    # the production inventory where live_evidence_valid has no activation.
+    fixture = fixture.replace("WHERE subject_type='VALIDATOR';",
+                              "WHERE subject_type='VALIDATOR' AND subject_code<>'live_evidence_valid';")
     query(fixture, request=request)
     query(before)
     query("""INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
@@ -34,6 +38,15 @@ def verify(root, query, migration, cmd):
       'registry_acl',(SELECT relacl FROM pg_class WHERE oid='private.lf_typed_evidence_schema_registry_v3'::regclass))
       FROM pg_proc p WHERE p.oid='private.fn_lf_typed_evidence_payload_valid_v3(text,jsonb)'::regprocedure;"""
     before_guard = json.loads(query(guard))
+    prior_activation = """INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status)
+       VALUES('fixture-prior-g05','P4_FIXTURE','CAPABILITY','live_evidence_valid','IN_PROGRESS');
+       INSERT INTO private.lf_component_activations_v1(component_type,component_code,consumer_scope,revision_sha256,qualification_id,promotion_execution_id)
+       SELECT subject_type,subject_code,'MODULO.D06',revision_sha256,qualification_id,'fixture-prior-g05'
+       FROM public.lf_qualification_receipts WHERE subject_type='VALIDATOR' AND subject_code='live_evidence_valid';"""
+    denied = subprocess.run(cmd, input=migration.read_text().replace("BEGIN;", "BEGIN;\n" + prior_activation, 1),
+                            text=True, capture_output=True, timeout=60)
+    if not denied.returncode or "P5C_G05_PRIOR_ACTIVATION_INVALID" not in denied.stderr:
+        raise RuntimeError("P5C_READ_EXPECTED_PRIOR_ACTIVATION_BLOCK " + denied.stderr[:600])
     query(migration.read_text())
     if before_guard != json.loads(query(guard)) or not before_guard["separated"]:
         raise RuntimeError("P5C_READ_GOVERNANCE_DRIFT")

@@ -195,8 +195,9 @@ BEGIN
  IF private.fn_governance_role_separation_v7_valid() IS NOT TRUE
  OR NOT has_table_privilege(current_user,'private.lf_typed_evidence_schema_registry_v3','INSERT')
  OR NOT pg_has_role(current_user,'lf_governance_owner_v3','MEMBER')
- OR EXISTS (SELECT FROM private.lf_component_activations_v1 WHERE component_type='VALIDATOR' AND component_code='live_evidence_valid')
- THEN RAISE EXCEPTION 'P5C_G05_WRITER_OR_PRIOR_ACTIVATION_INVALID'; END IF;
+ THEN RAISE EXCEPTION 'P5C_G05_WRITER_INVALID'; END IF;
+ IF EXISTS (SELECT FROM private.lf_component_activations_v1 WHERE component_type='VALIDATOR' AND component_code='live_evidence_valid')
+ THEN RAISE EXCEPTION 'P5C_G05_PRIOR_ACTIVATION_INVALID'; END IF;
 END $scope$;
 WITH schemas(schema_version,required_keys,description) AS (VALUES
  ('LF_P5_CREATOR_SOURCE_V1',ARRAY['source_read','step_result','blocking_codes','assertions_checked'],'P5 Creator operational source read'),
