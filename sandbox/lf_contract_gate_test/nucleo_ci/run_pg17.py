@@ -82,7 +82,7 @@ def changed_core(base, head):
             # Include changed code even if a migration has a nonstandard name.
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
                     or pipeline_ekb_packet(ROOT / path)
-                    or path.endswith(("_lf_harness_p5_creator_read_evidence_v1.sql", "_lf_harness_p5_creator_admission_v1.sql", "_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
+                    or path.endswith(("_lf_harness_p5_creator_agent_v1.sql", "_lf_harness_p5_creator_read_evidence_v1.sql", "_lf_harness_p5_creator_admission_v1.sql", "_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
                                       "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", *ISOLATED_CASES))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
@@ -711,7 +711,11 @@ def replay_paths(relevant):
             paths[source.name] = source
     # P5a is published: qualify its replay as the predecessor of the wait-age candidate.
     receiver_replay = any(path.endswith(("_lf_harness_p5_creator_read_evidence_v1.sql", "_lf_harness_p5_creator_admission_v1.sql", "_lf_harness_agent_receiver_v1.sql", "/p5_receiver_pg17.py", "/p5_receiver_pg17.sql", "/p5_predecessor_pg17.sql")) for path in relevant)
-    if any(path.endswith("_lf_harness_p5_creator_read_evidence_v1.sql") for path in relevant):
+    if any(path.endswith("_lf_harness_p5_creator_agent_v1.sql") for path in relevant):
+        source, = MIG.glob("*_lf_harness_p5_creator_read_evidence_v1.sql")
+        paths[source.name] = source
+        receiver_replay = True
+    if any(p.name.endswith("_lf_harness_p5_creator_read_evidence_v1.sql") for p in paths.values()):
         source, = MIG.glob("*_lf_harness_p5_creator_admission_v1.sql")
         paths[source.name] = source
     if receiver_replay:
@@ -2323,7 +2327,7 @@ INSERT INTO transversal.decision_log VALUES
                     'applications',(SELECT jsonb_agg(to_jsonb(a) ORDER BY regla,nodo) FROM plataforma.nucleo_aplicaciones a),
                     'rules',(SELECT jsonb_agg(to_jsonb(r) ORDER BY codigo) FROM plataforma.nucleo_reglas r));"""
                 r_p1_before = psql(name, r_p1_snapshot).stdout.strip()
-            if path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration, creator_admission, creator_read, required_skill, child_operation):
+            if path.name.endswith("_lf_harness_p5_creator_agent_v1.sql") or path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration, creator_admission, creator_read, required_skill, child_operation):
                 # Executed below after #6058 on the full native clone.
                 continue
             if path.name.endswith("_lf_profile_dimensions_v1.sql"):

@@ -1747,7 +1747,7 @@ CREATE TABLE IF NOT EXISTS public.lf_test_suite_runs(suite_run_id uuid,execution
     CREATE TABLE IF NOT EXISTS public.lf_test_runs(suite_run_id uuid,status text);
 CREATE OR REPLACE FUNCTION public.lf_qualification_current_v1(p_subject_type text,p_subject_code text,p_revision_sha256 text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
- SELECT (p_subject_type='AGENT' AND p_subject_code='p5b-fixture')
+ SELECT (p_subject_type='AGENT' AND p_subject_code IN ('p5b-fixture','LF-P5C-CODEX-CREATOR-READ-V1'))
  OR EXISTS (SELECT FROM public.lf_qualification_receipts q WHERE q.subject_type=p_subject_type AND q.subject_code=p_subject_code AND q.revision_sha256=p_revision_sha256 AND q.lifecycle_state_code='QUAL_QUALIFIED' AND q.invalidated_at IS NULL)
 $$;
 

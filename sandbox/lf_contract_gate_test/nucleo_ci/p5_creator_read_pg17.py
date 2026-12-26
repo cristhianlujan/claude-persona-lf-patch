@@ -56,6 +56,26 @@ def verify(root, query, migration, cmd):
     if not separator:
         raise RuntimeError("P5C_READ_SCENARIO_MISSING")
     scenario = separator + scenario
+    candidate = next((root / "supabase/migrations").glob("*_lf_harness_p5_creator_agent_v1.sql"), None)
+    lane = "fixture:p5b"
+    if candidate:
+        lane = "P5C:CREATOR:READ"
+        query("""UPDATE public.lf_operation_execution SET status='COMPLETED' WHERE execution_id LIKE 'EXEC-DB-TRAIN-PR3-%';
+          INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+          VALUES('EXEC-DB-TRAIN-PR4-'||left(:'code',14)||'-R4','ACTUALIZACION_DB_LF','MIGRATION',:'code',
+          'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
+          '{"producer":"lf-migration-merge-train","pr":"4","train_run_id":"4","fixture_only":true}');""", code=candidate.stem)
+        query(candidate.read_text())
+        scenario = scenario.replace("fixture:p5b", lane)
+        # Only the isolated clone supplies a fixture qualification and activation.
+        query("""INSERT INTO public.lf_qualification_receipts(qualification_id,subject_type,subject_code,qualification_authority,revision_sha256,classification_fingerprint,lifecycle_state_code,invalidated_at,qualified_at)
+          SELECT gen_random_uuid(),component_type,component_code,'LF_COMPONENT_QUALIFICATION_V1',revision_sha256,contract_sha256,'FIXTURE',NULL,now()
+          FROM private.lf_component_revisions_v1 WHERE component_code='LF-P5C-CODEX-CREATOR-READ-V1';
+          INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status)
+          VALUES('fixture-p5c-agent','P4_FIXTURE','CAPABILITY','LF-P5C-CODEX-CREATOR-READ-V1','IN_PROGRESS');
+          INSERT INTO private.lf_component_activations_v1(component_type,component_code,consumer_scope,revision_sha256,qualification_id,promotion_execution_id)
+          SELECT subject_type,subject_code,'MODULO.D06',revision_sha256,qualification_id,'fixture-p5c-agent'
+          FROM public.lf_qualification_receipts WHERE subject_code='LF-P5C-CODEX-CREATOR-READ-V1';""")
     query(activation)
     query("SET lf.p4_request=:'request';\n" + publish + "\n" + scenario, request=request)
     eid = "ZZT-P5B-CREATOR-READ"
@@ -79,8 +99,13 @@ def verify(root, query, migration, cmd):
         digest = query("SELECT private.lf_canonical_sha256_v1(:'body'::jsonb);",body=json.dumps(material)).strip()
         result = {"schema_version":"LF_HARNESS_AGENT_RESULT_V1","binding":claim["packet"]["binding"],
                   "packet_sha256":claim["packet_sha256"],"material":material,"material_sha256":digest}
-        return json.loads(query("SELECT public.lf_harness_agent_result_v1(:'eid','fixture:p5b','fixture:owner',private.p5b_caller(:'run'),:'body'::jsonb);",
-                                eid=eid,run=run,body=json.dumps(result)))
+        return json.loads(query("SELECT public.lf_harness_agent_result_v1(:'eid',:'lane','fixture:owner',private.p5b_caller(:'run'),:'body'::jsonb);",
+                                eid=eid,lane=lane,run=run,body=json.dumps(result)))
+    if candidate:
+        for other_lane, owner in [("P5C:OTHER","fixture:owner"),(lane,"fixture:other")]:
+            rejected = json.loads(query("SELECT public.lf_harness_agent_claim_v1(:'eid',:'lane',:'owner',private.p5b_caller('9400'));",
+                                       eid=eid, lane=other_lane, owner=owner))
+            check("reject_foreign",rejected.get("outcome")=="FAIL",rejected)
     receipts = []
     for i, (step,schema,material,wrong) in enumerate([
             ("operational_source","LF_P5_CREATOR_SOURCE_V1",source,matrix),
@@ -91,8 +116,8 @@ def verify(root, query, migration, cmd):
             query("SELECT public.lf_harness_dispatch_enqueue_v1(500);")
         queue = state()
         check("offer_"+step,len(queue)==i+1 and queue[-1]["step"]==step and queue[-1]["status"]=="QUEUED",queue)
-        claim = json.loads(query("SELECT public.lf_harness_agent_claim_v1(:'eid','fixture:p5b','fixture:owner',private.p5b_caller(:'run'));",
-                                 eid=eid,run=str(9401+i*2)))
+        claim = json.loads(query("SELECT public.lf_harness_agent_claim_v1(:'eid',:'lane','fixture:owner',private.p5b_caller(:'run'));",
+                                 eid=eid,lane=lane,run=str(9401+i*2)))
         if claim.get("outcome")!="CLAIMED":
             # The real plan fails closed. A temporary copy exposes only
             # the exception from the identical body for this failed test.
@@ -115,6 +140,9 @@ def verify(root, query, migration, cmd):
             del missing_blob["github_blob_sha"]
             blocked = submit(claim,dict(matrix, matriz_repos_lf_yaml_read=missing_blob),str(9402+i*2))
             check("missing_blob",blocked.get("outcome")=="FAIL" and blocked.get("validation_report",{}).get("domains",{}).get("g05")=="FAIL",blocked)
+        if candidate:
+            component = claim["packet"]["component"]
+            check("exact_component",component["component_code"]=="LF-P5C-CODEX-CREATOR-READ-V1" and component["revision_sha256"]=="16e8cdb59ec8f06601ff4c8a4af2023ac6a31c8a5051923f62859553fb9eca5c" and component["contract_sha256"]=="0c152c828f9348b69454e429a17392adcc18a1770a84864f5ab5fb7ec0600cd5",component)
         rejected = submit(claim,wrong,str(9402+i*2))
         check("crossed_"+step,rejected.get("outcome")=="FAIL" and rejected.get("validation_report",{}).get("domains",{}).get("g05")=="FAIL",rejected)
         receipt = submit(claim,material,str(9402+i*2))
@@ -131,4 +159,6 @@ def verify(root, query, migration, cmd):
      'released',bool_and(e.lease_owner IS NULL),'records',count(*)) FROM public.lf_operation_execution_steps s
      JOIN public.lf_operation_execution e USING(execution_id) WHERE e.execution_id=:'eid';""",eid=eid))
     check("readback",readback=={"clean":2,"records":2,"released":True},readback)
+    if candidate:
+        print("P5C_AGENT_READ_CHAIN 16e8cdb59ec8f06601ff4c8a4af2023ac6a31c8a5051923f62859553fb9eca5c 2/2 foreign_lane_owner_rejected fixture_only=true",flush=True)
     print("P5C_CREATOR_READ_CHAIN "+json.dumps({"execution":eid,"dispatches":rows,"receipts":receipts,"readback":readback}),flush=True)
