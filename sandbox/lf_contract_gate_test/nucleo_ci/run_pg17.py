@@ -40,6 +40,7 @@ TESTS.update({
 FIRST = "20261120215000_lf_nucleo_familias_v1.sql"
 # Migration suffix -> (case, error code): each runs in its own database with the real function bodies.
 ISOLATED_CASES = {
+    "_lf_profile_context_family_no_match_v1.sql": ("profile_context_family_no_match_pg17.py", "PROFILE_CONTEXT_FAMILY_NO_MATCH_PG17"),
     "_lf_profile_selector_admission_from_data_v1.sql": ("profile_selector_admission_pg17.py", "PROFILE_SELECTOR_ADMISSION_PG17"),
     "_lf_open_retires_idle_same_target_v1.sql": ("open_retires_idle_pg17.py", "OPEN_RETIRES_IDLE_PG17"),
 }
@@ -641,6 +642,17 @@ def replay_paths(relevant):
                        "/profile_dimensions_context_pg17.sql")) for p in relevant):
         candidate, = MIG.glob("*_lf_profile_business_context_v1.sql")
         paths[candidate.name] = candidate
+    # Step 45 consumes the existing typed, business, and catalog contracts.
+    # Re-run those published cases; do not replicate their fixtures.
+    if any(p.endswith(("_lf_profile_context_family_no_match_v1.sql",
+                       "/profile_context_family_no_match_pg17.py",
+                       "/profile_context_family_no_match_pg17.sql")) for p in relevant):
+        for suffix in ("_lf_profile_catalog_policy_v1.sql",
+                       "_lf_profile_typed_context_v1.sql",
+                       "_lf_profile_business_context_v1.sql",
+                       "_lf_profile_context_family_no_match_v1.sql"):
+            candidate, = MIG.glob("*" + suffix)
+            paths[candidate.name] = candidate
     for suffix, (case_file, _) in ISOLATED_CASES.items():
         if any(p.endswith("/" + case_file) for p in relevant):
             candidate, = MIG.glob("*" + suffix)
