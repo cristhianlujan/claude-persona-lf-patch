@@ -6,7 +6,7 @@ Lienzo: 1080 × 1350 px, vertical 4:5, para redes sociales.
 
 ## Continuidad del checklist
 
-En cada etapa 6–9 amplía el mismo registro. Traduce la idea elegida en gestos u objetos observables. Vincula cada capa a su función, texto literal o activo, caja y restricciones aplicables. Conserva las fuentes al unificar duplicados. Justifica exclusiones antes de ver la imagen. No copies decisiones de otra pieza.
+En cada etapa 6–9 amplía el mismo registro. Traduce la idea elegida en gestos u objetos observables. Vincula cada capa a su función, texto literal o activo, caja y restricciones aplicables. Conserva las fuentes al unificar duplicados. Justifica exclusiones antes de ver la imagen. La identidad procede de la fuente aprobada de SALY. Usa sus valores vigentes y solo archivos tipográficos acreditados. La ausencia de una fuente tipográfica detiene la composición. Cada texto elegido se vuelve vinculante aunque su espacio fuera opcional. Congela sus líneas y reserva en la foto las cajas vacías para el montaje posterior.
 
 ## Identidad
 
