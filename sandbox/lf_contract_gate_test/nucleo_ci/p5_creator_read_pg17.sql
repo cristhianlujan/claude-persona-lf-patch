@@ -2071,7 +2071,7 @@ CREATE TABLE IF NOT EXISTS public.lf_test_suite_runs(suite_run_id uuid,execution
     CREATE TABLE IF NOT EXISTS public.lf_test_runs(suite_run_id uuid,status text);
 CREATE OR REPLACE FUNCTION public.lf_qualification_current_v1(p_subject_type text,p_subject_code text,p_revision_sha256 text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
- SELECT (p_subject_type='AGENT' AND p_subject_code='p5b-fixture')
+ SELECT (p_subject_type='AGENT' AND p_subject_code IN ('p5b-fixture','LF-P5C-CODEX-CREATOR-READ-V1'))
  OR EXISTS (SELECT FROM public.lf_qualification_receipts q WHERE q.subject_type=p_subject_type AND q.subject_code=p_subject_code AND q.revision_sha256=p_revision_sha256 AND q.lifecycle_state_code='QUAL_QUALIFIED' AND q.invalidated_at IS NULL)
 $$;
 
@@ -2178,6 +2178,34 @@ begin
 
   return r || jsonb_build_object('init_step','RECORDED','contract_code',oc.contract_code,'contract_sha',oc.contract_sha,'supplemental_contract_code','CONTRACT-CREACION-PERFIL-LF-NO-CLOSE-IF-REQUIRED-STEP-NOT-CLEAN-PASS-v0.1','next_step','router');
 end;
+$function$;
+-- Replay the production compatibility predicate for the candidate check in the clone.
+CREATE OR REPLACE FUNCTION private.lf_component_compatibility_v1(p_type text, p_code text, p_revision text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'private'
+AS $function$
+  WITH material AS (
+    SELECT r.contract AS expected, private.lf_component_contract_v1(p_type, p_code) AS live
+      FROM private.lf_component_revisions_v1 r
+     WHERE r.component_type=p_type AND r.component_code=p_code AND r.revision_sha256=p_revision
+  ), consumers AS (
+    SELECT jsonb_array_elements(coalesce(expected->'consumers','[]')) AS item, true AS historical FROM material
+    UNION ALL
+    SELECT jsonb_array_elements(coalesce(live->'consumers','[]')), false FROM material
+  ), affected AS (
+    SELECT item->>'consumer_ref' AS consumer_ref
+      FROM consumers CROSS JOIN material
+     GROUP BY item->>'consumer_ref', expected - 'consumers', live - 'consumers'
+    HAVING (expected - 'consumers') IS DISTINCT FROM (live - 'consumers')
+        OR jsonb_agg(item ORDER BY item) FILTER (WHERE historical)
+           IS DISTINCT FROM jsonb_agg(item ORDER BY item) FILTER (WHERE NOT historical)
+  )
+  SELECT jsonb_build_object('compatible', expected=live AND live IS NOT NULL,
+    'component_type', p_type, 'component_code', p_code,
+    'affected_consumers', coalesce((SELECT jsonb_agg(consumer_ref ORDER BY consumer_ref) FROM affected), '[]'::jsonb))
+    FROM material;
 $function$;
 -- APPLY CREATOR READ MIGRATION
 CREATE OR REPLACE FUNCTION private.lf_d07_recorded_step_latest_v1(p_execution_id text, p_step_id text)
