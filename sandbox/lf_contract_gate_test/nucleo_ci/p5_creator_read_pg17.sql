@@ -1754,19 +1754,11 @@ CREATE FUNCTION public.lf_operation_requalification_bootstrap_v1(text,text,text,
       fp text := public.lf_required_test_suite_fingerprint_v1('OPERATION',$2);
       sid uuid := gen_random_uuid(); qid uuid := gen_random_uuid();
     BEGIN
-      IF $2<>'CREACION_PERFIL_LF' OR $3<>'PROFILE_CREATE' OR $4 !~ '^[a-f0-9]{64}
-CREATE OR REPLACE FUNCTION private.lf_d07_recorded_step_latest_v1(p_execution_id text, p_step_id text)
- RETURNS jsonb
- LANGUAGE sql
- STABLE
- SET search_path TO 'pg_catalog'
-AS $function$$
- SELECT CASE WHEN r.receipt_sha256=private.lf_sha256_jsonb_v1(r.decision_material)
-  THEN jsonb_build_object('receipt_sha256',r.receipt_sha256,'order',r.decision_material->'d07_step_recovery') END
- FROM private.lf_execution_transition_receipts_v1 r WHERE r.execution_id=p_execution_id
- AND r.step_id=p_step_id AND r.decision_material ? 'd07_step_recovery'
- ORDER BY r.seq DESC LIMIT 1
-$function$$;
+      IF $2<>'CREACION_PERFIL_LF' OR $3<>'PROFILE_CREATE' OR $4 !~ '^[a-f0-9]{64}$' OR $1<>$5 OR $1<>$6 OR $7 !~ '^[a-f0-9]{40}$'
+         OR public.lf_qualification_current_v1('OPERATION',$2,revision)
+         OR current_setting('lf_test.fail_qualification',true)='yes' THEN
+        RAISE EXCEPTION 'FIXTURE_BOOTSTRAP_REJECTED';
+      END IF;
       INSERT INTO public.lf_qualification_receipts(qualification_id,suite_run_ids,qualification_authority,classification_fingerprint,qualified_at,subject_type,subject_code,revision_sha256,suite_set_fingerprint,lifecycle_state_code,created_by_execution_id,invalidated_at) VALUES(qid,ARRAY[sid],'FIXTURE',fp,now(),'OPERATION',$2,revision,fp,'QUAL_QUALIFIED',$1,NULL);
       INSERT INTO public.lf_test_suite_runs VALUES(sid,$1,'TS-PROFILE-OP-CREATE-V1','PASSED',13,13,0,0,0,
         jsonb_build_object('suite_revision_sha256',public.lf_test_suite_revision_sha256_v1('TS-PROFILE-OP-CREATE-V1')));
