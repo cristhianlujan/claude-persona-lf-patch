@@ -38,6 +38,8 @@ DECLARE
  next_allowed jsonb;
  declaration jsonb;
  next_code constant text:='CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.2';
+ begin_body text;
+ begin_hash text;
  producer_hash text;
  core_hash text;
  event_hash text;
@@ -102,7 +104,20 @@ BEGIN
   'p5_evidence_schema',x.schema_version) ORDER BY x.pos)
  INTO bindings FROM (VALUES (1,'operational_source','LF_P5_CREATOR_SOURCE_V1'),
                             (2,'repo_matrix_read','LF_P5_CREATOR_MATRIX_V1')) x(pos,step_id,schema_version);
+ -- The opener selects the primary contract twice. Update those exact references
+ -- and bind its new definition to ADMIT in the same transaction.
+ begin_body:=pg_get_functiondef('public.lf_profile_creation_begin_v1(text,text,text,text,text,text,text,jsonb)'::regprocedure);
+ IF (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc
+     WHERE oid='public.lf_profile_creation_begin_v1(text,text,text,text,text,text,text,jsonb)'::regprocedure)
+      IS DISTINCT FROM '04ed0d7b5095af5e09d00e782250455a5bc909bc68741a939ff210e1d2d01ffc'
+ OR (length(begin_body)-length(replace(begin_body,old.contract_code,'')))<>2*length(old.contract_code)
+ OR old.allowed#>>'{lifecycle,events,0,step_id}' IS DISTINCT FROM 'init_execution'
+ THEN RAISE EXCEPTION 'P5C_CREATOR_BEGIN_DRIFT'; END IF;
+ EXECUTE replace(begin_body,old.contract_code,next_code);
+ begin_hash:=encode(sha256(convert_to(pg_get_functiondef(
+    'public.lf_profile_creation_begin_v1(text,text,text,text,text,text,text,jsonb)'::regprocedure),'UTF8')),'hex');
  next_allowed:=jsonb_set(old.allowed,'{lifecycle,events}',old.allowed#>'{lifecycle,events}'||bindings);
+ next_allowed:=jsonb_set(next_allowed,'{lifecycle,events,0,producer_definition_sha256}',to_jsonb(begin_hash),false);
  declaration:=jsonb_build_object('operation_code',old.operation_code,'contract_code',next_code,
   'contract_path',tr.target_path,'allowed',next_allowed,'required_before_write',old.required_before_write,
   'required_after_write',old.required_after_write,'blocked',old.blocked);

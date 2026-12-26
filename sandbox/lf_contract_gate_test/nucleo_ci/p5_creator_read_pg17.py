@@ -31,6 +31,14 @@ def verify(root, query, migration, cmd):
     query(migration.read_text())
     if query(revision) == previous:
         raise RuntimeError("P5C_READ_MISSING_SUCCESSOR")
+    opener = query("""SELECT (c.allowed#>>'{lifecycle,events,0,producer_definition_sha256}'=
+      encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex')
+      AND strpos(p.prosrc,c.contract_code)>0 AND strpos(p.prosrc,'CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.1')=0)
+      FROM pg_proc p CROSS JOIN public.lf_operation_contracts c
+      WHERE p.oid='public.lf_profile_creation_begin_v1(text,text,text,text,text,text,text,jsonb)'::regprocedure
+      AND c.contract_code='CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.2' AND c.status='ACTIVE_ENFORCEMENT';""")
+    if opener.strip() != "t":
+        raise RuntimeError("P5C_READ_CREATOR_BEGIN_UNBOUND")
     # Restore the clone's common recorder and exercise the real leased producer.
     query(original_core)
     # The original P5b fixture binds the rule to P4/E1. Publish the
