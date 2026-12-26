@@ -11,14 +11,14 @@ import subprocess
 import uuid
 
 
-def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None, terminal_claim=None, receiver_migration=None, creator_admission=None, required_skill=None, child_operation=None):
+def qualify(container, root, psql, live_validation=None, wait_age=None, agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None, terminal_claim=None, receiver_migration=None, creator_admission=None, creator_read=None, required_skill=None, child_operation=None):
     database="d07_"+uuid.uuid4().hex
     psql(container,"CREATE DATABASE "+database+" TEMPLATE postgres;",database="template1")
     cmd=["docker","exec","-i",container,"psql","-XAtq","-U","postgres","-d",database,"-v","ON_ERROR_STOP=1"]
-    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration,creator_admission=creator_admission,required_skill=required_skill,child_operation=child_operation)
+    run_local_bridge(root,cmd,live_validation,wait_age,agent_migration,recorder_shadow,additional_learning=additional_learning,exact_claim=exact_claim,recorded_step=recorded_step,occurrence=occurrence,terminal_claim=terminal_claim,receiver_migration=receiver_migration,creator_admission=creator_admission,creator_read=creator_read,required_skill=required_skill,child_operation=child_operation)
 
 
-def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None, terminal_claim=None, receiver_migration=None, creator_admission=None, required_skill=None, child_operation=None):
+def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration=None, recorder_shadow=None, *, additional_learning=(), exact_claim=None, recorded_step=None, occurrence=None, terminal_claim=None, receiver_migration=None, creator_admission=None, creator_read=None, required_skill=None, child_operation=None):
     native=root/"sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17"
     def query(q,**kwargs):
         args=cmd.copy()
@@ -104,8 +104,22 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
                       'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
                       '{"producer":"lf-migration-merge-train","pr":"2","train_run_id":"2","fixture_only":true}');""",code=creator_admission.stem)
                     receiver_query(creator_admission.read_text())
+                # Different rule moments need independent catalogs. Neither
+                # execution can inherit the other's fixture-only global rule.
+                if creator_read is not None:
+                    read_cmd = receiver_cmd.copy()
+                    read_cmd[db_index] = "p5c_" + uuid.uuid4().hex
+                    subprocess.run(admin, input="CREATE DATABASE "+read_cmd[db_index]+" TEMPLATE "+receiver_cmd[db_index]+";",text=True,check=True,timeout=60)
+                    def read_query(q,**kwargs):
+                        argv = read_cmd.copy()
+                        for key,value in kwargs.items():
+                            argv.extend(["-v",key+"="+str(value)])
+                        return subprocess.run(argv,input=q,text=True,stdout=subprocess.PIPE,check=True,timeout=60).stdout
                 receiver=runpy.run_path(str(native.parents[1] / "nucleo_ci/p5_receiver_pg17.py"))
                 receiver["qualify"](root,receiver_query,creator_admission=creator_admission is not None)
+                if creator_read is not None:
+                    read_pair = runpy.run_path(str(native.parents[1] / "nucleo_ci/p5_creator_read_pg17.py"))
+                    read_pair["verify"](root, read_query, creator_read, read_cmd)
 
         query(p3b[:p3b.index("CREATE TEMP TABLE")])
     if recorder_shadow is not None and live_validation is None:

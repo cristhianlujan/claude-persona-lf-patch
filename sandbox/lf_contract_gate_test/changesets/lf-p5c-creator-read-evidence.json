@@ -1,0 +1,11 @@
+{
+  "solution_ref": "lf-p5c-creator-read-evidence",
+  "paths": {
+    "supabase/migrations/20261226054500_lf_harness_p5_creator_read_evidence_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/d07_return_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/p5_creator_read_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/p5_creator_read_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-p5c-creator-read-evidence.json": "CHANGESET_MANIFEST"
+  }
+}
