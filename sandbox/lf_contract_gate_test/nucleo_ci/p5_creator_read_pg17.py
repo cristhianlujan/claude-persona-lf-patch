@@ -28,7 +28,20 @@ def verify(root, query, migration, cmd):
         raise RuntimeError("P5C_READ_EXPECTED_FAILED_QUALIFICATION " + denied.stderr[:600])
     if query(revision) != previous:
         raise RuntimeError("P5C_READ_ROLLBACK_CHANGED_REVISION")
+    guard = """SELECT jsonb_build_object('separated',private.fn_governance_role_separation_v7_valid(),
+      'owner',pg_get_userbyid(p.proowner),'definition',pg_get_functiondef(p.oid),'acl',p.proacl,
+      'registry_owner',(SELECT relowner FROM pg_class WHERE oid='private.lf_typed_evidence_schema_registry_v3'::regclass),
+      'registry_acl',(SELECT relacl FROM pg_class WHERE oid='private.lf_typed_evidence_schema_registry_v3'::regclass))
+      FROM pg_proc p WHERE p.oid='private.fn_lf_typed_evidence_payload_valid_v3(text,jsonb)'::regprocedure;"""
+    before_guard = json.loads(query(guard))
     query(migration.read_text())
+    if before_guard != json.loads(query(guard)) or not before_guard["separated"]:
+        raise RuntimeError("P5C_READ_GOVERNANCE_DRIFT")
+    legacy = query("""SELECT bool_and(private.lf_g05_evidence_valid_v4(schema_version,'{}') IS NOT DISTINCT FROM
+      private.fn_lf_typed_evidence_payload_valid_v3(schema_version,'{}'))
+      FROM private.lf_typed_evidence_schema_registry_v3 WHERE schema_version NOT LIKE 'LF_P5_CREATOR_%';""")
+    if legacy.strip() not in ("t", ""):
+        raise RuntimeError("P5C_READ_LEGACY_VALIDATOR_DRIFT")
     if query(revision) == previous:
         raise RuntimeError("P5C_READ_MISSING_SUCCESSOR")
     opener = query("""SELECT (c.allowed#>>'{lifecycle,events,0,producer_definition_sha256}'=
@@ -44,6 +57,10 @@ def verify(root, query, migration, cmd):
       AND status='CANDIDATO_READ_ONLY' AND contract_sha='81f3e12a4367e6681dc060a1b836a5f1a29b09dc78f9b39278459885c3213ac2';""")
     if preserved.strip() != "1":
         raise RuntimeError("P5C_READ_PRIOR_CANDIDATE_CHANGED")
+    if query("""SELECT count(*) FROM private.lf_typed_evidence_schema_registry_v3
+       WHERE schema_version IN ('LF_P5_CREATOR_SOURCE_V1','LF_P5_CREATOR_MATRIX_V1')
+       AND validator_version='v4.p5c.1' AND active;""").strip() != "2":
+        raise RuntimeError("P5C_READ_MISSING_SCHEMA")
     # Restore the clone's common recorder and exercise the real leased producer.
     query(original_core)
     # The original P5b fixture binds the rule to P4/E1. Publish the
