@@ -1,0 +1,57 @@
+{
+  "status": "CANDIDATE_NO_EFFECT",
+  "scope": "SALY premium comparison of the two recommended finalists, no strategic selection",
+  "prior_completed_lot": {
+    "execution": "EXEC-NATIVE-49199120119",
+    "pr": 5923,
+    "receipt": "5ba120aa48cb72b43eba5d7b6e42307598afa58f012ca42d1bd860b0ac1d8a5b"
+  },
+  "variants": [
+    "B3",
+    "A+C"
+  ],
+  "treatments": [
+    "light",
+    "dark"
+  ],
+  "same_message": true,
+  "same_clean_conceptual_photo": true,
+  "official_logo": "original principal PNG, crop of transparent padding only; white backing on dark",
+  "qa": {
+    "pieces": 4,
+    "contrast_checks": 16,
+    "contrast_pass": 16,
+    "viewports_no_copy_or_page_overflow": [
+      320,
+      390,
+      768,
+      1024,
+      1440,
+      1560
+    ],
+    "filter_transitions": 6,
+    "js_errors": 0,
+    "limits": "Static text/background pairs and scaled creative preview, no WCAG certification or user recognition test; same-session non-independent assessment."
+  },
+  "observations": {
+    "B3": "Modular aperture, restrained accent, strong editorial clarity; risk of generic corporate style.",
+    "AC": "Curved aperture and lime accent produce stronger visual signature; dark version gives controlled contrast, light version still strong lime area; competitor similarity risk remains."
+  },
+  "recommendation": "B3 as cautious editorial option, A+C if stronger distinctive commercial identity prioritized; preserve both and do not interpret default radio value or generic continuation as owner selection. Strategic choice is indispensable before final identity consolidation.",
+  "artifacts": [
+    {
+      "name": "SALY_Finalistas_Premium_v0.1.html",
+      "sha256": "d78f045ab5960288d264c22ff9ec602639ede826ed295ac2cc89367d0bc68675"
+    },
+    {
+      "name": "SALY_Finalistas_Premium_v0.1_preview.png",
+      "sha256": "cf5d4b6b633fd4cd8b7a16969adcb8c9dc92fd16b4971198361037853b0dd1a9"
+    },
+    {
+      "name": "SALY_Finalistas_Premium_QA_v0.1.json",
+      "sha256": "51d90b125e2350d536ba1cf861fa81525c2a662c1987d8a7affd805b4563a005"
+    }
+  ],
+  "drive_hashes_verified": 3,
+  "effect_authority": false
+}

@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-premium-finalists-sandbox",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/saly_premium_finalists_candidate.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-premium-finalists-sandbox.json": "CHANGESET_MANIFEST"
+  }
+}
