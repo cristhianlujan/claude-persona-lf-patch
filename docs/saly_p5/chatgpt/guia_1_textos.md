@@ -227,6 +227,12 @@ Define qué comunicar, no cómo maquetar. La situación, la idea y los textos ya
 
 **Deja resuelto:** público, idea central, orden de los textos, señal de éxito y límites que no se cruzan.
 
-Conserva por separado el conflicto original, la intención, el tono y el recurso elegido. Traza cada obligación a su fuente y define qué indicio la demostraría y qué lectura alternativa la refutaría. Una solución genérica no acredita el conflicto. Exige humor solo si lo pide la fuente o la idea elegida lo adopta.
+Separa conflicto, intención, tono y recurso. Define prueba y refutación. Una solución genérica no acredita el conflicto. Exige humor si lo establece la fuente o la idea elegida.
+
+## Tono heredado de campaña
+
+En la etapa 1 conserva el pedido literal. Registra en el plano situation_id y campaign. Para publicidad de mercado sin campaña expresa usa default. Si hay campaña expresa conserva su código. No asumas mercado en comunicaciones internas ni contractuales. Ante ambigüedad de alcance bloquea. Añade al tono del brief cada expected de la campaña que incluya el ID elegido en situations. Cita como origen campaña/<id> de la regla y deja quote en null para lo heredado. Sin coincidencia conserva el tono de la ficha y del pedido. Resuelve conflictos antes de seguir.
+
+Reglas del brief: {"campaigns": {"ADQUISICION_B2B": {}, "APRENDIZAJE": {}, "FIDELIZACION": {}, "INTRIGA_INTERNA": {}, "LANZAMIENTO": {}, "POSICIONAMIENTO": {"complicidad": {"expected": "Humor situacional visible sin titular. Busca identificación y sonrisa con un giro específico del imprevisto. Tono cercano, ingenioso y espontáneo. Evita burlas y no trivialices la dificultad económica.", "id": "complicidad", "kind": "MOMENTO", "modo": "juicio", "moment": "POSICIONAMIENTO", "situations": ["SIT-TAXI", "SIT-GAS", "SIT-COMBI", "SIT-LLAMADA"], "vista": "foto"}}, "USO": {}}, "default": "POSICIONAMIENTO", "situations": ["SIT-TAXI", "SIT-GAS", "SIT-COMBI", "SIT-MEDICINA", "SIT-LLAMADA", "TRV-DIA20", "TRV-SINCOLCHON", "TRV-MALABARES", "TRV-YATRABAJE"]}
 
 Sigue con la parte 2: `docs/saly_p5/chatgpt/guia_2_arte.md`.

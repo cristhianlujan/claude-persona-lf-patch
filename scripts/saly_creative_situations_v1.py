@@ -259,6 +259,30 @@ def _stems(text):
     return {w[:5] for w in re.findall(r"[a-zñ]+", _norm(text)) if len(w) >= 4 and w not in _STOP}
 
 
+def campaign_requirements(bank, situation_id, moment=None, internal=False):
+    """Resolve the editorial policy of the bank sealed with this run."""
+    policy = bank["campaign_brief"]
+    row = _by_id(bank)[situation_id]
+    if moment is None and not internal:
+        moment = policy["default_market_moment"]
+    selected = {}
+    for rule in policy["rules"]:
+        if (rule["moment"] == moment and row["kind"] == rule["kind"]
+                and not row.get("sensitive", False)):
+            _require(rule["id"] not in selected and rule["expected"].strip(), "SIT_POLICY_RULE")
+            selected[rule["id"]] = rule
+    return selected
+
+
+def campaign_brief(response, bank, moment=None, internal=False):
+    chosen = deepcopy_row(response)
+    rules = campaign_requirements(bank, chosen["situation_id"], moment, internal)
+    if rules:
+        tone = chosen["brief"]["tono"]
+        tone["value"] = " ".join([tone["value"]] + [r["expected"] for r in rules.values()])
+    return chosen
+
+
 def situation_packet(copy_request, bank, seal):
     p = copy_request["payload"]
     return seal({"schema": SITUATION_REQUEST, "role": SITUATION_ROLE, "instruction": SITUATION_FIRST,

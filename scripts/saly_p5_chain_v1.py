@@ -315,7 +315,9 @@ def replay(state):
             require(not a and not state["attempts"] and not state.get("copy_history"), "P5_SITUATION_FIRST")
             return {"stage": "SITUATION", "request": sp}
         accept_situation(sp, state["situation_response"], sit_bank, seal)
-        chosen = state["situation_response"]
+        from saly_creative_situations_v1 import campaign_brief
+        chosen = campaign_brief(state["situation_response"], sit_bank, state.get("moment"),
+                                bool(state.get("client_code")))
         if chosen["question"] is not None:
             require(not a and not state["attempts"], "P5_SITUATION_FIRST")
             return {"stage": "NEEDS_ANSWER", "question": chosen["question"]}
@@ -751,5 +753,4 @@ def answer(state, response):
     state.clear()
     state.update(trial)
     return nxt
-
 

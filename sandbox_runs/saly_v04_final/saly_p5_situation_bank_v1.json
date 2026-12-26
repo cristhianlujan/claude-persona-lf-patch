@@ -4,6 +4,19 @@
   "validated_by_owner": "2026-12-19",
   "effect_authority": false,
   "product_principle": "El adelanto de sueldo es la billetera de emergencia para imprevistos del día a día que no estaban planificados: pasan de la noche a la mañana, son un monto chico y hay que resolverlos ya. Nunca se muestra para gastos planificados ni para pagar cuotas, deudas u otro préstamo.",
+  "campaign_brief": {
+    "default_market_moment": "POSICIONAMIENTO",
+    "rules": [
+      {
+        "id": "complicidad",
+        "moment": "POSICIONAMIENTO",
+        "kind": "MOMENTO",
+        "vista": "foto",
+        "modo": "juicio",
+        "expected": "Humor situacional visible sin titular. Busca identificación y sonrisa con un giro específico del imprevisto. Tono cercano, ingenioso y espontáneo. Evita burlas y no trivialices la dificultad económica."
+      }
+    ]
+  },
   "quality_scale": [
     {"level": 1, "code": "SITUACION_CONCRETA", "meaning": "Situación cotidiana concreta: la persona se ve reflejada sin pensar."},
     {"level": 2, "code": "SITUACION_TRANSVERSAL", "meaning": "Situación genérica que sirve para todos; obliga a pensar un segundo, pero es útil."},
@@ -20,7 +33,7 @@
     {"id": "SIT-COMBI", "kind": "MOMENTO", "name": "El pasaje de la combi",
      "moment": "No le alcanza para el pasaje de ida o de vuelta.",
      "today": "Busca plata en ese momento.", "source": "Entrevista de campo del dueño."},
-    {"id": "SIT-MEDICINA", "kind": "MOMENTO", "name": "La medicina de hoy",
+    {"id": "SIT-MEDICINA", "sensitive": true, "kind": "MOMENTO", "name": "La medicina de hoy",
      "moment": "Alguien de la casa se enferma y hay que comprar la medicina hoy.",
      "today": "Usa lo poco que tiene o pide a un familiar.", "source": "Kantar Worldpanel 2025: 51% de hogares compró medicinas el último mes; IPE 2023."},
     {"id": "SIT-LLAMADA", "kind": "MOMENTO", "name": "La llamada al familiar",
