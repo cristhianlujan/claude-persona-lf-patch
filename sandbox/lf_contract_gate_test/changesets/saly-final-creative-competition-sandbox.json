@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-final-creative-competition-sandbox",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/saly_final_creative_competition_candidate.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-final-creative-competition-sandbox.json": "CHANGESET_MANIFEST"
+  }
+}
