@@ -38,6 +38,12 @@ def verify(root, query, migration, cmd):
       'registry_acl',(SELECT relacl FROM pg_class WHERE oid='private.lf_typed_evidence_schema_registry_v3'::regclass))
       FROM pg_proc p WHERE p.oid='private.fn_lf_typed_evidence_payload_valid_v3(text,jsonb)'::regprocedure;"""
     before_guard = json.loads(query(guard))
+    writer = json.loads(query("""SELECT jsonb_build_object('separated',private.fn_governance_role_separation_v7_valid(),
+      'member',pg_has_role(current_user,'lf_governance_owner_v3','MEMBER'),
+      'writer',has_table_privilege(current_user,'private.lf_typed_evidence_schema_registry_v3','INSERT'),
+      'prior',(SELECT count(*) FROM private.lf_component_activations_v1 WHERE component_type='VALIDATOR' AND component_code='live_evidence_valid'));"""))
+    if writer != {"separated":True,"member":True,"writer":True,"prior":0}:
+        raise RuntimeError("P5C_READ_WRITER_FIXTURE " + json.dumps(writer))
     prior_activation = """INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,status)
        VALUES('fixture-prior-g05','P4_FIXTURE','CAPABILITY','live_evidence_valid','IN_PROGRESS');
        INSERT INTO private.lf_component_activations_v1(component_type,component_code,consumer_scope,revision_sha256,qualification_id,promotion_execution_id)
