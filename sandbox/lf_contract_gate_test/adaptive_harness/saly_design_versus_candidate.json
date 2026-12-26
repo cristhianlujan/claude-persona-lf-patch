@@ -1,0 +1,60 @@
+{
+  "status": "CANDIDATE_NO_EFFECT",
+  "scope": "SALY Brandbook construction; evaluate comparison and critical recomposition, no selection or promotion",
+  "source_parent": "Existing functional execution remains blocked; sandbox is separate",
+  "variants": [
+    "A",
+    "B3",
+    "C",
+    "A+C"
+  ],
+  "applications": [
+    "public_home",
+    "conceptual_app",
+    "flyer"
+  ],
+  "same_brief": true,
+  "same_conceptual_photo": true,
+  "official_logo_preserved": true,
+  "observations": {
+    "A": "strong contrast, diagonal lime gesture, more intense app; resemblance risk to other disruptive green fintechs",
+    "B3": "mineral green and solid app card, less saturated, differentiated from bright rejected B",
+    "C": "light mint and arch composition; accessible title accent corrected from #008200 to #006B00; green action preserved",
+    "AC": "dark commercial home, expressive flyer, neutral app; flexibility but brand-recognition coherence risk"
+  },
+  "qa": {
+    "pieces": 12,
+    "contrast_checked": 108,
+    "contrast_pass": 108,
+    "viewport_no_document_overflow": [
+      320,
+      390,
+      768,
+      1024,
+      1440
+    ],
+    "conceptual_dialog_open_close": 12,
+    "js_errors": 0,
+    "limits": "Nearest solid ancestor computed text contrast, no user tests, no WCAG certification or independent judge."
+  },
+  "artifacts": [
+    {
+      "name": "SALY_Versus_AB3C_AC_v0.1.html",
+      "sha256": "2dbcc7dd9cb1314abc34b9b7df1f3a7262f67d3ccf8b44fdc74bc311f39301e2"
+    },
+    {
+      "name": "SALY_Versus_AB3C_AC_v0.1_preview.png",
+      "sha256": "935f561ca7628a9e09b46d63cfc143bd711c960ec1e8918ab8d7cba8d18a8a9f"
+    },
+    {
+      "name": "SALY_Versus_QA_v0.1.json",
+      "sha256": "e0c84d1e7c5f0f9b3c8e986b86fb64aa1257690585dbaf396bc60042f3611aab"
+    },
+    {
+      "name": "SALY_Versus_paletas_v0.1.json",
+      "sha256": "5d81c9523ad039694401751c7a105b976484424bde9ec5cc18000914c8a6ce80"
+    }
+  ],
+  "next": "critical evaluation and recommendation without selecting for owner; remaining brand identity decision reserved to owner",
+  "effect_authority": false
+}
