@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS public.lf_profile_skill_selection_receipt_v1(skill_ru
   if (agent) {
     const p5=await read(entries.find(n=>n.endsWith('_lf_harness_agent_component_v1.sql')));
     await db.exec(cut(p5,'ALTER TABLE public.lf_qualification_receipts DROP CONSTRAINT','INSERT INTO plataforma.nucleo_errores('));
-    await db.exec(cut(p5,'CREATE FUNCTION private.lf_agent_report_add_v1(','-- Read only: existing owner pin'));
+    await db.exec("CREATE TABLE IF NOT EXISTS plataforma.nucleo_errores(codigo text PRIMARY KEY,puerta text,significado text,accion text)");
+    await db.exec(cut(p5,'INSERT INTO plataforma.nucleo_errores(','-- Read only: existing owner pin'));
   }
   let qualified=0;
   const facts=[...FACTS];
