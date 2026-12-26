@@ -1,0 +1,8 @@
+{
+  "solution_ref": "lf-profile-context-lf-home-document-source",
+  "paths": {
+    "supabase/migrations/20261226201500_lf_profile_context_lf_home_document_source_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-context-lf-home-document-source.json": "CHANGESET_MANIFEST"
+  }
+}
