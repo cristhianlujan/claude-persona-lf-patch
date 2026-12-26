@@ -30,6 +30,8 @@ def verify(root, query, migration):
               "step_result":"STEP_CLEAN_PASS","blocking_codes":[]}
     def check(name, ok, value):
         report.check(name, bool(ok), "P5C_READ_"+name.upper(), {"action":"Reconcile the specific step and replay the clone.", "detail":value})
+        if not ok:
+            print("P5C_READ_FAILURE "+json.dumps({"case":name,"value":value}),flush=True)
         report.raise_if_failed()
     def state():
         return json.loads(query("""SELECT coalesce(jsonb_agg(jsonb_build_object('id',dispatch_id,'step',cursor_step,'status',status)
@@ -52,6 +54,13 @@ def verify(root, query, migration):
         check("offer_"+step,len(queue)==i+1 and queue[-1]["step"]==step and queue[-1]["status"]=="QUEUED",queue)
         claim = json.loads(query("SELECT public.lf_harness_agent_claim_v1(:'eid','fixture:p5b','fixture:owner',private.p5b_caller(:'run'));",
                                  eid=eid,run=str(9401+i*2)))
+        if claim.get("outcome")!="CLAIMED":
+            diagnostic = query("""SELECT jsonb_build_object('context',public.lf_execution_stage_context_v1(:'eid',:'step','PRODUCE'),
+              'plan',private.lf_d06_validation_plan_v1(:'eid',:'step','PRODUCE'),
+              'schema',private.lf_p5_creator_read_schema_v1(:'eid',:'step','operational-event/v2'),
+              'projection',private.lf_p5_projection_v1(:'eid',:'step','{}'),
+              'continuity',public.lf_execution_continuation_decide_v1(:'eid'));""",eid=eid,step=step)
+            print("P5C_READ_DIAGNOSTIC "+diagnostic.strip(),flush=True)
         check("claim_"+step,claim.get("outcome")=="CLAIMED" and claim["packet"]["binding"]["dispatch_id"]==queue[-1]["id"]
               and claim["packet"]["contract"]["evidence_schema_version"]==schema,claim)
         rejected = submit(claim,wrong,str(9402+i*2))
