@@ -1,0 +1,7 @@
+{
+  "solution_ref": "saly-geometry-reconstruction-v05",
+  "paths": {
+    "sandbox/lf_contract_gate_test/adaptive_harness/saly_geometry_reconstruction_candidate.json": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/saly-geometry-reconstruction-v05.json": "CHANGESET_MANIFEST"
+  }
+}

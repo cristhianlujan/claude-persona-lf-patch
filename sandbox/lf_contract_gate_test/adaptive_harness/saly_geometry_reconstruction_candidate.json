@@ -1,0 +1,37 @@
+{
+  "status": "CANDIDATE_NO_EFFECT",
+  "scope": "Isolated reconstruction of missing visual matrix, no official identity selection or production effect",
+  "source": "Previous closed master-pieces evaluation and recovered historical visual grammar",
+  "applications": 18,
+  "channels": 9,
+  "viewports": [
+    1440,
+    1024,
+    768,
+    390
+  ],
+  "geometry_zone_checks": 72,
+  "geometry_zone_pass": 72,
+  "geometry_text_crossings": 0,
+  "geometry_photo_crossings": 0,
+  "photo_text_crossings": 0,
+  "text_outside": 0,
+  "document_overflow": 0,
+  "js_errors": 0,
+  "photo_uses_per_viewport": 8,
+  "photo_contain": true,
+  "blind_logo_or_text": 0,
+  "flat_text_contrast_min": 4.556,
+  "artifact_hashes": {
+    "html": "e3fc9065cd40373b059b1442e5c3f7cc9920da28d33b8403645207e655b2befd",
+    "preview": "315747e6399e64e9b54a405d2e73bcbc866576958898861dc44352a2c839eb47",
+    "qa": "690f9995d139a9b3cf9d323ec2e15f26cddefbf11da3a740b70f6af84b4576bb",
+    "manifest": "b0f0cc5eb803efc2e79ffc9e647595606b4a0146daf2059235b28106ff280770"
+  },
+  "private_drive_hash_readback_matches": 2,
+  "first_pass_defect": "B3 story geometry/photo zone crossed at four widths. Narrowed region and reran: zero crossings.",
+  "review": "Desktop renders inspected in same session; both geometries reproducible, B3 generic, AC closer to brand smile. REVISE aesthetic integration; recognition, physical proof, independent judgment and functional UI not established.",
+  "source_limitations": "Original interrupted 18-applications file not recovered. New matrix is reconstructed. Original photo and masters hashes match; AC historical curve, B3 reinterpretation. Prior logo derivative reused, not new original logo attestation.",
+  "effect_authority": false,
+  "production_write": false
+}
