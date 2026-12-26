@@ -1614,18 +1614,24 @@ INSERT INTO public.lf_operation_contracts(operation_code,contract_code,contract_
  FROM public.lf_operation_contracts WHERE operation_code='CREACION_PERFIL_LF'
  AND contract_code='CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.1';
 INSERT INTO public.lf_operation_steps(operation_code,step_order,step_id,required,evidence_required,source_path,execution_order)
- VALUES('CREACION_PERFIL_LF',2,'operational_source',true,'G05','fixture',2),
-       ('CREACION_PERFIL_LF',3,'repo_matrix_read',true,'G05','fixture',3);
+ VALUES('CREACION_PERFIL_LF',2,'operational_source',true,'G05','fixture',20),
+       ('CREACION_PERFIL_LF',7,'creator_asset',true,'act0045_checked','fixture',30),
+       ('CREACION_PERFIL_LF',3,'repo_matrix_read',true,'G05','fixture',40),
+       ('CREACION_PERFIL_LF',4,'contract_read',true,'contract_read','fixture',50);
 INSERT INTO public.lf_operation_step_contracts(operation_code,step_id,step_order,execution_order,contract_code,purpose,
  blocking_code,mini_judge_code,output_payload,required_evidence_keys)
  VALUES
- ('CREACION_PERFIL_LF','operational_source',2,2,'CONTRACT_CREACION_PERFIL_LF_OPERATIONAL_SOURCE_V1','Leer fuente operativa vigente en Supabase y confirmar que la operación puede continuar con activo vigente.','FIXTURE_BLOCK','P5B_JUDGE','["source_read","step_result","blocking_codes","next_gate"]','["source_read","step_result","blocking_codes"]'),
- ('CREACION_PERFIL_LF','repo_matrix_read',3,3,'CONTRACT_CREACION_PERFIL_LF_REPO_MATRIX_READ_V1','Resolver matriz/repositorios autorizados para el tipo de artefacto sin hardcodear destino en instrucciones.','FIXTURE_BLOCK','P5B_JUDGE','["matriz_repos_lf_yaml_read","step_result","blocking_codes","next_gate"]','["matriz_repos_lf_yaml_read","step_result","blocking_codes"]');
+ ('CREACION_PERFIL_LF','operational_source',2,20,'CONTRACT_CREACION_PERFIL_LF_OPERATIONAL_SOURCE_V1','Leer fuente operativa vigente en Supabase y confirmar que la operación puede continuar con activo vigente.','FIXTURE_BLOCK','P5B_JUDGE','["source_read","step_result","blocking_codes","next_gate"]','["source_read","step_result","blocking_codes"]'),
+ ('CREACION_PERFIL_LF','creator_asset',7,30,'CONTRACT_CREACION_PERFIL_LF_CREATOR_ASSET_V1','Verificar ACT-0045.','FIXTURE_BLOCK','P5B_JUDGE','["act0045_checked","step_result","blocking_codes","next_gate"]','["act0045_checked","step_result","blocking_codes"]'),
+ ('CREACION_PERFIL_LF','contract_read',4,50,'CONTRACT_CREACION_PERFIL_LF_CONTRACT_READ_V1','Límite del piloto.','FIXTURE_BLOCK','P5B_JUDGE','["contract_read","step_result","blocking_codes"]','["contract_read","step_result","blocking_codes"]'),
+ ('CREACION_PERFIL_LF','repo_matrix_read',3,40,'CONTRACT_CREACION_PERFIL_LF_REPO_MATRIX_READ_V1','Resolver matriz/repositorios autorizados para el tipo de artefacto sin hardcodear destino en instrucciones.','FIXTURE_BLOCK','P5B_JUDGE','["matriz_repos_lf_yaml_read","step_result","blocking_codes","next_gate"]','["matriz_repos_lf_yaml_read","step_result","blocking_codes"]');
 INSERT INTO public.lf_operation_judges(operation_code,judge_code,judge_path,pass_if,fail_if,result_values,status)
  VALUES('CREACION_PERFIL_LF','P5B_JUDGE','fixture','{"pass_condition_met":true,"step_contract_present":true,"generic_payload_rejected":true,"required_evidence_keys_present":true}','{"scope_bypass":true,"generic_payload":true,"step_contract_missing":true,"required_evidence_missing":true,"invented_source_or_destination":true}','["STEP_CLEAN_PASS","STEP_BLOCKED","RETURN_TO_ROUTER"]','ACTIVE_ENFORCEMENT');
 INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_order,step_id,judge_code,clean_result_value,
  blocked_result_value,return_result_value,status)
  VALUES('CREACION_PERFIL_LF',2,'operational_source','P5B_JUDGE','STEP_CLEAN_PASS','STEP_BLOCKED','RETURN_TO_ROUTER','ACTIVE_ENFORCEMENT'),
+       ('CREACION_PERFIL_LF',7,'creator_asset','P5B_JUDGE','STEP_CLEAN_PASS','STEP_BLOCKED','RETURN_TO_ROUTER','ACTIVE_ENFORCEMENT'),
+       ('CREACION_PERFIL_LF',4,'contract_read','P5B_JUDGE','STEP_CLEAN_PASS','STEP_BLOCKED','RETURN_TO_ROUTER','ACTIVE_ENFORCEMENT'),
        ('CREACION_PERFIL_LF',3,'repo_matrix_read','P5B_JUDGE','STEP_CLEAN_PASS','STEP_BLOCKED','RETURN_TO_ROUTER','ACTIVE_ENFORCEMENT');
 ALTER TABLE public.lf_operation_step_judge_bindings ADD COLUMN IF NOT EXISTS required_evidence_keys jsonb;
 UPDATE public.lf_operation_step_judge_bindings b SET required_evidence_keys=c.required_evidence_keys
@@ -1635,6 +1641,8 @@ UPDATE public.lf_operation_step_contracts SET pass_condition='{"must_have_eviden
  WHERE operation_code='CREACION_PERFIL_LF' AND step_id='repo_matrix_read';
 UPDATE public.lf_operation_step_contracts SET pass_condition='{"must_have_evidence":"source_read","must_not_be_generic":true,"must_match_step_purpose":true,"required_if_step_required":true}'
  WHERE operation_code='CREACION_PERFIL_LF' AND step_id='operational_source';
+UPDATE public.lf_operation_step_contracts SET pass_condition='{"must_have_evidence":"act0045_checked","must_not_be_generic":true,"must_match_step_purpose":true,"required_if_step_required":true}'
+ WHERE operation_code='CREACION_PERFIL_LF' AND step_id='creator_asset';
 INSERT INTO private.lf_harness_execution_status_map_v1 VALUES('CREACION_PERFIL_LF','IN_PROGRESS','ACTIVE') ON CONFLICT DO NOTHING;
 -- Reuse the isolated PG17 schema. Its registry fixture can be narrower
 -- than the production catalog. Only the disposable clone is extended.

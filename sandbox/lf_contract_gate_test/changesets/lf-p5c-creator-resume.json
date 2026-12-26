@@ -1,0 +1,13 @@
+{
+  "solution_ref": "lf-p5c-creator-resume",
+  "paths": {
+    "services/lf_p5c_creator_read/worker.mjs": "SERVICE_RUNTIME",
+    "sandbox/lf_contract_gate_test/nucleo_ci/p5c_worker.test.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/p5_creator_read_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/p5_creator_read_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "docs/harness/PLAN_MAESTRO.md": "RUNTIME_TESTING",
+    "docs/harness/consumo/carril_harness.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-p5c-creator-resume.json": "CHANGESET_MANIFEST"
+  }
+}

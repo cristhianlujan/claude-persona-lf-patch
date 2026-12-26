@@ -711,7 +711,8 @@ def replay_paths(relevant):
             paths[source.name] = source
     # P5a is published: qualify its replay as the predecessor of the wait-age candidate.
     receiver_replay = any(path.endswith(("_lf_harness_p5_creator_read_evidence_v1.sql", "_lf_harness_p5_creator_admission_v1.sql", "_lf_harness_agent_receiver_v1.sql", "/p5_receiver_pg17.py", "/p5_receiver_pg17.sql", "/p5_predecessor_pg17.sql")) for path in relevant)
-    if any(path.endswith("_lf_harness_p5_creator_agent_v1.sql") for path in relevant):
+    if any(path.endswith(("_lf_harness_p5_creator_agent_v1.sql", "/p5_creator_read_pg17.py",
+                           "/p5_creator_read_pg17.sql")) for path in relevant):
         source, = MIG.glob("*_lf_harness_p5_creator_read_evidence_v1.sql")
         paths[source.name] = source
         receiver_replay = True
@@ -1049,6 +1050,8 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         print("NUCLEO_CI_NOT_APPLICABLE")
         return
     print("NUCLEO_CI_APPLICABLE " + ",".join(relevant), flush=True)
+    if any(path.endswith("/p5c_worker.test.mjs") for path in relevant):
+        print(run_cmd(["node", "--test", str(HERE / "p5c_worker.test.mjs")]).stdout, flush=True)
     name = "lf-nucleo-ci-" + uuid.uuid4().hex
     try:
         # No host port, no external network, no production URL or credentials.
