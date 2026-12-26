@@ -42,6 +42,7 @@ FIRST = "20261120215000_lf_nucleo_familias_v1.sql"
 ISOLATED_CASES = {
     "_lf_profile_selector_admission_from_data_v1.sql": ("profile_selector_admission_pg17.py", "PROFILE_SELECTOR_ADMISSION_PG17"),
     "_lf_open_retires_idle_same_target_v1.sql": ("open_retires_idle_pg17.py", "OPEN_RETIRES_IDLE_PG17"),
+    "_lf_profile_admitted_evidence_readback_v1.sql": ("profile_admitted_evidence_pg17.py", "PROFILE_ADMITTED_EVIDENCE_PG17"),
 }
 
 # lf_ops comparte motor con saly: solo pueden cambiar las piezas del control, apagado allí. plataforma, ninguna.
