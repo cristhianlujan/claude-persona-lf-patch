@@ -75,34 +75,64 @@ Si la falla es del texto, vuelve a la etapa 3; si es del plano, a la etapa 9. Lo
 
 ## Puerta antes de generar
 
-Generar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y responde sí o no a cada punto, con la medida o la frase que lo prueba:
+En 10–11 contrasta lectura, rúbrica, plano y criterios. Usa las preguntas de revisión posteriores como fuente según corresponda. No fijes cantidad ni valores por ejemplo. Separa pruebas del plano y del archivo final.
 
-- Carga: ¿la pieza suma como máximo 30 palabras, la condición 12 (8 en Instagram o Facebook) y hay como máximo 5 textos? Cuenta y escribe los números. Una cifra en otro tamaño cuenta como otro texto.
-- Un solo dominante: ¿ningún otro texto pasa del 55 % del tamaño del titular? Escribe los tamaños.
-- Logo: ¿ocupa como máximo el 15 % del ancho? Escribe la medida.
-- Lienzo: ¿los textos y el botón suman como máximo el 35 % del área? Escribe qué parte ocupan la escena, los textos y el espacio libre, y cómo se reparten arriba, al centro y abajo.
-- Distribución: ¿sale de una de las opciones de la etapa 8 y se distingue de las últimas piezas en al menos tres rasgos? Nómbralos.
-- Márgenes: ¿todo texto, botón y logo queda al menos a 43 px de cada borde?
-- Celular: ¿el titular mide al menos 70 px y ningún texto baja de 28 px? ¿Cada texto cabe en su caja? Estima el ancho como medio tamaño de letra por carácter.
-- Color: ¿solo el botón y el logo llevan verde fuerte, sin ropa ni objetos grandes en verde o coral?
-- Botón: ¿queda libre, sin tocar a la persona ni los objetos de la escena?
-- Historia: ¿alguien que no conoce SALY entiende cómo se resolvió el problema al ver la escena y el titular juntos? Lee cada frase del titular mirando la foto: si dice que algo sigue pasando y la foto muestra que ya pasó, se contradicen. Cambia el momento de la foto o vuelve a la etapa 2.
-- Idea: ¿la foto conserva la verdad humana y el tono de la idea elegida en la etapa 2? Si el titular pregunta o deja algo abierto, ¿qué objeto o gesto de la foto lo responde, y es el foco?
-- Columnas: ¿la pieza se lee como una sola imagen, y no como una columna de foto junto a una de textos? Di qué une el foco con el texto.
-- Vacío: ¿cuánto mide la mayor zona sin foco, textos ni logo, y para qué sirve? Si no ayuda a leer ni a mirar, la respuesta es no.
-- Cortes: escribe el titular línea por línea, como cabe en su caja. ¿Ninguna frase deja una palabra corta sola?
-- Acción: ¿el botón pide algo que el trabajador puede hacer hoy, y dice dónde?
-- Borde: ¿titular, apoyo, botón y condición comparten el mismo borde, con 8 px de tolerancia? Escribe la coordenada de cada uno.
-- Espacios: escribe los píxeles entre titular y apoyo, y entre apoyo y botón. ¿El primero es menor o igual, y ninguno baja de 24?
-- ¿El titular, el cuerpo o la acción va sobre la escena o a su lado (al menos la mitad de su caja)?
-- ¿Al menos un elemento entre logo, textos y botón sale del eje central?
-- ¿El logo tiene libre alrededor al menos un cuarto de su alto?
-- ¿La escena muestra lo que prometió `image_adds`, algo que el titular no dice?
-- ¿El texto sobre la foto se apoya en una zona tranquila de la escena, sin franja blanca ni desvanecido a blanco?
-- ¿La cabeza y las manos de la persona quedan completas dentro del encuadre?
-- Señal: tapa los textos. ¿Qué se ve en la escena que muestra que lo que faltaba volvió? Sin esa señal, alguien puede preguntar para qué necesita el producto.
+Comprueba en ambos sentidos que cada requisito y decisión vigente tenga cobertura y cada criterio tenga fuente. Bloquea ante omisiones, contradicciones, criterios incompletos o pruebas obligatorias inviables. Resuelve en la etapa de origen. Verifica coordenadas, cortes de línea, proporciones y límites vigentes con medidas. Exige coherencia temporal entre titular y escena. Si falta algo, vuelve a revisar el plano hasta tres veces y detente si persiste.
 
-Con un solo no, vuelve a la etapa 9. Si después de tres planos sigue habiendo un no, detente: no generes la imagen y di en una línea qué punto no se pudo resolver.
+Antes del prompt congela la versión del checklist completo con el pedido y el plano. Comprueba que cada criterio llegue al prompt, al montaje o a la revisión correspondiente. Reutiliza la misma versión en todos los intentos. Cambiar la escena para cumplirla no permite rebajar exigencias. Si el usuario cambia el pedido, conserva la anterior y repite la cobertura y revisión de la nueva versión.
+
+En código, antes del prompt llama a `congelar` con requisitos (ID → booleano de obligatoriedad), criterios aplicables (origen contiene los ID, tolerancia nula si no procede) y plano. Guarda su retorno como version. Usa como montaje el retorno de `cerrar` para este intento. Tras montar, registra resultados por ID con version, intento, archivo obtenido con `huella`, estado y evidencia real. Ejecuta `entrega` inmediatamente antes de mostrar el archivo. Toda excepción bloquea. La función comprueba integridad, tú juzgas el contenido.
+
+```py
+import hashlib
+import json
+from pathlib import Path
+
+
+def huella(ruta):
+    return hashlib.sha256(Path(ruta).read_bytes()).hexdigest()
+
+
+def congelar(requisitos, criterios, plano):
+    if not all(type(v) is bool for v in requisitos.values()):
+        raise ValueError("Criticidad inválida")
+    ids = [c["id"] for c in criterios]
+    fuentes = {r for c in criterios for r in c["origen"]}
+    if not plano or not fuentes or fuentes != set(requisitos) or len(ids) != len(set(ids)):
+        raise ValueError("Cobertura incompleta o ID duplicado")
+    for c in criterios:
+        if not all(c[k] for k in ("id", "origen", "etapa", "requisito", "aplicabilidad",
+                                   "esperado", "metodo", "evidencia", "correccion")):
+            raise ValueError("Criterio incompleto")
+        if type(c["obligatorio"]) is not bool or "tolerancia" not in c:
+            raise ValueError("Falta criticidad o tolerancia")
+    obligatorios = {r for c in criterios if c["obligatorio"] for r in c["origen"]}
+    if not obligatorios or not {r for r in requisitos if requisitos[r]} <= obligatorios:
+        raise ValueError("Falta cobertura obligatoria")
+    return json.dumps([requisitos, criterios, plano], sort_keys=True)
+
+
+def entrega(version, intento, ruta, resultados, montaje):
+    criterios = json.loads(version)[1]
+    from PIL import Image
+    with Image.open(ruta) as imagen:
+        if imagen.format != "PNG" or imagen.size != (1080, 1350):
+            return "BLOCK"
+        imagen.verify()
+    archivo = huella(ruta)
+    if not archivo == montaje:
+        return "BLOCK"
+    if set(resultados) != {c["id"] for c in criterios}:
+        return "BLOCK"
+    for c in criterios:
+        dato = resultados[c["id"]]
+        if (dato.get("version") != version or dato.get("intento") != intento
+                or dato.get("archivo") != archivo or not dato.get("evidencia")
+                or dato.get("estado") not in ("PASS", "DEFECTO", "NO VERIFICADO")
+                or (c["obligatorio"] and dato["estado"] != "PASS")):
+            return "BLOCK"
+    return "PASS"
+```
 
 ## Prompt de imagen
 
@@ -125,12 +155,12 @@ Escribe un solo prompt en español a partir del plano aprobado, con:
 
 La imagen que sale del generador es un borrador sin logo. La pieza es el archivo `pieza.png` que devuelve el código de abajo, y sin ese archivo no hay entrega: no escribas el cierre, no digas que terminaste y no pongas el logo en verde.
 
-- Antes de cada generación escribe esta línea: «Lo que sale ahora es un borrador sin logo; enseguida le pongo el logo y lo reviso. Si me detengo ahí, escribe: sigue».
+- Mantén los borradores internos. No los adjuntes ni enlaces. Si la interfaz los previsualiza automáticamente, distingue esa vista de la entrega.
 - Usa tu generador de imágenes de esta conversación para la foto, los textos y el botón, en una sola imagen. No los dibujes con código.
 - Pide 4:5 y deja libre la zona del logo.
 - Apenas tengas la imagen, sin preguntar ni esperar a que te lo pidan, ejecuta en tu herramienta de código el bloque de abajo sobre ella: la lleva a 1080 × 1350 px y pone el logo oficial en su lugar. Copia los puntos tal cual, sin redondear ni resumir. Si el generador dibujó un logo en esa zona, es un defecto: genera de nuevo, no lo tapes.
-- Única excepción: si no tienes herramienta de código o no puedes abrir la imagen generada, dilo con esas palabras, adjunta al generador el archivo `assets/saly/logo_primary_transparent_asset9.png` y marca el logo como NO VERIFICADO.
-- Muestra `pieza.png` y revisa esa, no el borrador. Tienes hasta 3 imágenes por pieza: si la revisión encuentra un defecto, corrige y genera otra sin pedir permiso. No entregues como lista una imagen con defectos.
+- Si no puedes abrir o componer el archivo, bloquea la entrega e indica la causa.
+- Revisa `pieza.png` en privado. Tienes hasta 3 imágenes por pieza: si la revisión encuentra un defecto, corrige y genera otra sin pedir permiso. No entregues como lista una imagen con defectos.
 
 ```python
 TAMANO = (686, 430)
@@ -164,13 +194,16 @@ def cerrar(entrada, salida, caja):
     logo = logo.resize((caja[2], round(caja[2] * alto / ancho)), Image.LANCZOS)
     pieza.paste(logo, (caja[0], caja[1]), logo)
     pieza.save(salida)
+    from hashlib import sha256
+    with open(salida, "rb") as final:
+        return sha256(final.read()).hexdigest()
 
 # cerrar("generada.png", "pieza.png", [x, y, ancho])
 ```
 
 ## Revisión de la imagen
 
-Mira la imagen generada y responde cada pregunta con PASS, DEFECTO o NO VERIFICADO, la zona y lo que ves:
+Evalúa cada criterio congelado sobre el PNG compuesto. Registra por ID e intento PASS, DEFECTO o NO VERIFICADO, la zona y la evidencia observada. Estas preguntas orientan la selección previa:
 
 - ¿El peso visual de cada elemento corresponde a su importancia?
 - ¿La atención sigue el orden correcto para el objetivo?
@@ -208,7 +241,7 @@ Corrige tú, sin esperar a la persona: un cambio principal por intento, el defec
 
 ## Cierre
 
-Solo con `pieza.png` a la vista. Bajo ella escribe, en pocas líneas:
+Solo con `pieza.png` a la vista. Exige PASS con evidencia de este intento para cada obligación congelada. Un faltante, DEFECTO o NO VERIFICADO obligatorio bloquea. Reevalúa todo tras corregir. Agotados los intentos, informa pendientes sin adjuntar imágenes. Con PASS muestra y enlaza solo el mismo PNG revisado. Resume debajo:
 
 - Situación y titular elegidos.
 - Acción: qué pide, dónde se hace y si SALY ya se lanzó, según la ficha.
@@ -216,8 +249,8 @@ Solo con `pieza.png` a la vista. Bajo ella escribe, en pocas líneas:
 - Copy de la publicación, si es para Instagram o Facebook: la condición completa primero y luego los textos aprobados.
 - Distribución elegida y por qué, en una línea.
 - Qué corregiste en el plano antes de generar, cuántas imágenes generaste y qué cambió en cada una.
-- Logo: puesto con el código en esta misma entrega, puesto recién cuando la persona lo pidió, o NO VERIFICADO y por qué.
+- Logo aplicado y verificado en el archivo entregado.
 - Letra: busca con tu herramienta de código si tiene instalada la familia Inter y di sí o no; di también si la letra de la imagen es Inter o NO VERIFICADO.
 - Medidas: palabras, bloques, segundo texto frente al titular y ancho del logo.
 - Defectos, del más grave al más leve. El tamaño del lienzo va al final, como nota de entrega: no decide el veredicto.
-- «Prueba creativa: revisada por GPT, sin los controles del código».
+- «Prueba creativa: revisada por GPT, sin ejecutar la cadena P5 completa».

@@ -51,7 +51,10 @@ def cerrar(entrada, salida, caja):
         lapiz.polygon(xy, fill=(0, 0, 0, 0) if hueco else color)
     logo = logo.resize((caja[2], round(caja[2] * alto / ancho)), Image.LANCZOS)
     pieza.paste(logo, (caja[0], caja[1]), logo)
-    pieza.save(salida)'''
+    pieza.save(salida)
+    from hashlib import sha256
+    with open(salida, "rb") as final:
+        return sha256(final.read()).hexdigest()'''
 
 
 def logo_code():
@@ -212,6 +215,56 @@ def _rubric(p):
     return _bullets(rows.values())
 
 
+CHECKLIST_CODE = '''import hashlib
+import json
+from pathlib import Path
+
+
+def huella(ruta):
+    return hashlib.sha256(Path(ruta).read_bytes()).hexdigest()
+
+
+def congelar(requisitos, criterios, plano):
+    if not all(type(v) is bool for v in requisitos.values()):
+        raise ValueError("Criticidad inválida")
+    ids = [c["id"] for c in criterios]
+    fuentes = {r for c in criterios for r in c["origen"]}
+    if not plano or not fuentes or fuentes != set(requisitos) or len(ids) != len(set(ids)):
+        raise ValueError("Cobertura incompleta o ID duplicado")
+    for c in criterios:
+        if not all(c[k] for k in ("id", "origen", "etapa", "requisito", "aplicabilidad",
+                                   "esperado", "metodo", "evidencia", "correccion")):
+            raise ValueError("Criterio incompleto")
+        if type(c["obligatorio"]) is not bool or "tolerancia" not in c:
+            raise ValueError("Falta criticidad o tolerancia")
+    obligatorios = {r for c in criterios if c["obligatorio"] for r in c["origen"]}
+    if not obligatorios or not {r for r in requisitos if requisitos[r]} <= obligatorios:
+        raise ValueError("Falta cobertura obligatoria")
+    return json.dumps([requisitos, criterios, plano], sort_keys=True)
+
+
+def entrega(version, intento, ruta, resultados, montaje):
+    criterios = json.loads(version)[1]
+    from PIL import Image
+    with Image.open(ruta) as imagen:
+        if imagen.format != "PNG" or imagen.size != (1080, 1350):
+            return "BLOCK"
+        imagen.verify()
+    archivo = huella(ruta)
+    if not archivo == montaje:
+        return "BLOCK"
+    if set(resultados) != {c["id"] for c in criterios}:
+        return "BLOCK"
+    for c in criterios:
+        dato = resultados[c["id"]]
+        if (dato.get("version") != version or dato.get("intento") != intento
+                or dato.get("archivo") != archivo or not dato.get("evidencia")
+                or dato.get("estado") not in ("PASS", "DEFECTO", "NO VERIFICADO")
+                or (c["obligatorio"] and dato["estado"] != "PASS")):
+            return "BLOCK"
+    return "PASS"'''
+
+
 def build():
     """file name -> text; the same sources always give the same bytes."""
     from saly_language_review_v1 import prohibited_terms
@@ -239,8 +292,13 @@ def build():
             "Las instrucciones vienen del código. Aquí no hay código que las reciba: escribe cada resultado en texto breve y "
             "omite `schema`, hashes y JSON. Donde diga «el código mide» o «el código rechaza», mide y rechaza tú.",
             "Si un revisor devuelve el trabajo, corrige y repite esa etapa, hasta tres veces.",
-            "En la conversación muestra una línea por etapa con la decisión tomada. Al final entrega la imagen y el cierre de la parte 3.",
-            "No digas que la pieza pasó los controles del código, porque aquí no se ejecutan. No publiques ni guardes nada fuera del chat."]),
+            "Trabaja internamente. Muestra etapas, alternativas o planos solo si se solicitan. Respeta cualquier parada solicitada.",
+            "Distingue las comprobaciones ejecutadas en el chat de la cadena P5 completa. No publiques ni guardes nada fuera del chat."]),
+        """## Checklist dinámico del pedido
+
+Empieza vacío en cada pedido. Antes de redactar, separa los requisitos literales con identificadores propios. Distingue supuestos y reglas vigentes. En cada etapa 1–5 añade los criterios derivados de la situación, idea, textos, condiciones por canal y conducta elegidas. Descarta alternativas sin convertirlas en obligaciones.
+
+Por criterio registra ID, origen y etapa, requisito, aplicabilidad razonada, resultado esperado, tolerancia con fuente si existe, método, evidencia exigida, criticidad y corrección. Vincula cada requisito a sus criterios. Los requisitos expresos y las reglas obligatorias aplicables son vinculantes.""",
         "## Precio y momento de la pieza", _commercial(snapshot),
         "## Dónde va la condición legal\n\n" + _bullets([
             "Si el pedido no nombra un medio, la pieza es una publicación de Instagram o Facebook. " + sit.LEGAL_NOTE["SHORT_AND_POST"].split(". ", 1)[1].replace(
@@ -253,7 +311,7 @@ def build():
         "## Banco de situaciones", _bank(p["SITUATION"]["situation_bank"]),
         _stage(1, "Situación", seen["SITUATION"]),
         _stage(2, "Idea y titulares", seen["IDEA"], [
-            "Muestra en la conversación las ideas, una línea cada una, y los titulares probados, con el elegido."]),
+            "Registra las ideas y titulares probados con el elegido."]),
         _stage(3, "Copy", seen["COPY"], ["**Espacios de texto**\n\n" + _bullets(
             f"`{k}`: {v['role']} Máximo {v['max_chars']} caracteres. {'Obligatorio.' if v['required'] else 'Opcional.'}"
             for k, v in p["COPY"]["slots"].items())]),
@@ -263,6 +321,9 @@ def build():
     two = notice + "\n\n".join([
         "# Guía P5 para ChatGPT, parte 2: arte",
         "Lienzo: 1080 × 1350 px, vertical 4:5, para redes sociales.",
+        """## Continuidad del checklist
+
+En cada etapa 6–9 amplía el mismo registro. Traduce la idea elegida en gestos u objetos observables. Vincula cada capa a su función, texto literal o activo, caja y restricciones aplicables. Conserva las fuentes al unificar duplicados. Justifica exclusiones antes de ver la imagen. No copies decisiones de otra pieza.""",
         "## Identidad", _identity(p["ART_EXPLORATION_V3"]["identity"]),
         "## Conocimiento de arte", _knowledge(p["ART_EXPLORATION_V3"]),
         _stage(6, "Exploración de arte", seen["ART_EXPLORATION_V3"]),
@@ -273,7 +334,7 @@ def build():
                 f"{r['piece']}: " + ", ".join(f"{TRAIT_NAMES[k]} {v}" for k, v in r["traits"].items())
                 for r in p["LAYOUT_STUDY"]["recent_layouts"]),
             "Aquí no hay código que mida: calcula tú, por cada opción, el área de los textos, el mayor espacio libre, la mayor zona sin foco ni textos, las distancias "
-            "entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Muestra las opciones en pocas líneas."]),
+            "entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Registra las opciones."]),
         _stage(9, "Plano", seen["ART_BLUEPRINT"]),
         "Sigue con la parte 3: `" + FOLDER + FILES[2] + "`."]) + "\n"
     three = notice + "\n\n".join([
@@ -284,37 +345,15 @@ def build():
         _stage(11, "Revisión del plano", seen["SPECIALIZED_REVIEW"], [
             "**Preguntas de composición**\n\n" + _bullets(p["SPECIALIZED_REVIEW"]["composition_questions"].values()),
             "**Lista de fallas**\n\n" + _rubric(p["SPECIALIZED_REVIEW"])]),
-        "## Puerta antes de generar\n\nGenerar cuesta. Con el plano aprobado, escribe las coordenadas de cada capa y responde "
-        "sí o no a cada punto, con la medida o la frase que lo prueba:\n\n" + _bullets([
-            f"Carga: ¿la pieza suma como máximo {sit.WORDS_MAX} palabras, la condición {sit.HELPER_WORDS_MAX} ({sit.HELPER_WORDS_FEED} en Instagram o Facebook) y hay como máximo "
-            f"{sit.TEXTS_MAX} textos? Cuenta y escribe los números. Una cifra en otro tamaño cuenta como otro texto.",
-            "Un solo dominante: ¿ningún otro texto pasa del 55 % del tamaño del titular? Escribe los tamaños.",
-            "Logo: ¿ocupa como máximo el 15 % del ancho? Escribe la medida.",
-            f"Lienzo: ¿los textos y el botón suman como máximo el {round(100 * sit.TEXT_AREA_MAX)} % del área? Escribe qué parte "
-            "ocupan la escena, los textos y el espacio libre, y cómo se reparten arriba, al centro y abajo.",
-            "Distribución: ¿sale de una de las opciones de la etapa 8 y se distingue de las últimas piezas en al menos tres rasgos? Nómbralos.",
-            "Márgenes: ¿todo texto, botón y logo queda al menos a 43 px de cada borde?",
-            "Celular: ¿el titular mide al menos 70 px y ningún texto baja de 28 px? ¿Cada texto cabe en su caja? "
-            "Estima el ancho como medio tamaño de letra por carácter.",
-            "Color: ¿solo el botón y el logo llevan verde fuerte, sin ropa ni objetos grandes en verde o coral?",
-            "Botón: ¿queda libre, sin tocar a la persona ni los objetos de la escena?",
-            "Historia: ¿alguien que no conoce SALY entiende cómo se resolvió el problema al ver la escena y el titular juntos? Lee cada frase del titular mirando la foto: si dice que algo sigue pasando y la foto muestra que ya pasó, se contradicen. Cambia el momento de la foto o vuelve a la etapa 2.",
-            "Idea: ¿la foto conserva la verdad humana y el tono de la idea elegida en la etapa 2? Si el titular pregunta o deja algo abierto, ¿qué objeto o gesto de la foto lo responde, y es el foco?",
-            "Columnas: ¿la pieza se lee como una sola imagen, y no como una columna de foto junto a una de textos? Di qué une el foco con el texto.",
-            "Vacío: ¿cuánto mide la mayor zona sin foco, textos ni logo, y para qué sirve? Si no ayuda a leer ni a mirar, la respuesta es no.",
-            "Cortes: escribe el titular línea por línea, como cabe en su caja. ¿Ninguna frase deja una palabra corta sola?",
-            "Acción: ¿el botón pide algo que el trabajador puede hacer hoy, y dice dónde?",
-            "Borde: ¿titular, apoyo, botón y condición comparten el mismo borde, con 8 px de tolerancia? Escribe la coordenada de cada uno.",
-            "Espacios: escribe los píxeles entre titular y apoyo, y entre apoyo y botón. ¿El primero es menor o igual, y ninguno baja de 24?",
-            "¿El titular, el cuerpo o la acción va sobre la escena o a su lado (al menos la mitad de su caja)?",
-            "¿Al menos un elemento entre logo, textos y botón sale del eje central?",
-            "¿El logo tiene libre alrededor al menos un cuarto de su alto?",
-            "¿La escena muestra lo que prometió `image_adds`, algo que el titular no dice?",
-            "¿El texto sobre la foto se apoya en una zona tranquila de la escena, sin franja blanca ni desvanecido a blanco?",
-            "¿La cabeza y las manos de la persona quedan completas dentro del encuadre?",
-            "Señal: tapa los textos. ¿Qué se ve en la escena que muestra que lo que faltaba volvió? Sin esa señal, alguien puede preguntar para qué necesita el producto."])
-        + "\n\nCon un solo no, vuelve a la etapa 9. Si después de tres planos sigue habiendo un no, detente: no generes "
-        "la imagen y di en una línea qué punto no se pudo resolver.",
+        """## Puerta antes de generar
+
+En 10–11 contrasta lectura, rúbrica, plano y criterios. Usa las preguntas de revisión posteriores como fuente según corresponda. No fijes cantidad ni valores por ejemplo. Separa pruebas del plano y del archivo final.
+
+Comprueba en ambos sentidos que cada requisito y decisión vigente tenga cobertura y cada criterio tenga fuente. Bloquea ante omisiones, contradicciones, criterios incompletos o pruebas obligatorias inviables. Resuelve en la etapa de origen. Verifica coordenadas, cortes de línea, proporciones y límites vigentes con medidas. Exige coherencia temporal entre titular y escena. Si falta algo, vuelve a revisar el plano hasta tres veces y detente si persiste.
+
+Antes del prompt congela la versión del checklist completo con el pedido y el plano. Comprueba que cada criterio llegue al prompt, al montaje o a la revisión correspondiente. Reutiliza la misma versión en todos los intentos. Cambiar la escena para cumplirla no permite rebajar exigencias. Si el usuario cambia el pedido, conserva la anterior y repite la cobertura y revisión de la nueva versión.""",
+        """En código, antes del prompt llama a `congelar` con requisitos (ID → booleano de obligatoriedad), criterios aplicables (origen contiene los ID, tolerancia nula si no procede) y plano. Guarda su retorno como version. Usa como montaje el retorno de `cerrar` para este intento. Tras montar, registra resultados por ID con version, intento, archivo obtenido con `huella`, estado y evidencia real. Ejecuta `entrega` inmediatamente antes de mostrar el archivo. Toda excepción bloquea. La función comprueba integridad, tú juzgas el contenido.""",
+        "```py\n" + CHECKLIST_CODE + "\n```",
         "## Prompt de imagen\n\nEscribe un solo prompt en español a partir del plano aprobado, con:\n\n" + _bullets([
             "Que es un anuncio, no una diapositiva ni una interfaz; formato vertical 4:5 de 1080 × 1350 px y el color de fondo.",
             "Lectura inicial, relación entre texto e imagen, estilo, composición, tipografía Inter, jerarquía y foco.",
@@ -331,20 +370,18 @@ def build():
             "Sin nombres internos de capas, etapas o situaciones."]),
         "## Generación\n\nLa imagen que sale del generador es un borrador sin logo. La pieza es el archivo `pieza.png` que devuelve el código de "
         "abajo, y sin ese archivo no hay entrega: no escribas el cierre, no digas que terminaste y no pongas el logo en verde.\n\n" + _bullets([
-            "Antes de cada generación escribe esta línea: «Lo que sale ahora es un borrador sin logo; enseguida le pongo el logo y lo reviso. Si me "
-            "detengo ahí, escribe: sigue».",
+            "Mantén los borradores internos. No los adjuntes ni enlaces. Si la interfaz los previsualiza automáticamente, distingue esa vista de la entrega.",
             "Usa tu generador de imágenes de esta conversación para la foto, los textos y el botón, en una sola imagen. No los dibujes con código.",
             "Pide 4:5 y deja libre la zona del logo.",
             "Apenas tengas la imagen, sin preguntar ni esperar a que te lo pidan, ejecuta en tu herramienta de código el bloque de abajo sobre ella: la lleva a 1080 × 1350 px y pone el logo "
             "oficial en su lugar. Copia los puntos tal cual, sin redondear ni resumir. Si el generador dibujó un logo en esa zona, "
             "es un defecto: genera de nuevo, no lo tapes.",
-            "Única excepción: si no tienes herramienta de código o no puedes abrir la imagen generada, dilo con esas palabras, adjunta al generador "
-            f"el archivo `{LOGO}` y marca el logo como NO VERIFICADO.",
-            f"Muestra `pieza.png` y revisa esa, no el borrador. Tienes hasta {MAX_ATTEMPTS} imágenes por pieza: si la revisión encuentra un "
+            "Si no puedes abrir o componer el archivo, bloquea la entrega e indica la causa.",
+            f"Revisa `pieza.png` en privado. Tienes hasta {MAX_ATTEMPTS} imágenes por pieza: si la revisión encuentra un "
             "defecto, corrige y genera otra sin pedir permiso. No entregues como lista una imagen con defectos."])
         + "\n\n```python\n" + logo_code() + "\n\n# cerrar(\"generada.png\", \"pieza.png\", [x, y, ancho])\n```",
-        "## Revisión de la imagen\n\nMira la imagen generada y responde cada pregunta con PASS, DEFECTO o NO VERIFICADO, "
-        "la zona y lo que ves:\n\n" + _bullets(_qa_questions(True).values()),
+        "## Revisión de la imagen\n\nEvalúa cada criterio congelado sobre el PNG compuesto. Registra por ID e intento PASS, DEFECTO o NO VERIFICADO, "
+        "la zona y la evidencia observada. Estas preguntas orientan la selección previa:\n\n" + _bullets(_qa_questions(True).values()),
         "Compara la imagen con el plano, parte por parte: escribe para el foco, el logo, cada texto y el botón "
         "[x, y, ancho, alto] como quedó y como estaba planeado. Es un defecto si falta, si se corrió más de "
         f"{round(image_check.MOVED_MAX * 100)} % del lado del lienzo o si creció más de {image_check.SIZE_RANGE[1]:g} veces. "
@@ -363,16 +400,16 @@ def build():
         "lee, la foto no cuenta la historia, letra o borde equivocado, lugar equivocado, primera mirada equivocada, en ese orden). Si la foto "
         "no cuenta la historia, vuelve a la etapa 9 y cambia la escena; no repitas el mismo prompt. Conserva lo que ya estaba bien y di qué se arregló y "
         "qué empeoró frente a la imagen anterior.",
-        "## Cierre\n\nSolo con `pieza.png` a la vista. Bajo ella escribe, en pocas líneas:\n\n" + _bullets([
+        "## Cierre\n\nSolo con `pieza.png` a la vista. Exige PASS con evidencia de este intento para cada obligación congelada. Un faltante, DEFECTO o NO VERIFICADO obligatorio bloquea. Reevalúa todo tras corregir. Agotados los intentos, informa pendientes sin adjuntar imágenes. Con PASS muestra y enlaza solo el mismo PNG revisado. Resume debajo:\n\n" + _bullets([
             "Situación y titular elegidos.", "Acción: qué pide, dónde se hace y si SALY ya se lanzó, según la ficha.", "Textos finales.",
             "Copy de la publicación, si es para Instagram o Facebook: la condición completa primero y luego los textos aprobados.",
             "Distribución elegida y por qué, en una línea.",
             "Qué corregiste en el plano antes de generar, cuántas imágenes generaste y qué cambió en cada una.",
-            "Logo: puesto con el código en esta misma entrega, puesto recién cuando la persona lo pidió, o NO VERIFICADO y por qué.",
+            "Logo aplicado y verificado en el archivo entregado.",
             "Letra: busca con tu herramienta de código si tiene instalada la familia Inter y di sí o no; di también si la letra de la imagen es Inter o NO VERIFICADO.",
             "Medidas: palabras, bloques, segundo texto frente al titular y ancho del logo.",
             "Defectos, del más grave al más leve. El tamaño del lienzo va al final, como nota de entrega: no decide el veredicto.",
-            "«Prueba creativa: revisada por GPT, sin los controles del código»."])]) + "\n"
+            "«Prueba creativa: revisada por GPT, sin ejecutar la cadena P5 completa»."])]) + "\n"
     return dict(zip(FILES, (one, two, three)))
 
 
