@@ -1,0 +1,73 @@
+"""P5 Creator read pair, in the disposable native receiver clone."""
+import json
+import runpy
+
+
+def verify(root, query, migration):
+    here = root / "sandbox/lf_contract_gate_test/nucleo_ci"
+    report = runpy.run_path(str(here.parent/"transversal_assets/validation_report/validation_report.py"))["ValidationReport"](name="p5c-creator-read")
+    sql = (here / "p5_creator_read_pg17.sql").read_text()
+    before, after = sql.split("-- APPLY CREATOR READ MIGRATION", 1)
+    # Replay the pinned source, not a second implementation of the preflight.
+    original_core = query("SELECT pg_get_functiondef('public.lf_record_operation_step_core_v1(text,text,text,jsonb,text,text,text,text,text,text,jsonb,boolean,text)'::regprocedure);")
+    query(before)
+    query("""INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_repo,target_path,status,manifest)
+      VALUES('EXEC-DB-TRAIN-PR3-'||left(:'code',14)||'-R3','ACTUALIZACION_DB_LF','MIGRATION',:'code',
+      'cristhianlujan/claude-persona-lf-patch','supabase/migrations/'||:'code'||'.sql','IN_PROGRESS',
+      '{"producer":"lf-migration-merge-train","pr":"3","train_run_id":"3","fixture_only":true}');""", code=migration.stem)
+    query(migration.read_text())
+    # The independent snapshot is for the declaration hashes. Keep the
+    # P5b native clone's common recorder and its isolated input adapter.
+    query(original_core)
+    query(after)
+    eid = "ZZT-P5B-CREATOR-READ"
+    source = {"source_read":{"operation_code":"CREACION_PERFIL_LF","source_repo":"fixture/repo",
+                             "status":"PRODUCCION_CONTROLADA_READ_ONLY","source_paths":["gobernanza/repositorios/matriz_repos_lf.yaml"]},
+              "step_result":"STEP_CLEAN_PASS","blocking_codes":[]}
+    matrix = {"matriz_repos_lf_yaml_read":{"operation_code":"CREACION_PERFIL_LF","status":"ACTIVE","repo":"fixture/repo",
+                                          "branch":"main","base_folder":"profiles","destination_code":"fixture",
+                                          "github_matrix_ref":"github://fixture/repo@"+"a"*40+"/gobernanza/repositorios/matriz_repos_lf.yaml"},
+              "step_result":"STEP_CLEAN_PASS","blocking_codes":[]}
+    def check(name, ok, value):
+        report.check(name, bool(ok), "P5C_READ_"+name.upper(), {"action":"Reconcile the specific step and replay the clone.", "detail":value})
+        report.raise_if_failed()
+    def state():
+        return json.loads(query("""SELECT coalesce(jsonb_agg(jsonb_build_object('id',dispatch_id,'step',cursor_step,'status',status)
+                    ORDER BY dispatch_id),'[]'::jsonb) FROM private.lf_harness_dispatch_v1 WHERE execution_id=:'eid';""",eid=eid))
+    def submit(claim, material, run):
+        digest = query("SELECT private.lf_canonical_sha256_v1(:'body'::jsonb);",body=json.dumps(material)).strip()
+        result = {"schema_version":"LF_HARNESS_AGENT_RESULT_V1","binding":claim["packet"]["binding"],
+                  "packet_sha256":claim["packet_sha256"],"material":material,"material_sha256":digest}
+        return json.loads(query("SELECT public.lf_harness_agent_result_v1(:'eid','fixture:p5b','fixture:owner',private.p5b_caller(:'run'),:'body'::jsonb);",
+                                eid=eid,run=run,body=json.dumps(result)))
+    receipts = []
+    for i, (step,schema,material,wrong) in enumerate([
+            ("operational_source","LF_P5_CREATOR_SOURCE_V1",source,matrix),
+            ("repo_matrix_read","LF_P5_CREATOR_MATRIX_V1",matrix,source)]):
+        # The host polls the production enqueue function. No test INSERT for
+        # either dispatch. A repeated poll must leave only one eligible offer.
+        for _ in range(2):
+            query("SELECT public.lf_harness_dispatch_enqueue_v1(500);")
+        queue = state()
+        check("offer_"+step,len(queue)==i+1 and queue[-1]["step"]==step and queue[-1]["status"]=="QUEUED",queue)
+        claim = json.loads(query("SELECT public.lf_harness_agent_claim_v1(:'eid','fixture:p5b','fixture:owner',private.p5b_caller(:'run'));",
+                                 eid=eid,run=str(9401+i*2)))
+        check("claim_"+step,claim.get("outcome")=="CLAIMED" and claim["packet"]["binding"]["dispatch_id"]==queue[-1]["id"]
+              and claim["packet"]["contract"]["evidence_schema_version"]==schema,claim)
+        rejected = submit(claim,wrong,str(9402+i*2))
+        check("crossed_"+step,rejected.get("outcome")=="FAIL" and rejected.get("validation_report",{}).get("domains",{}).get("g05")=="FAIL",rejected)
+        receipt = submit(claim,material,str(9402+i*2))
+        check("consumed_"+step,receipt.get("outcome")=="CONSUMED" and receipt.get("step_id")==step
+              and receipt.get("receipt_sha256") and receipt.get("effect_authority") is False,receipt)
+        if i==0:
+            check("cursor",receipt.get("next_cursor")=="repo_matrix_read",receipt)
+            check("before_poll",len(state())==1 and state()[0]["status"]=="DONE",state())
+        receipts.append(receipt)
+    rows = state()
+    check("terminal",len(rows)==2 and all(x["status"]=="DONE" for x in rows)
+          and receipts[1]["lease_fence"]>receipts[0]["lease_fence"],rows)
+    readback = json.loads(query("""SELECT jsonb_build_object('clean',count(*) FILTER(WHERE status='STEP_CLEAN_PASS'),
+     'released',bool_and(e.lease_owner IS NULL),'records',count(*)) FROM public.lf_operation_execution_steps s
+     JOIN public.lf_operation_execution e USING(execution_id) WHERE e.execution_id=:'eid';""",eid=eid))
+    check("readback",readback=={"clean":2,"records":2,"released":True},readback)
+    print("P5C_CREATOR_READ_CHAIN "+json.dumps({"execution":eid,"dispatches":rows,"receipts":receipts,"readback":readback}),flush=True)
