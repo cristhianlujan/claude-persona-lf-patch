@@ -83,6 +83,7 @@ test('restart after each checkpoint, two offers and only one native asset reques
   first.data = { operation_code: operation, status: 'PRODUCCION_CONTROLADA_READ_ONLY', source_paths: [path], source_repo: repo };
   first.review = review(first);
   consumed(state, send(first).agent_result, asset);
+  state.queue.unshift({ ...dispatch(source, 10), status: 'SUPERSEDED' });
   assert.equal(decide(restart()).step, asset);
   const file = { repo, commit: 'a'.repeat(40), sha: 'b'.repeat(40) };
   const native = send({ ...restart(), data: { codigo_activo: 'ACT-0045', estado_operativo: 'APROBADO',
@@ -102,7 +103,7 @@ test('restart after each checkpoint, two offers and only one native asset reques
   last.review = review(last);
   consumed(state, send(last).agent_result, 'contract_read');
   assert.deepEqual(decide(restart()), { action: 'STOP', cursor: 'contract_read' });
-  assert.equal(state.queue.length, 2);
+  assert.equal(state.queue.filter(row => row.status === 'DONE').length, 2);
 });
 
 test('reject foreign execution, skipped asset, duplicated dispatch and wrong cursor', () => {

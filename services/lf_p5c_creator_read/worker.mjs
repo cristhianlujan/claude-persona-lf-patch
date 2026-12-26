@@ -57,7 +57,8 @@ function evidence(step, data, file) {
   return { matriz_repos_lf_yaml_read: { ...data, github_matrix_ref: ref, github_blob_sha: file.sha } };
 }
 
-function verifyReceipt(receipt, dispatch, execution, step, next) {
+function verifyReceipt(receipt, queue, execution, step, next) {
+  const dispatch = queue.find(d => d.dispatch_id === receipt?.dispatch_id);
   ensure(receipt?.outcome === 'CONSUMED' && receipt.execution_id === execution && receipt.step_id === step
     && receipt.next_cursor === next && receipt.effect_authority === false && dispatch?.status === 'DONE'
     && dispatch.dispatch_id === receipt.dispatch_id && dispatch.cursor_step === step && dispatch.lane === lane
@@ -108,9 +109,9 @@ export function decide(snapshot) {
   const active = queue.filter(d => ['QUEUED', 'CLAIMED'].includes(d.status));
   ensure(active.length <= 1 && queue.every(d => d.lane === lane && d.execution_id === execution), 'QUEUE_MISMATCH');
   const dispatch = active[0];
-  if (ledger.length >= 3) verifyReceipt(receipts[source], queue.find(d => d.cursor_step === source), execution, source, asset);
+  if (ledger.length >= 3) verifyReceipt(receipts[source], queue, execution, source, asset);
   if (!step) {
-    verifyReceipt(receipts[matrix], queue.find(d => d.cursor_step === matrix), execution, matrix, 'contract_read');
+    verifyReceipt(receipts[matrix], queue, execution, matrix, 'contract_read');
     ensure(!lease && receipts[matrix].lease_fence > receipts[source].lease_fence, 'LEASE_MISMATCH');
     return { action: 'STOP', cursor: 'contract_read' };
   }
