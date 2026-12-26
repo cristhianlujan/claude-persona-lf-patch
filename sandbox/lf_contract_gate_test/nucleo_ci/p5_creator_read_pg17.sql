@@ -1652,6 +1652,12 @@ BEGIN
   CREATE ROLE lf_writer_verifier_v7 NOLOGIN NOINHERIT;
  END IF;
 END $registry$;
+-- Disposable PG17 cluster only. Earlier native fixtures use the legacy
+-- membership defaults. Reproduce the current v7 restrictions before replay.
+ALTER ROLE lf_governance_owner_v3 NOLOGIN NOINHERIT NOBYPASSRLS;
+ALTER ROLE lf_writer_verifier_v7 NOLOGIN NOINHERIT NOBYPASSRLS;
+GRANT lf_governance_owner_v3 TO postgres WITH INHERIT FALSE, SET FALSE;
+GRANT lf_writer_verifier_v7 TO postgres WITH INHERIT FALSE, SET FALSE;
 ALTER FUNCTION private.fn_lf_typed_evidence_payload_valid_v3(text,jsonb) OWNER TO lf_governance_owner_v3;
 CREATE OR REPLACE FUNCTION private.fn_governance_role_separation_v7_valid()
  RETURNS boolean
