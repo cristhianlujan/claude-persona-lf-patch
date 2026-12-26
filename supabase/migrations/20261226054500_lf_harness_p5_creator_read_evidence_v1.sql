@@ -21,7 +21,10 @@ BEGIN
  FROM (VALUES
   ('private.fn_lf_typed_evidence_payload_valid_v3(text,jsonb)','29b260bafbda82c0d302b9b6bf9d5def3cc05d9a5ce133d45ae71386190e9e9b'),
   ('private.lf_d06_validation_plan_v1(text,text,text)','d2ac62be5a62fc5bd88cf498d108069da078e660141668272669d36d1a09dd04'),
-  ('private.lf_p5_projection_v1(text,text,jsonb)','4b9ff72adfe5ce8a44b916cad2c28a1e85462abeda6124da680186c34a31ea65')
+  ('private.lf_p5_projection_v1(text,text,jsonb)','4b9ff72adfe5ce8a44b916cad2c28a1e85462abeda6124da680186c34a31ea65'),
+  ('private.lf_d06_validation_run_v1(text,text,text,jsonb,jsonb)','d2fc641deb54a0b3d6fcd3357d981cccd2305131215a3a9364135219037425bd'),
+  ('public.lf_harness_agent_result_v1(text,text,text,jsonb,jsonb)','3d90828b2d32eb1cede0c099f650c16e571530d0ffb7ca8c9d4d80edff70aac4'),
+  ('private.lf_validator_descriptor_v1(text)','c0a6a41392bcd9959179efe035c1282e7e8dfafb2669d971b843db711e5df4c2')
  ) f(signature, expected)
  LEFT JOIN pg_proc p ON p.oid=to_regprocedure(f.signature)
  WHERE encode(sha256(convert_to(p.prosrc,'UTF8')),'hex') IS DISTINCT FROM f.expected;
@@ -185,37 +188,40 @@ END $declarations$;
 SELECT set_config('lf.p5c_read_migration',e.execution_id,true)
 FROM public.lf_operation_execution e WHERE e.target_code~'^[0-9]{14}_lf_harness_p5_creator_read_evidence_v1$'
  AND e.operation_code='ACTUALIZACION_DB_LF' AND e.status='IN_PROGRESS';
--- Match the v3 writer pattern. Keep no additional privilege after the transaction.
+-- The existing append-only registry authorizes the Train writer directly.
+-- The protected v3 function is the sole implementation of its existing schemas.
 DO $scope$
 BEGIN
- IF has_schema_privilege('lf_governance_owner_v3','private','CREATE') THEN
-  RAISE EXCEPTION 'P5C_READ_UNEXPECTED_SCHEMA_PRIVILEGE';
- END IF;
+ IF private.fn_governance_role_separation_v7_valid() IS NOT TRUE
+ OR NOT has_table_privilege(current_user,'private.lf_typed_evidence_schema_registry_v3','INSERT')
+ OR NOT pg_has_role(current_user,'lf_governance_owner_v3','MEMBER')
+ OR EXISTS (SELECT FROM private.lf_component_activations_v1 WHERE component_type='VALIDATOR' AND component_code='live_evidence_valid')
+ THEN RAISE EXCEPTION 'P5C_G05_WRITER_OR_PRIOR_ACTIVATION_INVALID'; END IF;
 END $scope$;
-GRANT CREATE ON SCHEMA private TO lf_governance_owner_v3;
-SET LOCAL ROLE lf_governance_owner_v3;
 WITH schemas(schema_version,required_keys,description) AS (VALUES
  ('LF_P5_CREATOR_SOURCE_V1',ARRAY['source_read','step_result','blocking_codes','assertions_checked'],'P5 Creator operational source read'),
  ('LF_P5_CREATOR_MATRIX_V1',ARRAY['matriz_repos_lf_yaml_read','step_result','blocking_codes','assertions_checked'],'P5 Creator repository matrix read'))
 INSERT INTO private.lf_typed_evidence_schema_registry_v3(schema_version,validator_version,required_keys,description,active,registry_sha256,registered_by_execution_id)
-SELECT schema_version,'v3.2',required_keys,description,true,
- encode(sha256(convert_to(jsonb_build_object('schema_version',schema_version,'validator_version','v3.2',
+SELECT schema_version,'v4.p5c.1',required_keys,description,true,
+ encode(sha256(convert_to(jsonb_build_object('schema_version',schema_version,'validator_version','v4.p5c.1',
  'required_keys',to_jsonb(required_keys),'description',description,'active',true)::text,'UTF8')),'hex'),
  current_setting('lf.p5c_read_migration')
 FROM schemas;
 
-CREATE OR REPLACE FUNCTION private.fn_lf_typed_evidence_payload_valid_v3(p_schema text, p_payload jsonb)
- RETURNS boolean
- LANGUAGE plpgsql
- STABLE
- SET search_path TO 'pg_catalog', 'private', 'extensions'
-AS $function$
-declare
-  r private.lf_typed_evidence_schema_registry_v3%rowtype;
-begin
-  select * into r from private.lf_typed_evidence_schema_registry_v3 where schema_version=p_schema and active;
-  if not found or jsonb_typeof(p_payload)<>'object' or not (p_payload ?& r.required_keys) then return false; end if;
-  case p_schema
+CREATE FUNCTION private.lf_g05_evidence_valid_v4(p_schema text, p_payload jsonb)
+RETURNS boolean LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $function$
+DECLARE r private.lf_typed_evidence_schema_registry_v3%ROWTYPE;
+BEGIN
+ IF p_schema IS NULL THEN RETURN false; END IF;
+ IF p_schema NOT IN ('LF_P5_CREATOR_SOURCE_V1','LF_P5_CREATOR_MATRIX_V1')
+ THEN RETURN private.fn_lf_typed_evidence_payload_valid_v3(p_schema,p_payload); END IF;
+ SELECT * INTO r FROM private.lf_typed_evidence_schema_registry_v3 WHERE schema_version=p_schema AND active;
+ IF NOT FOUND OR r.validator_version IS DISTINCT FROM 'v4.p5c.1'
+ OR r.registry_sha256 IS DISTINCT FROM encode(sha256(convert_to(jsonb_build_object('schema_version',r.schema_version,
+  'validator_version',r.validator_version,'required_keys',to_jsonb(r.required_keys),'description',r.description,'active',true)::text,'UTF8')),'hex')
+ OR jsonb_typeof(p_payload) IS DISTINCT FROM 'object' OR NOT (p_payload ?& r.required_keys)
+ THEN RETURN false; END IF;
+ CASE p_schema
     when 'LF_P5_CREATOR_SOURCE_V1' then
       return coalesce(p_payload-ARRAY['source_read','step_result','blocking_codes','next_gate','assertions_checked']='{}'::jsonb
         and p_payload->>'step_result'='STEP_CLEAN_PASS' and p_payload->'blocking_codes'='[]'::jsonb
@@ -242,224 +248,268 @@ begin
         and p_payload#>>'{matriz_repos_lf_yaml_read,github_blob_sha}' ~ '^[0-9a-f]{40}$'
 
         and p_payload#>>'{matriz_repos_lf_yaml_read,github_matrix_ref}' ~ '^github://[^@]+@[0-9a-f]{40}/gobernanza/repositorios/matriz_repos_lf[.]yaml$',false);
-    when 'architecture-baseline/v1' then return jsonb_typeof(p_payload->'blocked')='number' and jsonb_typeof(p_payload->'not_validated')='number' and jsonb_typeof(p_payload->'pass_with_evidence')='number' and private.fn_lf_try_timestamptz(p_payload->>'frozen_at') is not null and nullif(p_payload->>'execution_id','') is not null;
-    when 'architecture-gate-test/v1' then return jsonb_typeof(p_payload->'all_confirmed')='boolean' and jsonb_typeof(p_payload->'probe_persistence')='boolean' and jsonb_typeof(p_payload->'positive_control_count')='number' and jsonb_typeof(p_payload->'negative_rejection_count')='number';
-    when 'architecture-program/v2' then return jsonb_typeof(p_payload->'gate_tests')='object' and jsonb_typeof(p_payload->'capabilities')='object' and jsonb_typeof(p_payload->'stored_status')='object' and jsonb_typeof(p_payload->'effective_status')='object' and private.fn_lf_try_timestamptz(p_payload->>'completed_at') is not null and nullif(p_payload->>'execution_id','') is not null;
-    when 'architecture-reconciliation/v2' then return jsonb_typeof(p_payload->'artifact_count')='number' and jsonb_typeof(p_payload->'closure_ready')='boolean' and private.fn_lf_try_timestamptz(p_payload->>'reconciled_at') is not null and nullif(p_payload->>'skill_code','') is not null and nullif(p_payload->>'execution_id','') is not null;
-    when 'context-budget/v1' then return jsonb_typeof(p_payload->'estimated_tokens')='number' and p_payload->>'context_status' in ('GREEN','YELLOW','RED') and private.fn_lf_try_timestamptz(p_payload->>'recorded_at') is not null and nullif(p_payload->>'execution_id','') is not null;
-    when 'dependency-auto-reopen/v2' then return jsonb_typeof(p_payload->'artifact_id')='number' and jsonb_typeof(p_payload->'root_artifact_id')='number' and private.fn_lf_try_timestamptz(p_payload->>'reopened_at') is not null and nullif(p_payload->>'execution_id','') is not null;
-    when 'event-type-contract-governance/v1' then return p_payload->>'decision'='APPROVED' and jsonb_typeof(p_payload->'request_id')='number' and nullif(p_payload->>'event_type','') is not null and coalesce(p_payload->>'proposed_contract_sha256','') ~ '^[0-9a-f]{64}$' and private.fn_lf_try_timestamptz(p_payload->>'approved_at') is not null and nullif(p_payload->>'execution_id','') is not null;
-    when 'gate-test-run/v3' then return jsonb_typeof(p_payload->'artifact_id')='number' and jsonb_typeof(p_payload->'probe_preimage')='object' and p_payload->'probe_preimage'<>'{}'::jsonb and jsonb_typeof(p_payload->'expected_outcome')='object' and jsonb_typeof(p_payload->'observed_outcome')='object' and jsonb_typeof(p_payload->'persisted_effects')='object' and jsonb_typeof(p_payload->'passed')='boolean' and coalesce(p_payload->>'probe_sha256','') ~ '^[0-9a-f]{64}$' and coalesce(p_payload->>'persisted_effects_sha256','') ~ '^[0-9a-f]{64}$' and coalesce(p_payload->>'evidence_payload_sha256','') ~ '^[0-9a-f]{64}$' and p_payload->>'writer_authentication'='GITHUB_OIDC_HMAC_NONCE_V7'
-      and coalesce(p_payload->>'writer_signature_sha256','') ~ '^[0-9a-f]{64}$'
-      and coalesce(p_payload->>'writer_nonce_sha256','') ~ '^[0-9a-f]{64}$'
-      and private.fn_lf_try_timestamptz(p_payload->>'writer_proof_expires_at') is not null;
-    when 'github-reconciliation/v2' then return jsonb_typeof(p_payload->'results')='array' and jsonb_typeof(p_payload->'result_count')='number' and p_payload->>'connector_mode'='CONNECTOR_LIVE_READBACK' and private.fn_lf_try_timestamptz(p_payload->>'reconciled_at') is not null and nullif(p_payload->>'repository','') is not null and nullif(p_payload->>'execution_id','') is not null;
-    when 'legacy-reaudit/v2' then return jsonb_typeof(p_payload->'legacy_event_id')='number' and nullif(p_payload->>'classification','') is not null and nullif(p_payload->>'execution_id','') is not null;
-    when 'test-evidence/v2' then return jsonb_typeof(p_payload->'row_id')='number' and jsonb_typeof(p_payload->'test_no')='number' and jsonb_typeof(p_payload->'actual')='object' and jsonb_typeof(p_payload->'expected')='object' and jsonb_typeof(p_payload->'comparison_passed')='boolean' and coalesce(p_payload->>'artifact_sha256','') ~ '^[0-9a-f]{64}$' and coalesce(p_payload->>'artifact_git_blob','') ~ '^[0-9a-f]{40}$' and private.fn_lf_try_timestamptz(p_payload->>'executed_at') is not null;
-    when 'validation-exemption-governance/v1' then return p_payload->>'decision'='APPROVED' and nullif(p_payload->>'event_type','') is not null and coalesce(p_payload->>'exemption_sha256','') ~ '^[0-9a-f]{64}$' and nullif(p_payload->>'execution_id','') is not null;
-    when 'event-contract-baseline/v3' then return jsonb_typeof(p_payload->'contract_count')='number' and coalesce(p_payload->>'registry_sha256','') ~ '^[0-9a-f]{64}$' and jsonb_typeof(p_payload->'contract_versions')='object' and private.fn_lf_try_timestamptz(p_payload->>'approved_at') is not null and nullif(p_payload->>'execution_id','') is not null;
-    when 'artifact-repository-sync/v3' then return jsonb_typeof(p_payload->'artifact_id')='number' and nullif(p_payload->>'relative_path','') is not null and coalesce(p_payload->>'previous_sha256','') ~ '^[0-9a-f]{64}$' and coalesce(p_payload->>'repository_sha256','') ~ '^[0-9a-f]{64}$' and coalesce(p_payload->>'artifact_git_blob','') ~ '^[0-9a-f]{40}$' and coalesce(p_payload->>'merge_commit_sha','') ~ '^[0-9a-f]{40}$' and jsonb_typeof(p_payload->'workflow_run_id')='number' and jsonb_typeof(p_payload->'repository_sync_run_id')='number' and private.fn_lf_try_timestamptz(p_payload->>'synced_at') is not null and nullif(p_payload->>'execution_id','') is not null;
+    ELSE RETURN false;
+ END CASE;
+EXCEPTION WHEN data_exception THEN RETURN false;
+END $function$;
+REVOKE ALL ON FUNCTION private.lf_g05_evidence_valid_v4(text,jsonb) FROM PUBLIC,anon,authenticated;
 
-    when 'semantic-resolution/v1' then
-      return p_payload->>'evidence_schema_version'='semantic-resolution/v1'
-        and (p_payload - array['evidence_schema_version','final_normalized','trace']) = '{}'::jsonb
-        and jsonb_typeof(p_payload->'final_normalized')='object'
-        and ((p_payload->'final_normalized') - array['subject_ref','property_path','operation','final_value_or_ref','resolution_type','authority_refs','evidence_refs','verification_status','human_required','canonical_effect']) = '{}'::jsonb
-        and ((p_payload->'trace') - array['research','alternatives','contradictions']) = '{}'::jsonb
-        and jsonb_typeof(p_payload->'trace')='object'
-        and not (p_payload ? 'readiness')
-        and not ((p_payload->'final_normalized') ? 'readiness')
-        and not ((p_payload->'trace') ? 'readiness')
-        and nullif(btrim(coalesce(p_payload#>>'{final_normalized,subject_ref}','')),'') is not null
-        and nullif(btrim(coalesce(p_payload#>>'{final_normalized,property_path}','')),'') is not null
-        and nullif(btrim(coalesce(p_payload#>>'{final_normalized,operation}','')),'') is not null
-        and ((p_payload->'final_normalized') ? 'final_value_or_ref')
-        and p_payload#>'{final_normalized,final_value_or_ref}' is not null
-        and p_payload#>'{final_normalized,final_value_or_ref}' <> 'null'::jsonb
-        and nullif(btrim(coalesce(p_payload#>>'{final_normalized,resolution_type}','')),'') is not null
-        and jsonb_typeof(p_payload#>'{final_normalized,authority_refs}')='array'
-        and jsonb_typeof(p_payload#>'{final_normalized,evidence_refs}')='array'
-        and nullif(btrim(coalesce(p_payload#>>'{final_normalized,verification_status}','')),'') is not null
-        and jsonb_typeof(p_payload#>'{final_normalized,human_required}')='boolean'
-        and ((p_payload->'final_normalized') ? 'canonical_effect')
-        and jsonb_typeof(p_payload#>'{trace,research}')='array'
-        and jsonb_typeof(p_payload#>'{trace,alternatives}')='array'
-        and jsonb_typeof(p_payload#>'{trace,contradictions}')='array'
-        and lower((p_payload->'final_normalized')::text) !~ '(buscar|revisar|investigar|recomendar|considerar)';
-
-
-    when 'ig-shadow-receipt/v1' then
-      return p_payload->>'evidence_schema_version'='ig-shadow-receipt/v1'
-        and (p_payload - array['evidence_schema_version','current_release_ref','candidate_release_ref','current_release_sha256','candidate_release_sha256','source_snapshot_sha256','comparison','duration_ms','recorded_at'])='{}'::jsonb
-        and nullif(btrim(coalesce(p_payload->>'current_release_ref','')),'') is not null
-        and nullif(btrim(coalesce(p_payload->>'candidate_release_ref','')),'') is not null
-        and coalesce(p_payload->>'current_release_sha256','') ~ '^[0-9a-f]{64}$'
-        and coalesce(p_payload->>'candidate_release_sha256','') ~ '^[0-9a-f]{64}$'
-        and coalesce(p_payload->>'source_snapshot_sha256','') ~ '^[0-9a-f]{64}$'
-        and jsonb_typeof(p_payload->'comparison')='object'
-        and ((p_payload->'comparison') - array['result','method_version','current_output_sha256','candidate_output_sha256','difference_count'])='{}'::jsonb
-        and p_payload#>>'{comparison,result}' in ('MATCH','MISMATCH','INCONCLUSIVE')
-        and nullif(btrim(coalesce(p_payload#>>'{comparison,method_version}','')),'') is not null
-        and coalesce(p_payload#>>'{comparison,current_output_sha256}','') ~ '^[0-9a-f]{64}$'
-        and coalesce(p_payload#>>'{comparison,candidate_output_sha256}','') ~ '^[0-9a-f]{64}$'
-        and jsonb_typeof(p_payload#>'{comparison,difference_count}')='number'
-        and (p_payload#>>'{comparison,difference_count}')::numeric >= 0
-        and (p_payload#>>'{comparison,difference_count}')::numeric = trunc((p_payload#>>'{comparison,difference_count}')::numeric)
-        and (p_payload#>>'{comparison,result}' <> 'MATCH'
-             or ((p_payload#>>'{comparison,current_output_sha256}')=(p_payload#>>'{comparison,candidate_output_sha256}')
-                 and (p_payload#>>'{comparison,difference_count}')::numeric=0))
-        and (p_payload#>>'{comparison,result}' <> 'MISMATCH'
-             or ((p_payload#>>'{comparison,current_output_sha256}')<>(p_payload#>>'{comparison,candidate_output_sha256}')
-                 and (p_payload#>>'{comparison,difference_count}')::numeric>0))
-        and jsonb_typeof(p_payload->'duration_ms')='number'
-        and (p_payload->>'duration_ms')::numeric >= 0
-        and private.fn_lf_try_timestamptz(p_payload->>'recorded_at') is not null;
-
-    when 'LF_NUCLEO_RULE_REQUEST_V1' then
-      return p_payload->>'schema_version'='LF_NUCLEO_RULE_REQUEST_V1'
-        and (p_payload - array['schema_version','op','regla','expected_version','expected_hash','payload'])='{}'::jsonb
-        and p_payload->>'op' in ('proponer','promover','deprecar','juzgar','modulo_proponer','modulo_aprobar','implementacion_registrar')
-        and jsonb_typeof(p_payload->'regla')='string'
-        and p_payload->>'regla' ~ '^[A-Z][A-Z0-9_-]{1,159}$'
-        and jsonb_typeof(p_payload->'expected_version')='number'
-        and p_payload->>'expected_version' ~ '^(0|[1-9][0-9]{0,8})$'
-        and ((p_payload->>'expected_version'='0' and p_payload->'expected_hash'='null'::jsonb)
-             or (p_payload->>'expected_version'<>'0' and p_payload->>'expected_hash' ~ '^[0-9a-f]{64}$'))
-        and jsonb_typeof(p_payload->'payload')='object'
-        and case p_payload->>'op'
-          when 'proponer' then p_payload#>>'{payload,codigo}'=p_payload->>'regla'
-          when 'modulo_proponer' then ((p_payload->'payload') - array['proponente','nodos','ficha','contratos'])='{}'::jsonb
-            and coalesce(p_payload#>>'{payload,proponente}','') ~ '^PERFIL-[A-Z0-9-]{1,79}$'
-            and jsonb_typeof(p_payload#>'{payload,ficha}')='object'
-            and jsonb_typeof(coalesce(p_payload#>'{payload,ficha,externos}','{}'))='object'
-            and jsonb_typeof(coalesce(p_payload#>'{payload,contratos}','[]'))='array'
-            and not exists(select 1 from jsonb_array_elements(coalesce(p_payload#>'{payload,contratos}','[]')) c(v)
-              where jsonb_typeof(c.v) is distinct from 'object' or (c.v - array['codigo','entrega','recibe','que','si_falla','fuentes'])<>'{}'::jsonb)
-            and jsonb_typeof(coalesce(p_payload#>'{payload,nodos}','[]'))='array'
-            and not exists(select 1 from jsonb_array_elements(coalesce(p_payload#>'{payload,nodos}','[]')) n(v)
-              where jsonb_typeof(n.v) is distinct from 'object' or (n.v - array['codigo','padre','nivel','nota'])<>'{}'::jsonb
-              or coalesce(n.v->>'codigo','') !~ '^[A-Z][A-Z0-9_]{1,79}$' or coalesce(n.v->>'padre','') !~ '^[A-Z][A-Z0-9_]{1,79}$'
-              or coalesce(n.v->>'nivel','') not in ('AMBITO','MODULO') or btrim(coalesce(n.v->>'nota',''))='')
-          when 'implementacion_registrar' then p_payload->>'expected_version'<>'0'
-            and ((p_payload->'payload') - array['nodos','evento','entorno','revision','evidencia_ref','ocurrido_en'])='{}'::jsonb
-            and jsonb_typeof(p_payload#>'{payload,nodos}')='array'
-            and not exists(select 1 from jsonb_array_elements(case when jsonb_typeof(p_payload#>'{payload,nodos}')='array' then p_payload#>'{payload,nodos}' else '[]' end) n(v) where jsonb_typeof(n.v) is distinct from 'string')
-            and not exists(select 1 from unnest(array['evento','entorno','revision','evidencia_ref','ocurrido_en']) k
-              where jsonb_typeof(p_payload->'payload'->k) is distinct from 'string')
-          when 'modulo_aprobar' then p_payload->>'expected_version'<>'0'
-            and ((p_payload->'payload') - array['perfil','ejecucion'])='{}'::jsonb
-            and coalesce(p_payload#>>'{payload,perfil}','') ~ '^PERFIL-[A-Z0-9-]{1,79}$'
-            and coalesce(p_payload#>>'{payload,ejecucion}','') ~ '^[A-Z][A-Z0-9_-]{4,159}$'
-          when 'promover' then p_payload->>'expected_version'<>'0'
-            and ((p_payload->'payload') - array['decision'])='{}'::jsonb
-            and (not ((p_payload->'payload') ? 'decision') or p_payload#>'{payload,decision}'='null'::jsonb
-              or (jsonb_typeof(p_payload#>'{payload,decision}')='object'
-               and ((p_payload#>'{payload,decision}') - array['autoridad','decision','motivo'])='{}'::jsonb
-               and p_payload#>>'{payload,decision,decision}' in ('APROBAR','RECHAZAR')
-               and length(btrim(p_payload#>>'{payload,decision,autoridad}'))>0
-               and length(btrim(p_payload#>>'{payload,decision,motivo}'))>=10))
-          when 'juzgar' then p_payload->>'expected_version'<>'0'
-            and ((p_payload->'payload') - array['regla','hash_evaluado','veredicto','puntajes','juez','modo','revisor_es_productor','llamadas_modelo','evidencia_ref','aprobacion_perfil'])='{}'::jsonb
-            and (not ((p_payload->'payload') ? 'aprobacion_perfil') or (
-              p_payload#>>'{payload,veredicto}'='PASS'
-              and jsonb_typeof(p_payload#>'{payload,aprobacion_perfil}')='object'
-              and ((p_payload#>'{payload,aprobacion_perfil}') - array['perfil','ejecucion'])='{}'::jsonb
-              and jsonb_typeof(p_payload#>'{payload,aprobacion_perfil,perfil}')='string'
-              and p_payload#>>'{payload,aprobacion_perfil,perfil}' ~ '^PERFIL-[A-Z0-9-]{1,79}$'
-              and jsonb_typeof(p_payload#>'{payload,aprobacion_perfil,ejecucion}')='string'
-              and p_payload#>>'{payload,aprobacion_perfil,ejecucion}' ~ '^[A-Z][A-Z0-9_-]{4,159}$'))
-            and ((p_payload->'payload') ?& array['regla','hash_evaluado','veredicto','puntajes','juez','modo','revisor_es_productor','llamadas_modelo','evidencia_ref'])
-            and p_payload#>>'{payload,regla}'=p_payload->>'regla'
-            and p_payload#>>'{payload,hash_evaluado}' ~ '^[0-9a-f]{64}$'
-            and p_payload#>>'{payload,veredicto}' in ('PASS','DEVOLVER')
-            and jsonb_typeof(p_payload#>'{payload,puntajes}')='object'
-            and jsonb_typeof(p_payload#>'{payload,juez}')='string'
-            and p_payload#>>'{payload,juez}' ~ '^[A-Z][A-Z0-9_-]{1,79}$'
-            and p_payload#>>'{payload,modo}'='CONTEXTO_ACTUAL'
-            and p_payload#>'{payload,revisor_es_productor}'='true'::jsonb
-            and jsonb_typeof(p_payload#>'{payload,llamadas_modelo}')='number'
-            and p_payload#>>'{payload,llamadas_modelo}'='0'
-            and jsonb_typeof(p_payload#>'{payload,evidencia_ref}')='string'
-            and length(btrim(p_payload#>>'{payload,evidencia_ref}'))>=5
-            and not exists(select 1 from jsonb_each(p_payload#>'{payload,puntajes}') j(k,v)
-               where jsonb_typeof(j.v) is distinct from 'object'
-               or jsonb_typeof(j.v->'puntaje') is distinct from 'number'
-               or (j.v->>'puntaje')::numeric not between 0 and 1
-               or ((j.v->>'puntaje')::numeric<1 and length(btrim(coalesce(j.v->>'observacion','')))<10))
-          when 'deprecar' then p_payload->>'expected_version'<>'0'
-            and ((p_payload->'payload') - array['autoridad','motivo'])='{}'::jsonb
-            and length(btrim(p_payload#>>'{payload,autoridad}'))>0
-            and length(btrim(p_payload#>>'{payload,motivo}'))>=10
-          else false end;
-    when 'nucleo-rule-governed-receipt/v1' then
-      return p_payload->>'evidence_schema_version'='nucleo-rule-governed-receipt/v1'
-        and (p_payload - array['evidence_schema_version','identity','op','regla','version','package_sha256','version_sha256','request_sha256','disposition','receipt_sha256'])='{}'::jsonb
-        and jsonb_typeof(p_payload->'identity')='object'
-        and ((p_payload->'identity') ?& array['repository','workflow_ref','workflow_sha','run_id','run_attempt','actor_id'])
-        and p_payload#>>'{identity,repository}'='cristhianlujan/claude-persona-lf-patch'
-        and p_payload#>>'{identity,workflow_sha}' ~ '^[0-9a-f]{40}$'
-        and p_payload#>>'{identity,run_id}' ~ '^[1-9][0-9]*$'
-        and p_payload#>>'{identity,run_attempt}' ~ '^[1-9][0-9]*$'
-        and p_payload#>>'{identity,actor_id}' ~ '^[1-9][0-9]*$'
-        and ((p_payload->>'op' in ('proponer','promover','deprecar','juzgar','modulo_proponer','modulo_aprobar','implementacion_registrar')
-          and p_payload->>'regla' ~ '^[A-Z][A-Z0-9_-]{1,159}$')
-          or (p_payload->>'op'='rechazo_fila' and p_payload->>'disposition'='RECHAZADA'
-            and p_payload->>'version'='0' and p_payload->'regla'='null'::jsonb
-            and p_payload#>>'{identity,negocio}' in ('plataforma','lf_ops','saly')
-            and p_payload#>>'{identity,indice}' ~ '^[1-9][0-9]*$'))
-        and jsonb_typeof(p_payload->'version')='number'
-        and p_payload->>'version' ~ '^(0|[1-9][0-9]*)$'
-        and ((p_payload->>'version'='0' and p_payload->'package_sha256'='null'::jsonb and p_payload->'version_sha256'='null'::jsonb)
-          or (p_payload->>'version'<>'0' and p_payload->>'package_sha256' ~ '^[0-9a-f]{64}$' and p_payload->>'version_sha256' ~ '^[0-9a-f]{64}$'))
-        and p_payload->>'request_sha256' ~ '^[0-9a-f]{64}$'
-        and length(btrim(p_payload->>'disposition'))>0
-        and p_payload->>'receipt_sha256'=encode(sha256(convert_to((p_payload-'receipt_sha256')::text,'UTF8')),'hex');
-    when 'ci-run-observation/v1' then
-      return coalesce(
-        p_payload->>'evidence_schema_version'='ci-run-observation/v1'
-        and (p_payload - ARRAY['evidence_schema_version','repository','pr','head_sha','run_id','run_attempt','workflow_ref','check_name','status','conclusion','created_at','observed_at','validation_report'])='{}'::jsonb
-        and jsonb_typeof(p_payload->'repository')='string'
-        and p_payload->>'repository' ~ '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
-        and jsonb_typeof(p_payload->'pr')='number' and p_payload->>'pr' ~ '^[1-9][0-9]*$'
-        and jsonb_typeof(p_payload->'head_sha')='string' and p_payload->>'head_sha' ~ '^[0-9a-f]{40}$'
-        and jsonb_typeof(p_payload->'run_id')='string' and p_payload->>'run_id' ~ '^[1-9][0-9]*$'
-        and jsonb_typeof(p_payload->'run_attempt')='number' and p_payload->>'run_attempt' ~ '^[1-9][0-9]*$'
-        and jsonb_typeof(p_payload->'workflow_ref')='string' and length(btrim(p_payload->>'workflow_ref'))>0
-        and jsonb_typeof(p_payload->'check_name')='string' and length(btrim(p_payload->>'check_name'))>0
-        and jsonb_typeof(p_payload->'status')='string'
-        and p_payload->>'status' in ('queued','in_progress','waiting','pending','requested','completed')
-        and jsonb_typeof(p_payload->'created_at')='string' and jsonb_typeof(p_payload->'observed_at')='string'
-        and private.fn_lf_try_timestamptz(p_payload->>'created_at') is not null
-        and private.fn_lf_try_timestamptz(p_payload->>'observed_at') >= private.fn_lf_try_timestamptz(p_payload->>'created_at')
-        and ((p_payload->>'status'<>'completed' and p_payload->'conclusion'='null'::jsonb)
-          or (p_payload->>'status'='completed' and jsonb_typeof(p_payload->'conclusion')='string'
-            and p_payload->>'conclusion' in ('success','failure','cancelled','timed_out','action_required','neutral','skipped','stale','startup_failure')))
-        and (p_payload->'validation_report'='null'::jsonb
-          or (p_payload->>'status'='completed' and p_payload->>'conclusion'='failure'
-            and jsonb_typeof(p_payload->'validation_report')='object'
-            and p_payload#>>'{validation_report,verdict}'='FAIL'
-            and jsonb_typeof(p_payload#>'{validation_report,failures}')='array'
-            and jsonb_typeof(p_payload#>'{validation_report,failure_count}')='number'
-            and p_payload#>>'{validation_report,failure_count}'=jsonb_array_length(p_payload#>'{validation_report,failures}')::text
-            and not exists(select 1 from jsonb_array_elements(p_payload#>'{validation_report,failures}') f(v)
-              where jsonb_typeof(f.v) is distinct from 'object'
-                or jsonb_typeof(f.v->'domain') is distinct from 'string' or nullif(btrim(f.v->>'domain'),'') is null
-                or jsonb_typeof(f.v->'code') is distinct from 'string' or nullif(btrim(f.v->>'code'),'') is null
-                or (f.v ? 'action' and (jsonb_typeof(f.v->'action') is distinct from 'string' or nullif(btrim(f.v->>'action'),'') is null)))
-            and (not ((p_payload->'validation_report') ? 'domains_not_run')
-              or (jsonb_typeof(p_payload#>'{validation_report,domains_not_run}')='array'
-                and not exists(select 1 from jsonb_array_elements(p_payload#>'{validation_report,domains_not_run}') f(v)
-                  where jsonb_typeof(f.v) is distinct from 'string' or nullif(btrim(f.v#>>'{}'),'') is null)))
-            and (jsonb_array_length(p_payload#>'{validation_report,failures}')>0
-              or (jsonb_typeof(p_payload#>'{validation_report,domains_not_run}')='array'
-                  and jsonb_array_length(p_payload#>'{validation_report,domains_not_run}')>0)))),false);
-    else return false;
-  end case;
-exception when others then return false;
-end
+-- P5 and D06 share a single versioned entry point. The public receiver
+-- still checks the exact packet, schema, lease and transition before recording.
+CREATE OR REPLACE FUNCTION private.lf_validator_descriptor_v1(p_code text)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+ SELECT jsonb_build_object('interface','LF_DETERMINISTIC_VALIDATOR_V1','fact',p_code,
+   'signature',v.signature,'definition_sha256',encode(sha256(convert_to(pg_get_functiondef(p.oid),'UTF8')),'hex'))
+ FROM (VALUES
+   ('live_evidence_valid','private.lf_g05_evidence_valid_v4(text,jsonb)','boolean'::regtype),
+   ('live_transition_valid','public.lf_execution_step_transition_check_v1(text,text,text,jsonb)','jsonb'::regtype),
+   ('live_step_pin_valid','public.lf_execution_stage_context_v1(text,text,text)','jsonb'::regtype),
+   ('required_skills_completed','private.lf_profile_required_skills_completed_v1(text)','boolean'::regtype),
+   ('child_operations_closed','private.lf_profile_open_child_operations_v1(text)','jsonb'::regtype)
+ ) v(fact,signature,return_type)
+ JOIN pg_proc p ON p.oid=to_regprocedure(v.signature) AND p.prokind='f' AND p.prorettype=v.return_type
+ WHERE v.fact=p_code
 $function$;
-RESET ROLE;
-REVOKE CREATE ON SCHEMA private FROM lf_governance_owner_v3;
+
+CREATE OR REPLACE FUNCTION private.lf_d06_validation_run_v1(p_execution_id text, p_step_id text, p_event text, p_payload jsonb, p_structural jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'pg_catalog'
+AS $function$
+DECLARE plan0 jsonb; ctx jsonb; mode0 text; entry jsonb; validator jsonb; fact text; ok boolean;
+ facts0 jsonb; rule0 jsonb; result0 jsonb; condition0 jsonb; domain0 text; code0 text;
+ action0 text; decision0 text; domains0 jsonb; failures0 jsonb; missing0 jsonb; reports jsonb:='{}';
+ unavailable constant text:='TESTING_OBLIGATIONS_LIVE_UNAVAILABLE';
+ invalid constant text:='TESTING_OBLIGATIONS_LIVE_PLAN';
+BEGIN
+ plan0:=private.lf_d06_validation_plan_v1(p_execution_id,p_step_id,p_event);
+ IF plan0->>'state' IS DISTINCT FROM 'PLANNED'
+ OR plan0->>'digest' IS DISTINCT FROM private.lf_sha256_jsonb_v1(plan0-'digest') THEN
+   plan0:=plan0||'{"DUE":[{"domain":"plan"}],"SHADOW":[]}'::jsonb;
+ ELSIF plan0->'DUE'='[]'::jsonb AND plan0->'SHADOW'='[]'::jsonb THEN
+   RETURN jsonb_build_object('state','SKIPPED','reason',coalesce(plan0->>'reason','NOT_APPLICABLE'),
+     'plan',plan0,'decision','PRESERVE','validation_report',NULL,'effect_authority',false);
+ END IF;
+ ctx:=public.lf_execution_stage_context_v1(p_execution_id,p_step_id,p_event);
+ FOREACH mode0 IN ARRAY ARRAY['DUE','SHADOW'] LOOP
+   domains0:='{}'; failures0:='[]'; missing0:='[]';
+   FOR entry IN SELECT value FROM jsonb_array_elements(plan0->mode0) LOOP
+     domain0:=entry->>'domain'; code0:=NULL; facts0:='{}'; rule0:=entry->'rule';
+     BEGIN
+       IF plan0->>'reason'='SHADOW_PLAN_UNVERIFIED' OR entry->>'disposition' IS DISTINCT FROM 'APPLICABLE_DUE'
+       OR coalesce(jsonb_array_length(entry->'validators'),0)=0
+       OR plan0->>'context_sha256' IS DISTINCT FROM private.lf_sha256_jsonb_v1(ctx) THEN code0:=invalid; END IF;
+       FOR validator IN SELECT value FROM jsonb_array_elements(entry->'validators') WHERE code0 IS NULL LOOP
+         fact:=validator->>'fact'; ok:=NULL;
+         BEGIN
+           IF validator#>>'{component,implementation,interface}'='LF_DETERMINISTIC_VALIDATOR_V1'
+           AND validator#>>'{component,implementation,fact}'=fact THEN
+             CASE fact
+             WHEN 'live_evidence_valid' THEN
+               IF plan0->>'registry_sha256' ~ '^[0-9a-f]{64}$' THEN
+                 ok:=coalesce(private.lf_g05_evidence_valid_v4(plan0->>'schema',p_payload),false);
+               END IF;
+             WHEN 'live_transition_valid' THEN
+               -- Reuse the exact result already obtained by the official gate.
+               ok:=(p_structural->>'decision' IN ('ALLOW','ALLOW_WITH_UNDETERMINED','ALLOW_NORMATIVE_NODE_UNDECLARED')
+                   AND p_structural->'codes'='[]'::jsonb);
+             WHEN 'live_step_pin_valid' THEN
+               ok:=ctx#>'{harness,step_contract_pin_match}'='true'::jsonb;
+             WHEN 'required_skills_completed' THEN
+               -- Server tables only; neither the payload nor the caller is read.
+               ok:=private.lf_profile_required_skills_completed_v1(p_execution_id);
+             WHEN 'child_operations_closed' THEN
+               ok:=private.lf_profile_open_child_operations_v1(p_execution_id)='[]'::jsonb;
+             ELSE ok:=NULL;
+             END CASE;
+           END IF;
+           IF ok IS NULL THEN code0:=unavailable;
+           ELSE facts0:=facts0||jsonb_build_object(fact,ok); END IF;
+         EXCEPTION WHEN OTHERS THEN code0:='TESTING_OBLIGATIONS_LIVE_ERROR'; END;
+       END LOOP;
+       IF code0 IS NULL THEN
+         IF entry->'path'='[]'::jsonb THEN
+           result0:=plataforma.nucleo_evaluacion_historica_v1(rule0->>'rule_code',(rule0->>'revision')::int,
+             rule0->>'digest',rule0->'parameter_refs',facts0);
+           ok:=CASE WHEN result0->>'status'='HISTORICAL_EVALUATED' THEN (result0->>'result')::boolean END;
+         ELSE
+           -- Use the official parameter substitution on each disjoint OR group.
+           condition0:=(plataforma.nucleo_detalle_historico_v1(rule0->>'rule_code',
+             (rule0->>'revision')::int,rule0->>'digest')->'condition')#>ARRAY(SELECT jsonb_array_elements_text(entry->'path'));
+           condition0:=plataforma.nucleo_condicion_parametros_fijados_v1(condition0,rule0->'parameter_refs');
+           ok:=plataforma.nucleo_eval_v1(condition0,facts0)::boolean;
+         END IF;
+         IF ok IS NULL THEN code0:=invalid;
+         ELSIF ok THEN code0:=coalesce(entry->>'code',invalid); END IF;
+       END IF;
+     EXCEPTION WHEN OTHERS THEN code0:='TESTING_OBLIGATIONS_LIVE_ERROR'; END;
+     IF code0 IS NOT NULL THEN
+       SELECT accion INTO action0 FROM plataforma.nucleo_errores WHERE codigo=code0;
+       IF nullif(btrim(action0),'') IS NULL THEN
+         code0:=unavailable;
+         SELECT accion INTO STRICT action0 FROM plataforma.nucleo_errores WHERE codigo=code0;
+       END IF;
+       IF code0 IN (unavailable,invalid,'TESTING_OBLIGATIONS_LIVE_ERROR') THEN
+         missing0:=missing0||to_jsonb(domain0);
+       END IF;
+       failures0:=failures0||jsonb_build_array(jsonb_build_object('domain',domain0,'code',code0,
+         'action',action0,'detail',jsonb_build_object('action',action0)));
+       IF mode0='DUE' THEN
+         -- No passive wait: only P3b owns the bounded reconsultation port.
+         decision0:=CASE WHEN decision0='BLOQUEAR' OR entry->>'effect'='BLOQUEAR'
+           OR code0 IN (invalid,unavailable,'TESTING_OBLIGATIONS_LIVE_ERROR') THEN 'BLOQUEAR' ELSE 'CORREGIR' END;
+       END IF;
+     END IF;
+     domains0:=domains0||jsonb_build_object(domain0,CASE WHEN code0 IS NULL THEN 'PASS' ELSE 'FAIL' END);
+   END LOOP;
+   reports:=reports||jsonb_build_object(mode0,jsonb_build_object('schema_version','lf-validation-report/v1',
+     'name','d06-live-'||lower(mode0),'domains',domains0,'failures',failures0,
+     'failure_count',jsonb_array_length(failures0),'domains_not_run',missing0,
+     'verdict',CASE WHEN failures0='[]'::jsonb THEN 'PASS' ELSE 'FAIL' END));
+ END LOOP;
+ RETURN jsonb_build_object('plan',plan0,'input_sha256',private.lf_sha256_jsonb_v1(coalesce(p_payload,'null')),
+   'structural_sha256',private.lf_sha256_jsonb_v1(p_structural),'validation_report',reports->'DUE',
+   'shadow_report',reports->'SHADOW','decision',coalesce(decision0,'PRESERVE'),'effect_authority',false);
+END $function$;
+
+CREATE OR REPLACE FUNCTION public.lf_harness_agent_result_v1(p_execution_id text, p_lane text, p_owner text, p_caller jsonb, p_result jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+AS $function$
+DECLARE e public.lf_operation_execution; p private.lf_execution_pins_v1; old private.lf_execution_pins_v1;
+ owner0 private.lf_execution_pins_v1; d private.lf_harness_dispatch_v1; s public.lf_operation_execution_steps;
+ t private.lf_execution_transition_receipts_v1; b jsonb; material jsonb; rep jsonb;
+ r jsonb; live0 jsonb; structural jsonb; context0 jsonb; occurrence0 jsonb; pre jsonb; decided jsonb; ref0 text;
+ projection jsonb; digest0 text; receipt jsonb; id0 text; step0 text; gate0 jsonb;
+BEGIN
+ SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
+ owner0:=private.lf_execution_pin_current_v1(p_execution_id,'OWNER_LANE');
+ IF e.execution_id IS NULL OR NOT private.lf_p5_caller_v1(e,p_caller) OR NOT private.lf_p5_enrolled_v1(p_execution_id)
+ OR owner0.pin_key IS DISTINCT FROM p_lane OR owner0.pin_payload->>'owner' IS DISTINCT FROM p_owner
+ THEN RETURN private.lf_p5_fail_v1('GOVERNANCE_APPROVAL_P5_RECEIVER_AUTH'); END IF;
+ rep:='{"schema_version":"lf-validation-report/v1","name":"p5-receiver","verdict":"PASS","domains":{},"failures":[],"failure_count":0,"domains_not_run":["cognitive"]}';
+ id0:=p_result#>>'{binding,dispatch_id}';
+ IF coalesce(id0,'') !~ '^[1-9][0-9]{0,18}$' THEN RETURN private.lf_p5_fail_v1('API_DATA_CONTRACT_P5_PACKET_MISMATCH'); END IF;
+ p:=private.lf_execution_pin_current_v1(p_execution_id,'ARTIFACT','p5b:claim:'||id0);
+ IF p.seq IS NULL OR p.pin_sha256 IS DISTINCT FROM private.lf_canonical_sha256_v1(p.pin_payload)
+ THEN RETURN private.lf_p5_fail_v1('API_DATA_CONTRACT_P5_PACKET_MISMATCH'); END IF;
+ b:=p.pin_payload->'binding'; step0:=b->>'step_id'; material:=p_result->'material';
+ IF jsonb_typeof(p_result) IS DISTINCT FROM 'object' OR p_result->>'schema_version' IS DISTINCT FROM 'LF_HARNESS_AGENT_RESULT_V1'
+ OR p_result-'schema_version'-'binding'-'packet_sha256'-'material'-'material_sha256'<>'{}'
+ OR p_result->'binding' IS DISTINCT FROM b OR p_result->>'packet_sha256' IS DISTINCT FROM p.pin_sha256
+ THEN rep:=private.lf_agent_report_add_v1(rep,'binding','API_DATA_CONTRACT_P5_PACKET_MISMATCH');
+ ELSE rep:=jsonb_set(rep,'{domains,binding}','"PASS"',true); END IF;
+ IF jsonb_typeof(material) IS DISTINCT FROM 'object' OR octet_length(material::text)>(p.pin_payload#>>'{limits,P5_RESULT_MAX_BYTES,value}')::int
+ THEN rep:=private.lf_agent_report_add_v1(rep,'size','CONTEXT_BUDGET_RETRIEVAL_POLICY_P5_CONTEXT_OVERSIZE');
+ ELSE
+  BEGIN digest0:=private.lf_canonical_sha256_v1(material);
+  EXCEPTION WHEN OTHERS THEN digest0:=NULL; END;
+  IF digest0 IS NULL OR digest0 IS DISTINCT FROM p_result->>'material_sha256' THEN rep:=private.lf_agent_report_add_v1(rep,'digest','API_DATA_CONTRACT_P5_RESULT_DIGEST');
+  ELSE rep:=jsonb_set(rep,'{domains,digest}','"PASS"',true); END IF;
+ END IF;
+ SELECT * INTO d FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_execution_id AND dispatch_id::text=id0 FOR UPDATE;
+ old:=private.lf_execution_pin_current_v1(p_execution_id,'ARTIFACT','p5b:consumed:'||id0);
+ IF old.seq IS NOT NULL THEN
+  -- Replay the exact consumed material even after the lease and execution completed.
+  SELECT * INTO s FROM public.lf_operation_execution_steps WHERE execution_id=p_execution_id AND step_id=step0;
+  IF rep->>'verdict'='PASS' AND old.pin_sha256=private.lf_canonical_sha256_v1(old.pin_payload)
+   AND old.pin_payload->>'packet_sha256'=p.pin_sha256 AND old.pin_payload->>'material_sha256'=digest0
+   AND d.status='DONE' AND s.evidence_ref=old.pin_payload->>'evidence_ref'
+   AND private.lf_step_is_clean_v1(e.operation_code,step0,s.status)
+   AND private.lf_sha256_jsonb_v1(to_jsonb(s))=old.pin_payload->>'recorder_row_sha256'
+   AND EXISTS(SELECT FROM private.lf_execution_transition_receipts_v1 x WHERE x.execution_id=p_execution_id
+    AND x.step_id=step0 AND x.receipt_sha256=old.pin_payload->>'transition_receipt_sha256'
+    AND x.receipt_sha256=private.lf_sha256_jsonb_v1(x.decision_material))
+  THEN RETURN old.pin_payload||jsonb_build_object('receipt_sha256',old.pin_sha256,'replay',true); END IF;
+  RETURN private.lf_p5_fail_v1('AUDIT_P5_READBACK_REQUIRED')||jsonb_build_object('validation_report',rep);
+ END IF;
+ IF d.status IS DISTINCT FROM 'CLAIMED' OR d.lane IS DISTINCT FROM p_lane OR d.claimed_by IS DISTINCT FROM p_owner
+ OR d.cursor_step IS DISTINCT FROM step0 OR e.status IS DISTINCT FROM 'IN_PROGRESS'
+ OR private.lf_execution_cursor_v1(p_execution_id)->>'next_step' IS DISTINCT FROM step0
+ OR e.lease_owner IS DISTINCT FROM b->>'lease_owner' OR e.lease_fence::text IS DISTINCT FROM b->>'lease_fence'
+ OR e.lease_expires_at IS NULL OR e.lease_expires_at<=clock_timestamp() OR e.lease_expires_at IS DISTINCT FROM (b->>'lease_expires_at')::timestamptz
+ THEN rep:=private.lf_agent_report_add_v1(rep,'fence','FRESHNESS_INVALIDATION_P5_FENCE_STALE');
+ ELSE rep:=jsonb_set(rep,'{domains,fence}','"PASS"',true); END IF;
+ r:=public.lf_harness_agent_resolve_v1(p_execution_id,p_lane,p_owner,p_caller);
+ projection:=private.lf_p5_projection_v1(p_execution_id,step0,r->'component');
+ IF r->>'outcome'<>'RESOLVED' OR projection->>'outcome' IS DISTINCT FROM 'PROJECTED'
+ OR ((projection->'contract')-'rule_package_sha256'::text) IS DISTINCT FROM ((p.pin_payload->'contract')-'rule_package_sha256'::text)
+ OR projection->'limits' IS DISTINCT FROM p.pin_payload->'limits'
+ OR r->'component' IS DISTINCT FROM p.pin_payload->'component'
+ THEN rep:=private.lf_agent_report_add_v1(rep,'contract','DEPENDENCIES_P5_CONTRACT_UNAVAILABLE');
+ ELSE rep:=jsonb_set(rep,'{domains,contract}','"PASS"',true); END IF;
+ IF (CASE WHEN jsonb_typeof(material)='object' AND octet_length(material::text)<=(p.pin_payload#>>'{limits,P5_RESULT_MAX_BYTES,value}')::int THEN private.lf_g05_evidence_valid_v4(p.pin_payload#>>'{contract,evidence_schema_version}',material) ELSE false END) IS NOT TRUE
+ THEN rep:=private.lf_agent_report_add_v1(rep,'g05','API_DATA_CONTRACT_P5_G05_INVALID');
+ ELSE rep:=jsonb_set(rep,'{domains,g05}','"PASS"',true); END IF;
+ -- All independent deterministic failures precede any operation registrar or semantic judgment.
+ structural:=public.lf_execution_step_transition_check_v1(p_execution_id,step0,'PRODUCE','{}');
+ live0:=private.lf_d06_validation_run_v1(p_execution_id,step0,'PRODUCE',material,structural);
+ IF live0#>>'{validation_report,verdict}'='FAIL' THEN
+  rep:=rep||jsonb_build_object('verdict','FAIL','domains',(rep->'domains')||(live0#>'{validation_report,domains}'),
+   'failures',(rep->'failures')||(live0#>'{validation_report,failures}'),
+   'failure_count',(rep->>'failure_count')::integer+(live0#>>'{validation_report,failure_count}')::integer);
+ END IF;
+ IF structural->>'decision' NOT IN ('ALLOW','ALLOW_WITH_UNDETERMINED','ALLOW_NORMATIVE_NODE_UNDECLARED')
+ THEN rep:=private.lf_agent_report_add_v1(rep,'transition','GOVERNANCE_APPROVAL_P5_D06_REFUSED'); END IF;
+ IF rep->>'verdict'<>'PASS' THEN RETURN private.lf_p5_fail_v1(coalesce(rep#>>'{failures,0,code}','API_DATA_CONTRACT_P5_G05_INVALID'))
+  ||jsonb_build_object('validation_report',rep,'live_validation',live0,'recorder_called',false); END IF;
+ occurrence0:=jsonb_build_object('authority_receipt_ref','github-oidc://'||(p_caller->>'repository')||'/actions/runs/'||(p_caller->>'run_id'),
+ 'request_sha256',private.lf_canonical_sha256_v1(p_result));
+ pre:=public.lf_execution_transition_decide_v1(p_execution_id,step0,'PRODUCE',occurrence0,jsonb_build_object('evidence_payload',material),'{}');
+ IF pre#>>'{occurrence_binding,phase}'='PREPARED' AND pre->>'decision' IN ('ALLOW','ALLOW_WITH_UNDETERMINED','ALLOW_NORMATIVE_NODE_UNDECLARED')
+ THEN decided:=public.lf_execution_transition_decide_v1(p_execution_id,step0,'PRODUCE',
+  occurrence0||jsonb_build_object('event_id',pre#>>'{occurrence,event_id}'),jsonb_build_object('evidence_payload',material),'{}');
+ ELSE decided:=pre; END IF;
+ IF decided->>'decision'='WAIT' AND coalesce(decided#>>'{d06_ci,deadline}','')<>''
+ THEN RETURN jsonb_build_object('outcome','WAIT','code','GOVERNANCE_APPROVAL_P5_D06_REFUSED','deadline',decided#>>'{d06_ci,deadline}',
+ 'action','Reconsult exact CI subject by the published D06 server reader.','transition_receipt_sha256',decided->>'receipt_sha256','effect_authority',false); END IF;
+ IF decided->>'decision' NOT IN ('ALLOW','ALLOW_WITH_UNDETERMINED','ALLOW_NORMATIVE_NODE_UNDECLARED')
+ OR decided#>>'{occurrence_binding,phase}' IS DISTINCT FROM 'REUSED'
+ THEN RETURN private.lf_p5_fail_v1('GOVERNANCE_APPROVAL_P5_D06_REFUSED')||jsonb_build_object('transition_receipt_sha256',decided->>'receipt_sha256','decision',decided->>'decision'); END IF;
+ SELECT * INTO t FROM private.lf_execution_transition_receipts_v1 WHERE execution_id=p_execution_id AND step_id=step0
+ AND receipt_sha256=decided->>'receipt_sha256' AND receipt_sha256=private.lf_sha256_jsonb_v1(decision_material);
+ IF t.seq IS NULL THEN RETURN private.lf_p5_fail_v1('AUDIT_P5_READBACK_REQUIRED'); END IF;
+ -- Recheck time after validation. Only the statically linked leased registrar can record.
+ IF e.lease_expires_at<=clock_timestamp() THEN RETURN private.lf_p5_fail_v1('FRESHNESS_INVALIDATION_P5_FENCE_STALE'); END IF;
+ ref0:=(occurrence0->>'authority_receipt_ref')||'#'||digest0;
+ BEGIN
+  r:=public.lf_creator_record_step_leased_v1(p_execution_id,step0,ref0,material,p_execution_id,e.lease_owner,e.lease_fence);
+  IF r->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' THEN RETURN private.lf_p5_fail_v1('TESTING_OBLIGATIONS_P5_RECORDER_REFUSED')
+   ||jsonb_build_object('recorder_code',r->>'code','transition_receipt_sha256',t.receipt_sha256); END IF;
+  SELECT * INTO s FROM public.lf_operation_execution_steps WHERE execution_id=p_execution_id AND step_id=step0;
+  IF s.evidence_ref IS DISTINCT FROM ref0 OR private.lf_step_is_clean_v1(e.operation_code,step0,s.status) IS NOT TRUE
+   THEN RAISE EXCEPTION USING ERRCODE='P5004',MESSAGE='P5 recorder readback required'; END IF;
+  receipt:=jsonb_build_object('outcome','CONSUMED','execution_id',p_execution_id,'step_id',step0,'dispatch_id',d.dispatch_id,
+   'lease_fence',e.lease_fence,'packet_sha256',p.pin_sha256,'material_sha256',digest0,'evidence_ref',s.evidence_ref,
+   'recorder_row_sha256',private.lf_sha256_jsonb_v1(to_jsonb(s)),'transition_receipt_sha256',t.receipt_sha256,
+   'next_cursor',private.lf_execution_cursor_v1(p_execution_id)->>'next_step','effect_authority',false);
+  UPDATE private.lf_harness_dispatch_v1 SET status='DONE',closed_at=clock_timestamp() WHERE dispatch_id=d.dispatch_id;
+  PERFORM public.fn_lf_operation_release_lease_v1(p_execution_id,e.lease_owner,e.lease_fence,p_execution_id);
+  INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+  VALUES(p_execution_id,'ARTIFACT','p5b:consumed:'||id0,private.lf_canonical_sha256_v1(receipt),receipt,p.stage);
+  old:=private.lf_execution_pin_current_v1(p_execution_id,'ARTIFACT','p5b:consumed:'||id0);
+  IF old.pin_sha256 IS DISTINCT FROM private.lf_canonical_sha256_v1(receipt) OR old.pin_payload IS DISTINCT FROM receipt
+   THEN RAISE EXCEPTION USING ERRCODE='P5004',MESSAGE='P5 consumption readback required'; END IF;
+ EXCEPTION WHEN SQLSTATE 'P5004' THEN RETURN private.lf_p5_fail_v1('AUDIT_P5_READBACK_REQUIRED'); END;
+ -- Scheduled tick obtains the updated cursor; no new execution and no approval transfer.
+ RETURN old.pin_payload||jsonb_build_object('receipt_sha256',old.pin_sha256,'replay',false);
+END $function$;
+
+DO $readback$
+BEGIN
+ IF private.fn_governance_role_separation_v7_valid() IS NOT TRUE
+ OR (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc
+     WHERE oid='private.fn_lf_typed_evidence_payload_valid_v3(text,jsonb)'::regprocedure) IS DISTINCT FROM '29b260bafbda82c0d302b9b6bf9d5def3cc05d9a5ce133d45ae71386190e9e9b'
+ OR private.lf_validator_descriptor_v1('live_evidence_valid')->>'signature' IS DISTINCT FROM 'private.lf_g05_evidence_valid_v4(text,jsonb)'
+ THEN RAISE EXCEPTION 'P5C_G05_SHARED_VALIDATOR_READBACK_FAILED'; END IF;
+END $readback$;
 
 -- G05 pins the definition hash. Register the candidate only; qualification
 -- and activation are separate governed decisions. Do not reuse the old pin.
@@ -514,6 +564,13 @@ BEGIN
  FROM private.lf_event_type_contracts_v2 v WHERE v.event_type=ctx#>>'{event,event_code}' AND v.active
  AND v.contract_sha256=ctx#>>'{event,contract_sha256}' AND v.contract_version::text=ctx#>>'{event,contract_version}';
  schema0:=private.lf_p5_creator_read_schema_v1(p_execution_id,p_step,schema0);
+ IF schema0 IN ('LF_P5_CREATOR_SOURCE_V1','LF_P5_CREATOR_MATRIX_V1') AND NOT EXISTS (
+   SELECT FROM private.lf_component_activations_v1 a JOIN private.lf_component_revisions_v1 v
+    USING(component_type,component_code,revision_sha256)
+   WHERE a.component_type='VALIDATOR' AND a.component_code='live_evidence_valid'
+   AND v.implementation=private.lf_validator_descriptor_v1(a.component_code)
+   AND private.lf_component_activation_current_v1(a.activation_id) IS TRUE
+ ) THEN RETURN private.lf_p5_fail_v1('DEPENDENCIES_P5_CONTRACT_UNAVAILABLE'); END IF;
  SELECT * INTO STRICT reg FROM private.lf_typed_evidence_schema_registry_v3 WHERE schema_version=schema0 AND active;
  IF coalesce(reg.registry_sha256,'') !~ '^[0-9a-f]{64}$' THEN RETURN private.lf_p5_fail_v1('DEPENDENCIES_P5_CONTRACT_UNAVAILABLE'); END IF;
  lim:=private.lf_p5_limits_v1();
