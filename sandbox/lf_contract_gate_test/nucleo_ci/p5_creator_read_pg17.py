@@ -55,8 +55,14 @@ def verify(root, query, migration):
         claim = json.loads(query("SELECT public.lf_harness_agent_claim_v1(:'eid','fixture:p5b','fixture:owner',private.p5b_caller(:'run'));",
                                  eid=eid,run=str(9401+i*2)))
         if claim.get("outcome")!="CLAIMED":
-            diagnostic = query("""SELECT jsonb_build_object('context',public.lf_execution_stage_context_v1(:'eid',:'step','PRODUCE'),
-              'plan',private.lf_d06_validation_plan_v1(:'eid',:'step','PRODUCE'),
+            # The real plan fails closed. A temporary copy exposes only
+            # the exception from the identical body for this failed test.
+            plan_sql = query("SELECT pg_get_functiondef('private.lf_d06_validation_plan_v1(text,text,text)'::regprocedure);")
+            diagnostic_plan = plan_sql.replace("private.lf_d06_validation_plan_v1(", "pg_temp.p5c_plan_debug(", 1)
+            diagnostic_plan = diagnostic_plan.replace("EXCEPTION WHEN OTHERS THEN", "EXCEPTION WHEN OTHERS THEN RAISE WARNING 'P5C_PLAN_ERROR % %', SQLSTATE, SQLERRM;")
+            diagnostic_plan = diagnostic_plan.replace("THEN RAISE EXCEPTION 'DUE_PLAN_UNVERIFIED';", """THEN RAISE WARNING 'P5C_PLAN_REFS %',jsonb_build_object('verified',verified,'pin',pin0->>'state','reason',pin0->>'reason','scope',st.stage,'node',node0,'step_count',step_count,'package',pkg->>'status','schema',schema0,'rules',sets->'DUE'); RAISE EXCEPTION 'DUE_PLAN_UNVERIFIED';""")
+            diagnostic = query(diagnostic_plan + ";\n" + """SELECT jsonb_build_object('context',public.lf_execution_stage_context_v1(:'eid',:'step','PRODUCE'),
+              'plan',pg_temp.p5c_plan_debug(:'eid',:'step','PRODUCE'),'pin',private.lf_harness_normative_reference_readback_v1(:'eid','E2')->>'state',
               'schema',private.lf_p5_creator_read_schema_v1(:'eid',:'step','operational-event/v2'),
               'projection',private.lf_p5_projection_v1(:'eid',:'step','{}'),
               'continuity',public.lf_execution_continuation_decide_v1(:'eid'));""",eid=eid,step=step)
