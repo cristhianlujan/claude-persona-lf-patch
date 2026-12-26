@@ -1700,11 +1700,11 @@ INSERT INTO private.lf_lifecycle_stages_v1(stage,ordinal,code,nucleo_nodo,effect
  ON CONFLICT DO NOTHING;
 ALTER FUNCTION private.lf_step_stage_v1(text,text) RENAME TO p5c_previous_stage;
 CREATE FUNCTION private.lf_step_stage_v1(p_operation_code text,p_step_id text)
-RETURNS text LANGUAGE sql STABLE AS $
+RETURNS text LANGUAGE sql STABLE AS $stage$
  SELECT CASE WHEN p_operation_code='CREACION_PERFIL_LF'
  AND p_step_id IN ('operational_source','repo_matrix_read') THEN 'E2'
  ELSE private.p5c_previous_stage(p_operation_code,p_step_id) END
-$;
+$stage$;
 CREATE OR REPLACE FUNCTION public.lf_qualification_current_v1(p_subject_type text,p_subject_code text,p_revision_sha256 text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
  SELECT (p_subject_type='AGENT' AND p_subject_code='p5b-fixture')
