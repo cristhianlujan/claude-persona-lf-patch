@@ -3184,6 +3184,30 @@ class RecoveryLedgerPG17(unittest.TestCase):
                 return json.loads(result.stdout)
 
         first_name,command=open_container()
+        coverage = _program_tests["pc"]["acceptance_coverage"]
+        stage = {"acceptance": ["first", "second"]}
+        replay = subprocess.run(command, input="""
+BEGIN;
+CREATE TEMP TABLE coverage_sample (data jsonb);
+INSERT INTO coverage_sample VALUES ('{"steps":[{"criteria":["first"]}],"parent_steps":[{"criteria":["second"]}]}');
+SELECT data FROM coverage_sample;
+SAVEPOINT covered;
+UPDATE coverage_sample SET data = '{}'::jsonb;
+SELECT data FROM coverage_sample;
+ROLLBACK TO covered;
+SELECT data FROM coverage_sample;
+ROLLBACK;
+""", capture_output=True, text=True, timeout=30, check=True)
+        before, broken, after = map(json.loads, replay.stdout.splitlines())
+        self.assertEqual(coverage(stage, before), 2)
+        with self.assertRaisesRegex(RuntimeError, "^PROGRAM_STAGE_ACCEPTANCE_NOT_COVERED$") as gap:
+            coverage(stage, broken)
+        self.assertEqual([f["domain"] for f in gap.exception.failures], ["acceptance.0", "acceptance.1"])
+        self.assertTrue(all(f["detail"]["action"] for f in gap.exception.failures))
+        self.assertEqual(after, before)
+        self.assertEqual(coverage(stage, after), 2)
+        print("F12_ACCEPTANCE_PG17 failures=2 rollback=identical", flush=True)
+
         # Existing exit fixture, replayed through a transaction on the same isolated PG17.
         sample=ExitGate("test_clean")
         sample.setUp()
