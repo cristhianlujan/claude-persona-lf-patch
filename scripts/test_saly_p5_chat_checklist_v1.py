@@ -83,6 +83,7 @@ class ChecklistTest(unittest.TestCase):
         close = self.scope["cerrar"]
         receipt = self.scope["componer"](version, 1, self.photo, self.file, self.files, close)
         self.assertNotEqual(receipt["foto"], receipt["archivo"])
+        receipt = json.loads(json.dumps(receipt))  # resume from the persisted receipt
         row = dict(version=receipt["version"], intento=1, archivo=receipt["archivo"],
                    estado="PASS", evidencia="synthetic")
         results = {k: dict(row) for k in active}

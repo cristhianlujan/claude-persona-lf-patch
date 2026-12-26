@@ -85,7 +85,7 @@ Conserva las tres guías completas del mismo commit en guias, en orden. Lee `scr
 
 ```py
 from hashlib import sha256
-if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode())] != ['c95cfcb033f2214ccc23064f5449c85d3271307b4bb6de7dc01f0f5a0585764a', '838e0e18196e983d66c5708ccf31c3ca7f420ba74df8b0cedca2fc8b4353f80d', 'f15e4782876f89f4517dc2199122dbf93c3be209a9f4617a42def3ded4e56b13']:
+if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode())] != ['f7f00003738d24b7db6b330d635b87df16589df1934cdd9f12eaba693157d810', '838e0e18196e983d66c5708ccf31c3ca7f420ba74df8b0cedca2fc8b4353f80d', 'f15e4782876f89f4517dc2199122dbf93c3be209a9f4617a42def3ded4e56b13']:
     raise ValueError("Fuentes distintas")
 exec(programa)
 ```

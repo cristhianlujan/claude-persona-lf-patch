@@ -121,7 +121,7 @@ def pintar(image, frozen, files):
         dx = {"center": (w-width)//2, "left": 0, "right": w-width}[align]
         draw.multiline_text((x+dx-left, y+(h-height)//2-top), "\n".join(lines), layer["color"],
                             font=face, spacing=gap, align=align)
-        receipt[role] = [face.getname(), layer["peso"], layer["px"], sha, layer["texto"]]
+        receipt[role] = [list(face.getname()), layer["peso"], layer["px"], sha, layer["texto"]]
     for i, (x, y, w, h) in enumerate(boxes):
         need(w > 0 and h > 0 and min(x, y, image.width-x-w, image.height-y-h) >= 43, "Margen")
         for a, b, c, d in boxes[:i]:
