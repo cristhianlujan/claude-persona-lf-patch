@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-p5c-evidence-qualify",
+  "paths": {
+    "supabase/migrations/20261226103000_lf_component_qualify_validator_b1346f534f0a9c9811577b2287caeabd391e439a9fe6fdb402659835c045140a.sql": "MIGRATION",
+    "supabase/tests/lf_required_skill_qualification_pg17.mjs": "RUNTIME_TESTING",
+    "supabase/tests/lf_evaluator_independent_revision_pg17.mjs": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-p5c-evidence-qualify.json": "CHANGESET_MANIFEST"
+  }
+}

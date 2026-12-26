@@ -5,6 +5,9 @@ import {readFile,readdir} from 'node:fs/promises';
 
 // One entry per fact, in publication order: a new fact adds data here, not a new carrier.
 const FACTS=[
+  {subject:'live_evidence_valid',base:'_lf_harness_p5_creator_read_evidence_v1.sql',code:'P5C_EVIDENCE',cases:7,
+    install:[['CREATE FUNCTION private.lf_g05_evidence_valid_v4(','CREATE OR REPLACE FUNCTION private.lf_d06_validation_run_v1('],
+      ['INSERT INTO private.lf_component_revisions_v1(','-- The declaration refines']]},
   {subject:'required_skills_completed',base:'_lf_d06_required_skill_v1.sql',code:'REQUIRED_SKILL',cases:9,
     install:[['CREATE FUNCTION private.lf_profile_required_skills_completed_v1(','CREATE OR REPLACE FUNCTION private.lf_d06_validation_run_v1(']]},
   {subject:'child_operations_closed',base:'_lf_d06_child_operations_closed_v1.sql',code:'CHILD_OPERATION',cases:16,
@@ -47,6 +50,10 @@ CREATE TABLE IF NOT EXISTS public.lf_profile_skill_selection_receipt_v1(skill_ru
       const body=await value("SELECT pg_get_functiondef('private.lf_validator_descriptor_v1(text)'::regprocedure) value");
       assert.equal(body.split(edit[1]).length,2);
       await db.exec(body.replace(edit[1],()=>edit[2]));
+    }
+    if (subject==='live_evidence_valid') {
+      // Only the component carrier needs this disposable registry shape for the function signature.
+      await db.exec("CREATE TABLE IF NOT EXISTS private.lf_typed_evidence_schema_registry_v3(schema_version text,active boolean,validator_version text,required_keys text[],registry_sha256 text,description text)");
     }
     for (const [from,to] of install) await db.exec(cut(published,from,to));
     const reg=await value("SELECT to_jsonb(r) value FROM private.lf_component_revisions_v1 r WHERE component_type='VALIDATOR' AND component_code=$1",[subject]);
