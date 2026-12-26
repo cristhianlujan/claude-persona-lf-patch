@@ -83,7 +83,7 @@ def changed_core(base, head):
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
                     or pipeline_ekb_packet(ROOT / path)
                     or path.endswith(("_lf_harness_p5_creator_agent_v1.sql", "_lf_harness_p5_creator_read_evidence_v1.sql", "_lf_harness_p5_creator_admission_v1.sql", "_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
-                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", *ISOLATED_CASES))
+                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", "_lf_profile_context_lf_home_document_source_v1.sql", *ISOLATED_CASES))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -1366,7 +1366,10 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                     finally:
                         psql(name, f"DROP DATABASE {db}")
                 continue
-            if path.name.endswith("_lf_profile_business_context_v1.sql"):
+            if path.name.endswith(("_lf_profile_business_context_v1.sql", "_lf_profile_context_lf_home_document_source_v1.sql")):
+                # Reuse the published context/qualification fixture for an immutable new data source.
+                document_source = path.name.endswith("_lf_profile_context_lf_home_document_source_v1.sql")
+                business, = MIG.glob("*_lf_profile_business_context_v1.sql")
                 # Every typed-context decision again on the new function, then the business cases.
                 module, = MIG.glob("*_lf_saly_module_context_v1.sql")
                 ad, = MIG.glob("*_lf_saly_ad_piece_context_v1.sql")
@@ -1381,8 +1384,42 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
                     for text in (module_setup, module.read_text(), ad_setup, ad.read_text(), typed_setup):
                         psql(name, text, database=db)
                     load_published_discovery(name, db)
-                    for text in (typed.read_text(), setup, path.read_text(), typed_cases, cases):
+                    for text in (typed.read_text(), setup, business.read_text()):
                         psql(name, text, database=db)
+                    if document_source:
+                        # Verify the exact already-existing evidence blob; never execute its old patch.
+                        source = subprocess.check_output(["git", "show", "ad2cef36d4012ebfebf8c9e7b307325428bdd4c9:supabase/migrations/20261222153600_lf_product_document_context_v1.sql"], cwd=ROOT)
+                        assert hashlib.sha256(source).hexdigest() == "fe2ab440de8aa27ce14af6461cc2166a16757776a6942178d9634c7495c271f8"
+                        assert hashlib.sha1(b"blob " + str(len(source)).encode() + b"\x00" + source).hexdigest() == "9d0464b3a2f09ad7d07eaf7393b0ba0b153b7f78"
+                        # Parameterize only the isolated test vector, not the runtime or judge.
+                        ordinary, real = typed_cases.split("-- Real-source stage integration:")
+                        psql(name, ordinary, database=db)
+                        target = path.stem
+                        actor = "EXEC-DB-TRAIN-PR6969-" + target[:14] + "-R10003"
+                        psql(name, f"""INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,manifest,target_type,target_repo,target_code,target_path)
+                          VALUES('{actor}','ACTUALIZACION_DB_LF','IN_PROGRESS',
+                          '{{"producer":"lf-migration-merge-train","pr":"6969","train_run_id":"10003"}}','MIGRATION',
+                          'cristhianlujan/claude-persona-lf-patch','{target}','supabase/migrations/{target}.sql');""", database=db)
+                        psql(name, path.read_text(), database=db)
+                        swaps = (
+                            ("PROFILE_CONTEXT_SOURCE_SALY_ADMIN_DOCUMENT", "PROFILE_CONTEXT_SOURCE_LF_HOME_DOCUMENT"),
+                            ("ref constant text:='docs/harness/consumo/saly_admin_empresas_corporaciones.md';", "ref constant text:='H-021';"),
+                            ("'target_hint',ref", "'target_hint','LF H-021 REQ_HOME_01 y REQ_HOME_02, documentos candidatos V2 de mayo de 2026'"),
+                            ("'business','SALY','profile_code','PROFILE_TEST_A'", "'business','LF','profile_code','PROFILE_TEST_A'"),
+                            ("'{business}','\"LF\"'", "'{business}','\"SALY\"'"),
+                            ("c7b501a48fce95110d870e6b1ee4b27d15e18a0f", "9d0464b3a2f09ad7d07eaf7393b0ba0b153b7f78"),
+                            ("dfde869f509e55b74d137aa1a0286e3e516a67ad1d31902aef5e84fed3d4ea7e", "fe2ab440de8aa27ce14af6461cc2166a16757776a6942178d9634c7495c271f8"),
+                            ("'DOCUMENTARY_PROPOSAL_ONLY'", "'CANDIDATO V2 · mayo 2026 · pendiente legal'"),
+                        )
+                        for before, after in swaps:
+                            if real.count(before) != 1:
+                                raise RuntimeError("PROFILE_DOCUMENT_TEST_ANCHOR_DRIFT:" + before)
+                            real = real.replace(before, after)
+                        psql(name, "-- Real-source stage integration:" + real, database=db)
+                        print("PROFILE_LF_DOCUMENT_SOURCE_PG17_PASS reuse=CANONICAL_QUALIFICATION stages=45,47,50,70", flush=True)
+                    else:
+                        psql(name, typed_cases, database=db)
+                    psql(name, cases, database=db)
                     print("PROFILE_BUSINESS_CONTEXT_PG17_PASS typed regression + business cases", flush=True)
                     modules, = MIG.glob("*_lf_profile_business_modules_v1.sql")
                     port, module_cases = (HERE / "profile_business_modules_pg17.sql").read_text().split("-- CANDIDATE")
