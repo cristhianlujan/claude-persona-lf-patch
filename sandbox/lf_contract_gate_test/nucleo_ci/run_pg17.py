@@ -1236,7 +1236,12 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
             psql(name, dpig03_fixture.read_text())
         replayed_names = [p.name for p in replay]
         d07_learning_replayed = False
-        additional_learning = tuple(p for p in replay if pipeline_ekb_packet(p) or p.name.endswith(("_lf_front_a2_ekb_verified_findings_v1.sql", "_lf_profile_same_context_judge_v1.sql")))
+        # P5b includes its own EKB write. Its full preflight needs the P4/P5a
+        # predecessors and the R2 fixture installed by the receiver replay.
+        # Replaying the same migration early as a data packet observes a different schema.
+        additional_learning = tuple(p for p in replay
+            if not p.name.endswith("_lf_harness_agent_receiver_v1.sql")
+            and (pipeline_ekb_packet(p) or p.name.endswith(("_lf_front_a2_ekb_verified_findings_v1.sql", "_lf_profile_same_context_judge_v1.sql"))))
         live_validation = next((p for p in replay if p.name.endswith("_lf_d06_live_validation_v1.sql")), None)
         occurrence = next((p for p in replay if p.name.endswith("_lf_d06_recorder_occurrence_v1.sql")), None)
         recorder_shadow = next((p for p in replay if p.name.endswith("_lf_d06_recorder_shadow_v1.sql")), None)
