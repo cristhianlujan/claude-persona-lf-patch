@@ -1,0 +1,270 @@
+{
+  "base": "9208173577cbcd4e7d13fdb0136b0bf9e42ad2ca",
+  "ids": {
+    "C": "CAUSAL_ANALYSIS",
+    "H": "HOSTILE_CHALLENGE",
+    "D": "DEEP_RESEARCH",
+    "S": "SELF_REFINE",
+    "O": "EVALUATOR_OPTIMIZER",
+    "V": "VERIFIER_GUIDED_SEARCH",
+    "P": "PARALLEL_EVIDENCE_SEARCH",
+    "T": "PROMPT_OPTIMIZATION"
+  },
+  "cases": [
+    {
+      "id": "sin-brecha",
+      "signals": "CH",
+      "budget": 5,
+      "needs": "",
+      "critical": "",
+      "forecast": {},
+      "observed": {}
+    },
+    {
+      "id": "causa",
+      "signals": "CH",
+      "budget": 3,
+      "needs": "c",
+      "critical": "c",
+      "forecast": {
+        "C": "c",
+        "H": "h"
+      },
+      "observed": {}
+    },
+    {
+      "id": "autoridad",
+      "signals": "CH",
+      "budget": 3,
+      "needs": "h",
+      "critical": "h",
+      "forecast": {
+        "C": "c",
+        "H": "h"
+      },
+      "observed": {}
+    },
+    {
+      "id": "ambas",
+      "signals": "CH",
+      "budget": 5,
+      "needs": "ch",
+      "critical": "h",
+      "forecast": {
+        "C": "c",
+        "H": "h"
+      },
+      "observed": {}
+    },
+    {
+      "id": "conflicto",
+      "signals": "CH",
+      "budget": 3,
+      "needs": "ch",
+      "critical": "h",
+      "forecast": {
+        "C": "c",
+        "H": "h"
+      },
+      "observed": {}
+    },
+    {
+      "id": "redundancia",
+      "signals": "DP",
+      "budget": 7,
+      "needs": "e",
+      "critical": "",
+      "forecast": {
+        "D": "e",
+        "P": "e"
+      },
+      "observed": {}
+    },
+    {
+      "id": "contraste",
+      "signals": "DP",
+      "budget": 7,
+      "needs": "ef",
+      "critical": "f",
+      "forecast": {
+        "D": "ef",
+        "P": "e"
+      },
+      "observed": {}
+    },
+    {
+      "id": "fuente-incompleta",
+      "signals": "DP",
+      "budget": 7,
+      "needs": "ef",
+      "critical": "f",
+      "forecast": {
+        "D": "ef",
+        "P": "f"
+      },
+      "observed": {
+        "D": "e"
+      }
+    },
+    {
+      "id": "hallazgo-inesperado",
+      "signals": "CH",
+      "budget": 5,
+      "needs": "ch",
+      "critical": "c",
+      "forecast": {
+        "C": "c",
+        "H": "h"
+      },
+      "observed": {
+        "C": "ch"
+      }
+    },
+    {
+      "id": "alternativa",
+      "signals": "SV",
+      "budget": 5,
+      "needs": "v",
+      "critical": "v",
+      "forecast": {
+        "S": "v",
+        "V": "v"
+      },
+      "observed": {
+        "S": ""
+      }
+    },
+    {
+      "id": "verificador-ausente",
+      "signals": "SV",
+      "budget": 5,
+      "needs": "v",
+      "critical": "v",
+      "forecast": {
+        "S": "s",
+        "V": "v"
+      },
+      "observed": {},
+      "missing": "deterministic_verifier_exists"
+    },
+    {
+      "id": "sin-presupuesto",
+      "signals": "O",
+      "budget": 0,
+      "needs": "o",
+      "critical": "o",
+      "forecast": {
+        "O": "o"
+      },
+      "observed": {}
+    },
+    {
+      "id": "complemento",
+      "signals": "CHD",
+      "budget": 5,
+      "needs": "x",
+      "critical": "x",
+      "forecast": {
+        "C": "",
+        "H": "",
+        "D": "d"
+      },
+      "observed": {},
+      "pair": {
+        "CH": "x"
+      }
+    },
+    {
+      "id": "sustituto",
+      "signals": "CHD",
+      "budget": 5,
+      "needs": "x",
+      "critical": "x",
+      "forecast": {
+        "C": "",
+        "H": "",
+        "D": "x"
+      },
+      "observed": {},
+      "pair": {
+        "CH": "x"
+      }
+    },
+    {
+      "id": "coste-alto",
+      "signals": "TP",
+      "budget": 8,
+      "needs": "t",
+      "critical": "t",
+      "forecast": {
+        "T": "t",
+        "P": "p"
+      },
+      "observed": {}
+    },
+    {
+      "id": "fallo-compuesto",
+      "signals": "CHDP",
+      "budget": 9,
+      "needs": "cef",
+      "critical": "cf",
+      "forecast": {
+        "C": "c",
+        "H": "h",
+        "D": "ef",
+        "P": "f"
+      },
+      "observed": {
+        "D": "e"
+      }
+    },
+    {
+      "id": "optimizar",
+      "signals": "OS",
+      "budget": 7,
+      "needs": "o",
+      "critical": "",
+      "forecast": {
+        "O": "o",
+        "S": "o"
+      },
+      "observed": {
+        "S": ""
+      }
+    },
+    {
+      "id": "señal-insuficiente",
+      "signals": "C",
+      "budget": 5,
+      "needs": "h",
+      "critical": "h",
+      "forecast": {
+        "C": "c"
+      },
+      "observed": {}
+    },
+    {
+      "id": "cambio-de-ruta",
+      "signals": "DP",
+      "budget": 4,
+      "needs": "e",
+      "critical": "e",
+      "forecast": {
+        "D": "e",
+        "P": "e"
+      },
+      "observed": {
+        "P": ""
+      }
+    },
+    {
+      "id": "sin-senales",
+      "signals": "",
+      "budget": 5,
+      "needs": "",
+      "critical": "",
+      "forecast": {},
+      "observed": {}
+    }
+  ]
+}
