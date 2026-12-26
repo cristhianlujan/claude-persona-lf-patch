@@ -3213,6 +3213,34 @@ ROLLBACK;
         sample.final=restored
         self.assertEqual(sample.verify(),expected_exit)
         print("F12_EXIT_PG17 failures=3 rollback=identical authority=false",flush=True)
+        pages=subprocess.run(command,input="""
+BEGIN;
+CREATE TEMP VIEW recovery_pages AS SELECT
+ '[{"total_count":2,"items":[{"id":9}]},{"total_count":2,"items":[{"id":4}]}]'::jsonb data;
+SELECT data FROM recovery_pages;
+SAVEPOINT before_change;
+CREATE OR REPLACE TEMP VIEW recovery_pages AS SELECT
+ '[{"total_count":3,"items":[{"id":9}]},{"total_count":3,"items":[{"id":9}]}]'::jsonb data;
+SELECT data FROM recovery_pages;
+ROLLBACK TO before_change;
+SELECT data FROM recovery_pages;
+ROLLBACK;
+""",capture_output=True,text=True,timeout=30,check=True)
+        original_pages,broken_pages,restored_pages=map(json.loads,pages.stdout.splitlines())
+        self.assertEqual(original_pages,restored_pages)
+        from types import SimpleNamespace
+        for collection in ("workflow_runs","jobs","artifacts"):
+            def read_pages(data):
+                def fetch(*args):
+                    self.assertEqual(args,("fixture","--paginate","--slurp"))
+                    return [{"total_count":p["total_count"],collection:p["items"]} for p in data]
+                return m["recovery_rows"](SimpleNamespace(gh=fetch),"fixture",collection)
+            self.assertEqual(read_pages(original_pages),[{"id":9},{"id":4}])
+            with self.assertRaisesRegex(RuntimeError,"^ARTIFACT_CARRIER_SCOPE_UNATTESTED$") as error:
+                read_pages(broken_pages)
+            self.assertEqual([f["domain"] for f in error.exception.failures],["total","identity"])
+            self.assertEqual(read_pages(restored_pages),read_pages(original_pages))
+        print("F12_PAGES_PG17 collections=3 failures=2 rollback=identical",flush=True)
         successor=SuccessorReadback("test_existing_offer")
         successor.setUp()
         snapshot={"execution":successor.active,"offer":successor.open}
