@@ -96,6 +96,29 @@ class ReceiptReader(unittest.TestCase):
         for bad in (None, [], {ref: "x"}):
             self.assertEqual(served(bad), {})
 
+    def test_serves_only_consumer_bound_context_families(self):
+        owner = "EXEC-PROFILE-GATE2-" + "A" * 24
+        event = "supabase://public.lf_eventos/123#context_receipt"
+        manifest = f"supabase://public.lf_operation_execution/{owner}#manifest"
+        ekb = "supabase://public.lf_error_knowledge/GOV-010"
+        forbidden = "supabase://public.lf_error_knowledge/UNBOUND"
+        sources = {
+            event: {"schema": "LF_ADMITTED_PROFILE_CONTEXT_V1", "consumer_execution_id": owner,
+                    "context_receipt": {"execution_id": owner}},
+            manifest: {"schema": "LF_ADMITTED_PROFILE_MANIFEST_V1", "consumer_execution_id": owner},
+            ekb: {"schema": "LF_ADMITTED_PROFILE_EKB_V1", "consumer_execution_id": owner, "codigo": "GOV-010"},
+            forbidden: {"schema": "LF_ADMITTED_PROFILE_EKB_V1", "consumer_execution_id": owner, "codigo": "GOV-010"},
+            "supabase://public.lf_eventos/456#context_receipt": {
+                "schema": "LF_ADMITTED_PROFILE_CONTEXT_V1", "consumer_execution_id": owner,
+                "context_receipt": {"execution_id": "OTHER"}},
+        }
+        none = lambda *_: None
+        read = receipt_reader(None, sources)
+        result = resolved_evidence(owner, list(sources), read_step=read, read_artifact=none, read_blob=none)
+        self.assertEqual(set(result), {event, manifest, ekb})
+        self.assertEqual(resolved_evidence("OTHER", list(sources), read_step=read,
+                                           read_artifact=none, read_blob=none), {})
+
     def test_host_validates_against_receipts(self):
         raw, receipts = case()
         code, out = on_host(raw, receipts)

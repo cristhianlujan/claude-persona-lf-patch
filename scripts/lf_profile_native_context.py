@@ -243,8 +243,9 @@ def resolved_evidence(execution, refs, *, read_artifact, read_step, read_blob):
 def receipt_reader(receipts, reviewed=None):
     """Reader over the skill receipts that the server returned for this same execution.
 
-    reviewed is reviewed_execution_evidence of the same response: the steps of the
-    completed executions named in the request, read by the server.
+    reviewed is reviewed_execution_evidence of the same response: completed
+    steps named in the request or bound by the verified context admission,
+    plus typed, consumer-bound projections of the owning context.
 
     Pass only late_skill_execution_receipts from the governed bridge response,
     never data from the Issue or the RAW. It serves the exact skill result and
@@ -252,6 +253,29 @@ def receipt_reader(receipts, reviewed=None):
     """
     contents = {ref: row for ref, row in (reviewed.items() if isinstance(reviewed, dict) else ())
                 if ref.startswith("supabase://public.lf_operation_execution_steps/") and isinstance(row, dict)}
+    # Extra families have been read by the private server reader from Step45
+    # and the scope packet. Never treat an arbitrary Supabase URI as a grant.
+    # The same reader must not replay these projections into another execution.
+    context = {}
+    for ref, row in (reviewed.items() if isinstance(reviewed, dict) else ()):
+        if not isinstance(ref, str) or not isinstance(row, dict):
+            continue
+        owner = row.get("consumer_execution_id")
+        if not isinstance(owner, str) or not owner:
+            continue
+        schema = row.get("schema")
+        if (schema == "LF_ADMITTED_PROFILE_CONTEXT_V1"
+                and re.fullmatch(r"supabase://public\.lf_eventos/[0-9]+#context_receipt", ref)
+                and isinstance(row.get("context_receipt"), dict)
+                and row["context_receipt"].get("execution_id") == owner):
+            context[ref] = row
+        elif (schema == "LF_ADMITTED_PROFILE_MANIFEST_V1"
+                and ref == f"supabase://public.lf_operation_execution/{owner}#manifest"):
+            context[ref] = row
+        elif (schema == "LF_ADMITTED_PROFILE_EKB_V1"
+                and isinstance(row.get("codigo"), str)
+                and ref == f"supabase://public.lf_error_knowledge/{row['codigo']}"):
+            context[ref] = row
     for row in receipts if isinstance(receipts, list) else []:
         if not isinstance(row, dict) or row.get("status") != "COMPLETED":
             continue
@@ -265,9 +289,15 @@ def receipt_reader(receipts, reviewed=None):
             if ref.startswith("supabase://") and isinstance(source, dict):
                 contents[ref] = source
 
-    def read(_execution, ref):
-        if ref not in contents:
-            return None
-        return json.dumps(contents[ref], ensure_ascii=False, sort_keys=True).encode("utf-8")
+    def read(execution, ref):
+        if ref in context:
+            row = context[ref]
+            if row.get("consumer_execution_id") != execution:
+                return None
+        else:
+            row = contents.get(ref)
+            if row is None:
+                return None
+        return json.dumps(row, ensure_ascii=False, sort_keys=True).encode("utf-8")
 
     return read
