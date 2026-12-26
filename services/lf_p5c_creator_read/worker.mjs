@@ -171,12 +171,38 @@ export function reserve(decision, folder) {
   }
 }
 
+// For a single scheduled host with a read-only filesystem, the governed Issue
+// itself is the durable request. Search and read back before applying the label.
+export function issueIntent(decision, issues) {
+  if (!decision.key) return decision;
+  ensure(Array.isArray(issues), 'ISSUE_READ_REQUIRED');
+  const title = 'P5c · ' + decision.key;
+  const matches = issues.filter(item => item.title === title);
+  ensure(matches.length <= 1, 'DUPLICATE_INTENT');
+  if (!matches.length) return { ...decision, title, label: 'lf-profile-resume-governed' };
+  const item = matches[0];
+  ensure(item.author === 'cristhianlujan' && item.state === 'open' && Number.isSafeInteger(item.number)
+    && item.body === JSON.stringify(decision.body) && Array.isArray(item.labels), 'INTENT_MISMATCH');
+  return {
+    action: 'RECONCILE', key: decision.key, number: item.number,
+    labeled: item.labels.includes('lf-profile-resume-governed')
+  };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === '--snapshot') {
     console.log(snapshotQuery(process.argv[3]));
   } else {
     ensure(process.argv[2], 'JOURNAL_REQUIRED');
     const input = JSON.parse(readFileSync(0, 'utf8'));
-    console.log(JSON.stringify(reserve(decide(input), process.argv[2])));
+    const decision = decide(input);
+    if (process.argv[2] === '--issue') {
+      const output = decision.key && !input.issues
+        ? { action: 'LOOKUP', title: 'P5c · ' + decision.key }
+        : issueIntent(decision, input.issues);
+      console.log(JSON.stringify(output));
+    } else {
+      console.log(JSON.stringify(reserve(decision, process.argv[2])));
+    }
   }
 }

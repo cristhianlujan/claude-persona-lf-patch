@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { decide, reserve, digest } from '../../../services/lf_p5c_creator_read/worker.mjs';
+import { decide, reserve, digest, issueIntent } from '../../../services/lf_p5c_creator_read/worker.mjs';
 
 const repo = 'cristhianlujan/claude-persona-lf-patch';
 const execution = 'EXEC-SKILL-0123456789ABCDEF';
@@ -128,4 +128,22 @@ test('reject stale fence, changed packet, missing source and review of different
   state.review = review(state);
   state.data.source_paths.push('changed');
   assert.throws(() => decide(state), /REVIEW_MISMATCH/);
+});
+
+test('read-only host reconciles the exact owner issue after a restart', () => {
+  const state = snapshot();
+  state.queue.push(dispatch(source, 11));
+  const claim = decide(state);
+  const intent = issueIntent(claim, []);
+  assert.equal(intent.action, 'CLAIM');
+  const issue = { title: intent.title, number: 37, author: 'cristhianlujan', state: 'open',
+    labels: [], body: JSON.stringify(intent.body) };
+  assert.deepEqual(issueIntent(decide(structuredClone(state)), [issue]),
+    { action: 'RECONCILE', key: claim.key, number: 37, labeled: false });
+  issue.labels.push(intent.label);
+  assert.equal(issueIntent(claim, [issue]).labeled, true);
+  assert.throws(() => issueIntent(claim, [issue, issue]), /DUPLICATE_INTENT/);
+  assert.throws(() => issueIntent(claim, [{ ...issue, body: '{}' }]), /INTENT_MISMATCH/);
+  assert.throws(() => issueIntent(claim, [{ ...issue, author: 'other' }]), /INTENT_MISMATCH/);
+  assert.throws(() => issueIntent(claim, null), /ISSUE_READ_REQUIRED/);
 });
