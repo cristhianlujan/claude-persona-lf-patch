@@ -36,9 +36,14 @@ def verify(root, query, migration, cmd):
       AND strpos(p.prosrc,c.contract_code)>0 AND strpos(p.prosrc,'CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.1')=0)
       FROM pg_proc p CROSS JOIN public.lf_operation_contracts c
       WHERE p.oid='public.lf_profile_creation_begin_v1(text,text,text,text,text,text,text,jsonb)'::regprocedure
-      AND c.contract_code='CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.2' AND c.status='ACTIVE_ENFORCEMENT';""")
+      AND c.contract_code='CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.3' AND c.status='ACTIVE_ENFORCEMENT';""")
     if opener.strip() != "t":
         raise RuntimeError("P5C_READ_CREATOR_BEGIN_UNBOUND")
+    preserved = query("""SELECT count(*) FROM public.lf_operation_contracts
+      WHERE operation_code='CREACION_PERFIL_LF' AND contract_code='CONTRACT-PROFILE-GENERAL-DEPTH-LF-v0.2'
+      AND status='CANDIDATO_READ_ONLY' AND contract_sha='81f3e12a4367e6681dc060a1b836a5f1a29b09dc78f9b39278459885c3213ac2';""")
+    if preserved.strip() != "1":
+        raise RuntimeError("P5C_READ_PRIOR_CANDIDATE_CHANGED")
     # Restore the clone's common recorder and exercise the real leased producer.
     query(original_core)
     # The original P5b fixture binds the rule to P4/E1. Publish the
