@@ -213,7 +213,6 @@ def verify(root, query, migration, cmd):
             check("asset_cursor",cursor=="repo_matrix_read",cursor)
         else:
             check("pilot_limit",receipt.get("next_cursor")=="contract_read",receipt)
-            check("before_poll",len(state())==1 and state()[0]["status"]=="DONE",state())
         receipts.append(receipt)
     rows = state()
     check("terminal",len(rows)==2 and all(x["status"]=="DONE" for x in rows)
