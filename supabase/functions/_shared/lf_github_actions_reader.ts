@@ -7,18 +7,20 @@ export async function githubActionsJson(fetchFn: Fetcher, url: string, token?: s
   const headers: Record<string,string> = {accept:"application/vnd.github+json",
     "x-github-api-version":"2022-11-28","user-agent":"lf-p0-exact-head-evidence-broker-v2"};
   if(token) headers.authorization="Bearer "+token;
-  const res=await fetchFn(parsed.toString(),{headers,signal:AbortSignal.timeout(timeoutMs)});
+  const res=await fetchFn(parsed.toString(),{headers,redirect:"error",signal:AbortSignal.timeout(timeoutMs)});
   const raw=await res.text();
   if(!res.ok) throw new Error(label+"_"+res.status);
   return raw?JSON.parse(raw):null;
 }
-// The membership check is shared by Actions and private contents; neither trusts
-// a caller-supplied token or extends the installation's permissions.
-async function installationRepository(fetchFn: Fetcher, repository: string, token: string): Promise<any> {
+// The membership check is shared by Actions and private contents. Temporary
+// credentials from the verified Train App workflow additionally require exact scope.
+async function installationRepository(fetchFn: Fetcher, repository: string, token: string, exactScope=false): Promise<any> {
   if (!token) throw new Error("GITHUB_INSTALLATION_TOKEN_UNAVAILABLE");
   for (let page=1;page<=10;page++) {
     const data=await githubActionsJson(fetchFn,"https://api.github.com/installation/repositories?per_page=100&page="+page,token);
     if(!Array.isArray(data?.repositories)) throw new Error("GITHUB_INSTALLATION_REPOSITORY_UNVERIFIED");
+    if(exactScope && (data.total_count!==1 || data.repositories.length!==1))
+      throw new Error("GITHUB_INSTALLATION_TOKEN_SCOPE_MISMATCH");
     const found=data.repositories.find((x:any)=>x?.full_name===repository);
     if(found) return found;
     if(data.repositories.length<100) break;
@@ -55,10 +57,10 @@ export function privateNativeEvidenceRef(executionId:string,r:PrivateNativeRef):
   return "github-private://"+r.repository+"@"+r.commit+"/"+privateNativePath(executionId,r.kind)+"#sha256="+r.sha256;
 }
 export async function readPrivateNativeMaterial(fetchFn:Fetcher, canonicalRepository:string, token:string,
-  executionId:string, r:PrivateNativeRef):Promise<{material:Record<string,unknown>; evidence_ref:string}> {
+  executionId:string, r:PrivateNativeRef, exactScope=false):Promise<{material:Record<string,unknown>; evidence_ref:string}> {
   // Same installation membership, private repository, same verified owner, exact immutable commit;
   // the path is derived from the authorized execution, never accepted as arbitrary input.
-  const member=await installationRepository(fetchFn,r.repository,token);
+  const member=await installationRepository(fetchFn,r.repository,token,exactScope);
   if(member.private!==true || member.id!==r.repository_id || member.archived===true || member.fork===true)
     throw new Error("PRIVATE_NATIVE_REPOSITORY_UNVERIFIED");
   const canonical=await githubActionsJson(fetchFn,"https://api.github.com/repos/"+canonicalRepository);

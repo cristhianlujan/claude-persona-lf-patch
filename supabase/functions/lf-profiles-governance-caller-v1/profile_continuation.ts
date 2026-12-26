@@ -2308,17 +2308,17 @@ function samePrivateValue(a:unknown,b:unknown):boolean {
   const x=a as Payload,y=b as Payload,k=Object.keys(x).sort();
   return k.join("|")===Object.keys(y).sort().join("|") && k.every(key=>Object.prototype.hasOwnProperty.call(y,key)&&samePrivateValue(x[key],y[key]));
 }
-async function privateNativeMaterial(e:Execution,body:Payload,config:Config,fetchFn:Fetcher,identity?:CallerIdentity) {
+async function privateNativeMaterial(e:Execution,body:Payload,config:Config,fetchFn:Fetcher,identity?:CallerIdentity,temporaryReadToken?:string) {
   if(!privateNativeAuthority(e,config,identity)) return {error:blocked("PRIVATE_NATIVE_OIDC_SCOPE_UNVERIFIED",403)};
   const r=privateNativeRef(body.private_material_ref);
   if(!r) return {error:blocked("PRIVATE_NATIVE_REFERENCE_INVALID",400)};
   try {
-    const result=await readPrivateNativeMaterial(fetchFn,config.repository,config.githubInstallationToken??"",e.execution_id,r);
+    const result=await readPrivateNativeMaterial(fetchFn,config.repository,temporaryReadToken??config.githubInstallationToken??"",e.execution_id,r,temporaryReadToken!==undefined);
     return {result,ref:r};
   } catch (error) {
     // A fixed code is enough to repair credentials/membership/content without leaking an API body.
     const known=new Set(["GITHUB_INSTALLATION_TOKEN_UNAVAILABLE","GITHUB_INSTALLATION_REPOSITORY_UNVERIFIED",
-      "GITHUB_INSTALLATION_REPOSITORY_MISMATCH","PRIVATE_NATIVE_REPOSITORY_UNVERIFIED","PRIVATE_NATIVE_OWNER_MISMATCH",
+      "GITHUB_INSTALLATION_REPOSITORY_MISMATCH","GITHUB_INSTALLATION_TOKEN_SCOPE_MISMATCH","PRIVATE_NATIVE_REPOSITORY_UNVERIFIED","PRIVATE_NATIVE_OWNER_MISMATCH",
       "PRIVATE_NATIVE_CONTENT_INVALID","PRIVATE_NATIVE_DIGEST_MISMATCH","PRIVATE_NATIVE_MATERIAL_INVALID",
       "PRIVATE_NATIVE_CONTENT_403","PRIVATE_NATIVE_CONTENT_404","GITHUB_AUTH_READBACK_401","GITHUB_AUTH_READBACK_403"]);
     const code=error instanceof Error && known.has(error.message)?error.message:"PRIVATE_NATIVE_REFERENCE_READBACK_UNAVAILABLE";
@@ -2333,6 +2333,7 @@ export async function handleProfileContinuation(
   fetchFn: Fetcher,
   callerRevision: string,
   callerIdentity?: CallerIdentity,
+  temporaryReadToken?: string,
 ): Promise<Response> {
   fetchFn = withVerifiedRpc(config, fetchFn, callerIdentity);
   const executionId = typeof body.execution_id === "string" ? body.execution_id : "";
@@ -2348,7 +2349,7 @@ export async function handleProfileContinuation(
   if (action === PROFILE_SOURCE_BIND_ACTION && Object.prototype.hasOwnProperty.call(body,"private_material_ref")) {
     if(Object.keys(body).sort().join("|")!=="action|execution_id|private_material_ref")
       return blocked("PRIVATE_NATIVE_REFERENCE_REQUEST_INVALID",400);
-    const read=await privateNativeMaterial(e,body,config,fetchFn,callerIdentity);
+    const read=await privateNativeMaterial(e,body,config,fetchFn,callerIdentity,temporaryReadToken);
     if(read.error || !read.result || !read.ref) return read.error??blocked("PRIVATE_NATIVE_REFERENCE_READBACK_UNAVAILABLE");
     // Returned only to this exact OIDC workflow; never to an Issue, artifact or untrusted caller.
     return respond({outcome:"PRIVATE_NATIVE_MATERIAL_READY",execution_id:e.execution_id,
@@ -2678,7 +2679,7 @@ export async function handleProfileContinuation(
 
     const v3 = review as Payload;
     if(privateSemantic) {
-      const read=await privateNativeMaterial(e,body,config,fetchFn,callerIdentity);
+      const read=await privateNativeMaterial(e,body,config,fetchFn,callerIdentity,temporaryReadToken);
       if(read.error || !read.result || read.ref?.kind!=="semantic_judge_review") return read.error??blocked("PRIVATE_NATIVE_SEMANTIC_REFERENCE_INVALID");
       const original=read.result.material;
       const cf=original.counterfactual_result;
@@ -2846,7 +2847,7 @@ export async function handleProfileContinuation(
     ) return blocked("PROFILE_NATIVE_OUTPUT_SUBMISSION_INVALID", 400);
 
     if(privateOutput) {
-      const read=await privateNativeMaterial(e,body,config,fetchFn,callerIdentity);
+      const read=await privateNativeMaterial(e,body,config,fetchFn,callerIdentity,temporaryReadToken);
       if(read.error || !read.result || read.ref?.kind!=="profile_output") return read.error??blocked("PRIVATE_NATIVE_OUTPUT_REFERENCE_INVALID");
       const raw=read.result.material;
       const candidate=e.target_path==="profiles/systemic_root_cause_repair_lf/SKILL.md"?raw.candidate:raw;

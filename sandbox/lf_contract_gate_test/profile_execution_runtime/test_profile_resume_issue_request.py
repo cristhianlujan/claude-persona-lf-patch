@@ -82,6 +82,17 @@ class NativeProfileIssueRequestTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"PRIVATE_REFERENCE_INVALID"):
                     self.check()
 
+    def test_temporary_private_source_selection_is_exact_same_owner(self):
+        ref={"repository":"test-owner/private-store","repository_id":42,"commit":"a"*40,
+             "sha256":"b"*64,"kind":"profile_output"}
+        fn=self.get_request.__globals__["private_source_repository"]
+        self.assertEqual(fn(("normal",), "test-owner/test-repo"), "")
+        req={"kind":"PRIVATE_NATIVE_REFERENCE","ref":ref}
+        self.assertEqual(fn(req,"test-owner/test-repo"),"private-store")
+        for repository in ("other/private-store","test-owner/test-repo"):
+            with self.assertRaisesRegex(ValueError,"PRIVATE_NATIVE_OWNER_MISMATCH"):
+                fn({**req,"ref":{**ref,"repository":repository}},"test-owner/test-repo")
+
     def test_private_reference_rejected_read_keeps_only_bounded_receipt(self):
         ref={"repository":"test-owner/private-store","repository_id":42,"commit":"a"*40,
              "sha256":"b"*64,"kind":"profile_output"}
