@@ -1,0 +1,7 @@
+{
+  "solution_ref": "lf-p5c-agent-activate",
+  "paths": {
+    "supabase/migrations/20261226105000_lf_component_activate_agent_16e8cdb59ec8f06601ff4c8a4af2023ac6a31c8a5051923f62859553fb9eca5c.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/changesets/lf-p5c-agent-activate.json": "CHANGESET_MANIFEST"
+  }
+}
