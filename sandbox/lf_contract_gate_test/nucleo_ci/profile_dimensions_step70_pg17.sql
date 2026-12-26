@@ -2,6 +2,8 @@
 CREATE TABLE IF NOT EXISTS private.lf_profile_capability_registry_v1(profile_code text,capability_code text,status text,source_ref text,
  updated_at timestamptz,PRIMARY KEY(profile_code,capability_code));
 CREATE TABLE IF NOT EXISTS public.lf_eventos(id bigserial PRIMARY KEY,created_by_execution_id text,payload jsonb);
+ALTER TABLE public.lf_operation_execution_steps ADD COLUMN IF NOT EXISTS created_at timestamptz, ADD COLUMN IF NOT EXISTS observed_at timestamptz, ADD COLUMN IF NOT EXISTS updated_at timestamptz;
+ALTER TABLE public.lf_eventos ADD COLUMN IF NOT EXISTS created_at timestamptz;
 -- CANDIDATE
 DO $dims$
 DECLARE r jsonb; c record; ev text; dims jsonb:='[{"dimension":"ALCANCE","always":true},{"dimension":"DATOS"}]';
@@ -33,4 +35,53 @@ BEGIN
  r:=pg_temp.paso70('PERFIL-NUEVO','{"status":"NEEDS_INPUT","missing_inputs":["plazo"],"blocking_reason":"Sin plazo no hay cálculo."}');
  ASSERT r->>'status'='CLEAN_CONTEXT_EVAL_VERIFIED',r::text;
 END $dims$;
+-- RECONCILIATION
+-- The exact same step-70 judge, with a recovered pre-cutover pin and refreshed
+-- step 45. Only the retroactive absent-field obligation is reconciled.
+DO $cutover$
+DECLARE r jsonb; before_cut timestamptz:=now()-interval '2 hours';
+  cutoff timestamptz:=now()-interval '1 hour'; after_cut timestamptz:=now()-interval '30 minutes';
+  revision text:=repeat('a',40); raw jsonb:='{"informe":[{"id":"a"}]}'::jsonb;
+  missing jsonb:='["DELIVERABLE_REQUIRED:dimension_answers.ALCANCE","DELIVERABLE_REQUIRED:dimension_answers.DATOS"]';
+BEGIN
+ UPDATE plataforma.config_global SET valid_from=now()-interval '3 hours'
+  WHERE scope='NUCLEO' AND config_key='ANALYSIS_DIMENSIONS';
+ INSERT INTO plataforma.config_global(scope,config_key,config_value,value_type,value_status,valid_from)
+  SELECT scope,config_key,(config_value::jsonb||'{"version":2,"enabled":true}')::text,value_type,value_status,cutoff
+  FROM plataforma.config_global WHERE scope='NUCLEO' AND config_key='ANALYSIS_DIMENSIONS';
+ UPDATE public.lf_operation_execution SET created_at=before_cut WHERE execution_id='run';
+ UPDATE public.lf_operation_execution_steps SET created_at=before_cut,updated_at=after_cut
+  WHERE execution_id='run' AND step_id='context_admission';
+ UPDATE public.lf_eventos SET created_at=after_cut WHERE created_by_execution_id='run';
+ -- Missing pin: fail closed.
+ r:=pg_temp.paso70('PERFIL-NUEVO',raw);
+ ASSERT r#>'{details,hard_fails}'=missing,r::text;
+ INSERT INTO public.lf_operation_execution_steps(execution_id,step_id,status,evidence_payload,evidence_ref,created_at,observed_at)
+ VALUES('run','profile_source_read','STEP_PASS_WITH_EVIDENCE',
+   jsonb_build_object('source_revision',revision,'trust_validation','{"valid":true}'::jsonb),
+   'github://fixture/repo@'||revision||'/profiles/test/SKILL.md',before_cut,before_cut);
+ -- Old source/context pin plus refreshed receipt: no forced new field.
+ r:=pg_temp.paso70('PERFIL-NUEVO',raw);
+ ASSERT r->>'status'='CLEAN_CONTEXT_EVAL_VERIFIED',r::text;
+ -- Other obligations still apply. A supplied incomplete field still fails.
+ r:=pg_temp.paso70('PERFIL-NUEVO','{"informe":[]}');
+ ASSERT r#>'{details,hard_fails}'='["DELIVERABLE_REQUIRED:informe"]',r::text;
+ r:=pg_temp.paso70('PERFIL-NUEVO',raw||'{"dimension_answers":[]}');
+ ASSERT r#>'{details,hard_fails}'=missing,r::text;
+ -- An untrusted, changed, or post-cutover pin cannot obtain reconciliation.
+ UPDATE public.lf_operation_execution_steps SET evidence_payload=jsonb_set(evidence_payload,'{trust_validation,valid}','false')
+  WHERE execution_id='run' AND step_id='profile_source_read';
+ r:=pg_temp.paso70('PERFIL-NUEVO',raw); ASSERT r#>'{details,hard_fails}'=missing,r::text;
+ UPDATE public.lf_operation_execution_steps SET evidence_payload=jsonb_set(evidence_payload,'{trust_validation,valid}','true'),
+   updated_at=after_cut WHERE execution_id='run' AND step_id='profile_source_read';
+ r:=pg_temp.paso70('PERFIL-NUEVO',raw); ASSERT r#>'{details,hard_fails}'=missing,r::text;
+ UPDATE public.lf_operation_execution_steps SET updated_at=NULL,created_at=after_cut,observed_at=after_cut
+  WHERE execution_id='run' AND step_id='profile_source_read';
+ r:=pg_temp.paso70('PERFIL-NUEVO',raw); ASSERT r#>'{details,hard_fails}'=missing,r::text;
+ -- A historical context that was not refreshed is not an observed cutover conflict.
+ UPDATE public.lf_operation_execution_steps SET created_at=before_cut,observed_at=before_cut
+  WHERE execution_id='run' AND step_id='profile_source_read';
+ UPDATE public.lf_operation_execution_steps SET updated_at=NULL WHERE execution_id='run' AND step_id='context_admission';
+ r:=pg_temp.paso70('PERFIL-NUEVO',raw); ASSERT r#>'{details,hard_fails}'=missing,r::text;
+END $cutover$;
 ROLLBACK;
