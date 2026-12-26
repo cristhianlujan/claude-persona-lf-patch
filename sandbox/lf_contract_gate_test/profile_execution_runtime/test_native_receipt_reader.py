@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
-from scripts.lf_profile_native_context import receipt_reader, resolved_evidence  # noqa: E402
+from scripts.lf_profile_native_context import jit_ekb_refs, receipt_reader, resolved_evidence  # noqa: E402
 
 RUN = "SKILLRUN-TEST"
 RECEIPT = f"supabase://public/lf_skill_invocation_v1/{RUN}"
@@ -75,6 +75,14 @@ def on_host(raw, receipts):
 
 
 class ReceiptReader(unittest.TestCase):
+    def test_jit_requests_only_exact_reference_names(self):
+        a = "supabase://public.lf_error_knowledge/AUD-038"
+        b = "supabase://public.lf_error_knowledge/OTHER-42"
+        raw = {"evidence_map": [{"source_ref": x, "quote": "untrusted"} for x in
+            [a, "supabase://public.lf_error_knowledge/A,B", b, a, "github://elsewhere", "supabase://public.lf_error_knowledge/*"]]}
+        self.assertEqual(jit_ekb_refs(raw), [a, b])
+        self.assertEqual(jit_ekb_refs({"evidence_map": "wrong"}), [])
+
     def test_serves_only_completed_receipts(self):
         row = {"status": "COMPLETED", "skill_run_id": RUN,
                "result": {"result": {"findings": []}, "sources": {"supabase://a/b": {"text": "x"}, "https://c": {"text": "y"}}}}
@@ -95,6 +103,29 @@ class ReceiptReader(unittest.TestCase):
         self.assertEqual({k: json.loads(v["content"]) for k, v in found.items()}, {ref: {"step_order": 50}})
         for bad in (None, [], {ref: "x"}):
             self.assertEqual(served(bad), {})
+
+    def test_serves_only_consumer_bound_context_families(self):
+        owner = "EXEC-PROFILE-GATE2-" + "A" * 24
+        event = "supabase://public.lf_eventos/123#context_receipt"
+        manifest = f"supabase://public.lf_operation_execution/{owner}#manifest"
+        ekb = "supabase://public.lf_error_knowledge/GOV-010"
+        forbidden = "supabase://public.lf_error_knowledge/UNBOUND"
+        sources = {
+            event: {"schema": "LF_ADMITTED_PROFILE_CONTEXT_V1", "consumer_execution_id": owner,
+                    "context_receipt": {"execution_id": owner}},
+            manifest: {"schema": "LF_ADMITTED_PROFILE_MANIFEST_V1", "consumer_execution_id": owner},
+            ekb: {"schema": "LF_ADMITTED_PROFILE_EKB_V1", "consumer_execution_id": owner, "codigo": "GOV-010"},
+            forbidden: {"schema": "LF_ADMITTED_PROFILE_EKB_V1", "consumer_execution_id": owner, "codigo": "GOV-010"},
+            "supabase://public.lf_eventos/456#context_receipt": {
+                "schema": "LF_ADMITTED_PROFILE_CONTEXT_V1", "consumer_execution_id": owner,
+                "context_receipt": {"execution_id": "OTHER"}},
+        }
+        none = lambda *_: None
+        read = receipt_reader(None, sources)
+        result = resolved_evidence(owner, list(sources), read_step=read, read_artifact=none, read_blob=none)
+        self.assertEqual(set(result), {event, manifest, ekb})
+        self.assertEqual(resolved_evidence("OTHER", list(sources), read_step=read,
+                                           read_artifact=none, read_blob=none), {})
 
     def test_host_validates_against_receipts(self):
         raw, receipts = case()

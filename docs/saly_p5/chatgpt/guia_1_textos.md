@@ -227,7 +227,7 @@ Define qué comunicar, no cómo maquetar. La situación, la idea y los textos ya
 
 **Deja resuelto:** público, idea central, orden de los textos, señal de éxito y límites que no se cruzan.
 
-Conserva por separado el conflicto original, la intención, el tono y el recurso elegido. Traza cada obligación a su fuente y define qué indicio la demostraría y qué lectura alternativa la refutaría. Una solución genérica no acredita el conflicto. Exige humor solo si lo pide la fuente o la idea elegida lo adopta.
+Separa conflicto, intención, tono y recurso. Define prueba y refutación. Una solución genérica no acredita el conflicto. Exige humor si lo establece la fuente o la idea elegida.
 
 ## Tono heredado de campaña
 

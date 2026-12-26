@@ -2926,7 +2926,11 @@ class P5RunTest(unittest.TestCase):
             return out, rc, seen
         out, rc, seen = session()
         self.assertEqual((rc, out["status"], out["assumed"]), (0, "IMAGE_PROMPT_READY", {"tono": "Cercano y claro"}))
-        self.assertEqual(next(p for p in seen if p["stage"] == "COPY")["situation_context"]["payload"]["brief"]["tono"], "Cercano y claro")
+        import saly_creative_situations_v1 as sit
+        rules = sit.campaign_requirements(sit.load_bank(), a["SITUATION"]["situation_id"])
+        self.assertTrue(rules)
+        expected = " ".join([out["assumed"]["tono"]] + [r["expected"] for r in rules.values()])
+        self.assertEqual(next(p for p in seen if p["stage"] == "COPY")["situation_context"]["payload"]["brief"]["tono"], expected)
         # An assumption cannot be passed off as the person's words.
         out, rc, _ = session(lambda s: s["brief"]["tono"].update(quote="tono cercano"))
         self.assertEqual((rc, out["code"]), (1, "SIT_BRIEF_QUOTE_NOT_IN_REQUEST:tono"))

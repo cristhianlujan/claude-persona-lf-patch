@@ -222,8 +222,8 @@ Mira el lienzo completo: qué parte ocupan la escena, los textos y el espacio li
 
 **Deja resuelto:** distribución elegida, escena, estilo y luz, cada elemento con `[x, y, ancho, alto]`, tamaño, peso, color y borde, las distancias entre textos, y el orden en que se miran.
 
-**Contraste obligatorio [foto/juicio]** Antes de aprobar el plano registra un criterio obligatorio de lectura de la foto sola. Identifica el gesto que distingue el conflicto de una escena cotidiana sin ese problema y responde al titular. Separa el desenlace del problema. Si la lectura ordinaria explica igual de bien la foto, vuelve a explorar. Comprueba aparte el recurso creativo comprometido. El texto no rescata una señal visual ausente.
+**Contraste obligatorio [foto/juicio]** Exige un criterio de foto aislada. El gesto distingue el conflicto del desenlace y responde al titular. Si cabe igual lectura cotidiana sin problema, vuelve a explorar.
 
-Antes de explorar, lleva cada obligación del tono heredado a un gesto comprobable en la vista indicada. Descarta la propuesta si el recurso solo aparece en el texto cuando se exige en la foto. Mantén el código de campaña y la situación del brief.
+Conserva campaña y situación. Traduce cada obligación heredada a una señal comprobable en su vista. El titular no suple un gesto ausente.
 
 Sigue con la parte 3: `docs/saly_p5/chatgpt/guia_3_imagen.md`.
