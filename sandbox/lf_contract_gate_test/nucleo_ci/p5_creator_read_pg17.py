@@ -32,7 +32,10 @@ def verify(root, query, migration):
     publish = publish.replace("'fixture/p4'", "'supabase://private/lf_event_type_contracts_v2/STEP_EVIDENCE'")
     publish = publish.replace("repeat('c',64)", "'8393579f9814bd94a938bcd086c0758a9e3699a1024e4604aebb04c71df30fde'")
     publish = publish.replace("'P5B_SHAPE'", "'P5C_CREATOR_SHAPE'")
-    query("SET lf.p4_request=:'request';\n" + publish + "\n" + after, request=request)
+    publish = publish.replace("WHERE component_code=fact;", "WHERE component_code=fact AND implementation=private.lf_validator_descriptor_v1(fact);")
+    activation, scenario = after.split("-- Focused run in the receiver clone.", 1)
+    query(activation)
+    query("SET lf.p4_request=:'request';\n" + publish + "\n" + scenario, request=request)
     eid = "ZZT-P5B-CREATOR-READ"
     source = {"source_read":{"operation_code":"CREACION_PERFIL_LF","source_repo":"fixture/repo",
                              "status":"PRODUCCION_CONTROLADA_READ_ONLY","source_paths":["gobernanza/repositorios/matriz_repos_lf.yaml"]},

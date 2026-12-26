@@ -365,6 +365,13 @@ $function$;
 RESET ROLE;
 REVOKE CREATE ON SCHEMA private FROM lf_governance_owner_v3;
 
+-- G05 pins the definition hash. Register the candidate only; qualification
+-- and activation are separate governed decisions. Do not reuse the old pin.
+INSERT INTO private.lf_component_revisions_v1(component_type,component_code,contract,implementation)
+ SELECT 'VALIDATOR','live_evidence_valid',
+        private.lf_validator_contract_v1('live_evidence_valid'),
+        private.lf_validator_descriptor_v1('live_evidence_valid');
+
 -- The declaration refines the material only for a bound, read-only Creator.
 CREATE FUNCTION private.lf_p5_creator_read_schema_v1(p_execution_id text,p_step text,p_base text)
 RETURNS text LANGUAGE sql STABLE SET search_path=pg_catalog AS $$

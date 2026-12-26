@@ -1653,6 +1653,19 @@ AS $function$
  AND r.step_id=p_step_id AND r.decision_material ? 'd07_step_recovery'
  ORDER BY r.seq DESC LIMIT 1
 $function$;
+-- Only in this clone, qualify and activate the exact new descriptor.
+-- The real migration only registers the candidate. Preserve the older revision.
+INSERT INTO public.lf_qualification_receipts
+ SELECT gen_random_uuid(),component_type,component_code,'LF_COMPONENT_QUALIFICATION_V1',revision_sha256,
+ contract_sha256,'FIXTURE',NULL,now() FROM private.lf_component_revisions_v1
+ WHERE component_type='VALIDATOR' AND component_code='live_evidence_valid'
+ AND implementation=private.lf_validator_descriptor_v1(component_code);
+INSERT INTO private.lf_component_activations_v1(component_type,component_code,consumer_scope,revision_sha256,qualification_id,promotion_execution_id)
+ SELECT r.component_type,r.component_code,'MODULO.D06',r.revision_sha256,q.qualification_id,'fixture-'||r.component_code
+ FROM private.lf_component_revisions_v1 r JOIN public.lf_qualification_receipts q ON q.revision_sha256=r.revision_sha256
+ AND q.subject_code=r.component_code AND q.subject_type=r.component_type
+ WHERE r.component_type='VALIDATOR' AND r.component_code='live_evidence_valid'
+ AND r.implementation=private.lf_validator_descriptor_v1(r.component_code);
 -- Focused run in the receiver clone. The lease adapter is the same as
 -- P5b with the two Creator request types. No synthetic dispatch or receipt.
 CREATE OR REPLACE FUNCTION public.lf_creator_record_step_leased_v1(p_execution_id text,p_step_id text,p_evidence_ref text,
