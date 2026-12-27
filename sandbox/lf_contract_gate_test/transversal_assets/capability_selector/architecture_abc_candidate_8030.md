@@ -149,3 +149,8 @@ HEAD de la prueba: `969a31ba74dc15f42ee0d9203591474d2c2dc1c1`. PASE 52101918254 
 ```
 
 Preflight de juicio: job 161106393505 (52102471122) rechazó NATIVE_STEP_CONFIG_INVALID antes de admisión por longitud de criterios >100. No hay claim, RUN ni recibo cognitivo de ese intento. Se comprimen los criterios sin cambiar su semántica ni el validador; nueva entrada por el mismo carril y no se reutiliza una aprobación. PASE 52102471147 SUCCESS.
+
+
+### Reconciliación de mandatos distintos sobre el mismo PR
+
+Fallo observado 52102742352 / job 161107269207: read_recovery_archive bloquea el mandato nuevo al leer un archivo del mandato anterior. Readback del artefacto 17969428920, SHA256 c3d643f36ac9b4b82e788a42d96167c3d4638c6563c211e463f22eee71af6682, source run 52093943675: seis contratos consumidos, raíz terminal, cero despachos/lease, cero reparaciones, comentario de salida 8118078704. El nuevo candidato conserva el control estricto del mandato igual; solo separa un mandato distinto autocontenido con job nativo exitoso, cierre del padre acreditado, sin efectos ni fallas pendientes, archivo autenticado y entrega exacta del bot. No hereda presupuesto, cursor, juicio ni aprobación. Cadenas previas no resueltas, hitos de programa o archivos incompletos permanecen bloqueados. No equivale a cerrar R09.

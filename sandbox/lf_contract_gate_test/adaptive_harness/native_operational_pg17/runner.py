@@ -3799,6 +3799,29 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
         try:
             prior=helper["read_recovery_archive"](downloaded.stdout,found[0],run,mandate)
         except (ValueError,KeyError,TypeError,OSError) as exc:
+            # A successful, closed distinct native mandate can coexist on this
+            # PR. Verify its immutable archive and exact bot delivery before
+            # excluding it. Never omit failed or ambiguous foreign history.
+            if channel=="native" and selected[0].get("conclusion")=="success":
+                try:
+                    closed=helper["read_closed_foreign_mandate_archive"](
+                        downloaded.stdout,found[0],run,selected[0],mandate)
+                    comment=receiver.gh(f"repos/{receiver.repo}/issues/comments/{closed['exit_comment_id']}")
+                    require(comment.get("id")==closed["exit_comment_id"]
+                            and comment.get("issue_url")==f"https://api.github.com/repos/{receiver.repo}/issues/{receiver.issue}"
+                            and comment.get("user",{}).get("login")=="github-actions[bot]"
+                            and comment.get("body")==closed["exit_body"],code)
+                    again=receiver.gh(f"{root}/runs/{run['id']}")
+                    if again.get("run_attempt")!=1:
+                        again=receiver.gh(f"{root}/runs/{run['id']}/attempts/1")
+                    require(again.get("head_sha")==old and again.get("run_attempt")==1
+                            and again.get("status")=="completed" and recovery_channel(again)==channel,code)
+                    require_current(receiver,"NATIVE_HEAD_CHANGED")
+                    print("LF_NATIVE_DISTINCT_MANDATE_CLOSED="+compact(
+                        {k:v for k,v in closed.items() if k!="exit_body"}),flush=True)
+                    continue
+                except (ValueError,KeyError,TypeError,OSError,RuntimeError) as foreign_exc:
+                    raise RuntimeError(code) from foreign_exc
             source=tracking_correction
             declared=None
             if (config_correction is not None and str(run["id"])==config_correction["source_run_id"]

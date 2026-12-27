@@ -55,6 +55,82 @@ class CIRecoveryBoundary(unittest.TestCase):
             lookup(None,"exec","step",["ERR"],None)
 
 
+
+class ClosedForeignMandateArchive(unittest.TestCase):
+    def test_distinct_closed_only(self):
+        import hashlib
+        import io
+        import zipfile
+        helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
+        canonical=lambda x:json.dumps(x,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+        sha=lambda s:hashlib.sha256(s).hexdigest()
+        source={"repository":"fixture/repo","branch":"candidate","pr_number":1,"tracking_issue":2,
+                "scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","mandate_sha256":"a"*64}
+        target={**source,"mandate_sha256":"b"*64}
+        run={"id":42,"head_sha":"c"*40,"status":"completed","run_attempt":1,"event":"pull_request",
+             "head_repository":{"full_name":source["repository"]},"head_branch":source["branch"],
+             "pull_requests":[{"number":1}],"conclusion":"failure"}
+        job={"name":"LF Harness isolated active native issue receiver","status":"completed",
+             "conclusion":"success","head_sha":run["head_sha"],"run_id":42}
+        proof={"mandate":source,"scope":source["scope"],"source_head_sha":run["head_sha"],"source_run_id":"42",
+               "effect_authority":False,"historical_approvals_transfer":False,"attempts_used":0,
+               "last_failures":{},"local_parent_execution_id":"root","prior_archive_digest":None,
+               "parent_readback":{"execution_id":"root","scope":source,"request_sha256":"d"*64,
+                                  "operation_revision_sha256":"e"*64},
+               "ledger_readback":{"scope_count":1,"scope_execution_ids":["root"],"total":0,"verified":0,
+                                  "attempts_used":0,"rejudges":0,"inherited_attempts_used":0}}
+        gate={"state":"TERMINAL_READBACK_VERIFIED","scope":"PINNED_SANDBOX_MANDATE_ONLY",
+              "next_action":"RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT","parent_completion_attested":True,
+              "terminal_response_allowed":False,"effect_authority":False,"next_cursor":None,
+              "open_dispatches":0,"lease_held":False,"execution_id":"root","contracts_consumed":1}
+        receipt={"state":"LOCAL_PG17_NATIVE_OPERATION_COMPLETED","execution_id":"root","head_sha":run["head_sha"],
+                 "run_id":"42","effect_authority":False,"production_write":False,"paid_model_api_calls":0,
+                 "recovery_continuity":proof,"exit_gate":gate,
+                 "final":{"execution":{"execution_id":"root","status":"COMPLETED","state":"COMPLETED",
+                     "closed_state":"COMPLETED","resumable":False,"lease":{"held":False},
+                     "continuation":{"decision":"NOT_CONTINUABLE"},"steps_clean":1,"steps_total":1}}}
+        def pack(data,*,alter_handoff=False):
+            original=copy.deepcopy(data)
+            material={"receipt_sha256":sha((canonical(original)+"\n").encode()),"local_mandate":source,
+                      "execution_id":"root","head_sha":run["head_sha"],"run_id":"42","scope":gate["scope"],
+                      "next_action":gate["next_action"],"contracts_consumed":1,"parent_completion_attested":True,
+                      "global_completion_attested":False,"effect_authority":False}
+            body="LF_NATIVE_EXIT_CONTINUATION_V1\n"+canonical(material)
+            original["continuation_handoff"]={"state":"DELIVERED_NOT_CONSUMED","comment_id":3,
+                      "material":material,"body_sha256":"0"*64 if alter_handoff else sha(body.encode())}
+            buf=io.BytesIO()
+            with zipfile.ZipFile(buf,"w") as z:
+                z.writestr("native-issue-dispatch-receipt.json",canonical(original))
+            archive=buf.getvalue()
+            return archive,{"id":4,"digest":"sha256:"+sha(archive),"expired":False,
+                     "name":"lf-native-issue-receiver-receipt","workflow_run":{"id":42,"head_sha":run["head_sha"]}}
+        check=helper["read_closed_foreign_mandate_archive"]
+        b,a=pack(receipt)
+        out=check(b,a,run,job,target)
+        self.assertEqual(out["disposition"],"CLOSED_DISTINCT_MANDATE_NOT_INHERITED")
+        self.assertFalse(out["historical_approvals_transfer"])
+        self.assertNotIn("proof",out)
+        self.assertNotIn("attempts_used",out)
+        for change in ({"open_dispatches":1},{"lease_held":True},{"next_cursor":"pending"},
+                       {"parent_completion_attested":False},{"scope":"LOCAL_PINNED_OPERATION_ONLY"}):
+            bad=copy.deepcopy(receipt);bad["exit_gate"].update(change)
+            with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                check(*pack(bad),run,job,target)
+        for bad in ({**target,"tracking_issue":99},source):
+            with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                check(b,a,run,job,bad)
+        for change in ({"conclusion":"failure"},{"head_sha":"f"*40}):
+            with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                check(b,a,run,{**job,**change},target)
+        for change in ({"prior_archive_digest":"sha256:"+"f"*64},{"program_binding":{"stage_id":"a"}}):
+            bad=copy.deepcopy(receipt);bad["recovery_continuity"].update(change)
+            with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                check(*pack(bad),run,job,target)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            check(*pack(receipt,alter_handoff=True),run,job,target)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            check(b+b"corrupt",a,run,job,target)
+
 class NativePreAdmissionProof(unittest.TestCase):
     def setUp(self):
         import ast

@@ -156,6 +156,83 @@ def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=Fa
             "effect_authority":False, **({"receipt":receipt} if include_receipt else {})}
 
 
+def read_closed_foreign_mandate_archive(archive,artifact,run,job,mandate):
+    """Disposition only: distinct self-contained native mandate is closed.
+    Caller verifies the original bot exit. Never inherit budget or judgment.
+    """
+    import hashlib
+    import io
+    import re
+    import zipfile
+    code="ARTIFACT_CARRIER_SCOPE_UNATTESTED"
+    def need(ok):
+        if not ok:
+            raise ValueError(code)
+    need(isinstance(archive,bytes) and 0<len(archive)<=8_000_000
+         and artifact.get("digest")=="sha256:"+hashlib.sha256(archive).hexdigest()
+         and run.get("status")=="completed" and job.get("status")=="completed"
+         and job.get("name")=="LF Harness isolated active native issue receiver"
+         and job.get("conclusion")=="success" and job.get("run_id")==run.get("id")
+         and job.get("head_sha")==run.get("head_sha"))
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as z:
+            entries=z.infolist()
+            need(len(entries)==1 and entries[0].filename=="native-issue-dispatch-receipt.json"
+                 and 0<entries[0].file_size<=8_000_000)
+            source=json.loads(z.read(entries[0]))["recovery_continuity"]["mandate"]
+        need(isinstance(source,dict) and set(source)==set(mandate)
+             and all(source[k]==mandate[k] for k in mandate if k!="mandate_sha256")
+             and re.fullmatch(r"[0-9a-f]{64}",source.get("mandate_sha256") or "")
+             and re.fullmatch(r"[0-9a-f]{64}",mandate.get("mandate_sha256") or "")
+             and source["mandate_sha256"]!=mandate["mandate_sha256"])
+        verified=read_recovery_archive(archive,artifact,run,source,include_receipt=True)
+        receipt=verified["receipt"]; proof=verified["proof"]
+        ledger=proof["ledger_readback"]; gate=receipt["exit_gate"]; final=receipt["final"]["execution"]
+        handoff=receipt["continuation_handoff"]; material=handoff["material"]
+        eid=receipt["execution_id"]
+        def canonical(value):
+            return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+        original={k:v for k,v in receipt.items() if k!="continuation_handoff"}
+        body="LF_NATIVE_EXIT_CONTINUATION_V1\n"+canonical(material)
+        need(proof["prior_archive_digest"] is None and not proof["last_failures"]
+             and ledger["inherited_attempts_used"]==0 and not proof.get("program_binding")
+             and not proof.get("verified_terminal_archive_gaps")
+             and receipt.get("state")=="LOCAL_PG17_NATIVE_OPERATION_COMPLETED"
+             and receipt.get("production_write") is False and receipt.get("paid_model_api_calls")==0
+             and gate.get("state")=="TERMINAL_READBACK_VERIFIED"
+             and gate.get("scope")=="PINNED_SANDBOX_MANDATE_ONLY"
+             and gate.get("next_action")=="RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT"
+             and gate.get("parent_completion_attested") is True
+             and gate.get("terminal_response_allowed") is False
+             and gate.get("effect_authority") is False and gate.get("next_cursor") is None
+             and gate.get("open_dispatches")==0 and gate.get("lease_held") is False
+             and gate.get("execution_id")==eid==proof["local_parent_execution_id"]==final.get("execution_id")
+             and final.get("status")==final.get("state")==final.get("closed_state")=="COMPLETED"
+             and final.get("resumable") is False and final.get("lease",{}).get("held") is False
+             and final.get("continuation",{}).get("decision")=="NOT_CONTINUABLE"
+             and gate.get("contracts_consumed")==final.get("steps_clean")==final.get("steps_total")
+             and type(gate.get("contracts_consumed")) is int and gate["contracts_consumed"]>0
+             and handoff.get("state")=="DELIVERED_NOT_CONSUMED"
+             and type(handoff.get("comment_id")) is int and handoff["comment_id"]>0
+             and handoff.get("body_sha256")==hashlib.sha256(body.encode()).hexdigest()
+             and material.get("receipt_sha256")==hashlib.sha256((canonical(original)+"\n").encode()).hexdigest()
+             and material.get("local_mandate")==source and material.get("execution_id")==eid
+             and material.get("head_sha")==run["head_sha"] and str(material.get("run_id"))==str(run["id"])
+             and material.get("scope")==gate["scope"] and material.get("next_action")==gate["next_action"]
+             and material.get("contracts_consumed")==gate["contracts_consumed"]
+             and material.get("parent_completion_attested") is True
+             and material.get("global_completion_attested") is False
+             and material.get("effect_authority") is False and not material.get("program"))
+        return {"source_mandate":source,"target_mandate":mandate,"source_run_id":str(run["id"]),
+                "archive_digest":artifact["digest"],"execution_id":eid,
+                "exit_comment_id":handoff["comment_id"],"exit_body":body,
+                "receipt_sha256":material["receipt_sha256"],
+                "disposition":"CLOSED_DISTINCT_MANDATE_NOT_INHERITED",
+                "historical_approvals_transfer":False,"effect_authority":False}
+    except (KeyError,TypeError,ValueError,UnicodeError,zipfile.BadZipFile) as exc:
+        raise ValueError(code) from exc
+
+
 def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor,program_binding,mandate,*,include_receipt=False):
     """Verify original archive, exact authenticated delivery and persisted program.
     Never rewrite the producing mandate or transfer its judgments.
