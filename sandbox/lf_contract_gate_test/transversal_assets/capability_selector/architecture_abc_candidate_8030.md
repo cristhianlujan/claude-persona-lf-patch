@@ -195,3 +195,5 @@ The existing R06 policy remained unchanged. Candidate registration is transactio
 
 ### Judge carrier boundary
 This is a fresh isolated current-context judgment of the source-pinned candidate, not a rerun or inheritance of earlier native mandates. The existing base capability birth criteria (released version, contract/usage, README, validator, entry) were verified by read-only catalogue and source. The R06 subscription delta is qualified only against explicit invocation after a bound decision. The native bridge and native spec preparation path still require a source-bound deferred input contract; candidate must not be enabled for arbitrary profile runs. No new production skill or grant.
+
+Judge-only carrier #8075: the first event 52108023461 failed before admission (`NATIVE_ISSUE_EVENT_BINDING_INVALID`, missing tracking marker). Rebind to the existing owner tracking issue #8030; no previous judgment is transferred. No test or capability logic is changed.
