@@ -1,5 +1,6 @@
 // Candidate-only extension of R09 fixture. No deployed schema or effect authority.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {spawn,spawnSync} from 'node:child_process';
 import {createInterface} from 'node:readline';
@@ -168,6 +169,38 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_c06_candidate(jsonb) FROM PUBLIC,anon,a
   await q("UPDATE public.lf_skill_selection_registry_v1 SET descriptor_status='STALE' WHERE skill_code=$1",[code]);
   assert.equal((await invoke(p5,good)).status,'BLOCKED');
   assert.equal((await invoke(home,good)).status,'BLOCKED');
+  // Family labels are not executable skill codes. This is a fail-closed admission
+  // matrix, not 21 fake providers or a claim of end-to-end consumption.
+  const familyManifest=JSON.parse(readFileSync(new URL('./fixtures/saly_design_family_admission_preflight_v1.json',import.meta.url),'utf8'));
+  const families=familyManifest.families;
+  assert.equal(families.length,21);
+  assert.equal(new Set(families.map(x=>x.id)).size,21);
+  assert.deepEqual(Object.fromEntries(['R','E','S_P5','S_HOME'].map(k=>[k,families.filter(x=>x.classification===k).length])),{R:3,E:10,S_P5:4,S_HOME:4});
+  let sourcePins=0; const laneChecks=[];
+  const readSource=(path,blob)=>{const bytes=readFileSync(new URL('../../'+path,import.meta.url));assert.equal(createHash('sha1').update(Buffer.from('blob '+bytes.length+'\0')).update(bytes).digest('hex'),blob,path);sourcePins++;return bytes;};
+  const beforeFamilies=await v("SELECT count(*)::int value FROM public.lf_skill_invocation_v1 WHERE status='COMPLETED'");
+  for(const f of families){
+    assert.equal(f.registry_code,null);
+    assert.equal(f.effect,'READ_ONLY');
+    assert.equal(f.qualification,false);
+    if(f.p5_ref){const [path,symbols]=f.p5_ref.split('#');const source=readSource(path,f.p5_blob).toString('utf8');
+      for(const name of symbols.split(','))assert.ok(source.includes('def '+name+'('),f.id+':'+name);}
+    if(f.home_ref){const bytes=readSource(f.home_path,f.home_blob);
+      if(f.home_ref==='runtime_validate')assert.ok(bytes.toString('utf8').includes('def validate('));
+      else assert.ok(Object.hasOwn(JSON.parse(bytes).output.deliverable_created,f.home_ref),f.id);}
+    assert.equal(await v("SELECT count(*)::int value FROM public.lf_skill_catalog_v1 WHERE skill_code=$1",[f.id]),0);
+    for(const [id,lane,disposition] of [[p5,'P5',f.p5_admission],[home,'HOME',f.home_admission]]){
+      assert.equal(disposition,((lane==='HOME'&&f.classification==='S_P5')||(lane==='P5'&&f.classification==='S_HOME'))?'OUT_OF_SCOPE':'PENDING_BOUND_CONTRACT');
+      // Exercise the same bound invoker with an unadmitted family label, not a fabricated provider.
+      const rejected=await v('SELECT public.lf_profile_skill_invoke_selected_v1($1,$2,$3,$4::jsonb,NULL) value',[id,channel,f.id,js({execution_id:id,request:{}})]);
+      assert.equal(rejected.status,'BLOCKED',f.id+':'+lane+':'+js(rejected));
+      laneChecks.push({family:f.id,lane,disposition,guard:rejected.status,blocking_code:rejected.blocking_code||null});
+    }
+  }
+  assert.equal(laneChecks.length,42);
+  assert.equal(sourcePins,32);
+  assert.equal(await v("SELECT count(*)::int value FROM public.lf_skill_invocation_v1 WHERE status='COMPLETED'"),beforeFamilies);
+  console.log('SALY_DESIGN_21_FAMILY_PREFLIGHT_PASS '+js({families:21,sourcePins,laneChecks,provider_consumption:0,qualification_receipts:0,fixture_only:true,production_write:false,effect_authority:false}));
   console.log('C06_TRANSVERSAL_CANDIDATE_PASS '+js({results,fixture_only:true,production_write:false,effect_authority:false,official_profile_recorder:false,provider_blob:manifest.provider_blob,pin}));
  } finally {await q('ROLLBACK TO SAVEPOINT c06_transversal');}
 }
