@@ -5,10 +5,18 @@ const js=JSON.stringify;
 const manifest=JSON.parse(readFileSync(new URL('./fixtures/saly_identity_policy_candidate_v1.json',import.meta.url),'utf8'));
 const ddlPath='20260827195700_lf_profile_update_policy_inventory_v1.sql';
 const code=manifest.policy_code,payload=manifest.policy_payload;
-export async function testPolicyRegistry(db,q,v,results){
+export async function testPolicyRegistry(db,q,v,results,policies){
  await q('SAVEPOINT saly_policy_registry_candidate');
  try{
   assert.equal(results.length,2);assert.ok(results.every(x=>x.visible===57&&x.generation==='BLOCKED'));
+  assert.equal(policies.length,2);
+  for(const p of policies){
+   assert.equal(p.scope_review.length,57);
+   assert.ok(p.scope_review.every(x=>x.generation_authorized===false));
+   assert.equal(p.scope_reconciliation[p.lane==='P5'?'PROPOSED_MEDIUM_AWAIT_OWNER':'NEW_MEDIUM_RECONCILIATION_AWAIT_OWNER'],9);
+   assert.equal(p.scope_reconciliation.PRESERVE_RESTRICTION,5);
+   assert.equal(p.scope_reconciliation.SPECIALIZATION_OR_MEDIUM_RESTRICTION,43);
+  }
   const ddl=readFileSync(new URL('../migrations/'+ddlPath,import.meta.url));
   assert.equal(createHash('sha1').update(Buffer.from('blob '+ddl.length+'\0')).update(ddl).digest('hex'),'9001fb9386ab9e173ac7e4dfa95ba049b8cb3397');
   // Existing fixture has projected LF tables. Isolate exact canonical policy DDL from those projections.
@@ -48,6 +56,6 @@ CREATE TABLE public.lf_operation_registry(operation_code text CONSTRAINT saly_po
   }
   await q('ROLLBACK TO SAVEPOINT activation_simulation');assert.equal(await count(),0);
   assert.equal(await v('SELECT status value FROM public.lf_policy_versions WHERE policy_code=$1',[code]),'CANDIDATE');
-  console.log('SALY_POLICY_REGISTRY_CANDIDATE_PASS '+js({code,sha,bindings:2,active_bindings:0,synthetic_snapshot:2,negative_cases:negatives+1,identity_receipts:results.map(x=>x.receipt),visible_per_lane:57,effect_authority:false,production_write:false}));
+  console.log('SALY_POLICY_REGISTRY_CANDIDATE_PASS '+js({code,sha,bindings:2,active_bindings:0,synthetic_snapshot:2,negative_cases:negatives+1,identity_receipts:results.map(x=>x.receipt),visible_per_lane:57,scope_reconciliation:policies.map(p=>({lane:p.lane,counts:p.scope_reconciliation})),effect_authority:false,production_write:false}));
  }finally{await q('ROLLBACK TO SAVEPOINT saly_policy_registry_candidate');}
 }

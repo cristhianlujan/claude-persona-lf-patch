@@ -68,6 +68,25 @@ def run(packet):
   assert campaign['states']['CAMPAIGN_RULE_CONTEXT_MATCH_PENDING_COMPOSITION']==2
  else:
   assert base['states']['MEDIUM_POLICY_MISSING']==52
+ # Reconciliation is calculated from the real R06 rows, not from a second token catalog.
+ # Separate confirmed applicability, historical proposals, and a medium that is not yet recognized.
+ by_code={r['code']:r for r in rows}
+ scope_review=[]
+ for b in base['rows']:
+  m=by_code[b['code']]['metadata']
+  common=b['role'] in proposed['authorized_roles']
+  if b['state'] in ('RETIRED_OR_ALIAS_CONFLICT','CAMPAIGN_CONTEXT_MISMATCH','CAMPAIGN_RULE_CONTEXT_MATCH_PENDING_COMPOSITION'):
+   decision='PRESERVE_RESTRICTION'
+  elif b['state']=='EXISTING_MEDIUM_SELECTED':
+   decision='EXISTING_MEDIUM_AUTHORITY'
+  elif common and medium in m.get('applies_to_proposed',[]):
+   decision='PROPOSED_MEDIUM_AWAIT_OWNER'
+  elif common and packet['error']=='SALY_MEDIUM_UNKNOWN':
+   decision='NEW_MEDIUM_RECONCILIATION_AWAIT_OWNER'
+  else:decision='SPECIALIZATION_OR_MEDIUM_RESTRICTION'
+  scope_review.append({'code':b['code'],'version_id':b['version_id'],'role':b['role'],'decision':decision,'generation_authorized':False})
+ counts=dict(Counter(x['decision'] for x in scope_review))
+ assert counts==({'PROPOSED_MEDIUM_AWAIT_OWNER':9,'PRESERVE_RESTRICTION':5,'SPECIALIZATION_OR_MEDIUM_RESTRICTION':43} if lane=='P5' else {'NEW_MEDIUM_RECONCILIATION_AWAIT_OWNER':9,'PRESERVE_RESTRICTION':5,'SPECIALIZATION_OR_MEDIUM_RESTRICTION':43}),counts
  assert sha(rows)==original
- return {'lane':lane,'visible':57,'current_states':base['states'],'synthetic_states':good['states'],'negative_cases':6,'production_write':False,'generation_authorized':False,'token_digest_unchanged':True,'policy_active':False}
+ return {'scope_reconciliation':counts,'scope_review':scope_review,'lane':lane,'visible':57,'current_states':base['states'],'synthetic_states':good['states'],'negative_cases':6,'production_write':False,'generation_authorized':False,'token_digest_unchanged':True,'policy_active':False}
 if __name__=='__main__':print(json.dumps(run(json.load(sys.stdin)),sort_keys=True))

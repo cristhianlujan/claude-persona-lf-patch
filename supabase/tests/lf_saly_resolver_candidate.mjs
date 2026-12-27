@@ -182,7 +182,7 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUB
    }
   }
   assert.equal(new Set(results.map(x=>x.receipt)).size,2);
-  await testPolicyRegistry(db,q,v,results);
+  await testPolicyRegistry(db,q,v,results,policies);
   assert.deepEqual(matrices[0],matrices[1]);
   console.log('SALY_IDENTITY_APPLICABILITY_CANDIDATE_PASS '+js({policies,existing_medium_authority:true,policy_only_fixture:true,production_write:false}));
   const matrix=matrices[0];
