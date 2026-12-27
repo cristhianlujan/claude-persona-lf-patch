@@ -15,6 +15,7 @@
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/nucleo_ci/d07_return_pg17.py": "RUNTIME_TESTING",
     "supabase/tests/c06_provider_consumer.py": "RUNTIME_TESTING",
-    "supabase/tests/lf_c06_transversal_candidate.mjs": "RUNTIME_TESTING"
+    "supabase/tests/lf_c06_transversal_candidate.mjs": "RUNTIME_TESTING",
+    "supabase/tests/fixtures/saly_design_family_admission_preflight_v1.json": "RUNTIME_TESTING"
   }
 }
