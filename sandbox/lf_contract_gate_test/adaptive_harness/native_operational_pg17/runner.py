@@ -1347,13 +1347,195 @@ def collect_claim_responses(receiver, public, posted, owner, canonical, canonica
     return matches
 
 
+def validate_native_flow_policy(policy):
+    V=runpy.run_path(str(Path(__file__).resolve().parents[2]/
+        "transversal_assets/validation_report/validation_report.py"))["ValidationReport"]
+    domains={
+      "topology":{"max_children":(1,6),"max_depth":(1,7),"max_steps":(2,8),"max_open_dispatches":(2,8)},
+      "flow":{"max_inflight":(1,6),"max_waiting":(1,8),"batch_size":(1,6),
+              "min_start_interval_ms":(1,60000),"max_wait_seconds":(1,180)},
+      "budget":{"max_exchanges":(2,40),"max_cognitive_requests":(1,16),"max_request_bytes":(1,8000000)},
+      "resilience":{"max_read_retries":(0,2),"backoff_base_ms":(1,2000),"backoff_cap_ms":(1,8000),
+                    "circuit_failures":(1,3)}}
+    report=V(tuple(domains)+("shape","relationships"),"native-flow-control")
+    value=policy if isinstance(policy,dict) else {}
+    expected={key for fields in domains.values() for key in fields}
+    report.check("shape",set(value)==expected,"NATIVE_FLOW_POLICY_FIELDS",
+                 {"action":"Supply exactly the versioned candidate fields","missing":sorted(expected-set(value)),
+                  "unexpected":sorted(set(value)-expected)})
+    for domain,fields in domains.items():
+        for key,(lo,hi) in fields.items():
+            v=value.get(key)
+            report.check(domain,type(v) is int and lo<=v<=hi,"NATIVE_FLOW_POLICY_RANGE",
+                         {"field":key,"action":"Use integer in admitted carrier range","min":lo,"max":hi})
+    valid_int=lambda *keys: all(type(value.get(k)) is int for k in keys)
+    report.check("relationships",valid_int("batch_size","max_children") and value["batch_size"]<=value["max_children"],
+                 "NATIVE_FLOW_BATCH_CHILD_LIMIT",{"action":"Reduce batch_size to max_children"})
+    report.check("relationships",valid_int("backoff_base_ms","backoff_cap_ms") and value["backoff_base_ms"]<=value["backoff_cap_ms"],
+                 "NATIVE_FLOW_BACKOFF_RANGE",{"action":"Cap must be at least base"})
+    report.raise_if_failed()
+    return dict(value)
+
+
+class NativeFlowStop(RuntimeError):
+    """Nonterminal flow-control stop; the existing failure checkpoint owns disposition."""
+    def __init__(self,code,binding,readback):
+        super().__init__(code)
+        self.wait_evidence={"binding":dict(binding),"flow_control":readback,
+            "disposition":"ISOLATED_FOR_GOVERNED_RECOVERY","reason":code,
+            "effect_authority":False,"terminal_response_allowed":False,
+            "next_action":"RECONCILE_CANONICAL_STATE_AND_CONSUME_AUTHORIZED_NEXT_CONTRACT"}
+
+
+class NativeFlowGate:
+    """One bounded gate for the exact sandbox mandate, shared across descendants.
+    It does not dispatch, create workers, reserve D07 repairs or estimate model tokens.
+    The existing queue remains authoritative; counters are run-local.
+    """
+    def __init__(self,policy):
+        from threading import Condition
+        self.policy=validate_native_flow_policy(policy)
+        self.cv=Condition()
+        self.active=self.waiting=self.peak_active=self.peak_waiting=0
+        self.exchanges=self.cognitive=self.request_bytes=self.failures=0
+        self.last_start=None
+        self.circuit_open=False
+        self.peak_open_dispatches=0
+        self.stops=[]
+
+    def snapshot(self):
+        with self.cv:
+            return {"policy":dict(self.policy),"active_exchanges":self.active,"waiting_exchanges":self.waiting,
+                    "peak_active":self.peak_active,"peak_waiting":self.peak_waiting,
+                    "exchanges_reserved":self.exchanges,"cognitive_requests_reserved":self.cognitive,
+                    "request_bytes_reserved":self.request_bytes,"actual_model_tokens":None,
+                    "consecutive_transport_failures":self.failures,"circuit_open":self.circuit_open,
+                    "peak_open_dispatches":self.peak_open_dispatches,"stops":list(self.stops),
+                    "scope":"SINGLE_ADMITTED_SANDBOX_MANDATE","durable_gate_state_attested":False,
+                    "effect_authority":False}
+
+    def stop(self,code,binding):
+        self.stops.append({"code":code,"execution_id":binding.get("execution_id"),
+                           "dispatch_id":binding.get("dispatch_id"),"cursor_step":binding.get("cursor_step")})
+        raise NativeFlowStop(code,binding,self.snapshot())
+
+    def deadline(self,wait_limit):
+        end=time.monotonic()+self.policy["max_wait_seconds"]
+        return min(end,wait_limit) if wait_limit is not None else end
+
+    def slot(self,binding,fn,wait_limit):
+        deadline=self.deadline(wait_limit)
+        with self.cv:
+            if self.circuit_open: self.stop("NATIVE_FLOW_CIRCUIT_OPEN",binding)
+            if self.active>=self.policy["max_inflight"]:
+                if self.waiting>=self.policy["max_waiting"]:
+                    self.stop("NATIVE_FLOW_BACKPRESSURE_QUEUE_FULL",binding)
+                self.waiting+=1
+                self.peak_waiting=max(self.peak_waiting,self.waiting)
+                try:
+                    while self.active>=self.policy["max_inflight"] and not self.circuit_open:
+                        remaining=deadline-time.monotonic()
+                        if remaining<=0: self.stop("NATIVE_FLOW_BACKPRESSURE_TIMEOUT",binding)
+                        self.cv.wait(remaining)
+                    if self.circuit_open: self.stop("NATIVE_FLOW_CIRCUIT_OPEN",binding)
+                finally:
+                    self.waiting-=1
+            if time.monotonic()>=deadline: self.stop("NATIVE_FLOW_BACKPRESSURE_TIMEOUT",binding)
+            self.active+=1
+            self.peak_active=max(self.peak_active,self.active)
+        try:
+            result=fn()
+            with self.cv:
+                if not self.circuit_open: self.failures=0
+            return result
+        except RuntimeError as exc:
+            # Only an observed transport failure opens this breaker. A business
+            # BLOCK, wrong fence, or missing specialist is not a service outage.
+            if str(exc).startswith("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:"):
+                with self.cv:
+                    self.failures+=1
+                    if self.failures>=self.policy["circuit_failures"]:
+                        self.circuit_open=True
+                    self.cv.notify_all()
+            raise
+        finally:
+            with self.cv:
+                self.active-=1
+                self.cv.notify_all()
+
+    def publication(self,binding,body,wait_limit,validate=None,emit=None):
+        deadline=self.deadline(wait_limit)
+        size=len(body.encode("utf-8"))
+        with self.cv:
+            while True:
+                if self.circuit_open: self.stop("NATIVE_FLOW_CIRCUIT_OPEN",binding)
+                now=time.monotonic()
+                if now>=deadline: self.stop("NATIVE_FLOW_RATE_WAIT_TIMEOUT",binding)
+                delay=(self.last_start+self.policy["min_start_interval_ms"]/1000-now
+                       if self.last_start is not None else 0)
+                if delay<=0: break
+                self.cv.wait(min(delay,deadline-now))
+            # Reservation is conservative: an ambiguous POST is never refunded
+            # or automatically replayed. Actual model tokens are not observable.
+            if self.exchanges>=self.policy["max_exchanges"]:
+                self.stop("NATIVE_FLOW_EXCHANGE_BUDGET_EXHAUSTED",binding)
+            if binding.get("phase")=="EVALUATE" and self.cognitive>=self.policy["max_cognitive_requests"]:
+                self.stop("NATIVE_FLOW_COGNITIVE_BUDGET_EXHAUSTED",binding)
+            if self.request_bytes+size>self.policy["max_request_bytes"]:
+                self.stop("NATIVE_FLOW_REQUEST_BYTES_EXHAUSTED",binding)
+            if validate is not None:
+                validate()
+            if time.monotonic()>=deadline:
+                self.stop("NATIVE_FLOW_RATE_WAIT_TIMEOUT",binding)
+            self.last_start=time.monotonic()
+            self.exchanges+=1
+            self.cognitive+=int(binding.get("phase")=="EVALUATE")
+            self.request_bytes+=size
+            self.cv.notify_all()
+            # Same reservation and exact POST under this short transport
+            # lock, never across response waits, descendants or D07.
+            return emit() if emit is not None else None
+
+    def observed_queue(self,receiver,eid,mandate):
+        # The existing unique open-dispatch index bounds one open row per
+        # admitted execution. Count only this isolated exact mandate and run.
+        rb=receiver.sql("""SELECT jsonb_build_object('open_dispatches',count(*))
+          FROM private.lf_harness_dispatch_v1 d
+          JOIN public.lf_operation_execution e USING(execution_id)
+          WHERE d.status IN ('QUEUED','CLAIMED')
+            AND e.manifest->>'native_sandbox'='true'
+            AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'
+            AND e.manifest->'direct_mandate'=:'mandate'::jsonb;""",eid,"",
+           run_id=receiver.run,mandate=compact(mandate))
+        with self.cv:
+            n=rb.get("open_dispatches")
+            if type(n) is not int or n<0 or n>self.policy["max_open_dispatches"]:
+                self.stop("NATIVE_FLOW_OPEN_DISPATCH_BOUND",{"execution_id":eid})
+            self.peak_open_dispatches=max(self.peak_open_dispatches,n)
+        return rb
+
+    def read_delays(self):
+        # Bounded exponential delay plus jitter, only for idempotent reads.
+        from random import uniform
+        p=self.policy
+        return tuple(min(p["backoff_cap_ms"],p["backoff_base_ms"]*(2**i))*uniform(.5,1)/1000
+                     for i in range(p["max_read_retries"]))
+
+
+def native_flow_gate(receiver):
+    # runner.py is independently loaded through runpy by the existing receiver.
+    gate=getattr(receiver,"native_flow_gate",None)
+    return gate if gate is not None and gate.__class__.__name__=="NativeFlowGate" and isinstance(gate.policy,dict) else None
+
+
 def poll_native_comments(receiver, deadline):
     return bounded_native_read(receiver,deadline,receiver.comments,"NATIVE_COMMENT_READ",guard_first=True)
 
 
 def bounded_native_read(receiver,deadline,read,label,*,guard_first=False):
     """Only for idempotent GETs. Never replay a dispatch or reserve a repair."""
-    delays=(1,2)
+    gate=native_flow_gate(receiver)
+    delays=gate.read_delays() if gate is not None else (1,2)
     for attempt in range(len(delays)+1):
         if time.monotonic()>=deadline:
             raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
@@ -1545,6 +1727,13 @@ def await_native_response(receiver,public,posted,owner,canonical,canonical_body,
 
 
 def exchange(receiver,cp):
+    gate=native_flow_gate(receiver)
+    if gate is None:
+        return _exchange(receiver,cp)
+    return gate.slot(cp["binding"],lambda:_exchange(receiver,cp),native_wait_policy()["wait_limit"])
+
+
+def _exchange(receiver,cp):
     started=time.monotonic()
     policy=native_wait_policy()
     require(cp.get("schema_version")=="LF_HARNESS_NATIVE_OPERATIONAL_HANDOFF_V1"
@@ -1606,7 +1795,38 @@ def exchange(receiver,cp):
     public={"binding":binding,"phase":binding["phase"],"task":cp["task"],"effect_authority":False,
             "sandbox":True,"reply_format":cp["reply_format"]}
     body=receiver.REQUEST+compact(public)
-    posted=receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments","--method","POST","-f","body="+body)
+    gate=native_flow_gate(receiver)
+    def validate_after_rate_wait():
+        # No post on timeout; revalidate the exact offer or claim after rate wait.
+        require_current(receiver,"NATIVE_HEAD_CHANGED")
+        for c in receiver.comments():
+            if c.get("user",{}).get("login")=="github-actions[bot]" and c.get("body","").startswith(receiver.REQUEST):
+                try: previous=json.loads(c["body"][len(receiver.REQUEST):])
+                except ValueError: continue
+                require(previous.get("binding")!=binding,"NATIVE_HANDOFF_ALREADY_PUBLISHED")
+        if binding["phase"]=="CLAIM":
+            current=receiver.sql("SELECT private.lf_native_sandbox_offer_v1(:'eid');",
+                binding["execution_id"],binding["cursor_step"])
+            require(current==offer,"NATIVE_OFFER_READBACK_REQUIRED")
+        else:
+            current=receiver.sql("""SELECT coalesce((SELECT jsonb_build_object('valid',true)
+              FROM private.lf_harness_dispatch_v1 d JOIN public.lf_operation_execution e USING(execution_id)
+              JOIN private.lf_execution_pins_v1 p ON p.execution_id=e.execution_id AND p.pin_key='native-contract:'||d.dispatch_id
+              WHERE e.execution_id=:'eid' AND d.dispatch_id=:'did'::bigint AND d.cursor_step=:'cursor'
+                AND d.status='CLAIMED' AND e.lease_owner=d.claimed_by AND e.lease_fence=:'fence'::bigint
+                AND e.lease_expires_at>clock_timestamp() AND e.status='IN_PROGRESS'
+                AND p.pin_sha256=:'pin' AND p.pin_sha256=private.lf_canonical_sha256_v1(p.pin_payload)
+                AND p.pin_payload->>'dispatch_claim_sha256'=:'claim_sha'
+                AND e.manifest->>'candidate_head_sha'=:'head' AND e.manifest->>'run_id'=:'run_id'),'{}'::jsonb);""",
+                binding["execution_id"],binding["cursor_step"],did=str(binding["dispatch_id"]),
+                fence=str(binding["lease_fence"]),pin=binding["contract_pin_sha256"],
+                claim_sha=binding["dispatch_claim_sha256"],run_id=receiver.run)
+            require(current.get("valid") is True,"NATIVE_CONTRACT_CLAIM_READBACK_REQUIRED")
+            if "repair_refusal_id" in binding or "repair_pin_sha256" in binding:
+                verify_repair_request(receiver,binding,cp["task"])
+    def emit():
+        return receiver.gh(f"repos/{receiver.repo}/issues/{receiver.issue}/comments","--method","POST","-f","body="+body)
+    posted=gate.publication(binding,body,policy["wait_limit"],validate_after_rate_wait,emit) if gate is not None else emit()
     require(posted.get("body")==body and posted.get("user",{}).get("login")=="github-actions[bot]","NATIVE_PUBLICATION_UNVERIFIED")
     print("NATIVE_OPERATIONAL_PUBLISHED="+compact({"binding":binding,"request_comment_id":posted["id"]}),flush=True)
     helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
@@ -2174,7 +2394,7 @@ def direct_mandate_identity(receiver,config,*,tracking_issue=None):
               "parent_steps":config.get("parent_steps")}
     # Optional staged-program binding is part of the owner mandate only when
     # declared, so legacy mandate digests are unchanged.
-    for key in ("program","predecessors","dynamic_child","dynamic_dependencies","nested_choices"):
+    for key in ("program","predecessors","dynamic_child","dynamic_dependencies","nested_choices","flow_control"):
         if key in config:
             material[key]=config[key]
     require(config["scope"]=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
@@ -4148,6 +4368,9 @@ def consume_operation(receiver,native_dispatch,consumer,owner,eid,steps,init,rec
         if str(exc)=="SUPERSEDED_BY_MERGE":
             raise
         checkpoint=failure_checkpoint(receiver,eid,history,offer,str(exc))
+        gate=native_flow_gate(receiver)
+        if gate is not None:
+            checkpoint["flow_control_readback"]=gate.snapshot()
         wait_evidence=getattr(exc,"wait_evidence",None)
         if isinstance(wait_evidence,dict):
             checkpoint["wait_readback"]=wait_evidence
@@ -4228,8 +4451,11 @@ def parent_activation_readback(bound,binding,child,*,waiting=False):
             "NATIVE_PARENT_CONTINUATION_READBACK_REQUIRED")
     return offer
 
-def dynamic_dependency_envelope(receiver,eid,specs,steps,parent_steps,*,nested_choices=None,plans=None,ancestors=()):
-    require(isinstance(specs,list) and 1<=len(specs)<=6 and isinstance(parent_steps,list)
+def dynamic_dependency_envelope(receiver,eid,specs,steps,parent_steps,*,nested_choices=None,plans=None,ancestors=(),flow_policy=None):
+    max_children=flow_policy["max_children"] if flow_policy else 6
+    max_steps=flow_policy["max_steps"] if flow_policy else 8
+    require(flow_policy is None or len(ancestors)<flow_policy["max_depth"],"NATIVE_FLOW_DEPTH_EXCEEDED")
+    require(isinstance(specs,list) and 1<=len(specs)<=max_children and isinstance(parent_steps,list)
             and len(parent_steps)>=2,"NATIVE_DYNAMIC_CONFIG_INVALID")
     nested_choices={} if nested_choices is None else nested_choices
     plans={} if plans is None else plans
@@ -4267,7 +4493,7 @@ def dynamic_dependency_envelope(receiver,eid,specs,steps,parent_steps,*,nested_c
             require(choice not in ancestors,"NATIVE_DYNAMIC_CYCLE")
             if choice in nested_choices:
                 subenv,_=dynamic_dependency_envelope(receiver,eid,nested_choices[choice]["dependencies"],steps,choices[choice],
-                                                   nested_choices=nested_choices,plans=plans,ancestors=ancestors+(choice,))
+                                                   nested_choices=nested_choices,plans=plans,ancestors=ancestors+(choice,),flow_policy=flow_policy)
                 digest=receiver.sql("SELECT to_jsonb(private.lf_canonical_sha256_v1(:'value'::jsonb));",eid,"",value=compact(subenv))
                 require(isinstance(digest,str) and re.fullmatch(r"[0-9a-f]{64}",digest),"NATIVE_DYNAMIC_CONFIG_INVALID")
                 envelopes[choice]=digest
@@ -4278,7 +4504,9 @@ def dynamic_dependency_envelope(receiver,eid,specs,steps,parent_steps,*,nested_c
         if envelopes: dep["choice_envelopes"]=envelopes
         dependencies.append(dep)
         budget+=max(candidate_cost)
-    require(budget<=8,"NATIVE_MANDATE_STEP_BUDGET_EXCEEDED")
+    require(budget<=max_steps,"NATIVE_MANDATE_STEP_BUDGET_EXCEEDED")
+    if flow_policy is not None:
+        require(budget<=flow_policy["max_open_dispatches"],"NATIVE_FLOW_QUEUE_ENVELOPE_EXCEEDED")
     env={"schema_version":"LF_NATIVE_DYNAMIC_ENVELOPE_V2","dependencies":dependencies,"effect_authority":False}
     if ancestors: plans[ancestors[-1]]=(env,budget)
     return env,choices
@@ -4423,8 +4651,13 @@ def consume_dependency_groups(receiver,native_dispatch,consumer,owner,parent,op,
                     plans=plans,shared_lock=lock)
             child["dependency_role"]=role
             return child
-        with ThreadPoolExecutor(max_workers=min(len(pending),6)) as pool:
-            futures={pool.submit(work,item):item for item in pending}
+        gate=native_flow_gate(receiver)
+        batch_size=gate.policy["batch_size"] if gate is not None else len(pending)
+        if gate is not None:
+            group["open_dispatch_readback"]=gate.observed_queue(receiver,parent,mandate)
+        with ThreadPoolExecutor(max_workers=min(len(pending),batch_size,6)) as pool:
+          for offset in range(0,len(pending),batch_size):
+            futures={pool.submit(work,item):item for item in pending[offset:offset+batch_size]}
             for future in as_completed(futures):
                 binding,role,child_steps,init,path=futures[future]
                 try:
@@ -4462,6 +4695,10 @@ def consume_dependency_groups(receiver,native_dispatch,consumer,owner,parent,op,
     require(len(children)+sum(len(g["optional_dispositions"]) for g in group_proofs)==len(envelope["dependencies"]),
             "NATIVE_DYNAMIC_CHILD_NOT_CONSUMED")
     result["dynamic_group_readback"]={"no_child_before_discovery":before,"groups":group_proofs}
+    gate=native_flow_gate(receiver)
+    if gate is not None:
+        gate.observed_queue(receiver,parent,mandate)
+        result["flow_control_readback"]=gate.snapshot()
     result["exit_gate"].update(scope="PINNED_SANDBOX_MANDATE_ONLY",parent_completion_attested=True,
         terminal_response_allowed=False,mandate_contracts_consumed=result["exit_gate"]["contracts_consumed"]
         +sum(c["exit_gate"].get("mandate_contracts_consumed",c["exit_gate"]["contracts_consumed"]) for c in children),next_action="RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT")
@@ -4478,6 +4715,7 @@ def _run(receiver,native_dispatch):
     matches=re.findall(r"(?ms)^<!-- LF_NATIVE_OPERATION_CONFIG\n(.*?)\n-->\s*$",raw)
     require(len(matches)==1,"NATIVE_OPERATION_CONFIG_REQUIRED")
     config=json.loads(matches[0]); steps=config["steps"]
+    require("flow_control" not in config or "dynamic_dependencies" in config,"NATIVE_FLOW_SCOPE_REQUIRED")
     require(config.get("scope")=="PUBLIC_SOURCE_SANDBOX_NON_EFFECT","NATIVE_OPERATION_CONFIG_INVALID")
     require_current(receiver,"NATIVE_OPERATION_CONFIG_INVALID")
     verify_native_tracking_issue(receiver)
@@ -4565,8 +4803,13 @@ def _run(receiver,native_dispatch):
                 and all(x["kind"]=="EVALUATE" and "specialized_review" not in x for x in steps+parent_steps),
                 "NATIVE_DYNAMIC_CONFIG_INVALID")
         plans={}
+        flow=NativeFlowGate(config["flow_control"]) if "flow_control" in config else None
         envelope,choices=dynamic_dependency_envelope(receiver,eid,config["dynamic_dependencies"],steps,parent_steps,
-                                                     nested_choices=config.get("nested_choices"),plans=plans)
+                                                     nested_choices=config.get("nested_choices"),plans=plans,
+                                                     flow_policy=flow.policy if flow else None)
+        if flow is not None:
+            require(mandate is not None,"NATIVE_FLOW_MANDATE_REQUIRED")
+            receiver.native_flow_gate=flow
         parent=eid+"-PARENT"
         parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,{},config["scope"],mandate,dynamic_envelope=envelope)
         parent_init.update(direct_mandate=mandate,prior_recovery=prior,mandate_role="parent",local_parent_execution_id=parent)

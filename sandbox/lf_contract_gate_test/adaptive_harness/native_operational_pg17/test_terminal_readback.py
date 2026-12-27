@@ -3676,4 +3676,99 @@ class DurableDependencyCheckpointQualification(unittest.TestCase):
             recover(rd,"p","80")
         self.assertTrue(all(sql.lstrip().startswith("SELECT") for sql in q))
 
+class NativeFlowControlQualification(unittest.TestCase):
+    def policy(self,**override):
+        return dict({"max_children":3,"max_depth":2,"max_steps":8,"max_open_dispatches":8,
+                     "max_inflight":1,"max_waiting":1,"batch_size":2,"min_start_interval_ms":1,
+                     "max_wait_seconds":2,"max_exchanges":12,"max_cognitive_requests":6,
+                     "max_request_bytes":1000000,"max_read_retries":2,"backoff_base_ms":1000,
+                     "backoff_cap_ms":2000,"circuit_failures":2},**override)
+
+    def test_all_invalid_domains_and_legacy_compatibility(self):
+        p=self.policy(max_depth=0,max_waiting=0,max_cognitive_requests=0,backoff_cap_ms=1)
+        with self.assertRaises(RuntimeError) as caught:
+            m["validate_native_flow_policy"](p)
+        self.assertEqual({x["domain"] for x in caught.exception.failures},
+                         {"topology","flow","budget","relationships"})
+        from unittest.mock import Mock
+        self.assertIsNone(m["native_flow_gate"](Mock()))
+        self.assertEqual(m["validate_native_flow_policy"](self.policy()),self.policy())
+
+    def test_concurrency_backpressure_and_no_silent_drop(self):
+        from threading import Event,Thread
+        import time
+        g=m["NativeFlowGate"](self.policy())
+        entered=Event();release=Event();out=[]
+        def first(): entered.set();release.wait(3);return "a"
+        t1=Thread(target=lambda:out.append(g.slot({"execution_id":"a"},first,None)))
+        t2=Thread(target=lambda:out.append(g.slot({"execution_id":"b"},lambda:"b",None)))
+        t1.start()
+        try:
+            self.assertTrue(entered.wait(1))
+            t2.start()
+            end=time.monotonic()+1
+            while g.snapshot()["waiting_exchanges"]!=1 and time.monotonic()<end: time.sleep(.005)
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_BACKPRESSURE_QUEUE_FULL") as caught:
+                g.slot({"execution_id":"c","dispatch_id":9},lambda:self.fail("must not dispatch"),None)
+            self.assertEqual(caught.exception.wait_evidence["binding"]["dispatch_id"],9)
+            self.assertFalse(caught.exception.wait_evidence["terminal_response_allowed"])
+        finally:
+            release.set();t1.join(3)
+            if t2.ident is not None:t2.join(3)
+        self.assertCountEqual(out,["a","b"])
+        self.assertEqual(g.snapshot()["peak_active"],1)
+        self.assertEqual(g.snapshot()["peak_waiting"],1)
+        self.assertEqual(g.snapshot()["active_exchanges"],0)
+
+    def test_request_limits_and_circuit(self):
+        g=m["NativeFlowGate"](self.policy(max_cognitive_requests=1,max_request_bytes=10))
+        b={"phase":"EVALUATE","execution_id":"a","dispatch_id":1}
+        g.publication(b,"abc",None)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_COGNITIVE_BUDGET_EXHAUSTED"):
+            g.publication({**b,"dispatch_id":2},"abc",None)
+        self.assertIsNone(g.snapshot()["actual_model_tokens"])
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_REQUEST_BYTES_EXHAUSTED"):
+            g.publication({**b,"phase":"CLAIM"},"12345678",None)
+        self.assertEqual(g.snapshot()["request_bytes_reserved"],3)
+        def fail(): raise RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503")
+        for _ in range(2):
+            with self.assertRaisesRegex(RuntimeError,"503"):g.slot(b,fail,None)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_CIRCUIT_OPEN"):
+            g.slot(b,lambda:self.fail("open circuit must not call"),None)
+        self.assertTrue(g.snapshot()["circuit_open"])
+
+    def test_rate_and_exponential_read_backoff(self):
+        import time
+        from unittest.mock import patch
+        g=m["NativeFlowGate"](self.policy(min_start_interval_ms=20))
+        b={"phase":"CLAIM","execution_id":"a"}
+        g.publication(b,"a",None);begin=time.monotonic()
+        g.publication(b,"b",None)
+        self.assertGreaterEqual(time.monotonic()-begin,.015)
+        with patch("random.uniform",return_value=.75):
+            self.assertEqual(g.read_delays(),(.75,1.5))
+        self.assertEqual(m["NativeFlowGate"](self.policy(max_read_retries=0)).read_delays(),())
+
+    def test_tree_bound_and_queue_readback(self):
+        from types import SimpleNamespace
+        g=m["NativeFlowGate"](self.policy(max_open_dispatches=3))
+        seen=[]
+        def sql(q,*a,**kw):
+            if "jsonb_each" in q:return {"a":"a"*64,"b":"b"*64}
+            seen.append(kw);return {"open_dispatches":3}
+        receiver=SimpleNamespace(sql=sql,run="1")
+        parents=[{"step_id":"start","criteria":["a","b"]},{"step_id":"end","criteria":[]}]
+        steps=[{"step_id":"a"},{"step_id":"b"}]
+        specs=[{"discovery_step":"start","criterion":k,"choices":[k]} for k in ("a","b")]
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_QUEUE_ENVELOPE_EXCEEDED"):
+            m["dynamic_dependency_envelope"](receiver,"r",specs,steps,parents,flow_policy=g.policy)
+        m["dynamic_dependency_envelope"](receiver,"r",specs[:1],steps,parents,flow_policy=g.policy)
+        self.assertEqual(g.observed_queue(receiver,"r",{"mandate_sha256":"x"}),{"open_dispatches":3})
+        self.assertEqual(json.loads(seen[-1]["mandate"]),{"mandate_sha256":"x"})
+        receiver.sql=lambda *a,**k:{"open_dispatches":4}
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_OPEN_DISPATCH_BOUND"):
+            g.observed_queue(receiver,"r",{})
+        self.assertEqual(g.snapshot()["peak_open_dispatches"],3)
+
+
 if __name__=="__main__": unittest.main()

@@ -79,3 +79,32 @@ Certification remains non-effect sandbox only. No new permissions or judge.
 El receptor reconstruye el grupo desde los pines de revisión, descubrimiento y retorno y la ejecución hija real en el mismo PG17; el historial Python no es entrada del readback. Distingue ADMIT_EXACT_CHILD, RECOVER_EXISTING_CHILD, BIND_TERMINAL, CONSUME_TERMINAL y SKIPPED. El camino inicial no admite un hijo existente; para continuar ese caso debe usar la ruta de recuperación gobernada, no ejecutar una admisión nueva. Antes de integrar, el receptor comprueba cada retorno terminal persistido contra la relación y prueba recursiva existentes. Un retorno ajeno, pin inválido o cursor distinto bloquea con acción de subsanación. No se crea tabla, registro de permisos ni juez.
 
 Límite de calificación: rehidratar el checkpoint en la misma base no constituye recuperar una ejecución activa después de destruir PG17, ni acredita consumo real R06/R09 de perfiles productivos. La delegación profesional (resultado de un especialista, no invocación directa de su skill por el consumidor) sigue siendo candidata contractual; no cambia SUBSCRIPTION_OBSERVED ni las políticas del Núcleo.
+
+### Control de flujo y resiliencia — extensión R09, únicamente sandbox
+
+Contrato candidato: política explícita de admisión `flow_control`, validada por
+ValidationReport antes de admitir el árbol. Se incorpora a la huella del mandato;
+no se modifica el Núcleo publicado ni se concede capacidad o autoridad adicional.
+Los valores seleccionados son parámetros de calificación, no límites operativos
+aprobados de producción. Los techos del carrier existente (8 pasos, 6 dependencias)
+se conservan como guardas de compatibilidad. Sin configuración, conserva la ruta anterior.
+
+| Control | Implementación y falsador | Límite de la acreditación |
+|---|---|---|
+| Fan-out/fan-in, DAG | Supervisor actual, pines de descubrimiento, elección compatible, retorno terminal exacto y recursión; presupuestos de hijos, profundidad y pasos ajustables dentro del carrier. Ciclo y exceso bloquean antes de admisión. | Alternativas aún fijadas al admitir; no descubrimiento abierto de perfiles no previstos. |
+| Cola acotada y backpressure | Peor caso de pasos no supera capacidad declarada del mandato; índice existente de un despacho abierto por ejecución. Readback cuenta las filas QUEUED/CLAIMED del mandato/run exactos. El gate común acota intercambios activos y esperas, conserva evidencia de saturación con binding y detiene sin descartar tarea ni emitir PASS. No ocupa un permiso de intercambio mientras un padre espera descendientes. | No es límite global multi-mandato ni una cola nueva. La saturación del gate se prueba localmente; recuperación de la misma ejecución tras perder el portador pendiente. |
+| Rate limiting | Intervalo mínimo de publicación del transporte nativo del mandato, reserva serializada y verificación exacta de autoridad, fence, duplicado y cursor después de esperar. Un POST ambiguo no tiene reenvío automático. | No limita todo el tráfico GitHub, proveedor ni otros mandatos. |
+| Batching | Ventanas acotadas de envío a workers del pool existente; no se agrupan juicios profesionales ni se fusionan recibos. | No acredita batching semántico ni reducción de tokens. |
+| Circuit breaker | Reutiliza D07 para no progreso y presupuesto; agrega apertura por fallos de transporte consecutivos comprobables en el gate del mandato. Circuito abierto impide publicaciones; no auto-rearme dentro de la misma corrida. | Estado del gate es memoria local; reapertura solo por futura ruta gobernada con readback. |
+| Exponential backoff | Solo GET idempotentes ante códigos transitorios ya admitidos, base y techo parametrizables, jitter, máximo de reintentos y deadline vigente. No reintenta efectos, D07 ni POST automáticamente. | No es reintento de juicio. |
+| DLQ funcional | No crear una cola paralela: checkpoint no terminal existente con disposición ISOLATED_FOR_GOVERNED_RECOVERY, identidad, motivo, hash del mandato y siguiente acción; no abandono ni PASS. | No existe aún consumo durable automático de DLQ a través de pérdida física del sandbox. |
+| Presupuesto | Contadores compartidos de exchanges y solicitudes cognitivas antes de publicar, bytes UTF-8 reservados, no reembolso por POST ambiguo; conserva presupuesto D07 y deadline/ventanas vigentes. | Los bytes y número de solicitudes no son tokens. El host nativo no entrega telemetría de tokens verificada al carrier; el tope exacto de tokens y contabilización durable entre portadores siguen sin acreditarse. |
+
+Persistencia: ejecución, dispatch, pin, recibos y archivo de salida del Harness
+existentes. El estado del gate se devuelve en el recibo/checkpoint; no se crea una
+tabla ni se proclama que dicho estado sobreviva a reinicio. Presupuestos de producción,
+retención, equidad entre mandatos, medidor real de tokens y sucesión R06/R09 requieren
+calificación adicional y autoridad de activación. La suscripción universal sigue
+diferenciada del resultado de un especialista delegado; no se cambia
+SUBSCRIPTION_OBSERVED. El juez actual califica el alcance exacto; datos de prueba no
+acreditan consumo productivo. No se modifica el Router, permisos, perfiles ni workflows.
