@@ -19,3 +19,6 @@ Sin orden reclamada, con firma/hash obsoletos, orden ajena o sustitución de cam
 
 ## Aceptación honesta
 El fixture muestra si el modelo de suplementación funciona con el D07 existente. No califica el paso 70 de un perfil ni la recuperación de ejecución operativa. Ni aprobar el diseño ni pasar PG17 sustituye esa prueba.
+
+## Calificación adicional del consumidor 70 (aislada)
+El fixture publicado de dimensiones ejecuta el verificador existente sobre un sucesor en una subtransacción PG17, exclusivamente con revisión sintética de la prueba. Bloquea hash anterior falso, sustitución de campo, y dimensión faltante; la proyección suplementada usa el mismo identificador de la prueba y verifica el nuevo SHA, con rollback y comprobación del productor intacto. El resultado exterior no otorga efecto. Esta prueba califica la frontera del verificador, no acredita por sí misma recepción durable D07 en la ejecución real, revisión humana/semántica del piloto ni paso 80. No hay puente operativo hasta que se acredite la unión de recibos D06/D07, G05 y paquete congelado en una ejecución de perfil.

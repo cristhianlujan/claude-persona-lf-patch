@@ -35,6 +35,64 @@ BEGIN
  r:=pg_temp.paso70('PERFIL-NUEVO','{"status":"NEEDS_INPUT","missing_inputs":["plazo"],"blocking_reason":"Sin plazo no hay cálculo."}');
  ASSERT r->>'status'='CLEAN_CONTEXT_EVAL_VERIFIED',r::text;
 END $dims$;
+-- Successor projection qualification: the existing judge sees corrected material
+-- in an isolated subtransaction. This does NOT grant runtime D07 authority.
+-- The A3 fixture separately validates the exact D06/D07 receipt and producer SHA.
+CREATE FUNCTION pg_temp.step70_successor_probe(perfil text, prior_sha text, delta jsonb)
+ RETURNS jsonb LANGUAGE plpgsql AS $probe$
+DECLARE before0 jsonb; raw0 jsonb; successor0 jsonb; result0 jsonb; digest0 text;
+BEGIN
+ SELECT evidence_payload INTO before0 FROM public.lf_operation_execution_steps
+ WHERE execution_id='run' AND step_id='execute_profile' AND status='STEP_PASS_WITH_EVIDENCE';
+ raw0:=before0->'profile_output';
+ IF before0 IS NULL OR prior_sha IS DISTINCT FROM encode(sha256(convert_to(before0::text,'UTF8')),'hex')
+    OR jsonb_typeof(raw0) IS DISTINCT FROM 'object' OR jsonb_typeof(delta) IS DISTINCT FROM 'object'
+    OR delta='{}'::jsonb OR EXISTS(SELECT 1 FROM jsonb_object_keys(delta) k WHERE raw0 ? k)
+ THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','SUCCESSOR_PROJECTION_PIN_OR_DELTA_INVALID','effect_authority',false); END IF;
+ successor0:=raw0||delta;
+ digest0:=encode(sha256(convert_to(successor0::text,'UTF8')),'hex');
+ BEGIN
+  -- Only the pre-existing fixture helper creates the synthetic review; the
+  -- published step70 verifier and dimension validator decide the result.
+  result0:=pg_temp.paso70(perfil,successor0);
+  IF result0->>'status'='CLEAN_CONTEXT_EVAL_VERIFIED' THEN
+   ASSERT result0->>'candidate_sha256'=digest0,result0::text;
+  END IF;
+  RAISE EXCEPTION USING ERRCODE='ZX701',MESSAGE='rollback isolated successor projection';
+ EXCEPTION WHEN SQLSTATE 'ZX701' THEN NULL;
+ END;
+ ASSERT before0 IS NOT DISTINCT FROM (SELECT evidence_payload FROM public.lf_operation_execution_steps
+   WHERE execution_id='run' AND step_id='execute_profile'),'historical producer changed';
+ RETURN jsonb_build_object('status',result0->>'status','judge_result',result0-'effect_authority',
+   'source_evidence_sha256',prior_sha,'candidate_sha256',digest0,'effect_authority',false,
+   'synthetic_review',true,'runtime_d07_integrated',false);
+END $probe$;
+DO $successor$
+DECLARE original0 jsonb; prior0 text; r jsonb;
+ raw0 jsonb:='{"informe":[{"id":"a"}]}';
+ good0 jsonb:='{"dimension_answers":[{"dimension":"ALCANCE","answer":"DEFINIDA","detail":"Solo el ingreso","source_refs":["regla"],"defined_by":[],"blocks":[]},{"dimension":"DATOS","answer":"NO_APLICA","detail":"No guarda","source_refs":[]}]}';
+BEGIN
+ r:=pg_temp.paso70('PERFIL-NUEVO',raw0);
+ ASSERT r->>'status'='BLOCKED',r::text;
+ SELECT evidence_payload INTO original0 FROM public.lf_operation_execution_steps
+  WHERE execution_id='run' AND step_id='execute_profile';
+ prior0:=encode(sha256(convert_to(original0::text,'UTF8')),'hex');
+ r:=pg_temp.step70_successor_probe('PERFIL-NUEVO',repeat('0',64),good0);
+ ASSERT r->>'blocking_code'='SUCCESSOR_PROJECTION_PIN_OR_DELTA_INVALID',r::text;
+ r:=pg_temp.step70_successor_probe('PERFIL-NUEVO',prior0,'{"informe":[]}');
+ ASSERT r->>'blocking_code'='SUCCESSOR_PROJECTION_PIN_OR_DELTA_INVALID',r::text;
+ r:=pg_temp.step70_successor_probe('PERFIL-NUEVO',prior0,'{"dimension_answers":[]}');
+ ASSERT r->>'status'='BLOCKED' AND r#>'{judge_result,details,hard_fails}'=
+  '["DELIVERABLE_REQUIRED:dimension_answers.ALCANCE","DELIVERABLE_REQUIRED:dimension_answers.DATOS"]'::jsonb,r::text;
+ r:=pg_temp.step70_successor_probe('PERFIL-NUEVO',prior0,good0);
+ ASSERT r->>'status'='CLEAN_CONTEXT_EVAL_VERIFIED' AND r->'effect_authority'='false'::jsonb
+  AND r->'runtime_d07_integrated'='false'::jsonb,r::text;
+ ASSERT original0 IS NOT DISTINCT FROM (SELECT evidence_payload FROM public.lf_operation_execution_steps
+  WHERE execution_id='run' AND step_id='execute_profile'),'producer changed';
+ r:=pg_temp.paso70('PERFIL-NUEVO',raw0);
+ ASSERT r->>'status'='BLOCKED',r::text;
+ RAISE NOTICE 'STEP70_SUCCESSOR_PROJECTION_PG17_PASS 5/5 historical_producer_unchanged=true runtime_d07_integrated=false synthetic_review=true';
+END $successor$;
 -- RECONCILIATION
 -- The exact same step-70 judge, with a recovered pre-cutover pin and refreshed
 -- step 45. Only the retroactive absent-field obligation is reconciled.
