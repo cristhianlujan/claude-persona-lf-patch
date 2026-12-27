@@ -297,12 +297,14 @@ def run_bridge(native,root,cmd,query):
         stage[stage.index('CREATE OR REPLACE FUNCTION private.lf_operation_revision_material_ref_v1'):stage.index('CREATE OR REPLACE FUNCTION plataforma.nucleo_contexto_consumo_v1')]+
         direct.read_text()+p3b[:p3b.index('CREATE TEMP TABLE')])
     assets=native.parents[1]/'transversal_assets'
-    sys.path[:0]=[str(assets/'sandbox_construction'),str(assets/'capability_selector')]
+    # run_path of a file does not add its sibling-module directory.
+    # Preserve the same native test when invoked from Núcleo CI.
+    sys.path[:0]=[str(native),str(assets/'sandbox_construction'),str(assets/'capability_selector')]
     try:
         make=runpy.run_path(str(assets/'sandbox_construction/native_evaluation_consumer.py'))['_continuation']
         test=runpy.run_path(str(native/'test_terminal_readback.py'))['ExitGate']()
     finally:
-        del sys.path[:2]
+        del sys.path[:3]
     head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
     def sql(q,eid="",cursor="",**params):
         return json.loads(query(q,eid=eid,cursor=cursor,head=head,event_sha=head,**params))
