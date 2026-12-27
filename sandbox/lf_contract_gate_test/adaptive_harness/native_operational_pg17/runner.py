@@ -1360,6 +1360,7 @@ def validate_native_flow_policy(policy):
     report=V(tuple(domains)+("shape","relationships"),"native-flow-control")
     value=policy if isinstance(policy,dict) else {}
     expected={key for fields in domains.values() for key in fields}
+    if "shared_pool" in value: expected.add("shared_pool")
     report.check("shape",set(value)==expected,"NATIVE_FLOW_POLICY_FIELDS",
                  {"action":"Supply exactly the versioned candidate fields","missing":sorted(expected-set(value)),
                   "unexpected":sorted(set(value)-expected)})
@@ -1373,6 +1374,16 @@ def validate_native_flow_policy(policy):
                  "NATIVE_FLOW_BATCH_CHILD_LIMIT",{"action":"Reduce batch_size to max_children"})
     report.check("relationships",valid_int("backoff_base_ms","backoff_cap_ms") and value["backoff_base_ms"]<=value["backoff_cap_ms"],
                  "NATIVE_FLOW_BACKOFF_RANGE",{"action":"Cap must be at least base"})
+    if "shared_pool" in value:
+        pool=value["shared_pool"]
+        ranges={"max_roots":(1,16),"max_inflight":(1,16),"max_exchanges":(1,160),
+                "max_cognitive_requests":(1,64),"max_request_bytes":(1,32000000)}
+        report.check("shape",isinstance(pool,dict) and set(pool)==set(ranges),
+                     "NATIVE_FLOW_SHARED_POOL_FIELDS",{"action":"Declare the complete common pool policy"})
+        for key,(lo,hi) in ranges.items():
+            v=pool.get(key) if isinstance(pool,dict) else None
+            report.check("budget",type(v) is int and lo<=v<=hi,"NATIVE_FLOW_SHARED_POOL_RANGE",
+                         {"field":key,"action":"Use integer within the isolated carrier range","min":lo,"max":hi})
     report.raise_if_failed()
     return dict(value)
 
@@ -1434,6 +1445,18 @@ class NativeFlowGate:
         else:
             self.durable_readback=None
         return result
+
+    def reconcile(self,binding):
+        # This is evidence-only and cannot issue or repeat the remote POST.
+        # The SQL reader accepts only the original exact canonical receipt.
+        with self.cv:
+            if self.durable is None:
+                self.stop("NATIVE_FLOW_DURABLE_SCOPE_REQUIRED",binding)
+            result=self.durable_call("RECONCILE",binding)
+            if result.get("state")!="VERIFIED":
+                self.stop(result.get("code") or "NATIVE_FLOW_RECONCILIATION_CANONICAL_PROOF_REQUIRED",binding)
+            self.cv.notify_all()
+            return result
 
     def snapshot(self):
         with self.cv:

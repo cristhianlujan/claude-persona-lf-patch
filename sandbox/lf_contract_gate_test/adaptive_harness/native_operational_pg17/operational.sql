@@ -665,7 +665,13 @@ DECLARE root public.lf_operation_execution%ROWTYPE; e public.lf_operation_execut
  rec private.lf_execution_pins_v1; prev private.lf_execution_pins_v1;
  n int:=0; cog int:=0; sz bigint:=0; pending int:=0; failures int:=0;
  opened boolean:=false; last_at timestamptz; last_state jsonb; refusal text; stamp timestamptz;
+ proof private.lf_execution_pins_v1; reservation private.lf_execution_pins_v1; settlement private.lf_execution_pins_v1;
+ proof_sha text; pool jsonb; pool_readback jsonb; peer record; peer_state jsonb;
+ pool_roots int:=0; pool_pending int:=0; pool_n int:=0; pool_cog int:=0; pool_bytes bigint:=0;
 BEGIN
+ -- Serialize same-run shared pool reservations before taking any root lock.
+ -- This also makes concurrent peer readbacks stable, without a new table.
+ PERFORM pg_advisory_xact_lock(hashtextextended('lf-native-flow:'||coalesce(p_head,'')||':'||coalesce(p_run,''),0));
  SELECT * INTO root FROM public.lf_operation_execution WHERE execution_id=p_root FOR UPDATE;
  env:=private.lf_native_sandbox_dynamic_envelope_v1(p_root);
  policy:=env->'flow_control';
@@ -675,7 +681,7 @@ BEGIN
  OR root.manifest->>'candidate_head_sha' IS DISTINCT FROM p_head
  OR root.manifest->>'run_id' IS DISTINCT FROM p_run
  OR jsonb_typeof(policy) IS DISTINCT FROM 'object'
- OR p_action IS NULL OR p_action NOT IN ('READ','RESERVE','SETTLE') THEN
+ OR p_action IS NULL OR p_action NOT IN ('READ','RESERVE','SETTLE','RECONCILE') THEN
   RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_FLOW_DURABLE_SCOPE_REQUIRED','effect_authority',false);
  END IF;
  -- Replay the bounded append-only journal. Invalid or missing predecessor
@@ -697,6 +703,8 @@ BEGIN
    IF b->>'outcome'='TRANSPORT_FAILURE' THEN failures:=failures+1;
    ELSIF b->>'outcome'='SUCCESS' AND NOT opened THEN failures:=0; END IF;
    IF failures >= (policy->>'circuit_failures')::int THEN opened:=true; END IF;
+  ELSIF b->>'action'='RECONCILE' THEN
+   pending:=pending-1;
   ELSE
    RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_FLOW_DURABLE_LEDGER_DRIFT','effect_authority',false);
   END IF;
@@ -731,9 +739,50 @@ BEGIN
   key:=private.lf_canonical_sha256_v1(jsonb_build_array(p_binding->>'execution_id',p_binding->>'dispatch_id',
     p_binding->>'phase',p_binding->>'contract_pin_sha256',p_binding->>'repair_refusal_id',p_binding->>'repair_pin_sha256'));
   IF p_action='RESERVE' THEN
+   pool:=policy->'shared_pool';
+   IF pool IS NOT NULL THEN
+    -- Only roots explicitly admitted to this common policy participate.
+    -- All roots in the same head/run opting in must agree; no smaller
+    -- private pool is silently substituted. Completed roots still spend.
+    FOR peer IN SELECT execution_id,manifest FROM public.lf_operation_execution
+      WHERE manifest->>'native_sandbox'='true' AND manifest->>'cost_mode'='ZERO_COST_ONLY'
+        AND manifest->>'candidate_head_sha'=p_head AND manifest->>'run_id'=p_run
+        AND manifest->'native_parent_binding'='{}'::jsonb
+        AND (manifest#>'{native_dynamic_parent,flow_control}') ? 'shared_pool'
+      ORDER BY execution_id LOOP
+     pool_roots:=pool_roots+1;
+     IF pool_roots>(pool->>'max_roots')::int THEN refusal:='NATIVE_FLOW_SHARED_POOL_ROOT_LIMIT'; EXIT; END IF;
+     IF peer.manifest#>'{native_dynamic_parent,flow_control,shared_pool}' IS DISTINCT FROM pool THEN
+      refusal:='NATIVE_FLOW_SHARED_POOL_POLICY_MISMATCH'; EXIT;
+     END IF;
+     IF peer.execution_id=p_root THEN
+      pool_pending:=pool_pending+pending; pool_n:=pool_n+n; pool_cog:=pool_cog+cog; pool_bytes:=pool_bytes+sz;
+     ELSE
+      peer_state:=private.lf_native_sandbox_flow_state_v1(peer.execution_id,peer.manifest->'direct_mandate',p_head,p_run,'READ');
+      IF peer_state->>'state' IS DISTINCT FROM 'VERIFIED' OR peer_state#>'{policy,shared_pool}' IS DISTINCT FROM pool THEN
+       refusal:='NATIVE_FLOW_SHARED_POOL_READBACK_REQUIRED'; EXIT;
+      END IF;
+      pool_pending:=pool_pending+(peer_state->>'unsettled_reservations')::int;
+      pool_n:=pool_n+(peer_state->>'exchanges_reserved')::int;
+      pool_cog:=pool_cog+(peer_state->>'cognitive_requests_reserved')::int;
+      pool_bytes:=pool_bytes+(peer_state->>'request_bytes_reserved')::bigint;
+     END IF;
+    END LOOP;
+    IF refusal IS NULL THEN
+     IF pool_pending >= (pool->>'max_inflight')::int THEN refusal:='NATIVE_FLOW_SHARED_POOL_INFLIGHT_LIMIT';
+     ELSIF pool_n >= (pool->>'max_exchanges')::int THEN refusal:='NATIVE_FLOW_SHARED_POOL_EXCHANGE_LIMIT';
+     ELSIF p_binding->>'phase'='EVALUATE' AND pool_cog >= (pool->>'max_cognitive_requests')::int THEN refusal:='NATIVE_FLOW_SHARED_POOL_COGNITIVE_LIMIT';
+     ELSIF pool_bytes+p_bytes>(pool->>'max_request_bytes')::bigint THEN refusal:='NATIVE_FLOW_SHARED_POOL_BYTES_LIMIT';
+     END IF;
+    END IF;
+    pool_readback:=jsonb_build_object('scope','OPT_IN_ROOTS_SAME_SANDBOX_HEAD_RUN','policy',pool,
+      'roots_observed',pool_roots,'unsettled_reservations',pool_pending,'exchanges_reserved',pool_n,
+      'cognitive_requests_reserved',pool_cog,'request_bytes_reserved',pool_bytes,'verified',refusal IS NULL);
+   END IF;
    -- The existing offer/claim authority remains the gate for transport;
    -- this ledger only limits work, never grants execution authority.
-   IF root.status IS DISTINCT FROM 'IN_PROGRESS' OR NOT EXISTS (
+   IF refusal IS NOT NULL THEN NULL;
+   ELSIF root.status IS DISTINCT FROM 'IN_PROGRESS' OR NOT EXISTS (
      SELECT 1 FROM private.lf_harness_dispatch_v1 d
      JOIN public.lf_operation_execution x USING(execution_id)
      WHERE d.execution_id=p_binding->>'execution_id' AND d.dispatch_id=(p_binding->>'dispatch_id')::bigint
@@ -759,12 +808,53 @@ BEGIN
    IF refusal IS NULL THEN
     stamp:=clock_timestamp(); n:=n+1; cog:=cog+CASE WHEN p_binding->>'phase'='EVALUATE' THEN 1 ELSE 0 END;
     sz:=sz+p_bytes; pending:=pending+1; last_at:=stamp;
+    IF pool_readback IS NOT NULL THEN
+     pool_readback:=pool_readback||jsonb_build_object('unsettled_reservations',pool_pending+1,'exchanges_reserved',pool_n+1,
+       'cognitive_requests_reserved',pool_cog+CASE WHEN p_binding->>'phase'='EVALUATE' THEN 1 ELSE 0 END,
+       'request_bytes_reserved',pool_bytes+p_bytes);
+    END IF;
+   END IF;
+  ELSIF p_action='RECONCILE' THEN
+   -- Release only a previously charged, unresolved exact reservation. The
+   -- existing canonical claim/consumed pins prove work returned, not a
+   -- timeout, guessed absence or an operator-supplied SUCCESS.
+   reservation:=private.lf_execution_pin_current_v1(p_root,'ARTIFACT','native-flow:reserve:'||key);
+   settlement:=private.lf_execution_pin_current_v1(p_root,'ARTIFACT','native-flow:settle:'||key);
+   IF reservation.seq IS NULL OR reservation.pin_payload->'binding' IS DISTINCT FROM p_binding
+      OR settlement.pin_payload->>'outcome'='SUCCESS'
+      OR EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id=p_root AND pin_key='native-flow:reconcile:'||key)
+      OR p_binding ? 'repair_refusal_id' OR p_binding ? 'repair_pin_sha256' THEN
+    refusal:='NATIVE_FLOW_RECONCILIATION_RESERVATION_REQUIRED';
+   ELSE
+    proof:=private.lf_execution_pin_current_v1(p_binding->>'execution_id','ARTIFACT',
+      (CASE WHEN p_binding->>'phase'='CLAIM' THEN 'native-contract:' ELSE 'native-consumed:' END)||(p_binding->>'dispatch_id'));
+    IF proof.seq IS NULL OR proof.pin_sha256 IS DISTINCT FROM private.lf_canonical_sha256_v1(proof.pin_payload)
+      OR NOT EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 d WHERE d.execution_id=p_binding->>'execution_id'
+        AND d.dispatch_id=(p_binding->>'dispatch_id')::bigint AND d.cursor_step=p_binding->>'cursor_step'
+        AND ((p_binding->>'phase'='CLAIM' AND d.status IN ('CLAIMED','DONE')
+         AND proof.pin_payload#>>'{dispatch_claim,execution_id}'=d.execution_id
+         AND proof.pin_payload#>>'{dispatch_claim,dispatch_id}'=d.dispatch_id::text
+         AND proof.pin_payload#>>'{dispatch_claim,cursor_step}'=d.cursor_step
+         AND proof.pin_payload#>>'{dispatch_claim,offer_sha256}'=p_binding->>'offer_sha256'
+         AND proof.pin_payload#>>'{dispatch_claim,head_sha}'=p_head
+         AND proof.pin_payload#>>'{dispatch_claim,run_id}'=p_run
+         AND proof.pin_payload->>'dispatch_claim_sha256'=private.lf_canonical_sha256_v1(proof.pin_payload->'dispatch_claim'))
+        OR (p_binding->>'phase'='EVALUATE' AND d.status='DONE'
+         AND proof.pin_payload->>'state'='CONSUMED' AND proof.pin_payload->>'execution_id'=d.execution_id
+         AND proof.pin_payload->>'dispatch_id'=d.dispatch_id::text AND proof.pin_payload->>'step_id'=d.cursor_step
+         AND proof.pin_payload->>'contract_pin_sha256'=p_binding->>'contract_pin_sha256'
+         AND proof.pin_payload->>'dispatch_claim_sha256'=p_binding->>'dispatch_claim_sha256'
+         AND proof.pin_payload->>'lease_fence'=p_binding->>'lease_fence'))) THEN
+     refusal:='NATIVE_FLOW_RECONCILIATION_CANONICAL_PROOF_REQUIRED';
+    ELSE
+     pending:=pending-1; proof_sha:=proof.pin_sha256;
+    END IF;
    END IF;
   ELSE
    IF p_outcome IS NULL OR p_outcome NOT IN ('SUCCESS','TRANSPORT_FAILURE','ISOLATED') OR NOT EXISTS(
     SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id=p_root AND pin_key='native-flow:reserve:'||key
       AND pin_payload->'binding'=p_binding)
-    OR EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id=p_root AND pin_key='native-flow:settle:'||key)
+    OR EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id=p_root AND pin_key IN ('native-flow:settle:'||key,'native-flow:reconcile:'||key))
     THEN refusal:='NATIVE_FLOW_DURABLE_SETTLEMENT_REQUIRED';
    ELSE
     -- Failure/timeout cannot prove the remote work stopped. Keep the
@@ -778,7 +868,8 @@ BEGIN
   IF refusal IS NULL THEN
    payload:=jsonb_build_object('root',p_root,'mandate',p_mandate,'action',p_action,'binding',p_binding,
      'bytes',p_bytes,'outcome',p_outcome,'at',coalesce(stamp,clock_timestamp()),
-     'prior_sha256',prev.pin_sha256,'effect_authority',false);
+     'prior_sha256',prev.pin_sha256,'effect_authority',false)
+     ||CASE WHEN proof_sha IS NOT NULL THEN jsonb_build_object('canonical_proof_sha256',proof_sha) ELSE '{}'::jsonb END;
    INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
     VALUES(p_root,'ARTIFACT','native-flow:'||lower(p_action)||':'||key,
       private.lf_canonical_sha256_v1(payload),payload,'E1');
@@ -787,6 +878,8 @@ BEGIN
  RETURN jsonb_build_object('state',CASE WHEN refusal IS NULL THEN 'VERIFIED' ELSE 'BLOCKED' END,
  'code',refusal,'root',p_root,'policy',policy,'exchanges_reserved',n,'cognitive_requests_reserved',cog,
  'request_bytes_reserved',sz,'unsettled_reservations',pending,'consecutive_transport_failures',failures,
- 'circuit_open',opened,'durable_gate_state_attested',true,'effect_authority',false);
+ 'circuit_open',opened,'durable_gate_state_attested',true,'effect_authority',false)
+ ||CASE WHEN pool_readback IS NOT NULL THEN jsonb_build_object('shared_pool_readback',pool_readback) ELSE '{}'::jsonb END
+ ||CASE WHEN proof_sha IS NOT NULL THEN jsonb_build_object('canonical_proof_sha256',proof_sha) ELSE '{}'::jsonb END;
 END $fn$;
 REVOKE ALL ON FUNCTION private.lf_native_sandbox_flow_state_v1(text,jsonb,text,text,text,jsonb,integer,text) FROM PUBLIC,anon,authenticated,service_role;
