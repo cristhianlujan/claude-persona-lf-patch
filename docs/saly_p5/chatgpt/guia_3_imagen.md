@@ -73,32 +73,36 @@ Si la falla es del texto, vuelve a la etapa 3; si es del plano, a la etapa 9. Lo
 - `VIS-D10.02` Exploración y elección. Variantes cosméticas tratadas como territorios distintos o exploración fuera de alcance.
 - `VIS-D10.03` Libertad con pertinencia. Veto por recurso, color o estilo sin incompatibilidad con objetivo.
 
-Evidencia VIS: {"VIS-D03.01":["distribucion/plano","distribucion/render","pieza"],"VIS-D03.02":["distribucion/plano","distribucion/render","pieza"],"VIS-D03.03":["distribucion/plano","distribucion/render","pieza"],"VIS-D08.02":["distribucion/plano","distribucion/render","pieza"]}
+Evidencia VIS: {"VIS-D03.01":["distribucion/plano","distribucion/render","pieza","pieza:jerarquia"],"VIS-D03.02":["distribucion/plano","distribucion/render","pieza","pieza:agrupacion","pieza:espacio"],"VIS-D03.03":["distribucion/plano","distribucion/render","pieza","pieza:jerarquia","pieza:espacio"],"VIS-D08.02":["distribucion/plano","distribucion/render","pieza","pieza:agrupacion"]}
 
 ## Puerta antes de generar
 
-En 10–11 cruza lectura, rúbrica, plano, criterios y preguntas posteriores. Distingue plano y PNG.
+En 10–11 cruza lectura, rúbrica, plano, criterios y PNG; no confundas plano y render.
 
-Exige cobertura bidireccional fuente–criterio. Mide coordenadas, saltos, proporciones y límites. Revisa coherencia temporal. Omisiones, contradicciones o pruebas inviables bloquean. Corrige en origen y reevalúa hasta tres veces.
+Cobertura fuente–criterio bidireccional, medidas y coherencia temporal. Omisión, contradicción o prueba inviable: BLOCK y corrección en origen, hasta tres veces.
 
 Congela pedido, criterios y plano antes del prompt. Traza cada criterio a generación, montaje o revisión. Conserva versión entre intentos. Ante nuevo pedido archiva y revalida.
+
+**Contraste obligatorio [pieza/juicio;lectura_conjunta,jerarquia]** La lectura conjunta conserva la situación protagonista y los aportes de texto y foto; lo que se mira primero y se recuerda no desplaza el mensaje por un detalle contextual.
+
+**Contraste obligatorio [pieza/juicio;agrupacion,espacio]** La firma tiene pertenencia visual y función en el recorrido; los vacíos que la rodean y entre grupos son útiles. Sin un vínculo perceptible o con un vacío sin función, el resultado falla aunque cumpla distancias y tamaño.
 
 Conserva las tres guías completas del mismo commit en guias, en orden. Lee `scripts/saly_p5_chat_delivery_v1.py` de ese commit como bytes en programa. Verifica antes de ejecutar:
 
 ```py
 from hashlib import sha256
-if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode())] != ['e12f482d1689cdf5b3f216bacdedf6ea82edf84567aea37e3309c4f95c755f2d', '07177901ca7daac23f93ce999651618172a7c4d1d2394962a358fcb03b781418', 'ee37c6a43ca0e91f9348c7bada5f68d85d3f15fc08b9f1b64a8ac40dc1048870']:
+if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode())] != ['3a9c892520dfe408f393bd6f7b805786fc2bf1b7e2ff5d577a044d6a39369c48', '081ea3373ca386cd01157149eb1c09e0bc245fa1508848a2761a5aa05131c077', '4601dfd8118648ad5577ed59784cdf1d8acf100822d5aef1e76c580e9a759dbb']:
     raise ValueError("Fuentes distintas")
 exec(programa)
 ```
 
-Llama a `fuentes(guias, pedido, plano)` para consultar referencias. Usa pedido literal, plano, roles rol/nombre, claves de identidad y referencias guía/línea desde 1. Cubre cada obligación con criterios de origen trazable. El juez existente de la etapa 11 coteja el inventario con las fuentes y rechaza omisiones, exclusiones injustificadas y referencias ajenas. Una recomendación de uso opcional nunca exime una regla de identidad.
+Consulta fuentes(guias,pedido,plano): pedido literal, plano, rol/nombre, identidad, guía/línea desde 1. Juez etapa 11 coteja cobertura; rechaza omisiones, exclusiones injustificadas u origen ajeno. Opcional no exime identidad.
 
-Coteja campaign y situation_id con el brief. Por cada campaña/ activa exige criterio exclusivo con esperado, vista y modo originales. Vincula cada Contraste obligatorio por guía/línea, vista y modo. Separa vistas (foto, texto, pieza, soporte). Usa literal para transcripción exacta y juicio para interpretación o medidas justificadas. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left/right/center), espacio interlineal y tratamiento FILLED/OUTLINE del botón. Archivos vincula peso numérico a ruta TTF acreditada por huella. Sin combinación vuelve al plano sin sustituir familia.
+Coteja campaign y situation_id con el brief. Por cada campaña/ activa exige criterio exclusivo con esperado, vista y modo originales. Usa contrastes(guias,pedido,plano): criterio exclusivo por referencia, esperado/vista/modo exactos; zonas obligatorias, regla+narrativa sin debilitar. Separa vistas (foto, texto, pieza, soporte). Usa literal para transcripción exacta y juicio para interpretación o medidas justificadas. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left/right/center), espacio interlineal y tratamiento FILLED/OUTLINE del botón. Archivos vincula peso numérico a ruta TTF acreditada por huella. Sin combinación vuelve al plano sin sustituir familia.
 
 ## Prompt de imagen
 
-Pide exclusivamente la fotografía 4:5. Describe la escena elegida, el gesto, la señal visible de solución, proporciones, luz, foco y encuadre. Protege las cajas del plano con superficies naturales lisas sin objetos ni bordes. Prohíbe textos, logo, botones, gráficos y marcas.
+Solo foto 4:5: escena, gesto, indicio de solución, proporciones, luz, foco, encuadre. Protege cajas con superficie natural lisa; sin texto, logo, botón, gráficos, marcas.
 
 ## Generación
 
@@ -152,9 +156,9 @@ def cerrar(entrada, salida, caja):
 
 ## Revisión de la imagen
 
-1. El juez de etapa 11 extrae sin consultar esperados ni emitir veredictos. Foto: objetos, gestos, emoción, conflicto y alternativa cotidiana. Texto: transcripción aislada. Pieza: lectura inmediata del PNG. Soporte: medidas, recibos y decisiones. Registra hechos de soporte: distribucion/plano desde montaje["distribucion"] y distribucion/render desde montaje["render"]; zona igual a ID, observado=json.dumps(valor,sort_keys=True,ensure_ascii=False). Render mide cajas dibujadas; foco sigue declarado: verifica visualmente. Observa zonas vacías, grupos, firma huérfana, peso y recorrido antes de juzgar. Contrasta cada alternativa y la pieza; vacío sin función o desequilibrio que dificulta lectura es DEFECTO, sin evidencia NO VERIFICADO. Distingue ausencia de incertidumbre. Guarda `lectura = observar(montaje, hechos)` y huella. Cada ID contiene solo vista, zona y observado concreto. Mismo contexto, sin independencia garantizada.
-2. Sin editar, ejecuta por criterio y VIS `comparar(lectura, esperado, referencias, razon, coincide, brecha)`. Usa esperado congelado o regla VIS (cumplir exige evitar el defecto). Referencia ID de hechos de esa vista en lista (uno para literal). Razona con método y tolerancia. Si basta la interpretación ordinaria falla la distinción. True exige prueba y brecha None, False describe defecto y None indica evidencia faltante. Sin aprobaciones previas. Ante omisiones repite extracción y evaluación. El juez decide significado, el código verifica vínculos, estados y literales.
-3. Guarda por ID en resultados o juicio VIS. Exige PASS de `entrega(version,intento,ruta,resultados,montaje,juicio,foto,archivos,cerrar,lectura)`. Nueva lectura por intento. Excepciones bloquean. Preguntas previas:
+1. Extrae antes de consultar esperados, sin veredicto. Zonas declaradas por contrastes y Evidencia VIS: texto aislado (transcripción, lectura, aportes); foto aislada (acción dominante, objetos, gestos, emoción, conflicto/desenlace, rival cotidiano); pieza (lectura, orden, competencia, grupo de firma, vacíos ubicados y función). Soporte: medidas y recibos; hechos distribucion/plano y distribucion/render desde montaje["distribucion"] y montaje["render"], zona=ID, observado=json.dumps(valor,sort_keys=True,ensure_ascii=False). Render mide cajas, foco declarado se verifica visualmente. Guarda lectura=observar(montaje,hechos) con huella; cada ID: vista,zona,observado. Mismo contexto, no independencia.
+2. Sin editar contrasta cada criterio/VIS con esperado congelado, método, tolerancia y referencias de su vista (una para literal). Compara alternativas, verifica rival, protagonista y firma/espacios. No PASS por defecto. En zonas declaradas pasa hallazgos={id_hecho:{razon,coincide,brecha}} para cada referencia; conjunción determina veredicto. True: prueba, brecha None; False: defecto (rival igualmente plausible, contexto dominante o firma huérfana/vacío inútil); None: evidencia faltante. Distingue ausencia de incertidumbre. Repite extracción/evaluación si incompleta. El juez interpreta; código valida vínculos, estados y literales.
+3. Guarda por ID en resultados/juicio VIS. Exige PASS de entrega(version,intento,ruta,resultados,montaje,juicio,foto,archivos,cerrar,lectura). Nueva lectura por intento. Excepciones bloquean. Preguntas previas:
 
 - ¿El peso visual de cada elemento corresponde a su importancia?
 - ¿La atención sigue el orden correcto para el objetivo?
