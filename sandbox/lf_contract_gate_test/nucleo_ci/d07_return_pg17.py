@@ -30,7 +30,26 @@ def run_local_bridge(root,cmd,live_validation=None,wait_age=None,agent_migration
     replay_inputs=run_bridge(native,root,cmd,query)
     qualify_learning(root,cmd,query)
     for migration in additional_learning:
-        if not migration.name.endswith("_lf_profile_same_context_judge_v1.sql"):
+        if migration.name.endswith("_lf_d07_required_skill_ekb_v1.sql"):
+            # Reuse the hydrated writer and Train fixture, but isolate the committed
+            # two-session campaign from the other D07 regression cases.
+            db_index=cmd.index("-d")+1
+            race_cmd=cmd.copy()
+            race_cmd[db_index]="r09_ekb_"+uuid.uuid4().hex
+            admin=cmd.copy()
+            admin[db_index]="template1"
+            subprocess.run(admin,input="CREATE DATABASE "+race_cmd[db_index]+" TEMPLATE "+cmd[db_index]+";",text=True,check=True,timeout=60)
+            try:
+                def race_query(q,**kwargs):
+                    args=race_cmd.copy()
+                    for k,v in kwargs.items():
+                        args.extend(["-v",k+"="+str(v)])
+                    return subprocess.run(args,input=q,text=True,stdout=subprocess.PIPE,check=True,timeout=60).stdout
+                qualify_additional_learning(race_cmd,race_query,migration,concurrent=True)
+            finally:
+                subprocess.run(admin,input="DROP DATABASE "+race_cmd[db_index]+";",text=True,check=True,timeout=60)
+            print("R09_EKB_CONCURRENT_ROLLBACK_BOUNDARY_PASS disposable_clone_dropped=true",flush=True)
+        elif not migration.name.endswith("_lf_profile_same_context_judge_v1.sql"):
             qualify_additional_learning(cmd,query,migration)
     if live_validation is not None:
         import runpy
@@ -278,12 +297,14 @@ def run_bridge(native,root,cmd,query):
         stage[stage.index('CREATE OR REPLACE FUNCTION private.lf_operation_revision_material_ref_v1'):stage.index('CREATE OR REPLACE FUNCTION plataforma.nucleo_contexto_consumo_v1')]+
         direct.read_text()+p3b[:p3b.index('CREATE TEMP TABLE')])
     assets=native.parents[1]/'transversal_assets'
-    sys.path[:0]=[str(assets/'sandbox_construction'),str(assets/'capability_selector')]
+    # run_path of a file does not add its sibling-module directory.
+    # Preserve the same native test when invoked from Núcleo CI.
+    sys.path[:0]=[str(native),str(assets/'sandbox_construction'),str(assets/'capability_selector')]
     try:
         make=runpy.run_path(str(assets/'sandbox_construction/native_evaluation_consumer.py'))['_continuation']
         test=runpy.run_path(str(native/'test_terminal_readback.py'))['ExitGate']()
     finally:
-        del sys.path[:2]
+        del sys.path[:3]
     head=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
     def sql(q,eid="",cursor="",**params):
         return json.loads(query(q,eid=eid,cursor=cursor,head=head,event_sha=head,**params))
@@ -400,7 +421,7 @@ def qualify_learning(root,cmd,query):
     print('D07_EKB_PG17 seeds=2 events=2 replay=deduplicated recurrence=2/2 missing_gate=rejected',flush=True)
 
 
-def qualify_additional_learning(cmd,query,migration):
+def qualify_additional_learning(cmd,query,migration,*,concurrent=False):
     """Qualify the exact additional migration with the already installed writer."""
     body=migration.read_text()
     group07=migration.name.endswith("_lf_d07_ekb_order_v1.sql")
@@ -425,6 +446,8 @@ def qualify_additional_learning(cmd,query,migration):
         (operation_code,contract_code,contract_path,status,required_before_write)
         VALUES('ESCRITURA_BASE_CONOCIMIENTO_LF','CONTRACT-PRE-EKB-GATE-LF-v0.1',
          'fixture://pre-ekb','ACTIVE_ENFORCEMENT','{"pre_ekb_gate_required":true}');""")
+    if concurrent:
+        qualify_ekb_concurrent(cmd,query,migration,body)
     query(body)
     query(body)
     # Each row and event is also checked by the exact source migration itself.
@@ -457,6 +480,81 @@ def qualify_additional_learning(cmd,query,migration):
         raise RuntimeError("EKB_ADDITIONAL_REPLAY_READBACK_FAILED "+exact_count)
     print(f"EKB_ADDITIONAL_PG17 records={exact_count} replay=deduplicated missing_train=rejected missing_gate=rejected",flush=True)
 
+
+
+def qualify_ekb_concurrent(cmd,query,migration,body):
+    """Real PG17 two-session replay of the existing caller, not a new writer."""
+    import hashlib
+    import pathlib
+    import re
+    import runpy
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    common=runpy.run_path(str(pathlib.Path(__file__).resolve().parent.parent/"transversal_assets/validation_report/validation_report.py"))
+    domains=("source","rollback","holder_observed","waiter_observed","both_committed","same_source","separate_source","old_source_replay")
+    report=common["ValidationReport"](domains,name="r09-existing-ekb-caller-concurrency")
+    match=re.search(r"records jsonb := (\$[A-Za-z_][A-Za-z_0-9]*\$)(.*?)\1::jsonb;",body,re.S)
+    # The migration's one exact lesson supplies the same occurrence to both sessions.
+    if not match or len(json.loads(match.group(2)))!=1 or not body.rstrip().endswith("COMMIT;"):
+        report.check("source",False,"R09_EKB_SOURCE_BOUNDARY",{"action":"Recover the exact one-lesson migration and transaction boundary."})
+        report.raise_if_failed()
+    report.check("source",True,"R09_EKB_SOURCE_BOUNDARY",{"action":"Preserve the exact caller body."})
+    lesson=json.loads(match.group(2))[0]
+    code,ref=lesson["codigo"],lesson["source_ref"]
+    precommit=body.rstrip()[:-len("COMMIT;")]
+    def readback():
+        return json.loads(query("""SELECT jsonb_build_object(
+          'frequency',(SELECT coalesce(sum(frecuencia),0) FROM public.lf_error_knowledge WHERE codigo=:'code'),
+          'rows',(SELECT count(*) FROM public.lf_error_knowledge WHERE codigo=:'code'),
+          'events',(SELECT coalesce(jsonb_agg(jsonb_build_object('source',payload->>'source_ref','classification',payload->>'classification','id',id) ORDER BY id),'[]'::jsonb) FROM public.lf_eventos WHERE entidad_tipo='LF_PIPELINE_EKB' AND entidad_codigo=:'code' AND payload->>'producer'='LF_PIPELINE_EKB_WRITER_V1'))""",code=code))
+    # A rollback must not leave the learning or its append-only event.
+    before=readback()
+    query(precommit+"ROLLBACK;")
+    rolled=readback()
+    report.check("rollback",before==rolled and rolled=={"frequency":0,"rows":0,"events":[]},
+                 "R09_EKB_ABORT_RESIDUE",{"action":"Rollback both the writer row and event atomically.","observed":rolled})
+    names=("r09_ekb_holder","r09_ekb_waiter")
+    def run_session(name,sql):
+        return subprocess.run(cmd,input="SET application_name='"+name+"';\n"+sql,text=True,capture_output=True,timeout=40)
+    def observe(name,event_type,event):
+        deadline=time.monotonic()+7
+        while time.monotonic()<deadline:
+            got=query("""SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+               AND application_name=:'name' AND wait_event_type=:'kind' AND wait_event=:'event');""",
+               name=name,kind=event_type,event=event).strip()
+            if got=="t":
+                return True
+            time.sleep(.1)
+        return False
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first=pool.submit(run_session,names[0],precommit+"SELECT pg_sleep(10); COMMIT;")
+        holder=observe(names[0],"Timeout","PgSleep")
+        second=pool.submit(run_session,names[1],body)
+        waiter=observe(names[1],"Lock","advisory")
+        a,b=first.result(),second.result()
+    report.check("holder_observed",holder,"R09_EKB_HOLDER_NOT_OBSERVED",{"action":"Observe first committed candidate while its transaction remains open."})
+    report.check("waiter_observed",waiter,"R09_EKB_LOCK_CONTENTION_NOT_OBSERVED",{"action":"Prove second backend actually waits for the original advisory lock."})
+    report.check("both_committed",a.returncode==b.returncode==0,"R09_EKB_PARALLEL_REPLAY_FAILED",{"action":"Inspect both exact caller transactions and correct the failing source.","first":a.stderr[-1000:],"second":b.stderr[-1000:]})
+    same=readback()
+    same_ok=same["frequency"]==same["rows"]==len(same["events"])==1 and same["events"][0]["source"]==ref and same["events"][0]["classification"]=="NEW_ERROR"
+    report.check("same_source",same_ok,"R09_EKB_DUPLICATE_OCCURRENCE",{"action":"Reconcile under the original lock before reissuing the writer.","observed":same})
+    # Separate, explicitly synthetic occurrence exercises the actual writer's
+    # recurrence behavior. Roll back this probe so the existing reader suite
+    # still sees the original historical migration and frequency.
+    alternate="fixture://r09-distinct-verified-occurrence"
+    probe=dict(lesson,source_ref=alternate,evidencia="Synthetic distinct occurrence for PG17 regression only")
+    observed=query("""BEGIN;
+      SELECT public.lf_write_pipeline_ekb_v1('ESCRITURA_BASE_CONOCIMIENTO_LF',:'item'::jsonb,
+       (SELECT execution_id FROM public.lf_operation_execution WHERE target_code=:'target' AND status='IN_PROGRESS'))->>'classification';
+      SELECT jsonb_build_object('frequency',(SELECT frecuencia FROM public.lf_error_knowledge WHERE codigo=:'code'),
+       'sources',(SELECT count(DISTINCT payload->>'source_ref') FROM public.lf_eventos WHERE entidad_tipo='LF_PIPELINE_EKB' AND entidad_codigo=:'code'));
+      ROLLBACK;""",item=json.dumps(probe),target=migration.stem,code=code).splitlines()
+    recurrence=len(observed)==2 and observed[0]=="RECURRENCE" and json.loads(observed[1])=={"frequency":2,"sources":2} and readback()==same
+    report.check("separate_source",recurrence,"R09_EKB_DISTINCT_OCCURRENCE_LOST",{"action":"Preserve genuine separate-source recurrence and rollback the synthetic probe.","observed":observed})
+    query(body)
+    report.check("old_source_replay",readback()==same,"R09_EKB_REPLAY_HISTORY_CHANGED",{"action":"Reuse immutable source event without changing frequency or identity."})
+    report.raise_if_failed()
+    print("R09_EKB_CONCURRENT_PASS "+json.dumps({"source_sha256":hashlib.sha256(migration.read_bytes()).hexdigest(),"holder_observed":holder,"waiter_observed":waiter,"same_source_frequency":same["frequency"],"same_source_events":len(same["events"]),"source_ref":ref,"distinct_source_probe_rolled_back":recurrence,"rollback_preserved":before==rolled,"fixture_authority":True,"production_write":False,"qualification_receipt":False}),flush=True)
 
 def qualify_owner_dispatch(root,query,exact_claim=None):
     """Replay the real recorder and queue in the isolated clone."""

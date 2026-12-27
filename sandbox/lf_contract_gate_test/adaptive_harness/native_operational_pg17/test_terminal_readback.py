@@ -11,6 +11,7 @@ check=m["terminal_readback"]
 _program_tests=runpy.run_path(str(Path(__file__).with_name("test_program_continuity.py")))
 ProgramAdmission=_program_tests["ProgramAdmission"]
 ProgramRunnerBinding=_program_tests["RunnerBinding"]
+from test_composition_c_candidate import CompositionCandidate
 checkpoint=m["failure_checkpoint"]
 
 class CIRecoveryBoundary(unittest.TestCase):
@@ -53,6 +54,82 @@ class CIRecoveryBoundary(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"API_DATA_CONTRACT_D07_CI_DIAGNOSTICS_REQUIRED"):
             lookup(None,"exec","step",["ERR"],None)
 
+
+
+class ClosedForeignMandateArchive(unittest.TestCase):
+    def test_distinct_closed_only(self):
+        import hashlib
+        import io
+        import zipfile
+        helper=runpy.run_path(str(Path(__file__).with_name("native_response.py")))
+        canonical=lambda x:json.dumps(x,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+        sha=lambda s:hashlib.sha256(s).hexdigest()
+        source={"repository":"fixture/repo","branch":"candidate","pr_number":1,"tracking_issue":2,
+                "scope":"PUBLIC_SOURCE_SANDBOX_NON_EFFECT","mandate_sha256":"a"*64}
+        target={**source,"mandate_sha256":"b"*64}
+        run={"id":42,"head_sha":"c"*40,"status":"completed","run_attempt":1,"event":"pull_request",
+             "head_repository":{"full_name":source["repository"]},"head_branch":source["branch"],
+             "pull_requests":[{"number":1}],"conclusion":"failure"}
+        job={"name":"LF Harness isolated active native issue receiver","status":"completed",
+             "conclusion":"success","head_sha":run["head_sha"],"run_id":42}
+        proof={"mandate":source,"scope":source["scope"],"source_head_sha":run["head_sha"],"source_run_id":"42",
+               "effect_authority":False,"historical_approvals_transfer":False,"attempts_used":0,
+               "last_failures":{},"local_parent_execution_id":"root","prior_archive_digest":None,
+               "parent_readback":{"execution_id":"root","scope":source,"request_sha256":"d"*64,
+                                  "operation_revision_sha256":"e"*64},
+               "ledger_readback":{"scope_count":1,"scope_execution_ids":["root"],"total":0,"verified":0,
+                                  "attempts_used":0,"rejudges":0,"inherited_attempts_used":0}}
+        gate={"state":"TERMINAL_READBACK_VERIFIED","scope":"PINNED_SANDBOX_MANDATE_ONLY",
+              "next_action":"RETURN_VERIFIED_SANDBOX_MANDATE_RECEIPT","parent_completion_attested":True,
+              "terminal_response_allowed":False,"effect_authority":False,"next_cursor":None,
+              "open_dispatches":0,"lease_held":False,"execution_id":"root","contracts_consumed":1}
+        receipt={"state":"LOCAL_PG17_NATIVE_OPERATION_COMPLETED","execution_id":"root","head_sha":run["head_sha"],
+                 "run_id":"42","effect_authority":False,"production_write":False,"paid_model_api_calls":0,
+                 "recovery_continuity":proof,"exit_gate":gate,
+                 "final":{"execution":{"execution_id":"root","status":"COMPLETED","state":"COMPLETED",
+                     "closed_state":"COMPLETED","resumable":False,"lease":{"held":False},
+                     "continuation":{"decision":"NOT_CONTINUABLE"},"steps_clean":1,"steps_total":1}}}
+        def pack(data,*,alter_handoff=False):
+            original=copy.deepcopy(data)
+            material={"receipt_sha256":sha((canonical(original)+"\n").encode()),"local_mandate":source,
+                      "execution_id":"root","head_sha":run["head_sha"],"run_id":"42","scope":gate["scope"],
+                      "next_action":gate["next_action"],"contracts_consumed":1,"parent_completion_attested":True,
+                      "global_completion_attested":False,"effect_authority":False}
+            body="LF_NATIVE_EXIT_CONTINUATION_V1\n"+canonical(material)
+            original["continuation_handoff"]={"state":"DELIVERED_NOT_CONSUMED","comment_id":3,
+                      "material":material,"body_sha256":"0"*64 if alter_handoff else sha(body.encode())}
+            buf=io.BytesIO()
+            with zipfile.ZipFile(buf,"w") as z:
+                z.writestr("native-issue-dispatch-receipt.json",canonical(original))
+            archive=buf.getvalue()
+            return archive,{"id":4,"digest":"sha256:"+sha(archive),"expired":False,
+                     "name":"lf-native-issue-receiver-receipt","workflow_run":{"id":42,"head_sha":run["head_sha"]}}
+        check=helper["read_closed_foreign_mandate_archive"]
+        b,a=pack(receipt)
+        out=check(b,a,run,job,target)
+        self.assertEqual(out["disposition"],"CLOSED_DISTINCT_MANDATE_NOT_INHERITED")
+        self.assertFalse(out["historical_approvals_transfer"])
+        self.assertNotIn("proof",out)
+        self.assertNotIn("attempts_used",out)
+        for change in ({"open_dispatches":1},{"lease_held":True},{"next_cursor":"pending"},
+                       {"parent_completion_attested":False},{"scope":"LOCAL_PINNED_OPERATION_ONLY"}):
+            bad=copy.deepcopy(receipt);bad["exit_gate"].update(change)
+            with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                check(*pack(bad),run,job,target)
+        for bad in ({**target,"tracking_issue":99},source):
+            with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                check(b,a,run,job,bad)
+        for change in ({"conclusion":"failure"},{"head_sha":"f"*40}):
+            with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                check(b,a,run,{**job,**change},target)
+        for change in ({"prior_archive_digest":"sha256:"+"f"*64},{"program_binding":{"stage_id":"a"}}):
+            bad=copy.deepcopy(receipt);bad["recovery_continuity"].update(change)
+            with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+                check(*pack(bad),run,job,target)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            check(*pack(receipt,alter_handoff=True),run,job,target)
+        with self.assertRaisesRegex(ValueError,"ARTIFACT_CARRIER_SCOPE_UNATTESTED"):
+            check(b+b"corrupt",a,run,job,target)
 
 class NativePreAdmissionProof(unittest.TestCase):
     def setUp(self):
@@ -262,6 +339,79 @@ class NativePreAdmissionProof(unittest.TestCase):
                         exhausted.replace("return read()","return write()"),
                         "NATIVE_PG17_CONSUMED={}\n"+exhausted):
             self.assertFalse(check(current,invalid))
+
+    def test_atomic_initial_admission_abort_is_source_bound(self):
+        import ast
+        import subprocess
+        from functools import lru_cache
+        @lru_cache(None)
+        def load(path):
+            return subprocess.check_output(["git","show","HEAD:"+path],
+                cwd=Path(__file__).resolve().parents[4]).decode("utf-8")
+        locations=m["historical_transport_lines"](load)
+        script="/fixture/scripts/lf_profile_native_resume.py"
+        def transport(scope,fn,stmt):
+            line=next(i for i,v in locations.items() if v==(scope,stmt))
+            return f'File "{script}", line {line}, in {fn}\n    {stmt}\n'
+        call=next(n.value for n in self.funcs["admit_operation"].body if isinstance(n,ast.Assign)
+                  and any(isinstance(t,ast.Name) and t.id=="init" for t in n.targets))
+        excerpt=self.source.splitlines()[call.lineno-1:call.end_lineno]
+        first='init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate,program=program)'
+        parent='parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,config["scope"],mandate,program=program)'
+        def trace(reason,op,caller=first):
+            return ("PG17_NATIVE_SQL_ERROR: ERROR:  "+reason+"\n"
+              +"DETAIL:  Failing row contains ("+op+", field_a, null).\n"
+              +"Traceback (most recent call last):\n"
+              +transport((),"<module>","sys.exit(main())")
+              +transport(("main",),"main",'return adapter["run"](receiver,native_dispatch=receiver)')
+              +self.frame("run","return _run(receiver,native_dispatch)")
+              +self.frame("_run",caller)
+              +f'File "{self.path}", line {call.lineno}, in admit_operation\n'
+              +"\n".join(excerpt[:2])+f"\n    ...<{len(excerpt)-4} lines>...\n"
+              +"\n".join(excerpt[-2:])+"\n"
+              +transport(("GitHubIssueDispatchReceiver","sql"),"sql",'raise RuntimeError("NATIVE_PG17_SQL_FAILED")')
+              +"RuntimeError: NATIVE_PG17_SQL_FAILED\n"
+              +"##[error]Process completed with exit code 1.\n")
+        check=lambda log,source=self.source,run=42,loader=load: m["native_atomic_admission_abort"](source,log,loader,run)
+        a=trace('null value in column "field_a" of relation "lf_operation_step_contracts" violates not-null constraint',"OP_NATIVE_42")
+        b=trace('new row for relation "lf_operation_registry" violates check constraint "fixture_check"',"OP_NATIVE_42")
+        c=trace('duplicate key value violates unique constraint "fixture_key"',"OP_NATIVE_42_PARENT",parent)
+        dynamic_parent='parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,{},config["scope"],mandate,dynamic_envelope=envelope)'
+        d=trace('duplicate key value violates unique constraint "fixture_key"',"OP_NATIVE_42_PARENT",dynamic_parent)
+        for log in (a,b,c,d):
+            self.assertTrue(check(log))
+            self.assertTrue(check("\n".join("2000-01-01T00:00:00.0000000Z "+l for l in log.splitlines())))
+        for invalid in (a.replace("OP_NATIVE_42","OP_NATIVE_420"),
+                        a.replace("null value", "connection lost"),
+                        a.replace("DETAIL:", "NOTICE:"),
+                        a.replace("NATIVE_PG17_SQL_FAILED","NATIVE_RESPONSE_TIMEOUT_NONTERMINAL"),
+                        a.replace(first,'init=admit_operation(receiver,eid,op,steps,continuation_template,binding,config["scope"],mandate,program=program)'),
+                        a.replace("in admit_operation","in foreign"),
+                        a.replace(f"...<{len(excerpt)-4} lines>...", f"...<{len(excerpt)-5} lines>..."),
+                        d.replace("OP_NATIVE_42_PARENT","OP_NATIVE_42_CHILD"),
+                        "NATIVE_PG17_ADMISSION_OPEN={}\n"+d,
+                        a+a,"missing archive",
+                        a+"NATIVE_PG17_ADMISSION_OPEN={}","NATIVE_PG17_CLAIMED={}\n"+a,
+                        "LF_NATIVE_PROGRAM_STAGE_ADMITTED={}\n"+a,
+                        a+"NATIVE_PG17_CONSUMED={}",a.replace("exit code 1","exit code 2")):
+            self.assertFalse(check(invalid))
+        self.assertFalse(check(a,run=43))
+        self.assertFalse(check(a,source=self.source.replace('COMMIT;""",eid,"",op=op', 'COMMIT; SELECT 1;""",eid,"",op=op',1)))
+        self.assertFalse(check(a,source=self.source.replace(first, "other()\n        "+first,1)))
+        self.assertFalse(check(a,loader=lambda path:None))
+        def different_transport(path):
+            material=load(path)
+            if path.endswith("native_resume_candidate.patch"):
+                material=material.replace('check=False, text=True, timeout=20','check=False, text=True, timeout=21')
+            return material
+        self.assertFalse(check(a,loader=different_transport))
+
+    def test_purpose_rejected_before_admission(self):
+        from types import SimpleNamespace
+        for purpose in (None,"","   ",7):
+            step={"step_id":"fixture","criteria":["Evidence"],"source_paths":[],"purpose":purpose}
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_STEP_CONFIG_INVALID"):
+                m["prepare_steps"](SimpleNamespace(),Path("."),[step])
 
     def test_missing_archive_is_not_proof(self):
         self.assertFalse(self.check(self.source,"missing receipt"))
@@ -1088,6 +1238,7 @@ class ExitGate(unittest.TestCase):
         successor = dict(policy, policy_version="successor-test")
         template = lambda payload: make("CONTINUE_CANONICAL_NEXT_CONTRACT", "instruction", "acceptance",
                                         policy=payload, authorized_events=())
+        self.verify_native_flow_durable_pg17(carrier,template,scope)
         path = "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql"
         steps = [{"step_id": "policy_readback", "purpose": "Read the registry and pin",
                   "criteria": ["Read the same pinned payload"], "source_paths": [path]}]
@@ -1434,6 +1585,331 @@ class ExitGate(unittest.TestCase):
         # The adapter materializes only a disposable source candidate, never
         # changes a committed file, actual registry, or productive database.
         self.verify_external_recovery_pg17(carrier, psql, template, root)
+
+    def verify_native_flow_durable_pg17(self,carrier,template,scope):
+        # Same real sandbox schema, admission and dispatch; two distinct
+        # mandate identities exercise the generic budget, not profile grants.
+        policy={"max_children":2,"max_depth":2,"max_steps":4,"max_open_dispatches":4,
+                "max_inflight":1,"max_waiting":1,"batch_size":1,"min_start_interval_ms":1,
+                "max_wait_seconds":5,"max_exchanges":4,"max_cognitive_requests":2,
+                "max_request_bytes":1000,"max_read_retries":1,"backoff_base_ms":1000,
+                "backoff_cap_ms":2000,"circuit_failures":1}
+        path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql"
+        def setup(label,sha,flow_policy=policy,target=carrier):
+            eid="FLOW-PROBE-"+label.upper()
+            mandate={"scope":scope,"mandate_sha256":sha,"repository":target.repo,
+                     "branch":"candidate","pr_number":1,"tracking_issue":1}
+            steps=[{"step_id":"discover","purpose":label+" discovers a dependency",
+                    "criteria":["Select the required method"],"source_paths":[path]},
+                   {"step_id":"integrate","purpose":"Return required evidence",
+                    "criteria":["Retain responsibility"],"source_paths":[path]}]
+            leaf={"step_id":"method","purpose":"Bounded work unit","criteria":["Return result"],"source_paths":[path]}
+            for step in steps+[leaf]:
+                step.update(kind="EVALUATE",evidence_refs=["fixture://flow-probe"])
+            env,_=m["dynamic_dependency_envelope"](target,eid,
+                [{"discovery_step":"discover","criterion":"Select the required method","choices":["method"]}],
+                [leaf],steps,flow_policy=flow_policy)
+            init=m["admit_operation"](target,eid,"OP_"+eid.replace("-","_"),steps,template,{},scope,
+                                      mandate,dynamic_envelope=env)
+            offer=init["offer"]
+            binding={"execution_id":eid,"parent_execution_id":eid,"dispatch_id":offer["offer"]["dispatch_id"],
+                "cursor_step":"discover","phase":"CLAIM","head_sha":target.head,"run_id":target.run,
+                "mandate_sha256":sha,"offer_sha256":offer["offer_sha256"]}
+            return eid,mandate,binding
+        make=lambda: m["NativeFlowGate"](policy)
+        root,mandate,binding=setup("profile_task","1"*64)
+        alt,alt_mandate,alt_binding=setup("skill_capacity","2"*64)
+        gate=make();gate.attach(carrier,root,mandate)
+        # Reserve before the effect; discard the Python gate without settlement.
+        # The real PG17 row and its request digest stay unchanged.
+        from concurrent.futures import ThreadPoolExecutor
+        peer=make();peer.attach(carrier,root,mandate)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes=list(pool.map(lambda g:g.durable_call("RESERVE",binding,size=3),(gate,peer)))
+        self.assertCountEqual([v["state"] for v in outcomes],["VERIFIED","BLOCKED"])
+        self.assertEqual(next(v for v in outcomes if v["state"]=="BLOCKED")["code"],
+                         "NATIVE_FLOW_RESERVATION_ALREADY_EXISTS")
+        lost=make();lost.attach(carrier,root,mandate)
+        self.assertEqual(lost.snapshot()["request_bytes_reserved"],3)
+        self.assertEqual(lost.snapshot()["durable_readback"]["unsettled_reservations"],1)
+        self.assertEqual(lost.durable_call("RESERVE",binding,size=3)["code"],"NATIVE_FLOW_RESERVATION_ALREADY_EXISTS")
+        self.assertEqual(lost.durable_call("RESERVE",alt_binding,size=3)["code"],"NATIVE_FLOW_DURABLE_BINDING_REQUIRED")
+        self.assertEqual(lost.durable_call("SETTLE",binding,outcome="TRANSPORT_FAILURE")["state"],"VERIFIED")
+        resumed=make();resumed.attach(carrier,root,mandate)
+        self.assertTrue(resumed.snapshot()["circuit_open"])
+        self.assertEqual(resumed.snapshot()["exchanges_reserved"],1)
+        self.assertEqual(resumed.snapshot()["durable_readback"]["unsettled_reservations"],1)
+        self.assertEqual(resumed.durable_call("SETTLE",binding,outcome="SUCCESS")["code"],"NATIVE_FLOW_DURABLE_SETTLEMENT_REQUIRED")
+        self.assertEqual(resumed.durable_call("RECONCILE",binding)["code"],"NATIVE_FLOW_RECONCILIATION_CANONICAL_PROOF_REQUIRED")
+        def canonical_claim(eid,binding):
+            return carrier.sql("""SELECT public.lf_native_sandbox_claim_v1(:'eid',:'did'::bigint,:'offer',
+                  'native:flow-probe','github://sandbox/policy-probe/issues/comments/111',240);""",
+                  eid,"",did=str(binding["dispatch_id"]),offer=binding["offer_sha256"])
+        claimed=canonical_claim(root,binding)
+        self.assertEqual(claimed["state"],"CLAIMED")
+        reconciled=resumed.reconcile(binding)
+        self.assertEqual(reconciled["canonical_proof_sha256"],claimed["contract_pin_sha256"])
+        self.assertEqual(reconciled["unsettled_reservations"],0)
+        self.assertEqual(reconciled["request_bytes_reserved"],3)
+        self.assertTrue(reconciled["circuit_open"])
+        self.assertEqual(resumed.durable_call("RECONCILE",binding)["code"],"NATIVE_FLOW_RECONCILIATION_RESERVATION_REQUIRED")
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_CIRCUIT_OPEN"):
+            resumed.slot(binding,lambda:self.fail("open circuit cannot dispatch"),None)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_PRIOR_CARRIER_RECONCILIATION_REQUIRED"):
+            make().attach(carrier,alt,alt_mandate,prior={"lost_database":True})
+        other=make();other.attach(carrier,alt,alt_mandate)
+        self.assertEqual(other.snapshot()["exchanges_reserved"],0)
+        self.assertFalse(other.snapshot()["circuit_open"])
+        other.slot(alt_binding,lambda:other.publication(alt_binding,"xyz",None,emit=lambda:"ok"),None)
+        fresh=make();fresh.attach(carrier,alt,alt_mandate)
+        self.assertEqual(fresh.snapshot()["request_bytes_reserved"],3)
+        self.assertEqual(fresh.snapshot()["durable_readback"]["unsettled_reservations"],0)
+        other_claim=canonical_claim(alt,alt_binding)
+        eval_binding={**alt_binding,"phase":"EVALUATE","contract_pin_sha256":other_claim["contract_pin_sha256"],
+                      "dispatch_claim_sha256":other_claim["dispatch_claim_sha256"],
+                      "lease_fence":other_claim["dispatch_claim"]["lease_fence"]}
+        self.assertEqual(fresh.durable_call("RESERVE",eval_binding,size=4)["state"],"VERIFIED")
+        self.assertEqual(fresh.durable_call("SETTLE",eval_binding,outcome="ISOLATED")["unsettled_reservations"],1)
+        self.assertEqual(fresh.durable_call("RECONCILE",eval_binding)["code"],"NATIVE_FLOW_RECONCILIATION_CANONICAL_PROOF_REQUIRED")
+        # Deterministic fixture material, not a new model call or a real profile
+        # approval. Exercise the existing leased recorder and settlement in PG17.
+        answer={"verdict":"PASS","findings":[{"criterion":"Select the required method","verdict":"PASS",
+                   "reason":"SELECT method: fixture contract requires the bounded work unit",
+                   "evidence_ref":"fixture://flow-probe"}]}
+        digest=carrier.sql("SELECT to_jsonb(private.lf_canonical_sha256_v1(:'answer'::jsonb));",alt,"",
+                           answer=json.dumps(answer))
+        ref="github://sandbox/policy-probe/issues/comments/112"
+        evidence={"native_judgment":answer,"native_receipt":{"dispatch_id":eval_binding["dispatch_id"],
+            "lease_fence":eval_binding["lease_fence"],"contract_pin_sha256":eval_binding["contract_pin_sha256"],
+            "dispatch_claim_sha256":eval_binding["dispatch_claim_sha256"],"response_ref":ref,
+            "judgment_sha256":digest,"native_owner_verified":True,"independence_attested":False}}
+        consumed=carrier.sql(r"""BEGIN;
+            SET LOCAL ROLE service_role;
+            SELECT public.lf_harness_record_step_leased_v1(:'eid',:'cursor',:'ref',:'evidence'::jsonb,:'eid',
+                'native:flow-probe',:'fence'::bigint) AS result \gset
+            SELECT public.lf_native_sandbox_settle_v1(:'eid',:'did'::bigint,'native:flow-probe',:'fence'::bigint,:'result'::jsonb);
+            COMMIT;""",alt,"discover",ref=ref,evidence=json.dumps(evidence),
+            fence=str(eval_binding["lease_fence"]),did=str(eval_binding["dispatch_id"]))
+        self.assertEqual(consumed["state"],"CONSUMED")
+        eval_reconciled=fresh.reconcile(eval_binding)
+        self.assertEqual(eval_reconciled["canonical_proof_sha256"],consumed["receipt_sha256"])
+        self.assertEqual(eval_reconciled["unsettled_reservations"],0)
+        self.assertEqual(eval_reconciled["exchanges_reserved"],2)
+        self.assertEqual(eval_reconciled["cognitive_requests_reserved"],1)
+        self.assertEqual(eval_reconciled["request_bytes_reserved"],7)
+        self.assertEqual(fresh.durable_call("RECONCILE",eval_binding)["code"],"NATIVE_FLOW_RECONCILIATION_RESERVATION_REQUIRED")
+        pooled={**policy,"shared_pool":{"max_roots":3,"max_inflight":1,"max_exchanges":2,
+                                         "max_cognitive_requests":2,"max_request_bytes":100}}
+        pool_cases=[]
+        for i,symbol in enumerate(("3","4","5")):
+            eid,md,bind=setup("pool_"+str(i),symbol*64,pooled)
+            g=m["NativeFlowGate"](pooled);g.attach(carrier,eid,md)
+            pool_cases.append((g,eid,bind))
+        # Reuse the disposable PG17 image already used by RecoveryLedgerPG17.
+        # Two independent databases cannot share advisory locks; prove the
+        # boundary and physical restore without simulating a global authority.
+        import hashlib
+        import subprocess
+        import time
+        import uuid
+        from types import SimpleNamespace
+        def docker(*args,input=None):
+            result=subprocess.run(["docker",*args],input=input,capture_output=True,timeout=60)
+            self.assertEqual(result.returncode,0,result.stderr.decode(errors="replace")[-4000:])
+            return result.stdout
+        source_ids=docker("ps","--filter","ancestor=postgres:17","--format","{{.ID}}").decode().splitlines()
+        candidates=[]
+        for cid in source_ids:
+            probe=subprocess.run(["docker","exec",cid,"psql","-U","postgres","-d","postgres",
+                  "-X","-Atq","-c","SELECT count(*) FROM public.lf_operation_execution WHERE execution_id='FLOW-PROBE-POOL_0'"],
+                  capture_output=True,timeout=10)
+            if probe.returncode==0 and probe.stdout.strip()==b"1":
+                candidates.append(cid)
+        self.assertEqual(len(candidates),1,"exact isolated source container required")
+        def dump(cid):
+            return docker("exec",cid,"pg_dump","-U","postgres","-d","postgres","-Fc")
+        def open_copy(archive,digest):
+            self.assertEqual(hashlib.sha256(archive).hexdigest(),digest)
+            name="lf-flow-fixture-"+uuid.uuid4().hex
+            docker("run","-d","--rm","--network","none","--pull","never","--name",name,
+                   "-e","POSTGRES_PASSWORD=fixture-only","postgres:17")
+            self.addCleanup(lambda:subprocess.run(["docker","rm","-f",name],capture_output=True,timeout=30))
+            cmd=["docker","exec","-i","-e","PGPASSWORD=fixture-only",name,"psql","-h","127.0.0.1","-U","postgres","-d","postgres","-X","-Atq","-v","ON_ERROR_STOP=1"]
+            for _ in range(60):
+                probe=subprocess.run(cmd+["-c","SELECT 1"],capture_output=True,timeout=10)
+                if probe.returncode==0 and probe.stdout.strip()==b"1":
+                    break
+                time.sleep(1)
+            else:
+                self.fail("isolated flow copy not ready")
+            subprocess.run(cmd+["-c","CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;"],
+                           check=True,capture_output=True,timeout=30)
+            docker("exec","-i","-e","PGPASSWORD=fixture-only",name,"pg_restore","-h","127.0.0.1","-U","postgres","-d","postgres","--exit-on-error",input=archive)
+            def copy_sql(query,eid="",cursor="",**extra):
+                args=cmd.copy()
+                for k,v in {"eid":eid,"cursor":cursor,"head":carrier.head,"event_sha":carrier.head,**extra}.items():
+                    args.extend(["-v",k+"="+str(v)])
+                result=subprocess.run(args,input=query,text=True,capture_output=True,timeout=30)
+                self.assertEqual(result.returncode,0,result.stderr[-4000:])
+                return json.loads(result.stdout)
+            return name,SimpleNamespace(sql=copy_sql,repo=carrier.repo,head=carrier.head,event_sha=carrier.head,run=carrier.run)
+        snapshot=dump(candidates[0])
+        snapshot_sha=hashlib.sha256(snapshot).hexdigest()
+        clone_name,clone=open_copy(snapshot,snapshot_sha)
+        clone_gate=m["NativeFlowGate"](pooled)
+        clone_root,clone_binding=pool_cases[0][1:]
+        clone_mandate=pool_cases[0][0].durable[2]
+        # A prior carrier is not a new execution authority, even with a
+        # digest-matching backup; current governed entry must still refuse.
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_PRIOR_CARRIER_RECONCILIATION_REQUIRED"):
+            clone_gate.attach(clone,clone_root,clone_mandate,prior={"archive_sha256":snapshot_sha})
+        # Deliberately exercise the low-level ledger in the disconnected
+        # fixture to measure split-brain; no POST or model call is emitted.
+        clone_gate=m["NativeFlowGate"](pooled)
+        clone_gate.attach(clone,clone_root,clone_mandate)
+        clone_reserved=clone_gate.durable_call("RESERVE",clone_binding,size=5)
+        self.assertEqual(clone_reserved["state"],"VERIFIED")
+        self.assertEqual(clone_reserved["unsettled_reservations"],1)
+        def reserve(case): return case[0].durable_call("RESERVE",case[2],size=5)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=list(pool.map(reserve,pool_cases[:2]))
+        self.assertCountEqual([r["state"] for r in results],["VERIFIED","BLOCKED"])
+        win=next(i for i,r in enumerate(results) if r["state"]=="VERIFIED")
+        self.assertEqual(results[win]["shared_pool_readback"]["unsettled_reservations"],1)
+        self.assertEqual(clone_gate.durable_call("READ",{})["unsettled_reservations"],1)
+        self.assertEqual(results[1-win]["code"],"NATIVE_FLOW_SHARED_POOL_INFLIGHT_LIMIT")
+        g,eid,bind=pool_cases[win]
+        self.assertEqual(g.durable_call("SETTLE",bind,outcome="ISOLATED")["unsettled_reservations"],1)
+        self.assertEqual(reserve(pool_cases[1-win])["code"],"NATIVE_FLOW_SHARED_POOL_INFLIGHT_LIMIT")
+        claimed_pool=canonical_claim(eid,bind)
+        self.assertEqual(g.reconcile(bind)["canonical_proof_sha256"],claimed_pool["contract_pin_sha256"])
+        h,_,next_binding=pool_cases[1-win]
+        next_res=reserve(pool_cases[1-win])
+        self.assertEqual(next_res["state"],"VERIFIED")
+        self.assertEqual(next_res["shared_pool_readback"]["exchanges_reserved"],2)
+        self.assertEqual(next_res["shared_pool_readback"]["request_bytes_reserved"],10)
+        self.assertEqual(h.durable_call("SETTLE",next_binding,outcome="SUCCESS")["state"],"VERIFIED")
+        exhausted=reserve(pool_cases[2])
+        self.assertEqual(exhausted["code"],"NATIVE_FLOW_SHARED_POOL_EXCHANGE_LIMIT")
+        # At least one independent reservation coexisted with the original
+        # pool's winning reservation. This is a negative distributed-limit
+        # result, not a claim of global coordination.
+        self.assertEqual(clone_gate.durable_call("READ",{})["unsettled_reservations"],1)
+        checkpoint=dump(clone_name)
+        checkpoint_sha=hashlib.sha256(checkpoint).hexdigest()
+        before_loss=clone_gate.durable_call("READ",{})
+        docker("rm","-f",clone_name)
+        with self.assertRaises(AssertionError):
+            open_copy(checkpoint+b"corrupt",checkpoint_sha)
+        restored_name,restored=open_copy(checkpoint,checkpoint_sha)
+        recovered=m["NativeFlowGate"](pooled)
+        recovered.attach(restored,clone_root,clone_mandate)
+        after_loss=recovered.durable_call("READ",{})
+        self.assertEqual(after_loss,before_loss)
+        self.assertEqual(recovered.durable_call("RESERVE",clone_binding,size=5)["code"],
+                         "NATIVE_FLOW_SHARED_POOL_INFLIGHT_LIMIT")
+        print("NATIVE_FLOW_PHYSICAL_RESTORE_PG17="+json.dumps({
+            "checkpoint_sha256":checkpoint_sha,"local_digest_verified":True,
+            "source_container_removed":True,"same_root_readback":after_loss==before_loss,
+            "unsettled_reservations":after_loss["unsettled_reservations"],
+            "charged_exchanges":after_loss["exchanges_reserved"],
+            "charged_bytes":after_loss["request_bytes_reserved"],
+            "corrupt_archive_refused":True,"prior_carrier_entry_refused":True,
+            "independent_pool_overcommit_reproduced":True,"global_limit_verified":False,
+            "archive_authority":"LOCAL_FIXTURE_DIGEST_NOT_GOVERNED_ARTIFACT",
+            "effect_authority":False}))
+        print("NATIVE_FLOW_DURABLE_PG17="+json.dumps({
+            "profile_task":resumed.snapshot(),"skill_capacity":fresh.snapshot(),
+            "reconciliation":reconciled,"evaluation_reconciliation":eval_reconciled,"shared_pool":exhausted,
+            "cross_mandate_refused":True,"replay_refused":True,"lost_db_reconciliation_required":True}))
+
+        # Matched workload matrix using the same canonical admit/claim/leased
+        # recorder/settle path and the same immutable global quota. Separate
+        # run namespaces model independent budget authorities; the preceding
+        # physical-container regression independently proves that boundary.
+        # No actual POST, model, production profile, or token count.
+        common={"max_roots":2,"max_inflight":2,"max_exchanges":4,
+                "max_cognitive_requests":2,"max_request_bytes":12}
+        def comparison(variant,workload):
+            targets=[]
+            for pos in range(2):
+                suffix=str(pos) if variant=="DISTRIBUTED" else "common"
+                target=SimpleNamespace(sql=carrier.sql,repo=carrier.repo,head=carrier.head,
+                    event_sha=carrier.event_sha,run="matrix-"+variant+"-"+workload+"-"+suffix)
+                local={**policy,"shared_pool":common,
+                       "max_request_bytes":6 if variant=="HYBRID" else 12}
+                label="matrix_"+variant+"_"+workload+"_"+str(pos)
+                eid,md,bind=setup(label,hashlib.sha256(label.encode()).hexdigest(),local,target)
+                g=m["NativeFlowGate"](local)
+                g.attach(target,eid,md)
+                targets.append((g,eid,bind))
+            timings=[]
+            def reserve_timed(g,bind,size):
+                started=time.perf_counter()
+                result=g.durable_call("RESERVE",bind,size=size)
+                timings.append(round((time.perf_counter()-started)*1000,3))
+                return result
+            def work(case,eval_bytes):
+                g,eid,bind=case
+                claim_res=reserve_timed(g,bind,3)
+                if claim_res["state"]!="VERIFIED":
+                    return {"completed":False,"blocked_phase":"CLAIM","code":claim_res["code"]}
+                proof=canonical_claim(eid,bind)
+                self.assertEqual(proof["state"],"CLAIMED")
+                self.assertEqual(g.reconcile(bind)["canonical_proof_sha256"],proof["contract_pin_sha256"])
+                ev={**bind,"phase":"EVALUATE","contract_pin_sha256":proof["contract_pin_sha256"],
+                    "dispatch_claim_sha256":proof["dispatch_claim_sha256"],"lease_fence":proof["dispatch_claim"]["lease_fence"]}
+                result=reserve_timed(g,ev,eval_bytes)
+                if result["state"]!="VERIFIED":
+                    return {"completed":False,"blocked_phase":"EVALUATE","code":result["code"]}
+                fixture_evidence={"native_judgment":answer,"native_receipt":{"dispatch_id":ev["dispatch_id"],
+                    "lease_fence":ev["lease_fence"],"contract_pin_sha256":ev["contract_pin_sha256"],
+                    "dispatch_claim_sha256":ev["dispatch_claim_sha256"],"response_ref":ref,
+                    "judgment_sha256":digest,"native_owner_verified":True,"independence_attested":False}}
+                recorded=carrier.sql(r"""BEGIN;
+                    SET LOCAL ROLE service_role;
+                    SELECT public.lf_harness_record_step_leased_v1(:'eid',:'cursor',:'ref',:'evidence'::jsonb,:'eid',
+                        'native:flow-probe',:'fence'::bigint) AS result \gset
+                    SELECT public.lf_native_sandbox_settle_v1(:'eid',:'did'::bigint,'native:flow-probe',:'fence'::bigint,:'result'::jsonb);
+                    COMMIT;""",eid,"discover",ref=ref,evidence=json.dumps(fixture_evidence),
+                    fence=str(ev["lease_fence"]),did=str(ev["dispatch_id"]))
+                self.assertEqual(recorded["state"],"CONSUMED")
+                self.assertEqual(g.reconcile(ev)["canonical_proof_sha256"],recorded["receipt_sha256"])
+                return {"completed":True,"receipt_sha256":recorded["receipt_sha256"]}
+            # Deliberately skew A first; B is not cancelled when A is blocked.
+            # A's larger fixture payload is not silently shortened to fit.
+            a=work(targets[0],9 if workload=="SKEW" else 3)
+            b=work(targets[1],3)
+            states=[case[0].durable_call("READ",{}) for case in targets]
+            self.assertTrue(all(v["state"]=="VERIFIED" for v in states))
+            charge=sum(v["request_bytes_reserved"] for v in states)
+            return {"workers":[a,b],"completed_steps":int(a["completed"])+int(b["completed"]),
+                    "reserved_bytes":charge,"overcommitted":charge>common["max_request_bytes"],
+                    "reserved_exchanges":sum(v["exchanges_reserved"] for v in states),
+                    "reserved_cognitive":sum(v["cognitive_requests_reserved"] for v in states),
+                    "unsettled":sum(v["unsettled_reservations"] for v in states),
+                    "reservation_attempts":len(timings),"reservation_wall_ms":timings}
+        matrix={v:{w:comparison(v,w) for w in ("BALANCED","SKEW")}
+                for v in ("CENTRAL","DISTRIBUTED","HYBRID")}
+        for v in matrix:
+            self.assertEqual(matrix[v]["BALANCED"]["completed_steps"],2)
+            self.assertEqual(matrix[v]["BALANCED"]["reserved_bytes"],12)
+        central=matrix["CENTRAL"]["SKEW"]
+        distributed=matrix["DISTRIBUTED"]["SKEW"]
+        hybrid=matrix["HYBRID"]["SKEW"]
+        self.assertEqual([central["completed_steps"],central["reserved_bytes"],central["overcommitted"]],[1,12,False])
+        self.assertEqual([distributed["completed_steps"],distributed["reserved_bytes"],distributed["overcommitted"]],[2,18,True])
+        self.assertEqual([hybrid["completed_steps"],hybrid["reserved_bytes"],hybrid["overcommitted"]],[1,9,False])
+        self.assertTrue(central["workers"][0]["completed"])
+        self.assertEqual(central["workers"][1]["code"],"NATIVE_FLOW_SHARED_POOL_BYTES_LIMIT")
+        self.assertEqual(hybrid["workers"][0]["code"],"NATIVE_FLOW_REQUEST_BYTES_EXHAUSTED")
+        self.assertTrue(hybrid["workers"][1]["completed"])
+        self.assertTrue(all(row["unsettled"]==0 for cases in matrix.values() for row in cases.values()))
+        print("NATIVE_FLOW_ARCHITECTURE_MATRIX_PG17="+json.dumps({
+            "quota":common,"matrix":matrix,"local_ceiling_is_pinned":True,
+            "global_authority_per_run_only":True,"autonomous_partitions_not_qualified":True,
+            "fixture_payload_bytes_not_tokens":True,"completed_unit":"discover_step_not_parent",
+            "physical_split_brain_precedent":True,"effect_authority":False}))
 
     def verify_external_recovery_pg17(self, carrier, psql, template, root, ci_transition=None):
         import os
@@ -2417,7 +2893,7 @@ class SuccessorReadback(unittest.TestCase):
                      "effect_authority":False,"lease":{"held":False}}
         self.open={"state":"OPEN","effect_authority":False,
                    "offer":{"execution_id":self.eid,"cursor_step":"apply"}}
-    def call(self,readbacks):
+    def call(self,readbacks,**kwargs):
         class Receiver:
             def __init__(self,rows):
                 self.rows=iter(rows); self.enqueues=0
@@ -2427,7 +2903,7 @@ class SuccessorReadback(unittest.TestCase):
                     self.enqueues+=1; return {"enqueued":1}
                 return next(self.rows)
         r=Receiver(readbacks)
-        return m["resolve_consumed_successor"](r,self.eid,self.receipt,self.steps),r.enqueues
+        return m["resolve_consumed_successor"](r,self.eid,self.receipt,self.steps,**kwargs),r.enqueues
     def test_existing_offer(self):
         self.assertEqual(self.call([{"execution":self.active,"offer":self.open}]),(self.open,0))
     def test_recover_missing_offer(self):
@@ -2444,6 +2920,28 @@ class SuccessorReadback(unittest.TestCase):
     def test_canonical_block_is_preserved(self):
         with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK.*NATIVE_PARENT_BINDING_INVALID"):
             self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_PARENT_BINDING_INVALID"}}])
+    def test_dynamic_child_returns_to_identical_cursor(self):
+        seen=[]
+        blocked={"state":"BLOCKED","code":"NATIVE_DYNAMIC_CHILD_REQUIRED"}
+        result=self.call([{"execution":self.active,"offer":blocked},{"execution":self.active,"offer":self.open}],
+                         on_dynamic_child=lambda receipt,cursor:seen.append((receipt,cursor)))
+        self.assertEqual(result,(self.open,0))
+        self.assertEqual(seen,[(self.receipt,"apply")])
+    def test_dynamic_child_cannot_override_other_blocks(self):
+        seen=[]
+        with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK"):
+            self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_PARENT_BINDING_INVALID"}}],
+                      on_dynamic_child=lambda *_:seen.append(True))
+        self.assertEqual(seen,[])
+    def test_dynamic_child_cannot_change_parent_cursor(self):
+        blocked={"state":"BLOCKED","code":"NATIVE_DYNAMIC_CHILD_REQUIRED"}
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_SUCCESSOR_CANONICAL_CURSOR_MISMATCH"):
+            self.call([{"execution":self.active,"offer":blocked},
+                       {"execution":{**self.active,"cursor_step":"foreign"},"offer":self.open}],
+                      on_dynamic_child=lambda *_:None)
+    def test_dynamic_child_without_callback_cannot_proceed(self):
+        with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK"):
+            self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_DYNAMIC_CHILD_REQUIRED"}}])
     def test_missing_receipt_digest(self):
         self.receipt["receipt_sha256"]=""
         with self.assertRaisesRegex(RuntimeError,"RECEIPT_REQUIRED"):
@@ -3394,6 +3892,285 @@ class D06P3IndependentCandidate(unittest.TestCase):
                          {"identity", "package", "decision", "authority"})
         self.assertTrue(all(x.get("detail", {}).get("action") or x.get("action")
                             or "action" in str(x) for x in report.failures))
+
+
+class DynamicDependencyGroups(unittest.TestCase):
+    def test_group_envelope_bounds_and_multiple_checkpoints(self):
+        from types import SimpleNamespace
+        rd=SimpleNamespace(sql=lambda *a,**k:{"security":"a"*64,"data":"b"*64})
+        steps=[{"step_id":"security"},{"step_id":"data"}]
+        parents=[{"step_id":"discover","criteria":["security need","data need"]},
+                 {"step_id":"review","criteria":["later need"]},{"step_id":"integrate","criteria":[]}]
+        specs=[{"discovery_step":"discover","criterion":"security need","choices":["security"]},
+               {"discovery_step":"discover","criterion":"data need","choices":["data"]},
+               {"discovery_step":"review","criterion":"later need","choices":["security","data"]}]
+        env,_=m["dynamic_dependency_envelope"](rd,"parent",specs,steps,parents)
+        self.assertEqual([d["resume_step"] for d in env["dependencies"]],["review","review","integrate"])
+        self.assertNotIn("child_execution_id",json.dumps(env))
+        for bad in (specs+[specs[0]], [{**specs[0],"choices":["foreign"]}],
+                    [{**specs[0],"discovery_step":"integrate"}]):
+            with self.assertRaises(RuntimeError):
+                m["dynamic_dependency_envelope"](rd,"parent",bad,steps,parents)
+    def test_parallel_group_waits_and_recovers_without_false_parent_pass(self):
+        from types import SimpleNamespace
+        from threading import Barrier
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        fn=m["consume_dependency_groups"]
+        for fail in (False,True):
+            with self.subTest(fail=fail), TemporaryDirectory() as tmp:
+                ids=["child-a","child-b"]; barrier=Barrier(2,timeout=3); bound=set()
+                bindings=[{"child_execution_id":c,"dependency_key":k*64,"discovery_sha256":"a"*64,
+                           "resume_step":"apply","parent_execution_id":"parent","dynamic_choice":k}
+                          for c,k in zip(ids,["a","b"])]
+                def wait():
+                    return {"state":"BLOCKED","dependency_wait":True,"code":"NATIVE_PARENT_CHILD_TERMINAL_REQUIRED"}
+                def sql(q,*args,**kw):
+                    if "count(*)" in q: return {"children":0,"early":{"state":"BLOCKED"}}
+                    if "bind_group" in q:
+                        state="REPLAY_BOUND" if getattr(rd,"selected",False) else "BOUND";rd.selected=True
+                        return {"state":state,"bindings":bindings,"effect_authority":False}
+                    if "'revision_current'" in q:
+                        return {"execution_id":"parent","cursor":"apply","status":"IN_PROGRESS","revision_current":True,
+                                "revision_sha256":"a"*64,"dependencies":[{"binding":b,"discovery_verified":True,
+                                "child_status":"COMPLETED" if b["child_execution_id"] in finished else None,
+                                "lineage_verified":True,"terminal_verified":True,
+                                "terminal_proof":{"child_execution_id":b["child_execution_id"]} if b["child_execution_id"] in bound else None}
+                                for b in bindings]}
+                    if "offer_v1" in q: return wait()
+                    child=kw.get("child")
+                    if child is None or child not in finished: return {"state":"BLOCKED"}
+                    state="REPLAY_BOUND" if child in bound else "BOUND";bound.add(child)
+                    b=next(x for x in bindings if x["child_execution_id"]==child)
+                    return {"state":state,"effect_authority":False,"proof_sha256":"b"*64,
+                            "proof":{"binding":b,"child_execution_id":child,"effect_authority":False,
+                                     "child_contracts_consumed":1,"child_receipt_sha256s":["c"*64]},
+                            "offer":wait() if len(bound)<2 else {"state":"OPEN","offer":{"execution_id":"parent"}}}
+                finished=set();rd=SimpleNamespace(sql=sql)
+                def consume(receiver,dispatch,consumer,owner,eid,steps,init,path,**kwargs):
+                    if eid=="parent":
+                        children=kwargs["dynamic_child"]({"receipt_sha256":"a"*64},"apply",[],[])
+                        return {"child_receipts":children,"exit_gate":{"contracts_consumed":2}}
+                    barrier.wait()
+                    if fail and eid=="child-b":
+                        path.write_text(json.dumps({"execution_id":eid,"history":[]}))
+                        raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
+                    finished.add(eid)
+                    return {"execution_id":eid,"history":[{"receipt":{"receipt_sha256":"c"*64}}],
+                            "exit_gate":{"state":"TERMINAL_READBACK_VERIFIED","open_dispatches":0,
+                                         "lease_held":False,"contracts_consumed":1}}
+                with patch.dict(fn.__globals__,{"admit_operation":lambda *a,**kw:{"offer":{"state":"OPEN"}},
+                                               "consume_operation":consume}):
+                    args=(rd,None,None,"owner","parent","op",[],{},{"dependencies":[{"resume_step":"apply"}]*2},
+                          {"a":[],"b":[]},None,"scope",{},None,Path(tmp)/"receipt.json",None)
+                    if fail:
+                        with self.assertRaisesRegex(RuntimeError,"NATIVE_DEPENDENCY_CONTINUATION_REQUIRED") as caught:
+                            fn(*args)
+                        self.assertEqual(caught.exception.dependency_checkpoints[0]["execution_id"],"child-b")
+                        self.assertEqual(bound,{"child-a"})
+                        self.assertFalse((Path(tmp)/"receipt.json").exists())
+                    else:
+                        result=fn(*args)
+                        self.assertEqual(bound,set(ids))
+                        self.assertEqual(result["exit_gate"]["mandate_contracts_consumed"],4)
+                        self.assertTrue(result["exit_gate"]["parent_completion_attested"])
+                        group=result["dynamic_group_readback"]["groups"][0]
+                        self.assertTrue(group["children"][0]["terminal_binding"]["offer"]["dependency_wait"])
+                        self.assertEqual(group["children"][1]["terminal_binding"]["offer"]["state"],"OPEN")
+
+
+class NestedOptionalDependencyQualification(unittest.TestCase):
+    def test_pinned_nested_choice_and_optional_selection_budget(self):
+        from types import SimpleNamespace
+        import hashlib
+        def digest(v):
+            return hashlib.sha256(json.dumps(v,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        def sql(q,*a,**k):
+            if "jsonb_each" in q: return {key:digest(v) for key,v in json.loads(k["choices"]).items()}
+            return digest(json.loads(k["value"]))
+        receiver=SimpleNamespace(sql=sql)
+        steps=[{"step_id":"middle","criteria":["need"]},{"step_id":"integrate","criteria":[]},
+               {"step_id":"leaf","criteria":[]}]
+        parents=[{"step_id":"discover","criteria":["required","optional"]},{"step_id":"close","criteria":[]}]
+        leaf_spec={"discovery_step":"middle","criterion":"need","choices":["leaf"]}
+        nested={"middle":{"steps":["middle","integrate"],"dependencies":[leaf_spec]}}
+        specs=[{"discovery_step":"discover","criterion":"required","choices":["middle"]},
+               {"discovery_step":"discover","criterion":"optional","choices":["leaf"],"optional":True}]
+        plans={}
+        env,choices=m["dynamic_dependency_envelope"](receiver,"root",specs,steps,parents,nested_choices=nested,plans=plans)
+        self.assertEqual(env["dependencies"][0]["choice_envelopes"]["middle"],digest(plans["middle"][0]))
+        self.assertEqual(plans["middle"][1],3)
+        self.assertEqual(len(choices["middle"]),2)
+        self.assertTrue(env["dependencies"][1]["optional"])
+        self.assertNotIn("child_execution_id",json.dumps(env))
+        bad={"middle":{"steps":["middle","integrate"],"dependencies":[{**leaf_spec,"choices":["middle"]}]}}
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_DYNAMIC_CYCLE"):
+            m["dynamic_dependency_envelope"](receiver,"root",specs,steps,parents,nested_choices=bad,plans={})
+        with self.assertRaises(RuntimeError):
+            m["dynamic_dependency_envelope"](receiver,"root",[specs[0],{**specs[1],"optional":"yes"}],steps,parents)
+    def test_optional_skip_has_no_execution_and_replays_exact_pin(self):
+        from types import SimpleNamespace
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        fn=m["consume_dependency_groups"]; seen=[]
+        skip={"disposition":"SKIPPED","dependency_key":"c"*64,"parent_execution_id":"root",
+              "discovery_sha256":"a"*64,"resume_step":"close","reason":"SKIP: no UI decision","effect_authority":False}
+        def sql(q,*a,**k):
+            if "count(*)" in q: return {"children":0,"early":{"state":"BLOCKED"}}
+            if "bind_group" in q:
+                state="REPLAY_BOUND" if seen else "BOUND";seen.append(state)
+                return {"state":state,"bindings":[skip],"effect_authority":False}
+            if "'revision_current'" in q:
+                return {"execution_id":"root","cursor":"close","status":"IN_PROGRESS","revision_current":True,
+                        "revision_sha256":"a"*64,"dependencies":[{"binding":skip,"discovery_verified":True,
+                        "child_status":None,"terminal_proof":None}]}
+            if "offer_v1" in q: return {"state":"OPEN","offer":{"execution_id":"root"}}
+            raise AssertionError(q)
+        def consume(*a,**k):
+            children=k["dynamic_child"]({"receipt_sha256":"a"*64},"close",[],[])
+            return {"child_receipts":children,"exit_gate":{"contracts_consumed":2}}
+        def forbidden(*a,**k): raise AssertionError("optional skip cannot admit a child")
+        with TemporaryDirectory() as tmp, patch.dict(fn.__globals__,{"consume_operation":consume,"admit_operation":forbidden}):
+            result=fn(SimpleNamespace(sql=sql),None,None,"owner","root","op",[],{},
+                     {"dependencies":[{"resume_step":"close","optional":True}]},{},None,"scope",{},None,
+                     Path(tmp)/"receipt.json",None)
+            self.assertEqual(result["child_receipts"],[])
+            self.assertEqual(result["exit_gate"]["mandate_contracts_consumed"],2)
+            self.assertEqual(result["dynamic_group_readback"]["groups"][0]["optional_dispositions"],[skip])
+            self.assertEqual(seen,["BOUND","REPLAY_BOUND"])
+
+
+class DurableDependencyCheckpointQualification(unittest.TestCase):
+    def test_recover_from_ledger_without_worker_history(self):
+        from types import SimpleNamespace
+        from copy import deepcopy
+        binding={"parent_execution_id":"p","resume_step":"70","dependency_key":"x",
+                 "child_execution_id":"c"}
+        row={"binding":binding,"discovery_verified":True,"child_status":None,
+             "lineage_verified":None,"terminal_verified":None,"terminal_proof":None}
+        snapshot={"execution_id":"p","cursor":"70","status":"IN_PROGRESS","revision_current":True,
+                  "revision_sha256":"a"*64,"dependencies":[row]}
+        q=[]
+        def read(sql,*args):
+            q.append(sql)
+            return deepcopy(snapshot)
+        rd=SimpleNamespace(sql=read)
+        recover=m["recover_dependency_checkpoint"]
+        for changes,action in (
+            ({}, "ADMIT_EXACT_CHILD"),
+            ({"child_status":"IN_PROGRESS","lineage_verified":True},"RECOVER_EXISTING_CHILD"),
+            ({"child_status":"COMPLETED","lineage_verified":True},"BIND_TERMINAL"),
+            ({"child_status":"COMPLETED","lineage_verified":True,"terminal_verified":True,
+               "terminal_proof":{"child_execution_id":"c"}},"CONSUME_TERMINAL")):
+            original=deepcopy(row);row.update(changes)
+            result=recover(rd,"p","70")
+            self.assertEqual(result["dependencies"][0]["action"],action)
+            self.assertFalse(result["effect_authority"])
+            row.clear();row.update(original)
+        for bad in ({"discovery_verified":False},{"child_status":"IN_PROGRESS","lineage_verified":False},
+                    {"child_status":"COMPLETED","lineage_verified":True,"terminal_verified":False,
+                     "terminal_proof":{"child_execution_id":"foreign"}}):
+            original=deepcopy(row);row.update(bad)
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_DEPENDENCY_CHECKPOINT_INVALID"):
+                recover(rd,"p","70")
+            row.clear();row.update(original)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_DEPENDENCY_CHECKPOINT_PARENT_INVALID"):
+            recover(rd,"p","80")
+        self.assertTrue(all(sql.lstrip().startswith("SELECT") for sql in q))
+
+class NativeFlowControlQualification(unittest.TestCase):
+    def policy(self,**override):
+        return dict({"max_children":3,"max_depth":2,"max_steps":8,"max_open_dispatches":8,
+                     "max_inflight":1,"max_waiting":1,"batch_size":2,"min_start_interval_ms":1,
+                     "max_wait_seconds":2,"max_exchanges":12,"max_cognitive_requests":6,
+                     "max_request_bytes":1000000,"max_read_retries":2,"backoff_base_ms":1000,
+                     "backoff_cap_ms":2000,"circuit_failures":2},**override)
+
+    def test_all_invalid_domains_and_legacy_compatibility(self):
+        p=self.policy(max_depth=0,max_waiting=0,max_cognitive_requests=0,backoff_cap_ms=1)
+        with self.assertRaises(RuntimeError) as caught:
+            m["validate_native_flow_policy"](p)
+        self.assertEqual({x["domain"] for x in caught.exception.failures},
+                         {"topology","flow","budget","relationships"})
+        from unittest.mock import Mock
+        self.assertIsNone(m["native_flow_gate"](Mock()))
+        self.assertEqual(m["validate_native_flow_policy"](self.policy()),self.policy())
+
+    def test_concurrency_backpressure_and_no_silent_drop(self):
+        from threading import Event,Thread
+        import time
+        g=m["NativeFlowGate"](self.policy())
+        entered=Event();release=Event();out=[]
+        def first(): entered.set();release.wait(3);return "a"
+        t1=Thread(target=lambda:out.append(g.slot({"execution_id":"a"},first,None)))
+        t2=Thread(target=lambda:out.append(g.slot({"execution_id":"b"},lambda:"b",None)))
+        t1.start()
+        try:
+            self.assertTrue(entered.wait(1))
+            t2.start()
+            end=time.monotonic()+1
+            while g.snapshot()["waiting_exchanges"]!=1 and time.monotonic()<end: time.sleep(.005)
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_BACKPRESSURE_QUEUE_FULL") as caught:
+                g.slot({"execution_id":"c","dispatch_id":9},lambda:self.fail("must not dispatch"),None)
+            self.assertEqual(caught.exception.wait_evidence["binding"]["dispatch_id"],9)
+            self.assertFalse(caught.exception.wait_evidence["terminal_response_allowed"])
+        finally:
+            release.set();t1.join(3)
+            if t2.ident is not None:t2.join(3)
+        self.assertCountEqual(out,["a","b"])
+        self.assertEqual(g.snapshot()["peak_active"],1)
+        self.assertEqual(g.snapshot()["peak_waiting"],1)
+        self.assertEqual(g.snapshot()["active_exchanges"],0)
+
+    def test_request_limits_and_circuit(self):
+        g=m["NativeFlowGate"](self.policy(max_cognitive_requests=1,max_request_bytes=10))
+        b={"phase":"EVALUATE","execution_id":"a","dispatch_id":1}
+        g.publication(b,"abc",None)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_COGNITIVE_BUDGET_EXHAUSTED"):
+            g.publication({**b,"dispatch_id":2},"abc",None)
+        self.assertIsNone(g.snapshot()["actual_model_tokens"])
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_REQUEST_BYTES_EXHAUSTED"):
+            g.publication({**b,"phase":"CLAIM"},"12345678",None)
+        self.assertEqual(g.snapshot()["request_bytes_reserved"],3)
+        def fail(): raise RuntimeError("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:503")
+        for _ in range(2):
+            with self.assertRaisesRegex(RuntimeError,"503"):g.slot(b,fail,None)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_CIRCUIT_OPEN"):
+            g.slot(b,lambda:self.fail("open circuit must not call"),None)
+        self.assertTrue(g.snapshot()["circuit_open"])
+
+    def test_rate_and_exponential_read_backoff(self):
+        import time
+        from unittest.mock import patch
+        g=m["NativeFlowGate"](self.policy(min_start_interval_ms=20))
+        b={"phase":"CLAIM","execution_id":"a"}
+        g.publication(b,"a",None);begin=time.monotonic()
+        g.publication(b,"b",None)
+        self.assertGreaterEqual(time.monotonic()-begin,.015)
+        with patch("random.uniform",return_value=.75):
+            self.assertEqual(g.read_delays(),(.75,1.5))
+        self.assertEqual(m["NativeFlowGate"](self.policy(max_read_retries=0)).read_delays(),())
+
+    def test_tree_bound_and_queue_readback(self):
+        from types import SimpleNamespace
+        g=m["NativeFlowGate"](self.policy(max_open_dispatches=3))
+        seen=[]
+        def sql(q,*a,**kw):
+            if "jsonb_each" in q:return {"a":"a"*64,"b":"b"*64}
+            seen.append(kw);return {"open_dispatches":3}
+        receiver=SimpleNamespace(sql=sql,run="1")
+        parents=[{"step_id":"start","criteria":["a","b"]},{"step_id":"end","criteria":[]}]
+        steps=[{"step_id":"a"},{"step_id":"b"}]
+        specs=[{"discovery_step":"start","criterion":k,"choices":[k]} for k in ("a","b")]
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_QUEUE_ENVELOPE_EXCEEDED"):
+            m["dynamic_dependency_envelope"](receiver,"r",specs,steps,parents,flow_policy=g.policy)
+        m["dynamic_dependency_envelope"](receiver,"r",specs[:1],steps,parents,flow_policy=g.policy)
+        self.assertEqual(g.observed_queue(receiver,"r",{"mandate_sha256":"x"}),{"open_dispatches":3})
+        self.assertEqual(json.loads(seen[-1]["mandate"]),{"mandate_sha256":"x"})
+        receiver.sql=lambda *a,**k:{"open_dispatches":4}
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_OPEN_DISPATCH_BOUND"):
+            g.observed_queue(receiver,"r",{})
+        self.assertEqual(g.snapshot()["peak_open_dispatches"],3)
 
 
 if __name__=="__main__": unittest.main()
