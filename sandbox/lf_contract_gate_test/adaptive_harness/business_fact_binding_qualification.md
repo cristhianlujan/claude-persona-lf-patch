@@ -17,3 +17,7 @@ Platform lifecycle consumption remains in its own authority; do not route busine
 ## Sandbox evidence
 
 The existing Núcleo CI runner invokes the exact D03 producer registry replay and the projection fixture. The latter tests both actual business evaluators, true/false, numeric boundary, missing/null, stale time, scope, rule/version, occurrence, consumer, producer/revision/receipt, verification, duplicate, combined failure and repeat. PASE and the native judge must reach terminal readback on the exact candidate. Fixture values and pins have no effect authority. No private data is transported here.
+
+## Native review criteria
+
+The governed carrier accepts four criteria of at most 100 characters each. The PR operation config uses concise criteria; the detailed scope and limits above remain binding. A source-only PASS does not approve the 48-fact business pilot or any publication. The classification manifest uses the existing RUNTIME_TESTING family.
