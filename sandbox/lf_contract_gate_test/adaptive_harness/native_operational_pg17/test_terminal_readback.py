@@ -11,6 +11,7 @@ check=m["terminal_readback"]
 _program_tests=runpy.run_path(str(Path(__file__).with_name("test_program_continuity.py")))
 ProgramAdmission=_program_tests["ProgramAdmission"]
 ProgramRunnerBinding=_program_tests["RunnerBinding"]
+from test_composition_c_candidate import CompositionCandidate
 checkpoint=m["failure_checkpoint"]
 
 class CIRecoveryBoundary(unittest.TestCase):
@@ -262,6 +263,79 @@ class NativePreAdmissionProof(unittest.TestCase):
                         exhausted.replace("return read()","return write()"),
                         "NATIVE_PG17_CONSUMED={}\n"+exhausted):
             self.assertFalse(check(current,invalid))
+
+    def test_atomic_initial_admission_abort_is_source_bound(self):
+        import ast
+        import subprocess
+        from functools import lru_cache
+        @lru_cache(None)
+        def load(path):
+            return subprocess.check_output(["git","show","HEAD:"+path],
+                cwd=Path(__file__).resolve().parents[4]).decode("utf-8")
+        locations=m["historical_transport_lines"](load)
+        script="/fixture/scripts/lf_profile_native_resume.py"
+        def transport(scope,fn,stmt):
+            line=next(i for i,v in locations.items() if v==(scope,stmt))
+            return f'File "{script}", line {line}, in {fn}\n    {stmt}\n'
+        call=next(n.value for n in self.funcs["admit_operation"].body if isinstance(n,ast.Assign)
+                  and any(isinstance(t,ast.Name) and t.id=="init" for t in n.targets))
+        excerpt=self.source.splitlines()[call.lineno-1:call.end_lineno]
+        first='init=admit_operation(receiver,eid,op,steps,continuation_template,{},config["scope"],mandate,program=program)'
+        parent='parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,config["scope"],mandate,program=program)'
+        def trace(reason,op,caller=first):
+            return ("PG17_NATIVE_SQL_ERROR: ERROR:  "+reason+"\n"
+              +"DETAIL:  Failing row contains ("+op+", field_a, null).\n"
+              +"Traceback (most recent call last):\n"
+              +transport((),"<module>","sys.exit(main())")
+              +transport(("main",),"main",'return adapter["run"](receiver,native_dispatch=receiver)')
+              +self.frame("run","return _run(receiver,native_dispatch)")
+              +self.frame("_run",caller)
+              +f'File "{self.path}", line {call.lineno}, in admit_operation\n'
+              +"\n".join(excerpt[:2])+f"\n    ...<{len(excerpt)-4} lines>...\n"
+              +"\n".join(excerpt[-2:])+"\n"
+              +transport(("GitHubIssueDispatchReceiver","sql"),"sql",'raise RuntimeError("NATIVE_PG17_SQL_FAILED")')
+              +"RuntimeError: NATIVE_PG17_SQL_FAILED\n"
+              +"##[error]Process completed with exit code 1.\n")
+        check=lambda log,source=self.source,run=42,loader=load: m["native_atomic_admission_abort"](source,log,loader,run)
+        a=trace('null value in column "field_a" of relation "lf_operation_step_contracts" violates not-null constraint',"OP_NATIVE_42")
+        b=trace('new row for relation "lf_operation_registry" violates check constraint "fixture_check"',"OP_NATIVE_42")
+        c=trace('duplicate key value violates unique constraint "fixture_key"',"OP_NATIVE_42_PARENT",parent)
+        dynamic_parent='parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,{},config["scope"],mandate,dynamic_envelope=envelope)'
+        d=trace('duplicate key value violates unique constraint "fixture_key"',"OP_NATIVE_42_PARENT",dynamic_parent)
+        for log in (a,b,c,d):
+            self.assertTrue(check(log))
+            self.assertTrue(check("\n".join("2000-01-01T00:00:00.0000000Z "+l for l in log.splitlines())))
+        for invalid in (a.replace("OP_NATIVE_42","OP_NATIVE_420"),
+                        a.replace("null value", "connection lost"),
+                        a.replace("DETAIL:", "NOTICE:"),
+                        a.replace("NATIVE_PG17_SQL_FAILED","NATIVE_RESPONSE_TIMEOUT_NONTERMINAL"),
+                        a.replace(first,'init=admit_operation(receiver,eid,op,steps,continuation_template,binding,config["scope"],mandate,program=program)'),
+                        a.replace("in admit_operation","in foreign"),
+                        a.replace(f"...<{len(excerpt)-4} lines>...", f"...<{len(excerpt)-5} lines>..."),
+                        d.replace("OP_NATIVE_42_PARENT","OP_NATIVE_42_CHILD"),
+                        "NATIVE_PG17_ADMISSION_OPEN={}\n"+d,
+                        a+a,"missing archive",
+                        a+"NATIVE_PG17_ADMISSION_OPEN={}","NATIVE_PG17_CLAIMED={}\n"+a,
+                        "LF_NATIVE_PROGRAM_STAGE_ADMITTED={}\n"+a,
+                        a+"NATIVE_PG17_CONSUMED={}",a.replace("exit code 1","exit code 2")):
+            self.assertFalse(check(invalid))
+        self.assertFalse(check(a,run=43))
+        self.assertFalse(check(a,source=self.source.replace('COMMIT;""",eid,"",op=op', 'COMMIT; SELECT 1;""",eid,"",op=op',1)))
+        self.assertFalse(check(a,source=self.source.replace(first, "other()\n        "+first,1)))
+        self.assertFalse(check(a,loader=lambda path:None))
+        def different_transport(path):
+            material=load(path)
+            if path.endswith("native_resume_candidate.patch"):
+                material=material.replace('check=False, text=True, timeout=20','check=False, text=True, timeout=21')
+            return material
+        self.assertFalse(check(a,loader=different_transport))
+
+    def test_purpose_rejected_before_admission(self):
+        from types import SimpleNamespace
+        for purpose in (None,"","   ",7):
+            step={"step_id":"fixture","criteria":["Evidence"],"source_paths":[],"purpose":purpose}
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_STEP_CONFIG_INVALID"):
+                m["prepare_steps"](SimpleNamespace(),Path("."),[step])
 
     def test_missing_archive_is_not_proof(self):
         self.assertFalse(self.check(self.source,"missing receipt"))
@@ -2417,7 +2491,7 @@ class SuccessorReadback(unittest.TestCase):
                      "effect_authority":False,"lease":{"held":False}}
         self.open={"state":"OPEN","effect_authority":False,
                    "offer":{"execution_id":self.eid,"cursor_step":"apply"}}
-    def call(self,readbacks):
+    def call(self,readbacks,**kwargs):
         class Receiver:
             def __init__(self,rows):
                 self.rows=iter(rows); self.enqueues=0
@@ -2427,7 +2501,7 @@ class SuccessorReadback(unittest.TestCase):
                     self.enqueues+=1; return {"enqueued":1}
                 return next(self.rows)
         r=Receiver(readbacks)
-        return m["resolve_consumed_successor"](r,self.eid,self.receipt,self.steps),r.enqueues
+        return m["resolve_consumed_successor"](r,self.eid,self.receipt,self.steps,**kwargs),r.enqueues
     def test_existing_offer(self):
         self.assertEqual(self.call([{"execution":self.active,"offer":self.open}]),(self.open,0))
     def test_recover_missing_offer(self):
@@ -2444,6 +2518,28 @@ class SuccessorReadback(unittest.TestCase):
     def test_canonical_block_is_preserved(self):
         with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK.*NATIVE_PARENT_BINDING_INVALID"):
             self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_PARENT_BINDING_INVALID"}}])
+    def test_dynamic_child_returns_to_identical_cursor(self):
+        seen=[]
+        blocked={"state":"BLOCKED","code":"NATIVE_DYNAMIC_CHILD_REQUIRED"}
+        result=self.call([{"execution":self.active,"offer":blocked},{"execution":self.active,"offer":self.open}],
+                         on_dynamic_child=lambda receipt,cursor:seen.append((receipt,cursor)))
+        self.assertEqual(result,(self.open,0))
+        self.assertEqual(seen,[(self.receipt,"apply")])
+    def test_dynamic_child_cannot_override_other_blocks(self):
+        seen=[]
+        with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK"):
+            self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_PARENT_BINDING_INVALID"}}],
+                      on_dynamic_child=lambda *_:seen.append(True))
+        self.assertEqual(seen,[])
+    def test_dynamic_child_cannot_change_parent_cursor(self):
+        blocked={"state":"BLOCKED","code":"NATIVE_DYNAMIC_CHILD_REQUIRED"}
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_SUCCESSOR_CANONICAL_CURSOR_MISMATCH"):
+            self.call([{"execution":self.active,"offer":blocked},
+                       {"execution":{**self.active,"cursor_step":"foreign"},"offer":self.open}],
+                      on_dynamic_child=lambda *_:None)
+    def test_dynamic_child_without_callback_cannot_proceed(self):
+        with self.assertRaisesRegex(RuntimeError,"CANONICAL_BLOCK"):
+            self.call([{"execution":self.active,"offer":{"state":"BLOCKED","code":"NATIVE_DYNAMIC_CHILD_REQUIRED"}}])
     def test_missing_receipt_digest(self):
         self.receipt["receipt_sha256"]=""
         with self.assertRaisesRegex(RuntimeError,"RECEIPT_REQUIRED"):
@@ -3395,5 +3491,189 @@ class D06P3IndependentCandidate(unittest.TestCase):
         self.assertTrue(all(x.get("detail", {}).get("action") or x.get("action")
                             or "action" in str(x) for x in report.failures))
 
+
+class DynamicDependencyGroups(unittest.TestCase):
+    def test_group_envelope_bounds_and_multiple_checkpoints(self):
+        from types import SimpleNamespace
+        rd=SimpleNamespace(sql=lambda *a,**k:{"security":"a"*64,"data":"b"*64})
+        steps=[{"step_id":"security"},{"step_id":"data"}]
+        parents=[{"step_id":"discover","criteria":["security need","data need"]},
+                 {"step_id":"review","criteria":["later need"]},{"step_id":"integrate","criteria":[]}]
+        specs=[{"discovery_step":"discover","criterion":"security need","choices":["security"]},
+               {"discovery_step":"discover","criterion":"data need","choices":["data"]},
+               {"discovery_step":"review","criterion":"later need","choices":["security","data"]}]
+        env,_=m["dynamic_dependency_envelope"](rd,"parent",specs,steps,parents)
+        self.assertEqual([d["resume_step"] for d in env["dependencies"]],["review","review","integrate"])
+        self.assertNotIn("child_execution_id",json.dumps(env))
+        for bad in (specs+[specs[0]], [{**specs[0],"choices":["foreign"]}],
+                    [{**specs[0],"discovery_step":"integrate"}]):
+            with self.assertRaises(RuntimeError):
+                m["dynamic_dependency_envelope"](rd,"parent",bad,steps,parents)
+    def test_parallel_group_waits_and_recovers_without_false_parent_pass(self):
+        from types import SimpleNamespace
+        from threading import Barrier
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        fn=m["consume_dependency_groups"]
+        for fail in (False,True):
+            with self.subTest(fail=fail), TemporaryDirectory() as tmp:
+                ids=["child-a","child-b"]; barrier=Barrier(2,timeout=3); bound=set()
+                bindings=[{"child_execution_id":c,"dependency_key":k*64,"discovery_sha256":"a"*64,
+                           "resume_step":"apply","parent_execution_id":"parent","dynamic_choice":k}
+                          for c,k in zip(ids,["a","b"])]
+                def wait():
+                    return {"state":"BLOCKED","dependency_wait":True,"code":"NATIVE_PARENT_CHILD_TERMINAL_REQUIRED"}
+                def sql(q,*args,**kw):
+                    if "count(*)" in q: return {"children":0,"early":{"state":"BLOCKED"}}
+                    if "bind_group" in q:
+                        state="REPLAY_BOUND" if getattr(rd,"selected",False) else "BOUND";rd.selected=True
+                        return {"state":state,"bindings":bindings,"effect_authority":False}
+                    if "'revision_current'" in q:
+                        return {"execution_id":"parent","cursor":"apply","status":"IN_PROGRESS","revision_current":True,
+                                "revision_sha256":"a"*64,"dependencies":[{"binding":b,"discovery_verified":True,
+                                "child_status":"COMPLETED" if b["child_execution_id"] in finished else None,
+                                "lineage_verified":True,"terminal_verified":True,
+                                "terminal_proof":{"child_execution_id":b["child_execution_id"]} if b["child_execution_id"] in bound else None}
+                                for b in bindings]}
+                    if "offer_v1" in q: return wait()
+                    child=kw.get("child")
+                    if child is None or child not in finished: return {"state":"BLOCKED"}
+                    state="REPLAY_BOUND" if child in bound else "BOUND";bound.add(child)
+                    b=next(x for x in bindings if x["child_execution_id"]==child)
+                    return {"state":state,"effect_authority":False,"proof_sha256":"b"*64,
+                            "proof":{"binding":b,"child_execution_id":child,"effect_authority":False,
+                                     "child_contracts_consumed":1,"child_receipt_sha256s":["c"*64]},
+                            "offer":wait() if len(bound)<2 else {"state":"OPEN","offer":{"execution_id":"parent"}}}
+                finished=set();rd=SimpleNamespace(sql=sql)
+                def consume(receiver,dispatch,consumer,owner,eid,steps,init,path,**kwargs):
+                    if eid=="parent":
+                        children=kwargs["dynamic_child"]({"receipt_sha256":"a"*64},"apply",[],[])
+                        return {"child_receipts":children,"exit_gate":{"contracts_consumed":2}}
+                    barrier.wait()
+                    if fail and eid=="child-b":
+                        path.write_text(json.dumps({"execution_id":eid,"history":[]}))
+                        raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
+                    finished.add(eid)
+                    return {"execution_id":eid,"history":[{"receipt":{"receipt_sha256":"c"*64}}],
+                            "exit_gate":{"state":"TERMINAL_READBACK_VERIFIED","open_dispatches":0,
+                                         "lease_held":False,"contracts_consumed":1}}
+                with patch.dict(fn.__globals__,{"admit_operation":lambda *a,**kw:{"offer":{"state":"OPEN"}},
+                                               "consume_operation":consume}):
+                    args=(rd,None,None,"owner","parent","op",[],{},{"dependencies":[{"resume_step":"apply"}]*2},
+                          {"a":[],"b":[]},None,"scope",{},None,Path(tmp)/"receipt.json",None)
+                    if fail:
+                        with self.assertRaisesRegex(RuntimeError,"NATIVE_DEPENDENCY_CONTINUATION_REQUIRED") as caught:
+                            fn(*args)
+                        self.assertEqual(caught.exception.dependency_checkpoints[0]["execution_id"],"child-b")
+                        self.assertEqual(bound,{"child-a"})
+                        self.assertFalse((Path(tmp)/"receipt.json").exists())
+                    else:
+                        result=fn(*args)
+                        self.assertEqual(bound,set(ids))
+                        self.assertEqual(result["exit_gate"]["mandate_contracts_consumed"],4)
+                        self.assertTrue(result["exit_gate"]["parent_completion_attested"])
+                        group=result["dynamic_group_readback"]["groups"][0]
+                        self.assertTrue(group["children"][0]["terminal_binding"]["offer"]["dependency_wait"])
+                        self.assertEqual(group["children"][1]["terminal_binding"]["offer"]["state"],"OPEN")
+
+
+class NestedOptionalDependencyQualification(unittest.TestCase):
+    def test_pinned_nested_choice_and_optional_selection_budget(self):
+        from types import SimpleNamespace
+        import hashlib
+        def digest(v):
+            return hashlib.sha256(json.dumps(v,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        def sql(q,*a,**k):
+            if "jsonb_each" in q: return {key:digest(v) for key,v in json.loads(k["choices"]).items()}
+            return digest(json.loads(k["value"]))
+        receiver=SimpleNamespace(sql=sql)
+        steps=[{"step_id":"middle","criteria":["need"]},{"step_id":"integrate","criteria":[]},
+               {"step_id":"leaf","criteria":[]}]
+        parents=[{"step_id":"discover","criteria":["required","optional"]},{"step_id":"close","criteria":[]}]
+        leaf_spec={"discovery_step":"middle","criterion":"need","choices":["leaf"]}
+        nested={"middle":{"steps":["middle","integrate"],"dependencies":[leaf_spec]}}
+        specs=[{"discovery_step":"discover","criterion":"required","choices":["middle"]},
+               {"discovery_step":"discover","criterion":"optional","choices":["leaf"],"optional":True}]
+        plans={}
+        env,choices=m["dynamic_dependency_envelope"](receiver,"root",specs,steps,parents,nested_choices=nested,plans=plans)
+        self.assertEqual(env["dependencies"][0]["choice_envelopes"]["middle"],digest(plans["middle"][0]))
+        self.assertEqual(plans["middle"][1],3)
+        self.assertEqual(len(choices["middle"]),2)
+        self.assertTrue(env["dependencies"][1]["optional"])
+        self.assertNotIn("child_execution_id",json.dumps(env))
+        bad={"middle":{"steps":["middle","integrate"],"dependencies":[{**leaf_spec,"choices":["middle"]}]}}
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_DYNAMIC_CYCLE"):
+            m["dynamic_dependency_envelope"](receiver,"root",specs,steps,parents,nested_choices=bad,plans={})
+        with self.assertRaises(RuntimeError):
+            m["dynamic_dependency_envelope"](receiver,"root",[specs[0],{**specs[1],"optional":"yes"}],steps,parents)
+    def test_optional_skip_has_no_execution_and_replays_exact_pin(self):
+        from types import SimpleNamespace
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        fn=m["consume_dependency_groups"]; seen=[]
+        skip={"disposition":"SKIPPED","dependency_key":"c"*64,"parent_execution_id":"root",
+              "discovery_sha256":"a"*64,"resume_step":"close","reason":"SKIP: no UI decision","effect_authority":False}
+        def sql(q,*a,**k):
+            if "count(*)" in q: return {"children":0,"early":{"state":"BLOCKED"}}
+            if "bind_group" in q:
+                state="REPLAY_BOUND" if seen else "BOUND";seen.append(state)
+                return {"state":state,"bindings":[skip],"effect_authority":False}
+            if "'revision_current'" in q:
+                return {"execution_id":"root","cursor":"close","status":"IN_PROGRESS","revision_current":True,
+                        "revision_sha256":"a"*64,"dependencies":[{"binding":skip,"discovery_verified":True,
+                        "child_status":None,"terminal_proof":None}]}
+            if "offer_v1" in q: return {"state":"OPEN","offer":{"execution_id":"root"}}
+            raise AssertionError(q)
+        def consume(*a,**k):
+            children=k["dynamic_child"]({"receipt_sha256":"a"*64},"close",[],[])
+            return {"child_receipts":children,"exit_gate":{"contracts_consumed":2}}
+        def forbidden(*a,**k): raise AssertionError("optional skip cannot admit a child")
+        with TemporaryDirectory() as tmp, patch.dict(fn.__globals__,{"consume_operation":consume,"admit_operation":forbidden}):
+            result=fn(SimpleNamespace(sql=sql),None,None,"owner","root","op",[],{},
+                     {"dependencies":[{"resume_step":"close","optional":True}]},{},None,"scope",{},None,
+                     Path(tmp)/"receipt.json",None)
+            self.assertEqual(result["child_receipts"],[])
+            self.assertEqual(result["exit_gate"]["mandate_contracts_consumed"],2)
+            self.assertEqual(result["dynamic_group_readback"]["groups"][0]["optional_dispositions"],[skip])
+            self.assertEqual(seen,["BOUND","REPLAY_BOUND"])
+
+
+class DurableDependencyCheckpointQualification(unittest.TestCase):
+    def test_recover_from_ledger_without_worker_history(self):
+        from types import SimpleNamespace
+        from copy import deepcopy
+        binding={"parent_execution_id":"p","resume_step":"70","dependency_key":"x",
+                 "child_execution_id":"c"}
+        row={"binding":binding,"discovery_verified":True,"child_status":None,
+             "lineage_verified":None,"terminal_verified":None,"terminal_proof":None}
+        snapshot={"execution_id":"p","cursor":"70","status":"IN_PROGRESS","revision_current":True,
+                  "revision_sha256":"a"*64,"dependencies":[row]}
+        q=[]
+        def read(sql,*args):
+            q.append(sql)
+            return deepcopy(snapshot)
+        rd=SimpleNamespace(sql=read)
+        recover=m["recover_dependency_checkpoint"]
+        for changes,action in (
+            ({}, "ADMIT_EXACT_CHILD"),
+            ({"child_status":"IN_PROGRESS","lineage_verified":True},"RECOVER_EXISTING_CHILD"),
+            ({"child_status":"COMPLETED","lineage_verified":True},"BIND_TERMINAL"),
+            ({"child_status":"COMPLETED","lineage_verified":True,"terminal_verified":True,
+               "terminal_proof":{"child_execution_id":"c"}},"CONSUME_TERMINAL")):
+            original=deepcopy(row);row.update(changes)
+            result=recover(rd,"p","70")
+            self.assertEqual(result["dependencies"][0]["action"],action)
+            self.assertFalse(result["effect_authority"])
+            row.clear();row.update(original)
+        for bad in ({"discovery_verified":False},{"child_status":"IN_PROGRESS","lineage_verified":False},
+                    {"child_status":"COMPLETED","lineage_verified":True,"terminal_verified":False,
+                     "terminal_proof":{"child_execution_id":"foreign"}}):
+            original=deepcopy(row);row.update(bad)
+            with self.assertRaisesRegex(RuntimeError,"NATIVE_DEPENDENCY_CHECKPOINT_INVALID"):
+                recover(rd,"p","70")
+            row.clear();row.update(original)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_DEPENDENCY_CHECKPOINT_PARENT_INVALID"):
+            recover(rd,"p","80")
+        self.assertTrue(all(sql.lstrip().startswith("SELECT") for sql in q))
 
 if __name__=="__main__": unittest.main()
