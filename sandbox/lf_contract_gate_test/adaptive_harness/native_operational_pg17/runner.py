@@ -1431,6 +1431,8 @@ class NativeFlowGate:
             self.request_bytes=result["request_bytes_reserved"]
             self.failures=result["consecutive_transport_failures"]
             self.circuit_open=result["circuit_open"]
+        else:
+            self.durable_readback=None
         return result
 
     def snapshot(self):
@@ -1536,6 +1538,8 @@ class NativeFlowGate:
                 self.stop("NATIVE_FLOW_RATE_WAIT_TIMEOUT",binding)
             if self.durable is not None:
                 while True:
+                    if time.monotonic()>=deadline:
+                        self.stop("NATIVE_FLOW_RATE_WAIT_TIMEOUT",binding)
                     result=self.durable_call("RESERVE",binding,size=size)
                     if result.get("state")=="VERIFIED":
                         self.reservations.add(compact(binding))

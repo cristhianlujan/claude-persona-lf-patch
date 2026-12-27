@@ -1544,7 +1544,13 @@ class ExitGate(unittest.TestCase):
         gate=make();gate.attach(carrier,root,mandate)
         # Reserve before the effect; discard the Python gate without settlement.
         # The real PG17 row and its request digest stay unchanged.
-        gate.publication(binding,"abc",None)
+        from concurrent.futures import ThreadPoolExecutor
+        peer=make();peer.attach(carrier,root,mandate)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes=list(pool.map(lambda g:g.durable_call("RESERVE",binding,size=3),(gate,peer)))
+        self.assertCountEqual([v["state"] for v in outcomes],["VERIFIED","BLOCKED"])
+        self.assertEqual(next(v for v in outcomes if v["state"]=="BLOCKED")["code"],
+                         "NATIVE_FLOW_RESERVATION_ALREADY_EXISTS")
         lost=make();lost.attach(carrier,root,mandate)
         self.assertEqual(lost.snapshot()["request_bytes_reserved"],3)
         self.assertEqual(lost.snapshot()["durable_readback"]["unsettled_reservations"],1)
@@ -1554,7 +1560,7 @@ class ExitGate(unittest.TestCase):
         resumed=make();resumed.attach(carrier,root,mandate)
         self.assertTrue(resumed.snapshot()["circuit_open"])
         self.assertEqual(resumed.snapshot()["exchanges_reserved"],1)
-        self.assertEqual(resumed.snapshot()["durable_readback"]["unsettled_reservations"],0)
+        self.assertEqual(resumed.snapshot()["durable_readback"]["unsettled_reservations"],1)
         self.assertEqual(resumed.durable_call("SETTLE",binding,outcome="SUCCESS")["code"],"NATIVE_FLOW_DURABLE_SETTLEMENT_REQUIRED")
         with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_CIRCUIT_OPEN"):
             resumed.slot(binding,lambda:self.fail("open circuit cannot dispatch"),None)

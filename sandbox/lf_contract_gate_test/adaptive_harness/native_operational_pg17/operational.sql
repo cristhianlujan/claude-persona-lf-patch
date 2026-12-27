@@ -693,7 +693,7 @@ BEGIN
    n:=n+1; cog:=cog+CASE WHEN b#>>'{binding,phase}'='EVALUATE' THEN 1 ELSE 0 END;
    sz:=sz+(b->>'bytes')::bigint; pending:=pending+1; last_at:=(b->>'at')::timestamptz;
   ELSIF b->>'action'='SETTLE' THEN
-   pending:=pending-1;
+   IF b->>'outcome'='SUCCESS' THEN pending:=pending-1; END IF;
    IF b->>'outcome'='TRANSPORT_FAILURE' THEN failures:=failures+1;
    ELSIF b->>'outcome'='SUCCESS' AND NOT opened THEN failures:=0; END IF;
    IF failures >= (policy->>'circuit_failures')::int THEN opened:=true; END IF;
@@ -767,7 +767,9 @@ BEGIN
     OR EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id=p_root AND pin_key='native-flow:settle:'||key)
     THEN refusal:='NATIVE_FLOW_DURABLE_SETTLEMENT_REQUIRED';
    ELSE
-    pending:=pending-1;
+    -- Failure/timeout cannot prove the remote work stopped. Keep the
+    -- reservation's capacity occupied until a governed reconciliation.
+    IF p_outcome='SUCCESS' THEN pending:=pending-1; END IF;
     IF p_outcome='TRANSPORT_FAILURE' THEN failures:=failures+1;
     ELSIF p_outcome='SUCCESS' AND NOT opened THEN failures:=0; END IF;
     opened:=opened OR failures >= (policy->>'circuit_failures')::int;
