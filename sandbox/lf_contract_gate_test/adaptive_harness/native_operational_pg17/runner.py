@@ -1909,7 +1909,8 @@ def prepare_steps(receiver,root,steps):
             and len({s["step_id"] for s in steps})==len(steps),"NATIVE_OPERATION_CONFIG_INVALID")
     for step in steps:
         require(re.fullmatch(r"[a-z][a-z0-9_]{1,80}",step["step_id"]) and 1<=len(step["criteria"])<=4
-                and all(isinstance(x,str) and 1<=len(x)<=100 for x in step["criteria"]),"NATIVE_STEP_CONFIG_INVALID")
+                and all(isinstance(x,str) and 1<=len(x)<=100 for x in step["criteria"])
+                and isinstance(step.get("purpose"),str) and bool(step["purpose"].strip()),"NATIVE_STEP_CONFIG_INVALID")
         kind=step.get("kind","EVALUATE")
         require(kind in {"EVALUATE","BUILD_CANDIDATE"},"NATIVE_STEP_KIND_INVALID")
         step["kind"]=kind
@@ -2504,7 +2505,7 @@ def verified_pase_bootstrap_failure(receiver,run,job):
           "admission_started":False,"attempts_charged":False}),flush=True)
     return True
 
-def historical_transport_lines(load_source):
+def historical_transport_lines(load_source, *, include_material=False):
     """Rebuild only the historical receiver script. Do not execute its code."""
     import ast
     import tempfile
@@ -2548,9 +2549,128 @@ def historical_transport_lines(load_source):
             for child in ast.iter_child_nodes(node):
                 visit(child,scope)
         visit(tree,())
-        return locations
+        return (locations,materialized) if include_material else locations
     except (OSError,subprocess.SubprocessError,SyntaxError,UnicodeError):
         return {}
+
+
+def native_atomic_admission_abort(source, log, load_source, run_id):
+    """Prove rollback of the first, isolated admission transaction.
+
+    No archive exemption from a missing receipt, arbitrary SQL error, or timeout.
+    Review the historical transaction and transport separately from changing
+    runner code. A changed transaction/psql executor needs fresh qualification.
+    The operation ID comes from authenticated Actions metadata, never the log.
+    """
+    import ast
+    try:
+        if type(run_id) is not int or run_id<=0 or any(marker in log for marker in (
+                "NATIVE_PG17_ADMISSION_OPEN=", "NATIVE_PG17_CLAIMED=",
+                "NATIVE_PG17_CONSUMED=", "NATIVE_CLAIM_TRANSPORT=",
+                "LF_HARNESS_NATIVE_EXIT_NOT_COMPLETE=", "LF_RECOVERY_INCIDENT=",
+                "NATIVE_PG17_PARENT_TERMINAL=", "NATIVE_OPERATIONAL_PUBLISHED=",
+                "LF_NATIVE_PROGRAM_STAGE_ADMITTED=", "LF_NATIVE_DISPATCH_REQUEST_V1")):
+            return False
+        normalized=re.sub(r"(?m)^\S+Z[ \t]+","",log)
+        header="Traceback (most recent call last):"
+        if normalized.count(header)!=1 or normalized.count("PG17_NATIVE_SQL_ERROR:")!=1:
+            return False
+        before,stack=normalized.split(header,1)
+        # PostgreSQL integrity errors represent a server-rejected statement, not
+        # connection loss, ambiguous COMMIT, client failure or a generic exception.
+        reason=re.search(r"(?m)^PG17_NATIVE_SQL_ERROR: ERROR:\s+((?:null value in column .* violates not-null constraint|new row for relation .* violates check constraint .*|insert or update on table .* violates foreign key constraint .*|duplicate key value violates unique constraint .*))[ \t]*$",before)
+        if reason is None:
+            return False
+        detail=re.search(r"(?m)^DETAIL:\s+(.*)$",before[reason.end():])
+        if detail is None:
+            return False
+        endpoint=re.search(r"(?m)^RuntimeError: NATIVE_PG17_SQL_FAILED[ \t]*\n##\[error\]Process completed with exit code 1\.[ \t]*$",stack)
+        if endpoint is None or re.search(r"(?m)^(?:RuntimeError:|Traceback|##\[error\])",stack[endpoint.end():]):
+            return False
+        tree=ast.parse(source)
+        funcs={n.name:n for n in tree.body if isinstance(n,ast.FunctionDef)}
+        lines=source.splitlines()
+        # These interface fingerprints bind the reviewed entry/control-flow
+        # revision, not an incident. Unreviewed admission paths fail closed.
+        entry_revisions={
+            "run":"da7686c7501a33531f78d2284cedaec6057873c94e80c29612ae7dca37bf7677",
+            "_run":"2ec7813831d3413b978cbb5b4231fb660ea670ed915b2f703f1085ffddb7e49a",
+            "admit_operation":"f71ecb07eb86d86b67aefc7c52a3854528c95a38813f11003dd1434a108c0556"}
+        if any(hashlib.sha256(ast.dump(funcs[k],include_attributes=False).encode()).hexdigest()!=v
+               for k,v in entry_revisions.items()):
+            return False
+        call=next(n.value for n in funcs["admit_operation"].body if isinstance(n,ast.Assign)
+            and any(isinstance(t,ast.Name) and t.id=="init" for t in n.targets))
+        # Pin the reviewed single BEGIN/COMMIT statement. This is an interface
+        # revision fingerprint, not an operation/run name or failed column.
+        if not (isinstance(call,ast.Call) and ast.unparse(call.func)=="receiver.sql"
+                and isinstance(call.args[0],ast.Constant) and isinstance(call.args[0].value,str)
+                and hashlib.sha256(call.args[0].value.encode()).hexdigest()
+                    =="76713e5b99e11691c3f5ef85f1c52bff68c968326183d7eaf0001042f883313f"):
+            return False
+        material=historical_transport_lines(load_source,include_material=True)
+        if not material:
+            return False
+        locations,transport=material
+        receiver=next(n for n in ast.parse(transport).body if isinstance(n,ast.ClassDef)
+                      and n.name=="GitHubIssueDispatchReceiver")
+        sql=next(n for n in receiver.body if isinstance(n,ast.FunctionDef) and n.name=="sql")
+        # Reviewed run-local psql, ON_ERROR_STOP=1, no retry and no commit on error.
+        if hashlib.sha256(ast.dump(sql,include_attributes=False).encode()).hexdigest()!=(
+                "3ae1bb2580575c19efddc70b24e0ba6bb6757a92fbf0669aa63c1c9a2c1d8ec4"):
+            return False
+        rows=[r.strip() for r in stack[:endpoint.start()].splitlines()
+              if r.strip() and not re.fullmatch(r"[~^]+",r.strip())]
+        frames=[i for i,r in enumerate(rows) if r.startswith('File "')]
+        if len(frames)!=6 or frames[0]!=0:
+            return False
+        frames.append(len(rows))
+        traces=[]
+        for a,b in zip(frames,frames[1:]):
+            m=re.fullmatch(r'File "([^"]+)", line ([1-9]\d*), in (\S+)',rows[a])
+            if not m:
+                return False
+            traces.append((m.group(1),int(m.group(2)),m.group(3),rows[a+1:b]))
+        script="scripts/lf_profile_native_resume.py"
+        runner="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py"
+        for i,fn,scope,stmt in ((0,"<module>",(),"sys.exit(main())"),
+                (1,"main",("main",),'return adapter["run"](receiver,native_dispatch=receiver)'),
+                (5,"sql",("GitHubIssueDispatchReceiver","sql"),'raise RuntimeError("NATIVE_PG17_SQL_FAILED")')):
+            path,line,name,excerpt=traces[i]
+            if not (path.endswith("/"+script) and name==fn and excerpt==[stmt]
+                    and locations.get(line)==(scope,stmt)):
+                return False
+        for i,fn in ((2,"run"),(3,"_run"),(4,"admit_operation")):
+            path,line,name,excerpt=traces[i]
+            if not (path.endswith("/"+runner) and name==fn
+                    and funcs[fn].lineno<line<=funcs[fn].end_lineno):
+                return False
+        line=traces[2][1]
+        if traces[2][3]!=["return _run(receiver,native_dispatch)"] or lines[line-1].strip()!=traces[2][3][0]:
+            return False
+        line=traces[3][1]
+        # First transaction of a direct operation or first parent transaction;
+        # never exempt an abort of a child after a parent has been admitted.
+        first="init=admit_operation(receiver,eid,op,steps,continuation_template,{},config[\"scope\"],mandate,program=program)"
+        parent='parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,binding,config["scope"],mandate,program=program)'
+        expected=lines[line-1].strip()
+        if expected not in (first,parent) or traces[3][3]!=[expected]:
+            return False
+        # Bind the operation identity to DETAIL (not merely anywhere in logs).
+        op="OP_NATIVE_"+str(run_id)+("_PARENT" if expected==parent else "")
+        if not re.search(r"(?<![A-Za-z0-9_])"+re.escape(op)+r"(?![A-Za-z0-9_])",detail.group(1)):
+            return False
+        if traces[4][1]!=call.lineno:
+            return False
+        excerpt=traces[4][3]
+        exact=[l.strip() for l in lines[call.lineno-1:call.end_lineno] if l.strip()]
+        # CPython abbreviates the multi-line expression in terminal traceback.
+        if excerpt!=exact and not (len(excerpt)==5 and excerpt[:2]==exact[:2]
+                and excerpt[-2:]==exact[-2:] and excerpt[2]==f"...<{len(exact)-4} lines>..."):
+            return False
+        return True
+    except (StopIteration,KeyError,TypeError,ValueError,AttributeError,IndexError,SyntaxError):
+        return False
 
 
 def native_setup_failure_before_admission(source,log,load_source=None):
@@ -2979,6 +3099,7 @@ def verified_native_bootstrap_failure(receiver,run,job):
                                  capture_output=True,encoding="utf-8",timeout=30,check=False)
         return fetched.stdout if fetched.returncode==0 else None
     if not (native_setup_failure_before_admission(source.stdout,decoded,historical_source)
+            or native_atomic_admission_abort(source.stdout,decoded,historical_source,run["id"])
             or native_specialized_dependency_failure_before_admission(source.stdout,decoded,historical_source)
             or native_tracking_bootstrap_failure(decoded,historical_source,run,job,receiver.pr_number)):
         return False
