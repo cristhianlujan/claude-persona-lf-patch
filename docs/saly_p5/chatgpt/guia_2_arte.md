@@ -176,7 +176,7 @@ El código mide cada opción y rechaza el estudio si:
 - la foto queda como franja o bloque aparte: al menos el titular, el apoyo o la acción va sobre ella o a su lado;
 - born_from podría ser de otra pieza.
 Evita columnas de diapositiva: conecta texto y foco mediante mirada, gesto, línea o luz.
-largest_empty_pct es la mayor zona sin foco, textos ni logo. Si es grande, di en gives_up para qué sirve ese vacío; si no ayuda a leer ni a mirar, agranda el foco o el titular.
+Examina ocupación por tercios y mitades, mayor vacío y su caja, cobertura del foco y relaciones. Justifica la función de los espacios y grupos; si no ayudan a comunicar, reexplora. Las medidas no imponen simetría ni un máximo de vacío.
 La firma es otro grupo: prueba relaciones diferentes con acción, mensaje y foco. No fijes esquina. Compara distancia, solape de fila y escala; incluye una alternativa fuera de la fila CTA. Elige luego con todas las medidas.
 
 Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregúntate dónde caería el ojo sin textos; luego decide qué hacen los textos con esa mirada: la esperan, la guían o la contradicen a propósito. Prueba tamaños, recortes y vacíos distintos antes de escribir las cajas.
@@ -191,7 +191,7 @@ Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregún
 - Gas, arroz, 22/12/2026: foco medio centro, textos abajo centro, titular en línea ancha, apoyo en borde derecho, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
 - Gas, tallarines, 22/12/2026: foco arriba centro, textos abajo centro, titular en línea ancha, apoyo en borde izquierdo, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
 
-Mide área, huecos, distancias y cobertura del foco. Registra distribuciones={elegida, opciones:[{name,boxes}]}; boxes contiene roles, logo y focus si existe, todos con cuatro coordenadas. Usa relaciones_logo. La elegida coincide con el plano.
+Usa medidas_distribucion para cada opción. Registra distribuciones={elegida, opciones:[{name,boxes}], decisiones:{nombre:{razon,medida,valor}}}; boxes contiene roles, logo y focus si existe. Razona elección y descarte con medida y valor reales. La elegida coincide con el plano.
 
 ## Etapa 9. Plano
 

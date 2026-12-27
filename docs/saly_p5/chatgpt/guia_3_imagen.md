@@ -73,6 +73,8 @@ Si la falla es del texto, vuelve a la etapa 3; si es del plano, a la etapa 9. Lo
 - `VIS-D10.02` Exploración y elección. Variantes cosméticas tratadas como territorios distintos o exploración fuera de alcance.
 - `VIS-D10.03` Libertad con pertinencia. Veto por recurso, color o estilo sin incompatibilidad con objetivo.
 
+Evidencia VIS: {"VIS-D03.01":["distribucion/plano","distribucion/render","pieza"],"VIS-D03.02":["distribucion/plano","distribucion/render","pieza"],"VIS-D03.03":["distribucion/plano","distribucion/render","pieza"],"VIS-D08.02":["distribucion/plano","distribucion/render","pieza"]}
+
 ## Puerta antes de generar
 
 En 10–11 cruza lectura, rúbrica, plano, criterios y preguntas posteriores. Distingue plano y PNG.
@@ -85,7 +87,7 @@ Conserva las tres guías completas del mismo commit en guias, en orden. Lee `scr
 
 ```py
 from hashlib import sha256
-if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode())] != ['cc02e9ed832fac736e1dd04dd79dff5e8438bb97dd1f15130c2875c3f1ea695a', '07177901ca7daac23f93ce999651618172a7c4d1d2394962a358fcb03b781418', 'c8fd17e6108fae918840a7c06fadd729f583ed26f7f90e809cb18a9f595c0f6f']:
+if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode())] != ['e12f482d1689cdf5b3f216bacdedf6ea82edf84567aea37e3309c4f95c755f2d', '07177901ca7daac23f93ce999651618172a7c4d1d2394962a358fcb03b781418', 'ee37c6a43ca0e91f9348c7bada5f68d85d3f15fc08b9f1b64a8ac40dc1048870']:
     raise ValueError("Fuentes distintas")
 exec(programa)
 ```
@@ -150,7 +152,7 @@ def cerrar(entrada, salida, caja):
 
 ## Revisión de la imagen
 
-1. El juez de etapa 11 extrae sin consultar esperados ni emitir veredictos. Foto: objetos, gestos, emoción, conflicto y alternativa cotidiana. Texto: transcripción aislada. Pieza: lectura inmediata del PNG. Soporte: medidas, recibos y decisiones. En hechos["distribucion/logo"] registra vista soporte, zona distribucion/logo, observado=json.dumps(montaje["distribucion"],sort_keys=True,ensure_ascii=False). En VIS-D03.01/02/03 y VIS-D08.02 cita ese hecho y la vista pieza: explica relación firma/acción, rivalidad, alternativa y recorrido. Distingue ausencia de incertidumbre. Guarda `lectura = observar(montaje, hechos)` y huella. Cada ID contiene solo vista, zona y observado concreto. Mismo contexto, sin independencia garantizada.
+1. El juez de etapa 11 extrae sin consultar esperados ni emitir veredictos. Foto: objetos, gestos, emoción, conflicto y alternativa cotidiana. Texto: transcripción aislada. Pieza: lectura inmediata del PNG. Soporte: medidas, recibos y decisiones. Registra hechos de soporte: distribucion/plano desde montaje["distribucion"] y distribucion/render desde montaje["render"]; zona igual a ID, observado=json.dumps(valor,sort_keys=True,ensure_ascii=False). Render mide cajas dibujadas; foco sigue declarado: verifica visualmente. Observa zonas vacías, grupos, firma huérfana, peso y recorrido antes de juzgar. Contrasta cada alternativa y la pieza; vacío sin función o desequilibrio que dificulta lectura es DEFECTO, sin evidencia NO VERIFICADO. Distingue ausencia de incertidumbre. Guarda `lectura = observar(montaje, hechos)` y huella. Cada ID contiene solo vista, zona y observado concreto. Mismo contexto, sin independencia garantizada.
 2. Sin editar, ejecuta por criterio y VIS `comparar(lectura, esperado, referencias, razon, coincide, brecha)`. Usa esperado congelado o regla VIS (cumplir exige evitar el defecto). Referencia ID de hechos de esa vista en lista (uno para literal). Razona con método y tolerancia. Si basta la interpretación ordinaria falla la distinción. True exige prueba y brecha None, False describe defecto y None indica evidencia faltante. Sin aprobaciones previas. Ante omisiones repite extracción y evaluación. El juez decide significado, el código verifica vínculos, estados y literales.
 3. Guarda por ID en resultados o juicio VIS. Exige PASS de `entrega(version,intento,ruta,resultados,montaje,juicio,foto,archivos,cerrar,lectura)`. Nueva lectura por intento. Excepciones bloquean. Preguntas previas:
 

@@ -14,7 +14,9 @@ No model call, no database, no effect authority.
 import json
 import re
 
-from saly_p5_chat_delivery_v1 import relaciones_logo, perfil_logo
+from saly_p5_chat_delivery_v1 import (relaciones_logo, perfil_logo, medidas_distribucion, _texts,
+                                      traits as spatial_traits, changed as spatial_changed,
+                                      same_layout as spatial_same_layout)
 from pathlib import Path
 
 from saly_creative_situations_v1 import (
@@ -30,11 +32,8 @@ SCENE_FIELDS = ("name", "concept", "narrative", "moment_shown", "focal_element",
 MIN_OPTIONS, MAX_OPTIONS = 3, 6
 RECENT_PIECES = 5
 # Ours, calibrated on the gas piece, its hand-made alternatives and small shifts of them; see the tests.
-TRAITS_APART = 3      # of 7: what makes two layouts different
-SHIFT_APART = 0.08    # and the blocks move on average this share of the canvas
 PLAN_DRIFT = 1        # traits the finished plan may change from the chosen option
 FOCUS_COVER_MAX = 0.10
-GROUP_GAP = 0.08      # share of the height that separates two groups of text
 
 STUDY = """Antes de dibujar el plano, compón tú las distribuciones de esta pieza: al menos tres, hasta seis. No uses plantillas por costumbre.
 Cada opción nace de algo de esta escena y de estos textos: hacia dónde mira o se mueve la persona, de dónde viene la luz, qué lugar queda vacío, cuánto mide el titular, qué debe sentirse primero. Escribe esa causa en born_from, con las cosas concretas de la escena, y en gives_up lo que esa opción pierde.
@@ -50,16 +49,15 @@ El código mide cada opción y rechaza el estudio si:
 - la foto queda como franja o bloque aparte: al menos el titular, el apoyo o la acción va sobre ella o a su lado;
 - born_from podría ser de otra pieza.
 Evita columnas de diapositiva: conecta texto y foco mediante mirada, gesto, línea o luz.
-largest_empty_pct es la mayor zona sin foco, textos ni logo. Si es grande, di en gives_up para qué sirve ese vacío; si no ayuda a leer ni a mirar, agranda el foco o el titular.
+Examina ocupación por tercios y mitades, mayor vacío y su caja, cobertura del foco y relaciones. Justifica la función de los espacios y grupos; si no ayudan a comunicar, reexplora. Las medidas no imponen simetría ni un máximo de vacío.
 La firma es otro grupo: prueba relaciones diferentes con acción, mensaje y foco. No fijes esquina. Compara distancia, solape de fila y escala; incluye una alternativa fuera de la fila CTA. Elige luego con todas las medidas."""
 
 CHOICE = """La distribución sale de layout_decision, el estudio de esta misma pieza con lo que el código midió en cada opción. Elige una y dibuja el plano desde ella; puedes afinar cajas y tamaños, no cambiarla por otra. Manda sobre la familia que anotó la exploración.
 En layout_choice devuelve chosen (el nombre), reason (por qué sirve más a esta idea) y discarded (un motivo por cada opción que dejas). Cada motivo cita con su número al menos una medida de esa opción; el código rechaza el plano si falta.
 Elige por la idea y por cómo se recorre la pieza, no por la que tenga más aire. En la escena describe el lugar del foco que eligió la distribución."""
 
-REVIEW = """layout_options trae todas las distribuciones que se estudiaron, con sus medidas, y la elegida. Compara: si otra sirve mejor al mensaje y a la primera lectura, es ADJUST en VIS-D03.01, VIS-D03.02 o VIS-D03.03, nombra la opción y la medida que lo muestra. largest_empty_pct es la mayor zona sin foco, textos ni logo: si no ayuda a leer ni a mirar, es ADJUST en VIS-D03.02 con esa medida. Para VIS-D03.01/02/03 y VIS-D08.02, contrasta firma con acción, mensaje y foco: cita logo_relaciones, qué elementos se agrupan y qué opción evita competencia. Si la firma parece otra acción sin función, ADJUST. No impongas una esquina. Revisa el recurso por su función."""
+REVIEW = """layout_options trae todas las distribuciones que se estudiaron, con sus medidas, y la elegida. Compara: si otra sirve mejor al mensaje y a la primera lectura, es ADJUST en VIS-D03.01, VIS-D03.02 o VIS-D03.03, nombra la opción y la medida que lo muestra. En VIS-D03.02/03 contrasta vacíos ubicados, ocupación y peso de los grupos con el recorrido: ADJUST si no cumplen una función comunicativa. Compara alternativas con medidas y pérdida concreta; no impongas simetría ni umbrales estéticos. Para VIS-D03.01/02/03 y VIS-D08.02, contrasta firma con acción, mensaje y foco: cita logo_relaciones, qué elementos se agrupan y qué opción evita competencia. Si la firma rivaliza con la acción o queda huérfana sin función, ADJUST. No impongas una esquina. Revisa el recurso por su función."""
 
-COLUMNS, ROWS = ("izquierda", "centro", "derecha"), ("arriba", "medio", "abajo")
 
 
 def load_history():
@@ -74,19 +72,6 @@ def check_history(rows):
     return rows
 
 
-def _middle(box):
-    return box[0] + box[2] / 2, box[1] + box[3] / 2
-
-
-def _cell(point, canvas):
-    x, y = (min(2, max(0, int(3 * v / side))) for v, side in zip(point, canvas))
-    return ROWS[y] + " " + COLUMNS[x]
-
-
-def _texts(boxes):
-    return {k: b for k, b in boxes.items() if k not in ("scene", "focus", "logo")}
-
-
 def _family(boxes):
     from saly_creative_blueprint_handoff_v1 import observed_composition_family
     layers = [{"kind": "cta" if k == "cta" else "text", "copy_keys": [k], "box": b} for k, b in _texts(boxes).items()]
@@ -95,85 +80,20 @@ def _family(boxes):
     return observed_composition_family(layers)
 
 
-def _groups(boxes, canvas):
-    """Blocks of text that read together: a new group starts after a clear vertical gap."""
-    rows, groups, end = sorted(_texts(boxes).values(), key=lambda b: b[1]), 0, None
-    for b in rows:
-        groups += end is None or b[1] - end > GROUP_GAP * canvas[1]
-        end = b[1] + b[3] if end is None else max(end, b[1] + b[3])
-    return groups
-
-
-def _edge(boxes, canvas):
-    texts, near = list(_texts(boxes).values()), 0.02 * canvas[0]
-    for name, at in (("izquierdo", lambda b: b[0]), ("derecho", lambda b: b[0] + b[2]), ("eje central", lambda b: b[0] + b[2] / 2)):
-        places = [at(b) for b in texts]
-        if max(sum(abs(p - q) <= near for q in places) for p in places) > 0.6 * len(texts):
-            return name
-    return "escalonado"
-
-
 def traits(boxes, canvas=(1080, 1350)):
-    """What a person would notice of a layout, in seven words."""
-    main = [boxes[k] for k in ("headline", "body", "cta") if k in boxes]
-    area = sum(b[2] * b[3] for b in main)
-    mass = tuple(sum(_middle(b)[i] * b[2] * b[3] for b in main) / area for i in (0, 1))
-    wide, tall = boxes["headline"][2] / canvas[0], boxes["headline"][3] / canvas[1]
-    order = {k: _middle(boxes[k])[1] for k in ("focus", "headline", "body", "cta") if boxes.get(k)}
-    return {"focus_at": _cell(_middle(boxes["focus"]), canvas) if boxes.get("focus") else "sin foto",
-            "text_at": _cell(mass, canvas),
-            "headline_shape": "columna" if wide < 0.45 or tall > 0.4 else "línea ancha" if wide >= 0.7 else "bloque",
-            "edge": _edge(boxes, canvas),
-            "order": " > ".join(sorted(order, key=order.get)),
-            "groups": _groups(boxes, canvas),
-            "family": _family(boxes)}
+    return spatial_traits(boxes, canvas, _family)
 
 
-def _shift(a, b, canvas):
-    keys = [k for k in a if k != "scene" and a.get(k) and b.get(k)]
-    moved = [((_middle(a[k])[0] - _middle(b[k])[0]) / canvas[0], (_middle(a[k])[1] - _middle(b[k])[1]) / canvas[1]) for k in keys]
-    return sum((x * x + y * y) ** 0.5 for x, y in moved) / len(moved)
+def changed(a,b,canvas=(1080, 1350)):
+    return spatial_changed(a,b,canvas,_family)
 
 
-def changed(a, b, canvas=(1080, 1350)):
-    one, two = traits(a, canvas), traits(b, canvas)
-    return [k for k in one if one[k] != two[k]]
-
-
-def same_layout(a, b, canvas=(1080, 1350)):
-    return len(changed(a, b, canvas)) < TRAITS_APART or _shift(a, b, canvas) < SHIFT_APART
-
-
-def _free(boxes, canvas, skip=("scene", "focus")):
-    """Largest window of the canvas without text, button or logo; and without the focus when skip leaves it out."""
-    fixed = [b for k, b in boxes.items() if k not in skip]
-    xs = sorted({0, canvas[0], *(v for b in fixed for v in (b[0], b[0] + b[2]))})
-    ys = sorted({0, canvas[1], *(v for b in fixed for v in (b[1], b[1] + b[3]))})
-    return max((x1 - x0) * (y1 - y0) for i, x0 in enumerate(xs) for x1 in xs[i + 1:] for j, y0 in enumerate(ys) for y1 in ys[j + 1:]
-               if not _covered(fixed, x0, y0, x1, y1))
-
-
-def _apart(a, b):
-    dx = max(b[0] - a[0] - a[2], a[0] - b[0] - b[2], 0)
-    dy = max(b[1] - a[1] - a[3], a[1] - b[1] - b[3], 0)
-    return round((dx * dx + dy * dy) ** 0.5)
+def same_layout(a,b,canvas=(1080, 1350)):
+    return spatial_same_layout(a,b,canvas,_family)
 
 
 def measures(boxes, canvas=(1080, 1350)):
-    area = canvas[0] * canvas[1]
-    texts = _texts(boxes)
-    third = canvas[1] / 3
-    out = {"text_area_pct": _pct(_covered(list(texts.values()), 0, 0, *canvas), area),
-           "largest_free_pct": _pct(_free(boxes, canvas), area),
-           "text_by_third_pct": [_pct(_covered(list(texts.values()), 0, i * third, canvas[0], (i + 1) * third), canvas[0] * third) for i in range(3)]}
-    out["logo_relaciones"] = relaciones_logo(boxes)
-    pairs = (("headline", "body"), ("body", "cta"), ("cta", "helper"))
-    out["gaps_px"] = {f"{a}_{b}": _apart(texts[a], texts[b]) for a, b in pairs if a in texts and b in texts}
-    if boxes.get("focus"):
-        out["focus_pct"] = _pct(boxes["focus"][2] * boxes["focus"][3], area)
-        out["largest_empty_pct"] = _pct(_free(boxes, canvas, ("scene",)), area)
-        out["headline_to_focus_px"] = _apart(texts["headline"], boxes["focus"])
-    return out
+    return medidas_distribucion(boxes, canvas)
 
 
 def _numbers(value):
