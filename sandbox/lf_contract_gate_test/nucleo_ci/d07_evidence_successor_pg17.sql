@@ -38,7 +38,7 @@ BEGIN
    THEN errs:=array_append(errs,b||':NO_EFFECT_CLASS_REQUIRED'); END IF;
   SELECT * INTO r FROM private.lf_execution_transition_receipts_v1 z WHERE z.execution_id=eid AND z.step_id=b
     AND z.receipt_sha256=proofs->>b AND z.receipt_sha256=private.lf_sha256_jsonb_v1(z.decision_material)
-    AND z.decision IN ('BLOCK','REPAIR') AND NOT (z.decision_material ? 'd07_step_recovery')
+    AND z.decision IN ('BLOCK','REPAIR') AND z.decision_material#>>'{recorder_observation,mode}' IN ('SHADOW','ENFORCED') AND NOT (z.decision_material ? 'd07_step_recovery')
     AND z.decision_material#>>'{recorder_observation,payload_sha256}'=private.lf_sha256_jsonb_v1(s.evidence_payload)
     AND z.decision_material->'effect_authority'='false'::jsonb;
   IF NOT FOUND OR r.seq IS DISTINCT FROM (SELECT max(z.seq) FROM private.lf_execution_transition_receipts_v1 z
@@ -122,8 +122,8 @@ BEGIN
   SELECT evidence_payload INTO r FROM public.lf_operation_execution_steps WHERE execution_id=eid AND step_id=b;
   ASSERT r->>'value' IN ('obsolete','dependent-obsolete');
   r:=public.lf_execution_transition_decide_v1(eid,b,'RETRY','{"mode":"SHADOW"}',
-    jsonb_build_object('evidence_payload',r,'recorder_failure','FIXTURE_DETERMINISTIC_EVIDENCE_STALE'),'{}');
-  ASSERT r->>'decision'='BLOCK',r::text;
+    jsonb_build_object('evidence_payload',r),'{}');
+  ASSERT r->>'decision'='BLOCK' AND r#>>'{recorder_observation,mode}'='SHADOW',r::text;
   p:=p||jsonb_build_object(b,r->>'receipt_sha256');
  END LOOP;
  r:=pg_temp.succession(eid,'stage',rev,999,999,p||'{"local":"wrong"}');
