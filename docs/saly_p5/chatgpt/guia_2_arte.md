@@ -191,7 +191,7 @@ Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregún
 - Gas, arroz, 22/12/2026: foco medio centro, textos abajo centro, titular en línea ancha, apoyo en borde derecho, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
 - Gas, tallarines, 22/12/2026: foco arriba centro, textos abajo centro, titular en línea ancha, apoyo en borde izquierdo, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
 
-Usa medidas_distribucion para cada opción. Registra distribuciones={elegida, opciones:[{name,boxes}], decisiones:{nombre:{razon,medida,valor}}}; boxes contiene roles, logo y focus si existe. Razona elección y descarte con medida y valor reales. La elegida coincide con el plano.
+Registra distribuciones={elegida,opciones:[{name,boxes}],decisiones:{nombre:{razon,medida,valor,dimensiones}}}; dimensiones explica por cada clave del marco: función estratégica, recorrido/competencia, vínculo/vacíos, contraste y seguridad. Compara medidas_distribucion y exclusiones por opción; la elegida coincide con plano. Prueba firma antes, dentro o después del grupo según intención; ninguna esquina obligatoria.
 
 ## Etapa 9. Plano
 
@@ -224,6 +224,6 @@ Mira el lienzo completo: qué parte ocupan la escena, los textos y el espacio li
 
 **Contraste obligatorio [foto/juicio;protagonista_visual,lectura_rival]** En foto aislada identifica qué acción o conflicto domina, qué evidencia lo diferencia y qué elemento contextual compite. El gesto distingue conflicto y desenlace y responde al titular. Si domina otra situación, o una lectura rival explica igual lo visible, reexplora. La presencia de todos los objetos no prueba jerarquía.
 
-Conserva campaña y situación. Contrasta cada territorio con el grado expresivo y recurso de la fuente. El titular no suple un gesto ausente. Contrasta pesos de gesto, contexto, desenlace; foco delimita protagonista, no toda foto. Firma: grupo perceptible, vínculo, vacío circundante y entre grupos. Distancia/alineación/reserva no prueban integración. Compara alternativas sin esquina, simetría ni umbral fijo.
+Conserva campaña/situación; titular no suple gesto. Foco delimita protagonista, no toda foto. Distancia/alineación/reserva no prueban grupo ni integración.
 
 Sigue con la parte 3: `docs/saly_p5/chatgpt/guia_3_imagen.md`.

@@ -228,6 +228,46 @@ def medidas_distribucion(boxes, canvas=(1080, 1350)):
     return out
 
 
+def marco_diseno(guias, sources, plano):
+    """Validate the source-declared brief and comparison contract, not a preferred corner."""
+    contract = json.loads(next(line.split(": ", 1)[1] for line in guias[0].splitlines()
+                               if line.startswith("Marco de diseño: ")))
+    fields, dimensions = contract["campos"], contract["dimensiones"]
+    need(fields and dimensions and len(set(fields)) == len(fields)
+         and len(set(dimensions)) == len(dimensions), "Marco de fuente inválido")
+    frame = plano.get("marco", {})
+    need(set(frame) == set(fields) | {"seguridad"}, "Marco incompleto")
+    def authorized(ref):
+        return isinstance(ref, str) and ref in sources and ref != "plano" and sources[ref][1]
+    for key in fields:
+        value = frame[key]
+        need(isinstance(value, dict) and set(value) == {"valor", "fuente", "estado"}
+             and texto(value["valor"]) and authorized(value["fuente"])
+             and value["estado"] in ("hecho", "supuesto"), "Campo sin fuente " + key)
+    safe = frame["seguridad"]
+    need(isinstance(safe, dict) and set(safe) == {"fuente", "justificacion", "exclusiones"}
+         and authorized(safe["fuente"]) and texto(safe["justificacion"])
+         and isinstance(safe["exclusiones"], list), "Seguridad sin fuente")
+    for box in safe["exclusiones"]:
+        need(isinstance(box, list) and len(box) == 4 and all(type(v) == int for v in box)
+             and min(box[:2]) >= 0 and min(box[2:]) > 0
+             and box[0]+box[2] <=1080 and box[1]+box[3] <=1350, "Exclusión inválida")
+    for decision in plano["distribuciones"]["decisiones"].values():
+        values = decision.get("dimensiones", {})
+        need(isinstance(values, dict) and set(values) == set(dimensions)
+             and all(map(texto, values.values())), "Comparación dimensional incompleta")
+    # Bind exact source strings too, preserving assumptions as assumptions.
+    references = {v["fuente"] for v in frame.values()}
+    return json.loads(json.dumps(dict(marco=frame, fuentes={ref:sources[ref][0] for ref in references},
+                dimensiones=dimensions)))
+
+
+def seguridad_distribucion(boxes, exclusions):
+    """Pixel overlap with declared interface exclusions; no platform defaults."""
+    return {key: _covered(exclusions, x, y, x+w, y+h)
+            for key, (x,y,w,h) in boxes.items() if key not in ("scene","focus")}
+
+
 def estudio_logo(plano):
     actual = {k: v["caja"] for k,v in plano["capas"].items()}
     x,y,w = plano["logo"]
@@ -257,10 +297,12 @@ def estudio_logo(plano):
     decisions = study["decisiones"]
     need(set(decisions)==set(measured), "Falta comparación de alternativas")
     for name, decision in decisions.items():
-        need(set(decision)=={"razon","medida","valor"} and texto(decision["razon"])
+        need(set(decision)=={"razon","medida","valor","dimensiones"} and texto(decision["razon"])
              and decision["medida"] in measured[name]
              and decision["valor"] == measured[name][decision["medida"]], "Decisión sin medida de su alternativa")
-    return {"elegida": study["elegida"], "actual": relaciones_logo(actual),
+    safe = {o["name"]: seguridad_distribucion(o["boxes"], plano["marco"]["seguridad"]["exclusiones"]) for o in options}
+    need(not any(safe[study["elegida"]].values()), "Zona excluida invadida")
+    return {"elegida": study["elegida"], "actual": relaciones_logo(actual), "seguridad": safe,
             "opciones": {o["name"]: relaciones_logo(o["boxes"]) for o in options},
             "medidas": measured, "decisiones": decisions}
 
@@ -268,6 +310,8 @@ def estudio_logo(plano):
 def contrastes(guias, pedido, plano):
     src, _, _, _ = fuentes(guias, pedido, plano)
     rules = {}
+    frame = marco_diseno(guias, src, plano)
+    chosen = plano["distribuciones"]["decisiones"][plano["distribuciones"]["elegida"]]["dimensiones"]
     for ref, (line, active) in src.items():
         if not active or not re.fullmatch(r"\d+/\d+", ref):
             continue
@@ -286,12 +330,13 @@ def contrastes(guias, pedido, plano):
                 and content.startswith("- `" + plano["situation_id"] + "` (")]
         need(len(bank) == 1, "Situación sin fuente")
         rules[ref] = dict(vista=view, modo=mode, zonas=[view+":"+z for z in zones],
-                          esperado=dict(regla=rule, situacion=bank[0], narrativa=narrative))
+                          esperado=dict(regla=rule, situacion=bank[0], narrativa=json.loads(json.dumps(narrative)), marco=frame, decision=dict(chosen)))
     return rules
 
 
 def congelar(guias, pedido, criterios, plano, archivos):
     src, family, weights, rubric = fuentes(guias, pedido, plano)
+    marco_diseno(guias, src, plano)
     estudio_logo(plano)
     keys, ids, resolved = set(), set(), []
     for c in criterios:
@@ -396,7 +441,8 @@ def componer(version, intento, foto, ruta, archivos, cerrar):
             image.save(ruta, format="PNG")
     return dict(version=digest(version.encode()), intento=intento, foto=huella(foto),
                 archivo=huella(ruta), fuentes=fonts, distribucion=estudio_logo(frozen["plano"]),
-                render={"boxes": rendered, "medidas": medidas_distribucion(rendered)})
+                render={"boxes": rendered, "medidas": medidas_distribucion(rendered),
+                        "seguridad": seguridad_distribucion(rendered, frozen["plano"]["marco"]["seguridad"]["exclusiones"])})
 
 
 VISTAS = {"foto", "texto", "pieza", "soporte"}
@@ -460,7 +506,7 @@ def revisar(version, intento, ruta, resultados, montaje, juicio, foto, archivos,
             return "BLOCK"
     with tempfile.TemporaryDirectory() as folder:
         check = componer(version, intento, foto, Path(folder)/"replay.png", archivos, cerrar)
-    if check != montaje or huella(ruta) != check["archivo"]:
+    if check != montaje or huella(ruta) != check["archivo"] or any(check["render"]["seguridad"].values()):
         return "BLOCK"
     if set(resultados) != {c["id"] for c in frozen["criterios"]} or set(juicio) != set(frozen["rubrica"]):
         return "BLOCK"
