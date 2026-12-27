@@ -3905,6 +3905,8 @@ def recovery_attempts_readback(receiver,eid,history,prior_child=None,*,details=F
                  {"action":"Recover the original verified attempt count without resetting it."})
     report.raise_if_failed()
     rb["inherited_attempts_used"]=inherited
+    # Internal relation discovery must not alter the legacy receipt schema.
+    rb.pop("dynamic_child_scope",None)
     return rb if details else rb["attempts_used"]+inherited
 
 
