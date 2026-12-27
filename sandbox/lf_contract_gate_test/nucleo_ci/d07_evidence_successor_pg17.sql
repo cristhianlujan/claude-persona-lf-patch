@@ -3,7 +3,7 @@
 CREATE FUNCTION pg_temp.succession(eid text, root_step text, rev text, cv int, dv int, proofs jsonb)
 RETURNS jsonb LANGUAGE plpgsql AS $f$
 DECLARE e public.lf_operation_execution%ROWTYPE; s public.lf_operation_execution_steps%ROWTYPE;
- r private.lf_execution_transition_receipts_v1%ROWTYPE; item record; steps text[]; errs text[]:='{}';
+ r private.lf_execution_transition_receipts_v1%ROWTYPE; item record; steps text[]; pending text[]; reachable text[]; errs text[]:='{}';
  old jsonb; code0 text; b text; count0 int; offer jsonb;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=eid FOR UPDATE;
@@ -15,15 +15,23 @@ BEGIN
   RETURN jsonb_build_object('state','BLOCKED','failures',jsonb_build_array('REVISION_MISMATCH'));
  END IF;
  IF NOT EXISTS(SELECT 1 FROM private.lf_harness_step_edges_v1 x WHERE x.operation_code=e.operation_code AND x.dependency_version=dv)
- OR EXISTS(SELECT 1 FROM private.lf_harness_step_edges_v1 x WHERE x.operation_code=e.operation_code AND x.dependency_version=dv AND (x.input_kind='ALL_PRIOR' OR (x.input_kind='STEP' AND x.derivation<>'OBSERVED_CONSUMPTION'))) THEN
+ OR EXISTS(SELECT 1 FROM private.lf_harness_step_edges_v1 x WHERE x.operation_code=e.operation_code AND x.dependency_version=dv AND (x.input_kind='ALL_PRIOR' OR (x.input_kind='STEP' AND x.derivation NOT IN ('OBSERVED_CONSUMPTION','INFERRED_SEMANTIC')))) THEN
   RETURN jsonb_build_object('state','BLOCKED','failures',jsonb_build_array('DEPENDENCY_CLOSURE_UNATTESTED'));
  END IF;
  WITH RECURSIVE closure(step) AS (SELECT root_step UNION SELECT x.step_id FROM closure c JOIN private.lf_harness_step_edges_v1 x
  ON x.depends_on_step_id=c.step AND x.operation_code=e.operation_code AND x.dependency_version=dv
- AND x.input_kind='STEP' AND x.derivation='OBSERVED_CONSUMPTION')
- SELECT array_agg(c.step ORDER BY os.execution_order,os.step_order) INTO steps FROM closure c
- JOIN public.lf_operation_steps os ON os.operation_code=e.operation_code AND os.step_id=c.step;
- IF steps IS NULL OR steps[1]<>root_step OR jsonb_typeof(proofs) IS DISTINCT FROM 'object'
+ AND x.input_kind='STEP' AND x.derivation IN ('OBSERVED_CONSUMPTION','INFERRED_SEMANTIC'))
+ SELECT array_agg(c.step ORDER BY os.execution_order,os.step_order),
+  array_agg(c.step ORDER BY os.execution_order,os.step_order) FILTER (WHERE es.step_id IS NOT NULL),
+  coalesce(array_agg(c.step ORDER BY os.execution_order,os.step_order) FILTER (WHERE es.step_id IS NULL),'{}')
+ INTO reachable,steps,pending FROM closure c
+ LEFT JOIN public.lf_operation_steps os ON os.operation_code=e.operation_code AND os.step_id=c.step
+ LEFT JOIN public.lf_operation_execution_steps es ON es.execution_id=eid AND es.step_id=c.step;
+ -- Projected consumers with no materialized result stay pending. They cannot
+ -- inherit a PASS or a fabricated rejection from the prior material.
+ IF EXISTS(SELECT 1 FROM unnest(reachable) u(step) WHERE NOT EXISTS(
+  SELECT 1 FROM public.lf_operation_steps os WHERE os.operation_code=e.operation_code AND os.step_id=u.step))
+ OR steps IS NULL OR steps[1]<>root_step OR jsonb_typeof(proofs) IS DISTINCT FROM 'object'
  OR (SELECT count(*) FROM jsonb_object_keys(proofs))<>cardinality(steps) THEN
   RETURN jsonb_build_object('state','BLOCKED','failures',jsonb_build_array('EXACT_CLOSURE_PROOF_REQUIRED'));
  END IF;
@@ -65,7 +73,7 @@ BEGIN
  END LOOP;
  offer:=public.lf_d07_recorded_step_recovery_v1(eid,root_step,proofs->>root_step);
  IF offer#>>'{order,state}' IS DISTINCT FROM 'OFFERED' THEN RAISE EXCEPTION 'SUCCESSION_D07_OFFER_NOT_ATTESTED:%',offer; END IF;
- RETURN jsonb_build_object('state','OFFERED','steps',to_jsonb(steps),'offer',offer,'effect_authority',false);
+ RETURN jsonb_build_object('state','OFFERED','steps',to_jsonb(steps),'pending_successors',to_jsonb(pending),'offer',offer,'effect_authority',false);
 END $f$;
 
 -- Escalation disposition is demonstrated only after an authenticated exact claim
@@ -104,6 +112,14 @@ DECLARE eid constant text:='ZZT-A3'; wf constant text:='fixture/repo/.github/wor
 BEGIN
  UPDATE plataforma.config_global SET config_value='3' WHERE scope='NUCLEO' AND config_key='D07_REPAIR_MAX_ATTEMPTS' AND value_status='REAL' AND value_type='INTEGER';
  UPDATE private.lf_harness_deadline_policy_v1 SET max_idle=interval '10 minutes' WHERE policy_code='HARNESS_DEFAULT';
+ -- Model recorded producers (50/60) and not-yet-executed consumers (70/80).
+ -- The extra steps are declared only in this rollback fixture before the pin.
+ INSERT INTO public.lf_operation_steps(operation_code,step_order,step_id,evidence_required,source_path,execution_order)
+ VALUES('P4_FIXTURE',3,'semantic','PG17 pending consumer','fixture/a1',3),
+       ('P4_FIXTURE',4,'deliver','PG17 pending consumer','fixture/a1',4);
+ INSERT INTO public.lf_operation_step_judge_bindings(operation_code,step_order,step_id,judge_code,clean_result_value,blocked_result_value,return_result_value)
+ SELECT operation_code,step_order,step_id,'A1_JUDGE','STEP_CLEAN_PASS','BLOCKED','RETURN_TO_ROUTER'
+ FROM public.lf_operation_steps WHERE operation_code='P4_FIXTURE' AND step_id IN ('semantic','deliver');
  PERFORM pg_temp.a3_record('stage','{"value":"obsolete"}',true);
  PERFORM pg_temp.a3_record('local','{"value":"dependent-obsolete"}',true);
  rev:=public.lf_operation_revision_sha256_v1('P4_FIXTURE');
@@ -111,7 +127,9 @@ BEGIN
  SELECT 'P4_FIXTURE',999,rev,x,'COGNITIVE_RESULT','PRELIMINARY','[]','OBSERVED_CONSUMPTION',false,'rollback fixture'
  FROM unnest(ARRAY['stage','local']) x;
  INSERT INTO private.lf_harness_step_edges_v1(operation_code,dependency_version,step_id,input_kind,depends_on_step_id,derivation)
- VALUES('P4_FIXTURE',999,'local','STEP','stage','OBSERVED_CONSUMPTION');
+ VALUES('P4_FIXTURE',999,'local','STEP','stage','OBSERVED_CONSUMPTION'),
+       ('P4_FIXTURE',999,'semantic','STEP','local','INFERRED_SEMANTIC'),
+       ('P4_FIXTURE',999,'deliver','STEP','semantic','INFERRED_SEMANTIC');
  SELECT jsonb_object_agg(step_id,private.lf_sha256_jsonb_v1(to_jsonb(s))) INTO before0
  FROM public.lf_operation_execution_steps s WHERE execution_id=eid;
  r:=pg_temp.succession(eid,'stage',rev,999,999,'{}');
@@ -126,6 +144,9 @@ BEGIN
   ASSERT r->>'decision'='BLOCK' AND r#>>'{recorder_observation,mode}'='SHADOW',r::text;
   p:=p||jsonb_build_object(b,r->>'receipt_sha256');
  END LOOP;
+ r:=pg_temp.succession(eid,'stage',rev,999,999,p||'{"semantic":"fabricated"}');
+ ASSERT r->>'state'='BLOCKED' AND r->'failures' ? 'EXACT_CLOSURE_PROOF_REQUIRED',r::text;
+ ASSERT before0=(SELECT jsonb_object_agg(step_id,private.lf_sha256_jsonb_v1(to_jsonb(s))) FROM public.lf_operation_execution_steps s WHERE execution_id=eid);
  r:=pg_temp.succession(eid,'stage',rev,999,999,p||'{"local":"wrong"}');
  ASSERT r->>'state'='BLOCKED' AND r->'failures' ? 'local:D06_EXACT_REJECTION_REQUIRED',r::text;
  ASSERT before0=(SELECT jsonb_object_agg(step_id,private.lf_sha256_jsonb_v1(to_jsonb(s))) FROM public.lf_operation_execution_steps s WHERE execution_id=eid);
@@ -134,7 +155,8 @@ BEGIN
  ASSERT r->'failures' ? 'local:NO_EFFECT_CLASS_REQUIRED',r::text;
  UPDATE private.lf_harness_step_class_v1 SET effect_class='COGNITIVE_RESULT' WHERE operation_code='P4_FIXTURE' AND classification_version=999 AND step_id='local';
  r:=pg_temp.succession(eid,'stage',rev,999,999,p);
- ASSERT r->>'state'='OFFERED',r::text;
+ ASSERT r->>'state'='OFFERED' AND r->'steps'='["stage","local"]'::jsonb
+   AND r->'pending_successors'='["semantic","deliver"]'::jsonb,r::text;
  ASSERT private.lf_execution_cursor_v1(eid)->>'next_step'='stage';
  -- Expired ordinary dispatch: keep original terminal state. A new D07 claim, not
  -- just an offer, is what establishes recovery evidence.
@@ -159,9 +181,11 @@ BEGIN
  ASSERT c->>'outcome'='CLAIMED' AND c#>>'{repair_order,budget,attempts_used}'='2',c::text;
  r:=pg_temp.a3_record('local','{"value":"dependent-corrected"}',true);
  ASSERT r#>>'{d07_step_recovery,order,state}'='STEP_REVALIDATED',r::text;
+ ASSERT private.lf_execution_cursor_v1(eid)->>'next_step'='semantic';
+ ASSERT NOT EXISTS(SELECT 1 FROM public.lf_operation_execution_steps WHERE execution_id=eid AND step_id IN ('semantic','deliver'));
  ASSERT NOT EXISTS(SELECT 1 FROM public.lf_operation_execution_steps s WHERE execution_id=eid AND
    (s.evidence_payload#>>'{attempt_history,0,details,predecessor_sha256}' IS DISTINCT FROM before0->>s.step_id OR
     private.lf_sha256_jsonb_v1(s.evidence_payload#>'{attempt_history,0,details,predecessor}') IS DISTINCT FROM before0->>s.step_id));
  ASSERT NOT EXISTS(SELECT 1 FROM private.lf_execution_transition_receipts_v1 x WHERE execution_id=eid AND x.receipt_sha256<>private.lf_sha256_jsonb_v1(x.decision_material));
 END $test$;
-SELECT 'D07_EVIDENCE_SUCCESSION_PG17 PASS same_execution=true descendant_revalidated=true history_preserved=true escalation_fixture=true rollback=true';
+SELECT 'D07_EVIDENCE_SUCCESSION_PG17 PASS same_execution=true descendant_revalidated=true pending_successors_preserved=true history_preserved=true escalation_fixture=true rollback=true';
