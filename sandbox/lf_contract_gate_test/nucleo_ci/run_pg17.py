@@ -1269,6 +1269,11 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
         agent_migration = next((p for p in replay if p.name.endswith("_lf_harness_agent_component_v1.sql")), None)
         if any(path.endswith(("_lf_d07_ekb_order_v1.sql", "/d07_ekb_pg17.sql")) for path in relevant):
             additional_learning += (current07,)
+        if any(path.endswith("/d07_return_pg17.py") for path in relevant):
+            # R09 exercises the installed caller in a disposable PG17 clone.
+            race_packet, = MIG.glob("*_lf_d07_required_skill_ekb_v1.sql")
+            if race_packet not in additional_learning:
+                additional_learning += (race_packet,)
         terminal_claim = next((p for p in replay if p.name.endswith("_lf_harness_dispatch_terminal_reconciliation_v1.sql")), None)
         exact_claim = next((p for p in replay if p.name.endswith("_lf_d07_dispatch_claim_exact_v1.sql")), None)
         recorded_step = next((p for p in replay if p.name.endswith("_lf_d07_recorded_step_recovery_v1.sql")), None)
