@@ -1094,7 +1094,7 @@ def qualify_preventive_dispatch_races(container, source):
         psql(container, before + sep + candidate + "\nCOMMIT;", database=db)
         # Only fixture rows: reserve one unmarked row for the judge/claim race;
         # prevent unrelated live D07 order from becoming a generic test claim.
-        q("UPDATE private.lf_harness_dispatch_v1 SET created_at=now() WHERE execution_id='drift';"
+        q("UPDATE private.lf_harness_dispatch_v1 SET created_at=now(),lane='FIXTURE_HOLD' WHERE execution_id='drift';"
           "UPDATE public.lf_operation_execution SET updated_at=now() WHERE execution_id='drift';"
           "SELECT private.lf_harness_deadline_judge_v1();"
           "UPDATE private.lf_harness_dispatch_v1 SET status='CLAIMED',claimed_by='owner-liveorder' WHERE execution_id='liveorder';")
@@ -1108,6 +1108,7 @@ def qualify_preventive_dispatch_races(container, source):
             p = start_hold(claim("GPT_NATIVE", "owner-fresh1"))
             try:
                 second = parse_claim(q(claim("GPT_NATIVE", "owner-fresh1")).stdout)
+                print("PREVENTIVE_RACE_SECOND " + str((second.get("outcome"), second.get("execution_id"))), flush=True)
                 other = parse_claim(q(claim("CLAUDE_NATIVE", "owner-fresh2")).stdout)
                 require("same_claim", second.get("outcome") == "EMPTY", "DOUBLE_CLAIM",
                         "Keep the execution and dispatch locks until the original claim commits.")
@@ -1115,6 +1116,7 @@ def qualify_preventive_dispatch_races(container, source):
                         "Skip locked work and preserve independent lane progress.")
             finally:
                 first = parse_claim(finish_hold(p))
+            print("PREVENTIVE_RACE_FIRST " + str((first.get("outcome"), first.get("execution_id"))), flush=True)
             require("same_claim", first.get("execution_id") == "fresh1" and
                     result("SELECT count(*) FROM private.lf_harness_execution_escalation_v1 "
                            "WHERE execution_id='fresh1' AND resolved_by='owner-fresh1';") == "1",
@@ -1125,7 +1127,7 @@ def qualify_preventive_dispatch_races(container, source):
             parse_claim(q(claim("CLAUDE_NATIVE", "owner-independent")).stdout).get("execution_id") == "independent",
             "ORDINARY_QUEUE_STALLED", "Preserve non-escalated dispatch behavior."))
         def judge_claim(_report):
-            q("UPDATE private.lf_harness_dispatch_v1 SET created_at=now()-interval '130 min' WHERE execution_id='drift';"
+            q("UPDATE private.lf_harness_dispatch_v1 SET created_at=now()-interval '130 min',lane='GPT_NATIVE' WHERE execution_id='drift';"
               "UPDATE public.lf_operation_execution SET updated_at=now()-interval '3h' WHERE execution_id='drift';")
             p = start_hold("SELECT private.lf_harness_deadline_judge_v1();")
             try:
@@ -1136,6 +1138,7 @@ def qualify_preventive_dispatch_races(container, source):
             finally:
                 finish_hold(p)
             final = parse_claim(q(claim("GPT_NATIVE", "owner-drift")).stdout)
+            print("PREVENTIVE_RACE_AFTER_JUDGE " + str((final.get("outcome"), final.get("execution_id"))), flush=True)
             require("judge_claim", final.get("execution_id") == "drift" and
                     result("SELECT count(*) FROM private.lf_harness_execution_escalation_v1 WHERE execution_id='drift';") == "1",
                     "DUPLICATE_OR_LOST_ESCALATION", "After the judge commits, the exact owner can claim one original row.")
