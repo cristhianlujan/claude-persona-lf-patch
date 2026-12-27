@@ -1595,6 +1595,33 @@ class ExitGate(unittest.TestCase):
         self.assertEqual(fresh.durable_call("RESERVE",eval_binding,size=4)["state"],"VERIFIED")
         self.assertEqual(fresh.durable_call("SETTLE",eval_binding,outcome="ISOLATED")["unsettled_reservations"],1)
         self.assertEqual(fresh.durable_call("RECONCILE",eval_binding)["code"],"NATIVE_FLOW_RECONCILIATION_CANONICAL_PROOF_REQUIRED")
+        # Deterministic fixture material, not a new model call or a real profile
+        # approval. Exercise the existing leased recorder and settlement in PG17.
+        answer={"verdict":"PASS","findings":[{"criterion":"Select the required method","verdict":"PASS",
+                   "reason":"SELECT method: fixture contract requires the bounded work unit",
+                   "evidence_ref":"fixture://flow-probe"}]}
+        digest=carrier.sql("SELECT to_jsonb(private.lf_canonical_sha256_v1(:'answer'::jsonb));",alt,"",
+                           answer=json.dumps(answer))
+        ref="github://sandbox/policy-probe/issues/comments/112"
+        evidence={"native_judgment":answer,"native_receipt":{"dispatch_id":eval_binding["dispatch_id"],
+            "lease_fence":eval_binding["lease_fence"],"contract_pin_sha256":eval_binding["contract_pin_sha256"],
+            "dispatch_claim_sha256":eval_binding["dispatch_claim_sha256"],"response_ref":ref,
+            "judgment_sha256":digest,"native_owner_verified":True,"independence_attested":False}}
+        consumed=carrier.sql(r"""BEGIN;
+            SET LOCAL ROLE service_role;
+            SELECT public.lf_harness_record_step_leased_v1(:'eid',:'cursor',:'ref',:'evidence'::jsonb,:'eid',
+                'native:flow-probe',:'fence'::bigint) AS result \gset
+            SELECT public.lf_native_sandbox_settle_v1(:'eid',:'did'::bigint,'native:flow-probe',:'fence'::bigint,:'result'::jsonb);
+            COMMIT;""",alt,"discover",ref=ref,evidence=json.dumps(evidence),
+            fence=str(eval_binding["lease_fence"]),did=str(eval_binding["dispatch_id"]))
+        self.assertEqual(consumed["state"],"CONSUMED")
+        eval_reconciled=fresh.reconcile(eval_binding)
+        self.assertEqual(eval_reconciled["canonical_proof_sha256"],consumed["receipt_sha256"])
+        self.assertEqual(eval_reconciled["unsettled_reservations"],0)
+        self.assertEqual(eval_reconciled["exchanges_reserved"],2)
+        self.assertEqual(eval_reconciled["cognitive_requests_reserved"],1)
+        self.assertEqual(eval_reconciled["request_bytes_reserved"],7)
+        self.assertEqual(fresh.durable_call("RECONCILE",eval_binding)["code"],"NATIVE_FLOW_RECONCILIATION_RESERVATION_REQUIRED")
         pooled={**policy,"shared_pool":{"max_roots":3,"max_inflight":1,"max_exchanges":2,
                                          "max_cognitive_requests":2,"max_request_bytes":100}}
         pool_cases=[]
@@ -1623,7 +1650,7 @@ class ExitGate(unittest.TestCase):
         self.assertEqual(exhausted["code"],"NATIVE_FLOW_SHARED_POOL_EXCHANGE_LIMIT")
         print("NATIVE_FLOW_DURABLE_PG17="+json.dumps({
             "profile_task":resumed.snapshot(),"skill_capacity":fresh.snapshot(),
-            "reconciliation":reconciled,"shared_pool":exhausted,
+            "reconciliation":reconciled,"evaluation_reconciliation":eval_reconciled,"shared_pool":exhausted,
             "cross_mandate_refused":True,"replay_refused":True,"lost_db_reconciliation_required":True}))
 
     def verify_external_recovery_pg17(self, carrier, psql, template, root, ci_transition=None):
