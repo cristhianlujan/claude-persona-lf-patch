@@ -1104,7 +1104,7 @@ def qualify_preventive_dispatch_races(container, source):
           'receipts',(SELECT jsonb_agg(to_jsonb(r) ORDER BY seq) FROM private.lf_execution_transition_receipts_v1 r),
           'queue_count',(SELECT count(*) FROM private.lf_harness_dispatch_v1));"""
         snapshot = result(snapshot_sql)
-        def same_claim():
+        def same_claim(_report):
             p = start_hold(claim("GPT_NATIVE", "owner-fresh1"))
             try:
                 second = parse_claim(q(claim("GPT_NATIVE", "owner-fresh1")).stdout)
@@ -1121,10 +1121,10 @@ def qualify_preventive_dispatch_races(container, source):
                     "ORIGINAL_CLAIM_NOT_UNIQUE", "Resolve the exact escalation once.")
         report.run_domain("same_claim", same_claim)
         # Separate independent-domain check also covers the ordinary unmarked path.
-        report.run_domain("other_lane", lambda: require("other_lane",
+        report.run_domain("other_lane", lambda _report: require("other_lane",
             parse_claim(q(claim("CLAUDE_NATIVE", "owner-independent")).stdout).get("execution_id") == "independent",
             "ORDINARY_QUEUE_STALLED", "Preserve non-escalated dispatch behavior."))
-        def judge_claim():
+        def judge_claim(_report):
             q("UPDATE private.lf_harness_dispatch_v1 SET created_at=now()-interval '130 min' WHERE execution_id='drift';"
               "UPDATE public.lf_operation_execution SET updated_at=now()-interval '3h' WHERE execution_id='drift';")
             p = start_hold("SELECT private.lf_harness_deadline_judge_v1();")
@@ -1140,7 +1140,7 @@ def qualify_preventive_dispatch_races(container, source):
                     result("SELECT count(*) FROM private.lf_harness_execution_escalation_v1 WHERE execution_id='drift';") == "1",
                     "DUPLICATE_OR_LOST_ESCALATION", "After the judge commits, the exact owner can claim one original row.")
         report.run_domain("judge_claim", judge_claim)
-        def expiry_claim():
+        def expiry_claim(_report):
             # Force a valid claim to straddle the pre-existing immutable deadline.
             q("UPDATE private.lf_harness_execution_escalation_v1 SET condition=jsonb_set(condition,"
               "'{transport_recovery,deadline}',to_jsonb(clock_timestamp()+interval '5 seconds')) WHERE execution_id='expiry';")
@@ -1177,8 +1177,9 @@ def qualify_preventive_dispatch_races(container, source):
             require("expiry_claim", result("SELECT status FROM private.lf_harness_dispatch_v1 WHERE execution_id='expiry';") == "CLAIMED",
                     "COMMITTED_CLAIM_SUPERSEDED", "Do not supersede a claim already committed.")
         report.run_domain("expiry_claim", expiry_claim)
-        report.run_domain("history", lambda: require("history", result(snapshot_sql) == snapshot,
+        report.run_domain("history", lambda _report: require("history", result(snapshot_sql) == snapshot,
                       "CONCURRENT_HISTORY_CHANGED", "Preserve historical/deprecated rows, receipts and dispatch cardinality."))
+        print("PREVENTIVE_CONCURRENCY_REPORT " + json.dumps(report.result(), sort_keys=True), flush=True)
         report.raise_if_failed()
         print("PREVENTIVE_DISPATCH_CONCURRENCY_PG17 PASS 5/5 domains; two sessions; old expiry lock reproduced", flush=True)
     finally:
