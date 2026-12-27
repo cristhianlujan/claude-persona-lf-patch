@@ -323,5 +323,321 @@
       "qualification": false,
       "p5_blob": "d13992dab9fc55ddabd0350362a128c3da85c52b"
     }
-  ]
+  ],
+  "pase_readback": {
+    "tested_head": "aaa8c370b68bde6a16a36d10b38cd3894f96afc5",
+    "run_id": 52125867525,
+    "job_id": 161181145705,
+    "saly_pg17_run": 52125867316,
+    "conclusion": "SUCCESS",
+    "marker": {
+      "families": 21,
+      "sourcePins": 32,
+      "laneChecks": [
+        {
+          "family": "C01",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C01",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C02",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C02",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C03",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C03",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C04",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C04",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C05",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C05",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C07",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C07",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C08",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C08",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C09",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C09",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C10",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C10",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C11",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C11",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C12",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C12",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C13",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C13",
+          "lane": "HOME",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C14",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C14",
+          "lane": "HOME",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C15",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C15",
+          "lane": "HOME",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C16",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C16",
+          "lane": "HOME",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C17",
+          "lane": "P5",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C17",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C18",
+          "lane": "P5",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C18",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C19",
+          "lane": "P5",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C19",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C20",
+          "lane": "P5",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C20",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C21",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C21",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C22",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C22",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        }
+      ],
+      "provider_consumption": 0,
+      "qualification_receipts": 0,
+      "fixture_only": true,
+      "production_write": false,
+      "effect_authority": false
+    },
+    "r09_rollback": true,
+    "c06_regression": true,
+    "full_family_admission": "BLOCKED",
+    "reason": "No bound shared/provider contracts or actual consumption receipts for remaining 21."
+  }
 }
