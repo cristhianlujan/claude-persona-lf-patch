@@ -1,0 +1,643 @@
+{
+  "schema": "SALY_DESIGN_FAMILY_ADMISSION_PREFLIGHT_V1",
+  "base_sha": "8ebcba58e2f1eb89e89ca947303c3d07227af447",
+  "scope": "SANDBOX_ONLY",
+  "families": [
+    {
+      "id": "C01",
+      "name": "Fuentes e identidad",
+      "classification": "R",
+      "p5_ref": "scripts/saly_p5_official_sources_v1.py#validate_snapshot,palette,official_identity",
+      "home_ref": "token_map",
+      "acceptance": "Fuente, versión, aprobación; no promover candidato",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "64034ecb4449caed2b75907553e9377b5c54c199",
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C02",
+      "name": "Investigación del usuario y contexto",
+      "classification": "E",
+      "p5_ref": "scripts/saly_creative_situations_v1.py#accept_situation",
+      "home_ref": "screen_definition",
+      "acceptance": "Necesidad y fuentes; contexto operativo ≠ comercial",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "def7fb5adfa4ea46c523bf91c30ab1f0205deb07",
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C03",
+      "name": "Exploración de alternativas",
+      "classification": "E",
+      "p5_ref": "scripts/saly_creative_blueprint_handoff_v1.py#request_art_exploration,accept_art_exploration",
+      "home_ref": "visual_direction",
+      "acceptance": "Alternativas realmente distintas y con justificación",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "f623dd77bab5f0557e77a0df5fae202516d2d38c",
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C04",
+      "name": "Comparación y selección",
+      "classification": "E",
+      "p5_ref": "scripts/saly_creative_blueprint_handoff_v1.py#accept_art_selection",
+      "home_ref": "visual_direction",
+      "acceptance": "Decisión justificada; conservar descartes",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "f623dd77bab5f0557e77a0df5fae202516d2d38c",
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C05",
+      "name": "Color",
+      "classification": "R",
+      "p5_ref": "scripts/saly_p5_official_sources_v1.py#palette",
+      "home_ref": "token_map",
+      "acceptance": "Roles y aprobación de fuente; uso por canal",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "64034ecb4449caed2b75907553e9377b5c54c199",
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C07",
+      "name": "Tipografía y medición",
+      "classification": "E",
+      "p5_ref": "scripts/saly_p5_chat_delivery_v1.py#font,prever_distribucion",
+      "home_ref": "spacing_typography",
+      "acceptance": "Medición verificable; unidades y escala específicas",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "ab8ec9d6fcc99d84cb822cbde27edf696705e856",
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C08",
+      "name": "Composición espacial",
+      "classification": "E",
+      "p5_ref": "scripts/saly_p5_chat_delivery_v1.py#medidas_distribucion,validar_analisis",
+      "home_ref": "layout_grid",
+      "acceptance": "Geometría y relaciones; lienzo ≠ viewport",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "ab8ec9d6fcc99d84cb822cbde27edf696705e856",
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C09",
+      "name": "Jerarquía y recorrido",
+      "classification": "E",
+      "p5_ref": "scripts/saly_p5_chat_delivery_v1.py#validar_recorrido",
+      "home_ref": "visual_hierarchy",
+      "acceptance": "Prioridad verificable; CTA ≠ acción operativa",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "ab8ec9d6fcc99d84cb822cbde27edf696705e856",
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C10",
+      "name": "Percepción y lectura en frío",
+      "classification": "E",
+      "p5_ref": "scripts/saly_p5_cold_read_v1.py#accept_cold_read",
+      "home_ref": "visual_direction",
+      "acceptance": "Observación real separada de intención",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "b1911ba7721914b573a2a72eee4c58c017b6097d",
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C11",
+      "name": "Redundancia visual",
+      "classification": "E",
+      "p5_ref": "scripts/saly_language_review_v1.py#duplicate_findings",
+      "home_ref": "visual_direction",
+      "acceptance": "Detección fundada; no borrar acciones necesarias",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "8bed360e928ecb8042446e8a67591c46311a5fbc",
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C12",
+      "name": "Comparación con entregas anteriores",
+      "classification": "E",
+      "p5_ref": "scripts/saly_p5_layout_v1.py#check_history,same_layout",
+      "home_ref": null,
+      "acceptance": "Comparación con evidencia anterior y pin; Home sin método acreditado",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "99ec5bbfc178e6ea387d6f9018724b37e1c79df0"
+    },
+    {
+      "id": "C13",
+      "name": "Estrategia publicitaria y conversión",
+      "classification": "S_P5",
+      "p5_ref": "scripts/saly_creative_blueprint_handoff_v1.py#validate_ad_composition",
+      "home_ref": null,
+      "acceptance": "Solo estrategia comercial P5; sin autoridad Home",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "OUT_OF_SCOPE",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "f623dd77bab5f0557e77a0df5fae202516d2d38c"
+    },
+    {
+      "id": "C14",
+      "name": "Copywriting y narrativa comercial",
+      "classification": "S_P5",
+      "p5_ref": "scripts/saly_copywriter_v1.py#accept_copy",
+      "home_ref": null,
+      "acceptance": "Afirmaciones autorizadas; no cambiar etiquetas operativas",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "OUT_OF_SCOPE",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "88c557b5e83145ddee9253fb1f1d2ed6eabf4993"
+    },
+    {
+      "id": "C15",
+      "name": "Fotografía y dirección artística",
+      "classification": "S_P5",
+      "p5_ref": "scripts/saly_creative_blueprint_handoff_v1.py#request_art_exploration",
+      "home_ref": null,
+      "acceptance": "Escena y derechos; no alterar reglas de negocio",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "OUT_OF_SCOPE",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "f623dd77bab5f0557e77a0df5fae202516d2d38c"
+    },
+    {
+      "id": "C16",
+      "name": "Composición publicitaria y firma",
+      "classification": "S_P5",
+      "p5_ref": "scripts/saly_p5_chat_delivery_v1.py#estudio_logo",
+      "home_ref": null,
+      "acceptance": "Firma y soporte del logo; no redefinir UI",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "OUT_OF_SCOPE",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "ab8ec9d6fcc99d84cb822cbde27edf696705e856"
+    },
+    {
+      "id": "C17",
+      "name": "Arquitectura de información",
+      "classification": "S_HOME",
+      "p5_ref": null,
+      "home_ref": "screen_definition",
+      "acceptance": "Navegación por tarea y permiso; no campaña",
+      "p5_admission": "OUT_OF_SCOPE",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C18",
+      "name": "Componentes y estados",
+      "classification": "S_HOME",
+      "p5_ref": null,
+      "home_ref": "component_tree",
+      "acceptance": "Componentes, variantes y estados; no anuncios",
+      "p5_admission": "OUT_OF_SCOPE",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C19",
+      "name": "Interacción y accesibilidad",
+      "classification": "S_HOME",
+      "p5_ref": null,
+      "home_ref": "state_map",
+      "acceptance": "Permisos, estados y accesibilidad; sin decisión comercial",
+      "p5_admission": "OUT_OF_SCOPE",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C20",
+      "name": "Adaptación responsive",
+      "classification": "S_HOME",
+      "p5_ref": null,
+      "home_ref": "layout_grid",
+      "acceptance": "Reflow y densidad; no redimensionar anuncios por defecto",
+      "p5_admission": "OUT_OF_SCOPE",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "home_path": "skills/profile_creator/operational_cases/ui_architect/runs/RUN-SALY-HOME-COMPOSITION-INTENT-001-CANDIDATE-20261224.json",
+      "home_blob": "8516c2fe5c25f92b18eab965a67d247d06c093d8"
+    },
+    {
+      "id": "C21",
+      "name": "Validación contractual y evidencia",
+      "classification": "R",
+      "p5_ref": "scripts/saly_creative_blueprint_handoff_v1.py#seal",
+      "home_ref": "runtime_validate",
+      "acceptance": "Evidencia ligada a entrada; juez existente no sustituido",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "f623dd77bab5f0557e77a0df5fae202516d2d38c",
+      "home_path": "profiles/ui_architect/validators/runtime_validate.py",
+      "home_blob": "e115642257e2af016b8bc99eb4ab247dad771390"
+    },
+    {
+      "id": "C22",
+      "name": "Recuperación y continuidad",
+      "classification": "E",
+      "p5_ref": "scripts/saly_p5_executor_v1.py#chat_image_recovery_route,attempt_progress",
+      "home_ref": null,
+      "acceptance": "Recuperación con misma corrida y autoridad D07; Home sin método acreditado",
+      "p5_admission": "PENDING_BOUND_CONTRACT",
+      "home_admission": "PENDING_BOUND_CONTRACT",
+      "registry_code": null,
+      "effect": "READ_ONLY",
+      "qualification": false,
+      "p5_blob": "d13992dab9fc55ddabd0350362a128c3da85c52b"
+    }
+  ],
+  "pase_readback": {
+    "tested_head": "aaa8c370b68bde6a16a36d10b38cd3894f96afc5",
+    "run_id": 52125867525,
+    "job_id": 161181145705,
+    "saly_pg17_run": 52125867316,
+    "conclusion": "SUCCESS",
+    "marker": {
+      "families": 21,
+      "sourcePins": 32,
+      "laneChecks": [
+        {
+          "family": "C01",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C01",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C02",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C02",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C03",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C03",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C04",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C04",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C05",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C05",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C07",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C07",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C08",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C08",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C09",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C09",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C10",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C10",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C11",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C11",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C12",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C12",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C13",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C13",
+          "lane": "HOME",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C14",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C14",
+          "lane": "HOME",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C15",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C15",
+          "lane": "HOME",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C16",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C16",
+          "lane": "HOME",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C17",
+          "lane": "P5",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C17",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C18",
+          "lane": "P5",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C18",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C19",
+          "lane": "P5",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C19",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C20",
+          "lane": "P5",
+          "disposition": "OUT_OF_SCOPE",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C20",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C21",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C21",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        },
+        {
+          "family": "C22",
+          "lane": "P5",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_PARENT_RUN_NOT_ACTIVE"
+        },
+        {
+          "family": "C22",
+          "lane": "HOME",
+          "disposition": "PENDING_BOUND_CONTRACT",
+          "guard": "BLOCKED",
+          "blocking_code": "SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES"
+        }
+      ],
+      "provider_consumption": 0,
+      "qualification_receipts": 0,
+      "fixture_only": true,
+      "production_write": false,
+      "effect_authority": false
+    },
+    "r09_rollback": true,
+    "c06_regression": true,
+    "full_family_admission": "BLOCKED",
+    "reason": "No bound shared/provider contracts or actual consumption receipts for remaining 21."
+  }
+}
