@@ -38,8 +38,10 @@ class ChecklistTest(unittest.TestCase):
                               esperado=v, tolerancia=None, metodo="test", evidencia="test", correccion="test")
                          for k, (v, active) in self.src.items() if not k[0].isdigit()]
         for c in self.criteria:
-            if c["id"].startswith("campaña/"):
+            if c["id"].startswith(("campaña/", "logo/contraste/")):
                 c["esperado"] = c["requisito"]["expected"]
+                c["vista"] = c["requisito"]["vista"]
+                c["modo"] = c["requisito"]["modo"]
         self.plan["narrativa"] = dict(protagonista="Acción solicitada", conflicto="Necesidad", contexto="Imprevisto",
                                        lectura_esperada="Necesidad y acción", lectura_rival="Solo contexto",
                                        funciones={k: k for k in self.plan["capas"]})
@@ -235,6 +237,40 @@ class ChecklistTest(unittest.TestCase):
         self.assertTrue(all(original[key]["esperado"] != rule["esperado"] for key,rule in self.contrasts.items()))
         self.assertEqual(set(original),set(self.contrasts))
 
+    def test_contraste_logo_fuente(self):
+        from copy import deepcopy
+        refs = self.scope["referencias_logo"](self.guides)
+        self.assertGreaterEqual(len(refs), 2)
+        self.assertTrue(all(v["minimo"] == min(v["contrastes"].values()) for v in refs.values()))
+        # Source changes affect the expectation; there is no hard-coded ratio.
+        edited = list(self.guides)
+        edited[1] = edited[1].replace("`tech` #F5F7F7", "`tech` #E0E0E0")
+        self.assertNotEqual(refs, self.scope["referencias_logo"](edited))
+        edited = list(self.guides)
+        edited[1] = edited[1].replace('"fondos": ["white", "tech"]', '"fondos": ["desconocido"]')
+        with self.assertRaisesRegex(ValueError,"Referencia de fondo"):
+            self.scope["referencias_logo"](edited)
+        original = deepcopy(self.criteria)
+        for cid in [c["id"] for c in original if c["id"].startswith("logo/contraste/")]:
+            self.criteria = [c for c in original if c["id"] != cid]
+            with self.assertRaisesRegex(ValueError,"Falta criterio contraste de logo"):
+                self.freeze()
+        self.criteria = original
+        one = next(c for c in self.criteria if c["id"].startswith("logo/contraste/"))
+        one["esperado"] = dict(one["esperado"], minimo=0)
+        with self.assertRaisesRegex(ValueError,"Falta criterio contraste de logo"):
+            self.freeze()
+        # Mask integrity and separate component thresholds using real reference-derived colors.
+        mask = self.scope["raster_logo"](150)
+        bg = Image.new("RGB",mask.size,"white")
+        final = bg.copy(); final.paste(mask,(0,0),mask)
+        measure = self.scope["medir_contraste_logo"]
+        box = [0,0,*mask.size]
+        result = measure(bg,final,mask,box,refs)
+        self.assertTrue(all(e["cumple"] for e in result.values()))
+        blank = measure(bg,bg,mask,box,refs)
+        self.assertTrue(all(not e["cumple"] for e in blank.values()))
+
     def test_delivery(self):
         # Synthetic face only for the portable CI fixture. Production rejects these bytes above.
         with patch.dict(self.scope, font=lambda *a: (ImageFont.load_default(), "fixture")):
@@ -275,6 +311,10 @@ class ChecklistTest(unittest.TestCase):
                     facts[zone] = dict(vista=view, zona=name, observado="Fixture "+zone)
         for name,value in (("distribucion/plano",receipt["distribucion"]),("distribucion/render",receipt["render"])):
             facts[name] = dict(vista="soporte", zona=name, observado=json.dumps(value, sort_keys=True, ensure_ascii=False))
+        for color, observed in receipt["render"]["contraste_logo"].items():
+            zone = "contraste_logo_" + color[1:]
+            facts["soporte:"+zone] = dict(vista="soporte", zona=zone,
+                observado=json.dumps(observed, sort_keys=True, ensure_ascii=False))
         observe, compare = self.scope["observar"], self.scope["comparar"]
         reading = observe(receipt, facts)
         with self.assertRaises(ValueError):
@@ -290,6 +330,8 @@ class ChecklistTest(unittest.TestCase):
             return compare(reading, expected, refs, "Fixture", value, None if value else "Fixture defect", findings)
         def criterion(c):
             zones = spec["evidencia_contraste"].get(c["id"])
+            if c["id"] in spec["evidencia_contraste_logo"]:
+                zones = ["soporte:contraste_logo_" + spec["evidencia_contraste_logo"][c["id"]][1:]]
             return evidence(c["esperado"], zones) if zones else match(c["esperado"], c["vista"])
         results = {c["id"]: criterion(c) for c in spec["criterios"]}
         def vis_match(k):
@@ -303,6 +345,32 @@ class ChecklistTest(unittest.TestCase):
 
         self.assertEqual(check(), "PASS")
         self.assertEqual(check(None), "BLOCK")
+        for cid,color in spec["evidencia_contraste_logo"].items():
+            original = results[cid]
+            results[cid] = match(original["esperado"], "soporte:contraste_logo_"+color[1:])
+            self.assertEqual(check(), "BLOCK")
+            results[cid] = original
+        # Same geometry and complete positive judge statements, but a real low-contrast background.
+        original_photo = self.photo.read_bytes()
+        Image.new("RGB", (1080, 1350), "#CDB58D").save(self.photo)
+        low = self.scope["componer"](version, 1, self.photo, self.file, self.files, close)
+        self.assertTrue(any(not entry["cumple"] for entry in low["render"]["contraste_logo"].values()))
+        from copy import deepcopy
+        low_facts = deepcopy(facts)
+        for key,value in (("distribucion/plano",low["distribucion"]),("distribucion/render",low["render"])):
+            low_facts[key]["observado"] = json.dumps(value, sort_keys=True, ensure_ascii=False)
+        for color,entry in low["render"]["contraste_logo"].items():
+            low_facts["soporte:contraste_logo_"+color[1:]]["observado"] = json.dumps(entry,sort_keys=True,ensure_ascii=False)
+        original_reading = reading
+        reading = observe(low,low_facts)
+        asserted = {c["id"]:criterion(c) for c in spec["criterios"]}
+        asserted_vis = {k:vis_match(k) for k in self.vis}
+        self.assertEqual(self.scope["entrega"](version,1,self.file,asserted,low,asserted_vis,
+                                               self.photo,self.files,close,reading),"BLOCK")
+        self.photo.write_bytes(original_photo)
+        self.assertEqual(self.scope["componer"](version,1,self.photo,self.file,self.files,close),receipt)
+        reading = original_reading
+
         # All newly inherited contrasts need concrete zones and explicit findings.
         for cid, zones in spec["evidencia_contraste"].items():
             saved_row = results[cid]
