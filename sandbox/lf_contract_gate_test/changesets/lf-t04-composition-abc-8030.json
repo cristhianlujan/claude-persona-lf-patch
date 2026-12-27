@@ -18,6 +18,7 @@
     "supabase/tests/lf_c06_transversal_candidate.mjs": "RUNTIME_TESTING",
     "supabase/tests/fixtures/saly_design_family_admission_preflight_v1.json": "RUNTIME_TESTING",
     "supabase/tests/saly_identity_consumer.py": "RUNTIME_TESTING",
-    "supabase/tests/lf_saly_identity_candidate.mjs": "RUNTIME_TESTING"
+    "supabase/tests/lf_saly_identity_candidate.mjs": "RUNTIME_TESTING",
+    "supabase/tests/saly_typography_consumer.py": "RUNTIME_TESTING"
   }
 }
