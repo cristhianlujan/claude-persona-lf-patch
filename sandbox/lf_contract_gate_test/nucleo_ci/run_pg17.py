@@ -1040,6 +1040,151 @@ def hydrate_p3b_transition_replay_dependencies(container):
     print("D06_P3B_PREDECESSOR_REPLAY exact_source=true fixture_only=true", flush=True)
 
 
+def qualify_preventive_dispatch_races(container, source):
+    """Exercise real concurrent PG17 transactions in a disposable, projected DB."""
+    db = "lf_dispatch_race_" + uuid.uuid4().hex
+    common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+    domains = ("same_claim", "judge_claim", "expiry_claim", "other_lane", "history")
+    report = common["ValidationReport"](domains, name="dispatch-continuity-concurrency")
+    def q(sql, check=True):
+        return psql(container, "SET lock_timeout='1s'; SET statement_timeout='8s';\n" + sql,
+                    database=db, check=check)
+    def result(sql):
+        return q(sql).stdout.strip().splitlines()[-1]
+    def claim(lane, owner):
+        return "SELECT public.lf_harness_dispatch_claim_v1('" + lane + "','" + owner + "');"
+    def parse_claim(out):
+        return next((json.loads(line) for line in out.splitlines() if line.startswith("{")), {})
+    def start_hold(sql):
+        proc = subprocess.Popen(["docker", "exec", "-i", container, "psql", "-X", "-U", "postgres",
+                                 "-d", db, "-v", "ON_ERROR_STOP=1", "-qAt"],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            proc.stdin.write("SET application_name='lf_preventive_hold'; BEGIN; "
+                             "SET LOCAL idle_in_transaction_session_timeout='40s'; " + sql +
+                             "\nSELECT 'HOLD_READY';\n")
+            proc.stdin.flush()
+            for _ in range(50):
+                if proc.poll() is not None:
+                    raise RuntimeError("CONCURRENCY_HOLDER_EXITED " + proc.communicate()[1])
+                if result("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() "
+                          "AND application_name='lf_preventive_hold' AND state='idle in transaction' "
+                          "AND query LIKE '%HOLD_READY%');") == "t":
+                    return proc
+                time.sleep(0.1)
+            raise RuntimeError("CONCURRENCY_HOLDER_NOT_READY")
+        except BaseException:
+            if proc.poll() is None:
+                proc.kill()
+            proc.communicate()
+            raise
+    def finish_hold(proc):
+        out, err = proc.communicate("COMMIT;\n", timeout=15)
+        if proc.returncode:
+            raise RuntimeError("CONCURRENCY_HOLDER_FAILED " + err)
+        return out
+    def require(domain, condition, code, action):
+        report.check(domain, condition, code, {"action": action})
+    psql(container, "CREATE DATABASE " + db + ";")
+    try:
+        before, sep, candidate = source.partition("-- CANDIDATE\n")
+        candidate, sep2, _ = candidate.partition("\nSELECT private.lf_harness_deadline_judge_v1();")
+        if not sep or not sep2:
+            raise RuntimeError("DISPATCH_RACE_FIXTURE_BOUNDARY_MISSING")
+        psql(container, before + sep + candidate + "\nCOMMIT;", database=db)
+        # Only fixture rows: reserve one unmarked row for the judge/claim race;
+        # prevent unrelated live D07 order from becoming a generic test claim.
+        q("UPDATE private.lf_harness_dispatch_v1 SET created_at=now() WHERE execution_id='drift';"
+          "UPDATE public.lf_operation_execution SET updated_at=now() WHERE execution_id='drift';"
+          "SELECT private.lf_harness_deadline_judge_v1();"
+          "UPDATE private.lf_harness_dispatch_v1 SET status='CLAIMED',claimed_by='owner-liveorder' WHERE execution_id='liveorder';")
+        snapshot_sql = """SELECT jsonb_build_object(
+          'history',(SELECT jsonb_agg(to_jsonb(x) ORDER BY escalation_id) FROM private.lf_harness_execution_escalation_v1 x WHERE execution_id='history'),
+          'old_queue',(SELECT jsonb_agg(to_jsonb(q) ORDER BY dispatch_id) FROM private.lf_harness_dispatch_v1 q WHERE execution_id IN ('history','deprecated')),
+          'receipts',(SELECT jsonb_agg(to_jsonb(r) ORDER BY seq) FROM private.lf_execution_transition_receipts_v1 r),
+          'queue_count',(SELECT count(*) FROM private.lf_harness_dispatch_v1));"""
+        snapshot = result(snapshot_sql)
+        def same_claim():
+            p = start_hold(claim("GPT_NATIVE", "owner-fresh1"))
+            try:
+                second = parse_claim(q(claim("GPT_NATIVE", "owner-fresh1")).stdout)
+                other = parse_claim(q(claim("CLAUDE_NATIVE", "owner-fresh2")).stdout)
+                require("same_claim", second.get("outcome") == "EMPTY", "DOUBLE_CLAIM",
+                        "Keep the execution and dispatch locks until the original claim commits.")
+                require("other_lane", other.get("execution_id") == "fresh2", "UNRELATED_LANE_STALLED",
+                        "Skip locked work and preserve independent lane progress.")
+            finally:
+                first = parse_claim(finish_hold(p))
+            require("same_claim", first.get("execution_id") == "fresh1" and
+                    result("SELECT count(*) FROM private.lf_harness_execution_escalation_v1 "
+                           "WHERE execution_id='fresh1' AND resolved_by='owner-fresh1';") == "1",
+                    "ORIGINAL_CLAIM_NOT_UNIQUE", "Resolve the exact escalation once.")
+        report.run_domain("same_claim", same_claim)
+        # Separate independent-domain check also covers the ordinary unmarked path.
+        report.run_domain("other_lane", lambda: require("other_lane",
+            parse_claim(q(claim("CLAUDE_NATIVE", "owner-independent")).stdout).get("execution_id") == "independent",
+            "ORDINARY_QUEUE_STALLED", "Preserve non-escalated dispatch behavior."))
+        def judge_claim():
+            q("UPDATE private.lf_harness_dispatch_v1 SET created_at=now()-interval '130 min' WHERE execution_id='drift';"
+              "UPDATE public.lf_operation_execution SET updated_at=now()-interval '3h' WHERE execution_id='drift';")
+            p = start_hold("SELECT private.lf_harness_deadline_judge_v1();")
+            try:
+                contender = parse_claim(q(claim("GPT_NATIVE", "owner-drift")).stdout)
+                second = q("SELECT private.lf_harness_deadline_judge_v1();", check=False)
+                require("judge_claim", contender.get("outcome") == "EMPTY" and second.returncode == 0,
+                        "JUDGE_CLAIM_LOCK_COLLISION", "Neither a claim nor a second deadline tick may wait on a locked execution.")
+            finally:
+                finish_hold(p)
+            final = parse_claim(q(claim("GPT_NATIVE", "owner-drift")).stdout)
+            require("judge_claim", final.get("execution_id") == "drift" and
+                    result("SELECT count(*) FROM private.lf_harness_execution_escalation_v1 WHERE execution_id='drift';") == "1",
+                    "DUPLICATE_OR_LOST_ESCALATION", "After the judge commits, the exact owner can claim one original row.")
+        report.run_domain("judge_claim", judge_claim)
+        def expiry_claim():
+            # Force a valid claim to straddle the pre-existing immutable deadline.
+            q("UPDATE private.lf_harness_execution_escalation_v1 SET condition=jsonb_set(condition,"
+              "'{transport_recovery,deadline}',to_jsonb(clock_timestamp()+interval '5 seconds')) WHERE execution_id='expiry';")
+            p = start_hold(claim("GPT_NATIVE", "owner-expiry"))
+            try:
+                for _ in range(80):
+                    if result("SELECT (condition#>>'{transport_recovery,deadline}')::timestamptz<=clock_timestamp() "
+                              "FROM private.lf_harness_execution_escalation_v1 WHERE execution_id='expiry';") == "t":
+                        break
+                    time.sleep(0.1)
+                else:
+                    raise RuntimeError("FIXTURE_DEADLINE_NOT_ELAPSED")
+                # Exact predecessor UPDATE from the already-qualified draft, only its
+                # timestamp variable replaced by the database clock for this probe.
+                old = """UPDATE private.lf_harness_dispatch_v1 q SET status='SUPERSEDED',closed_at=clock_timestamp()
+ FROM private.lf_harness_execution_escalation_v1 x
+ WHERE x.execution_id=q.execution_id AND x.resolved_at IS NULL AND q.status='QUEUED'
+ AND x.condition#>>'{transport_recovery,dispatch_id}'=q.dispatch_id::text
+ AND x.condition#>>'{transport_recovery,mode}'='EXACT_PINNED_OWNER_CONTINUATION'
+ AND (x.condition#>>'{transport_recovery,deadline}')::timestamptz<=clock_timestamp()
+ AND NOT EXISTS(SELECT 1 FROM private.lf_harness_execution_deprecation_v1 dp WHERE dp.execution_id=q.execution_id);"""
+                blocked = q(old, check=False)
+                require("expiry_claim", blocked.returncode != 0 and "lock timeout" in blocked.stderr,
+                        "OLD_EXPIRY_LOCK_NOT_REPRODUCED", "Reproduce the old whole-tick lock wait before accepting the remedy.")
+                new = q("SELECT private.lf_harness_deadline_judge_v1();", check=False)
+                require("expiry_claim", new.returncode == 0, "EXPIRY_TICK_STALLED",
+                        "Acquire only unlocked execution/dispatch rows and move on to other work.")
+            finally:
+                first = parse_claim(finish_hold(p))
+            require("expiry_claim", first.get("execution_id") == "expiry" and
+                    result("SELECT status FROM private.lf_harness_dispatch_v1 WHERE execution_id='expiry';") == "CLAIMED",
+                    "VALID_CLAIM_LOST_AT_DEADLINE", "Preserve a claim acquired before the fixed deadline.")
+            q("SELECT private.lf_harness_deadline_judge_v1();")
+            require("expiry_claim", result("SELECT status FROM private.lf_harness_dispatch_v1 WHERE execution_id='expiry';") == "CLAIMED",
+                    "COMMITTED_CLAIM_SUPERSEDED", "Do not supersede a claim already committed.")
+        report.run_domain("expiry_claim", expiry_claim)
+        report.run_domain("history", lambda: require("history", result(snapshot_sql) == snapshot,
+                      "CONCURRENT_HISTORY_CHANGED", "Preserve historical/deprecated rows, receipts and dispatch cardinality."))
+        report.raise_if_failed()
+        print("PREVENTIVE_DISPATCH_CONCURRENCY_PG17 PASS 5/5 domains; two sessions; old expiry lock reproduced", flush=True)
+    finally:
+        psql(container, "DROP DATABASE " + db + " WITH (FORCE);")
+
+
 def main(*,admitted_recovery=None, argv=None, live_ci=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
@@ -1094,6 +1239,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
                              {"action": "Restore the original dispatch, authority, deadline or history invariant in this case."})
             print("PREVENTIVE_CONTINUITY_PG17 " + str(sum(x is True for x in rows.values())) + "/" + str(len(expected)) + " baseline=" + str(baseline), flush=True)
             report.raise_if_failed()
+            qualify_preventive_dispatch_races(name, (HERE / "dispatch_continuity_preventive_pg17.sql").read_text(encoding="utf-8"))
         if any(path.endswith("/docx_index.sql") for path in relevant):
             # DOCX: isolated views of the projected columns only. No deployed objects.
             query = (HERE / "docx_index.sql").read_text(encoding="utf-8")
