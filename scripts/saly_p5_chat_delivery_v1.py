@@ -265,6 +265,31 @@ def estudio_logo(plano):
             "medidas": measured, "decisiones": decisions}
 
 
+def contrastes(guias, pedido, plano):
+    src, _, _, _ = fuentes(guias, pedido, plano)
+    rules = {}
+    for ref, (line, active) in src.items():
+        if not active or not re.fullmatch(r"\d+/\d+", ref):
+            continue
+        match = re.match(r"^\*\*Contraste obligatorio \[(\w+)/(\w+);([\w,]+)\]\*\* (.+)$", line)
+        if not match:
+            continue
+        view, mode, zones, rule = match.groups()
+        zones = zones.split(",")
+        need(view in VISTAS and mode == "juicio" and len(set(zones)) == len(zones), "Contraste inválido")
+        narrative = plano.get("narrativa", {})
+        need(all(texto(narrative.get(k)) for k in ("protagonista", "conflicto", "contexto", "lectura_esperada", "lectura_rival"))
+             and isinstance(narrative.get("funciones"), dict)
+             and set(narrative["funciones"]) == set(plano["capas"])
+             and all(map(texto, narrative["funciones"].values())), "Narrativa sin consolidar")
+        bank = [content for _, (content, _) in src.items() if isinstance(content, str)
+                and content.startswith("- `" + plano["situation_id"] + "` (")]
+        need(len(bank) == 1, "Situación sin fuente")
+        rules[ref] = dict(vista=view, modo=mode, zonas=[view+":"+z for z in zones],
+                          esperado=dict(regla=rule, situacion=bank[0], narrativa=narrative))
+    return rules
+
+
 def congelar(guias, pedido, criterios, plano, archivos):
     src, family, weights, rubric = fuentes(guias, pedido, plano)
     estudio_logo(plano)
@@ -292,6 +317,12 @@ def congelar(guias, pedido, criterios, plano, archivos):
         if rule:
             need(any(ref in c["origen"] and (c["vista"], c["modo"]) == rule.groups()
                      for c in resolved), "Falta contraste de fuente " + ref)
+    contrast_requirements = {}
+    for ref, rule in contrastes(guias, pedido, plano).items():
+        matches = [c for c in resolved if c["origen"] == [ref]
+                   and all(c[k] == rule[k] for k in ("vista", "modo", "esperado"))]
+        need(len(matches) == 1, "Falta contraste exacto de fuente " + ref)
+        contrast_requirements[matches[0]["id"]] = rule["zonas"]
     for ref, (rule, active) in src.items():
         if active and ref.startswith("campaña/"):
             need(any(c["origen"] == [ref] and c["esperado"] == rule["expected"]
@@ -302,8 +333,8 @@ def congelar(guias, pedido, criterios, plano, archivos):
     need(required <= keys, "Falta cobertura: " + str(sorted(required - keys)))
     need(all(a["peso"] in weights for a in plano["capas"].values()), "Peso fuera de identidad")
     requirements = json.loads(next(line.split(": ",1)[1] for line in guias[2].splitlines() if line.startswith("Evidencia VIS: ")))
-    need(isinstance(requirements,dict) and set(requirements)<=set(rubric) and all(isinstance(v,list) and v and set(v)<={"distribucion/plano","distribucion/render","pieza"} for v in requirements.values()), "Evidencia VIS inválida")
-    version = json.dumps(dict(evidencia_vis=requirements,pedido=pedido, plano=plano, criterios=resolved, familia=family,
+    need(isinstance(requirements,dict) and set(requirements)<=set(rubric) and all(isinstance(v,list) and v and all(x in {"distribucion/plano","distribucion/render","pieza"} or (isinstance(x,str) and re.fullmatch(r"(?:foto|texto|pieza|soporte):\w+",x)) for x in v) for v in requirements.values()), "Evidencia VIS inválida")
+    version = json.dumps(dict(evidencia_vis=requirements, evidencia_contraste=contrast_requirements, pedido=pedido, plano=plano, criterios=resolved, familia=family,
                               fuentes={k: src[k] for k in keys}, rubrica=rubric,
                               reglas=dict(re.findall(r"^- `(VIS-D[\d.]+)` (.+)$", guias[2], re.M)),
                               guias=[digest(s.encode()) for s in guias]), sort_keys=True)
@@ -388,7 +419,7 @@ def observar(montaje, hechos):
     return json.dumps(dict(link, hechos=hechos), sort_keys=True)
 
 
-def comparar(lectura, esperado, referencias, razon, coincide, brecha):
+def comparar(lectura, esperado, referencias, razon, coincide, brecha, hallazgos=None):
     """Bind a reasoned finding to the original observations. No default verdict."""
     facts = json.loads(lectura)["hechos"]
     need(isinstance(referencias, list) and referencias and all(map(texto, referencias))
@@ -396,9 +427,21 @@ def comparar(lectura, esperado, referencias, razon, coincide, brecha):
          "Referencia inválida")
     need(texto(razon) and (coincide is None or type(coincide) is bool)
          and (brecha is None if coincide is True else texto(brecha)), "Comparación incoherente")
-    return dict(lectura=digest(lectura.encode()), esperado=esperado, referencias=referencias,
+    if hallazgos is not None:
+        need(isinstance(hallazgos, dict) and set(hallazgos) == set(referencias), "Hallazgos incompletos")
+        for h in hallazgos.values():
+            need(isinstance(h, dict) and set(h) == {"razon", "coincide", "brecha"}
+                 and texto(h["razon"]) and (h["coincide"] is None or type(h["coincide"]) is bool)
+                 and (h["brecha"] is None if h["coincide"] is True else texto(h["brecha"])), "Hallazgo inválido")
+        vals = [h["coincide"] for h in hallazgos.values()]
+        derived = False if False in vals else None if None in vals else True
+        need(coincide is derived, "Veredicto contradice hallazgos")
+    row = dict(lectura=digest(lectura.encode()), esperado=esperado, referencias=referencias,
                 observado=[facts[k] for k in referencias], razon=razon, coincide=coincide,
                 brecha=brecha, estado={True: "PASS", False: "DEFECTO", None: "NO VERIFICADO"}[coincide])
+    if hallazgos is not None:
+        row["hallazgos"] = hallazgos
+    return row
 
 
 def entrega(version, intento, ruta, resultados, montaje, juicio, foto, archivos, cerrar, lectura=None):
@@ -425,20 +468,26 @@ def revisar(version, intento, ruta, resultados, montaje, juicio, foto, archivos,
         return "BLOCK"
     hechos = json.loads(lectura)["hechos"]
     support = {"distribucion/plano": check["distribucion"], "distribucion/render": check["render"]}
-    for rule, required_evidence in frozen["evidencia_vis"].items():
-        refs = juicio[rule]["referencias"]
+    bindings = [(juicio[rule], zones) for rule,zones in frozen["evidencia_vis"].items()]
+    bindings += [(resultados[key], zones) for key,zones in frozen.get("evidencia_contraste", {}).items()]
+    for row, required_evidence in bindings:
+        refs = row["referencias"]
         for key in required_evidence:
-            if key == "pieza":
-                need(any(hechos[r]["vista"] == "pieza" for r in refs), "Sin observación visual " + rule)
+            if ":" in key:
+                view, zone = key.split(":", 1)
+                matches = [r for r in refs if hechos[r]["vista"] == view and hechos[r]["zona"] == zone]
+                need(len(matches) == 1 and matches[0] in row.get("hallazgos", {}), "Sin contraste de zona " + key)
+            elif key == "pieza":
+                need(any(hechos[r]["vista"] == "pieza" for r in refs), "Sin observación visual")
             else:
                 expected = {"vista":"soporte", "zona":key, "observado":json.dumps(support[key],sort_keys=True,ensure_ascii=False)}
-                need(key in refs and hechos.get(key) == expected, "Sin evidencia reproducible " + rule + ":" + key)
+                need(key in refs and hechos.get(key) == expected, "Sin evidencia reproducible " + key)
     targets = [(c, resultados[c["id"]], c["obligatorio"]) for c in frozen["criterios"]]
     targets.extend((dict(esperado=frozen["reglas"][k], modo="juicio"), juicio[k], True)
                    for k in frozen["rubrica"])
     for target, row, required in targets:
         replay = comparar(lectura, target["esperado"], row["referencias"], row["razon"],
-                          row["coincide"], row["brecha"])
+                          row["coincide"], row["brecha"], row.get("hallazgos"))
         if replay != row or (required and replay["estado"] != "PASS"):
             return "BLOCK"
         facts = replay["observado"]

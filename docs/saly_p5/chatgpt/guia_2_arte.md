@@ -6,7 +6,7 @@ Lienzo: 1080 × 1350 px, vertical 4:5, para redes sociales.
 
 ## Continuidad del checklist
 
-En cada etapa 6–9 amplía el mismo registro. Traduce la idea elegida en gestos u objetos observables. Vincula cada capa a su función, texto literal o activo, caja y restricciones aplicables. Conserva las fuentes al unificar duplicados. Justifica exclusiones antes de ver la imagen. La identidad procede de la fuente aprobada de SALY. Usa sus valores vigentes y solo archivos tipográficos acreditados. La ausencia de una fuente tipográfica detiene la composición. Cada texto elegido se vuelve vinculante aunque su espacio fuera opcional. Congela sus líneas y reserva en la foto las cajas vacías para el montaje posterior.
+En 6–9 amplía registro: gestos/objetos, capa→función, literal/activo, caja, restricciones. Conserva fuentes al deduplicar; justifica exclusiones antes de imagen. Identidad SALY vigente, tipografías acreditadas o BLOCK. Texto elegido vincula aunque opcional; congela líneas y reserva cajas para montaje.
 
 ## Identidad
 
@@ -222,8 +222,8 @@ Mira el lienzo completo: qué parte ocupan la escena, los textos y el espacio li
 
 **Deja resuelto:** distribución elegida, escena, estilo y luz, cada elemento con `[x, y, ancho, alto]`, tamaño, peso, color y borde, las distancias entre textos, y el orden en que se miran.
 
-**Contraste obligatorio [foto/juicio]** Exige un criterio de foto aislada. El gesto distingue el conflicto del desenlace y responde al titular. Si cabe igual lectura cotidiana sin problema, vuelve a explorar.
+**Contraste obligatorio [foto/juicio;protagonista_visual,lectura_rival]** En foto aislada identifica qué acción o conflicto domina, qué evidencia lo diferencia y qué elemento contextual compite. El gesto distingue conflicto y desenlace y responde al titular. Si domina otra situación, o una lectura rival explica igual lo visible, reexplora. La presencia de todos los objetos no prueba jerarquía.
 
-Conserva campaña y situación. Contrasta cada territorio con el grado expresivo y recurso de la fuente. El titular no suple un gesto ausente.
+Conserva campaña y situación. Contrasta cada territorio con el grado expresivo y recurso de la fuente. El titular no suple un gesto ausente. Contrasta pesos de gesto, contexto, desenlace; foco delimita protagonista, no toda foto. Firma: grupo perceptible, vínculo, vacío circundante y entre grupos. Distancia/alineación/reserva no prueban integración. Compara alternativas sin esquina, simetría ni umbral fijo.
 
 Sigue con la parte 3: `docs/saly_p5/chatgpt/guia_3_imagen.md`.

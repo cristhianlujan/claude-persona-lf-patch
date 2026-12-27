@@ -34,15 +34,25 @@ class ChecklistTest(unittest.TestCase):
         for c in self.criteria:
             if c["id"].startswith("campaña/"):
                 c["esperado"] = c["requisito"]["expected"]
-        self.contrast = next(k for k,(v,_) in self.src.items()
-                             if str(v).startswith("**Contraste obligatorio"))
-        self.criteria[0]["origen"].append(self.contrast)
+        self.plan["narrativa"] = dict(protagonista="Acción solicitada", conflicto="Necesidad", contexto="Imprevisto",
+                                       lectura_esperada="Necesidad y acción", lectura_rival="Solo contexto",
+                                       funciones={k: k for k in self.plan["capas"]})
+        self.bind_contrasts()
         self.files = {400: Path(__file__)}
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.photo = Path(self.tmp.name) / "foto.png"
         self.file = self.photo.with_name("pieza.png")
         Image.new("RGB", (1080, 1350), "white").save(self.photo)
+
+    def bind_contrasts(self):
+        self.criteria = [c for c in self.criteria if not c["id"].startswith("contraste/")]
+        self.contrasts = self.scope["contrastes"](self.guides, "brief", self.plan)
+        for ref, rule in self.contrasts.items():
+            self.criteria.append(dict(id="contraste/"+ref, origen=[ref], etapa=9, vista=rule["vista"],
+                                      modo=rule["modo"], requisito=rule["esperado"]["regla"],
+                                      esperado=rule["esperado"], aplicabilidad="test", tolerancia=None,
+                                      metodo="test", evidencia="test", correccion="test"))
 
     def study(self):
         from copy import deepcopy
@@ -91,6 +101,7 @@ class ChecklistTest(unittest.TestCase):
                              self.scope["fuentes"](self.guides, "Post", self.plan)[0]))
         self.plan["campaign"] = "POSICIONAMIENTO"
         # Each inherited requirement must be separately evidenced, including degree of expression.
+        self.bind_contrasts()
         required = [c for c in self.criteria if c["id"].startswith("campaña/")]
         self.assertGreaterEqual(len(required), 2)
         original = self.criteria
@@ -124,9 +135,29 @@ class ChecklistTest(unittest.TestCase):
             exec(self.bootstrap, self.scope)
 
     def test_missing_visual_contrast(self):
-        self.criteria[0]["origen"].remove(self.contrast)
-        with self.assertRaisesRegex(ValueError, "Falta contraste"):
+        originals = self.criteria
+        for ref in self.contrasts:
+            self.criteria = [c for c in originals if c["id"] != "contraste/"+ref]
+            with self.assertRaisesRegex(ValueError, "Falta contraste"):
+                self.freeze()
+        self.criteria = originals
+        row = next(c for c in originals if c["id"].startswith("contraste/"))
+        row["esperado"] = "Solo presencia"
+        with self.assertRaisesRegex(ValueError, "Falta contraste exacto"):
             self.freeze()
+
+    def test_contrast_transfer(self):
+        original = self.contrasts
+        self.plan["situation_id"] = "SIT-LLAMADA"
+        self.bind_contrasts()
+        self.assertEqual(set(original), set(self.contrasts))
+        for ref, rule in self.contrasts.items():
+            self.assertIn("SIT-LLAMADA", rule["esperado"]["situacion"])
+            self.assertEqual(rule["zonas"], original[ref]["zonas"])
+        del self.plan["narrativa"]["contexto"]
+        with self.assertRaisesRegex(ValueError, "Narrativa sin consolidar"):
+            self.scope["contrastes"](self.guides, "brief", self.plan)
+
 
     def test_logo_alternatives(self):
         from copy import deepcopy
@@ -180,7 +211,9 @@ class ChecklistTest(unittest.TestCase):
         self.assertTrue(active["pedido"])
         self.assertFalse(active["rol/label"])
         self.plan["capas"]["label"] = dict(self.plan["capas"]["headline"], caja=[64, 700, 560, 80])
+        self.plan["narrativa"]["funciones"]["label"] = "label"
         self.study()
+        self.bind_contrasts()
         other = self.freeze()
         self.assertNotEqual(version, other)
         self.assertTrue(next(c for c in json.loads(other)["criterios"] if c["id"] == "rol/label")["obligatorio"])
@@ -189,6 +222,11 @@ class ChecklistTest(unittest.TestCase):
         self.assertNotEqual(receipt["foto"], receipt["archivo"])
         receipt = json.loads(json.dumps(receipt))  # resume from the persisted receipt
         facts = {k: dict(vista=k, zona="centro", observado="Test") for k in ("foto","texto","pieza")}
+        for zones in list(spec["evidencia_contraste"].values()) + list(spec["evidencia_vis"].values()):
+            for zone in zones:
+                if ":" in zone:
+                    view, name = zone.split(":",1)
+                    facts[zone] = dict(vista=view, zona=name, observado="Fixture "+zone)
         for name,value in (("distribucion/plano",receipt["distribucion"]),("distribucion/render",receipt["render"])):
             facts[name] = dict(vista="soporte", zona=name, observado=json.dumps(value, sort_keys=True, ensure_ascii=False))
         observe, compare = self.scope["observar"], self.scope["comparar"]
@@ -199,13 +237,18 @@ class ChecklistTest(unittest.TestCase):
             compare(reading, "Test", ["foto"], "test", True, "contradicción")
         def match(expected, view):
             return compare(reading, expected, [view], "synthetic fixture", True, None)
-        results = {c["id"]: match(c["esperado"], c["vista"]) for c in spec["criterios"]}
-        spatial = ("VIS-D03.01", "VIS-D03.02", "VIS-D03.03", "VIS-D08.02")
+        def evidence(expected, refs, fail=None, missing=None):
+            findings = {r: dict(razon="Fixture "+r, coincide=False if r == fail else None if r == missing else True,
+                                brecha="Fixture defect" if r in (fail, missing) else None) for r in refs}
+            value = False if fail else None if missing else True
+            return compare(reading, expected, refs, "Fixture", value, None if value else "Fixture defect", findings)
+        def criterion(c):
+            zones = spec["evidencia_contraste"].get(c["id"])
+            return evidence(c["esperado"], zones) if zones else match(c["esperado"], c["vista"])
+        results = {c["id"]: criterion(c) for c in spec["criterios"]}
         def vis_match(k):
-            if k in spatial:
-                return compare(reading, spec["reglas"][k], ["pieza", "distribucion/plano", "distribucion/render"],
-                               "fixture de relación espacial", True, None)
-            return match(spec["reglas"][k], "pieza")
+            zones = spec["evidencia_vis"].get(k)
+            return evidence(spec["reglas"][k], zones) if zones else match(spec["reglas"][k], "pieza")
         judge = {key: vis_match(key) for key in self.vis}
 
         def check(snapshot=reading):
@@ -214,6 +257,24 @@ class ChecklistTest(unittest.TestCase):
 
         self.assertEqual(check(), "PASS")
         self.assertEqual(check(None), "BLOCK")
+        # All newly inherited contrasts need concrete zones and explicit findings.
+        for cid, zones in spec["evidencia_contraste"].items():
+            saved_row = results[cid]
+            exp = saved_row["esperado"]
+            results[cid] = compare(reading, exp, zones, "Blanket PASS", True, None)
+            self.assertEqual(check(), "BLOCK")
+            results[cid] = evidence(exp, zones, fail=zones[0])
+            self.assertEqual(check(), "BLOCK")
+            results[cid] = evidence(exp, zones, missing=zones[0])
+            self.assertEqual(check(), "BLOCK")
+            results[cid] = evidence(exp, zones[:-1])
+            self.assertEqual(check(), "BLOCK")
+            results[cid] = saved_row
+            bad = {z: dict(razon="Fixture", coincide=False if z == zones[0] else True,
+                           brecha="Contradiction" if z == zones[0] else None) for z in zones}
+            with self.assertRaisesRegex(ValueError, "contradice"):
+                compare(reading, exp, zones, "Blanket PASS", True, None, bad)
+        self.assertEqual(check(), "PASS")
         previous = judge["VIS-D03.02"]
         judge["VIS-D03.02"] = match(spec["reglas"]["VIS-D03.02"], "pieza")
         self.assertEqual(check(), "BLOCK")
@@ -247,7 +308,7 @@ class ChecklistTest(unittest.TestCase):
         altered = observe(receipt, facts)
         saved = reading
         reading = altered
-        alt = {c["id"]: match(c["esperado"], c["vista"]) for c in spec["criterios"]}
+        alt = {c["id"]: criterion(c) for c in spec["criterios"]}
         vis = {k: vis_match(k) for k in self.vis}
         self.assertEqual(self.scope["entrega"](version, 1, self.file, alt, receipt, vis,
                                                self.photo, self.files, close, altered), "BLOCK")
