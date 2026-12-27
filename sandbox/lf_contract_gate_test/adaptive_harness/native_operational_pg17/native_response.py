@@ -193,7 +193,24 @@ def read_program_recovery_archive(archive,artifact,run,exit_material,predecessor
          and handoff.get("material")==exit_material
          and handoff.get("body_sha256")==hashlib.sha256(body.encode()).hexdigest()
          and hashlib.sha256((canonical(original)+"\n").encode()).hexdigest()==predecessor["receipt_sha256"]
-         and source.get("consumer_mandate_sha256")==producer.get("mandate_sha256")
+         )
+    if predecessor.get("legacy_terminal") is True:
+        # A closed legacy carrier is prior evidence only, never a synthetic
+        # program stage. This narrow origin supports single-archive lineages.
+        need("program_binding" not in proof and "program" not in exit_material
+             and predecessor.get("stage_id") is None
+             and len(program_binding["predecessors"])==1
+             and producer.get("branch")==mandate.get("branch")
+             and producer.get("pr_number")==mandate.get("pr_number")
+             and proof.get("prior_archive_digest") is None
+             and proof["ledger_readback"]["inherited_attempts_used"]==0
+             and proof.get("last_failures")=={}
+             and exit_material.get("next_action")=="RECOVER_CANONICAL_PARENT_CONTRACT"
+             and type(exit_material.get("contracts_consumed")) is int
+             and exit_material["contracts_consumed"]>0
+             and exit_material.get("terminal_response_allowed") is False)
+    else:
+        need(source.get("consumer_mandate_sha256")==producer.get("mandate_sha256")
          and source.get("effect_authority") is False
          and source.get("stage_id")==published.get("stage_id")==predecessor.get("stage_id")
          and all(source.get(k)==published.get(k)==program_binding.get(k)

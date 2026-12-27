@@ -5,6 +5,11 @@
     "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
     "sandbox/lf_contract_gate_test/changesets/lf-d07-sandbox-successor.json": "CHANGESET_MANIFEST",
     "sandbox/lf_contract_gate_test/adaptive_harness/d07_immutable_successor_qualification.md": "RUNTIME_TESTING",
-    "sandbox/lf_contract_gate_test/nucleo_ci/profile_dimensions_step70_pg17.sql": "RUNTIME_TESTING"
+    "sandbox/lf_contract_gate_test/nucleo_ci/profile_dimensions_step70_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/program_continuity.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/native_response.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/runner.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/test_program_continuity.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/t05_1_native_reconciliation_plan.json": "RUNTIME_TESTING"
   }
 }

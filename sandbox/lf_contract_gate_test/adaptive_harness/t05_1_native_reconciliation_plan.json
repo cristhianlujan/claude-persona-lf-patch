@@ -1,0 +1,14 @@
+{
+  "stages": [
+    {
+      "id": "T05_1_TRANSPORT_RECONCILIATION",
+      "depends_on": [],
+      "acceptance": [
+        "Exact terminal legacy receipt recovered, with original mandate and repair budget preserved.",
+        "Same-PR successor admission is unique; no historical approvals or effects are inherited.",
+        "Existing D06/D07 and step 70 rejection regression pass; no business run is closed.",
+        "No Router, publication, production mutation or paid model API invocation."
+      ]
+    }
+  ]
+}

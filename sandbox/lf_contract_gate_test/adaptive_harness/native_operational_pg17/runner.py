@@ -3331,6 +3331,23 @@ def previous_recovery_receipt(receiver,mandate,initial=None,*,tracking_correctio
                 print("LF_NATIVE_TERMINAL_ARCHIVE_GAP="+compact(gap),flush=True)
                 continue
         require(len(found)==1 and type(found[0].get("id")) is int,code)
+        # The authenticated program seed was already read from the exact
+        # predecessor archive. In a same-PR successor it also appears in the
+        # history listing. Do not rebind it as current mandate or double-count.
+        if (initial is not None and initial.get("program_transfer")
+                and str(run["id"])==initial.get("source_run_id")):
+            transfer=initial["program_transfer"]
+            require(transfer.get("target_mandate")==mandate
+                    and transfer.get("predecessor",{}).get("local_mandate")==initial["proof"]["mandate"]
+                    and found[0]["id"]==initial.get("artifact_id")
+                    and found[0].get("digest")==initial.get("archive_digest")
+                    and old==initial.get("source_head_sha")
+                    and run.get("conclusion")=="success"
+                    and selected[0].get("conclusion")=="success",code)
+            print("LF_NATIVE_PROGRAM_PREDECESSOR_RECOGNIZED="+compact({
+                "source_run_id":str(run["id"]),"archive_digest":found[0]["digest"],
+                "attempts_used":initial["proof"]["attempts_used"],"effect_authority":False}),flush=True)
+            continue
         downloaded=subprocess.run(["gh","api",f"{root}/artifacts/{found[0]['id']}/zip"],
             capture_output=True,check=False,timeout=30)
         require(downloaded.returncode==0,"NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:COMMAND_FAILED")
