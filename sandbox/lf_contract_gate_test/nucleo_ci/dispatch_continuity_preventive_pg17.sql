@@ -21,6 +21,12 @@ CREATE FUNCTION private.lf_execution_cursor_v1(x text) RETURNS jsonb LANGUAGE sq
 CREATE FUNCTION public.lf_execution_continuation_decide_v1(x text) RETURNS jsonb LANGUAGE sql STABLE AS $f$ SELECT jsonb_build_object('decision',coalesce(manifest->>'fixture_decision','SAME_EXECUTION'),'code',coalesce(manifest->>'fixture_code','OPERATION_REVISION_CURRENT')) FROM public.lf_operation_execution WHERE execution_id=x $f$;
 CREATE FUNCTION public.lf_harness_recovery_plan_v1(x text) RETURNS jsonb LANGUAGE sql STABLE AS $f$ SELECT jsonb_build_object('status',coalesce(manifest->>'fixture_plan','PLANNED'),'cursor',private.lf_execution_cursor_v1(x)->>'next_step','effect_authority',false) FROM public.lf_operation_execution WHERE execution_id=x $f$;
 CREATE FUNCTION public.lf_execution_stage_context_v1(x text,s text,e text) RETURNS jsonb LANGUAGE sql STABLE AS $f$ SELECT jsonb_build_object('execution_id',x,'step_id',s,'event',e) $f$;
+CREATE OR REPLACE FUNCTION private.lf_sha256_jsonb_v1(p jsonb)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'pg_catalog'
+AS $function$ SELECT encode(sha256(convert_to(p::text,'UTF8')),'hex') $function$;
 CREATE OR REPLACE FUNCTION private.lf_d07_ci_latest_v1(p_execution_id text, p_step_id text)
  RETURNS jsonb
  LANGUAGE sql
@@ -68,12 +74,6 @@ AS $function$
  FROM private.lf_execution_pin_current_v1(p_execution_id,'OWNER_LANE') p
 $function$;
 
-CREATE OR REPLACE FUNCTION private.lf_sha256_jsonb_v1(p jsonb)
- RETURNS text
- LANGUAGE sql
- IMMUTABLE
- SET search_path TO 'pg_catalog'
-AS $function$ SELECT encode(sha256(convert_to(p::text,'UTF8')),'hex') $function$;
 CREATE OR REPLACE FUNCTION private.lf_execution_lane_v1(p_execution_id text)
  RETURNS text
  LANGUAGE sql
