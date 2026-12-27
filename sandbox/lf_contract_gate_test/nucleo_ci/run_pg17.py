@@ -1071,6 +1071,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
         if any(path.endswith("/dispatch_continuity_preventive_pg17.sql") for path in relevant):
+            import json
             # Isolated source-only candidate. No production credentials or writes.
             output = psql(name, (HERE / "dispatch_continuity_preventive_pg17.sql").read_text(encoding="utf-8")).stdout
             baseline = [line for line in output.splitlines() if line.startswith("BASELINE_BUG=")]
