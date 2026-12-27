@@ -26,13 +26,15 @@ class ChecklistTest(unittest.TestCase):
             role: dict(texto="Test", lineas=["Test"], peso=400, px=30, color="#081631",
                        borde="left", caja=[64, 110 + 130*i, 560, 80], espacio=4, tratamiento="OUTLINE")
             for i, role in enumerate(("headline", "cta", "helper"))})
-        self.plan.update(situation_id="SIT-GAS", campaign="POSICIONAMIENTO", foco=[650,400,360,620])
+        self.plan.update(situation_id="SIT-GAS", campaign="POSICIONAMIENTO", foco=[650,400,360,620], escena_caja=[0,0,1080,1350])
         config = json.loads(next(l.split(": ",1)[1] for l in self.guides[0].splitlines()
                                  if l.startswith("Marco de diseño: ")))
         self.dimensions = config["dimensiones"]
         self.plan["marco"] = {k:dict(valor="Fixture "+k,fuente="pedido",estado="supuesto")
                               for k in config["campos"]}
         self.plan["marco"]["seguridad"] = dict(fuente="pedido",justificacion="Fixture sin máscara",exclusiones=[])
+        self.history_source=(root/"sandbox_runs/saly_v04_final/saly_p5_layout_history_v1.json").read_text()
+        self.plan["historial_distribucion"]=self.scope["historial_layout"](self.history_source,"0"*40)
         self.study()
         self.src, _, _, self.vis = self.scope["fuentes"](self.guides, "brief", self.plan)
         self.criteria = [dict(id=k, origen=[k], etapa=9, vista="foto", modo="juicio", requisito=v, aplicabilidad="test",
@@ -131,14 +133,15 @@ class ChecklistTest(unittest.TestCase):
             if n==8:
                 output["options"]=self.plan["distribuciones"]["opciones"]
                 self.plan["analisis_opciones"]={o["name"]:self.analysis_fixture(o["boxes"],self.scope["medidas_distribucion"](o["boxes"])) for o in output["options"]}
-                aporte={"distribuciones":self.plan["distribuciones"],"analisis_opciones":self.plan["analisis_opciones"]}
+                self.plan["preflight_distribucion"]=self.scope["diagnostico_distribucion"](self.guides,self.plan,output["options"])
+                aporte={k:self.plan[k] for k in ("distribuciones","analisis_opciones","historial_distribucion","preflight_distribucion")}
             if n==9:
                 output["layers"]=self.plan["capas"]
                 self.plan["analisis_visible"]=self.analysis_fixture(self.plan["prevision"]["boxes"],self.plan["prevision"]["medidas"])
                 study=self.plan["distribuciones"]
                 reasons={k:"Fixture mide "+str(v["valor"]) for k,v in study["decisiones"].items()}
                 output["layout_choice"]={"chosen":study["elegida"],"reason":reasons.pop(study["elegida"]),"discarded":reasons}
-                aporte={k:v for k,v in self.plan.items() if k not in ("copy_aprobado","territorio_elegido","distribuciones","marco","analisis_opciones","situation_id","brief")}
+                aporte={k:v for k,v in self.plan.items() if k not in ("copy_aprobado","territorio_elegido","distribuciones","marco","analisis_opciones","historial_distribucion","preflight_distribucion","situation_id","brief")}
             if n==10:
                 output["seen_order"]=["headline","cta","logo"]
             if n==11:
@@ -167,7 +170,7 @@ class ChecklistTest(unittest.TestCase):
             if "sin acreditar" not in str(e):
                 raise
             self.plan["prevision"]={"boxes":{k:v["caja"] for k,v in self.plan["capas"].items()}}
-            self.plan["prevision"]["boxes"].update(logo=[*self.plan["logo"],round(self.plan["logo"][2]*430/686)],focus=self.plan["foco"])
+            self.plan["prevision"]["boxes"].update(logo=[*self.plan["logo"],round(self.plan["logo"][2]*430/686)],focus=self.plan["foco"],scene=self.plan["escena_caja"])
             self.plan["prevision"]["medidas"]=self.scope["medidas_distribucion"](self.plan["prevision"]["boxes"])
         # Admission of source requirements occurs before the trace; independently test those guards.
         try:
@@ -181,7 +184,7 @@ class ChecklistTest(unittest.TestCase):
     def test_etapas_fail_closed(self):
         from copy import deepcopy
         self.plan["prevision"]={"boxes":{k:v["caja"] for k,v in self.plan["capas"].items()}}
-        self.plan["prevision"]["boxes"].update(logo=[*self.plan["logo"],round(self.plan["logo"][2]*430/686)],focus=self.plan["foco"])
+        self.plan["prevision"]["boxes"].update(logo=[*self.plan["logo"],round(self.plan["logo"][2]*430/686)],focus=self.plan["foco"],scene=self.plan["escena_caja"])
         self.plan["prevision"]["medidas"]=self.scope["medidas_distribucion"](self.plan["prevision"]["boxes"])
         trace=self.recorrido_fixture()
         cat=self.scope["catalogo_etapas"](self.guides)
@@ -396,6 +399,54 @@ class ChecklistTest(unittest.TestCase):
         self.plan["logo"] = [700,700,145]
         with self.assertRaisesRegex(ValueError, "Distribución no coincide"):
             study(self.plan)
+
+    def test_spatial_recovery_source_and_multiple_defects(self):
+        from copy import deepcopy
+        plan=self.plan
+        diagnose=self.scope["diagnostico_distribucion"]
+        options=deepcopy(plan["distribuciones"]["opciones"])
+        good=diagnose(self.guides,plan,options)
+        self.assertEqual(good["status"],"PASS",good)
+        bad=deepcopy(options)
+        bad[0]["boxes"]["headline"][1]=0
+        bad[1]["boxes"]=deepcopy(bad[2]["boxes"])
+        report=diagnose(self.guides,plan,bad)
+        self.assertEqual(report["status"],"BLOCK")
+        self.assertTrue(any(x.startswith("LAYOUT_TOO_CLOSE_TO_THE_EDGE") for x in report["failures"]))
+        self.assertTrue(any(x.startswith("LAYOUT_OPTIONS_ALIKE") for x in report["failures"]))
+        self.assertEqual(len(report["options"]),len(options))
+        self.assertTrue(report["pairs"])
+        self.assertIn(2,report["viable_indices"])
+        self.assertEqual(diagnose(self.guides,plan,options),good)
+        altered=deepcopy(plan)
+        history=json.loads(self.history_source)
+        history["pieces"]=[]
+        altered["historial_distribucion"]=self.scope["historial_layout"](json.dumps(history),"0"*40)
+        with self.assertRaisesRegex(ValueError,"Histórico no coincide"):
+            diagnose(self.guides,altered,options)
+
+    def test_partial_scene_geometry_and_render(self):
+        plan=self.plan
+        scene=[0,100,1080,1250]
+        plan["escena_caja"]=scene
+        plan["fondo_escena"]=dict(rol="white",color="#FFFFFF")
+        plan["distribuciones"]["opciones"][0]["boxes"]["scene"]=scene
+        choice=plan["distribuciones"]["decisiones"]["Opción A"]
+        choice["medidas"]=self.scope["medidas_distribucion"](plan["distribuciones"]["opciones"][0]["boxes"])
+        choice["valor"]=choice["medidas"][choice["medida"]]
+        self.assertEqual(self.scope["estudio_logo"](plan)["elegida"],"Opción A")
+        self.assertEqual(self.scope["fondo_escena_fuente"](self.guides,plan),"#FFFFFF")
+        Image.new("RGB",(1080,1350),"#CCDDFF").save(self.photo)
+        with patch.dict(self.scope, font=lambda *a: (ImageFont.load_default(), "fixture")):
+            version=self.freeze()
+            receipt=self.scope["componer"](version,1,self.photo,self.file,self.files,self.scope["cerrar"])
+            self.assertEqual(receipt["render"]["boxes"]["scene"],scene)
+            with Image.open(self.file) as out:
+                self.assertEqual(out.getpixel((20,20)),(255,255,255))
+                self.assertEqual(out.getpixel((20,500)),(204,221,255))
+        plan["fondo_escena"]["color"]="#FF0000"
+        with self.assertRaisesRegex(ValueError,"Fondo de escena fuera"):
+            self.scope["fondo_escena_fuente"](self.guides,plan)
 
     def test_marco_and_safe_zones(self):
         from copy import deepcopy

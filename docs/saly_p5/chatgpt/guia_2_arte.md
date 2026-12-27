@@ -193,11 +193,13 @@ Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregún
 
 **Cada opción define:** `name`, `born_from`, `gives_up`, `boxes`.
 
-**Últimas piezas, que no se repiten:**
+Referencia historial: {"ruta": "sandbox_runs/saly_v04_final/saly_p5_layout_history_v1.json", "sha256": "83875de6b9248d867c5ce9f8a7bad4c7c56002be3c927353f2dfa11e94530201"}
 
-- Gas, 22/12/2026: foco medio derecha, textos arriba centro, titular en línea ancha, apoyo en borde izquierdo, orden headline > body > cta > focus, grupos de texto: 2, tipo FULL_BLEED
-- Gas, arroz, 22/12/2026: foco medio centro, textos abajo centro, titular en línea ancha, apoyo en borde derecho, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
-- Gas, tallarines, 22/12/2026: foco arriba centro, textos abajo centro, titular en línea ancha, apoyo en borde izquierdo, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
+Resuelve el histórico de la referencia del mismo commit leído, no de ejemplos de la guía. Registra historial_distribucion=historial_layout(contenido,revision), con el JSON íntegro de esa lectura y el SHA del commit; contrasta su huella con la lectura autenticada y la referencia generada. Si diverge, actualiza la fuente/guía por su ruta, no sustituyas ni vacíes el histórico. Mantén las últimas piezas según el límite de la fuente y no declares una pieza no terminada como histórica.
+
+Antes de elegir, identifica en cada territorio gesto/foco, dirección de mirada, área legible y recorrido; explica cómo cada propuesta responde a un atributo distinto del territorio y cómo cambia la jerarquía. No copies coordenadas de otro pedido ni justifiques con sinónimos la misma causa.
+
+Ejecuta diagnostico_distribucion(guias,plano,options) antes de elegir; guarda el informe completo por intento, incluyendo medidas, rasgos, comparaciones históricas, pares y defectos. Un índice viable no equivale a un conjunto viable. Recupera opciones individualmente viables, corrige o sustituye las incompatibles y vuelve a medir todo el conjunto con la misma fuente y los mismos controles. No cambies el histórico, el umbral ni la causa solo para conseguir PASS. No reintentes sin delta causal. Conserva el diagnóstico PASS exacto en preflight_distribucion del aporte de etapa 8; el código lo reproduce.
 
 Distribuciones={elegida,opciones:[{name,born_from,gives_up,boxes}],decisiones:{nombre:{razon,medida,valor,dimensiones,medidas,tradeoff}}}. options idéntico a opciones. scene y focus según estudio original; medidas completas reproducidas; cuatro dimensiones del marco y pérdida concreta por alternativa. Guarda copy_aprobado en 4, territorio_elegido en 7 (SCENE_FIELDS, mismo nombre), layers=capas y escena_visible como campos descriptivos sin motivos. analisis_opciones por opción y analisis_visible para cajas visibles: grupos (roles cubiertos una vez), vacios (mayor caja vacía), dimensiones (del marco). Cada entrada: observado, funcion, rival, estado SUSTENTADO/DEFECTO/NO_VERIFICADO, evidencia [{ruta,valor}] exacta de medidas/cajas/marco. Firma agrupada: relación medida con ancla; firma sola: función del marco evidenciada. Elegida sin sustento: reexplora. Descartadas pueden fallar. Contrasta exclusiones, reserva/visible y fondo por componente de logo.
 
@@ -238,6 +240,6 @@ Contrato de etapa: ART_BLUEPRINT
 
 **Contraste obligatorio [foto/juicio;aporte_foto,desenlace]** El gesto u objeto visible aporta la información adoptada por la exploración, y el indicio de salida previsto se distingue del conflicto sin inventar beneficios. El criterio se deriva de los elementos elegidos, no de objetos predefinidos.
 
-Antes de aprobar el plano, registra prevision=prever_distribucion(plano,archivos,familia) y revisa grupos, espacios y firma con cajas visibles exactas. Conserva campaña/situación; titular no suple gesto. Foco delimita protagonista, no toda foto. Distancia/alineación/reserva no prueban grupo ni integración.
+Conserva escena_caja y foco del estudio elegido, también si la foto ocupa una parte del lienzo. Si escena_caja es parcial, define fondo_escena={rol,color} con un rol de fondo admitido por identidad y vincula esa superficie a la revisión; no sustituyas la familia al montar. En esta guía de foto publicitaria no se admite escena nula. Los textos que queden fuera de escena deben conservar continuidad óptica, no convertirse en franjas. Antes de aprobar el plano, registra prevision=prever_distribucion(plano,archivos,familia) y revisa grupos, espacios y firma con cajas visibles exactas. Conserva campaña/situación; titular no suple gesto. Foco delimita protagonista, no toda foto. Distancia/alineación/reserva no prueban grupo ni integración.
 
 Sigue con la parte 3: `docs/saly_p5/chatgpt/guia_3_imagen.md`.
