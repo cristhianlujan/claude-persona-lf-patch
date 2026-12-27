@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-transversal-business-fact-binding",
+  "paths": {
+    "sandbox/lf_contract_gate_test/nucleo_ci/business_fact_binding_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/adaptive_harness/business_fact_binding_qualification.md": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-transversal-business-fact-binding.json": "CHANGESET_MANIFEST"
+  }
+}
