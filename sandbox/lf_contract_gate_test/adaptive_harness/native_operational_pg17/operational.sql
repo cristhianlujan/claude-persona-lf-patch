@@ -329,7 +329,7 @@ END $fn$;
 CREATE FUNCTION public.lf_native_sandbox_claim_v1(p_execution_id text,p_dispatch_id bigint,p_offer_sha256 text,p_owner text,p_claim_ref text,p_ttl integer)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $fn$
 DECLARE e public.lf_operation_execution%ROWTYPE; d private.lf_harness_dispatch_v1; o jsonb;b jsonb;l jsonb;c jsonb;j jsonb;v jsonb;
- cfg jsonb; ct jsonb; claim jsonb; body jsonb; h text; chk jsonb; st text; child_proof private.lf_execution_pins_v1; x record; child_proofs jsonb:='[]'::jsonb; refs jsonb:='[]'::jsonb;
+ cfg jsonb; ct jsonb; claim jsonb; body jsonb; h text; chk jsonb; st text; child_proof private.lf_execution_pins_v1; dep_row record; child_proofs jsonb:='[]'::jsonb; refs jsonb:='[]'::jsonb;
 BEGIN
  SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;
  SELECT * INTO d FROM private.lf_harness_dispatch_v1 WHERE execution_id=p_execution_id AND dispatch_id=p_dispatch_id FOR UPDATE;
@@ -367,16 +367,16 @@ BEGIN
  -- A parent evaluation must receive the bound child's exact receipts,
  -- not only a claim that a child finished.
  IF e.manifest#>>'{native_dynamic_parent,schema_version}'='LF_NATIVE_DYNAMIC_ENVELOPE_V2' THEN
-  FOR x IN SELECT * FROM private.lf_native_sandbox_dynamic_specs_v2(e.execution_id) ORDER BY dependency_key LOOP
-   child_proof:=private.lf_execution_pin_current_v1(e.execution_id,'ARTIFACT','native-child-terminal:'||(x.proposal->>'child_execution_id'));
+  FOR dep_row IN SELECT * FROM private.lf_native_sandbox_dynamic_specs_v2(e.execution_id) ORDER BY dependency_key LOOP
+   child_proof:=private.lf_execution_pin_current_v1(e.execution_id,'ARTIFACT','native-child-terminal:'||(dep_row.proposal->>'child_execution_id'));
    IF child_proof.seq IS NULL OR child_proof.pin_payload IS DISTINCT FROM
-      private.lf_native_sandbox_child_terminal_for_v2(e.execution_id,x.proposal->>'child_execution_id')
+      private.lf_native_sandbox_child_terminal_for_v2(e.execution_id,dep_row.proposal->>'child_execution_id')
       OR child_proof.pin_sha256 IS DISTINCT FROM private.lf_canonical_sha256_v1(child_proof.pin_payload)
    THEN RAISE EXCEPTION 'NATIVE_PARENT_CHILD_TERMINAL_REQUIRED'; END IF;
    child_proofs:=child_proofs||jsonb_build_array(child_proof.pin_payload);
    refs:=refs||jsonb_build_array('pg17://'||e.execution_id||'/receipt/'||child_proof.pin_sha256)
-     ||(SELECT coalesce(jsonb_agg('pg17://'||(child_proof.pin_payload->>'child_execution_id')||'/receipt/'||v),'[]'::jsonb)
-        FROM jsonb_array_elements_text(child_proof.pin_payload->'child_receipt_sha256s') v);
+     ||(SELECT coalesce(jsonb_agg('pg17://'||(child_proof.pin_payload->>'child_execution_id')||'/receipt/'||rr.value),'[]'::jsonb)
+        FROM jsonb_array_elements_text(child_proof.pin_payload->'child_receipt_sha256s') rr(value));
   END LOOP;
   IF jsonb_array_length(child_proofs)>0 THEN
    ct:=ct||jsonb_build_object('task',(ct->'task')||jsonb_build_object('child_terminals',child_proofs,'evidence_refs',(ct#>'{task,evidence_refs}')||refs));
