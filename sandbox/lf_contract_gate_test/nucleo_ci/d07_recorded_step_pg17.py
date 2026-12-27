@@ -223,6 +223,8 @@ def profile_bridge(root, query, setup):
     functions="\n".join(function(sources[0 if i==0 else 1],name) for i,name in enumerate(names))
     family,=mig.glob("*_lf_input_family_inheritance_reference_v1.sql")
     functions+="\n"+function(family.read_text(),"lf_input_family_semantic_transfer_eval_for_run_v1")
+    auto_train,=mig.glob("20261118214500_*.sql")
+    functions+="\n"+function(auto_train.read_text(),"lf_ig_step70_functional_train_auto_v1")
     # Resolve the existing public wrapper from repository history. Reject
     # source drift rather than building a replacement recorder.
     wrappers=[]
@@ -240,6 +242,7 @@ def profile_bridge(root, query, setup):
     fixture=r"""
     -- Same projected receipt ledger used by profile_judge_pg17.sql.
     CREATE TABLE IF NOT EXISTS public.lf_ig_native_chat_receipt_v1(execution_id text,seq int);
+    CREATE TABLE IF NOT EXISTS public.lf_ig_functional_train_evidence_v1(id text);
     INSERT INTO public.lf_operation_registry(operation_code,version,status,source_repo,applies_to_asset_type,lifecycle_state_code)
      VALUES('EJECUCION_PERFIL_LF','v0.1','PRODUCCION_CONTROLADA_READ_ONLY','Supabase/LF_OPERATION_GOVERNANCE','PERFIL','OP_OPERATIONAL');
     INSERT INTO public.lf_operation_steps(operation_code,step_order,step_id,evidence_required,source_path,execution_order)
