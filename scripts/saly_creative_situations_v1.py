@@ -19,6 +19,7 @@ import json
 import re
 import unicodedata
 from pathlib import Path
+from saly_p5_chat_delivery_v1 import _pct, _covered
 
 ROOT = Path(__file__).resolve().parents[1]
 BANK_PATH = "sandbox_runs/saly_v04_final/saly_p5_situation_bank_v1.json"
@@ -537,20 +538,6 @@ def check_text_load(copy, request_text=None):
     total = sum(word_count(t) for t in copy.values())
     _require(total <= WORDS_MAX, f"SIT_TOO_MANY_WORDS:{total}/{WORDS_MAX}")
     return total
-
-
-def _pct(part, whole):
-    return round(100 * part / whole, 1)
-
-
-def _covered(boxes, x0, y0, x1, y1):
-    """Area of the window covered by the boxes, overlaps counted once."""
-    clip = [(max(x, x0), max(y, y0), min(x + w, x1), min(y + h, y1)) for x, y, w, h in boxes]
-    clip = [b for b in clip if b[0] < b[2] and b[1] < b[3]]
-    xs = sorted({v for b in clip for v in (b[0], b[2])})
-    ys = sorted({v for b in clip for v in (b[1], b[3])})
-    return sum((xb - xa) * (yb - ya) for xa, xb in zip(xs, xs[1:]) for ya, yb in zip(ys, ys[1:])
-               if any(b[0] <= xa and xb <= b[2] and b[1] <= ya and yb <= b[3] for b in clip))
 
 
 def _lines(text, layer):

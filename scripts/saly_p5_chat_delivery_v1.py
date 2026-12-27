@@ -5,7 +5,6 @@ import json
 import re
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
 
 # Font files distributed under OFL, Inter Project Authors 4.001, git-66647c0bb.
 # This records file provenance only. Family and allowed weights come from the identity.
@@ -29,6 +28,7 @@ def need(ok, message):
 
 
 def font(family, layer, files):
+    from PIL import ImageFont
     weight = layer["peso"]
     raw = Path(files[weight]).read_bytes()
     need(digest(raw) == ASSETS.get((family, weight)), "Fuente sin acreditar")
@@ -103,6 +103,131 @@ def perfil_logo(boxes):
                  for k,v in sorted(rel.items()))
 
 
+TRAITS_APART = 3      # of 7: what makes two layouts different
+SHIFT_APART = 0.08    # and the blocks move on average this share of the canvas
+GROUP_GAP = 0.08      # share of the height that separates two groups of text
+COLUMNS, ROWS = ("izquierda", "centro", "derecha"), ("arriba", "medio", "abajo")
+
+def _pct(part, whole):
+    return round(100 * part / whole, 1)
+
+
+def _covered(boxes, x0, y0, x1, y1):
+    """Area of the window covered by the boxes, overlaps counted once."""
+    clip = [(max(x, x0), max(y, y0), min(x + w, x1), min(y + h, y1)) for x, y, w, h in boxes]
+    clip = [b for b in clip if b[0] < b[2] and b[1] < b[3]]
+    xs = sorted({v for b in clip for v in (b[0], b[2])})
+    ys = sorted({v for b in clip for v in (b[1], b[3])})
+    return sum((xb - xa) * (yb - ya) for xa, xb in zip(xs, xs[1:]) for ya, yb in zip(ys, ys[1:])
+               if any(b[0] <= xa and xb <= b[2] and b[1] <= ya and yb <= b[3] for b in clip))
+
+
+def _middle(box):
+    return box[0] + box[2] / 2, box[1] + box[3] / 2
+
+
+def _cell(point, canvas):
+    x, y = (min(2, max(0, int(3 * v / side))) for v, side in zip(point, canvas))
+    return ROWS[y] + " " + COLUMNS[x]
+
+
+def _texts(boxes):
+    return {k: b for k, b in boxes.items() if k not in ("scene", "focus", "logo")}
+
+
+def _groups(boxes, canvas):
+    """Blocks of text that read together: a new group starts after a clear vertical gap."""
+    rows, groups, end = sorted(_texts(boxes).values(), key=lambda b: b[1]), 0, None
+    for b in rows:
+        groups += end is None or b[1] - end > GROUP_GAP * canvas[1]
+        end = b[1] + b[3] if end is None else max(end, b[1] + b[3])
+    return groups
+
+
+def _edge(boxes, canvas):
+    texts, near = list(_texts(boxes).values()), 0.02 * canvas[0]
+    for name, at in (("izquierdo", lambda b: b[0]), ("derecho", lambda b: b[0] + b[2]), ("eje central", lambda b: b[0] + b[2] / 2)):
+        places = [at(b) for b in texts]
+        if max(sum(abs(p - q) <= near for q in places) for p in places) > 0.6 * len(texts):
+            return name
+    return "escalonado"
+
+
+def traits(boxes, canvas=(1080, 1350), family=None):
+    """What a person would notice of a layout, in seven words."""
+    main = [boxes[k] for k in ("headline", "body", "cta") if k in boxes]
+    area = sum(b[2] * b[3] for b in main)
+    mass = tuple(sum(_middle(b)[i] * b[2] * b[3] for b in main) / area for i in (0, 1))
+    wide, tall = boxes["headline"][2] / canvas[0], boxes["headline"][3] / canvas[1]
+    order = {k: _middle(boxes[k])[1] for k in ("focus", "headline", "body", "cta") if boxes.get(k)}
+    return {"focus_at": _cell(_middle(boxes["focus"]), canvas) if boxes.get("focus") else "sin foto",
+            "text_at": _cell(mass, canvas),
+            "headline_shape": "columna" if wide < 0.45 or tall > 0.4 else "línea ancha" if wide >= 0.7 else "bloque",
+            "edge": _edge(boxes, canvas),
+            "order": " > ".join(sorted(order, key=order.get)),
+            "groups": _groups(boxes, canvas),
+            "family": family(boxes) if family else "FULL_BLEED"}
+
+
+def _shift(a, b, canvas):
+    keys = [k for k in a if k != "scene" and a.get(k) and b.get(k)]
+    moved = [((_middle(a[k])[0] - _middle(b[k])[0]) / canvas[0], (_middle(a[k])[1] - _middle(b[k])[1]) / canvas[1]) for k in keys]
+    return sum((x * x + y * y) ** 0.5 for x, y in moved) / len(moved)
+
+
+def changed(a, b, canvas=(1080, 1350), family=None):
+    one, two = traits(a, canvas, family), traits(b, canvas, family)
+    return [k for k in one if one[k] != two[k]]
+
+
+def same_layout(a, b, canvas=(1080, 1350), family=None):
+    return len(changed(a, b, canvas, family)) < TRAITS_APART or _shift(a, b, canvas) < SHIFT_APART
+
+
+def _free_window(boxes, canvas, skip=("scene", "focus")):
+    """Largest window of the canvas without text, button or logo; and without the focus when skip leaves it out."""
+    fixed = [b for k, b in boxes.items() if k not in skip and b is not None]
+    xs = sorted({0, canvas[0], *(v for b in fixed for v in (b[0], b[0] + b[2]))})
+    ys = sorted({0, canvas[1], *(v for b in fixed for v in (b[1], b[1] + b[3]))})
+    return max((((x1-x0)*(y1-y0), [x0,y0,x1-x0,y1-y0]) for i,x0 in enumerate(xs) for x1 in xs[i+1:] for j,y0 in enumerate(ys) for y1 in ys[j+1:]
+                if not any(x < x1 and x+w > x0 and y < y1 and y+h > y0 for x,y,w,h in fixed)), default=(0,[0,0,0,0]))
+
+
+def _apart(a, b):
+    dx = max(b[0] - a[0] - a[2], a[0] - b[0] - b[2], 0)
+    dy = max(b[1] - a[1] - a[3], a[1] - b[1] - b[3], 0)
+    return round((dx * dx + dy * dy) ** 0.5)
+
+
+def medidas_distribucion(boxes, canvas=(1080, 1350)):
+    area = canvas[0] * canvas[1]
+    texts = _texts(boxes)
+    third = canvas[1] / 3
+    out = {"text_area_pct": _pct(_covered(list(texts.values()), 0, 0, *canvas), area),
+           "largest_free_pct": _pct(_free_window(boxes, canvas)[0], area),
+           "text_by_third_pct": [_pct(_covered(list(texts.values()), 0, i * third, canvas[0], (i + 1) * third), canvas[0] * third) for i in range(3)]}
+    out["logo_relaciones"] = relaciones_logo(boxes)
+    pairs = (("headline", "body"), ("body", "cta"), ("cta", "helper"))
+    out["gaps_px"] = {f"{a}_{b}": _apart(texts[a], texts[b]) for a, b in pairs if a in texts and b in texts}
+    if boxes.get("focus"):
+        out["focus_pct"] = _pct(boxes["focus"][2] * boxes["focus"][3], area)
+        out["largest_empty_pct"] = _pct(_free_window(boxes, canvas, ("scene",))[0], area)
+        out["headline_to_focus_px"] = _apart(texts["headline"], boxes["focus"])
+    # Descriptive measures, never aesthetic thresholds. Focus is the supplied box, not inferred saliency.
+    fixed = [b for k,b in boxes.items() if k not in ("scene", "focus") and b is not None]
+    width,height = canvas
+    out["largest_empty_box"] = _free_window(boxes, canvas, ("scene",))[1]
+    if not boxes.get("focus"):
+        out["largest_empty_pct"] = out["largest_free_pct"]
+    out["fixed_by_half_pct"] = [_pct(_covered(fixed, i*width/2,0,(i+1)*width/2,height), area/2) for i in range(2)]
+    out["fixed_by_cell_pct"] = [[_pct(_covered(fixed, i*width/3,j*height/3,(i+1)*width/3,(j+1)*height/3),area/9) for i in range(3)] for j in range(3)]
+    out["text_by_half_pct"] = [_pct(_covered(list(texts.values()),i*width/2,0,(i+1)*width/2,height),area/2) for i in range(2)]
+    if boxes.get("focus"):
+        x,y,w,h=boxes["focus"]
+        out["focus_cover_pct"] = _pct(_covered(fixed,x,y,x+w,y+h),w*h)
+    return out
+
+
 def estudio_logo(plano):
     actual = {k: v["caja"] for k,v in plano["capas"].items()}
     x,y,w = plano["logo"]
@@ -119,14 +244,25 @@ def estudio_logo(plano):
             need(isinstance(box,list) and len(box)==4 and all(type(v)==int for v in box)
                  and min(box[:2])>=0 and min(box[2:])>0
                  and box[0]+box[2]<=1080 and box[1]+box[3]<=1350, "Caja inválida en estudio")
+    need(all(not same_layout(a["boxes"],b["boxes"]) for i,a in enumerate(options) for b in options[i+1:]),
+         "Distribuciones no distintas")
     need(len({perfil_logo(o["boxes"]) for o in options}) >= 2, "Firma sin alternativa espacial")
     if "cta" in actual:
         need(any(relaciones_logo(o["boxes"])["cta"]["solape_vertical_pct"] < 50 for o in options),
              "Firma siempre agrupada con CTA")
     chosen = [o for o in options if o["name"] == study["elegida"]]
     need(len(chosen)==1 and chosen[0]["boxes"] == actual, "Distribución no coincide con plano")
+    measured = {o["name"]: medidas_distribucion(o["boxes"]) for o in options}
+    # Compare each alternative against its own calculated evidence, not a fixed visual ideal.
+    decisions = study["decisiones"]
+    need(set(decisions)==set(measured), "Falta comparación de alternativas")
+    for name, decision in decisions.items():
+        need(set(decision)=={"razon","medida","valor"} and texto(decision["razon"])
+             and decision["medida"] in measured[name]
+             and decision["valor"] == measured[name][decision["medida"]], "Decisión sin medida de su alternativa")
     return {"elegida": study["elegida"], "actual": relaciones_logo(actual),
-            "opciones": {o["name"]: relaciones_logo(o["boxes"]) for o in options}}
+            "opciones": {o["name"]: relaciones_logo(o["boxes"]) for o in options},
+            "medidas": measured, "decisiones": decisions}
 
 
 def congelar(guias, pedido, criterios, plano, archivos):
@@ -165,20 +301,27 @@ def congelar(guias, pedido, criterios, plano, archivos):
     required.update("rol/" + k for k in plano["capas"])
     need(required <= keys, "Falta cobertura: " + str(sorted(required - keys)))
     need(all(a["peso"] in weights for a in plano["capas"].values()), "Peso fuera de identidad")
-    version = json.dumps(dict(pedido=pedido, plano=plano, criterios=resolved, familia=family,
+    requirements = json.loads(next(line.split(": ",1)[1] for line in guias[2].splitlines() if line.startswith("Evidencia VIS: ")))
+    need(isinstance(requirements,dict) and set(requirements)<=set(rubric) and all(isinstance(v,list) and v and set(v)<={"distribucion/plano","distribucion/render","pieza"} for v in requirements.values()), "Evidencia VIS inválida")
+    version = json.dumps(dict(evidencia_vis=requirements,pedido=pedido, plano=plano, criterios=resolved, familia=family,
                               fuentes={k: src[k] for k in keys}, rubrica=rubric,
                               reglas=dict(re.findall(r"^- `(VIS-D[\d.]+)` (.+)$", guias[2], re.M)),
                               guias=[digest(s.encode()) for s in guias]), sort_keys=True)
+    from PIL import Image
     pintar(Image.new("RGB", (1080, 1350)), json.loads(version), archivos)
     return version
 
 
 def pintar(image, frozen, files):
+    from PIL import ImageDraw
     draw = ImageDraw.Draw(image)
     plan = frozen["plano"]
     x, y, w = plan["logo"]
     boxes = [(x, y, w, round(w * 430 / 686))]
     receipt = {}
+    rendered = {"logo": list(boxes[0])}
+    if plan.get("foco") is not None:
+        rendered["focus"] = plan["foco"]
     for role, layer in plan["capas"].items():
         face, sha = font(frozen["familia"], layer, files)
         x, y, w, h = layer["caja"]
@@ -201,25 +344,28 @@ def pintar(image, frozen, files):
         dx = {"center": (w-width)//2, "left": 0, "right": w-width}[align]
         draw.multiline_text((x+dx-left, y+(h-height)//2-top), "\n".join(lines), layer["color"],
                             font=face, spacing=gap, align=align)
+        rendered[role] = list(layer["caja"]) if role == "cta" else [x+dx,y+(h-height)//2,width,height]
         receipt[role] = [list(face.getname()), layer["peso"], layer["px"], sha, layer["texto"]]
     for i, (x, y, w, h) in enumerate(boxes):
         need(w > 0 and h > 0 and min(x, y, image.width-x-w, image.height-y-h) >= 43, "Margen")
         for a, b, c, d in boxes[:i]:
             need(x+w <= a or a+c <= x or y+h <= b or b+d <= y, "Cruce de capas")
-    return receipt
+    return receipt, rendered
 
 
 def componer(version, intento, foto, ruta, archivos, cerrar):
+    from PIL import Image
     import tempfile
     frozen = json.loads(version)
     with tempfile.TemporaryDirectory() as folder:
         base = Path(folder) / "base.png"
         cerrar(foto, base, frozen["plano"]["logo"])
         with Image.open(base) as image:
-            fonts = pintar(image, frozen, archivos)
+            fonts, rendered = pintar(image, frozen, archivos)
             image.save(ruta, format="PNG")
     return dict(version=digest(version.encode()), intento=intento, foto=huella(foto),
-                archivo=huella(ruta), fuentes=fonts, distribucion=estudio_logo(frozen["plano"]))
+                archivo=huella(ruta), fuentes=fonts, distribucion=estudio_logo(frozen["plano"]),
+                render={"boxes": rendered, "medidas": medidas_distribucion(rendered)})
 
 
 VISTAS = {"foto", "texto", "pieza", "soporte"}
@@ -278,13 +424,15 @@ def revisar(version, intento, ruta, resultados, montaje, juicio, foto, archivos,
     if observar(check, json.loads(lectura)["hechos"]) != lectura:
         return "BLOCK"
     hechos = json.loads(lectura)["hechos"]
-    firma = {"vista": "soporte", "zona": "distribucion/logo",
-             "observado": json.dumps(check["distribucion"], sort_keys=True, ensure_ascii=False)}
-    need(hechos.get("distribucion/logo") == firma, "Sin medición espacial de marca")
-    for key in ("VIS-D03.01", "VIS-D03.02", "VIS-D03.03", "VIS-D08.02"):
-        refs = juicio[key]["referencias"]
-        need("distribucion/logo" in refs and any(hechos[r]["vista"] == "pieza" for r in refs),
-             "Sin contraste marca/pieza " + key)
+    support = {"distribucion/plano": check["distribucion"], "distribucion/render": check["render"]}
+    for rule, required_evidence in frozen["evidencia_vis"].items():
+        refs = juicio[rule]["referencias"]
+        for key in required_evidence:
+            if key == "pieza":
+                need(any(hechos[r]["vista"] == "pieza" for r in refs), "Sin observación visual " + rule)
+            else:
+                expected = {"vista":"soporte", "zona":key, "observado":json.dumps(support[key],sort_keys=True,ensure_ascii=False)}
+                need(key in refs and hechos.get(key) == expected, "Sin evidencia reproducible " + rule + ":" + key)
     targets = [(c, resultados[c["id"]], c["obligatorio"]) for c in frozen["criterios"]]
     targets.extend((dict(esperado=frozen["reglas"][k], modo="juicio"), juicio[k], True)
                    for k in frozen["rubrica"])
