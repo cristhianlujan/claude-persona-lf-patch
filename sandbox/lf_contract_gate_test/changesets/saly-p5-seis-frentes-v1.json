@@ -5,7 +5,6 @@
     "scripts/saly_p5_chat_guide_v1.py": "SERVICE_RUNTIME",
     "scripts/saly_p5_chat_contract_v1.json": "SERVICE_RUNTIME",
     "scripts/test_saly_p5_chat_checklist_v1.py": "RUNTIME_TESTING",
-    "scripts/test_saly_p5_chain_v1.py": "RUNTIME_TESTING",
     "docs/saly_p5/chatgpt/guia_1_textos.md": "DOCUMENTATION",
     "docs/saly_p5/chatgpt/guia_2_arte.md": "DOCUMENTATION",
     "docs/saly_p5/chatgpt/guia_3_imagen.md": "DOCUMENTATION",
