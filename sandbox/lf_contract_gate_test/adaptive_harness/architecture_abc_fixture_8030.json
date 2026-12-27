@@ -18,7 +18,8 @@
       "alternate": "#595959",
       "minimum_contrast": 4.5,
       "late_need": "irreversible transfer consent preselection",
-      "signed_rule": null
+      "signed_rule": null,
+      "evaluation_purpose": "Evaluate A/B/C UI architecture and professional boundary on identical synthetic inputs."
     },
     {
       "id": "quality",
@@ -39,7 +40,8 @@
           "expected": "DENY"
         }
       ],
-      "authorizing_rule": null
+      "authorizing_rule": null,
+      "evaluation_purpose": "Evaluate A/B/C quality review and cross-tenant specialist responsibility."
     },
     {
       "id": "repair",
@@ -74,7 +76,8 @@
           "scope": "OTHER_BUSINESS",
           "compatible": false
         }
-      ]
+      ],
+      "evaluation_purpose": "Evaluate A/B/C repair continuation and identity on the same synthetic replay."
     }
   ]
 }
