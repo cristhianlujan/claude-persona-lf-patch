@@ -17,9 +17,9 @@ Con esta guía creas una pieza publicitaria de SALY en la conversación, a parti
 
 ## Checklist dinámico del pedido
 
-Empieza vacío en cada pedido. Antes de redactar, separa los requisitos literales con identificadores propios. Distingue supuestos y reglas vigentes. En cada etapa 1–5 añade los criterios derivados de la situación, idea, textos, condiciones por canal y conducta elegidas. Descarta alternativas sin convertirlas en obligaciones.
+Checklist nuevo por pedido. Identifica requisitos literales, supuestos y reglas. En 1–5 deriva criterios de situación, idea, textos, canal y conducta elegida; excluye alternativas descartadas.
 
-Por criterio registra ID, origen y etapa, requisito, aplicabilidad razonada, resultado esperado, tolerancia con fuente si existe, método, evidencia exigida, corrección y referencia exacta. Nunca asignes criticidad. Se hereda de la fuente vigente. El pedido, las reglas aplicables y el plano aprobado vinculan. Solo admite opcionalidad expresa de origen mientras no se adopte esa opción. Ante varias fuentes prevalece la exigencia más estricta. Registra las exclusiones y su fundamento antes del plano. Sin fuente o ante conflicto, bloquea y resuelve en origen. Solo la autoridad de la regla puede cambiarla en una revisión nueva.
+Cada criterio: ID, fuente exacta, etapa, requisito, aplicabilidad razonada, esperado, tolerancia con fuente, método, evidencia, corrección. Criticidad heredada, nunca asignada. Vinculan pedido, reglas y plano; opcional solo si la fuente lo permite y no se adopta. Prevalece exigencia más estricta. Fundamenta exclusiones antes del plano. Sin fuente o con conflicto, bloquea; solo autoridad cambia la regla en nueva revisión.
 
 ## Precio y momento de la pieza
 
@@ -157,6 +157,8 @@ Elige la situación del banco que mejor sirve al pedido; nombra el momento concr
 
 **Qué dejas resuelto:** `situation_id`, `moment`, `worker_today`, `feeling`, `rationale`, `brief`, `question`.
 
+Antes del titular deriva narrativa={protagonista,conflicto,contexto,lectura_esperada,lectura_rival,funciones} de moment, worker_today, feeling y pedido. Conserva referencia del banco; protagonista permanece, desencadenante solo contextualiza.
+
 ## Etapa 2. Idea y titulares
 
 La situación ya está elegida (situation). Antes de escribir los textos, encuentra la idea: qué se cuenta de ese momento para que la persona se reconozca, sonría o se detenga. El dato del producto no es una idea.
@@ -216,6 +218,10 @@ Corrige solo palabras, dentro del límite de cada espacio, y di qué cambiaste y
 
 **Deja resuelto:** lectura del trabajador, cambios hechos y copy final.
 
+Completa funciones por rol adoptado. Lee titular y conjunto sin foto: qué comunica y rival plausible. Si pierde protagonista, vuelve a idea/copy. El conjunto consolida la intención, no cada texto aislado.
+
+**Contraste obligatorio [texto/juicio;lectura_textual,aporte_textos]** Los textos consolidados preservan la situación protagonista, no solo sus objetos o contexto; descartan una lectura rival relevante, sin repetir funciones.
+
 ## Etapa 5. Estrategia
 
 Define qué comunicar, no cómo maquetar. La situación, la idea y los textos ya están elegidos: no los cambies ni redactes copy nuevo.
@@ -227,7 +233,11 @@ Define qué comunicar, no cómo maquetar. La situación, la idea y los textos ya
 
 **Deja resuelto:** público, idea central, orden de los textos, señal de éxito y límites que no se cruzan.
 
-Separa conflicto, tono, intensidad y recurso heredados de campaña. Define prueba y refutación. Distingue mensaje, acción, condición e identidad por función.
+Separa tono/recurso heredados, mensaje, acción, condición e identidad.
+
+Marco de diseño: {"campos":["objetivo","publico","relacion_marca","reconocimiento","canal","formato","funcion_logo"],"dimensiones":["estrategica","perceptiva","espacial","funcional"]}
+
+Deriva marco={campo:{valor,fuente,estado},seguridad:{fuente,justificacion,exclusiones}}; fuente referencia pedido o guía/línea, estado hecho/supuesto (desconocido no equivale a marca nueva). Función logo según objetivo/público, no posición. Exclusiones [x,y,w,h] provienen del canal acreditado (no inventar porcentajes); sin fuente para interfaz requerida, BLOCK. Feed 4:5 usa márgenes de arte; sin superposición declarada, justifica lista vacía. Otro formato no soportado: BLOCK.
 
 ## Tono heredado de campaña
 

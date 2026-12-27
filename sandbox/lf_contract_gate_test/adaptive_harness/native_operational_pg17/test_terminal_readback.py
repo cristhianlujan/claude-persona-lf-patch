@@ -11,6 +11,7 @@ check=m["terminal_readback"]
 _program_tests=runpy.run_path(str(Path(__file__).with_name("test_program_continuity.py")))
 ProgramAdmission=_program_tests["ProgramAdmission"]
 ProgramRunnerBinding=_program_tests["RunnerBinding"]
+from test_composition_c_candidate import CompositionCandidate
 checkpoint=m["failure_checkpoint"]
 
 class CIRecoveryBoundary(unittest.TestCase):

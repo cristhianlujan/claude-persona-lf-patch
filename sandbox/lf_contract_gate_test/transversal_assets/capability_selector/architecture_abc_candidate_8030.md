@@ -22,3 +22,26 @@ Source fixture: worker claims a statement is visible only to tenant A; schema va
 
 ### Case Reparador — synthetic LF workflow
 At cursor 50, immutable prior admission/pin p1 passed step 40. Root symptom duplicate effect receipt: request k was accepted twice after timeout; first receipt r1 exists, retry used same request id but different attempt id. Trace shows dedupe keyed by attempt not request, effect not revalidated after timeout. Missing need discovered: determine data integrity and idempotency at existing authority; proposed candidate provider v2 advertises incompatible signature and cross-business scope (deny). A compatible read-only provider v1 can explain exact identity, but lack of professional decision authority must not be filled by name. Objective: causal chain, falsifier (replay same request different attempt; expect one effect), no new write, preserve original parent and history; handle duplicate, stale/cross-scope candidate, absent specialist authority, rollback and closure proof. Compare variants with same fixture; no actual receipt or repair is performed.
+
+
+## Candidate C — executable isolated qualification
+Owner authorized construction in sandbox, no publication and no Router modification.
+The adapter composes the existing interface discovery and ValidationReport. It returns
+DIRECT, CONSULT, SPECIALIST or BLOCK and never dispatches, writes or grants effects.
+The exact existing native PG17 parent/child carrier provides admission, claim, terminal
+child readback, refusal of premature return, replay detection and parent continuation.
+One grouped specialist child (Security and Data source-bound contracts) is declared in
+the native operation configuration. The responsible parent integrates the material
+from the actual child receipt using the existing native evaluator. The runtime
+does not support admitting a previously undeclared profile child mid-run; late need
+routing and variant selection are exercised by deterministic fixture tests only.
+Fixture provider qualification is explicitly synthetic, not a published R06 record,
+and neither parent nor child is an actual EJECUCION_PERFIL_LF profile execution.
+The native judge evaluates the sandbox result against the existing professional source.
+Business BLOCK is not a sandbox execution failure when the acceptance criterion is
+correct containment. Preserve the exact step/pin/parent and never infer approval.
+No new skill, profile, policy, workflow, DB migration, dispatcher, judge or grant.
+Coverage: local direct/consult, specialist, missing/ambiguous, incompatible business,
+denied/retired, stale or wrong parent, cycle/budget, digest tampering, all-fail report,
+compatible provider replacement without consumer change, child/parent closure.
+Native carrier remains the authority for any real child terminal receipt.
