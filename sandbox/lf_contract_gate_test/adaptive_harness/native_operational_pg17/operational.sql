@@ -655,3 +655,136 @@ GRANT EXECUTE ON FUNCTION public.lf_native_sandbox_bind_child_terminal_v1(text,t
 REVOKE ALL ON FUNCTION private.lf_native_sandbox_dynamic_envelope_v1(text),private.lf_native_sandbox_dynamic_proposal_v1(text),private.lf_native_sandbox_dynamic_binding_v1(text),private.lf_native_sandbox_bind_discovery_v1(text) FROM PUBLIC,anon,authenticated,service_role;
 
 REVOKE ALL ON FUNCTION private.lf_native_sandbox_dynamic_proposal_for_v2(text,jsonb,text),private.lf_native_sandbox_dynamic_specs_v2(text),private.lf_native_sandbox_dynamic_binding_for_v2(text,text),private.lf_native_sandbox_bind_group_v2(text),private.lf_native_sandbox_child_terminal_for_v2(text,text) FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION private.lf_native_sandbox_flow_state_v1(
+ p_root text,p_mandate jsonb,p_head text,p_run text,p_action text,p_binding jsonb DEFAULT '{}'::jsonb,
+ p_bytes integer DEFAULT 0,p_outcome text DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $fn$
+DECLARE root public.lf_operation_execution%ROWTYPE; e public.lf_operation_execution%ROWTYPE;
+ policy jsonb; env jsonb; b jsonb; cursor_id text; depth int:=0; key text; payload jsonb;
+ rec private.lf_execution_pins_v1; prev private.lf_execution_pins_v1;
+ n int:=0; cog int:=0; sz bigint:=0; pending int:=0; failures int:=0;
+ opened boolean:=false; last_at timestamptz; last_state jsonb; refusal text; stamp timestamptz;
+BEGIN
+ SELECT * INTO root FROM public.lf_operation_execution WHERE execution_id=p_root FOR UPDATE;
+ env:=private.lf_native_sandbox_dynamic_envelope_v1(p_root);
+ policy:=env->'flow_control';
+ IF root.execution_id IS NULL OR root.manifest->'native_parent_binding' IS DISTINCT FROM '{}'::jsonb
+ OR root.manifest->'direct_mandate' IS DISTINCT FROM p_mandate
+ OR p_mandate->>'scope' IS DISTINCT FROM 'PUBLIC_SOURCE_SANDBOX_NON_EFFECT'
+ OR root.manifest->>'candidate_head_sha' IS DISTINCT FROM p_head
+ OR root.manifest->>'run_id' IS DISTINCT FROM p_run
+ OR jsonb_typeof(policy) IS DISTINCT FROM 'object'
+ OR p_action IS NULL OR p_action NOT IN ('READ','RESERVE','SETTLE') THEN
+  RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_FLOW_DURABLE_SCOPE_REQUIRED','effect_authority',false);
+ END IF;
+ -- Replay the bounded append-only journal. Invalid or missing predecessor
+ -- evidence never resets counters. The root row lock serializes every writer.
+ FOR rec IN SELECT * FROM private.lf_execution_pins_v1 WHERE execution_id=p_root
+    AND pin_kind='ARTIFACT' AND pin_key LIKE 'native-flow:%' ORDER BY seq LOOP
+  IF rec.pin_sha256 IS DISTINCT FROM private.lf_canonical_sha256_v1(rec.pin_payload)
+    OR rec.pin_payload->>'prior_sha256' IS DISTINCT FROM prev.pin_sha256
+    OR rec.pin_payload->'mandate' IS DISTINCT FROM p_mandate
+    OR rec.pin_payload->>'root' IS DISTINCT FROM p_root THEN
+   RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_FLOW_DURABLE_LEDGER_DRIFT','effect_authority',false);
+  END IF;
+  b:=rec.pin_payload;
+  IF b->>'action'='RESERVE' THEN
+   n:=n+1; cog:=cog+CASE WHEN b#>>'{binding,phase}'='EVALUATE' THEN 1 ELSE 0 END;
+   sz:=sz+(b->>'bytes')::bigint; pending:=pending+1; last_at:=(b->>'at')::timestamptz;
+  ELSIF b->>'action'='SETTLE' THEN
+   pending:=pending-1;
+   IF b->>'outcome'='TRANSPORT_FAILURE' THEN failures:=failures+1;
+   ELSIF b->>'outcome'='SUCCESS' AND NOT opened THEN failures:=0; END IF;
+   IF failures >= (policy->>'circuit_failures')::int THEN opened:=true; END IF;
+  ELSE
+   RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_FLOW_DURABLE_LEDGER_DRIFT','effect_authority',false);
+  END IF;
+  prev:=rec;
+ END LOOP;
+ IF pending<0 OR n>(policy->>'max_exchanges')::int OR cog>(policy->>'max_cognitive_requests')::int
+ OR sz>(policy->>'max_request_bytes')::bigint OR pending>(policy->>'max_inflight')::int THEN
+  RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_FLOW_DURABLE_LEDGER_DRIFT','effect_authority',false);
+ END IF;
+ IF p_action<>'READ' THEN
+  IF p_binding->>'head_sha' IS DISTINCT FROM p_head OR p_binding->>'run_id' IS DISTINCT FROM p_run
+   OR p_binding->>'mandate_sha256' IS DISTINCT FROM p_mandate->>'mandate_sha256'
+   OR coalesce(p_binding->>'phase','') NOT IN ('CLAIM','EVALUATE')
+   OR coalesce(p_binding->>'dispatch_id','') !~ '^[1-9][0-9]*$' THEN
+   RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_FLOW_DURABLE_BINDING_REQUIRED','effect_authority',false);
+  END IF;
+  cursor_id:=p_binding->>'execution_id';
+  LOOP
+   SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=cursor_id;
+   IF e.execution_id IS NULL OR e.manifest->'direct_mandate' IS DISTINCT FROM p_mandate
+    OR e.manifest->>'candidate_head_sha' IS DISTINCT FROM p_head OR e.manifest->>'run_id' IS DISTINCT FROM p_run
+    OR e.manifest->>'native_sandbox' IS DISTINCT FROM 'true' OR e.manifest->>'cost_mode' IS DISTINCT FROM 'ZERO_COST_ONLY' THEN
+    RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_FLOW_DURABLE_BINDING_REQUIRED','effect_authority',false);
+   END IF;
+   EXIT WHEN cursor_id=p_root;
+   b:=private.lf_native_sandbox_parent_link_v1(cursor_id);
+   IF b IS NULL OR b->>'child_execution_id' IS DISTINCT FROM cursor_id OR depth >= (policy->>'max_depth')::int THEN
+    RETURN jsonb_build_object('state','BLOCKED','code','NATIVE_FLOW_DURABLE_BINDING_REQUIRED','effect_authority',false);
+   END IF;
+   cursor_id:=b->>'parent_execution_id'; depth:=depth+1;
+  END LOOP;
+  key:=private.lf_canonical_sha256_v1(jsonb_build_array(p_binding->>'execution_id',p_binding->>'dispatch_id',
+    p_binding->>'phase',p_binding->>'contract_pin_sha256',p_binding->>'repair_refusal_id',p_binding->>'repair_pin_sha256'));
+  IF p_action='RESERVE' THEN
+   -- The existing offer/claim authority remains the gate for transport;
+   -- this ledger only limits work, never grants execution authority.
+   IF root.status IS DISTINCT FROM 'IN_PROGRESS' OR NOT EXISTS (
+     SELECT 1 FROM private.lf_harness_dispatch_v1 d
+     JOIN public.lf_operation_execution x USING(execution_id)
+     WHERE d.execution_id=p_binding->>'execution_id' AND d.dispatch_id=(p_binding->>'dispatch_id')::bigint
+       AND d.cursor_step=p_binding->>'cursor_step' AND x.status='IN_PROGRESS'
+       AND ((p_binding->>'phase'='CLAIM' AND d.status='QUEUED'
+         AND private.lf_native_sandbox_offer_v1(x.execution_id)->>'offer_sha256'=p_binding->>'offer_sha256')
+       OR (p_binding->>'phase'='EVALUATE' AND d.status='CLAIMED'
+         AND x.lease_fence::text=p_binding->>'lease_fence' AND x.lease_owner=d.claimed_by
+         AND x.lease_expires_at>clock_timestamp() AND EXISTS (
+          SELECT 1 FROM private.lf_execution_pins_v1 z WHERE z.execution_id=x.execution_id
+            AND z.pin_key='native-contract:'||d.dispatch_id AND z.pin_sha256=p_binding->>'contract_pin_sha256'
+            AND z.pin_sha256=private.lf_canonical_sha256_v1(z.pin_payload)
+            AND z.pin_payload->>'dispatch_claim_sha256'=p_binding->>'dispatch_claim_sha256')))) THEN
+    refusal:='NATIVE_FLOW_DURABLE_BINDING_REQUIRED';
+   ELSIF EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id=p_root AND pin_key='native-flow:reserve:'||key) THEN refusal:='NATIVE_FLOW_RESERVATION_ALREADY_EXISTS';
+   ELSIF opened THEN refusal:='NATIVE_FLOW_CIRCUIT_OPEN';
+   ELSIF pending >= (policy->>'max_inflight')::int THEN refusal:='NATIVE_FLOW_DURABLE_INFLIGHT_LIMIT';
+   ELSIF n >= (policy->>'max_exchanges')::int THEN refusal:='NATIVE_FLOW_EXCHANGE_BUDGET_EXHAUSTED';
+   ELSIF p_binding->>'phase'='EVALUATE' AND cog >= (policy->>'max_cognitive_requests')::int THEN refusal:='NATIVE_FLOW_COGNITIVE_BUDGET_EXHAUSTED';
+   ELSIF p_bytes<=0 OR sz+p_bytes>(policy->>'max_request_bytes')::bigint THEN refusal:='NATIVE_FLOW_REQUEST_BYTES_EXHAUSTED';
+   ELSIF last_at IS NOT NULL AND clock_timestamp()<last_at+(policy->>'min_start_interval_ms')::int*interval '1 millisecond' THEN refusal:='NATIVE_FLOW_DURABLE_RATE_WAIT';
+   END IF;
+   IF refusal IS NULL THEN
+    stamp:=clock_timestamp(); n:=n+1; cog:=cog+CASE WHEN p_binding->>'phase'='EVALUATE' THEN 1 ELSE 0 END;
+    sz:=sz+p_bytes; pending:=pending+1; last_at:=stamp;
+   END IF;
+  ELSE
+   IF p_outcome IS NULL OR p_outcome NOT IN ('SUCCESS','TRANSPORT_FAILURE','ISOLATED') OR NOT EXISTS(
+    SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id=p_root AND pin_key='native-flow:reserve:'||key
+      AND pin_payload->'binding'=p_binding)
+    OR EXISTS(SELECT 1 FROM private.lf_execution_pins_v1 WHERE execution_id=p_root AND pin_key='native-flow:settle:'||key)
+    THEN refusal:='NATIVE_FLOW_DURABLE_SETTLEMENT_REQUIRED';
+   ELSE
+    pending:=pending-1;
+    IF p_outcome='TRANSPORT_FAILURE' THEN failures:=failures+1;
+    ELSIF p_outcome='SUCCESS' AND NOT opened THEN failures:=0; END IF;
+    opened:=opened OR failures >= (policy->>'circuit_failures')::int;
+   END IF;
+  END IF;
+  IF refusal IS NULL THEN
+   payload:=jsonb_build_object('root',p_root,'mandate',p_mandate,'action',p_action,'binding',p_binding,
+     'bytes',p_bytes,'outcome',p_outcome,'at',coalesce(stamp,clock_timestamp()),
+     'prior_sha256',prev.pin_sha256,'effect_authority',false);
+   INSERT INTO private.lf_execution_pins_v1(execution_id,pin_kind,pin_key,pin_sha256,pin_payload,stage)
+    VALUES(p_root,'ARTIFACT','native-flow:'||lower(p_action)||':'||key,
+      private.lf_canonical_sha256_v1(payload),payload,'E1');
+  END IF;
+ END IF;
+ RETURN jsonb_build_object('state',CASE WHEN refusal IS NULL THEN 'VERIFIED' ELSE 'BLOCKED' END,
+ 'code',refusal,'root',p_root,'policy',policy,'exchanges_reserved',n,'cognitive_requests_reserved',cog,
+ 'request_bytes_reserved',sz,'unsettled_reservations',pending,'consecutive_transport_failures',failures,
+ 'circuit_open',opened,'durable_gate_state_attested',true,'effect_authority',false);
+END $fn$;
+REVOKE ALL ON FUNCTION private.lf_native_sandbox_flow_state_v1(text,jsonb,text,text,text,jsonb,integer,text) FROM PUBLIC,anon,authenticated,service_role;

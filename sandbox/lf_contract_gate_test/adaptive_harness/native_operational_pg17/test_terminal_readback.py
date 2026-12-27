@@ -1162,6 +1162,7 @@ class ExitGate(unittest.TestCase):
         successor = dict(policy, policy_version="successor-test")
         template = lambda payload: make("CONTINUE_CANONICAL_NEXT_CONTRACT", "instruction", "acceptance",
                                         policy=payload, authorized_events=())
+        self.verify_native_flow_durable_pg17(carrier,template,scope)
         path = "sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql"
         steps = [{"step_id": "policy_readback", "purpose": "Read the registry and pin",
                   "criteria": ["Read the same pinned payload"], "source_paths": [path]}]
@@ -1508,6 +1509,67 @@ class ExitGate(unittest.TestCase):
         # The adapter materializes only a disposable source candidate, never
         # changes a committed file, actual registry, or productive database.
         self.verify_external_recovery_pg17(carrier, psql, template, root)
+
+    def verify_native_flow_durable_pg17(self,carrier,template,scope):
+        # Same real sandbox schema, admission and dispatch; two distinct
+        # mandate identities exercise the generic budget, not profile grants.
+        policy={"max_children":2,"max_depth":2,"max_steps":4,"max_open_dispatches":4,
+                "max_inflight":1,"max_waiting":1,"batch_size":1,"min_start_interval_ms":1,
+                "max_wait_seconds":5,"max_exchanges":4,"max_cognitive_requests":2,
+                "max_request_bytes":1000,"max_read_retries":1,"backoff_base_ms":1000,
+                "backoff_cap_ms":2000,"circuit_failures":1}
+        path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql"
+        def setup(label,sha):
+            eid="FLOW-PROBE-"+label.upper()
+            mandate={"scope":scope,"mandate_sha256":sha,"repository":carrier.repo,
+                     "branch":"candidate","pr_number":1,"tracking_issue":1}
+            steps=[{"step_id":"discover","purpose":label+" discovers a dependency",
+                    "criteria":["Select the required method"],"source_paths":[path]},
+                   {"step_id":"integrate","purpose":"Return required evidence",
+                    "criteria":["Retain responsibility"],"source_paths":[path]}]
+            leaf={"step_id":"method","purpose":"Bounded work unit","criteria":["Return result"],"source_paths":[path]}
+            env,_=m["dynamic_dependency_envelope"](carrier,eid,
+                [{"discovery_step":"discover","criterion":"Select the required method","choices":["method"]}],
+                [leaf],steps,flow_policy=policy)
+            init=m["admit_operation"](carrier,eid,"OP_"+eid.replace("-","_"),steps,template,{},scope,
+                                      mandate,dynamic_envelope=env)
+            offer=init["offer"]
+            binding={"execution_id":eid,"parent_execution_id":eid,"dispatch_id":offer["offer"]["dispatch_id"],
+                "cursor_step":"discover","phase":"CLAIM","head_sha":carrier.head,"run_id":carrier.run,
+                "mandate_sha256":sha,"offer_sha256":offer["offer_sha256"]}
+            return eid,mandate,binding
+        make=lambda: m["NativeFlowGate"](policy)
+        root,mandate,binding=setup("profile_task","1"*64)
+        alt,alt_mandate,alt_binding=setup("skill_capacity","2"*64)
+        gate=make();gate.attach(carrier,root,mandate)
+        # Reserve before the effect; discard the Python gate without settlement.
+        # The real PG17 row and its request digest stay unchanged.
+        gate.publication(binding,"abc",None)
+        lost=make();lost.attach(carrier,root,mandate)
+        self.assertEqual(lost.snapshot()["request_bytes_reserved"],3)
+        self.assertEqual(lost.snapshot()["durable_readback"]["unsettled_reservations"],1)
+        self.assertEqual(lost.durable_call("RESERVE",binding,size=3)["code"],"NATIVE_FLOW_RESERVATION_ALREADY_EXISTS")
+        self.assertEqual(lost.durable_call("RESERVE",alt_binding,size=3)["code"],"NATIVE_FLOW_DURABLE_BINDING_REQUIRED")
+        self.assertEqual(lost.durable_call("SETTLE",binding,outcome="TRANSPORT_FAILURE")["state"],"VERIFIED")
+        resumed=make();resumed.attach(carrier,root,mandate)
+        self.assertTrue(resumed.snapshot()["circuit_open"])
+        self.assertEqual(resumed.snapshot()["exchanges_reserved"],1)
+        self.assertEqual(resumed.snapshot()["durable_readback"]["unsettled_reservations"],0)
+        self.assertEqual(resumed.durable_call("SETTLE",binding,outcome="SUCCESS")["code"],"NATIVE_FLOW_DURABLE_SETTLEMENT_REQUIRED")
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_CIRCUIT_OPEN"):
+            resumed.slot(binding,lambda:self.fail("open circuit cannot dispatch"),None)
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_PRIOR_CARRIER_RECONCILIATION_REQUIRED"):
+            make().attach(carrier,alt,alt_mandate,prior={"lost_database":True})
+        other=make();other.attach(carrier,alt,alt_mandate)
+        self.assertEqual(other.snapshot()["exchanges_reserved"],0)
+        self.assertFalse(other.snapshot()["circuit_open"])
+        other.slot(alt_binding,lambda:other.publication(alt_binding,"xyz",None,emit=lambda:"ok"),None)
+        fresh=make();fresh.attach(carrier,alt,alt_mandate)
+        self.assertEqual(fresh.snapshot()["request_bytes_reserved"],3)
+        self.assertEqual(fresh.snapshot()["durable_readback"]["unsettled_reservations"],0)
+        print("NATIVE_FLOW_DURABLE_PG17="+json.dumps({
+            "profile_task":resumed.snapshot(),"skill_capacity":fresh.snapshot(),
+            "cross_mandate_refused":True,"replay_refused":True,"lost_db_reconciliation_required":True}))
 
     def verify_external_recovery_pg17(self, carrier, psql, template, root, ci_transition=None):
         import os

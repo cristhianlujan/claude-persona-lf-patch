@@ -1390,7 +1390,8 @@ class NativeFlowStop(RuntimeError):
 class NativeFlowGate:
     """One bounded gate for the exact sandbox mandate, shared across descendants.
     It does not dispatch, create workers, reserve D07 repairs or estimate model tokens.
-    The existing queue remains authoritative; counters are run-local.
+    The existing queue remains authoritative; the optional PG17 pin journal
+    retains reservations and settlement across coordinator replacement.
     """
     def __init__(self,policy):
         from threading import Condition
@@ -1402,6 +1403,35 @@ class NativeFlowGate:
         self.circuit_open=False
         self.peak_open_dispatches=0
         self.stops=[]
+        self.durable=None
+        self.durable_readback=None
+        self.reservations=set()
+
+    def attach(self,receiver,root,mandate,prior=None):
+        # Never reconstruct a spent budget from a new disposable database.
+        # The prior archive must first be reconciled by the governed carrier.
+        if prior is not None:
+            self.stop("NATIVE_FLOW_PRIOR_CARRIER_RECONCILIATION_REQUIRED",{"execution_id":root})
+        self.durable=(receiver,root,mandate)
+        result=self.durable_call("READ",{})
+        if result.get("state")!="VERIFIED" or result.get("policy")!=self.policy:
+            self.stop(result.get("code") or "NATIVE_FLOW_DURABLE_SCOPE_REQUIRED",{"execution_id":root})
+
+    def durable_call(self,action,binding,*,size=0,outcome=None):
+        receiver,root,mandate=self.durable
+        result=receiver.sql("""SELECT private.lf_native_sandbox_flow_state_v1(
+          :'eid',:'mandate'::jsonb,:'head',:'run_id',:'action',:'binding'::jsonb,
+          :'size'::integer,NULLIF(:'outcome',''));""",root,"",
+          mandate=compact(mandate),run_id=receiver.run,action=action,binding=compact(binding),
+          size=str(size),outcome=outcome or "")
+        if result.get("durable_gate_state_attested") is True:
+            self.durable_readback=result
+            self.exchanges=result["exchanges_reserved"]
+            self.cognitive=result["cognitive_requests_reserved"]
+            self.request_bytes=result["request_bytes_reserved"]
+            self.failures=result["consecutive_transport_failures"]
+            self.circuit_open=result["circuit_open"]
+        return result
 
     def snapshot(self):
         with self.cv:
@@ -1411,7 +1441,9 @@ class NativeFlowGate:
                     "request_bytes_reserved":self.request_bytes,"actual_model_tokens":None,
                     "consecutive_transport_failures":self.failures,"circuit_open":self.circuit_open,
                     "peak_open_dispatches":self.peak_open_dispatches,"stops":list(self.stops),
-                    "scope":"SINGLE_ADMITTED_SANDBOX_MANDATE","durable_gate_state_attested":False,
+                    "scope":"SINGLE_ADMITTED_SANDBOX_MANDATE",
+                    "durable_gate_state_attested":self.durable_readback is not None,
+                    "durable_readback":self.durable_readback,
                     "effect_authority":False}
 
     def stop(self,code,binding):
@@ -1426,6 +1458,9 @@ class NativeFlowGate:
     def slot(self,binding,fn,wait_limit):
         deadline=self.deadline(wait_limit)
         with self.cv:
+            if self.durable is not None:
+                result=self.durable_call("READ",binding)
+                if result.get("state")!="VERIFIED": self.stop(result.get("code") or "NATIVE_FLOW_DURABLE_READ_REQUIRED",binding)
             if self.circuit_open: self.stop("NATIVE_FLOW_CIRCUIT_OPEN",binding)
             if self.active>=self.policy["max_inflight"]:
                 if self.waiting>=self.policy["max_waiting"]:
@@ -1443,25 +1478,37 @@ class NativeFlowGate:
             if time.monotonic()>=deadline: self.stop("NATIVE_FLOW_BACKPRESSURE_TIMEOUT",binding)
             self.active+=1
             self.peak_active=max(self.peak_active,self.active)
+        outcome="ISOLATED"
         try:
             result=fn()
+            outcome="SUCCESS"
             with self.cv:
-                if not self.circuit_open: self.failures=0
+                if self.durable is None and not self.circuit_open: self.failures=0
             return result
         except RuntimeError as exc:
             # Only an observed transport failure opens this breaker. A business
             # BLOCK, wrong fence, or missing specialist is not a service outage.
             if str(exc).startswith("NATIVE_ISSUE_GITHUB_TRANSPORT_FAILED:"):
+                outcome="TRANSPORT_FAILURE"
                 with self.cv:
-                    self.failures+=1
-                    if self.failures>=self.policy["circuit_failures"]:
-                        self.circuit_open=True
+                    if self.durable is None:
+                        self.failures+=1
+                        if self.failures>=self.policy["circuit_failures"]:
+                            self.circuit_open=True
                     self.cv.notify_all()
             raise
         finally:
             with self.cv:
-                self.active-=1
-                self.cv.notify_all()
+                try:
+                    k=compact(binding)
+                    if self.durable is not None and k in self.reservations:
+                        self.reservations.remove(k)
+                        result=self.durable_call("SETTLE",binding,outcome=outcome)
+                        if result.get("state")!="VERIFIED":
+                            self.stop(result.get("code") or "NATIVE_FLOW_DURABLE_SETTLEMENT_REQUIRED",binding)
+                finally:
+                    self.active-=1
+                    self.cv.notify_all()
 
     def publication(self,binding,body,wait_limit,validate=None,emit=None):
         deadline=self.deadline(wait_limit)
@@ -1487,10 +1534,23 @@ class NativeFlowGate:
                 validate()
             if time.monotonic()>=deadline:
                 self.stop("NATIVE_FLOW_RATE_WAIT_TIMEOUT",binding)
+            if self.durable is not None:
+                while True:
+                    result=self.durable_call("RESERVE",binding,size=size)
+                    if result.get("state")=="VERIFIED":
+                        self.reservations.add(compact(binding))
+                        break
+                    if result.get("code")!="NATIVE_FLOW_DURABLE_RATE_WAIT":
+                        self.stop(result.get("code") or "NATIVE_FLOW_DURABLE_RESERVATION_REQUIRED",binding)
+                    remaining=deadline-time.monotonic()
+                    if remaining<=0: self.stop("NATIVE_FLOW_RATE_WAIT_TIMEOUT",binding)
+                    self.cv.wait(min(remaining,self.policy["min_start_interval_ms"]/1000))
+                    if validate is not None: validate()
+            else:
+                self.exchanges+=1
+                self.cognitive+=int(binding.get("phase")=="EVALUATE")
+                self.request_bytes+=size
             self.last_start=time.monotonic()
-            self.exchanges+=1
-            self.cognitive+=int(binding.get("phase")=="EVALUATE")
-            self.request_bytes+=size
             self.cv.notify_all()
             # Same reservation and exact POST under this short transport
             # lock, never across response waits, descendants or D07.
@@ -2824,6 +2884,12 @@ def native_atomic_admission_abort(source, log, load_source, run_id):
         # new fingerprints. The dynamic parent reads its envelope before the
         # same first atomic transaction, and does not admit a child first.
         entry_revisions={
+            # Durable flow candidate: only pre-admission reconciliation guard;
+            # the existing first atomic transaction and transport are unchanged.
+            ("f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95",
+             "c136d0ff6ac9ce2e1fbe6843628952b899bb65721d79b1e6aeae735248d3fc2d",
+             "436fac982a788df598395c26f9a6794ee544aac23b8372c428dab420d347e83e"):
+                "b89a4111216ee7d8cb61810295c65e5be806ce1a264fdaeda8576a4b8f5703be",
             # Reviewed bounded flow preflight in _run; same atomic first
             # admission, same SQL transaction and same historical transport.
             ("f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95",
@@ -4514,6 +4580,8 @@ def dynamic_dependency_envelope(receiver,eid,specs,steps,parent_steps,*,nested_c
     if flow_policy is not None:
         require(budget<=flow_policy["max_open_dispatches"],"NATIVE_FLOW_QUEUE_ENVELOPE_EXCEEDED")
     env={"schema_version":"LF_NATIVE_DYNAMIC_ENVELOPE_V2","dependencies":dependencies,"effect_authority":False}
+    if flow_policy is not None and not ancestors:
+        env["flow_control"]=dict(flow_policy)
     if ancestors: plans[ancestors[-1]]=(env,budget)
     return env,choices
 
@@ -4588,6 +4656,9 @@ def consume_dependency_groups(receiver,native_dispatch,consumer,owner,parent,op,
     from threading import RLock
     lock=shared_lock if shared_lock is not None else RLock(); group_proofs=[]
     plans=plans or {}
+    flow=native_flow_gate(receiver)
+    if flow is not None and shared_lock is None:
+        flow.attach(receiver,parent,mandate,prior)
     before=receiver.sql("""SELECT jsonb_build_object('children',count(*),
        'early',private.lf_native_sandbox_bind_group_v2(:'eid'))
        FROM public.lf_operation_execution WHERE created_by_execution_id=:'eid' AND execution_id<>:'eid';""",parent,"")
@@ -4815,6 +4886,7 @@ def _run(receiver,native_dispatch):
                                                      flow_policy=flow.policy if flow else None)
         if flow is not None:
             require(mandate is not None,"NATIVE_FLOW_MANDATE_REQUIRED")
+            require(prior is None,"NATIVE_FLOW_PRIOR_CARRIER_RECONCILIATION_REQUIRED")
             receiver.native_flow_gate=flow
         parent=eid+"-PARENT"
         parent_init=admit_operation(receiver,parent,op+"_PARENT",parent_steps,continuation_template,{},config["scope"],mandate,dynamic_envelope=envelope)
