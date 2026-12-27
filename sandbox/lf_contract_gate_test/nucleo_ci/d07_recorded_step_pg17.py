@@ -194,7 +194,108 @@ def qualify(root, query, migration):
        OR nullif(t#>>'{order,action}','') IS NULL
       THEN RAISE EXCEPTION 'A3_EXPIRY_NOT_DURABLE:%',t; END IF;
     END $terminal$;
-    SELECT 'D07_A3_RECORDED_STEP_PG17_PASS 10/10 evidence_only=true normative_pass_not_fabricated=true budget_and_expiry=true successor_overlay_tested=true historical_producer_unchanged=true';
+
+    -- Reconciliation is deliberately limited to an alert whose exact cursor
+    -- has actually progressed by the existing recorder, not a retry request.
+    -- Fixture role only: production authorization remains the existing carrier.
+    CREATE FUNCTION pg_temp.a3_reconcile_progress(eid text, aid bigint, did bigint, actor text)
+    RETURNS jsonb LANGUAGE plpgsql AS $reconcile$
+    DECLARE e public.lf_operation_execution%ROWTYPE;
+      a private.lf_harness_execution_escalation_v1%ROWTYPE;
+      d private.lf_harness_dispatch_v1%ROWTYPE;
+      p public.lf_operation_execution_steps%ROWTYPE;
+      r private.lf_execution_transition_receipts_v1%ROWTYPE;
+      failures jsonb:='[]'::jsonb; proof jsonb; cur text;
+    BEGIN
+      SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=eid FOR UPDATE;
+      SELECT * INTO a FROM private.lf_harness_execution_escalation_v1 WHERE escalation_id=aid AND execution_id=eid FOR UPDATE;
+      SELECT * INTO d FROM private.lf_harness_dispatch_v1 WHERE dispatch_id=did AND execution_id=eid FOR UPDATE;
+      SELECT * INTO p FROM public.lf_operation_execution_steps WHERE execution_id=eid AND step_id=a.cursor_step;
+      SELECT * INTO r FROM private.lf_execution_transition_receipts_v1
+       WHERE execution_id=eid AND step_id=a.cursor_step AND recorded_at>=a.escalated_at
+         AND decision_material ? 'recorder_observation'
+         AND receipt_sha256=private.lf_sha256_jsonb_v1(decision_material)
+       ORDER BY seq DESC LIMIT 1;
+      cur:=private.lf_execution_cursor_v1(eid)->>'next_step';
+      IF e.execution_id IS NULL OR e.status IS DISTINCT FROM 'IN_PROGRESS'
+       OR e.created_by_execution_id IS DISTINCT FROM actor OR actor IS NULL
+       OR e.lease_owner IS NOT NULL OR e.lease_expires_at IS NOT NULL
+       OR EXISTS(SELECT 1 FROM private.lf_harness_execution_deprecation_v1 WHERE execution_id=eid)
+      THEN failures:=failures||jsonb_build_array('RECONCILE_ACTIVE_OWNER_REQUIRED'); END IF;
+      IF a.escalation_id IS NULL OR a.cause_code IS DISTINCT FROM 'DISPATCH_UNCLAIMED'
+       OR a.operation_code IS DISTINCT FROM e.operation_code
+       OR d.dispatch_id IS NULL OR d.operation_code IS DISTINCT FROM a.operation_code
+       OR d.cursor_step IS DISTINCT FROM a.cursor_step OR d.lane IS DISTINCT FROM a.lane
+       OR d.status IS DISTINCT FROM 'SUPERSEDED' OR d.closed_at IS NULL
+       OR d.created_at IS DISTINCT FROM (a.condition->>'queued_since')::timestamptz
+       OR EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 x
+         WHERE x.execution_id=eid AND x.status IN ('QUEUED','CLAIMED'))
+      THEN failures:=failures||jsonb_build_array('RECONCILE_EXACT_EXPIRED_DISPATCH_REQUIRED'); END IF;
+      IF p.step_id IS NULL OR p.observed_at<a.escalated_at OR coalesce(cur,'')=a.cursor_step
+       OR r.seq IS NULL OR r.decision IN ('BLOCK','REPAIR')
+       OR p.evidence_payload#>'{trust_validation,valid}' IS DISTINCT FROM 'true'::jsonb
+       OR NOT EXISTS(SELECT 1 FROM public.lf_operation_step_judge_bindings j
+          WHERE j.operation_code=e.operation_code AND j.step_id=p.step_id
+            AND j.step_order=p.step_order AND j.clean_result_value=p.status
+            AND j.judge_code=p.evidence_payload->>'derived_by_judge' AND j.status='ACTIVE_ENFORCEMENT')
+      THEN failures:=failures||jsonb_build_array('RECONCILE_ACCEPTED_PROGRESS_REQUIRED'); END IF;
+      IF failures<>'[]'::jsonb THEN RETURN jsonb_build_object('status','BLOCKED','failures',failures,'effect_authority',false); END IF;
+      proof:=jsonb_build_object('execution_id',eid,'escalation_id',aid,'dispatch_id',did,'cursor_before',a.cursor_step,
+        'cursor_after',cur,'step_receipt_sha256',r.receipt_sha256,'step_evidence_sha256',private.lf_sha256_jsonb_v1(p.evidence_payload),
+        'actor_execution_id',actor,'effect_authority',false);
+      IF a.resolved_at IS NOT NULL THEN
+        IF a.resolution_evidence=proof AND a.resolved_by=actor THEN
+          RETURN jsonb_build_object('status','RECONCILED','proof',proof,'idempotent',true,'effect_authority',false);
+        END IF;
+        RETURN jsonb_build_object('status','BLOCKED','failures',jsonb_build_array('RECONCILE_EXISTING_DISPOSITION_MISMATCH'),'effect_authority',false);
+      END IF;
+      UPDATE private.lf_harness_execution_escalation_v1 SET resolved_at=clock_timestamp(),resolved_by=actor,resolution_evidence=proof
+       WHERE escalation_id=aid AND execution_id=eid AND resolved_at IS NULL;
+      RETURN jsonb_build_object('status','RECONCILED','proof',proof,'idempotent',false,'effect_authority',false);
+    END $reconcile$;
+    INSERT INTO public.lf_operation_execution(execution_id,operation_code,target_type,target_code,target_path,target_repo,status,manifest,created_by_execution_id,idempotency_key,request_sha256)
+    SELECT 'ZZT-A3-RECONCILE',operation_code,target_type,'ZZT-A3-RECONCILE','fixture/a3/reconcile',target_repo,'IN_PROGRESS',
+      jsonb_set(manifest,'{profile_handoff,skill_run_id}','"ZZT-A3-RECONCILE"'),created_by_execution_id,'ZZT-A3-RECONCILE',request_sha256
+    FROM public.lf_operation_execution WHERE execution_id='ZZT-A3';
+    INSERT INTO public.lf_skill_invocation_v1(skill_run_id,parent_execution_id,child_execution_id,status,output)
+    VALUES('ZZT-A3-RECONCILE','ZZT-A3-PARENT','ZZT-A3-RECONCILE','COMPLETED',
+       '{"escribe":false,"target_code":"ZZT-A3-RECONCILE","target_path":"fixture/a3/reconcile","operacion_requerida":"P4_FIXTURE"}');
+    DO $reconcile_cases$
+    DECLARE aid bigint; did bigint; qtime timestamptz:=transaction_timestamp()-interval '3 hours';
+      r jsonb; oldd jsonb; oldp jsonb; olde jsonb; eid constant text:='ZZT-A3-RECONCILE';
+    BEGIN
+      INSERT INTO private.lf_harness_dispatch_v1(execution_id,operation_code,cursor_step,lane,classification,status,created_at,closed_at)
+      VALUES(eid,'P4_FIXTURE','stage','GPT_NATIVE','RESUME_SAME_EXECUTION','SUPERSEDED',qtime,transaction_timestamp()-interval '1 minute')
+      RETURNING dispatch_id INTO did;
+      INSERT INTO private.lf_harness_execution_escalation_v1(execution_id,cause_code,policy_code,operation_code,sweep_class,lane,cursor_step,observed,limit_value,condition,escalated_at)
+      VALUES(eid,'DISPATCH_UNCLAIMED','HARNESS_DEFAULT','P4_FIXTURE','RESUME_SAME_EXECUTION','GPT_NATIVE','stage',
+          interval '3 hours',interval '2 hours',jsonb_build_object('queued_since',qtime),transaction_timestamp()-interval '1 minute')
+      RETURNING escalation_id INTO aid;
+      SELECT to_jsonb(d) INTO oldd FROM private.lf_harness_dispatch_v1 d WHERE dispatch_id=did;
+      r:=pg_temp.a3_reconcile_progress(eid,aid,did,'ZZT-A3-PARENT');
+      ASSERT r->>'status'='BLOCKED' AND r->'failures' ? 'RECONCILE_ACCEPTED_PROGRESS_REQUIRED',r::text;
+      r:=pg_temp.a3_record('stage','{"value":"accepted after escalation"}',true,eid);
+      ASSERT r->>'outcome'='STEP_RECORDED',r::text;
+      ASSERT private.lf_execution_cursor_v1(eid)->>'next_step'='local','RECONCILE_EXPECTED_ACTIVE_CURSOR';
+      SELECT to_jsonb(p) INTO oldp FROM public.lf_operation_execution_steps p WHERE execution_id=eid AND step_id='stage';
+      SELECT to_jsonb(e) INTO olde FROM public.lf_operation_execution e WHERE execution_id=eid;
+      r:=pg_temp.a3_reconcile_progress(eid,aid,did,'wrong-owner');
+      ASSERT r->>'status'='BLOCKED' AND r->'failures' ? 'RECONCILE_ACTIVE_OWNER_REQUIRED',r::text;
+      r:=pg_temp.a3_reconcile_progress(eid,aid,did+999999,'ZZT-A3-PARENT');
+      ASSERT r->>'status'='BLOCKED' AND r->'failures' ? 'RECONCILE_EXACT_EXPIRED_DISPATCH_REQUIRED',r::text;
+      ASSERT (SELECT resolved_at IS NULL FROM private.lf_harness_execution_escalation_v1 WHERE escalation_id=aid);
+      r:=pg_temp.a3_reconcile_progress(eid,aid,did,'ZZT-A3-PARENT');
+      ASSERT r->>'status'='RECONCILED' AND r->'effect_authority'='false'::jsonb,r::text;
+      ASSERT (SELECT resolved_at IS NOT NULL AND resolution_evidence=r->'proof'
+        FROM private.lf_harness_execution_escalation_v1 WHERE escalation_id=aid),r::text;
+      r:=pg_temp.a3_reconcile_progress(eid,aid,did,'ZZT-A3-PARENT');
+      ASSERT r->>'status'='RECONCILED' AND r->'idempotent'='true'::jsonb,r::text;
+      ASSERT oldd=(SELECT to_jsonb(d) FROM private.lf_harness_dispatch_v1 d WHERE dispatch_id=did);
+      ASSERT oldp=(SELECT to_jsonb(p) FROM public.lf_operation_execution_steps p WHERE execution_id=eid AND step_id='stage');
+      ASSERT olde=(SELECT to_jsonb(e) FROM public.lf_operation_execution e WHERE execution_id=eid);
+      ASSERT private.lf_execution_cursor_v1(eid)->>'next_step'='local';
+    END $reconcile_cases$;
+    SELECT 'D07_A3_RECORDED_STEP_PG17_PASS 10/10 evidence_only=true normative_pass_not_fabricated=true budget_and_expiry=true successor_overlay_tested=true historical_producer_unchanged=true active_escalation_reconciled_only_after_real_progress=true';
     """
     output=query("BEGIN;\n"+setup+tests+"\nROLLBACK;")
     assert "D07_A3_RECORDED_STEP_PG17_PASS" in output,output
