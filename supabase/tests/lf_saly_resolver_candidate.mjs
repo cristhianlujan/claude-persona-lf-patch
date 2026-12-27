@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 const js=JSON.stringify,hash=x=>createHash('sha256').update(x).digest('hex');
 const root=new URL('../../',import.meta.url);
 const paths={
@@ -154,10 +156,13 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUB
     assert.equal((await invoke(id,bad)).status,'BLOCKED');negative++;
    }
   }
-  const results=[];
+  const results=[],matrices=[];
   for(const [id,req,lane] of [[p5,p5Req,'P5'],[home,homeReq,'HOME']]){
    const done=await invoke(id,req);assert.equal(done.status,'COMPLETED',js(done).slice(0,3000));
    assert.deepEqual(done.output.resolved,baseline);assert.equal(done.output.generation_authorized,false);
+   const projection=spawnSync('python3',[fileURLToPath(new URL('./saly_identity_matrix_candidate.py',import.meta.url)),'--verify'],{input:js(done.output.resolved),encoding:'utf8',maxBuffer:2*1024*1024});
+   assert.equal(projection.status,0,projection.stderr);const matrix=JSON.parse(projection.stdout);
+   matrices.push(matrix);
    const replay=await invoke(id,req);assert.equal(replay.skill_run_id,done.skill_run_id);assert.equal(replay.replay,true);
    if(lane==='P5'){
     const scope=done.output.medium_selection;assert.equal(scope.selected_count,0);assert.equal(scope.omitted_count,57);
@@ -173,6 +178,9 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_saly_resolver_candidate(jsonb) FROM PUB
    }
   }
   assert.equal(new Set(results.map(x=>x.receipt)).size,2);
+  assert.deepEqual(matrices[0],matrices[1]);
+  const matrix=matrices[0];
+  console.log('SALY_IDENTITY_MATRIX_CANDIDATE_PASS '+js({lanes:results.map(x=>x.lane),rows:matrix.rows.length,color_codes:matrix.rows.filter(x=>x.family==='COLOR').length,unique_hex:Object.keys(matrix.palette).length,ordered_pairs:matrix.contrast.length,normal_pass:matrix.contrast.filter(x=>x.aa_normal).length,nontext_or_large_pass:matrix.contrast.filter(x=>x.aa_large_or_nontext).length,retired_dependency:matrix.rows.filter(x=>x.derivation_state==='RETIRADO_DEPENDENCIA').map(x=>x.code),both_generation_blocked:true,fixture_only:true,production_write:false}));
   assert.equal(await v("SELECT count(*)::int value FROM public.lf_skill_invocation_v1 WHERE skill_code=$1 AND status='COMPLETED'",[code]),2);
   const next={...manifest,version:'0.2.0'},nextPin=hash(js(next));
   await q('INSERT INTO public.lf_capability_version_registry VALUES($1,$2,$3,$4::jsonb)',[code,'0.2.0',nextPin,js(next)]);await q("UPDATE public.lf_capability_current SET version='0.2.0',manifest_sha256=$2 WHERE capability_code=$1",[code,nextPin]);
