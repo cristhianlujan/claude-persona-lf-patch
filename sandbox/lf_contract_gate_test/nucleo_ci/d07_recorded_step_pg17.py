@@ -38,7 +38,7 @@ def qualify(root, query, migration):
     -- Historical producer evidence remains immutable. No judgment/effect authority.
     CREATE FUNCTION pg_temp.a3_successor_overlay(eid text, consumer text, receipt text,
         producer text, prior_sha text, material_key text, delta jsonb)
-    RETURNS jsonb LANGUAGE plpgsql AS $
+    RETURNS jsonb LANGUAGE plpgsql AS $overlay$
     DECLARE e public.lf_operation_execution%ROWTYPE;
       a public.lf_operation_execution_steps%ROWTYPE;
       b public.lf_operation_execution_steps%ROWTYPE;
@@ -89,7 +89,7 @@ def qualify(root, query, migration):
         'source_d06_receipt_sha256',receipt,'dispatch_id',o->'dispatch_id',
         'candidate_sha256',private.lf_sha256_jsonb_v1(old||delta),'material',old||delta,
         'effect_authority',false,'normative_pass',false);
-    END $;
+    END $overlay$;
     """
     tests="""
     DO $test$
