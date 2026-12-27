@@ -1,0 +1,24 @@
+{
+  "skill_code":"PROGRAMMING_ANALYSIS_LF",
+  "revision":"v0.8-candidate",
+  "predecessor":"v0.7-candidate",
+  "status":"CANDIDATE_SOURCE_ONLY",
+  "effect_authority":false,
+  "legacy_entrypoint":"runtime/entregar.py",
+  "candidate_entrypoint":"runtime/entregar_candidato.py",
+  "source_authority":"Existing official module/rule/fact/test and profile references; no simulated reference confers authority",
+  "stages":[
+    {"code":"UBICAR","responsibility":"Producto"},
+    {"code":"LEER_FUENTES","responsibility":"Analista de Programación"},
+    {"code":"TRAZAR","responsibility":"Procesos, Datos, Seguridad, UI Architect"},
+    {"code":"CONSOLIDAR","responsibility":"Analista de Programación"},
+    {"code":"VALIDAR_DETERMINISTA","responsibility":"Existing G05 and Quality Pack"},
+    {"code":"SUBSANAR","responsibility":"Existing D07, owning profile"},
+    {"code":"JUZGAR","responsibility":"Existing Harness step 70"},
+    {"code":"ENTREGAR","responsibility":"Existing private handoff; no publication"}
+  ],
+  "checked_by":"Existing Harness; local validation_report is not G05 official",
+  "cutover":"Not enabled. Existing executions preserve pins; require actual compatibility, G05, Quality Pack, judge and authorized successor binding.",
+  "deferred":"Without LF authority the candidate blocks, never silently waives.",
+  "source_pin":"Paulo 2d2ab745a8e594dcfd7095b6456de1cd4af3b958; only pure readiness, request and pending rules adapted; offline sandbox admission and A1-A9 not included"
+}
