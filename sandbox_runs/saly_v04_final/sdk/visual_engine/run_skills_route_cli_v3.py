@@ -115,6 +115,9 @@ def main(work_override=None, complete=False, baseline=None):
         if complete:
             from saly_typography_completion_candidate import verify_completed
             consumption=verify_completed(bound_art,bindings,receipt,font_receipt,baseline)
+            from saly_home_composer_candidate import render_home
+            home_render=render_home(bindings,work/'render',consumption['HOME']['candidate_payload_sha256'])
+            print('SALY_HOME_FULL_DESKTOP_CANDIDATE_PASS '+json.dumps({k:v for k,v in home_render.items() if k!='audit'},ensure_ascii=False),flush=True)
         else:
             from saly_font_consumer_binding_candidate import verify_consumers
             consumption=verify_consumers(bound_art,bindings,receipt,font_receipt)
@@ -137,4 +140,6 @@ if __name__ == '__main__':
         if code==0:
             for name in ['composition.png','receipt.json','font_consumer_binding_receipt.json']:
                 shutil.copyfile(candidate/'render'/name,root/'render'/('typography_completion_'+name))
+            for name in ['home_composition_candidate.png','home_composition_candidate.html','home_composition_candidate_receipt.json','home_composer_payload.json']:
+                shutil.copyfile(candidate/'render'/name,root/'render'/name)
     raise SystemExit(code)
