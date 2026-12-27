@@ -162,7 +162,7 @@ No cambies los territorios.
 
 ## Etapa 8. Distribución
 
-Antes de dibujar el plano, compón tú las distribuciones de esta pieza: al menos tres, hasta seis. No hay plantillas ni un catálogo del que elegir, y ninguna distribución es la correcta por costumbre.
+Antes de dibujar el plano, compón tú las distribuciones de esta pieza: al menos tres, hasta seis. No uses plantillas por costumbre.
 Cada opción nace de algo de esta escena y de estos textos: hacia dónde mira o se mueve la persona, de dónde viene la luz, qué lugar queda vacío, cuánto mide el titular, qué debe sentirse primero. Escribe esa causa en born_from, con las cosas concretas de la escena, y en gives_up lo que esa opción pierde.
 Puedes cambiar todo: dónde está el foco y qué tan grande o recortado se ve, si la foto llena el lienzo o solo una parte, o si no hay foto; si el titular es una línea ancha, una columna o un bloque; por dónde entra el ojo y por dónde sale; si los textos van juntos o separados, y en qué borde se apoyan. Al menos una opción debe ser la que no harías por costumbre.
 En boxes escribe [x, y, ancho, alto] en píxeles para cada clave de box_keys. scene es la foto completa y focus es lo que debe mirarse dentro de ella (rostro, manos u objeto); si no hay foto, las dos van en null.
@@ -175,9 +175,9 @@ El código mide cada opción y rechaza el estudio si:
 - el espacio no crece entre grupos: el apoyo va más cerca del titular que del botón, y nunca hay menos de 24 px entre dos textos;
 - la foto queda como franja o bloque aparte: al menos el titular, el apoyo o la acción va sobre ella o a su lado;
 - born_from podría ser de otra pieza.
-Una columna de foto al lado de una columna de textos se lee como diapositiva aunque la foto llene el lienzo: el texto y el foco deben tocarse en algo, una mirada, un gesto, una línea o una luz que lleve de uno al otro.
+Evita columnas de diapositiva: conecta texto y foco mediante mirada, gesto, línea o luz.
 largest_empty_pct es la mayor zona sin foco, textos ni logo. Si es grande, di en gives_up para qué sirve ese vacío; si no ayuda a leer ni a mirar, agranda el foco o el titular.
-No elijas todavía: eso se decide en el plano, con las medidas de todas a la vista.
+La firma es otro grupo: prueba relaciones diferentes con acción, mensaje y foco. No fijes esquina. Compara distancia, solape de fila y escala; incluye una alternativa fuera de la fila CTA. Elige luego con todas las medidas.
 
 Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregúntate dónde caería el ojo sin textos; luego decide qué hacen los textos con esa mirada: la esperan, la guían o la contradicen a propósito. Prueba tamaños, recortes y vacíos distintos antes de escribir las cajas.
 
@@ -191,7 +191,7 @@ Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregún
 - Gas, arroz, 22/12/2026: foco medio centro, textos abajo centro, titular en línea ancha, apoyo en borde derecho, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
 - Gas, tallarines, 22/12/2026: foco arriba centro, textos abajo centro, titular en línea ancha, apoyo en borde izquierdo, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
 
-Aquí no hay código que mida: calcula tú, por cada opción, el área de los textos, el mayor espacio libre, la mayor zona sin foco ni textos, las distancias entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Registra las opciones.
+Mide área, huecos, distancias y cobertura del foco. Registra distribuciones={elegida, opciones:[{name,boxes}]}; boxes contiene roles, logo y focus si existe, todos con cuatro coordenadas. Usa relaciones_logo. La elegida coincide con el plano.
 
 ## Etapa 9. Plano
 

@@ -227,7 +227,7 @@ Define qué comunicar, no cómo maquetar. La situación, la idea y los textos ya
 
 **Deja resuelto:** público, idea central, orden de los textos, señal de éxito y límites que no se cruzan.
 
-Separa conflicto, tono, intensidad y recurso. Define prueba y refutación. Hereda la exigencia e intensidad de cada campaña. No impongas un grado universal.
+Separa conflicto, tono, intensidad y recurso heredados de campaña. Define prueba y refutación. Distingue mensaje, acción, condición e identidad por función.
 
 ## Tono heredado de campaña
 

@@ -72,8 +72,66 @@ def fuentes(guias, pedido, plano):
     return sources, family, [int(w) for w in weights.split(",")], rubric
 
 
+def relaciones_logo(boxes):
+    """Geometry, not an aesthetic verdict. Every neighboring role is included."""
+    x, y, w, h = boxes["logo"]
+    out = {}
+    for role, box in boxes.items():
+        if role in ("logo", "scene") or box is None:
+            continue
+        a, b, c, e = box
+        dx = max(a - x - w, x - a - c, 0)
+        dy = max(b - y - h, y - b - e, 0)
+        out[role] = {
+            "distancia_px": round((dx*dx + dy*dy)**0.5),
+            "solape_vertical_pct": round(100*max(0, min(y+h,b+e)-max(y,b))/min(h,e), 1),
+            "solape_horizontal_pct": round(100*max(0,min(x+w,a+c)-max(x,a))/min(w,c), 1),
+            "desnivel_px": round(y+h/2-b-e/2, 1),
+            "altura_relativa_pct": round(100*h/e, 1),
+            "desplazamiento_x_px": round(x+w/2-a-c/2, 1),
+        }
+    return out
+
+
+def perfil_logo(boxes):
+    """Distinguish meaningful relative arrangements, independent of canvas corner."""
+    rel = relaciones_logo(boxes)
+    def side(delta, overlap):
+        return 0 if overlap >= 50 else (1 if delta >= 0 else -1)
+    return tuple((k, side(v["desnivel_px"],v["solape_vertical_pct"]),
+                  side(v["desplazamiento_x_px"],v["solape_horizontal_pct"]))
+                 for k,v in sorted(rel.items()))
+
+
+def estudio_logo(plano):
+    actual = {k: v["caja"] for k,v in plano["capas"].items()}
+    x,y,w = plano["logo"]
+    actual["logo"] = [x,y,w,round(w*430/686)]
+    if plano.get("foco") is not None:
+        actual["focus"] = plano["foco"]
+    study = plano["distribuciones"]
+    options = study["opciones"]
+    need(3 <= len(options) <= 6, "Faltan distribuciones")
+    need(len({o["name"] for o in options}) == len(options), "Opciones repetidas")
+    need(all(set(o["boxes"]) == set(actual) for o in options), "Roles incompletos en distribución")
+    for o in options:
+        for box in o["boxes"].values():
+            need(isinstance(box,list) and len(box)==4 and all(type(v)==int for v in box)
+                 and min(box[:2])>=0 and min(box[2:])>0
+                 and box[0]+box[2]<=1080 and box[1]+box[3]<=1350, "Caja inválida en estudio")
+    need(len({perfil_logo(o["boxes"]) for o in options}) >= 2, "Firma sin alternativa espacial")
+    if "cta" in actual:
+        need(any(relaciones_logo(o["boxes"])["cta"]["solape_vertical_pct"] < 50 for o in options),
+             "Firma siempre agrupada con CTA")
+    chosen = [o for o in options if o["name"] == study["elegida"]]
+    need(len(chosen)==1 and chosen[0]["boxes"] == actual, "Distribución no coincide con plano")
+    return {"elegida": study["elegida"], "actual": relaciones_logo(actual),
+            "opciones": {o["name"]: relaciones_logo(o["boxes"]) for o in options}}
+
+
 def congelar(guias, pedido, criterios, plano, archivos):
     src, family, weights, rubric = fuentes(guias, pedido, plano)
+    estudio_logo(plano)
     keys, ids, resolved = set(), set(), []
     for c in criterios:
         need(not ({"obligatorio", "criticidad", "nivel"} & c.keys()), "Nivel manual")
@@ -161,7 +219,7 @@ def componer(version, intento, foto, ruta, archivos, cerrar):
             fonts = pintar(image, frozen, archivos)
             image.save(ruta, format="PNG")
     return dict(version=digest(version.encode()), intento=intento, foto=huella(foto),
-                archivo=huella(ruta), fuentes=fonts)
+                archivo=huella(ruta), fuentes=fonts, distribucion=estudio_logo(frozen["plano"]))
 
 
 VISTAS = {"foto", "texto", "pieza", "soporte"}
@@ -219,6 +277,14 @@ def revisar(version, intento, ruta, resultados, montaje, juicio, foto, archivos,
         return "BLOCK"
     if observar(check, json.loads(lectura)["hechos"]) != lectura:
         return "BLOCK"
+    hechos = json.loads(lectura)["hechos"]
+    firma = {"vista": "soporte", "zona": "distribucion/logo",
+             "observado": json.dumps(check["distribucion"], sort_keys=True, ensure_ascii=False)}
+    need(hechos.get("distribucion/logo") == firma, "Sin medición espacial de marca")
+    for key in ("VIS-D03.01", "VIS-D03.02", "VIS-D03.03", "VIS-D08.02"):
+        refs = juicio[key]["referencias"]
+        need("distribucion/logo" in refs and any(hechos[r]["vista"] == "pieza" for r in refs),
+             "Sin contraste marca/pieza " + key)
     targets = [(c, resultados[c["id"]], c["obligatorio"]) for c in frozen["criterios"]]
     targets.extend((dict(esperado=frozen["reglas"][k], modo="juicio"), juicio[k], True)
                    for k in frozen["rubrica"])
