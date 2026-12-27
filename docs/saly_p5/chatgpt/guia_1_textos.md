@@ -233,7 +233,7 @@ Define qué comunicar, no cómo maquetar. La situación, la idea y los textos ya
 
 **Deja resuelto:** público, idea central, orden de los textos, señal de éxito y límites que no se cruzan.
 
-Separa tono/recurso heredados, mensaje, acción, condición e identidad.
+Separa tono/recurso heredados, mensaje, acción, condición e identidad. Hereda contraste por componente de firma desde identidad; no inventes mínimos.
 
 Marco de diseño: {"campos":["objetivo","publico","relacion_marca","reconocimiento","canal","formato","funcion_logo"],"dimensiones":["estrategica","perceptiva","espacial","funcional"]}
 
