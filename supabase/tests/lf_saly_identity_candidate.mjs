@@ -1,5 +1,6 @@
 // Sandbox candidate only; reuse R06/R09 C06 fixture scope, selector and invoker.
 import assert from 'node:assert/strict';
+import {testSalyResolver} from './lf_saly_resolver_candidate.mjs';
 import {createHash} from 'node:crypto';
 import {spawn,spawnSync} from 'node:child_process';
 import {createInterface} from 'node:readline';
@@ -8,6 +9,7 @@ const js=JSON.stringify,hash=x=>createHash('sha256').update(x).digest('hex');
 export async function testDesignIdentity(db,q,v) {
  await testReference(db,q,v,false);
  await testReference(db,q,v,true);
+ await testSalyResolver(db,q,v);
 }
 async function testReference(db,q,v,typography) {
  const worker=fileURLToPath(new URL(typography?'./saly_typography_consumer.py':'./saly_identity_consumer.py',import.meta.url));
