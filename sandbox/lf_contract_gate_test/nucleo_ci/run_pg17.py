@@ -1230,7 +1230,12 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
             psql(name, profile_dimensions_step70_sql())
             print("PROFILE_DIMENSIONS_STEP70_PG17 PASS rollback=true", flush=True)
         if any(path.endswith(("_lf_profile_dimensions_step50_v1.sql", "profile_dimensions_step50_pg17.sql")) for path in relevant):
-            psql(name, profile_dimensions_step50_sql())
+            bridge = (MIG / "20261024203000_lf_profile_native_execution_bridge_v1.sql").read_text(encoding="utf-8")
+            assert bridge.count("'raw_output_sha256',v_raw_sha") >= 2, "PROFILE_BRIDGE_50_60_SHARED_DIGEST_SOURCE_REQUIRED"
+            result = psql(name, profile_dimensions_step50_sql())
+            marker = "PROFILE_SUCCESSION_CONTRACT_PG17 PASS scope_explicit=true digest_chain=true all_failures=true report80_binding=true projection_only=true"
+            assert marker in result.stdout.splitlines(), "PROFILE_SUCCESSION_CONTRACT_RECEIPT_MISSING"
+            print(marker, flush=True)
             print("PROFILE_DIMENSIONS_STEP50_PG17 PASS rollback=true", flush=True)
         fixture = HERE / "base_pg17.sql"
         if not fixture.is_file():
