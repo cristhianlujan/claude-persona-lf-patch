@@ -257,6 +257,129 @@ LANGUAGE sql AS $f$ SELECT jsonb_build_object('outcome','FIXTURE_CAPTURE_ONLY','
       assert.equal(await v("SELECT count(*)::int value FROM public.lf_operation_execution_steps WHERE execution_id=$1 AND step_id='input_validate'",[id]),1);
       results.push({profile:p.profile_code,profile_source_revision:p.source_revision,fixture_execution:id,skill_run_id:got.skill_run_id,receipt_ref:got.evidence_ref,planner_code:got.output.planner_result.code,selected:got.output.planner_result.next_evidence?.candidate_ref??null,effect_authority:false});
     }
+
+    // Three ordered isolated runs: discover/repair, reuse, reject drift.
+    // D07's existing receipt projection and EKB lookup are exact live SQL.
+    // The surrounding owner order, EKB candidate data and component registry are
+    // fixture material; no production admission, qualification or EKB writer.
+    await q('SAVEPOINT incremental_pilot');
+    try {
+      await db.exec(`
+CREATE TABLE private.lf_execution_transition_receipts_v1(execution_id text,step_id text,stage text,event text,decision text,codes jsonb,stage_context_state text,stage_context_sha256 text,structural_receipt_sha256 text,normative_status text,normative_reason text,normative_calculation_digest text,occurrence jsonb,receipt_sha256 text,decision_material jsonb);
+CREATE TABLE public.lf_error_knowledge(codigo text,patron text,estado text,source_ref text,root_cause_family text,causa_raiz text,prevencion text,validacion text);
+CREATE TABLE private.lf_component_revisions_v1(component_type text,component_code text,contract jsonb,implementation jsonb,contract_sha256 text,revision_sha256 text,primary key(component_type,component_code,revision_sha256));
+-- Fixture-only dispatch port; the SKILL contract resolver and compatibility SQL below are exact.
+CREATE FUNCTION private.lf_component_contract_v1(text,text) RETURNS jsonb LANGUAGE plpgsql STABLE AS $f$
+BEGIN IF $1='SKILL' THEN RETURN private.lf_skill_component_contract_v1($2); END IF; RETURN NULL; END $f$;
+`);
+      for(const x of snap.incremental_defs){
+        assert.equal(createHash('sha256').update(x.def).digest('hex'),x.sha256,x.proname);
+        await db.exec(x.def);
+      }
+      const sha=x=>v('SELECT private.lf_sha256_jsonb_v1($1::jsonb) value',[sqljson(x)]);
+      const contractOf=code=>v("SELECT private.lf_skill_component_material_v1($1) value",[code]);
+      const archive=async code=>{
+        const material=await contractOf(code), digest=await sha(material);
+        await q("INSERT INTO private.lf_component_revisions_v1 VALUES('SKILL',$1,$2::jsonb,$3::jsonb,$4,$5)",
+          [code,sqljson(material.contract),sqljson(material.implementation),await sha(material.contract),digest]);
+        return {code,digest,material};
+      };
+      const compatible=pin=>v("SELECT private.lf_component_compatibility_v1('SKILL',$1,$2) value",[pin.code,pin.digest]);
+      const recipe=(code,from)=>v("SELECT private.lf_d07_ekb_recipe_v1(jsonb_build_array($1::text),NULL,$2) value",[code,from]);
+      const prepareParent=async(id,p)=>{
+        await q("INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,target_code,target_type,target_repo,target_path,manifest) VALUES($1,$2,'IN_PROGRESS',$3,'PERFIL','fixture/repo','profiles/fixture/SKILL.md',$4::jsonb)",[id,op,p.profile_code,sqljson({executor_mode:'GPT_NATIVE',executor_provider:'OPENAI_CHATGPT_NATIVE',router_profile_handoff:{literal_request:'Incremental homologation evidence gap',channel,business:'LF'}})]);
+        for(const step of ['profile_resolve','profile_source_read']) await q("INSERT INTO public.lf_operation_execution_steps VALUES($1,$2,'STEP_PASS_WITH_EVIDENCE','{}','fixture://step')",[id,step]);
+      };
+      const selectParent=async id=>{
+        const discovered=await entry(id);
+        assert.equal(discovered.status,'SKILL_SELECTION_REQUIRED');
+        assert.ok(discovered.operation_plan.skill_candidates.some(x=>x.skill_code===skill));
+        assert.equal((await bind(id,entryDecision(id))).status,'BOUND');
+        const deferred=await entry(id);
+        assert.equal(deferred.captured_step,'input_validate');
+        assert.ok(deferred.captured_payload.skill_execution_receipts.some(x=>x.skill_code===skill&&x.status==='DEFERRED_NATIVE_SPEC_REQUIRED'));
+        await q("INSERT INTO public.lf_operation_execution_steps VALUES($1,'input_validate','STEP_PASS_WITH_EVIDENCE',$2::jsonb,'fixture://captured-step40')",[id,sqljson(deferred.captured_payload)]);
+      };
+      const projection=(id,decision,material,order)=>v("SELECT private.lf_d07_recorded_step_append_v1(jsonb_populate_record(NULL::private.lf_execution_transition_receipts_v1,$1::jsonb),$2::jsonb) value",
+        [sqljson({execution_id:id,step_id:'execute_profile',decision,decision_material:material}),sqljson(order)]);
+      const p=snap.profiles[0], a='R09-INCREMENTAL-A', b='R09-INCREMENTAL-B', c='R09-INCREMENTAL-C';
+      const req={consumer_ref:p.profile_code,unresolved_reasons:['missing-proof','scope'],candidates};
+      const error='SKILL_INPUT_INVALID', startA=performance.now();
+      await prepareParent(a,p);await selectParent(a);
+      const failed=await invoke(a,{execution_id:a});
+      assert.equal(failed.blocking_code,error);
+      const failedHash=await sha(failed);
+      assert.equal((await recipe(error,failedHash)).status,'NO_MATCH');
+      // The learning candidate is derived from the observed failure and real native spec.
+      // The EKB writer needs independent effect authority, so only its existing table
+      // shape is seeded in the rollback-only database; never call a privileged writer.
+      const specA=await v('SELECT public.lf_profile_native_spec_contract_v1($1,$2,$3) value',[p.profile_code,skill,channel]);
+      assert.deepEqual(specA.required_input,['execution_id','request']);
+      await q("INSERT INTO public.lf_error_knowledge VALUES($1,$2,'ACTIVO',$3,'R5_EROSION_PROCESO',$4,$5,$6)",
+        ['R09-INCREMENTAL-INPUT-CANDIDATE',error,'fixture://'+a+'/'+failedHash,
+         'Selected capability requires input produced after discovery; request omitted at invocation.',
+         'Prepare declared request at the pending native step; invoke only with same parent and current descriptor.',
+         'Check catalog/spec required input, same-parent completed skill receipt and late reconciliation.']);
+      await q("INSERT INTO public.lf_operation_execution_steps VALUES($1,'execute_profile','FIXTURE_BLOCK',$2::jsonb,'fixture://observed-invoker-failure')",[a,sqljson(failed)]);
+      const order=await projection(a,'BLOCK',{observed:failed}, {state:'OFFERED',recorded_error:error,action:'Prepare declared input',effect_authority:false});
+      assert.equal(order.order.ekb.repair.code,'R09-INCREMENTAL-INPUT-CANDIDATE');
+      assert.equal(order.order.ekb.repair.from_sha,failedHash);
+      const good=await invoke(a,{execution_id:a,request:req});
+      assert.equal(good.status,'COMPLETED');
+      assert.equal(good.output.effect_authority,false);
+      assert.ok((await reconcile(a)).receipts.some(x=>x.skill_run_id===good.skill_run_id));
+      const goodHash=await sha(good);
+      await q("UPDATE public.lf_operation_execution_steps SET status='FIXTURE_REVALIDATED',evidence_payload=$2::jsonb WHERE execution_id=$1 AND step_id='execute_profile'",[a,sqljson(good)]);
+      const recovered=await projection(a,'ALLOW',{observed:good}, {...order.order,state:'STEP_REVALIDATED',revalidated_evidence_sha256:goodHash});
+      assert.equal(recovered.order.ekb_used.observed_delta_ref,failedHash+'...'+goodHash);
+      assert.equal(await v("SELECT count(*)::int value FROM private.lf_execution_transition_receipts_v1 WHERE execution_id=$1 AND receipt_sha256=private.lf_sha256_jsonb_v1(decision_material)",[a]),2);
+      const aMs=performance.now()-startA;
+      const pin=await archive(skill), unrelated=await archive('EXPLICIT_A');
+      assert.equal((await compatible(pin)).compatible,true);
+      // A's proof is a candidate for qualification, not qualification authority.
+      // The B preflight uses the exact archived contract plus current spec, scope,
+      // profile and fresh input. EKB is guidance; current identity still governs.
+      const startB=performance.now();
+      await prepareParent(b,p);
+      assert.equal((await compatible(pin)).compatible,true);
+      assert.equal(await sha(await contractOf(skill)),pin.digest);
+      assert.deepEqual(await v('SELECT public.lf_profile_native_spec_contract_v1($1,$2,$3) value',[p.profile_code,skill,channel]),specA);
+      const guidance=await recipe(error,failedHash);
+      assert.equal(guidance.repair.code,order.order.ekb.repair.code);
+      assert.equal(guidance.results[0].applicability,'REQUIRES_CURRENT_JUDGMENT');
+      assert.equal(guidance.effect_authority,false);
+      await selectParent(b);
+      const reused=await invoke(b,{execution_id:b,request:req});
+      assert.equal(reused.status,'COMPLETED');
+      assert.notEqual(reused.skill_run_id,good.skill_run_id);
+      assert.deepEqual(reused.output,good.output);
+      assert.ok((await reconcile(b)).receipts.some(x=>x.skill_run_id===reused.skill_run_id));
+      assert.equal(await v("SELECT count(*)::int value FROM private.lf_execution_transition_receipts_v1 WHERE execution_id=$1",[b]),0);
+      const bMs=performance.now()-startB;
+      console.log('R09_INCREMENTAL_A_B_PASS '+JSON.stringify({A:{id:a,failed:failed.blocking_code,attempts:2,repair_projection_receipts:2,order:order.receipt_sha256,revalidated:recovered.receipt_sha256,skill_run_id:good.skill_run_id,ms:Math.round(aMs)},B:{id:b,attempts:1,repair_projection_receipts:0,skill_run_id:reused.skill_run_id,ms:Math.round(bMs)},equal_output:true,contract_pin:pin.digest,ekb_candidate:guidance.repair.code,fixture_only:true,production_receipts:0,actual_profile_admission:false,actual_d07_dispatch:false,actual_ekb_writer:false,qualification_receipt:false}));
+      // C: make only the provider input contract incompatible. No previous pin
+      // or evidence is updated; the independent component remains compatible.
+      const oldReceipts=await q("SELECT receipt_sha256,decision_material FROM private.lf_execution_transition_receipts_v1 ORDER BY receipt_sha256");
+      await q("UPDATE public.lf_skill_catalog_v1 SET input_required=ARRAY['execution_id','request','source_proof'] WHERE skill_code=$1",[skill]);
+      const drift=await compatible(pin);
+      assert.equal(drift.compatible,false);
+      assert.ok(drift.affected_consumers.includes(op));
+      assert.notEqual(await sha(await contractOf(skill)),pin.digest);
+      assert.equal((await compatible(unrelated)).compatible,true);
+      assert.equal(await v('SELECT public.lf_profile_native_spec_contract_v1($1,$2,$3) value',[p.profile_code,skill,channel]),null);
+      await prepareParent(c,p);
+      const rejected=await v('SELECT public.lf_profile_execution_plan_for_run_v1($1,$2::jsonb) value',[c,sqljson(entryDecision(c))]);
+      assert.equal(rejected.blocking_code,'SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES');
+      assert.equal(await v('SELECT count(*)::int value FROM public.lf_skill_invocation_v1 WHERE parent_execution_id=$1',[c]),0);
+      assert.deepEqual(await q("SELECT receipt_sha256,decision_material FROM private.lf_execution_transition_receipts_v1 ORDER BY receipt_sha256"),oldReceipts);
+      await q("UPDATE public.lf_skill_catalog_v1 SET input_required=ARRAY['execution_id','request'] WHERE skill_code=$1",[skill]);
+      assert.equal((await compatible(pin)).compatible,true);
+      assert.equal(await sha(await contractOf(skill)),pin.digest);
+      console.log('R09_INCREMENTAL_C_PASS '+JSON.stringify({id:c,blocked:rejected.blocking_code,affected:drift.affected_consumers,unaffected:unrelated.code,invocations:0,history_unchanged:true,rollback_exact:true,fixture_only:true}));
+    } finally {
+      await q('ROLLBACK TO SAVEPOINT incremental_pilot');
+    }
+
     // Remove the wildcard eligibility in the local transaction and ensure no further call.
     await q("UPDATE public.lf_skill_selection_registry_v1 SET descriptor_status='STALE' WHERE skill_code=$1",[skill]);
     const stale=await invoke(ids[0],{execution_id:ids[0],request:{unresolved_reasons:[],candidates:[]}});
