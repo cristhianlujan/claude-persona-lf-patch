@@ -2591,12 +2591,13 @@ def native_atomic_admission_abort(source, log, load_source, run_id):
         funcs={n.name:n for n in tree.body if isinstance(n,ast.FunctionDef)}
         lines=source.splitlines()
         # These interface fingerprints bind the reviewed entry/control-flow
-        # revision, not an incident. Unreviewed admission paths fail closed.
+        # revision, not an incident. Hash exact source text, independent of the
+        # Python AST serialization version. Unreviewed paths fail closed.
         entry_revisions={
-            "run":"da7686c7501a33531f78d2284cedaec6057873c94e80c29612ae7dca37bf7677",
-            "_run":"2ec7813831d3413b978cbb5b4231fb660ea670ed915b2f703f1085ffddb7e49a",
-            "admit_operation":"f71ecb07eb86d86b67aefc7c52a3854528c95a38813f11003dd1434a108c0556"}
-        if any(hashlib.sha256(ast.dump(funcs[k],include_attributes=False).encode()).hexdigest()!=v
+            "run":"f0b4ad9585f9109d77aaffbad497dd476d33d21b594bfb2c88d64bce9d29fc95",
+            "_run":"e17bb8fb7edb7f391b9cc9521c29ba8f03ed8e6abfcd8b4bea0d6f77cdea6732",
+            "admit_operation":"15de61871c62791cc067a2596380480207796fdfd39e00311d87272a1e626322"}
+        if any(hashlib.sha256(ast.get_source_segment(source,funcs[k]).encode()).hexdigest()!=v
                for k,v in entry_revisions.items()):
             return False
         call=next(n.value for n in funcs["admit_operation"].body if isinstance(n,ast.Assign)
@@ -2616,8 +2617,8 @@ def native_atomic_admission_abort(source, log, load_source, run_id):
                       and n.name=="GitHubIssueDispatchReceiver")
         sql=next(n for n in receiver.body if isinstance(n,ast.FunctionDef) and n.name=="sql")
         # Reviewed run-local psql, ON_ERROR_STOP=1, no retry and no commit on error.
-        if hashlib.sha256(ast.dump(sql,include_attributes=False).encode()).hexdigest()!=(
-                "3ae1bb2580575c19efddc70b24e0ba6bb6757a92fbf0669aa63c1c9a2c1d8ec4"):
+        if hashlib.sha256(ast.get_source_segment(transport,sql).encode()).hexdigest()!=(
+                "eef303e7eb7b10efc2f033504dcc2b8f96205836ac918cd2fff04257825ff313"):
             return False
         rows=[r.strip() for r in stack[:endpoint.start()].splitlines()
               if r.strip() and not re.fullmatch(r"[~^]+",r.strip())]
