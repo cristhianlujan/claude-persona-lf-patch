@@ -69,7 +69,23 @@ ul{list-style:none;margin-top:16px}li{min-height:52px;display:flex;flex-directio
 [data-component=muestra]{position:absolute;left:64px;bottom:28px;color:var(--gray)}button:focus-visible{outline:2px solid var(--white);outline-offset:3px}
 """
     html='<!doctype html><html lang="es"><meta charset="utf-8"><style>'+css+'</style>'+header+'<main><section class="focus">'+title+main+main_btn+next_row+next_btn+note+'</section><aside>'+company+shortcuts+'</aside>'+recent+footer+'</main></html>'
-    audit_js="""() => ({fields:[...document.querySelectorAll('[data-field]')].map(e=>{const s=getComputedStyle(e),r=document.createRange();r.selectNodeContents(e);const b=r.getBoundingClientRect();const c=e.getBoundingClientRect();return {field:e.dataset.field,text:e.textContent,weight:+s.fontWeight,size:parseFloat(s.fontSize),line_height:parseFloat(s.lineHeight),family:s.fontFamily,loaded:document.fonts.check(s.fontWeight+' '+s.fontSize+' SALYInter'),rect:[b.x,b.y,b.right,b.bottom],clipped:b.left<c.left-1||b.right>c.right+1||b.top<c.top-1||b.bottom>c.bottom+1}}),components:[...document.querySelectorAll('[data-component]')].map(e=>e.dataset.component),buttons:[...document.querySelectorAll('button')].map(e=>({kind:e.className,text:e.textContent,h:e.getBoundingClientRect().height})),logo:document.querySelector('header img').naturalWidth>0,overflow:document.documentElement.scrollWidth>1440||document.documentElement.scrollHeight>900})"""
+    audit_js="""() => {
+      const measure=e=>{const s=getComputedStyle(e),r=document.createRange();r.selectNodeContents(e);const b=r.getBoundingClientRect();const c=e.getBoundingClientRect();
+        let clipped=b.left<-.5||b.top<-.5||b.right>1440.5||b.bottom>900.5;
+        // A font's em box can exceed its line box without ink clipping. Only actual clipping
+        // ancestors or horizontal overflow outside the field's layout count as a defect.
+        clipped=clipped||b.left<c.left-1||b.right>c.right+1;
+        for(let n=e;n;n=n.parentElement){const t=getComputedStyle(n),a=n.getBoundingClientRect();
+          if(/^(hidden|clip|auto|scroll)$/.test(t.overflowX)&&(b.left<a.left-1||b.right>a.right+1))clipped=true;
+          if(/^(hidden|clip|auto|scroll)$/.test(t.overflowY)&&(b.top<a.top-1||b.bottom>a.bottom+1))clipped=true;
+        }
+        return {field:e.dataset.field,text:e.textContent,weight:+s.fontWeight,size:parseFloat(s.fontSize),line_height:parseFloat(s.lineHeight),family:s.fontFamily,loaded:document.fonts.check(s.fontWeight+' '+s.fontSize+' SALYInter'),rect:[b.x,b.y,b.right,b.bottom],line_box_overhang_px:[Math.max(0,c.top-b.top),Math.max(0,b.bottom-c.bottom)],clipped};};
+      const fields=[...document.querySelectorAll('[data-field]')].map(measure);
+      const title=document.querySelector('[data-component=titular]');const old=title.getAttribute('style');title.style.height='20px';title.style.overflow='hidden';
+      const negative_clip_control=measure(title.querySelector('[data-field]')).clipped;
+      if(old===null)title.removeAttribute('style');else title.setAttribute('style',old);
+      return {fields,negative_clip_control,components:[...document.querySelectorAll('[data-component]')].map(e=>e.dataset.component),buttons:[...document.querySelectorAll('button')].map(e=>({kind:e.className,text:e.textContent,h:e.getBoundingClientRect().height})),logo:document.querySelector('header img').naturalWidth>0,overflow:document.documentElement.scrollWidth>1440||document.documentElement.scrollHeight>900};
+    }"""
     # Existing browser capture function; required environmental paths are real local candidate files.
     sys.path.insert(0,str(ROOT/'sandbox_runs/saly_v04_final/sdk/visual_engine'))
     paths={'SALY_OUTPUT_DIR':str(work),'SALY_LOGO_PATH':bindings['logo']['path'],'SALY_PHOTO_PATH':next(iter(bindings['generated'].values()))['path'],'SALY_IDENTITY_LOCK_PATH':str(work/'home_composer_payload.json')}
@@ -83,7 +99,7 @@ ul{list-style:none;margin-top:16px}li{min-height:52px;display:flex;flex-directio
         for k,v in old.items():
             if v is None:os.environ.pop(k,None)
             else:os.environ[k]=v
-    assert not audit['overflow'] and audit['logo']
+    assert not audit['overflow'] and audit['logo'] and audit['negative_clip_control']
     assert set(audit['components'])=={x['component'] for x in rows} and len(audit['components'])==11
     assert len(audit['fields'])==33
     expected={x['component']+'.'+x['field']:x for x in rows}
