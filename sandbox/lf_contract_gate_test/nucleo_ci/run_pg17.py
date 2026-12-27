@@ -84,7 +84,7 @@ def changed_core(base, head):
             if (CORE_NAME.fullmatch(pathlib.Path(path).name) or CORE_TEXT.search(diff)
                     or pipeline_ekb_packet(ROOT / path)
                     or path.endswith(("_lf_harness_p5_creator_agent_v1.sql", "_lf_harness_p5_creator_read_evidence_v1.sql", "_lf_harness_p5_creator_admission_v1.sql", "_lf_profile_catalog_policy_v1.sql", "_lf_d07_dispatch_claim_exact_v1.sql", "_lf_profile_required_collections_v1.sql",
-                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_context_lf_home_document_source_v1.sql", *ISOLATED_CASES))
+                                      "_lf_profile_deliverable_not_due_v1.sql", "_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_v1.sql", "_lf_profile_context_lf_home_document_source_v1.sql", *ISOLATED_CASES))
                     or (re.fullmatch(r"\d{14}_.+", pathlib.Path(path).name) and pathlib.Path(path).name[15:] == "lf_saly_onboarding_errores_funcionales_v1.sql")):
                 relevant.append(path)
     return relevant
@@ -617,6 +617,14 @@ def profile_dimensions_step70_sql():
     return deliverable_not_due_sql().rsplit("ROLLBACK;", 1)[0] + setup + candidate + ordinary + reconciled + reconciliation
 
 
+def profile_dimensions_step50_sql():
+    """Run the exact earlier fixture, the candidate migration and its differential checks."""
+    candidate, = MIG.glob("*_lf_profile_dimensions_step50_v1.sql")
+    source = re.sub(r"(?m)^(BEGIN|COMMIT);$", "", candidate.read_text(encoding="utf-8"))
+    test = (HERE / "profile_dimensions_step50_pg17.sql").read_text(encoding="utf-8")
+    return profile_dimensions_step70_sql().rsplit("ROLLBACK;", 1)[0] + test.replace("-- STEP50_CANDIDATE", source)
+
+
 def replay_paths(relevant):
     paths = {p.name: p for p in MIG.glob("*.sql") if CORE_NAME.fullmatch(p.name)}
     # This EKB transition updates an existing finding. Replay its real source
@@ -675,7 +683,7 @@ def replay_paths(relevant):
             paths[source.name] = source
     # Pair the isolated failure port with the existing real claim/return campaign.
     recorded_replay = any(path.endswith(("_lf_d07_recorded_step_recovery_v1.sql",
-                                         "_lf_profile_skill_scope_v1.sql")) for path in paths)
+                                         "_lf_profile_skill_scope_v1.sql")) for path in paths) or any(path.endswith(("/d07_recorded_step_pg17.py", "/d07_evidence_successor_pg17.sql")) for path in relevant)
     if recorded_replay:
         recovery, = MIG.glob("*_lf_d07_recorded_step_recovery_v1.sql")
         paths[recovery.name] = recovery
@@ -1221,6 +1229,14 @@ CREATE OR REPLACE VIEW private.lf_component_revisions_v1 AS SELECT
         if any(path.endswith(("_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "profile_dimensions_step70_pg17.sql")) for path in relevant):
             psql(name, profile_dimensions_step70_sql())
             print("PROFILE_DIMENSIONS_STEP70_PG17 PASS rollback=true", flush=True)
+        if any(path.endswith(("_lf_profile_dimensions_step50_v1.sql", "profile_dimensions_step50_pg17.sql")) for path in relevant):
+            bridge = (MIG / "20261024203000_lf_profile_native_execution_bridge_v1.sql").read_text(encoding="utf-8")
+            assert bridge.count("'raw_output_sha256',v_raw_sha") >= 2, "PROFILE_BRIDGE_50_60_SHARED_DIGEST_SOURCE_REQUIRED"
+            result = psql(name, profile_dimensions_step50_sql())
+            marker = "PROFILE_SUCCESSION_CONTRACT_PG17 PASS scope_explicit=true digest_chain=true all_failures=true report80_binding=true projection_only=true"
+            assert marker in result.stdout.splitlines(), "PROFILE_SUCCESSION_CONTRACT_RECEIPT_MISSING"
+            print(marker, flush=True)
+            print("PROFILE_DIMENSIONS_STEP50_PG17 PASS rollback=true", flush=True)
         fixture = HERE / "base_pg17.sql"
         if not fixture.is_file():
             raise RuntimeError("NUCLEO_CI_BASE_MISSING")
@@ -2371,7 +2387,7 @@ INSERT INTO transversal.decision_log VALUES
             if path.name.endswith("_lf_harness_p5_creator_agent_v1.sql") or path in (live_validation, wait_age, agent_migration, recorder_shadow, exact_claim, recorded_step, occurrence, terminal_claim, receiver_migration, creator_admission, creator_read, required_skill, child_operation):
                 # Executed below after #6058 on the full native clone.
                 continue
-            if path.name.endswith(("_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql")):
+            if path.name.endswith(("_lf_profile_dimensions_v1.sql", "_lf_profile_dimensions_pinned_cutover_v1.sql", "_lf_profile_dimensions_step50_v1.sql")):
                 # Se prueban con sus funciones publicadas: paso 45 y paso 70, arriba.
                 continue
             if path in (qualified_profile_delta, qualified_not_due):

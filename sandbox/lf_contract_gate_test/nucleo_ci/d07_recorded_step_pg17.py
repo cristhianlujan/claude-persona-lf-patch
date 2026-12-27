@@ -115,3 +115,9 @@ def qualify(root, query, migration):
     output=query("BEGIN;\n"+setup+tests+"\nROLLBACK;")
     assert "D07_A3_RECORDED_STEP_PG17_PASS" in output,output
     print(output.strip().splitlines()[-1],flush=True)
+
+    # Same already-qualified carrier, separate rollback transaction. No production data.
+    successor=(here/"d07_evidence_successor_pg17.sql").read_text()
+    output=query("BEGIN;\n"+setup+successor+"\nROLLBACK;")
+    assert "D07_EVIDENCE_SUCCESSION_PG17 PASS" in output,output
+    print(output.strip().splitlines()[-1],flush=True)
