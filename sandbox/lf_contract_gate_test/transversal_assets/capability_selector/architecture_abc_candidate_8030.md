@@ -157,3 +157,38 @@ Fallo observado 52102742352 / job 161107269207: read_recovery_archive bloquea el
 
 
 Readback juicio nativo, HEAD 606a301188e0f6a9fc8ef923dfdfd50cd1dbacc4: run 52103965531 SUCCESS, job 161111202056 SUCCESS; archivo 17974092752 SHA256 bac211ad3258a2cf231a2689b17e4afdb9576aa54c33c63229797d782915849f. LF_NATIVE_DISTINCT_MANDATE_CLOSED acreditó la separación del mandato anterior; 2 fallos preadmisión probados, 0 presupuestos históricos heredados. EXEC-NATIVE-52103965531, CLAIM 8119630768, respuesta 8119634044, EVALUATE 8119636296, respuesta 8119644532, un contrato consumido, cierre local y salida 8119647218; juicio PASS sobre modelo híbrido acotado, no R09. PASE 52103965482 FAILURE por referencia de fuente duplicada en test_head_change_during_pre_admission_archive_read; extraer verificación del bot y HEAD a helper preserva las dos comprobaciones y no repite juicio. La revisión siguiente es regresión determinista; no transfiere aprobación al código ni reabre el mandato cognitivo cerrado.
+
+
+## R09 — reference candidate, observed sandbox evidence (2026-12-27)
+Exact test HEAD 288a52eb086cd83df917afe7b4a889c8adcea8f8, PASE run 52107167861 / job 161121514329 SUCCESS and PG17 run 52107167864 SUCCESS. The first attempt 10375d70f9d7c5f024a5dfac37479266944ec359 reproduced the two exact-policy gates; the candidate failed because the fixture had omitted two existing component handoff helpers. The second attempt replays those exact definitions and the minimal alias schema; no policy or oracle weakened. Existing R09 cases 5/5, marker R09_REFERENCE_BASELINE_BLOCK, R09_REFERENCE_CANDIDATE_PASS, R09_REFERENCE_ROLLBACK_PASS. Result from authenticated terminal job log:
+```json
+{
+  "results": [
+    {
+      "profile": "PERFIL-QUALITY-PACK",
+      "profile_source_revision": "2ce06240d5e8d6cf83ed1d5de76b0791307c8aff",
+      "fixture_execution": "R09-ISOLATED-0",
+      "skill_run_id": "RUN-A638767AC4283FF380B1",
+      "receipt_ref": "SKILLRUN:RUN-A638767AC4283FF380B1:4f745f5631d041ef1457ad905f3cec33a055f9fb1995998e4a309796c0ccdf54",
+      "planner_code": "NEXT_MINIMAL_EVIDENCE_SELECTED",
+      "selected": "minimum",
+      "effect_authority": false
+    },
+    {
+      "profile": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
+      "profile_source_revision": "dbe9f35f6b7ae4c63e7831d92c8db8bbd11d317d",
+      "fixture_execution": "R09-ISOLATED-1",
+      "skill_run_id": "RUN-53FA7388354F8D0A69E4",
+      "receipt_ref": "SKILLRUN:RUN-53FA7388354F8D0A69E4:ee27f9a7dbd3f912be931ea3c2557c79d27344d76cf1769de19962b0e53cda5e",
+      "planner_code": "STOP_NO_DECISION_CHANGING_EVIDENCE",
+      "selected": null,
+      "effect_authority": false
+    }
+  ],
+  "fixture_only": true,
+  "production_receipts": 0,
+  "actual_profile_execution": false,
+  "native_bridge_not_qualified": true
+}
+```
+The existing R06 policy remained unchanged. Candidate registration is transactional and points to TARGETED_EVIDENCE_ACQUISITION@1. Exact manifest sha256 8e5167977369010e3baa2a7694c9544c2b9dddffd4ed4e88a43b677e1abb525d; same typed evidence registry pin. Profile identities and source revisions are from live read-only catalogue; fixture parents are not actual EJECUCION_PERFIL_LF admissions. Invokers and selection/binder/replay are actual SQL definitions with sandbox-only compatibility delta. The caller explicitly binds selection and revision, input is parent-bound, no write effect. Quality case selects minimum evidence, rank 1, to cover missing-proof; the source is not acquired or approved by the planner. Repair case receives STOP because no offered candidate covers causal-gap, not because the cause is proven or repaired. Foreign parent, missing request, foreign consumer, invalid shape and stale descriptor reject; replay preserves skill_run_id; rollback removes registration and evidence. No real profile output or complete native bridge deferral qualified. No publication, no Router, provider calls zero. Judge only the bounded sandbox usage, not a production R09 receipt or downstream professional approval. Source files: supabase/tests/lf_r09_capability_reference_pg17.mjs and supabase/tests/fixtures/lf_r09_capability_reference_v1.json.
