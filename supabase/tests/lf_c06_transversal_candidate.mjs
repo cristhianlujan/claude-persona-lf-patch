@@ -1,5 +1,6 @@
 // Candidate-only extension of R09 fixture. No deployed schema or effect authority.
 import assert from 'node:assert/strict';
+import {testDesignIdentity} from './lf_saly_identity_candidate.mjs';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {spawn,spawnSync} from 'node:child_process';
@@ -202,5 +203,6 @@ REVOKE ALL ON FUNCTION public.lf_skill_h_c06_candidate(jsonb) FROM PUBLIC,anon,a
   assert.equal(await v("SELECT count(*)::int value FROM public.lf_skill_invocation_v1 WHERE status='COMPLETED'"),beforeFamilies);
   console.log('SALY_DESIGN_21_FAMILY_PREFLIGHT_PASS '+js({families:21,sourcePins,laneChecks,provider_consumption:0,qualification_receipts:0,fixture_only:true,production_write:false,effect_authority:false}));
   console.log('C06_TRANSVERSAL_CANDIDATE_PASS '+js({results,fixture_only:true,production_write:false,effect_authority:false,official_profile_recorder:false,provider_blob:manifest.provider_blob,pin}));
+  await testDesignIdentity(db,q,v);
  } finally {await q('ROLLBACK TO SAVEPOINT c06_transversal');}
 }
