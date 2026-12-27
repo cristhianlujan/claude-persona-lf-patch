@@ -1629,11 +1629,78 @@ class ExitGate(unittest.TestCase):
             eid,md,bind=setup("pool_"+str(i),symbol*64,pooled)
             g=m["NativeFlowGate"](pooled);g.attach(carrier,eid,md)
             pool_cases.append((g,eid,bind))
+        # Reuse the disposable PG17 image already used by RecoveryLedgerPG17.
+        # Two independent databases cannot share advisory locks; prove the
+        # boundary and physical restore without simulating a global authority.
+        import hashlib
+        import subprocess
+        import time
+        import uuid
+        from types import SimpleNamespace
+        def docker(*args,input=None):
+            result=subprocess.run(["docker",*args],input=input,capture_output=True,timeout=60)
+            self.assertEqual(result.returncode,0,result.stderr.decode(errors="replace")[-4000:])
+            return result.stdout
+        source_ids=docker("ps","--filter","ancestor=postgres:17","--format","{{.ID}}").decode().splitlines()
+        candidates=[]
+        for cid in source_ids:
+            probe=subprocess.run(["docker","exec",cid,"psql","-U","postgres","-d","postgres",
+                  "-X","-Atq","-c","SELECT count(*) FROM public.lf_operation_execution WHERE execution_id='FLOW-PROBE-POOL_0'"],
+                  capture_output=True,timeout=10)
+            if probe.returncode==0 and probe.stdout.strip()==b"1":
+                candidates.append(cid)
+        self.assertEqual(len(candidates),1,"exact isolated source container required")
+        def dump(cid):
+            return docker("exec",cid,"pg_dump","-U","postgres","-d","postgres","-Fc")
+        def open_copy(archive,digest):
+            self.assertEqual(hashlib.sha256(archive).hexdigest(),digest)
+            name="lf-flow-fixture-"+uuid.uuid4().hex
+            docker("run","-d","--rm","--network","none","--pull","never","--name",name,
+                   "-e","POSTGRES_PASSWORD=fixture-only","postgres:17")
+            self.addCleanup(lambda:subprocess.run(["docker","rm","-f",name],capture_output=True,timeout=30))
+            cmd=["docker","exec","-i","-e","PGPASSWORD=fixture-only",name,"psql","-h","127.0.0.1","-U","postgres","-d","postgres","-X","-Atq","-v","ON_ERROR_STOP=1"]
+            for _ in range(60):
+                probe=subprocess.run(cmd+["-c","SELECT 1"],capture_output=True,timeout=10)
+                if probe.returncode==0 and probe.stdout.strip()==b"1":
+                    break
+                time.sleep(1)
+            else:
+                self.fail("isolated flow copy not ready")
+            subprocess.run(cmd+["-c","CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;"],
+                           check=True,capture_output=True,timeout=30)
+            docker("exec","-i","-e","PGPASSWORD=fixture-only",name,"pg_restore","-h","127.0.0.1","-U","postgres","-d","postgres","--exit-on-error",input=archive)
+            def copy_sql(query,eid="",cursor="",**extra):
+                args=cmd.copy()
+                for k,v in {"eid":eid,"cursor":cursor,"head":carrier.head,"event_sha":carrier.head,**extra}.items():
+                    args.extend(["-v",k+"="+str(v)])
+                result=subprocess.run(args,input=query,text=True,capture_output=True,timeout=30)
+                self.assertEqual(result.returncode,0,result.stderr[-4000:])
+                return json.loads(result.stdout)
+            return name,SimpleNamespace(sql=copy_sql,repo=carrier.repo,head=carrier.head,event_sha=carrier.head,run=carrier.run)
+        snapshot=dump(candidates[0])
+        snapshot_sha=hashlib.sha256(snapshot).hexdigest()
+        clone_name,clone=open_copy(snapshot,snapshot_sha)
+        clone_gate=m["NativeFlowGate"](pooled)
+        clone_root,clone_binding=pool_cases[0][1:]
+        clone_mandate=pool_cases[0][0].durable[2]
+        # A prior carrier is not a new execution authority, even with a
+        # digest-matching backup; current governed entry must still refuse.
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_FLOW_PRIOR_CARRIER_RECONCILIATION_REQUIRED"):
+            clone_gate.attach(clone,clone_root,clone_mandate,prior={"archive_sha256":snapshot_sha})
+        # Deliberately exercise the low-level ledger in the disconnected
+        # fixture to measure split-brain; no POST or model call is emitted.
+        clone_gate=m["NativeFlowGate"](pooled)
+        clone_gate.attach(clone,clone_root,clone_mandate)
+        clone_reserved=clone_gate.durable_call("RESERVE",clone_binding,size=5)
+        self.assertEqual(clone_reserved["state"],"VERIFIED")
+        self.assertEqual(clone_reserved["unsettled_reservations"],1)
         def reserve(case): return case[0].durable_call("RESERVE",case[2],size=5)
         with ThreadPoolExecutor(max_workers=2) as pool:
             results=list(pool.map(reserve,pool_cases[:2]))
         self.assertCountEqual([r["state"] for r in results],["VERIFIED","BLOCKED"])
         win=next(i for i,r in enumerate(results) if r["state"]=="VERIFIED")
+        self.assertEqual(results[win]["shared_pool_readback"]["unsettled_reservations"],1)
+        self.assertEqual(clone_gate.durable_call("READ",{})["unsettled_reservations"],1)
         self.assertEqual(results[1-win]["code"],"NATIVE_FLOW_SHARED_POOL_INFLIGHT_LIMIT")
         g,eid,bind=pool_cases[win]
         self.assertEqual(g.durable_call("SETTLE",bind,outcome="ISOLATED")["unsettled_reservations"],1)
@@ -1648,6 +1715,33 @@ class ExitGate(unittest.TestCase):
         self.assertEqual(h.durable_call("SETTLE",next_binding,outcome="SUCCESS")["state"],"VERIFIED")
         exhausted=reserve(pool_cases[2])
         self.assertEqual(exhausted["code"],"NATIVE_FLOW_SHARED_POOL_EXCHANGE_LIMIT")
+        # At least one independent reservation coexisted with the original
+        # pool's winning reservation. This is a negative distributed-limit
+        # result, not a claim of global coordination.
+        self.assertEqual(clone_gate.durable_call("READ",{})["unsettled_reservations"],1)
+        checkpoint=dump(clone_name)
+        checkpoint_sha=hashlib.sha256(checkpoint).hexdigest()
+        before_loss=clone_gate.durable_call("READ",{})
+        docker("rm","-f",clone_name)
+        with self.assertRaises(AssertionError):
+            open_copy(checkpoint+b"corrupt",checkpoint_sha)
+        restored_name,restored=open_copy(checkpoint,checkpoint_sha)
+        recovered=m["NativeFlowGate"](pooled)
+        recovered.attach(restored,clone_root,clone_mandate)
+        after_loss=recovered.durable_call("READ",{})
+        self.assertEqual(after_loss,before_loss)
+        self.assertEqual(recovered.durable_call("RESERVE",clone_binding,size=5)["code"],
+                         "NATIVE_FLOW_SHARED_POOL_INFLIGHT_LIMIT")
+        print("NATIVE_FLOW_PHYSICAL_RESTORE_PG17="+json.dumps({
+            "checkpoint_sha256":checkpoint_sha,"local_digest_verified":True,
+            "source_container_removed":True,"same_root_readback":after_loss==before_loss,
+            "unsettled_reservations":after_loss["unsettled_reservations"],
+            "charged_exchanges":after_loss["exchanges_reserved"],
+            "charged_bytes":after_loss["request_bytes_reserved"],
+            "corrupt_archive_refused":True,"prior_carrier_entry_refused":True,
+            "independent_pool_overcommit_reproduced":True,"global_limit_verified":False,
+            "archive_authority":"LOCAL_FIXTURE_DIGEST_NOT_GOVERNED_ARTIFACT",
+            "effect_authority":False}))
         print("NATIVE_FLOW_DURABLE_PG17="+json.dumps({
             "profile_task":resumed.snapshot(),"skill_capacity":fresh.snapshot(),
             "reconciliation":reconciled,"evaluation_reconciliation":eval_reconciled,"shared_pool":exhausted,
