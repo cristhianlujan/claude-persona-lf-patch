@@ -33,13 +33,72 @@ def qualify(root, query, migration):
       'P4_FIXTURE','CAPABILITY','ACTIVE','ACTIVE_ENFORCEMENT','ACTIVE_ENFORCEMENT',
       jsonb_build_object('valid',trusted,'server_assertions','[]'::jsonb,'server_hard_fails','[]'::jsonb),false,'A3_PG17')
     $$;
+
+    -- Sandbox-only candidate: append supplemental evidence to the failed consumer.
+    -- Historical producer evidence remains immutable. No judgment/effect authority.
+    CREATE FUNCTION pg_temp.a3_successor_overlay(eid text, consumer text, receipt text,
+        producer text, prior_sha text, material_key text, delta jsonb)
+    RETURNS jsonb LANGUAGE plpgsql AS $
+    DECLARE e public.lf_operation_execution%ROWTYPE;
+      a public.lf_operation_execution_steps%ROWTYPE;
+      b public.lf_operation_execution_steps%ROWTYPE;
+      d private.lf_execution_transition_receipts_v1%ROWTYPE;
+      o jsonb; old jsonb; failures jsonb:='[]'::jsonb;
+    BEGIN
+      SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=eid FOR UPDATE;
+      SELECT * INTO a FROM public.lf_operation_execution_steps WHERE execution_id=eid AND step_id=producer;
+      SELECT * INTO b FROM public.lf_operation_execution_steps WHERE execution_id=eid AND step_id=consumer;
+      SELECT * INTO d FROM private.lf_execution_transition_receipts_v1
+        WHERE execution_id=eid AND step_id=consumer AND receipt_sha256=receipt
+          AND NOT (decision_material ? 'd07_step_recovery') ORDER BY seq DESC LIMIT 1;
+      o:=private.lf_d07_recorded_step_latest_v1(eid,consumer)->'order';
+      old:=a.evidence_payload->material_key;
+      IF e.status IS DISTINCT FROM 'IN_PROGRESS' OR
+          private.lf_execution_cursor_v1(eid)->>'next_step' IS DISTINCT FROM consumer THEN
+        failures:=failures||jsonb_build_array('D07_CURSOR_OR_EXECUTION_MISMATCH');
+      END IF;
+      IF d.receipt_sha256 IS NULL OR d.receipt_sha256 IS DISTINCT FROM private.lf_sha256_jsonb_v1(d.decision_material)
+          OR d.decision NOT IN ('BLOCK','REPAIR') OR d.decision_material->'effect_authority' IS DISTINCT FROM 'false'::jsonb
+          OR o->>'state' IS DISTINCT FROM 'DISPATCHED'
+          OR o->>'source_d06_receipt_sha256' IS DISTINCT FROM receipt
+          OR o->'effect_authority' IS DISTINCT FROM 'false'::jsonb
+          OR (o->>'deadline')::timestamptz<=clock_timestamp()
+          OR NOT EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 q
+            WHERE q.execution_id=eid AND q.cursor_step=consumer AND q.dispatch_id=(o->>'dispatch_id')::bigint
+              AND q.status='CLAIMED' AND q.claimed_by=o#>>'{carrier,owner}') THEN
+        failures:=failures||jsonb_build_array('D07_EXACT_CLAIM_REQUIRED');
+      END IF;
+      IF a.step_id IS NULL OR b.step_id IS NULL OR a.step_order>=b.step_order
+          OR a.evidence_payload#>'{trust_validation,valid}' IS DISTINCT FROM 'true'::jsonb
+          OR NOT EXISTS(SELECT 1 FROM public.lf_operation_step_judge_bindings j
+            WHERE j.operation_code=e.operation_code AND j.step_id=a.step_id AND j.step_order=a.step_order
+              AND j.status='ACTIVE_ENFORCEMENT' AND j.clean_result_value=a.status
+              AND j.judge_code=a.evidence_payload->>'derived_by_judge')
+          OR prior_sha IS DISTINCT FROM private.lf_sha256_jsonb_v1(a.evidence_payload) THEN
+        failures:=failures||jsonb_build_array('D07_PRODUCER_PIN_MISMATCH');
+      END IF;
+      IF jsonb_typeof(old) IS DISTINCT FROM 'object' OR jsonb_typeof(delta) IS DISTINCT FROM 'object'
+          OR delta='{}'::jsonb THEN failures:=failures||jsonb_build_array('D07_MATERIAL_NOT_SUPPLEMENTABLE');
+      ELSIF EXISTS(SELECT 1 FROM jsonb_object_keys(delta) k WHERE old ? k) THEN
+        failures:=failures||jsonb_build_array('D07_EXISTING_FIELD_REPLACEMENT_FORBIDDEN');
+      END IF;
+      IF failures<>'[]'::jsonb THEN RETURN jsonb_build_object('status','BLOCKED','failures',failures,'effect_authority',false); END IF;
+      RETURN jsonb_build_object('status','CANDIDATE_ONLY','execution_id',eid,'consumer_step',consumer,
+        'source_step',producer,'source_evidence_ref',a.evidence_ref,'source_evidence_sha256',prior_sha,
+        'source_d06_receipt_sha256',receipt,'dispatch_id',o->'dispatch_id',
+        'candidate_sha256',private.lf_sha256_jsonb_v1(old||delta),'material',old||delta,
+        'effect_authority',false,'normative_pass',false);
+    END $;
     """
     tests="""
     DO $test$
     DECLARE first0 jsonb; blocked0 jsonb; ord jsonb; sha text; claim0 jsonb; repeat0 jsonb; clean0 jsonb; out0 jsonb;
       wf constant text:='fixture/repo/.github/workflows/example.yml@refs/heads/main';
+      old_sha text; overlay0 jsonb; negative0 jsonb;
     BEGIN
-      first0:=pg_temp.a3_record('stage','{"value":"initial"}',true);
+      first0:=pg_temp.a3_record('stage','{"value":"initial","candidate":{"existing":"preserved"}}',true);
+      SELECT private.lf_sha256_jsonb_v1(evidence_payload) INTO old_sha
+      FROM public.lf_operation_execution_steps WHERE execution_id='ZZT-A3' AND step_id='stage';
       IF first0->>'outcome'<>'STEP_RECORDED' OR first0 ? 'd07_step_recovery' THEN RAISE EXCEPTION 'A3_CLEAN_SHADOW_TRIGGERED:%',first0; END IF;
       blocked0:=pg_temp.a3_record('local','{"value":"bad"}',false);
       ord:=blocked0#>'{d07_step_recovery,order}'; sha:=ord->>'source_d06_receipt_sha256';
@@ -61,7 +120,28 @@ def qualify(root, query, migration):
       THEN RAISE EXCEPTION 'A3_EXACT_CLAIM:%',claim0; END IF;
       repeat0:=public.lf_d07_recorded_step_recovery_v1('ZZT-A3','local',sha,'fixture/repo',wf);
       IF repeat0 IS DISTINCT FROM claim0 THEN RAISE EXCEPTION 'A3_REPLAY_DRIFT:%',repeat0; END IF;
-      clean0:=pg_temp.a3_record('local','{"value":"corrected"}',true);
+      
+      negative0:=pg_temp.a3_successor_overlay('ZZT-A3','local',sha,'stage',repeat('0',64),'candidate','{"missing":"fixed"}');
+      IF negative0->>'status' IS DISTINCT FROM 'BLOCKED' OR NOT (negative0->'failures' ? 'D07_PRODUCER_PIN_MISMATCH')
+      THEN RAISE EXCEPTION 'A3_SUCCESSOR_STALE_PIN:%',negative0; END IF;
+      negative0:=pg_temp.a3_successor_overlay('ZZT-A3','local',sha,'stage',old_sha,'candidate','{"existing":"wrong"}');
+      IF negative0->>'status' IS DISTINCT FROM 'BLOCKED' OR NOT (negative0->'failures' ? 'D07_EXISTING_FIELD_REPLACEMENT_FORBIDDEN')
+      THEN RAISE EXCEPTION 'A3_SUCCESSOR_REPLACEMENT:%',negative0; END IF;
+      negative0:=pg_temp.a3_successor_overlay('ZZT-A3-PARENT','local',sha,'stage',old_sha,'candidate','{"missing":"fixed"}');
+      IF negative0->>'status' IS DISTINCT FROM 'BLOCKED' OR NOT (negative0->'failures' ? 'D07_EXACT_CLAIM_REQUIRED')
+      THEN RAISE EXCEPTION 'A3_SUCCESSOR_CROSSED:%',negative0; END IF;
+      overlay0:=pg_temp.a3_successor_overlay('ZZT-A3','local',sha,'stage',old_sha,'candidate','{"missing":"fixed"}');
+      IF overlay0->>'status' IS DISTINCT FROM 'CANDIDATE_ONLY'
+          OR overlay0->'material' IS DISTINCT FROM '{"existing":"preserved","missing":"fixed"}'::jsonb
+          OR overlay0->'normative_pass' IS DISTINCT FROM 'false'::jsonb
+      THEN RAISE EXCEPTION 'A3_SUCCESSOR_OVERLAY:%',overlay0; END IF;
+      -- Fixture's existing local mini-judge/recorder; not a production step-70 appraisal.
+      clean0:=pg_temp.a3_record('local',jsonb_build_object('value','corrected','successor_candidate',overlay0),
+        overlay0->>'candidate_sha256'=private.lf_sha256_jsonb_v1(overlay0->'material'));
+      IF old_sha IS DISTINCT FROM (SELECT private.lf_sha256_jsonb_v1(evidence_payload)
+          FROM public.lf_operation_execution_steps WHERE execution_id='ZZT-A3' AND step_id='stage')
+      THEN RAISE EXCEPTION 'A3_SUCCESSOR_ORIGINAL_MUTATED'; END IF;
+      
       IF clean0->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' OR clean0#>>'{d07_step_recovery,order,state}' IS DISTINCT FROM 'STEP_REVALIDATED'
        OR clean0#>'{d07_step_recovery,order,budget}' IS DISTINCT FROM claim0#>'{repair_order,budget}'
        OR clean0#>'{d07_step_recovery,order,normative_pass}' IS DISTINCT FROM 'false'::jsonb
@@ -110,7 +190,7 @@ def qualify(root, query, migration):
        OR nullif(t#>>'{order,action}','') IS NULL
       THEN RAISE EXCEPTION 'A3_EXPIRY_NOT_DURABLE:%',t; END IF;
     END $terminal$;
-    SELECT 'D07_A3_RECORDED_STEP_PG17_PASS 10/10 evidence_only=true normative_pass_not_fabricated=true budget_and_expiry=true';
+    SELECT 'D07_A3_RECORDED_STEP_PG17_PASS 10/10 evidence_only=true normative_pass_not_fabricated=true budget_and_expiry=true successor_overlay_tested=true historical_producer_unchanged=true';
     """
     output=query("BEGIN;\n"+setup+tests+"\nROLLBACK;")
     assert "D07_A3_RECORDED_STEP_PG17_PASS" in output,output

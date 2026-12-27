@@ -674,8 +674,9 @@ def replay_paths(relevant):
             source, = MIG.glob("*" + suffix)
             paths[source.name] = source
     # Pair the isolated failure port with the existing real claim/return campaign.
-    recorded_replay = any(path.endswith(("_lf_d07_recorded_step_recovery_v1.sql",
+    recorded_replay = (any(path.endswith(("_lf_d07_recorded_step_recovery_v1.sql",
                                          "_lf_profile_skill_scope_v1.sql")) for path in paths)
+                       or any(path.endswith("/d07_recorded_step_pg17.py") for path in relevant))
     if recorded_replay:
         recovery, = MIG.glob("*_lf_d07_recorded_step_recovery_v1.sql")
         paths[recovery.name] = recovery
