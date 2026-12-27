@@ -1,6 +1,7 @@
 // R09 candidate only: exact source replay in the existing disposable PG17 fixture.
 // No migration, grants, provider execution, or production receipt.
 import assert from 'node:assert/strict';
+import {testC06} from './lf_c06_transversal_candidate.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const snap=JSON.parse(await readFile(new URL('./fixtures/lf_r09_capability_reference_v1.json',import.meta.url),'utf8'));
@@ -469,6 +470,7 @@ CREATE TRIGGER fixture_component_immutable BEFORE UPDATE OR DELETE ON private.lf
     }
 
     assert.equal(await v("SELECT to_regclass('transversal.error_knowledge')::text value"),null);
+    await testC06(db,q,v,snap);
     // Remove the wildcard eligibility in the local transaction and ensure no further call.
     await q("UPDATE public.lf_skill_selection_registry_v1 SET descriptor_status='STALE' WHERE skill_code=$1",[skill]);
     const stale=await invoke(ids[0],{execution_id:ids[0],request:{unresolved_reasons:[],candidates:[]}});
