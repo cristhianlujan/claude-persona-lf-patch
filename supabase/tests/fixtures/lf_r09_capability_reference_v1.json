@@ -979,6 +979,16 @@
       "proname": "lf_skill_subscription_valid_v1",
       "def": "CREATE OR REPLACE FUNCTION private.lf_skill_subscription_valid_v1(p jsonb)\n RETURNS boolean\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\n SELECT coalesce(jsonb_typeof(p)='object' AND p ?& ARRAY['channels','allowed_effects','domains','tags']\n   AND (p-ARRAY['channels','allowed_effects','domains','tags'])='{}'::jsonb\n   AND NOT EXISTS(SELECT 1 FROM unnest(ARRAY['channels','allowed_effects','domains','tags']) k\n     WHERE jsonb_typeof(p->k) IS DISTINCT FROM 'array'\n       OR CASE WHEN jsonb_typeof(p->k)='array' THEN jsonb_array_length(p->k)=0 OR EXISTS(\n         SELECT 1 FROM jsonb_array_elements(p->k) x\n          WHERE jsonb_typeof(x)<>'string' OR nullif(btrim(x#>>'{}'),'') IS NULL)\n          ELSE true END)\n   AND (p->'channels') <@ coalesce((SELECT jsonb_agg(DISTINCT ch) FROM public.lf_profile_selector_policy_v1 psp CROSS JOIN LATERAL unnest(psp.channels) ch),'[]'::jsonb)\n   AND (p->'allowed_effects') <@ '[\"READ_ONLY\",\"PROPOSE_ONLY\",\"WRITE_GOVERNED\"]'::jsonb,false)\n$function$\n",
       "sha256": "63634e99682a1bbbfcda950fac5efc9ee94abfcda78810036a204710edbac180"
+    },
+    {
+      "proname": "lf_component_handoff_target_v1",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_component_handoff_target_v1(h jsonb)\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'private'\nAS $function$\n  SELECT jsonb_build_object('component_type', a.component_type, 'component_code', a.component_code)\n    FROM private.lf_component_aliases_v1 a\n   WHERE a.business = h->>'business' AND a.channel = h->>'channel'\n     AND a.handoff_target_type = h#>>'{scope,target_type}'\n     AND a.alias = CASE WHEN a.handoff_target_type = 'COMPONENTE' THEN h#>>'{scope,target_hint}'\n                        ELSE lower(regexp_replace(btrim(h#>>'{scope,target_hint}'),'[[:space:]]+',' ','g')) END;\n$function$\n",
+      "sha256": "11840e0ad2e621b899cc261451dc8694acf1b7591b249499f1f15cb0f1a0ce3c"
+    },
+    {
+      "proname": "lf_component_handoff_requested_v1",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_component_handoff_requested_v1(h jsonb)\n RETURNS boolean\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'private'\nAS $function$\n  SELECT coalesce(private.lf_component_handoff_target_v1(h) IS NOT NULL, false);\n$function$\n",
+      "sha256": "2c86699e944bdbeea3bc8e24ca54c9dceb201bc38c9622d469ab473fb3a36226"
     }
   ],
   "source": "Live read-only catalog/function definitions, 2026-12-27; fixture only, not production receipts"

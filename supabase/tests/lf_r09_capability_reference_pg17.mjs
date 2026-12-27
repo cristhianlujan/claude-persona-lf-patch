@@ -22,6 +22,7 @@ CREATE TABLE public.lf_skill_invocation_v1(skill_run_id text primary key,skill_c
 CREATE TABLE public.lf_profile_skill_selection_receipt_v1(skill_run_id text primary key,parent_execution_id text,skill_code text,profile_code text,channel text,selection_mode text,selection_evidence jsonb,selection_sha256 text);
 CREATE TABLE public.lf_profile_write_authority_v1(profile_code text,operation_code text,status text);
 CREATE TABLE public.lf_operation_steps(operation_code text,step_id text,execution_order int,step_order int,required bool,active bool);
+CREATE TABLE private.lf_component_aliases_v1(component_type text,component_code text,business text,channel text,handoff_target_type text,alias text);
 ALTER TABLE public.lf_operation_execution ADD COLUMN request_sha256 text,ADD COLUMN idempotency_key text,ADD COLUMN created_by_execution_id text;
 INSERT INTO public.lf_router_business_catalog_v1 VALUES('LF','ENABLED'),('SALY','ENABLED') ON CONFLICT DO NOTHING;
 `);
