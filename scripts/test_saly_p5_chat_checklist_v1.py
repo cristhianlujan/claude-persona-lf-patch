@@ -26,6 +26,7 @@ class ChecklistTest(unittest.TestCase):
                        borde="left", caja=[64, 110 + 130*i, 560, 80], espacio=4, tratamiento="OUTLINE")
             for i, role in enumerate(("headline", "cta", "helper"))})
         self.plan.update(situation_id="SIT-GAS", campaign="POSICIONAMIENTO")
+        self.study()
         self.src, _, _, self.vis = self.scope["fuentes"](self.guides, "brief", self.plan)
         self.criteria = [dict(id=k, origen=[k], etapa=9, vista="foto", modo="juicio", requisito=v, aplicabilidad="test",
                               esperado=v, tolerancia=None, metodo="test", evidencia="test", correccion="test")
@@ -42,6 +43,18 @@ class ChecklistTest(unittest.TestCase):
         self.photo = Path(self.tmp.name) / "foto.png"
         self.file = self.photo.with_name("pieza.png")
         Image.new("RGB", (1080, 1350), "white").save(self.photo)
+
+    def study(self):
+        from copy import deepcopy
+        p = self.plan
+        x,y,w = p["logo"]
+        boxes = {k: v["caja"] for k,v in p["capas"].items()}
+        boxes["logo"] = [x,y,w,round(w*430/686)]
+        other = deepcopy(boxes)
+        other["logo"] = [800, boxes["cta"][1], w, boxes["logo"][3]]
+        third = deepcopy(boxes)
+        third["logo"] = [780, 600, w, boxes["logo"][3]]
+        p["distribuciones"] = {"elegida":"A", "opciones":[{"name": n, "boxes": b} for n,b in zip("ABC", [boxes,other,third])]}
 
     def freeze(self):
         return self.scope["congelar"](self.guides, "brief", self.criteria, self.plan, self.files)
@@ -110,6 +123,24 @@ class ChecklistTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Falta contraste"):
             self.freeze()
 
+    def test_logo_alternatives(self):
+        from copy import deepcopy
+        geometry = self.scope["relaciones_logo"]
+        study = self.scope["estudio_logo"]
+        out = study(self.plan)
+        self.assertEqual(out["opciones"]["B"]["cta"]["solape_vertical_pct"], 100.0)
+        self.assertEqual(out["actual"]["cta"]["solape_vertical_pct"], 0.0)
+        options = self.plan["distribuciones"]["opciones"]
+        for option in options:
+            option["boxes"] = deepcopy(options[1]["boxes"])
+        # Distinct names cannot mask reused spatial relationships.
+        with self.assertRaisesRegex(ValueError, "Firma sin alternativa"):
+            study(self.plan)
+        self.study()
+        self.plan["logo"] = [700,700,145]
+        with self.assertRaisesRegex(ValueError, "Distribución no coincide"):
+            study(self.plan)
+
     def test_delivery(self):
         # Synthetic face only for the portable CI fixture. Production rejects these bytes above.
         with patch.dict(self.scope, font=lambda *a: (ImageFont.load_default(), "fixture")):
@@ -132,6 +163,7 @@ class ChecklistTest(unittest.TestCase):
         self.assertTrue(active["pedido"])
         self.assertFalse(active["rol/label"])
         self.plan["capas"]["label"] = dict(self.plan["capas"]["headline"], caja=[64, 700, 560, 80])
+        self.study()
         other = self.freeze()
         self.assertNotEqual(version, other)
         self.assertTrue(next(c for c in json.loads(other)["criterios"] if c["id"] == "rol/label")["obligatorio"])
@@ -140,6 +172,8 @@ class ChecklistTest(unittest.TestCase):
         self.assertNotEqual(receipt["foto"], receipt["archivo"])
         receipt = json.loads(json.dumps(receipt))  # resume from the persisted receipt
         facts = {k: dict(vista=k, zona="centro", observado="Test") for k in ("foto","texto","pieza")}
+        facts["distribucion/logo"] = dict(vista="soporte", zona="distribucion/logo",
+                                          observado=json.dumps(receipt["distribucion"], sort_keys=True, ensure_ascii=False))
         observe, compare = self.scope["observar"], self.scope["comparar"]
         reading = observe(receipt, facts)
         with self.assertRaises(ValueError):
@@ -149,7 +183,13 @@ class ChecklistTest(unittest.TestCase):
         def match(expected, view):
             return compare(reading, expected, [view], "synthetic fixture", True, None)
         results = {c["id"]: match(c["esperado"], c["vista"]) for c in spec["criterios"]}
-        judge = {key: match(spec["reglas"][key], "pieza") for key in self.vis}
+        spatial = ("VIS-D03.01", "VIS-D03.02", "VIS-D03.03", "VIS-D08.02")
+        def vis_match(k):
+            if k in spatial:
+                return compare(reading, spec["reglas"][k], ["pieza", "distribucion/logo"],
+                               "fixture de relación espacial", True, None)
+            return match(spec["reglas"][k], "pieza")
+        judge = {key: vis_match(key) for key in self.vis}
 
         def check(snapshot=reading):
             return self.scope["entrega"](version, 1, self.file, results, receipt, judge,
@@ -157,6 +197,11 @@ class ChecklistTest(unittest.TestCase):
 
         self.assertEqual(check(), "PASS")
         self.assertEqual(check(None), "BLOCK")
+        previous = judge["VIS-D03.02"]
+        judge["VIS-D03.02"] = match(spec["reglas"]["VIS-D03.02"], "pieza")
+        self.assertEqual(check(), "BLOCK")
+        judge["VIS-D03.02"] = previous
+        self.assertEqual(check(), "PASS")
         facts["foto"]["observado"] = "otro"
         self.assertEqual(check(observe(receipt, facts)), "BLOCK")
         row = results["pedido"]
@@ -178,7 +223,7 @@ class ChecklistTest(unittest.TestCase):
         saved = reading
         reading = altered
         alt = {c["id"]: match(c["esperado"], c["vista"]) for c in spec["criterios"]}
-        vis = {k: match(spec["reglas"][k], "pieza") for k in self.vis}
+        vis = {k: vis_match(k) for k in self.vis}
         self.assertEqual(self.scope["entrega"](version, 1, self.file, alt, receipt, vis,
                                                self.photo, self.files, close, altered), "BLOCK")
         reading = saved

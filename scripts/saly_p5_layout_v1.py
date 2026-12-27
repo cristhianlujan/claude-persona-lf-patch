@@ -13,6 +13,8 @@ No model call, no database, no effect authority.
 """
 import json
 import re
+
+from saly_p5_chat_delivery_v1 import relaciones_logo, perfil_logo
 from pathlib import Path
 
 from saly_creative_situations_v1 import (
@@ -34,7 +36,7 @@ PLAN_DRIFT = 1        # traits the finished plan may change from the chosen opti
 FOCUS_COVER_MAX = 0.10
 GROUP_GAP = 0.08      # share of the height that separates two groups of text
 
-STUDY = """Antes de dibujar el plano, compón tú las distribuciones de esta pieza: al menos tres, hasta seis. No hay plantillas ni un catálogo del que elegir, y ninguna distribución es la correcta por costumbre.
+STUDY = """Antes de dibujar el plano, compón tú las distribuciones de esta pieza: al menos tres, hasta seis. No uses plantillas por costumbre.
 Cada opción nace de algo de esta escena y de estos textos: hacia dónde mira o se mueve la persona, de dónde viene la luz, qué lugar queda vacío, cuánto mide el titular, qué debe sentirse primero. Escribe esa causa en born_from, con las cosas concretas de la escena, y en gives_up lo que esa opción pierde.
 Puedes cambiar todo: dónde está el foco y qué tan grande o recortado se ve, si la foto llena el lienzo o solo una parte, o si no hay foto; si el titular es una línea ancha, una columna o un bloque; por dónde entra el ojo y por dónde sale; si los textos van juntos o separados, y en qué borde se apoyan. Al menos una opción debe ser la que no harías por costumbre.
 En boxes escribe [x, y, ancho, alto] en píxeles para cada clave de box_keys. scene es la foto completa y focus es lo que debe mirarse dentro de ella (rostro, manos u objeto); si no hay foto, las dos van en null.
@@ -47,15 +49,15 @@ El código mide cada opción y rechaza el estudio si:
 - el espacio no crece entre grupos: el apoyo va más cerca del titular que del botón, y nunca hay menos de 24 px entre dos textos;
 - la foto queda como franja o bloque aparte: al menos el titular, el apoyo o la acción va sobre ella o a su lado;
 - born_from podría ser de otra pieza.
-Una columna de foto al lado de una columna de textos se lee como diapositiva aunque la foto llene el lienzo: el texto y el foco deben tocarse en algo, una mirada, un gesto, una línea o una luz que lleve de uno al otro.
+Evita columnas de diapositiva: conecta texto y foco mediante mirada, gesto, línea o luz.
 largest_empty_pct es la mayor zona sin foco, textos ni logo. Si es grande, di en gives_up para qué sirve ese vacío; si no ayuda a leer ni a mirar, agranda el foco o el titular.
-No elijas todavía: eso se decide en el plano, con las medidas de todas a la vista."""
+La firma es otro grupo: prueba relaciones diferentes con acción, mensaje y foco. No fijes esquina. Compara distancia, solape de fila y escala; incluye una alternativa fuera de la fila CTA. Elige luego con todas las medidas."""
 
 CHOICE = """La distribución sale de layout_decision, el estudio de esta misma pieza con lo que el código midió en cada opción. Elige una y dibuja el plano desde ella; puedes afinar cajas y tamaños, no cambiarla por otra. Manda sobre la familia que anotó la exploración.
 En layout_choice devuelve chosen (el nombre), reason (por qué sirve más a esta idea) y discarded (un motivo por cada opción que dejas). Cada motivo cita con su número al menos una medida de esa opción; el código rechaza el plano si falta.
 Elige por la idea y por cómo se recorre la pieza, no por la que tenga más aire. En la escena describe el lugar del foco que eligió la distribución."""
 
-REVIEW = """layout_options trae todas las distribuciones que se estudiaron, con sus medidas, y la elegida. Compara: si otra sirve mejor al mensaje y a la primera lectura, es ADJUST en VIS-D03.01, VIS-D03.02 o VIS-D03.03, nombra la opción y la medida que lo muestra. largest_empty_pct es la mayor zona sin foco, textos ni logo: si no ayuda a leer ni a mirar, es ADJUST en VIS-D03.02 con esa medida. No premies una distribución por ser distinta ni la castigues por ser poco común."""
+REVIEW = """layout_options trae todas las distribuciones que se estudiaron, con sus medidas, y la elegida. Compara: si otra sirve mejor al mensaje y a la primera lectura, es ADJUST en VIS-D03.01, VIS-D03.02 o VIS-D03.03, nombra la opción y la medida que lo muestra. largest_empty_pct es la mayor zona sin foco, textos ni logo: si no ayuda a leer ni a mirar, es ADJUST en VIS-D03.02 con esa medida. Para VIS-D03.01/02/03 y VIS-D08.02, contrasta firma con acción, mensaje y foco: cita logo_relaciones, qué elementos se agrupan y qué opción evita competencia. Si la firma parece otra acción sin función, ADJUST. No impongas una esquina. Revisa el recurso por su función."""
 
 COLUMNS, ROWS = ("izquierda", "centro", "derecha"), ("arriba", "medio", "abajo")
 
@@ -164,6 +166,7 @@ def measures(boxes, canvas=(1080, 1350)):
     out = {"text_area_pct": _pct(_covered(list(texts.values()), 0, 0, *canvas), area),
            "largest_free_pct": _pct(_free(boxes, canvas), area),
            "text_by_third_pct": [_pct(_covered(list(texts.values()), 0, i * third, canvas[0], (i + 1) * third), canvas[0] * third) for i in range(3)]}
+    out["logo_relaciones"] = relaciones_logo(boxes)
     pairs = (("headline", "body"), ("body", "cta"), ("cta", "helper"))
     out["gaps_px"] = {f"{a}_{b}": _apart(texts[a], texts[b]) for a, b in pairs if a in texts and b in texts}
     if boxes.get("focus"):
@@ -242,6 +245,10 @@ def accept_study(packet, response, seal):
         for b in options[i + 1:]:
             _require(not same_layout(a["boxes"], b["boxes"], canvas), f"LAYOUT_OPTIONS_ALIKE:{a['name']}:{b['name']}")
             _require(not _near_same(a["born_from"], b["born_from"]), f"LAYOUT_SAME_CAUSE:{a['name']}:{b['name']}")
+    _require(len({perfil_logo(o["boxes"]) for o in options}) >= 2, "LAYOUT_LOGO_NO_RELATIVE_ALTERNATIVE")
+    if "cta" in p["copy"]:
+        _require(any(relaciones_logo(o["boxes"])["cta"]["solape_vertical_pct"] < 50 for o in options),
+                 "LAYOUT_LOGO_ALL_IN_CTA_ROW")
     return seal({"schema": DECISION, "study_request_sha256": packet["sha256"], "canvas": canvas, "instruction": CHOICE,
                  "choice_fields": ["chosen", "reason", "discarded"],
                  "options": [dict(json.loads(json.dumps(o)), traits=traits(o["boxes"], canvas), measures=measures(o["boxes"], canvas))
