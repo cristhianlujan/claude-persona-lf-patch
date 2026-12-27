@@ -1,0 +1,9 @@
+{
+  "solution_ref": "lf-profile-dimensions-step50-v1",
+  "paths": {
+    "supabase/migrations/20261227143000_lf_profile_dimensions_step50_v1.sql": "MIGRATION",
+    "sandbox/lf_contract_gate_test/nucleo_ci/profile_dimensions_step50_pg17.sql": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/nucleo_ci/run_pg17.py": "RUNTIME_TESTING",
+    "sandbox/lf_contract_gate_test/changesets/lf-profile-dimensions-step50-v1.json": "CHANGESET_MANIFEST"
+  }
+}
