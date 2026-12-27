@@ -85,14 +85,14 @@ Conserva las tres guías completas del mismo commit en guias, en orden. Lee `scr
 
 ```py
 from hashlib import sha256
-if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode())] != ['903003c37f607540b497be3aa006bf8859a01c7253a7d6390aea1b51737ff217', '9753354b5f55dcd5cbf8743625b829c100316b8c9ba991693c75901391ee7fba', 'e925980b26cfba33633ad3585a332ac2fc231784c737c19c148e602f52c1ce0a']:
+if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode())] != ['903003c37f607540b497be3aa006bf8859a01c7253a7d6390aea1b51737ff217', '4e98f0bbdf3bfd4a8ddd947e59e9f1e8417ed1890484eec601c568d6d3e2dc29', '1ad2bae3e70310224a65146fa0d91fdf8fd83d4201b5def6612a603ce7100072']:
     raise ValueError("Fuentes distintas")
 exec(programa)
 ```
 
 Llama a `fuentes(guias, pedido, plano)` para consultar referencias. Usa pedido literal, plano, roles rol/nombre, claves de identidad y referencias guía/línea desde 1. Cubre cada obligación con criterios de origen trazable. El juez existente de la etapa 11 coteja el inventario con las fuentes y rechaza omisiones, exclusiones injustificadas y referencias ajenas. Una recomendación de uso opcional nunca exime una regla de identidad.
 
-Coteja campaign y situation_id con el brief. Por cada campaña/ activa de fuentes exige criterio exclusivo con esperado, vista y modo originales. Vincula cada Contraste obligatorio por guía/línea, vista y modo. Separa vistas (foto, texto, pieza, soporte). Usa literal para transcripción exacta y juicio para interpretación o medidas justificadas. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left/right/center), espacio interlineal y tratamiento FILLED/OUTLINE del botón. Archivos vincula peso numérico a ruta TTF acreditada por huella. Sin combinación vuelve al plano sin sustituir familia.
+Coteja campaign y situation_id con el brief. Por cada campaña/ activa exige criterio exclusivo con esperado, vista y modo originales; revisa por separado el recurso y su intensidad si la fuente los separa. Vincula cada Contraste obligatorio por guía/línea, vista y modo. Separa vistas (foto, texto, pieza, soporte). Usa literal para transcripción exacta y juicio para interpretación o medidas justificadas. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left/right/center), espacio interlineal y tratamiento FILLED/OUTLINE del botón. Archivos vincula peso numérico a ruta TTF acreditada por huella. Sin combinación vuelve al plano sin sustituir familia.
 
 ## Prompt de imagen
 

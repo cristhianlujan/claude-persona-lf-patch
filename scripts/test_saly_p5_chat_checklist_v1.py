@@ -72,6 +72,15 @@ class ChecklistTest(unittest.TestCase):
         self.assertFalse(any(k.startswith("campaña/") for k in
                              self.scope["fuentes"](self.guides, "Post", self.plan)[0]))
         self.plan["campaign"] = "POSICIONAMIENTO"
+        # Each inherited requirement must be separately evidenced, including degree of expression.
+        required = [c for c in self.criteria if c["id"].startswith("campaña/")]
+        self.assertGreaterEqual(len(required), 2)
+        original = self.criteria
+        for criterion in required:
+            self.criteria = [c for c in original if c["id"] != criterion["id"]]
+            with self.assertRaisesRegex(ValueError, "Falta criterio de campaña"):
+                self.freeze()
+        self.criteria = original
         self.criteria = [c for c in self.criteria if not c["id"].startswith("campaña/")]
         with self.assertRaisesRegex(ValueError, "Falta criterio de campaña"):
             self.freeze()

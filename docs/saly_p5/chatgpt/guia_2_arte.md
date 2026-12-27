@@ -224,6 +224,6 @@ Mira el lienzo completo: qué parte ocupan la escena, los textos y el espacio li
 
 **Contraste obligatorio [foto/juicio]** Exige un criterio de foto aislada. El gesto distingue el conflicto del desenlace y responde al titular. Si cabe igual lectura cotidiana sin problema, vuelve a explorar.
 
-Conserva campaña y situación. Traduce cada obligación heredada a una señal comprobable en su vista. El titular no suple un gesto ausente.
+Conserva campaña y situación. Contrasta cada territorio con el grado expresivo y recurso de la fuente. El titular no suple un gesto ausente.
 
 Sigue con la parte 3: `docs/saly_p5/chatgpt/guia_3_imagen.md`.
