@@ -1,0 +1,1045 @@
+{
+  "profiles": [
+    {
+      "profile_code": "PERFIL-QUALITY-PACK",
+      "channels": [
+        "PRODUCTO",
+        "PROGRAMACION",
+        "OPERACIONES"
+      ],
+      "descriptor_status": "CURRENT",
+      "source_ref": "github://cristhianlujan/claude-persona-lf-patch@3df3fd137bb3bbb925c87ee15e0694cce60f68e0/profiles/quality_pack/SKILL.md",
+      "source_revision": "2ce06240d5e8d6cf83ed1d5de76b0791307c8aff"
+    },
+    {
+      "profile_code": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
+      "channels": [
+        "PRODUCTO",
+        "PROGRAMACION",
+        "OPERACIONES"
+      ],
+      "descriptor_status": "CURRENT",
+      "source_ref": "github://cristhianlujan/claude-persona-lf-patch@9036c6c0a926646281b35bf59b386a94ad8f2700/profiles/systemic_root_cause_repair_lf/SKILL.md",
+      "source_revision": "dbe9f35f6b7ae4c63e7831d92c8db8bbd11d317d"
+    }
+  ],
+  "policies": [
+    {
+      "profile_code": "PERFIL-QUALITY-PACK",
+      "skill_code": "INPUT_GOVERNANCE_CONTEXT_PACK",
+      "channels": [
+        "PRODUCTO",
+        "PROGRAMACION",
+        "OPERACIONES"
+      ],
+      "required_operation": "EJECUCION_PERFIL_LF",
+      "allowed_effects": [
+        "READ_ONLY"
+      ],
+      "selection_mode": "SEMANTIC_OPTIONAL",
+      "enabled": true,
+      "applicability_contract": {
+        "source": "OWNER_POLICY_2026_11_14_1250_LIMA",
+        "evaluation": "PROFILE_OWNED_SEMANTIC_SKILL_SELECTION",
+        "target_types": [
+          "PANTALLA",
+          "SCREEN"
+        ],
+        "context_catalog": "family_reuse_catalog",
+        "selection_scope": "GLOBAL",
+        "only_if_applicable": false,
+        "no_content_block_of_profile": true
+      },
+      "policy_evidence_ref": "owner://lf/2026-11-14/router-ig-fully-decoupled-semantic-optional",
+      "owner_decision_required": false
+    },
+    {
+      "profile_code": "PERFIL-QUALITY-PACK",
+      "skill_code": "SCREEN_RULES_SNAPSHOT",
+      "channels": [
+        "PRODUCTO",
+        "PROGRAMACION",
+        "OPERACIONES"
+      ],
+      "required_operation": "EJECUCION_PERFIL_LF",
+      "allowed_effects": [
+        "READ_ONLY"
+      ],
+      "selection_mode": "SEMANTIC_OPTIONAL",
+      "enabled": true,
+      "applicability_contract": {
+        "evaluation": "INPUT_REQUIRED_CONTRACT",
+        "selection_scope": "GLOBAL",
+        "only_if_applicable": false
+      },
+      "policy_evidence_ref": "owner://lf/2026-11-14/skill-policy-18-approved",
+      "owner_decision_required": false
+    },
+    {
+      "profile_code": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
+      "skill_code": "PROFILE_UPDATE_APPLY",
+      "channels": [
+        "PRODUCTO",
+        "PROGRAMACION",
+        "OPERACIONES"
+      ],
+      "required_operation": "ACTUALIZACION_PERFIL_LF",
+      "allowed_effects": [
+        "WRITE_GOVERNED"
+      ],
+      "selection_mode": "SEMANTIC_OPTIONAL",
+      "enabled": true,
+      "applicability_contract": {
+        "evaluation": "INPUT_REQUIRED_CONTRACT",
+        "selection_scope": "GLOBAL",
+        "only_if_applicable": false
+      },
+      "policy_evidence_ref": "owner://lf/2026-11-14/skill-policy-18-approved",
+      "owner_decision_required": false
+    },
+    {
+      "profile_code": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
+      "skill_code": "SKILL_CREATE_APPLY",
+      "channels": [
+        "PROGRAMACION"
+      ],
+      "required_operation": "CREACION_SKILL_LF",
+      "allowed_effects": [
+        "WRITE_GOVERNED"
+      ],
+      "selection_mode": "SEMANTIC_OPTIONAL",
+      "enabled": true,
+      "applicability_contract": {
+        "evaluation": "INPUT_REQUIRED_CONTRACT",
+        "only_if_applicable": false,
+        "selection_businesses": [
+          "LF",
+          "SALY"
+        ]
+      },
+      "policy_evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5095",
+      "owner_decision_required": false
+    },
+    {
+      "profile_code": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
+      "skill_code": "PROFILE_CREATE_APPLY",
+      "channels": [
+        "PROGRAMACION"
+      ],
+      "required_operation": "CREACION_PERFIL_LF",
+      "allowed_effects": [
+        "WRITE_GOVERNED"
+      ],
+      "selection_mode": "SEMANTIC_OPTIONAL",
+      "enabled": true,
+      "applicability_contract": {
+        "evaluation": "INPUT_REQUIRED_CONTRACT",
+        "only_if_applicable": false,
+        "selection_business": "LF"
+      },
+      "policy_evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/5080",
+      "owner_decision_required": false
+    },
+    {
+      "profile_code": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
+      "skill_code": "SKILL_UPDATE_APPLY",
+      "channels": [
+        "PROGRAMACION"
+      ],
+      "required_operation": "ACTUALIZACION_SKILL_LF",
+      "allowed_effects": [
+        "WRITE_GOVERNED"
+      ],
+      "selection_mode": "SEMANTIC_OPTIONAL",
+      "enabled": true,
+      "applicability_contract": {
+        "evaluation": "INPUT_REQUIRED_CONTRACT",
+        "selection_scope": "GLOBAL",
+        "only_if_applicable": false
+      },
+      "policy_evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5075#issuecomment-7444319627",
+      "owner_decision_required": false
+    },
+    {
+      "profile_code": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
+      "skill_code": "LF_JUDGE_UPDATER",
+      "channels": [
+        "PROGRAMACION"
+      ],
+      "required_operation": "EJECUCION_PERFIL_LF",
+      "allowed_effects": [
+        "READ_ONLY"
+      ],
+      "selection_mode": "SEMANTIC_OPTIONAL",
+      "enabled": true,
+      "applicability_contract": {
+        "evaluation": "PARENT_RUN_BUSINESS_EXACT",
+        "pilot_judge": "MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1",
+        "effect_authority": false,
+        "only_if_applicable": false,
+        "selection_business": "LF",
+        "terminal_effect_output": {
+          "note": "Use existing profile output schema. Server resolves skill receipt and actual Train readback; no new top-level output key.",
+          "field": "execution_effect_reconciliation",
+          "effect": "J18_GOVERNED_DB_EFFECT",
+          "impact": "NONE",
+          "blocking": false,
+          "observed_ref": "supabase://public/lf_operation_execution/<train_execution_id>",
+          "containment_ref": null,
+          "declared_producer": "lf-migration-merge-train",
+          "declared_producer_ref": "same as observed_ref",
+          "reconciliation_status": "MATCH",
+          "observed_producer_refs": [
+            "exact SKILLRUN evidence_ref",
+            "same Train execution ref"
+          ]
+        },
+        "fresh_candidate_binding": {
+          "note": "For a fresh J18 request, compute SHA256 over exactly the function-defined canonical JSONB. Use that value in both diagnostic.candidate_sha256 and native_output.revision_sha256. Current operation revision, exact recorder preimage and source descriptor are independently validated. Historical creation-of-skill receipt remains frozen. No semantic certification.",
+          "rule": "POSTGRES_JSONB_TEXT_UTF8_SHA256_V1",
+          "fields": [
+            "parent_execution_id",
+            "request_sha256",
+            "scope",
+            "skill_source_blob",
+            "operation_revision",
+            "diagnostic_without_candidate_sha256",
+            "native_output_without_revision_sha256"
+          ],
+          "function": "public.lf_j18_native_candidate_sha256_v1(text,jsonb)"
+        },
+        "native_spec_preparation": {
+          "next_action": "PREPARE_AND_INVOKE_SELECTED_NATIVE_SKILL_SPEC_BEFORE_PROFILE_OUTPUT",
+          "request_schema": "LF_PROFILE_NATIVE_SKILL_INVOKE_REQUEST_V1",
+          "required_input": [
+            "execution_id",
+            "specialized_scope",
+            "skill_source_blob",
+            "operation_revision",
+            "diagnostic",
+            "native_output"
+          ],
+          "output_contract": "skills/lf_judge_updater/contracts/input_output.json",
+          "preparation_owner": "SELECTED_NATIVE_PROFILE",
+          "generic_auto_invoke": false
+        },
+        "specialized_target_resolution": {
+          "step": "evals_depth_validation",
+          "judge": "MINI_JUDGE_CREACION_PERFIL_LF_EVALS_DEPTH_VALIDATION_V1",
+          "operation": "CREACION_PERFIL_LF",
+          "source_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5171#issuecomment-7470103700",
+          "accepted_hints": [
+            "juez 18 del profile creator",
+            "juez número 18 del profile creator",
+            "juez 18 del profile creator de lf",
+            "juez número 18 del profile creator de lf"
+          ]
+        }
+      },
+      "policy_evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5171#issuecomment-7470103700",
+      "owner_decision_required": false
+    },
+    {
+      "profile_code": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
+      "skill_code": "LF_SKILL_OPEN_SUCCESSOR_EXECUTION",
+      "channels": [
+        "PROGRAMACION"
+      ],
+      "required_operation": "CREACION_PERFIL_LF",
+      "allowed_effects": [
+        "WRITE_GOVERNED"
+      ],
+      "selection_mode": "SEMANTIC_OPTIONAL",
+      "enabled": true,
+      "applicability_contract": {
+        "evaluation": "INPUT_REQUIRED_CONTRACT",
+        "only_if_applicable": false,
+        "selection_business": "LF"
+      },
+      "policy_evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/issues/5530",
+      "owner_decision_required": false
+    },
+    {
+      "profile_code": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
+      "skill_code": "LF_PROCESS_FLOW_MAP",
+      "channels": [
+        "PROGRAMACION",
+        "OPERACIONES"
+      ],
+      "required_operation": "EJECUCION_PERFIL_LF",
+      "allowed_effects": [
+        "READ_ONLY"
+      ],
+      "selection_mode": "SEMANTIC_OPTIONAL",
+      "enabled": true,
+      "applicability_contract": {
+        "map_scope": {
+          "entity_type": "UPLOAD_BATCH",
+          "module_code": "B2B_CARGAS",
+          "maximum_rows_per_source": 1000
+        },
+        "evaluation": "PARENT_RUN_BUSINESS_EXACT",
+        "effect_authority": false,
+        "only_if_applicable": false,
+        "selection_business": "LF"
+      },
+      "policy_evidence_ref": "https://github.com/cristhianlujan/claude-persona-lf-patch/pull/6123",
+      "owner_decision_required": false
+    },
+    {
+      "profile_code": "PERFIL-QUALITY-PACK",
+      "skill_code": "*",
+      "channels": [
+        "PRODUCTO",
+        "PROGRAMACION",
+        "OPERACIONES"
+      ],
+      "required_operation": "EJECUCION_PERFIL_LF",
+      "allowed_effects": [
+        "READ_ONLY"
+      ],
+      "selection_mode": "SEMANTIC_OPTIONAL",
+      "enabled": true,
+      "applicability_contract": {
+        "distribution": {
+          "UNIVERSAL": [
+            "DB_WRITE_TRANSPORT@2",
+            "CAUSAL_EFFECT_LINEAGE@1",
+            "EVIDENCE_LEDGER@1",
+            "TARGETED_EVIDENCE_ACQUISITION@1"
+          ],
+          "CONTEXTUAL": {
+            "registry": "METHOD_PACK_REGISTRY@1"
+          },
+          "PROFESIONAL": {
+            "VISUAL_DEFINITION": [
+              "VISUAL_EVIDENCE_GATE@1"
+            ],
+            "FRONTEND_IMPLEMENTATION": [
+              "VISUAL_EVIDENCE_GATE@1"
+            ]
+          }
+        },
+        "subscription": {
+          "tags": [
+            "UNIVERSAL"
+          ],
+          "domains": [
+            "CAPABILITY"
+          ],
+          "channels": [
+            "PRODUCTO",
+            "PROGRAMACION",
+            "OPERACIONES"
+          ],
+          "allowed_effects": [
+            "READ_ONLY"
+          ]
+        }
+      },
+      "policy_evidence_ref": "owner://lf/2026-12-21/0951/distribution",
+      "owner_decision_required": false
+    },
+    {
+      "profile_code": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
+      "skill_code": "*",
+      "channels": [
+        "PRODUCTO",
+        "PROGRAMACION",
+        "OPERACIONES"
+      ],
+      "required_operation": "EJECUCION_PERFIL_LF",
+      "allowed_effects": [
+        "READ_ONLY"
+      ],
+      "selection_mode": "SEMANTIC_OPTIONAL",
+      "enabled": true,
+      "applicability_contract": {
+        "distribution": {
+          "UNIVERSAL": [
+            "DB_WRITE_TRANSPORT@2",
+            "CAUSAL_EFFECT_LINEAGE@1",
+            "EVIDENCE_LEDGER@1",
+            "TARGETED_EVIDENCE_ACQUISITION@1"
+          ],
+          "CONTEXTUAL": {
+            "registry": "METHOD_PACK_REGISTRY@1"
+          },
+          "PROFESIONAL": {
+            "VISUAL_DEFINITION": [
+              "VISUAL_EVIDENCE_GATE@1"
+            ],
+            "FRONTEND_IMPLEMENTATION": [
+              "VISUAL_EVIDENCE_GATE@1"
+            ]
+          }
+        },
+        "subscription": {
+          "tags": [
+            "UNIVERSAL"
+          ],
+          "domains": [
+            "CAPABILITY"
+          ],
+          "channels": [
+            "PRODUCTO",
+            "PROGRAMACION",
+            "OPERACIONES"
+          ],
+          "allowed_effects": [
+            "READ_ONLY"
+          ]
+        }
+      },
+      "policy_evidence_ref": "owner://lf/2026-12-21/0951/distribution",
+      "owner_decision_required": false
+    },
+    {
+      "profile_code": "PERFIL-SYSTEMIC-ROOT-CAUSE-REPAIR-LF",
+      "skill_code": "INPUT_GOVERNANCE_CONTEXT_PACK",
+      "channels": [
+        "PRODUCTO",
+        "PROGRAMACION",
+        "OPERACIONES"
+      ],
+      "required_operation": "EJECUCION_PERFIL_LF",
+      "allowed_effects": [
+        "READ_ONLY"
+      ],
+      "selection_mode": "SEMANTIC_OPTIONAL",
+      "enabled": true,
+      "applicability_contract": {
+        "source": "OWNER_POLICY_2026_11_14_1250_LIMA",
+        "evaluation": "PROFILE_OWNED_SEMANTIC_SKILL_SELECTION",
+        "target_types": [
+          "PANTALLA",
+          "SCREEN"
+        ],
+        "context_catalog": "family_reuse_catalog",
+        "selection_scope": "GLOBAL",
+        "only_if_applicable": false,
+        "no_content_block_of_profile": true
+      },
+      "policy_evidence_ref": "owner://lf/2026-11-14/router-ig-fully-decoupled-semantic-optional",
+      "owner_decision_required": false
+    }
+  ],
+  "skills": [
+    {
+      "skill_code": "LF_PROCESS_FLOW_MAP",
+      "description": "Mapa AS-IS trazable de definiciones LF, sin autoridad de efecto",
+      "required_operation": "EJECUCION_PERFIL_LF",
+      "handler_fn": "lf_skill_h_lf_process_flow_map_v1",
+      "effect": "READ_ONLY",
+      "input_required": [
+        "execution_id"
+      ],
+      "status": "READY",
+      "opener_fn": null,
+      "child_caller": null,
+      "runtime_slug": null,
+      "descriptor": {
+        "description": "Mapear AS-IS con fuentes canónicas de vistas y transiciones, controles y vacíos; no inferir responsables ni ejecución productiva.",
+        "schema_version": "LF_SKILL_SELECTION_DESCRIPTOR_V1",
+        "selection_evidence": [
+          {
+            "kind": "PURPOSE",
+            "value": "Mapa de procesos LF y controles desde metadatos registrados",
+            "source_section": "Purpose"
+          },
+          {
+            "kind": "ACTIVATION",
+            "value": "Cuando el consumidor necesita mapa AS-IS del proceso y hay fuente autorizada",
+            "source_section": "Activation"
+          },
+          {
+            "kind": "BOUNDARY",
+            "value": "Solo LF, READ_ONLY, scope de asociación; no cambios ni TO-BE ni activación de producto",
+            "source_section": "Boundary"
+          }
+        ]
+      },
+      "source_kind": "GITHUB_SKILL",
+      "source_ref": "github://cristhianlujan/claude-persona-lf-patch/skills/lf_process_flow_map/SKILL.md",
+      "source_revision": "gitblob:5a7dd4d2bd7b3f52c5a36eb82e530d825e9cd740",
+      "descriptor_status": "CURRENT",
+      "stale_reason": null
+    },
+    {
+      "skill_code": "PROFILE_UPDATE_APPLY",
+      "description": "Abre la operacion gobernada ACTUALIZACION_PERFIL_LF desde un perfil (reemplaza la entrada directa de actualizacion de perfiles)",
+      "required_operation": "ACTUALIZACION_PERFIL_LF",
+      "handler_fn": "lf_skill_h_profile_update_propose_v1",
+      "effect": "WRITE_GOVERNED",
+      "input_required": [
+        "target_code",
+        "target_path"
+      ],
+      "status": "READY",
+      "opener_fn": "lf_skill_o_profile_update_v1",
+      "child_caller": {
+        "method": "GITHUB_ACTIONS_OIDC_EXACT_PROFILE_UPDATE_V1",
+        "repository": "cristhianlujan/claude-persona-lf-patch",
+        "workflow_ref": "cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-customer-profile-creator-governance-caller.yml@refs/heads/main"
+      },
+      "runtime_slug": null,
+      "descriptor": {
+        "description": "Abre la operacion gobernada ACTUALIZACION_PERFIL_LF desde un perfil (reemplaza la entrada directa de actualizacion de perfiles)",
+        "schema_version": "LF_SKILL_SELECTION_DESCRIPTOR_V1",
+        "selection_evidence": [
+          {
+            "kind": "SOURCE_CONTRACT",
+            "value": "ACTUALIZACION_PERFIL_LF",
+            "source_section": "public.lf_skill_catalog_v1"
+          },
+          {
+            "kind": "BOUNDARY",
+            "value": "SEMANTIC_OPTIONAL; no Step40 write; official authorized writer only",
+            "source_section": "public.lf_profile_skill_selection_prepare_v1"
+          }
+        ]
+      },
+      "source_kind": "SUPABASE_CONTRACT",
+      "source_ref": "supabase://public.lf_skill_h_profile_update_propose_v1",
+      "source_revision": "sha256:a7e79d47faf8bdbbd358c3491401288b8613aebfff5790e2a9a0caacb6e17ae5",
+      "descriptor_status": "CURRENT",
+      "stale_reason": null
+    },
+    {
+      "skill_code": "LF_SKILL_OPEN_SUCCESSOR_EXECUTION",
+      "description": "Generic governed prewrite profile successor; no promotion/runtime/production.",
+      "required_operation": "CREACION_PERFIL_LF",
+      "handler_fn": "lf_skill_h_open_successor_propose_v1",
+      "effect": "WRITE_GOVERNED",
+      "input_required": [
+        "predecessor_execution_id",
+        "candidate",
+        "reason"
+      ],
+      "status": "READY",
+      "opener_fn": "lf_skill_o_open_successor_v1",
+      "child_caller": {
+        "method": "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1",
+        "repository": "cristhianlujan/claude-persona-lf-patch",
+        "workflow_ref": "cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main"
+      },
+      "runtime_slug": null,
+      "descriptor": {
+        "description": "Open one qualified generic successor and verify replay through step 170.",
+        "opener_sha256": "1326896bb3339a4417f226615aeca1fe28563846fb31b0055514b87df63e7b59",
+        "handler_sha256": "ef9982a3c7650eee163b7e93ccb40b9f3d55e6e2fb1cf041c31541130e123ddc",
+        "schema_version": "LF_SKILL_SELECTION_DESCRIPTOR_V1",
+        "selection_evidence": [
+          {
+            "kind": "PURPOSE",
+            "value": "Open generic successor without approval transfer",
+            "source_section": "Purpose and activation"
+          },
+          {
+            "kind": "ACTIVATION",
+            "value": "Authorized LF Reparador, PROGRAMACION",
+            "source_section": "Inputs and authority"
+          },
+          {
+            "kind": "BOUNDARY",
+            "value": "Prewrite evidence only; no profile publication/runtime/promotion",
+            "source_section": "Procedure"
+          }
+        ]
+      },
+      "source_kind": "GITHUB_SKILL",
+      "source_ref": "github://cristhianlujan/claude-persona-lf-patch/skills/lf_skill_open_successor_execution/SKILL.md",
+      "source_revision": "gitblob:123e8b20eceed95783a22e46348f706adf974905",
+      "descriptor_status": "CURRENT",
+      "stale_reason": null
+    },
+    {
+      "skill_code": "SKILL_UPDATE_APPLY",
+      "description": "Perfil propietario: actualizacion gobernada de skills LF, sin Router alternativo. BOOTSTRAP INACTIVO; faltan owner binding, handler, opener, Edge, pruebas y gate prewrite.",
+      "required_operation": "ACTUALIZACION_SKILL_LF",
+      "handler_fn": "lf_skill_h_skill_update_propose_v1",
+      "effect": "WRITE_GOVERNED",
+      "input_required": [
+        "target_code",
+        "target_path"
+      ],
+      "status": "READY",
+      "opener_fn": "lf_skill_o_skill_update_v1",
+      "child_caller": {
+        "method": "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1",
+        "repository": "cristhianlujan/claude-persona-lf-patch",
+        "workflow_ref": "cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main"
+      },
+      "runtime_slug": null,
+      "descriptor": {
+        "description": "Propone una actualización de skill mediante objetivo exacto y apertura gobernada de ACTUALIZACION_SKILL_LF.",
+        "schema_version": "LF_SKILL_SELECTION_DESCRIPTOR_V1",
+        "selection_evidence": [
+          {
+            "kind": "SOURCE_CONTRACT",
+            "value": "ACTUALIZACION_SKILL_LF",
+            "source_section": "public.lf_skill_catalog_v1"
+          },
+          {
+            "kind": "BOUNDARY",
+            "value": "SEMANTIC_OPTIONAL; no Step40 write; owner verification by governed opener",
+            "source_section": "public.lf_skill_h_skill_update_propose_v1"
+          }
+        ]
+      },
+      "source_kind": "SUPABASE_CONTRACT",
+      "source_ref": "supabase://public.lf_skill_h_skill_update_propose_v1",
+      "source_revision": "sha256:d0f5d0d74446040b3974b449a9ceeb418085acdcfcc8b05f119e450aed326b69",
+      "descriptor_status": "CURRENT",
+      "stale_reason": null
+    },
+    {
+      "skill_code": "INPUT_GOVERNANCE_CONTEXT_PACK",
+      "description": "Input Governance context readiness via profile-owned governed dependency (candidate; handler unverified)",
+      "required_operation": "EJECUCION_PERFIL_LF",
+      "handler_fn": "lf_skill_h_input_governance_context_pack_v1",
+      "effect": "READ_ONLY",
+      "input_required": [
+        "request_text",
+        "profile_code",
+        "scope",
+        "consumer"
+      ],
+      "status": "READY",
+      "opener_fn": null,
+      "child_caller": null,
+      "runtime_slug": "input-governance-agent-v1",
+      "descriptor": {
+        "description": "Resuelve preparación y evidencia de Input Governance solo cuando la política de perfil lo permite",
+        "schema_version": "LF_SKILL_SELECTION_DESCRIPTOR_V1",
+        "selection_evidence": [
+          {
+            "kind": "PURPOSE",
+            "value": "context readiness y autoridad de entrada del perfil",
+            "source_section": "INPUT_GOVERNANCE_EXECUTION_CONTRACT"
+          },
+          {
+            "kind": "BOUNDARY",
+            "value": "no crear segundo RUN de perfil, no escribir ni declarar CURRENT sin readback",
+            "source_section": "EKB/7"
+          }
+        ]
+      },
+      "source_kind": "SUPABASE_CONTRACT",
+      "source_ref": "supabase://public.lf_skill_h_input_governance_context_pack_v1",
+      "source_revision": "sha256:25dd30f67ed5759209b11a7e7d993d7766bd3c5cedf5f79a61976e25362980dc",
+      "descriptor_status": "CURRENT",
+      "stale_reason": null
+    },
+    {
+      "skill_code": "LF_JUDGE_UPDATER",
+      "description": "Native J18 candidate-only validation and binding, no semantic certification",
+      "required_operation": "EJECUCION_PERFIL_LF",
+      "handler_fn": "lf_skill_h_lf_judge_updater_v1",
+      "effect": "READ_ONLY",
+      "input_required": [
+        "execution_id"
+      ],
+      "status": "READY",
+      "opener_fn": null,
+      "child_caller": null,
+      "runtime_slug": null,
+      "descriptor": {
+        "description": "Diagnosticar, diseñar y probar la mejora del juez 18; entregar cambio ejecutable al Reparador y continuar hasta efecto gobernado verificado. La invocación READ_ONLY cubre únicamente diagnóstico/candidato; no concede autoridad de escritura.",
+        "schema_version": "LF_SKILL_SELECTION_DESCRIPTOR_V1",
+        "selection_evidence": [
+          {
+            "kind": "PURPOSE",
+            "value": "Actualizar un juez LF específico de extremo a extremo dentro de la autoridad del pedido; una propuesta no satisface un pedido de actualización.",
+            "source_section": "Purpose"
+          },
+          {
+            "kind": "ACTIVATION",
+            "value": "Reparador solicita mejorar juez exacto dentro del alcance autorizado.",
+            "source_section": "Activation"
+          },
+          {
+            "kind": "BOUNDARY",
+            "value": "Piloto J18 exclusivamente; no escritura directa, promoción, autoautorización ni masificación. El Reparador conserva la responsabilidad del efecto gobernado.",
+            "source_section": "Boundary"
+          }
+        ]
+      },
+      "source_kind": "GITHUB_SKILL",
+      "source_ref": "github://cristhianlujan/claude-persona-lf-patch/skills/lf_judge_updater/SKILL.md",
+      "source_revision": "gitblob:54c2e373d5df9a8c5f111b3aa68e9c07e09528da",
+      "descriptor_status": "CURRENT",
+      "stale_reason": null
+    },
+    {
+      "skill_code": "PROFILE_CREATE_APPLY",
+      "description": "Abre una creación gobernada de perfil LF para un destino nuevo con fuente verificada.",
+      "required_operation": "CREACION_PERFIL_LF",
+      "handler_fn": "lf_skill_h_profile_create_propose_v1",
+      "effect": "WRITE_GOVERNED",
+      "input_required": [
+        "target_code",
+        "target_path"
+      ],
+      "status": "READY",
+      "opener_fn": "lf_skill_o_profile_create_v1",
+      "child_caller": {
+        "method": "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CREATE_V1",
+        "repository": "cristhianlujan/claude-persona-lf-patch",
+        "workflow_ref": "cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main"
+      },
+      "runtime_slug": null,
+      "descriptor": {
+        "description": "Abre CREACION_PERFIL_LF para un destino nuevo del Reparador en PROGRAMACION/LF.",
+        "schema_version": "LF_SKILL_SELECTION_DESCRIPTOR_V1",
+        "selection_evidence": [
+          {
+            "kind": "SOURCE_CONTRACT",
+            "value": "CREACION_PERFIL_LF",
+            "source_section": "gobernanza/contratos/contrato_perfil_lf.yaml"
+          },
+          {
+            "kind": "BOUNDARY",
+            "value": "WRITE_GOVERNED; abre un hijo con vínculo a origen y autoridad; no concede publicación, ejecución de runtime ni promoción",
+            "source_section": "public.lf_skill_o_profile_create_v1"
+          }
+        ]
+      },
+      "source_kind": "SUPABASE_CONTRACT",
+      "source_ref": "supabase://public.lf_skill_h_profile_create_propose_v1",
+      "source_revision": "sha256:9a78bf590c67221ece84eb639b927f499da57b765110c6b02e7abae932c68689",
+      "descriptor_status": "CURRENT",
+      "stale_reason": null
+    },
+    {
+      "skill_code": "SCREEN_RULES_SNAPSHOT",
+      "description": "Lee reglas de una pantalla y devuelve huella del analisis",
+      "required_operation": "EJECUCION_PERFIL_LF",
+      "handler_fn": "lf_skill_h_screen_rules_snapshot_v1",
+      "effect": "READ_ONLY",
+      "input_required": [
+        "pantalla_codigo"
+      ],
+      "status": "READY",
+      "opener_fn": null,
+      "child_caller": null,
+      "runtime_slug": null,
+      "descriptor": {
+        "description": "Lee reglas de una pantalla y devuelve huella del analisis",
+        "schema_version": "LF_SKILL_SELECTION_DESCRIPTOR_V1",
+        "selection_evidence": [
+          {
+            "kind": "SOURCE_CONTRACT",
+            "value": "EJECUCION_PERFIL_LF",
+            "source_section": "public.lf_skill_catalog_v1"
+          },
+          {
+            "kind": "BOUNDARY",
+            "value": "SEMANTIC_OPTIONAL; READ_ONLY skill with source-bound screen code",
+            "source_section": "public.lf_profile_skill_selection_prepare_v1"
+          }
+        ]
+      },
+      "source_kind": "SUPABASE_CONTRACT",
+      "source_ref": "supabase://public.lf_skill_h_screen_rules_snapshot_v1",
+      "source_revision": "sha256:e1d9545da14de1f43ebab0a803624c79fdac46f2f33b42ff4ce95a9ca849ddb4",
+      "descriptor_status": "CURRENT",
+      "stale_reason": null
+    },
+    {
+      "skill_code": "SKILL_CREATE_APPLY",
+      "description": "Apertura gobernada de CREACION_SKILL_LF v0.8 para destino nuevo; sin escritura directa ni selección semántica Step40.",
+      "required_operation": "CREACION_SKILL_LF",
+      "handler_fn": "lf_skill_h_skill_create_propose_v1",
+      "effect": "WRITE_GOVERNED",
+      "input_required": [
+        "target_code",
+        "target_path"
+      ],
+      "status": "READY",
+      "opener_fn": "lf_skill_o_skill_create_v1",
+      "child_caller": {
+        "method": "GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_SKILL_CREATE_V1",
+        "repository": "cristhianlujan/claude-persona-lf-patch",
+        "workflow_ref": "cristhianlujan/claude-persona-lf-patch/.github/workflows/lf-edge-deploy-credential-readback.yml@refs/heads/main"
+      },
+      "runtime_slug": null,
+      "descriptor": {
+        "description": "Abre un hijo gobernado CREACION_SKILL_LF v0.8 para un destino nuevo. Evidencia: invocación persistida y apertura del hijo; no recibo semántico de selección del skill.",
+        "schema_version": "LF_SKILL_SELECTION_DESCRIPTOR_V1",
+        "selection_evidence": [
+          {
+            "kind": "SOURCE_CONTRACT",
+            "value": "CREACION_SKILL_LF",
+            "source_section": "gobernanza/contratos/contrato_skill_lf.yaml"
+          },
+          {
+            "kind": "BOUNDARY",
+            "value": "WRITE_GOVERNED; no Step40 write; existing invoker and governed opener; no direct effect or promotion",
+            "source_section": "public.lf_skill_h_skill_create_propose_v1"
+          }
+        ]
+      },
+      "source_kind": "SUPABASE_CONTRACT",
+      "source_ref": "supabase://public.lf_skill_h_skill_create_propose_v1",
+      "source_revision": "sha256:4677fc1be184abc2fea77ff8ec8942bd4b6dd77b9dcc9f8c8a29109d1a36e8c9",
+      "descriptor_status": "CURRENT",
+      "stale_reason": null
+    }
+  ],
+  "cap": [
+    {
+      "capability_code": "TYPED_EVIDENCE_REGISTRY",
+      "version": "3.0.0",
+      "manifest_sha256": "0fb00eeeb84567129bde17df0fac9f04c136a874518010a21af60c37810134da",
+      "manifest": {
+        "usage": {
+          "entrypoint": "public.fn_lf_capability_bind_from_orchestrator_v1",
+          "implementation": "private.fn_lf_typed_evidence_payload_valid_v3"
+        },
+        "version": "3.0.0",
+        "contract": {
+          "input": "TYPED_EVIDENCE_PAYLOAD_V3",
+          "output": "TYPED_EVIDENCE_VALIDATION_V3",
+          "authority": "EVIDENCE_SCHEMA_REGISTRATION_AND_VALIDATION_ONLY"
+        },
+        "delivery": {
+          "mode": "SUPABASE_NATIVE_TRANSVERSAL_CAPABILITY",
+          "source_ref": "supabase://private/lf_typed_evidence_schema_registry_v3"
+        },
+        "rollback": {
+          "rule": "REGISTRY_POINTER_AND_OWNER_METADATA_REVERSAL_ONLY",
+          "supported": true
+        },
+        "migration": {
+          "mode": "REGISTRY_ENTRY_GUARD_CUTOVER_ONLY",
+          "functional_core_change": false,
+          "current_pointer_creation": true
+        },
+        "currentness": {
+          "authority_ref": "supabase://private/lf_typed_evidence_schema_registry_v3",
+          "entry_guard_code": "ORCHESTRATOR_EXECUTION_GUARD_V1",
+          "entry_guard_required": true,
+          "current_pointer_expected": true
+        },
+        "dependencies": {
+          "governance": [
+            "ORCHESTRATOR_EXECUTION_GUARD_V1"
+          ],
+          "capabilities": []
+        },
+        "installation": {
+          "required": false,
+          "reinstall_required": false,
+          "package_update_mode": "DATABASE_NATIVE"
+        },
+        "compatibility": {
+          "unknown_state": "FAIL_CLOSED",
+          "duplicate_engine_forbidden": true
+        },
+        "schema_version": "LF_CAPABILITY_MANIFEST_V1",
+        "capability_code": "TYPED_EVIDENCE_REGISTRY"
+      }
+    },
+    {
+      "capability_code": "TARGETED_EVIDENCE_ACQUISITION",
+      "version": "1.0.0",
+      "manifest_sha256": "8e5167977369010e3baa2a7694c9544c2b9dddffd4ed4e88a43b677e1abb525d",
+      "manifest": {
+        "owner": "SUPER_ADMIN",
+        "usage": {
+          "docs": "sandbox/lf_contract_gate_test/transversal_assets/targeted_evidence_acquisition/README.md",
+          "plan": "public.lf_targeted_evidence_acquisition_plan_v1",
+          "entrypoint": "public.fn_lf_capability_bind_from_orchestrator_v1",
+          "consumer_ref_semantics": "OPAQUE_NO_DOMAIN_BRANCHING"
+        },
+        "version": "1.0.0",
+        "contract": {
+          "input": "unresolved reasons + optional typed current evidence + candidate acquisitions",
+          "output": "CONTINUE with next_evidence or STOP with stop_when and automation_options_exhausted",
+          "authority": "READ_ONLY_DETERMINISTIC_EVIDENCE_ACQUISITION_PLANNER",
+          "executes_acquisition": false
+        },
+        "delivery": {
+          "mode": "SUPABASE_NATIVE_READ_ONLY_PLANNER",
+          "function": "public.lf_targeted_evidence_acquisition_plan_v1"
+        },
+        "rollback": {
+          "mode": "TRANSACTIONAL_SOURCE_ROLLBACK",
+          "rule": "remove only TARGETED_EVIDENCE_ACQUISITION v1/current/registry and planner; never mutate dependency capabilities",
+          "supported": true
+        },
+        "migration": {
+          "mode": "CAPABILITY_REGISTRY_CURRENTNESS_PLUS_READ_ONLY_PLANNER",
+          "unit_code": "T-TARGET-EVID",
+          "work_code": "PAULO-186"
+        },
+        "stop_rule": {
+          "continue": "AT_LEAST_ONE_AVAILABLE_MATERIAL_CANDIDATE_COVERS_AN_UNRESOLVED_REASON",
+          "stop_resolved": "NO_UNRESOLVED_REASON_REMAINS",
+          "stop_exhausted": "NO_ELIGIBLE_MATERIAL_EVIDENCE_CAN_COVER_ANY_UNRESOLVED_REASON"
+        },
+        "currentness": {
+          "verification": "MIGRATION_SOURCE_PARITY_REQUIRED_POST_MERGE",
+          "dependency_binding": "EXACT_VERSION_AND_MANIFEST_SHA256",
+          "source_revision_immutable": false
+        },
+        "dependencies": {
+          "TYPED_EVIDENCE_REGISTRY": {
+            "version": "3.0.0",
+            "manifest_sha256": "0fb00eeeb84567129bde17df0fac9f04c136a874518010a21af60c37810134da"
+          }
+        },
+        "installation": {
+          "required": false,
+          "reinstall_required": false,
+          "package_update_mode": "DATABASE_NATIVE_CUTOVER"
+        },
+        "compatibility": {
+          "ig_owner": false,
+          "domain_agnostic": true,
+          "executes_changes": false,
+          "runtime_mutation": false,
+          "production_activation": false,
+          "parallel_evidence_engine": false,
+          "parallel_currentness_engine": false
+        },
+        "schema_version": "LF_CAPABILITY_MANIFEST_V1",
+        "capability_code": "TARGETED_EVIDENCE_ACQUISITION"
+      }
+    }
+  ],
+  "defs": [
+    {
+      "proname": "lf_profile_execution_plan_for_run_v1",
+      "args": "p_execution_id text, p_decision jsonb",
+      "def": "CREATE OR REPLACE FUNCTION public.lf_profile_execution_plan_for_run_v1(p_execution_id text, p_decision jsonb DEFAULT NULL::jsonb)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE e public.lf_operation_execution%ROWTYPE;v_handoff jsonb;v_scope jsonb;\n v_input jsonb;v_ctx jsonb;v_decision jsonb;v_selected jsonb;v_oldplan jsonb;v_screen_request jsonb;v_screen_validation jsonb;\nBEGIN\n SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id;\n IF NOT FOUND OR e.operation_code<>'EJECUCION_PERFIL_LF' OR e.status<>'IN_PROGRESS' THEN\n RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_RUN_INVALID'); END IF;\n v_handoff:=e.manifest->'router_profile_handoff';\n IF jsonb_typeof(v_handoff)<>'object' OR coalesce(v_handoff->>'literal_request','')='' OR\n    coalesce(v_handoff->>'channel','')='' THEN\n RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_RUN_HANDOFF_UNREADABLE'); END IF;\n SELECT evidence_payload->'resolved_scope' INTO v_scope\n FROM public.lf_operation_execution_steps WHERE execution_id=p_execution_id\n AND step_id='input_validate' AND status='STEP_PASS_WITH_EVIDENCE';\n\n IF v_scope IS NULL AND upper(coalesce(v_handoff#>>'{scope,target_type}',''))='PANTALLA'\n   AND jsonb_typeof(e.manifest->'screen_selection_result')='object' THEN\n   v_screen_request:=public.lf_profile_screen_selector_semantic_prepare_v1(\n     v_handoff->>'literal_request',v_handoff->'scope');\n   v_screen_validation:=public.lf_profile_screen_selector_semantic_validate_v1(\n     v_screen_request,e.manifest->'screen_selection_result');\n   IF v_screen_validation->>'status'='VALID'\n      AND v_screen_validation->>'decision'='SELECTED'\n      AND nullif(v_screen_validation->>'selected_screen_code','') IS NOT NULL THEN\n     v_scope:=coalesce(v_handoff->'scope','{}'::jsonb)||\n       jsonb_build_object('resolved_screen_code',\n         v_screen_validation->>'selected_screen_code',\n         'resolution_method','DETERMINISTIC_SHORTLIST_THEN_SEMANTIC');\n   END IF;\n END IF;\n -- Rehydrate the same validated scope for both the selector and the binder.\n IF v_scope IS NULL AND e.manifest->>'executor_mode' IN ('GPT_NATIVE','CLAUDE_NATIVE') THEN\n   SELECT public.lf_profile_execution_input_validate_v1(\n     e.execution_id,v_handoff->>'literal_request',s.evidence_ref,v_handoff\n   ) INTO v_screen_validation\n   FROM public.lf_operation_execution_steps s WHERE s.execution_id=e.execution_id\n     AND s.step_id='profile_source_read' AND s.status='STEP_PASS_WITH_EVIDENCE';\n   IF v_screen_validation->>'status'='READY' THEN\n     v_scope:=v_screen_validation->'resolved_scope';\n   END IF;\n END IF;\n v_input:=jsonb_build_object('execution_id',p_execution_id,\n   'request_text',v_handoff->>'literal_request',\n   'profile_code',e.target_code,'consumer','CONTEXT_PACK');\n IF jsonb_typeof(v_scope)='object' AND v_scope<>'{}'::jsonb THEN\n   v_input:=v_input||jsonb_build_object('scope',v_scope,\n       'pantalla_codigo',v_scope->>'resolved_screen_code');\n END IF;\n v_ctx:=jsonb_build_object('profile_code',e.target_code,\n    'channel',v_handoff->>'channel',\n    'step',CASE WHEN v_scope IS NOT NULL THEN '40' ELSE '30' END,\n    'request_text',v_handoff->>'literal_request',\n    'intent',coalesce(v_handoff->>'intent',v_handoff->>'literal_request'),\n    'input',v_input,\n    'input_summary',jsonb_build_object('available_keys',\n      (SELECT jsonb_agg(k ORDER BY k) FROM jsonb_object_keys(v_input) k),\n      'screen_code',v_input->>'pantalla_codigo'));\n v_decision:=coalesce(e.manifest->'skill_selection_decision',p_decision);\n IF v_decision IS NOT NULL AND v_decision ? 'selected_skill_code' THEN\n   v_decision:=public.lf_skill_selection_legacy_running_compat_v1(p_execution_id,v_decision);\n END IF;\n v_selected:=public.lf_profile_skill_selection_prepare_context_v1(\n   e.target_code,v_handoff->>'channel',v_decision,v_ctx);\n v_oldplan:=public.lf_profile_execution_plan_v1(e.target_code,v_handoff->>'channel',NULL);\n IF v_oldplan->>'operation_code'<>'EJECUCION_PERFIL_LF' OR\n    jsonb_array_length(coalesce(v_oldplan->'steps','[]'::jsonb))<>11 THEN\n   RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_OPERATION_PLAN_CONTRACT_INVALID'); END IF;\n RETURN v_oldplan||jsonb_build_object(\n    'status',v_selected->>'status','skills',coalesce(v_selected->'skills','[]'::jsonb),\n    'selection_receipt',v_selected,\n    'skill_candidates',v_selected->'skill_candidates',\n    'selected_skill_codes',v_selected->'selected_skill_codes',\n    'skill_selection_status',v_selected->>'selection_status',\n    'content_findings',v_selected->'content_findings',\n    'continuation_allowed',v_selected->'continuation_allowed',\n    'next_action',v_selected->>'next_action',\n    'blocking_code',v_selected->>'blocking_code');\nEND $function$\n",
+      "sha256": "a22e2625a0d79430f691a5881fa9939301724f7787309904f15667b2d55afcd3"
+    },
+    {
+      "proname": "lf_profile_skill_invoke_selected_v1",
+      "args": "p_execution_id text, p_channel text, p_skill_code text, p_input jsonb, p_semantic_decision jsonb",
+      "def": "CREATE OR REPLACE FUNCTION public.lf_profile_skill_invoke_selected_v1(p_execution_id text, p_channel text, p_skill_code text, p_input jsonb, p_semantic_decision jsonb DEFAULT NULL::jsonb)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'extensions'\nAS $function$\nDECLARE e record; v_plan jsonb; v_skill jsonb; v_out jsonb; v_receipt jsonb;\n v_app_contract jsonb; v_app_evidence jsonb; v_app_path text[];\n v_app_value text;\nBEGIN\n SELECT target_code,status,operation_code,manifest INTO e FROM public.lf_operation_execution\n WHERE execution_id=p_execution_id;\n IF NOT FOUND OR e.status<>'IN_PROGRESS' OR e.operation_code<>'EJECUCION_PERFIL_LF' THEN\n  RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_PARENT_RUN_NOT_ACTIVE'); END IF;\n IF e.manifest#>>'{router_profile_handoff,channel}' IS DISTINCT FROM p_channel THEN\n  RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_CHANNEL_NOT_BOUND_TO_PARENT_RUN'); END IF;\n v_plan:=public.lf_profile_execution_plan_for_run_v1(p_execution_id,p_semantic_decision);\n -- Required deterministic skills are not vetoed by a pending OPTIONAL choice.\n -- The optional candidate is NOT automatically selected.\n IF v_plan->>'status'='SKILL_SELECTION_PENDING_FINDING'\n    AND p_semantic_decision IS NULL\n    AND jsonb_typeof(v_plan#>'{selection_receipt,required_skills}')='array'\n    AND EXISTS (SELECT 1 FROM jsonb_array_elements(\n       v_plan#>'{selection_receipt,required_skills}') x\n       WHERE x->>'skill_code'=p_skill_code\n         AND x->>'selection_mode'='DETERMINISTIC_POLICY') THEN\n   v_plan:=v_plan||jsonb_build_object(\n     'status','READY',\n     'skills',v_plan#>'{selection_receipt,required_skills}',\n     'selection_mode','SKILL_REQUIRED_POLICY_WITH_OPTIONAL_DEFERRED');\n END IF;\n IF v_plan->>'status'<>'READY' THEN\n  RETURN jsonb_build_object('status','BLOCKED',\n    'blocking_code',coalesce(v_plan->>'blocking_code', 'SKILL_SEMANTIC_DECISION_PENDING')); END IF;\n SELECT x INTO v_skill FROM jsonb_array_elements(v_plan->'skills') x\n WHERE x->>'skill_code'=p_skill_code;\n IF v_skill IS NULL THEN\n  RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_NOT_SELECTED_BY_DB_POLICY'); END IF;\n -- Generic, policy-bound applicability; no skill/IG/profile name is encoded\n -- in the invoker or in the Step40/50 operation contract. A legacy NOT_REQUIRED\n -- receipt MUST NOT trigger a skill invocation.\n SELECT applicability_contract INTO v_app_contract\n FROM public.lf_skill_selector_policy_v1\n WHERE profile_code=e.target_code AND skill_code=p_skill_code\n   AND required_operation=v_skill->>'required_operation'\n   AND enabled AND p_channel=ANY(channels);\n IF v_app_contract IS NULL THEN\n   RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_POLICY_NOT_FOUND');\n END IF;\n IF v_app_contract ? 'target_types' THEN\n   SELECT evidence_payload->'resolved_scope' INTO v_app_evidence\n   FROM public.lf_operation_execution_steps WHERE execution_id=p_execution_id\n     AND step_id='input_validate' AND status='STEP_PASS_WITH_EVIDENCE';\n   v_app_value:=nullif(btrim(coalesce(v_app_evidence,p_input->'scope',e.manifest#>'{router_profile_handoff,scope}')->>'target_type'),'');\n   IF v_app_value IS NULL OR v_app_contract->'target_types'='[]'::jsonb OR jsonb_typeof(v_app_contract->'target_types') IS DISTINCT FROM 'array' THEN\n     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_NOT_ATTESTED',\n       'next_action','RESOLVE_TARGET_FROM_INPUT_VALIDATE');\n   END IF;\n   IF NOT ((v_app_contract->'target_types') ? upper(v_app_value)) THEN\n     RETURN jsonb_build_object('status','SKIPPED','reason','TARGET_TYPE_NOT_APPLICABLE',\n       'execution_id',p_execution_id,'skill_code',p_skill_code,'target_type',v_app_value,\n       'target_types',v_app_contract->'target_types','effect_authorized',false);\n   END IF;\n END IF;\n IF coalesce((v_app_contract->>'only_if_applicable')::boolean,false) THEN\n   IF v_app_contract->>'evaluation'<>'EVIDENCE_PAYLOAD' OR\n      coalesce(v_app_contract->>'evidence_step_id','')='' OR\n      jsonb_typeof(v_app_contract->'evidence_json_path')<>'array' THEN\n     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_POLICY_INVALID');\n   END IF;\n   SELECT array_agg(path_element ORDER BY ord) INTO v_app_path\n   FROM jsonb_array_elements_text(v_app_contract->'evidence_json_path')\n       WITH ORDINALITY AS path(path_element,ord);\n   IF v_app_path IS NULL OR cardinality(v_app_path)<1 THEN\n     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_PATH_INVALID');\n   END IF;\n   SELECT evidence_payload INTO v_app_evidence\n   FROM public.lf_operation_execution_steps\n   WHERE execution_id=p_execution_id\n     AND step_id=v_app_contract->>'evidence_step_id'\n     AND status='STEP_PASS_WITH_EVIDENCE';\n   IF v_app_evidence IS NULL THEN\n     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_APPLICABILITY_EVIDENCE_NOT_READY');\n   END IF;\n   v_app_value:=jsonb_extract_path_text(v_app_evidence,VARIADIC v_app_path);\n   IF v_app_value='false' AND v_app_contract->>'positive_literal'='true' THEN\n     RETURN jsonb_build_object('status','SKIPPED','reason','SKILL_NOT_REQUIRED_BY_INPUT_VALIDATE',\n       'execution_id',p_execution_id,'skill_code',p_skill_code,'effect_authorized',false);\n   END IF;\n   IF v_app_value IS DISTINCT FROM v_app_contract->>'positive_literal' THEN\n     RETURN jsonb_build_object('status','BLOCKED',\n       'blocking_code',case when v_app_value='false'\n             then 'SKILL_NOT_REQUIRED_BY_INPUT_VALIDATE'\n             else 'SKILL_APPLICABILITY_NOT_ATTESTED' end);\n   END IF;\n END IF;\n v_receipt:=jsonb_build_object('execution_id',p_execution_id,'skill_code',p_skill_code,\n     'selection_mode',v_skill->>'selection_mode',\n     'selection_evidence',v_skill->'selection_evidence','channel',p_channel);\n -- Source authority, input validation, dedupe, handler and child opener belong to official invoker.\n BEGIN\n   v_out:=public.lf_skill_invoke_v1(p_skill_code,p_execution_id,p_input);\n EXCEPTION\n WHEN serialization_failure OR deadlock_detected THEN RAISE;\n WHEN query_canceled OR lock_not_available THEN\n   RETURN jsonb_build_object('status','TIMEOUT','blocking_code','STEP_LOADER_TIMEOUT');\n WHEN OTHERS THEN\n   RETURN jsonb_build_object('status','BLOCKED',\n     'parent_execution_id',p_execution_id,'skill_code',p_skill_code,\n     'blocking_code',SQLSTATE,'error_message',left(SQLERRM,500),\n     'selection_receipt',v_receipt,'effect_authorized',false,\n     'next_action','REPAIR_AND_RESUME_SAME_STEP','continuation_allowed',false);\n END;\n IF v_out->>'status' IN ('BLOCKED','FAILED','SKILL_FAILED_AS_FINDING') THEN\n   RETURN v_out||jsonb_build_object('status','BLOCKED',\n     'parent_execution_id',p_execution_id,'selection_receipt',v_receipt,\n     'effect_authorized',false,\n     'next_action','REPAIR_AND_RESUME_SAME_STEP','continuation_allowed',false);\n END IF;\n IF v_out->>'status'='COMPLETED' AND nullif(v_out->>'skill_run_id','') IS NOT NULL THEN\n   INSERT INTO public.lf_profile_skill_selection_receipt_v1(\n     skill_run_id,parent_execution_id,skill_code,profile_code,channel,\n     selection_mode,selection_evidence,selection_sha256)\n   VALUES (v_out->>'skill_run_id',p_execution_id,p_skill_code,e.target_code,p_channel,\n       v_skill->>'selection_mode',v_receipt,\n       encode(extensions.digest(convert_to(v_receipt::text,'UTF8'),'sha256'),'hex'))\n   ON CONFLICT(skill_run_id) DO NOTHING;\n   IF NOT EXISTS(SELECT 1 FROM public.lf_profile_skill_selection_receipt_v1 s\n                 WHERE s.skill_run_id=v_out->>'skill_run_id'\n                   AND s.parent_execution_id=p_execution_id AND s.skill_code=p_skill_code\n                   AND s.selection_evidence=v_receipt) THEN\n     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_SELECTION_REPLAY_RECEIPT_MISMATCH');\n   END IF;\n END IF;\n RETURN v_out||jsonb_build_object('parent_execution_id',p_execution_id,\n     'selection_mode',v_skill->>'selection_mode','selection_receipt',v_receipt);\nEND;\n$function$\n",
+      "sha256": "ce270d0a42e7d8b7958f4ec897b61207db639fe269fe5dbb7a2ea2b8defa0e32"
+    },
+    {
+      "proname": "lf_profile_skill_selection_prepare_context_v1",
+      "args": "p_profile_code text, p_channel text, p_decision jsonb, p_ctx jsonb",
+      "def": "CREATE OR REPLACE FUNCTION public.lf_profile_skill_selection_prepare_context_v1(p_profile_code text, p_channel text, p_decision jsonb, p_ctx jsonb)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE v_required jsonb:='[]'::jsonb;v_candidates jsonb:='[]'::jsonb;\n v_selected jsonb:='[]'::jsonb;v_findings jsonb:='[]'::jsonb;\n v_unavailable jsonb:='[]'::jsonb;v_input jsonb;\n v_item jsonb;v_choices jsonb;v_one jsonb;v_reason text;v_refs jsonb;\n v_ctx jsonb:=coalesce(p_ctx,'{}'::jsonb);\n r record;n integer;k text;v_resolution jsonb;v_subscriptions jsonb;\nBEGIN\n IF nullif(btrim(coalesce(p_profile_code,'')),'') IS NULL\n OR NOT EXISTS(SELECT 1 FROM public.lf_profile_selector_policy_v1 p WHERE p_channel=ANY(p.channels))\n THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_PROFILE_CHANNEL_INVALID'); END IF;\n IF NOT EXISTS(SELECT 1 FROM public.lf_profile_selection_registry_v1 d\n  JOIN public.lf_profile_selector_policy_v1 p USING(profile_code)\n  WHERE d.profile_code=p_profile_code AND d.descriptor_status='CURRENT'\n    AND p_channel=ANY(p.channels))\n THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_PROFILE_AUTHORITY_INVALID'); END IF;\n IF jsonb_typeof(v_ctx)<>'object' THEN\n   RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_CONTEXT_TRANSPORT_INVALID'); END IF;\n IF v_ctx<>'{}'::jsonb AND (\n     v_ctx->>'profile_code' IS DISTINCT FROM p_profile_code\n     OR v_ctx->>'channel' IS DISTINCT FROM p_channel\n     OR coalesce(v_ctx->>'step','') !~ '^(30|40|45|47|50|60|70|80)$')\n THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_CONTEXT_BINDING_INVALID'); END IF;\n v_input:=coalesce(v_ctx->'input','{}'::jsonb);\n IF jsonb_typeof(v_input)<>'object' THEN\n   RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_INPUT_TRANSPORT_INVALID'); END IF;\n v_resolution:=private.skill_resolve_v1(p_profile_code,p_channel,v_ctx);\n IF v_resolution#>>'{validation_report,verdict}' IS DISTINCT FROM 'PASS' THEN\n   RETURN jsonb_build_object('status','BLOCKED',\n     'blocking_code',v_resolution#>>'{validation_report,failures,0,code}',\n     'skill_code',v_resolution#>>'{validation_report,failures,0,detail,skill_code}',\n     'validation_report',v_resolution->'validation_report');\n END IF;\n FOR r IN SELECT * FROM jsonb_to_recordset(v_resolution->'skills') AS x(\n   skill_code text,selection_mode text,required_operation text,allowed_effects text[],\n   catalog_status text,effect text,catalog_operation text,handler_fn text,input_required text[],\n   descriptor_status text,descriptor jsonb,source_revision text,source_ref text)\n ORDER BY skill_code\n LOOP\n   IF r.selection_mode NOT IN ('SEMANTIC_OPTIONAL','DETERMINISTIC_REQUIRED')\n   OR r.catalog_status IS DISTINCT FROM 'READY'\n   OR r.descriptor_status IS DISTINCT FROM 'CURRENT'\n   OR r.catalog_operation IS DISTINCT FROM r.required_operation\n   OR r.effect IS NULL OR NOT r.effect=ANY(r.allowed_effects)\n   OR coalesce(r.source_revision,'')='' OR r.descriptor->>'schema_version'<>'LF_SKILL_SELECTION_DESCRIPTOR_V1'\n   THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_POLICY_CATALOG_SOURCE_INVALID',\n          'skill_code',r.skill_code); END IF;\n   IF EXISTS (SELECT 1 FROM public.lf_skill_selector_policy_v1 p\n      WHERE p.profile_code=p_profile_code AND p.skill_code=r.skill_code\n        AND p.owner_decision_required)\n   THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_OWNER_AUTHORITY_REQUIRED'); END IF;\n   IF r.catalog_operation<>'EJECUCION_PERFIL_LF' OR r.effect<>'READ_ONLY' THEN\n      v_unavailable:=v_unavailable||jsonb_build_array(jsonb_build_object(\n       'skill_code',r.skill_code,'reason','OTHER_OPERATION_OR_EFFECT_NOT_STEP40'));\n      CONTINUE;\n   END IF;\n   IF EXISTS(SELECT 1 FROM unnest(r.input_required) f\n      WHERE NOT (v_input ? f)\n      OR v_input->f IN ('null'::jsonb,'\"\"'::jsonb,'\"{}\"'::jsonb,'{}'::jsonb,'[]'::jsonb)\n      OR (jsonb_typeof(v_input->f)='string' AND btrim(v_input->>f)=''))\n   THEN v_unavailable:=v_unavailable||jsonb_build_array(jsonb_build_object(\n      'skill_code',r.skill_code,'reason','INPUT_REQUIRED_NOT_AVAILABLE',\n      'required',to_jsonb(r.input_required),'step',v_ctx->>'step'));\n      CONTINUE;\n   END IF;\n   v_item:=jsonb_build_object('skill_code',r.skill_code,'handler_fn',r.handler_fn,\n      'required_operation',r.catalog_operation,'effect',r.effect,\n      'input_required',to_jsonb(r.input_required),'source_revision',r.source_revision,\n      'source_ref',r.source_ref,'descriptor',r.descriptor,\n      'selection_context',jsonb_build_object(\n        'request_text',v_ctx->>'request_text','intent',v_ctx->>'intent',\n        'profile_code',p_profile_code,'channel',p_channel,\n        'step',v_ctx->>'step','input_summary',v_ctx->'input_summary'));\n   IF r.selection_mode='DETERMINISTIC_REQUIRED' THEN\n      v_required:=v_required||jsonb_build_array(v_item||\n      jsonb_build_object('selection_mode','DETERMINISTIC_POLICY',\n       'selection_evidence',jsonb_build_object('source_revision',r.source_revision)));\n   ELSE v_candidates:=v_candidates||jsonb_build_array(v_item); END IF;\n END LOOP;\n IF p_decision IS NULL THEN\n   IF jsonb_array_length(v_candidates)=1 AND v_candidates->0->>'effect'='READ_ONLY' THEN\n     v_item:=v_candidates->0;\n     v_selected:=jsonb_build_array(v_item||jsonb_build_object(\n      'selection_mode','DETERMINISTIC_INPUT_UNIQUE',\n      'selection_evidence',jsonb_build_object(\n       'reason','ONE_ELIGIBLE_READ_ONLY_SKILL_WITH_VALID_INPUT',\n       'source_revision',v_item->>'source_revision',\n       'input_required',v_item->'input_required','step',v_ctx->>'step')));\n   ELSE\n     v_findings:=jsonb_build_array(jsonb_build_object(\n       'finding_code','SKILL_SEMANTIC_SELECTION_NOT_SUBMITTED',\n       'finding_alias','SKILL_SELECTION_PENDING_FINDING',\n       'continuation_allowed',true,'production_authorized',false,\n       'candidate_count',jsonb_array_length(v_candidates),\n       'remediation_action','SUBMIT_SKILL_SELECTION'));\n   END IF;\n ELSE\n   IF jsonb_typeof(p_decision)<>'object' THEN\n     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_DECISION_TRANSPORT_INVALID'); END IF;\n   IF p_decision ? 'legacy_block_code' THEN\n     RETURN jsonb_build_object('status','BLOCKED','blocking_code',p_decision->>'legacy_block_code'); END IF;\n   IF p_decision ? 'selected_skill_code' OR\n      jsonb_typeof(p_decision->'selected_skill_codes')<>'array' THEN\n     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_SELECTION_LIST_SCHEMA_INVALID'); END IF;\n   v_choices:=p_decision->'selected_skill_codes';\n   n:=jsonb_array_length(v_choices);\n   IF n>2 THEN RETURN jsonb_build_object('status','BLOCKED',\n     'blocking_code','SKILL_SELECTION_TICKET_LIMIT_EXCEEDED','maximum',2); END IF;\n   IF EXISTS(SELECT 1 FROM jsonb_array_elements(v_choices) v\n     WHERE jsonb_typeof(v)<>'string' OR nullif(btrim(v#>>'{}'),'') IS NULL)\n   OR (SELECT count(DISTINCT v#>>'{}') FROM jsonb_array_elements(v_choices) v)<>n\n   THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_LIST_INVALID_OR_DUPLICATE'); END IF;\n   v_reason:=nullif(btrim(coalesce(p_decision->>'reason','')),'');\n   v_refs:=p_decision->'evidence_refs';\n   IF v_reason IS NULL THEN RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_SELECTION_REASON_MISSING'); END IF;\n   IF n>0 AND (jsonb_typeof(v_refs)<>'array' OR jsonb_array_length(v_refs)=0\n       OR p_decision->>'review_mode'<>'CURRENT_CONTEXT_REVIEW') THEN\n     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_SELECTION_EVIDENCE_INVALID'); END IF;\n   FOR v_one IN SELECT value FROM jsonb_array_elements(v_choices) LOOP\n      k:=v_one#>>'{}';\n      SELECT x INTO v_item FROM jsonb_array_elements(v_candidates) x WHERE x->>'skill_code'=k;\n      IF v_item IS NULL THEN RETURN jsonb_build_object('status','BLOCKED',\n        'blocking_code','SKILL_SELECTION_NOT_IN_ELIGIBLE_INPUT_CANDIDATES','skill_code',k); END IF;\n      IF (p_decision->'descriptor_revisions'->>k) IS DISTINCT FROM v_item->>'source_revision' THEN\n         RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_SELECTION_SOURCE_STALE',\n             'skill_code',k); END IF;\n      v_selected:=v_selected||jsonb_build_array(v_item||jsonb_build_object(\n        'selection_mode','SEMANTIC_DESCRIPTOR',\n        'selection_evidence',jsonb_build_object('reason',v_reason,'evidence_refs',v_refs,\n           'descriptor_revision',v_item->>'source_revision',\n           'review_mode','CURRENT_CONTEXT_REVIEW','source_ref',v_item->>'source_ref')));\n   END LOOP;\n   IF n=0 THEN v_findings:=jsonb_build_array(jsonb_build_object(\n     'finding_code','SKILL_EXPLICIT_NONE','reason',v_reason,\n     'continuation_allowed',true,'production_authorized',false)); END IF;\n END IF;\n -- Projection only: the governed VOLATILE selection paths persist this exact snapshot.\n SELECT coalesce(jsonb_agg(jsonb_build_object(\n   'profile_code',p_profile_code,'channel',p_channel,'skill_code',s->>'skill_code',\n   'reason',s->>'reason','policy_skill_code',s->>'policy_skill_code',\n   'descriptor_version',s#>>'{descriptor,schema_version}',\n   'descriptor_revision',s->>'source_revision','source_ref',s->>'source_ref')\n   ORDER BY s->>'skill_code'),'[]'::jsonb)\n INTO v_subscriptions FROM jsonb_array_elements(v_resolution->'skills') s\n WHERE s->>'reason'='SUBSCRIPTION';\n RETURN jsonb_build_object('status','READY','skills',v_required||v_selected,\n  'selection_status',CASE WHEN jsonb_array_length(v_candidates)>1 AND p_decision IS NULL\n      THEN 'SKILL_SELECTION_PENDING_FINDING' ELSE 'SKILL_SELECTION_REQUESTED' END,\n  'next_action','SUBMIT_SKILL_SELECTION','selected_skill_codes',coalesce(v_choices,'[]'::jsonb),\n  'skill_candidates',v_candidates,'unavailable_skills',v_unavailable,\n  'content_findings',v_findings,'required_skills',v_required,\n  'profile_code',p_profile_code,'channel',p_channel,'continuation_allowed',true,\n  'selection_mode','OPTIONAL_FAIL_OPEN','maximum_selected_skills',2)\n || CASE WHEN jsonb_array_length(v_subscriptions)>0\n THEN jsonb_build_object('subscription_observations',v_subscriptions) ELSE '{}'::jsonb END;\nEND $function$\n",
+      "sha256": "723289a8a658801cf53b019b3d54a9f533cce8c0de3ead277185e040397c0964"
+    },
+    {
+      "proname": "lf_profile_skill_selection_run_bind_v1",
+      "args": "p_execution_id text, p_decision jsonb, p_actor_execution_id text",
+      "def": "CREATE OR REPLACE FUNCTION public.lf_profile_skill_selection_run_bind_v1(p_execution_id text, p_decision jsonb, p_actor_execution_id text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE e public.lf_operation_execution%ROWTYPE;v_plan jsonb;v_decision jsonb;v_existing jsonb;v_subscription_report jsonb;\nBEGIN\n IF current_setting('request.jwt.claim.role',true)<>'service_role'\n    AND session_user NOT IN ('postgres','service_role') THEN\n RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_BIND_AUTHORITY_INVALID'); END IF;\n IF p_actor_execution_id IS DISTINCT FROM p_execution_id OR\n    nullif(btrim(coalesce(p_execution_id,'')),'') IS NULL OR\n    jsonb_typeof(p_decision)<>'object' THEN\n RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_BIND_ACTOR_OR_TRANSPORT_INVALID'); END IF;\n SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;\n IF NOT FOUND OR e.status<>'IN_PROGRESS' OR e.operation_code<>'EJECUCION_PERFIL_LF'\n    OR e.target_type<>'PERFIL' THEN\n RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_BIND_RUN_INVALID'); END IF;\n v_decision:=p_decision;\n IF p_decision ? 'selected_skill_code' THEN\n   v_decision:=public.lf_skill_selection_legacy_running_compat_v1(p_execution_id,p_decision);\n END IF;\n v_existing:=e.manifest->'skill_selection_decision';\n IF v_existing IS NOT NULL THEN\n   IF v_existing=v_decision THEN RETURN jsonb_build_object('status','ALREADY_BOUND',\n     'execution_id',p_execution_id); END IF;\n   RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_BIND_REPLAY_DIFFERENT_DECISION');\n END IF;\n -- Older Step40 receipts stay eligible for their existing reconciliation.\n IF EXISTS (SELECT 1 FROM public.lf_operation_execution_steps s\n   WHERE s.execution_id=p_execution_id AND s.step_id='input_validate'\n     AND s.status='STEP_PASS_WITH_EVIDENCE'\n     AND s.evidence_payload->'skill_selection_closed'='true'::jsonb) THEN\n   RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_SELECTION_ALREADY_CLOSED');\n END IF;\n v_plan:=public.lf_profile_execution_plan_for_run_v1(p_execution_id,v_decision);\n IF v_plan->>'status'<>'READY' OR jsonb_typeof(v_plan->'skills')<>'array' THEN\n RETURN jsonb_build_object('status','BLOCKED',\n    'blocking_code',coalesce(v_plan->>'blocking_code','SKILL_BIND_PLAN_INVALID')); END IF;\n IF v_plan#>'{selection_receipt,subscription_observations}' IS NOT NULL THEN\n   v_subscription_report:=private.lf_skill_subscription_record_v1(p_execution_id,\n      v_plan#>'{selection_receipt,subscription_observations}');\n   IF v_subscription_report->>'verdict' IS DISTINCT FROM 'PASS' THEN\n     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_SUBSCRIPTION_RECEIPT_INVALID',\n       'remediation_action','REPAIR_SUBSCRIPTION_OBSERVATION_AND_RETRY_SAME_SELECTION',\n       'validation_report',v_subscription_report);\n   END IF;\n END IF;\n UPDATE public.lf_operation_execution SET manifest=manifest||\n   jsonb_build_object('skill_selection_decision',v_decision,\n     'skill_selection_readback',jsonb_build_object(\n        'selected_skill_codes',v_plan->'selected_skill_codes',\n        'skill_selection_status',v_plan->>'skill_selection_status',\n        'source','OFFICIAL_SKILL_POLICY_CURRENT_RUN')),\n    updated_at=now(),updated_by_execution_id=p_execution_id\n WHERE execution_id=p_execution_id;\n RETURN jsonb_build_object('status','BOUND','execution_id',p_execution_id,\n   'selected_skill_codes',v_plan->'selected_skill_codes','selection_receipt',v_plan->'selection_receipt');\nEND $function$\n",
+      "sha256": "2bacae8155191b96e7adda75d39acb6ea6cc4b8b98e4f7ba838be9ea113b22da"
+    },
+    {
+      "proname": "lf_skill_invoke_v1",
+      "args": "p_skill text, p_execution_id text, p_input jsonb",
+      "def": "CREATE OR REPLACE FUNCTION public.lf_skill_invoke_v1(p_skill text, p_execution_id text, p_input jsonb)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'extensions'\nAS $function$\ndeclare c record; par record; v_run text := 'RUN-'||upper(substr(md5(random()::text||clock_timestamp()::text),1,20)); v_in text; v_missing text[]; k text; v_out jsonb; v_code text; v_prof text; v_ev text; v_child text; v_status text; v_prior public.lf_skill_invocation_v1%ROWTYPE; v_prior_count integer; v_rule_receipt jsonb; v_attempt_sha text; v_lookup_sha text;\nbegin\n  v_in := encode(extensions.digest(convert_to(coalesce(p_input,'{}'::jsonb)::text,'UTF8'),'sha256'),'hex');\n  v_attempt_sha := v_in;\n  IF p_skill='LF_SKILL_OPEN_SUCCESSOR_EXECUTION' THEN\n    v_in := encode(extensions.digest(convert_to('LF_SUCCESSOR_LOGICAL_V1:'||(coalesce(p_input,'{}'::jsonb)-'_trusted')::text,'UTF8'),'sha256'),'hex');\n  END IF;\n  select * into par from public.lf_operation_execution e where e.execution_id=p_execution_id and e.operation_code='EJECUCION_PERFIL_LF' and e.status='IN_PROGRESS';\n  v_prof := par.target_code;\n  if not found then v_code:='PARENT_EXECUTION_NOT_ACTIVE';\n  else\n    select * into c from public.lf_skill_catalog_v1 s where s.skill_code=p_skill;\n    if not found then v_code:='SKILL_NOT_FOUND';\n    elsif c.status<>'READY' then v_code:='SKILL_NOT_READY';\n    elsif not (\n      (p_skill IN ('PROFILE_RUNTIME_TRANSITION','RULE_CREATE_APPLY','RULE_LINK_APPLY','RULE_UPDATE_APPLY','RULE_UPDATE_PROPOSE' )\n       and not exists (select 1 from public.lf_skill_selector_policy_v1 p where p.skill_code=p_skill))\n      or (\n        not (coalesce(p_input,'{}'::jsonb) ? 'execution_id'\n             and p_input->>'execution_id' is distinct from p_execution_id)\n        and exists (\n          select 1 from public.lf_skill_selector_policy_v1 p\n          where p.skill_code=p_skill and p.profile_code=v_prof\n            and p.required_operation=c.required_operation\n            and p.enabled and p.owner_decision_required is false\n            and par.manifest#>>'{router_profile_handoff,channel}'=any(p.channels)\n            and c.effect=any(p.allowed_effects)\n            and (\n              (p_skill IN ('INPUT_GOVERNANCE_CONTEXT_PACK','PROFILE_UPDATE_APPLY','SCREEN_RULES_SNAPSHOT','SKILL_UPDATE_APPLY','PROFILE_RUNTIME_TRANSITION','RULE_CREATE_APPLY','RULE_LINK_APPLY','RULE_UPDATE_APPLY','RULE_UPDATE_PROPOSE' )\n               and not (p.applicability_contract ?| array['selection_business','selection_businesses'])\n               and not exists (select 1 from public.lf_skill_selector_policy_v1 sp where sp.skill_code=p_skill\n                   and sp.applicability_contract ?| array['selection_business','selection_businesses']))\n              or (\n                exists (select 1 from public.lf_skill_selection_registry_v1 d where d.skill_code=p_skill\n                  and d.descriptor_status='CURRENT' and nullif(d.source_revision,'') is not null\n                  and d.descriptor->>'schema_version'='LF_SKILL_SELECTION_DESCRIPTOR_V1')\n                and (\n                  (p.applicability_contract ? 'selection_business'\n                   and not (p.applicability_contract ? 'selection_businesses')\n                   and p.applicability_contract->>'selection_business' in ('LF','SALY')\n                   and par.manifest#>>'{router_profile_handoff,business}'=p.applicability_contract->>'selection_business')\n                  or (not (p.applicability_contract ? 'selection_business')\n                   and p.applicability_contract->'selection_businesses' in ('[\"LF\",\"SALY\"]'::jsonb,'[\"SALY\",\"LF\"]'::jsonb)\n                   and par.manifest#>>'{router_profile_handoff,business}' in ('LF','SALY'))\n                )\n              )\n            )\n        )\n      )\n    ) then v_code:='SKILL_BUSINESS_POLICY_NOT_AUTHORIZED';\n    elsif c.effect='WRITE_GOVERNED' and not exists(select 1 from public.lf_profile_write_authority_v1 a where a.profile_code=v_prof and a.operation_code=c.required_operation and a.status='ACTIVE') then v_code:='SKILL_NOT_AUTHORIZED_FOR_PROFILE';\n    else\n      v_missing := array[]::text[];\n      foreach k in array c.input_required loop if nullif(p_input->>k,'') is null then v_missing:=v_missing||k; end if; end loop;\n      if array_length(v_missing,1) is not null then v_code:='SKILL_INPUT_INVALID';\n      elsif not exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname=c.handler_fn) then v_code:='SKILL_HANDLER_MISSING';\n      else\n        -- One parent+skill+input may open only one invocation/child.\n        -- Advisory transaction lock serializes two concurrent calls before the effect.\n        perform pg_catalog.pg_advisory_xact_lock(\n          pg_catalog.hashtextextended(p_execution_id||':'||p_skill||':'||v_in,0)\n        );\n        -- Serialize on the logical request. A completed reservation is replayed\n        -- across OIDC runs; rejected proof attempts keep their exact input hash.\n        v_lookup_sha:=v_in;\n        IF p_skill='LF_SKILL_OPEN_SUCCESSOR_EXECUTION' AND NOT EXISTS(\n          SELECT 1 FROM public.lf_skill_invocation_v1 i WHERE i.parent_execution_id=p_execution_id AND i.skill_code=p_skill AND i.input_sha256=v_in\n        ) THEN v_lookup_sha:=v_attempt_sha; END IF;\n        select count(*) into v_prior_count\n          from public.lf_skill_invocation_v1 i\n         where i.parent_execution_id=p_execution_id and i.skill_code=p_skill\n           and i.input_sha256=v_lookup_sha;\n        if v_prior_count>1 then\n          return jsonb_build_object('status','BLOCKED',\n            'blocking_code','SKILL_REPLAY_AMBIGUOUS_HISTORY','replay',false,\n            'next_action','RECONCILE_HISTORICAL_DUPLICATES_WITHOUT_DELETE');\n        elsif v_prior_count=1 then\n          select * into v_prior from public.lf_skill_invocation_v1 i\n           where i.parent_execution_id=p_execution_id and i.skill_code=p_skill\n             and i.input_sha256=v_lookup_sha;\n          if v_prior.profile_code is distinct from v_prof then\n            return jsonb_build_object('status','BLOCKED',\n              'blocking_code','SKILL_REPLAY_PROFILE_MISMATCH','replay',false);\n          end if;\n          if v_prior.child_execution_id is not null and\n             not exists(\n               select 1 from public.lf_operation_execution e\n                where e.execution_id=v_prior.child_execution_id\n                  and e.operation_code=c.required_operation\n                  and e.created_by_execution_id=p_execution_id\n             ) then\n            return jsonb_build_object('status','BLOCKED',\n              'blocking_code','SKILL_REPLAY_CHILD_BINDING_MISMATCH','replay',false);\n          end if;\n          IF p_skill='RULE_UPDATE_APPLY' AND v_prior.child_execution_id IS NOT NULL THEN\n            v_rule_receipt:=public.lf_skill_rule_child_readback_v1(\n              p_execution_id,v_prior.skill_run_id,v_prior.child_execution_id);\n          ELSE\n            v_rule_receipt:=NULL;\n          END IF;\n          return jsonb_build_object(\n            'status',v_prior.status,\n            'skill_run_id',v_prior.skill_run_id,\n            'output',coalesce(v_prior.output,'{}'::jsonb),\n            'evidence_ref',v_prior.evidence_ref,\n            'child_execution_id',v_prior.child_execution_id,\n            'retired_on_open',private.lf_operation_retired_on_open_v1(v_prior.child_execution_id),\n            'blocking_code',v_prior.blocking_code,\n            'replay',true,\n            'effect_verified',coalesce(v_rule_receipt->>'status','')='APPLIED_VERIFIED',\n            'child_receipt',v_rule_receipt,\n            'next_action',case\n              when v_rule_receipt->>'status'='APPLIED_VERIFIED' then 'CONTINUE_PROFILE'\n              when v_prior.child_execution_id is not null then 'VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE'\n              when v_prior.status='COMPLETED' and p_skill='LF_JUDGE_UPDATER' and private.lf_component_handoff_requested_v1(par.manifest->'router_profile_handoff') then 'CONTINUE_GOVERNED_DB_EFFECT_OR_VERIFY_TRAIN_BEFORE_PROFILE_CLOSE'\n              when v_prior.status='COMPLETED' then 'CONTINUE_PROFILE'\n              else 'FIX_REQUEST_AND_RETRY' end\n          );\n        end if;\n        begin\n          execute format('select public.%I($1)',c.handler_fn) into v_out using p_input;\n        exception when others then\n          v_code:='SKILL_HANDLER_ERROR';\n        end;\n      end if;\n    end if;\n  end if;\n  -- A runtime request is NOT a completed invocation; retry from the same RUN.\n  IF v_code IS NULL AND v_out->>'status' IN ('RUNTIME_REQUIRED','INPUT_GOVERNANCE_REQUIRED') THEN\n    RETURN jsonb_build_object('status','RUNTIME_REQUIRED','skill_code',p_skill,\n      'parent_execution_id',p_execution_id,'output',v_out,\n      'runtime_request',v_out->'runtime_request',\n      'next_action','DISPATCH_SELECTED_SKILL_RUNTIME_THROUGH_PROFILE');\n  END IF;\n  IF v_code IS NULL AND v_out->>'status' IN ('BLOCKED','FAILED','HUMAN_DECISION_REQUIRED') THEN\n    v_ev:='SKILLRUN:'||v_run||':'||encode(extensions.digest(convert_to(v_out::text,'UTF8'),'sha256'),'hex');\n    INSERT INTO public.lf_skill_invocation_v1(\n      skill_run_id,skill_code,parent_execution_id,profile_code,status,\n      blocking_code,input_sha256,output,evidence_ref\n    ) VALUES(v_run,p_skill,p_execution_id,v_prof,'BLOCKED',\n      coalesce(v_out->>'blocking_code','SKILL_RUNTIME_OR_EVIDENCE_BLOCKED'),\n      v_attempt_sha,v_out,v_ev);\n    RETURN jsonb_build_object('status','BLOCKED','skill_run_id',v_run,\n      'output',v_out,'evidence_ref',v_ev,'skill_code',p_skill,\n      'blocking_code',coalesce(v_out->>'blocking_code','SKILL_BLOCKED_AS_FINDING'));\n  END IF;\n  if v_code is null and exists(select 1 from public.lf_skill_catalog_v1 s2 where s2.skill_code=p_skill and s2.effect='WRITE_GOVERNED') then\n    v_child := CASE WHEN p_skill='LF_SKILL_OPEN_SUCCESSOR_EXECUTION' THEN v_out->>'successor_execution_id' ELSE 'EXEC-SKILL-'||substr(v_run,5,16) END;\n    v_ev := 'SKILLRUN:'||v_run||':'||encode(extensions.digest(convert_to(v_out::text,'UTF8'),'sha256'),'hex');\n    insert into public.lf_skill_invocation_v1(skill_run_id,skill_code,parent_execution_id,profile_code,status,input_sha256,output,evidence_ref,child_execution_id) values(v_run,p_skill,p_execution_id,v_prof,'COMPLETED',v_in,v_out,v_ev,v_child);\n    begin\n      if c.opener_fn is null then\n      insert into public.lf_operation_execution(execution_id,operation_code,target_type,target_code,manifest,request_sha256,idempotency_key,created_by_execution_id)\n      values(v_child,c.required_operation,coalesce(p_input->>'target_type','REGLA'),coalesce(p_input->>'target_code',p_input->>'regla_codigo'),\n        jsonb_build_object('profile_handoff',jsonb_build_object('source_execution_id',p_execution_id,'skill_run_id',v_run,'analysis_snapshot_sha256',p_input->>'analysis_snapshot_sha256','via','SKILL_INVOKER')) || public.lf_skill_child_caller_manifest_v1(p_skill),\n        par.request_sha256,'skill-child-v1:'||v_run,p_execution_id);\n      else\n        execute format('select public.%I($1,$2,$3,$4,$5)',c.opener_fn) using v_child,p_input,p_execution_id,v_run,par.request_sha256;\n      end if;\n    exception when others then\n      v_code := coalesce(nullif(split_part(sqlerrm,':',1),''),'SKILL_CHILD_EXECUTION_BLOCKED');\n      update public.lf_skill_invocation_v1 set status='BLOCKED', blocking_code=v_code, child_execution_id=null, input_sha256=v_attempt_sha where skill_run_id=v_run;\n      return jsonb_build_object('status','BLOCKED','skill_run_id',v_run,'output','{}'::jsonb,'evidence_ref',null,'blocking_code',v_code,'detail',left(sqlerrm,220),'next_action','FIX_REQUEST_AND_RETRY');\n    end;\n    IF p_skill='RULE_UPDATE_APPLY' THEN\n      v_rule_receipt:=public.lf_skill_rule_child_readback_v1(p_execution_id,v_run,v_child);\n    ELSE\n      v_rule_receipt:=NULL;\n    END IF;\n    return jsonb_build_object('status','COMPLETED','skill_run_id',v_run,\n      'output',v_out,'evidence_ref',v_ev,'child_execution_id',v_child,\n      'retired_on_open',private.lf_operation_retired_on_open_v1(v_child),\n      'effect_verified',coalesce(v_rule_receipt->>'status','')='APPLIED_VERIFIED',\n      'child_receipt',v_rule_receipt,\n      'next_action',case when v_rule_receipt->>'status'='APPLIED_VERIFIED'\n        then 'CONTINUE_PROFILE' else 'VERIFY_CHILD_OPERATION_BEFORE_PROFILE_CLOSE' end);\n  end if;\n  if v_code is not null then\n    v_status := case when v_code='SKILL_HANDLER_ERROR' then 'FAILED' else 'BLOCKED' end;\n    insert into public.lf_skill_invocation_v1(skill_run_id,skill_code,parent_execution_id,profile_code,status,blocking_code,input_sha256) values(v_run,p_skill,p_execution_id,v_prof,v_status,v_code,v_attempt_sha);\n    return jsonb_build_object('status',v_status,'skill_run_id',v_run,'output','{}'::jsonb,'evidence_ref',null,'blocking_code',v_code,'missing_inputs',to_jsonb(v_missing),'next_action','FIX_REQUEST_AND_RETRY');\n  end if;\n  v_ev := 'SKILLRUN:'||v_run||':'||encode(extensions.digest(convert_to(v_out::text,'UTF8'),'sha256'),'hex');\n  insert into public.lf_skill_invocation_v1(skill_run_id,skill_code,parent_execution_id,profile_code,status,input_sha256,output,evidence_ref) values(v_run,p_skill,p_execution_id,v_prof,'COMPLETED',v_in,v_out,v_ev);\n  return jsonb_build_object('status','COMPLETED','skill_run_id',v_run,'output',v_out,'evidence_ref',v_ev,'next_action',CASE WHEN p_skill='LF_JUDGE_UPDATER' AND private.lf_component_handoff_requested_v1(par.manifest->'router_profile_handoff') THEN 'CONTINUE_GOVERNED_DB_EFFECT_OR_VERIFY_TRAIN_BEFORE_PROFILE_CLOSE' ELSE 'CONTINUE_PROFILE' END) || CASE WHEN p_skill='LF_JUDGE_UPDATER' AND private.lf_component_handoff_requested_v1(par.manifest->'router_profile_handoff') THEN jsonb_build_object('effect_verified',false,'workflow_completed',false,'required_effect_operation','ACTUALIZACION_DB_LF') ELSE '{}'::jsonb END;\nend $function$\n",
+      "sha256": "f1ecb3017fbf79cae361dc4e0dd245e7f0584984abf7e4a7b7e78e4fb2995489"
+    },
+    {
+      "proname": "lf_skill_subscription_metrics_v1",
+      "args": "p_profile_code text, p_channel text, p_ctx jsonb",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_skill_subscription_metrics_v1(p_profile_code text, p_channel text, p_ctx jsonb DEFAULT '{}'::jsonb)\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\n WITH resolution AS MATERIALIZED (SELECT private.skill_resolve_v1(p_profile_code,p_channel,p_ctx) AS r),\n visible AS (SELECT x FROM resolution CROSS JOIN LATERAL jsonb_array_elements(r->'skills') x),\n history AS (\n  SELECT l.*,l.selection_receipt AS receipt\n  FROM public.lf_profile_skill_late_receipt_v1 l\n  JOIN public.lf_operation_execution e ON e.execution_id=l.parent_execution_id\n  WHERE l.receipt_kind='SUBSCRIPTION_OBSERVED' AND e.target_code=p_profile_code\n    AND e.manifest#>>'{router_profile_handoff,channel}'=p_channel\n ), failures AS (\n  SELECT jsonb_build_object('domain','history','code','SKILL_SUBSCRIPTION_RECEIPT_INTEGRITY_INVALID',\n    'action','Recover the exact first observation and its hash; do not infer a date',\n    'detail',jsonb_build_object('parent_execution_id',parent_execution_id,'skill_code',skill_code)) AS f\n  FROM history WHERE selection_sha256 IS DISTINCT FROM encode(sha256(convert_to(receipt::text,'UTF8')),'hex')\n   OR receipt->>'profile_code' IS DISTINCT FROM p_profile_code OR receipt->>'channel' IS DISTINCT FROM p_channel\n   OR receipt->>'skill_code' IS DISTINCT FROM skill_code OR receipt->>'reason' IS DISTINCT FROM 'SUBSCRIPTION'\n ), first_seen AS (\n  SELECT DISTINCT ON(skill_code) skill_code,recorded_at,receipt\n  FROM history ORDER BY skill_code,recorded_at,parent_execution_id\n ), report AS (\n  SELECT (r->'validation_report')||jsonb_build_object(\n    'verdict',CASE WHEN r#>>'{validation_report,verdict}'='PASS' AND NOT EXISTS(SELECT 1 FROM failures) THEN 'PASS' ELSE 'FAIL' END,\n    'domains',(r#>'{validation_report,domains}')||jsonb_build_object('history',CASE WHEN EXISTS(SELECT 1 FROM failures) THEN 'FAIL' ELSE 'PASS' END),\n    'failures',(r#>'{validation_report,failures}')||coalesce((SELECT jsonb_agg(f ORDER BY f) FROM failures),'[]'::jsonb),\n    'failure_count',(r#>>'{validation_report,failure_count}')::integer+(SELECT count(*) FROM failures)) AS rep\n  FROM resolution\n )\n SELECT jsonb_build_object('profile_code',p_profile_code,'channel',p_channel,\n  'status',CASE WHEN rep->>'verdict'='PASS' THEN 'READY' ELSE 'BLOCKED' END,\n  'visible_count',CASE WHEN rep->>'verdict'='PASS' THEN (SELECT count(DISTINCT x->>'skill_code') FROM visible) END,\n  'subscription_count',CASE WHEN rep->>'verdict'='PASS' THEN (SELECT count(DISTINCT x->>'skill_code') FROM visible WHERE x->>'reason'='SUBSCRIPTION') END,\n  'skills',CASE WHEN rep->>'verdict'='PASS' THEN coalesce((SELECT jsonb_agg(jsonb_build_object(\n    'skill_code',x->>'skill_code','reason',x->>'reason','descriptor_revision',x->>'source_revision',\n    'first_seen_at',CASE WHEN x->>'reason'='SUBSCRIPTION' THEN f.recorded_at END,\n    'first_descriptor_revision',CASE WHEN x->>'reason'='SUBSCRIPTION' THEN f.receipt->>'descriptor_revision' END)\n    ORDER BY x->>'skill_code') FROM visible LEFT JOIN first_seen f ON f.skill_code=x->>'skill_code'),'[]'::jsonb) ELSE '[]'::jsonb END,\n  'historical_subscriptions',CASE WHEN rep->>'verdict'='PASS' THEN coalesce((SELECT jsonb_agg(\n    jsonb_build_object('skill_code',f.skill_code,'first_seen_at',f.recorded_at,\n      'descriptor_revision',f.receipt->>'descriptor_revision','descriptor_version',f.receipt->>'descriptor_version',\n      'currently_subscribed',EXISTS(SELECT 1 FROM visible WHERE x->>'skill_code'=f.skill_code AND x->>'reason'='SUBSCRIPTION'))\n    ORDER BY f.skill_code) FROM first_seen f),'[]'::jsonb) ELSE '[]'::jsonb END,\n  'validation_report',rep,'effect_authority',false) FROM report\n$function$\n",
+      "sha256": "967d00d23d2fd7435ca2e87be24c4c1e24ca47d37c74f0b1a69314969f76dd0c"
+    },
+    {
+      "proname": "lf_skill_subscription_record_v1",
+      "args": "p_execution_id text, p_observations jsonb",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_skill_subscription_record_v1(p_execution_id text, p_observations jsonb)\n RETURNS jsonb\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\nDECLARE e public.lf_operation_execution%ROWTYPE; parent_ok boolean; rep jsonb; v_item jsonb;\nBEGIN\n SELECT * INTO e FROM public.lf_operation_execution WHERE execution_id=p_execution_id FOR UPDATE;\n parent_ok:=FOUND AND e.status='IN_PROGRESS' AND e.target_type='PERFIL'\n   AND nullif(e.target_code,'') IS NOT NULL\n   AND nullif(e.manifest#>>'{router_profile_handoff,channel}','') IS NOT NULL;\n WITH items AS (\n   SELECT value AS item FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_observations)='array'\n     THEN p_observations ELSE '[]'::jsonb END)\n ), domains(domain) AS (VALUES('parent'),('transport'),('identity'),('source'),('duplicate')),\n failures AS (\n   SELECT 'parent'::text domain,'SKILL_SUBSCRIPTION_PARENT_INVALID'::text code,\n    'Recover the active profile and bound channel'::text action,jsonb_build_object('execution_id',p_execution_id) detail\n    WHERE parent_ok IS NOT TRUE\n   UNION ALL SELECT 'transport','SKILL_SUBSCRIPTION_OBSERVATION_ARRAY_INVALID',\n    'Use the exact array projected by the deterministic selector','{}'::jsonb\n    WHERE jsonb_typeof(p_observations) IS DISTINCT FROM 'array'\n   UNION ALL SELECT 'identity','SKILL_SUBSCRIPTION_OBSERVATION_IDENTITY_INVALID',\n    'Recover the exact profile, channel, skill and matching subscription policy',\n    jsonb_build_object('skill_code',item->>'skill_code')\n    FROM items WHERE (jsonb_typeof(item)='object'\n      AND item->>'profile_code'=e.target_code\n      AND item->>'channel'=e.manifest#>>'{router_profile_handoff,channel}'\n      AND nullif(item->>'skill_code','') IS NOT NULL\n      AND item->>'reason'='SUBSCRIPTION'\n      AND right(item->>'policy_skill_code',1)='*'\n      AND starts_with(item->>'skill_code',left(item->>'policy_skill_code',length(item->>'policy_skill_code')-1))) IS NOT TRUE\n   UNION ALL SELECT 'source','SKILL_SUBSCRIPTION_DESCRIPTOR_INVALID',\n    'Recover the descriptor version, source revision and source reference from the exact selection',\n    jsonb_build_object('skill_code',item->>'skill_code')\n    FROM items WHERE (jsonb_typeof(item->'descriptor_version')='string'\n      AND nullif(btrim(item->>'descriptor_version'),'') IS NOT NULL\n      AND jsonb_typeof(item->'descriptor_revision')='string'\n      AND nullif(btrim(item->>'descriptor_revision'),'') IS NOT NULL\n      AND jsonb_typeof(item->'source_ref')='string'\n      AND nullif(btrim(item->>'source_ref'),'') IS NOT NULL) IS NOT TRUE\n   UNION ALL SELECT 'duplicate','SKILL_SUBSCRIPTION_OBSERVATION_DUPLICATE',\n    'Return one observation per resolved skill',jsonb_build_object('skill_code',item->>'skill_code')\n    FROM items GROUP BY item->>'skill_code' HAVING count(*)>1\n )\n SELECT jsonb_build_object('verdict',CASE WHEN EXISTS(SELECT 1 FROM failures) THEN 'FAIL' ELSE 'PASS' END,\n  'domains',(SELECT jsonb_object_agg(d.domain,CASE WHEN EXISTS(SELECT 1 FROM failures f WHERE f.domain=d.domain) THEN 'FAIL' ELSE 'PASS' END) FROM domains d),\n  'failures',coalesce((SELECT jsonb_agg(to_jsonb(f) ORDER BY domain,code,detail) FROM failures f),'[]'::jsonb),\n  'failure_count',(SELECT count(*) FROM failures),'domains_not_run','[]'::jsonb) INTO rep;\n IF rep->>'verdict'<>'PASS' THEN RETURN rep; END IF;\n FOR v_item IN SELECT value FROM jsonb_array_elements(p_observations) ORDER BY value->>'skill_code' LOOP\n   INSERT INTO public.lf_profile_skill_late_receipt_v1\n    (parent_execution_id,skill_code,receipt_kind,finding_code,cause,selection_sha256,\n     selection_receipt,invocation_status,invocation_result)\n   VALUES(p_execution_id,v_item->>'skill_code','SUBSCRIPTION_OBSERVED','SKILL_SUBSCRIPTION_OBSERVED',\n    'First observed through a matching subscription in this selection run',\n    encode(sha256(convert_to(v_item::text,'UTF8')),'hex'),v_item,'NOT_INVOKED','{}'::jsonb)\n   ON CONFLICT(parent_execution_id,skill_code,receipt_kind) DO NOTHING;\n END LOOP;\n RETURN rep;\nEND $function$\n",
+      "sha256": "e4e78e58013ade2b61579c6d7de5f98f62fd862e349abf38ad7f1d321dd0d939"
+    },
+    {
+      "proname": "lf_targeted_evidence_acquisition_plan_v1",
+      "args": "p_request jsonb",
+      "def": "CREATE OR REPLACE FUNCTION public.lf_targeted_evidence_acquisition_plan_v1(p_request jsonb)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog', 'public', 'private', 'extensions'\nAS $function$\nDECLARE\n  v_self_manifest jsonb;\n  v_expected_typed_version text;\n  v_expected_typed_sha text;\n  v_live_typed_version text;\n  v_live_typed_sha text;\n  v_consumer_ref text;\n  v_reason jsonb;\n  v_candidate jsonb;\n  v_evidence jsonb;\n  v_candidate_ref text;\n  v_source_ref text;\n  v_cost integer;\n  v_available boolean;\n  v_material boolean;\n  v_coverage integer;\n  v_best_cost integer;\n  v_best_coverage integer := -1;\n  v_best_ref text;\n  v_best jsonb;\n  v_reason_count integer := 0;\n  v_evidence_count integer := 0;\n  v_candidate_count integer := 0;\n  v_distinct_candidate_count integer := 0;\nBEGIN\n  IF p_request IS NULL OR jsonb_typeof(p_request)<>'object' THEN\n    RETURN jsonb_build_object('schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','STOP','code','INVALID_REQUEST','automation_options_exhausted',false,'effects_executed',false);\n  END IF;\n\n  SELECT vr.manifest INTO v_self_manifest\n  FROM public.lf_capability_current c\n  JOIN public.lf_capability_version_registry vr\n    ON vr.capability_code=c.capability_code AND vr.version=c.version AND vr.manifest_sha256=c.manifest_sha256\n  WHERE c.capability_code='TARGETED_EVIDENCE_ACQUISITION';\n  IF NOT FOUND THEN\n    RETURN jsonb_build_object('schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','STOP','code','CAPABILITY_NOT_CURRENT','automation_options_exhausted',false,'effects_executed',false);\n  END IF;\n\n  v_expected_typed_version:=v_self_manifest#>>'{dependencies,TYPED_EVIDENCE_REGISTRY,version}';\n  v_expected_typed_sha:=v_self_manifest#>>'{dependencies,TYPED_EVIDENCE_REGISTRY,manifest_sha256}';\n  SELECT version,manifest_sha256 INTO v_live_typed_version,v_live_typed_sha\n  FROM public.lf_capability_current WHERE capability_code='TYPED_EVIDENCE_REGISTRY';\n  IF v_live_typed_version IS DISTINCT FROM v_expected_typed_version OR v_live_typed_sha IS DISTINCT FROM v_expected_typed_sha THEN\n    RETURN jsonb_build_object('schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','STOP','code','DEPENDENCY_CURRENTNESS_DRIFT','automation_options_exhausted',false,'effects_executed',false);\n  END IF;\n\n  v_consumer_ref:=nullif(btrim(coalesce(p_request->>'consumer_ref','')),'');\n\n  IF jsonb_typeof(p_request->'unresolved_reasons') IS DISTINCT FROM 'array' THEN\n    RETURN jsonb_build_object('schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','STOP','code','UNRESOLVED_REASONS_INVALID','automation_options_exhausted',false,'effects_executed',false,'consumer_ref',v_consumer_ref);\n  END IF;\n  FOR v_reason IN SELECT value FROM jsonb_array_elements(p_request->'unresolved_reasons') LOOP\n    IF jsonb_typeof(v_reason)<>'string' OR nullif(btrim(v_reason#>>'{}'),'') IS NULL THEN\n      RETURN jsonb_build_object('schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','STOP','code','UNRESOLVED_REASON_INVALID','automation_options_exhausted',false,'effects_executed',false,'consumer_ref',v_consumer_ref);\n    END IF;\n    v_reason_count:=v_reason_count+1;\n  END LOOP;\n\n  IF v_reason_count=0 THEN\n    RETURN jsonb_build_object(\n      'schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','STOP','code','STOP_DECISION_RESOLVED',\n      'next_evidence',NULL,'stop_when','NO_UNRESOLVED_REASON_REMAINS','remaining_reasons',p_request->'unresolved_reasons',\n      'automation_options_exhausted',false,'effects_executed',false,'consumer_ref',v_consumer_ref\n    );\n  END IF;\n\n  IF p_request ? 'current_evidence' THEN\n    IF jsonb_typeof(p_request->'current_evidence') IS DISTINCT FROM 'array' THEN\n      RETURN jsonb_build_object('schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','STOP','code','CURRENT_EVIDENCE_INVALID_SHAPE','automation_options_exhausted',false,'effects_executed',false,'consumer_ref',v_consumer_ref);\n    END IF;\n    FOR v_evidence IN SELECT value FROM jsonb_array_elements(p_request->'current_evidence') LOOP\n      IF jsonb_typeof(v_evidence)<>'object'\n         OR nullif(btrim(coalesce(v_evidence->>'schema_version','')),'') IS NULL\n         OR jsonb_typeof(v_evidence->'payload') IS DISTINCT FROM 'object'\n         OR v_evidence->'payload'->>'evidence_schema_version' IS DISTINCT FROM v_evidence->>'schema_version'\n         OR private.fn_lf_typed_evidence_payload_valid_v3(v_evidence->>'schema_version',v_evidence->'payload') IS NOT TRUE THEN\n        RETURN jsonb_build_object('schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','STOP','code','TYPED_EVIDENCE_INVALID','automation_options_exhausted',false,'effects_executed',false,'consumer_ref',v_consumer_ref);\n      END IF;\n      v_evidence_count:=v_evidence_count+1;\n    END LOOP;\n  END IF;\n\n  IF jsonb_typeof(p_request->'candidates') IS DISTINCT FROM 'array' THEN\n    RETURN jsonb_build_object('schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','STOP','code','CANDIDATES_INVALID_SHAPE','automation_options_exhausted',false,'effects_executed',false,'consumer_ref',v_consumer_ref);\n  END IF;\n\n  SELECT count(*),count(distinct nullif(btrim(value->>'candidate_ref'),''))\n    INTO v_candidate_count,v_distinct_candidate_count\n  FROM jsonb_array_elements(p_request->'candidates');\n  IF v_candidate_count<>v_distinct_candidate_count THEN\n    RETURN jsonb_build_object('schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','STOP','code','DUPLICATE_OR_EMPTY_CANDIDATE_REF','automation_options_exhausted',false,'effects_executed',false,'consumer_ref',v_consumer_ref);\n  END IF;\n\n  FOR v_candidate IN SELECT value FROM jsonb_array_elements(p_request->'candidates') LOOP\n    IF jsonb_typeof(v_candidate)<>'object'\n       OR jsonb_typeof(v_candidate->'covers_reasons') IS DISTINCT FROM 'array'\n       OR jsonb_typeof(v_candidate->'available') IS DISTINCT FROM 'boolean'\n       OR jsonb_typeof(v_candidate->'material') IS DISTINCT FROM 'boolean'\n       OR coalesce(v_candidate->>'acquisition_cost_rank','') !~ '^[0-9]+$' THEN\n      RETURN jsonb_build_object('schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','STOP','code','CANDIDATE_INVALID','automation_options_exhausted',false,'effects_executed',false,'consumer_ref',v_consumer_ref);\n    END IF;\n\n    v_candidate_ref:=btrim(v_candidate->>'candidate_ref');\n    v_source_ref:=nullif(btrim(coalesce(v_candidate->>'source_ref','')),'');\n    v_cost:=(v_candidate->>'acquisition_cost_rank')::integer;\n    v_available:=(v_candidate->>'available')::boolean;\n    v_material:=(v_candidate->>'material')::boolean;\n\n    SELECT count(distinct r.reason)\n      INTO v_coverage\n    FROM (SELECT jsonb_array_elements_text(p_request->'unresolved_reasons') reason) r\n    JOIN (SELECT jsonb_array_elements_text(v_candidate->'covers_reasons') reason) c USING(reason);\n\n    IF v_available AND v_material AND v_source_ref IS NOT NULL AND v_coverage>0 THEN\n      IF v_best IS NULL\n         OR v_cost<v_best_cost\n         OR (v_cost=v_best_cost AND v_coverage>v_best_coverage)\n         OR (v_cost=v_best_cost AND v_coverage=v_best_coverage AND v_candidate_ref<v_best_ref) THEN\n        v_best:=v_candidate;\n        v_best_cost:=v_cost;\n        v_best_coverage:=v_coverage;\n        v_best_ref:=v_candidate_ref;\n      END IF;\n    END IF;\n  END LOOP;\n\n  IF v_best IS NULL THEN\n    RETURN jsonb_build_object(\n      'schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','STOP','code','STOP_NO_DECISION_CHANGING_EVIDENCE',\n      'next_evidence',NULL,\n      'stop_when','NO_ELIGIBLE_MATERIAL_EVIDENCE_CAN_COVER_ANY_UNRESOLVED_REASON',\n      'remaining_reasons',p_request->'unresolved_reasons',\n      'automation_options_exhausted',true,\n      'typed_evidence_count',v_evidence_count,\n      'effects_executed',false,'consumer_ref',v_consumer_ref\n    );\n  END IF;\n\n  RETURN jsonb_build_object(\n    'schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','CONTINUE','code','NEXT_MINIMAL_EVIDENCE_SELECTED',\n    'next_evidence',v_best,\n    'stop_when',jsonb_build_object(\n      'after_acquisition','RECOMPUTE_WITH_UPDATED_EVIDENCE',\n      'terminal_if',jsonb_build_array('NO_UNRESOLVED_REASON_REMAINS','NO_ELIGIBLE_MATERIAL_EVIDENCE_CAN_COVER_ANY_UNRESOLVED_REASON')\n    ),\n    'remaining_reasons',p_request->'unresolved_reasons',\n    'covered_reason_count',v_best_coverage,\n    'automation_options_exhausted',false,\n    'typed_evidence_count',v_evidence_count,\n    'effects_executed',false,'consumer_ref',v_consumer_ref\n  );\nEXCEPTION WHEN OTHERS THEN\n  RETURN jsonb_build_object('schema_version','LF_TARGETED_EVIDENCE_ACQUISITION_RESULT_V1','state','STOP','code','FAIL_CLOSED_INTERNAL_ERROR','automation_options_exhausted',false,'effects_executed',false,'consumer_ref',v_consumer_ref);\nEND\n$function$\n",
+      "sha256": "8e809e587e5f71b01236e1e282b69fbef396552f693c2eb7c95f8a1a86d80604"
+    },
+    {
+      "proname": "skill_resolve_v1",
+      "args": "p_profile_code text, p_channel text",
+      "def": "CREATE OR REPLACE FUNCTION private.skill_resolve_v1(p_profile_code text, p_channel text)\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'private'\nAS $function$\n SELECT private.skill_resolve_v1(p_profile_code,p_channel,'{}'::jsonb)\n$function$\n",
+      "sha256": "d4ca15c1afe60423b6358b2de477eae46a645c04d1a717ab03695bff974e0150"
+    },
+    {
+      "proname": "skill_resolve_v1",
+      "args": "p_profile_code text, p_channel text, p_ctx jsonb",
+      "def": "CREATE OR REPLACE FUNCTION private.skill_resolve_v1(p_profile_code text, p_channel text, p_ctx jsonb)\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'public', 'private'\nAS $function$\n WITH policy AS MATERIALIZED (\n SELECT p.*,right(p.skill_code,1)='*' AS pattern,\n        p.applicability_contract->'subscription' AS criterion\n FROM public.lf_skill_selector_policy_v1 p WHERE p.profile_code=p_profile_code\n ), authority AS (\n SELECT EXISTS(SELECT 1 FROM public.lf_profile_selection_registry_v1 d\n JOIN public.lf_profile_selector_policy_v1 p USING(profile_code)\n WHERE d.profile_code=p_profile_code AND d.descriptor_status='CURRENT' AND p_channel=ANY(p.channels)) ok\n ), parent AS (\n SELECT e.manifest#>>'{router_profile_handoff,business}' AS business\n FROM public.lf_operation_execution e WHERE e.execution_id=p_ctx#>>'{input,execution_id}'\n AND e.operation_code='EJECUCION_PERFIL_LF' AND e.status='IN_PROGRESS' AND e.target_code=p_profile_code\n AND e.manifest#>>'{router_profile_handoff,channel}'=p_channel\n AND e.manifest#>>'{router_profile_handoff,literal_request}'=p_ctx->>'request_text'\n ), exact_rows AS (\n SELECT p.skill_code,p.selection_mode,p.required_operation,p.allowed_effects,p.owner_decision_required,\n p.applicability_contract,p.enabled,'EXPLICIT'::text reason,p.skill_code policy_skill_code,\n c.status catalog_status,c.effect,c.required_operation catalog_operation,c.handler_fn,c.input_required,\n d.descriptor_status,d.descriptor,d.source_revision,d.source_ref\n FROM policy p LEFT JOIN public.lf_skill_catalog_v1 c USING(skill_code)\n LEFT JOIN public.lf_skill_selection_registry_v1 d USING(skill_code)\n WHERE NOT p.pattern AND p.enabled AND p_channel=ANY(p.channels)\n AND (\n (coalesce(p.applicability_contract->>'selection_scope','GLOBAL')='GLOBAL'\n AND NOT(p.applicability_contract ?| ARRAY['selection_business','selection_businesses'])\n AND NOT EXISTS(SELECT 1 FROM public.lf_skill_selector_policy_v1 sp WHERE sp.skill_code=p.skill_code\n AND sp.applicability_contract ?| ARRAY['selection_business','selection_businesses']))\n OR EXISTS(SELECT 1 FROM parent b WHERE\n ((p.applicability_contract ? 'selection_business') AND NOT(p.applicability_contract ? 'selection_businesses')\n AND EXISTS(SELECT 1 FROM public.lf_router_business_catalog_v1 bc WHERE bc.status='ENABLED' AND bc.business_code=b.business)\n AND b.business=p.applicability_contract->>'selection_business')\n OR (NOT(p.applicability_contract ? 'selection_business')\n AND jsonb_typeof(p.applicability_contract->'selection_businesses')='array'\n AND (p.applicability_contract->'selection_businesses') ? b.business\n AND (p.applicability_contract->'selection_businesses') <@ coalesce((SELECT jsonb_agg(bc.business_code) FROM public.lf_router_business_catalog_v1 bc WHERE bc.status='ENABLED'),'[]'::jsonb)\n AND EXISTS(SELECT 1 FROM public.lf_router_business_catalog_v1 bc WHERE bc.status='ENABLED' AND bc.business_code=b.business))))\n ), matched AS (\n SELECT c.skill_code,p.selection_mode,p.required_operation,p.allowed_effects,p.owner_decision_required,\n p.applicability_contract,p.enabled,'SUBSCRIPTION'::text reason,p.skill_code policy_skill_code,\n c.status catalog_status,c.effect,c.required_operation catalog_operation,c.handler_fn,c.input_required,\n d.descriptor_status,d.descriptor,d.source_revision,d.source_ref\n FROM policy p JOIN public.lf_skill_catalog_v1 c\n ON starts_with(c.skill_code,left(p.skill_code,length(p.skill_code)-1))\n AND c.required_operation=p.required_operation\n JOIN public.lf_skill_selection_registry_v1 d ON d.skill_code=c.skill_code\n WHERE p.pattern AND private.lf_skill_subscription_valid_v1(p.criterion)\n AND p_channel=ANY(p.channels) AND (p.criterion->'channels') ? p_channel\n AND c.effect=ANY(p.allowed_effects) AND (p.criterion->'allowed_effects') ? c.effect\n AND (p.criterion->'domains') ? (d.descriptor->>'domain')\n AND jsonb_typeof(d.descriptor->'tags')='array'\n AND (d.descriptor->'tags') @> (p.criterion->'tags')\n AND c.status='READY' AND d.descriptor_status='CURRENT'\n AND NOT EXISTS(SELECT 1 FROM policy ex WHERE NOT ex.pattern AND ex.skill_code=c.skill_code)\n -- No wildcard can weaken the existing business-scoped policy boundary.\n AND NOT(p.applicability_contract ?| ARRAY['selection_business','selection_businesses'])\n AND NOT EXISTS(SELECT 1 FROM public.lf_skill_selector_policy_v1 sp WHERE sp.skill_code=c.skill_code\n AND sp.applicability_contract ?| ARRAY['selection_business','selection_businesses'])\n ), chosen AS (\n SELECT DISTINCT ON (m.skill_code) m.* FROM matched m\n WHERE m.enabled AND NOT EXISTS(SELECT 1 FROM matched x WHERE x.skill_code=m.skill_code AND NOT x.enabled)\n ORDER BY m.skill_code,length(m.policy_skill_code) DESC,m.policy_skill_code\n ), candidates AS (\n SELECT * FROM exact_rows UNION ALL SELECT * FROM chosen\n ), failures AS (\n SELECT 'authority'::text domain,'SKILL_PROFILE_AUTHORITY_INVALID'::text code,\n 'Resolve a CURRENT profile and authorized channel'::text action,jsonb_build_object('profile_code',p_profile_code,'channel',p_channel) detail\n WHERE NOT (SELECT ok FROM authority)\n UNION ALL SELECT 'criterion','SKILL_SUBSCRIPTION_CRITERION_INVALID','Declare valid channels, allowed_effects, domains and tags without widening authority',\n jsonb_build_object('policy_skill_code',skill_code) FROM policy WHERE pattern AND enabled\n AND (NOT private.lf_skill_subscription_valid_v1(criterion) OR applicability_contract ?| ARRAY['selection_business','selection_businesses'])\n UNION ALL SELECT 'catalog','SKILL_POLICY_CATALOG_SOURCE_INVALID','Recover READY catalogue and CURRENT exact source with compatible operation and effect',\n jsonb_build_object('skill_code',skill_code) FROM candidates WHERE\n (selection_mode IN ('SEMANTIC_OPTIONAL','DETERMINISTIC_REQUIRED') AND catalog_status='READY'\n AND descriptor_status='CURRENT' AND catalog_operation=required_operation AND effect=ANY(allowed_effects)\n AND nullif(source_revision,'') IS NOT NULL AND descriptor->>'schema_version'='LF_SKILL_SELECTION_DESCRIPTOR_V1') IS NOT TRUE\n UNION ALL SELECT 'owner','SKILL_OWNER_AUTHORITY_REQUIRED','Obtain owner authorization through the existing policy route',\n jsonb_build_object('skill_code',skill_code) FROM candidates WHERE owner_decision_required\n ), domains(domain) AS (VALUES('authority'),('criterion'),('catalog'),('owner'))\n SELECT jsonb_build_object('profile_code',p_profile_code,'channel',p_channel,'effect_authority',false,\n 'skills',CASE WHEN EXISTS(SELECT 1 FROM failures) THEN '[]'::jsonb ELSE\n coalesce((SELECT jsonb_agg(to_jsonb(c) ORDER BY skill_code) FROM candidates c),'[]'::jsonb) END,\n 'validation_report',jsonb_build_object('verdict',CASE WHEN EXISTS(SELECT 1 FROM failures) THEN 'FAIL' ELSE 'PASS' END,\n 'domains',(SELECT jsonb_object_agg(d.domain,CASE WHEN EXISTS(SELECT 1 FROM failures f WHERE f.domain=d.domain) THEN 'FAIL' ELSE 'PASS' END) FROM domains d),\n 'failures',coalesce((SELECT jsonb_agg(to_jsonb(f) ORDER BY domain,code,detail) FROM failures f),'[]'::jsonb),\n 'failure_count',(SELECT count(*) FROM failures),'domains_not_run','[]'::jsonb))\n$function$\n",
+      "sha256": "86ebafdbed83d84a8dd5fe08e36b97e9efe653a833b4346ed1ebd0b0c9dbb43e"
+    },
+    {
+      "proname": "lf_operation_retired_on_open_v1",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_operation_retired_on_open_v1(p_execution_id text)\n RETURNS jsonb\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n SELECT coalesce(jsonb_agg(jsonb_build_object(\n   'execution_id',o.execution_id,'operation_code',o.operation_code,'target_code',o.target_code,'target_path',o.target_path,\n   'opened_at',o.created_at,\n   'purpose',(SELECT left(s.evidence_payload->>'defect',300) FROM public.lf_operation_execution_steps s\n     WHERE s.execution_id=o.execution_id AND s.step_id='change_scope'),\n   'pr_number',(SELECT max(s.evidence_payload->>'pr_number') FROM public.lf_operation_execution_steps s WHERE s.execution_id=o.execution_id),\n   'missing_steps',(SELECT coalesce(jsonb_agg(t.step_id ORDER BY t.execution_order,t.step_order),'[]'::jsonb) FROM public.lf_operation_steps t\n     WHERE t.operation_code=o.operation_code AND t.required AND t.active AND NOT EXISTS(SELECT 1 FROM public.lf_operation_execution_steps s\n       WHERE s.execution_id=o.execution_id AND s.step_id=t.step_id AND s.status IN ('STEP_PASS_WITH_EVIDENCE','STEP_CLEAN_PASS')))\n  ) ORDER BY o.created_at,o.execution_id),'[]'::jsonb)\n FROM public.lf_operation_execution n JOIN public.lf_operation_execution o\n  ON o.operation_code=n.operation_code AND o.target_type=n.target_type AND o.target_code=n.target_code\n WHERE n.execution_id=p_execution_id AND o.status='ABANDONED' AND o.manifest->>'abandoned_reason'='REPLACED_ON_OPEN:'||n.execution_id\n$function$\n",
+      "sha256": "a9ec7584aa3dfe7d192f96a5c2c5161b67616ecda24442851fcea64b95cd95bc"
+    },
+    {
+      "proname": "lf_skill_subscription_valid_v1",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_skill_subscription_valid_v1(p jsonb)\n RETURNS boolean\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\n SELECT coalesce(jsonb_typeof(p)='object' AND p ?& ARRAY['channels','allowed_effects','domains','tags']\n   AND (p-ARRAY['channels','allowed_effects','domains','tags'])='{}'::jsonb\n   AND NOT EXISTS(SELECT 1 FROM unnest(ARRAY['channels','allowed_effects','domains','tags']) k\n     WHERE jsonb_typeof(p->k) IS DISTINCT FROM 'array'\n       OR CASE WHEN jsonb_typeof(p->k)='array' THEN jsonb_array_length(p->k)=0 OR EXISTS(\n         SELECT 1 FROM jsonb_array_elements(p->k) x\n          WHERE jsonb_typeof(x)<>'string' OR nullif(btrim(x#>>'{}'),'') IS NULL)\n          ELSE true END)\n   AND (p->'channels') <@ coalesce((SELECT jsonb_agg(DISTINCT ch) FROM public.lf_profile_selector_policy_v1 psp CROSS JOIN LATERAL unnest(psp.channels) ch),'[]'::jsonb)\n   AND (p->'allowed_effects') <@ '[\"READ_ONLY\",\"PROPOSE_ONLY\",\"WRITE_GOVERNED\"]'::jsonb,false)\n$function$\n",
+      "sha256": "63634e99682a1bbbfcda950fac5efc9ee94abfcda78810036a204710edbac180"
+    },
+    {
+      "proname": "lf_component_handoff_target_v1",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_component_handoff_target_v1(h jsonb)\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'private'\nAS $function$\n  SELECT jsonb_build_object('component_type', a.component_type, 'component_code', a.component_code)\n    FROM private.lf_component_aliases_v1 a\n   WHERE a.business = h->>'business' AND a.channel = h->>'channel'\n     AND a.handoff_target_type = h#>>'{scope,target_type}'\n     AND a.alias = CASE WHEN a.handoff_target_type = 'COMPONENTE' THEN h#>>'{scope,target_hint}'\n                        ELSE lower(regexp_replace(btrim(h#>>'{scope,target_hint}'),'[[:space:]]+',' ','g')) END;\n$function$\n",
+      "sha256": "11840e0ad2e621b899cc261451dc8694acf1b7591b249499f1f15cb0f1a0ce3c"
+    },
+    {
+      "proname": "lf_component_handoff_requested_v1",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_component_handoff_requested_v1(h jsonb)\n RETURNS boolean\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'private'\nAS $function$\n  SELECT coalesce(private.lf_component_handoff_target_v1(h) IS NOT NULL, false);\n$function$\n",
+      "sha256": "2c86699e944bdbeea3bc8e24ca54c9dceb201bc38c9622d469ab473fb3a36226"
+    },
+    {
+      "proname": "lf_profile_native_spec_contract_v1",
+      "args": "p_profile text, p_skill text, p_channel text",
+      "def": "CREATE OR REPLACE FUNCTION public.lf_profile_native_spec_contract_v1(p_profile text, p_skill text, p_channel text)\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\n SELECT p.applicability_contract->'native_spec_preparation'||jsonb_build_object('descriptor_revision',d.source_revision,'source_ref',d.source_ref,'specialized_target_resolution',p.applicability_contract->'specialized_target_resolution','fresh_candidate_binding',p.applicability_contract->'fresh_candidate_binding','terminal_effect_output',p.applicability_contract->'terminal_effect_output')\n FROM public.lf_skill_selector_policy_v1 p JOIN public.lf_skill_catalog_v1 c USING(skill_code) JOIN public.lf_skill_selection_registry_v1 d USING(skill_code)\n WHERE p.profile_code=p_profile AND p.skill_code=p_skill AND p.enabled AND p_channel=ANY(p.channels)\n AND p.allowed_effects=ARRAY['READ_ONLY']::text[] AND NOT p.owner_decision_required AND c.status='READY' AND c.effect='READ_ONLY'\n AND c.required_operation=p.required_operation AND d.descriptor_status='CURRENT'\n AND jsonb_typeof(p.applicability_contract->'native_spec_preparation')='object'\n AND p.applicability_contract#>'{native_spec_preparation,generic_auto_invoke}'='false'::jsonb\n$function$\n",
+      "sha256": "4baac7fc2a537d6763ec246ce5db1f6c0e075f7293c0370e84456286d05c1ca1"
+    },
+    {
+      "proname": "lf_profile_native_bridge_prepare_v1",
+      "args": "p_execution_id text, p_source_revision text, p_source_digest text, p_actor_execution_id text",
+      "def": "CREATE OR REPLACE FUNCTION public.lf_profile_native_bridge_prepare_v1(p_execution_id text, p_source_revision text, p_source_digest text, p_actor_execution_id text DEFAULT NULL::text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE\n  e public.lf_operation_execution%rowtype;\n  v_handoff jsonb;\n  v_valid jsonb;\n  v_actor text;\n  v_slug text;\n  v_source_ref text;\n  v_existing text;\n  v_step jsonb;\n  v_input jsonb;\n  v_base_context jsonb;\n  v_context jsonb;\n  v_baseline jsonb;\n  v_clean integer;\n  v_policy_selection jsonb;\n  v_ig_ticket jsonb;\n  v_skill_plan jsonb;\n  v_subscription_report jsonb;\n  v_skill_item jsonb;\n  v_route jsonb;\n  v_skill_result jsonb;\n  v_skill_findings jsonb:='[]'::jsonb;\n  v_skill_receipts jsonb:='[]'::jsonb;\n  v_skill_selection_findings jsonb:='[]'::jsonb;\n  v_input_governance_findings jsonb:='[]'::jsonb;\n  v_skill_input jsonb;\n  v_skill_code text;\n  v_skill_ig jsonb;\n  v_selector_finding jsonb;\n  v_late jsonb;\nBEGIN\n  IF nullif(btrim(coalesce(p_execution_id,'')),'') IS NULL\n     OR coalesce(p_source_revision,'') !~ '^[0-9a-f]{40}$'\n     OR coalesce(p_source_digest,'') !~ '^sha256:[0-9a-f]{64}$' THEN\n    RETURN jsonb_build_object(\n      'status','BLOCKED',\n      'blocking_code','BLOCK_PROFILE_NATIVE_BRIDGE_SOURCE_BINDING_INVALID'\n    );\n  END IF;\n\n  SELECT * INTO e\n  FROM public.lf_operation_execution\n  WHERE execution_id=p_execution_id FOR UPDATE;\n\n  IF NOT FOUND\n     OR e.operation_code<>'EJECUCION_PERFIL_LF'\n     OR e.target_type<>'PERFIL'\n     OR e.status<>'IN_PROGRESS'\n     OR NOT COALESCE(\n       (e.manifest->>'executor_mode'='GPT_NATIVE'\n        AND e.manifest->>'executor_provider'='OPENAI_CHATGPT_NATIVE')\n       OR (e.manifest->>'executor_mode'='CLAUDE_NATIVE'\n        AND e.manifest->>'executor_provider'='ANTHROPIC_CLAUDE_NATIVE'),\n       false) THEN\n    RETURN jsonb_build_object(\n      'status','BLOCKED',\n      'blocking_code','BLOCK_PROFILE_NATIVE_BRIDGE_EXECUTION_INVALID'\n    );\n  END IF;\n\n  v_handoff:=e.manifest->'router_profile_handoff';\n  v_valid:=public.lf_router_profile_execution_handoff_validate_v1(\n    v_handoff,\n    v_handoff->>'literal_request',\n    e.target_code\n  );\n  IF (coalesce((v_valid->>'valid')::boolean,false) IS NOT TRUE\n      AND NOT private.lf_existing_profile_read_v1(p_execution_id,v_handoff,v_valid)) THEN\n    RETURN jsonb_build_object(\n      'status','BLOCKED',\n      'blocking_code','BLOCK_PROFILE_NATIVE_BRIDGE_HANDOFF_INVALID',\n      'handoff_validation',v_valid\n    );\n  END IF;\n\n  SELECT metadata->>'profile_slug' INTO v_slug\n  FROM public.lf_activos\n  WHERE codigo_activo=e.target_code\n    AND tipo_activo='PERFIL'\n    AND archived_at IS NULL;\n\n  IF nullif(v_slug,'') IS NULL\n     OR nullif(e.target_repo,'') IS NULL\n     OR nullif(e.target_path,'') IS NULL THEN\n    RETURN jsonb_build_object(\n      'status','BLOCKED',\n      'blocking_code','BLOCK_PROFILE_NATIVE_BRIDGE_PROFILE_SOURCE_UNRESOLVED'\n    );\n  END IF;\n\n  v_actor:=coalesce(nullif(btrim(p_actor_execution_id),''),p_execution_id);\n  v_source_ref:='github://'||e.target_repo||'@'||p_source_revision||'/'||e.target_path;\n\n  SELECT status INTO v_existing\n  FROM public.lf_operation_execution_steps\n  WHERE execution_id=p_execution_id AND step_id='profile_resolve';\n\n  IF v_existing IS NULL THEN\n    v_step:=public.lf_record_profile_execution_step_v1(\n      p_execution_id,\n      'profile_resolve',\n      'supabase://public.lf_activos/'||e.target_code,\n      jsonb_build_object(\n        'exact_profile_resolved',true,\n        'codigo_activo',e.target_code,\n        'profile_slug',v_slug\n      ),\n      v_actor\n    );\n    IF v_step->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' THEN\n      RETURN v_step||jsonb_build_object('status','BLOCKED','blocking_code',\n        coalesce(v_step->>'code','STEP_RECORDER_NOT_CLEAN'),'router_reentry_required',false);\n    END IF;\n  ELSIF v_existing<>'STEP_PASS_WITH_EVIDENCE' THEN\n    RETURN jsonb_build_object(\n      'status','BLOCKED',\n      'blocking_code','BLOCK_PROFILE_NATIVE_BRIDGE_PROFILE_RESOLVE_NOT_CLEAN',\n      'step_status',v_existing\n    );\n  END IF;\n\n  SELECT status INTO v_existing\n  FROM public.lf_operation_execution_steps\n  WHERE execution_id=p_execution_id AND step_id='profile_source_read';\n\n  IF v_existing IS NULL THEN\n    v_step:=public.lf_record_profile_execution_step_v1(\n      p_execution_id,\n      'profile_source_read',\n      v_source_ref,\n      jsonb_build_object(\n        'profile_source_ref',v_source_ref,\n        'source_revision',p_source_revision,\n        'profile_source_digest',p_source_digest,\n        'profile_source_path',e.target_path\n      ),\n      v_actor\n    );\n    IF v_step->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' THEN\n      RETURN v_step||jsonb_build_object('status','BLOCKED','blocking_code',\n        coalesce(v_step->>'code','STEP_RECORDER_NOT_CLEAN'),'router_reentry_required',false);\n    END IF;\n  ELSIF v_existing<>'STEP_PASS_WITH_EVIDENCE' THEN\n    RETURN jsonb_build_object(\n      'status','BLOCKED',\n      'blocking_code','BLOCK_PROFILE_NATIVE_BRIDGE_PROFILE_SOURCE_NOT_CLEAN',\n      'step_status',v_existing\n    );\n  END IF;\n\n  SELECT evidence_payload INTO v_input\n  FROM public.lf_operation_execution_steps\n  WHERE execution_id=p_execution_id\n    AND step_id='input_validate'\n    AND status='STEP_PASS_WITH_EVIDENCE';\n\n  IF v_input IS NULL THEN\n    BEGIN\n      v_input:=public.lf_profile_execution_input_validate_v1(\n      p_execution_id,\n      v_handoff->>'literal_request',\n      v_source_ref,\n      v_handoff\n    );\n    EXCEPTION\n      WHEN query_canceled OR lock_not_available THEN\n        v_input:=jsonb_build_object('status','BLOCKED','blocking_code','STEP_LOADER_TIMEOUT');\n      WHEN serialization_failure OR deadlock_detected THEN RAISE;\n      WHEN OTHERS THEN\n        v_input:=jsonb_build_object('status','BLOCKED','blocking_code','STEP_LOADER_EXCEPTION','sqlstate',SQLSTATE);\n    END;\n\n    IF coalesce(v_input->>'status','BLOCKED') IN ('BLOCKED','FAILED','ERROR','TIMEOUT')\n       AND e.manifest->'gate2_auto_materialized'='true'::jsonb\n       AND e.manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'\n       AND EXISTS (SELECT 1 FROM public.lf_operation_contracts oc\n        WHERE oc.operation_code=e.operation_code AND oc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')\n        AND (oc.allowed#>'{lifecycle,recorder}') @> '{\"mode\":\"ENFORCED\",\"scope\":\"GATE2_OIDC\"}'::jsonb\n        AND e.created_at >= (oc.allowed#>>'{lifecycle,recorder,from}')::timestamptz) THEN\n      RETURN private.lf_record_loader_failure_v1(p_execution_id,'input_validate',v_actor,v_input);\n    END IF;\n    IF v_input->>'status' IS DISTINCT FROM 'READY' THEN\n      IF v_input->>'status'='SCREEN_SELECTION_REQUIRED'\n         AND v_input->>'next_action'='RUN_SCREEN_SEMANTIC_SELECTION_AND_SUBMIT'\n         AND jsonb_typeof(v_input->'screen_selection_request')='object'\n      THEN\n        RETURN jsonb_build_object(\n          'status','SCREEN_SELECTION_REQUIRED',\n          'blocking_code',null,\n          'execution_id',p_execution_id,\n          'screen_selection_request',v_input->'screen_selection_request',\n          'selection_mode','DETERMINISTIC_SHORTLIST_THEN_SEMANTIC',\n          'semantic_selection_required',true,\n          'submit_entrypoint','public.lf_profile_screen_selector_semantic_submit_v1',\n          'submit_raw_entrypoint','public.lf_profile_screen_selector_semantic_submit_raw_v1',\n          'next_action','SUBMIT_SCREEN_SELECTION_AND_RETRY_SAME_NATIVE_BRIDGE_PREPARE',\n          'resume_via','EJECUCION_PERFIL_LF/input_validate',\n          'router_reentry_required',false\n        );\n      END IF;\n\n\n      RETURN jsonb_build_object(\n        'status',coalesce(v_input->>'status','BLOCKED'),\n        'blocking_code',coalesce(\n          v_input->>'blocking_code',\n          'BLOCK_PROFILE_NATIVE_BRIDGE_INPUT_VALIDATE_NOT_READY'\n        ),\n        'execution_id',p_execution_id,\n        'input_validate',v_input,\n        'router_reentry_required',false\n      );\n    END IF;\n\n\n    -- Step40 executes all policy-selected READ_ONLY skills; never Router-owned.\n\n    v_skill_plan:=public.lf_profile_execution_plan_for_run_v1(p_execution_id,NULL::jsonb);\n    -- Observe discovery in the existing governed selection route, including\n    -- deterministic selection and the first semantic shortlist, not invocation.\n    IF v_skill_plan#>'{selection_receipt,subscription_observations}' IS NOT NULL THEN\n      v_subscription_report:=private.lf_skill_subscription_record_v1(p_execution_id,\n        v_skill_plan#>'{selection_receipt,subscription_observations}');\n      IF v_subscription_report->>'verdict' IS DISTINCT FROM 'PASS' THEN\n        RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_SUBSCRIPTION_RECEIPT_INVALID',\n          'remediation_action','REPAIR_SUBSCRIPTION_OBSERVATION_AND_RETRY_SAME_SELECTION',\n          'validation_report',v_subscription_report);\n      END IF;\n    END IF;\n    IF e.manifest->'skill_selection_decision' IS NULL\n       AND v_skill_plan->>'skill_selection_status'='SKILL_SELECTION_PENDING_FINDING' THEN\n      RETURN jsonb_build_object('status','SKILL_SELECTION_REQUIRED',\n        'execution_id',p_execution_id,'operation_plan',v_skill_plan,\n        'next_action','SUBMIT_SKILL_SELECTION','router_reentry_required',false);\n    END IF;\n    -- Content findings from the selector are part of Step40's evidence even\n    -- when the plan is READY with zero skills. They are not a blocking gate.\n    IF jsonb_typeof(v_skill_plan->'content_findings')='array' THEN\n      FOR v_selector_finding IN\n        SELECT value FROM jsonb_array_elements(v_skill_plan->'content_findings') LOOP\n        v_skill_findings:=v_skill_findings||jsonb_build_array(\n          v_selector_finding||jsonb_build_object(\n            'skill_code','SKILL_SELECTION','status','SKILL_CONTENT_FINDING',\n            'continuation_allowed',true,'production_authorized',false));\n      END LOOP;\n    END IF;\n    -- Selected skills are optional to profile continuation. A missing/invalid\n    -- skill plan produces an auditable READ_ONLY finding, never implicit skill\n    -- execution or permission to write. Router/scope validation is unchanged.\n    IF v_skill_plan->>'status'='SKILL_SELECTION_PENDING_FINDING'\n       AND jsonb_typeof(v_skill_plan#>'{selection_receipt,required_skills}')='array' THEN\n      -- Optional semantic choice is NOT automatically selected. Execute\n      -- deterministic mandatory skills from verified DB policy while leaving\n      -- optional selection as an auditable finding. No skill scope expansion.\n      v_skill_findings:=v_skill_findings||jsonb_build_array(jsonb_build_object(\n        'skill_code','OPTIONAL_SKILL_SELECTION',\n        'status','SKILL_FAILED_AS_FINDING',\n        'blocking_code','SKILL_OPTIONAL_SEMANTIC_DECISION_DEFERRED',\n        'remediation_action','NATIVE_SEMANTIC_REVIEW_IN_GOVERNED_FOLLOWUP',\n        'continuation_allowed',true,'production_authorized',false,\n        'policy_receipt',v_skill_plan->'selection_receipt'));\n      v_skill_plan:=v_skill_plan||jsonb_build_object(\n        'status','READY',\n        'skills',v_skill_plan#>'{selection_receipt,required_skills}',\n        'selection_mode','REQUIRED_POLICY_WITH_OPTIONAL_DEFERRED');\n    ELSIF v_skill_plan->>'status' IS DISTINCT FROM 'READY' OR jsonb_typeof(v_skill_plan->'skills') IS DISTINCT FROM 'array' THEN\n      RETURN private.lf_profile_skill_route_v1(p_execution_id,'input_validate',v_actor,'SKILL_POLICY_SELECTION',\n        CASE WHEN v_skill_plan->>'status' IN ('BUSINESS_DECISION_REQUIRED','HUMAN_DECISION_REQUIRED') THEN v_skill_plan\n          ELSE jsonb_build_object('status','BLOCKED','blocking_code',coalesce(v_skill_plan->>'blocking_code','SKILL_POLICY_NOT_READY')) END);\n    END IF;\n    FOR v_skill_item IN SELECT x FROM jsonb_array_elements(v_skill_plan->'skills') x LOOP\n      v_skill_code:=v_skill_item->>'skill_code';\n      IF v_skill_item->>'effect'<>'READ_ONLY' THEN\n        v_skill_receipts:=v_skill_receipts||jsonb_build_array(\n          jsonb_build_object('skill_code',v_skill_code,'status','DEFERRED_NOT_STEP40',\n             'effect_authorized',false));\n        CONTINUE;\n      END IF;\n      IF public.lf_profile_native_spec_contract_v1(e.target_code,v_skill_code,v_handoff->>'channel') IS NOT NULL THEN\n        v_skill_receipts:=v_skill_receipts||jsonb_build_array(jsonb_build_object('skill_code',v_skill_code,'status','DEFERRED_NATIVE_SPEC_REQUIRED','effect_authorized',false));\n        CONTINUE;\n      END IF;\n      v_skill_input:=jsonb_build_object(\n        'execution_id',p_execution_id,\n        'request_text',v_handoff->>'literal_request',\n        'profile_code',e.target_code,\n        'scope',v_input->'resolved_scope',\n        'consumer','CONTEXT_PACK',\n        'pantalla_codigo',v_input#>>'{resolved_scope,resolved_screen_code}'\n      );\n      v_skill_result:=public.lf_profile_skill_invoke_selected_v1(\n        p_execution_id,v_handoff->>'channel',v_skill_code,v_skill_input,e.manifest->'skill_selection_decision'\n      );\n      IF v_skill_result->>'status'='RUNTIME_REQUIRED' THEN\n        v_ig_ticket:=public.lf_profile_skill_runtime_ticket_issue_v1(\n          p_execution_id,v_skill_code,v_skill_input);\n        IF v_ig_ticket->>'status'='AUTHORIZED' THEN\n          RETURN jsonb_build_object(\n            'status','SKILL_RUNTIME_REQUIRED','skill_code',v_skill_code,\n            'execution_id',p_execution_id,'input_validate',v_input,\n            'input_governance_runtime_request',jsonb_build_object(\n              'transport','DIRECT_EDGE_INVOCATION',\n              'runtime_orchestrator','SUPABASE_EDGE_FUNCTION:lf-profiles-governance-caller-v1',\n              'runtime_slug',v_ig_ticket->>'runtime_slug',\n              'request_headers',jsonb_build_object(\n                'X-LF-Profile-Runtime-Ticket',v_ig_ticket->>'ticket'),\n              'request_body',jsonb_build_object(\n                'action','profile_skill_runtime_v1','execution_id',p_execution_id,\n                'skill_code',v_skill_code) ||\n                CASE WHEN v_skill_code='INPUT_GOVERNANCE_CONTEXT_PACK'\n                     THEN jsonb_build_object('pantalla_id',v_ig_ticket->'pantalla_id')\n                     ELSE '{}'::jsonb END,\n              'terminal_statuses',jsonb_build_array('READY','BLOCKED','HUMAN_DECISION_REQUIRED','FAILED'),\n              'continuation_statuses',jsonb_build_array('VALIDATOR_RESUME_REQUIRED'),\n              'ticket_expires_at',v_ig_ticket->'expires_at',\n              'queue_required',false,'polling_required',false),\n            'next_action','INVOKE_SELECTED_SKILL_RUNTIME_AND_RETRY_SAME_BRIDGE',\n            'router_reentry_required',false);\n        END IF;\n        v_skill_result:=jsonb_build_object('status','BLOCKED',\n          'blocking_code',coalesce(v_ig_ticket->>'code','SKILL_RUNTIME_TICKET_NOT_AUTHORIZED'),\n          'ticket_status',v_ig_ticket->>'status','skill_code',v_skill_code,\n          'attempt_count',v_ig_ticket->'attempt_count',\n          'remediation_action','INVESTIGATE_SKILL_RUNTIME_AND_RECURATE_SOURCES_GOVERNED',\n          'continuation_allowed',false,'production_authorized',false);\n      END IF;\n      v_skill_receipts:=v_skill_receipts||jsonb_build_array(jsonb_build_object(\n        'skill_code',v_skill_code,'result',v_skill_result));\n      v_route:=private.lf_profile_skill_route_v1(p_execution_id,'input_validate',v_actor,v_skill_code,v_skill_result);\n      IF v_route IS NOT NULL THEN RETURN v_route; END IF;\n      IF v_skill_result->>'status'='SKIPPED' THEN CONTINUE; END IF;\n\n      IF v_skill_code='INPUT_GOVERNANCE_CONTEXT_PACK' THEN\n        v_skill_ig:=coalesce(v_skill_result#>'{output,input_governance}',\n          v_skill_result->'input_governance','{}'::jsonb);\n      END IF;\n      IF v_skill_result->>'status' NOT IN ('READY','COMPLETED','SKIPPED','PASS') THEN\n        v_skill_findings:=v_skill_findings||jsonb_build_array(jsonb_build_object(\n           'skill_code',v_skill_code,'status','OBSERVATION',\n           'continuation_allowed',true,\n           'remediation_action',coalesce(v_skill_result->>'remediation_action',\n             'REVIEW_SKILL_SOURCE_POLICY_AND_RETRY_GOVERNED'),\n           'evidence_ref',v_skill_result->>'evidence_ref',\n           'receipt',v_skill_result));\n      END IF;\n    END LOOP;\n\n    SELECT coalesce(jsonb_agg(f.value),'[]'::jsonb)\n      INTO v_skill_selection_findings\n      FROM jsonb_array_elements(v_skill_findings) f\n      WHERE f.value->>'skill_code' IN\n        ('SKILL_SELECTION','OPTIONAL_SKILL_SELECTION','SKILL_POLICY_SELECTION');\n    IF EXISTS (SELECT 1 FROM jsonb_array_elements(v_skill_receipts) r\n               WHERE r.value->>'skill_code'='INPUT_GOVERNANCE_CONTEXT_PACK'\n                 AND jsonb_typeof(r.value->'result')='object') THEN\n      SELECT coalesce(jsonb_agg(f.value),'[]'::jsonb)\n        INTO v_input_governance_findings\n        FROM jsonb_array_elements(v_skill_findings) f\n        WHERE f.value->>'skill_code'='INPUT_GOVERNANCE_CONTEXT_PACK';\n      IF jsonb_typeof(v_skill_ig->'findings')='array' THEN\n        v_input_governance_findings:=v_input_governance_findings||\n          (v_skill_ig->'findings');\n      END IF;\n    END IF;\n    v_input:=v_input||jsonb_build_object(\n      'skill_selection_closed',true,\n      'skill_selection_status',v_skill_plan->>'skill_selection_status',\n      'skill_selection_plan_sha256',encode(extensions.digest(convert_to(v_skill_plan::text,'UTF8'),'sha256'),'hex'),\n      'skill_selection_findings',v_skill_selection_findings,\n      'input_governance_findings',v_input_governance_findings,\n      'skill_execution_receipts',v_skill_receipts,\n      'skill_findings',v_skill_findings,\n      'analysis_scope',case when coalesce((e.manifest->>'governed_repair_write')::boolean,false) then 'GOVERNED_REPAIR' when jsonb_array_length(v_input_governance_findings)>0 then 'READ_ONLY_WITH_IG_FINDINGS' else 'READ_ONLY_PROFILE_VALIDATION' end,\n      'input_governance',coalesce(v_skill_ig,'{}'::jsonb)\n          ||jsonb_build_object('analysis_scope',\n              case when coalesce((e.manifest->>'governed_repair_write')::boolean,false) then 'GOVERNED_REPAIR' when jsonb_array_length(v_input_governance_findings)>0 then 'READ_ONLY_WITH_IG_FINDINGS' else 'READ_ONLY_PROFILE_VALIDATION' end,\n              'production_authorized',false,'promotion_authorized',false),\n      'production_authorized',false,'promotion_authorized',false,\n      'ig_security_clearance',false,\n      'mutation_authorized',coalesce((e.manifest->>'governed_repair_write')::boolean,false),\n      'allowed_actions',jsonb_build_array('ANALYZE','PROPOSE','VALIDATE','REPORT')\n    );\n    v_step:=public.lf_record_profile_execution_step_v1(\n      p_execution_id,\n      'input_validate',\n      'supabase://public.lf_profile_execution_input_validate_v1/'||p_execution_id,\n      v_input,\n      v_actor\n    );\n    IF v_step->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' THEN\n      RETURN v_step||jsonb_build_object('status','BLOCKED','blocking_code',\n        coalesce(v_step->>'code','STEP_RECORDER_NOT_CLEAN'),'router_reentry_required',false);\n    END IF;\n\n  END IF;\n\n  -- Reconcile a semantic choice made after Step40 was persisted, before Step50.\n  -- The old Step40 PASS is never rewritten. The new receipt is append-only.\n  v_late:=public.lf_profile_skill_reconcile_late_v1(p_execution_id);\n  IF v_late->>'status' IN ('SKILL_RUNTIME_REQUIRED','HUMAN_DECISION_REQUIRED') OR v_late ? 'd07_step_recovery' OR v_late ? 'owner_question' THEN RETURN v_late; END IF;\n  IF v_late->>'status'<>'READY' THEN\n    RETURN jsonb_build_object('status','BLOCKED',\n      'blocking_code',coalesce(v_late->>'blocking_code','SKILL_LATE_RECONCILIATION_INVALID'),\n      'late_skill_reconciliation',v_late);\n  END IF;\n\n  SELECT evidence_payload INTO v_context\n  FROM public.lf_operation_execution_steps\n  WHERE execution_id=p_execution_id\n    AND step_id='context_admission'\n    AND status='STEP_PASS_WITH_EVIDENCE';\n\n  IF v_context IS NULL THEN\n    BEGIN\n      v_base_context:=public.lf_profile_execution_context_admission_v1(p_execution_id);\n    EXCEPTION\n      WHEN query_canceled OR lock_not_available THEN\n        v_base_context:=jsonb_build_object('status','BLOCKED','blocking_code','STEP_LOADER_TIMEOUT');\n      WHEN serialization_failure OR deadlock_detected THEN RAISE;\n      WHEN OTHERS THEN\n        v_base_context:=jsonb_build_object('status','BLOCKED','blocking_code','STEP_LOADER_EXCEPTION','sqlstate',SQLSTATE);\n    END;\n    IF coalesce(v_base_context->>'status','BLOCKED') IN ('BLOCKED','FAILED','ERROR','TIMEOUT')\n       AND e.manifest->'gate2_auto_materialized'='true'::jsonb\n       AND e.manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'\n       AND EXISTS (SELECT 1 FROM public.lf_operation_contracts oc\n        WHERE oc.operation_code=e.operation_code AND oc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')\n        AND (oc.allowed#>'{lifecycle,recorder}') @> '{\"mode\":\"ENFORCED\",\"scope\":\"GATE2_OIDC\"}'::jsonb\n        AND e.created_at >= (oc.allowed#>>'{lifecycle,recorder,from}')::timestamptz) THEN\n      RETURN private.lf_record_loader_failure_v1(p_execution_id,'context_admission',v_actor,v_base_context);\n    END IF;\n    IF v_base_context->>'status' IS DISTINCT FROM 'READY' THEN\n      RETURN jsonb_build_object(\n        'status','BLOCKED',\n        'blocking_code',coalesce(\n          v_base_context->>'blocking_code',\n          'BLOCK_PROFILE_NATIVE_BRIDGE_BASE_CONTEXT_NOT_READY'\n        ),\n        'base_context',v_base_context\n      );\n    END IF;\n\n    BEGIN\n      v_context:=public.lf_profile_execution_channel_context_v1(\n      p_execution_id,\n      v_base_context,\n      v_handoff\n    );\n    EXCEPTION\n      WHEN query_canceled OR lock_not_available THEN\n        v_context:=jsonb_build_object('status','BLOCKED','blocking_code','STEP_LOADER_TIMEOUT');\n      WHEN serialization_failure OR deadlock_detected THEN RAISE;\n      WHEN OTHERS THEN\n        v_context:=jsonb_build_object('status','BLOCKED','blocking_code','STEP_LOADER_EXCEPTION','sqlstate',SQLSTATE);\n    END;\n    IF coalesce(v_context->>'status','BLOCKED') IN ('BLOCKED','FAILED','ERROR','TIMEOUT')\n       AND e.manifest->'gate2_auto_materialized'='true'::jsonb\n       AND e.manifest->>'governed_caller_method'='GITHUB_ACTIONS_OIDC_GOVERNED_NATIVE_PROFILE_CONTINUATION_V1'\n       AND EXISTS (SELECT 1 FROM public.lf_operation_contracts oc\n        WHERE oc.operation_code=e.operation_code AND oc.status IN ('ACTIVE','ACTIVE_ENFORCEMENT','ACTIVO')\n        AND (oc.allowed#>'{lifecycle,recorder}') @> '{\"mode\":\"ENFORCED\",\"scope\":\"GATE2_OIDC\"}'::jsonb\n        AND e.created_at >= (oc.allowed#>>'{lifecycle,recorder,from}')::timestamptz) THEN\n      RETURN private.lf_record_loader_failure_v1(p_execution_id,'context_admission',v_actor,v_context);\n    END IF;\n    IF v_context->>'status' IS DISTINCT FROM 'READY' THEN\n      RETURN jsonb_build_object(\n        'status','BLOCKED',\n        'blocking_code',coalesce(\n          v_context->>'blocking_code',\n          'BLOCK_PROFILE_NATIVE_BRIDGE_CHANNEL_CONTEXT_NOT_READY'\n        ),\n        'channel_context',v_context\n      );\n    END IF;\n\n    v_step:=public.lf_record_profile_execution_step_v1(\n      p_execution_id,\n      'context_admission',\n      v_context->>'context_receipt_ref',\n      v_context,\n      v_actor\n    );\n    IF v_step->>'outcome' IS DISTINCT FROM 'STEP_RECORDED' THEN\n      RETURN v_step||jsonb_build_object('status','BLOCKED','blocking_code',\n        coalesce(v_step->>'code','STEP_RECORDER_NOT_CLEAN'),'router_reentry_required',false);\n    END IF;\n  END IF;\n\n  SELECT evidence_payload INTO v_baseline\n  FROM public.lf_operation_execution_steps\n  WHERE execution_id=p_execution_id\n    AND step_id='research_baseline_freeze'\n    AND status='STEP_PASS_WITH_EVIDENCE';\n\n  IF v_baseline IS NULL THEN\n    v_baseline:=public.lf_profile_execution_research_baseline_v1(\n      p_execution_id,\n      NULL,\n      v_actor\n    );\n    IF coalesce(v_baseline->>'outcome','') NOT IN (\n         'STEP_RECORDED',\n         'STEP_ALREADY_RECORDED'\n       )\n       AND NOT EXISTS(\n         SELECT 1\n         FROM public.lf_operation_execution_steps\n         WHERE execution_id=p_execution_id\n           AND step_id='research_baseline_freeze'\n           AND status='STEP_PASS_WITH_EVIDENCE'\n       ) THEN\n      RETURN jsonb_build_object(\n        'status','BLOCKED',\n        'blocking_code','BLOCK_PROFILE_NATIVE_BRIDGE_BASELINE_NOT_READY',\n        'baseline_result',v_baseline\n      );\n    END IF;\n\n    SELECT evidence_payload INTO v_baseline\n    FROM public.lf_operation_execution_steps\n    WHERE execution_id=p_execution_id\n      AND step_id='research_baseline_freeze'\n      AND status='STEP_PASS_WITH_EVIDENCE';\n  END IF;\n\n  SELECT count(*) INTO v_clean\n  FROM public.lf_operation_execution_steps\n  WHERE execution_id=p_execution_id\n    AND status='STEP_PASS_WITH_EVIDENCE';\n\n  IF v_clean<>7 THEN\n    RETURN jsonb_build_object(\n      'status','BLOCKED',\n      'blocking_code','BLOCK_PROFILE_NATIVE_BRIDGE_PRE_MODEL_STEP_COUNT',\n      'clean_step_count',v_clean,\n      'expected_clean_step_count',7\n    );\n  END IF;\n\n  v_policy_selection:=public.lf_profile_policy_selection_prepare_v1(p_execution_id);\n\n  IF v_policy_selection->>'status'<>'READY' THEN\n    RETURN jsonb_build_object(\n      'status','BLOCKED',\n      'blocking_code',coalesce(v_policy_selection->>'blocking_code','BLOCK_PROFILE_POLICY_SELECTION_PREPARE_FAILED'),\n      'policy_selection',v_policy_selection\n    );\n  END IF;\n\n  RETURN jsonb_build_object(\n    'status','NATIVE_MODEL_INPUT_READY',\n    'execution_id',p_execution_id,\n    'operation_code','EJECUCION_PERFIL_LF',\n    'profile_code',e.target_code,\n    'profile_slug',v_slug,\n    'profile_source_ref',v_source_ref,\n    'profile_source_digest',p_source_digest,\n    'literal_request',v_handoff->>'literal_request',\n    'input_governance',v_input->'input_governance',\n    'late_skill_findings',v_late->'findings',\n    'late_skill_execution_receipts',v_late->'receipts',\n    'reviewed_execution_evidence',private.lf_profile_reviewed_execution_evidence_v1(p_execution_id,v_input),\n    'ig_open_work',public.lf_profile_ig_open_work_v1(p_execution_id),\n    'ig_open_work_count',jsonb_array_length(public.lf_profile_ig_open_work_v1(p_execution_id)),\n    'ig_open_work_response_contract',jsonb_build_object(\n      'required',jsonb_array_length(public.lf_profile_ig_open_work_v1(p_execution_id))>0,\n      'output_field',public.lf_profile_ig_open_work_output_field_v2(e.target_code,NULL::jsonb),\n      'coverage','EXACT_ONE_RESPONSE_PER_FAMILY',\n      'allowed_statuses',jsonb_build_array(\n        'RESUELTA','NO_CORRESPONDE','DEPENDENCIA','DECISIÓN_REQUERIDA'\n      ),\n      'resolved_requires_evidence',true,\n      'dependency_or_decision_requires_next_action',true\n    ),\n    'context_receipt_ref',v_context->>'context_receipt_ref',\n    'context_receipt_digest',v_context->>'context_receipt_digest',\n    'context_capsule',v_context->'context_capsule',\n    'research_baseline',v_baseline,\n    'policy_resolution_mode','DETERMINISTIC_SHORTLIST_THEN_SEMANTIC',\n    'policy_selection_request',v_policy_selection,\n    'repair_execution_authority',\n      e.manifest->'repair_execution_authority',\n    'execution_write_mode',\n      case\n        when coalesce((e.manifest->>'governed_repair_write')::boolean,false)\n          then 'GOVERNED_REPAIR_WRITE'\n        else 'READ_ONLY'\n      end,\n    'clean_step_count',v_clean,\n    'next_step','execute_profile',\n    'next_action',CASE WHEN EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(v_late->'findings','[]'::jsonb)) x WHERE x->>'finding_code'='SKILL_NATIVE_SPEC_REQUIRED') THEN 'PREPARE_AND_INVOKE_SELECTED_NATIVE_SKILL_SPEC_BEFORE_PROFILE_OUTPUT' WHEN e.manifest->>'executor_mode'='CLAUDE_NATIVE' THEN 'EXECUTE_PROFILE_IN_CURRENT_CLAUDE_NATIVE_CONTEXT' ELSE 'EXECUTE_PROFILE_IN_CURRENT_GPT_NATIVE_CONTEXT' END,\n    'semantic_judge_after_output','CURRENT_CONTEXT_REVIEW',\n    'router_reentry_required',false\n  );\nEND\n$function$\n",
+      "sha256": "8be77e8ec4f7e5655c47af166a118d04989c8ecec69441f5567ef03f1b0c60c0"
+    },
+    {
+      "proname": "lf_profile_skill_reconcile_late_v1",
+      "args": "p_execution_id text",
+      "def": "CREATE OR REPLACE FUNCTION public.lf_profile_skill_reconcile_late_v1(p_execution_id text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public', 'extensions'\nAS $function$\nDECLARE\n e public.lf_operation_execution%ROWTYPE;\n v_step jsonb;\n v_plan jsonb;\n v_skill jsonb;\n v_input jsonb;\n v_route jsonb;\n v_out jsonb;\n v_ticket jsonb;\n v_previous public.lf_profile_skill_late_receipt_v1%ROWTYPE;\n v_findings jsonb:='[]'::jsonb;\n v_receipts jsonb:='[]'::jsonb;\n v_finding jsonb;\n v_skill_code text;\n v_selection_digest text;\n v_terminal_status text;\n v_cause text:='Semantic skill selected for an existing Step40 PASS but not consumed by that Step40; preserve historical evidence';\nBEGIN\n IF current_setting('request.jwt.claim.role',true)<>'service_role'\n    AND session_user NOT IN ('postgres','service_role') THEN\n   RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_LATE_CALLER_NOT_AUTHORIZED');\n END IF;\n SELECT * INTO e FROM public.lf_operation_execution\n WHERE execution_id=p_execution_id FOR UPDATE;\n IF NOT FOUND OR e.operation_code<>'EJECUCION_PERFIL_LF'\n    OR e.target_type<>'PERFIL' OR e.status<>'IN_PROGRESS' THEN\n   RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_LATE_PARENT_RUN_INVALID');\n END IF;\n SELECT evidence_payload INTO v_step\n FROM public.lf_operation_execution_steps\n WHERE execution_id=p_execution_id AND step_id='input_validate'\n   AND status='STEP_PASS_WITH_EVIDENCE';\n IF v_step IS NULL OR (e.manifest->'skill_selection_decision' IS NULL AND NOT jsonb_path_exists(v_step,\n    '$.skill_execution_receipts[*] ? (@.status == \"DEFERRED_NATIVE_SPEC_REQUIRED\")')) THEN\n   RETURN jsonb_build_object('status','READY','findings',v_findings,'receipts',v_receipts);\n END IF;\n IF jsonb_typeof(v_step->'skill_execution_receipts')<>'array' THEN\n   RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_LATE_STEP40_RECEIPTS_NOT_ARRAY');\n END IF;\n IF EXISTS(SELECT 1 FROM public.lf_operation_execution_steps\n           WHERE execution_id=p_execution_id AND step_id='execute_profile'\n             AND status='STEP_PASS_WITH_EVIDENCE') THEN\n   RETURN jsonb_build_object('status','READY','findings',jsonb_build_array(\n     jsonb_build_object('finding_code','SKILL_SELECTION_LATE_AFTER_STEP50',\n       'cause','Step50 already exists; late invocation forbidden',\n       'continuation_allowed',true,'production_authorized',false)),\n     'receipts',v_receipts);\n END IF;\n v_plan:=public.lf_profile_execution_plan_for_run_v1(p_execution_id,NULL::jsonb);\n IF v_plan->>'status' IS DISTINCT FROM 'READY' OR jsonb_typeof(v_plan->'skills') IS DISTINCT FROM 'array' THEN\n   RETURN private.lf_profile_skill_route_v1(p_execution_id,'context_admission',p_execution_id,'SKILL_POLICY_SELECTION',\n     CASE WHEN v_plan->>'status' IN ('BUSINESS_DECISION_REQUIRED','HUMAN_DECISION_REQUIRED') THEN v_plan\n       ELSE jsonb_build_object('status','BLOCKED','blocking_code',coalesce(v_plan->>'blocking_code','SKILL_POLICY_NOT_READY')) END);\n END IF;\n v_selection_digest:=encode(extensions.digest(\n   convert_to((e.manifest->'skill_selection_decision')::text,'UTF8'),'sha256'),'hex');\n FOR v_skill IN SELECT value FROM jsonb_array_elements(v_plan->'skills') LOOP\n   v_skill_code:=v_skill->>'skill_code';\n   IF v_skill->>'effect'<>'READ_ONLY' THEN CONTINUE; END IF;\n   v_finding:=public.lf_profile_native_spec_contract_v1(e.target_code,v_skill_code,e.manifest#>>'{router_profile_handoff,channel}');\n   IF v_finding IS NOT NULL THEN\n     SELECT coalesce(jsonb_agg(jsonb_build_object('skill_code',i.skill_code,'status',i.status,'skill_run_id',i.skill_run_id,'receipt_ref',i.evidence_ref,'effect_authorized',false,'result',i.output) ORDER BY i.created_at),'[]'::jsonb) INTO v_out\n     FROM public.lf_skill_invocation_v1 i JOIN public.lf_profile_skill_selection_receipt_v1 s USING(skill_run_id)\n     WHERE i.parent_execution_id=p_execution_id AND s.parent_execution_id=p_execution_id AND i.skill_code=v_skill_code AND s.skill_code=v_skill_code AND i.status='COMPLETED'\n       AND s.selection_sha256=encode(extensions.digest(convert_to(s.selection_evidence::text,'UTF8'),'sha256'),'hex')\n       AND coalesce(s.selection_evidence#>>'{selection_evidence,descriptor_revision}',CASE WHEN s.selection_evidence->>'selection_mode'='DETERMINISTIC_INPUT_UNIQUE'\n         THEN s.selection_evidence#>>'{selection_evidence,source_revision}' END)=v_finding->>'descriptor_revision';\n     IF jsonb_array_length(v_out)>0 THEN v_receipts:=v_receipts||v_out;\n     ELSE v_findings:=v_findings||jsonb_build_array(jsonb_build_object('finding_code','SKILL_NATIVE_SPEC_REQUIRED','skill_code',v_skill_code,'native_spec_contract',v_finding,'historical_step_overwritten',false,'continuation_allowed',true,'production_authorized',false,'remediation_action','PREPARE_AND_INVOKE_SELECTED_NATIVE_SKILL_SPEC_BEFORE_PROFILE_OUTPUT','last_blocking_code',(SELECT i.blocking_code FROM public.lf_skill_invocation_v1 i WHERE i.parent_execution_id=p_execution_id AND i.skill_code=v_skill_code AND i.status='BLOCKED' ORDER BY i.created_at DESC LIMIT 1))); END IF;\n     CONTINUE;\n   END IF;\n   IF e.manifest->'skill_selection_decision' IS NULL THEN CONTINUE; END IF;\n   IF EXISTS(SELECT 1 FROM jsonb_array_elements(v_step->'skill_execution_receipts') x\n             WHERE x->>'skill_code'=v_skill_code) THEN CONTINUE; END IF;\n   v_finding:=jsonb_build_object(\n      'finding_code','SKILL_SELECTION_LATE',\n      'skill_code',v_skill_code,'cause',v_cause,\n      'historical_step_overwritten',false,'continuation_allowed',true,\n      'production_authorized',false,\n      'remediation_action','INVOKE_VIA_LF_PROFILE_SKILL_INVOKE_SELECTED_V1_BEFORE_STEP50');\n   v_findings:=v_findings||jsonb_build_array(v_finding);\n   SELECT * INTO v_previous FROM public.lf_profile_skill_late_receipt_v1\n   WHERE parent_execution_id=p_execution_id AND skill_code=v_skill_code\n     AND receipt_kind='TERMINAL';\n   IF FOUND THEN\n     IF v_previous.selection_sha256<>v_selection_digest THEN\n       RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_LATE_RECEIPT_REPLAY_MISMATCH');\n     END IF;\n     v_receipts:=v_receipts||jsonb_build_array(jsonb_build_object(\n       'skill_code',v_skill_code,'status',v_previous.invocation_status,\n       'receipt_ref','supabase://public.lf_profile_skill_late_receipt_v1/'\n         ||p_execution_id||'/'||v_skill_code||'/TERMINAL',\n       'result',v_previous.invocation_result,'replay',true));\n     CONTINUE;\n   END IF;\n   v_input:=jsonb_build_object('execution_id',p_execution_id,\n      'request_text',e.manifest#>>'{router_profile_handoff,literal_request}',\n      'profile_code',e.target_code,'scope',v_step->'resolved_scope',\n      'consumer','CONTEXT_PACK',\n      'pantalla_codigo',v_step#>>'{resolved_scope,resolved_screen_code}');\n   BEGIN\n     v_out:=public.lf_profile_skill_invoke_selected_v1(\n       p_execution_id,e.manifest#>>'{router_profile_handoff,channel}',\n       v_skill_code,v_input,e.manifest->'skill_selection_decision');\n   EXCEPTION WHEN serialization_failure OR deadlock_detected THEN RAISE; WHEN OTHERS THEN\n     v_out:=jsonb_build_object('status','SKILL_FAILED_AS_FINDING',\n       'blocking_code',SQLSTATE,'error_message',left(SQLERRM,500),\n       'continuation_allowed',true);\n   END;\n   IF v_out->>'status'='RUNTIME_REQUIRED' THEN\n     BEGIN\n       v_ticket:=public.lf_profile_skill_runtime_ticket_issue_v1(\n           p_execution_id,v_skill_code,v_input);\n     EXCEPTION WHEN OTHERS THEN\n       v_ticket:=jsonb_build_object('status','BLOCKED','code',SQLSTATE,\n         'error_message',left(SQLERRM,500));\n     END;\n     IF v_ticket->>'status'='AUTHORIZED' THEN\n       INSERT INTO public.lf_profile_skill_late_receipt_v1(\n          parent_execution_id,skill_code,receipt_kind,cause,selection_sha256,\n          selection_receipt,invocation_status,invocation_result)\n       VALUES (p_execution_id,v_skill_code,'DISPATCH',v_cause,v_selection_digest,\n          v_plan->'selection_receipt','RUNTIME_REQUIRED',v_out)\n       ON CONFLICT(parent_execution_id,skill_code,receipt_kind) DO NOTHING;\n       RETURN jsonb_build_object('status','SKILL_RUNTIME_REQUIRED',\n         'execution_id',p_execution_id,'skill_code',v_skill_code,\n         'late_skill_findings',v_findings,'late_skill_execution_receipts',v_receipts,\n         'input_governance_runtime_request',jsonb_build_object(\n           'transport','DIRECT_EDGE_INVOCATION',\n           'runtime_orchestrator','SUPABASE_EDGE_FUNCTION:lf-profiles-governance-caller-v1',\n           'runtime_slug',v_ticket->>'runtime_slug',\n           'request_headers',jsonb_build_object('X-LF-Profile-Runtime-Ticket',v_ticket->>'ticket'),\n           'request_body',jsonb_build_object('action','profile_skill_runtime_v1',\n             'execution_id',p_execution_id,'skill_code',v_skill_code),\n           'ticket_expires_at',v_ticket->'expires_at',\n           'terminal_statuses',jsonb_build_array('READY','BLOCKED','HUMAN_DECISION_REQUIRED','FAILED'),\n           'continuation_statuses',jsonb_build_array('VALIDATOR_RESUME_REQUIRED'),\n           'queue_required',false,'polling_required',false),\n         'next_action','INVOKE_SELECTED_SKILL_RUNTIME_AND_RETRY_SAME_BRIDGE',\n         'router_reentry_required',false);\n     END IF;\n     v_out:=jsonb_build_object('status','SKILL_FAILED_AS_FINDING',\n       'blocking_code',coalesce(v_ticket->>'code','SKILL_RUNTIME_TICKET_NOT_AUTHORIZED'),\n       'attempt_count',v_ticket->'attempt_count','continuation_allowed',true,\n       'remediation_action','REVIEW_RUNTIME_TICKET_AND_RETRY_GOVERNED');\n   END IF;\n   v_route:=private.lf_profile_skill_route_v1(p_execution_id,'context_admission',p_execution_id,v_skill_code,v_out);\n   IF v_route IS NOT NULL THEN RETURN v_route; END IF;\n   v_terminal_status:=CASE WHEN v_out->>'status' IN ('COMPLETED','READY','PASS','SKIPPED')\n        THEN v_out->>'status' ELSE 'OBSERVATION' END;\n   INSERT INTO public.lf_profile_skill_late_receipt_v1(\n      parent_execution_id,skill_code,receipt_kind,cause,selection_sha256,\n      selection_receipt,invocation_status,invocation_result)\n   VALUES(p_execution_id,v_skill_code,'TERMINAL',v_cause,v_selection_digest,\n      v_plan->'selection_receipt',v_terminal_status,v_out)\n   ON CONFLICT(parent_execution_id,skill_code,receipt_kind) DO NOTHING;\n   SELECT * INTO v_previous FROM public.lf_profile_skill_late_receipt_v1\n   WHERE parent_execution_id=p_execution_id AND skill_code=v_skill_code\n      AND receipt_kind='TERMINAL';\n   IF v_previous.selection_sha256<>v_selection_digest\n      OR v_previous.invocation_result IS DISTINCT FROM v_out THEN\n     RETURN jsonb_build_object('status','BLOCKED','blocking_code','SKILL_LATE_TERMINAL_READBACK_MISMATCH');\n   END IF;\n   IF v_terminal_status='COMPLETED' AND NOT EXISTS (\n       SELECT 1 FROM public.lf_skill_invocation_v1 i\n       JOIN public.lf_profile_skill_selection_receipt_v1 s USING(skill_run_id)\n       WHERE i.parent_execution_id=p_execution_id AND s.parent_execution_id=p_execution_id\n         AND i.skill_code=v_skill_code AND s.skill_code=v_skill_code\n         AND i.skill_run_id=v_out->>'skill_run_id' AND i.status='COMPLETED') THEN\n     RETURN jsonb_build_object('status','BLOCKED',\n       'blocking_code','SKILL_LATE_CANONICAL_INVOCATION_RECEIPT_MISSING');\n   END IF;\n   v_receipts:=v_receipts||jsonb_build_array(jsonb_build_object(\n     'skill_code',v_skill_code,'status',v_terminal_status,\n     'receipt_ref','supabase://public.lf_profile_skill_late_receipt_v1/'\n       ||p_execution_id||'/'||v_skill_code||'/TERMINAL',\n     'result',v_out,'replay',false));\n END LOOP;\n RETURN jsonb_build_object('status','READY','findings',v_findings,'receipts',v_receipts,\n   'historical_step_overwritten',false);\nEND\n$function$\n",
+      "sha256": "de3a5e8e3a1eb18b7dbe25fa7d5d575bb70a95b22eaeed049664ea947a58b2b9"
+    }
+  ],
+  "source": "Live read-only catalog/function definitions, 2026-12-27; fixture only, not production receipts",
+  "incremental_defs": [
+    {
+      "proname": "lf_sha256_jsonb_v1",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_sha256_jsonb_v1(p jsonb)\n RETURNS text\n LANGUAGE sql\n IMMUTABLE\n SET search_path TO 'pg_catalog'\nAS $function$ SELECT encode(sha256(convert_to(p::text,'UTF8')),'hex') $function$\n",
+      "sha256": "4bc332fb3b2805d906d80d130cbb7b3b0007edb19d8dc15214fd5260bb830918"
+    },
+    {
+      "proname": "lf_skill_component_material_v1",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_skill_component_material_v1(p_code text)\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\n SELECT CASE WHEN count(*)=1 THEN jsonb_agg(jsonb_build_object(\n 'contract',jsonb_build_object('schema','LF_SKILL_COMPONENT_CONTRACT_V1','interface_major',1,\n 'component_code',p_code,'required_operation',c.required_operation,'effect',c.effect,\n 'input_required',to_jsonb(c.input_required),'child_caller',c.child_caller,\n 'descriptor',r.descriptor,'source_kind',r.source_kind,\n 'consumers',jsonb_build_array(jsonb_build_object('consumer_ref',c.required_operation))),\n 'implementation',jsonb_build_object('component_code',p_code,'handler_fn',c.handler_fn,\n 'opener_fn',c.opener_fn,'runtime_slug',c.runtime_slug,'source_ref',r.source_ref,\n 'source_revision',r.source_revision)))->0 END\n FROM public.lf_skill_catalog_v1 c JOIN public.lf_skill_selection_registry_v1 r USING(skill_code)\n WHERE c.skill_code=p_code AND r.descriptor_status='CURRENT'\n$function$\n",
+      "sha256": "b167efd8a6970115e5f55849d09ad46e409d8ea94a52dd1f2bab2c3011d5297c"
+    },
+    {
+      "proname": "lf_skill_component_contract_v1",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_skill_component_contract_v1(p_code text)\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'private'\nAS $function$\n SELECT private.lf_skill_component_material_v1(p_code)->'contract'\n$function$\n",
+      "sha256": "5243573c81d0f7e831364e7b33fb14a35279003993f93c39445013cd622f3a36"
+    },
+    {
+      "proname": "lf_component_compatibility_v1",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_component_compatibility_v1(p_type text, p_code text, p_revision text)\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'private'\nAS $function$\n  WITH material AS (\n    SELECT r.contract AS expected, private.lf_component_contract_v1(p_type, p_code) AS live\n      FROM private.lf_component_revisions_v1 r\n     WHERE r.component_type=p_type AND r.component_code=p_code AND r.revision_sha256=p_revision\n  ), consumers AS (\n    SELECT jsonb_array_elements(coalesce(expected->'consumers','[]')) AS item, true AS historical FROM material\n    UNION ALL\n    SELECT jsonb_array_elements(coalesce(live->'consumers','[]')), false FROM material\n  ), affected AS (\n    SELECT item->>'consumer_ref' AS consumer_ref\n      FROM consumers CROSS JOIN material\n     GROUP BY item->>'consumer_ref', expected - 'consumers', live - 'consumers'\n    HAVING (expected - 'consumers') IS DISTINCT FROM (live - 'consumers')\n        OR jsonb_agg(item ORDER BY item) FILTER (WHERE historical)\n           IS DISTINCT FROM jsonb_agg(item ORDER BY item) FILTER (WHERE NOT historical)\n  )\n  SELECT jsonb_build_object('compatible', expected=live AND live IS NOT NULL,\n    'component_type', p_type, 'component_code', p_code,\n    'affected_consumers', coalesce((SELECT jsonb_agg(consumer_ref ORDER BY consumer_ref) FROM affected), '[]'::jsonb))\n    FROM material;\n$function$\n",
+      "sha256": "d4792498f171be730fca019a7421859a0b397538e9de3d8610c8397d2047b013"
+    },
+    {
+      "proname": "lf_d07_ekb_recipe_v1",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_d07_ekb_recipe_v1(codes0 jsonb, family0 text, from_sha text)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE ekb0 jsonb; hit jsonb; plan0 jsonb;\nBEGIN\n    SELECT coalesce(jsonb_agg(jsonb_build_object('code',k.codigo,'source_ref',k.source_ref,\n       'basis',CASE WHEN (codes0 ? k.codigo) OR (codes0 ? replace(k.codigo,'-','_')) OR (codes0 ? k.patron) THEN 'CODE_OR_PATTERN' ELSE 'FAMILY' END,\n       'knowledge_sha256',private.lf_sha256_jsonb_v1(jsonb_build_object('code',k.codigo,'pattern',k.patron,'family',k.root_cause_family,\n         'cause',k.causa_raiz,'prevention',k.prevencion,'validation',k.validacion,'source_ref',k.source_ref)),\n       'applicability','REQUIRES_CURRENT_JUDGMENT') ||\n       CASE WHEN ((codes0 ? k.codigo) OR (codes0 ? replace(k.codigo,'-','_')) OR (codes0 ? k.patron))\n          AND nullif(btrim(k.prevencion),'') IS NOT NULL AND nullif(btrim(k.validacion),'') IS NOT NULL\n         THEN jsonb_build_object('pattern',k.patron,'prevention',k.prevencion,'validation',k.validacion)\n         ELSE '{}'::jsonb END ORDER BY k.codigo),'[]'::jsonb) INTO ekb0\n     FROM public.lf_error_knowledge k WHERE upper(k.estado) IN ('ACTIVE','ACTIVO','OPEN','ABIERTO')\n      AND nullif(btrim(k.source_ref),'') IS NOT NULL AND ((codes0 ? k.codigo) OR (codes0 ? replace(k.codigo,'-','_'))\n      OR (codes0 ? k.patron) OR k.root_cause_family=family0);\n\n SELECT x INTO hit FROM jsonb_array_elements(ekb0) x WHERE x ? 'prevention'\n AND (SELECT count(*) FROM jsonb_array_elements(ekb0) y WHERE y->>'basis'='CODE_OR_PATTERN')=1;\n IF hit IS NOT NULL AND from_sha IS NOT NULL THEN\n   plan0:=jsonb_build_object('code',hit->>'code','knowledge_sha256',hit->>'knowledge_sha256',\n     'from_sha',from_sha,'prevention',hit->>'prevention','validation',hit->>'validation',\n     'instruction',format('EKB [%s] · %s Verificar según la evidencia vigente del caso: %s',\n                           hit->>'code',hit->>'prevention',hit->>'validation'));\n   plan0:=plan0||jsonb_build_object('delta_ref','sha256:'||private.lf_sha256_jsonb_v1(plan0));\n END IF;\n RETURN jsonb_build_object('status',CASE WHEN jsonb_array_length(ekb0)>0 THEN 'MATCHES' ELSE 'NO_MATCH' END,\n   'results',ekb0,'effect_authority',false)||\n   CASE WHEN plan0 IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('repair',plan0) END;\nEND $function$\n",
+      "sha256": "248f386f60f2204119e5d5a9eb8a1f34550142ff2d866b566c49fb4ef125b0b2"
+    },
+    {
+      "proname": "lf_d07_recorded_step_append_v1",
+      "def": "CREATE OR REPLACE FUNCTION private.lf_d07_recorded_step_append_v1(p_source private.lf_execution_transition_receipts_v1, p_order jsonb)\n RETURNS jsonb\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE m jsonb; h text; before0 text; ekb0 jsonb; recipe0 jsonb;\nBEGIN\n -- Bind the actual recorded payload before sealing. A direct claim may\n -- dispatch the original local order without re-reading the OFFERED row.\n IF p_order->>'state' IN ('OFFERED','DISPATCHED') THEN\n   -- An offer can outlive the recipe. Rebuild from the base action at claim.\n   IF p_order#>>'{ekb,base_action}' IS NOT NULL THEN\n     p_order:=(p_order - 'ekb')||jsonb_build_object('action',p_order#>>'{ekb,base_action}');\n   END IF;\n   SELECT private.lf_sha256_jsonb_v1(s.evidence_payload) INTO before0\n   FROM public.lf_operation_execution_steps s\n   WHERE s.execution_id=p_source.execution_id AND s.step_id=p_source.step_id;\n   ekb0:=private.lf_d07_ekb_recipe_v1(jsonb_build_array(p_order->>'recorded_error'),NULL,before0);\n   recipe0:=ekb0->'repair';\n   IF recipe0 IS NOT NULL THEN\n     p_order:=p_order||jsonb_build_object('ekb',ekb0||jsonb_build_object('base_action',p_order->>'action'),'action',\n       concat(p_order->>'action',' ',recipe0->>'instruction'));\n   END IF;\n ELSIF p_order->>'state'='STEP_REVALIDATED' AND p_order#>>'{ekb,repair,from_sha}'<>p_order->>'revalidated_evidence_sha256' THEN\n   recipe0:=p_order#>'{ekb,repair}';\n   p_order:=p_order||jsonb_build_object('ekb_used',recipe0||jsonb_build_object(\n     'to_sha',p_order->>'revalidated_evidence_sha256',\n     'observed_delta_ref',concat(recipe0->>'from_sha','...',p_order->>'revalidated_evidence_sha256')));\n END IF;\n m:=p_source.decision_material||jsonb_build_object('d07_step_recovery',p_order);\n h:=private.lf_sha256_jsonb_v1(m);\n INSERT INTO private.lf_execution_transition_receipts_v1(execution_id,step_id,stage,event,decision,codes,stage_context_state,\n stage_context_sha256,structural_receipt_sha256,normative_status,normative_reason,normative_calculation_digest,occurrence,receipt_sha256,decision_material)\n VALUES(p_source.execution_id,p_source.step_id,p_source.stage,p_source.event,p_source.decision,p_source.codes,p_source.stage_context_state,\n p_source.stage_context_sha256,p_source.structural_receipt_sha256,p_source.normative_status,p_source.normative_reason,\n p_source.normative_calculation_digest,p_source.occurrence,h,m);\n RETURN jsonb_build_object('receipt_sha256',h,'order',p_order);\nEND $function$\n",
+      "sha256": "8a66a0183a3931f0545b75196154c7cf0fcf32a50234bd8cd92e7eff69f6e419"
+    }
+  ]
+}

@@ -3387,13 +3387,14 @@ def run_creator_flexible_r06(changed=None):
 # R08 uses exact Núcleo inheritance functions with isolated capability rows.
 def run_creator_flexible_r09(changed):
     migrations = [p for p in changed if re.fullmatch(r"supabase/migrations/\d{14}_lf_creator_flexible_r09_v1\.sql", p)]
-    if not migrations:
+    reference_test = {"supabase/tests/lf_r09_capability_reference_pg17.mjs", "supabase/tests/fixtures/lf_r09_capability_reference_v1.json", "supabase/tests/lf_creator_flexible_r09_pg17.mjs"}.intersection(changed)
+    if not migrations and not reference_test:
         return
     sources = list(MIG.glob("*_lf_creator_flexible_r09_v1.sql"))
     common = runpy.run_path(str(ROOT / "sandbox/lf_contract_gate_test/transversal_assets/validation_report/validation_report.py"))
     expected = ("first_observation", "reselection_idempotent", "retired_history", "metrics_and_all_failures", "bridge_regression")
     report = common["ValidationReport"](("source", "carrier", *expected, "bridge_marker"), name="creator-flexible-r09")
-    unique = len(migrations) == 1 and len(sources) == 1 and sources[0] == ROOT / migrations[0]
+    unique = len(sources) == 1 and (not migrations or (len(migrations) == 1 and sources[0] == ROOT / migrations[0]))
     report.check("source", unique, "R09_SOURCE_NOT_UNIQUE", {"action": "Resolve the single exact R09 migration"})
     if unique:
         with tempfile.TemporaryDirectory(prefix="lf-r09-receipts-pg17-") as tmp:
@@ -3412,6 +3413,14 @@ def run_creator_flexible_r09(changed):
         for domain in ("carrier", *expected, "bridge_marker"):
             report.check(domain, False, "R09_SOURCE_UNAVAILABLE", {"action": "Restore the exact migration and rerun"})
     report.raise_if_failed()
+    if reference_test:
+        if sum(line.startswith("R09_REFERENCE_CANDIDATE_PASS ") for line in lines) != 1 or lines.count("R09_REFERENCE_ROLLBACK_PASS") != 1 or lines.count("R09_REFERENCE_BASELINE_BLOCK PASS two profiles, exact policy gate") != 1:
+            raise RuntimeError("R09_REFERENCE_EVIDENCE_MISSING")
+        incremental = common["ValidationReport"](("A_B", "C"), name="r09-incremental-homologation")
+        for domain, marker in (("A_B", "R09_INCREMENTAL_A_B_PASS "), ("C", "R09_INCREMENTAL_C_PASS ")):
+            incremental.check(domain, sum(line.startswith(marker) for line in lines) == 1,
+                              "R09_INCREMENTAL_EVIDENCE_MISSING", {"action": "Run the exact ordered cases and verify the receipt marker"})
+        incremental.raise_if_failed()
     print("R09_CREATOR_FLEXIBLE_PG17_PASS 5/5 fixture_only=true", flush=True)
 
 
