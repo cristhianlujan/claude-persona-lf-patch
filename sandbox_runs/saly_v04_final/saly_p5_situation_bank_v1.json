@@ -13,7 +13,15 @@
         "kind": "MOMENTO",
         "vista": "foto",
         "modo": "juicio",
-        "expected": "Humor situacional visible sin titular. Busca identificación y sonrisa con un giro específico del imprevisto. Tono cercano, ingenioso y espontáneo. Evita burlas y no trivialices la dificultad económica."
+        "expected": "Humor cotidiano sutil e ingenioso: una incongruencia propia del imprevisto, captada de un vistazo sin titular. Busca complicidad y sonrisa, evita burlas y trivialización."
+      },
+      {
+        "id": "naturalidad",
+        "moment": "POSICIONAMIENTO",
+        "kind": "MOMENTO",
+        "vista": "foto",
+        "modo": "juicio",
+        "expected": "Naturalidad y baja intensidad: gesto, expresión y utilería plausibles en esa situación; el giro nace de lo que sucede. Evita gesticulación teatral, poses de caricatura y actuación forzada."
       }
     ]
   },

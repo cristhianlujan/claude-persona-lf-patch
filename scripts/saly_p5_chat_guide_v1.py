@@ -259,7 +259,7 @@ exec(programa)
 
 Llama a `fuentes(guias, pedido, plano)` para consultar referencias. Usa pedido literal, plano, roles rol/nombre, claves de identidad y referencias guía/línea desde 1. Cubre cada obligación con criterios de origen trazable. El juez existente de la etapa 11 coteja el inventario con las fuentes y rechaza omisiones, exclusiones injustificadas y referencias ajenas. Una recomendación de uso opcional nunca exime una regla de identidad.
 
-Coteja campaign y situation_id con el brief. Por cada campaña/ activa de fuentes exige criterio exclusivo con esperado, vista y modo originales. Vincula cada Contraste obligatorio por guía/línea, vista y modo. Separa vistas (foto, texto, pieza, soporte). Usa literal para transcripción exacta y juicio para interpretación o medidas justificadas. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left/right/center), espacio interlineal y tratamiento FILLED/OUTLINE del botón. Archivos vincula peso numérico a ruta TTF acreditada por huella. Sin combinación vuelve al plano sin sustituir familia.
+Coteja campaign y situation_id con el brief. Por cada campaña/ activa exige criterio exclusivo con esperado, vista y modo originales; revisa por separado el recurso y su intensidad si la fuente los separa. Vincula cada Contraste obligatorio por guía/línea, vista y modo. Separa vistas (foto, texto, pieza, soporte). Usa literal para transcripción exacta y juicio para interpretación o medidas justificadas. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos)`. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left/right/center), espacio interlineal y tratamiento FILLED/OUTLINE del botón. Archivos vincula peso numérico a ruta TTF acreditada por huella. Sin combinación vuelve al plano sin sustituir familia.
 
 ## Prompt de imagen
 
@@ -318,7 +318,7 @@ Por criterio registra ID, origen y etapa, requisito, aplicabilidad razonada, res
             for k, v in p["COPY"]["slots"].items())]),
         _stage(4, "Revisión de lenguaje", seen["LANGUAGE_REVIEW"]),
         _stage(5, "Estrategia", seen["STRATEGY"]),
-        "Separa conflicto, intención, tono y recurso. Define prueba y refutación. Una solución genérica no acredita el conflicto. Exige humor si lo establece la fuente o la idea elegida.",
+        "Separa conflicto, tono, intensidad y recurso. Define prueba y refutación. Hereda la exigencia e intensidad de cada campaña. No impongas un grado universal.",
         campaign_text(p["SITUATION"]["situation_bank"], snapshot),
         "Sigue con la parte 2: `" + FOLDER + FILES[1] + "`."]) + "\n"
     two = notice + "\n\n".join([
@@ -340,7 +340,7 @@ En cada etapa 6–9 amplía el mismo registro. Traduce la idea elegida en gestos
             "entre titular, apoyo, botón y condición, y cuánto del foco queda tapado. Registra las opciones."]),
         _stage(9, "Plano", seen["ART_BLUEPRINT"]),
         "**Contraste obligatorio [foto/juicio]** Exige un criterio de foto aislada. El gesto distingue el conflicto del desenlace y responde al titular. Si cabe igual lectura cotidiana sin problema, vuelve a explorar.",
-        "Conserva campaña y situación. Traduce cada obligación heredada a una señal comprobable en su vista. El titular no suple un gesto ausente.",
+        "Conserva campaña y situación. Contrasta cada territorio con el grado expresivo y recurso de la fuente. El titular no suple un gesto ausente.",
         "Sigue con la parte 3: `" + FOLDER + FILES[2] + "`."]) + "\n"
     three = notice + "\n\n".join([
         "# Guía P5 para ChatGPT, parte 3: revisión e imagen",
