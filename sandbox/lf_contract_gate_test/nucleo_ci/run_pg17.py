@@ -1040,6 +1040,56 @@ def hydrate_p3b_transition_replay_dependencies(container):
     print("D06_P3B_PREDECESSOR_REPLAY exact_source=true fixture_only=true", flush=True)
 
 
+def qualify_preventive_cutover(container, source):
+    """Verify exact migration, fail-closed cutover, ACL and source readback on PG17."""
+    db = "lf_dispatch_cutover_" + uuid.uuid4().hex
+    common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+    report = common["ValidationReport"](("exact_source", "active_guard", "drift_guard", "cutover", "acl"), name="preventive-cutover")
+    migration, = MIG.glob("*_lf_harness_preventive_dispatch_continuity_v1.sql")
+    sql = migration.read_text(encoding="utf-8")
+    candidate = source.split("-- CANDIDATE\n",1)[1].split("\nSELECT private.lf_harness_deadline_judge_v1();",1)[0].strip()
+    material = sql.split("-- QUALIFIED_CANDIDATE_START\n",1)[1].split("\n-- QUALIFIED_CANDIDATE_END",1)[0].strip()
+    report.check("exact_source", material == candidate, "CUTOVER_SOURCE_DIFFERS", {"action":"Apply the exact qualified body."})
+    before = source.split("INSERT INTO private.lf_harness_deadline_policy_v1",1)[0]
+    funcs = ("private.lf_harness_deadline_judge_v1(integer)", "private.lf_p5_dispatch_claim_v1(text,text,text,boolean)", "public.lf_harness_dispatch_status_v1()")
+    sigs = ",".join("'" + s + "'::regprocedure" for s in funcs)
+    projection = "SELECT jsonb_object_agg(oid::regprocedure::text, jsonb_build_object('md5',md5(prosrc),'owner',proowner,'acl',proacl,'security',prosecdef,'config',proconfig)) FROM pg_proc WHERE oid IN (" + sigs + ");"
+    def q(x, check=True):
+        return psql(container,x,database=db,check=check)
+    def snapshot():
+        return json.loads(q(projection).stdout.strip())
+    psql(container,"CREATE DATABASE " + db + ";")
+    try:
+        q(before+"\nCOMMIT;")
+        baseline = snapshot()
+        q("""INSERT INTO public.lf_operation_execution(execution_id,operation_code,status,lease_owner,lease_expires_at) VALUES('cutover-live','EJECUCION_PERFIL_LF','IN_PROGRESS','owner',now()+interval '1h');
+INSERT INTO private.lf_harness_dispatch_v1(execution_id,status) VALUES('cutover-live','QUEUED');
+INSERT INTO private.lf_harness_execution_escalation_v1(execution_id,condition) VALUES('cutover-live','{"transport_recovery":{}}');""")
+        bad = q(sql,check=False)
+        report.check("active_guard", bad.returncode != 0 and all(x in bad.stderr for x in ("LIVE_LEASE","ACTIVE_DISPATCH","EXISTING_RECOVERY_MARKER")) and snapshot()==baseline,
+                     "CUTOVER_ACTIVE_GUARD_FAILED",{"action":"Stop and preserve all definitions when active work exists."})
+        q("DELETE FROM private.lf_harness_execution_escalation_v1 WHERE execution_id='cutover-live'; DELETE FROM private.lf_harness_dispatch_v1 WHERE execution_id='cutover-live'; DELETE FROM public.lf_operation_execution WHERE execution_id='cutover-live';")
+        q("CREATE OR REPLACE FUNCTION public.lf_harness_dispatch_status_v1() RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog' AS $$ SELECT '{}'::jsonb $$;")
+        drift = snapshot()
+        bad = q(sql,check=False)
+        report.check("drift_guard",bad.returncode!=0 and "DISPATCH_STATUS_SOURCE_DRIFT" in bad.stderr and snapshot()==drift,
+                     "CUTOVER_DRIFT_GUARD_FAILED",{"action":"Stop on changed predecessor without applying another function."})
+        q(before[before.rindex("CREATE OR REPLACE FUNCTION public.lf_harness_dispatch_status_v1()"):])
+        report.check("drift_guard",snapshot()==baseline,"CUTOVER_PREDECESSOR_RESTORE_FAILED",{"action":"Restore exact fixture predecessor only."})
+        applied = q(sql,check=False)
+        now = snapshot()
+        expected = [hashlib.md5(body.encode()).hexdigest() for body in re.findall(r"AS \$function\$([\s\S]*?)\$function\$",candidate)]
+        report.check("cutover",applied.returncode==0 and len(expected)==3 and sorted(x["md5"] for x in now.values())==sorted(expected),
+                     "CUTOVER_SOURCE_READBACK_FAILED",{"action":"Install and read back each exact qualified definition."})
+        report.check("acl",set(now)==set(baseline) and all({k:v for k,v in now[s].items() if k!="md5"}=={k:v for k,v in baseline[s].items() if k!="md5"} for s in baseline),
+                     "CUTOVER_ACL_CHANGED",{"action":"Keep owner, grants, security definer and search_path unchanged."})
+        print("PREVENTIVE_CUTOVER_REPORT "+json.dumps(report.result(),sort_keys=True),flush=True)
+        report.raise_if_failed()
+        print("PREVENTIVE_CUTOVER_PG17 PASS 5/5 domains exact migration",flush=True)
+    finally:
+        psql(container,"DROP DATABASE "+db+" WITH (FORCE);")
+
+
 def qualify_preventive_dispatch_races(container, source):
     """Exercise real concurrent PG17 transactions in a disposable, projected DB."""
     db = "lf_dispatch_race_" + uuid.uuid4().hex
@@ -1244,6 +1294,7 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
             print("PREVENTIVE_CONTINUITY_PG17 " + str(sum(x is True for x in rows.values())) + "/" + str(len(expected)) + " baseline=" + str(baseline), flush=True)
             report.raise_if_failed()
             qualify_preventive_dispatch_races(name, (HERE / "dispatch_continuity_preventive_pg17.sql").read_text(encoding="utf-8"))
+            qualify_preventive_cutover(name, (HERE / "dispatch_continuity_preventive_pg17.sql").read_text(encoding="utf-8"))
         if any(path.endswith("/docx_index.sql") for path in relevant):
             # DOCX: isolated views of the projected columns only. No deployed objects.
             query = (HERE / "docx_index.sql").read_text(encoding="utf-8")
