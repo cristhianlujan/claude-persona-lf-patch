@@ -335,13 +335,22 @@ DECLARE sw jsonb; it jsonb; ex record; pol record; queued_since timestamptz; que
         n int := 0; by_cause jsonb := '{}'::jsonb; out jsonb := '[]'::jsonb; now_ts timestamptz := clock_timestamp();
 BEGIN
  -- Only new, explicitly marked transport recoveries can expire here. No historical replay.
+ -- Lock the execution and original dispatch before expiry, without waiting on a
+ -- claimant holding an open transaction. The next ordinary tick revisits skipped rows.
+ WITH due AS MATERIALIZED (
+   SELECT q.dispatch_id FROM private.lf_harness_dispatch_v1 q
+   JOIN private.lf_harness_execution_escalation_v1 x USING(execution_id)
+   JOIN public.lf_operation_execution e USING(execution_id)
+   WHERE x.resolved_at IS NULL AND q.status='QUEUED' AND e.status='IN_PROGRESS'
+   AND x.condition#>>'{transport_recovery,dispatch_id}'=q.dispatch_id::text
+   AND x.condition#>>'{transport_recovery,mode}'='EXACT_PINNED_OWNER_CONTINUATION'
+   AND (x.condition#>>'{transport_recovery,deadline}')::timestamptz<=now_ts
+   AND NOT EXISTS(SELECT 1 FROM private.lf_harness_execution_deprecation_v1 dp WHERE dp.execution_id=q.execution_id)
+   ORDER BY q.dispatch_id LIMIT greatest(1,least(coalesce(p_limit,500),2000))
+   FOR UPDATE OF e,q SKIP LOCKED
+ )
  UPDATE private.lf_harness_dispatch_v1 q SET status='SUPERSEDED',closed_at=now_ts
- FROM private.lf_harness_execution_escalation_v1 x
- WHERE x.execution_id=q.execution_id AND x.resolved_at IS NULL AND q.status='QUEUED'
- AND x.condition#>>'{transport_recovery,dispatch_id}'=q.dispatch_id::text
- AND x.condition#>>'{transport_recovery,mode}'='EXACT_PINNED_OWNER_CONTINUATION'
- AND (x.condition#>>'{transport_recovery,deadline}')::timestamptz<=now_ts
- AND NOT EXISTS(SELECT 1 FROM private.lf_harness_execution_deprecation_v1 dp WHERE dp.execution_id=q.execution_id);
+ FROM due WHERE q.dispatch_id=due.dispatch_id AND q.status='QUEUED';
  sw := public.lf_harness_continuity_sweep_v1(p_limit);
  FOR it IN SELECT value FROM jsonb_array_elements(sw->'items') LOOP
   CONTINUE WHEN it->>'classification' = 'LEASE_LIVE';
