@@ -369,9 +369,10 @@ def estudio_logo(plano):
     decisions = study["decisiones"]
     need(set(decisions)==set(measured), "Falta comparación de alternativas")
     for name, decision in decisions.items():
-        need(set(decision)=={"razon","medida","valor","dimensiones"} and texto(decision["razon"])
+        need(set(decision)=={"razon","medida","valor","dimensiones","medidas","tradeoff"} and texto(decision["razon"])
              and decision["medida"] in measured[name]
-             and decision["valor"] == measured[name][decision["medida"]], "Decisión sin medida de su alternativa")
+             and decision["valor"] == measured[name][decision["medida"]]
+             and decision["medidas"]==measured[name] and texto(decision["tradeoff"]), "Decisión sin medida de su alternativa")
     safe = {o["name"]: seguridad_distribucion(o["boxes"], plano["marco"]["seguridad"]["exclusiones"]) for o in options}
     need(not any(safe[study["elegida"]].values()), "Zona excluida invadida")
     return {"elegida": study["elegida"], "actual": relaciones_logo(actual), "seguridad": safe,
@@ -406,7 +407,93 @@ def contrastes(guias, pedido, plano):
     return rules
 
 
-def congelar(guias, pedido, criterios, plano, archivos):
+def catalogo_etapas(guias):
+    """Activities and expected fields are inherited from the generated stage text."""
+    out = {}
+    for g, doc in enumerate(guias, 1):
+        active = None
+        for i, line in enumerate(doc.splitlines(), 1):
+            match = re.match(r"^## Etapa (\d+)\. (.+)$", line)
+            if match:
+                active = int(match[1])
+                need(active not in out, "Etapa duplicada")
+                out[active] = dict(titulo=match[2], campos=None, actividades={})
+            elif line.startswith("## "):
+                active = None
+            elif active is not None and line.strip():
+                if line.startswith("Salidas de etapa: "):
+                    fields = json.loads(line.split(": ", 1)[1])
+                    need(isinstance(fields,list) and fields and len(set(fields))==len(fields)
+                         and all(texto(k) for k in fields), "Contrato de salida inválido")
+                    out[active]["campos"] = fields
+                elif not line.startswith(("Sigue con la parte ", "Evidencia VIS: ", "Marco de diseño: ", "Reglas del brief: ")):
+                    out[active]["actividades"][f"{g}/{i}"] = line
+    need(out and list(out)==list(range(1,len(out)+1)) and all(x["campos"] and x["actividades"] for x in out.values()), "Etapas incompletas")
+    return out
+
+
+def validar_incidencias(items):
+    need(isinstance(items,list) and all(isinstance(x,dict) and set(x)=={"tipo","detalle"}
+         and x["tipo"] in ("DEFECTO","NO_VERIFICADO") and texto(x["detalle"]) for x in items), "Incidencias sin tipar")
+    return items
+
+
+def _etapa(guias,pedido,prev,salida,aporte_plano,filas):
+    cat = catalogo_etapas(guias)
+    etapa = len(prev)+1
+    need(etapa in cat and all(p["estado"]=="PASS" for p in prev), "Etapa previa no aprobada")
+    authority=cat[etapa]
+    need(isinstance(salida,dict) and set(salida)==set(authority["campos"]), "Salida de etapa incompleta")
+    need(isinstance(aporte_plano,dict), "Aporte de plano inválido")
+    incoming={"pedido":pedido}
+    for r in prev:
+        incoming.update({f'{r["etapa"]}/{k}':v for k,v in r["salida"].items()})
+    need(isinstance(filas,dict) and set(filas)==set(authority["actividades"]), "Actividades de etapa incompletas")
+    result={}
+    for ref,rule in authority["actividades"].items():
+        f=filas[ref]
+        need(set(f)=={"insumos","salidas","aportes","porque","observado","incidencias"} and texto(f["porque"]) and texto(f["observado"]), "Fila de etapa incompleta")
+        need(isinstance(f["insumos"],list) and f["insumos"] and set(f["insumos"])<=incoming.keys(), "Entrada no aceptada")
+        need(isinstance(f["salidas"],list) and f["salidas"] and set(f["salidas"])<=salida.keys(), "Evidencia de salida ausente")
+        need(isinstance(f["aportes"],list) and set(f["aportes"])<=aporte_plano.keys(), "Aporte no trazado")
+        incidencias=validar_incidencias(f["incidencias"])
+        # Same judge comparison; typed adverse findings cannot be overridden by a positive flag.
+        obs=dict(vista="soporte",zona=ref,observado=f["observado"],incidencias=incidencias)
+        reading=json.dumps(dict(hechos={ref:obs}),sort_keys=True,ensure_ascii=False)
+        verdict=False if any(x["tipo"]=="DEFECTO" for x in incidencias) else None if incidencias else True
+        gap="; ".join(x["detalle"] for x in incidencias) or None
+        row=comparar(reading,rule,[ref],f["porque"],verdict,gap,
+                       {ref:dict(razon=f["porque"],coincide=verdict,brecha=gap)})
+        result[ref]=dict(fuente=rule,entrada={k:incoming[k] for k in f["insumos"]},
+                         propuesta={k:salida[k] for k in f["salidas"]},aportes={k:aporte_plano[k] for k in f["aportes"]},juicio=row)
+    used=set(k for f in filas.values() for k in f["salidas"])
+    need(used==set(salida), "Campos sin evaluación")
+    need(set(k for f in filas.values() for k in f["aportes"])==set(aporte_plano), "Aporte de plano sin evaluar")
+    if prev:
+        need(any(k.startswith(str(etapa-1)+"/") for f in filas.values() for k in f["insumos"]), "No consume etapa previa")
+    payload=dict(etapa=etapa,titulo=authority["titulo"],entrada=digest(json.dumps(incoming,sort_keys=True,ensure_ascii=False).encode()),
+                 anterior=prev[-1]["huella"] if prev else None, salida=salida,aporte_plano=aporte_plano,filas=filas,resultados=result,
+                 estado="PASS" if all(x["juicio"]["estado"]=="PASS" for x in result.values()) else "BLOCK")
+    return dict(payload,huella=digest(json.dumps(payload,sort_keys=True,ensure_ascii=False).encode()))
+
+
+def validar_recorrido(guias,pedido,recorrido,plano=None):
+    need(isinstance(recorrido,list), "Recorrido ausente")
+    accepted=[]; reconstructed={}
+    for receipt in recorrido:
+        reproduced=_etapa(guias,pedido,accepted,receipt["salida"],receipt["aporte_plano"],receipt["filas"])
+        need(reproduced==receipt and receipt["estado"]=="PASS", "Etapa no aceptada o alterada")
+        accepted.append(receipt);reconstructed.update(receipt["aporte_plano"])
+    if plano is not None:
+        need(len(accepted)==len(catalogo_etapas(guias)) and reconstructed==plano, "Recorrido incompleto o plano no vinculado")
+    return accepted
+
+
+def evaluar_etapa(guias,pedido,recorrido,salida,aporte_plano,filas):
+    return _etapa(guias,pedido,validar_recorrido(guias,pedido,recorrido),salida,aporte_plano,filas)
+
+
+def congelar(guias, pedido, criterios, plano, archivos, recorrido):
     src, family, weights, rubric = fuentes(guias, pedido, plano)
     marco_diseno(guias, src, plano)
     estudio_logo(plano)
@@ -459,7 +546,9 @@ def congelar(guias, pedido, criterios, plano, archivos):
     need(all(a["peso"] in weights for a in plano["capas"].values()), "Peso fuera de identidad")
     requirements = json.loads(next(line.split(": ",1)[1] for line in guias[2].splitlines() if line.startswith("Evidencia VIS: ")))
     need(isinstance(requirements,dict) and set(requirements)<=set(rubric) and all(isinstance(v,list) and v and all(x in {"distribucion/plano","distribucion/render","pieza"} or (isinstance(x,str) and re.fullmatch(r"(?:foto|texto|pieza|soporte):\w+",x)) for x in v) for v in requirements.values()), "Evidencia VIS inválida")
-    version = json.dumps(dict(evidencia_vis=requirements, evidencia_contraste=contrast_requirements, evidencia_contraste_logo=logo_requirements, referencias_logo=referencias_logo(guias), pedido=pedido, plano=plano, criterios=resolved, familia=family,
+    validar_recorrido(guias,pedido,recorrido,plano)
+    need(prever_distribucion(plano,archivos,family)==plano.get("prevision"), "Previsión de cajas visibles ausente o alterada")
+    version = json.dumps(dict(recorrido=recorrido, evidencia_vis=requirements, evidencia_contraste=contrast_requirements, evidencia_contraste_logo=logo_requirements, referencias_logo=referencias_logo(guias), pedido=pedido, plano=plano, criterios=resolved, familia=family,
                               fuentes={k: src[k] for k in keys}, rubrica=rubric,
                               reglas=dict(re.findall(r"^- `(VIS-D[\d.]+)` (.+)$", guias[2], re.M)),
                               guias=[digest(s.encode()) for s in guias]), sort_keys=True)
@@ -509,6 +598,13 @@ def pintar(image, frozen, files):
     return receipt, rendered
 
 
+def prever_distribucion(plano, archivos, familia):
+    """Exact visible text boxes on a blank canvas before asking for an image."""
+    from PIL import Image
+    _, boxes = pintar(Image.new("RGB",(1080,1350)), {"plano":plano,"familia":familia}, archivos)
+    return dict(boxes=boxes,medidas=medidas_distribucion(boxes))
+
+
 def componer(version, intento, foto, ruta, archivos, cerrar):
     from PIL import Image
     import tempfile
@@ -522,6 +618,7 @@ def componer(version, intento, foto, ruta, archivos, cerrar):
             rendered_logo = rendered["logo"]
             contrast_logo = medir_contraste_logo(fondo_logo(foto), image, raster_logo(rendered_logo[2]),
                                                   rendered_logo, frozen["referencias_logo"])
+    need({"boxes":rendered,"medidas":medidas_distribucion(rendered)}==frozen["plano"]["prevision"], "Render divergente de previsión")
     return dict(version=digest(version.encode()), intento=intento, foto=huella(foto),
                 archivo=huella(ruta), fuentes=fonts, distribucion=estudio_logo(frozen["plano"]),
                 render={"boxes": rendered, "medidas": medidas_distribucion(rendered), "contraste_logo": contrast_logo,
@@ -540,9 +637,10 @@ def observar(montaje, hechos):
     need(isinstance(hechos, dict) and hechos, "Sin observaciones")
     for key, fact in hechos.items():
         need(texto(key) and isinstance(fact, dict)
-             and set(fact) == {"vista", "zona", "observado"}
+             and set(fact) == {"vista", "zona", "observado", "incidencias"}
              and fact["vista"] in VISTAS and texto(fact["zona"]) and texto(fact["observado"]),
              "Hecho incompleto o con juicio previo")
+        validar_incidencias(fact["incidencias"])
     need({"foto", "texto", "pieza"} <= {f["vista"] for f in hechos.values()}, "Faltan lecturas")
     link = {k: montaje[k] for k in ("version", "intento", "foto", "archivo")}
     return json.dumps(dict(link, hechos=hechos), sort_keys=True)
@@ -556,6 +654,11 @@ def comparar(lectura, esperado, referencias, razon, coincide, brecha, hallazgos=
          "Referencia inválida")
     need(texto(razon) and (coincide is None or type(coincide) is bool)
          and (brecha is None if coincide is True else texto(brecha)), "Comparación incoherente")
+    adverse=[x for k in referencias for x in validar_incidencias(facts[k]["incidencias"])]
+    if adverse:
+        need(coincide is not True, "Juicio contradice incidencia observada")
+        if any(x["tipo"]=="DEFECTO" for x in adverse):
+            need(coincide is False, "Defecto observado no resuelto")
     if hallazgos is not None:
         need(isinstance(hallazgos, dict) and set(hallazgos) == set(referencias), "Hallazgos incompletos")
         for h in hallazgos.values():
@@ -596,6 +699,7 @@ def revisar(version, intento, ruta, resultados, montaje, juicio, foto, archivos,
     if observar(check, json.loads(lectura)["hechos"]) != lectura:
         return "BLOCK"
     hechos = json.loads(lectura)["hechos"]
+    need(not any(validar_incidencias(f["incidencias"]) for f in hechos.values()), "Incidencia de imagen no resuelta")
     support = {"distribucion/plano": check["distribucion"], "distribucion/render": check["render"]}
     measured_logo = check["render"]["contraste_logo"]
     need(set(measured_logo) == set(frozen["referencias_logo"]), "Componentes de medición incompletos")
@@ -605,7 +709,7 @@ def revisar(version, intento, ruta, resultados, montaje, juicio, foto, archivos,
         key = "soporte:" + zone
         row = resultados[cid]
         entry = measured_logo[color]
-        fact = dict(vista="soporte", zona=zone, observado=json.dumps(entry, sort_keys=True, ensure_ascii=False))
+        fact = dict(vista="soporte", zona=zone, observado=json.dumps(entry, sort_keys=True, ensure_ascii=False), incidencias=[])
         need(hechos.get(key) == fact and row["referencias"] == [key]
              and key in row.get("hallazgos", {}), "Sin medición reproducible de logo " + color)
         need(entry["cumple"] and row["coincide"] is True, "Contraste de logo insuficiente " + color)
@@ -621,7 +725,7 @@ def revisar(version, intento, ruta, resultados, montaje, juicio, foto, archivos,
             elif key == "pieza":
                 need(any(hechos[r]["vista"] == "pieza" for r in refs), "Sin observación visual")
             else:
-                expected = {"vista":"soporte", "zona":key, "observado":json.dumps(support[key],sort_keys=True,ensure_ascii=False)}
+                expected = {"vista":"soporte", "zona":key, "observado":json.dumps(support[key],sort_keys=True,ensure_ascii=False), "incidencias":[]}
                 need(key in refs and hechos.get(key) == expected, "Sin evidencia reproducible " + key)
     targets = [(c, resultados[c["id"]], c["obligatorio"]) for c in frozen["criterios"]]
     targets.extend((dict(esperado=frozen["reglas"][k], modo="juicio"), juicio[k], True)

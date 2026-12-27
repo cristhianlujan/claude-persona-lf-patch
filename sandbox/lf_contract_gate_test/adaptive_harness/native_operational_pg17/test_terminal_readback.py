@@ -3492,4 +3492,82 @@ class D06P3IndependentCandidate(unittest.TestCase):
                             or "action" in str(x) for x in report.failures))
 
 
+class DynamicDependencyGroups(unittest.TestCase):
+    def test_group_envelope_bounds_and_multiple_checkpoints(self):
+        from types import SimpleNamespace
+        rd=SimpleNamespace(sql=lambda *a,**k:{"security":"a"*64,"data":"b"*64})
+        steps=[{"step_id":"security"},{"step_id":"data"}]
+        parents=[{"step_id":"discover","criteria":["security need","data need"]},
+                 {"step_id":"review","criteria":["later need"]},{"step_id":"integrate","criteria":[]}]
+        specs=[{"discovery_step":"discover","criterion":"security need","choices":["security"]},
+               {"discovery_step":"discover","criterion":"data need","choices":["data"]},
+               {"discovery_step":"review","criterion":"later need","choices":["security","data"]}]
+        env,_=m["dynamic_dependency_envelope"](rd,"parent",specs,steps,parents)
+        self.assertEqual([d["resume_step"] for d in env["dependencies"]],["review","review","integrate"])
+        self.assertNotIn("child_execution_id",json.dumps(env))
+        for bad in (specs+[specs[0]], [{**specs[0],"choices":["foreign"]}],
+                    [{**specs[0],"discovery_step":"integrate"}]):
+            with self.assertRaises(RuntimeError):
+                m["dynamic_dependency_envelope"](rd,"parent",bad,steps,parents)
+    def test_parallel_group_waits_and_recovers_without_false_parent_pass(self):
+        from types import SimpleNamespace
+        from threading import Barrier
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        fn=m["consume_dependency_groups"]
+        for fail in (False,True):
+            with self.subTest(fail=fail), TemporaryDirectory() as tmp:
+                ids=["child-a","child-b"]; barrier=Barrier(2,timeout=3); bound=set()
+                bindings=[{"child_execution_id":c,"dependency_key":k*64,"discovery_sha256":"a"*64,
+                           "resume_step":"apply","parent_execution_id":"parent","dynamic_choice":k}
+                          for c,k in zip(ids,["a","b"])]
+                def wait():
+                    return {"state":"BLOCKED","dependency_wait":True,"code":"NATIVE_PARENT_CHILD_TERMINAL_REQUIRED"}
+                def sql(q,*args,**kw):
+                    if "count(*)" in q: return {"children":0,"early":{"state":"BLOCKED"}}
+                    if "bind_group" in q:
+                        state="REPLAY_BOUND" if getattr(rd,"selected",False) else "BOUND";rd.selected=True
+                        return {"state":state,"bindings":bindings,"effect_authority":False}
+                    if "offer_v1" in q: return wait()
+                    child=kw.get("child")
+                    if child is None or child not in finished: return {"state":"BLOCKED"}
+                    state="REPLAY_BOUND" if child in bound else "BOUND";bound.add(child)
+                    b=next(x for x in bindings if x["child_execution_id"]==child)
+                    return {"state":state,"effect_authority":False,"proof_sha256":"b"*64,
+                            "proof":{"binding":b,"child_execution_id":child,"effect_authority":False,
+                                     "child_contracts_consumed":1,"child_receipt_sha256s":["c"*64]},
+                            "offer":wait() if len(bound)<2 else {"state":"OPEN","offer":{"execution_id":"parent"}}}
+                finished=set();rd=SimpleNamespace(sql=sql)
+                def consume(receiver,dispatch,consumer,owner,eid,steps,init,path,**kwargs):
+                    if eid=="parent":
+                        children=kwargs["dynamic_child"]({"receipt_sha256":"a"*64},"apply",[],[])
+                        return {"child_receipts":children,"exit_gate":{"contracts_consumed":2}}
+                    barrier.wait()
+                    if fail and eid=="child-b":
+                        path.write_text(json.dumps({"execution_id":eid,"history":[]}))
+                        raise RuntimeError("NATIVE_RESPONSE_TIMEOUT_NONTERMINAL")
+                    finished.add(eid)
+                    return {"execution_id":eid,"history":[{"receipt":{"receipt_sha256":"c"*64}}],
+                            "exit_gate":{"state":"TERMINAL_READBACK_VERIFIED","open_dispatches":0,
+                                         "lease_held":False,"contracts_consumed":1}}
+                with patch.dict(fn.__globals__,{"admit_operation":lambda *a,**kw:{"offer":{"state":"OPEN"}},
+                                               "consume_operation":consume}):
+                    args=(rd,None,None,"owner","parent","op",[],{},{"dependencies":[{"resume_step":"apply"}]*2},
+                          {"a":[],"b":[]},None,"scope",{},None,Path(tmp)/"receipt.json",None)
+                    if fail:
+                        with self.assertRaisesRegex(RuntimeError,"NATIVE_DEPENDENCY_CONTINUATION_REQUIRED") as caught:
+                            fn(*args)
+                        self.assertEqual(caught.exception.dependency_checkpoints[0]["execution_id"],"child-b")
+                        self.assertEqual(bound,{"child-a"})
+                        self.assertFalse((Path(tmp)/"receipt.json").exists())
+                    else:
+                        result=fn(*args)
+                        self.assertEqual(bound,set(ids))
+                        self.assertEqual(result["exit_gate"]["mandate_contracts_consumed"],4)
+                        self.assertTrue(result["exit_gate"]["parent_completion_attested"])
+                        group=result["dynamic_group_readback"]["groups"][0]
+                        self.assertTrue(group["children"][0]["terminal_binding"]["offer"]["dependency_wait"])
+                        self.assertEqual(group["children"][1]["terminal_binding"]["offer"]["state"],"OPEN")
+
+
 if __name__=="__main__": unittest.main()

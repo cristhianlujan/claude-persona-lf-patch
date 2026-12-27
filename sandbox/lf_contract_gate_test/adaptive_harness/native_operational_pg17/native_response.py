@@ -131,7 +131,13 @@ def read_recovery_archive(archive, artifact, run, mandate, *, include_receipt=Fa
          and all(isinstance(parent.get(k),str) and len(parent[k])==64
                  and all(c in "0123456789abcdef" for c in parent[k])
                  for k in ("request_sha256","operation_revision_sha256"))
-         and type(ledger.get("scope_count")) is int and ledger["scope_count"] in (1,2)
+         and type(ledger.get("scope_count")) is int
+         and ((ledger["scope_count"] in (1,2) and "scope_execution_ids" not in ledger)
+              or (isinstance(ledger.get("scope_execution_ids"),list)
+                  and all(isinstance(x,str) and bool(x) for x in ledger["scope_execution_ids"])
+                  and 1<=ledger["scope_count"]==len(ledger["scope_execution_ids"])==len(set(ledger["scope_execution_ids"]))<=7
+                  and proof["local_parent_execution_id"] in ledger["scope_execution_ids"]
+                  and receipt.get("execution_id") in ledger["scope_execution_ids"]))
          and all(type(ledger.get(k)) is int and ledger[k]>=0
                  for k in ("total","verified","attempts_used","rejudges","inherited_attempts_used"))
          and ledger["total"]==ledger["verified"]==ledger["attempts_used"]+ledger["rejudges"]
