@@ -62,6 +62,7 @@ def qualify(root, query, migration):
           OR o->>'state' IS DISTINCT FROM 'DISPATCHED'
           OR o->>'source_d06_receipt_sha256' IS DISTINCT FROM receipt
           OR o->'effect_authority' IS DISTINCT FROM 'false'::jsonb
+          OR o->'carrier' IS DISTINCT FROM private.lf_d07_recorded_step_scope_v1(eid)
           OR (o->>'deadline')::timestamptz<=clock_timestamp()
           OR NOT EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 q
             WHERE q.execution_id=eid AND q.cursor_step=consumer AND q.dispatch_id=(o->>'dispatch_id')::bigint
@@ -106,6 +107,9 @@ def qualify(root, query, migration):
         OR ord#>>'{budget,attempts_used}' IS DISTINCT FROM '0' OR ord->'effect_authority' IS DISTINCT FROM 'false'::jsonb
       THEN RAISE EXCEPTION 'A3_D07_OFFER_MISSING:%',blocked0; END IF;
       IF EXISTS(SELECT 1 FROM private.lf_harness_dispatch_v1 WHERE execution_id='ZZT-A3') THEN RAISE EXCEPTION 'A3_PREMATURE_QUEUE'; END IF;
+      negative0:=pg_temp.a3_successor_overlay('ZZT-A3','local',sha,'stage',old_sha,'candidate','{"missing":"fixed"}');
+      IF negative0->>'status' IS DISTINCT FROM 'BLOCKED' OR NOT (negative0->'failures' ? 'D07_EXACT_CLAIM_REQUIRED')
+      THEN RAISE EXCEPTION 'A3_SUCCESSOR_NO_CLAIM:%',negative0; END IF;
       out0:=public.lf_d07_recorded_step_recovery_v1('ZZT-A3','local',sha,'foreign/repo',wf);
       IF out0->>'outcome' IS DISTINCT FROM 'BLOCKED' THEN RAISE EXCEPTION 'A3_FOREIGN_CARRIER:%',out0; END IF;
       out0:=public.lf_d07_recorded_step_recovery_v1('ZZT-A3','local',sha,'fixture/repo','wrong-workflow');
