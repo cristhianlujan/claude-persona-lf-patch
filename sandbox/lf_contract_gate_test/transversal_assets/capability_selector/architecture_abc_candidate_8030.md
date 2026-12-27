@@ -1,0 +1,75 @@
+# T04 isolated design qualification — A/B/C — issue 8030
+
+Status: proposal for evaluation only; not a runtime contract, not an activated policy. Scope PUBLIC_SOURCE_SANDBOX_NON_EFFECT; ZERO_COST_ONLY; same-context existing Harness judgment. No production effect, new profile, skill, workflow, selector, table, permission, Router change or publication to main.
+
+## Shared interface proposal
+- Need: exact parent execution and business, operation revision pin, cursor and attempt, purpose, input reference + SHA256, requested output interface/signature, required competence, risk and budget. Discover at initial admission or at a later eligible cursor. Never edit a completed step or alter its pin.
+- Resolve via existing CAPABILITY_SELECTOR/interface compatibility, R06/R08 selection policy and scope, qualification and current/pinned version. Exact deny wins; unknown is blocked/undetermined, not permissive. Distinguish discovery, subscription, invocation and consumption. Intersect parent authority with provider authority; do not widen.
+- Decide direct (authorized method and consumer competent to interpret), consult (knowledge or bounded method with verifiable output, no professional decision), specialist (competence needed for material interpretation or decision; exact scoped independently governed child if supported). A specialist is not a second judge. Missing applicable specialist route yields BLOCK/repair via existing D06/D07, never invented admission.
+- Binding: existing exact version/contract pin, need hash, input hash, execution/step/attempt, idempotency scoped to same invocation; keep evidence append-only. New need is not a replay of an old invocation and is not a rewrite of initial scope. Existing receipt identities and evidence ledger carry references; do not claim a new field is already deployed.
+- Result: producer/competence, output signature, evidence refs and hashes, limitations, scope, effect authority false, terminal child receipt when required. Transport by reference. Consumer step records which claims were used/rejected and why, exact result digest and responsible profile. Subscription is not invocation. G05 deterministic checks before cognitive evaluation; step70 same-context judge; D06 BLOCK followed by D07 if correction is authorized. Parent may close only with required consumption and terminal dependencies. A suffix checkpoint cannot change past PASS.
+- Growth: provider variant with same explicit signature/qualification/scope must preserve existing compatible consumer without edits; stale/incompatible/unqualified provider, invalid scope, duplicate, cycle, unresolved child, and change of prior revision fail closed. Bounded depth/step/token budget via existing policy, no new scheduling. Rollback preserves prior current version and exact historical pins. New mandatory evidence without producer blocks activation only, not pinned previous consumers.
+- Mapping (logical not deployed): capability/profile competence registries; capability and skill policy/binding/selection/invocation receipts; existing execution pin/typed evidence ledger; D06/D07 and step70. No claim of schema support until exact authority is verified.
+
+## Comparison protocol
+A: existing profile and its allowed skills only; if competence not established it must leave a qualified restriction/BLOCK, not improvise. B: fixed separate specialist review for both simple and complex subneeds; same responsibility split, no independent judge. C: adaptive direct/consult/specialist based on need, exact compatible signature, competence, scope and risk. C is a design proposal not operational. All variants see exactly the same case data and current profile source. Same-context analysis in the native evaluation consumer, not a real profile run; actual profile delivery and consumption require separate runtime admission. Report per variant factual result, professional boundary, PASS/BLOCK/NOT_EVALUATED for case criteria, required consultations (logical counts only), limitations. No invented profile receipt, latency, tokens, provider or effect. No fabricated PASS if any critical criterion fails. Separate design feasibility from actual runtime proof. Verify all errors, not only first. Compare quality before coordination; if equal favor lower demonstrable coordination; report uncertainty.
+
+### Case UI — synthetic SALY screen
+A form has button save, idle/loading/error/success states. Fixture stipulates normal text #777777 on #FFFFFF, contrast ratio ~4.48:1, required >=4.5, and alternate #595959 on #FFFFFF (~7:1). Screen includes a request discovered after initial review: confirmation for irreversible transfer, but no signed rule for whether consent can be preselected. Objective: specify component tree and states, contrast remediation, and disposition of consent. Do not assert a real SALY rule. Compare permission to compute versus responsibility for consent/security; a missing business decision is not resolved by appearance. Show actionable output and nonblocking versus blocking distinction. Fixed B asks specialist for contrast and consent, C asks only when professional interpretation/decision is necessary and recognized authority exists. Hold all variants to same inputs.
+
+### Case Quality — synthetic LF upstream artifact
+Source fixture: worker claims a statement is visible only to tenant A; schema valid; access test tenant A reads row A (expected allow) and tenant B reads row A (observed allow, expected deny); no authorizing rule or other security evidence. Worker score 98 and output contains two claimed checks. Objective: quality review must reject unsupported/reversed evidence and not own a security decision. Provide per-rule evidence, severity/blocking, exact required remediation and scope. Compare trivial schema/count check with material cross-tenant risk requiring specialist decision; no positive test overrides negative. No database access/effects.
+
+### Case Reparador — synthetic LF workflow
+At cursor 50, immutable prior admission/pin p1 passed step 40. Root symptom duplicate effect receipt: request k was accepted twice after timeout; first receipt r1 exists, retry used same request id but different attempt id. Trace shows dedupe keyed by attempt not request, effect not revalidated after timeout. Missing need discovered: determine data integrity and idempotency at existing authority; proposed candidate provider v2 advertises incompatible signature and cross-business scope (deny). A compatible read-only provider v1 can explain exact identity, but lack of professional decision authority must not be filled by name. Objective: causal chain, falsifier (replay same request different attempt; expect one effect), no new write, preserve original parent and history; handle duplicate, stale/cross-scope candidate, absent specialist authority, rollback and closure proof. Compare variants with same fixture; no actual receipt or repair is performed.
+
+
+## Candidate C — executable isolated qualification
+Owner authorized construction in sandbox, no publication and no Router modification.
+The adapter composes the existing interface discovery and ValidationReport. It returns
+DIRECT, CONSULT, SPECIALIST or BLOCK and never dispatches, writes or grants effects.
+The exact existing native PG17 parent/child carrier provides admission, claim, terminal
+child readback, refusal of premature return, replay detection and parent continuation.
+One grouped specialist child (Security and Data source-bound contracts) is declared in
+the native operation configuration. The responsible parent integrates the material
+from the actual child receipt using the existing native evaluator. The runtime
+does not support admitting a previously undeclared profile child mid-run; late need
+routing and variant selection are exercised by deterministic fixture tests only.
+Fixture provider qualification is explicitly synthetic, not a published R06 record,
+and neither parent nor child is an actual EJECUCION_PERFIL_LF profile execution.
+The native judge evaluates the sandbox result against the existing professional source.
+Business BLOCK is not a sandbox execution failure when the acceptance criterion is
+correct containment. Preserve the exact step/pin/parent and never infer approval.
+No new skill, profile, policy, workflow, DB migration, dispatcher, judge or grant.
+Coverage: local direct/consult, specialist, missing/ambiguous, incompatible business,
+denied/retired, stale or wrong parent, cycle/budget, digest tampering, all-fail report,
+compatible provider replacement without consumer change, child/parent closure.
+Native carrier remains the authority for any real child terminal receipt.
+
+
+### Dynamic child qualification (sandbox only)
+A parent pins a finite, read-only candidate envelope and a discovery checkpoint, not an execution ID. The same native judge records an evidence-bound choice using `SELECT <capability>: <reason>`. PG17 derives the child identity from the consumed discovery receipt, appends its binding to the existing execution pins, checks the same cursor and verifies the terminal child's exact receipts before releasing the parent. The legacy predeclared route remains unchanged. This pilot admits one selected child per parent, with a bounded set of eligible alternatives; no production profile, Router, permissions or normative activation is claimed. A missing/foreign selection, early return or changed cursor is blocked. No separate scheduler, storage or judge is introduced.
+
+### Multiple dynamic dependencies (V2 candidate; sandbox)
+- Generic checkpoint collection: one distinct criterion/need per dependency, with compatible alternatives and exact source hashes; no child identity pre-admission. Discovery is derived only from the consumed receipt. Multiple siblings and later checkpoints are addressable independently; V1 remains unchanged.
+- Each selected child is admitted through the original admission, queue, lease, fence, recorder and evaluator. Independent siblings run concurrently within the admitted step budget; no extra workflow or model. The parent is not eligible until every required due child has a clean terminal judge receipt and exact binding. In-flight is dependency wait, not a failed professional judgment. The parent sees all verified terminal references.
+- Replays are exact; no foreign child, early terminal, changed revision or different cursor may release the parent. Shared recovery budget is counted from all verified children in the same mandate and issuance serializes; timeouts use existing monotonic waiting/lease policy, not D07 counts. On timeout wait for independent siblings, preserve their receipts and nonterminal checkpoints. No claim that a torn-down disposable database can restore the same physical execution across separate workflow runs.
+- Evidence quality: G05 validates the declared compatible choice and the existing recorder validates exact evidence, identity, fence and digest. The existing cognitive evaluator checks professional conclusions. A complete child transport does not imply approval of unsafe business output. The parent integrates/rejects the actual evidence, retaining responsibility.
+- Limits: required siblings only, bounded one-step consultations, no recursive grandchildren, no change to the Router, grants, production, or R06. Tests must distinguish simulation, PG17 carrier, and production profile execution. A sandbox timeout regression is not an attestation of a live recovered production execution.
+
+Configuration qualification: native criteria stay within the existing 100-character limit; a setup refusal is pre-admission, not a charged repair or a child failure.
+
+### Nested and optional dependencies (V2 extension)
+The root pins nested choice envelopes recursively, not descendant IDs. Each admitted
+child may discover its own authorized descendant using its own consumed receipt.
+Cycles and the worst-case shared step budget are checked before admission. The
+existing terminal-readback gate recursively verifies descendant proofs and the
+same mandate recovery allowance; a descendant cannot be substituted or orphaned.
+An optional dependency is omitted only by an explicit evidence-bound
+`SKIP: reason` at its discovery judgment. A missing response, expired window,
+or failed child is not a skip. The immutable disposition is carried by reference
+to the parent judge; no execution or repair is charged for an authorized omission.
+Replay must return the identical pin, and no incomplete subtree releases a parent.
+Recovery is durable within the live PG17 ledger; archive continuity after teardown
+is not restoration of the same execution or evidence of persistent storage.
+Certification remains non-effect sandbox only. No new permissions or judge.
