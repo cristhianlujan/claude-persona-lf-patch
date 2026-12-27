@@ -311,7 +311,7 @@ SELECT execution_id,operation_code,'50',manifest->>'executor_mode','RESUME_SAME_
  FROM public.lf_operation_execution ORDER BY execution_id;
 INSERT INTO private.lf_harness_execution_escalation_v1(execution_id,cause_code,condition) VALUES('history','DISPATCH_UNCLAIMED','{"historical":true}');
 INSERT INTO private.lf_harness_execution_deprecation_v1 VALUES('deprecated');
-INSERT INTO private.lf_operation_execution_steps VALUES('expiredorder','50','BLOCKED','{"code":"FAILED"}');
+INSERT INTO public.lf_operation_execution_steps VALUES('expiredorder','50','BLOCKED','{"code":"FAILED"}');
 INSERT INTO private.lf_execution_transition_receipts_v1(execution_id,step_id,receipt_sha256,decision_material)
 SELECT id,'50',private.lf_sha256_jsonb_v1(m),m FROM (VALUES
  ('liveorder',jsonb_build_object('d07_step_recovery',jsonb_build_object('state','OFFERED','deadline',now()+interval '1h'))),
