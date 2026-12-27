@@ -11,7 +11,14 @@ check=m["terminal_readback"]
 _program_tests=runpy.run_path(str(Path(__file__).with_name("test_program_continuity.py")))
 ProgramAdmission=_program_tests["ProgramAdmission"]
 ProgramRunnerBinding=_program_tests["RunnerBinding"]
-from test_composition_c_candidate import CompositionCandidate
+import sys
+# PASE loads this test with runpy; resolve the sibling by its exact directory.
+_sibling_dir=str(Path(__file__).resolve().parent)
+sys.path.insert(0,_sibling_dir)
+try:
+    CompositionCandidate=runpy.run_path(str(Path(__file__).with_name("test_composition_c_candidate.py")))["CompositionCandidate"]
+finally:
+    sys.path.pop(0)
 checkpoint=m["failure_checkpoint"]
 
 class CIRecoveryBoundary(unittest.TestCase):
