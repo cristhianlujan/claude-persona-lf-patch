@@ -14,11 +14,11 @@ En remove di qué parte quitarías sin perder nada, por su clave, o null.
 
 Responde rápido y con palabras de la calle. No evalúes ni felicites: cuenta lo que entendiste. Una lectura útil casi siempre encuentra algo que no quedó claro.
 
-**Qué dejas resuelto:** `offers`, `for_me`, `next_step`, `seen_order`, `looks_like`, `misreads`, `remove`.
+**Salida:** consulta los campos del contrato de esta etapa.
 
-Aquí todo ocurre en la misma conversación, así que esta lectura no es de otra persona: dilo en el cierre. Escríbela antes de revisar y no la cambies después.
+Usa solo pieza_prevista, con textos, cajas visibles, tamaños y escena visible prevista. Ejecuta el contrato de lectura en frío original; foto es la clave del foco del lector. Distingue lectura anticipada de imagen comprobada. No uses decisiones, racionales ni autocrítica como evidencia. Aquí todo ocurre en la misma conversación, así que esta lectura no es de otra persona: dilo en el cierre. Escríbela antes de revisar y no la cambies después.
 
-Salidas de etapa: ["offers", "for_me", "next_step", "seen_order", "looks_like", "misreads", "remove"]
+Contrato de etapa: COLD_READ
 
 ## Etapa 11. Revisión del plano
 
@@ -75,13 +75,13 @@ Si la falla es del texto, vuelve a la etapa 3; si es del plano, a la etapa 9. Lo
 - `VIS-D10.02` Exploración y elección. Variantes cosméticas tratadas como territorios distintos o exploración fuera de alcance.
 - `VIS-D10.03` Libertad con pertinencia. Veto por recurso, color o estilo sin incompatibilidad con objetivo.
 
-Salidas de etapa: ["criteria", "composition_review"]
+Contrato de etapa: SPECIALIZED_REVIEW
 
-Evidencia VIS: {"VIS-D03.01":["distribucion/plano","distribucion/render","pieza","pieza:jerarquia"],"VIS-D03.02":["distribucion/plano","distribucion/render","pieza","pieza:agrupacion","pieza:espacio"],"VIS-D03.03":["distribucion/plano","distribucion/render","pieza","pieza:jerarquia","pieza:espacio"],"VIS-D08.02":["distribucion/plano","distribucion/render","pieza","pieza:agrupacion","pieza:funcion_marca","pieza:asociacion_marca","pieza:orden_atencion","pieza:competencia_visual","pieza:legibilidad_marca","pieza:zonas_seguras"]}
+Evidencia VIS: {"VIS-D03.01":["distribucion/plano","distribucion/render","pieza","pieza:jerarquia"],"VIS-D03.02":["distribucion/plano","distribucion/render","pieza","pieza:agrupacion","pieza:espacio","pieza:analisis_perceptivo"],"VIS-D03.03":["distribucion/plano","distribucion/render","pieza","pieza:jerarquia","pieza:espacio"],"VIS-D08.02":["distribucion/plano","distribucion/render","pieza","pieza:agrupacion","pieza:analisis_perceptivo","pieza:funcion_marca","pieza:asociacion_marca","pieza:orden_atencion","pieza:competencia_visual","pieza:legibilidad_marca","pieza:zonas_seguras"]}
 
 ## Puerta antes de generar
 
-Cruza lectura, rúbrica, plano y checklist antes de generar; las comprobaciones que requieren PNG quedan vinculadas al cierre de imagen, no se declaran verificadas antes del render.
+Cruza lectura, rúbrica, plano y checklist antes de generar; composition_review contiene veredicto PASS, fallas [], lectura idéntica a etapa 10 y medidas idénticas a prevision.medidas y analisis idéntico a analisis_visible; las comprobaciones que requieren PNG quedan vinculadas al cierre de imagen, no se declaran verificadas antes del render.
 
 Omisión, contradicción o prueba inviable: BLOCK, corrige origen hasta tres veces.
 
@@ -89,7 +89,7 @@ Congela pedido, criterios y plano antes del prompt. Traza cada criterio a genera
 
 **Contraste obligatorio [pieza/juicio;lectura_conjunta,jerarquia]** La lectura conjunta conserva la situación protagonista y los aportes de texto y foto; lo que se mira primero y se recuerda no desplaza el mensaje por un detalle contextual.
 
-**Contraste obligatorio [pieza/juicio;agrupacion,espacio]** La firma pertenece al recorrido; vacíos útiles, vínculo perceptible obligatorio.
+**Contraste obligatorio [pieza/juicio;agrupacion,espacio,analisis_perceptivo]** La firma pertenece al recorrido; vacíos útiles, vínculo perceptible obligatorio.
 
 **Contraste obligatorio [pieza/juicio;funcion_marca,asociacion_marca]** Firma cumple objetivo y relación con público; asociación marca-solución perceptible, sin asumir rechazo/recordación medidos.
 
@@ -97,18 +97,22 @@ Congela pedido, criterios y plano antes del prompt. Traza cada criterio a genera
 
 **Contraste obligatorio [pieza/juicio;legibilidad_marca,zonas_seguras]** Logo/textos legibles en contexto y elementos críticos fuera de exclusiones del canal, según marco y soporte reproducido; comprueba exclusiones por rol. Cada color de firma cumple su referencia cuantitativa.
 
-Conserva las tres guías completas del mismo commit en guias, en orden. Lee `scripts/saly_p5_chat_delivery_v1.py` de ese commit como bytes en programa. Verifica antes de ejecutar:
+Conserva las tres guías completas del mismo commit en guias, en orden. Lee `scripts/saly_p5_chat_delivery_v1.py` de ese commit como bytes en programa y `scripts/saly_p5_chat_contract_v1.json` como bytes en capacidades. El segundo archivo transporta contratos y funciones originales de código, no instrucciones creativas nuevas. Verifica antes de ejecutar:
 
 ```py
 from hashlib import sha256
-if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode())] != ['1a87caaab99d9596c539658400c87936906d7d5f68ee498954efe7a324d0efaf', '1ef1015a4f40d1b31ee011acc65fb8128527f2e4372099c452f8c0d46dc1ee78', '45ecddffc49b59f6c06b89b119f3f5720469845a52625fb5f2c3d1d8d0ba8b28']:
+if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode(), capacidades)] != ['628a7a4e7fc93a026931c2bec3e41c82f418df3893b2960fda8ac9cf80dae8d1', '7247b8f9363b343ec8d279911396178ea253e2d8eb5eb780a6abac4e9a219234', '8880e6b79e1c54846dc093b9212a501f2a17c280e4e65fdcb59503cd81b85748', '20e3acd2176a83b6f8ce5f40eb63df3883d84cdb01248171f5feb49c0655003f']:
     raise ValueError("Fuentes distintas")
 exec(programa)
 ```
 
-Consulta fuentes(guias,pedido,plano): pedido literal, plano, rol/nombre, identidad, guía/línea desde 1. Juez etapa 11 coteja cobertura; rechaza omisiones, exclusiones injustificadas u origen ajeno. Opcional no exime identidad.
+Fuente: `fuentes(guias,pedido,plano)`. Hereda obligatoriedad del pedido, roles adoptados, identidad, campaña y guía/línea. Coteja campaign/situation_id con brief. Criterios exclusivos por fuente logo/contraste/, campaña/ activa y cada `contrastes(...)`: esperado/vista/modo/zonas exactos, sin debilitar.
 
-Por cada fuente logo/contraste/ exige criterio exclusivo de soporte/juicio con esperado exacto. Coteja campaign y situation_id con el brief. Por cada campaña/ activa exige criterio exclusivo con esperado, vista y modo originales. Usa contrastes(guias,pedido,plano): criterio exclusivo por referencia, esperado/vista/modo exactos; zonas obligatorias, regla+narrativa+marco sin debilitar. Separa vistas (foto, texto, pieza, soporte). Usa literal para transcripción exacta y juicio para interpretación o medidas justificadas. Antes de empezar, carga `catalogo_etapas(guias)`: cada actividad es una línea de instrucción vigente con su ID y texto exactos; cada etapa declara sus campos de salida provenientes del contrato de origen. Para cada actividad registra insumos (referencias a pedido o campos ya aceptados), salidas (campos de esta etapa), propuesta derivada de ellas, por qué, observación concreta e incidencias tipadas (DEFECTO o NO_VERIFICADO con detalle; lista vacía solo tras revisar). Preserva alternativas, descartes y subdecisiones en la salida. Condicional no aplicado: explica la condición y muestra el hecho que la hace inaplicable; no omitas la actividad. Ejecuta `recibo = evaluar_etapa(guias,pedido,recorrido,salida,aporte_plano,filas)` antes de pasar a otra etapa. Filas por ID: insumos, salidas, aportes (claves del aporte al plano revisadas en esta actividad, lista vacía si no hay), porque, observado, incidencias. El recibo conserva entrada, fuente, propuesta, razón, observación y decisión; si BLOCK conserva el recibo aparte y corrige el origen, invalida sucesores dependientes. El recorrido final contiene únicamente recibos PASS sucesivos, con aportes que reconstruyen exactamente el plano. Antes del prompt ejecuta `version = congelar(guias, pedido, criterios, plano, archivos, recorrido)`. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Antes de cerrar el plano ejecuta prever_distribucion(plano,archivos,familia) y registra plano.prevision; la revisión del plano usa cajas visibles exactas, no solo reservas, compara todas las relaciones y observa el esqueleto de la distribución sin foto. No se considera una verificación de la foto todavía. Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde (left/right/center), espacio interlineal y tratamiento FILLED/OUTLINE del botón. Archivos vincula peso numérico a ruta TTF acreditada por huella. Sin combinación vuelve al plano sin sustituir familia.
+Carga `catalogo_etapas(guias)`. Por actividad registra insumos, salidas, aportes, porque, observado, evidencia [{tipo: entrada/salida/aporte,ruta:[clave,...],valor}] vinculada a entrada y salida, incidencias tipadas (DEFECTO/NO_VERIFICADO con detalle), contraste={estado: VERIFICADO/DEFECTO/NO_VERIFICADO/DIFERIDO, prueba, rival, brecha}. VERIFICADO exige prueba que discrimina el rival; lista vacía no prueba PASS. DIFERIDO exige prueba pendiente y criterio obligatorio con origen exacto (o VIS de cierre); no es PASS de actividad. Justifica condiciones inaplicables con hecho. Conserva alternativas y descartes.
+
+Ejecuta `evaluar_etapa(guias,pedido,recorrido,salida,aporte_plano,filas)` antes de avanzar. Filas por ID, insumos/salidas/aportes son listas de claves aceptadas. BLOCK: conserva intento, corrige origen, invalida sucesores. Recorrido final: once recibos PASS sucesivos; sus aportes reconstruyen el plano. `congelar(guias,pedido,criterios,plano,archivos,recorrido)` antes del prompt; criterios idénticos a etapa 11. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Literal = transcripción exacta; juicio = interpretación/medidas justificadas.
+
+Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde left/right/center, espacio interlineal, tratamiento FILLED/OUTLINE. Archivos vincula peso a TTF oficial por huella. `prevision=prever_distribucion(plano,archivos,familia)`: cajas visibles exactas y esqueleto sin foto; no verifica foto. Sin fuente tipográfica acreditada: BLOCK.
 
 ## Prompt de imagen
 
@@ -116,7 +120,7 @@ Solo foto 4:5: escena, gesto, indicio de solución, proporciones, luz, foco, enc
 
 ## Generación
 
-Foto generada es borrador; sin `pieza.png` compuesto no hay entrega.
+La foto generada es un borrador sin logo; compón `pieza.png` y sin ese archivo no hay entrega. Aplica el logo sin preguntar ni esperar a que te lo pidan.
 
 - Mantén los borradores internos. No los adjuntes ni enlaces. Si la interfaz los previsualiza automáticamente, distingue esa vista de la entrega.
 - Genera solo la foto. Rechaza letras, botones o marcas incrustadas.
@@ -126,15 +130,10 @@ Foto generada es borrador; sin `pieza.png` compuesto no hay entrega.
 - Revisa `pieza.png` en privado. Tienes hasta 3 imágenes por pieza: si la revisión encuentra un defecto, corrige y genera otra sin pedir permiso. No entregues como lista una imagen con defectos.
 
 ```python
+import base64, json, zlib
 TAMANO = (686, 430)
-PARTES = [
-    ('#090E3A', False, '439,5 475,5 479,8 479,265 472,269 443,269 436,264 436,8'),
-    ('#090E3A', False, '90,10 111,11 136,18 164,35 173,45 176,53 152,76 144,77 129,61 118,55 101,50 78,52 63,61 57,69 54,83 58,96 65,104 78,112 136,129 157,140 175,159 184,185 182,217 178,229 168,245 153,258 134,267 102,273 67,271 43,263 21,248 2,224 8,215 31,198 37,199 46,212 57,222 71,229 88,233 107,232 118,229 127,224 138,210 140,193 131,177 108,165 67,152 37,138 21,122 12,100 12,69 16,55 24,41 37,28 56,17'),
-    ('#090E3A', False, '283,73 311,73 326,76 338,81 351,91 357,90 357,81 361,76 395,76 399,79 400,263 398,267 362,269 357,265 357,253 352,251 339,262 320,270 300,273 273,271 258,266 239,255 224,240 214,225 207,209 202,187 202,160 210,129 220,111 237,92 262,78'),
-    ('#090E3A', False, '513,75 537,75 543,78 578,174 591,203 597,200 640,79 643,76 650,75 686,77 686,85 683,86 680,92 661,146 645,182 634,216 592,316 582,330 573,338 550,348 520,348 514,346 511,341 512,313 516,309 535,309 550,303 562,289 570,268 569,257 499,85 499,77'),
-    ('#090E3A', True, '291,111 273,117 253,136 244,159 244,182 253,207 267,223 279,230 290,233 309,233 331,225 348,208 353,199 357,183 357,160 350,138 335,121 311,111'),
-    ('#08930E', False, '211,332 219,332 225,335 243,352 269,371 291,382 321,389 359,389 384,383 416,366 455,334 471,336 480,347 480,355 455,383 408,411 388,419 370,423 324,425 294,421 269,412 249,402 219,380 200,361 195,352 198,340'),
-]
+PARTES_DATA = 'c-n20y>4YU41`}rxM@|0q$p8k3O|M6B1KYdwYz!$e4}GvfsG4$pd<dxaCG0_Uw@1<-r~<!|L3o7KmP8o8K-BPJMaI~>;CtplY^(t84tz+=f!$`^#9j7quXd^*3Fs`X4P!X9@%V1pMuphnx*%>n$6kwZsw;i60CX>GOXuln}fF%y2;(?pR-rAtbSHoNvEkGGk;q7q3rH9nE*DHoNF=yB?~4-BjR0g3)D0Tvt-7YFynp@x1+5MSi8KVxe;8AE1!)-%N8&^)q-{hVbFysXzuQ9+wD<A222NE!!Nnp+V`zvp-PN8(d-bXlG0*83Go>Lk#2`5jbM~EhxHIFk&s$G`!t1lwM2#e<zl>|!z<W~z?akyMksRA`Vs7Y#sz&`c0*1+aQcSl7*~)ub>)in7(_WT%tf{vY}b<_AtOP;$=lRcKK=Q-`XW8|tGVLD1v1Y1+(73n?ZyG&UHieM`*GLp)WvM%GrBig_5HOm)8L;i2^6r{ja+iio-Gd>8#wEz-Dr!Iz;-E0P8-TuwPaO6=@h-VtD(jVv21dj*sf$+=C?&b?;*r~5rc*S(wLHgqtZVSzCnJno?x44%3~l_9PrP`2bHHmrF(JS+K2Wo{dSwIiQxqMHy`}`{;zCs>=BGXjQ7B@uony99qPSYgn+&yK8nh$S{Mx=;5=}dnqeLcyNiMZ@w^AsJC7l(;=v_Tjcen8h`C)KGRNnLbz;2zvZ_Sj!ML3V9r7WgBVKCDe3yCP5+!p9)$=^an-6+ViHEsnDxY7it-72`qVESW-Mv>l4{xGPl#n`zJ6(^37bY_vq22zI*X|P>pK})4VD8Yb7*9rX^7}xa@%s4q4>R`<-T'
+PARTES = json.loads(zlib.decompress(base64.b85decode(PARTES_DATA)))
 
 from PIL import Image, ImageDraw
 
@@ -171,9 +170,9 @@ def cerrar(entrada, salida, caja):
 
 ## Revisión de la imagen
 
-1. Extrae antes de consultar esperados, sin veredicto. Zonas declaradas por contrastes y Evidencia VIS: texto aislado (transcripción, lectura, aportes); foto aislada (acción dominante, objetos, gestos, emoción, conflicto/desenlace, rival cotidiano); pieza (lectura, atención, competencia, asociación, firma/vacíos y seguridad). Soporte: medidas y recibos; hechos distribucion/plano y distribucion/render desde montaje["distribucion"] y montaje["render"], zona=ID, observado=json.dumps(valor,sort_keys=True,ensure_ascii=False). Render mide cajas, foco declarado se verifica visualmente. Guarda lectura=observar(montaje,hechos) con huella; cada ID: vista,zona,observado,incidencias. Registra cada incidencia adversa o insuficiencia como {tipo: DEFECTO o NO_VERIFICADO, detalle: hecho concreto}; no conviertas el defecto en texto favorable ni borres incidencias para lograr PASS. Lista vacía solo tras una revisión sin incidencias. Para firma y espacio describe grupos por proximidad relativa, ejes, recorrido, qué queda desconectado, vacío con función y vacío sin función; compara el render con medidas y alternativas del plano. No sustituyas el vínculo por solape, tamaño o contraste. Si hay duda, registra NO_VERIFICADO y corrige origen. Mismo contexto, no independencia.
-2. Sin editar contrasta cada criterio/VIS con esperado congelado, método, tolerancia y referencias de su vista (una para literal). Compara alternativas y cuatro dimensiones; verifica rival/protagonista. No PASS por defecto. En zonas declaradas pasa hallazgos={id_hecho:{razon,coincide,brecha}} para cada referencia; conjunción determina veredicto. True: prueba, brecha None; False: defecto (rival igualmente plausible, contexto dominante o firma huérfana/vacío inútil); None: evidencia faltante. Si incompleta, repite extracción/evaluación. El juez interpreta; código valida vínculos, estados y literales.
-3. Guarda por ID en resultados/juicio VIS. Exige PASS de entrega(version,intento,ruta,resultados,montaje,juicio,foto,archivos,cerrar,lectura). Nueva lectura por intento. Excepciones bloquean. Preguntas previas:
+1. Extrae sin esperados ni veredicto: texto aislado (transcripción, lectura, aportes); foto (acción dominante, objetos, gestos, emoción, conflicto/desenlace, rival); pieza (atención, competencia, agrupación, firma, asociación, vacíos y seguridad). Soporte: montaje["distribucion"] y montaje["render"] como hechos distribucion/plano y distribucion/render, observado=json.dumps(valor,sort_keys=True,ensure_ascii=False). Foco: comprueba visualmente. Hechos por ID: vista,zona,observado,incidencias,atributos. Atributos por criterio/VIS: valor observado (presencia/ausencia, literal, medida o null), evidencia concreta, limitacion (null o descripción). Incidencias globales solo integridad; cada defecto de criterio en su atributo. No uses veredictos como observación. Guarda `lectura=observar(montaje,hechos)` inmutable. En pieza:analisis_perceptivo, observado=JSON del análisis visto (grupos/vacios/dimensiones), respaldado por render, no copies plan. Describe vínculo real, recorrido, competencia y función de cada vacío; proximidad, contraste o tamaño no prueban integración. Sin sustento: BLOCK. Mismo contexto.
+2. Contrasta cada criterio/VIS con esperado congelado, método, tolerancia y referencias de su vista (una para literal). `comparar(..., atributo=ID, hallazgos={id_hecho:{razon,coincide,brecha}})`; la conjunción y atributos determinan veredicto. True exige prueba; False defecto; null evidencia ausente. Revisa alternativas, cuatro dimensiones, protagonista y rival. No edites extracción para aprobar. El juez interpreta; código valida enlaces, estados y literales.
+3. Resultados/juicio VIS por ID; `entrega(version,intento,ruta,resultados,montaje,juicio,foto,archivos,cerrar,lectura)` debe dar PASS. Nueva extracción por intento. Excepción: BLOCK. Preguntas previas:
 
 - ¿El peso visual de cada elemento corresponde a su importancia?
 - ¿La atención sigue el orden correcto para el objetivo?
@@ -197,21 +196,21 @@ def cerrar(entrada, salida, caja):
 - Tapa los textos: ¿qué objeto o gesto muestra que el problema del titular ocurrió y se resolvió? Destápalos: ¿alguien preguntaría para qué necesita el producto si en la foto ya está todo bien? ¿Alguna frase del titular dice que sigue pasando algo que en la foto ya se resolvió?
 - ¿Los tamaños y la física son creíbles entre sí: lo que se sirvió cabe en su recipiente, las manos agarran de verdad, nada flota ni se funde con otra cosa?
 
-Compara la imagen con el plano, parte por parte: escribe para el foco, el logo, cada texto y el botón [x, y, ancho, alto] como quedó y como estaba planeado. Es un defecto si falta, si se corrió más de 8 % del lado del lienzo o si creció más de 1,6 veces. Si toda la pieza subió o bajó junta, en el mismo orden y sin acercarse a los bordes, descuenta ese movimiento: mira qué parte se separó de las demás.
+Compara foco, logo, textos y botón: [x, y, ancho, alto] real versus plano. Defecto: ausente, desplazado más de 8 % del lado del lienzo o si creció más de 1,6 veces. Descuenta desplazamiento conjunto si conserva orden y márgenes; detecta separación relativa.
 
-Mide cada texto sobre su fondo real: al menos 4,5 a 1, o 3 a 1 si el texto mide 66 px o más en la pieza. Sin medida: NO VERIFICADO. Para firma usa render.contraste_logo: núcleo opaco por color, fondo antes de montar y color final; guarda cada valor en soporte:contraste_logo_<hex> como JSON ordenado. Un faltante o valor inferior bloquea, aunque visualmente parezca legible.
+Texto sobre fondo real: 4,5 a 1, o 3 a 1 si el texto mide 66 px o más en la pieza. Sin medida: NO VERIFICADO. Firma: render.contraste_logo (núcleo por color, fondo y final); soporte:contraste_logo_<hex> JSON ordenado. Valor inferior o faltante bloquea.
 
 Di qué tres partes se miran primero, en orden, y si coincide con el orden del plano.
 
-Empieza por la carga y la competencia, con números: palabras, bloques, tamaño del segundo texto frente al titular, ancho del logo y qué compite. No escribas PASS sin la medida o el hecho que lo prueba. Si algo se puede quitar sin perder la oferta, la acción o la condición, es un defecto.
+Carga y competencia: palabras, bloques, segundo texto/titular, ancho de logo, competencia. PASS requiere prueba. Defecto si se puede quitar sin perder oferta, acción o condición.
 
-Transcribe todos los textos tal como se ven y compáralos con el copy aprobado, letra por letra. Un texto distinto, ausente o extra es un defecto. Si hay defectos, márcala como no aceptada y di en una línea qué cambiarías, en el plano o en el prompt. No la presentes como lista.
+Transcribe y compara letra por letra con copy aprobado. Distinto, ausente o extra: defecto. No aceptar; explica corrección de plano o prompt.
 
 Corrige un defecto principal por intento: ausencias, legibilidad, narrativa, tipografía/borde, posición, atención. Si falla narrativa vuelve a 9 y cambia escena. Conserva aciertos y compara intentos.
 
 ## Cierre
 
-Solo con `pieza.png` a la vista. Exige PASS con evidencia de este intento para cada obligación congelada. Un faltante, DEFECTO o NO VERIFICADO obligatorio bloquea. Reevalúa todo tras corregir. Agotados los intentos, informa pendientes sin adjuntar imágenes. Con PASS muestra y enlaza solo el mismo PNG revisado. Resume debajo:
+Solo con `pieza.png` a la vista y PASS de toda obligación congelada. DEFECTO, faltante o NO VERIFICADO obligatorio bloquea. Reevalúa tras corregir; agotados intentos, informa pendientes sin imagen. PASS: adjunta solo PNG revisado. Resume:
 
 - Situación y titular elegidos.
 - Acción: qué pide, dónde se hace y si SALY ya se lanzó, según la ficha.

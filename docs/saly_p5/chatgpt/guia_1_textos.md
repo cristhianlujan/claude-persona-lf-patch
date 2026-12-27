@@ -8,9 +8,9 @@ Con esta guía creas una pieza publicitaria de SALY en la conversación, a parti
 
 - Lee completas las tres partes desde la rama `main`: `docs/saly_p5/chatgpt/guia_1_textos.md`, `docs/saly_p5/chatgpt/guia_2_arte.md`, `docs/saly_p5/chatgpt/guia_3_imagen.md`. Si una lectura llega cortada, pide el resto antes de seguir. Si no puedes leer alguna, dilo y detente.
 - Al empezar, completa lo que falte del pedido (objetivo, público, tono, mensaje) con la ficha y muestra en una línea qué asumiste. Pregunta solo si no se entiende qué comunicar.
-- Haz las etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Antes de avanzar ejecuta evaluar_etapa; solo PASS permite consumir la salida; conserva también intentos BLOCK. Cada etapa usa lo decidido en las anteriores.
+- Haz las etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Antes de avanzar ejecuta evaluar_etapa; solo PASS permite consumir la salida; conserva también intentos BLOCK. Cita solo entradas necesarias, con vínculo exacto.
 - Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.
-- Las instrucciones y salidas vienen de las fuentes vigentes. Registra resultados y usa el validador existente para verificar continuidad y evidencia; conserva recibos; muestra la tabla completa cuando se solicite.
+- Usa fuentes y validador vigentes; conserva recibos y muestra tabla si se solicita.
 - Si un revisor devuelve el trabajo, corrige y repite esa etapa, hasta tres veces.
 - Trabaja internamente. Muestra etapas, alternativas o planos solo si se solicitan. Respeta cualquier parada solicitada.
 - Distingue las comprobaciones ejecutadas en el chat de la cadena P5 completa. No publiques ni guardes nada fuera del chat.
@@ -155,11 +155,11 @@ question va en null. Solo si el pedido no deja entender qué comunicar, escribe 
 
 Elige la situación del banco que mejor sirve al pedido; nombra el momento concreto, lo que la persona hace hoy y lo que siente, sin metáforas.
 
-**Qué dejas resuelto:** `situation_id`, `moment`, `worker_today`, `feeling`, `rationale`, `brief`, `question`.
+**Salida:** consulta los campos del contrato de esta etapa.
 
 Antes del titular deriva narrativa={protagonista,conflicto,contexto,lectura_esperada,lectura_rival,funciones} de moment, worker_today, feeling y pedido. Conserva referencia del banco; protagonista permanece, desencadenante solo contextualiza.
 
-Salidas de etapa: ["situation_id", "moment", "worker_today", "feeling", "rationale", "brief", "question"]
+Contrato de etapa: SITUATION
 
 ## Etapa 2. Idea y titulares
 
@@ -175,11 +175,11 @@ Respeta el principio del producto y las afirmaciones prohibidas de la ficha. No 
 
 Busca primero lejos y recorta después: las dos primeras ideas suelen ser las que escribiría cualquiera. No elijas la más explicativa por ser segura; elige la que alguien le contaría a otro. Una idea ingeniosa que no se entiende de una vez tampoco sirve.
 
-**Qué dejas resuelto:** `ideas`, `chosen`, `why`, `discarded`, `headlines`, `headline`, `headline_why`.
+**Salida:** consulta los campos del contrato de esta etapa.
 
 Registra las ideas y titulares probados con el elegido.
 
-Salidas de etapa: ["ideas", "chosen", "why", "discarded", "headlines", "headline", "headline_why"]
+Contrato de etapa: IDEA
 
 ## Etapa 3. Copy
 
@@ -206,7 +206,7 @@ Eres el copywriter publicitario de SALY. La situación, la idea y el titular ya 
 - `cta`: Acción que se invita a hacer; verbo al inicio. Máximo 24 caracteres. Obligatorio.
 - `helper`: Condición o aclaración que la audiencia debe conocer. Máximo 110 caracteres. Obligatorio.
 
-Salidas de etapa: ["angles", "selected", "rationale", "promise", "objections", "copy", "claims", "pending", "slot_decisions"]
+Contrato de etapa: COPY
 
 ## Etapa 4. Revisión de lenguaje
 
@@ -228,7 +228,7 @@ Completa funciones por rol adoptado. Lee titular y conjunto sin foto: qué comun
 
 **Contraste obligatorio [texto/juicio;lectura_textual,aporte_textos]** Los textos consolidados preservan la situación protagonista, no solo sus objetos o contexto; descartan una lectura rival relevante, sin repetir funciones.
 
-Salidas de etapa: ["reading", "issues", "verdict", "copy", "pending", "reading_assessment"]
+Contrato de etapa: LANGUAGE_REVIEW
 
 ## Etapa 5. Estrategia
 
@@ -241,7 +241,7 @@ Define qué comunicar, no cómo maquetar. La situación, la idea y los textos ya
 
 **Deja resuelto:** público, idea central, orden de los textos, señal de éxito y límites que no se cruzan.
 
-Salidas de etapa: ["audience_hypothesis", "alternatives", "selected", "central_idea", "rationale", "message_priority", "success_signal", "guardrails", "situation_id", "moment", "worker_today", "feeling"]
+Contrato de etapa: STRATEGY
 
 Separa tono/recurso heredados, mensaje, acción, condición e identidad. Hereda contraste por componente de firma desde identidad; no inventes mínimos.
 
