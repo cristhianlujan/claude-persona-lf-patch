@@ -225,6 +225,8 @@ def profile_bridge(root, query, setup):
     functions+="\n"+function(family.read_text(),"lf_input_family_semantic_transfer_eval_for_run_v1")
     auto_train,=mig.glob("20261118214500_*.sql")
     functions+="\n"+function(auto_train.read_text(),"lf_ig_step70_functional_train_auto_v1")
+    j18,=mig.glob("20261207131000_*.sql")
+    functions+="\n"+function(j18.read_text(),"lf_j18_scope_requested_v1")
     # Resolve the existing public wrapper from repository history. Reject
     # source drift rather than building a replacement recorder.
     wrappers=[]
