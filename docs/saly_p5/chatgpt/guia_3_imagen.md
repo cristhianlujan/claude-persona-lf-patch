@@ -101,7 +101,7 @@ Conserva las tres guías completas del mismo commit en guias, en orden. Lee `scr
 
 ```py
 from hashlib import sha256
-if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode(), capacidades)] != ['628a7a4e7fc93a026931c2bec3e41c82f418df3893b2960fda8ac9cf80dae8d1', '7247b8f9363b343ec8d279911396178ea253e2d8eb5eb780a6abac4e9a219234', '8880e6b79e1c54846dc093b9212a501f2a17c280e4e65fdcb59503cd81b85748', '20e3acd2176a83b6f8ce5f40eb63df3883d84cdb01248171f5feb49c0655003f']:
+if [sha256(b).hexdigest() for b in (programa, guias[0].encode(), guias[1].encode(), capacidades)] != ['1267ae48c470d2fa7f08d7bd660dbbdd65e7bd6ca713a5a60c9c3ed044308e0a', '82883c6aee5164c7fc8150305a4efab547717efe375e2620a35bf1a675066331', '254bf40f35f92a85b9f7c85f14db583af2da5bd6bebff3d255eb2220834a7023', '2aaff1f0cca1afdcd18c00558cacf9b4e370c417a39b9cf4acc980272d7b9dc7']:
     raise ValueError("Fuentes distintas")
 exec(programa)
 ```
@@ -112,11 +112,11 @@ Carga `catalogo_etapas(guias)`. Por actividad registra insumos, salidas, aportes
 
 Ejecuta `evaluar_etapa(guias,pedido,recorrido,salida,aporte_plano,filas)` antes de avanzar. Filas por ID, insumos/salidas/aportes son listas de claves aceptadas. BLOCK: conserva intento, corrige origen, invalida sucesores. Recorrido final: once recibos PASS sucesivos; sus aportes reconstruyen el plano. `congelar(guias,pedido,criterios,plano,archivos,recorrido)` antes del prompt; criterios idénticos a etapa 11. Criterio: id, origen (lista), etapa, requisito, aplicabilidad, esperado, tolerancia (null si inaplicable), metodo, evidencia, correccion, vista, modo. Literal = transcripción exacta; juicio = interpretación/medidas justificadas.
 
-Plano: logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde left/right/center, espacio interlineal, tratamiento FILLED/OUTLINE. Archivos vincula peso a TTF oficial por huella. `prevision=prever_distribucion(plano,archivos,familia)`: cajas visibles exactas y esqueleto sin foto; no verifica foto. Sin fuente tipográfica acreditada: BLOCK.
+Plano: escena_caja [x,y,ancho,alto] de la opción elegida, fondo_escena si es parcial (rol autorizado), logo [x,y,ancho], accion (color), capas por rol con texto, lineas, peso, px, color, caja [x,y,ancho,alto], borde left/right/center, espacio interlineal, tratamiento FILLED/OUTLINE. Archivos vincula peso a TTF oficial por huella. `prevision=prever_distribucion(plano,archivos,familia)`: cajas visibles exactas y esqueleto sin foto; no verifica foto. Sin fuente tipográfica acreditada: BLOCK.
 
 ## Prompt de imagen
 
-Solo foto 4:5: escena, gesto, indicio de solución, proporciones, luz, foco, encuadre. Protege cajas con superficie natural lisa; sin texto, logo, botón, gráficos, marcas.
+Solo foto 4:5: escena, gesto, indicio de solución, proporciones, luz, foco, encuadre. Conserva las coordenadas del foco en el lienzo; si escena_caja es parcial, la composición conserva únicamente esa ventana sin reescalar ni desplazar el foco y el resto usa el fondo del plano. Protege cajas con superficie natural lisa; sin texto, logo, botón, gráficos, marcas.
 
 ## Generación
 

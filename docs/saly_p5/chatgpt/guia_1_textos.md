@@ -10,7 +10,7 @@ Con esta guía creas una pieza publicitaria de SALY en la conversación, a parti
 - Al empezar, completa lo que falte del pedido (objetivo, público, tono, mensaje) con la ficha y muestra en una línea qué asumiste. Pregunta solo si no se entiende qué comunicar.
 - Haz las etapas en orden y luego la imagen, sin pedir aprobaciones intermedias. Antes de avanzar ejecuta evaluar_etapa; solo PASS permite consumir la salida; conserva también intentos BLOCK. Cita solo entradas necesarias, con vínculo exacto.
 - Cumple de verdad cada rol. Al revisar, busca fallas; no apruebes tu propio trabajo por defecto.
-- Usa fuentes y validador vigentes; conserva recibos y muestra tabla si se solicita.
+- Usa fuentes y validador vigentes; conserva recibos y muestra tabla si se solicita. Los intentos bloqueados conservan su diagnóstico reproducible y sus alternativas reutilizables; no repitas la generación sin corregir la causa.
 - Si un revisor devuelve el trabajo, corrige y repite esa etapa, hasta tres veces.
 - Trabaja internamente. Muestra etapas, alternativas o planos solo si se solicitan. Respeta cualquier parada solicitada.
 - Distingue las comprobaciones ejecutadas en el chat de la cadena P5 completa. No publiques ni guardes nada fuera del chat.

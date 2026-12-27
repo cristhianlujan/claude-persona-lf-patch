@@ -414,7 +414,9 @@ def estudio_logo(plano):
     study = plano["distribuciones"]
     options = study["opciones"]
     if options and "scene" in options[0]["boxes"]:
-        actual["scene"] = [0,0,1080,1350]
+        need("escena_caja" in plano, "Escena elegida sin caja explícita")
+        actual["scene"] = plano["escena_caja"]
+        need(actual["scene"] is not None, "La guía fotográfica requiere escena")
     need(3 <= len(options) <= 6, "Faltan distribuciones")
     need(len({o["name"] for o in options}) == len(options), "Opciones repetidas")
     need(all(set(o["boxes"]) == set(actual) for o in options), "Roles incompletos en distribución")
@@ -423,7 +425,8 @@ def estudio_logo(plano):
             need(isinstance(box,list) and len(box)==4 and all(type(v)==int for v in box)
                  and min(box[:2])>=0 and min(box[2:])>0
                  and box[0]+box[2]<=1080 and box[1]+box[3]<=1350, "Caja inválida en estudio")
-    need(all(not same_layout(a["boxes"],b["boxes"]) for i,a in enumerate(options) for b in options[i+1:]),
+    compare = _layout_authority(None)["same_layout"]
+    need(all(not compare(a["boxes"],b["boxes"]) for i,a in enumerate(options) for b in options[i+1:]),
          "Distribuciones no distintas")
     need(len({perfil_logo(o["boxes"]) for o in options}) >= 2, "Firma sin alternativa espacial")
     if "cta" in actual:
@@ -513,22 +516,64 @@ def _layout_authority(guias):
     return scope
 
 
+def historial_layout(contenido, revision):
+    """Bind a read of the existing history to the recorded source revision; no new history writer."""
+    scope = _layout_authority(None)
+    need(isinstance(contenido,str) and isinstance(revision,str) and re.fullmatch(r"[0-9a-f]{40}",revision),
+         "Histórico sin revisión exacta")
+    scope["history_rows"](contenido)
+    return dict(ruta=scope["HISTORY_PATH"], revision=revision, sha256=digest(contenido.encode()), contenido=contenido)
+
+
+def diagnostico_distribucion(guias, plan, options):
+    scope = _layout_authority(guias)
+    history=plan["historial_distribucion"]
+    need(history==historial_layout(history["contenido"],history["revision"]), "Histórico alterado")
+    reference=json.loads(next(line.split(": ",1)[1] for line in guias[1].splitlines() if line.startswith("Referencia historial: ")))
+    need({k:history[k] for k in ("ruta","sha256")}==reference, "Histórico no coincide con fuente del commit")
+    rows=scope["history_rows"](history["contenido"])[-scope["RECENT_PIECES"]:]
+    copy=plan["copy_aprobado"]
+    packet={"payload":{"canvas":[1080,1350],"response_fields":["schema","request_sha256","options"],
+                       "territory":plan["territorio_elegido"],"copy":copy,"box_keys":["scene","focus","logo",*copy],
+                       "recent_layouts":rows},"sha256":"study"}
+    # No new geometry or comparator. This path gives every option/pair's existing deterministic evidence.
+    result=scope["diagnose_study"](packet,{"schema":scope["RESPONSE"],"request_sha256":"study","options":options})
+    for row,option in zip(result["options"],options):
+        if isinstance(option,dict) and isinstance(option.get("boxes"),dict) and option["boxes"].get("scene") is None:
+            row["failures"].append("CHAT_IMAGE_SCENE_REQUIRED")
+            result["failures"].append("CHAT_IMAGE_SCENE_REQUIRED")
+            if row["index"] in result["viable_indices"]:result["viable_indices"].remove(row["index"])
+            result["status"]="BLOCK"
+    result["history"]={k:v for k,v in history.items() if k!="contenido"}
+    result["options_sha256"]=digest(json.dumps(options,sort_keys=True,ensure_ascii=False).encode())
+    return result
+
+
 def validate_layout_admission(guias, plan, options):
-    scope=_layout_authority(guias)
     study=plan["distribuciones"]
     need(options==study["opciones"], "Opciones no vinculadas al estudio")
-    copy=plan["copy_aprobado"]
-    keys=["scene","focus","logo",*copy]
-    packet={"payload":{"canvas":[1080,1350],"response_fields":["schema","request_sha256","options"],
-                       "territory":plan["territorio_elegido"],"copy":copy,"box_keys":keys,
-                       "recent_layouts":scope["RECENT_LAYOUTS"]},"sha256":"study"}
-    scope["accept_study"](packet,{"schema":scope["RESPONSE"],"request_sha256":"study","options":options},lambda x:x)
+    report=diagnostico_distribucion(guias,plan,options)
+    need(report["status"]=="PASS", "; ".join(report["failures"]) or "Estudio sin evidencia")
+    need(plan["preflight_distribucion"]==report, "Preflight de distribución alterado")
     contrastar_alternativas(study, plan["marco"])
     analyses=plan["analisis_opciones"]
     need(set(analyses)=={o["name"] for o in options}, "Alternativa sin análisis perceptivo")
     for o in options:
         analysis=validar_analisis(analyses[o["name"]],o["boxes"],medidas_distribucion(o["boxes"]),plan["marco"],o["name"]==study["elegida"])
         need(set(analysis["dimensiones"])==set(study["decisiones"][o["name"]]["dimensiones"]), "Dimensiones no vinculadas al marco")
+
+
+def fondo_escena_fuente(guias,plan):
+    """No extra palette: role and color must match the identity source when a scene is partial."""
+    if plan["escena_caja"]==[0,0,1080,1350]:
+        return None
+    two=guias[1]
+    line=next(x for x in two.splitlines() if x.startswith("**Colores por rol:**"))
+    palette=dict(re.findall(r"`(\w+)` (#[0-9A-Fa-f]{6})",line))
+    allowed=re.findall(r"`(\w+)`",next(x for x in two.splitlines() if x.startswith("**Fondos admitidos:**")))
+    role=plan["fondo_escena"]["rol"]
+    need(role in allowed and plan["fondo_escena"]["color"]==palette[role], "Fondo de escena fuera de identidad")
+    return palette[role]
 
 
 def check_visible_layout(guias,plan):
@@ -642,6 +687,7 @@ def _etapa(guias,pedido,prev,salida,aporte_plano,filas):
             plan.update(r["aporte_plano"])
         plan.update(aporte_plano)
         estudio_logo(plan)
+        fondo_escena_fuente(guias,plan)
         need(salida[contract["plano"]] == plan["capas"], "Capas del plano no vinculadas")
         choice=salida[contract["eleccion"]]
         study=plan["distribuciones"]
@@ -742,6 +788,7 @@ def resolver_criterios(guias, pedido, criterios, plano):
     src, family, weights, rubric = fuentes(guias, pedido, plano)
     marco_diseno(guias, src, plano)
     estudio_logo(plano)
+    fondo_escena_fuente(guias,plano)
     keys, ids, resolved = set(), set(), []
     for c in criterios:
         need(not ({"obligatorio", "criticidad", "nivel"} & c.keys()), "Nivel manual")
@@ -822,7 +869,7 @@ def pintar(image, frozen, files):
     x, y, w = plan["logo"]
     boxes = [(x, y, w, round(w * 430 / 686))]
     receipt = {}
-    rendered = {"logo": list(boxes[0])}
+    rendered = {"logo": list(boxes[0]), "scene":plan["escena_caja"]}
     if plan.get("foco") is not None:
         rendered["focus"] = plan["foco"]
     for role, layer in plan["capas"].items():
@@ -869,12 +916,21 @@ def componer(version, intento, foto, ruta, archivos, cerrar):
     frozen = json.loads(version)
     with tempfile.TemporaryDirectory() as folder:
         base = Path(folder) / "base.png"
-        cerrar(foto, base, frozen["plano"]["logo"])
+        plan=frozen["plano"]
+        fondo=fondo_logo(foto)
+        if plan["escena_caja"] != [0,0,1080,1350]:
+            x,y,w,h=plan["escena_caja"]
+            background=Image.new("RGB",fondo.size,plan["fondo_escena"]["color"])
+            background.paste(fondo.crop((x,y,x+w,y+h)),(x,y))
+            fondo=background
+        input_path=Path(folder)/"escena.png"
+        fondo.save(input_path,format="PNG")
+        cerrar(input_path, base, plan["logo"])
         with Image.open(base) as image:
             fonts, rendered = pintar(image, frozen, archivos)
             image.save(ruta, format="PNG")
             rendered_logo = rendered["logo"]
-            contrast_logo = medir_contraste_logo(fondo_logo(foto), image, raster_logo(rendered_logo[2]),
+            contrast_logo = medir_contraste_logo(fondo, image, raster_logo(rendered_logo[2]),
                                                   rendered_logo, frozen["referencias_logo"])
     need({"boxes":rendered,"medidas":medidas_distribucion(rendered)}==frozen["plano"]["prevision"], "Render divergente de previsión")
     return dict(version=digest(version.encode()), intento=intento, foto=huella(foto),
