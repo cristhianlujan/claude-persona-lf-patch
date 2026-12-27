@@ -5,8 +5,9 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'scripts'))
 import saly_p5_official_sources_v1 as official
 from saly_creative_blueprint_handoff_v1 import identity_context
-from saly_p5_chat_delivery_v1 import ASSETS
+from saly_p5_chat_delivery_v1 import ASSETS, medidas_distribucion, traits
 ROOTS={
+'sandbox_runs/saly_v04_final/saly_p5_run_v1_convenio_state.json':'af47ec53823248f36ad14a2cba8889ef540458a6',
 'scripts/saly_p5_official_sources_v1.py':'64034ecb4449caed2b75907553e9377b5c54c199',
 'sandbox_runs/saly_v04_final/saly_p5_official_sources_v1.json':'58e5da95691833edd6764c89c9b9474cc6811171',
 'sandbox_runs/saly_v04_final/saly_design_tokens_v049.w3c.json':'4cfda0dc05b4d6c702abc3ddc606e68d35ff8270',
@@ -47,9 +48,26 @@ def p5(transport):
     finally: official.typography=original
     assert got==expected and len(calls)==1
     assert got['official_sources']['pending_font_weights']==[500]
+    historical=json.loads(checked('sandbox_runs/saly_v04_final/saly_p5_run_v1_convenio_state.json'))
+    plans=[]
+    for attempt in historical['attempts']:
+        boxes={}
+        for layer in attempt['art_response']['layers']:
+            if layer['kind'] in ('generated','logo'): key=layer['id']
+            else:
+                assert len(layer['copy_keys'])==1
+                key=layer['copy_keys'][0]
+            assert key not in boxes
+            boxes[key]=layer['box']
+        m=medidas_distribucion(boxes)
+        plans.append({'planned_text_and_cta_box_pct':m['text_area_pct'],
+                      'largest_unoccupied_fixed_box_pct':m['largest_free_pct'],
+                      'vertical_position_order':traits(boxes)['order']})
+    assert len(plans)==2 and plans[0]==plans[1]
     return {'done':True,'family':got['font_family'],'approved_weights':value['approved_weights'],
             'pending_weights':value['pending_weights'],'renderer_pinned_weights':sorted(w for f,w in ASSETS if f==value['family']),
-            'scope':'ACTUAL_OFFICIAL_IDENTITY_CALLSITE_FIXTURE','rendered':False}
+            'scope':'ACTUAL_OFFICIAL_IDENTITY_CALLSITE_FIXTURE','rendered':False,
+            'C08_C09_historical_plans':plans,'geometry_scope':'PLANNED_BOXES_NOT_RENDERED_OR_OBSERVED','C10':'NO_NEW_COLD_READ'}
 def home(transport):
     path=next(k for k in ROOTS if '/runs/RUN-' in k)
     record=json.loads(checked(path));d=record['output']['deliverable_created'];v=transport()
