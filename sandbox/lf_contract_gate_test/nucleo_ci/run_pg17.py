@@ -2991,6 +2991,13 @@ INSERT INTO transversal.decision_log VALUES
                     or "DPIG03_ROLLBACK_PASS 14/14" not in dpig03.stderr):
                 raise RuntimeError("DPIG03_TEST_OR_ROLLBACK_FAILED")
         f4_conformance.run(name, ROOT, args.base, args.head, psql)
+        # Non-effect business projection: separate the established D03 producer
+        # authority replay from the existing business evaluators. No cutover.
+        if any(p.endswith("/business_fact_binding_pg17.py") for p in relevant):
+            source, = MIG.glob("*_lf_component_fact_producer_d03_consume_v1.sql")
+            replay_fact_producer_d03_registry(source)
+            runpy.run_path(str(HERE / "business_fact_binding_pg17.py"))["qualify"](
+                name, psql, sql_literal, ROOT)
         if any("_lf_nucleo_deprecacion_gobernada_v1.sql" in n for n in replayed_names):
             dep_fixture = (HERE / "deprecacion_pg17.sql").read_text()
             for schema in ("lf_ops", "saly"):
