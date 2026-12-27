@@ -1519,9 +1519,9 @@ class ExitGate(unittest.TestCase):
                 "max_request_bytes":1000,"max_read_retries":1,"backoff_base_ms":1000,
                 "backoff_cap_ms":2000,"circuit_failures":1}
         path="sandbox/lf_contract_gate_test/adaptive_harness/native_operational_pg17/operational.sql"
-        def setup(label,sha,flow_policy=policy):
+        def setup(label,sha,flow_policy=policy,target=carrier):
             eid="FLOW-PROBE-"+label.upper()
-            mandate={"scope":scope,"mandate_sha256":sha,"repository":carrier.repo,
+            mandate={"scope":scope,"mandate_sha256":sha,"repository":target.repo,
                      "branch":"candidate","pr_number":1,"tracking_issue":1}
             steps=[{"step_id":"discover","purpose":label+" discovers a dependency",
                     "criteria":["Select the required method"],"source_paths":[path]},
@@ -1530,14 +1530,14 @@ class ExitGate(unittest.TestCase):
             leaf={"step_id":"method","purpose":"Bounded work unit","criteria":["Return result"],"source_paths":[path]}
             for step in steps+[leaf]:
                 step.update(kind="EVALUATE",evidence_refs=["fixture://flow-probe"])
-            env,_=m["dynamic_dependency_envelope"](carrier,eid,
+            env,_=m["dynamic_dependency_envelope"](target,eid,
                 [{"discovery_step":"discover","criterion":"Select the required method","choices":["method"]}],
                 [leaf],steps,flow_policy=flow_policy)
-            init=m["admit_operation"](carrier,eid,"OP_"+eid.replace("-","_"),steps,template,{},scope,
+            init=m["admit_operation"](target,eid,"OP_"+eid.replace("-","_"),steps,template,{},scope,
                                       mandate,dynamic_envelope=env)
             offer=init["offer"]
             binding={"execution_id":eid,"parent_execution_id":eid,"dispatch_id":offer["offer"]["dispatch_id"],
-                "cursor_step":"discover","phase":"CLAIM","head_sha":carrier.head,"run_id":carrier.run,
+                "cursor_step":"discover","phase":"CLAIM","head_sha":target.head,"run_id":target.run,
                 "mandate_sha256":sha,"offer_sha256":offer["offer_sha256"]}
             return eid,mandate,binding
         make=lambda: m["NativeFlowGate"](policy)
@@ -1746,6 +1746,94 @@ class ExitGate(unittest.TestCase):
             "profile_task":resumed.snapshot(),"skill_capacity":fresh.snapshot(),
             "reconciliation":reconciled,"evaluation_reconciliation":eval_reconciled,"shared_pool":exhausted,
             "cross_mandate_refused":True,"replay_refused":True,"lost_db_reconciliation_required":True}))
+
+        # Matched workload matrix using the same canonical admit/claim/leased
+        # recorder/settle path and the same immutable global quota. Separate
+        # run namespaces model independent budget authorities; the preceding
+        # physical-container regression independently proves that boundary.
+        # No actual POST, model, production profile, or token count.
+        common={"max_roots":2,"max_inflight":2,"max_exchanges":4,
+                "max_cognitive_requests":2,"max_request_bytes":12}
+        def comparison(variant,workload):
+            targets=[]
+            for pos in range(2):
+                suffix=str(pos) if variant=="DISTRIBUTED" else "common"
+                target=SimpleNamespace(sql=carrier.sql,repo=carrier.repo,head=carrier.head,
+                    event_sha=carrier.event_sha,run="matrix-"+variant+"-"+workload+"-"+suffix)
+                local={**policy,"shared_pool":common,
+                       "max_request_bytes":6 if variant=="HYBRID" else 12}
+                label="matrix_"+variant+"_"+workload+"_"+str(pos)
+                eid,md,bind=setup(label,hashlib.sha256(label.encode()).hexdigest(),local,target)
+                g=m["NativeFlowGate"](local)
+                g.attach(target,eid,md)
+                targets.append((g,eid,bind))
+            timings=[]
+            def reserve_timed(g,bind,size):
+                started=time.perf_counter()
+                result=g.durable_call("RESERVE",bind,size=size)
+                timings.append(round((time.perf_counter()-started)*1000,3))
+                return result
+            def work(case,eval_bytes):
+                g,eid,bind=case
+                claim_res=reserve_timed(g,bind,3)
+                if claim_res["state"]!="VERIFIED":
+                    return {"completed":False,"blocked_phase":"CLAIM","code":claim_res["code"]}
+                proof=canonical_claim(eid,bind)
+                self.assertEqual(proof["state"],"CLAIMED")
+                self.assertEqual(g.reconcile(bind)["canonical_proof_sha256"],proof["contract_pin_sha256"])
+                ev={**bind,"phase":"EVALUATE","contract_pin_sha256":proof["contract_pin_sha256"],
+                    "dispatch_claim_sha256":proof["dispatch_claim_sha256"],"lease_fence":proof["dispatch_claim"]["lease_fence"]}
+                result=reserve_timed(g,ev,eval_bytes)
+                if result["state"]!="VERIFIED":
+                    return {"completed":False,"blocked_phase":"EVALUATE","code":result["code"]}
+                fixture_evidence={"native_judgment":answer,"native_receipt":{"dispatch_id":ev["dispatch_id"],
+                    "lease_fence":ev["lease_fence"],"contract_pin_sha256":ev["contract_pin_sha256"],
+                    "dispatch_claim_sha256":ev["dispatch_claim_sha256"],"response_ref":ref,
+                    "judgment_sha256":digest,"native_owner_verified":True,"independence_attested":False}}
+                recorded=carrier.sql(r"""BEGIN;
+                    SET LOCAL ROLE service_role;
+                    SELECT public.lf_harness_record_step_leased_v1(:'eid',:'cursor',:'ref',:'evidence'::jsonb,:'eid',
+                        'native:flow-probe',:'fence'::bigint) AS result \gset
+                    SELECT public.lf_native_sandbox_settle_v1(:'eid',:'did'::bigint,'native:flow-probe',:'fence'::bigint,:'result'::jsonb);
+                    COMMIT;""",eid,"discover",ref=ref,evidence=json.dumps(fixture_evidence),
+                    fence=str(ev["lease_fence"]),did=str(ev["dispatch_id"]))
+                self.assertEqual(recorded["state"],"CONSUMED")
+                self.assertEqual(g.reconcile(ev)["canonical_proof_sha256"],recorded["receipt_sha256"])
+                return {"completed":True,"receipt_sha256":recorded["receipt_sha256"]}
+            # Deliberately skew A first; B is not cancelled when A is blocked.
+            # A's larger fixture payload is not silently shortened to fit.
+            a=work(targets[0],9 if workload=="SKEW" else 3)
+            b=work(targets[1],3)
+            states=[case[0].durable_call("READ",{}) for case in targets]
+            self.assertTrue(all(v["state"]=="VERIFIED" for v in states))
+            charge=sum(v["request_bytes_reserved"] for v in states)
+            return {"workers":[a,b],"completed_steps":int(a["completed"])+int(b["completed"]),
+                    "reserved_bytes":charge,"overcommitted":charge>common["max_request_bytes"],
+                    "reserved_exchanges":sum(v["exchanges_reserved"] for v in states),
+                    "reserved_cognitive":sum(v["cognitive_requests_reserved"] for v in states),
+                    "unsettled":sum(v["unsettled_reservations"] for v in states),
+                    "reservation_attempts":len(timings),"reservation_wall_ms":timings}
+        matrix={v:{w:comparison(v,w) for w in ("BALANCED","SKEW")}
+                for v in ("CENTRAL","DISTRIBUTED","HYBRID")}
+        for v in matrix:
+            self.assertEqual(matrix[v]["BALANCED"]["completed_steps"],2)
+            self.assertEqual(matrix[v]["BALANCED"]["reserved_bytes"],12)
+        central=matrix["CENTRAL"]["SKEW"]
+        distributed=matrix["DISTRIBUTED"]["SKEW"]
+        hybrid=matrix["HYBRID"]["SKEW"]
+        self.assertEqual([central["completed_steps"],central["reserved_bytes"],central["overcommitted"]],[1,12,False])
+        self.assertEqual([distributed["completed_steps"],distributed["reserved_bytes"],distributed["overcommitted"]],[2,18,True])
+        self.assertEqual([hybrid["completed_steps"],hybrid["reserved_bytes"],hybrid["overcommitted"]],[1,9,False])
+        self.assertTrue(central["workers"][0]["completed"])
+        self.assertEqual(central["workers"][1]["code"],"NATIVE_FLOW_SHARED_POOL_BYTES_LIMIT")
+        self.assertEqual(hybrid["workers"][0]["code"],"NATIVE_FLOW_REQUEST_BYTES_EXHAUSTED")
+        self.assertTrue(hybrid["workers"][1]["completed"])
+        self.assertTrue(all(row["unsettled"]==0 for cases in matrix.values() for row in cases.values()))
+        print("NATIVE_FLOW_ARCHITECTURE_MATRIX_PG17="+json.dumps({
+            "quota":common,"matrix":matrix,"local_ceiling_is_pinned":True,
+            "global_authority_per_run_only":True,"autonomous_partitions_not_qualified":True,
+            "fixture_payload_bytes_not_tokens":True,"completed_unit":"discover_step_not_parent",
+            "physical_split_brain_precedent":True,"effect_authority":False}))
 
     def verify_external_recovery_pg17(self, carrier, psql, template, root, ci_transition=None):
         import os
