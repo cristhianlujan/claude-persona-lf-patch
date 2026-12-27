@@ -62,7 +62,13 @@ def direction_regression():
     assert 'DIRECCIONES_PARECIDAS' in direction_gate(repeated,required=True)
     no_reason=copy.deepcopy(d);no_reason['visual_direction']['motivo']=''
     assert 'ELECCION_SIN_MOTIVO' in direction_gate(no_reason,required=True)
-    return {'checks':5,'legacy_unselected_preserved':True,'scope':'EXPLICIT_SELECTED_REQUIREMENT','qualification':False}
+    # The prior Home run explicitly declares no runtime attestation.
+    record=json.loads(checked(HOME))
+    assert record['attestation']=='NONE'
+    assert 'sin probar' in d['layout_grid']['responsive'].lower()
+    assert any('teclado' in x and 'sin probar' in x for x in d['risk_controls'])
+    return {'checks':5,'legacy_unselected_preserved':True,'scope':'EXPLICIT_SELECTED_REQUIREMENT',
+            'qualification':False,'home_runtime_gaps':{'C19':'NO_INTERACTION_ACCESSIBILITY_ATTESTATION','C20':'NO_RESPONSIVE_ATTESTATION'}}
 if __name__=='__main__':
     checked(SRC);checked(SNAP)
     if sys.argv[1]=='direction-regression':
