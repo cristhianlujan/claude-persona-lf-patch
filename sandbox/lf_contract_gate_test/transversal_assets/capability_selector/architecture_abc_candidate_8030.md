@@ -58,3 +58,18 @@ A parent pins a finite, read-only candidate envelope and a discovery checkpoint,
 - Limits: required siblings only, bounded one-step consultations, no recursive grandchildren, no change to the Router, grants, production, or R06. Tests must distinguish simulation, PG17 carrier, and production profile execution. A sandbox timeout regression is not an attestation of a live recovered production execution.
 
 Configuration qualification: native criteria stay within the existing 100-character limit; a setup refusal is pre-admission, not a charged repair or a child failure.
+
+### Nested and optional dependencies (V2 extension)
+The root pins nested choice envelopes recursively, not descendant IDs. Each admitted
+child may discover its own authorized descendant using its own consumed receipt.
+Cycles and the worst-case shared step budget are checked before admission. The
+existing terminal-readback gate recursively verifies descendant proofs and the
+same mandate recovery allowance; a descendant cannot be substituted or orphaned.
+An optional dependency is omitted only by an explicit evidence-bound
+`SKIP: reason` at its discovery judgment. A missing response, expired window,
+or failed child is not a skip. The immutable disposition is carried by reference
+to the parent judge; no execution or repair is charged for an authorized omission.
+Replay must return the identical pin, and no incomplete subtree releases a parent.
+Recovery is durable within the live PG17 ledger; archive continuity after teardown
+is not restoration of the same execution or evidence of persistent storage.
+Certification remains non-effect sandbox only. No new permissions or judge.

@@ -3570,4 +3570,61 @@ class DynamicDependencyGroups(unittest.TestCase):
                         self.assertEqual(group["children"][1]["terminal_binding"]["offer"]["state"],"OPEN")
 
 
+class NestedOptionalDependencyQualification(unittest.TestCase):
+    def test_pinned_nested_choice_and_optional_selection_budget(self):
+        from types import SimpleNamespace
+        import hashlib
+        def digest(v):
+            return hashlib.sha256(json.dumps(v,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+        def sql(q,*a,**k):
+            if "jsonb_each" in q: return {key:digest(v) for key,v in json.loads(k["choices"]).items()}
+            return digest(json.loads(k["value"]))
+        receiver=SimpleNamespace(sql=sql)
+        steps=[{"step_id":"middle","criteria":["need"]},{"step_id":"integrate","criteria":[]},
+               {"step_id":"leaf","criteria":[]}]
+        parents=[{"step_id":"discover","criteria":["required","optional"]},{"step_id":"close","criteria":[]}]
+        leaf_spec={"discovery_step":"middle","criterion":"need","choices":["leaf"]}
+        nested={"middle":{"steps":["middle","integrate"],"dependencies":[leaf_spec]}}
+        specs=[{"discovery_step":"discover","criterion":"required","choices":["middle"]},
+               {"discovery_step":"discover","criterion":"optional","choices":["leaf"],"optional":True}]
+        plans={}
+        env,choices=m["dynamic_dependency_envelope"](receiver,"root",specs,steps,parents,nested_choices=nested,plans=plans)
+        self.assertEqual(env["dependencies"][0]["choice_envelopes"]["middle"],digest(plans["middle"][0]))
+        self.assertEqual(plans["middle"][1],3)
+        self.assertEqual(len(choices["middle"]),2)
+        self.assertTrue(env["dependencies"][1]["optional"])
+        self.assertNotIn("child_execution_id",json.dumps(env))
+        bad={"middle":{"steps":["middle","integrate"],"dependencies":[{**leaf_spec,"choices":["middle"]}]}}
+        with self.assertRaisesRegex(RuntimeError,"NATIVE_DYNAMIC_CYCLE"):
+            m["dynamic_dependency_envelope"](receiver,"root",specs,steps,parents,nested_choices=bad,plans={})
+        with self.assertRaises(RuntimeError):
+            m["dynamic_dependency_envelope"](receiver,"root",[specs[0],{**specs[1],"optional":"yes"}],steps,parents)
+    def test_optional_skip_has_no_execution_and_replays_exact_pin(self):
+        from types import SimpleNamespace
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        fn=m["consume_dependency_groups"]; seen=[]
+        skip={"disposition":"SKIPPED","dependency_key":"c"*64,"parent_execution_id":"root",
+              "discovery_sha256":"a"*64,"resume_step":"close","reason":"SKIP: no UI decision","effect_authority":False}
+        def sql(q,*a,**k):
+            if "count(*)" in q: return {"children":0,"early":{"state":"BLOCKED"}}
+            if "bind_group" in q:
+                state="REPLAY_BOUND" if seen else "BOUND";seen.append(state)
+                return {"state":state,"bindings":[skip],"effect_authority":False}
+            if "offer_v1" in q: return {"state":"OPEN","offer":{"execution_id":"root"}}
+            raise AssertionError(q)
+        def consume(*a,**k):
+            children=k["dynamic_child"]({"receipt_sha256":"a"*64},"close",[],[])
+            return {"child_receipts":children,"exit_gate":{"contracts_consumed":2}}
+        def forbidden(*a,**k): raise AssertionError("optional skip cannot admit a child")
+        with TemporaryDirectory() as tmp, patch.dict(fn.__globals__,{"consume_operation":consume,"admit_operation":forbidden}):
+            result=fn(SimpleNamespace(sql=sql),None,None,"owner","root","op",[],{},
+                     {"dependencies":[{"resume_step":"close","optional":True}]},{},None,"scope",{},None,
+                     Path(tmp)/"receipt.json",None)
+            self.assertEqual(result["child_receipts"],[])
+            self.assertEqual(result["exit_gate"]["mandate_contracts_consumed"],2)
+            self.assertEqual(result["dynamic_group_readback"]["groups"][0]["optional_dispositions"],[skip])
+            self.assertEqual(seen,["BOUND","REPLAY_BOUND"])
+
+
 if __name__=="__main__": unittest.main()

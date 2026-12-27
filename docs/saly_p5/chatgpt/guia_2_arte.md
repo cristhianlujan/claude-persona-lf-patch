@@ -6,7 +6,7 @@ Lienzo: 1080 × 1350 px, vertical 4:5, para redes sociales.
 
 ## Continuidad del checklist
 
-En 6–9 continúa el mismo recorrido validado por etapa. En distribución compara cada alternativa con todas sus medidas, no una sola cifra. Extrae grupos percibidos, ejes ópticos, espacio negativo y la función que cumple cada hueco; contrasta vínculo de firma con el mensaje/acción/foco, no inferirlo por compartir fila. Dibuja cajas visibles estimadas y coteja con reservas; si hay alternativa superior o evidencia insuficiente de vínculo, devuelve a distribución. En 6–9 amplía registro: gestos/objetos, capa→función, literal/activo, caja, restricciones. Conserva fuentes al deduplicar; justifica exclusiones antes de imagen. Identidad SALY vigente, tipografías acreditadas o BLOCK. Texto elegido vincula aunque opcional; congela líneas y reserva cajas para montaje.
+En 6–9 conserva fuentes, elecciones y descartes. Compara medidas completas, grupos, ejes, vacíos por función y firma con mensaje/acción/foco; cajas visibles versus reservas. Alternativa superior o vínculo sin evidencia: vuelve a distribución. Registra gesto/objeto, capa/función, literal/activo, caja y restricciones. Tipografía oficial acreditada; texto adoptado vincula incluso opcional. Congela líneas y cajas.
 
 ## Identidad
 
@@ -151,7 +151,7 @@ Para cada territorio escribe:
 
 No se admite la foto entre un bloque de texto arriba y otro abajo: se lee como diapositiva. Nunca muestres cuotas, deudas, otro préstamo ni gastos planificados, ni prometas algo nuevo.
 
-Salidas de etapa: ["territories", "title_pool"]
+Contrato de etapa: ART_EXPLORATION_V3
 
 ## Etapa 7. Selección
 
@@ -166,7 +166,7 @@ No cambies los territorios.
 
 **Deja resuelto:** territorio elegido, razón decisiva, por qué no el otro y riesgos con su tratamiento.
 
-Salidas de etapa: ["comparison", "selected", "selection_reason", "rejection_reasons", "anti_pattern_check"]
+Contrato de etapa: ART_SELECTION_V3
 
 ## Etapa 8. Distribución
 
@@ -189,7 +189,7 @@ La firma es otro grupo: prueba relaciones diferentes con acción, mensaje y foco
 
 Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregúntate dónde caería el ojo sin textos; luego decide qué hacen los textos con esa mirada: la esperan, la guían o la contradicen a propósito. Prueba tamaños, recortes y vacíos distintos antes de escribir las cajas.
 
-**Qué dejas resuelto:** `options`.
+**Salida:** consulta los campos del contrato de esta etapa.
 
 **Cada opción define:** `name`, `born_from`, `gives_up`, `boxes`.
 
@@ -199,9 +199,9 @@ Compón desde la escena, no desde un esquema conocido. Imagina la foto y pregún
 - Gas, arroz, 22/12/2026: foco medio centro, textos abajo centro, titular en línea ancha, apoyo en borde derecho, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
 - Gas, tallarines, 22/12/2026: foco arriba centro, textos abajo centro, titular en línea ancha, apoyo en borde izquierdo, orden focus > headline > body > cta, grupos de texto: 1, tipo FULL_BLEED
 
-Registra distribuciones={elegida,opciones:[{name,boxes}],decisiones:{nombre:{razon,medida,valor,dimensiones,medidas,tradeoff}}}; dimensiones explica por cada clave del marco: función estratégica, recorrido/competencia, vínculo/vacíos, contraste y seguridad. medidas contiene medidas_distribucion completa reproducida, tradeoff identifica concretamente lo que cada opción gana y cede. Compara las medidas y exclusiones por opción; la elegida coincide con plano. Prueba firma según intención; sin esquina fija. Reserva fondo que satisfaga cada referencia de contraste.
+Distribuciones={elegida,opciones:[{name,born_from,gives_up,boxes}],decisiones:{nombre:{razon,medida,valor,dimensiones,medidas,tradeoff}}}. options idéntico a opciones. scene y focus según estudio original; medidas completas reproducidas; cuatro dimensiones del marco y pérdida concreta por alternativa. Guarda copy_aprobado en 4, territorio_elegido en 7 (SCENE_FIELDS, mismo nombre), layers=capas y escena_visible como campos descriptivos sin motivos. analisis_opciones por opción y analisis_visible para cajas visibles: grupos (roles cubiertos una vez), vacios (mayor caja vacía), dimensiones (del marco). Cada entrada: observado, funcion, rival, estado SUSTENTADO/DEFECTO/NO_VERIFICADO, evidencia [{ruta,valor}] exacta de medidas/cajas/marco. Firma agrupada: relación medida con ancla; firma sola: función del marco evidenciada. Elegida sin sustento: reexplora. Descartadas pueden fallar. Contrasta exclusiones, reserva/visible y fondo por componente de logo.
 
-Salidas de etapa: ["options"]
+Contrato de etapa: LAYOUT_STUDY
 
 ## Etapa 9. Plano
 
@@ -232,9 +232,11 @@ Mira el lienzo completo: qué parte ocupan la escena, los textos y el espacio li
 
 **Deja resuelto:** distribución elegida, escena, estilo y luz, cada elemento con `[x, y, ancho, alto]`, tamaño, peso, color y borde, las distancias entre textos, y el orden en que se miran.
 
-Salidas de etapa: ["concept", "exploration", "rationale", "direction", "backdrop_role", "layers", "self_critique", "artistic_vision", "reading_order", "direction_bindings", "atlas_application", "advertising_facets", "anti_pattern_review", "composition_plan", "layout_choice"]
+Contrato de etapa: ART_BLUEPRINT
 
 **Contraste obligatorio [foto/juicio;protagonista_visual,lectura_rival]** En foto aislada identifica qué acción o conflicto domina, qué evidencia lo diferencia y qué elemento contextual compite. El gesto distingue conflicto y desenlace y responde al titular. Si domina otra situación, o una lectura rival explica igual lo visible, reexplora. La presencia de todos los objetos no prueba jerarquía.
+
+**Contraste obligatorio [foto/juicio;aporte_foto,desenlace]** El gesto u objeto visible aporta la información adoptada por la exploración, y el indicio de salida previsto se distingue del conflicto sin inventar beneficios. El criterio se deriva de los elementos elegidos, no de objetos predefinidos.
 
 Antes de aprobar el plano, registra prevision=prever_distribucion(plano,archivos,familia) y revisa grupos, espacios y firma con cajas visibles exactas. Conserva campaña/situación; titular no suple gesto. Foco delimita protagonista, no toda foto. Distancia/alineación/reserva no prueban grupo ni integración.
 
