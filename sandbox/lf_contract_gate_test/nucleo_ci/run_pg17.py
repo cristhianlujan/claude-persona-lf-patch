@@ -1070,6 +1070,29 @@ def main(*,admitted_recovery=None, argv=None, live_ci=None):
         if not version.isdigit() or not 170000 <= int(version) < 180000:
             raise RuntimeError("NUCLEO_CI_NOT_PG17 " + version)
         print("NUCLEO_CI_PG17 " + version, flush=True)
+        if any(path.endswith("/dispatch_continuity_preventive_pg17.sql") for path in relevant):
+            # Isolated source-only candidate. No production credentials or writes.
+            output = psql(name, (HERE / "dispatch_continuity_preventive_pg17.sql").read_text(encoding="utf-8")).stdout
+            baseline = [line for line in output.splitlines() if line.startswith("BASELINE_BUG=")]
+            candidate = [line for line in output.splitlines() if line.startswith("PREVENTIVE_CHECKS=")]
+            expected = ("retain_original", "transversal_lane", "bounded_marker", "historic_untouched",
+                        "deprecated_untouched", "d07_live_untouched", "d07_blocked_preserved",
+                        "write_not_recovered", "status_action", "history_status_no_replay", "wrong_owner",
+                        "same_d06_cursor", "exact_resolution", "claim_once", "second_lane", "independent_queue",
+                        "cursor_drift", "expired_no_claim", "expiry_no_reset", "no_new_dispatch",
+                        "no_fabricated_receipts", "no_historic_mutation")
+            rows = json.loads(candidate[0].split("=", 1)[1]) if len(candidate) == 1 else {}
+            common = runpy.run_path(str(HERE.parent / "transversal_assets/validation_report/validation_report.py"))
+            report = common["ValidationReport"](("baseline", "coverage", *expected), name="dispatch-continuity-preventive")
+            report.check("baseline", baseline == ["BASELINE_BUG=true"], "ORIGINAL_BUG_NOT_REPRODUCED",
+                         {"action": "Reproduce the original unclaimed escalation and closed dispatch."})
+            report.check("coverage", set(rows) == set(expected), "PREVENTIVE_CASES_INCOMPLETE",
+                         {"action": "Run every named transport and authority regression."})
+            for key in expected:
+                report.check(key, rows.get(key) is True, "PREVENTIVE_" + key.upper(),
+                             {"action": "Restore the original dispatch, authority, deadline or history invariant in this case."})
+            print("PREVENTIVE_CONTINUITY_PG17 " + str(sum(x is True for x in rows.values())) + "/" + str(len(expected)) + " baseline=" + str(baseline), flush=True)
+            report.raise_if_failed()
         if any(path.endswith("/docx_index.sql") for path in relevant):
             # DOCX: isolated views of the projected columns only. No deployed objects.
             query = (HERE / "docx_index.sql").read_text(encoding="utf-8")
