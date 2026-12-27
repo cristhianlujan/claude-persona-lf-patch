@@ -232,7 +232,12 @@ def qualify(root, query, migration):
          WHERE x.execution_id=eid AND x.status IN ('QUEUED','CLAIMED'))
       THEN failures:=failures||jsonb_build_array('RECONCILE_EXACT_EXPIRED_DISPATCH_REQUIRED'); END IF;
       IF p.step_id IS NULL OR p.observed_at<a.escalated_at OR coalesce(cur,'')=a.cursor_step
-       OR r.seq IS NULL OR r.decision IN ('BLOCK','REPAIR')
+       OR r.seq IS NULL OR NOT coalesce((
+           (r.decision_material#>>'{recorder_observation,mode}'='SHADOW'
+             AND r.decision_material#>'{recorder_observation,applied}'='false'::jsonb)
+           OR (r.decision_material#>>'{recorder_observation,mode}'='ENFORCED'
+             AND r.decision_material#>'{recorder_observation,applied}'='true'::jsonb
+             AND r.decision NOT IN ('BLOCK','REPAIR'))),false)
        OR p.evidence_payload#>'{trust_validation,valid}' IS DISTINCT FROM 'true'::jsonb
        OR NOT EXISTS(SELECT 1 FROM public.lf_operation_step_judge_bindings j
           WHERE j.operation_code=e.operation_code AND j.step_id=p.step_id
@@ -242,7 +247,8 @@ def qualify(root, query, migration):
       IF failures<>'[]'::jsonb THEN RETURN jsonb_build_object('status','BLOCKED','failures',failures,'effect_authority',false); END IF;
       proof:=jsonb_build_object('execution_id',eid,'escalation_id',aid,'dispatch_id',did,'cursor_before',a.cursor_step,
         'cursor_after',cur,'step_receipt_sha256',r.receipt_sha256,'step_evidence_sha256',private.lf_sha256_jsonb_v1(p.evidence_payload),
-        'actor_execution_id',actor,'effect_authority',false);
+        'actor_execution_id',actor,'recorder_mode',r.decision_material#>>'{recorder_observation,mode}',
+        'observed_decision',r.decision,'normative_pass',false,'effect_authority',false);
       IF a.resolved_at IS NOT NULL THEN
         IF a.resolution_evidence=proof AND a.resolved_by=actor THEN
           RETURN jsonb_build_object('status','RECONCILED','proof',proof,'idempotent',true,'effect_authority',false);
