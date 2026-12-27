@@ -27,7 +27,7 @@ class CrossComponent(unittest.TestCase):
         suite=unittest.defaultTestLoader.loadTestsFromTestCase(Evolution)
         result=unittest.TestResult()
         suite.run(result)
-        self.assertEqual(result.testsRun,8)
+        self.assertEqual(result.testsRun,12)
         self.assertTrue(result.wasSuccessful(),str(result.failures)+str(result.errors))
 
 if __name__=="__main__":

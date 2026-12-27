@@ -50,5 +50,104 @@
     "Validate pins, aggregate failures and reject unverified deferrals and missing traceability.",
     "Preserve readiness lineage and pass no-checkout and adverse-case source regressions.",
     "Remain source-only: no official G05, step 70, Router, publication or paid invocation claimed."
-  ]
+  ],
+  "origin_evidence_boundary": {
+    "source": "Existing governed source readback projected by its owning consumer; never trust resolved_origin_refs or positive IDs alone.",
+    "input": "origin_records in source snapshot (fact/rule/version, business, module, exact typed binding, source_ref, source_sha256); expected_source_sha256 supplied separately from governed readback.",
+    "logical_model": "LOGICAL_FIELD with versioned model reference, entity_ref and attribute_ref is valid without physical DDL. Existing physical, field, service, calculated, derived, event and parameter origins require specific resolved binding.",
+    "failure": "Missing/mismatched pin, dangling/cross-scope/ambiguous binding => FACT_ORIGIN_UNVERIFIED; no waiver from self-asserted evidence.",
+    "qualification_limit": "Source-only checks pin and binding agreement. A local digest is not proof of authority or completeness; canonical source producer and actual G05/70 remain necessary."
+  },
+  "proposed_stage_graph": {
+    "status": "DESIGN_ONLY_NOT_ADMITTED",
+    "modes": [
+      "INTEGRAL",
+      "INCREMENTAL"
+    ],
+    "stages": [
+      {
+        "id": "F0",
+        "after": [],
+        "owner": "PROGRAMMING_ANALYSIS",
+        "output": "authorized scope and mode"
+      },
+      {
+        "id": "F1",
+        "after": [
+          "F0"
+        ],
+        "owner": "skill",
+        "output": "official source references and pin"
+      },
+      {
+        "id": "F2",
+        "after": [
+          "F1"
+        ],
+        "owner": "skill",
+        "output": "versioned rules, flows and transitions readback"
+      },
+      {
+        "id": "F3",
+        "after": [
+          "F1"
+        ],
+        "owner": "skill",
+        "output": "fact and technical source readback; logical model when no physical implementation"
+      },
+      {
+        "id": "F4",
+        "after": [
+          "F1"
+        ],
+        "owner": "skill",
+        "output": "security, UX, screens, tokens and assets readback"
+      },
+      {
+        "id": "F5",
+        "after": [
+          "F1"
+        ],
+        "owner": "skill",
+        "output": "test, decision and evidence readback"
+      },
+      {
+        "id": "F6",
+        "after": [
+          "F2",
+          "F3",
+          "F4",
+          "F5"
+        ],
+        "owner": "skill",
+        "output": "joined references and dependencies; analyst and specialist evidence required for semantic conclusions"
+      },
+      {
+        "id": "F7",
+        "after": [
+          "F6"
+        ],
+        "owner": "skill",
+        "output": "deterministic validation_report; not official G05"
+      },
+      {
+        "id": "F8",
+        "after": [
+          "F7"
+        ],
+        "owner": "skill",
+        "output": "all failures and affected references for existing repair path"
+      },
+      {
+        "id": "F9",
+        "after": [
+          "F8"
+        ],
+        "owner": "skill",
+        "output": "private reproducible ficha; requires canonical G05, Quality Pack and step 70 PASS before dispatch"
+      }
+    ],
+    "execution_owner": "Existing Harness; parallel only for independent read-only tasks and resolved dependency contracts. D07 and judgment are outside the skill. Existing profile scope/semantic decisions remain unchanged.",
+    "ready": "Integral mode cannot end just because there are no implementation deltas; no bridges, open material decisions or placeholder data. Do not treat a declared graph as a running contract."
+  }
 }

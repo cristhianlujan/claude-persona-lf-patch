@@ -3,6 +3,7 @@ The existing step 70 remains the only authority; legacy entregar.py stays pinned
 """
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -22,7 +23,36 @@ REQUIRED = {"screen_contract.json", "direct_rules.json", "effective_rules.json",
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
-def evaluate(folder, traces, nucleus, sources=None):
+def material_digest(sources):
+    return hashlib.sha256(json.dumps(sources,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+
+
+def origin_binding(fact):
+    """Exact typed binding, not a claim that the referenced object exists."""
+    choices=[]
+    if fact.get("tabla_ref") is not None or fact.get("columna_ref") is not None:
+        if not all(isinstance(fact.get(k),str) and fact[k].strip() for k in ("tabla_ref","columna_ref")):
+            return None
+        choices.append({"kind":"PHYSICAL_COLUMN","table_ref":fact["tabla_ref"],"column_ref":fact["columna_ref"]})
+    if fact.get("campo_id") is not None:
+        if type(fact["campo_id"]) is not int or fact["campo_id"]<=0:
+            return None
+        choices.append({"kind":"FIELD","field_id":fact["campo_id"]})
+    origin=fact.get("origin")
+    if origin is not None:
+        if not isinstance(origin,dict) or origin.get("kind") not in ("LOGICAL_FIELD","DERIVED","CALCULATED","SERVICE","EVENT","PARAMETER"):
+            return None
+        if not isinstance(origin.get("ref"),str) or not origin["ref"].strip():
+            return None
+        keys=("kind","ref","entity_ref","attribute_ref") if origin["kind"]=="LOGICAL_FIELD" else ("kind","ref")
+        if not all(isinstance(origin.get(k),str) and origin[k].strip() for k in keys):
+            return None
+        choices.append({k:origin[k] for k in keys})
+    # Conflicting representations must be reconciled by the source owner.
+    return choices[0] if len(choices)==1 else None
+
+
+def evaluate(folder, traces, nucleus, sources=None, *, expected_source_sha256=None):
     """Returns all deterministic failures and warnings. Does not assert G05 or PASS of step 70."""
     folder = Path(folder)
     out = ValidationReport(DOMAINS, name="programming-analysis-successor")
@@ -81,15 +111,39 @@ def evaluate(folder, traces, nucleus, sources=None):
         for x in facts+tests:
             k=(x["regla"],x["version"])
             r.check("traceability",k in by_rule,"ORPHAN_RULE_VERSION",list(k))
+        # The expected digest is an independent parameter from the governed
+        # source readback, never a string accepted from the snapshot itself.
+        # This source-only consumer cannot attest the caller's authority.
+        pinned=r.check("traceability",isinstance(expected_source_sha256,str) and
+                       material_digest(sources)==expected_source_sha256,
+                       "ORIGIN_SOURCE_PIN_REQUIRED")
+        origin_records=sources.get("origin_records",[])
+        by_fact={}
+        for row in origin_records:
+            if not isinstance(row,dict):
+                r.check("traceability",False,"ORIGIN_RECORD_INVALID")
+                continue
+            k=(row.get("hecho"),row.get("regla"),row.get("version"))
+            by_fact.setdefault(k,[]).append(row)
+        verified=[]
         for f in facts:
-            # table+column OR explicit governed origin (service/derived/etc.); no forced physical column.
-            physical=bool(f.get("tabla_ref") and f.get("columna_ref"))
-            origin=f.get("origin")
-            alternative=isinstance(origin,dict) and origin.get("kind") in ("DERIVED","CALCULATED","SERVICE","EVENT","PARAMETER") and bool(origin.get("ref")) and origin.get("ref") in sources.get("resolved_origin_refs", [])
-            field=type(f.get("campo_id")) is int and f["campo_id"]>0
-            if not (physical or field or alternative):
-                r.check("traceability",False,"FACT_ORIGIN_UNVERIFIED",f["hecho"])
-        metrics["facts_with_physical_origin"]=sum(bool(f.get("tabla_ref") and f.get("columna_ref")) for f in facts)
+            k=(f["hecho"],f["regla"],f["version"])
+            requested=origin_binding(f)
+            rows=by_fact.get(k,[])
+            record=rows[0] if len(rows)==1 else {}
+            valid=(pinned and requested is not None and len(rows)==1
+                   and record.get("binding")==requested
+                   and record.get("negocio")==nucleus["negocio"]
+                   and record.get("modulo")==nucleus["modulo"]
+                   and isinstance(record.get("source_ref"),str) and bool(record["source_ref"].strip())
+                   and isinstance(record.get("source_sha256"),str)
+                   and re.fullmatch(r"[0-9a-f]{64}",record["source_sha256"]))
+            if not r.check("traceability",valid,"FACT_ORIGIN_UNVERIFIED",f["hecho"]):
+                continue
+            verified.append(requested["kind"])
+        metrics["facts_with_verified_origin"]=len(verified)
+        metrics["facts_with_physical_origin"]=verified.count("PHYSICAL_COLUMN")
+        metrics["facts_with_logical_origin"]=verified.count("LOGICAL_FIELD")
         metrics["facts_declared_calculated"]=sum(not f.get("campo_id") and not f.get("tabla_ref") and bool(f.get("tipo_dato")) and bool(f.get("unidad")) and len(str(f.get("descripcion") or "").strip())>=10 for f in facts)
         metrics["rules_with_tests"]=len(by_rule.keys() & coverage)
     for domain, fn in zip(DOMAINS,(pins,readiness,lf_controls,deferred,traceability)):
@@ -105,4 +159,4 @@ def evaluate(folder, traces, nucleus, sources=None):
             "g05_official":False,"judge_step_70":"NOT_INVOKED",
             "validation_report":report,"gaps":gaps,"metrics":metrics,
             "candidate_sha256":candidate_hash,
-            "source_material_sha256":hashlib.sha256(json.dumps(sources,sort_keys=True,ensure_ascii=False).encode()).hexdigest()}
+            "source_material_sha256":material_digest(sources)}
