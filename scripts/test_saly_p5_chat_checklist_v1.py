@@ -77,10 +77,62 @@ class ChecklistTest(unittest.TestCase):
         third["logo"] = [780, 70, w, boxes["logo"][3]]
         choices = dict(zip("ABC", [boxes,other,third]))
         p["distribuciones"] = {"elegida":"A", "opciones":[{"name": n, "boxes": b} for n,b in choices.items()],
-            "decisiones":{n:{"razon":"Fixture de comparación", "medida":"largest_empty_pct", "valor":self.scope["medidas_distribucion"](b)["largest_empty_pct"], "dimensiones":{k:"Fixture "+k for k in self.dimensions}} for n,b in choices.items()}}
+            "decisiones":{n:{"razon":"Fixture de comparación", "medida":"largest_empty_pct", "valor":self.scope["medidas_distribucion"](b)["largest_empty_pct"], "dimensiones":{k:"Fixture "+k for k in self.dimensions}, "medidas":self.scope["medidas_distribucion"](b), "tradeoff":"Fixture gana/cede"} for n,b in choices.items()}}
+
+    def recorrido_fixture(self):
+        trace=[]
+        cat=self.scope["catalogo_etapas"](self.guides)
+        for n, stage in cat.items():
+            fields=stage["campos"]
+            output={k:"Fixture "+k for k in fields}
+            aporte=self.plan if n==len(cat) else {}
+            inputs=["pedido"] if not trace else [f'{n-1}/{cat[n-1]["campos"][0]}']
+            rows={k:dict(insumos=inputs,salidas=fields,aportes=list(aporte),porque="Synthetic fixture",
+                         observado="Synthetic fixture",incidencias=[]) for k in stage["actividades"]}
+            trace.append(self.scope["evaluar_etapa"](self.guides,"brief",trace,output,aporte,rows))
+        return trace
 
     def freeze(self):
-        return self.scope["congelar"](self.guides, "brief", self.criteria, self.plan, self.files)
+        # Preserve the original error ordering for font provenance and other guards.
+        try:
+            self.plan["prevision"]=self.scope["prever_distribucion"](self.plan,self.files,"Inter")
+        except ValueError as e:
+            if "sin acreditar" not in str(e):
+                raise
+        return self.scope["congelar"](self.guides, "brief", self.criteria, self.plan, self.files, self.recorrido_fixture())
+
+
+    def test_etapas_fail_closed(self):
+        from copy import deepcopy
+        trace=self.recorrido_fixture()
+        cat=self.scope["catalogo_etapas"](self.guides)
+        self.assertEqual(len(trace),len(cat))
+        self.scope["validar_recorrido"](self.guides,"brief",trace,self.plan)
+        for n,r in enumerate(trace):
+            self.assertEqual(set(r["filas"]),set(cat[n+1]["actividades"]))
+            before=trace[:n]
+            rows=deepcopy(r["filas"]);ref=next(iter(rows))
+            rows[ref]["incidencias"]=[dict(tipo="DEFECTO",detalle="Contraevidencia observada")]
+            blocked=self.scope["evaluar_etapa"](self.guides,"brief",before,r["salida"],r["aporte_plano"],rows)
+            self.assertEqual(blocked["estado"],"BLOCK")
+            with self.assertRaisesRegex(ValueError,"no aceptada"):
+                self.scope["validar_recorrido"](self.guides,"brief",before+[blocked])
+            del rows[ref]
+            with self.assertRaisesRegex(ValueError,"Actividades"):
+                self.scope["evaluar_etapa"](self.guides,"brief",before,r["salida"],r["aporte_plano"],rows)
+        with self.assertRaisesRegex(ValueError,"incompleto"):
+            self.scope["validar_recorrido"](self.guides,"brief",trace[:-1],self.plan)
+        changed=deepcopy(trace);changed[0]["salida"][next(iter(changed[0]["salida"]))]="otro"
+        with self.assertRaisesRegex(ValueError,"alterada"):
+            self.scope["validar_recorrido"](self.guides,"brief",changed,self.plan)
+
+    def test_adverse_observation_cannot_be_pass(self):
+        fact=dict(vista="pieza",zona="fixture",observado="Firma aislada",
+                  incidencias=[dict(tipo="DEFECTO",detalle="Vínculo no perceptible")])
+        reading=json.dumps({"hechos":{"x":fact}})
+        with self.assertRaisesRegex(ValueError,"contradice incidencia"):
+            self.scope["comparar"](reading,"Vínculo",["x"],"PASS",True,None)
+        self.assertEqual(self.scope["comparar"](reading,"Vínculo",["x"],"Defecto",False,"Corregir")["estado"],"DEFECTO")
 
     def test_campaign(self):
         import sys
@@ -315,6 +367,7 @@ class ChecklistTest(unittest.TestCase):
             zone = "contraste_logo_" + color[1:]
             facts["soporte:"+zone] = dict(vista="soporte", zona=zone,
                 observado=json.dumps(observed, sort_keys=True, ensure_ascii=False))
+        for fact in facts.values(): fact["incidencias"]=[]
         observe, compare = self.scope["observar"], self.scope["comparar"]
         reading = observe(receipt, facts)
         with self.assertRaises(ValueError):
