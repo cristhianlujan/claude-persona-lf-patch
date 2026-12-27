@@ -101,3 +101,6 @@ if __name__=='__main__':
         v=lambda:provider(REQ)['typography']
         emit({'P5':p5(v),'Home':home(v),'local_only':True})
     else: raise ValueError(mode)
+
+# Native admission recovery: 52144588014 job 161241113047 rejected criteria >100 chars
+# before claim (NATIVE_STEP_CONFIG_INVALID). Criteria shortened in draft metadata; logic unchanged.
